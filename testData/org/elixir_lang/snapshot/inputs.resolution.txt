@@ -97,6 +97,7 @@ definitions.ex:9:10  symbol  ModuleReference  `Macro`  ->  nothing
 definitions.ex:9:16  psi  Callable  `generate_arguments`  ->  nothing
 definitions.ex:9:16  symbol  FunctionCallReference  `generate_arguments`  ->  nothing
 definitions.ex:9:38  psi  Reference  `__MODULE__`  ->  definitions.ex:1:1 `defmodule Definitions do`
+definitions.ex:9:38  symbol  CurrentModuleReference  `__MODULE__`  ->  definitions.ex:1:11 ModuleSymbol(Definitions)
 definitions.ex:10:3  definition  Definitions  spliced/0..  clause  public function runtime
 definitions.ex:10:15  psi  Callable  `unquote_splicing`  ->  nothing
 definitions.ex:10:15  symbol  FunctionCallReference  `unquote_splicing`  ->  nothing
@@ -243,6 +244,7 @@ module_macro.ex:1:1  module  ModuleMacro
 module_macro.ex:1:1  psi  Callable  `defmodule`  ->  nothing
 module_macro.ex:2:3  definition  ModuleMacro  me/0  clause  public function runtime
 module_macro.ex:2:15  psi  Reference  `__MODULE__`  ->  module_macro.ex:1:1 `defmodule ModuleMacro do`
+module_macro.ex:2:15  symbol  CurrentModuleReference  `__MODULE__`  ->  module_macro.ex:1:11 ModuleSymbol(ModuleMacro)
 protocol_impl.ex:1:1  module  ProtocolImpl
 protocol_impl.ex:1:1  psi  Callable  `defprotocol`  ->  nothing
 protocol_impl.ex:2:3  definition  ProtocolImpl  convert/1  clause  public function runtime

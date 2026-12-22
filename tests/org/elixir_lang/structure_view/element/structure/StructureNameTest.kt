@@ -211,6 +211,14 @@ class StructureNameTest : PlatformTestCase() {
         assertEquals("Enumerable", presentation.locationString)
     }
 
+    /** An alias names the protocol, so the struct is in the module Elixir compiles, `X.Enumerable.Bar`. */
+    fun testInsideAnImplementationOfAnAliasedProtocol() {
+        val presentation = structure("alias X.Enumerable\n\ndefimpl Enumerable, for: Bar do\n  defstruct [:a]\nend\n").presentation
+
+        assertEquals("%Bar{}", presentation.presentableText)
+        assertEquals("X.Enumerable", presentation.locationString)
+    }
+
     /** `for: __MODULE__` is the module the `defimpl` is written in, as an omitted `for:` is. */
     fun testInsideAnImplementationForModule() {
         val presentation =

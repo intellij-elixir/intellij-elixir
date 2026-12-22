@@ -55,6 +55,19 @@ class GotoClassContributorTest : PlatformTestCase() {
         ":foo",
     )
 
+    /** Under `alias X.P`, `defimpl P, for: T` defines `X.P.T`, the name Go to Class lists it under. */
+    fun testOfAnAliasedProtocol() = assertOneImplementation(
+        items("defmodule X.P do\nend\n\nalias X.P\n\ndefimpl P, for: T do\nend\n", "X.P.T"),
+        "X.P.T",
+        "T",
+    )
+
+    fun testOfAnAliasedProtocolAfterAUse() = assertOneImplementation(
+        items("defmodule X.P do\nend\n\ndefmodule S do\n  alias X.P\n  use GenServer\n\n  defimpl P, for: T do\n  end\nend\n", "X.P.T"),
+        "X.P.T",
+        "T",
+    )
+
     fun testWithoutForInAnAtomNamedModule() = assertOneImplementation(
         items("defmodule :bar do\n  defimpl P do\n  end\nend\n", ":Elixir.P.bar"),
         ":Elixir.P.bar",

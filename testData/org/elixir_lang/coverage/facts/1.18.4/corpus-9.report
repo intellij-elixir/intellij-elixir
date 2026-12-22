@@ -18,15 +18,15 @@ ref	remote_function	nothing	none	24
 ref	remote_macro	matched	clause	17
 ref	remote_macro	no use	none	33
 alias	-	matched	none	631
-alias	-	no use	none	1
+alias	-	other	none	1
 alias	-	nothing	none	39
-def	def	matched	clause	26
-def	def	nothing	none	808
+def	def	matched	clause	27
+def	def	nothing	none	807
 def	defmacro	matched	clause	1
 def	defp	matched	clause	40
 def	defp	nothing	none	11
-declaration	def	matched	clause	31
-declaration	def	nothing	clause	18
+declaration	def	matched	clause	32
+declaration	def	nothing	clause	19
 declaration	defmacro	matched	clause	1
 declaration	defmacro	nothing	clause	5
 declaration	defmacrop	nothing	clause	3

@@ -6,10 +6,10 @@ ref	nothing	202
 alias	matched	2006
 alias	other	5
 alias	nothing	78
-def	matched	68
-def	nothing	587
-declaration	matched	81
-declaration	nothing	21
+def	matched	69
+def	nothing	586
+declaration	matched	82
+declaration	nothing	20
 no use	ref	Kernel	sigil_c	2	93	elixir/atom_test.exs:17:65
 no use	ref	Kernel	@	1	230	elixir/code_formatter/general_test.exs:12:3
 no use	ref	Kernel	sigil_S	2	44	elixir/code_formatter/general_test.exs:42:19
@@ -138,7 +138,7 @@ nothing	def	Kernel.SigilsTest	15	Kernel.SigilsTest:7
 nothing	def	NaiveDateTimeTest	90	NaiveDateTimeTest:9
 nothing	def	OptionsParserDeprecationsTest	12	OptionsParserDeprecationsTest:576
 nothing	def	Path.SyncTest	4	Path.SyncTest:434
-nothing	def	Protocol.ConsolidationTest.WithAny.Any	2	Protocol.ConsolidationTest.WithAny.Any:23
+nothing	def	Protocol.ConsolidationTest.WithAny.Any	1	Protocol.ConsolidationTest.WithAny.Any:23
 nothing	def	ProtocolTest.NoImplStruct	2	ProtocolTest.NoImplStruct:70
 nothing	def	StreamTest.Pdict	2	StreamTest.Pdict:13
 nothing	def	String.Chars.ListTest	7	String.Chars.ListTest:59
@@ -157,7 +157,6 @@ nothing	declaration	Kernel.Overridable	1	elixir/kernel/overridable_test.exs:48
 nothing	declaration	Kernel.OverridableTest.OverridableWithBehaviour	5	elixir/kernel/overridable_test.exs:476
 nothing	declaration	ModuleTest.NonAtomAlias	1	elixir/module_test.exs:298
 nothing	declaration	Protocol.ConsolidationTest.NoBeam	1	elixir/protocol/consolidation_test.exs:256
-nothing	declaration	Multi.Atom	1	elixir/protocol_test.exs:250
 nothing	declaration	ExUnit.RegisterTest.PluralTestTypeCase	3	ex_unit/ex_unit/register_test.exs:68
 nothing	declaration	Sample	2	iex/iex/autocomplete_test.exs:125
 nothing	declaration	IEx.InteractionTest.ExampleModule	1	iex/iex/interaction_test.exs:233

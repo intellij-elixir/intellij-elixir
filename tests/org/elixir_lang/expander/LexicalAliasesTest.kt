@@ -7,6 +7,7 @@ import org.elixir_lang.mix.Project
 import org.elixir_lang.mix.ProjectKeywords
 import org.elixir_lang.mix.ProjectKeywords.UsesMixProject
 import org.elixir_lang.psi.ElixirFile
+import org.elixir_lang.psi.ElixirAlias
 import org.elixir_lang.psi.QualifiedAlias
 
 class LexicalAliasesTest : PlatformTestCase() {
@@ -170,6 +171,39 @@ class LexicalAliasesTest : PlatformTestCase() {
     /** A macro of `Kernel` and an imported one of the same name make an ambiguous call, so an `import` alone shadows none. */
     fun testAKernelMacroAfterAnImportBeforeTheUseKeepsTheProject() {
         assertProject(module("import Foo\nunless true, do: 1\nuse Mix.Project"))
+    }
+
+    /** A function's head isn't expanded, so after an `import` it is no call before a `do:` body that may alias. */
+    fun testANameInAKeywordBodyOfAFunctionAfterAnImportIsKnown() {
+        val file = myFixture.configureByText(
+            "m.ex",
+            "defmodule U do\n  import Foo\n  alias A.Repo\n  def g(x), do: Re<caret>po.f(x)\nend\n"
+        )
+        val name = file.findElementAt(myFixture.caretOffset)!!.parent
+
+        assertEquals("Elixir.A.Repo", LexicalAliases.moduleNamedBy(name))
+    }
+
+    /** The same for a guarded head. */
+    fun testANameInAKeywordBodyOfAGuardedFunctionAfterAnImportIsKnown() {
+        val file = myFixture.configureByText(
+            "m.ex",
+            "defmodule U do\n  import Foo\n  alias A.Repo\n  def g(x) when is_atom(x), do: Re<caret>po.f(x)\nend\n"
+        )
+        val name = file.findElementAt(myFixture.caretOffset)!!.parent
+
+        assertEquals("Elixir.A.Repo", LexicalAliases.moduleNamedBy(name))
+    }
+
+    /** The same for a head in parentheses. */
+    fun testANameInAKeywordBodyOfAParenthesizedFunctionAfterAnImportIsKnown() {
+        val file = myFixture.configureByText(
+            "m.ex",
+            "defmodule U do\n  import Foo\n  alias A.Repo\n  def(g(x), do: Re<caret>po.f(x))\nend\n"
+        )
+        val name = file.findElementAt(myFixture.caretOffset)!!.parent
+
+        assertEquals("Elixir.A.Repo", LexicalAliases.moduleNamedBy(name))
     }
 
     /** Once `Kernel` is imported without `if`, `if` may be another module's macro, which may define any alias. */
@@ -475,6 +509,52 @@ class LexicalAliasesTest : PlatformTestCase() {
         )
 
         assertNull(LexicalAliases.moduleNamedBy(name))
+    }
+
+    /** `R` after `alias Foo.Bar, as: R` is bound by that `as:`. */
+    fun testANameAnAsBindsIsBoundByTheAs() = assertAsValueBinding(19, "alias Foo.Bar, as: R\nR<caret>")
+
+    /** `require` with `as:` binds as `alias` does. */
+    fun testANameARequireAsBindsIsBoundByTheAs() = assertAsValueBinding(21, "require Foo.Bar, as: R\nR<caret>")
+
+    /** The head of `R.Sub` is the name `as:` bound. */
+    fun testTheHeadOfANestedNameIsBoundByTheAs() = assertAsValueBinding(19, "alias Foo.Bar, as: R\nR<caret>.Sub")
+
+    /** A later `as:` binding the same name is the one that binds it. */
+    fun testANameReboundByALaterAsIsBoundByTheLaterAs() =
+        assertAsValueBinding(40, "alias Foo.Bar, as: R\nalias Foo.Baz, as: R\nR<caret>")
+
+    /** `alias Other.R` binds `R` with no `as:`. */
+    fun testANameAnImplicitAliasRebindsIsBoundByNoAs() =
+        assertAsValueBinding(null, "alias Foo.Bar, as: R\nalias Other.R\nR<caret>")
+
+    /** A `use` before the `alias` can't unbind what the `alias` binds after it, though the module isn't known. */
+    fun testANameAnAsBindsAfterAUseIsBoundByTheAs() = assertAsValueBinding(27, "use Foo\nalias Foo.Bar, as: R\nR<caret>")
+
+    /** A `use` after the `alias` leaves the binding the aliases hold, so `R` is still the `as:`'s, though not known. */
+    fun testANameAfterAUseIsStillBoundByTheAs() = assertAsValueBinding(19, "alias Foo.Bar, as: R\nuse Foo\nR<caret>")
+
+    /** A function's head after a `use` doesn't unbind what an `as:` before it binds. */
+    fun testANameInAKeywordBodyOfAFunctionAfterAUseIsBoundByTheAs() =
+        assertAsValueBinding(46, "defmodule U do\n  use Foo\n  alias Foo.Bar, as: R\n  def g, do: R<caret>\nend\n")
+
+    /** The `as:` value of the `alias` or `require` that binds the name at the caret of [text], by its offset. */
+    private fun assertAsValueBinding(offset: Int?, text: String) {
+        val file = myFixture.configureByText("m.ex", text)
+        val name = PsiTreeUtil.getParentOfType(file.findElementAt(myFixture.caretOffset - 1), ElixirAlias::class.java)!!
+
+        assertEquals(offset, LexicalAliases.asValueBinding(name)?.textRange?.startOffset)
+    }
+
+    /** A `defmodule` in `defimpl P, for: T` is nested in the implementation's module, `P.T`, and aliased there. */
+    fun testAModuleAnImplementationDefinesIsUnderTheImplementation() {
+        val file = myFixture.configureByText(
+            "m.ex",
+            "defimpl P, for: T do\n  defmodule Child do\n  end\n\n  Chi<caret>ld\nend\n"
+        )
+        val name = file.findElementAt(myFixture.caretOffset)!!.parent
+
+        assertEquals("Elixir.P.T.Child", LexicalAliases.moduleNamedBy(name))
     }
 
     /** The qualified alias around the caret in the file [text]. */

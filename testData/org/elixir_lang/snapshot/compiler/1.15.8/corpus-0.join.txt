@@ -2,12 +2,13 @@ ref	matched	2762
 ref	no use	466
 ref	nothing	26
 alias	matched	646
-alias	no use	20
+alias	no use	3
+alias	other	17
 alias	nothing	36
 def	matched	42
 def	nothing	367
 declaration	matched	45
-declaration	nothing	23
+declaration	nothing	25
 no use	ref	Kernel	sigil_D	2	44	elixir/calendar/date_test.exs:10:12
 no use	ref	Kernel	sigil_s	2	15	elixir/calendar/date_test.exs:17:18
 no use	ref	Kernel	sigil_N	2	1	elixir/calendar/date_test.exs:146:25
@@ -19,7 +20,7 @@ no use	ref	Kernel	sigil_c	2	28	elixir/exception_test.exs:114:69
 no use	ref	Kernel	sigil_r	2	55	elixir/exception_test.exs:149:75
 nothing	ref	:unicode	characters_to_nfd_binary	1	1	elixir/exception_test.exs:184:20
 nothing	ref	:supervisor	start_link	2	1	elixir/exception_test.exs:220:44
-no use	alias	ExceptionTest.Sup	17	elixir/exception_test.exs:228:36
+other	alias	ExceptionTest.Sup	17	elixir/exception_test.exs:228:36
 nothing	ref	:gen_server	call	2	3	elixir/exception_test.exs:344:23
 nothing	ref	:gen_event	call	3	2	elixir/exception_test.exs:366:26
 nothing	ref	:code	delete	1	4	elixir/exception_test.exs:433:13
@@ -71,6 +72,7 @@ nothing	declaration	Kernel.GuardTest.OnelinerBlockUsage	1	elixir/kernel/guard_te
 nothing	declaration	Kernel.GuardTest.LocalCallUsage	1	elixir/kernel/guard_test.exs:351
 nothing	declaration	Kernel.GuardTest.RequireUsage	1	elixir/kernel/guard_test.exs:375
 nothing	declaration	Kernel.QuoteTest.Dyn	2	elixir/kernel/quote_test.exs:142
+nothing	declaration	Protocol.ConsolidationTest.WithAny.Integer	2	elixir/protocol/consolidation_test.exs:67
 nothing	declaration	IEx.AutocompleteTest.Sample	3	iex/iex/autocomplete_test.exs:364
 nothing	declaration	IEx.InteractionTest.EchoParser	1	iex/iex/interaction_test.exs:197
 nothing	declaration	LoggerTest.AlwaysEvaluate	3	logger/logger_test.exs:656

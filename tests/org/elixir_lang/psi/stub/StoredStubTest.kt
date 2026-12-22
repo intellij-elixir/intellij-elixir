@@ -10,6 +10,7 @@ import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.beam.psi.stubs.serializedAndBack
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
+import org.elixir_lang.language_level.atLanguageLevel
 import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.psi.Module
 import org.elixir_lang.psi.call.Call
@@ -23,6 +24,68 @@ class StoredStubTest : PlatformTestCase() {
         "defimpl P, for: X do\nend\n",
         "IMPLEMENTATION P.X Kernel.defimpl/3 do [P.X] P",
     )
+
+    /** An alias names the protocol, so the implementation and a module in it are stored under Elixir's names. */
+    fun testDefimplOfAnAliasedProtocolStoresElixirsNames() = assertStored(
+        "alias X.P\n\ndefimpl P, for: T do\n  defmodule Child do\n  end\nend\n",
+        "IMPLEMENTATION X.P.T Kernel.defimpl/3 do [X.P.T] P",
+        "MODULE Child Kernel.defmodule/2 do [X.P.T.Child] -",
+    )
+
+    /** An alias names the protocol, so each module of a `for:` list is stored under Elixir's name. */
+    fun testDefimplOfAnAliasedProtocolForAListStoresElixirsNames() = assertStored(
+        "alias X.P\n\ndefimpl P, for: [A, B] do\nend\n",
+        "IMPLEMENTATION ? Kernel.defimpl/3 do [X.P.A, X.P.B] P",
+    )
+
+    /** A `use` may store any alias, but under the aliases written there the implementation is still Elixir's `X.P.T`. */
+    fun testDefimplOfAnAliasedProtocolAfterAUseStoresElixirsNames() = assertStored(
+        "defmodule S do\n  alias X.P\n  use GenServer\n\n  defimpl P, for: T do\n  end\nend\n",
+        "MODULE S Kernel.defmodule/2 do [S] -",
+        "- use Kernel.use/1 - [] -",
+        "IMPLEMENTATION X.P.T Kernel.defimpl/3 do [X.P.T] P",
+    )
+
+    /** Until 1.18.3 `Module.concat/2` drops a `nil`, so `for: nil` names the protocol's own module. */
+    fun testDefimplForNilBefore1183StoresTheProtocol() {
+        atLanguageLevel(project, "1.15.0") {
+            assertStored("defimpl P, for: nil do\nend\n", "IMPLEMENTATION P Kernel.defimpl/3 do [P] P")
+        }
+    }
+
+    /** From 1.18.3 `Protocol.__concat__/2` names each module of a `for:` list, and keeps an atom's leading `.`. */
+    fun testDefimplForAListWithADottedAtomFrom1183KeepsTheDot() {
+        atLanguageLevel(project, "1.19.0") {
+            assertStored(
+                "defimpl P, for: [:\".String\", X] do\nend\n",
+                "IMPLEMENTATION ? Kernel.defimpl/3 do [:Elixir.P..String, P.X] P",
+            )
+        }
+    }
+
+    /** Until 1.18.3 `Module.concat/2` names each module of a `for:` list, and drops an atom's leading `.`. */
+    fun testDefimplForAListWithADottedAtomBefore1183DropsTheDot() {
+        atLanguageLevel(project, "1.15.0") {
+            assertStored("defimpl P, for: [:\".String\", X] do\nend\n", "IMPLEMENTATION ? Kernel.defimpl/3 do [P.String, P.X] P")
+        }
+    }
+
+    /** The implementation's name is the module it stores. */
+    fun testDefimplForADottedAtomFrom1183IsNamedForTheModuleItStores() {
+        atLanguageLevel(project, "1.19.0") {
+            assertStored(
+                "defimpl P, for: :\".String\" do\nend\n",
+                "IMPLEMENTATION :Elixir.P..String Kernel.defimpl/3 do [:Elixir.P..String] P",
+            )
+        }
+    }
+
+    /** From 1.18.3 `Protocol.__concat__/2` keeps a `nil`. */
+    fun testDefimplForNilFrom1183StoresPNil() {
+        atLanguageLevel(project, "1.19.0") {
+            assertStored("defimpl P, for: nil do\nend\n", "IMPLEMENTATION :Elixir.P.nil Kernel.defimpl/3 do [:Elixir.P.nil] P")
+        }
+    }
 
     fun testDefimplWithForList() = assertStored(
         "defimpl P, for: [X, Y] do\nend\n",

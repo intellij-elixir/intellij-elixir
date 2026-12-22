@@ -5,28 +5,28 @@ import org.elixir_lang.declaration.ExpanderSettingTestCase
 
 /**
  * Under `alias Src.Absent.Target, as: Short`, where no module `Src.Absent.Target` exists, `Short` is `Src.Absent.Target`
- * and `Short.Sub` is `Src.Absent.Target.Sub`, so Go To Declaration lands nowhere, though modules named `Short` and
- * `Short.Sub` exist, in another file or in the same one.
+ * and `Short.Sub` is `Src.Absent.Target.Sub`, so Go To Declaration lands at the `as:` from `Short` and nowhere from `Sub`,
+ * though modules named `Short` and `Short.Sub` exist, in another file or in the same one.
  */
 class AbsentAliasTest : ExpanderSettingTestCase() {
-    fun testTheAliasLandsNowhere() = assertLandsNowhere("_ = Sho<caret>rt")
+    fun testTheAliasLandsAtItsAs() = assertLandsAtItsAs("_ = Sho<caret>rt")
 
-    fun testTheAliasLandsNowhereWithTheExpanderOn() = withTheExpanderOn { assertLandsNowhere("_ = Sho<caret>rt") }
+    fun testTheAliasLandsAtItsAsWithTheExpanderOn() = withTheExpanderOn { assertLandsAtItsAs("_ = Sho<caret>rt") }
 
-    fun testTheAliasAsAHeadLandsNowhere() = assertLandsNowhere("_ = Sho<caret>rt.Sub")
+    fun testTheAliasAsAHeadLandsAtItsAs() = assertLandsAtItsAs("_ = Sho<caret>rt.Sub")
 
-    fun testTheAliasAsAHeadLandsNowhereWithTheExpanderOn() = withTheExpanderOn { assertLandsNowhere("_ = Sho<caret>rt.Sub") }
+    fun testTheAliasAsAHeadLandsAtItsAsWithTheExpanderOn() = withTheExpanderOn { assertLandsAtItsAs("_ = Sho<caret>rt.Sub") }
 
     fun testANameUnderTheAliasLandsNowhere() = assertLandsNowhere("_ = [Short.S<caret>ub]")
 
     fun testANameUnderTheAliasLandsNowhereWithTheExpanderOn() =
         withTheExpanderOn { assertLandsNowhere("_ = [Short.S<caret>ub]") }
 
-    fun testTheAliasLandsNowhereBesideAModuleOfItsNameInTheSameFile() =
-        assertLandsNowhere("_ = Sho<caret>rt", decoyInTheSameFile = true)
+    fun testTheAliasLandsAtItsAsBesideAModuleOfItsNameInTheSameFile() =
+        assertLandsAtItsAs("_ = Sho<caret>rt", decoyInTheSameFile = true)
 
-    fun testTheAliasLandsNowhereBesideAModuleOfItsNameInTheSameFileWithTheExpanderOn() =
-        withTheExpanderOn { assertLandsNowhere("_ = Sho<caret>rt", decoyInTheSameFile = true) }
+    fun testTheAliasLandsAtItsAsBesideAModuleOfItsNameInTheSameFileWithTheExpanderOn() =
+        withTheExpanderOn { assertLandsAtItsAs("_ = Sho<caret>rt", decoyInTheSameFile = true) }
 
     fun testANameUnderTheAliasLandsNowhereBesideAModuleOfItsNameInTheSameFile() =
         assertLandsNowhere("_ = Short.S<caret>ub", decoyInTheSameFile = true)
@@ -34,17 +34,17 @@ class AbsentAliasTest : ExpanderSettingTestCase() {
     fun testANameUnderTheAliasLandsNowhereBesideAModuleOfItsNameInTheSameFileWithTheExpanderOn() =
         withTheExpanderOn { assertLandsNowhere("_ = Short.S<caret>ub", decoyInTheSameFile = true) }
 
-    fun testTheAliasLandsNowhereBeforeANearerAliasItPrefixes() =
-        assertLandsNowhere("_ = Sho<caret>rt", nearerAliasItPrefixes = true)
+    fun testTheAliasLandsAtItsAsBeforeANearerAliasItPrefixes() =
+        assertLandsAtItsAs("_ = Sho<caret>rt", nearerAliasItPrefixes = true)
 
-    fun testTheAliasLandsNowhereBeforeANearerAliasItPrefixesWithTheExpanderOn() =
-        withTheExpanderOn { assertLandsNowhere("_ = Sho<caret>rt", nearerAliasItPrefixes = true) }
+    fun testTheAliasLandsAtItsAsBeforeANearerAliasItPrefixesWithTheExpanderOn() =
+        withTheExpanderOn { assertLandsAtItsAs("_ = Sho<caret>rt", nearerAliasItPrefixes = true) }
 
-    fun testTheAliasLandsNowhereAfterAnAliasOfAModuleOfItsName() =
-        assertLandsNowhere("_ = Sho<caret>rt", fartherAlias = true)
+    fun testTheAliasLandsAtItsAsAfterAnAliasOfAModuleOfItsName() =
+        assertLandsAtItsAs("_ = Sho<caret>rt", fartherAlias = true)
 
-    fun testTheAliasLandsNowhereAfterAnAliasOfAModuleOfItsNameWithTheExpanderOn() =
-        withTheExpanderOn { assertLandsNowhere("_ = Sho<caret>rt", fartherAlias = true) }
+    fun testTheAliasLandsAtItsAsAfterAnAliasOfAModuleOfItsNameWithTheExpanderOn() =
+        withTheExpanderOn { assertLandsAtItsAs("_ = Sho<caret>rt", fartherAlias = true) }
 
     fun testANameUnderTheAliasLandsNowhereAfterAnAliasOfAModuleOfItsName() =
         assertLandsNowhere("_ = Short.S<caret>ub", fartherAlias = true)
@@ -135,11 +135,23 @@ class AbsentAliasTest : ExpanderSettingTestCase() {
         assertEquals(emptyList<String>(), myFixture.gotoDeclarationLinesAtCaret())
     }
 
+    /** Go To Declaration at [use], with `Short` before the caret, lands at the `as:` that gives `Short`. */
+    private fun assertLandsAtItsAs(
+        use: String,
+        decoyInTheSameFile: Boolean = false,
+        fartherAlias: Boolean = false,
+        nearerAliasItPrefixes: Boolean = false,
+    ) = assertLandsAt(listOf("alias Src.Absent.Target, as: Short"), use, decoyInTheSameFile, fartherAlias, nearerAliasItPrefixes)
+
+    private fun assertLandsNowhere(use: String, decoyInTheSameFile: Boolean = false, fartherAlias: Boolean = false) =
+        assertLandsAt(emptyList(), use, decoyInTheSameFile, fartherAlias)
+
     /**
-     * Go To Declaration at [use], in `Reader.run`, under the alias, finds nothing; with [fartherAlias], also under an
+     * Go To Declaration at [use], in `Reader.run`, under the alias, finds [expected]; with [fartherAlias], also under an
      * earlier `alias Real.Short`, which the later alias replaces.
      */
-    private fun assertLandsNowhere(
+    private fun assertLandsAt(
+        expected: List<String>,
         use: String,
         decoyInTheSameFile: Boolean = false,
         fartherAlias: Boolean = false,
@@ -168,7 +180,7 @@ class AbsentAliasTest : ExpanderSettingTestCase() {
             myFixture.configureByText("reader.ex", reader)
         }
 
-        assertEquals(emptyList<String>(), myFixture.gotoDeclarationLinesAtCaret())
+        assertEquals(expected, myFixture.gotoDeclarationLinesAtCaret())
     }
 
     /**

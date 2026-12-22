@@ -3,12 +3,12 @@ ref	no use	248
 ref	other	2
 ref	nothing	25
 alias	matched	631
-alias	no use	1
+alias	other	1
 alias	nothing	39
-def	matched	67
-def	nothing	819
-declaration	matched	74
-declaration	nothing	29
+def	matched	68
+def	nothing	818
+declaration	matched	75
+declaration	nothing	30
 no use	ref	Kernel	@	1	74	elixir/config/provider_test.exs:11:3
 no use	ref	Access	get	2	63	elixir/config/provider_test.exs:18:30
 no use	ref	Kernel	sigil_c	2	48	elixir/config/provider_test.exs:77:72
@@ -27,7 +27,7 @@ nothing	ref	List	flatten	1	1	elixir/kernel/alias_test.exs:27:19
 nothing	alias	Billing	1	elixir/kernel/alias_test.exs:33:12
 nothing	alias	MyApp.Billing	1	elixir/kernel/alias_test.exs:34:12
 nothing	alias	Kernel.AliasTest.Foo	1	elixir/kernel/alias_test.exs:66:12
-no use	alias	Kernel.AliasTest.Foo	1	elixir/kernel/alias_test.exs:66:29
+other	alias	Kernel.AliasTest.Foo	1	elixir/kernel/alias_test.exs:66:29
 nothing	alias	Foo	2	elixir/kernel/alias_test.exs:68:12
 nothing	alias	Kernel.AliasNestingTest.Parent	1	elixir/kernel/alias_test.exs:94:12
 nothing	ref	Kernel.AliasNestingTest.Parent	a	0	1	elixir/kernel/alias_test.exs:94:19
@@ -65,7 +65,7 @@ nothing	def	Kernel.DialyzerTest	23	Kernel.DialyzerTest:3
 nothing	def	Kernel.SpecialFormsTest	81	Kernel.SpecialFormsTest:3
 nothing	def	List.Chars.ListTest	4	List.Chars.ListTest:37
 nothing	def	Macro.EnvTest	40	Macro.EnvTest:10
-nothing	def	Protocol.ConsolidationTest.Sample.Protocol.ConsolidationTest.ImplStruct	2	Protocol.ConsolidationTest.Sample.Protocol.ConsolidationTest.ImplStruct:33
+nothing	def	Protocol.ConsolidationTest.Sample.Protocol.ConsolidationTest.ImplStruct	1	Protocol.ConsolidationTest.Sample.Protocol.ConsolidationTest.ImplStruct:33
 nothing	def	Protocol.DebugInfoTest	4	Protocol.DebugInfoTest:431
 nothing	def	ProtocolTest.ImplStruct	2	ProtocolTest.ImplStruct:71
 nothing	def	ProtocolTest.Sample.ProtocolTest.ImplStruct	2	ProtocolTest.Sample.ProtocolTest.ImplStruct:73
@@ -87,5 +87,6 @@ nothing	declaration	Kernel.GuardTest.MapDot	2	elixir/kernel/guard_test.exs:438
 nothing	declaration	Kernel.OverridableTest.OverridableOrder	3	elixir/kernel/overridable_test.exs:179
 nothing	declaration	Kernel.WarningTest.KernelTest.ConditionalImport	1	elixir/kernel/warning_test.exs:771
 nothing	declaration	ModuleTest.Ordered	2	elixir/module_test.exs:382
+nothing	declaration	ProtocolTest.Multi.Integer	1	elixir/protocol_test.exs:246
 nothing	declaration	SupervisorTest.CustomSup	1	elixir/supervisor_test.exs:59
 nothing	declaration	ExUnit.RegisterTest.SingularTestTypeCase	2	ex_unit/ex_unit/register_test.exs:28

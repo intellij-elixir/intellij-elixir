@@ -1,6 +1,7 @@
 package org.elixir_lang.model.psi.protocol
 
 import com.intellij.psi.search.GlobalSearchScope
+import com.intellij.usages.UsageInfo2UsageAdapter
 import org.elixir_lang.code_insight.assertShowUsagesChosenAtCaret
 import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaret
 import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaretInScope
@@ -18,13 +19,7 @@ import org.elixir_lang.psi.call.Call
  *
  * These drive the SAME production search pipeline the Find Usages action uses - the `SearchTarget`
  * resolved at the caret (via [com.intellij.find.usages.impl.searchTargets], i.e. our `ProtocolFunction` symbol) fed through [com.intellij.find.usages.impl.buildQuery]
- * (which runs `ElixirSymbolUsageSearcher` and yields the very [com.intellij.find.usages.api.PsiUsage]s the tool window would display). We deliberately do NOT go through
- * `CodeInsightTestFixture.testFindUsagesUsingAction`: that wrapper fires the async, EDT-/modality-bound
- * `FindUsagesAction` and then polls for a `UsageView`, which is unreliable headless (the view is never
- * surfaced even though target arbitration is correct - verified separately: exactly one `SEARCH_TARGET`
- * = `perform/1`, no ambiguity popup). Asserting on the query's usages is deterministic and still
- * behavior-level: real caret -> real symbol -> real searcher -> real usages. Assertions never touch
- * internal resolver classes, so they survive refactoring.
+ * (which runs `ElixirSymbolUsageSearcher` and yields the very [com.intellij.find.usages.api.PsiUsage]s the tool window would display).
  */
 class ProtocolFunctionFindUsagesTest : ExpanderSettingTestCase() {
     override fun getTestDataPath(): String = "testData/org/elixir_lang/model/psi/protocol"
@@ -65,7 +60,7 @@ class ProtocolFunctionFindUsagesTest : ExpanderSettingTestCase() {
     /**
      * The calls to an implementation are uses of the protocol function, as a rename of it renames them: the
      * implementation's local call and capture, and a call qualified by the implementing module, besides its `@spec`.
-     * The protocol's `def` and the implementing head are declarations.
+     * The protocol's `def` is a declaration.
      */
     fun testCallToImplementationIsListed() {
         myFixture.configureByFiles("usages_implementation_calls.ex")
@@ -74,7 +69,7 @@ class ProtocolFunctionFindUsagesTest : ExpanderSettingTestCase() {
             listOf(
                 "def size(data)" to true,
                 "@spec size(list) :: integer" to false,
-                "def size(list), do: length(list)" to true,
+                "def size(list), do: length(list)" to false,
                 "def twice(list), do: size(list) * 2" to false,
                 "def capture, do: &size/1" to false,
                 "def by_implementation(data), do: UsagesImplementationCalls.List.size(data)" to false
@@ -132,7 +127,7 @@ class ProtocolFunctionFindUsagesTest : ExpanderSettingTestCase() {
         assertEquals(
             listOf(
                 "def size(data)" to true,
-                "def size(list), do: length(list)" to true,
+                "def size(list), do: length(list)" to false,
                 "def by_atom(data), do: apply(UsagesAtom, :size, [data])" to false
             ),
             usageEntriesAtCaret()
@@ -186,6 +181,31 @@ class ProtocolFunctionFindUsagesTest : ExpanderSettingTestCase() {
         assertTrue("the delegated call: ${usageLinesAtCaret()}", "def run(x), do: Facade.f(x)" in usageLinesAtCaret())
     }
 
+    /** What the usage view lists from a protocol function: each `defimpl`'s implementing head. */
+    fun testUsageViewFromAProtocolFunctionListsEachImplementation() {
+        assertEquals(
+            listOf("def size(list), do: length(list)", "def size(map), do: map_size(map)"),
+            myFixture.testFindUsagesUsingAction("usages_view_two_implementations.ex")
+                .map { (it as UsageInfo2UsageAdapter).plainText.trim() }
+                .sorted()
+        )
+    }
+
+    /**
+     * From a call into one implementation, the search target is the protocol function, so the usage view lists what
+     * it lists from the protocol's `def`: each implementing head and each call.
+     */
+    fun testUsageViewFromACallIntoAnImplementationListsEachImplementation() =
+        assertEquals(QUEUE_USAGE_VIEW, usageViewLines("usages_view_from_list_call.ex"))
+
+    /** As from the call into the `List` implementation, from one into the `Tuple` implementation. */
+    fun testUsageViewFromACallIntoAnotherImplementationListsEachImplementation() =
+        assertEquals(QUEUE_USAGE_VIEW, usageViewLines("usages_view_from_tuple_call.ex"))
+
+    /** The line of each usage the Find Usages action shows from the caret in [files], sorted. */
+    private fun usageViewLines(vararg files: String): List<String> =
+        myFixture.testFindUsagesUsingAction(*files).map { (it as UsageInfo2UsageAdapter).plainText.trim() }.sorted()
+
     /** Each usage's line and whether it is a declaration. */
     private fun usageEntriesAtCaret(): List<Pair<String, Boolean>> =
         myFixture.singleTargetPsiUsagesAtCaret(project)
@@ -225,5 +245,15 @@ class ProtocolFunctionFindUsagesTest : ExpanderSettingTestCase() {
                 }
                 enclosingCall != null && !CallDefinitionClause.`is`(enclosingCall)
             }
+    }
+
+    private companion object {
+        val QUEUE_USAGE_VIEW = listOf(
+            "UsagesViewQueue.List.snoc([], 1),",
+            "UsagesViewQueue.Tuple.snoc({}, 1)",
+            "UsagesViewQueue.snoc([], 1),",
+            "def snoc(queue, item), do: queue ++ [item]",
+            "def snoc(tuple, item), do: Tuple.insert_at(tuple, tuple_size(tuple), item)"
+        ).sorted()
     }
 }

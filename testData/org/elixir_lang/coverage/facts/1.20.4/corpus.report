@@ -34,19 +34,19 @@ ref	remote_macro	matched	clause	85
 ref	remote_macro	no use	none	579
 ref	remote_macro	nothing	none	85
 alias	-	matched	none	16464
-alias	-	no use	none	34
-alias	-	other	none	9
+alias	-	no use	none	11
+alias	-	other	none	32
 alias	-	nothing	none	504
-def	def	matched	clause	256
-def	def	nothing	none	9065
+def	def	matched	clause	260
+def	def	nothing	none	9061
 def	defmacro	matched	clause	97
 def	defmacro	nothing	none	12
 def	defmacrop	matched	clause	40
 def	defmacrop	nothing	none	12
 def	defp	matched	clause	294
 def	defp	nothing	none	83
-declaration	def	matched	clause	311
-declaration	def	nothing	clause	292
+declaration	def	matched	clause	315
+declaration	def	nothing	clause	288
 declaration	defmacro	matched	clause	95
 declaration	defmacro	nothing	clause	52
 declaration	defmacrop	matched	clause	40

@@ -2116,8 +2116,7 @@ private fun nameError(name: String, isAtom: Boolean, run: Run): String? {
     return when {
         !isAtom || name == "nil" || name == "true" || name == "false" -> "invalid_module_name"
         MODULE_NAME_REJECTS_SLASHES.isSufficient(level) && ('/' in name || '\\' in name) -> "invalid_module_name"
-        name in RESERVED_MODULES -> "module_reserved"
-        BOOLEAN_AND_NIL_MODULES_RESERVED.isSufficient(level) && name in BOOLEAN_AND_NIL_MODULES -> "module_reserved"
+        isReservedModule(name, level) -> "module_reserved"
         name in run.compiling -> "module_in_definition"
         else -> null
     }
@@ -2442,6 +2441,10 @@ private fun postModule(
 
     return null
 }
+
+/** Whether `elixir_module`'s `check_module_availability/3` refuses to define the module [name] at [level]. */
+internal fun isReservedModule(name: String, level: ElixirLanguageLevel): Boolean =
+    name in RESERVED_MODULES || BOOLEAN_AND_NIL_MODULES_RESERVED.isSufficient(level) && name in BOOLEAN_AND_NIL_MODULES
 
 /** The names `elixir_module` reserves on every release. */
 private val RESERVED_MODULES =

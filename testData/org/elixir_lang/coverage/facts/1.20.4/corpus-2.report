@@ -22,15 +22,15 @@ ref	remote_macro	matched	clause	5
 ref	remote_macro	no use	none	38
 alias	-	matched	none	2408
 alias	-	nothing	none	38
-def	def	matched	clause	23
-def	def	nothing	none	1451
+def	def	matched	clause	24
+def	def	nothing	none	1450
 def	defmacro	matched	clause	9
 def	defmacro	nothing	none	1
 def	defmacrop	matched	clause	5
 def	defp	matched	clause	34
 def	defp	nothing	none	18
-declaration	def	matched	clause	26
-declaration	def	nothing	clause	19
+declaration	def	matched	clause	27
+declaration	def	nothing	clause	18
 declaration	defmacro	matched	clause	8
 declaration	defmacro	nothing	clause	3
 declaration	defmacrop	matched	clause	3

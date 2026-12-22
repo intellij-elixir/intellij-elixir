@@ -30,21 +30,21 @@ ref	remote_macro	matched	clause	86
 ref	remote_macro	no use	none	309
 ref	remote_macro	nothing	none	55
 alias	-	matched	none	12440
-alias	-	no use	none	30
-alias	-	other	none	298
+alias	-	no use	none	10
+alias	-	other	none	318
 alias	-	nothing	none	396
-def	def	matched	clause	189
-def	def	nothing	none	6570
-def	defmacro	matched	clause	69
-def	defmacro	nothing	none	13
+def	def	matched	clause	193
+def	def	nothing	none	6566
+def	defmacro	matched	clause	70
+def	defmacro	nothing	none	12
 def	defmacrop	matched	clause	38
 def	defmacrop	nothing	none	12
 def	defp	matched	clause	217
 def	defp	nothing	none	76
-declaration	def	matched	clause	238
-declaration	def	nothing	clause	175
-declaration	defmacro	matched	clause	67
-declaration	defmacro	nothing	clause	48
+declaration	def	matched	clause	242
+declaration	def	nothing	clause	171
+declaration	defmacro	matched	clause	68
+declaration	defmacro	nothing	clause	47
 declaration	defmacrop	matched	clause	40
 declaration	defmacrop	nothing	clause	7
 declaration	defp	matched	clause	234

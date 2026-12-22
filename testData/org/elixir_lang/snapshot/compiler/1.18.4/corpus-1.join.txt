@@ -9,7 +9,7 @@ alias	nothing	27
 def	matched	55
 def	nothing	488
 declaration	matched	63
-declaration	nothing	53
+declaration	nothing	52
 no use	ref	Kernel	sigil_T	2	46	elixir/calendar/time_test.exs:10:12
 no use	ref	Kernel	sigil_s	2	5	elixir/calendar/time_test.exs:17:18
 no use	ref	Kernel	sigil_r	2	50	elixir/calendar/time_test.exs:101:33
@@ -144,6 +144,5 @@ nothing	declaration	ModuleTest.BadFile	1	elixir/module_test.exs:262
 nothing	declaration	Sample.ProtocolTest.ImplStruct	1	elixir/protocol_test.exs:76
 nothing	declaration	SampleDocsProto.List	1	elixir/protocol_test.exs:153
 nothing	declaration	ProtocolTest.Multi	1	elixir/protocol_test.exs:242
-nothing	declaration	Multi.Integer	1	elixir/protocol_test.exs:246
 nothing	declaration	TypespecTest.SpecModuleAttributes	6	elixir/typespec_test.exs:1104
 nothing	declaration	DefaultArgumentFunctions	8	iex/iex/autocomplete_test.exs:126

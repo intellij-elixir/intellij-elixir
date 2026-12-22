@@ -143,6 +143,12 @@ class BreakpointModuleTest : PlatformTestCase() {
         "Elixir.P.X",
     )
 
+    /** An alias names the protocol, so the implementation is the module Elixir compiles, `X.P.T`. */
+    fun testImplementationOfAnAliasedProtocol() = assertModuleAtoms(
+        "alias X.P\n\ndefimpl P, for: T do\n  def f(_), do: <caret>1\nend\n",
+        "Elixir.X.P.T",
+    )
+
     private fun assertModuleAtoms(source: String, vararg expected: String) {
         val file = myFixture.configureByText("breakpoint.ex", source)
 

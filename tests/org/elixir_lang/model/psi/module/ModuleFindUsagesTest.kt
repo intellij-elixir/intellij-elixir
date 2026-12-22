@@ -1,9 +1,13 @@
 package org.elixir_lang.model.psi.module
 
+import com.intellij.refactoring.rename.api.RenameValidationResult
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.assertNoNavigationAtCaret
 import org.elixir_lang.code_insight.assertShowUsagesChosenAtCaret
 import org.elixir_lang.code_insight.nonDeclarationUsageCountAtCaret
+import org.elixir_lang.code_insight.renameTargetAtCaret
+import org.elixir_lang.code_insight.renameTargetsAtCaret
+import org.elixir_lang.code_insight.usageViewUsagesAtCaret
 import org.elixir_lang.language_level.atLanguageLevel
 import org.elixir_lang.psi.underAnAliasOfNsFoo
 
@@ -129,6 +133,180 @@ class ModuleFindUsagesTest : PlatformTestCase() {
     /** The same source, caret on the top-level `Foo.Bar`: the member of `alias Elixir.Foo.{Bar}` is its one usage. */
     fun testFindUsagesOnAModuleCountsARootedMultipleAliasMemberAfterAnAliasOfAnotherModule() {
         assertEquals(1, nonDeclarationUsageCountFrom("Foo.Bar", A_ROOTED_MEMBER_OF_FOO))
+    }
+
+    /** After `alias Other.Foo`, `Foo.Bar` is `Other.Foo.Bar`: it is not a usage of the top-level `Foo.Bar`. */
+    fun testFindUsagesOnAModuleDoesNotCountItsNameAfterAnAliasOfItsHead() {
+        assertEquals(0, nonDeclarationUsageCountFrom("Foo.Bar", FOO_BAR_AFTER_AN_ALIAS_OF_OTHER_FOO))
+    }
+
+    /** The same source: a rename of the top-level `Foo.Bar` leaves the `Foo.Bar` that is `Other.Foo.Bar`. */
+    fun testRenameOfAModuleLeavesItsNameAfterAnAliasOfItsHead() {
+        myFixture.configureByText(
+            "usages.ex",
+            FOO_BAR_AFTER_AN_ALIAS_OF_OTHER_FOO.replace("defmodule Foo.Bar do", "defmodule Foo.Ba<caret>r do")
+        )
+
+        myFixture.renameTargetAtCaret("Baz")
+
+        assertEquals(
+            FOO_BAR_AFTER_AN_ALIAS_OF_OTHER_FOO.replace("defmodule Foo.Bar do", "defmodule Baz do"),
+            myFixture.editor.document.text
+        )
+    }
+
+    /** The same source, caret on `Other.Foo.Bar`: the `Foo.Bar` after `alias Other.Foo` is its one usage. */
+    fun testFindUsagesOnAModuleCountsANameThroughAnAliasOfItsHead() {
+        assertEquals(1, nonDeclarationUsageCountFrom("Other.Foo.Bar", FOO_BAR_AFTER_AN_ALIAS_OF_OTHER_FOO))
+    }
+
+    /** After `alias A.Inner`, a rename of `A.Inner.Sub` to `A.Other` writes `A.Other` for `Inner.Sub`, which `Inner` no longer heads. */
+    fun testRenameOfAModuleOutOfItsAliasedQualifierWritesTheFullName() {
+        val source = "defmodule A.Inner.Sub do\n  def f, do: :ok\nend\n\ndefmodule User do\n  alias A.Inner\n  def g, do: Inner.Sub.f()\nend\n"
+        myFixture.configureByText("usages.ex", source.replace("defmodule A.Inner.Sub do", "defmodule A.Inner.Su<caret>b do"))
+
+        myFixture.renameTargetAtCaret("A.Other")
+
+        assertEquals(
+            source.replace("defmodule A.Inner.Sub do", "defmodule A.Other do").replace("Inner.Sub.f()", "A.Other.f()"),
+            myFixture.editor.document.text
+        )
+    }
+
+    /**
+     * After a `use` whose `__using__` aliases `MyApp.Thing`, a rename of `MyApp.Thing.Sub` to `MyApp.Other` writes
+     * `MyApp.Other` for `Thing.Sub`, which `Thing` no longer heads.
+     */
+    fun testRenameOfAModuleOutOfAQualifierAUseAliasesWritesTheFullName() {
+        val source = "defmodule MyApp.Thing.Sub do\n  def f, do: :ok\nend\n\n$A_USE_ALIASING_THING" +
+            "defmodule User do\n  use Foo\n  def g, do: Thing.Sub.f()\nend\n"
+        myFixture.configureByText("usages.ex", source.replace("defmodule MyApp.Thing.Sub do", "defmodule MyApp.Thing.Su<caret>b do"))
+
+        myFixture.renameTargetAtCaret("MyApp.Other")
+
+        assertEquals(
+            source.replace("defmodule MyApp.Thing.Sub do", "defmodule MyApp.Other do").replace("Thing.Sub.f()", "MyApp.Other.f()"),
+            myFixture.editor.document.text
+        )
+    }
+
+    /**
+     * A rename of `One.Two.Three` to `One.Five` rewrites the member `Two.Three` of `alias One.{Two.Three, Four}` under
+     * the group's `One`, as `Five`.
+     */
+    fun testRenameOfAGroupMemberOutOfItsHeadWritesItUnderTheGroup() {
+        val source = "defmodule One.Two.Three do\n  def a, do: :a\nend\n\ndefmodule One.Four do\n  def b, do: :b\nend\n\n" +
+            "defmodule User do\n  alias One.{Two.Three, Four}\n  def g, do: {Three.a(), Four.b()}\nend\n"
+        myFixture.configureByText("usages.ex", source.replace("defmodule One.Two.Three do", "defmodule One.Two.Thre<caret>e do"))
+
+        myFixture.renameTargetAtCaret("One.Five")
+
+        assertEquals(
+            source.replace("defmodule One.Two.Three do", "defmodule One.Five do")
+                .replace("One.{Two.Three, Four}", "One.{Five, Four}")
+                .replace("Three.a()", "Five.a()"),
+            myFixture.editor.document.text
+        )
+    }
+
+    /** Elixir reserves `True` as a module name, so Rename refuses it; `True.Foo` and a nested `Outer.True` are free. */
+    fun testRenameOfAModuleRefusesANameElixirReserves() {
+        myFixture.configureByText("usages.ex", "defmodule Fo<caret>o do\nend\n")
+        val validator = myFixture.renameTargetsAtCaret().single().validator()
+
+        assertNotSame("True is refused", RenameValidationResult.ok(), validator.validate("True"))
+        assertSame("True.Foo is taken", RenameValidationResult.ok(), validator.validate("True.Foo"))
+
+        myFixture.configureByText("nested.ex", "defmodule Outer do\n  defmodule Inne<caret>r do\n  end\nend\n")
+        val nestedValidator = myFixture.renameTargetsAtCaret().single().validator()
+
+        assertSame("Outer.True is taken", RenameValidationResult.ok(), nestedValidator.validate("True"))
+    }
+
+    /** Elixir reserves `True` from 1.14, so Rename refuses it there. */
+    fun testRenameOfAModuleRefusesTrueFrom114() {
+        assertNotSame("True is refused", RenameValidationResult.ok(), atLanguageLevel(project, "1.14.0") { validateAt("True") })
+    }
+
+    /** Before 1.14, Elixir defines `defmodule True`, so Rename takes it. */
+    fun testRenameOfAModuleTakesTrueBefore114() {
+        assertSame("True is taken", RenameValidationResult.ok(), atLanguageLevel(project, "1.13.0") { validateAt("True") })
+    }
+
+    /** What the rename validator of `Foo` answers for [newName]. */
+    private fun validateAt(newName: String): RenameValidationResult {
+        myFixture.configureByText("usages.ex", "defmodule Fo<caret>o do\nend\n")
+
+        return myFixture.renameTargetsAtCaret().single().validator().validate(newName)
+    }
+
+    /** `defmodule Elixir` defines the root, which Elixir reserves. */
+    fun testRenameOfAModuleRefusesElixir() {
+        assertNotSame("Elixir is refused", RenameValidationResult.ok(), validateAt("Elixir"))
+    }
+
+    /** Only a name headed by `Elixir` with more after it is rooted, so `defmodule Elixir` in `Outer` defines `Outer.Elixir`. */
+    fun testRenameOfANestedModuleTakesElixir() {
+        myFixture.configureByText("nested.ex", "defmodule Outer do\n  defmodule Inne<caret>r do\n  end\nend\n")
+
+        assertSame("Outer.Elixir is taken", RenameValidationResult.ok(), myFixture.renameTargetsAtCaret().single().validator().validate("Elixir"))
+    }
+
+    /** A module nested in one whose name has no static value is still nested, so `True` there defines `Foo.Bar.True`. */
+    fun testRenameOfAModuleNestedInAnUnnamedModuleTakesTrue() {
+        myFixture.configureByText("nested.ex", "defmodule Module.concat(Foo, Bar) do\n  defmodule Inne<caret>r do\n  end\nend\n")
+
+        assertSame(
+            "Foo.Bar.True is taken",
+            RenameValidationResult.ok(),
+            atLanguageLevel(project, "1.14.0") { myFixture.renameTargetsAtCaret().single().validator().validate("True") }
+        )
+    }
+
+    /** A module defined in a `quote` nests in the caller's module, which is unknown, so `True` there is not refused. */
+    fun testRenameOfAModuleInAQuoteTakesTrue() {
+        myFixture.configureByText(
+            "quoted.ex",
+            "defmodule Outer do\n  defmacro __using__(_) do\n    quote do\n      defmodule Inne<caret>r do\n      end\n    end\n  end\nend\n"
+        )
+
+        assertSame(
+            "True in the caller is taken",
+            RenameValidationResult.ok(),
+            atLanguageLevel(project, "1.14.0") { myFixture.renameTargetsAtCaret().single().validator().validate("True") }
+        )
+    }
+
+    /** Rename keeps a declaration written from `Elixir.` rooted, so `True` there writes `defmodule Elixir.True`. */
+    fun testRenameOfARootedModuleInAModuleRefusesTrue() {
+        myFixture.configureByText("rooted.ex", "defmodule Outer do\n  defmodule Elixir.Inne<caret>r do\n  end\nend\n")
+
+        assertNotSame(
+            "Elixir.True is refused",
+            RenameValidationResult.ok(),
+            atLanguageLevel(project, "1.14.0") { myFixture.renameTargetsAtCaret().single().validator().validate("True") }
+        )
+    }
+
+    /** Rename keeps a declaration written as an atom an atom, which no module nests, so `True` there writes `:"Elixir.True"`. */
+    fun testRenameOfAnAtomNamedModuleInAModuleRefusesTrue() {
+        myFixture.configureByText("atom.ex", "defmodule Outer do\n  defmodule :\"Elixir.Inne<caret>r\" do\n  end\nend\n")
+
+        assertNotSame(
+            "Elixir.True is refused",
+            RenameValidationResult.ok(),
+            atLanguageLevel(project, "1.14.0") { myFixture.renameTargetsAtCaret().single().validator().validate("True") }
+        )
+    }
+
+    /** In `Outer`, a rename of `Outer.Sub.Child` to `Outer.Sub.Kid` keeps `__MODULE__.Sub` heading `__MODULE__.Sub.Child`. */
+    fun testRenameOfAModuleKeepsTheModuleHeadedQualifierItStaysUnder() {
+        val source = "defmodule Outer.Sub.Child do\n  def f, do: :ok\nend\n\ndefmodule Outer do\n  def g, do: __MODULE__.Sub.Child.f()\nend\n"
+        myFixture.configureByText("usages.ex", source.replace("defmodule Outer.Sub.Child do", "defmodule Outer.Sub.Chil<caret>d do"))
+
+        myFixture.renameTargetAtCaret("Outer.Sub.Kid")
+
+        assertEquals(source.replace("Child", "Kid"), myFixture.editor.document.text)
     }
 
     /**
@@ -485,6 +663,71 @@ class ModuleFindUsagesTest : PlatformTestCase() {
         )
     }
 
+    /** A module's own `__MODULE__` is that module: bare, as a struct's name, and as a call's qualifier. */
+    fun testFindUsagesOnAModuleCountsItsOwnModuleSites() {
+        assertEquals(3, usageViewRowCountOfText(OWN_MODULE_SITES.replace("MyApp.Repo do", "MyApp.Rep<caret>o do")))
+    }
+
+    /** In `defmodule :worker`, `__MODULE__` is `:worker`, so Find Usages from it lists the module's own sites. */
+    fun testFindUsagesFromModuleInAnAtomNamedModuleCountsItsOwnModuleSites() {
+        val source = OWN_MODULE_SITES.replace("MyApp.Repo", ":worker").replace("do: __MODULE__\n", "do: __MODU<caret>LE__\n")
+
+        assertEquals(3, usageViewRowCountOfText(source))
+    }
+
+    /** A rename of the module renames its `defmodule` and leaves `__MODULE__`, which names whatever module it is in. */
+    fun testRenameOfAModuleLeavesItsOwnModuleSites() {
+        myFixture.configureByText("usages.ex", OWN_MODULE_SITES.replace("MyApp.Repo do", "MyApp.Rep<caret>o do"))
+
+        myFixture.renameTargetAtCaret("MyApp.Store")
+
+        assertEquals(OWN_MODULE_SITES.replace("MyApp.Repo do", "MyApp.Store do"), myFixture.editor.document.text)
+    }
+
+    /** In `defimpl P, for: T`, `__MODULE__` is `P.T`, so `__MODULE__.Child` is `P.T.Child`. */
+    fun testFindUsagesOnAModuleCountsANameUnderModuleInAnImplementation() {
+        assertEquals(
+            1,
+            usageViewRowCountFrom(
+                "P.T.Child",
+                "defmodule P.T.Child do\nend\n\ndefimpl P, for: T do\n  def f(_), do: __MODULE__.Child\nend"
+            )
+        )
+    }
+
+    /** A module nested in an implementation for an aliased protocol is found by its bare name there. */
+    fun testFindUsagesOnAModuleNestedInAnImplementationOfAnAliasedProtocolCountsItsBareName() {
+        assertEquals(
+            1,
+            usageViewRowCountOfText(
+                "defmodule X.P do\nend\n\nalias X.P\n\ndefimpl P, for: T do\n  defmodule Chil<caret>d do\n" +
+                    "    def g, do: 1\n  end\n\n  def f, do: Child.g()\nend\n"
+            )
+        )
+    }
+
+    /** Rename of a module nested in an implementation for an aliased protocol renames its bare name there. */
+    fun testRenameOfAModuleNestedInAnImplementationOfAnAliasedProtocolRenamesItsBareName() {
+        val source = "defmodule X.P do\nend\n\nalias X.P\n\ndefimpl P, for: T do\n  defmodule Child do\n" +
+            "    def g, do: 1\n  end\n\n  def f, do: Child.g()\nend\n"
+        myFixture.configureByText("usages.ex", source.replace("defmodule Child", "defmodule Chil<caret>d"))
+
+        myFixture.renameTargetAtCaret("Kid")
+
+        assertEquals(source.replace("Child", "Kid"), myFixture.editor.document.text)
+    }
+
+    /** In a `quote`, `__MODULE__` is the module the code is injected into, not the module around the `quote`. */
+    fun testFindUsagesOnAModuleDoesNotCountANameUnderModuleInAQuote() {
+        assertEquals(
+            0,
+            usageViewRowCountFrom(
+                "M.X",
+                "defmodule M.X do\nend\n\ndefmodule M do\n  defmacro m do\n    quote do\n      __MODULE__.X\n    end\n  end\nend"
+            )
+        )
+    }
+
     // ── Helpers ─────────────────────────────────────────────────────────────────────────────────
 
     /** Find Usages from `defmodule [module]`, with [before] after it, then [body] in a module `User`. */
@@ -505,6 +748,18 @@ class ModuleFindUsagesTest : PlatformTestCase() {
         return myFixture.nonDeclarationUsageCountAtCaret(project)
     }
 
+    /** How many rows the usage view lists from the `defmodule` of [module] in [source], the caret on its name's last letter. */
+    private fun usageViewRowCountFrom(module: String, source: String): Int =
+        usageViewRowCountOfText(
+            source.replace("defmodule $module do", "defmodule ${module.dropLast(1)}<caret>${module.last()} do")
+        )
+
+    /** How many rows the usage view lists from the caret in [source]. */
+    private fun usageViewRowCountOfText(source: String): Int {
+        myFixture.configureByText("usages.ex", source)
+        return myFixture.usageViewUsagesAtCaret(project).size
+    }
+
     /**
      * Configures [files], resolves the search target at the caret (the same entry point the Find
      * Usages action uses), runs the query, and returns the count of non-declaration usages.
@@ -514,6 +769,11 @@ class ModuleFindUsagesTest : PlatformTestCase() {
         return myFixture.nonDeclarationUsageCountAtCaret(project)
     }
 }
+
+/** A top-level `Foo.Bar` and `Other.Foo.Bar`, then `Foo.Bar.f()` after `alias Other.Foo` in `User`. */
+private const val FOO_BAR_AFTER_AN_ALIAS_OF_OTHER_FOO =
+    "defmodule Foo.Bar do\n  def f, do: :ok\nend\n\ndefmodule Other.Foo.Bar do\n  def f, do: :ok\nend\n\n" +
+        "defmodule User do\n  alias Other.Foo\n  def g, do: Foo.Bar.f()\nend\n"
 
 private val NS_FOO_AND_A_ROOTED_FOO = underAnAliasOfNsFoo("\ndef g, do: Elixir.Foo")
 
@@ -526,3 +786,7 @@ private const val AN_ALIAS_THEN_A_REQUIRE_OF_THE_TOP_LEVEL_REPO =
 /** A module `Foo` whose `__using__` quotes `alias MyApp.Thing`. */
 private const val A_USE_ALIASING_THING =
     "defmodule Foo do\n  defmacro __using__(_) do\n    quote do\n      alias MyApp.Thing\n    end\n  end\nend\n\n"
+
+/** A module `MyApp.Repo` that writes `__MODULE__` bare, as a struct's name, and as a call's qualifier. */
+private const val OWN_MODULE_SITES =
+    "defmodule MyApp.Repo do\n  defstruct [:a]\n\n  def a, do: __MODULE__\n  def b, do: %__MODULE__{}\n  def c, do: __MODULE__.a()\nend\n"

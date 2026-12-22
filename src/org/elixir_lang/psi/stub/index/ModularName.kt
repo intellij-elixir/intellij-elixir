@@ -17,4 +17,5 @@ class ModularName : StringStubIndexExtension<NamedElement>() {
 
 // 1 - Remove non-canonical names from being index
 // 2 - `implementedProtocolName` added to `Deserialized`
-private const val VERSION = 2
+// 3 - a `defimpl` is indexed under the module Elixir defines, its protocol and `for:` read through the aliases in scope
+private const val VERSION = 3

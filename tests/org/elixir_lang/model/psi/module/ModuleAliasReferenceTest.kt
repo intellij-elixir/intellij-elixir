@@ -45,9 +45,12 @@ class ModuleAliasReferenceTest : PlatformTestCase() {
     fun testMultiAliasQualifierHostsAModuleReference() =
         assertHostsModuleReference("alias Foo.{A}\n", "Foo", hosts = true)
 
-    /** `M` of `alias Foo.Bar, as: M` is no declaration, so it hosts a reference that Ctrl+Click follows. */
-    fun testAsValueHostsAModuleReference() =
-        assertHostsModuleReference("alias Foo.Bar, as: M\n", "M", hosts = true)
+    /** `M` of `alias Foo.Bar, as: M` declares the name `M`, so it hosts no reference. */
+    fun testAsValueHostsNoModuleReference() =
+        assertHostsModuleReference("alias Foo.Bar, as: M\n", "M", hosts = false)
+
+    fun testImplModuleHostsAModuleReference() =
+        assertHostsModuleReference("defmodule M do\n  @impl Foo.Behaviour\n  def f, do: 1\nend\n", "Foo.Behaviour", hosts = true)
 
     /** `BitString` is the `defimpl ..., for: BitString` pseudo-module of bitstrings, which no module declares. */
     fun testBitStringHostsNoModuleReference() =

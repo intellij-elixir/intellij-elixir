@@ -4,10 +4,10 @@ ref	other	301
 ref	nothing	66
 alias	matched	2408
 alias	nothing	38
-def	matched	71
-def	nothing	1470
-declaration	matched	72
-declaration	nothing	23
+def	matched	72
+def	nothing	1469
+declaration	matched	73
+declaration	nothing	22
 no use	ref	Kernel	@	1	78	elixir/calendar/date_range_test.exs:11:3
 no use	ref	Kernel	sigil_D	2	166	elixir/calendar/date_range_test.exs:11:25
 no use	ref	Kernel	sigil_N	2	2	elixir/calendar/date_range_test.exs:109:24
@@ -90,7 +90,7 @@ nothing	def	MacroTest	177	MacroTest:28
 nothing	def	MapTest.ExternalUser	2	MapTest.ExternalUser:270
 nothing	def	MapTest.LocalUser	2	MapTest.LocalUser:465
 nothing	def	Module.Types.ExprTest	140	Module.Types.ExprTest:6
-nothing	def	Protocol.ConsolidationTest.WithAny.Map	2	Protocol.ConsolidationTest.WithAny.Map:17
+nothing	def	Protocol.ConsolidationTest.WithAny.Map	1	Protocol.ConsolidationTest.WithAny.Map:17
 nothing	def	ProtocolTest	28	ProtocolTest:7
 nothing	def	Registry.CommonTest	27	Registry.CommonTest:7
 nothing	def	Registry.LockTest	9	Registry.LockTest:85
@@ -114,6 +114,6 @@ nothing	declaration	Kernel.GuardTest.OverriddenFunUsage	4	elixir/kernel/guard_te
 nothing	declaration	Kernel.GuardTest.TryUsage	1	elixir/kernel/guard_test.exs:427
 nothing	declaration	Kernel.ImplTest.ImplAttributes	6	elixir/kernel/impl_test.exs:82
 nothing	declaration	ModuleTest.OnDefinition	2	elixir/module_test.exs:155
-nothing	declaration	WithAny.Integer	2	elixir/protocol/consolidation_test.exs:81
+nothing	declaration	ProtocolTest.Multi.Atom	1	elixir/protocol_test.exs:250
 nothing	declaration	ProtocolTest.SampleWithCallbacks	3	elixir/protocol_test.exs:350
 nothing	declaration	IEx.AutocompleteTest.NoDocs	1	iex/iex/autocomplete_test.exs:565

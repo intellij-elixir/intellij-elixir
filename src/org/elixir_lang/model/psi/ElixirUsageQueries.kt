@@ -17,6 +17,7 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.ResolveResult
+import com.intellij.psi.ResolveState
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.search.LocalSearchScope
 import com.intellij.psi.search.SearchScope
@@ -33,6 +34,8 @@ import com.intellij.util.Query
 import com.intellij.util.UniqueResultsQuery
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ElixirLanguage
+import org.elixir_lang.code_insight.defaults
+import org.elixir_lang.code_insight.definition
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.declaration.Resolved
@@ -46,6 +49,7 @@ import org.elixir_lang.heex.isInHeex
 import org.elixir_lang.heex.xml.ComponentTagName
 import org.elixir_lang.heex.xml.HeexComponentResolver
 import org.elixir_lang.injection.PsiLanguageInjectionHost
+import org.elixir_lang.model.psi.alias.AliasSymbol
 import org.elixir_lang.model.psi.atom.AtomReference
 import org.elixir_lang.model.psi.callback.BehaviourMembership
 import org.elixir_lang.model.psi.callback.Callback
@@ -55,6 +59,7 @@ import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.model.psi.module.ModuleSymbol
+import org.elixir_lang.model.psi.module.chainNodes
 import org.elixir_lang.model.psi.module_attribute.ModuleAttributeReference
 import org.elixir_lang.model.psi.module_attribute.ModuleAttributeSymbol
 import org.elixir_lang.model.psi.protocol.ProtocolFunction
@@ -69,9 +74,11 @@ import org.elixir_lang.model.psi.words.WordOccurrenceMapper
 import org.elixir_lang.model.psi.words.buildQueryFromLeaves
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module.ELIXIR_PREFIX
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.moduleAttributeName
 import org.elixir_lang.psi.impl.identifierTextRange
+import org.elixir_lang.psi.impl.multipleAliasesMember
 import org.elixir_lang.psi.scope.ancestorTypeSpec
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.reference.Callable
@@ -93,8 +100,8 @@ import java.util.concurrent.Callable as JCallable
  *
  * - Every searchable symbol contributes its self-declaration usage.
  * - A [ProtocolFunction] additionally contributes each **call site** that dispatches to it, each atom and import key
- *   naming it, and each implementing `def`/`defmacro` clause inside a `defimpl` of the same protocol, each a
- *   declaration, and every use of those definitions (so rename keeps every implementation in sync, and Find Usages
+ *   naming it, and each implementing `def`/`defmacro` clause inside a `defimpl` of the same protocol, and every use
+ *   of those definitions (so rename keeps every implementation in sync, and Find Usages
  *   lists what rename touches).
  * - A [FunctionSymbol] that implements a callback or a protocol function also contributes everything that member does.
  * - A [FunctionSymbol] additionally contributes each **call site** that dispatches to it.
@@ -167,11 +174,45 @@ internal object ElixirUsageQueries {
 
         val all = queries + with.flatMap { ownSearchRequests(project, it, searchScope) }
 
-        return listOf(
-            UniqueResultsQuery(all.reduce { merged, next -> MergeQuery(merged, next) }) { usage ->
-                (usage as? PsiUsage)?.let { it.file to it.range } ?: usage
-            }
-        )
+        return listOf(ImplementationOverDeclaration(all.reduce { merged, next -> MergeQuery(merged, next) }))
+    }
+
+    /**
+     * [query]'s usages, one per file and range: where an implementation and a declaration share one, the
+     * implementation, so that a head implementing one symbol of the search is listed though another declares it;
+     * elsewhere the first found.
+     */
+    private class ImplementationOverDeclaration(private val query: Query<out Usage>) : AbstractQuery<Usage>() {
+        override fun processResults(consumer: Processor<in Usage>): Boolean {
+            val lock = Any()
+            val emitted = HashSet<Any>()
+            val held = LinkedHashMap<Any, Usage>()
+
+            val completed = delegateProcessResults(query, Processor { usage: Usage ->
+                ProgressManager.checkCanceled()
+                val key = (usage as? PsiUsage)?.let { it.file to it.range } ?: usage
+                val shown = synchronized(lock) {
+                    when {
+                        key in emitted -> null
+                        usage.declaration -> {
+                            held.putIfAbsent(key, usage)
+                            null
+                        }
+                        else -> {
+                            emitted += key
+                            held.remove(key)?.takeUnless { (usage as? ElixirPsiUsage)?.usageType == IMPLEMENTATION } ?: usage
+                        }
+                    }
+                }
+
+                shown == null || consumer.process(shown)
+            })
+            if (!completed) return false
+
+            val declarations = synchronized(lock) { held.values.toList().also { held.clear() } }
+
+            return declarations.all { ReadAction.nonBlocking(JCallable { consumer.process(it) }).executeSynchronously() }
+        }
     }
 
     @RequiresReadLock
@@ -227,7 +268,8 @@ internal object ElixirUsageQueries {
                         injectedLanguageManager.injectedToHost(usage.file, usage.range),
                         usage.declaration,
                         usage.usageType,
-                        usage.usageTextByName
+                        usage.usageTextByName,
+                        usage.keptByRename
                     )
                 } else {
                     usage
@@ -268,6 +310,7 @@ internal object ElixirUsageQueries {
 
             is ModuleSymbol -> {
                 queries += moduleUsageQuery(project, target, searchScope)
+                queries += currentModuleUsageQuery(project, target, searchScope)
             }
 
             is TypeSymbol -> {
@@ -285,6 +328,10 @@ internal object ElixirUsageQueries {
 
             is VariableSymbol -> {
                 queries += variableUsageQuery(project, target, searchScope)
+            }
+
+            is AliasSymbol -> {
+                queries += aliasUsageQuery(project, target, searchScope)
             }
         }
         return queries
@@ -325,10 +372,9 @@ internal object ElixirUsageQueries {
 
     /**
      * For each implementing definition [implementerAt] finds at an occurrence of [name]: the other clauses of the
-     * function it defines, which implement nothing themselves, as a default argument's header leaves them, and its
-     * uses. One search per definition, however many clauses of one function there are. The implementing definitions
-     * are found everywhere, so that a search limited to a client lists its calls of an implementation defined outside
-     * it; only the uses are limited to [searchScope].
+     * function it defines, which implement nothing themselves, and its uses. One search per definition, however many
+     * clauses of one function there are. The implementing definitions are found everywhere, so that a search limited
+     * to a client lists its calls of an implementation defined outside it; only the uses are limited to [searchScope].
      */
     private fun implementedQuery(
         project: Project,
@@ -511,20 +557,24 @@ internal object ElixirUsageQueries {
         }
     }
 
-    /**
-     * A definition that implements a callback or a protocol function, its [nameIdentifier] being the head's name. Its
-     * head is a declaration of the function.
-     */
+    /** A definition that implements a callback or a protocol function, its [nameIdentifier] being the head's name. */
     private class Implementer(val definition: Call, val nameIdentifier: PsiElement) {
+        /**
+         * An implementation, but a declaration of the function for a clause behind the head that declares its
+         * defaults: that head is the listed implementation, as a function's own other clauses are declarations.
+         */
         @RequiresReadLock
-        fun usage(): PsiUsage =
-            ElixirPsiUsage.create(
+        fun usage(): PsiUsage {
+            val behindDefaultsHead = isBehindDefaultsHead(definition)
+
+            return ElixirPsiUsage.create(
                 nameIdentifier,
                 nameRangeIn(nameIdentifier),
-                declaration = true,
-                usageType = IMPLEMENTATION,
+                declaration = behindDefaultsHead,
+                usageType = IMPLEMENTATION.takeUnless { behindDefaultsHead },
                 usageTextByName = UseSymbols.nameText(nameIdentifier)
             )
+        }
     }
 
     /**
@@ -573,6 +623,24 @@ internal object ElixirUsageQueries {
         val nameIdentifier = DeclaringForm.names(definition, form).singleOrNull() ?: return null
 
         return Implementer(definition, nameIdentifier)
+    }
+
+    /**
+     * Whether [definition] is a clause after an earlier one of the same name and definition that declares default
+     * arguments, as a bodiless head does for the clauses below it.
+     */
+    @RequiresReadLock
+    private fun isBehindDefaultsHead(definition: Call): Boolean {
+        val (name, arityInterval) = CallDefinitionClause.nameArityInterval(definition, ResolveState.initial()) ?: return false
+        if (arityInterval.singleOrNull() == null) return false
+        val own = arityInterval.definition()
+
+        return generateSequence(definition.prevSibling) { it.prevSibling }
+            .filterIsInstance<Call>()
+            .mapNotNull { CallDefinitionClause.nameArityInterval(it, ResolveState.initial()) }
+            .any { earlier ->
+                earlier.name == name && earlier.arityInterval.defaults() > 0 && earlier.arityInterval.definition() == own
+            }
     }
 
     /**
@@ -634,6 +702,18 @@ internal object ElixirUsageQueries {
             VariableUsageMapper(symbol.createPointer())
         )
 
+    private fun aliasUsageQuery(
+        project: Project,
+        symbol: AliasSymbol,
+        searchScope: SearchScope
+    ): Query<out PsiUsage> =
+        wordQuery(
+            project,
+            symbol.searchText,
+            symbol.maximalSearchScope.intersectWith(searchScope),
+            AliasUsageMapper(symbol.createPointer())
+        )
+
     private fun moduleAttributeReadUsageQuery(
         project: Project,
         symbol: ModuleAttributeSymbol,
@@ -673,6 +753,50 @@ internal object ElixirUsageQueries {
                 .buildQueryFromLeaves(ModuleUsageMapper(symbol.createPointer()))
         }
 
+    /**
+     * The `__MODULE__` sites in the file declaring [symbol] that name it. Each names the module it is written in, not
+     * [symbol] by name, so a rename leaves it ([ElixirPsiUsage.keptByRename]).
+     */
+    private fun currentModuleUsageQuery(
+        project: Project,
+        symbol: ModuleSymbol,
+        searchScope: SearchScope
+    ): Query<out PsiUsage> =
+        literalWordQuery(
+            project,
+            Function.__MODULE__,
+            LocalSearchScope(symbol.file).intersectWith(searchScope),
+            CurrentModuleUsageMapper(symbol.createPointer()),
+            injections = false
+        )
+
+    /** A `__MODULE__` whose reference resolves to the module. */
+    private class CurrentModuleUsageMapper(
+        private val symbolPointer: Pointer<out ModuleSymbol>
+    ) : WordOccurrenceMapper<PsiUsage> {
+        @RequiresReadLock
+        override fun map(leaf: PsiElement, offsetInLeaf: Int): Collection<PsiUsage> {
+            val symbol = symbolPointer.dereference() ?: return emptyList()
+            val site = generateSequence(leaf) { it.parent }
+                .firstOrNull { it is Call || it is ElixirVariable }
+                ?.takeIf(__MODULE__::isUse)
+                ?: return emptyList()
+
+            return if (PsiSymbolReferenceService.getService().getReferences(site).any { it.resolvesTo(symbol) }) {
+                listOf(
+                    ElixirPsiUsage.create(
+                        site,
+                        TextRange(0, site.textLength),
+                        usageType = MODULE_REFERENCE,
+                        keptByRename = true
+                    )
+                )
+            } else {
+                emptyList()
+            }
+        }
+    }
+
     private class ModuleUsageMapper(
         private val symbolPointer: Pointer<out ModuleSymbol>
     ) : WordOccurrenceMapper<PsiUsage> {
@@ -680,35 +804,36 @@ internal object ElixirUsageQueries {
         override fun map(leaf: PsiElement, offsetInLeaf: Int): Collection<PsiUsage> {
             val symbol = symbolPointer.dereference() ?: return emptyList()
 
-            // Walk up to the outermost QualifiableAlias containing this leaf.
-            val alias = generateSequence(leaf) { it.parent }
-                .filterIsInstance<QualifiableAlias>()
-                .lastOrNull()
+            val alias = PsiTreeUtil.getParentOfType(leaf, QualifiableAlias::class.java, false)?.outerMostQualifiableAlias()
                 ?: return emptyList()
 
-            // Skip module declaration names - null reference by convention.
-            // The declaration is already contributed by ElixirDirectUsageQuery.
             if (alias.reference == null) return emptyList()
 
-            // Primary: pure structural match via fullyQualifiedName(). Works for:
-            //   alias MyApp.Module, use MyApp.Module, MyApp.{Module, Other}, MyApp.Module in code
-            val fqn = alias.fullyQualifiedName().removePrefix(ELIXIR_PREFIX)
-            if (fqn == symbol.moduleName) return listOf(moduleNameUsage(alias, symbol))
+            val boundHead = AliasSymbol.usedAt(alias)?.first
+            // A name an `as:` binds is that `as:`'s ([AliasSymbol]), whatever module it names.
+            if (boundHead === alias) return emptyList()
 
-            if (!symbol.moduleName.endsWith(".$fqn")) return emptyList()
+            val fqn = alias.fullyQualifiedName().removePrefix(ELIXIR_PREFIX)
+
+            // A name whose head an `as:` binds, `R.Sub` after `alias Foo.Bar, as: R`, names its module through that
+            // `as:`, whatever it spells. Any other alias in scope only adds a qualifier, so the name ends the module's.
+            if (boundHead == null && fqn != symbol.moduleName && !symbol.moduleName.endsWith(".$fqn")) return emptyList()
 
             // A name no alias in scope applies to is the module it says ([ModuleResolver.writtenName]).
-            if (ModuleResolver.writtenName(alias).absolute) return emptyList()
+            if (ModuleResolver.writtenName(alias).absolute) {
+                return if (fqn == symbol.moduleName) listOf(moduleNameUsage(alias, symbol)) else emptyList()
+            }
 
             val named = LexicalAliases.named(alias)
 
-            // Secondary: a name the aliases in lexical scope at it make the module, `Module` after
-            // `alias MyApp.Module`, or `Inner.Sub` after `alias A.Inner`. A form before it that may store any alias
-            // still leaves the alias it follows.
+            // A name the aliases in lexical scope at it make the module, `Module` after `alias MyApp.Module`, or
+            // `Inner.Sub` after `alias A.Inner`. A form before it that may store any alias still leaves the alias it
+            // follows.
             val namesIt = named?.module?.removePrefix(ELIXIR_PREFIX) == symbol.moduleName
 
             return when {
-                namesIt && fqn == symbol.searchText ->
+                // A name shorter than the module, `Module` after `alias MyApp.Module`.
+                namesIt && fqn == symbol.searchText && fqn != symbol.moduleName ->
                     listOf(
                         ElixirPsiUsage.create(
                             alias,
@@ -720,9 +845,9 @@ internal object ElixirUsageQueries {
                             usageTextByName = { newName -> newName.substringAfterLast('.') }
                         )
                     )
-                // A partly qualified name they make the module, `Inner.Sub`. Tertiary: where they name no module for
-                // it, or name another after a form that may store any alias, such as a `use` whose `__using__` aliases
-                // it, which module it names is the resolver's answer.
+                // A partly qualified name they make the module, `Inner.Sub`. Where they name no module for it, or name
+                // another after a form that may store any alias, such as a `use` whose `__using__` aliases it, which
+                // module it names is the resolver's answer.
                 namesIt || named?.known != true && symbol in ModuleReference.resolve(alias, fqn) ->
                     listOf(moduleNameUsage(alias, symbol))
                 else -> emptyList()
@@ -730,24 +855,37 @@ internal object ElixirUsageQueries {
         }
 
         /**
-         * [alias] spelling [symbol]'s name, or a suffix of it.
+         * [alias] naming [symbol].
          *
          * A rename's new name replaces the name as declared ([ModuleSymbol.targetName]), so the module's new name is
          * the rest of the old one, `Outer.` for `Renamee` declared in `Outer`, then the new name. Where [alias]
          * spells only a suffix - `Renamee` in `alias Grouped.{Renamee, Sibling}`, or inside `Outer` - the qualifier
          * it leaves out is left out of the new text too, or the member would become `Grouped.Fresh`. A rename
          * that moves the module out of that qualifier cannot be written there, so the full name is.
+         *
+         * Where [alias] has a qualifier of its own, not a group's, its head stands for the module less the rest of
+         * [alias], and stays written as the head: `Inner.Sub` after `alias A.Inner` becomes `Inner.Other` for `A.Inner.Other`, and `R.Sub` after
+         * `alias Foo.Bar, as: R` becomes `R.Other` for `Foo.Bar.Other`.
          */
         private fun moduleNameUsage(alias: QualifiableAlias, symbol: ModuleSymbol): PsiUsage {
             val moduleName = symbol.shownName
-            val declaredPrefix =
-                if (moduleName.endsWith(symbol.targetName)) moduleName.removeSuffix(symbol.targetName) else ""
-            val qualifierPrefix = if (moduleName.endsWith(alias.text)) moduleName.removeSuffix(alias.text) else ""
+            val declaredPrefix = symbol.declaredPrefix
+            val head = chainNodes(alias).last()
+            val tail = alias.text.removePrefix(head.text)
+            val (qualifierPrefix, writtenPrefix) =
+                if (tail.isNotEmpty() && moduleName.endsWith(tail) && alias.multipleAliasesMember() == null) {
+                    "${moduleName.removeSuffix(tail)}." to "${head.text}."
+                } else {
+                    (if (moduleName.endsWith(alias.text)) moduleName.removeSuffix(alias.text) else "") to ""
+                }
             val usageTextByName: ((String) -> String)? =
-                if (declaredPrefix == qualifierPrefix) {
+                if (declaredPrefix == qualifierPrefix && writtenPrefix.isEmpty()) {
                     null
                 } else {
-                    { newName -> (declaredPrefix + newName).removePrefix(qualifierPrefix) }
+                    { newName ->
+                        val name = declaredPrefix + newName
+                        if (name.startsWith(qualifierPrefix)) writtenPrefix + name.removePrefix(qualifierPrefix) else name
+                    }
                 }
 
             return ElixirPsiUsage.create(
@@ -1194,6 +1332,25 @@ internal object ElixirUsageQueries {
                     usageType = SPECIFICATION
                 )
             )
+        }
+    }
+
+    /** A use of the name [AliasSymbol] declares: the head of a name that [AliasSymbol.usedAt] says that `as:` binds. */
+    private class AliasUsageMapper(
+        private val symbolPointer: Pointer<out AliasSymbol>
+    ) : WordOccurrenceMapper<PsiUsage> {
+        @RequiresReadLock
+        override fun map(leaf: PsiElement, offsetInLeaf: Int): Collection<PsiUsage> {
+            val symbol = symbolPointer.dereference() ?: return emptyList()
+            val alias = PsiTreeUtil.getParentOfType(leaf, QualifiableAlias::class.java, false)?.outerMostQualifiableAlias()
+                ?: return emptyList()
+            val (head, bound) = AliasSymbol.usedAt(alias) ?: return emptyList()
+
+            return if (bound == symbol && PsiTreeUtil.isAncestor(head, leaf, false)) {
+                listOf(ElixirPsiUsage.create(head, TextRange(0, head.textLength), usageType = MODULE_REFERENCE))
+            } else {
+                emptyList()
+            }
         }
     }
 

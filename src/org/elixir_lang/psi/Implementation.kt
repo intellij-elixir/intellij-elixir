@@ -8,10 +8,15 @@ import com.intellij.usageView.UsageViewTypeLocation
 import com.intellij.util.Processor
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module.NO_VALUE
-import org.elixir_lang.Module.concat
+import org.elixir_lang.Module.atom
 import org.elixir_lang.Module.indexName
+import org.elixir_lang.Module.nest
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.sourceFor
+import org.elixir_lang.expander.LexicalAliases
+import org.elixir_lang.expander.implementationName
+import org.elixir_lang.language_level.ElixirLanguageLevel
+import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.config.KeyAtom
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
@@ -46,16 +51,43 @@ object Implementation {
     @RequiresReadLock
     fun name(call: SyntacticCall): String? = nameCollection(call)?.singleOrNull()
 
-    /** A `PROTOCOL.FOR` name for each module the implementation is for, as [forNames] gives them. */
+    /** The module the implementation defines for each module it is for, as [names] gives them. */
     @RequiresReadLock
-    fun nameCollection(call: SyntacticCall): Collection<String>? {
-        val protocolName = protocolName(call) ?: return null
+    fun nameCollection(call: SyntacticCall): Collection<String>? = names(call)?.values
 
-        return forNames(call)?.map { forName -> name(protocolName, forName) }
+    /**
+     * The module the `defimpl` [call] defines for each module its `for:` names ([forNames]): the modules
+     * [LexicalAliases.implementations] reads where it reads each, else each joined from the protocol and `for:` as
+     * written; `null` where they can't be read.
+     */
+    @RequiresReadLock
+    fun names(call: SyntacticCall): Map<String, String>? {
+        val forNames = forNames(call) ?: return null
+        LexicalAliases.implementations(SyntacticCall.call(call))
+            ?.takeIf { it.size == forNames.size }
+            ?.filterNotNull()
+            ?.takeIf { it.size == forNames.size }
+            ?.let { modules -> return forNames.zip(modules.map(::indexName)).toMap() }
+        val protocolName = protocolName(call) ?: return null
+        val level = ElixirLanguageLevelResolver.languageLevelFor(SyntacticCall.call(call))
+
+        return forNames.mapNotNull { forName -> name(level, protocolName, forName)?.let { forName to it } }.toMap()
     }
 
-    /** The `PROTOCOL.FOR` name of [protocolName]'s implementation for [forName], one of its [forNames]. */
-    fun name(protocolName: String, forName: String): String = concat(protocolName, forName)
+    /**
+     * The module [protocolName]'s implementation for [forName] is at [level], as [implementationName] joins them; a
+     * name with no value nested as it is. `null` past an atom's length.
+     */
+    private fun name(level: ElixirLanguageLevel, protocolName: String, forName: String): String? {
+        val protocol = atom(protocolName)
+        val forModule = atom(forName)
+
+        return if (protocol == null || forModule == null) {
+            nest(protocolName, forName)
+        } else {
+            implementationName(level, protocol, forModule)?.let(::indexName)
+        }
+    }
 
     @RequiresReadLock
     fun forNames(call: Call): Collection<String>? = forNames(SyntacticCall.of(call))

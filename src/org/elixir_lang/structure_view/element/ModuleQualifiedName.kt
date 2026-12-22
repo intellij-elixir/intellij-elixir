@@ -7,6 +7,7 @@ import org.elixir_lang.Module.nonElixirAtom
 import org.elixir_lang.psi.Implementation
 import org.elixir_lang.psi.Module
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.impl.enclosingMacroCall
 
 /**
@@ -49,7 +50,7 @@ data class ModuleQualifiedName(val location: String?, val name: String) {
 
             // A `for:` list compiles to one module per entry and the tree builds a single node for all
             // of them, so it is named after the whole list.
-            return forNames.singleOrNull()?.let { forName -> split(Implementation.name(protocolName, forName)) }
+            return forNames.singleOrNull()?.let { SyntacticCall.of(this).canonicalName()?.let(::split) }
                 ?: ModuleQualifiedName(protocolName, Implementation.forText(forNames))
         }
 

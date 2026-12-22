@@ -3,6 +3,8 @@ package org.elixir_lang.expander
 import com.intellij.openapi.util.Key
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
+import com.intellij.psi.stubs.StubBuildCachedValuesManager
+import com.intellij.psi.stubs.StubBuildCachedValuesManager.StubBuildCachedValue
 import com.intellij.psi.util.CachedValue
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
@@ -20,6 +22,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.TAP_AND_THEN_MACROS
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElementLowering
 import org.elixir_lang.lowering.ElixirAst
+import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirStabBody
 import org.elixir_lang.psi.Module as DefModule
 import org.elixir_lang.psi.QuoteMacro
@@ -95,19 +98,31 @@ fun aliasStore(call: Call, level: ElixirLanguageLevel): AliasStore =
         }
     }
 
-private val ALIAS_STORES =
-    Key.create<CachedValue<ConcurrentHashMap<ElixirLanguageLevel, AliasStore>>>("org.elixir_lang.expander.aliasStore")
+private val ALIAS_STORES = LevelCache<AliasStore>("org.elixir_lang.expander.aliasStore")
 
-/** What [compute] gives for [element] at [level], kept with [element] under [key] until the PSI changes. */
+/** The keys an answer for each language level is kept with an element under: [held] until the PSI changes, [building] while stubs build. */
+internal class LevelCache<T : Any>(name: String) {
+    val held = Key.create<CachedValue<ConcurrentHashMap<ElixirLanguageLevel, T>>>(name)
+    val building = Key.create<StubBuildCachedValue<ConcurrentHashMap<ElixirLanguageLevel, T>>>("$name.stub.building")
+}
+
+/**
+ * What [compute] gives for [element] at [level], kept with [element] under [cache] until the PSI changes, or, while
+ * stubs build, which reads a stub-building file's aliases, for that build.
+ */
 @RequiresReadLock
 internal fun <T : Any> cached(
     element: PsiElement,
-    key: Key<CachedValue<ConcurrentHashMap<ElixirLanguageLevel, T>>>,
+    cache: LevelCache<T>,
     level: ElixirLanguageLevel,
     compute: () -> T,
 ): T =
-    CachedValuesManager.getCachedValue(element, key) {
-        CachedValueProvider.Result.create(ConcurrentHashMap<ElixirLanguageLevel, T>(), PsiModificationTracker.MODIFICATION_COUNT)
+    if (StubBuildCachedValuesManager.isBuildingStubs) {
+        StubBuildCachedValuesManager.getCachedValueIfBuildingStubs(element, cache.building, Unit) { ConcurrentHashMap() }
+    } else {
+        CachedValuesManager.getCachedValue(element, cache.held) {
+            CachedValueProvider.Result.create(ConcurrentHashMap<ElixirLanguageLevel, T>(), PsiModificationTracker.MODIFICATION_COUNT)
+        }
     }.getOrPut(level, compute)
 
 /** What [call] does to the aliases of its scope, read from what it calls alone. */
@@ -205,8 +220,7 @@ internal fun callsAFunction(call: Call, level: ElixirLanguageLevel): Boolean =
             } == true
         }
 
-private val CALLS_A_FUNCTION =
-    Key.create<CachedValue<ConcurrentHashMap<ElixirLanguageLevel, Boolean>>>("org.elixir_lang.expander.callsAFunction")
+private val CALLS_A_FUNCTION = LevelCache<Boolean>("org.elixir_lang.expander.callsAFunction")
 
 /** The code a macro [call] is given: its `do` block, or its [blockKeywordPairs]. */
 private fun code(call: Call): List<PsiElement> = call.doBlock?.let { listOf(it) } ?: call.blockKeywordPairs()
@@ -394,6 +408,7 @@ private fun earlierInScope(element: PsiElement, until: PsiElement? = null): Sequ
         .flatMap { it.siblingExpressions(forward = false, withSelf = false) }
         .flatMap { earlier ->
             when {
+                earlier is Call && CallDefinitionClause.isWrittenHead(SyntacticCall.of(earlier)) -> emptySequence()
                 earlier is Call -> sequenceOf(earlier)
                 earlier.parent is PsiFile || earlier.parent is ElixirStabBody -> exposedCalls(earlier, emptyList())
                 else -> emptySequence()

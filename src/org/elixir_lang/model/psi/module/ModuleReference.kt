@@ -43,6 +43,9 @@ class ModuleReference(
             return resolve(entrance, ModuleName(rooted ?: name, absolute = rooted != null))
         }
 
+        /** The module [atom] is, as [org.elixir_lang.expander.LexicalAliases] names one, which no `alias` applies to. */
+        fun moduleName(atom: String): ModuleName = ModuleName(org.elixir_lang.Module.indexName(atom), absolute = true)
+
         /** The modules [module] names as seen from [entrance]: the aliases in scope apply to it unless it is absolute. */
         @RequiresReadLock
         fun resolve(entrance: PsiElement, module: ModuleName): List<ModuleSymbol> {

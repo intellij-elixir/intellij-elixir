@@ -14,6 +14,7 @@ import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.expander.ExpanderSource
+import org.elixir_lang.model.psi.alias.AliasSymbol
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirIdentifier
 import org.elixir_lang.psi.ElixirRelativeIdentifier
@@ -23,6 +24,7 @@ import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.__MODULE__
 import org.elixir_lang.psi.__module__.currentModularAt
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.impl.declaresAName
 import org.elixir_lang.psi.impl.declaringModuleCall
 import org.elixir_lang.psi.impl.call.computeReference
 import org.elixir_lang.psi.impl.isInterpolatedWithin
@@ -138,7 +140,7 @@ internal object DocumentedAt {
     private fun aliasAt(element: PsiElement): QualifiableAlias? {
         var alias = PsiTreeUtil.getParentOfType(element, QualifiableAlias::class.java, false) ?: return null
 
-        while (declaringModuleCall(alias) == null && alias.reference == null) {
+        while (!declaresAName(alias) && alias.reference == null) {
             alias = alias.parent as? QualifiableAlias ?: return null
         }
 
@@ -153,5 +155,8 @@ internal object DocumentedAt {
 
     /** The modular [alias] declares, else the one modular its reference resolves to. */
     private fun moduleOf(alias: QualifiableAlias): PsiElement? =
-        declaringModuleCall(alias) ?: validTargets(alias.reference).filterIsInstance<Call>().singleOrNull { isModular(it) }
+        declaringModuleCall(alias)
+            ?: (AliasSymbol.modulesNamedAt(alias) ?: validTargets(alias.reference))
+                .filterIsInstance<Call>()
+                .singleOrNull { isModular(it) }
 }

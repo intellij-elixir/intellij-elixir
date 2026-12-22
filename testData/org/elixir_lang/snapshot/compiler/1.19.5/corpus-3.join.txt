@@ -4,7 +4,8 @@ ref	arity	1
 ref	other	26
 ref	nothing	44
 alias	matched	1909
-alias	no use	6
+alias	no use	2
+alias	other	4
 alias	nothing	64
 def	matched	108
 def	nothing	1546
@@ -25,7 +26,7 @@ nothing	ref	IO.ANSI	red_background	0	1	elixir/io/ansi_test.exs:115:20
 nothing	ref	IO.ANSI	light_red_background	0	1	elixir/io/ansi_test.exs:116:20
 nothing	alias	Foo	15	elixir/macro_test.exs:120:60
 no use	alias	Elixir	2	elixir/macro_test.exs:226:63
-no use	alias	MacroTest.Foo	4	elixir/macro_test.exs:234:81
+other	alias	MacroTest.Foo	4	elixir/macro_test.exs:234:81
 nothing	alias	Foo.Baz	1	elixir/macro_test.exs:243:64
 nothing	alias	Bar.Baz	2	elixir/macro_test.exs:248:71
 nothing	alias	Other	2	elixir/macro_test.exs:395:28

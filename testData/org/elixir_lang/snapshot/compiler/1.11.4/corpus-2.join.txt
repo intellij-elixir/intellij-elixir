@@ -5,9 +5,9 @@ ref	nothing	58
 alias	matched	1838
 alias	other	44
 alias	nothing	34
-def	matched	49
-def	nothing	943
-declaration	matched	49
+def	matched	50
+def	nothing	942
+declaration	matched	50
 declaration	nothing	18
 no use	ref	Kernel	@	1	54	elixir/calendar/date_range_test.exs:7:3
 no use	ref	Kernel	sigil_D	2	105	elixir/calendar/date_range_test.exs:7:25
@@ -127,7 +127,7 @@ nothing	def	MacroTest	118	MacroTest:18
 nothing	def	MapTest.LocalUser	2	MapTest.LocalUser:418
 nothing	def	Module.Types.ExprTest	22	Module.Types.ExprTest:3
 nothing	def	Module.Types.UnifyTest	26	Module.Types.UnifyTest:3
-nothing	def	Protocol.ConsolidationTest.WithAny.Map	2	Protocol.ConsolidationTest.WithAny.Map:13
+nothing	def	Protocol.ConsolidationTest.WithAny.Map	1	Protocol.ConsolidationTest.WithAny.Map:13
 nothing	def	ProtocolTest	26	ProtocolTest:3
 nothing	def	StreamTest	161	StreamTest:3
 nothing	def	SupervisorTest	17	SupervisorTest:3
@@ -148,4 +148,4 @@ nothing	declaration	Kernel.GuardTest.OverriddenFunUsage	4	elixir/kernel/guard_te
 nothing	declaration	Kernel.GuardTest.TryUsage	1	elixir/kernel/guard_test.exs:407
 nothing	declaration	Kernel.ImplTest.ImplAttributes	6	elixir/kernel/impl_test.exs:73
 nothing	declaration	ModuleTest.OnDefinition	2	elixir/module_test.exs:163
-nothing	declaration	WithAny.Integer	1	elixir/protocol/consolidation_test.exs:67
+nothing	declaration	ProtocolTest.Multi.Atom	1	elixir/protocol_test.exs:197

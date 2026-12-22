@@ -694,7 +694,7 @@ private fun isElixirAlias(name: String): Boolean =
     name.startsWith("Elixir.") && name.removePrefix("Elixir.").firstOrNull()?.let { it in 'A'..'Z' } == true
 
 /** An alias of one segment, as `expand_as` splits it with `string:tokens/2`. */
-private fun isSimpleAlias(name: String): Boolean =
+internal fun isSimpleAlias(name: String): Boolean =
     isElixirAlias(name) && name.removePrefix("Elixir.").split('.').count { it.isNotEmpty() } == 1
 
 /** `expand_require/5`: [module] added to the requires, then aliased only as [opts]' `as:` says. */

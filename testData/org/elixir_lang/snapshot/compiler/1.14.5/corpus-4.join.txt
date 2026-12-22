@@ -8,7 +8,7 @@ alias	nothing	19
 def	matched	19
 def	nothing	449
 declaration	matched	18
-declaration	nothing	23
+declaration	nothing	22
 no use	ref	Kernel	sigil_s	2	81	elixir/code_normalizer/quoted_ast_test.exs:62:57
 no use	ref	Kernel	sigil_r	2	121	elixir/code_normalizer/quoted_ast_test.exs:86:41
 no use	ref	Kernel	sigil_S	2	49	elixir/code_normalizer/quoted_ast_test.exs:86:54
@@ -88,7 +88,7 @@ nothing	declaration	Kernel.GuardTest.SoftOrLogicUsage	1	elixir/kernel/guard_test
 nothing	declaration	Kernel.GuardTest.ImportUsage	1	elixir/kernel/guard_test.exs:365
 nothing	declaration	Kernel.QuoteTest.VarHygieneTest.NestedQuote	1	elixir/kernel/quote_test.exs:460
 nothing	declaration	Kernel.RaiseTest.BadFunction.Missing	2	elixir/kernel/raise_test.exs:408
-nothing	declaration	WithAny.Map	2	elixir/protocol/consolidation_test.exs:14
+nothing	declaration	WithAny.Map	1	elixir/protocol_test.exs:49
 nothing	declaration	ExUnit.CallbacksTest.OnExitErrorTest	1	ex_unit/ex_unit/callbacks_test.exs:133
 nothing	declaration	Logger.TranslatorTest.WeirdFunctionNamesGenServer	3	logger/logger/translator_test.exs:1008
 nothing	declaration	LoggerTest.PerModuleLevels	2	logger/logger_test.exs:153

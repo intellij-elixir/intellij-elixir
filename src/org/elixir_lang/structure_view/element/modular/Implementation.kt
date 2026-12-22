@@ -4,10 +4,11 @@ import com.intellij.navigation.ItemPresentation
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.navigation.item_presentation.Implementation
 import org.elixir_lang.psi.Implementation.forText
-import org.elixir_lang.psi.Implementation.name as implementationName
+import org.elixir_lang.psi.Implementation.names as implementationNames
 import org.elixir_lang.psi.Implementation.protocolName
 import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.SyntacticCall
 
 class Implementation : Module {
     /**
@@ -17,7 +18,7 @@ class Implementation : Module {
      * `null`.
      */
     override fun getName(): String? = if (forNameOverride != null) {
-        protocolName(navigationItem)?.let { protocolName -> implementationName(protocolName, forNameOverride) }
+        implementationNames(SyntacticCall.of(navigationItem))?.get(forNameOverride)
     } else if (navigationItem is NamedElement) {
         val namedElement = navigationItem as NamedElement
         namedElement.name

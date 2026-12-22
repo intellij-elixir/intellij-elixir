@@ -10,6 +10,7 @@ import org.elixir_lang.Module.NO_VALUE
 import org.elixir_lang.Module.nest
 import org.elixir_lang.Module.partial
 import org.elixir_lang.Module.split
+import org.elixir_lang.expander.LexicalAliases
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
@@ -24,9 +25,9 @@ import org.jetbrains.annotations.Contract
 
 @RequiresReadLock
 fun QualifiableAlias.computeReference(): PsiPolyVariantReference? =
-    if (declaringModuleCall(this) != null) {
+    if (declaresAName(this)) {
         null
-    } else when (val parent = this.parent) {
+    } else when (this.parent) {
         is QualifiableAlias ->
             // The outermost alias ending where this one ends represents the fully-qualified name.
             if (outermostEndingHere() === this) {
@@ -68,6 +69,14 @@ internal fun declaringModuleCall(name: PsiElement): Call? {
     return moduleCall.takeIf { PsiTreeUtil.isAncestor(firstPrimaryArgument, name, false) }
 }
 
+/**
+ * Whether [name] is, or is part of, the name a declaration gives: a module's in its declaration ([declaringModuleCall]),
+ * or the `as:` value of an `alias` or `require`. It is that declaration's anchor, which a reference, even an unresolving
+ * one, would shadow.
+ */
+@RequiresReadLock
+internal fun declaresAName(name: PsiElement): Boolean = declaringModuleCall(name) != null || Alias.asValueOf(name) != null
+
 fun QualifiableAlias.cachedReference(): PsiPolyVariantReference? =
     CachedValuesManager.getCachedValue(this) {
         CachedValueProvider.Result.create(computeReference(), this)
@@ -93,25 +102,19 @@ fun QualifiableAlias.isOutermostQualifiableAlias(): Boolean {
 }
 
 /**
- * Whether this alias node names a module: the outermost node of its chain, and neither a module declaration's name nor
- * a name no one module declares.
+ * Whether this alias node names a module: the outermost node of its chain, and neither a name a declaration gives
+ * ([declaresAName]) nor a name no one module declares.
  */
 @RequiresReadLock
 fun QualifiableAlias.namesAModule(): Boolean =
-    isOutermostQualifiableAlias() &&
-        // A declaration's name is an anchor owned by `ModuleSymbolDeclarationProvider`; a reference there, even an
-        // unresolving one, would shadow it.
-        declaringModuleCall(this) == null &&
-        !namesNoDeclaredModule()
+    isOutermostQualifiableAlias() && !declaresAName(this) && !namesNoDeclaredModule()
 
 /**
- * Whether the compiler requires the module this alias node names to exist: it [namesAModule], and it is neither the name
- * an `alias` or `require` gives a module with `as:`, which declares none, nor the `Foo` of `alias Foo.{A}`, which is
- * only the prefix of the members' names.
+ * Whether the compiler requires the module this alias node names to exist: it [namesAModule], and it is not the `Foo`
+ * of `alias Foo.{A}`, which is only the prefix of the members' names.
  */
 @RequiresReadLock
-fun QualifiableAlias.moduleMustExist(): Boolean =
-    namesAModule() && Alias.asValueOf(this) == null && !isMultipleAliasesQualifier()
+fun QualifiableAlias.moduleMustExist(): Boolean = namesAModule() && !isMultipleAliasesQualifier()
 
 /** Whether this alias is the `Foo` of `Foo.{A, B}`, as written. */
 private fun QualifiableAlias.isMultipleAliasesQualifier(): Boolean =
@@ -128,14 +131,16 @@ internal fun PsiElement.enclosingMultipleAliases(): QualifiedMultipleAliases? =
 /**
  * Whether the whole name of this alias is one no module declares, read as the compiler does: a leading `Elixir.` is
  * absolute, so `Elixir.BitString` is `BitString`, while the `BitString` of `alias Foo.{BitString}` is `Foo.BitString`.
- * A call that qualifies the name has no name here, so such an alias is never undeclared.
+ * A call that qualifies the name has no name here, so such an alias is never undeclared. A name written so is still
+ * the module the aliases in scope bind it to, as [LexicalAliases] reads them, where they bind it.
  *
  * - `Elixir` is only the implicit shared namespace of all aliases.
  * - `BitString` is the pseudo-module for bitstrings (`<<...>>`) of `defimpl ..., for: BitString`.
  */
 @RequiresReadLock
 private fun QualifiableAlias.namesNoDeclaredModule(): Boolean =
-    partial(QualifiableAliasImpl.fullyQualifiedName(this) { NO_VALUE }) in UNDECLARED_MODULE_NAMES
+    partial(QualifiableAliasImpl.fullyQualifiedName(this) { NO_VALUE }) in UNDECLARED_MODULE_NAMES &&
+        LexicalAliases.named(this)?.module?.let { partial(it) in UNDECLARED_MODULE_NAMES } ?: true
 
 private val UNDECLARED_MODULE_NAMES = setOf("Elixir", "BitString")
 
