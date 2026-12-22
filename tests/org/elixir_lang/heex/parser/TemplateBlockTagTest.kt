@@ -59,6 +59,16 @@ class TemplateBlockTagTest : PlatformTestCase() {
         inIf("<% %>")
     )
 
+    fun testCommentBeforeTheFirstClause() = assertParses(
+        "<%= case @a do %><%# c %><% 1 -> %>t<% _ -> %>u<% end %>",
+        lines("<%= case @a do %>", "<%# c %>", "<% 1 -> %>t", "<% _ -> %>u", "<% end %>"),
+        lines("<%= case @a do %>", "<%# c %>", "<%# d %>", "<% 1 -> %>t", "<% _ -> %>u", "<% end %>"),
+        heexOnly = listOf(
+            lines("<%= case @a do %>", "<%!-- c --%>", "<% 1 -> %>t", "<% _ -> %>u", "<% end %>"),
+            lines("<%= case @a do %>", "<%!-- c --%>", "<%!-- d --%>", "<% 1 -> %>t", "<% _ -> %>u", "<% end %>")
+        )
+    )
+
     fun testClausesAndBodies() = assertParses(
         "<%= case @a do %><% 1 -> %>t<% _ -> %>u<% end %>",
         lines("<%= case @a do %>", "<% 1 -> %>t", "<% _ -> %>u", "<% end %>"),
@@ -107,18 +117,21 @@ class TemplateBlockTagTest : PlatformTestCase() {
         assertEach(listOf(oneEndMissing), count = ::withinBudget) { errors -> "$errors errors, not 1".takeIf { errors != 1 } }
     }
 
-    private fun assertParses(vararg sources: String) =
-        assertEach(sources.toList()) { errors -> "$errors errors".takeIf { errors != 0 } }
+    private fun assertParses(vararg sources: String, heexOnly: List<String> = emptyList()) =
+        assertEach(sources.toList(), heexOnly) { errors -> "$errors errors".takeIf { errors != 0 } }
 
     /** Fails with every row, in every host, that [problem] finds fault with. */
     private fun assertEach(
         sources: List<String>,
+        heexOnly: List<String> = emptyList(),
         count: (Host, String) -> Int = ::errorCount,
         problem: (Int) -> String?
     ) {
         val failures = myFixture.withSigilInjection {
             Host.entries.flatMap { host ->
-                sources.mapNotNull { source ->
+                val rows = if (host == Host.EEX) sources else sources + heexOnly
+
+                rows.mapNotNull { source ->
                     problem(count(host, source))?.let { "${host.name}: ${source.replace("\n", "\\n")}: $it" }
                 }
             }

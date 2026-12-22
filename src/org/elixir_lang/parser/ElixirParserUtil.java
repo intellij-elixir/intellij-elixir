@@ -5,6 +5,7 @@ import com.intellij.lang.PsiParser;
 import com.intellij.lang.parser.GeneratedParserUtilBase;
 import com.intellij.openapi.progress.ProgressManager;
 import com.intellij.openapi.util.Key;
+import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.psi.TokenType;
 import com.intellij.psi.tree.IElementType;
 import com.intellij.psi.tree.TokenSet;
@@ -738,6 +739,17 @@ public class ElixirParserUtil extends GeneratedParserUtilBase {
         while (builder.getTokenType() == TokenType.BAD_CHARACTER) {
             builder.advanceLexer();
         }
+
+        return true;
+    }
+
+    /** Consumes a blank {@code EEX_DATA}, such as the line break before a comment tag on its own line. */
+    public static boolean blankEexData(@NotNull PsiBuilder builder, int level) {
+        if (builder.getTokenType() != ElixirTypes.EEX_DATA || !StringUtil.isEmptyOrSpaces(builder.getTokenText())) {
+            return false;
+        }
+
+        builder.advanceLexer();
 
         return true;
     }

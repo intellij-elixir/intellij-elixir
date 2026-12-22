@@ -1331,6 +1331,47 @@ public class ElixirParser implements PsiParser, LightPsiParser {
   }
 
   /* ********************************************************** */
+  // (&EEX_DATA <<blankEexData>>)? eexCommentTag
+  static boolean eexClauseComment(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "eexClauseComment")) return false;
+    if (!nextTokenIs(b, "", EEX_DATA, EEX_OPENING)) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = eexClauseComment_0(b, l + 1);
+    r = r && eexCommentTag(b, l + 1);
+    exit_section_(b, m, null, r);
+    return r;
+  }
+
+  // (&EEX_DATA <<blankEexData>>)?
+  private static boolean eexClauseComment_0(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "eexClauseComment_0")) return false;
+    eexClauseComment_0_0(b, l + 1);
+    return true;
+  }
+
+  // &EEX_DATA <<blankEexData>>
+  private static boolean eexClauseComment_0_0(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "eexClauseComment_0_0")) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = eexClauseComment_0_0_0(b, l + 1);
+    r = r && blankEexData(b, l + 1);
+    exit_section_(b, m, null, r);
+    return r;
+  }
+
+  // &EEX_DATA
+  private static boolean eexClauseComment_0_0_0(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "eexClauseComment_0_0_0")) return false;
+    boolean r;
+    Marker m = enter_section_(b, l, _AND_);
+    r = consumeToken(b, EEX_DATA);
+    exit_section_(b, l, m, r, false, null);
+    return r;
+  }
+
+  /* ********************************************************** */
   // EEX_COMMENT_MARKER EEX_COMMENT?
   static boolean eexCommentBody(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "eexCommentBody")) return false;
@@ -1349,6 +1390,20 @@ public class ElixirParser implements PsiParser, LightPsiParser {
     if (!recursion_guard_(b, l, "eexCommentBody_1")) return false;
     consumeToken(b, EEX_COMMENT);
     return true;
+  }
+
+  /* ********************************************************** */
+  // EEX_OPENING eexCommentBody EEX_CLOSING
+  public static boolean eexCommentTag(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "eexCommentTag")) return false;
+    if (!nextTokenIs(b, EEX_OPENING)) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = consumeToken(b, EEX_OPENING);
+    r = r && eexCommentBody(b, l + 1);
+    r = r && consumeToken(b, EEX_CLOSING);
+    exit_section_(b, m, EEX_TAG, r);
+    return r;
   }
 
   /* ********************************************************** */
@@ -1456,7 +1511,7 @@ public class ElixirParser implements PsiParser, LightPsiParser {
   }
 
   /* ********************************************************** */
-  // &EEX_CLOSING <<stabOperationAhead>> EEX_CLOSING EEX_OPENING EEX_EMPTY_MARKER
+  // &EEX_CLOSING <<stabOperationAhead>> EEX_CLOSING eexClauseComment* EEX_OPENING EEX_EMPTY_MARKER
   static boolean eexWhitespace(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "eexWhitespace")) return false;
     if (!nextTokenIs(b, EEX_CLOSING)) return false;
@@ -1464,7 +1519,9 @@ public class ElixirParser implements PsiParser, LightPsiParser {
     Marker m = enter_section_(b);
     r = eexWhitespace_0(b, l + 1);
     r = r && stabOperationAhead(b, l + 1);
-    r = r && consumeTokens(b, 0, EEX_CLOSING, EEX_OPENING, EEX_EMPTY_MARKER);
+    r = r && consumeToken(b, EEX_CLOSING);
+    r = r && eexWhitespace_3(b, l + 1);
+    r = r && consumeTokens(b, 0, EEX_OPENING, EEX_EMPTY_MARKER);
     exit_section_(b, m, null, r);
     return r;
   }
@@ -1477,6 +1534,17 @@ public class ElixirParser implements PsiParser, LightPsiParser {
     r = consumeToken(b, EEX_CLOSING);
     exit_section_(b, l, m, r, false, null);
     return r;
+  }
+
+  // eexClauseComment*
+  private static boolean eexWhitespace_3(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "eexWhitespace_3")) return false;
+    while (true) {
+      int c = current_position_(b);
+      if (!eexClauseComment(b, l + 1)) break;
+      if (!empty_element_parsed_guard_(b, "eexWhitespace_3", c)) break;
+    }
+    return true;
   }
 
   /* ********************************************************** */
