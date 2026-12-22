@@ -29,7 +29,6 @@ import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
 import com.intellij.openapi.vfs.newvfs.events.VFileContentChangeEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
-import com.intellij.ui.EditorNotifications
 import com.intellij.util.Function
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import kotlinx.coroutines.CancellationException
@@ -74,6 +73,7 @@ import org.elixir_lang.status_bar_widget.statusBarWidgetOn
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.util.awaitJpsProjectLoaded
 import org.elixir_lang.util.changeAPath
+import org.elixir_lang.util.updateEditorBanners
 import org.elixir_lang.validContentRoots
 import org.elixir_lang.validRoots
 import java.util.Collections
@@ -394,7 +394,6 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             onlyWorkingElixirSdk,
             deletions,
         )
-        // A project disposed meanwhile, as a light test's is between tests, has no editors to update.
         if (project.isDisposed) return
         // A folder both scans read keeps its deps, or its leftover, somewhere else: a whole sync takes the libraries
         // from where the deps are now. Open's own sync decides whether the first scan's folders need one.
@@ -413,7 +412,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         val changed = answer.value != now
         answer.value = now
         // The banners read the reader, so they are already right when its answer hasn't moved.
-        if (changed) EditorNotifications.getInstance(project).updateAllNotifications()
+        if (changed) updateEditorBanners(project)
         scanned.value = request to now
     }
 

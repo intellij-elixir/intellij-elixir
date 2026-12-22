@@ -9,7 +9,6 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootListener
 import com.intellij.openapi.projectRoots.ProjectJdkTable
-import com.intellij.ui.EditorNotifications
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.cancel
@@ -20,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.elixir_lang.sdk.SdkVersionsListener
 import org.elixir_lang.util.ElixirCoroutineService
+import org.elixir_lang.util.updateEditorBanners
 import com.intellij.util.messages.Topic
 import java.nio.file.Path
 import kotlin.time.Duration.Companion.milliseconds
@@ -143,7 +143,7 @@ internal class ToolManagerSdkAnalyser(private val project: Project) : Disposable
                     // "Configure from <tool manager>" action once assignments become available.
                     // The banner is first built before this async scan completes, so it must be
                     // re-rendered here.
-                    EditorNotifications.getInstance(project).updateAllNotifications()
+                    updateEditorBanners(project)
                 }
         }
     }

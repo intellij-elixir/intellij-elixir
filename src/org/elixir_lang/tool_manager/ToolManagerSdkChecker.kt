@@ -13,7 +13,6 @@ import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.toNioPathOrNull
 import com.intellij.platform.ide.progress.ModalTaskOwner
 import com.intellij.platform.ide.progress.runWithModalProgressBlocking
-import com.intellij.ui.EditorNotifications
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.concurrency.annotations.RequiresReadLock
@@ -33,6 +32,7 @@ import org.elixir_lang.sdk.elixir.knownOrNull
 import org.elixir_lang.sdk.elixir.sdk
 import org.elixir_lang.sdk.erlang_dependent.elixirAdditionalData
 import org.elixir_lang.sdk.wsl.wslCompat
+import org.elixir_lang.util.updateEditorBanners
 import org.jetbrains.annotations.VisibleForTesting
 import java.nio.file.Path
 
@@ -432,7 +432,7 @@ internal class ToolManagerSdkChecker(private val project: Project) {
                 }
             }
 
-            EditorNotifications.getInstance(project).updateAllNotifications()
+            updateEditorBanners(project)
         }
     }
 
