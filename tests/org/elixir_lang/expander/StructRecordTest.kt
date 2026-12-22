@@ -1,5 +1,6 @@
 package org.elixir_lang.expander
 
+import org.elixir_lang.language_level.ElixirLanguageFeature.DEFSTRUCT_ESCAPES_STRUCT
 import org.elixir_lang.language_level.ElixirLanguageFeature.STRUCT_OF_MODULE_BEING_DEFINED_NEVER_LOADED
 import org.elixir_lang.language_level.ElixirLanguageLevel
 
@@ -118,11 +119,38 @@ class StructRecordTest : ExpanderTestCase() {
                 "module Elixir.B stopped `%A{}` | def f/0 line 5 clauses 1",
         )
 
-    override fun expandAndRender(code: String, version: String): String {
-        val level = ElixirLanguageLevel.of(version)
-        val file = Expander.expandFile(lower(code, level), Env.empty(level, kernel), level, exports, structs, NO_APP_ENV)
+    fun testTheRecordHoldsEachDefaultInTheOrderWritten() =
+        assertRecords("defmodule A do\n  defstruct [:b, a: 1, c: [2]]\nend", "b" to "nil", "a" to "1", "c" to "[2]")
 
-        return file.modules.joinToString("\n") { ModuleRendering.render(code, it) }
+    fun testAFieldWrittenTwiceKeepsItsFirstPlaceAndItsLastDefault() =
+        assertRecords("defmodule A do\n  defstruct [a: 1, b: 2, a: 3]\nend", "a" to "3", "b" to "2")
+
+    /** The evaluator gives no value for a remote function's capture, which a default can be since `defstruct` escapes the struct. */
+    fun testADefaultThatCannotBeEvaluatedIsNotRecorded() =
+        assertRecords(
+            "defmodule A do\n  defstruct a: 1, b: &Unknown.value/0, c: [&Unknown.value/0]\nend",
+            "a" to "1", "b" to null, "c" to null,
+            versions = LEVELS.filter { DEFSTRUCT_ESCAPES_STRUCT.isSufficient(ElixirLanguageLevel.of(it)) },
+        )
+
+    /** At each of [versions], the struct `A` in [code] records [fields] in order, each with its default, `null` where it is not known. */
+    private fun assertRecords(code: String, vararg fields: Pair<String, String?>, versions: List<String> = LEVELS) {
+        assertFalse(versions.isEmpty())
+
+        for (version in versions) {
+            val struct = expandFile(code, version).modules.single().struct as ModuleStruct.Present
+
+            assertEquals(version, fields.toList(), struct.fields.map { it to struct.defaults[it]?.toString() })
+        }
+    }
+
+    override fun expandAndRender(code: String, version: String): String =
+        expandFile(code, version).modules.joinToString("\n") { ModuleRendering.render(code, it) }
+
+    private fun expandFile(code: String, version: String): FileExpansion {
+        val level = ElixirLanguageLevel.of(version)
+
+        return Expander.expandFile(lower(code, level), Env.empty(level, kernel), level, exports, structs, NO_APP_ENV)
     }
 
     /** The struct's definitions on [line] in a module that stopped, at [version]. */

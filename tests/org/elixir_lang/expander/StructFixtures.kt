@@ -16,11 +16,11 @@ internal object StructFixtures {
      */
     val STRUCTS = Structs { module ->
         when (module) {
-            "Elixir.URI" -> ModuleStruct.Present(URI_FIELDS, Enforced.Known(emptySet()))
-            "Elixir.Version" -> ModuleStruct.Present(VERSION_FIELDS, Enforced.Known(setOf("major", "minor", "patch")))
-            "Elixir.Legacy" -> ModuleStruct.Present(VERSION_FIELDS, Enforced.Unknown)
+            "Elixir.URI" -> ModuleStruct.Present(URI_FIELDS, Enforced.Known(emptySet()), emptyMap())
+            "Elixir.Version" -> ModuleStruct.Present(VERSION_FIELDS, Enforced.Known(setOf("major", "minor", "patch")), emptyMap())
+            "Elixir.Legacy" -> ModuleStruct.Present(VERSION_FIELDS, Enforced.Unknown, emptyMap())
             "Elixir.Handwritten" -> ModuleStruct.Unreadable
-            "Elixir.Defined" -> ModuleStruct.Present(emptySet(), Enforced.Known(emptySet()))
+            "Elixir.Defined" -> ModuleStruct.Present(emptySet(), Enforced.Known(emptySet()), emptyMap())
             else -> ModuleStruct.Absent
         }
     }
