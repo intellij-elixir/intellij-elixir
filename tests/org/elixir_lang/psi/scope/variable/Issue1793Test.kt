@@ -20,12 +20,6 @@ class Issue1793Test : PlatformTestCase() {
      * `total` is bound in `<% total = 1 %>` and used in a later `<%= total %>`, both inside the same
      * `<%= if @ok do %>` block. Resolution has to walk out of the using tag, across the `ElixirEex`
      * holding the block's template data, and into the binding tag.
-     *
-     * The `<p>a</p>` before the first nested tag is load-bearing, not decoration: without template
-     * data between the opening tag and the tag that follows it, the block does not parse - the
-     * `do` block is left unterminated and `<% end %>` falls out as a `PsiErrorElement`. Asserting a
-     * clean parse here keeps this a resolution test rather than one that would pass for the wrong
-     * reason.
      */
     fun testVariableBoundInOneTagResolvesFromALaterTag() {
         for (extension in listOf("eex", "leex", "heex")) {

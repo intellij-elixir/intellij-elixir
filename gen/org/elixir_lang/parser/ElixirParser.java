@@ -1456,14 +1456,26 @@ public class ElixirParser implements PsiParser, LightPsiParser {
   }
 
   /* ********************************************************** */
-  // EEX_CLOSING EEX_OPENING EEX_EMPTY_MARKER
+  // &EEX_CLOSING <<stabOperationAhead>> EEX_CLOSING EEX_OPENING EEX_EMPTY_MARKER
   static boolean eexWhitespace(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "eexWhitespace")) return false;
     if (!nextTokenIs(b, EEX_CLOSING)) return false;
     boolean r;
     Marker m = enter_section_(b);
-    r = consumeTokens(b, 0, EEX_CLOSING, EEX_OPENING, EEX_EMPTY_MARKER);
+    r = eexWhitespace_0(b, l + 1);
+    r = r && stabOperationAhead(b, l + 1);
+    r = r && consumeTokens(b, 0, EEX_CLOSING, EEX_OPENING, EEX_EMPTY_MARKER);
     exit_section_(b, m, null, r);
+    return r;
+  }
+
+  // &EEX_CLOSING
+  private static boolean eexWhitespace_0(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "eexWhitespace_0")) return false;
+    boolean r;
+    Marker m = enter_section_(b, l, _AND_);
+    r = consumeToken(b, EEX_CLOSING);
+    exit_section_(b, l, m, r, false, null);
     return r;
   }
 
