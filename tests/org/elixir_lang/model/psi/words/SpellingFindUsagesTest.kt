@@ -1,9 +1,9 @@
 package org.elixir_lang.model.psi.words
 
-import com.intellij.find.usages.api.PsiUsage
 import com.intellij.ide.impl.HeadlessDataManager
 import com.intellij.lang.injection.InjectedLanguageManager
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.code_insight.lineAt
 import org.elixir_lang.code_insight.psiUsagesAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.injection.ElixirSigilInjector
@@ -300,23 +300,10 @@ class SpellingFindUsagesTest : PlatformTestCase() {
     private fun usageLines(declaring: String, usingName: String?, using: String?): List<String> {
         if (usingName != null && using != null) myFixture.addFileToProject(usingName, using)
         myFixture.configureByText("declaring.ex", declaring)
-        val injected = InjectedLanguageManager.getInstance(project)
 
         return myFixture.psiUsagesAtCaret(project)
-            .map { usage -> hostLine(injected, usage) }
-            .filter { (name, _) -> if (using == null) name == "declaring.ex" else name == usingName }
-            .map { it.second }
-    }
-
-    @Suppress("UnstableApiUsage")
-    private fun hostLine(injected: InjectedLanguageManager, usage: PsiUsage): Pair<String, String> {
-        val inFragment = injected.isInjectedFragment(usage.file)
-        val file = if (inFragment) injected.getInjectionHost(usage.file)!!.containingFile else usage.file
-        val range = if (inFragment) injected.injectedToHost(usage.file, usage.range) else usage.range
-        val document = file.viewProvider.document!!
-        val number = document.getLineNumber(range.startOffset)
-        val line = document.charsSequence.subSequence(document.getLineStartOffset(number), document.getLineEndOffset(number))
-
-        return file.name to line.toString().trim()
+            .map { usage -> lineAt(usage.file, usage.range.startOffset) }
+            .filter { it.file == if (using == null) "declaring.ex" else usingName }
+            .map { it.text }
     }
 }
