@@ -10,7 +10,6 @@ import com.intellij.platform.backend.navigation.NavigationTarget
 import com.intellij.platform.backend.presentation.TargetPresentation
 import com.intellij.psi.PsiFile
 import com.intellij.psi.ResolveState
-import com.intellij.psi.SmartPointerManager
 import com.intellij.psi.search.SearchScope
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.model.psi.ElixirRenameTarget
@@ -25,6 +24,8 @@ import org.elixir_lang.structure_view.element.Callback as CallbackElement
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.call.OwnIdentity
 import org.elixir_lang.model.psi.type.TypeSymbol
+import org.elixir_lang.model.psi.anchoredPlace
+import org.elixir_lang.model.psi.placePointer
 
 /**
  * Symbol for a single `@callback`/`@macrocallback` name/arity declared by a behaviour module.
@@ -54,6 +55,12 @@ class Callback(
         val name = this.name
         val arity = this.arity
         val macro = this.macro
+        return placePointer(file, range, anchored = { attributePlace() }) { restoredFile, restoredRange ->
+            restored(restoredFile, restoredRange, moduleName, name, arity, macro)
+        }
+    }
+
+    private fun attributePlace(): Pointer<Pair<PsiFile, TextRange>>? {
         // Anchor to the enclosing `@callback`/`@macrocallback` module attribute (a stable ancestor)
         // rather than to the name-identifier element or a bare file range: an in-place (Shift+F6)
         // rename fully replaces the identifier's text, which swaps out the identifier leaf (collapsing
@@ -63,20 +70,9 @@ class Callback(
         val attribute = generateSequence(file.findElementAt(range.startOffset)) { it.parent }
             .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
             .firstOrNull { CallbackElement.`is`(it) && CallbackElement.nameIdentifier(it)?.let(UseSymbols::nameRange) == range }
-        if (attribute != null) {
-            val attributePointer = SmartPointerManager.getInstance(file.project)
-                .createSmartPsiElementPointer(attribute, file)
-            return Pointer {
-                val restoredAttribute = attributePointer.dereference() ?: return@Pointer null
-                val restoredRange = CallbackElement.nameIdentifier(restoredAttribute)?.let(UseSymbols::nameRange)
-                    ?: return@Pointer null
+            ?: return null
 
-                restored(restoredAttribute.containingFile, restoredRange, moduleName, name, arity, macro)
-            }
-        }
-        return Pointer.fileRangePointer(file, range) { restoredFile, restoredRange ->
-            restored(restoredFile, restoredRange, moduleName, name, arity, macro)
-        }
+        return anchoredPlace(attribute, file) { CallbackElement.nameIdentifier(it)?.let(UseSymbols::nameRange) }
     }
 
     // --- NavigationTarget ---

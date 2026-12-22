@@ -23,6 +23,7 @@ import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.model.psi.module.ModuleSymbol
 import org.elixir_lang.model.psi.module.chainNodes
+import org.elixir_lang.model.psi.fragmentPointer
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.ElixirAlias
 import org.elixir_lang.psi.QualifiableAlias
@@ -58,11 +59,14 @@ class AliasSymbol(
         }
 
     override fun createPointer(): Pointer<out AliasSymbol> {
-        // A rename replaces the name's leaf, so the pointer holds the directive and reads its `as:` again.
-        val directivePointer = PsiTreeUtil.getParentOfType(file.findElementAt(range.startOffset), Call::class.java)
-            ?.let(SmartPointerManager::createPointer)
+        fragmentPointer(file, range) { restoredFile, restoredRange ->
+            directive(restoredFile, restoredRange.startOffset)?.let(::named)
+        }?.let { return it }
 
-        return Pointer { directivePointer?.element?.let(Alias::asValue)?.stripAccessExpression()?.let(::declaredBy) }
+        // A rename replaces the name's leaf, so the pointer holds the directive and reads its `as:` again.
+        val directivePointer = directive(file, range.startOffset)?.let(SmartPointerManager::createPointer)
+
+        return Pointer { directivePointer?.element?.let(::named) }
     }
 
     override fun computePresentation(): TargetPresentation = presentation()
@@ -85,6 +89,13 @@ class AliasSymbol(
     override fun toString(): String = "AliasSymbol($name, $range)"
 
     companion object {
+        private fun directive(file: PsiFile, offset: Int): Call? =
+            PsiTreeUtil.getParentOfType(file.findElementAt(offset), Call::class.java)
+
+        /** The Symbol of [directive]'s `as:`. */
+        private fun named(directive: Call): AliasSymbol? =
+            Alias.asValue(directive)?.stripAccessExpression()?.let(::declaredBy)
+
         /** The Symbol [element] declares where it is the `as:` value of an `alias` or `require`, a one-segment alias. */
         @RequiresReadLock
         fun declaredBy(element: PsiElement): AliasSymbol? =

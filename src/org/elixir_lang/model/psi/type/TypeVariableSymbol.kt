@@ -10,11 +10,12 @@ import com.intellij.platform.backend.navigation.NavigationTarget
 import com.intellij.platform.backend.presentation.TargetPresentation
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
-import com.intellij.psi.SmartPointerManager
 import com.intellij.psi.search.LocalSearchScope
 import com.intellij.psi.search.SearchScope
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.model.psi.ElixirRenameTarget
+import org.elixir_lang.model.psi.anchoredPlace
+import org.elixir_lang.model.psi.placePointer
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.ElixirKeywordKey
 import org.elixir_lang.psi.call.Call
@@ -45,25 +46,22 @@ class TypeVariableSymbol(
 
     override fun createPointer(): Pointer<out TypeVariableSymbol> {
         val name = this.name
+        return placePointer(file, range, anchored = { attributePlace() }) { restoredFile, restoredRange ->
+            TypeVariableSymbol(restoredFile, restoredRange, name)
+        }
+    }
+
+    private fun attributePlace(): Pointer<Pair<PsiFile, TextRange>>? {
         // Anchor to the enclosing `@type`/`@spec` attribute (a large, structurally stable ancestor) and
         // recompute the occurrence by its offset within that attribute. An in-place (Shift+F6) rename
         // replaces the identifier leaf, which would invalidate a pointer anchored to the leaf/marker; the
         // enclosing attribute survives, so the range is recomputed from the restored attribute.
         val attribute = enclosingTypeSpecAttribute()
-        if (attribute != null && attribute.textRange.contains(range)) {
-            val attributePointer = SmartPointerManager.getInstance(file.project)
-                .createSmartPsiElementPointer(attribute, file)
-            val relativeStart = range.startOffset - attribute.textRange.startOffset
-            val length = range.length
-            return Pointer {
-                val restored = attributePointer.dereference() ?: return@Pointer null
-                val start = restored.textRange.startOffset + relativeStart
-                if (start + length > restored.textRange.endOffset) return@Pointer null
-                TypeVariableSymbol(restored.containingFile, TextRange(start, start + length), name)
-            }
-        }
-        return Pointer.fileRangePointer(file, range) { restoredFile, restoredRange ->
-            TypeVariableSymbol(restoredFile, restoredRange, name)
+        if (attribute == null || !attribute.textRange.contains(range)) return null
+        val rangeInAttribute = range.shiftLeft(attribute.textRange.startOffset)
+
+        return anchoredPlace(attribute, file) { restored ->
+            rangeInAttribute.shiftRight(restored.textRange.startOffset).takeIf { it.endOffset <= restored.textRange.endOffset }
         }
     }
 

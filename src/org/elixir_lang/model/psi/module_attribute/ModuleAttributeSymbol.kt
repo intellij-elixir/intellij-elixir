@@ -10,11 +10,12 @@ import com.intellij.platform.backend.navigation.NavigationTarget
 import com.intellij.platform.backend.presentation.TargetPresentation
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
-import com.intellij.psi.SmartPointerManager
 import com.intellij.psi.search.SearchScope
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.model.psi.ElixirRenameTarget
+import org.elixir_lang.model.psi.anchoredPlace
+import org.elixir_lang.model.psi.placePointer
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAtIdentifier
@@ -44,23 +45,19 @@ class ModuleAttributeSymbol(
         val moduleName = this.moduleName
         val shownModuleName = this.shownModuleName
         val name = this.name
+        return placePointer(file, range, anchored = { declarationPlace() }) { restoredFile, restoredRange ->
+            restored(restoredFile, restoredRange, moduleName, shownModuleName, name)
+        }
+    }
+
+    private fun declarationPlace(): Pointer<Pair<PsiFile, TextRange>>? {
         // Anchor to the declaring PSI element rather than a bare file range: an in-place (Shift+F6)
         // rename fully replaces the identifier's text, which collapses a plain range marker to an
         // empty range and corrupts the subsequent programmatic commit. A smart element pointer
         // re-anchors by PSI structure, so the identifier range is recomputed correctly on restore.
-        val declaration = declaration(file, range)
-        if (declaration != null) {
-            val declarationPointer =
-                SmartPointerManager.getInstance(file.project).createSmartPsiElementPointer(declaration, file)
-            return Pointer {
-                val restoredDeclaration = declarationPointer.dereference() ?: return@Pointer null
+        val declaration = declaration(file, range) ?: return null
 
-                restored(restoredDeclaration.containingFile, restoredDeclaration.atIdentifier.identifierTextRange(), moduleName, shownModuleName, name)
-            }
-        }
-        return Pointer.fileRangePointer(file, range) { restoredFile, restoredRange ->
-            restored(restoredFile, restoredRange, moduleName, shownModuleName, name)
-        }
+        return anchoredPlace(declaration, file) { it.atIdentifier.identifierTextRange() }
     }
 
     override fun computePresentation(): TargetPresentation = presentation()

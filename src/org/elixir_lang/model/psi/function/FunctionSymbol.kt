@@ -14,7 +14,6 @@ import com.intellij.platform.backend.presentation.TargetPresentation
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.ResolveState
-import com.intellij.psi.SmartPointerManager
 import com.intellij.psi.search.SearchScope
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
@@ -36,6 +35,8 @@ import org.elixir_lang.model.psi.callback.CallbackImplementation
 import org.elixir_lang.model.psi.declarationRefusal
 import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.model.psi.protocol.ProtocolImplementation
+import org.elixir_lang.model.psi.anchoredPlace
+import org.elixir_lang.model.psi.placePointer
 import org.elixir_lang.navigation.DeclarationHead
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.Implementation
@@ -92,29 +93,22 @@ class FunctionSymbol(
         val arity = this.arity
         val macro = this.macro
         val ofUnknownArity = this.ofUnknownArity
+        return placePointer(file, range, anchored = { declaringCallPlace() }) { restoredFile, restoredRange ->
+            restoredOwner(owner, restoredFile, restoredRange)?.let { restoredOwner ->
+                FunctionSymbol(restoredFile, restoredRange, restoredOwner, name, arity, macro, ofUnknownArity)
+            }
+        }
+    }
+
+    private fun declaringCallPlace(): Pointer<Pair<PsiFile, TextRange>>? {
         // Anchor to the declaring call (a stable ancestor) rather than to the name element or a bare file range: an
         // in-place (Shift+F6) rename fully replaces the name's text, which swaps out the name leaf (collapsing a
         // pointer anchored to it) and collapses a plain range marker to an empty range - either way the subsequent
         // programmatic commit edits the wrong range and applies nothing. The declaring call survives the name's
         // replacement, so its name's range is recomputed correctly on restore.
-        val anchor = anchor()
-        if (anchor != null) {
-            val (call, form) = anchor
-            val callPointer = SmartPointerManager.getInstance(file.project).createSmartPsiElementPointer(call, file)
-            return Pointer {
-                val restored = callPointer.dereference() ?: return@Pointer null
-                val restoredName = DeclaringForm.names(restored, form).singleOrNull() ?: return@Pointer null
-                val restoredRange = UseSymbols.nameRange(restoredName)
-                val restoredOwner = restoredOwner(owner, restored.containingFile, restoredRange) ?: return@Pointer null
+        val (call, form) = anchor() ?: return null
 
-                FunctionSymbol(restored.containingFile, restoredRange, restoredOwner, name, arity, macro, ofUnknownArity)
-            }
-        }
-        return Pointer.fileRangePointer(file, range) { restoredFile, restoredRange ->
-            restoredOwner(owner, restoredFile, restoredRange)?.let { restoredOwner ->
-                FunctionSymbol(restoredFile, restoredRange, restoredOwner, name, arity, macro, ofUnknownArity)
-            }
-        }
+        return anchoredPlace(call, file) { DeclaringForm.names(it, form).singleOrNull()?.let(UseSymbols::nameRange) }
     }
 
     // --- NavigatableSymbol ---

@@ -37,6 +37,7 @@ import org.elixir_lang.expander.WrittenHead
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.atom.contentTextRange
 import org.elixir_lang.model.psi.protocol.ProtocolFunction
+import org.elixir_lang.model.psi.fragmentPointer
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirAtomKeyword
@@ -432,7 +433,14 @@ internal object UseSymbols {
  */
 @Suppress("UnstableApiUsage")
 private data class Placed(private val element: PsiElement) : NavigatableSymbol {
-    override fun createPointer(): Pointer<out Placed> = Pointer.delegatingPointer(SmartPointerManager.createPointer(element), ::Placed)
+    override fun createPointer(): Pointer<out Placed> {
+        val elementClass = element.javaClass
+
+        return fragmentPointer(element.containingFile, element.textRange) { restoredFile, restoredRange ->
+            PsiTreeUtil.findElementOfClassAtRange(restoredFile, restoredRange.startOffset, restoredRange.endOffset, elementClass)
+                ?.let(::Placed)
+        } ?: Pointer.delegatingPointer(SmartPointerManager.createPointer(element), ::Placed)
+    }
 
     override fun getNavigationTargets(project: Project): Collection<NavigationTarget> =
         listOf(SymbolNavigationService.getInstance().psiElementNavigationTarget(element))

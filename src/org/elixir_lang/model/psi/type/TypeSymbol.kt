@@ -10,12 +10,13 @@ import com.intellij.platform.backend.navigation.NavigationTarget
 import com.intellij.platform.backend.presentation.TargetPresentation
 import com.intellij.psi.PsiFile
 import com.intellij.psi.ResolveState
-import com.intellij.psi.SmartPointerManager
 import com.intellij.psi.search.SearchScope
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.model.psi.function.UseSymbols
+import org.elixir_lang.model.psi.anchoredPlace
+import org.elixir_lang.model.psi.placePointer
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.call.Call
@@ -46,6 +47,12 @@ class TypeSymbol(
         val shownModuleName = this.shownModuleName
         val name = this.name
         val arity = this.arity
+        return placePointer(file, range, anchored = { attributePlace() }) { restoredFile, restoredRange ->
+            restored(restoredFile, restoredRange, moduleName, shownModuleName, name, arity)
+        }
+    }
+
+    private fun attributePlace(): Pointer<Pair<PsiFile, TextRange>>? {
         // Anchor to the enclosing `@type`/`@typep`/`@opaque` module attribute (a stable ancestor)
         // rather than to the name-identifier element or a bare file range: an in-place (Shift+F6)
         // rename fully replaces the identifier's text, which swaps out the identifier leaf (collapsing
@@ -54,20 +61,9 @@ class TypeSymbol(
         // survives the identifier replacement, so its name-identifier range is recomputed on restore.
         val attribute = generateSequence(file.findElementAt(range.startOffset)) { it.parent }
             .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
-            .firstOrNull { TypeElement.`is`(it) && nameRange(it) == range }
-        if (attribute != null) {
-            val attributePointer = SmartPointerManager.getInstance(file.project)
-                .createSmartPsiElementPointer(attribute, file)
-            return Pointer {
-                val restoredAttribute = attributePointer.dereference() ?: return@Pointer null
-                val restoredRange = nameRange(restoredAttribute) ?: return@Pointer null
+            .firstOrNull { TypeElement.`is`(it) && nameRange(it) == range } ?: return null
 
-                restored(restoredAttribute.containingFile, restoredRange, moduleName, shownModuleName, name, arity)
-            }
-        }
-        return Pointer.fileRangePointer(file, range) { restoredFile, restoredRange ->
-            restored(restoredFile, restoredRange, moduleName, shownModuleName, name, arity)
-        }
+        return anchoredPlace(attribute, file) { nameRange(it) }
     }
 
     override fun computePresentation(): TargetPresentation = presentation()
