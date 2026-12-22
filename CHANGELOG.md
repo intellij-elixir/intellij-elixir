@@ -420,6 +420,8 @@
 
 ### Bug Fixes
 
+- [#5132](https://github.com/intellij-elixir/intellij-elixir/pull/5132) [@sh41](https://github.com/sh41)
+  - **An Elixir SDK whose home was upgraded in place runs, builds and is ranked in the SDK chooser as the version it now holds, which the tool manager's table and the broken-classpath notice show too, adding a second Elixir SDK of the same version no longer removes the first, SDK detection suggests an Elixir release ahead of its release candidates, and an Erlang SDK is named and labelled for its OTP release rather than its folder.** Refs [#5033](https://github.com/intellij-elixir/intellij-elixir/issues/5033).
 - [#5150](https://github.com/intellij-elixir/intellij-elixir/pull/5150) [@sh41](https://github.com/sh41)
   - **Go to Declaration on `R` after `alias X, as: R` or `require X, as: R` goes to the `as:`, Find Usages and Rename of `R` cover the uses it binds, a rename of `X` keeps the name `R`, and Find Usages and Rename of `X.Sub` cover `R.Sub`.** Refs [#5042](https://github.com/intellij-elixir/intellij-elixir/issues/5042).
   - **Find Usages and Rename of a module follow the aliases in scope: after `alias Other.Foo`, `Foo.Bar` is `Other.Foo.Bar`, not the top-level `Foo.Bar`, and after `alias A.Inner`, a rename of `A.Inner.Sub` to `A.Other` writes `A.Other` for `Inner.Sub`.** Refs [#5042](https://github.com/intellij-elixir/intellij-elixir/issues/5042).
