@@ -420,6 +420,13 @@
 
 ### Bug Fixes
 
+- [#5150](https://github.com/intellij-elixir/intellij-elixir/pull/5150) [@sh41](https://github.com/sh41)
+  - **Go to Declaration on `R` after `alias X, as: R` or `require X, as: R` goes to the `as:`, Find Usages and Rename of `R` cover the uses it binds, a rename of `X` keeps the name `R`, and Find Usages and Rename of `X.Sub` cover `R.Sub`.** Refs [#5042](https://github.com/intellij-elixir/intellij-elixir/issues/5042).
+  - **Find Usages and Rename of a module follow the aliases in scope: after `alias Other.Foo`, `Foo.Bar` is `Other.Foo.Bar`, not the top-level `Foo.Bar`, and after `alias A.Inner`, a rename of `A.Inner.Sub` to `A.Other` writes `A.Other` for `Inner.Sub`.** Refs [#5042](https://github.com/intellij-elixir/intellij-elixir/issues/5042).
+  - **Find Usages of a module lists the `__MODULE__`s in its own body, and a rename of the module leaves them.** Refs [#5042](https://github.com/intellij-elixir/intellij-elixir/issues/5042).
+  - **`defimpl P, for: T` under `alias X.P` is named `X.P.T`, as Elixir names it, and `for: [A, B]` names `X.P.A` and `X.P.B`, so modules nested in it, Go to Class, its breakpoints, its breadcrumb and sticky line, the structure view and the `__MODULE__` hint use that name.** Refs [#5042](https://github.com/intellij-elixir/intellij-elixir/issues/5042).
+  - **Find Usages and Show Usages from a `@callback`, a `@macrocallback` or a protocol function, from one of its implementations or from a call of one, list each implementation.** Refs [#5042](https://github.com/intellij-elixir/intellij-elixir/issues/5042).
+  - **Rename refuses a module name Elixir reserves at the project's Elixir version, such as `Any` or `Elixir`, and `True`, `False` and `Nil` from Elixir 1.14, and `Elixir` as the name an `as:` gives.** Refs [#5042](https://github.com/intellij-elixir/intellij-elixir/issues/5042).
 - [#5151](https://github.com/intellij-elixir/intellij-elixir/pull/5151) [@sh41](https://github.com/sh41)
   - **Running JetBrains AI's next edits after an editor action no longer raises a read access error from the Elixir plugin.** Refs [#5146](https://github.com/intellij-elixir/intellij-elixir/issues/5146).
   - **A dependency option in `mix.exs` that the plugin doesn't use, such as `version:`, is no longer reported as an IDE error.** Refs [#5147](https://github.com/intellij-elixir/intellij-elixir/issues/5147).
