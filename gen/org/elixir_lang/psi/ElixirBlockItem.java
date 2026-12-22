@@ -13,6 +13,9 @@ public interface ElixirBlockItem extends Quotable {
   ElixirBlockIdentifier getBlockIdentifier();
 
   @NotNull
+  List<ElixirEexTag> getEexTagList();
+
+  @NotNull
   List<ElixirEndOfExpression> getEndOfExpressionList();
 
   @Nullable

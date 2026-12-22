@@ -77,6 +77,16 @@ class TemplateBlockTagTest : PlatformTestCase() {
         "<%= try do %>t<% else %>u<% after %>v<% end %>"
     )
 
+    fun testFirstClauseInItsOwnTag() = assertParses(
+        "<%= with 1 <- @a do %>t<% else %><% _ -> %>u<% end %>",
+        lines("<%= with 1 <- @a do %>", "t", "<% else %>", "<% _ -> %>", "u", "<% end %>"),
+        "<%= with 1 <- @a do %>t<% else %><% :error -> %>u<% _ -> %>v<% end %>",
+        "<%= with 1 <- @a do %>t<% else %><%# c %><% _ -> %>u<% end %>",
+        "<%= try do %>t<% rescue %><% _ -> %>u<% after %>v<% end %>",
+        "<%= try do %>t<% catch %><% _ -> %>u<% end %>",
+        "<%= receive do %>\n<% after %>\n<% 0 -> %>timeout<% end %>"
+    )
+
     fun testClausesAndBodies() = assertParses(
         "<%= case @a do %><% 1 -> %>t<% _ -> %>u<% end %>",
         lines("<%= case @a do %>", "<% 1 -> %>t", "<% _ -> %>u", "<% end %>"),
