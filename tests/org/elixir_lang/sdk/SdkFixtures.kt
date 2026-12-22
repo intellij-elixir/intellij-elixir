@@ -66,7 +66,7 @@ internal object SdkFixtures {
     /** Writes [home]'s `elixir.app`, giving [vsn]. */
     fun writeElixirApp(home: File, vsn: String) {
         val app = File(home, "lib/elixir/ebin/elixir.app")
-        check(app.parentFile.mkdirs()) { "Failed to create ${app.parentFile}" }
+        check(app.parentFile.isDirectory || app.parentFile.mkdirs()) { "Failed to create ${app.parentFile}" }
         app.writeText("{application,elixir,\n [{description,\"elixir\"},\n  {vsn,\"$vsn\"}]}.\n")
     }
 
@@ -88,7 +88,7 @@ internal object SdkFixtures {
         File(release, "OTP_VERSION").writeText("$otpVersion\n")
     }
 
-    /** An Erlang install, in a directory named [name] when given, as the version string may show a home's name. */
+    /** An Erlang install, in a directory named [name] when given. */
     fun erlangHome(major: String, otpVersion: String, releasesDir: String = "releases", name: String? = null): String {
         val home = FileUtil.createTempDirectory("erlang_home", null, true).let { if (name == null) it else File(it, name) }
         writeOtpVersion(home, major, otpVersion, releasesDir)

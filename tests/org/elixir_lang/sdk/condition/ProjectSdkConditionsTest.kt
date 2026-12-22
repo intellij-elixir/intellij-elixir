@@ -314,11 +314,25 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
         )
     }
 
+    fun testABrokenClasspathShowsItsHomesVersion() {
+        val home = SdkFixtures.elixirHome("1.19.5")
+        val broken = paired("Upgraded", elixirHome = home).first
+        // As saved before its home was upgraded in place.
+        SdkFixtures.commit(broken) { versionString = "1.18.4" }
+        breakClasspath(broken)
+        SdkVersionsFiller.fillIfUnreadBlocking(home, heldBy = testRootDisposable)
+        on(elixirModule("hub"), broken)
+
+        rescan()
+
+        assertEquals("1.19.5", conditions.latest.value?.classpaths?.getValue(broken.name)?.version)
+    }
+
     fun testAClasspathKeepingOnlyItsErlangRootsIsBrokenInLatest() {
         val (elixir, erlang) = paired("Erlang only")
         val home = elixir.homePath!!
+        SdkVersionsFiller.fillIfUnreadBlocking(home, heldBy = testRootDisposable)
         SdkFixtures.commit(elixir) {
-            versionString = "1.18.4"
             val elixirRoots = getRoots(OrderRootType.CLASSES).filter { FileUtil.isAncestor(home, it.path, false) }
             assertFalse("precondition: the SDK has class roots under its home", elixirRoots.isEmpty())
             elixirRoots.forEach { removeRoot(it, OrderRootType.CLASSES) }

@@ -5,6 +5,7 @@ import com.intellij.openapi.diagnostic.Logger
 import com.intellij.util.system.CpuArch
 import com.intellij.util.system.OS
 import org.elixir_lang.jps.shared.sdk.SdkPaths
+import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.sdk.wsl.wslCompat
 import java.io.File
 import java.nio.file.Path
@@ -58,7 +59,7 @@ object SdkHomeScan {
      */
     fun homePathByVersion(path: Path?, config: Config): Map<SdkHomeKey, String> {
         LOG.debug("Scanning for ${config.toolName} SDKs (path: $path, platform: ${OS.CURRENT})")
-        val homePathByVersion: MutableMap<SdkHomeKey, String> = TreeMap()
+        val homePathByVersion: MutableMap<SdkHomeKey, String> = TreeMap(keyOrder(config.toolName))
         // A project inside a distribution can only use that distribution's SDKs, and conversely a
         // host project is not offered a distribution's: enumerating distributions deploys an ijent
         // agent and boots stopped ones, which is too costly to do for every scan.
@@ -81,6 +82,19 @@ object SdkHomeScan {
 
         return homePathByVersion
     }
+
+    /**
+     * Newest first. An Elixir install ranks by the release its name holds, in the order [ElixirLanguageLevel] gives, and
+     * a name holding none ranks last; [SdkHomeKey]'s own order breaks a tie, and ranks every other tool's installs.
+     */
+    private fun keyOrder(toolName: String): Comparator<SdkHomeKey> =
+        if (toolName == "elixir") {
+            compareBy<SdkHomeKey, ElixirLanguageLevel?>(nullsLast(ElixirLanguageLevel.ELIXIR_ORDER.reversed())) {
+                ElixirLanguageLevel.parse(it.qualifier)
+            }.then(naturalOrder())
+        } else {
+            naturalOrder()
+        }
 
     /**
      * The installer path that only means anything with a drive letter, so it has no POSIX

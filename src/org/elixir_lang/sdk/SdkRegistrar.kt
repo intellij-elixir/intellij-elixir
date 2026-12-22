@@ -5,10 +5,12 @@ import com.intellij.openapi.application.readAction
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
+import com.intellij.openapi.projectRoots.impl.SdkConfigurationUtil
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.concurrency.annotations.RequiresWriteLock
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
+import org.elixir_lang.sdk.erlang.PluginsNames
 import org.elixir_lang.sdk.erlang_dependent.ErlangPairing
 import org.elixir_lang.sdk.erlang_dependent.elixirAdditionalData
 import org.elixir_lang.sdk.erlang_dependent.erlangSdkAtHome
@@ -29,8 +31,21 @@ object SdkRegistrar {
         val newSdk = ProjectJdkImpl(sdkName, sdkType, canonicalHomePath, versionString)
         sdkType.setupSdkPaths(newSdk)
         return edtWriteAction {
-            findErlangSdkByHomePath(canonicalHomePath) ?: newSdk.also(ProjectJdkTable.getInstance()::addJdk)
+            findErlangSdkByHomePath(canonicalHomePath) ?: addNamed(newSdk) { sdks -> SdkConfigurationUtil.createUniqueSdkName(sdkName, sdks) }
         }
+    }
+
+    /**
+     * Adds [sdk] under the name [named] gives it over the table's SDKs, which must be one none of them has: adding an SDK
+     * under a taken name drops the SDK that had it.
+     */
+    @RequiresWriteLock
+    private fun addNamed(sdk: Sdk, named: (List<Sdk>) -> String): Sdk {
+        val table = ProjectJdkTable.getInstance()
+        val name = named(table.allJdks.asList())
+        if (name != sdk.name) sdk.sdkModificator.apply { this.name = name }.commitChanges()
+        table.addJdk(sdk)
+        return sdk
     }
 
     @RequiresBackgroundThread
@@ -69,15 +84,14 @@ object SdkRegistrar {
 
         val erlangHome = erlangSdk.homePath
         erlangHome?.let { SdkVersionsFiller.fillIfUnread(it) }
-        val sdkName = ElixirSdkType.suggestSdkNameFromStore(canonicalHomePath, erlangHome)
-
         // Paired and set up before it is added, so no one finds it without its Erlang SDK or its paths, and a cancelled
         // registration adds nothing. Looked up again then: another registration may have added the variant since.
-        val newSdk = ProjectJdkImpl(sdkName, sdkType, canonicalHomePath, versionString)
+        val newSdk = ProjectJdkImpl(PluginsNames.name(canonicalHomePath, erlangHome, emptySet()), sdkType, canonicalHomePath, versionString)
         edtWriteAction { ElixirSdkMutation.applyDependencySelection(elixirSdk = newSdk, erlangSdk = erlangSdk, namedByPlugin = true) }
         sdkType.setupSdkPaths(newSdk)
         return edtWriteAction {
-            findElixirSdkByVariant(canonicalHomePath, erlangSdk) ?: newSdk.also(ProjectJdkTable.getInstance()::addJdk)
+            findElixirSdkByVariant(canonicalHomePath, erlangSdk)
+                ?: addNamed(newSdk) { sdks -> PluginsNames.name(canonicalHomePath, erlangHome, sdks.mapTo(mutableSetOf()) { it.name }) }
         }
     }
 

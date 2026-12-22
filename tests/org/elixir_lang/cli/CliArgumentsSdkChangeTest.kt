@@ -26,14 +26,12 @@ class CliArgumentsSdkChangeTest : PlatformTestCase() {
     override fun setUp() {
         super.setUp()
         // A version before 1.15 lists the home's libraries, so the old home has one for arguments mixing it with the new version.
-        File(OLD_HOME, "lib/elixir").mkdirs()
+        SdkFixtures.writeElixirApp(File(OLD_HOME), "1.18.4")
+        SdkFixtures.writeElixirApp(File(NEW_HOME), "1.14.5")
         val (erlang, elixir) = SdkFixtures.pairedInTable("Changing Elixir", add = { SdkFixtures.register(it, testRootDisposable) })
         erlangSdk = erlang
         elixirSdk = elixir
-        SdkFixtures.commit(elixirSdk) {
-            homePath = OLD_HOME
-            versionString = "1.18.4"
-        }
+        SdkFixtures.commit(elixirSdk) { homePath = OLD_HOME }
     }
 
     fun testArguments() {
@@ -45,6 +43,35 @@ class CliArgumentsSdkChangeTest : PlatformTestCase() {
         changeTheSdk()
 
         assertEquals(expected, onPooledThread { CliArguments.argsOrThrow(snapshot, CliTool.MIX) })
+    }
+
+    fun testTheArgumentsAreOfTheHomesVersion() {
+        // As saved before the home was upgraded in place.
+        SdkFixtures.commit(elixirSdk) { versionString = "1.14.5" }
+        val expected = SharedCliArguments.args(
+            OLD_HOME, "1.18.4", erlangSdk.homePath!!, CliTool.MIX, emptyList(), emptyList(), effectiveOS(elixirSdk.homePath), true,
+        )
+
+        assertEquals(expected, onPooledThread { CliArguments.argsOrThrow(ElixirSdkSnapshot.of(elixirSdk), CliTool.MIX) })
+    }
+
+    fun testTheVersionIsOfTheHomeTheSdkMovedToWhileTheOldOneWasRead() {
+        val changed = AtomicBoolean()
+        ApplicationManager.getApplication().registerOrReplaceServiceInstance(
+            WslCompatService::class.java,
+            object : WslCompatService by MockWslCompatService() {
+                override fun canonicalizePath(path: String): String {
+                    if (File(path) == File(OLD_HOME) && changed.compareAndSet(false, true)) changeTheSdk()
+                    return path
+                }
+            },
+            testRootDisposable,
+        )
+
+        val snapshot = onPooledThread { ElixirSdkSnapshot.of(elixirSdk) }
+
+        assertTrue("the SDK was not changed while its old home was read", changed.get())
+        assertEquals(File(NEW_HOME) to "1.14.5", File(snapshot.elixirHomeOrThrow()) to snapshot.elixirVersion)
     }
 
     fun testMix() = assertOfTheOldHome(
@@ -70,12 +97,9 @@ class CliArgumentsSdkChangeTest : PlatformTestCase() {
         assertEmpty(strings.filter { NEW_HOME in it })
     }
 
-    /** Gives the Elixir SDK the new home and version. */
+    /** Gives the Elixir SDK the new home, of another version. */
     private fun changeTheSdk() = ApplicationManager.getApplication().invokeAndWait {
-        SdkFixtures.commit(elixirSdk) {
-            homePath = NEW_HOME
-            versionString = "1.14.5"
-        }
+        SdkFixtures.commit(elixirSdk) { homePath = NEW_HOME }
     }
 
     /** Builds a command line in a working directory, changing the SDK as that directory is probed, after the SDK is read. */

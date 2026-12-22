@@ -5,7 +5,7 @@ package org.elixir_lang.tool_manager
  * version a tool manager reports for the same module root.
  *
  * @param label             Display name for the tool, e.g. `"Elixir"` or `"Erlang"`.
- * @param configuredVersion Version currently configured in the IDE SDK, or `null` if no SDK is set.
+ * @param configuredVersion Version currently configured in the IDE SDK.
  * @param toolManagerVersion Version reported by the tool manager, or `null` if unavailable.
  * @param isMismatch        `true` when the two versions differ and a warning should be surfaced.
  */

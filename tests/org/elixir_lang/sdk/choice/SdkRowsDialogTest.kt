@@ -30,9 +30,12 @@ import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.mix.project.found.stageUmbrella
+import org.elixir_lang.mix.sync.MixSyncTestHelpers.runSuspendOnPooledThread
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
+import org.elixir_lang.sdk.SdkVersionsFiller
+import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.condition.OTP_MISMATCH
 import org.elixir_lang.sdk.condition.otpMismatched
 import org.elixir_lang.sdk.condition.readOtpMismatch
@@ -57,6 +60,7 @@ import org.elixir_lang.tool_manager.pairedElixir
 import org.elixir_lang.tool_manager.registeredErlang
 import org.elixir_lang.tool_manager.twoSdksOnTheInstall
 import org.elixir_lang.trust.untrusted
+import java.io.File
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -174,8 +178,8 @@ class SdkRowsDialogTest : HeavyTestCase() {
     /** An Elixir SDK [vsn] paired with an installed Erlang SDK, which the rows take. */
     private fun working(name: String, vsn: String = "1.18.4"): Sdk = paired(name, vsn, elixirInstall(vsn, "27"))
 
-    /** An Elixir SDK paired with no Erlang SDK, which a changed row refuses. */
-    private fun broken(): Sdk = SdkFixtures.register(SdkFixtures.elixirSdk(BROKEN, elixirInstall("1.18.4", "27")), testRootDisposable)
+    /** An Elixir SDK [vsn] paired with no Erlang SDK, which a changed row refuses. */
+    private fun broken(vsn: String = "1.18.4"): Sdk = SdkFixtures.register(SdkFixtures.elixirSdk(BROKEN, elixirInstall(vsn, "27")), testRootDisposable)
 
     /** An Elixir SDK [vsn] paired with an installed Erlang SDK, whose own home is gone, which a pick refuses. */
     private fun gone(vsn: String = "1.19.0"): Sdk = paired(GONE, vsn, fakeHome("elixir/$GONE"))
@@ -435,9 +439,89 @@ class SdkRowsDialogTest : HeavyTestCase() {
     fun testWithNoElixirProjectSdkTheNewestWorkingIsOffered() {
         working("Rows older", "1.17.3")
         working("Rows newer", "1.18.4")
-        broken().also { SdkFixtures.commit(it) { versionString = "1.19.0" } }
+        broken("1.19.0")
 
         assertEquals("Rows newer", rows().projectRow!!.shown)
+    }
+
+    fun testWithNoElixirProjectSdkTheNewestByItsHomeIsOffered() {
+        // Each saved before its home was upgraded in place.
+        paired("Rows upgraded", "mise Elixir 1.17.3 (OTP 27)", elixirInstall("1.19.0", "27"))
+        paired("Rows not upgraded", "mise Elixir 1.18.4 (OTP 27)", elixirInstall("1.18.4", "27"))
+
+        assertEquals("Rows upgraded", rows().projectRow!!.shown)
+    }
+
+    fun testWithNoElixirProjectSdkAReleaseIsOfferedOverItsDevBuild() {
+        working("Rows release", "1.21.0")
+        working("Rows dev", "1.21.0-dev")
+
+        assertEquals("Rows release", rows().projectRow!!.shown)
+    }
+
+    fun testTheNewestIsOfferedOnceUnreadHomesAreRead() {
+        val older = SdkFixtures.elixirHome("1.17.3")
+        val newer = SdkFixtures.elixirHome("1.19.0")
+        // The labels disagree with the homes, so only a read of the homes offers the newer.
+        paired("Rows older", "1.18.4", older)
+        paired("Rows newer", "1.17.3", newer)
+        val store = SdkVersionsStore.getInstance()
+        listOf(older, newer).forEach { store.setElixirVersions(it, null) }
+
+        val rows = rows()
+
+        SdkFixtures.waitUntil("the offer follows the homes once they are read") { rows.projectRow!!.shown == "Rows newer" }
+    }
+
+    fun testTheOfferFollowsAnUpgradeAfterTheOfferedSdkIsRenamed() {
+        val older = SdkFixtures.elixirHome("1.17.3")
+        val upgraded = SdkFixtures.elixirHome("1.16.3")
+        paired("Rows older", "1.17.3", older)
+        paired("Rows upgraded", "1.16.3", upgraded)
+        val rows = rows()
+        SdkFixtures.waitUntil("the newer home is offered") { rows.projectRow!!.shown == "Rows older" }
+        SdkFixtures.renameInTable("Rows older", "Rows renamed")
+        SdkFixtures.waitUntil("the row follows the rename") { rows.projectRow!!.shown == "Rows renamed" }
+
+        SdkFixtures.writeElixirApp(File(upgraded), "1.19.0")
+        runSuspendOnPooledThread(60_000) { SdkVersionsFiller.fill(upgraded) }
+
+        SdkFixtures.waitUntil("the offer follows the upgrade") { rows.projectRow!!.shown == "Rows upgraded" }
+    }
+
+    fun testTheOfferFollowsAnSdkGivenANewerHomeAndKeepsItOnceItsPageCloses() {
+        working("Rows older", "1.17.3")
+        val moved = working("Rows moved", "1.16.3")
+        val rows = rows()
+        SdkFixtures.waitUntil("the newer home is offered") { rows.projectRow!!.shown == "Rows older" }
+
+        val newer = SdkFixtures.elixirHome("1.19.0")
+        val page = Disposer.newDisposable(testRootDisposable, "SDK page")
+        runSuspendOnPooledThread(60_000) { SdkVersionsFiller.fillIfUnreadBlocking(newer, heldBy = page) }
+        SdkFixtures.settle()
+        SdkFixtures.commit(moved) { homePath = newer }
+        SdkFixtures.settle()
+        assertEquals("Rows moved", rows.projectRow!!.shown)
+
+        Disposer.dispose(page)
+        SdkFixtures.watchSettles("the sweep after the page closes finishes")
+        SdkFixtures.settle()
+
+        assertEquals("Rows moved", rows.projectRow.shown)
+    }
+
+    fun testTheOnlyOfferedSdkIsStillOfferedOnceItsHomeIsBack() {
+        val only = working("Rows only")
+        val home = only.homePath
+        val rows = rows()
+        assertEquals("Rows only", rows.projectRow!!.shown)
+
+        SdkFixtures.commit(only) { homePath = fakeHome("elixir/moved") }
+        SdkFixtures.settle()
+        SdkFixtures.commit(only) { homePath = home }
+        SdkFixtures.settle()
+
+        assertEquals("Rows only", rows.projectRow.shown)
     }
 
     fun testWithNoElixirProjectSdkAnSdkWhoseHomeIsGoneIsNotOffered() {
@@ -583,6 +667,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
 
     fun testARowPickingAnSdkWarnsOnceItsVersionsAreReadAndShowAnOtpMismatch() {
         val own = working("Rows own")
+        projectSdk(own)
         val erlangHome = SdkFixtures.erlangHome("28", "28.3")
         val elixirHome = SdkFixtures.elixirHome("1.20.4")
         val (mismatched, _) = SdkFixtures.registerPaired(MISMATCHED, erlangHome, elixirHome, testRootDisposable)
@@ -612,6 +697,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
 
     fun testARefusedPickShowsItsRefusalBesideAnotherRowsOtpMismatchWarning() {
         val own = working("Rows own")
+        projectSdk(own)
         val (mismatched, _) = otpMismatched(MISMATCHED)
         broken()
         val alpha = owning("alpha", own)
@@ -878,6 +964,20 @@ class SdkRowsDialogTest : HeavyTestCase() {
         assertPairedWithErlangAt(made, offer.erlang!!.installPath)
     }
 
+    fun testANewerSdkMadeAtOkLeavesTheProjectSdkRowOnItsOffer() {
+        val offered = working("Rows offered", "1.17.3")
+        val alpha = inheriting("alpha").also(::folder)
+        inheriting("beta").also(::folder)
+        toolManager.pinsTheOffer(onlyIn = folderOf(alpha))
+
+        val answer = ask {
+            waitForEntry(row(alpha))
+            assertEquals("Rows offered", projectRow!!.shown)
+        }
+
+        assertEquals(offered, answer!!.projectSdk)
+    }
+
     fun testCancelMakesNoSdk() {
         val alpha = inheriting("alpha").also(::folder)
         inheriting("beta")
@@ -921,6 +1021,28 @@ class SdkRowsDialogTest : HeavyTestCase() {
 
         assertEquals(listOf("erlang", "erlang"), asked.events)
         assertNull(rows.answer)
+    }
+
+    fun testTheOfferStillFollowsTheNewestAfterAnOkThatMadeNoSdk() {
+        working("Rows older", "1.17.3")
+        val moved = working("Rows moved", "1.16.3")
+        val alpha = inheriting("alpha").also(::folder)
+        inheriting("beta").also(::folder)
+        pinsWhoseErlangIsGone()
+        val pins = toolManager.answer
+        val folder = folderOf(alpha)
+        toolManager.answer = { if (it == folder) pins(it) else null }
+        ScriptedErlangStep(asked, ScriptedErlangStep.cancel).install(testRootDisposable)
+        val rows = rows()
+        waitForEntry(rows.row(alpha))
+        SdkFixtures.waitUntil("the newer SDK is offered") { rows.projectRow!!.shown == "Rows older" }
+
+        rows.clickOk()
+        assertNull(rows.answer)
+        assertEquals("Rows older", rows.projectRow!!.shown)
+        SdkFixtures.commit(moved) { homePath = SdkFixtures.elixirHome("1.19.0") }
+
+        SdkFixtures.waitUntil("the newest is offered") { rows.projectRow.shown == "Rows moved" }
     }
 
     fun testAnEntryThatMakesARefusedSdkKeepsTheChooserOpenOnIt() {

@@ -198,6 +198,33 @@ class SdkRegistrarVersionsTest : PlatformTestCase() {
         assertEquals("Erlang 26.2.5", onPooledThread { ErlangSdkType.instance.getVersionString(home) })
     }
 
+    fun testAnErlangHomeNamedForMoreThanItsReleaseIsShownAsTheRelease() {
+        val erlangSdk = registerErlang(erlangHome("27", "27.3.4", name = "27.3.4_1"))
+
+        assertEquals("Erlang 27.3.4", erlangSdk.versionString)
+    }
+
+    fun testTwoBuildsOfOneErlangReleaseAreBothRegistered() {
+        val first = registerErlang(erlangHome("27", "27.3.4", name = "27.3.4"))
+        val second = registerErlang(erlangHome("27", "27.3.4", name = "27.3.4_1"))
+
+        val table = ProjectJdkTable.getInstance().allJdks
+        assertTrue("the first build stays registered", table.any { it === first })
+        assertTrue("the second build is registered", table.any { it === second })
+        assertFalse("the two builds have their own names", first.name == second.name)
+    }
+
+    fun testTwoElixirHomesOfOneVersionAreBothRegistered() {
+        val erlangSdk = registerErlang(erlangHome("27", "27.3.4"))
+        val first = registerElixir(elixirHome("1.18.4"), erlangSdk)
+        val second = registerElixir(elixirHome("1.18.4"), erlangSdk)
+
+        val table = ProjectJdkTable.getInstance().allJdks
+        assertTrue("the first home stays registered", table.any { it === first })
+        assertTrue("the second home is registered", table.any { it === second })
+        assertFalse("the two homes have their own names", first.name == second.name)
+    }
+
     private fun registerErlang(homePath: String): Sdk =
         runSuspendOnPooledThread(60_000) { SdkRegistrar.registerOrUpdateErlangSdk(homePath) }!!
             .also { registered.add(it); SdkFixtures.waitForRegistrationFills() }

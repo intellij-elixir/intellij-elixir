@@ -12,6 +12,8 @@ import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.util.concurrency.ThreadingAssertions
+import org.elixir_lang.sdk.elixir.ElixirApp
+import org.elixir_lang.sdk.elixir.ElixirBuildInfo
 import org.elixir_lang.util.WslFlatWatchRefresh
 import org.elixir_lang.util.loadForEvents
 import org.jetbrains.annotations.VisibleForTesting
@@ -25,9 +27,9 @@ private val LOG = logger<SdkVersionFileWatcher>()
  */
 internal object SdkVersionFileWatcher {
     fun elixirVersionFiles(homePath: String): List<String> {
-        val ebin = "${normalize(homePath)}/${SdkHomePaths.ELIXIR_EBIN}"
+        val home = normalize(homePath)
 
-        return listOf("$ebin/elixir.app", "$ebin/Elixir.System.beam")
+        return listOf("$home/${ElixirApp.RELATIVE_PATH}", "$home/${ElixirBuildInfo.SYSTEM_BEAM}")
     }
 
     /** Lists every releases directory, so never call it under a lock. */

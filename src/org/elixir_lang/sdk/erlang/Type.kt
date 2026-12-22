@@ -82,10 +82,7 @@ internal class Type : SdkType(ErlangSdkTypeId.ERLANG_SDK_TYPE_ID) {
                 }
                 append("Erlang for Elixir ")
                 if (version != null) {
-                    // Use directory name for version if it's more specific (e.g., "28.3" vs "28")
-                    val dirVersion = File(sdkHome).name
-                    val displayVersion = if (dirVersion.startsWith(version.otpMajor)) dirVersion else version.otpVersion
-                    append(displayVersion)
+                    append(version.otpVersion)
                 } else {
                     append("at ").append(sdkHome)
                 }
@@ -101,10 +98,9 @@ internal class Type : SdkType(ErlangSdkTypeId.ERLANG_SDK_TYPE_ID) {
         @JvmStatic
         internal fun versionStringForHome(sdkHome: String): String? {
             val version = SdkVersionsStore.getInstance().otpRelease(sdkHome)?.otpVersion ?: return null
-            val dirVersion = File(sdkHome).name
             return buildString {
                 detectSource(sdkHome)?.let { append(it).append(" ") }
-                append("Erlang ").append(if (dirVersion.startsWith(version)) dirVersion else version)
+                append("Erlang ").append(version)
             }
         }
 

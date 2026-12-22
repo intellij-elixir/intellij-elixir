@@ -12,7 +12,6 @@ import org.elixir_lang.beam.chunk.code.operation.Code as OpCode
 import org.elixir_lang.beam.term.Atom as BeamAtom
 import org.elixir_lang.beam.term.List as BeamList
 import org.elixir_lang.beam.term.Literal as BeamLiteral
-import org.elixir_lang.sdk.SdkHomePaths
 import org.elixir_lang.sdk.wsl.wslCompat
 
 /**
@@ -23,6 +22,9 @@ import org.elixir_lang.sdk.wsl.wslCompat
  */
 object ElixirBuildInfo {
     private val LOG = Logger.getInstance(ElixirBuildInfo::class.java)
+
+    /** The file [elixirOtpRelease] reads, relative to the home. */
+    internal const val SYSTEM_BEAM = "${ElixirApp.EBIN}/Elixir.System.beam"
 
     /**
      * Extracts the compiled-against OTP release from `Elixir.System.beam`'s `build_info/0`
@@ -37,7 +39,7 @@ object ElixirBuildInfo {
      */
     fun elixirOtpRelease(canonicalHome: String): String? {
         ThreadingAssertions.assertBackgroundThread()
-        val beamFile = File(canonicalHome, "${SdkHomePaths.ELIXIR_EBIN}/Elixir.System.beam")
+        val beamFile = File(canonicalHome, SYSTEM_BEAM)
         if (!wslCompat.exists(beamFile)) return null
 
         return when (val outcome = readOtpRelease(beamFile)) {

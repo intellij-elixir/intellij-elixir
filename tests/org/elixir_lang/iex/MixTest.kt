@@ -11,6 +11,7 @@ import com.intellij.openapi.util.io.FileUtil
 import com.intellij.testFramework.registerOrReplaceServiceInstance
 import com.intellij.util.system.OS
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResolver
 import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResult
 import org.elixir_lang.sdk.erlang_dependent.MissingErlangSdkReason
@@ -100,7 +101,7 @@ class MixTest : PlatformTestCase() {
     private fun createElixirHome(): Path {
         val home = trackPath(Files.createTempDirectory("elixir-home"))
         Files.createDirectories(home.resolve("bin"))
-        Files.createDirectories(home.resolve("bin/../lib").resolve("elixir").resolve("ebin"))
+        SdkFixtures.writeElixirApp(home.toFile(), "1.18.4")
         return home
     }
 

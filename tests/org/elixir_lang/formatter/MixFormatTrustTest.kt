@@ -1,7 +1,6 @@
 package org.elixir_lang.formatter
 
 import com.intellij.application.options.CodeStyle
-import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.util.Disposer
@@ -16,7 +15,7 @@ import org.elixir_lang.code_style.CodeStyleSettings
 import org.elixir_lang.expander.LegSdk
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.mix.project._import.mixExs
-import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
+import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.trust.TrustQuestion
 import org.elixir_lang.trust.untrusted
 
@@ -31,14 +30,9 @@ class MixFormatTrustTest : HeavyTestCase() {
         fileSafeMode.setValue(false)
         Disposer.register(testRootDisposable) { fileSafeMode.resetToDefault() }
         val sdk = LegSdk.heldUntil(module, testRootDisposable)
-        // The fixture SDK has no version, which reads as the newest Elixir, and an older one can't boot `mix` that way.
-        val version = ElixirSdkType.instance.getVersionString(sdk.homePath!!)
-        WriteAction.runAndWait<Throwable> {
-            sdk.sdkModificator.apply {
-                versionString = version
-                commitChanges()
-            }
-        }
+        // Formatting runs in a write command, which reads no home: an unread one reads as the newest Elixir, and an older
+        // one can't boot `mix` that way.
+        SdkVersionsFiller.fillIfUnreadBlocking(sdk.homePath!!, heldBy = testRootDisposable)
         val root = tempDir.createVirtualDir("app")
         mixExs(root, "app")
         source = VfsTestUtil.createFile(root, "app.ex", UNFORMATTED)

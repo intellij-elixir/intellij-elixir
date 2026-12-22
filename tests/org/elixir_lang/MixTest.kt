@@ -15,6 +15,7 @@ import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironment
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironmentResolver
 import org.elixir_lang.mix.runner.MixTaskRunner
 import org.elixir_lang.run.ProcessEnvironments
+import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.TOOL_MANAGER_PROBE
 import org.elixir_lang.sdk.choice.TOOL_MANAGER_PROBE_LINE
 import org.elixir_lang.sdk.choice.replaceToolManagerEnvironments
@@ -256,6 +257,7 @@ class MixTest : PlatformTestCase() {
         Files.createDirectories(home.resolve("bin"))
         val libDir = home.resolve("bin/../lib")
         listOf("eex", "elixir", "mix").forEach { lib -> Files.createDirectories(libDir.resolve(lib).resolve("ebin")) }
+        SdkFixtures.writeElixirApp(home.toFile(), ELIXIR_VERSION.substringBefore("-otp-"))
         return home
     }
 

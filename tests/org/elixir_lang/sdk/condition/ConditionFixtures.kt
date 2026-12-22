@@ -42,6 +42,7 @@ import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.elixir.ElixirVersions
 import org.elixir_lang.sdk.elixir.OtpMajor
@@ -115,8 +116,9 @@ internal fun UsefulTestCase.removeTheDistribution() {
 
 /** Deletes [home] on disk and refreshes its folder, as an uninstall seen by the IDE. */
 internal fun deleteOnDisk(home: String) {
-    // An index scan still reading the home when it goes logs an error, though its retry succeeds.
+    // An index scan or the SDK watch still reading the home when it goes logs an error, though its retry succeeds.
     IndexingTestUtil.waitUntilIndexesAreReadyInAllOpenedProjects()
+    SdkFixtures.watchSettles("the SDK watch is done with $home before it is deleted")
     val parent = LocalFileSystem.getInstance().refreshAndFindFileByPath(File(home).parent)!!
     assertTrue("deleted $home", FileUtil.delete(File(home)))
     VfsUtil.markDirtyAndRefresh(false, false, true, parent)
@@ -177,10 +179,10 @@ internal fun UsefulTestCase.widgetScope(): CoroutineScope =
 /** Empties [sdk]'s class roots, as a classpath lost from the SDK table. */
 internal fun breakClasspath(sdk: Sdk) = SdkFixtures.commit(sdk) { removeRoots(OrderRootType.CLASSES) }
 
-/** The Elixir SDK of [paired] [name], at 1.18.4, with its class roots emptied. */
+/** The Elixir SDK of [paired] [name], its home at 1.18.4 and read, with its class roots emptied. */
 internal fun UsefulTestCase.pairedWithABrokenClasspath(name: String): Sdk =
     paired(name).first.also {
-        SdkFixtures.commit(it) { versionString = "1.18.4" }
+        SdkVersionsFiller.fillIfUnreadBlocking(it.homePath!!, heldBy = testRootDisposable)
         breakClasspath(it)
     }
 

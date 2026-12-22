@@ -29,6 +29,7 @@ import org.elixir_lang.mix.sync.MixEventClassifier
 import org.elixir_lang.notification.setup_sdk.Notifier
 import org.elixir_lang.package_manager.DepsStatusResult
 import org.elixir_lang.package_manager.virtualFile
+import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.condition.ProjectSdkConditions
 import org.elixir_lang.sdk.elixir.findElixirSdkForRoot
 import org.elixir_lang.sdk.erlang_dependent.ElixirSdkSnapshot
@@ -272,6 +273,7 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
         cs.launch(Dispatchers.Default) {
             if (project.isDisposed) return@launch
 
+            SdkVersionsFiller.fillUsedBy(project)
             val (changedRoots, removedRootExists) = readAction {
                 val sdkRootByTopLevelRoot = MixEventClassifier.sdkRootByDepsProject(project)
                 val allTopLevelRoots = sdkRootByTopLevelRoot.keys.toList()
@@ -371,7 +373,10 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
 
         // Re-check and cache only the selected roots.
         for (root in rootsToCheck) {
-            val snapshot = readAction { sdkRootByTopLevelRoot.getValue(root).takeIfValidRoot()?.let(::snapshotOf) }
+            val sdkRoot = sdkRootByTopLevelRoot.getValue(root)
+            readAction { sdkRoot.takeIfValidRoot()?.let { findElixirSdkForRoot(project, it) }?.homePath }
+                ?.let { SdkVersionsFiller.fillIfUnread(it) }
+            val snapshot = readAction { sdkRoot.takeIfValidRoot()?.let(::snapshotOf) }
             nextSnapshotByRootUrl[root.url] = snapshot
             rootStatusCache[root.url] = when (
                 // `coroutineToIndicator`, so the blocking wait on `mix deps` ends when this coroutine is cancelled.

@@ -35,15 +35,18 @@ import com.intellij.ui.components.panels.VerticalLayout
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.containers.FactoryMap
-import com.intellij.util.text.VersionComparatorUtil
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
 import com.intellij.xml.util.XmlStringUtil
 import org.elixir_lang.facet.SdksService
 import org.elixir_lang.isElixirModule
+import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.sdk.ProcessOutput.isSmallIde
+import org.elixir_lang.sdk.SdkHomeHolds
+import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.SdkVersionsListener
+import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.condition.SdkCondition
 import org.elixir_lang.sdk.condition.SdkConditions
 import org.elixir_lang.sdk.condition.byName
@@ -111,17 +114,19 @@ class SdkRowsDialog(
         ReadAction.computeBlocking<SdkCondition, Throwable> { SdkConditions.of(sdk) }.otpMismatch?.sentence
     }
 
+    /**
+     * The newest the Project SDK row last offered with no Elixir project SDK, as the table's SDK: a table change gives
+     * the model a fresh copy of it.
+     */
+    private var offered: Sdk? = null
+
+    /** While OK runs, the offer shown is the one the user confirmed. */
+    private var confirming = false
+
     init {
         model.addListener(object : SdkModel.Listener {
             override fun sdkAdded(sdk: Sdk) = added(sdk)
         })
-        // An SDK's versions are read off the thread that registers it, so a warning worked out before then is read again.
-        ApplicationManager.getApplication().messageBus.connect(disposable).subscribe(
-            SdkVersionsListener.TOPIC,
-            SdkVersionsListener { _, _ ->
-                ApplicationManager.getApplication().invokeLater({ warnings.clear() }, ModalityState.any())
-            },
-        )
     }
 
     /**
@@ -387,6 +392,20 @@ class SdkRowsDialog(
         }
         // As Manage SDKs... changes them.
         followTableAt(disposable, rowsPanel, ::followTable)
+        // An SDK's versions are read off the thread that registers it, so a warning or offer worked out before then is
+        // worked out again on each read, and the offer once now, for a read while the rows were built. Not sooner:
+        // reading the Mix projects runs events, and a reoffer then would find no module rows.
+        ApplicationManager.getApplication().messageBus.connect(disposable).subscribe(
+            SdkVersionsListener.TOPIC,
+            SdkVersionsListener { _, _ ->
+                ApplicationManager.getApplication().invokeLater({
+                    warnings.clear()
+                    reoffer()
+                }, ModalityState.any()) { isDisposed }
+            },
+        )
+        reoffer()
+        readHomes()
         init()
         // Each folder on its own.
         askedRows.forEach(::ask)
@@ -411,7 +430,7 @@ class SdkRowsDialog(
         val saved = model.saved
         // The table's SDK, whose copy in the model a table change replaces.
         val savedElixir = saved?.takeIf { it.sdkType === Type.instance }?.let(model::findSdk)
-        val offer = { savedElixir?.let { model.projectSdks[it] } ?: newestWorkingElixir() }
+        val offer = { savedElixir?.let { model.projectSdks[it] } ?: newestWorkingElixir().also { offered = it?.let(model::findSdk) } }
         val combo = field()
         val first = offer()
         model.projectSdk = first
@@ -663,6 +682,8 @@ class SdkRowsDialog(
                 if (copy != null) row.combo.setSelectedSdk(copy) else row.combo.selectedItem = row.combo.showInvalidSdkItem(sdk.name)
             }
         }
+        reoffer()
+        readHomes()
     }
 
     /** The table's SDK [item] is the model's copy of, or null when it is no SDK. */
@@ -708,12 +729,42 @@ class SdkRowsDialog(
         if (SdkPageInDialog.getInstance().editInSdkDialog(project, sdk, rowsPanel, made = false)) followTable(setOf(sdk))
     }
 
-    /** The newest Elixir SDK in the model that a pick would not refuse, as the model's copy. */
-    private fun newestWorkingElixir(): Sdk? = model.projectSdks.entries
-        .filter { (sdk, _) -> sdk.sdkType === Type.instance }
-        .sortedWith { a, b -> VersionComparatorUtil.compare(b.key.versionString, a.key.versionString) }
-        .firstOrNull { refusals[it.key] == null }
-        ?.value
+    /**
+     * The newest Elixir SDK in the model that a pick would not refuse, by its home's version with unread homes last, as
+     * the model's copy.
+     */
+    private fun newestWorkingElixir(): Sdk? {
+        val store = SdkVersionsStore.getInstance()
+
+        // Each version is read once: a fill off the EDT can record one during the sort.
+        return model.projectSdks.entries
+            .filter { (sdk, _) -> sdk.sdkType === Type.instance }
+            .map { it to ElixirLanguageLevel.parse(store.elixirVersions(it.key.homePath)?.elixirVersion) }
+            .sortedWith(compareByDescending(nullsFirst(ElixirLanguageLevel.ELIXIR_ORDER)) { it.second })
+            .firstOrNull { (entry, _) -> refusals[entry.key] == null }
+            ?.first?.value
+    }
+
+    /** Holds the homes the offer is ranked by until the chooser closes, and reads the unread ones off the EDT. */
+    private fun readHomes() {
+        if (projectRow == null) return
+        val homes = model.projectSdks.keys.filter { it.sdkType === Type.instance }.mapNotNull { it.homePath }
+        SdkHomeHolds.getInstance().hold(disposable, homes)
+        scope.launch(Dispatchers.IO) { homes.forEach { SdkVersionsFiller.fillIfUnread(it) } }
+    }
+
+    /**
+     * Offers the Project SDK row's newest again once it has changed, while neither the user nor a tool manager has moved
+     * the row off the last offer.
+     */
+    private fun reoffer() {
+        val row = projectRow?.takeUnless { confirming } ?: return
+        val shown = tableSdkOf(row.combo.selectedItem)
+        if (row.touched || shown == null || shown != offered) return
+        // With none to offer instead, the row keeps its SDK and says why it is refused.
+        val newest = newestWorkingElixir()?.let(model::findSdk) ?: return
+        if (newest != offered) bySelf(row.reopen)
+    }
 
     /** Clicks OK, as the user does. */
     @VisibleForTesting
@@ -723,7 +774,13 @@ class SdkRowsDialog(
     fun showAndAnswer(): SdkRowsAnswer? = if (showAndGet()) answer else null
 
     override fun doOKAction() {
-        if (!makeEntries()) return
+        confirming = true
+        val made = try {
+            makeEntries()
+        } finally {
+            confirming = false
+        }
+        if (!made) return reoffer()
         val changed = moduleRows.filter { it.changed }
         answer = SdkRowsAnswer(
             projectRow?.takeIf { it.changed }?.sdk,

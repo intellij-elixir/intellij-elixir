@@ -3,12 +3,16 @@ package org.elixir_lang.jps.builder;
 import com.intellij.openapi.util.io.FileUtil;
 import com.intellij.util.PathUtilRt;
 import com.intellij.util.SystemProperties;
+import com.intellij.util.system.OS;
 import org.elixir_lang.jps.builder.compiler_options.Extension;
 import org.elixir_lang.jps.builder.model.SdkProperties;
 import org.elixir_lang.jps.builder.sdk_type.Elixir;
 import org.elixir_lang.jps.builder.sdk_type.Erlang;
 import org.elixir_lang.jps.shared.BuildTrust;
 import org.elixir_lang.jps.shared.CompilerOptions;
+import org.elixir_lang.jps.shared.cli.CliArgs;
+import org.elixir_lang.jps.shared.cli.CliArguments;
+import org.elixir_lang.jps.shared.cli.CliTool;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.jps.incremental.messages.BuildMessage;
 import org.jetbrains.jps.model.JpsDummyElement;
@@ -17,6 +21,7 @@ import org.jetbrains.jps.model.library.JpsLibraryRoot;
 import org.jetbrains.jps.model.library.JpsOrderRootType;
 import org.jetbrains.jps.model.library.JpsTypedLibrary;
 import org.jetbrains.jps.model.library.sdk.JpsSdk;
+import org.jetbrains.jps.model.module.JpsModule;
 import org.jetbrains.jps.util.JpsPathUtil;
 
 import java.io.*;
@@ -356,10 +361,15 @@ public class BuilderTest extends JpsBuildTestCase {
     }
 
     private JpsSdk<SdkProperties> addElixirSdk(@NotNull JpsSdk<?> erlangSdk) {
+        return addElixirSdk(erlangSdk, "Elixir " + elixirVersion(), elixirVersion());
+    }
+
+    /** An Elixir SDK [name] at the resolved Elixir home, saved with [versionString], paired with [erlangSdk]. */
+    private JpsSdk<SdkProperties> addElixirSdk(@NotNull JpsSdk<?> erlangSdk, @NotNull String name, @NotNull String versionString) {
         @SuppressWarnings("UnstableApiUsage")
         JpsTypedLibrary<JpsSdk<SdkProperties>> elixirTypedLibrary = myModel
                 .getGlobal()
-                .addSdk("Elixir " + elixirVersion(), elixirSdkHome(), elixirVersion(), Elixir.INSTANCE);
+                .addSdk(name, elixirSdkHome(), versionString, Elixir.INSTANCE);
 
         //noinspection UnstableApiUsage
         eachEbinPath(elixirSdkHome(), ebinPath ->
@@ -415,6 +425,17 @@ public class BuilderTest extends JpsBuildTestCase {
         } catch (IOException e) {
             throw new RuntimeException("Failed to enumerate ebin paths under " + lib, e);
         }
+    }
+
+    /** The home was upgraded in place since the SDK was saved, so its version string names an Elixir it no longer has. */
+    public void testTheBuildReadsTheElixirVersionFromItsHome() throws Throwable {
+        JpsSdk<SdkProperties> upgraded = addElixirSdk(erlangSdk, "Elixir upgraded in place", "1.14.5");
+        JpsModule module = addModule(TEST_MODULE_NAME, new String[]{getAbsolutePath("lib")}, null, null, upgraded);
+        CliArgs expected = CliArguments.args(
+                elixirSdkHome(), elixirVersion(), erlangSdk.getHomePath(), CliTool.ELIXIRC, List.of(), List.of(), OS.CURRENT, true
+        );
+
+        assertEquals(expected, Builder.cliArguments(CliTool.ELIXIRC, upgraded, module));
     }
 
     /** The Erlang SDK was renamed since the pairing was stored: its home still finds it. */
