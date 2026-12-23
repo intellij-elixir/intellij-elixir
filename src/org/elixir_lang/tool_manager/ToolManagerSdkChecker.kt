@@ -1,39 +1,22 @@
 package org.elixir_lang.tool_manager
 
-import com.intellij.openapi.application.EDT
-import com.intellij.openapi.application.edtWriteAction
-import com.intellij.openapi.application.readAction
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.toNioPathOrNull
-import com.intellij.platform.ide.progress.ModalTaskOwner
-import com.intellij.platform.ide.progress.runWithModalProgressBlocking
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.concurrency.annotations.RequiresReadLock
-import com.intellij.util.concurrency.annotations.RequiresWriteLock
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.elixir_lang.isElixirModule
 import org.elixir_lang.sdk.SdkVersionsStore
-import org.elixir_lang.sdk.choice.SdkChoice
-import org.elixir_lang.sdk.condition.SdkCondition
-import org.elixir_lang.sdk.condition.SdkConditions
-import org.elixir_lang.sdk.condition.SdkRefusals
-import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
-import org.elixir_lang.sdk.elixir.ElixirSdkAssignment.Target
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.knownOrNull
 import org.elixir_lang.sdk.elixir.sdk
 import org.elixir_lang.sdk.erlang_dependent.elixirAdditionalData
 import org.elixir_lang.sdk.wsl.wslCompat
-import org.elixir_lang.util.updateEditorBanners
-import org.jetbrains.annotations.VisibleForTesting
 import java.nio.file.Path
 
 private val LOG = logger<ToolManagerSdkChecker>()
@@ -41,8 +24,7 @@ private val LOG = logger<ToolManagerSdkChecker>()
 /**
  * Handles the tool-manager side of the SDK notification scan:
  * collecting module data, resolving versions from the project's tool manager, detecting
- * SDKs that are not the tool manager's installs, building comparison tables, and configuring SDKs from
- * tool-manager results.
+ * SDKs that are not the tool manager's installs, and building comparison tables.
  *
  * @param project       The project this checker operates on.
  */
@@ -325,128 +307,6 @@ internal class ToolManagerSdkChecker(private val project: Project) {
             }
         }
         return result
-    }
-
-    // -------------------------------------------------------------------------
-    // Phase 4 - SDK configuration (call from EDT action handler)
-    // -------------------------------------------------------------------------
-
-    /**
-     * Registers Elixir and Erlang SDKs from [assignments] and assigns them to their respective
-     * modules.
-     *
-     * Performed in two ordered phases so that the global SDK table is durably persisted before
-     * any module is pointed at a newly registered SDK:
-     * 1. SDK registration (and classpath root setup) via [ToolManagerPins.model], which writes
-     *    `jdk.table.xml` to disk before it answers. The VirtualFile lookups that `setupSdkPaths`
-     *    needs are pre-gathered on the background thread (off EDT) to avoid VFS refresh inside the
-     *    write lock.
-     * 2. Module assignment **last**, inside a single [edtWriteAction]. A module whose SDK can't be told is not assigned
-     *    there, and the chooser asks afterwards, once for all of them: the modules that share the project SDK but are
-     *    pinned to different installs, and each install's modules when it has several Elixir SDKs and no Erlang pin
-     *    that registers. An install's SDK that [SdkConditions] refuses is assigned to no module there, and why is
-     *    reported.
-     *
-     * Uses [runWithModalProgressBlocking] internally, so this must be called from a blocking
-     * context on the EDT (e.g. an `AnAction.actionPerformed` handler).
-     *
-     * @param assignments  Module name -> [ToolManagerVersions] as built by [buildAssignments].
-     */
-    fun configureSdks(assignments: Map<String, ToolManagerVersions>) {
-        val toolName = assignments.values.firstOrNull()?.toolManagerName ?: "tool manager"
-        LOG.trace("configureSdks: assignments keys=${assignments.keys}")
-        runWithModalProgressBlocking(
-            ModalTaskOwner.project(project),
-            "Configuring Elixir SDK from $toolName"
-        ) {
-            val elixirSdkByInstallPath = mutableMapOf<String, Sdk>()
-            // Installs with several Elixir SDKs and no Erlang pin that registers to tell them apart: the chooser asks which.
-            val severalOnInstall = mutableSetOf<String>()
-
-            for ((installPath, sharing) in assignments.values.groupBy { it.elixir?.installPath }) {
-                val elixirPath = installPath ?: continue
-                when (val model = ToolManagerPins.model(elixirPath, sharing, null)) {
-                    is PinsModel.Found -> elixirSdkByInstallPath[elixirPath] = model.sdk
-                    is PinsModel.Several -> severalOnInstall += elixirPath
-                    PinsModel.None -> {}
-                }
-            }
-
-            val refusedByInstallPath = readAction {
-                elixirSdkByInstallPath.mapNotNull { (installPath, sdk) ->
-                    (SdkConditions.of(sdk) as? SdkCondition.Refused)?.let { installPath to it.refusal }
-                }.toMap()
-            }
-            SdkRefusals.report(project, "Configure from $toolName", refusedByInstallPath.values.toList())
-
-            if (elixirSdkByInstallPath.isEmpty() && severalOnInstall.isEmpty()) {
-                LOG.info("configureSdks: no SDKs registered, skipping module assignment")
-                return@runWithModalProgressBlocking
-            }
-
-            val undecided = edtWriteAction {
-                val pins = assignments.mapNotNull { (moduleName, versions) ->
-                    val installPath = versions.elixir?.installPath ?: run {
-                        LOG.trace("configureSdks: skipping '$moduleName' - no elixir entry")
-                        return@mapNotNull null
-                    }
-                    if (installPath !in elixirSdkByInstallPath && installPath !in severalOnInstall) {
-                        LOG.warn("configureSdks: SDK not found for installPath='$installPath' (module='$moduleName')")
-                        return@mapNotNull null
-                    }
-                    val module = ModuleManager.getInstance(project)
-                        .findModuleByName(moduleName)
-                        ?.takeIf { !it.isDisposed } ?: run {
-                        LOG.warn("configureSdks: module '$moduleName' not found or disposed")
-                        return@mapNotNull null
-                    }
-                    module to installPath
-                }
-                // Modules that share the project SDK but are pinned to different installs: which is meant can't be
-                // told, so the chooser asks for them.
-                val shares = { module: Module -> ElixirSdkAssignment.target(module) == Target.PROJECT_SDK }
-                val sharingDisagrees = pins.filter { shares(it.first) }.distinctBy { it.second }.size > 1
-                val (asked, decided) = pins.partition { (module, installPath) ->
-                    (sharingDisagrees && shares(module)) || installPath in severalOnInstall
-                }
-
-                // Dropped only here, so a refused install still counts towards the pins disagreeing.
-                for ((module, installPath) in decided.filterNot { it.second in refusedByInstallPath }) {
-                    val elixirSdk = elixirSdkByInstallPath.getValue(installPath)
-                    try {
-                        assignElixirSdk(module, elixirSdk)
-                    } catch (ex: Exception) {
-                        LOG.warn("configureSdks: failed to assign '${elixirSdk.name}' -> '${module.name}'", ex)
-                    }
-                }
-
-                asked.map { it.first }
-            }
-
-            if (undecided.isNotEmpty()) {
-                // The chooser writes its pick in a write action, which `Dispatchers.UI` refuses.
-                @Suppress("ObsoleteDispatchersEdt")
-                withContext(Dispatchers.EDT) {
-                    LOG.info("configureSdks: which Elixir SDK ${undecided.map { it.name }} use can't be told; asking")
-                    SdkChoice.getInstance().ask(project, undecided)
-                }
-            }
-
-            updateEditorBanners(project)
-        }
-    }
-
-    /**
-     * Assigns [elixirSdk] to [module] through [ElixirSdkAssignment.assign].
-     *
-     * The Elixir SDK must already be registered in the [com.intellij.openapi.projectRoots.ProjectJdkTable];
-     * [configureSdks] guarantees this ordering.
-     */
-    @VisibleForTesting
-    @RequiresWriteLock
-    internal fun assignElixirSdk(module: Module, elixirSdk: Sdk) {
-        ElixirSdkAssignment.assign(module, elixirSdk)
-        LOG.info("configureSdks: assigned '${elixirSdk.name}' -> '${module.name}'")
     }
 }
 

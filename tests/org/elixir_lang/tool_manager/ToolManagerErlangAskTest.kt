@@ -26,7 +26,6 @@ import org.elixir_lang.sdk.wsl.wslCompat
 class ToolManagerErlangAskTest : HeavyTestCase() {
     private val asked = Asked()
     private lateinit var table: SdkFixtures.TableSnapshot
-    private val checker get() = ToolManagerSdkChecker(project)
     private lateinit var elixirHome: String
 
     override fun setUp() {
@@ -102,7 +101,7 @@ class ToolManagerErlangAskTest : HeavyTestCase() {
         registeredErlang("Tool manager once Erlang", install("27", "27.3.4"))
         script(ScriptedErlangStep.cancel)
 
-        configure(null, module.name, "another module")
+        configure(null, module, createModule("Tool manager another module"))
 
         assertEquals(listOf("erlang"), asked.events)
         assertEmpty(elixirSdksOnTheInstall())
@@ -115,11 +114,12 @@ class ToolManagerErlangAskTest : HeavyTestCase() {
         val decided = elixirModule("Tool manager Elixir module")
         val decidedHome = elixirInstall("1.17.3", "26")
 
-        checker.configureSdks(
+        configureAndWait(
+            project,
             linkedMapOf(
-                module.name to onTheInstall(erlang = null),
-                other.name to onTheInstall(erlang = null),
-                decided.name to versions(elixir = ToolEntry("1.17.3", decidedHome, true), erlang = pinnedAt(install("26", "26.2.5"))),
+                module to onTheInstall(erlang = null),
+                other to onTheInstall(erlang = null),
+                decided to versions(elixir = ToolEntry("1.17.3", decidedHome, true), erlang = pinnedAt(install("26", "26.2.5"))),
             )
         )
 
@@ -136,11 +136,12 @@ class ToolManagerErlangAskTest : HeavyTestCase() {
         val onSeveral = elixirModule("Tool manager Elixir module")
         val erlang = pinnedAt(install("26", "26.2.5"))
 
-        checker.configureSdks(
+        configureAndWait(
+            project,
             linkedMapOf(
-                module.name to versions(elixir = ToolEntry("1.17.3", elixirInstall("1.17.3", "26"), true), erlang = erlang),
-                sharing.name to versions(elixir = ToolEntry("1.16.3", elixirInstall("1.16.3", "26"), true), erlang = erlang),
-                onSeveral.name to onTheInstall(erlang = null),
+                module to versions(elixir = ToolEntry("1.17.3", elixirInstall("1.17.3", "26"), true), erlang = erlang),
+                sharing to versions(elixir = ToolEntry("1.16.3", elixirInstall("1.16.3", "26"), true), erlang = erlang),
+                onSeveral to onTheInstall(erlang = null),
             )
         )
 
@@ -152,23 +153,24 @@ class ToolManagerErlangAskTest : HeavyTestCase() {
         val pin = install("26", "26.2.5")
         val pinned = createModule("Tool manager pinned module")
 
-        checker.configureSdks(linkedMapOf(module.name to onTheInstall(erlang = null), pinned.name to onTheInstall(pinnedAt(pin))))
+        configureAndWait(project, linkedMapOf(module to onTheInstall(erlang = null), pinned to onTheInstall(pinnedAt(pin))))
 
         assertEmpty(asked.events)
         assertPairedWith(pin, module, pinned)
     }
 
-    fun testALaterModulesPinIsUsedWhenAnEarlierModulesPinFailsToRegister() {
+    fun testAPinThatFailsToRegisterDoesntTakeAnotherModulesPin() {
         script(ScriptedErlangStep.cancel)
         val pin = install("26", "26.2.5")
-        val pinned = createModule("Tool manager second pin module")
+        val first = elixirModule("Tool manager first pin module")
+        val pinned = elixirModule("Tool manager second pin module")
         // Installed by the tool manager's account, but with no `erl` to run.
         val failing = pinnedAt(SdkFixtures.fakeHome("erlang/tool-manager-first-pin-no-erl"))
 
-        checker.configureSdks(linkedMapOf(module.name to onTheInstall(failing), pinned.name to onTheInstall(pinnedAt(pin))))
+        configureAndWait(project, linkedMapOf(first to onTheInstall(failing), pinned to onTheInstall(pinnedAt(pin))))
 
-        assertEmpty(asked.events)
-        assertPairedWith(pin, module, pinned)
+        assertNull(assignedSdk(first))
+        assertPairedWith(pin, pinned)
     }
 
     private fun onTheInstall(erlang: ToolEntry?): ToolManagerVersions = versions(elixir = ToolEntry("1.18.4", elixirHome, true), erlang = erlang)
@@ -182,10 +184,10 @@ class ToolManagerErlangAskTest : HeavyTestCase() {
         modules.forEach { assertEquals(it.name, sdk.name, assignedSdk(it)?.name) }
     }
 
-    /** [moduleNames] share one tool manager config, so all name one Elixir install. */
-    private fun configure(erlang: ToolEntry?, vararg moduleNames: String = arrayOf(module.name)) {
+    /** [modules] share one tool manager config, so all name one Elixir install. */
+    private fun configure(erlang: ToolEntry?, vararg modules: Module = arrayOf(module)) {
         val shared = onTheInstall(erlang)
-        checker.configureSdks(moduleNames.associateWith { shared })
+        configureAndWait(project, modules.associateWith { shared })
     }
 
     private fun script(vararg answers: StepAnswer): ScriptedErlangStep =

@@ -27,6 +27,7 @@ import org.elixir_lang.sdk.choice.RecordedChooser
 import org.elixir_lang.sdk.condition.SdkConditions
 import org.elixir_lang.sdk.condition.deleteOnDisk
 import org.elixir_lang.sdk.condition.otpMismatch
+import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.sdk.wsl.wslCompat
@@ -66,7 +67,7 @@ class ToolManagerSdkAssignmentTest : HeavyTestCase() {
 
     private fun sdk(name: String) = SdkFixtures.register(SdkFixtures.elixirSdk(name, fakeHome("elixir/$name")), testRootDisposable)
 
-    private fun assign(sdk: Sdk) = WriteAction.runAndWait<Throwable> { checker.assignElixirSdk(module, sdk) }
+    private fun assign(sdk: Sdk) = WriteAction.runAndWait<Throwable> { ElixirSdkAssignment.assign(module, sdk) }
 
     /** This module is no `ELIXIR_MODULE`, so the pick is the project SDK, which the module inherits. */
     private fun assertProjectSdkInherited(sdk: Sdk) {
@@ -138,7 +139,7 @@ class ToolManagerSdkAssignmentTest : HeavyTestCase() {
         val (homes, pins) = pinnedToTwoInstalls(other)
         val recorded = RecordedChooser(testRootDisposable) { state -> state.entries.single { SdkRegistrar.onInstall(it.sdk, homes[1]) } }
 
-        checker.configureSdks(pins)
+        configureAndWait(project, pins)
 
         assertEquals(listOf(listOf(module, other)), recorded.chooserAsked)
         assertProjectSdkInherited(elixirSdksAt(homes[1]).single())
@@ -148,7 +149,7 @@ class ToolManagerSdkAssignmentTest : HeavyTestCase() {
         RecordedChooser(testRootDisposable)
         val (homes, pins) = pinnedToTwoInstalls(createModule("Tool manager other pin"))
 
-        checker.configureSdks(pins)
+        configureAndWait(project, pins)
 
         assertNull(ProjectRootManager.getInstance(project).projectSdk)
         homes.forEach { home -> assertEquals(home, 1, elixirSdksAt(home).size) }
@@ -160,7 +161,7 @@ class ToolManagerSdkAssignmentTest : HeavyTestCase() {
         val home = elixirInstall("1.18.4", "27")
         val pin = pin(home, install("27", "27.3.4"))
 
-        checker.configureSdks(linkedMapOf(module.name to pin, other.name to pin))
+        configureAndWait(project, linkedMapOf(module to pin, other to pin))
 
         assertProjectSdkInherited(elixirSdksAt(home).single())
         assertEmpty(recorded.chooserAsked)
@@ -175,7 +176,7 @@ class ToolManagerSdkAssignmentTest : HeavyTestCase() {
         val severalHome = elixirInstall("1.16.3", "26")
         twoSdksOnTheInstall(severalHome, "Tool manager several")
 
-        checker.configureSdks(pins + (elixirModule.name to versions(elixir = ToolEntry("pinned", severalHome, true))))
+        configureAndWait(project, pins + (elixirModule to versions(elixir = ToolEntry("pinned", severalHome, true))))
 
         assertEquals(listOf(listOf(module, other, elixirModule)), recorded.chooserAsked)
     }
@@ -214,7 +215,7 @@ class ToolManagerSdkAssignmentTest : HeavyTestCase() {
         val refusedHome = unpairedInstall()
         val (workingHome, pick) = pairedInstall()
 
-        val told = cantRunWhenConfiguring(refused.name to elixirPin(refusedHome), working.name to elixirPin(workingHome))
+        val told = cantRunWhenConfiguring(refused to elixirPin(refusedHome), working to elixirPin(workingHome))
 
         assertSame(before, ModuleRootManager.getInstance(refused).sdk)
         assertSame(pick, ModuleRootManager.getInstance(working).sdk)
@@ -228,7 +229,7 @@ class ToolManagerSdkAssignmentTest : HeavyTestCase() {
         val mismatched = pairedElixir("Tool manager mismatched", home, erlang)
         assertNotNull(ReadAction.computeBlocking<Any?, Throwable> { SdkConditions.of(mismatched).otpMismatch })
 
-        val told = cantRunWhenConfiguring(module.name to elixirPin(home))
+        val told = cantRunWhenConfiguring(module to elixirPin(home))
 
         assertProjectSdkInherited(mismatched)
         assertEmpty(told)
@@ -241,7 +242,7 @@ class ToolManagerSdkAssignmentTest : HeavyTestCase() {
         val refusedHome = unpairedInstall()
         val (workingHome, _) = pairedInstall()
 
-        checker.configureSdks(linkedMapOf(module.name to elixirPin(refusedHome), other.name to elixirPin(workingHome)))
+        configureAndWait(project, linkedMapOf(module to elixirPin(refusedHome), other to elixirPin(workingHome)))
 
         assertEquals(listOf(listOf(module, other)), recorded.chooserAsked)
         assertNull(ProjectRootManager.getInstance(project).projectSdk)
@@ -286,8 +287,8 @@ class ToolManagerSdkAssignmentTest : HeavyTestCase() {
     private fun cantRun(why: String) = NotificationType.ERROR to "Can't run 'Configure from mise': $why"
 
     /** Configures from [pins], and gives each "Can't run" notice it posts, as its type and text. */
-    private fun cantRunWhenConfiguring(vararg pins: Pair<String, ToolManagerVersions>): List<Pair<NotificationType, String>> =
-        capturedNotifications(project) { checker.configureSdks(linkedMapOf(*pins)) }
+    private fun cantRunWhenConfiguring(vararg pins: Pair<Module, ToolManagerVersions>): List<Pair<NotificationType, String>> =
+        capturedNotifications(project) { configureAndWait(project, linkedMapOf(*pins)) }
             .map { it.type to StringUtil.unescapeXmlEntities(it.content) }
             .filter { (_, text) -> text.startsWith("Can't run") }
 
@@ -296,16 +297,16 @@ class ToolManagerSdkAssignmentTest : HeavyTestCase() {
         val before = sdk("before")
         assign(before)
 
-        val told = cantRunWhenConfiguring(module.name to elixirPin(home))
+        val told = cantRunWhenConfiguring(module to elixirPin(home))
 
         assertProjectSdkInherited(before)
         assertEquals(listOf(cantRun(why)), told)
     }
 
     /** Two installs' homes, and [module] and [other] each pinned to one of them. */
-    private fun pinnedToTwoInstalls(other: Module): Pair<List<String>, Map<String, ToolManagerVersions>> {
+    private fun pinnedToTwoInstalls(other: Module): Pair<List<String>, Map<Module, ToolManagerVersions>> {
         val homes = listOf(elixirInstall("1.18.4", "27"), elixirInstall("1.17.3", "26"))
-        return homes to linkedMapOf(module.name to pin(homes[0], install("27", "27.3.4")), other.name to pin(homes[1], install("26", "26.2.5")))
+        return homes to linkedMapOf(module to pin(homes[0], install("27", "27.3.4")), other to pin(homes[1], install("26", "26.2.5")))
     }
 
     private fun pin(elixirHome: String, erlangHome: String): ToolManagerVersions =

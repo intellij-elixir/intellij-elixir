@@ -23,6 +23,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.currentOrDefaultProject
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.wm.WindowManager
+import com.intellij.ui.ComponentUtil
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.action.refreshElixirSdks
@@ -41,11 +42,13 @@ import org.elixir_lang.sdk.elixir.SdkRenamesRepair
 import org.elixir_lang.sdk.elixir.SdkSettingsOpener
 import org.elixir_lang.sdk.elixir.SettingsPage
 import org.elixir_lang.sdk.erlang.ErlangMoveRenames
+import org.elixir_lang.tool_manager.PinsTarget
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.tool_manager.ToolManagerVersions
 import org.elixir_lang.util.WriteActions
 import org.elixir_lang.util.inSentence
+import java.awt.Component
 
 /**
  * What one notice is about: a condition, and for an OTP mismatch, its Elixir SDK. Its [title] names its notification
@@ -381,7 +384,12 @@ private fun configureFrom(
 ): SdkLink? {
     val toolManager = offer.values.firstOrNull()?.toolManagerName ?: return null
 
-    return SdkLink("Configure from $toolManager") { ToolManagerSdkCheckerService.getInstance(project).configureSdks(offered()) }
+    return SdkLink("Configure from $toolManager") { event ->
+        val modules = ModuleManager.getInstance(project)
+        val targets = offered().mapNotNull { (name, pins) -> modules.findModuleByName(name)?.let { PinsTarget.OfModule(it, pins) } }
+        val acting = actingWindow(project, event)
+        if (targets.isNotEmpty() && acting != null) ToolManagerSdkCheckerService.getInstance(project).configure(targets, acting)
+    }
 }
 
 /** A link asking the chooser for [named]'s modules when clicked, shown while [modules] names one. */
@@ -441,11 +449,18 @@ private fun openPage(label: String, project: Project?, elixirSdk: () -> String?)
         // A report keeps the name it was posted with, so the SDK may have been renamed since.
         val sdk = elixirSdk()?.let(SdkRenames.getInstance()::sdkNamed) ?: return@SdkLink
         val over = currentOrDefaultProject(event.project ?: project)
-        val parent = event.getData(PlatformCoreDataKeys.CONTEXT_COMPONENT)
-            ?: WindowManager.getInstance().suggestParentWindow(over)
-            ?: return@SdkLink
+        val parent = actingWindow(over, event) ?: return@SdkLink
         SdkPageInDialog.getInstance().editInSdkDialog(over, sdk, parent, made = false)
     }
+
+/**
+ * The window [event]'s link was clicked in, which outlives the balloon the click closes; else [project]'s window, else the
+ * link's own component.
+ */
+private fun actingWindow(project: Project, event: AnActionEvent): Component? {
+    val clicked = event.getData(PlatformCoreDataKeys.CONTEXT_COMPONENT)
+    return ComponentUtil.getWindow(clicked) ?: WindowManager.getInstance().suggestParentWindow(project) ?: clicked
+}
 
 private fun dontWarn(elixirSdk: String) =
     SdkLink("Don't warn for this SDK") {

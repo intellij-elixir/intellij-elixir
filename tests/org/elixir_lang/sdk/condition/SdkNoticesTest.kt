@@ -835,7 +835,7 @@ class SdkNoticesTest : HeavyTestCase() {
             click(first, CONFIGURE_FROM_MISE, project)
 
             assertSame("none posted after it", first, posted().last())
-            assertNotNull("hub configured", ModuleRootManager.getInstance(hub).sdk)
+            SdkFixtures.waitUntil("hub is configured") { ModuleRootManager.getInstance(hub).sdk != null }
             assertEquals("alpha left on its own SDK", working.name, ModuleRootManager.getInstance(alpha).sdk?.name)
         } finally {
             runInEdtAndWait { table.restore() }
@@ -1293,11 +1293,8 @@ class SdkNoticesTest : HeavyTestCase() {
             assertEquals(listOf(project to SettingsPage.MODULE_SDKS), chooser.settingsOpened)
 
             click(pins().single(), CONFIGURE_FROM_MISE, project)
-            assertEquals(
-                "hub configured from mise's pin",
-                FileUtil.toSystemIndependentName(offer.elixir!!.installPath),
-                ModuleRootManager.getInstance(hub).sdk?.homePath,
-            )
+            val pinned = FileUtil.toSystemIndependentName(offer.elixir!!.installPath)
+            SdkFixtures.waitUntil("hub is configured from mise's pin") { ModuleRootManager.getInstance(hub).sdk?.homePath == pinned }
         } finally {
             runInEdtAndWait { table.restore() }
         }
