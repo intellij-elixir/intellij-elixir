@@ -1012,11 +1012,7 @@ internal object ElixirUsageQueries {
             if (!FunctionSymbol.isFamilyMember(defClause, symbol)) return emptyList()
 
             // Direct usage query already contributes the symbol's own declaration.
-            if (defClause.containingFile.virtualFile == symbol.file.virtualFile &&
-                UseSymbols.nameRange(nameIdentifier) == symbol.range
-            ) {
-                return emptyList()
-            }
+            if (FunctionSymbol.isMadeFrom(symbol, defClause, nameIdentifier)) return emptyList()
 
             return listOf(
                 ElixirPsiUsage.create(

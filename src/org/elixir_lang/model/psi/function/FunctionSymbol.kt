@@ -585,8 +585,10 @@ class FunctionSymbol(
         private fun implements(definition: Call, symbol: FunctionSymbol): Boolean =
             ProtocolImplementation.implementsMember(definition, symbol.name, symbol.arity, symbol.macro)
 
-        private fun isMadeFrom(symbol: FunctionSymbol, definition: Call, head: PsiElement): Boolean =
-            definition.containingFile.originalFile.virtualFile == symbol.file.virtualFile &&
+        @RequiresReadLock
+        fun isMadeFrom(symbol: FunctionSymbol, definition: Call, head: PsiElement): Boolean =
+            // A pointer into a `.beam`'s decompiled text restores its Symbol on the mirror, which has no virtual file.
+            definition.containingFile.originalFile.virtualFile == symbol.file.originalFile.virtualFile &&
                 UseSymbols.nameRange(head) == symbol.range
 
         /**
