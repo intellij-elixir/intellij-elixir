@@ -22,6 +22,8 @@
 
 ### Enhancements
 
+- [#5161](https://github.com/intellij-elixir/intellij-elixir/pull/5161) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, Quick Documentation on a struct's name lists its fields, and both it and completion inside `%Name{}` show each field's default and whether `@enforce_keys` names it.** Refs [#5140](https://github.com/intellij-elixir/intellij-elixir/issues/5140).
 - [#5152](https://github.com/intellij-elixir/intellij-elixir/pull/5152) [@sh41](https://github.com/sh41)
   - **With the expander on, accepting a struct's name in completion writes its `{}` and opens completion of its fields, and so does typing `{` after one.** Refs [#5143](https://github.com/intellij-elixir/intellij-elixir/issues/5143).
 - [#5152](https://github.com/intellij-elixir/intellij-elixir/pull/5152) [@sh41](https://github.com/sh41)
@@ -420,6 +422,8 @@
 
 ### Bug Fixes
 
+- [#5161](https://github.com/intellij-elixir/intellij-elixir/pull/5161) [@sh41](https://github.com/sh41)
+  - **Quick Documentation shows a type or callback such as `@type t :: <<_::8>>`, and a module name holding `<` or `&`, as written, and the hint a Ctrl+hover shows names an operator such as `<>`.** Refs [#5140](https://github.com/intellij-elixir/intellij-elixir/issues/5140).
 - [#5132](https://github.com/intellij-elixir/intellij-elixir/pull/5132) [@sh41](https://github.com/sh41)
   - **An Elixir SDK whose home was upgraded in place runs, builds and is ranked in the SDK chooser as the version it now holds, which the tool manager's table and the broken-classpath notice show too, adding a second Elixir SDK of the same version no longer removes the first, SDK detection suggests an Elixir release ahead of its release candidates, and an Erlang SDK is named and labelled for its OTP release rather than its folder.** Refs [#5033](https://github.com/intellij-elixir/intellij-elixir/issues/5033).
 - [#5150](https://github.com/intellij-elixir/intellij-elixir/pull/5150) [@sh41](https://github.com/sh41)
