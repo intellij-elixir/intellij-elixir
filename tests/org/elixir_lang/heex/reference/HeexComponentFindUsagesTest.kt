@@ -5,6 +5,7 @@ import com.intellij.psi.PsiManager
 import org.elixir_lang.code_insight.assertShowUsagesChosenAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaret
+import org.elixir_lang.declaration.enableExpander
 
 /**
  * Find Usages and Rename on a `def`/`defp` declaration include the HEEx component tags that name it,
@@ -115,6 +116,24 @@ class HeexComponentFindUsagesTest : HeexHostTestCase() {
         )
     }
 
+    fun testRenamingAHeadWithDefaultsRewritesATagInItsClauses() =
+        assertRenamesEveryClauseAndTag("def fo<caret>o(assigns \\\\")
+
+    fun testRenamingATagRewritesATagInTheClausesOfAHeadWithDefaults() =
+        assertRenamesEveryClauseAndTag("<.fo<caret>o nodes={[1]}")
+
+    fun testRenamingAClauseOfAHeadWithDefaultsRewritesItsTag() =
+        assertRenamesEveryClauseAndTag("def fo<caret>o(assigns) do")
+
+    private fun assertRenamesEveryClauseAndTag(caret: String) {
+        enableExpander(module, testRootDisposable)
+        myFixture.configureByText("test.ex", TAG_IN_A_CLAUSE.replace(caret.replace("<caret>", ""), caret))
+
+        myFixture.renameTargetAtCaret("bar")
+
+        assertEquals(TAG_IN_A_CLAUSE.replace("foo", "bar"), topLevelFile().text)
+    }
+
     private fun nonDeclarationUsageCount(vararg files: String): Int {
         myFixture.configureByFiles(*files)
         return psiUsagesAtCaret().count { !it.declaration }
@@ -123,5 +142,33 @@ class HeexComponentFindUsagesTest : HeexHostTestCase() {
     private fun psiUsagesAtCaret(): List<PsiUsage> {
         myFixture.assertShowUsagesChosenAtCaret()
         return myFixture.singleTargetPsiUsagesAtCaret(project)
+    }
+
+    private companion object {
+        val TAG_IN_A_CLAUSE = """
+            defmodule Tree do
+              use Phoenix.Component
+
+              def foo(assigns \\ %{})
+
+              def foo(%{nodes: []} = assigns) do
+                ~H'''
+                <p></p>
+                '''
+              end
+
+              def foo(assigns) do
+                ~H'''
+                <.foo nodes={[]} />
+                '''
+              end
+
+              def page(assigns) do
+                ~H'''
+                <.foo nodes={[1]} />
+                '''
+              end
+            end
+        """.trimIndent()
     }
 }

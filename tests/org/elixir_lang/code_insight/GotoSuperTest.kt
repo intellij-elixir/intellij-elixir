@@ -6,6 +6,7 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.beam.BeamLibraryTestCase
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.declaration.underTheAssertionKey
+import org.elixir_lang.model.psi.protocol.CLAUSE_BEHIND_A_DEFAULTS_HEAD
 import org.elixir_lang.model.psi.protocol.NESTED_PROTOCOL_AND_IMPLEMENTATION
 import org.elixir_lang.model.psi.protocol.SC_IMPLEMENTATION
 import org.elixir_lang.model.psi.protocol.STR_CHARS_PROTOCOL
@@ -49,6 +50,15 @@ class GotoSuperTest : BeamLibraryTestCase() {
         myFixture.performEditorAction(IdeActions.ACTION_GOTO_SUPER)
 
         assertEquals(myFixture.file.text.indexOf("def run(value)") + "def ".length, myFixture.caretOffset)
+    }
+
+    /** The head's defaults give the clause the arity the protocol declares. */
+    fun testAClauseBehindADefaultsHeadNavigatesToTheProtocolFunction() {
+        myFixture.configureByText("p.ex", CLAUSE_BEHIND_A_DEFAULTS_HEAD.replace("def foo([], n)", "def f<caret>oo([], n)"))
+
+        myFixture.performEditorAction(IdeActions.ACTION_GOTO_SUPER)
+
+        assertEquals(myFixture.file.text.indexOf("def foo(t)") + "def ".length, myFixture.caretOffset)
     }
 
     fun testDefimplOfACompiledProtocolNavigatesToTheCompiledFunction() {

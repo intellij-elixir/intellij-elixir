@@ -43,6 +43,31 @@ class DefoverridableKeyCallbackTest : PlatformTestCase() {
         assertEquals(listOf("id/1"), keyCallbacks())
     }
 
+    /** The clauses below the head cover two arguments alone; the head's defaults give the key's arity. */
+    fun testKeyBelowTheFullArityNamesItsCallback() {
+        myFixture.configureByText(
+            "b.ex",
+            """
+            defmodule B do
+              @callback id(term) :: term
+            end
+
+            defmodule M do
+              @behaviour B
+
+              def id(x, option \\ nil)
+              def id(x, :a), do: x
+              def id(x, _), do: {x}
+
+              defoverridable id: 1
+            end
+            """.trimIndent()
+        )
+        caretOn("id: 1", "id")
+
+        assertEquals(listOf("id/1"), keyCallbacks())
+    }
+
     /** Every `name: arity` key of a module reads one set of definitions, those a `use` injects included. */
     fun testCompileInlineKeyReadsTheDefinitionsAUseInjects() {
         myFixture.configureByFile("injected.ex")

@@ -43,6 +43,56 @@ class CallbackImplGotoDeclarationTest : PlatformTestCase() {
         assertEquals("@callback", ElixirPsiImplUtil.moduleAttributeName(enclosingAttribute!!))
     }
 
+    /** The head's defaults give the clause the arity the `@callback` declares. */
+    fun testGoToDeclarationFromAClauseBehindADefaultsHeadNavigatesToCallback() =
+        assertGoesToTheCallback(
+            "foo(term)",
+            """
+              def foo(x, option \\ nil)
+              def f<caret>oo(x, :a), do: x
+            """
+        )
+
+    /** Both heads implement the callback, which is one target. */
+    fun testGoToDeclarationFromAClauseBelowAHeadInEachBranchNavigatesToCallback() =
+        assertGoesToTheCallback(
+            "foo(term, term)",
+            """
+              if true do
+                def foo(a, b \\ nil), do: {a, b}
+              else
+                def foo(a, b \\ :none), do: [a, b]
+              end
+
+              def f<caret>oo(:z, c), do: c
+            """
+        )
+
+    /** The other branch's macro is another definition, so its defaults aren't the function's. */
+    fun testGoToDeclarationFromAFunctionBesideAMacroWithDefaultsNavigatesToCallback() =
+        assertGoesToTheCallback(
+            "foo(term, term)",
+            """
+              if true do
+                defmacro foo(a, b \\ nil), do: {a, b}
+              else
+                def f<caret>oo(a, b), do: [a, b]
+              end
+            """
+        )
+
+    fun testGoToDeclarationFromAFunctionBesideAPrivateOneWithDefaultsNavigatesToCallback() =
+        assertGoesToTheCallback(
+            "foo(term, term)",
+            """
+              if true do
+                defp foo(a, b \\ nil), do: {a, b}
+              else
+                def f<caret>oo(a, b), do: [a, b]
+              end
+            """
+        )
+
     /**
      * Ctrl-Click decision: on an implementing `def`, "Go To Declaration or Usages" (the very handler
      * Ctrl-Click uses - `GotoDeclarationAction implements CtrlMouseAction` -> `GotoDeclarationOrUsageHandler2`)
@@ -101,5 +151,14 @@ class CallbackImplGotoDeclarationTest : PlatformTestCase() {
             .getReferences(defClause)
             .flatMap { it.resolveReference() }
             .filterIsInstance<Callback>()
+    }
+
+    private fun assertGoesToTheCallback(callback: String, definitions: String) {
+        myFixture.configureByText(
+            "b.ex",
+            "defmodule B do\n  @callback $callback :: term\nend\n\ndefmodule M do\n  @behaviour B\n$definitions\nend\n"
+        )
+
+        assertEquals(myFixture.file.text.indexOf(callback), myFixture.gotoDeclarationDestinationAtCaret()!!.textOffset)
     }
 }

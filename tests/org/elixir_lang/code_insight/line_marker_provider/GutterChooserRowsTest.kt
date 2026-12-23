@@ -7,6 +7,7 @@ import com.intellij.platform.backend.presentation.TargetPresentation
 import com.intellij.psi.PsiElement
 import org.elixir_lang.declaration.ExpanderSettingBeamLibraryTestCase
 import org.elixir_lang.junit.readOnPooledThread
+import org.elixir_lang.model.psi.protocol.CLAUSE_BEHIND_A_DEFAULTS_HEAD
 import org.elixir_lang.model.psi.protocol.gutterTargets
 import org.elixir_lang.navigation.ElixirImplementationRenderingInfo
 import java.io.File
@@ -74,6 +75,17 @@ class GutterChooserRowsTest : ExpanderSettingBeamLibraryTestCase() {
                 Row("size(text)", "/src/measure_b.ex defprotocol Own.Text.Measure", "light_idea_test_case")
             ),
             implementationRows { it.textOffset in member..member + "def size(list)".length }
+        )
+    }
+
+    /** The head's defaults give the clause the arity the protocol declares. */
+    fun testAClauseBehindADefaultsHeadsMarkerRowIsTheProtocolFunction() {
+        myFixture.configureByText("p.ex", CLAUSE_BEHIND_A_DEFAULTS_HEAD)
+        val clause = myFixture.file.text.indexOf("def foo([], n)")
+
+        assertEquals(
+            listOf(Row("foo(t)", "/src/p.ex defprotocol P", "light_idea_test_case")),
+            implementationRows { it.textOffset in clause..clause + "def foo([], n)".length }
         )
     }
 
