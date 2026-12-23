@@ -98,6 +98,8 @@ class SdkNoticesTest : HeavyTestCase() {
     override fun setUpProject() {
         super.setUpProject()
         if (getTestName(false) == "TheFirstNoticesAfterOpenWaitForSmartMode") {
+            // The first scan, of a project whose modules aren't loaded, is over before indexing starts.
+            scanToldEarly()
             dumb = DumbModeTestUtils.startEternalDumbModeTask(project)
         }
     }
