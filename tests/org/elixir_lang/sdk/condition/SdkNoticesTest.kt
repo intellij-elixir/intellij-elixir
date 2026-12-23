@@ -58,14 +58,13 @@ import org.elixir_lang.package_manager.DepState
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.erlang_dependent.Asked
-import org.elixir_lang.sdk.erlang_dependent.ScriptedErlangStep
-import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.RecordedChooser
 import org.elixir_lang.sdk.choice.ScriptedSdkDialog
 import org.elixir_lang.sdk.choice.dispatchForAWhile
 import org.elixir_lang.sdk.choice.takenInFor
 import org.elixir_lang.sdk.condition.rescan
+import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.condition.rescan as scanAndTell
 import org.elixir_lang.sdk.elixir.SettingsPage
 import org.elixir_lang.sdk.wsl.MockWslCompatService
@@ -1723,12 +1722,8 @@ class SdkNoticesTest : HeavyTestCase() {
         assertNamesNoSdkOfItsOwn(alpha)
     }
 
-    /** Records any Erlang step or question asked until the test ends, each answered by cancelling. */
-    private fun noAsk(): Asked =
-        Asked().also { asked ->
-            asked.recordMessages(testRootDisposable)
-            ScriptedErlangStep(asked, ScriptedErlangStep.cancel, ScriptedErlangStep.cancel).install(testRootDisposable)
-        }
+    /** Records any question asked until the test ends, each answered by cancelling. */
+    private fun noAsk(): Asked = Asked().also { it.recordMessages(testRootDisposable) }
 
     /** A working Elixir SDK [name] on a home on disk, paired with [erlang]. */
     private fun pairedWith(name: String, erlang: Sdk): Sdk =

@@ -123,7 +123,7 @@ object SdkHomeChooser {
         return home?.let { wslCompat.findFileByPath(it, refresh = true) } ?: folderAt(basePath.toString())
     }
 
-    internal fun folderAt(path: String): VirtualFile? =
+    private fun folderAt(path: String): VirtualFile? =
         wslCompat.findFileByPath(FileUtil.toSystemIndependentName(path), refresh = true)
 
     /**
@@ -160,7 +160,7 @@ object SdkHomeChooser {
     }
 
     /** Every install the scan finds, not only the newest a type suggests, so one already an SDK can be passed over. */
-    internal fun homesNewestFirst(sdkType: SdkType): (Path) -> List<String> = when (sdkType) {
+    private fun homesNewestFirst(sdkType: SdkType): (Path) -> List<String> = when (sdkType) {
         is org.elixir_lang.sdk.erlang.Type -> { path -> org.elixir_lang.sdk.erlang.Type.homePathByVersion(path).values.toList() }
         is org.elixir_lang.sdk.elixir.Type -> { path -> sdkType.homePathByVersion(path).values.toList() }
         else -> { path -> listOfNotNull(sdkType.suggestHomePath(path)) }
@@ -190,7 +190,7 @@ object SdkHomeChooser {
         unregistered(homesNewestFirst, registeredHomes).firstOrNull() ?: homesNewestFirst.firstOrNull()
 
     /** The [homes] none of [registeredHomes] is. */
-    internal fun unregistered(homes: List<String>, registeredHomes: Collection<String>): List<String> =
+    private fun unregistered(homes: List<String>, registeredHomes: Collection<String>): List<String> =
         homes.filter { home -> registeredHomes.none { wslCompat.pathsEqualWslAware(it, home) } }
 
     /** The native Windows and macOS dialogs may ignore the start folder. */

@@ -86,8 +86,8 @@ class ElixirBuildInfoSweepTest : PlatformTestCase() {
             )
             assertEquals(
                 "the Elixir side must be the major read from its BEAM",
-                elixirOtpMajor to impossibleOtpMajor,
-                mismatch.elixirOtpMajor to mismatch.erlangOtpMajor,
+                elixirOtpMajor to "$impossibleOtpMajor.0",
+                mismatch.elixirOtpMajor to mismatch.otpVersion,
             )
         } finally {
             FileUtil.delete(erlangHome)

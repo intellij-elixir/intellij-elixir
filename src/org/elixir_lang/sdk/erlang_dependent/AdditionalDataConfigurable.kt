@@ -704,7 +704,7 @@ internal fun preselection(
     inEnvironment: (home: String) -> Boolean = SdkEnvironment.sameEnvironmentAs(elixirHome),
     heldBy: Disposable? = null,
 ): Sdk? {
-    val homes = ErlangStep.listable(erlangSdks, inEnvironment).mapNotNull { erlang -> erlang.homePath?.let { erlang to it } }
+    val homes = listable(erlangSdks, inEnvironment).mapNotNull { erlang -> erlang.homePath?.let { erlang to it } }
     SdkVersionsFiller.fillIfUnreadBlocking(homes.map { it.second } + elixirHome, heldBy = heldBy)
     val store = SdkVersionsStore.getInstance()
     return homes
@@ -712,6 +712,12 @@ internal fun preselection(
         .maxWithOrNull(compareBy { (_, home) -> store.otpRelease(home) })
         ?.first
 }
+
+/** The Erlang SDKs in [sdks] with a home [inEnvironment] keeps. */
+private fun listable(sdks: List<Sdk>, inEnvironment: (home: String) -> Boolean): List<Sdk> =
+    sdks.filter { sdk ->
+        Type.staticIsValidDependency(sdk) && sdk.homePath.let { !it.isNullOrBlank() && inEnvironment(it) }
+    }
 
 /**
  * Holds [homes] under [holder], reads their versions and then [read] on [dispatcher], and hands [read]'s result to [onEdt]:

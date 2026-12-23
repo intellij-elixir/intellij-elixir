@@ -14,14 +14,13 @@ import org.elixir_lang.sdk.wsl.wslCompat
 sealed interface OtpMatch {
     data object Match : OtpMatch
 
-    /** The OTP major the build was compiled for, and the Erlang's; [elixirVersion] and [otpVersion] were read with them. */
+    /** The OTP major the build was compiled for; [elixirVersion] and [otpVersion] were read with it. */
     data class Mismatch(
         val elixirOtpMajor: String,
-        val erlangOtpMajor: String,
         val elixirVersion: String,
         val otpVersion: String,
     ) : OtpMatch {
-        /** The warning the SDK page and the Erlang step show. */
+        /** The warning the SDK page shows. */
         val sentence: String
             get() = otpMismatchSentence(elixirVersion, elixirOtpMajor, otpVersion)
     }
@@ -75,7 +74,7 @@ object ElixirSdkValidation {
         return if (elixirOtpMajor == otpRelease.otpMajor) {
             OtpMatch.Match
         } else {
-            OtpMatch.Mismatch(elixirOtpMajor, otpRelease.otpMajor, elixirVersions.elixirVersion, otpRelease.otpVersion)
+            OtpMatch.Mismatch(elixirOtpMajor, elixirVersions.elixirVersion, otpRelease.otpVersion)
         }
     }
 

@@ -45,7 +45,6 @@ import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.SettingsPage
 import org.elixir_lang.sdk.elixir.Type
 import org.elixir_lang.sdk.erlang_dependent.Asked
-import org.elixir_lang.sdk.erlang_dependent.ScriptedErlangStep
 import org.elixir_lang.sdk.erlang_dependent.ScriptedFileChooserFactory
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
@@ -126,14 +125,10 @@ private fun SdkRowsDialog.Row.addFromDisk() = pickInPopup { it.isAdd() }
 /** Picks the row's Detected item, then lets the SDK dialog open. */
 private fun SdkRowsDialog.Row.pickDetected() = pickInPopup { it is SdkListItem.SuggestedItem }
 
-/**
- * The Erlang SDK an added SDK is paired with, returned, the install a row's Add picks, and an Erlang step that would pick
- * it, each recorded in [asked] until [disposable] is disposed.
- */
-private fun scriptTheAdd(asked: Asked, disposable: Disposable): Sdk {
+/** The Erlang SDK an added SDK is paired with, returned, and the install a row's Add picks, until [disposable] is disposed. */
+private fun scriptTheAdd(disposable: Disposable): Sdk {
     val erlang = SdkFixtures.register(SdkFixtures.erlangSdk(ADD_ERLANG, install("27", "27.3.4")), disposable)
-    ScriptedFileChooserFactory(asked, elixirInstall("1.18.4", "27")).install(disposable)
-    ScriptedErlangStep(asked, ScriptedErlangStep.pick(ADD_ERLANG)).install(disposable)
+    ScriptedFileChooserFactory(Asked(), elixirInstall("1.18.4", "27")).install(disposable)
     return erlang
 }
 
@@ -1003,7 +998,6 @@ class SdkRowsDialogTest : HeavyTestCase() {
         val alpha = inheriting("alpha").also(::folder)
         inheriting("beta")
         pinsWhoseErlangIsGone()
-        ScriptedErlangStep(asked, ScriptedErlangStep.cancel, ScriptedErlangStep.cancel).install(testRootDisposable)
         val rows = rows()
         val row = rows.row(alpha)
         waitForEntry(row)
@@ -1048,7 +1042,6 @@ class SdkRowsDialogTest : HeavyTestCase() {
         val pins = toolManager.answer
         val folder = folderOf(alpha)
         toolManager.answer = { if (it == folder) pins(it) else null }
-        ScriptedErlangStep(asked, ScriptedErlangStep.cancel).install(testRootDisposable)
         val rows = rows()
         waitForEntry(rows.row(alpha))
         SdkFixtures.waitUntil("the newer SDK is offered") { rows.projectRow!!.shown == "Rows older" }
@@ -1088,7 +1081,6 @@ class SdkRowsDialogTest : HeavyTestCase() {
         val own = working("Rows own")
         val alpha = owning("alpha", own).also(::folder)
         pinsWhoseErlangIsGone()
-        ScriptedErlangStep(asked, ScriptedErlangStep.cancel).install(testRootDisposable)
         val rows = rows()
         waitForEntry(rows.projectRow!!)
         assertEquals(ENTRY, rows.projectRow.shown)
@@ -1105,7 +1097,6 @@ class SdkRowsDialogTest : HeavyTestCase() {
     fun testWithNoElixirSdkAProjectSdkRowEntryThatMakesNoSdkOpensAsItDid() {
         val alpha = inheriting("alpha").also(::folder)
         pinsWhoseErlangIsGone()
-        ScriptedErlangStep(asked, ScriptedErlangStep.cancel).install(testRootDisposable)
         val rows = rows()
         val projectRow = rows.projectRow!!
         waitForEntry(projectRow)
@@ -1122,7 +1113,6 @@ class SdkRowsDialogTest : HeavyTestCase() {
     fun testAfterAFailedOkAModuleRowChangedBackToProjectSdkShowsNone() {
         val alpha = inheriting("alpha").also(::folder)
         pinsWhoseErlangIsGone()
-        ScriptedErlangStep(asked, ScriptedErlangStep.cancel).install(testRootDisposable)
         val rows = rows()
         val row = rows.row(alpha)
         waitForEntry(row)
@@ -1139,7 +1129,6 @@ class SdkRowsDialogTest : HeavyTestCase() {
         projectSdk(working("Rows saved"))
         inheriting("alpha").also(::folder)
         pinsWhoseErlangIsGone()
-        ScriptedErlangStep(asked, ScriptedErlangStep.cancel).install(testRootDisposable)
         val rows = rows()
         val projectRow = rows.projectRow!!
         waitForEntry(projectRow)
@@ -1411,7 +1400,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
 
     fun testCancelKeepsTheAddedSdk() {
         val alpha = inheriting("alpha")
-        val erlangHome = scriptTheAdd(asked, testRootDisposable).homePath!!
+        val erlangHome = scriptTheAdd(testRootDisposable).homePath!!
         sdkDialog()
 
         ask(ok = false) { row(alpha).addFromDisk() }
@@ -1442,7 +1431,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
     /** A from-disk pick in a row on its own SDK, whose SDK dialog the installed host cancels, leaves the table and the rows as they were. */
     private fun assertACancelledFromDiskPickLeavesTheRowAndTheTable() {
         val alpha = owning("alpha", working("Rows own"))
-        scriptTheAdd(asked, testRootDisposable)
+        scriptTheAdd(testRootDisposable)
         val rows = rows()
         val row = rows.row(alpha)
         val before = tableNames
@@ -1459,7 +1448,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
 
     fun testAddFromDiskSelectsTheNewSdk() {
         val alpha = inheriting("alpha")
-        val erlangHome = scriptTheAdd(asked, testRootDisposable).homePath!!
+        val erlangHome = scriptTheAdd(testRootDisposable).homePath!!
         val dialog = sdkDialog()
 
         val answer = ask {
@@ -1471,7 +1460,6 @@ class SdkRowsDialogTest : HeavyTestCase() {
             assertTrue("the other rows list it", created.name in projectRow!!.listed)
         }
 
-        assertFalse("no Erlang dialog", "erlang" in asked.events)
         val created = Facet.sdks().single()
         assertEquals(RowPick.Own(created), answer!!.rows[alpha])
         assertPairedWithErlangAt(created, erlangHome)
@@ -1483,7 +1471,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         val beta = inheriting("beta")
         val home = elixirInstall("1.18.4", "27")
         SdkFixtures.detectsElixir(home, testRootDisposable)
-        val erlangHome = scriptTheAdd(asked, testRootDisposable).homePath!!
+        val erlangHome = scriptTheAdd(testRootDisposable).homePath!!
         val dialog = sdkDialog()
         val rows = rows()
         rows.row(beta).pick(other.name)
@@ -1581,7 +1569,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
     fun testADetectedPickCancelledInAProjectSdkRowWithNoSdkLeavesItOnNoneAfterAnotherRowsAddWasSaved() {
         val alpha = inheriting("alpha")
         SdkFixtures.detectsElixir(elixirInstall("1.17.3", "27"), testRootDisposable)
-        scriptTheAdd(asked, testRootDisposable)
+        scriptTheAdd(testRootDisposable)
         sdkDialog()
         val rows = rows()
         val projectRow = rows.projectRow!!
@@ -1601,7 +1589,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
 
     fun testWhileTheSdkDialogIsOpenTheRowHoldsTheNewSdk() {
         val alpha = inheriting("alpha")
-        val erlang = scriptTheAdd(asked, testRootDisposable)
+        val erlang = scriptTheAdd(testRootDisposable)
         val rows = rows()
         val row = rows.row(alpha)
         val held = mutableListOf<String>()
@@ -1621,7 +1609,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
     fun testAnSdkAddedToTheTableOpensNoDialog() {
         working("Rows A")
         val alpha = inheriting("alpha")
-        val erlang = scriptTheAdd(asked, testRootDisposable)
+        val erlang = scriptTheAdd(testRootDisposable)
         val dialog = sdkDialog()
         val rows = rows()
         val row = rows.row(alpha)
@@ -1642,7 +1630,6 @@ class SdkRowsDialogTest : HeavyTestCase() {
         val made = toolManager.offeredPins()
         val gone = toolManager.success(ToolEntry("1.19.0-otp-27", elixirInstall("1.19.0", "27"), true), ToolEntry("27.3.4", fakeHome("erlang/gone"), true))
         toolManager.answer = { if (it.fileName.toString() == betaFolder) gone else made }
-        ScriptedErlangStep(asked, ScriptedErlangStep.cancel).install(testRootDisposable)
         val dialog = sdkDialog()
         val rows = rows()
         waitForEntry(rows.row(alpha))
@@ -2078,9 +2065,8 @@ class SdkRowsDialogSmallIdeTest : SmallIdeFacetHeavyTestCase() {
         assertEquals("Rows gone", FacetModelFixtures.storedName(module))
     }
 
-    fun testAnAddOpensTheNewSdksPageWithNoErlangDialog() {
-        val asked = Asked()
-        val erlang = scriptTheAdd(asked, testRootDisposable)
+    fun testAnAddOpensTheNewSdksPage() {
+        val erlang = scriptTheAdd(testRootDisposable)
         val dialog = ScriptedSdkDialog(takesIn = false) { sdk -> SdkFixtures.commitPairing(SdkFixtures.register(sdk, testRootDisposable), erlang) }
             .install(testRootDisposable)
 
@@ -2093,7 +2079,6 @@ class SdkRowsDialogSmallIdeTest : SmallIdeFacetHeavyTestCase() {
         }
 
         assertEquals(Facet.sdks().single().name, FacetModelFixtures.storedName(module))
-        assertFalse("no Erlang dialog", "erlang" in asked.events)
     }
 
     /** A root whose facet names no SDK gives its app none, so OK refuses rather than clear the app's. */
