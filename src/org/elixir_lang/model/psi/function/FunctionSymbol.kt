@@ -6,6 +6,7 @@ import com.intellij.icons.AllIcons
 import com.intellij.model.Pointer
 import com.intellij.navigation.NavigatableSymbol
 import com.intellij.navigation.SymbolNavigationService
+import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.TextRange
 import com.intellij.platform.backend.navigation.NavigationRequest
@@ -15,11 +16,18 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.ResolveState
 import com.intellij.psi.search.SearchScope
+import com.intellij.psi.util.CachedValueProvider
+import com.intellij.psi.util.CachedValuesManager
+import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.NameArityInterval
 import org.elixir_lang.beam.CompiledIdentity
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
+import org.elixir_lang.call.Visibility
 import org.elixir_lang.code.InspectAtom
+import org.elixir_lang.code_insight.defaults
+import org.elixir_lang.code_insight.definition
 import org.elixir_lang.declaration.Capabilities
 import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.Feature
@@ -40,6 +48,7 @@ import org.elixir_lang.model.psi.placePointer
 import org.elixir_lang.navigation.DeclarationHead
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.Implementation
+import org.elixir_lang.psi.Modular
 import org.elixir_lang.psi.Protocol
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
@@ -486,7 +495,8 @@ class FunctionSymbol(
          * Whether a use at [at] that reaches [definition] is a use of [symbol]: the one place that says so.
          *
          * A definition of any form is a use of a symbol it has at that symbol's arity ([UseSymbols.symbols]), and a
-         * `.beam`'s export also of its function's symbol at another arity ([isExportOf]), except in a `defimpl`. There
+         * `.beam`'s export also of its function's symbol at another arity ([isExportOf]); a clause also of a symbol of
+         * the clause that declares its defaults ([defaultsClausesCovering]). A `defimpl` is the exception. There
          * every implementation of a function has one symbol, the protocol's, so a definition that implements no
          * protocol function, such as a helper, is a use of [symbol] only when [symbol] is made from a clause of the
          * same function in the same `defimpl`. A `defdelegate` is a use of the symbol made from it alone,
@@ -494,7 +504,16 @@ class FunctionSymbol(
          * its own head, which its declaration already gives.
          */
         @RequiresReadLock
-        fun matches(definition: PsiElement, symbol: FunctionSymbol, at: PsiElement): Boolean {
+        fun matches(definition: PsiElement, symbol: FunctionSymbol, at: PsiElement): Boolean =
+            matchesDefinition(definition, symbol, at) ||
+                (definition as? Call)
+                    ?.let { defaultsClausesCovering(it, symbol) }
+                    .orEmpty()
+                    .any { matchesDefinition(it, symbol, at) }
+
+        /** [matches], asked of [definition] alone. */
+        @RequiresReadLock
+        private fun matchesDefinition(definition: PsiElement, symbol: FunctionSymbol, at: PsiElement): Boolean {
             if (symbol !in UseSymbols.symbols(definition, symbol.name, symbol.arity) && !isExportOf(definition, symbol)) return false
 
             val call = definitionClause(definition) ?: definition as? Call ?: return true
@@ -535,22 +554,80 @@ class FunctionSymbol(
 
         /**
          * Whether [clause] is a declaration in [symbol]'s function family: a clause of the same module, name, arity
-         * and kind, the protocol's own included. A clause in a `defimpl` is a member as [matches] says.
+         * and kind, the protocol's own included, or one whose defaults such a clause declares. A clause in a `defimpl`
+         * is a member as [matches] says.
          */
         @RequiresReadLock
         fun isFamilyMember(clause: Call, symbol: FunctionSymbol): Boolean {
             val enclosingModular = CallDefinitionClause.enclosingModularMacroCall(clause) ?: return false
-            if (Implementation.`is`(enclosingModular)) return matchesClause(clause, symbol)
-            if (helperImplementation(symbol) != null) return false
+            val isMember: (Call) -> Boolean = when {
+                Implementation.`is`(enclosingModular) -> { member -> matchesClause(member, symbol) }
+                helperImplementation(symbol) != null || owner(enclosingModular) != symbol.owner -> return false
+                else -> { member -> declares(member, symbol) }
+            }
 
-            if (owner(enclosingModular) != symbol.owner) return false
+            return isMember(clause) || defaultsClausesCovering(clause, symbol).any(isMember)
+        }
 
+        /** Whether [clause], in [symbol]'s module, has its name, arity and kind. */
+        @RequiresReadLock
+        private fun declares(clause: Call, symbol: FunctionSymbol): Boolean {
             val nameArity = CallDefinitionClause.nameArityInterval(clause, ResolveState.initial()) ?: return false
 
             return nameArity.name == symbol.name &&
                 symbol.arity in nameArity.arityInterval &&
                 (CallDefinitionClause.capabilities(clause)?.let(::isMacro) == true) == symbol.macro
         }
+
+        /** The [defaultsClauses] of [clause] when [symbol] is at an arity below its own, which only they can cover. */
+        @RequiresReadLock
+        private fun defaultsClausesCovering(clause: Call, symbol: FunctionSymbol): List<Call> =
+            CallDefinitionClause.nameArityInterval(clause, ResolveState.initial())
+                ?.takeIf { it.name == symbol.name && symbol.arity < it.arityInterval.minimum }
+                ?.let { defaultsClauses(clause) }
+                .orEmpty()
+
+        /**
+         * The clauses that declare the defaults of the definition [clause] is one of, itself included: Elixir keys a
+         * definition by its name and full arity, and its clauses are all of one kind, `def`, `defp`, `defmacro` or
+         * `defmacrop`, a guard being a macro. Branches of an `if` may each define another kind.
+         */
+        @RequiresReadLock
+        fun defaultsClauses(clause: Call): List<Call> {
+            val modular = CallDefinitionClause.enclosingModularMacroCall(clause) ?: return emptyList()
+            val (name, arityInterval) = CallDefinitionClause.nameArityInterval(clause, ResolveState.initial()) ?: return emptyList()
+            val definition = arityInterval.definition()
+            val kind = kind(clause)
+
+            return declaringDefaults(modular)
+                .filter { (declaring, declared) ->
+                    declared.name == name &&
+                        declared.arityInterval.definition() == definition &&
+                        kind(declaring) == kind
+                }
+                .map { (declaring, _) -> declaring }
+        }
+
+        /** Which of Elixir's four kinds of definition [clause] is a clause of: whether it is a macro, and its visibility. */
+        @RequiresReadLock
+        private fun kind(clause: Call): Pair<Boolean, Visibility>? =
+            CallDefinitionClause.capabilities(clause)?.let { isMacro(it) to it.visibility }
+
+        /** Each clause of [modular] that declares defaults, in source order. */
+        @RequiresReadLock
+        private fun declaringDefaults(modular: Call): List<Pair<Call, NameArityInterval>> =
+            CachedValuesManager.getCachedValue(modular) {
+                val declaring = Modular.callDefinitionClauseCallSequence(modular).mapNotNull { clause ->
+                    ProgressManager.checkCanceled()
+
+                    CallDefinitionClause.nameArityInterval(clause, ResolveState.initial())
+                        ?.takeIf { it.arityInterval.defaults() > 0 }
+                        ?.let { clause to it }
+                }.toList()
+
+                // The file as well: a non-physical file's edits do not move MODIFICATION_COUNT.
+                CachedValueProvider.Result.create(declaring, PsiModificationTracker.MODIFICATION_COUNT, modular.containingFile)
+            }
 
         @RequiresReadLock
         private fun matchesClause(clause: Call, symbol: FunctionSymbol): Boolean =

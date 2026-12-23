@@ -17,7 +17,6 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.ResolveResult
-import com.intellij.psi.ResolveState
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.search.LocalSearchScope
 import com.intellij.psi.search.SearchScope
@@ -34,8 +33,6 @@ import com.intellij.util.Query
 import com.intellij.util.UniqueResultsQuery
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ElixirLanguage
-import org.elixir_lang.code_insight.defaults
-import org.elixir_lang.code_insight.definition
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.declaration.Resolved
@@ -624,21 +621,14 @@ internal object ElixirUsageQueries {
     }
 
     /**
-     * Whether [definition] is a clause after an earlier one of the same name and definition that declares default
-     * arguments, as a bodiless head does for the clauses below it.
+     * Whether [definition] is a clause after one that declares its default arguments, as a bodiless head does for the
+     * clauses below it.
      */
     @RequiresReadLock
     private fun isBehindDefaultsHead(definition: Call): Boolean {
-        val (name, arityInterval) = CallDefinitionClause.nameArityInterval(definition, ResolveState.initial()) ?: return false
-        if (arityInterval.singleOrNull() == null) return false
-        val own = arityInterval.definition()
+        val declaringDefaults = FunctionSymbol.defaultsClauses(definition)
 
-        return generateSequence(definition.prevSibling) { it.prevSibling }
-            .filterIsInstance<Call>()
-            .mapNotNull { CallDefinitionClause.nameArityInterval(it, ResolveState.initial()) }
-            .any { earlier ->
-                earlier.name == name && earlier.arityInterval.defaults() > 0 && earlier.arityInterval.definition() == own
-            }
+        return definition !in declaringDefaults && declaringDefaults.any { it.textOffset < definition.textOffset }
     }
 
     /**
@@ -897,8 +887,7 @@ internal object ElixirUsageQueries {
     }
 
     /**
-     * Finds additional declaration clauses for the same logical function family
-     * (`module.name/arity`) as [symbol].
+     * Finds additional declaration clauses for the same logical function family as [symbol].
      */
     private fun functionDeclarationFamilyQuery(
         project: Project,
@@ -997,7 +986,7 @@ internal object ElixirUsageQueries {
 
     /**
      * Maps each occurrence of a function name to a matching declaration clause in the same
-     * logical function family (`module.name/arity`).
+     * logical function family.
      */
     private class FunctionDeclarationFamilyMapper(
         private val symbolPointer: Pointer<out FunctionSymbol>
@@ -1181,7 +1170,8 @@ internal object ElixirUsageQueries {
                 is ComponentTagName.Slot, null -> return null
             }
 
-            if (symbol !in HeexComponentResolver.resolveFunctionSymbols(tag)) return null
+            val clause = HeexComponentResolver.resolveCall(tag)?.takeIf(CallDefinitionClause::`is`) ?: return null
+            if (!FunctionSymbol.matches(clause, symbol, tag)) return null
 
             return ElixirPsiUsage.create(
                 htmlLeaf,
