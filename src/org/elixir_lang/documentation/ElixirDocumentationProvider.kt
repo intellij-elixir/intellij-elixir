@@ -240,7 +240,7 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
         contextElement: PsiElement?,
         targetOffset: Int
     ): PsiElement? {
-        return contextElement?.let(DocumentedAt::of)
+        return DocumentedAt.leafAt(file, targetOffset)?.let(DocumentedAt::of)
     }
 
     /** [fetchedDocs] rendered, with [delegations]' entries, under the line that the expander could not confirm it where [unconfirmed]. */

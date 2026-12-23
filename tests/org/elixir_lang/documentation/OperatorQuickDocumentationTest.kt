@@ -1,8 +1,8 @@
 package org.elixir_lang.documentation
 
 /**
- * Quick Documentation with the caret inside an operator documents the operator's operation, as it does at a call's name.
- * The caret sits inside the token, so that each row reads the operator rule alone and not the space before it.
+ * Quick Documentation with the caret inside an operator, or touching it, documents the operator's operation, as it does
+ * at a call's name.
  */
 class OperatorQuickDocumentationTest : QuickDocumentationTestCase() {
     /** An infix operation is the call of the function its operator names, here the module's own `+++`/2. */
@@ -22,6 +22,41 @@ class OperatorQuickDocumentationTest : QuickDocumentationTestCase() {
     fun testAnInfixOperatorOfASpecHeadDocumentsItsFunction() =
         assertShowsAdds("@spec left +<caret>++ right :: integer")
 
+    fun testTheCaretJustAfterAnInfixOperatorDocumentsItsOperation() =
+        assertShowsAdds("def run(a, b), do: a +++<caret> b")
+
+    fun testTheCaretJustAfterADefinedOperatorDocumentsIt() = assertShowsAdds("def left +++<caret> right, do: left")
+
+    fun testTheCaretJustAfterAnOperatorOfASpecHeadDocumentsItsFunction() =
+        assertShowsAdds("@spec left +++<caret> right :: integer")
+
+    fun testTheCaretJustAfterACapturedOperatorDocumentsIt() = assertShowsAdds("def run, do: &+++<caret>/2")
+
+    /** A name ends where the caret is, and the operator starts there: the caret is on the operator. */
+    fun testTheCaretBeforeAnOperatorWrittenAgainstANameDocumentsItsOperation() =
+        assertShowsAdds("def run(a, b), do: a<caret>+++b")
+
+    fun testTheCaretBeforeADefinedOperatorWrittenAgainstANameDocumentsIt() =
+        assertShowsAdds("def left<caret>+++right, do: left")
+
+    fun testTheCaretJustAfterAnInfixOperatorDocumentsItsOperationWithTheExpanderOn() =
+        withTheExpanderOn(::testTheCaretJustAfterAnInfixOperatorDocumentsItsOperation)
+
+    fun testTheCaretJustAfterADefinedOperatorDocumentsItWithTheExpanderOn() =
+        withTheExpanderOn(::testTheCaretJustAfterADefinedOperatorDocumentsIt)
+
+    fun testTheCaretJustAfterAnOperatorOfASpecHeadDocumentsItsFunctionWithTheExpanderOn() =
+        withTheExpanderOn(::testTheCaretJustAfterAnOperatorOfASpecHeadDocumentsItsFunction)
+
+    fun testTheCaretJustAfterACapturedOperatorDocumentsItWithTheExpanderOn() =
+        withTheExpanderOn(::testTheCaretJustAfterACapturedOperatorDocumentsIt)
+
+    fun testTheCaretBeforeAnOperatorWrittenAgainstANameDocumentsItsOperationWithTheExpanderOn() =
+        withTheExpanderOn(::testTheCaretBeforeAnOperatorWrittenAgainstANameDocumentsItsOperation)
+
+    fun testTheCaretBeforeADefinedOperatorWrittenAgainstANameDocumentsItWithTheExpanderOn() =
+        withTheExpanderOn(::testTheCaretBeforeADefinedOperatorWrittenAgainstANameDocumentsIt)
+
     fun testAnInfixOperatorOfASpecHeadDocumentsItsFunctionWithTheExpanderOn() =
         withTheExpanderOn(::testAnInfixOperatorOfASpecHeadDocumentsItsFunction)
 
@@ -37,16 +72,12 @@ class OperatorQuickDocumentationTest : QuickDocumentationTestCase() {
         withTheExpanderOn(::testTheDefinitionOfAnInfixOperatorDocumentsIt)
 
     /** The `/` of a capture's `name/arity` calls nothing, so a caret at it documents no division. */
-    fun testASlashOfACaptureDocumentsNoDivision() = assertSlashOfACapture(expected = null)
+    fun testASlashOfACaptureDocumentsNoDivision() = assertSlashOfACapture()
 
-    /** With the expander on, the target provider retries just before the `/`, at the captured function's name. */
-    fun testASlashOfACaptureDocumentsTheCapturedFunctionWithTheExpanderOn() {
-        expanderOn()
-        assertSlashOfACapture(expected = "F doc.")
-    }
+    fun testASlashOfACaptureDocumentsNoDivisionWithTheExpanderOn() = withTheExpanderOn(::testASlashOfACaptureDocumentsNoDivision)
 
-    /** The documentation at the `/` of `&f/1` is no division's and, where [expected] is given, holds it. */
-    private fun assertSlashOfACapture(expected: String?) {
+    /** The documentation at the `/` of `&f/1` is the captured function's, not the division's. */
+    private fun assertSlashOfACapture() {
         myFixture.configureByText(
             "operator_quick_doc.ex",
             """
@@ -65,11 +96,17 @@ class OperatorQuickDocumentationTest : QuickDocumentationTestCase() {
         val documentation = quickDocumentationAtCaret()
 
         assertFalse("Expected no division's @doc, got: $documentation", documentation.orEmpty().contains("Divides."))
-        if (expected != null) assertTrue("Expected \"$expected\", got: $documentation", documentation.orEmpty().contains(expected))
+        assertTrue("Expected \"F doc.\", got: $documentation", documentation.orEmpty().contains("F doc."))
     }
 
-    /** The qualified call's `.` has the call's qualifier, not an operation, so its answer is the one it has always had. */
-    fun testADotKeepsItsAnswer() = assertNothing("def g(a), do: Docs<caret>.f(a)")
+    /** A caret just after a qualifier, before its `.`, documents the module the qualifier names. */
+    fun testACaretBeforeADotDocumentsTheQualifier() {
+        configureDocs("def g(a), do: Docs<caret>.f(a)")
+
+        val documentation = quickDocumentationAtCaret()
+
+        assertTrue("Expected \"Docs module.\", got: $documentation", documentation.orEmpty().contains("Docs module."))
+    }
 
     fun testAStabKeepsItsAnswer() = assertNothing("def g(a), do: fn x -<caret>> x end")
 
@@ -79,7 +116,8 @@ class OperatorQuickDocumentationTest : QuickDocumentationTestCase() {
 
     fun testACapturePrefixKeepsItsAnswer() = assertNothing("def g, do: {<caret>&f/1}")
 
-    fun testADotKeepsItsAnswerWithTheExpanderOn() = withTheExpanderOn(::testADotKeepsItsAnswer)
+    fun testACaretBeforeADotDocumentsTheQualifierWithTheExpanderOn() =
+        withTheExpanderOn(::testACaretBeforeADotDocumentsTheQualifier)
 
     fun testAStabKeepsItsAnswerWithTheExpanderOn() = withTheExpanderOn(::testAStabKeepsItsAnswer)
 
@@ -111,6 +149,13 @@ class OperatorQuickDocumentationTest : QuickDocumentationTestCase() {
 
     /** Documents nothing at the caret in [line], with the module `Docs` around it. */
     private fun assertNothing(line: String) {
+        configureDocs(line)
+
+        assertNull(quickDocumentationAtCaret())
+    }
+
+    /** `Docs`, documented "Docs module.", whose body is [line], which holds the caret. */
+    private fun configureDocs(line: String) {
         myFixture.configureByText(
             "operator_quick_doc.ex",
             """
@@ -125,7 +170,5 @@ class OperatorQuickDocumentationTest : QuickDocumentationTestCase() {
             end
             """.trimIndent()
         )
-
-        assertNull(quickDocumentationAtCaret())
     }
 }

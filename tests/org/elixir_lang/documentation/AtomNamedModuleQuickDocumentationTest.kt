@@ -63,12 +63,7 @@ class AtomNamedModuleQuickDocumentationTest : QuickDocumentationTestCase() {
 
     fun testQuickDocInTheDeclaringAtomShowsModuledoc() = assertShowsModuledoc(declared("defmodule :f<caret>oo do"))
 
-    /** A caret on the space after the name documents no `defmodule`: the call around the name is not what it names. */
-    fun testQuickDocAfterTheDeclaringAtomDocumentsNoDefmodule() {
-        myFixture.configureByText("atom_named_module_quick_doc.ex", declared("defmodule :foo<caret> do"))
-
-        assertFalse(quickDocumentationAtCaret().orEmpty().contains("Kernel"))
-    }
+    fun testQuickDocJustAfterTheDeclaringAtomShowsModuledoc() = assertShowsModuledoc(declared("defmodule :foo<caret> do"))
 
     /** A use of the atom, with nothing but a space before it, documents the module it names. */
     fun testQuickDocBeforeAnAtomNamingTheModuleShowsModuledoc() =
@@ -84,8 +79,8 @@ class AtomNamedModuleQuickDocumentationTest : QuickDocumentationTestCase() {
     fun testQuickDocInTheDeclaringAtomShowsModuledocWithTheExpanderOn() =
         withTheExpanderOn(::testQuickDocInTheDeclaringAtomShowsModuledoc)
 
-    fun testQuickDocAfterTheDeclaringAtomDocumentsNoDefmoduleWithTheExpanderOn() =
-        withTheExpanderOn(::testQuickDocAfterTheDeclaringAtomDocumentsNoDefmodule)
+    fun testQuickDocJustAfterTheDeclaringAtomShowsModuledocWithTheExpanderOn() =
+        withTheExpanderOn(::testQuickDocJustAfterTheDeclaringAtomShowsModuledoc)
 
     fun testQuickDocBeforeAnAtomNamingTheModuleShowsModuledocWithTheExpanderOn() =
         withTheExpanderOn(::testQuickDocBeforeAnAtomNamingTheModuleShowsModuledoc)
