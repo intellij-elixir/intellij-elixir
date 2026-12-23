@@ -8,8 +8,7 @@ import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
-import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
-import org.elixir_lang.psi.Unquote
+import org.elixir_lang.model.psi.variable.VariableSymbol
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.VisitedElementSetResolveResult
 import java.util.concurrent.atomic.AtomicReference
@@ -27,8 +26,7 @@ object Variables {
     fun of(call: Call, incompleteCode: Boolean): List<VisitedElementSetResolveResult> {
         ThreadingAssertions.assertReadAccess()
 
-        // `foo()` and `|> foo` call a function
-        if (call !is UnqualifiedNoArgumentsCall<*> || Unquote.arity(call) != 0) return emptyList()
+        if (!VariableSymbol.isOccurrence(call)) return emptyList()
 
         val cached = CachedValuesManager.getManager(call.project).getCachedValue(
             call,

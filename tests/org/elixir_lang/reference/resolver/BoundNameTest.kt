@@ -136,6 +136,13 @@ class BoundNameTest : ExpanderSettingTestCase() {
         assertEquals(listOf("value", "def value, do: 2"), use.multiResolve(true).map { it.element!!.text })
     }
 
+    fun testACapturedNameIsNotBound() = eachExpander(module, testRootDisposable) {
+        myFixture.configureByText("capture${++files}.ex", "defmodule Capture$files do\n  def go(value), do: &value/1\nend\n")
+        val captured = PsiTreeUtil.findChildrenOfType(myFixture.file, Call::class.java).last { it.text == "value" }
+
+        assertFalse(Callable.bound(captured, false))
+    }
+
     fun testEditingANonPhysicalCopyReadsItsVariablesAgain() {
         myFixture.configureByText("copy.ex", "defmodule Copy do\n  def go(value), do: value\nend\n")
         val copy = myFixture.file.copy() as PsiFile
