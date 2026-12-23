@@ -86,14 +86,15 @@ class ToolManagerErlangAskTest : HeavyTestCase() {
         assertEquals(moduleSdkBefore, assignedSdk())
     }
 
-    fun testAPinnedErlangThatFailsToRegisterIsAsked() {
+    fun testAPinnedErlangThatFailsToRegisterLeavesTheModule() {
         script(ScriptedErlangStep.cancel)
+        pairedElixir("Tool manager existing Elixir", elixirHome, registeredErlang("Tool manager existing's Erlang", install("27", "27.3.4")))
         val moduleSdkBefore = assignedSdk()
 
         // Installed by the tool manager's account, but with no `erl` to run.
-        configure(erlang = ToolEntry("27.3.4", SdkFixtures.fakeHome("erlang/tool-manager-no-erl"), true))
+        configure(erlang = pinnedAt(SdkFixtures.fakeHome("erlang/tool-manager-no-erl")))
 
-        assertEquals(listOf("erlang"), asked.events)
+        assertEmpty(asked.events)
         assertEquals(moduleSdkBefore, assignedSdk())
     }
 
@@ -169,6 +170,7 @@ class ToolManagerErlangAskTest : HeavyTestCase() {
 
         configureAndWait(project, linkedMapOf(first to onTheInstall(failing), pinned to onTheInstall(pinnedAt(pin))))
 
+        assertEmpty(asked.events)
         assertNull(assignedSdk(first))
         assertPairedWith(pin, pinned)
     }

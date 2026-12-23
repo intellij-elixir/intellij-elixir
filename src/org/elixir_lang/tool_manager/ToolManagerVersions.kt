@@ -12,12 +12,17 @@ interface ToolManagerVersions {
     val erlang: ToolEntry?
 
     /** Whether an Elixir SDK can be made from these pins: the Elixir pin is installed, and so is the Erlang one if any. */
-    val isConfigurable: Boolean get() = elixir?.installed == true && erlang?.installed != false
+    val isConfigurable: Boolean get() = elixir != null && notInstalled == null
 
     /** Whether [other] is the same tool manager's pins of the same Elixir and Erlang. */
     fun samePins(other: ToolManagerVersions): Boolean =
         toolManagerName == other.toolManagerName && elixir == other.elixir && erlang == other.erlang
 }
+
+/** The first of these pins that isn't installed, Elixir's before Erlang's, or null when there is none. */
+internal val ToolManagerVersions.notInstalled: PinsPlan.NotInstalled?
+    get() = elixir?.takeUnless { it.installed }?.let { PinsPlan.NotInstalled(PinnedTool.ELIXIR, it.version) }
+        ?: erlang?.takeUnless { it.installed }?.let { PinsPlan.NotInstalled(PinnedTool.ERLANG, it.version) }
 
 /** The pins every one of [pins] has, or null when there are none, one has none, or they differ. */
 fun agreedPins(pins: Collection<ToolManagerVersions?>): ToolManagerVersions? {

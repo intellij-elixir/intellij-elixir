@@ -136,7 +136,7 @@ internal fun ProjectSdksModel.addTableSdksOn(machine: EelMachine) {
 @RequiresEdt
 internal fun modelUnderProgress(parent: JComponent, manager: String, pins: ToolManagerVersions): PinsModel =
     runWithModalProgressBlocking(ModalTaskOwner.component(parent), "Configuring Elixir SDK from $manager") {
-        ToolManagerPins.model(checkNotNull(pins.elixir).installPath, listOf(pins), parent)
+        ToolManagerPins.model(pins, parent)
     }
 
 /** [component]'s modality, read on the EDT whatever modality is up. */
@@ -322,7 +322,7 @@ class SdkChoiceState @RequiresEdt constructor(
         val sdks = when (val model = modelUnderProgress(parent, offer.manager.displayName, offer.versions)) {
             is PinsModel.Found -> listOf(model.sdk)
             is PinsModel.Several -> model.sdks
-            PinsModel.None -> emptyList()
+            PinsModel.Cancelled, PinsModel.Failed, PinsModel.NotInstalled -> emptyList()
         }
         reload(sdks.singleOrNull())
         if (sdks.isEmpty()) rollBack(before) else radio = Taken(offer.versions, sdks, before)

@@ -996,7 +996,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         return elixirHome
     }
 
-    /** Pins whose Erlang registers nothing at OK, so the install alone decides what they make. */
+    /** Pins whose Erlang registers nothing at OK, so their entry makes no SDK. */
     private fun pinsWhoseErlangIsGone(): String = elixirInstall("1.18.4", "27").also { toolManager.pins(it, fakeHome("erlang/gone")) }
 
     fun testAnEntryThatMakesNoSdkKeepsTheChooserOpen() {
@@ -1019,8 +1019,24 @@ class SdkRowsDialogTest : HeavyTestCase() {
         row.pick(ENTRY)
         rows.clickOk()
 
-        assertEquals(listOf("erlang", "erlang"), asked.events)
+        assertEmpty(asked.events)
         assertNull(rows.answer)
+    }
+
+    fun testAnEntryWhoseErlangFailsToRegisterDoesntTakeTheInstallsSdk() {
+        val alpha = inheriting("alpha").also(::folder)
+        inheriting("beta")
+        pairedElixir("Rows on the install", pinsWhoseErlangIsGone(), registeredErlang("Rows on the install Erlang", install("27", "27.3.4")))
+        val rows = rows()
+        val row = rows.row(alpha)
+        waitForEntry(row)
+
+        rows.clickOk()
+
+        assertNull(rows.answer)
+        assertEquals(PROJECT_SDK, row.shown)
+        rows.rowsPanel.waitForLine("alpha: no SDK could be made of mise's Elixir 1.18.4-otp-27 and Erlang 27.3.4")
+        assertTrue(ModuleRootManager.getInstance(alpha).isSdkInherited)
     }
 
     fun testTheOfferStillFollowsTheNewestAfterAnOkThatMadeNoSdk() {
@@ -1048,8 +1064,10 @@ class SdkRowsDialogTest : HeavyTestCase() {
     fun testAnEntryThatMakesARefusedSdkKeepsTheChooserOpenOnIt() {
         val alpha = inheriting("alpha").also(::folder)
         inheriting("beta")
-        val elixirHome = pinsWhoseErlangIsGone()
-        val unpaired = SdkFixtures.register(SdkFixtures.elixirSdk("Rows unpaired", elixirHome), testRootDisposable)
+        val elixirHome = elixirInstall("1.18.4", "27")
+        // Its version was read before its files went, so it registers, and the SDK paired with it is refused.
+        val erlangHome = fakeHome("erlang/read-then-gone").also { SdkVersionsStore.getInstance().setOtpVersion(it, "27.3.4") }
+        toolManager.pins(elixirHome, erlangHome)
         val dialog = sdkDialog()
         val rows = rows()
         val row = rows.row(alpha)
@@ -1060,7 +1078,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
 
         assertNull(rows.answer)
         assertEmpty("the table's SDK opens no SDK dialog", dialog.opened)
-        assertEquals(unpaired.name, row.shown)
+        assertEquals(elixirSdksAt(elixirHome).single().name, row.shown)
         val refusal = rows.doValidateAll().single { it.component === row.combo }
         assertFalse(refusal.okEnabled)
         assertTrue(ModuleRootManager.getInstance(alpha).isSdkInherited)
@@ -1161,17 +1179,34 @@ class SdkRowsDialogTest : HeavyTestCase() {
         assertTrue(rows.row(alpha).listsNoEntry)
     }
 
-    fun testAnUninstalledErlangPinPicksTheInstallsOneSdk() {
+    fun testAnUninstalledErlangPinListsTheInstallsOneSdkWithoutPickingIt() {
         val alpha = inheriting("alpha").also(::folder)
         inheriting("beta")
         val onInstall = pairedElixir("Rows on the install", pinsAnUninstalledErlang(), registeredErlang("Rows on the install Erlang", install("27", "27.3.4")))
         working("Rows newer", "1.19.0")
         val rows = rows()
         val row = rows.row(alpha)
+        val before = row.shown
 
-        SdkFixtures.waitUntil("the install's SDK is offered") { row.shown == onInstall.name }
+        rows.rowsPanel.waitForLine("alpha: mise pins Erlang 27.3, which isn't installed")
+
+        assertEquals(before, row.shown)
+        assertFalse("not picked", before == onInstall.name)
+        assertTrue("still listed", onInstall.name in row.listed)
+        assertTrue(row.listsNoEntry)
+    }
+
+    fun testAnUninstalledElixirPinSaysNothing() {
+        val alpha = inheriting("alpha").also(::folder)
+        inheriting("beta")
+        toolManager.answer = { toolManager.success(ToolEntry("1.18.4-otp-27", fakeHome("elixir/1.18.4"), false), ToolEntry("27.3", fakeHome("erlang/27.3"), false)) }
+        val rows = rows()
+        val row = rows.row(alpha)
+
+        SdkFixtures.waitUntil("the folder's check has ended") { row.check?.isCompleted == true }
 
         assertTrue(row.listsNoEntry)
+        assertNull(rows.rowsPanel.shown { it.startsWith("alpha: mise pins") })
     }
 
     fun testElixirPinWithNoErlangNotOffered() {
@@ -1264,23 +1299,6 @@ class SdkRowsDialogTest : HeavyTestCase() {
         assertTrue(row.listsNoEntry)
         assertEquals(before, row.shown)
         assertNull(rows.rowsPanel.shown { it.startsWith("alpha: mise pins") })
-    }
-
-    fun testAnEntryThatMakesSeveralSdksListsThemInItsPlace() {
-        val alpha = inheriting("alpha").also(::folder)
-        inheriting("beta")
-        val several = twoSdksOnTheInstall(pinsWhoseErlangIsGone(), "Rows several")
-        val rows = rows()
-        val row = rows.row(alpha)
-        waitForEntry(row)
-
-        rows.clickOk()
-
-        assertNull(rows.answer)
-        assertTrue(row.listsNoEntry)
-        assertTrue(row.listed.containsAll(several.map { it.name }))
-        rows.rowsPanel.waitForLine("alpha: mise's Elixir 1.18.4-otp-27 install has several SDKs; pick one")
-        assertTrue(ModuleRootManager.getInstance(alpha).isSdkInherited)
     }
 
     fun testBoxesShowSettings() {

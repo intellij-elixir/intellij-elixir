@@ -134,8 +134,7 @@ internal class ConfigureFromPins(
         val made = groups(targets).flatMap { group ->
             // Asked once the EDT is free of any dialog, where the user may have picked an SDK.
             if (!onEdt { group.any(::isWanted) }) return@flatMap emptyList()
-            val pins = group.first().target.pins
-            val model = pins.elixir?.let { ToolManagerPins.model(it.installPath, listOf(pins), acting) } ?: PinsModel.None
+            val model = ToolManagerPins.model(group.first().target.pins, acting)
             group.map { Made(it, model) }
         }
         val refused = refusals(made.mapNotNull { (it.model as? PinsModel.Found)?.sdk })

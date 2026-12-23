@@ -1,5 +1,6 @@
 package org.elixir_lang.tool_manager
 
+import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.platform.ide.progress.ModalTaskOwner
 import com.intellij.platform.ide.progress.runWithModalProgressBlocking
 import com.intellij.testFramework.common.runAll
@@ -11,8 +12,9 @@ import org.elixir_lang.sdk.erlang_dependent.ScriptedErlangStep
 import org.elixir_lang.sdk.erlang_dependent.StepAnswer
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
+import javax.swing.JPanel
 
-/** What a tool manager's pins for one Elixir install make of it, with each module's pins on that install. */
+/** What a tool manager's pins make. */
 class ToolManagerPinsTest : HeavyTestCase() {
     private val asked = Asked()
     private lateinit var table: SdkFixtures.TableSnapshot
@@ -39,7 +41,7 @@ class ToolManagerPinsTest : HeavyTestCase() {
     }
 
     fun testWithNoErlangPinTheInstallsOneModelIsFound() {
-        val existing = pairedElixir("Pins existing Elixir", elixirHome, registeredErlang("Pins existing's Erlang", install("27", "27.3.4")))
+        val existing = existingOnTheInstall()
 
         val found = model(erlang = null)
 
@@ -71,19 +73,52 @@ class ToolManagerPinsTest : HeavyTestCase() {
         registeredErlang("Pins cancelled Erlang", install("27", "27.3.4"))
         script(ScriptedErlangStep.cancel)
 
-        val none = model(erlang = null)
+        val cancelled = model(erlang = null)
 
         assertEquals(listOf("erlang"), asked.events)
-        assertEquals(PinsModel.None, none)
+        assertEquals(PinsModel.Cancelled, cancelled)
         assertEmpty(elixirSdksAt(elixirHome))
     }
 
-    private fun model(erlang: ToolEntry?): PinsModel {
-        val sharing = listOf(versions(elixir = ToolEntry("1.18.4", elixirHome, true), erlang = erlang))
-        return runWithModalProgressBlocking(ModalTaskOwner.project(project), "Pins") {
-            ToolManagerPins.model(elixirHome, sharing, null)
-        }
+    fun testAnUninstalledErlangPinMatchesNoSdkOnTheInstall() {
+        existingOnTheInstall()
+        val pins = pins(erlang = ToolEntry("27.3", SdkFixtures.fakeHome("erlang/27.3"), false))
+
+        assertEquals(PinsPlan.NotInstalled(PinnedTool.ERLANG, "27.3"), plan(pins))
+        assertEquals(PinsModel.NotInstalled, model(pins))
     }
+
+    fun testAnUninstalledElixirPinIsNamedBeforeAnUninstalledErlang() {
+        val pins = versions(
+            elixir = ToolEntry("1.19.0", SdkFixtures.fakeHome("elixir/1.19.0"), false),
+            erlang = ToolEntry("27.3", SdkFixtures.fakeHome("erlang/27.3"), false),
+        )
+
+        assertEquals(PinsPlan.NotInstalled(PinnedTool.ELIXIR, "1.19.0"), plan(pins))
+    }
+
+    fun testAnInstalledErlangPinThatFailsToRegisterIsntReplacedByTheInstallsSdk() {
+        existingOnTheInstall()
+
+        assertEquals(PinsModel.Failed, model(ToolEntry("27.3.4", SdkFixtures.fakeHome("erlang/pins-no-erl"), true)))
+
+        assertEmpty(asked.events)
+    }
+
+    /** The install's one Elixir SDK, paired with an Erlang no pin names. */
+    private fun existingOnTheInstall(): Sdk =
+        pairedElixir("Pins existing Elixir", elixirHome, registeredErlang("Pins existing's Erlang", install("27", "27.3.4")))
+
+    private fun pins(erlang: ToolEntry?): ToolManagerVersions = versions(elixir = ToolEntry("1.18.4", elixirHome, true), erlang = erlang)
+
+    private fun plan(pins: ToolManagerVersions): PinsPlan? = inBackground { ToolManagerPins.plan(pins) }
+
+    private fun model(erlang: ToolEntry?): PinsModel = model(pins(erlang))
+
+    private fun model(pins: ToolManagerVersions): PinsModel = inBackground { ToolManagerPins.model(pins, JPanel()) }
+
+    private fun <T> inBackground(action: suspend () -> T): T =
+        runWithModalProgressBlocking(ModalTaskOwner.project(project), "Pins") { action() }
 
     private fun script(vararg answers: StepAnswer): ScriptedErlangStep =
         ScriptedErlangStep(asked, *answers).install(testRootDisposable)
