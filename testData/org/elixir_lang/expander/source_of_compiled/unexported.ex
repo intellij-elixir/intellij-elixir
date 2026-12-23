@@ -14,4 +14,6 @@ defmodule SourceOfCompiled.Unexported do
   def h(a), do: a
 
   def g(a, b), do: {a, b}
+  def calls_p(a), do: p(a, a)
+  defp p(a, b \\ 1), do: {a, b}
 end

@@ -58,6 +58,8 @@ import org.elixir_lang.declaration.importedArities
 import org.elixir_lang.declaration.admits
 import org.elixir_lang.declaration.declaresEntry
 import org.elixir_lang.declaration.atWritten
+import org.elixir_lang.declaration.atHeldArities
+import org.elixir_lang.declaration.heldArities
 import org.elixir_lang.declaration.writesEntry
 import org.elixir_lang.declaration.writtenBy
 import org.elixir_lang.declaration.implementationsNamed
@@ -2324,12 +2326,6 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
                 interval.arityInterval.closed().map { Entry(NameArity(interval.name, it), definition.capabilities.compileTime, public = false) }
             }
-        // Grouped only once a written head declares an entry: a module with no attached source never reads it.
-        val arities by lazy(LazyThreadSafetyMode.NONE) {
-            entries
-                .groupBy({ Triple(it.nameArity.name, it.macro, it.public) }) { it.nameArity.arity }
-                .mapValues { (_, arities) -> arities.toHashSet() }
-        }
 
         return entries.flatMap { entry ->
             val written = heads?.named(entry.nameArity.name).orEmpty()
@@ -2338,9 +2334,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             if (written.isEmpty()) {
                 listOfNotNull(decompiled(entry.nameArity) ?: unplaced(at))
             } else {
-                val held = arities.getValue(Triple(entry.nameArity.name, entry.macro, entry.public))
+                val held = definitions.heldArities(entry.nameArity.name, entry.macro, entry.public)
 
-                written.map { Defined(atHeldArities(it.declaration, held, entry.nameArity.arity), it.call, it.written, indexName, null) }
+                written.map { Defined(it.declaration.atHeldArities(entry.nameArity.arity, held), it.call, it.written, indexName, null) }
             }
         }.distinctBy { it.declaredAt }
     }
@@ -2502,20 +2498,6 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val heads = modules.read(source)?.let { NameIndex.of(it, indexName) } ?: return null
 
         return declaration.writtenBy(heads)
-    }
-
-    /**
-     * [declaration] as written where [held], the arities the `.beam` holds it at, holds every arity it admits; else at
-     * [arity] alone, as a splice or a default in a branch that didn't run admits arities the `.beam` lacks.
-     */
-    private fun atHeldArities(declaration: Declaration, held: Set<Int>, arity: Int): Declaration {
-        val listing = declaration.arity.listing()
-
-        return if (listing.from == null && listing.arities.isNotEmpty() && held.containsAll(listing.arities)) {
-            declaration
-        } else {
-            declaration.copy(arity = ArityKnowledge.Exact(arity))
-        }
     }
 
     /** Whether an `import` of [arities] brings in [defined] at any of its arities. */
