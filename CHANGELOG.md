@@ -422,6 +422,10 @@
 
 ### Bug Fixes
 
+- [#5167](https://github.com/intellij-elixir/intellij-elixir/pull/5167) [@sh41](https://github.com/sh41)
+  - **Find Usages lists every call written in a documentation example without logging "Injected range outside the file", and Rename writes the new name at each one, not elsewhere in the doc.** Refs [#5144](https://github.com/intellij-elixir/intellij-elixir/issues/5144).
+  - **Shift+F6 inside a documentation example, a `~H` template or another injected fragment opens the Rename dialog, since renaming in place there wrote the wrong text.** Refs [#5144](https://github.com/intellij-elixir/intellij-elixir/issues/5144).
+  - **A function, module or variable declared in a documentation example no longer stops being found after the file is edited.** Refs [#5144](https://github.com/intellij-elixir/intellij-elixir/issues/5144).
 - [#5160](https://github.com/intellij-elixir/intellij-elixir/pull/5160) [@sh41](https://github.com/sh41)
   - **Importing a Mix project, Reconfigure and the folder-mark check now mark the folders `mix.exs` compiles and tests: Sources from `elixirc_paths:`, such as `dev`, and Test Sources from `test_paths:` and folders only the `:test` env compiles; `web` and `spec` are no longer marked unless named, and an umbrella root gets only its excluded folders.** Refs [#5039](https://github.com/intellij-elixir/intellij-elixir/issues/5039).
   - **In a file Mix compiles, Go to Declaration, the unresolved-module inspection and completion's own search for modules no longer reach a module of a project Mix doesn't put on that file's code path, such as a project nested in the tree, the outer project from a nested one, or an umbrella app the app doesn't declare.** Refs [#5039](https://github.com/intellij-elixir/intellij-elixir/issues/5039).
