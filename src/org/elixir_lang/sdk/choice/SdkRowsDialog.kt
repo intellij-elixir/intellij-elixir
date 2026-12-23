@@ -185,12 +185,7 @@ class SdkRowsDialog(
 
         /** The lines under an umbrella root's field: its apps, then each split. */
         val appsLines: List<String>
-            get() {
-                if (apps.isEmpty()) return emptyList()
-                val verb = if (apps.size == 1) "uses" else "use"
-                return listOf("umbrella: ${apps.joinToString { it.name }} $verb $name's SDK") +
-                    splits.map { (app, entry) -> "${app.name} uses ${entry.said}; OK gives it $name's" }
-            }
+            get() = module?.let { umbrellaLines(it, apps, splits, "OK") }.orEmpty()
 
         /** Whether the row opened on "Project SDK" and shows it, or none without one, so it reads the project SDK. */
         val followsProjectSdk: Boolean
@@ -354,7 +349,7 @@ class SdkRowsDialog(
             }
             for (line in row.appsLines) {
                 row("") {
-                    cell(JBLabel(line, UIUtil.ComponentStyle.SMALL, UIUtil.FontColor.BRIGHTER))
+                    cell(umbrellaLabel(line))
                 }
             }
         }
@@ -711,8 +706,7 @@ class SdkRowsDialog(
             // "Project SDK" stays listed once shown, as the platform can't take it away, and draws red with none.
             row.module != null && row.inherits && model.projectSdk == null -> "No Elixir project SDK to inherit."
             // OK makes an entry the row holds before it reads the pick, and says itself when it makes none.
-            row.splits.isNotEmpty() && row.pick == null && !row.holdsEntry -> "No Elixir SDK to give ${row.splits.keys.joinToString { it.name }}."
-            else -> null
+            else -> noSdkToGive(row.splits.keys, given = row.pick != null || row.holdsEntry)
         } ?: return@mapNotNull given?.let(warnings::get)?.let { ValidationInfo(it, row.combo).asWarning().withOKEnabled() }
         ValidationInfo(reason, row.combo).let { if (row.changed) it else it.withOKEnabled() }
     }
@@ -875,3 +869,26 @@ private class RowsScroll(private val fields: JComponent, private val count: Int)
 private val elixirOnly = Predicate<SdkTypeId> { it === Type.instance }
 
 private val noType = Predicate<SdkTypeId> { false }
+
+/**
+ * The lines under the field of [root]'s SDK, none with no [apps]: its umbrella [apps], then each of [splits], those of them
+ * whose entry differs from its, which [button], if any, gives it.
+ */
+internal fun umbrellaLines(
+    root: Module,
+    apps: List<Module>,
+    splits: Map<Module, ElixirSdkAssignment.Entry>,
+    button: String?,
+): List<String> {
+    if (apps.isEmpty()) return emptyList()
+    val verb = if (apps.size == 1) "uses" else "use"
+    return listOf("umbrella: ${apps.joinToString { it.name }} $verb ${root.name}'s SDK") +
+        splits.map { (app, entry) -> "${app.name} uses ${entry.said}" + button?.let { "; $it gives it ${root.name}'s" }.orEmpty() }
+}
+
+/** Why [splits], the apps split from their umbrella, can't be made whole, null when they can or there are none. */
+internal fun noSdkToGive(splits: Collection<Module>, given: Boolean): String? =
+    if (given || splits.isEmpty()) null else "No Elixir SDK to give ${splits.joinToString { it.name }}."
+
+/** [line], one of [umbrellaLines], as the field shows it. */
+internal fun umbrellaLabel(line: String): JBLabel = JBLabel(line, UIUtil.ComponentStyle.SMALL, UIUtil.FontColor.BRIGHTER)
