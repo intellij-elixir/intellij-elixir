@@ -395,7 +395,7 @@ class FunctionFindUsagesTest : ExpanderSettingTestCase() {
         myFixture.addFileToProject("caller.ex", "defmodule Caller do\n  def run, do: T.hello(1)\nend\n")
         myFixture.configureByText(
             "t.ex",
-            "defmodule T do\n  require EEx\n  @args [:a]\n  EEx.function_from_string(:def, :hello, \"<%= a %>\", @args)\n\n" +
+            "defmodule T do\n  require EEx\n  args = [:a]\n  EEx.function_from_string(:def, :hello, \"<%= a %>\", args)\n\n" +
                 "  def run, do: hel<caret>lo(1)\nend\n"
         )
 
@@ -445,7 +445,7 @@ class FunctionFindUsagesTest : ExpanderSettingTestCase() {
         myFixture.addFileToProject("m.ex", "defmodule M do\n  defdelegate render(a, b), to: T\nend\n")
         myFixture.configureByText(
             "t.ex",
-            "defmodule T do\n  require EEx\n  @args [:a, :b]\n  EEx.function_from_string(:def, :render, \"<%= a %>\", @args)\n\n" +
+            "defmodule T do\n  require EEx\n  args = [:a, :b]\n  EEx.function_from_string(:def, :render, \"<%= a %>\", args)\n\n" +
                 "  def ren<caret>der(x), do: x\n  def one, do: render(1)\n  def two, do: render(1, 2)\nend\n"
         )
 
@@ -463,7 +463,7 @@ class FunctionFindUsagesTest : ExpanderSettingTestCase() {
     @Suppress("UnstableApiUsage")
     fun testCallOfADefinitionAndAFunctionOfUnknownArityOffersBoth() {
         eex()
-        val unknown = "  @args [:a, :b]\n  EEx.function_from_string(:def, :render, \"<%= a %>\", @args)\n"
+        val unknown = "  args = [:a, :b]\n  EEx.function_from_string(:def, :render, \"<%= a %>\", args)\n"
         val definition = "  def render(x), do: x\n"
 
         for (declarations in listOf(unknown + definition, definition + unknown)) {

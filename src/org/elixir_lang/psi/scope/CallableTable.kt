@@ -187,7 +187,7 @@ class CallableTable private constructor(nodes: List<Node>) {
             if (form == null) {
                 listOfNotNull((element as? BeamCallDefinition)?.declaration()?.name)
             } else {
-                Declarations.of(form, element as Call, state).mapNotNull { it.declaration?.name }
+                Declarations.names(form, element as Call, state)
             }
 
         @TestOnly

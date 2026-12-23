@@ -406,9 +406,9 @@ class CallDefinitionClauseTest : ExpanderSettingTestCase() {
                 defmodule Test do
                   require EEx
 
-                  @rest [:b]
+                  rest = [:b]
 
-                  EEx.function_from_string(:def, :open_sample, "<%= a %>", [:a | @rest])
+                  EEx.function_from_string(:def, :open_sample, "<%= a %>", [:a | rest])
 
                   def run do
                     open_sa<caret>

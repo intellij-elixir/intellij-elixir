@@ -34,4 +34,6 @@ defmodule Heads do
   Mix.Generator.embed_template(:embed_plain, "")
   Mix.Generator.embed_text(:embed_plain, "")
   Mix.Generator.embed_text(:"embed quoted", "")
+  @eex_args [:a, :b]
+  EEx.function_from_string(:def, :eex_attribute_args, "<%= a %>", @eex_args)
 end

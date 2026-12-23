@@ -290,10 +290,7 @@ class RecordedSignature(
             return ((written as? Quotable)?.quote() as? OtpErlangList)?.elements()
         }
 
-        /**
-         * The macro's own `[:a, :b]` argument-name list, which no PSI head spells, each name read as a variable; `null`
-         * where the bindings aren't a list.
-         */
+        /** The macro's own `[:a, :b]` argument-name list, which no PSI head spells, each name read as a variable. */
         private fun eexFunctionFrom(simplifier: Simplifier, call: Call): List<Simplified>? =
             call.finalArguments()
                 ?.let(Declarations::eexBindings)
@@ -419,7 +416,8 @@ private fun isBinaryOperator(name: String): Boolean =
     InspectAtom.classify(name).let { it == InspectAtom.Class.UNQUOTED_OPERATOR || it == InspectAtom.Class.QUOTED_OPERATOR } &&
         (Identifier.unaryOperator(name) == null || name == "+" || name == "-")
 
-private fun attributeValue(use: PsiElement): PsiElement? = attributeDeclaration(use)?.moduleAttributeValue()
+@RequiresReadLock
+internal fun attributeValue(use: PsiElement): PsiElement? = attributeDeclaration(use)?.moduleAttributeValue()
 
 /**
  * Where the attribute [use], an `@name` use, is set, or `null` where [use] is no `@name`, names none, may accumulate,

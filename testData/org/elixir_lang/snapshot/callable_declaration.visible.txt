@@ -889,8 +889,8 @@ through_use.ex:28:7  `error_text`  from_string  ->  from_string/1 eex_function_f
 through_use.ex:28:7  `error_text`  log_template  ->  log_template/1 generator_embed  through_use.ex:11:7
 through_use.ex:28:7  `error_text`  error_text  ->  error_text/0 generator_embed  through_use.ex:12:7
 unknown_arity.ex:1:1  `defmodule`  usage  ->  usage/0 clause  unknown_arity.ex:4:3
-unknown_arity.ex:1:1  `defmodule`  render  ->  render/? eex_function_from  unknown_arity.ex:7:3
+unknown_arity.ex:1:1  `defmodule`  render  ->  render/1 eex_function_from  unknown_arity.ex:7:3
 unknown_arity.ex:4:18  `render`  usage  ->  usage/0 clause  unknown_arity.ex:4:3
-unknown_arity.ex:4:18  `render`  render  ->  render/? eex_function_from  unknown_arity.ex:7:3
+unknown_arity.ex:4:18  `render`  render  ->  render/1 eex_function_from  unknown_arity.ex:7:3
 unknown_arity.ex:7:7  `function_from_string`  function_from_file  ->  function_from_file/3..5 clause  eex.ex:2:3
 unknown_arity.ex:7:7  `function_from_string`  function_from_string  ->  function_from_string/3..5 clause  eex.ex:6:3

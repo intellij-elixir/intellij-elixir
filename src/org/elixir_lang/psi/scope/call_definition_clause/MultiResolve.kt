@@ -160,8 +160,8 @@ internal constructor(
                             if (this.name != null && name.startsWith(this.name)) {
                                 // Only a known arity ends the search: an unknown one may hide an import's function.
                                 val validResult = resolvedPrimaryArity != null &&
-                                    Declarations.eexArity(arguments) == ArityKnowledge.Exact(resolvedPrimaryArity) &&
-                                    name == this.name
+                                    name == this.name &&
+                                    Declarations.eexArity(arguments) == ArityKnowledge.Exact(resolvedPrimaryArity)
 
                                 addToResolveResults(element, name, validResult, state, Form.EEX_FUNCTION_FROM)
                             } else {

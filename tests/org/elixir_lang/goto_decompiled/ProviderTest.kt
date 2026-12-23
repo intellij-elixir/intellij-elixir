@@ -153,8 +153,8 @@ class ProviderTest : BeamLibraryTestCase() {
             "defmodule GotoRelated.Stripped.OpenTail do\n" +
                 "  require EEx\n" +
                 "  EEx.function_from_string(:def, :snoc, \"<%= inspect({}) %>\", [])\n" +
-                "  @rest [:x]\n" +
-                "  EEx.function_from_string(:def, :sn<caret>oc, \"<%= inspect({q, x}) %>\", [:q | @rest])\n" +
+                "  rest = [:x]\n" +
+                "  EEx.function_from_string(:def, :sn<caret>oc, \"<%= inspect({q, x}) %>\", [:q | rest])\n" +
                 "end\n",
             "def snoc(arg1, arg2) do"
         )
