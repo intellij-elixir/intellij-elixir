@@ -422,6 +422,9 @@
 
 ### Bug Fixes
 
+- [#5180](https://github.com/intellij-elixir/intellij-elixir/pull/5180) [@sh41](https://github.com/sh41)
+  - **"Configure from mise" no longer blocks the IDE: it sets up the pinned SDKs in the background, and one notification names any module it couldn't set up.** Refs [#5135](https://github.com/intellij-elixir/intellij-elixir/issues/5135).
+  - **An SDK notice no longer appears while the IDE is still indexing a project it has just opened.** Refs [#5135](https://github.com/intellij-elixir/intellij-elixir/issues/5135).
 - [#5167](https://github.com/intellij-elixir/intellij-elixir/pull/5167) [@sh41](https://github.com/sh41)
   - **Find Usages lists every call written in a documentation example without logging "Injected range outside the file", and Rename writes the new name at each one, not elsewhere in the doc.** Refs [#5144](https://github.com/intellij-elixir/intellij-elixir/issues/5144).
   - **Shift+F6 inside a documentation example, a `~H` template or another injected fragment opens the Rename dialog, since renaming in place there wrote the wrong text.** Refs [#5144](https://github.com/intellij-elixir/intellij-elixir/issues/5144).
