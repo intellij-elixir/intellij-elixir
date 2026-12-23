@@ -367,9 +367,9 @@ internal object ElixirUsageQueries {
 
     /**
      * For each implementing definition [implementerAt] finds at an occurrence of [name]: the other clauses of the
-     * function it defines, which implement nothing themselves, and its uses. One search per definition, however many
-     * clauses of one function there are. The implementing definitions are found everywhere, so that a search limited
-     * to a client lists its calls of an implementation defined outside it; only the uses are limited to [searchScope].
+     * function it defines, and its uses. One search per definition, however many clauses of one function there are. The
+     * implementing definitions are found everywhere, so that a search limited to a client lists its calls of an
+     * implementation defined outside it; only the uses are limited to [searchScope].
      */
     private fun implementedQuery(
         project: Project,
@@ -380,7 +380,12 @@ internal object ElixirUsageQueries {
         val implemented = wordQuery(project, name, GlobalSearchScope.allScope(project), { leaf, _ ->
             listOfNotNull(
                 implementerAt(leaf)?.let {
-                    ImplementedFunctions(FunctionSymbol.definitionKey(it.definition), FunctionSymbol.fromDefinition(it.definition))
+                    val declaring = FunctionSymbol.arityClauses(it.definition)
+
+                    ImplementedFunctions(
+                        declaring.map(FunctionSymbol::definitionKey),
+                        declaring.flatMap(FunctionSymbol::fromDefinition).distinct()
+                    )
                 }
             )
         })
@@ -411,7 +416,7 @@ internal object ElixirUsageQueries {
         CallDefinitionClause.namedAt(leaf)?.let { ProtocolFunction.fromClause(it).isNotEmpty() } == true
 
     /** The functions one implementing definition defines, and what tells it from the other definitions. */
-    private class ImplementedFunctions(val key: Any?, val functions: List<FunctionSymbol>)
+    private class ImplementedFunctions(val key: List<Any?>, val functions: List<FunctionSymbol>)
 
     /** [query] without the second of two usages of one file and range. */
     private fun <T : PsiUsage> eachRangeOnce(query: Query<out T>): Query<out T> =
