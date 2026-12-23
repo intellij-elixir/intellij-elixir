@@ -254,7 +254,8 @@ class RecordedSignature(
                 Form.EXCEPTION -> return exception(name, clause.head as? Call)?.let(Built::Recorded) ?: Built.None
                 Form.EEX_FUNCTION_FROM ->
                     (clause.head as? Call)?.let { eexFunctionFrom(Simplifier(module, it), it) } ?: return Built.Unknown
-                Form.GENERATOR_EMBED -> embed(clause.head as? Call)
+                Form.GENERATOR_EMBED ->
+                    (clause.head as? Call)?.let(Declarations::embedParameters).orEmpty().map { Variable(it, false) }
                 Form.CALLBACK -> return Built.None
             }
 
@@ -296,10 +297,6 @@ class RecordedSignature(
                 ?.let(Declarations::eexBindings)
                 ?.first
                 ?.map(simplifier::variableNamed)
-
-        /** `embed_template` defines a function of `assigns`, `embed_text` one of nothing. */
-        private fun embed(call: Call?): List<Simplified> =
-            if (call?.functionName() == "embed_template") listOf(Variable("assigns", false)) else emptyList()
 
         private val MESSAGE = OtpErlangAtom("message")
     }

@@ -39,7 +39,6 @@ object Declarations {
 
     private val PUBLIC_RUNTIME = runtime(Visibility.PUBLIC)
     private val PRIVATE_RUNTIME = runtime(Visibility.PRIVATE)
-    private val UNDECIDED_RUNTIME = runtime(Visibility.UNDECIDED)
 
     @RequiresReadLock
     fun of(form: Form, call: Call, state: ResolveState): List<Spelled> {
@@ -123,6 +122,18 @@ object Declarations {
             ?: ArityKnowledge.Unknown
 
     /**
+     * The visibility of the function an `EEx.function_from_*` call with [arguments] defines. The kind is `bind_quoted`,
+     * so any expression but `:def` or `:defp` leaves it undecided.
+     */
+    @RequiresReadLock
+    fun eexVisibility(arguments: Array<PsiElement>): Visibility =
+        when ((arguments[0].stripAccessExpression() as? ElixirAtom)?.let(::quotedAtomValue)) {
+            "def" -> Visibility.PUBLIC
+            "defp" -> Visibility.PRIVATE
+            else -> Visibility.UNDECIDED
+        }
+
+    /**
      * The bindings of an `EEx.function_from_*` call with [arguments], and whether a tail leaves more to come after them:
      * none when there is no binding list, `null` for bindings that are neither a list nor an attribute
      * holding one.
@@ -169,13 +180,7 @@ object Declarations {
         val arguments = call.finalArguments() ?: return emptyList()
         val atom = eexName(call) ?: return emptyList()
         val arity = eexArity(arguments)
-        // The kind is `bind_quoted`, so any other expression is known only once evaluated.
-        val capabilities = when ((arguments[0].stripAccessExpression() as? ElixirAtom)?.let(::quotedAtomValue)) {
-            "def" -> PUBLIC_RUNTIME
-            "defp" -> PRIVATE_RUNTIME
-            else -> UNDECIDED_RUNTIME
-        }
-
+        val capabilities = runtime(eexVisibility(arguments))
         val name = quotedAtomValue(atom)
 
         return listOf(
@@ -183,11 +188,12 @@ object Declarations {
         )
     }
 
-    /** The arity of the function `Mix.Generator.embed_<suffix>` defines: `name_template(assigns)` or `name_text()`. */
-    fun embedArity(suffix: String): Int? =
-        when (suffix) {
-            "template" -> 1
-            "text" -> 0
+    /** The parameters of the function `Mix.Generator.embed_<suffix>` defines: `name_template(assigns)` or `name_text()`. */
+    @RequiresReadLock
+    fun embedParameters(call: Call): List<String>? =
+        when (call.functionName()) {
+            "embed_template" -> listOf("assigns")
+            "embed_text" -> emptyList()
             else -> null
         }
 
@@ -195,7 +201,7 @@ object Declarations {
         val atom = DeclaringForm.names(call, Form.GENERATOR_EMBED).singleOrNull()?.stripAccessExpression() as? ElixirAtom
             ?: return emptyList()
         val suffix = call.functionName()?.removePrefix("embed_") ?: return emptyList()
-        val arity = embedArity(suffix)?.let(ArityKnowledge::Exact) ?: return emptyList()
+        val arity = embedParameters(call)?.let { ArityKnowledge.Exact(it.size) } ?: return emptyList()
 
         val name = quotedAtomValue(atom)
 

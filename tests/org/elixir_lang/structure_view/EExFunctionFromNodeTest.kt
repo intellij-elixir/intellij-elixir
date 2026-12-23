@@ -70,6 +70,18 @@ class EExFunctionFromNodeTest : PlatformTestCase() {
         }
     }
 
+    /** A kind that is no atom is known only once evaluated, so the node shows no visibility. */
+    fun testTheKindGivesTheVisibility() {
+        for ((kind, visibility) in listOf(":defp" to Visibility.PRIVATE, "kind" to null)) {
+            myFixture.configureByText(
+                "kind_eex.ex",
+                EEX_DEFINITION + "defmodule M do\n  require EEx\n  EEx.function_from_string($kind, :sample, \"<%= 1 %>\", [])\nend\n"
+            )
+
+            assertEquals("visibility of $kind", visibility, elements().single().visibility())
+        }
+    }
+
     /** `[:a | [:b]]` is the list `[:a, :b]`, so the node is `sample/2`. */
     fun testTheArityCountsTheBindingsOfALiteralTail() {
         myFixture.configureByText(

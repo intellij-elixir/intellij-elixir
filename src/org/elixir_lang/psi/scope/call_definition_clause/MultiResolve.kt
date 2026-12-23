@@ -18,7 +18,6 @@ import org.elixir_lang.psi.impl.call.keywordArgument
 import org.elixir_lang.psi.impl.maybeModularNameToModulars
 import org.elixir_lang.psi.impl.headAtomValue
 import org.elixir_lang.psi.impl.quotedAtomValue
-import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.scope.ReachedDeclaration
 import org.elixir_lang.psi.scope.ResolveResultOrderedSet
 import org.elixir_lang.psi.scope.VisitedElementSetResolveResult
@@ -154,21 +153,17 @@ internal constructor(
         return keepProcessing()
     }
 
-    override fun executeOnEExFunctionFrom(element: Call, state: ResolveState): Boolean =
-            element.finalArguments()?.let { arguments ->
-                        arguments[1].stripAccessExpression().let { it as? ElixirAtom }?.let { quotedAtomValue(it) }?.let { name ->
-                            if (this.name != null && name.startsWith(this.name)) {
-                                // Only a known arity ends the search: an unknown one may hide an import's function.
-                                val validResult = resolvedPrimaryArity != null &&
-                                    name == this.name &&
-                                    Declarations.eexArity(arguments) == ArityKnowledge.Exact(resolvedPrimaryArity)
+    override fun executeOnEExFunctionFrom(element: Call, state: ResolveState): Boolean {
+        val name = Declarations.names(Form.EEX_FUNCTION_FROM, element, state).singleOrNull() ?: return true
+        if (this.name == null || !name.startsWith(this.name)) return true
 
-                                addToResolveResults(element, name, validResult, state, Form.EEX_FUNCTION_FROM)
-                            } else {
-                                true
-                            }
-                        } ?: true
-            } ?: true
+        // Only a known arity ends the search: an unknown one may hide an import's function.
+        val validResult = resolvedPrimaryArity != null &&
+            name == this.name &&
+            element.finalArguments()?.let(Declarations::eexArity) == ArityKnowledge.Exact(resolvedPrimaryArity)
+
+        return addToResolveResults(element, name, validResult, state, Form.EEX_FUNCTION_FROM)
+    }
 
     override fun executeOnException(element: Call, state: ResolveState): Boolean =
             whileIn(Exception.NAME_ARITY_LIST) { nameArity ->
@@ -178,20 +173,16 @@ internal constructor(
                 addIfNameOrArityToResolveResults(element, name, validArity, state, Form.EXCEPTION)
             }
 
-    override fun executeOnMixGeneratorEmbed(element: Call, state: ResolveState): Boolean =
-            element.finalArguments()?.first()?.stripAccessExpression()?.let { it as? ElixirAtom }?.let { quotedAtomValue(it) }?.let { prefix ->
-                val suffix = element.functionName()!!.removePrefix("embed_")
-                val name = "${prefix}_${suffix}"
-                val arity = Declarations.embedArity(suffix) ?: return@let true
+    override fun executeOnMixGeneratorEmbed(element: Call, state: ResolveState): Boolean {
+        val (name, arity) = Declarations.first(Form.GENERATOR_EMBED, element, state) ?: return true
+        if (this.name == null || !name.startsWith(this.name)) return true
 
-                if (this.name != null && name.startsWith(this.name)) {
-                    val validResult = resolvedPrimaryArity == arity && name == this.name
+        val validResult = resolvedPrimaryArity != null &&
+            name == this.name &&
+            arity == ArityKnowledge.Exact(resolvedPrimaryArity)
 
-                    addToResolveResults(element, name, validResult, state, Form.GENERATOR_EMBED)
-                } else {
-                    true
-                }
-            } ?: true
+        return addToResolveResults(element, name, validResult, state, Form.GENERATOR_EMBED)
+    }
 
     /**
      * Whether the `import` [state] reached a definition through, if any, brings in [nameArityInterval]'s name at the
