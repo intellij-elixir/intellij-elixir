@@ -4,7 +4,7 @@ import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.IdempotenceChecker
-import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.WalkProbe.CancelPoint
 import org.elixir_lang.psi.scope.WalkProbe.Counter
@@ -16,7 +16,7 @@ import org.elixir_lang.psi.stub.type.call.Stub.isModular
  * [ProcessCanceledException] itself, nothing half-built is kept, a table already built is kept, and the next resolve
  * answers as a fresh one does.
  */
-class WalkCancellationTest : PlatformTestCase() {
+class WalkCancellationTest : ExpanderSettingTestCase() {
     override fun setUp() {
         super.setUp()
         IdempotenceChecker.disableRandomChecksUntil(testRootDisposable)
