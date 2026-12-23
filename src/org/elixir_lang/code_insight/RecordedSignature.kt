@@ -422,8 +422,8 @@ private fun isBinaryOperator(name: String): Boolean =
 private fun attributeValue(use: PsiElement): PsiElement? = attributeDeclaration(use)?.moduleAttributeValue()
 
 /**
- * Where the attribute [use], an `@name` use, is set, or `null` where [use] is no `@name`, names none, or may accumulate,
- * as its value is then every write, which the plugin does not gather.
+ * Where the attribute [use], an `@name` use, is set, or `null` where [use] is no `@name`, names none, may accumulate,
+ * as its value is then every write, which the plugin does not gather, or reads a value set before any write it sees.
  */
 @RequiresReadLock
 internal fun attributeDeclaration(use: PsiElement): AtUnqualifiedNoParenthesesCall<*>? {
@@ -434,7 +434,7 @@ internal fun attributeDeclaration(use: PsiElement): AtUnqualifiedNoParenthesesCa
     return if (accumulates(name, ElixirLanguageLevelResolver.languageLevelFor(at)) || registeredToAccumulate(name, at)) {
         null
     } else {
-        ModuleAttributeReference.resolveDeclaration(call)
+        ModuleAttributeReference.resolveDeclaration(call)?.takeUnless { ModuleAttributeReference.holds(it, use) }
     }
 }
 
