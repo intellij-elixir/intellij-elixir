@@ -193,7 +193,8 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
     /**
      * Starts giving each of [targets] the Elixir SDK its pins name, in the background, and returns at once. A dialog it
      * needs opens over [acting], where the user clicked. A target a call still running holds, with no SDK picked for it
-     * since, is left out, and the rest follow the last of those calls; with none left, that last call's job is returned.
+     * or page cancelled since, is left out, and the rest follow the last of those calls; with none left, that last call's
+     * job is returned.
      */
     @RequiresEdt
     fun configure(targets: List<PinsTarget>, acting: Component): Job {

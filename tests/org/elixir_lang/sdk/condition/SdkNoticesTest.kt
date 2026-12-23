@@ -59,6 +59,7 @@ import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.erlang_dependent.Asked
 import org.elixir_lang.sdk.erlang_dependent.ScriptedErlangStep
+import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.RecordedChooser
 import org.elixir_lang.sdk.choice.ScriptedSdkDialog
@@ -1386,6 +1387,20 @@ class SdkNoticesTest : HeavyTestCase() {
         rescan()
 
         assertEquals(listOf(listOf(CHOOSE_ELIXIR_SDK)), shown().map(Shown::links))
+    }
+
+    fun testConfigureFromOpensANewElixirSdksPageOverTheClickedLink() {
+        mise.pins(elixirInstall("1.18.4", "27"), null)
+        toolManagerRoot(elixirModule("hub"))
+        rescan()
+        onScreen(posted().single())
+        ToolManagerSdkCheckerService.getInstance(project)
+        SdkFixtures.waitUntil("mise's offer: ${shown()}") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
+
+        click(posted().last(), CONFIGURE_FROM_MISE, project)
+
+        SdkFixtures.waitUntil("the new SDK's page opens") { dialog.opened.isNotEmpty() }
+        assertEquals(CONFIGURE_FROM_MISE, (dialog.parents.single() as JLabel).text)
     }
 
     fun testNoWorkingElixirSdkGivesChooseAlone() {

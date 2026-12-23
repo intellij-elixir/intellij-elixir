@@ -7,35 +7,32 @@ import com.intellij.testFramework.common.runAll
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.storedErlangName
-import org.elixir_lang.sdk.erlang_dependent.Asked
-import org.elixir_lang.sdk.erlang_dependent.ScriptedErlangStep
-import org.elixir_lang.sdk.erlang_dependent.StepAnswer
+import org.elixir_lang.sdk.choice.ScriptedSdkDialog
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
 import javax.swing.JPanel
 
 /** What a tool manager's pins make. */
 class ToolManagerPinsTest : HeavyTestCase() {
-    private val asked = Asked()
+    private lateinit var dialog: ScriptedSdkDialog
     private lateinit var table: SdkFixtures.TableSnapshot
     private lateinit var elixirHome: String
 
     override fun setUp() {
         super.setUp()
         table = SdkFixtures.TableSnapshot()
-        asked.recordMessages(testRootDisposable)
+        dialog = sdkDialog(erlang = null, testRootDisposable)
         elixirHome = elixirInstall("1.18.4", "27")
     }
 
     override fun tearDown() = runAll({ table.restore() }, { super.tearDown() })
 
     fun testAnErlangPinThatRegistersFindsTheModelPairedWithIt() {
-        script(ScriptedErlangStep.cancel)
         val pin = install("26", "26.2.5")
 
         val found = model(ToolEntry("26.2.5", pin, true)) as? PinsModel.Found ?: throw AssertionError("found")
 
-        assertEmpty(asked.events)
+        assertEmpty(dialog.opened)
         assertPairedWithErlangAt(found.sdk, pin)
         assertEquals(listOf(found.sdk.name), elixirSdksAt(elixirHome).map { it.name })
     }
@@ -45,17 +42,17 @@ class ToolManagerPinsTest : HeavyTestCase() {
 
         val found = model(erlang = null)
 
-        assertEmpty(asked.events)
+        assertEmpty(dialog.opened)
         assertEquals(PinsModel.Found(existing), found)
     }
 
-    fun testWithNoErlangPinAndNoModelTheErlangStepPairsANewOne() {
-        val erlang = registeredErlang("Pins step Erlang", install("27", "27.3.4"))
-        script(ScriptedErlangStep.pick(erlang.name))
+    fun testWithNoErlangPinAndNoModelANewOnesPagePairsIt() {
+        val erlang = registeredErlang("Pins page Erlang", install("27", "27.3.4"))
+        dialog = sdkDialog(erlang, testRootDisposable)
 
         val found = model(erlang = null) as? PinsModel.Found ?: throw AssertionError("found")
 
-        assertEquals(listOf("erlang"), asked.events)
+        assertEquals(listOf(true), dialog.opened.map { it.made })
         assertEquals(erlang.name, storedErlangName(found.sdk))
         assertEquals(listOf(found.sdk.name), elixirSdksAt(elixirHome).map { it.name })
     }
@@ -65,17 +62,16 @@ class ToolManagerPinsTest : HeavyTestCase() {
 
         val several = model(erlang = null) as? PinsModel.Several ?: throw AssertionError("several")
 
-        assertEmpty(asked.events)
+        assertEmpty(dialog.opened)
         assertSameElements(several.sdks, onTheInstall)
     }
 
-    fun testACancelledErlangStepFindsNothingAndRegistersNothing() {
+    fun testACancelledPageFindsNothingAndRegistersNothing() {
         registeredErlang("Pins cancelled Erlang", install("27", "27.3.4"))
-        script(ScriptedErlangStep.cancel)
 
         val cancelled = model(erlang = null)
 
-        assertEquals(listOf("erlang"), asked.events)
+        assertSize(1, dialog.opened)
         assertEquals(PinsModel.Cancelled, cancelled)
         assertEmpty(elixirSdksAt(elixirHome))
     }
@@ -102,7 +98,7 @@ class ToolManagerPinsTest : HeavyTestCase() {
 
         assertEquals(PinsModel.Failed, model(ToolEntry("27.3.4", SdkFixtures.fakeHome("erlang/pins-no-erl"), true)))
 
-        assertEmpty(asked.events)
+        assertEmpty(dialog.opened)
     }
 
     /** The install's one Elixir SDK, paired with an Erlang no pin names. */
@@ -115,11 +111,8 @@ class ToolManagerPinsTest : HeavyTestCase() {
 
     private fun model(erlang: ToolEntry?): PinsModel = model(pins(erlang))
 
-    private fun model(pins: ToolManagerVersions): PinsModel = inBackground { ToolManagerPins.model(pins, JPanel()) }
+    private fun model(pins: ToolManagerVersions): PinsModel = inBackground { ToolManagerPins.model(project, pins, JPanel()) }
 
     private fun <T> inBackground(action: suspend () -> T): T =
         runWithModalProgressBlocking(ModalTaskOwner.project(project), "Pins") { action() }
-
-    private fun script(vararg answers: StepAnswer): ScriptedErlangStep =
-        ScriptedErlangStep(asked, *answers).install(testRootDisposable)
 }

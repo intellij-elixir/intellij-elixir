@@ -2,6 +2,7 @@ package org.elixir_lang.tool_manager
 
 import com.intellij.facet.FacetManager
 import com.intellij.notification.NotificationType
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.Module
@@ -22,6 +23,7 @@ import org.elixir_lang.sdk.SdkFixtures.storedErlangHome
 import org.elixir_lang.sdk.SdkRegistrar
 import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.choice.RecordedChooser
+import org.elixir_lang.sdk.choice.ScriptedSdkDialog
 import org.elixir_lang.sdk.condition.SdkConditions
 import org.elixir_lang.sdk.condition.deleteOnDisk
 import org.elixir_lang.sdk.condition.otpMismatch
@@ -49,6 +51,13 @@ internal fun twoSdksOnTheInstall(elixirHome: String, prefix: String): List<Sdk> 
     listOf(install("27", "27.3.4"), install("26", "26.2.5")).mapIndexed { index, erlangHome ->
         pairedElixir("$prefix Elixir $index", elixirHome, registeredErlang("$prefix Erlang $index", erlangHome))
     }
+
+/**
+ * The SDK dialog, scripted until [disposable] is disposed: its OK pairs the SDK it opened on with [erlang], or it is
+ * cancelled when that is null.
+ */
+internal fun sdkDialog(erlang: Sdk?, disposable: Disposable): ScriptedSdkDialog =
+    ScriptedSdkDialog(save = erlang?.let { { sdk -> SdkFixtures.commitPairing(sdk, it) } }).install(disposable)
 
 class ToolManagerSdkAssignmentTest : HeavyTestCase() {
     private val checker get() = ToolManagerSdkChecker(project)

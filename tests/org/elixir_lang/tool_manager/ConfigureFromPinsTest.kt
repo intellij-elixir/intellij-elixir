@@ -6,6 +6,7 @@ import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.projectRoots.impl.SdkConfigurationUtil
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
@@ -16,6 +17,7 @@ import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.capturedNotifications
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.RecordedChooser
+import org.elixir_lang.sdk.choice.ScriptedSdkDialog
 import org.elixir_lang.sdk.choice.writePick
 import org.elixir_lang.sdk.condition.click
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
@@ -146,6 +148,14 @@ class ConfigureFromPinsTest : HeavyTestCase() {
             versions(elixir = ToolEntry("1.18.4", elixirHome, true), erlang = ToolEntry("26.2.5", SdkFixtures.fakeHome("erlang/26.2.5"), false)),
         )
 
+    fun testNoPageOpensForAModuleWhosePinsDifferFromAnothersOnTheProjectSdk() {
+        val dialog = sdkDialog(registeredErlang("Pins page Erlang", install("27", "27.3.4")), testRootDisposable)
+
+        assertTheSharedProjectSdkIsLeftAlone(versions(elixir = ToolEntry("1.17.3", elixirInstall("1.17.3", "26"), true)))
+
+        assertEmpty(dialog.opened)
+    }
+
     fun testAPinOfNoErlangLeavesTheProjectSdkItSharesAlone() = assertTheSharedProjectSdkIsLeftAlone(pins(null))
 
     fun testAProjectSdkNoModuleInheritsIsNamedInTheReport() {
@@ -201,6 +211,69 @@ class ConfigureFromPinsTest : HeavyTestCase() {
         assertNull(sdkOf(noErlang))
     }
 
+    fun testWithNoErlangPinTheNewSdksPageOpensOnceOverTheActingWindow() {
+        val erlang = registeredErlang("Pins page Erlang", install("27", "27.3.4"))
+        val dialog = sdkDialog(erlang, testRootDisposable)
+        val alpha = elixirModule("alpha")
+        val beta = elixirModule("beta")
+        val acting = JPanel()
+
+        configureAndWait(project, PinsTarget.OfModule(alpha, pins(null)), PinsTarget.OfModule(beta, pins(null)), acting = acting)
+
+        val made = elixirSdksAt(elixirHome).single()
+        assertEquals(listOf(ScriptedSdkDialog.Opened("Elixir 1.18.4-otp-27", made = true)), dialog.opened)
+        assertSame(acting, dialog.parents.single())
+        assertEquals(listOf(made, made), listOf(sdkOf(alpha), sdkOf(beta)))
+    }
+
+    fun testANewSdksCancelledPageChangesAndTellsNothing() {
+        val dialog = sdkDialog(erlang = null, testRootDisposable)
+        val alpha = elixirModule("alpha")
+
+        val told = toldWhileConfiguring(PinsTarget.OfModule(alpha, pins(null)))
+
+        assertSize(1, dialog.opened)
+        assertEmpty(told)
+        assertEmpty(elixirSdksAt(elixirHome))
+        assertNull(sdkOf(alpha))
+    }
+
+    fun testAnSdkRemovedOnALaterModulesPageLeavesItsModuleAloneAndIsTold() {
+        val recorded = RecordedChooser(testRootDisposable)
+        val erlang27 = install("27", "27.3.4")
+        val erlang26 = registeredErlang("Pins page Erlang", install("26", "26.2.5"))
+        val alpha = elixirModule("alpha")
+        val beta = elixirModule("beta")
+        val betasHome = elixirInstall("1.17.3", "26")
+        ScriptedSdkDialog(
+            atOpen = { _, _ -> SdkConfigurationUtil.removeSdk(elixirSdksAt(elixirHome).single()) },
+            save = { SdkFixtures.commitPairing(it, erlang26) },
+        ).install(testRootDisposable)
+
+        val told = toldWhileConfiguring(
+            PinsTarget.OfModule(alpha, pins(erlang27)),
+            PinsTarget.OfModule(beta, versions(elixir = ToolEntry("1.17.3", betasHome, true))),
+        ).single()
+
+        assertNull(sdkOf(alpha))
+        assertEquals(elixirSdksAt(betasHome).single(), sdkOf(beta))
+        assertEquals(
+            "Can't run 'Configure from mise': alpha: the SDK for mise's Elixir 1.18.4 and Erlang pinned was removed.",
+            textOf(told),
+        )
+        click(told, "Choose Elixir SDK...", project)
+        assertEquals(listOf(listOf(alpha)), recorded.chooserAsked)
+    }
+
+    fun testASecondClickWhileTheFirstRunsOpensNoSecondPage() {
+        val dialog = sdkDialog(erlang = null, testRootDisposable)
+        val alpha = elixirModule("alpha")
+
+        clickTogether(listOf(PinsTarget.OfModule(alpha, pins(null))), listOf(PinsTarget.OfModule(alpha, pins(null))))
+
+        assertSize(1, dialog.opened)
+    }
+
     fun testASecondClickWhileTheFirstRunsIsNotToldAgain() {
         val alpha = elixirModule("alpha")
         twoSdksOnTheInstall(elixirHome, "Pins several")
@@ -210,6 +283,113 @@ class ConfigureFromPinsTest : HeavyTestCase() {
         }
 
         assertSize(1, told)
+    }
+
+    fun testAClickForAnotherModuleWhileTheFirstRunsIsConfiguredAfterIt() {
+        val dialog = sdkDialog(registeredErlang("Pins page Erlang", install("27", "27.3.4")), testRootDisposable)
+        val alpha = elixirModule("alpha")
+        val beta = elixirModule("beta")
+
+        clickTogether(listOf(PinsTarget.OfModule(alpha, pins(null))), listOf(PinsTarget.OfModule(beta, pins(null))))
+
+        val made = elixirSdksAt(elixirHome).single()
+        assertSize(1, dialog.opened)
+        assertEquals(listOf(made, made), listOf(sdkOf(alpha), sdkOf(beta)))
+    }
+
+    fun testASecondClickIsToldThatItsPinsDifferFromTheOnesTheFirstIsConfiguring() {
+        val alpha = createModule("alpha")
+        val beta = createModule("beta")
+        val erlang27 = install("27", "27.3.4")
+        val erlang26 = install("26", "26.2.5")
+
+        val told = cantRunNotices(project) {
+            clickTogether(
+                listOf(PinsTarget.OfModule(alpha, pins(erlang27))),
+                listOf(PinsTarget.OfModule(alpha, pins(erlang27)), PinsTarget.OfModule(beta, pins(erlang26))),
+            )
+        }
+
+        assertPairedWithErlangAt(ProjectRootManager.getInstance(project).projectSdk!!, erlang27)
+        assertEquals(listOf(PINS_DIFFER), told.map(::textOf))
+    }
+
+    fun testAClickForAnotherModuleOnTheProjectSdkIsToldThatItsPinsDifferFromTheOnesBeingConfigured() {
+        val alpha = createModule("alpha")
+        val beta = createModule("beta")
+        val erlang27 = install("27", "27.3.4")
+
+        val told = cantRunNotices(project) {
+            clickTogether(
+                listOf(PinsTarget.OfModule(alpha, pins(erlang27))),
+                listOf(PinsTarget.OfModule(beta, pins(install("26", "26.2.5")))),
+            )
+        }
+
+        assertPairedWithErlangAt(ProjectRootManager.getInstance(project).projectSdk!!, erlang27)
+        assertEquals(listOf(PINS_DIFFER), told.map(::textOf))
+    }
+
+    fun testAClickForAModuleOnItsOwnSdkIsNotToldAgainWhichPinsDiffer() {
+        val alpha = createModule("alpha")
+        val beta = createModule("beta")
+        val gamma = elixirModule("gamma")
+        val erlang27 = install("27", "27.3.4")
+
+        val told = cantRunNotices(project) {
+            clickTogether(
+                listOf(PinsTarget.OfModule(alpha, pins(erlang27)), PinsTarget.OfModule(beta, pins(install("26", "26.2.5")))),
+                listOf(PinsTarget.OfModule(gamma, pins(erlang27))),
+            )
+        }
+
+        assertPairedWithErlangAt(sdkOf(gamma)!!, erlang27)
+        assertEquals(listOf(PINS_DIFFER), told.map(::textOf))
+    }
+
+    fun testAModulePinnedAgainWhileItsOldPinsAreConfiguredTakesTheNewOnes() {
+        val alpha = createModule("alpha")
+        val erlang26 = install("26", "26.2.5")
+
+        val told = cantRunNotices(project) {
+            clickTogether(
+                listOf(PinsTarget.OfModule(alpha, pins(install("27", "27.3.4")))),
+                listOf(PinsTarget.OfModule(alpha, pins(erlang26))),
+            )
+        }
+
+        assertPairedWithErlangAt(ProjectRootManager.getInstance(project).projectSdk!!, erlang26)
+        assertEmpty(told)
+    }
+
+    fun testAModulePinnedAgainWhileItsOldPinsAreConfiguredIsComparedByTheNewOnes() {
+        val alpha = createModule("alpha")
+        val beta = createModule("beta")
+        val erlang26 = install("26", "26.2.5")
+
+        val told = cantRunNotices(project) {
+            clickTogether(
+                listOf(PinsTarget.OfModule(alpha, pins(install("27", "27.3.4")))),
+                listOf(PinsTarget.OfModule(alpha, pins(erlang26))),
+                listOf(PinsTarget.OfModule(beta, pins(erlang26))),
+            )
+        }
+
+        assertPairedWithErlangAt(ProjectRootManager.getInstance(project).projectSdk!!, erlang26)
+        assertEmpty(told)
+    }
+
+    fun testAModulePinnedBackWhileItsOtherPinsAreConfiguredEndsOnTheLastOnes() {
+        val alpha = createModule("alpha")
+        val erlang27 = install("27", "27.3.4")
+
+        clickTogether(
+            listOf(PinsTarget.OfModule(alpha, pins(erlang27))),
+            listOf(PinsTarget.OfModule(alpha, pins(install("26", "26.2.5")))),
+            listOf(PinsTarget.OfModule(alpha, pins(erlang27))),
+        )
+
+        assertPairedWithErlangAt(ProjectRootManager.getInstance(project).projectSdk!!, erlang27)
     }
 
     fun testAnSdkPickedForAModuleWhileItIsConfiguredStays() {
@@ -257,6 +437,32 @@ class ConfigureFromPinsTest : HeavyTestCase() {
         assertEmpty(cantRunNotices(project) { configureWhile(PinsTarget.OfModule(alpha, pins(null))) { pick(alpha) } })
     }
 
+    fun testModulesWhoseProjectSdkIsPickedAfterTheirPinsAreComparedAreNotToldThatTheyDiffer() {
+        val alpha = createModule("alpha")
+        val beta = createModule("beta")
+        val gamma = elixirModule("gamma")
+        picked // Registered before the page opens.
+        ScriptedSdkDialog(atOpen = { _, _ -> pick(alpha) }, save = null).install(testRootDisposable)
+
+        val told = toldWhileConfiguring(
+            PinsTarget.OfModule(alpha, pins(install("27", "27.3.4"))),
+            PinsTarget.OfModule(beta, pins(install("26", "26.2.5"))),
+            PinsTarget.OfModule(gamma, pins(null)),
+        )
+
+        assertEmpty(told)
+        assertEquals(picked, ProjectRootManager.getInstance(project).projectSdk)
+    }
+
+    fun testNoPageOpensForAModulePickedAnSdkMeanwhile() {
+        val dialog = sdkDialog(erlang = null, testRootDisposable)
+        val alpha = elixirModule("alpha")
+
+        configureWhile(PinsTarget.OfModule(alpha, pins(null))) { pick(alpha) }
+
+        assertEmpty(dialog.opened)
+    }
+
     fun testAModulesSdkRenamedWhileItIsConfiguredIsNoPick() {
         val alpha = elixirModule("alpha")
         pick(alpha)
@@ -292,6 +498,46 @@ class ConfigureFromPinsTest : HeavyTestCase() {
         )
 
         assertNull(sdkOf(alpha))
+    }
+
+    fun testAModuleWhoseConfiguringHasEndedIsConfiguredAgainWhileAnothersRuns() {
+        val alpha = elixirModule("alpha")
+        val beta = elixirModule("beta")
+        twoSdksOnTheInstall(elixirHome, "Pins several")
+        val betasPins = versions(elixir = ToolEntry("1.17.3", elixirInstall("1.17.3", "26"), true))
+        val jobs = mutableListOf<Job>()
+        ScriptedSdkDialog(
+            atOpen = { _, _ -> jobs += startConfiguring(project, PinsTarget.OfModule(alpha, pins(null))) },
+            save = null,
+        ).install(testRootDisposable)
+
+        val told = cantRunNotices(project) {
+            jobs += startConfiguring(project, PinsTarget.OfModule(alpha, pins(null)))
+            jobs += startConfiguring(project, PinsTarget.OfModule(beta, betasPins))
+            SdkFixtures.waitUntil("the flows end", timeoutMillis = 30_000) { jobs.all { it.isCompleted } }
+        }
+
+        assertSize(2, told)
+    }
+
+    fun testAModuleWhoseNewSdkIsCancelledIsConfiguredAgainWhileTheRestAre() {
+        val alpha = elixirModule("alpha")
+        val beta = elixirModule("beta")
+        val betasPins = versions(elixir = ToolEntry("1.17.3", elixirInstall("1.17.3", "26"), true))
+        val jobs = mutableListOf<Job>()
+        val opened = mutableListOf<String>()
+        ScriptedSdkDialog(
+            atOpen = { _, sdk ->
+                opened += sdk.name
+                if (opened.size == 2) jobs += startConfiguring(project, PinsTarget.OfModule(alpha, pins(null)))
+            },
+            save = null,
+        ).install(testRootDisposable)
+
+        jobs += startConfiguring(project, PinsTarget.OfModule(alpha, pins(null)), PinsTarget.OfModule(beta, betasPins))
+        SdkFixtures.waitUntil("the flows end", timeoutMillis = 30_000) { jobs.all { it.isCompleted } }
+
+        assertEquals(listOf("Elixir 1.18.4-otp-27", "Elixir 1.17.3-otp-26", "Elixir 1.18.4-otp-27"), opened)
     }
 
     fun testAClickAfterTheProjectSdkIsPickedIsNotToldThatItsPinsDifferFromTheOnesBeforeIt() {

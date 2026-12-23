@@ -77,12 +77,15 @@ internal class ClickedTarget @RequiresReadLock constructor(private val project: 
     fun sameAs(other: ClickedTarget): Boolean =
         target.sameAs(other.target) && atTheClick.all { (place, read) -> same(read, other.atTheClick[place]) }
 
+    /** Whether the user cancelled the page of the SDK its pins need. */
+    var cancelled: Boolean = false
+
     /**
-     * Whether the user still waits for its SDK: since the click they have picked no other SDK, and none of [clicks] came
-     * later for the same modules, which then go by its pins.
+     * Whether the user still waits for its SDK: since the click they have cancelled no page for it and picked no other SDK,
+     * and none of [clicks] came later for the same modules, which then go by its pins.
      */
     @RequiresEdt
-    fun isWanted(clicks: List<ClickedTarget>): Boolean = isNewestOf(clicks) && isUnpicked()
+    fun isWanted(clicks: List<ClickedTarget>): Boolean = !cancelled && isNewestOf(clicks) && isUnpicked()
 
     private fun isNewestOf(clicks: List<ClickedTarget>): Boolean =
         clicks.lastOrNull { it.target.modules == target.modules }.let { it == null || it === this }
@@ -142,7 +145,8 @@ internal class ConfigureFromPins(
         val groups = grouped(targets - disagreeing).mapNotNull { group ->
             // Asked once the EDT is free of any dialog, where the user may have picked an SDK.
             if (!onEdt { group.any(::isWanted) }) return@mapNotNull null
-            val model = ToolManagerPins.model(group.first().target.pins, acting)
+            val model = ToolManagerPins.model(project, group.first().target.pins, acting)
+            if (model == PinsModel.Cancelled) onEdt { group.forEach { it.cancelled = true } }
             Group(group, model)
         }
         val refused = refusals(groups.mapNotNull { (it.model as? PinsModel.Found)?.sdk })

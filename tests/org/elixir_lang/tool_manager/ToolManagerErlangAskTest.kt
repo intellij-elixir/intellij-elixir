@@ -9,48 +9,45 @@ import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.storedErlangHome
 import org.elixir_lang.sdk.SdkFixtures.storedErlangName
 import org.elixir_lang.sdk.choice.RecordedChooser
+import org.elixir_lang.sdk.choice.ScriptedSdkDialog
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.sdk
-import org.elixir_lang.sdk.erlang_dependent.Asked
-import org.elixir_lang.sdk.erlang_dependent.ScriptedErlangStep
-import org.elixir_lang.sdk.erlang_dependent.StepAnswer
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.sdk.wsl.wslCompat
 
 /**
  * "Configure from the tool manager" with no Erlang pinned:
- * the Elixir install's own SDKs decide. With none, the Erlang step is asked; with one, it is used as it is; with
+ * the Elixir install's own SDKs decide. With none, a new one's page opens; with one, it is used as it is; with
  * several, none is.
  */
 class ToolManagerErlangAskTest : HeavyTestCase() {
-    private val asked = Asked()
+    private lateinit var dialog: ScriptedSdkDialog
     private lateinit var table: SdkFixtures.TableSnapshot
     private lateinit var elixirHome: String
 
     override fun setUp() {
         super.setUp()
         table = SdkFixtures.TableSnapshot()
-        asked.recordMessages(testRootDisposable)
+        dialog = sdkDialog(erlang = null, testRootDisposable)
         elixirHome = elixirInstall("1.18.4", "27")
     }
 
     override fun tearDown() = runAll({ table.restore() }, { super.tearDown() })
 
-    fun testWithNoSdkOnTheInstallTheStepIsAsked() {
+    fun testWithNoSdkOnTheInstallTheNewOnesPageOpens() {
         val erlang = registeredErlang("Tool manager registered Erlang", install("27", "27.3.4"))
-        script(ScriptedErlangStep.pick(erlang.name))
+        dialog = sdkDialog(erlang, testRootDisposable)
 
         configure(erlang = null)
 
-        assertEquals(listOf("erlang"), asked.events)
+        assertEquals(listOf(true), dialog.opened.map { it.made })
         val assigned = assignedSdk() ?: throw AssertionError("the new SDK is assigned")
         assertEquals(erlang.name, storedErlangName(assigned))
     }
 
-    fun testACancelledAskRegistersAndAssignsNothing() {
+    fun testACancelledPageRegistersAndAssignsNothing() {
         registeredErlang("Tool manager cancelled Erlang", install("27", "27.3.4"))
-        script(ScriptedErlangStep.cancel)
         val moduleSdkBefore = assignedSdk()
 
         configure(erlang = null)
@@ -68,7 +65,7 @@ class ToolManagerErlangAskTest : HeavyTestCase() {
 
         configure(erlang = null)
 
-        assertEmpty(asked.events)
+        assertEmpty(dialog.opened)
         assertEquals(listOf(existing.name), elixirSdksOnTheInstall().map { it.name })
         assertEquals(existing.name, assignedSdk()?.name)
     }
@@ -81,47 +78,43 @@ class ToolManagerErlangAskTest : HeavyTestCase() {
         configure(erlang = null)
 
         assertEmpty(recorded.chooserAsked)
-        assertEmpty(asked.events)
+        assertEmpty(dialog.opened)
         assertSameElements(elixirSdksOnTheInstall().map { it.name }, onTheInstall.map { it.name })
         assertEquals(moduleSdkBefore, assignedSdk())
     }
 
     fun testAPinnedErlangThatFailsToRegisterLeavesTheModule() {
-        script(ScriptedErlangStep.cancel)
         pairedElixir("Tool manager existing Elixir", elixirHome, registeredErlang("Tool manager existing's Erlang", install("27", "27.3.4")))
         val moduleSdkBefore = assignedSdk()
 
         // Installed by the tool manager's account, but with no `erl` to run.
         configure(erlang = pinnedAt(SdkFixtures.fakeHome("erlang/tool-manager-no-erl")))
 
-        assertEmpty(asked.events)
+        assertEmpty(dialog.opened)
         assertEquals(moduleSdkBefore, assignedSdk())
     }
 
-    fun testModulesOnOneInstallAreAskedOnceWhenTheAskIsCancelled() {
+    fun testModulesOnOneInstallShareOnePageWhenItIsCancelled() {
         registeredErlang("Tool manager once Erlang", install("27", "27.3.4"))
-        script(ScriptedErlangStep.cancel)
 
         configure(null, module, createModule("Tool manager another module"))
 
-        assertEquals(listOf("erlang"), asked.events)
+        assertSize(1, dialog.opened)
         assertEmpty(elixirSdksOnTheInstall())
     }
 
     fun testALaterModulesPinIsUsedWhenAnEarlierModuleOnTheInstallHasNone() {
-        script(ScriptedErlangStep.cancel)
         val pin = install("26", "26.2.5")
         val unpinned = elixirModule("Tool manager unpinned module")
         val pinned = elixirModule("Tool manager pinned module")
 
         configureAndWait(project, linkedMapOf(unpinned to onTheInstall(erlang = null), pinned to onTheInstall(pinnedAt(pin))))
 
-        assertEmpty(asked.events)
+        assertEmpty(dialog.opened)
         assertPairedWith(pin, unpinned, pinned)
     }
 
     fun testAPinThatFailsToRegisterDoesntTakeAnotherModulesPin() {
-        script(ScriptedErlangStep.cancel)
         val pin = install("26", "26.2.5")
         val first = elixirModule("Tool manager first pin module")
         val pinned = elixirModule("Tool manager second pin module")
@@ -130,7 +123,7 @@ class ToolManagerErlangAskTest : HeavyTestCase() {
 
         configureAndWait(project, linkedMapOf(first to onTheInstall(failing), pinned to onTheInstall(pinnedAt(pin))))
 
-        assertEmpty(asked.events)
+        assertEmpty(dialog.opened)
         assertNull(assignedSdk(first))
         assertPairedWith(pin, pinned)
     }
@@ -151,9 +144,6 @@ class ToolManagerErlangAskTest : HeavyTestCase() {
         val shared = onTheInstall(erlang)
         configureAndWait(project, modules.associateWith { shared })
     }
-
-    private fun script(vararg answers: StepAnswer): ScriptedErlangStep =
-        ScriptedErlangStep(asked, *answers).install(testRootDisposable)
 
     private fun elixirSdksOnTheInstall(): List<Sdk> = elixirSdksAt(elixirHome)
 

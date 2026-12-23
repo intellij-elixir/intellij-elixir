@@ -134,9 +134,9 @@ internal fun ProjectSdksModel.addTableSdksOn(machine: EelMachine) {
 
 /** Makes [pins] into an Elixir SDK as the tool manager named [manager] does, under modal progress over [parent]. */
 @RequiresEdt
-internal fun modelUnderProgress(parent: JComponent, manager: String, pins: ToolManagerVersions): PinsModel =
+internal fun modelUnderProgress(project: Project, parent: JComponent, manager: String, pins: ToolManagerVersions): PinsModel =
     runWithModalProgressBlocking(ModalTaskOwner.component(parent), "Configuring Elixir SDK from $manager") {
-        ToolManagerPins.model(pins, parent)
+        ToolManagerPins.model(project, pins, parent)
     }
 
 /** [component]'s modality, read on the EDT whatever modality is up. */
@@ -310,16 +310,16 @@ class SdkChoiceState @RequiresEdt constructor(
     }
 
     /**
-     * Chooses the first radio, once: makes [offer]'s pins into an Elixir SDK as the tool manager does, with [parent] over
-     * its Erlang step, and picks it. When the install has several Elixir SDKs and no Erlang pin to tell them apart, nothing
-     * is picked yet; when the step was cancelled, the choice is put back.
+     * Chooses the first radio, once: makes [offer]'s pins into an Elixir SDK as the tool manager does, a new one's page
+     * over [parent], and picks it. When the install has several Elixir SDKs and no Erlang pin to tell them apart, nothing is
+     * picked yet; when the page was cancelled, the choice is put back.
      */
     @RequiresEdt
     fun take(parent: JComponent) {
         if (radio is Taken) return
         val offer = offer ?: return
         val before = selected?.sdk
-        val sdks = when (val model = modelUnderProgress(parent, offer.manager.displayName, offer.versions)) {
+        val sdks = when (val model = modelUnderProgress(project, parent, offer.manager.displayName, offer.versions)) {
             is PinsModel.Found -> listOf(model.sdk)
             is PinsModel.Several -> model.sdks
             PinsModel.Cancelled, PinsModel.Failed, PinsModel.NotInstalled -> emptyList()

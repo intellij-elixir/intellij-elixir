@@ -26,12 +26,16 @@ internal class ScriptedSdkDialog(
 
     val opened = mutableListOf<Opened>()
 
+    /** What each open was over, in order. */
+    val parents = mutableListOf<Component>()
+
     override fun projectOf(sdkModel: SdkModel): Project? = null
 
     override fun treeOf(sdkModel: SdkModel): Tree? = null
 
     override fun editInSdkDialog(project: Project, sdk: Sdk, parent: Component, made: Boolean): Boolean {
         opened += Opened(sdk.name, made)
+        parents += parent
         return takenInFor(sdk, made && takesIn) {
             atOpen(project, sdk)
             save?.invoke(sdk)
