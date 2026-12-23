@@ -35,8 +35,18 @@ sealed class ModuleStruct {
     /** It exports `__struct__/1`, but its struct metadata can't be read. */
     data object Unreadable : ModuleStruct()
 
-    /** @property fields the field names, as atom text */
-    data class Present(val fields: Set<String>, val enforced: Enforced) : ModuleStruct()
+    /**
+     * Equal to another with the same fields enforced alike: expanding a use of the struct reads no default, and
+     * comparing two defaults would read a part they hold in several places once for each.
+     *
+     * @property fields the field names, as atom text, in `defstruct` order, but in a map's for a struct compiled up to 1.13
+     * @property defaults each field's default, under its name; none for a field whose default isn't known
+     */
+    data class Present(val fields: Set<String>, val enforced: Enforced, val defaults: Map<String, OtpErlangObject>) : ModuleStruct() {
+        override fun equals(other: Any?): Boolean = other is Present && fields == other.fields && enforced == other.enforced
+
+        override fun hashCode(): Int = 31 * fields.hashCode() + enforced.hashCode()
+    }
 
     companion object {
         /**
@@ -55,11 +65,18 @@ sealed class ModuleStruct {
         private fun fromDefaultStruct(term: OtpErlangTuple): ModuleStruct? {
             if (term.arity() != 2) return null
             val default = term.elementAt(0) as? OtpErlangMap ?: return null
-            val fields = default.keys().map { (it as? OtpErlangAtom)?.atomValue() ?: return null }.toSet()
+            val defaults = defaults(default) ?: return null
             val enforced = atomNames(term.elementAt(1)) ?: return null
 
-            return Present(fields - "__struct__", Enforced.Known(enforced.toSet()))
+            return Present(defaults.keys, Enforced.Known(enforced.toSet()), defaults)
         }
+
+        /** Each field of [struct], a struct's map, with its value, in the map's order; `null` where a key is no atom. */
+        internal fun defaults(struct: OtpErlangMap): Map<String, OtpErlangObject>? =
+            struct.keys()
+                .map { (it as? OtpErlangAtom)?.atomValue() ?: return null }
+                .zip(struct.values())
+                .toMap() - "__struct__"
 
         private fun fromFieldList(term: OtpErlangList, definitions: OtpErlangObject?): ModuleStruct? {
             if (term.lastTail != null) return null
@@ -73,7 +90,9 @@ sealed class ModuleStruct {
                 else -> return null
             }
 
-            return Present(names.toSet(), enforced)
+            val defaults = names.zip(fields) { name, field -> field[DEFAULT]?.let { name to it } }.filterNotNull().toMap()
+
+            return Present(names.toSet(), enforced, defaults)
         }
 
         /**
@@ -142,6 +161,7 @@ sealed class ModuleStruct {
                 ?.map { (it as? OtpErlangAtom)?.atomValue() ?: return null }
 
         private val FIELD = OtpErlangAtom("field")
+        private val DEFAULT = OtpErlangAtom("default")
         private val REQUIRED = OtpErlangAtom("required")
         private val STRUCT_1 = OtpErlangTuple(arrayOf(STRUCT, OtpErlangLong(1)))
         private val BLOCK = OtpErlangAtom("__block__")

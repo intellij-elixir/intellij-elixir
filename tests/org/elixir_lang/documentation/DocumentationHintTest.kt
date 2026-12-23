@@ -21,7 +21,7 @@ class DocumentationHintTest : BeamLibraryTestCase() {
             """.trimIndent()
         )
 
-        assertEquals("function \"add\" [hint.ex]", myFixture.documentationHintAtCaret(project))
+        assertEquals("function &quot;add&quot; [hint.ex]", myFixture.documentationHintAtCaret(project))
     }
 
     fun testHintAtAModuleAlias() {
@@ -37,7 +37,7 @@ class DocumentationHintTest : BeamLibraryTestCase() {
             """.trimIndent()
         )
 
-        assertEquals("module \"Documented\" [hint.ex]", myFixture.documentationHintAtCaret(project))
+        assertEquals("module &quot;Documented&quot; [hint.ex]", myFixture.documentationHintAtCaret(project))
     }
 
     fun testHintAtACallOfACompiledFunction() {
@@ -52,6 +52,23 @@ class DocumentationHintTest : BeamLibraryTestCase() {
 
         val hint = myFixture.documentationHintAtCaret(project).orEmpty()
 
-        assertTrue(hint, hint.startsWith("function \"") && hint.endsWith("\" [queue.beam]"))
+        assertTrue(hint, hint.startsWith("function &quot;") && hint.endsWith("&quot; [queue.beam]"))
+    }
+
+    /** The hint is HTML, so a name in it is text there, not markup. */
+    fun testHintAtAnOperatorNamesIt() {
+        myFixture.configureByText(
+            "hint.ex",
+            """
+            defmodule Operator do
+              def left <~> right, do: {left, right}
+              def calls, do: 1 <~<caret>> 2
+            end
+            """.trimIndent()
+        )
+
+        val hint = myFixture.documentationHintAtCaret(project).orEmpty()
+
+        assertTrue(hint, "&lt;~&gt;" in hint)
     }
 }

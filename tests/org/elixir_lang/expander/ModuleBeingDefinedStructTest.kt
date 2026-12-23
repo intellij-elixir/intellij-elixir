@@ -28,7 +28,7 @@ class ModuleBeingDefinedStructTest : ExpanderTestCase() {
         /** The module being defined has a struct of one field, `a`, as its compiled metadata would give it. */
         val STRUCTS = Structs { module ->
             if (module == StructFixtures.MODULE) {
-                ModuleStruct.Present(setOf("a"), Enforced.Known(emptySet()))
+                ModuleStruct.Present(setOf("a"), Enforced.Known(emptySet()), emptyMap())
             } else {
                 ModuleStruct.Absent
             }

@@ -24,6 +24,7 @@ class ModuleStructTest {
         val term = OtpErlangTuple(arrayOf(default, list(atom("major"), atom("minor"), atom("patch"))))
 
         assertEquals(VERSION, ModuleStruct.from(term))
+        assertEquals(DEFAULTS, present(term).defaults)
     }
 
     @Test
@@ -37,11 +38,30 @@ class ModuleStructTest {
         )
 
         assertEquals(VERSION, ModuleStruct.from(term))
+        assertEquals(DEFAULTS.toList(), inOrder(term))
+    }
+
+    @Test
+    fun `from 1_14 a field written twice keeps its first place and its last default`() {
+        val term = list(field("a", OtpErlangLong(1), false), field("b", OtpErlangLong(2), false), field("a", OtpErlangLong(3), false))
+
+        assertEquals(listOf("a" to OtpErlangLong(3), "b" to OtpErlangLong(2)), inOrder(term))
+    }
+
+    /** Each default holds a list twice, [SHARED_DEPTH] deep, so a comparison that reads a shared part once per copy never ends. */
+    @Test(timeout = 10_000)
+    fun `structs whose defaults share their parts are compared at once`() {
+        val left = ModuleStruct.from(list(field("a", shared(), false)))
+        val right = ModuleStruct.from(list(field("a", shared(), false)))
+
+        assertEquals(left, right)
+        assertEquals(left.hashCode(), right.hashCode())
     }
 
     @Test
     fun `on 1_18 each field without whether it is required`() {
-        assertEquals(ModuleStruct.Present(VERSION.fields, Enforced.Unknown), ModuleStruct.from(FIELDS_1_18))
+        assertEquals(ModuleStruct.Present(VERSION.fields, Enforced.Unknown, DEFAULTS), ModuleStruct.from(FIELDS_1_18))
+        assertEquals(DEFAULTS.toList(), inOrder(FIELDS_1_18))
     }
 
     @Test
@@ -49,7 +69,7 @@ class ModuleStructTest {
         val body = call("Elixir.Enum", "reduce", variable("kv"), STRUCT, variable("fun"))
 
         assertEquals(
-            ModuleStruct.Present(VERSION.fields, Enforced.Known(emptySet())),
+            ModuleStruct.Present(VERSION.fields, Enforced.Known(emptySet()), DEFAULTS),
             ModuleStruct.from(FIELDS_1_18, definitions(body)),
         )
     }
@@ -76,7 +96,7 @@ class ModuleStructTest {
             node("__block__", match, node("case", variable("keys"), list()), variable("map")),
         )) {
             assertEquals(
-                ModuleStruct.Present(VERSION.fields, Enforced.Unknown),
+                ModuleStruct.Present(VERSION.fields, Enforced.Unknown, DEFAULTS),
                 ModuleStruct.from(FIELDS_1_18, definitions(body)),
             )
         }
@@ -87,14 +107,14 @@ class ModuleStructTest {
         val body = call("lists", "foldl", variable("fun"), STRUCT, variable("kv"))
 
         assertEquals(
-            ModuleStruct.Present(VERSION.fields, Enforced.Unknown),
+            ModuleStruct.Present(VERSION.fields, Enforced.Unknown, DEFAULTS),
             ModuleStruct.from(FIELDS_1_18, definitions(body)),
         )
     }
 
     @Test
     fun `no fields enforce no keys`() {
-        assertEquals(ModuleStruct.Present(emptySet(), Enforced.Known(emptySet())), ModuleStruct.from(OtpErlangList()))
+        assertEquals(ModuleStruct.Present(emptySet(), Enforced.Known(emptySet()), emptyMap()), ModuleStruct.from(OtpErlangList()))
     }
 
     @Test
@@ -109,6 +129,15 @@ class ModuleStructTest {
             ModuleStruct.from(OtpErlangTuple(arrayOf(map("__struct__" to atom("Elixir.Version")), list(OtpErlangLong(1)))))
         )
     }
+
+    private fun present(term: OtpErlangObject): ModuleStruct.Present = ModuleStruct.from(term) as ModuleStruct.Present
+
+    /** Each field [term] records, in order, with its default. */
+    private fun inOrder(term: OtpErlangObject): List<Pair<String, OtpErlangObject?>> =
+        present(term).let { struct -> struct.fields.map { it to struct.defaults[it] } }
+
+    private fun shared(): OtpErlangObject =
+        generateSequence<OtpErlangObject>(OtpErlangList()) { list(it, it) }.elementAt(SHARED_DEPTH)
 
     /** The `definitions` of a `Dbgi` map holding only `__struct__/1`, whose one clause is [body]. */
     private fun definitions(body: OtpErlangObject) =
@@ -148,7 +177,11 @@ class ModuleStructTest {
     private fun atom(name: String) = OtpErlangAtom(name)
 
     private companion object {
+        const val SHARED_DEPTH = 60
+
         val NIL = OtpErlangAtom("nil")
+
+        val DEFAULTS = mapOf("major" to NIL, "minor" to NIL, "patch" to NIL, "pre" to OtpErlangList(), "build" to NIL)
 
         val FIELDS_1_18 = listOf("major" to NIL, "minor" to NIL, "patch" to NIL, "pre" to OtpErlangList(), "build" to NIL)
             .map { (name, default) ->
@@ -172,6 +205,7 @@ class ModuleStructTest {
         val VERSION = ModuleStruct.Present(
             setOf("major", "minor", "patch", "pre", "build"),
             Enforced.Known(setOf("major", "minor", "patch")),
+            DEFAULTS,
         )
     }
 }

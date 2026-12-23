@@ -11,6 +11,7 @@ import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.MarkdownByL
 import org.elixir_lang.beam.term.inspect
 import org.elixir_lang.code_insight.definition
 import org.elixir_lang.declaration.Feature
+import org.elixir_lang.declaration.StructField
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.psi.ArityInterval
@@ -160,7 +161,15 @@ sealed class FetchedDocs(open val module: String?) {
         }
     }
 
-    data class ModuleDocumentation(override val module: String?, val moduledoc: String) : FetchedDocs(module)
+    /**
+     * @property moduledoc the `@moduledoc`; `null` where the module has none to show
+     * @property fields the fields of the struct the module defines
+     */
+    data class ModuleDocumentation(
+        override val module: String?,
+        val moduledoc: String?,
+        val fields: List<StructField> = emptyList()
+    ) : FetchedDocs(module)
 
     data class TypeDocumentation(override val module: String?, val head: String, val typedoc: String) :
         FetchedDocs(module)

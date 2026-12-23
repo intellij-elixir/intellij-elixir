@@ -8,19 +8,29 @@ import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.util.TextRange
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.*
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.Module
 import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.Hidden
 import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.MarkdownByLanguage
 import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.None
 import org.elixir_lang.beam.psi.BeamFileImpl
+import org.elixir_lang.code.InspectAtom
+import org.elixir_lang.code.InspectTerm
 import org.elixir_lang.declaration.Declaration
+import org.elixir_lang.declaration.DefinedStruct
+import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.Reach
+import org.elixir_lang.declaration.StructField
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.declaringModuleName
+import org.elixir_lang.declaration.sourceFor
+import org.elixir_lang.language_level.ElixirLanguageLevel
+import org.elixir_lang.language_level.ElixirLanguageLevelResolver.languageLevelFor
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall
@@ -56,7 +66,9 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
         // made in the module the use or link found it declared in, as Parameter Info's is.
         val remote = !isInside(element, head, choice)
 
-        return fetchDocs(element, remote, choice?.found)?.let { own ->
+        val docs = withFields(fetchDocs(element, remote, choice?.found), element, originalElement ?: followed?.context ?: element)
+
+        return docs?.let { own ->
             val (fetched, everyCopyShown) = withCopies(own, choice?.copies.orEmpty(), remote)
             val reached = reachedThrough(head, choice)?.takeIf { it.delegation != element }
             val delegations = reached?.let(DelegationBlock::of).orEmpty()
@@ -64,6 +76,24 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
             val opened = reached?.let { DelegationBlock.passedTo(it, element) } ?: followed?.arity ?: calledArity(head, used?.use)
 
             Rendered(formatDocs(element, fetched, delegations, choice?.unconfirmed(everyCopyShown) == true), anchor(fetched, opened))
+        }
+    }
+
+    /**
+     * [docs], a module's, with the fields of the struct [element] defines, as the code at [position] sees it, which make
+     * documentation of a module that has none; any other [docs] as they are. An exception's `__exception__` is left out,
+     * as Elixir's own `Inspect` leaves it out.
+     */
+    private fun withFields(docs: FetchedDocs?, element: PsiElement, position: PsiElement): FetchedDocs? {
+        if (docs != null && docs !is FetchedDocs.ModuleDocumentation) return docs
+        val name = SourceFileDocsHelper.indexName(element) ?: return docs
+        val fields = Module.atom(name)?.let { sourceFor(Feature.DOCUMENTATION).definedStruct(it, position).fields }
+            ?.filter { it.name != DefinedStruct.EXCEPTION_FIELD }
+
+        return if (fields.isNullOrEmpty()) {
+            docs
+        } else {
+            (docs ?: FetchedDocs.ModuleDocumentation(Module.inspect(name), moduledoc = null)).copy(fields = fields)
         }
     }
 
@@ -227,11 +257,11 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
 
         documentationHtml.append(DocumentationMarkup.DEFINITION_START)
 
-        fetchedDocs.module?.let { documentationHtml.append("<i>module</i> <b>").append(it).append("</b>\n") }
+        fetchedDocs.module?.let { documentationHtml.append("<i>module</i> <b>").append(StringUtil.escapeXmlEntities(it)).append("</b>\n") }
 
         when (fetchedDocs) {
             is FetchedDocs.CallbackDocumentation -> {
-                documentationHtml.append(fetchedDocs.head).append("\n")
+                documentationHtml.append(StringUtil.escapeXmlEntities(fetchedDocs.head)).append("\n")
             }
 
             is FetchedDocs.FunctionOrMacroDocumentation -> fetchedDocs.heading.appendTo(documentationHtml, link = null)
@@ -244,7 +274,7 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
 
             is FetchedDocs.ModuleDocumentation -> Unit
             is FetchedDocs.TypeDocumentation -> {
-                documentationHtml.append(fetchedDocs.head).append("\n")
+                documentationHtml.append(StringUtil.escapeXmlEntities(fetchedDocs.head)).append("\n")
             }
         }
 
@@ -262,7 +292,9 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
             }
 
             is FetchedDocs.ModuleDocumentation -> {
-                fetchedDocs.moduledoc.let { moduledoc ->
+                appendFields(documentationHtml, fetchedDocs.fields, languageLevelFor(element))
+
+                fetchedDocs.moduledoc?.let { moduledoc ->
                     documentationHtml
                         .append(DocumentationMarkup.CONTENT_START)
                         .append(html(element, moduledoc, linkables = linkables))
@@ -297,6 +329,32 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
 
 
         return documentationHtml.toString()
+    }
+
+    /** The [fields] of a struct, each with its default as [level] writes it, where that can be shown, and if enforced, so marked. */
+    private fun appendFields(documentationHtml: StringBuilder, fields: List<StructField>, level: ElixirLanguageLevel) {
+        if (fields.isEmpty()) return
+
+        documentationHtml
+            .append(DocumentationMarkup.SECTIONS_START)
+            .append(DocumentationMarkup.SECTION_HEADER_START)
+            .append("Fields")
+            .append(DocumentationMarkup.SECTION_SEPARATOR)
+
+        for ((name, default, enforced) in fields) {
+            val key = InspectAtom.spelling(name, InspectAtom.Form.KEY, level)
+            val shownDefault = default?.let { InspectTerm.shown(it, level) }
+
+            documentationHtml
+                .append("<p><code>")
+                .append(StringUtil.escapeXmlEntities(if (shownDefault != null) "$key: $shownDefault" else key))
+                .append("</code>")
+                .append(" enforced".takeIf { enforced == true }.orEmpty())
+        }
+
+        documentationHtml
+            .append(DocumentationMarkup.SECTION_END)
+            .append(DocumentationMarkup.SECTIONS_END)
     }
 
     private fun appendFunctionContent(
@@ -353,7 +411,7 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
                 for (impl in impls) {
                     documentationHtml
                         .append("<pre>")
-                        .append(impl)
+                        .append(StringUtil.escapeXmlEntities(impl))
                         .append("</pre>")
                 }
 

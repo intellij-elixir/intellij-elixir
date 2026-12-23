@@ -397,8 +397,12 @@ private class DefstructEffect(
         }
 
         bind(bindings, enforcedKeys, known.entries)
-        compiling.values.gave(node, struct(compiling, bindings, known.entries))
-        compiling.struct = ModuleStruct.Present(fieldKeys - "__struct__", Enforced.Known(enforcedKeys.toSet()))
+
+        val struct = struct(compiling, bindings, known.entries)
+        val defaults = ModuleStruct.defaults(struct).orEmpty().filterValues { it !== Unknown }
+
+        compiling.values.gave(node, struct)
+        compiling.struct = ModuleStruct.Present(fieldKeys - "__struct__", Enforced.Known(enforcedKeys.toSet()), defaults)
 
         if (!DEFSTRUCT_BIND_QUOTED.isSufficient(level)) {
             // `@enforce_keys keys`, which the output writes.
@@ -430,7 +434,7 @@ private class DefstructEffect(
     }
 
     /** The struct `Kernel.Utils.defstruct` gives for [entries] ([StructOutput.fields]): a default the evaluator can't give is unknown. */
-    private fun struct(compiling: Compiling, bindings: HashMap<Binding, OtpErlangObject>, entries: List<Pair<String, ElixirAst>>): OtpErlangObject {
+    private fun struct(compiling: Compiling, bindings: HashMap<Binding, OtpErlangObject>, entries: List<Pair<String, ElixirAst>>): OtpErlangMap {
         val fields = output.fields(entries)
         val values = fields.map { (_, default) -> (evaluate(default, compiling, bindings) as? Evaluated.Value)?.value ?: Unknown }
 

@@ -8,6 +8,7 @@ import org.elixir_lang.Module
 import org.elixir_lang.NameArity
 import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.Hidden
 import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.MarkdownByLanguage
+import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.code_insight.RecordedSignature
 import org.elixir_lang.declaration.ClauseOrder
 import org.elixir_lang.declaration.Declaration
@@ -22,6 +23,7 @@ import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.clauseOrder
 import org.elixir_lang.declaration.declaringModuleName
 import org.elixir_lang.declaration.definition
+import org.elixir_lang.declaration.indexName as beamIndexName
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.model.psi.function.UseSymbols
@@ -606,12 +608,16 @@ object SourceFileDocsHelper {
     @RequiresReadLock
     internal fun moduleName(modular: PsiElement): String? = indexName(modular)?.let(Module::inspect)
 
-    /** The index name of the module [modular] is, or `null` where it is none, as a `quote` is not: the module that calls `use` is not known here. */
+    /** The index name of the module [modular], source or `.beam`, is, or `null` where it is none, as a `quote` is not: the module that calls `use` is not known here. */
     @RequiresReadLock
     internal fun indexName(modular: PsiElement): String? =
-        (modular as? Call)
-            ?.takeIf { Stub.isModular(it) }
-            ?.let { (it as? CanonicallyNamed)?.canonicalName() }
+        if (modular is BeamModule) {
+            beamIndexName(modular)
+        } else {
+            (modular as? Call)
+                ?.takeIf { Stub.isModular(it) }
+                ?.let { (it as? CanonicallyNamed)?.canonicalName() }
+        }
 
     private val NO_MODULE_DOC = setOf("false", "nil")
 }

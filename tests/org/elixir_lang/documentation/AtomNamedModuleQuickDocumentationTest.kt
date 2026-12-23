@@ -26,7 +26,7 @@ class AtomNamedModuleQuickDocumentationTest : QuickDocumentationTestCase() {
         assertNotNull("Quick Documentation should be shown for a documented function", documentation)
         assertTrue(
             "Expected the module header to name the atom, got: $documentation",
-            documentation!!.contains("<i>module</i> <b>:\"a.b\"</b>")
+            documentation!!.contains("<i>module</i> <b>:&quot;a.b&quot;</b>")
         )
     }
 
@@ -54,7 +54,7 @@ class AtomNamedModuleQuickDocumentationTest : QuickDocumentationTestCase() {
         assertNotNull("Quick Documentation should be shown for a documented function", documentation)
         assertTrue(
             "Expected the module header to name the whole atom, got: $documentation",
-            documentation!!.contains("<i>module</i> <b>:\"Elixir.foo bar\"</b>")
+            documentation!!.contains("<i>module</i> <b>:&quot;Elixir.foo bar&quot;</b>")
         )
     }
 

@@ -32,7 +32,7 @@ class ElixirPrefixedAtomModuleTest : BeamLibraryTestCase() {
         assertNotNull("Quick Documentation should be shown for a documented compiled function", documentation)
         assertTrue(
             "Expected the module header to name the atom, got: $documentation",
-            documentation!!.contains("<i>module</i> <b>:\"Elixir.foo\"</b>")
+            documentation!!.contains("<i>module</i> <b>:&quot;Elixir.foo&quot;</b>")
         )
     }
 }

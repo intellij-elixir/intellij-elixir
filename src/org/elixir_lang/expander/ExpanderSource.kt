@@ -49,6 +49,7 @@ import org.elixir_lang.declaration.Head
 import org.elixir_lang.declaration.Reach
 import org.elixir_lang.declaration.RecordedDoc
 import org.elixir_lang.declaration.SameFunction
+import org.elixir_lang.declaration.StructField
 import org.elixir_lang.declaration.Uncertain
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.Visible
@@ -145,7 +146,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * Where [use] is read: where it is written, but a link where the module it names is written in source, else where
-     * the link is written; a link in a `.beam`'s docs is read in the `.beam`'s decompiled source.
+     * the link is written ([sourceAt]).
      */
     private fun readAt(use: Use): PsiElement =
         when (use) {
@@ -153,11 +154,12 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             is Use.Specified -> use.head
             is Use.Remote -> use.atom
             is Use.Link ->
-                use.entrance.takeIf { it.containingFile is ElixirFile }
-                    ?: (use.context as? PsiCompiledElement)?.mirror
-                    ?: use.context
+                use.entrance.takeIf { it.containingFile is ElixirFile } ?: sourceAt(use.context)
             is Use.Tag -> use.tag
         }
+
+    /** Where code or docs at [element] are written: in a `.beam`, its decompiled source. */
+    private fun sourceAt(element: PsiElement): PsiElement = (element as? PsiCompiledElement)?.mirror ?: element
 
     /**
      * [use]'s answer: what [reach] reaches where [element] is, its file expanded with its SDK's inputs; marked by the env
@@ -1129,7 +1131,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * [QuotedQualifier], those of each module it names where it is injected.
      */
     @RequiresReadLock
-    override fun structFields(struct: QualifiableAlias): Set<String>? {
+    override fun structFields(struct: QualifiableAlias): List<StructField>? {
         ThreadingAssertions.assertReadAccess()
 
         val at = at(struct, readsEnv = false) ?: return null
@@ -1145,24 +1147,41 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         placements.map { placement -> moduleAt(placement.entry)?.let { definedStruct(placement.injector, it) } ?: DefinedStruct.Unknown }
 
     /**
-     * [structs] as one answer: each module the code is injected into may name another struct, so completion offers the
-     * fields of any. [DefinedStruct.NotStruct] only where each says so and [at]'s read left no gap, and
-     * [DefinedStruct.Unknown] where none is known.
+     * [structs] as one answer: each module the code is injected into may name another struct, so its fields are those of
+     * any, each once, [merged], in the order they are first met. [DefinedStruct.NotStruct] only where each says so and
+     * [at]'s read left no gap, and [DefinedStruct.Unknown] where none is known.
      */
     private fun union(at: At, structs: List<DefinedStruct>): DefinedStruct {
         val fields = structs.mapNotNull { it.fields }
 
         return when {
-            fields.isNotEmpty() -> DefinedStruct.of(fields.flatMapTo(HashSet()) { it })
+            fields.isNotEmpty() -> {
+                val allRead = DefinedStruct.Unknown !in structs
+
+                DefinedStruct.of(fields.flatten().groupBy { it.name }.values.map { merged(it, allRead) })
+            }
             structs.isNotEmpty() && at.gaps.isEmpty() && structs.all { it == DefinedStruct.NotStruct } -> DefinedStruct.NotStruct
             else -> DefinedStruct.Unknown
         }
     }
 
+    /**
+     * The one field [same], fields of one name in several structs, are together: with neither a default nor whether it is
+     * enforced where they differ in either, or where not [allRead], as a struct that can't be read may differ.
+     */
+    private fun merged(same: List<StructField>, allRead: Boolean): StructField {
+        val first = same.first()
+        val defaults = same.mapNotNull { it.default }
+        val agree = allRead && same.all { it.enforced == first.enforced } &&
+            (defaults.isEmpty() || defaults.size == same.size && oneKnownTerm(defaults))
+
+        return if (agree) first else StructField(first.name, default = null, enforced = null)
+    }
+
     override fun definedStruct(module: String, position: PsiElement): DefinedStruct {
         ThreadingAssertions.assertReadAccess()
 
-        return at(position, readsEnv = false)?.let { definedStruct(it, module) } ?: DefinedStruct.Unknown
+        return at(sourceAt(position), readsEnv = false)?.let { definedStruct(it, module) } ?: DefinedStruct.Unknown
     }
 
     /**
@@ -1216,7 +1235,11 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      */
     private fun definedStruct(struct: ModuleStruct?): DefinedStruct =
         when (struct) {
-            is ModuleStruct.Present -> DefinedStruct.of(struct.fields)
+            is ModuleStruct.Present -> {
+                val enforced = (struct.enforced as? Enforced.Known)?.keys
+
+                DefinedStruct.of(struct.fields.map { StructField(it, struct.defaults[it], enforced?.contains(it)) })
+            }
             ModuleStruct.Absent -> DefinedStruct.NotStruct
             ModuleStruct.Unreadable, null -> DefinedStruct.Unknown
         }

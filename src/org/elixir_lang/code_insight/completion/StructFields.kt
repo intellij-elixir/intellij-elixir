@@ -19,9 +19,13 @@ import org.elixir_lang.annotator.endsLine
 import org.elixir_lang.annotator.isCode
 import org.elixir_lang.annotator.nextCodeLeaf
 import org.elixir_lang.annotator.previousCodeLeaf
+import org.elixir_lang.code.InspectAtom
+import org.elixir_lang.code.InspectTerm
 import org.elixir_lang.code_insight.completion.insert_handler.QualifiedName
 import org.elixir_lang.declaration.Feature
+import org.elixir_lang.declaration.StructField
 import org.elixir_lang.declaration.sourceFor
+import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.parser.ElixirParserUtil.GROUP_CLOSERS
 import org.elixir_lang.parser.ElixirParserUtil.GROUP_OPENERS
 import org.elixir_lang.psi.ElixirAlias
@@ -101,7 +105,7 @@ internal class StructBraces(val struct: ElixirStructOperation?, val written: Lis
 internal class FieldPoint private constructor(val struct: PsiElement, val given: Set<String>) {
     /** The fields of [struct], where the source completion reads knows them. */
     @RequiresReadLock
-    fun fields(): Set<String>? = sourceFor(Feature.COMPLETION).let { source ->
+    fun fields(): List<StructField>? = sourceFor(Feature.COMPLETION).let { source ->
         if (struct is QualifiableAlias) source.structFields(struct) else source.definedStruct(struct).fields
     }
 
@@ -171,12 +175,24 @@ fun scheduleFieldsPopup(project: Project, editor: Editor) {
 
 /**
  * [fields] as IEx's `container_context_map_fields` offers them where [hint] is typed: less the keys [given], and with no
- * hint, less those starting `_`; each shown as a keyword key and inserted as one.
+ * hint, less those starting `_`; each shown as a keyword key, with its default as [level] writes it and whether it is
+ * enforced, and inserted as a keyword key.
  */
-internal fun fieldLookupElements(fields: Set<String>, given: Set<String>, hint: String): List<LookupElement> =
+internal fun fieldLookupElements(
+    fields: List<StructField>,
+    given: Set<String>,
+    hint: String,
+    level: ElixirLanguageLevel
+): List<LookupElement> =
     fields
-        .filter { it !in given && (hint.isNotEmpty() || !it.startsWith("_")) }
-        .map { LookupElementBuilder.create(it).withPresentableText("$it:").withInsertHandler(KeywordKeyInsertHandler) }
+        .filter { it.name !in given && (hint.isNotEmpty() || !it.name.startsWith("_")) }
+        .map { field ->
+            LookupElementBuilder.create(field.name)
+                .withPresentableText("${InspectAtom.spelling(field.name, InspectAtom.Form.KEY, level)}:")
+                .withTailText(field.default?.let { InspectTerm.shown(it, level) }?.let { " = $it" }, true)
+                .withTypeText("enforced".takeIf { field.enforced == true })
+                .withInsertHandler(KeywordKeyInsertHandler)
+        }
 
 /** Inserts a field as a keyword key's name, then the `: ` after it, as IEx's Tab does, where no `:` follows already. */
 private object KeywordKeyInsertHandler : InsertHandler<LookupElement> {

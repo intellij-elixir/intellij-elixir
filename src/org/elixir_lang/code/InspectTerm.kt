@@ -11,6 +11,7 @@ import com.ericsson.otp.erlang.OtpErlangObject
 import com.ericsson.otp.erlang.OtpErlangString
 import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.openapi.progress.ProgressManager
+import com.intellij.openapi.util.text.StringUtil
 import org.elixir_lang.Inspect
 import org.elixir_lang.expander.inMapOrder
 import org.elixir_lang.expander.interpreter.COPY_NODES
@@ -54,6 +55,19 @@ object InspectTerm {
             null
         }
     }
+
+    /** [term] as a hint or a popup shows it, in one short line: [inspect]ed and then as [shown] shows a text. */
+    fun shown(term: OtpErlangObject, level: ElixirLanguageLevel): String? = inspect(term, level, MAX_LENGTH)?.let(::shown)
+
+    /** [text], cut past [MAX_LENGTH] code points, or `null` when it spans lines. */
+    fun shown(text: String): String? = when {
+        StringUtil.containsLineBreak(text) -> null
+        text.codePointCount(0, text.length) > MAX_LENGTH -> text.substring(0, text.offsetByCodePoints(0, MAX_LENGTH - 1)) + Typography.ellipsis
+        else -> text
+    }
+
+    /** A longer text is cut to one less, then an ellipsis. */
+    private const val MAX_LENGTH = 40
 
     private class Stopped : RuntimeException(null, null, false, false)
 
