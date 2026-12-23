@@ -31,40 +31,49 @@ object ProtocolImplementation {
         implementedBy(member.macro, implementer, implementer.sameFunction(member.name, ArityKnowledge.Exact(member.arity)))
 
     /**
-     * The source protocol functions [implementer], a definition in a `defimpl`, implements: those of the protocol the
-     * `defimpl` names, at its own arity, which Go To lands on. Empty when it implements none, the protocol does not
-     * resolve or it is compiled.
+     * The source protocol functions [implementer]'s definition, in a `defimpl`, implements: those of the protocol the
+     * `defimpl` names, at the arities the definition has, which Go To lands on. Empty when it implements none, the
+     * protocol does not resolve or it is compiled.
      */
     @RequiresReadLock
     fun membersImplementedBy(implementer: Call): List<ProtocolFunction> =
-        implementedMembers(implementer).filterIsInstance<ImplementedMember.Source>().map { it.member }
+        implementedByDefinition(implementer).filterIsInstance<ImplementedMember.Source>().map { it.member }
 
     /**
-     * The source protocol functions found and renamed with [implementer], a definition in a `defimpl`: every one that a
+     * The source protocol functions found and renamed with [implementer]'s definition, in a `defimpl`: every one that a
      * `def` it implements declares. A `def` with a default argument declares each arity it covers, so an implementation
      * of `f/2` is one of `f/1` too.
      */
     @RequiresReadLock
     fun membersOfImplementedDefs(implementer: Call): List<ProtocolFunction> =
-        implementedMembers(implementer)
+        membersOfDefs(implementedByDefinition(implementer))
+
+    /** Whether [implementer], a clause or `defdelegate` in a `defimpl`, itself implements a `def` that declares [member]. */
+    @RequiresReadLock
+    fun implementsDefOf(implementer: Call, member: ProtocolFunction): Boolean =
+        member in membersOfDefs(implementedMembers(implementer, listOf(implementer)))
+
+    @RequiresReadLock
+    private fun membersOfDefs(implemented: List<ImplementedMember>): List<ProtocolFunction> =
+        implemented
             .filterIsInstance<ImplementedMember.Source>()
             .map { it.element }
             .distinct()
             .flatMap(ProtocolFunction::fromClause)
 
-    /** Where each protocol member [implementer], a definition in a `defimpl`, implements is defined, once each. */
+    /** Where each protocol member [implementer]'s definition, in a `defimpl`, implements is defined, once each. */
     @RequiresReadLock
     fun memberElementsImplementedBy(implementer: Call): List<PsiElement> =
-        implementedMembers(implementer).map { it.element }.distinct()
+        implementedByDefinition(implementer).map { it.element }.distinct()
 
     /**
-     * Whether [implementer], a definition in a `defimpl`, implements the member of the protocol the `defimpl` names
-     * that is [name]`/`[arity], source or compiled. A compiled protocol has no [ProtocolFunction], so this is what
-     * says a clause implements nothing for either.
+     * Whether [implementer], a clause or `defdelegate` in a `defimpl`, itself implements the member of the protocol the
+     * `defimpl` names that is [name]`/`[arity], source or compiled. A compiled protocol has no [ProtocolFunction], so
+     * this is what says a clause implements nothing for either.
      */
     @RequiresReadLock
     fun implementsMember(implementer: Call, name: String, arity: Int, macro: Boolean): Boolean =
-        implementedMembers(implementer).any {
+        implementedMembers(implementer, listOf(implementer)).any {
             when (it) {
                 is ImplementedMember.Source ->
                     it.member.name == name && it.member.arity == arity && it.member.macro == macro
@@ -89,10 +98,16 @@ object ProtocolImplementation {
         class Compiled(val member: Declaration, override val element: CallDefinition) : ImplementedMember
     }
 
-    /** The members of its protocol that [implementer], a definition in a `defimpl`, implements. */
+    /** The members of its protocol that the definition [implementer] is a clause of implements. */
     @RequiresReadLock
-    fun implementedMembers(implementer: Call): List<ImplementedMember> {
-        val declaration = DefinitionDeclaration.of(implementer, ResolveState.initial()) ?: return emptyList()
+    private fun implementedByDefinition(implementer: Call): List<ImplementedMember> =
+        implementedMembers(implementer, FunctionSymbol.arityClauses(implementer))
+
+    /** The members of the protocol of the `defimpl` around [implementer] that one of [clauses] implements. */
+    @RequiresReadLock
+    private fun implementedMembers(implementer: Call, clauses: List<Call>): List<ImplementedMember> {
+        val declarations = clauses.mapNotNull { DefinitionDeclaration.of(it, ResolveState.initial()) }
+        if (declarations.isEmpty()) return emptyList()
         val defimpl = CallDefinitionClause.enclosingModularMacroCall(implementer)?.takeIf { Implementation.`is`(it) }
             ?: return emptyList()
         return Implementation.protocols(defimpl).flatMap { protocol ->
@@ -104,13 +119,13 @@ object ProtocolImplementation {
                         .filter { CallDefinitionClause.`is`(it) }
                         .flatMap { clause ->
                             ProtocolFunction.fromClause(clause)
-                                .filter { implementedBy(it, declaration) }
+                                .filter { member -> declarations.any { implementedBy(member, it) } }
                                 .map { ImplementedMember.Source(it, clause) }
                         }
 
                 is BeamModule ->
                     protocol.callDefinitions()
-                        .filter { implementedBy(it.declaration(), declaration) }
+                        .filter { member -> declarations.any { implementedBy(member.declaration(), it) } }
                         .map { ImplementedMember.Compiled(it.declaration(), it) }
 
                 else -> emptyList()

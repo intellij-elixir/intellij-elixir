@@ -166,7 +166,8 @@ class FunctionSymbol(
 
     /**
      * The callbacks the definition this symbol is made from, a clause or a `defdelegate`, implements, and the protocol
-     * functions each protocol `def` it implements declares.
+     * functions each protocol `def` it implements declares. A clause implements them at the arities the clause that
+     * declares its defaults covers.
      */
     @RequiresReadLock
     fun implementedMembers(): List<ElixirSymbolWithUsages> =
@@ -612,6 +613,10 @@ class FunctionSymbol(
         @RequiresReadLock
         private fun kind(clause: Call): Pair<Boolean, Visibility>? =
             CallDefinitionClause.capabilities(clause)?.let { isMacro(it) to it.visibility }
+
+        /** The clauses that give [definition]'s function its arities: its [defaultsClauses], or itself where there are none. */
+        @RequiresReadLock
+        fun arityClauses(definition: Call): List<Call> = defaultsClauses(definition).ifEmpty { listOf(definition) }
 
         /** Each clause of [modular] that declares defaults, in source order. */
         @RequiresReadLock

@@ -5,6 +5,7 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.ResolveState
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.declaration.Capabilities
+import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.CallDefinitionClause
@@ -18,9 +19,7 @@ import org.elixir_lang.structure_view.element.Callback as CallbackElement
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 
 /**
- * Whether a definition clause implements a `@callback` or `@macrocallback`, decided here and nowhere else: Go To
- * Declaration from the clause ([implementedCallbacks]) and Find Usages from the callback ([implements]) agree because
- * both read it.
+ * Whether a definition clause implements a `@callback` or `@macrocallback`, decided here and nowhere else.
  *
  * Elixir's rule: a public clause whose name and arity match, a `@callback` implemented by a function (`def`) and a
  * `@macrocallback` by a macro (`defmacro`, `defguard`), in a module that implements the behaviour, or in the
@@ -28,12 +27,13 @@ import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
  */
 internal object CallbackImplementation {
     /**
-     * The callbacks of the behaviours of [within] that [clause] implements. [within] is the call in the module that
-     * implements the behaviours, [clause] itself unless it is injected into that module by a `use`.
+     * The callbacks of the behaviours of [within] that [clause]'s definition implements. [within] is the call in the
+     * module that implements the behaviours, [clause] itself unless it is injected into that module by a `use`.
      */
     @RequiresReadLock
     fun implementedCallbacks(clause: Call, within: Call = clause): List<Callback> {
-        val signature = Signature.of(clause) ?: return emptyList()
+        val signatures = FunctionSymbol.arityClauses(clause).mapNotNull(Signature::of)
+        if (signatures.isEmpty()) return emptyList()
         val callbacks = mutableListOf<Callback>()
 
         for (name in behaviourNames(within)) {
@@ -45,7 +45,8 @@ internal object CallbackImplementation {
                     .filter { CallbackElement.`is`(it) }
                     .forEach { attribute ->
                         ProgressManager.checkCanceled()
-                        Callback.fromModuleAttribute(attribute).filterTo(callbacks, signature::matches)
+                        Callback.fromModuleAttribute(attribute)
+                            .filterTo(callbacks) { callback -> signatures.any { it.matches(callback) } }
                     }
             }
         }
@@ -53,7 +54,7 @@ internal object CallbackImplementation {
         return callbacks
     }
 
-    /** Whether [clause] implements [callback]. */
+    /** Whether [clause] itself implements [callback]. */
     @RequiresReadLock
     fun implements(clause: Call, callback: Callback): Boolean {
         val signature = Signature.of(clause) ?: return false

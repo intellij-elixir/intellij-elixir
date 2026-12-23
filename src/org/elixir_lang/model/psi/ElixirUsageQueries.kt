@@ -608,7 +608,7 @@ internal object ElixirUsageQueries {
     @RequiresReadLock
     private fun protocolImplementer(leaf: PsiElement, protocolFunction: ProtocolFunction): Implementer? =
         // Directly inside a `defimpl` for this protocol, as every other test of "implements" says.
-        namedDefinition(leaf)?.takeIf { protocolFunction in ProtocolImplementation.membersOfImplementedDefs(it.definition) }
+        namedDefinition(leaf)?.takeIf { ProtocolImplementation.implementsDefOf(it.definition, protocolFunction) }
 
     /** The clause or `defdelegate` whose head's name [leaf] is, not a call in its body. */
     @RequiresReadLock
