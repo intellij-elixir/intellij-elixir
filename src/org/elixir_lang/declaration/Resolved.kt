@@ -53,12 +53,11 @@ object Resolved {
     fun candidates(
         use: Use,
         incompleteCode: Boolean,
-        bound: Boolean = false,
         feature: Feature,
         locates: Boolean = feature.readsLocation,
         among: (Found) -> Boolean,
         source: CandidateSource = sourceFor(feature)
-    ): List<Found> = read(use, incompleteCode, bound, feature, locates, among, source).found
+    ): List<Found> = read(use, incompleteCode, bound = false, feature, locates, among, source).found
 
     /**
      * [source]'s answer at [use], its finds those the use [reaches], [feature] takes and [among] keeps, where each is
