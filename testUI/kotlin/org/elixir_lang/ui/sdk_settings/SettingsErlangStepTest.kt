@@ -5,7 +5,6 @@ import com.intellij.driver.sdk.openFile
 import com.intellij.driver.sdk.ui.ui
 import com.intellij.driver.sdk.ui.components.elements.dialog
 import com.intellij.driver.sdk.ui.xQuery
-import org.elixir_lang.ui.framework.core.ERLANG_STEP_TITLE
 import org.elixir_lang.ui.framework.core.sdksAt
 import org.elixir_lang.ui.sdk_proof.ExpectedSdk
 import org.elixir_lang.ui.sdk_proof.proveSdk
@@ -44,7 +43,7 @@ class SettingsErlangStepTest {
         check(sdksAt(homes.erlang.a) == listOf(erlangA)) { "precondition: '$erlangA' is alone at its home" }
         inSettings(SdkPage.ERLANG) {
             removeRow(erlangA)
-            applyRemovalAskingNothing(rows, row, erlangA, homes.erlang.a, ERLANG_STEP_TITLE)
+            applyRemovalAskingNothing(rows, row, erlangA, homes.erlang.a)
         }
         val dialog = ui.dialog(xQuery { byTitle(SdkPage.ELIXIR.label) })
         val saved = checkDeletionNotice(rows, row, NAME, elixir, homes.elixir.b, erlangA, pick, dialog)

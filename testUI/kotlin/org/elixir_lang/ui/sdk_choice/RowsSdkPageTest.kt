@@ -27,7 +27,6 @@ import org.elixir_lang.ui.sdk_settings.SdkPage
 import org.elixir_lang.ui.sdk_settings.appears
 import org.elixir_lang.ui.sdk_settings.appearsReading
 import org.elixir_lang.ui.sdk_settings.browseHomeFromDisk
-import org.elixir_lang.ui.sdk_settings.checkNoErlangStep
 import org.elixir_lang.ui.sdk_settings.checkNoIdeErrors
 import org.elixir_lang.ui.sdk_settings.checkOneSdkAt
 import org.elixir_lang.ui.sdk_settings.checkPreselects
@@ -50,9 +49,9 @@ import kotlin.io.path.readText
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * On IntelliJ IDEA a row's Detected or from-disk pick opens the SDK dialog at the new SDK's page over the chooser, with no
- * Erlang dialog: the page preselects the matching Erlang SDK, or outlines its field and refuses OK, showing why and
- * staying open, until one is chosen. The dialog's Cancel takes the SDK out; its OK saves it, the row holds it and every
+ * On IntelliJ IDEA a row's Detected or from-disk pick opens the SDK dialog at the new SDK's page over the chooser: the
+ * page preselects the matching Erlang SDK, or outlines its field and refuses OK, showing why and staying open, until one
+ * is chosen. The dialog's Cancel takes the SDK out; its OK saves it, the row holds it and every
  * row lists it, and the chooser is as it was. A broken row's Edit SDK... opens its SDK's page, whose OK clears the row's
  * refusal. Project Structure's own Detected add is unchanged.
  */
@@ -77,7 +76,6 @@ class RowsSdkPageTest {
                     rowText(PROJECT_ROW)
                 }
                 rows.check(CANCELLED, "the Detected pick opens the SDK dialog", detectedInRow(PROJECT_ROW, INSTALL))
-                checkNoErlangStep(rows, CANCELLED)
                 sdkDialog().clickButtonText("Cancel")
                 rows.check(CANCELLED, "the SDK dialog closes", closes(sdkDialog()))
                 checkNoSdkMade(rows, CANCELLED, install, names)
@@ -91,7 +89,6 @@ class RowsSdkPageTest {
 
             row(rows, PAGE) {
                 rows.check(PAGE, "the Detected pick opens the SDK dialog again", detectedInRow(PROJECT_ROW, INSTALL))
-                checkNoErlangStep(rows, PAGE)
                 sdkDialog().apply {
                     checkPreselects(rows, PAGE, ERLANG)
                     rows.check(PAGE, "the page doesn't ask for an Erlang SDK", !messageShown())
@@ -140,7 +137,6 @@ class RowsSdkPageTest {
             row(rows, ASKS) {
                 readyChooser(rows, ASKS, frame)
                 rows.check(ASKS, "the Detected pick opens the SDK dialog", detectedInRow(PROJECT_ROW, INSTALL))
-                checkNoErlangStep(rows, ASKS)
                 sdkDialog().apply {
                     rows.check(ASKS, "the page says '$ERLANG_NOT_CHOSEN'", appears("the text", 20.seconds) { messageShown() })
                     rows.check(ASKS, "no Erlang SDK is chosen: '${fieldText()}'", !isSdk(OTHER_ERLANG)(fieldText()))
@@ -225,7 +221,6 @@ class RowsSdkPageTest {
                 frame.inProjectStructureSdks {
                     clickDetectedRow { "elixir/$SECOND" in it }
                     checkPreselects(rows, PROJECT_STRUCTURE, ERLANG)
-                    driver.checkNoErlangStep(rows, PROJECT_STRUCTURE)
                     clickButtonText("Cancel")
                 }
                 val onSecond = sdksAt(second)

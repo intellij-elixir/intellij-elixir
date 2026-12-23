@@ -25,7 +25,7 @@ import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.appears
 import org.elixir_lang.ui.sdk_settings.appearsReading
-import org.elixir_lang.ui.sdk_settings.failedErlangStepRow
+import org.elixir_lang.ui.sdk_settings.failedRow
 import org.elixir_lang.ui.sdk_settings.launchIdea
 import org.elixir_lang.ui.sdk_settings.openInThisWindow
 import org.junit.jupiter.api.Test
@@ -199,7 +199,7 @@ class ImportChooserTest {
     private fun onOff(on: Boolean) = if (on) "on" else "off"
 
     private fun Driver.failed(rows: Rows, row: String, failure: Throwable) =
-        failedErlangStepRow(rows, row, failure) { cancelDialogs(IMPORT_PROJECT, IMPORT_MODULE, "New Module", "Project Structure") }
+        failedRow(rows, row, failure) { cancelDialogs(IMPORT_PROJECT, IMPORT_MODULE, "New Module", "Project Structure") }
 
     private companion object {
         const val HUB = "hub"

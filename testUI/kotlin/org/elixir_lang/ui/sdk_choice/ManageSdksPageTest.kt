@@ -24,7 +24,7 @@ import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.appears
 import org.elixir_lang.ui.sdk_settings.closeInternalErrors
 import org.elixir_lang.ui.sdk_settings.ebins
-import org.elixir_lang.ui.sdk_settings.failedErlangStepRow
+import org.elixir_lang.ui.sdk_settings.failedRow
 import org.elixir_lang.ui.sdk_settings.jdkXml
 import org.elixir_lang.ui.sdk_settings.launchIdea
 import org.elixir_lang.ui.sdk_settings.pairedXml
@@ -168,7 +168,7 @@ class ManageSdksPageTest {
     }
 
     private fun Driver.failed(rows: Rows, row: String, failure: Throwable) =
-        failedErlangStepRow(rows, row, failure) { cancelDialogs("Project Structure", "Default Project Structure", CHOOSER_TITLE, "New Project") }
+        failedRow(rows, row, failure) { cancelDialogs("Project Structure", "Default Project Structure", CHOOSER_TITLE, "New Project") }
 
     private companion object {
         const val NAME = "manage_sdks_page"

@@ -329,10 +329,10 @@ class ProjectStructureDetectedTest {
     }
 
     @Test
-    fun `an Elixir added from disk opens its page with no Erlang step`() {
+    fun `an Elixir added from disk opens its page`() {
         val row = "an Elixir added from disk"
         journey(row, "elixir-from-disk") { frame, _, homes ->
-            val (elixir, registered) = frame.takesThePreselection(row, homes) { addFromDisk(row, homes.elixir.a) }
+            val (elixir, registered) = frame.takesThePreselection(row, homes) { addFromDisk(homes.elixir.a) }
             checkSaved(row, homes.elixir.a, elixir, homes.erlang.b, registered)
             checkWorksInAnEditor(rows, row, SOURCE, PROJECT, homes.elixir.a, elixir, homes.erlang.b, registered)
         }
@@ -343,7 +343,7 @@ class ProjectStructureDetectedTest {
         val row = "an Elixir added from disk with no matching Erlang"
         journey(row, "from-disk-unmatched") { frame, _, homes ->
             val (erlang, elixir) = frame.inProjectStructureSdks {
-                val opened = addFromDisk(row, homes.elixir.a)
+                val opened = addFromDisk(homes.elixir.a)
                 checkAsks(row, opened)
                 clickApply()
                 checkRefused(row, opened)
@@ -364,7 +364,7 @@ class ProjectStructureDetectedTest {
             val other = frame.addErlangSdkFromDisk(homes.erlang.a)
             val first = frame.addElixirSdkFromDisk(homes.elixir.a, preselected)
             val typed = frame.inProjectStructureSdks {
-                addFromDisk(row, homes.elixir.a)
+                addFromDisk(homes.elixir.a)
                 pickInField(other)
                 val named = namedAfter(row, homes.erlang.aVersion)
                 rows.check(row, "it is not named as the first, '$first'", named != first)
@@ -393,7 +393,7 @@ class ProjectStructureDetectedTest {
                 val listed = sdkRows()
                 rows.check(row, "the folder chooser's Cancel makes nothing: $listed", listed == before)
                 rows.check(row, "and opens no dialog", driver.dialogCount() == 1)
-                addFromDisk(row, homes.elixir.a)
+                addFromDisk(homes.elixir.a)
                 addErlangInField(row, homes.erlang.b, homes.erlang.bVersion)
                 clickButtonText("Cancel")
             }
@@ -420,7 +420,7 @@ class ProjectStructureDetectedTest {
         val row = "from the welcome screen, an Elixir added from disk"
         val project = stagedProject()
         welcomeJourney(row, "welcome-from-disk") { _, homes ->
-            val (elixir, registered) = welcomeScreen().takesThePreselection(row, homes) { addFromDisk(row, homes.elixir.a) }
+            val (elixir, registered) = welcomeScreen().takesThePreselection(row, homes) { addFromDisk(homes.elixir.a) }
             checkSaved(row, homes.elixir.a, elixir, homes.erlang.b, registered)
             open(project)
             checkWorksInAnEditor(rows, row, SOURCE, PROJECT, homes.elixir.a, elixir, homes.erlang.b, registered)
@@ -525,7 +525,7 @@ class ProjectStructureDetectedTest {
                 checkNoIdeErrors(rows, row)
             }.onFailure { failure ->
                 runCatching { popupList().keyboard { key(KeyEvent.VK_ESCAPE) } }
-                failedErlangStepRow(rows, row, failure) { closeProjectStructure() }
+                failedRow(rows, row, failure) { closeProjectStructure() }
             }
         }
         rows.assertAllHeld()
@@ -610,16 +610,13 @@ class ProjectStructureDetectedTest {
     private fun ProjectStructureUI.addDetected(matches: (String) -> Boolean): String = rowAddedBy { clickDetectedRow(matches) }
 
     /** The name of the row Add New SDK > Elixir from disk at [home] made, as the list first shows it. */
-    private fun ProjectStructureUI.addFromDisk(row: String, home: String): String = rowAddedBy {
-        newElixirSdk(home)
-        driver.checkNoErlangStep(rows, row)
-    }
+    private fun ProjectStructureUI.addFromDisk(home: String): String = rowAddedBy { newElixirSdk(home) }
 
-    /** The Project page's SDK field's Add SDK > Elixir SDK... at [home]. */
+    /** The Project page's SDK field's Add SDK > Elixir SDK... at [home], which moves Project Structure to SDKs. */
     private fun ProjectStructureUI.addFromDiskInTheProjectSdkField(row: String, home: String) {
         addInJdkField(FROM_DISK_IN_GROUP)
         driver.choosePath(SdkPage.ELIXIR.chooserTitle, home)
-        driver.checkNoErlangStep(rows, row)
+        rows.check(row, "Project Structure shows SDKs", appears("the SDKs page", 30.seconds) { driver.projectStructureShows("SDKs") })
     }
 
     /**

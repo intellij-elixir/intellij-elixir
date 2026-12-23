@@ -15,7 +15,7 @@ import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.appears
 import org.elixir_lang.ui.sdk_settings.applyRemovalAskingNothing
 import org.elixir_lang.ui.sdk_settings.closeProjectStructure
-import org.elixir_lang.ui.sdk_settings.failedErlangStepRow
+import org.elixir_lang.ui.sdk_settings.failedRow
 import org.elixir_lang.ui.sdk_settings.launchIdea
 import org.elixir_lang.ui.sdk_settings.openInThisWindow
 import org.elixir_lang.ui.sdk_settings.selectSdk
@@ -45,7 +45,7 @@ class NoticeChooserTest {
                     inProjectStructureSdks {
                         selectSdk(doomed)
                         x(LIST_REMOVE).click()
-                        applyRemovalAskingNothing(rows, row, doomed, homes.elixir.b, CHOOSER_TITLE)
+                        applyRemovalAskingNothing(rows, row, doomed, homes.elixir.b)
                     }
                     val notice = balloon(TITLE)
                     rows.check(row, "the notice shows", appears("the notice", 2.minutes) { notice.present() })
@@ -61,7 +61,7 @@ class NoticeChooserTest {
     }
 
     private fun Driver.failed(rows: Rows, row: String, failure: Throwable) =
-        failedErlangStepRow(rows, row, failure) {
+        failedRow(rows, row, failure) {
             cancelDialogs(CHOOSER_TITLE)
             closeProjectStructure()
         }

@@ -80,8 +80,8 @@ class AddOpensItsPageTest {
     }
 
     /**
-     * File > Project Structure > Project, the SDK field's Detected Elixir row: SDKs shows with the new SDK selected, asking
-     * no Erlang step, [erlang] preselected and in its Name; the field holds it, and OK saves it paired as the project SDK,
+     * File > Project Structure > Project, the SDK field's Detected Elixir row: SDKs shows with the new SDK selected,
+     * [erlang] preselected and in its Name; the field holds it, and OK saves it paired as the project SDK,
      * which works in an editor.
      */
     private fun Driver.detectedInTheProjectField(frame: IdeaFrameUI, install: String, homes: Homes, erlang: String) {
@@ -89,7 +89,6 @@ class AddOpensItsPageTest {
             val rowsBefore = sdkRows().toSet()
             driver.selectItemByAccessibleName("Project structure categories", "Project")
             clickJdkFieldRow { "installs/elixir" in it }
-            driver.checkNoErlangStep(rows, PROJECT_FIELD)
             val elixir = onItsPage(PROJECT_FIELD, rowsBefore, erlang, homes.erlang.bVersion)
             driver.selectItemByAccessibleName("Project structure categories", "Project")
             val field = jdkFieldText()
@@ -174,7 +173,7 @@ class AddOpensItsPageTest {
         val errors = errorsDuring(row) {
             runCatching { result = body() }.onFailure { failure ->
                 runCatching { popupList().keyboard { key(KeyEvent.VK_ESCAPE) } }
-                failedErlangStepRow(rows, row, failure) {
+                failedRow(rows, row, failure) {
                     runCatching { if (dialogShown(CREATE_SDK)) ui.x(xQuery { byTitle(CREATE_SDK) }).clickButtonText("No") }
                     closeProjectStructure()
                 }

@@ -315,32 +315,6 @@ fun Driver.clearElixirSdk() = step("Clear the Elixir SDK") {
     getModules().forEach { utility(ModuleSdk::class).setModuleSdk(it, null) }
 }
 
-/** The Erlang step's title. */
-const val ERLANG_STEP_TITLE = "Erlang for Elixir SDK"
-
-/** In the Erlang step, picks the entry named [erlang] (an Erlang SDK's name, or an install's home) and clicks "Create". */
-fun Driver.pickInErlangStep(erlang: String): Unit =
-    step("Erlang step '$ERLANG_STEP_TITLE': pick $erlang") {
-        ui.dialog(xQuery { byTitle(ERLANG_STEP_TITLE) }) {
-            waitUntilReady()
-            val list = jBlist()
-            val entries = list.items
-            val index = entryIndex(entries, erlang)
-            check(index >= 0) { "no entry '$erlang' in the Erlang step: $entries" }
-            list.clickItemAtIndex(index)
-            clickButtonText("Create")
-        }
-    }
-
-/** Cancels an Erlang step a failed row left open. */
-fun Driver.cancelErlangStep() {
-    val step = ui.x("//div[starts-with(@title, '$ERLANG_STEP_TITLE')]")
-    if (step.present()) step.clickButtonText("Cancel")
-}
-
-/** The index of the Erlang step's entry named [name]. */
-private fun entryIndex(entries: List<String>, name: String): Int = entries.indexOfFirst(isSdk(name))
-
 /**
  * Whether a list item is the SDK named [name], which a list draws with its version or pairing after the name. The
  * platform's SDK lists cut a name over 50 characters (`SdkAppearanceServiceImpl`); the plugin's own draw it whole.
