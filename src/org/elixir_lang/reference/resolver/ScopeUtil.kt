@@ -17,13 +17,14 @@ import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.search.DelegatingGlobalSearchScope
 import com.intellij.psi.search.GlobalSearchScope
+import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.beam.FileType as BeamFileType
 import org.elixir_lang.facet.FacetModels
 import org.elixir_lang.mix.CompiledFiles
 import org.elixir_lang.mix.CompiledFiles.Compilation
 import org.elixir_lang.mix.MixExs
 import org.elixir_lang.mix.Project.MIX_EXS
-import org.elixir_lang.mix.project.found.Umbrellas
 import org.jetbrains.annotations.VisibleForTesting
 
 /**
@@ -69,7 +70,7 @@ private fun recoverLocalFile(file: VirtualFile): VirtualFile? {
 }
 
 /**
- * Builds a search scope that covers the module owning [element], its transitive
+ * Builds a search scope that covers [element]'s own file, the module owning it, its transitive
  * dependencies, and the SDK + non-SDK library sources attached to that specific module.
  *
  * Falls back to [GlobalSearchScope.allScope] when no module can be determined
@@ -128,7 +129,10 @@ fun narrowedScope(element: PsiElement, project: Project): GlobalSearchScope {
 
     val scope = moduleScope.uniteWith(sdkSourceScope).uniteWith(librarySourceScope).uniteWith(facetSdkScope)
 
-    return virtualFile?.let { compilingIn(module, it) }?.let { compiledScope(module, scope, it) } ?: scope
+    if (virtualFile == null) return scope
+
+    return compilingIn(module, virtualFile)?.let { compiledScope(module, scope, it) }
+        ?: scope.uniteWith(GlobalSearchScope.fileScope(project, virtualFile))
 }
 
 /**
@@ -144,24 +148,70 @@ private fun compilingIn(module: Module, file: VirtualFile): VirtualFile? {
     return mixExs.takeIf {
         ModuleRootManager.getInstance(module).fileIndex.isInContent(it) &&
             CompiledFiles.of(file, it, project) == Compilation.COMPILED &&
-            Umbrellas.dependencyOf(project, file, MixExs.dependencyFolders(project, file)) == null
+            MixExs.dependencyOf(project, file) == null
     }
 }
 
 /**
- * What code [mixExs] compiles reaches: [scope] without the project's files Mix doesn't compile, and every file [mixExs]
- * compiles in [module]'s content and its dependencies', whatever its folder's mark. A `mix.exs` stays: Mix loads it
- * before it compiles, so its modules are there to call.
+ * What code [mixExs] compiles reaches: [scope] without the project's files it is cut from ([ReachedFiles.cuts]), and
+ * every file [mixExs] compiles in [module]'s content and its dependencies', whatever its folder's mark.
  */
 private fun compiledScope(module: Module, scope: GlobalSearchScope, mixExs: VirtualFile): GlobalSearchScope {
-    val project = module.project
-    val fileIndex = ProjectRootManager.getInstance(project).fileIndex
-    val moduleContent = module.moduleContentWithDependenciesScope
+    val reach = ReachedFiles(module, mixExs)
 
-    return object : DelegatingGlobalSearchScope(scope.uniteWith(moduleContent), mixExs) {
-        override fun contains(file: VirtualFile): Boolean =
-            moduleContent.contains(file) && CompiledFiles.of(file, mixExs, project) == Compilation.COMPILED ||
-                scope.contains(file) &&
-                !(file.name != MIX_EXS && fileIndex.isInContent(file) && CompiledFiles.of(file, project) == Compilation.NOT_COMPILED)
+    return object : DelegatingGlobalSearchScope(scope.uniteWith(reach.moduleContent), mixExs) {
+        override fun contains(file: VirtualFile): Boolean = reach.compiles(file) || scope.contains(file) && !reach.cuts(file)
     }
+}
+
+/** Whether code in [element]'s file is cut from a file of the project, as [narrowedScope] cuts it. */
+@RequiresReadLock
+internal fun cutFrom(element: PsiElement): (VirtualFile) -> Boolean {
+    val virtualFile = effectiveVirtualFile(element)
+    val module = moduleOf(element, virtualFile)
+    val reach = module?.let { virtualFile?.let { compilingIn(module, it) }?.let { mixExs -> ReachedFiles(module, mixExs) } }
+
+    return { file -> reach != null && !reach.compiles(file) && reach.cuts(file) }
+}
+
+/** What the code [mixExs] compiles in [module] reaches of the project's files. */
+private class ReachedFiles(module: Module, private val mixExs: VirtualFile) {
+    private val project = module.project
+    private val fileIndex = ProjectRootManager.getInstance(project).fileIndex
+    private val reached = CompiledFiles.reached(mixExs, project).folders
+    private val dependencies = MixExs.Dependencies(project, mixExs.parent)
+
+    val moduleContent: GlobalSearchScope = module.moduleContentWithDependenciesScope
+
+    /** Whether [mixExs] compiles [file] in the module's content or its dependencies'. */
+    @RequiresReadLock
+    @RequiresBackgroundThread(generateAssertion = false)
+    fun compiles(file: VirtualFile): Boolean =
+        moduleContent.contains(file) && CompiledFiles.of(file, mixExs, project) == Compilation.COMPILED
+
+    /**
+     * Whether [file], one [mixExs] doesn't compile ([compiles]), is one of the project's that Mix doesn't compile, or
+     * compiles only in projects [mixExs]'s doesn't reach ([CompiledFiles.reached]). A `mix.exs` isn't: Mix loads it
+     * before it compiles, so its modules are there to call.
+     */
+    @RequiresReadLock
+    @RequiresBackgroundThread(generateAssertion = false)
+    fun cuts(file: VirtualFile): Boolean =
+        file.name != MIX_EXS && fileIndex.isInContent(file) && unreached(file)
+
+    private fun unreached(file: VirtualFile): Boolean {
+        val dependency by lazy(LazyThreadSafetyMode.NONE) { dependencies.holding(file) }
+        val compiling = MixExs.compiling(file, project) { dependency } ?: return false
+
+        // A fetched dep's project is on the code path where a reached project declares it, which the reach doesn't follow.
+        return CompiledFiles.of(file, compiling, project) == Compilation.NOT_COMPILED ||
+            reached != null && compiling.parent !in reached && dependency == null && !isCompiledIn(reached, file)
+    }
+
+    /**
+     * Whether a project in one of [folders] may compile [file] under it, though a nested project compiles it too. None
+     * compiles a `.beam`, whose module is on the code path of the project that built it.
+     */
+    private fun isCompiledIn(folders: Set<VirtualFile>, file: VirtualFile): Boolean =
+        file.fileType !is BeamFileType && MixExs.above(file).any { it.parent in folders && CompiledFiles.of(file, it, project) != Compilation.NOT_COMPILED }
 }

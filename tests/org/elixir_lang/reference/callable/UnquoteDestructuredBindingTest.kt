@@ -159,6 +159,26 @@ class UnquoteDestructuredBindingTest : ExpanderSettingTestCase() {
     fun testMapKeyInheritedByAnUpdateDoesNotResolve() =
         assertDoesNotResolve("base = %{a: nil, b: nil}\n    %{a: x} = %{base | b: $QUOTE}")
 
+    /** The match raises at its other key, so `x` is never bound. */
+    fun testANameInAMapBesideAnAtomAgainstATupleDoesNotResolve() =
+        assertDoesNotResolve("%{a: x, b: :ok} = %{a: $QUOTE, b: {}}")
+
+    fun testANameInAMapBesideAnAtomAgainstAnAtomResolves() = assertResolves("%{a: x, b: :ok} = %{a: $QUOTE, b: :ok}")
+
+    fun testANameInAListInAMapBesideAnAtomAgainstATupleDoesNotResolve() =
+        assertDoesNotResolve("%{a: [x, :ok]} = %{a: [$QUOTE, {}]}")
+
+    fun testANameInAMapBesideAKeyTheValueLacksDoesNotResolve() =
+        assertDoesNotResolve("%{a: x, b: _} = %{a: $QUOTE}")
+
+    /** `base` may hold `b:`. */
+    fun testANameInAMapBesideAKeyAnUpdateDoesNotNameResolves() =
+        assertResolves("base = %{a: nil, b: nil}\n    %{a: x, b: _} = %{base | a: $QUOTE}")
+
+    /** `key` may be `:b`, whose value is then the last one written. */
+    fun testANameInAMapBesideAVariableKeyResolves() =
+        assertResolves("key = :b\n    %{a: x, b: :ok} = %{:b => {}, key => :ok, a: $QUOTE}")
+
     /**
      * `unquote(x)` splices whatever `x` holds, and the compiler expands a list literal's elements, so a list of
      * fragments defines each of them at the splice site.

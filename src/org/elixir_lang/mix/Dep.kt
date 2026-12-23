@@ -31,31 +31,11 @@ data class Dep(val application: String, val path: String, val fetched: Boolean, 
      * @param refresh Whether that lookup may refresh the VFS, which a caller under the read lock can't.
      * @return The VirtualFile for the dep directory, or null if not found.
      */
-    fun virtualFile(moduleRoot: VirtualFile, refresh: Boolean): VirtualFile? {
-        // First try VFS traversal - VirtualFile.findFileByRelativePath handles ../ by walking up
-        // via getParent(), so this works whenever the ancestor directories are in the VFS.
-        moduleRoot.findFileByRelativePath(path)?.let { return it }
-
-        return writtenPathFrom(moduleRoot)?.let { wslCompat.findFileByPath(it, refresh) }
-    }
-
-    /**
-     * Where [path] names, as the `mix.exs` in [moduleRoot] writes it: itself where absolute (Unix "/" or Windows "C:\"), else
-     * resolved against [moduleRoot]'s *filesystem* path, so that directories above the content root (not tracked by the
-     * VFS) can still be found, either way with its `.` and `..` segments removed. A bare relative path like
-     * "../../../exc1" means nothing to a refresh, which has no working directory. Null where [path] can't be joined.
-     */
-    fun writtenPathFrom(moduleRoot: VirtualFile): String? =
-        try {
-            val written = java.nio.file.Path.of(path)
-            (if (java.io.File(path).isAbsolute) written else java.nio.file.Path.of(moduleRoot.path).resolve(written)).normalize().toString()
-        } catch (_: Throwable) {
-            null
-        }
+    fun virtualFile(moduleRoot: VirtualFile, refresh: Boolean): VirtualFile? = virtualFile(moduleRoot, path, refresh)
 
     /** The [Umbrellas.folderKey] of the folder [writtenPathFrom] gives, the key `path:` deps are matched to folders by. */
     private fun writtenFolderKeyFrom(moduleRoot: VirtualFile): String? =
-        writtenPathFrom(moduleRoot)?.let { Umbrellas.folderKey(FileUtil.toSystemIndependentName(it)) }
+        writtenPathFrom(moduleRoot, path)?.let { Umbrellas.folderKey(FileUtil.toSystemIndependentName(it)) }
 
     enum class Type {
         LIBRARY,
@@ -63,6 +43,29 @@ data class Dep(val application: String, val path: String, val fetched: Boolean, 
     }
 
     companion object {
+        /** [Dep.virtualFile] of a dep at [path]. */
+        fun virtualFile(moduleRoot: VirtualFile, path: String, refresh: Boolean): VirtualFile? {
+            // First try VFS traversal - VirtualFile.findFileByRelativePath handles ../ by walking up
+            // via getParent(), so this works whenever the ancestor directories are in the VFS.
+            moduleRoot.findFileByRelativePath(path)?.let { return it }
+
+            return writtenPathFrom(moduleRoot, path)?.let { wslCompat.findFileByPath(it, refresh) }
+        }
+
+        /**
+         * Where [path] names, as the `mix.exs` in [moduleRoot] writes it: itself where absolute (Unix "/" or Windows "C:\"),
+         * else resolved against [moduleRoot]'s *filesystem* path, so that directories above the content root (not tracked by
+         * the VFS) can still be found, either way with its `.` and `..` segments removed. A bare relative path like
+         * "../../../exc1" means nothing to a refresh, which has no working directory. Null where [path] can't be joined.
+         */
+        internal fun writtenPathFrom(moduleRoot: VirtualFile, path: String): String? =
+            try {
+                val written = java.nio.file.Path.of(path)
+                (if (java.io.File(path).isAbsolute) written else java.nio.file.Path.of(moduleRoot.path).resolve(written)).normalize().toString()
+            } catch (_: Throwable) {
+                null
+            }
+
         /**
          * The app Mix builds the dependency checked out at [checkout] as: the `app:` the `mix.exs` of [projectFolder], the
          * folder Mix builds it from (a `subdir:` of the checkout, or one of an umbrella's apps), writes, as [writtenApp]
@@ -96,15 +99,30 @@ data class Dep(val application: String, val path: String, val fetched: Boolean, 
          *   using it, so under this flag either option can drop the dep.
          */
         @RequiresReadLock
-        fun from(depsListElement: ElixirTuple, isDependency: Boolean): Dep? {
-            val name = nameAtom(depsListElement)?.let(::name) ?: return null
+        fun from(depsListElement: ElixirTuple, isDependency: Boolean): Dep? = read(depsListElement, isDependency).dep
+
+        /**
+         * A dep tuple as read: the [dep] it describes ([from]), and whether its options, or one that says where Mix places
+         * it, `git:`, `github:`, `path:` or `in_umbrella:`, [can't be read][placementUnknown].
+         */
+        data class Read(val dep: Dep?, val placementUnknown: Boolean)
+
+        /** [depsListElement] as read: see [from] for [isDependency]. */
+        @RequiresReadLock
+        fun read(depsListElement: ElixirTuple, isDependency: Boolean): Read {
+            val name = nameAtom(depsListElement)?.let(::name) ?: return Read(null, placementUnknown = false)
+            val written = depsListElement.elements().drop(1)
+            val entries = written.lastOrNull()?.completeKeywordEntries()
+            // Mix takes `{app, opts}` for any list, so options that can't be read may place the dep anywhere. A string is a
+            // requirement.
+            val unread = entries == null && written.isNotEmpty() && (written.size > 1 || (written.last() as? Quote)?.isCharList != false)
             // Mix reads each option with `opts[:key]`, the first pair naming it.
-            val options = depsListElement.children.drop(1).lastOrNull()?.completeKeywordEntries().orEmpty().distinctBy { it.name }
+            val options = entries.orEmpty().distinctBy { it.name }
                 .fold(Options(name)) { acc, (option, _, value) ->
                     when (option) {
                         // Only `Mix.SCM.Git` joins `sparse`/`subdir` onto the destination, and it takes a dep only
                         // when its `git:` or `github:` is truthy. One that can't be read is taken as a Git dep.
-                        "git", "github" -> acc.copy(hasGitScm = acc.hasGitScm || truthy(value) != false)
+                        "git", "github" -> truthy(value).let { acc.copy(hasGitScm = acc.hasGitScm || it != false, placementUnknown = acc.placementUnknown || it == null) }
                         "sparse" -> acc.copy(sparse = ProjectKeywords.literalText(value))
                         "subdir" -> acc.copy(subdir = ProjectKeywords.literalText(value))
 
@@ -113,16 +131,16 @@ data class Dep(val application: String, val path: String, val fetched: Boolean, 
                         "optional" -> acc.copy(optional = truthy(value) == true)
 
                         // A flag that can't be read is taken as an umbrella dependency.
-                        "in_umbrella" -> acc.copy(inUmbrella = truthy(value) != false)
+                        "in_umbrella" -> truthy(value).let { acc.copy(inUmbrella = it != false, placementUnknown = acc.placementUnknown || it == null) }
                         // A `path:` that isn't a string, as `path: helper()` isn't, leaves the dep where it was.
-                        "path" -> acc.copy(path = ProjectKeywords.literalText(value))
+                        "path" -> ProjectKeywords.literalText(value).let { acc.copy(path = it, placementUnknown = acc.placementUnknown || it == null) }
                         else -> acc
                     }
                 }
 
             // Accumulate first and resolve once: an elvis on the resolved dep would read a
             // deliberate null as "this tuple had no options" and hand back the unfiltered dep.
-            return options.resolve(isDependency)
+            return Read(options.resolve(isDependency), unread || options.placementUnknown)
         }
 
         /**
@@ -143,6 +161,7 @@ data class Dep(val application: String, val path: String, val fetched: Boolean, 
             val hasGitScm: Boolean = false,
             val inUmbrella: Boolean = false,
             val path: String? = null,
+            val placementUnknown: Boolean = false,
         )
 
         /**

@@ -77,18 +77,24 @@ object Umbrellas {
      * exists yet; null where [folder] holds no umbrella, or Mix's answer isn't known.
      */
     @RequiresReadLock
-    private fun appsPathOf(project: Project, folder: VirtualFile): String? =
+    internal fun appsPathOf(project: Project, folder: VirtualFile): String? =
         mixExsIn(project, folder)?.let { appsPathOf(it, folder) }
 
+    // An absolute `apps_path:` names no folder under the umbrella's.
     private fun appsPathOf(mixExs: ElixirFile, folder: VirtualFile): String? =
-        appsPath(mixExs)?.let { FileUtil.toCanonicalPath("${folder.path}/$it", '/') }
+        (appsPath(mixExs) as? Reading.Written)?.value?.takeUnless(OSAgnosticPathUtil::isAbsolute)
+            ?.let { FileUtil.toCanonicalPath("${folder.path}/$it", '/') }
 
     /**
      * The app folders of the umbrella whose `mix.exs` is in [folder]; none where Mix's answer isn't known. Kept until
      * that `mix.exs` or any folder changes, as every lookup of an app's umbrella reads each content root's.
      */
     @RequiresReadLock
-    internal fun appFolders(project: Project, folder: VirtualFile): Set<VirtualFile> {
+    internal fun appFolders(project: Project, folder: VirtualFile): Set<VirtualFile> = knownAppFolders(project, folder).orEmpty()
+
+    /** The [appFolders] of [folder], none where it holds no umbrella; `null` where Mix's answer isn't known. */
+    @RequiresReadLock
+    internal fun knownAppFolders(project: Project, folder: VirtualFile): Set<VirtualFile>? {
         val mixExs = mixExsIn(project, folder) ?: return emptySet()
         return CachedValuesManager.getCachedValue(mixExs) {
             CachedValueProvider.Result.create(appFolders(mixExs, folder), mixExs, VirtualFileManager.VFS_STRUCTURE_MODIFICATIONS)
@@ -105,36 +111,40 @@ object Umbrellas {
         return (projectFoldersOf(project, root) - root).filter { fileIndex.getContentRootForFile(it) == root }
     }
 
-    private fun appFolders(mixExs: ElixirFile, folder: VirtualFile): Set<VirtualFile> {
-        val appsFolder = appsPathOf(mixExs, folder)?.let { folderAt(folder, it) } ?: return emptySet()
+    private fun appFolders(mixExs: ElixirFile, folder: VirtualFile): Set<VirtualFile>? =
+        appCandidates(mixExs, folder)?.filterTo(mutableSetOf()) { candidate -> candidate.findChild(MIX_EXS)?.isDirectory == false }
+
+    /**
+     * The folders that are apps of the umbrella whose `mix.exs` is in [folder] once they hold a `mix.exs`, none where
+     * [folder] holds no umbrella; `null` where Mix's answer isn't known.
+     */
+    @RequiresReadLock
+    internal fun appCandidates(project: Project, folder: VirtualFile): List<VirtualFile>? =
+        appCandidates(mixExsIn(project, folder) ?: return emptyList(), folder)
+
+    private fun appCandidates(mixExs: ElixirFile, folder: VirtualFile): List<VirtualFile>? {
+        if (appsPath(mixExs) == Reading.Absent) return emptyList()
+        val appsFolder = folderAt(folder, appsPathOf(mixExs, folder) ?: return null)
         val candidates = when (val apps = apps(mixExs)) {
-            Reading.Absent -> appsFolder.children.toList()
-            is Reading.Written -> apps.value.mapNotNull(appsFolder::findChild)
-            else -> return emptySet()
+            Reading.Absent -> appsFolder?.children?.toList()
+            is Reading.Written -> appsFolder?.let { apps.value.mapNotNull(it::findChild) }
+            else -> return null
         }
-        return candidates.filterTo(mutableSetOf()) { candidate -> candidate.findChild(MIX_EXS)?.isDirectory == false }
+        return candidates.orEmpty().filter(VirtualFile::isDirectory)
     }
 
     private fun mixExsIn(project: Project, folder: VirtualFile): ElixirFile? =
         folder.findChild(MIX_EXS)?.let { PsiManager.getInstance(project).findFile(it) } as? ElixirFile
 
-    // An absolute `apps_path:` names no folder under the umbrella's.
-    private fun appsPath(mixExs: ElixirFile): String? =
-        CachedValuesManager.getCachedValue(mixExs) {
-            CachedValueProvider.Result.create(
-                (ProjectKeywords.appsPath(mixExs) as? Reading.Written)?.value?.takeUnless(OSAgnosticPathUtil::isAbsolute),
-                mixExs,
-            )
-        }
+    private fun appsPath(mixExs: ElixirFile): Reading<String> =
+        CachedValuesManager.getCachedValue(mixExs) { CachedValueProvider.Result.create(ProjectKeywords.appsPath(mixExs), mixExs) }
 
     // Kept while any folder changes, which only the listing of the apps folder depends on.
     private fun apps(mixExs: ElixirFile): Reading<List<String>> =
         CachedValuesManager.getCachedValue(mixExs) { CachedValueProvider.Result.create(ProjectKeywords.apps(mixExs), mixExs) }
 
-    private fun depsPath(mixExs: ElixirFile): String? =
-        CachedValuesManager.getCachedValue(mixExs) {
-            CachedValueProvider.Result.create((ProjectKeywords.depsPath(mixExs) as? Reading.Written)?.value, mixExs)
-        }
+    private fun depsPath(mixExs: ElixirFile): Reading<String> =
+        CachedValuesManager.getCachedValue(mixExs) { CachedValueProvider.Result.create(ProjectKeywords.depsPath(mixExs), mixExs) }
 
     /**
      * The umbrella whose apps [folder] is among: the first content root whose [appFolders] holds it, else the nearest
@@ -211,7 +221,17 @@ object Umbrellas {
      */
     @RequiresReadLock
     internal fun depsPathOf(project: Project, folder: VirtualFile): String? =
-        depsPathAt(folder, mixExsIn(project, folder)?.let(::depsPath) ?: DEPS)
+        depsPathAt(folder, (mixExsIn(project, folder)?.let(::depsPath) as? Reading.Written)?.value ?: DEPS)
+
+    /**
+     * Whether [depsPathOf] is where Mix keeps the dependencies of the deps project at [folder]: its `deps_path:` is read,
+     * and isn't absolute.
+     */
+    @RequiresReadLock
+    internal fun isDepsPathKnown(project: Project, folder: VirtualFile): Boolean {
+        val depsPath = mixExsIn(project, folder)?.let(::depsPath) ?: Reading.Absent
+        return (depsPath is Reading.Written || depsPath == Reading.Absent) && depsPathOf(project, folder) != null
+    }
 
     /**
      * The paths of the folders that hold the deps of the Mix project at [folder], read with no project and no umbrella
@@ -426,14 +446,6 @@ object Umbrellas {
      * leftover `deps`, the project beside it.
      */
     data class Dependency(val folder: VirtualFile, val depsProjects: List<VirtualFile>)
-
-    /**
-     * The [Dependency] holding [file]: under the nearest of the folders holding the deps ([depsFoldersOf]) of the Mix
-     * projects at [folders]; null where none holds it.
-     */
-    @RequiresReadLock
-    internal fun dependencyOf(project: Project, file: VirtualFile, folders: Collection<VirtualFile>): Dependency? =
-        dependencyHolding(file, holdersOf(project, file, folders)::get)
 
     /**
      * Each folder holding the deps ([depsFoldersOf]) of the Mix projects at [folders] that is there, on [near]'s file

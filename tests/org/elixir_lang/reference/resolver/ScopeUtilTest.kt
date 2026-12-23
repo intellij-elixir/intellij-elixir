@@ -31,14 +31,14 @@ class ScopeUtilTest : PlatformTestCase() {
     /** A real file resolves to its module's narrow scope, not the global fallback. */
     fun testNormalFileResolvesNarrowModuleScope() {
         val psiFile = myFixture.configureByText("foo.ex", source)
-        val realVirtualFile = psiFile.virtualFile
+        val otherVirtualFile = myFixture.addFileToProject("other.ex", "").virtualFile
 
         val scope = ReadAction.nonBlocking(Callable {
             narrowedScope(elementIn(psiFile), project)
         }).executeSynchronously()
 
         assertNotSame(GlobalSearchScope.allScope(project), scope)
-        assertTrue("Module scope should contain the module's own file", scope.contains(realVirtualFile))
+        assertTrue("Module scope should contain the module's other file", scope.contains(otherVirtualFile))
     }
 
     /**
@@ -59,6 +59,7 @@ class ScopeUtilTest : PlatformTestCase() {
 
     private fun assertRecoversModuleScope(eventSystemEnabled: Boolean) {
         val realVirtualFile = myFixture.configureByText("foo.ex", source).virtualFile
+        val otherVirtualFile = myFixture.addFileToProject("other.ex", "").virtualFile
 
         val outsiderFile = PsiFileFactory.getInstance(project)
             .createFileFromText("foo.ex", ElixirLanguage, source, eventSystemEnabled, false)
@@ -75,7 +76,7 @@ class ScopeUtilTest : PlatformTestCase() {
             GlobalSearchScope.allScope(project),
             scope
         )
-        assertTrue("Recovered module scope should contain the original file", scope.contains(realVirtualFile))
+        assertTrue("Recovered module scope should contain the module's other file", scope.contains(otherVirtualFile))
     }
 
     /** A synthetic file with no recoverable on-disk original keeps the global fallback. */
@@ -94,6 +95,7 @@ class ScopeUtilTest : PlatformTestCase() {
     fun testInjectedFragmentInDiffFileRecoversModuleScope() {
         val markdown = "```elixir\nFoo\n```\n"
         val realVirtualFile = myFixture.configureByText("foo.md", markdown).virtualFile
+        val otherVirtualFile = myFixture.addFileToProject("other.ex", "").virtualFile
 
         val outsiderFile = PsiFileFactory.getInstance(project)
             .createFileFromText("foo.md", MarkdownLanguage.INSTANCE, markdown, true, false)
@@ -111,7 +113,7 @@ class ScopeUtilTest : PlatformTestCase() {
             GlobalSearchScope.allScope(project),
             scope
         )
-        assertTrue("Recovered module scope should contain the original file", scope.contains(realVirtualFile))
+        assertTrue("Recovered module scope should contain the module's other file", scope.contains(otherVirtualFile))
     }
 
     /** Only a marked URL leads back to a file on disk: a light file's path does not say it shows that file. */

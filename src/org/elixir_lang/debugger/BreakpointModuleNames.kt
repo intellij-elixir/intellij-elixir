@@ -13,7 +13,6 @@ import org.elixir_lang.expander.interpreter.Filename
 import org.elixir_lang.expander.relativeTo
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.mix.MixExs
-import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.impl.getModuleNames
 import org.elixir_lang.run.ensureWorkingDirectory
@@ -38,9 +37,7 @@ internal fun breakpointModuleNames(project: Project, file: VirtualFile, offset: 
 @RequiresReadLock
 private fun templateModuleNames(project: Project, psiFile: org.elixir_lang.eex.File, file: VirtualFile): Set<String> {
     val module = ModuleUtilCore.findModuleForPsiElement(psiFile)
-    val mixExs = MixExs.compiling(file, project) {
-        Umbrellas.dependencyOf(project, file, MixExs.dependencyFolders(project, file))
-    }
+    val mixExs = MixExs.compiling(file, project)
     val directory = MixExs.folder(mixExs, ensureWorkingDirectory(project, module))
     val os = effectiveOS(ElixirSdkLookup.mostSpecificSdk(psiFile)?.homePath)
     val level = ElixirLanguageLevelResolver.languageLevelFor(psiFile)

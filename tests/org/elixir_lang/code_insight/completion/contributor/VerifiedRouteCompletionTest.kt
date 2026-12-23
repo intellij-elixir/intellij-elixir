@@ -15,7 +15,10 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
+import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PsiTestUtil
+import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
+import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl.SelectionAndCaretMarkupApplyPolicy.UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY
 import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.declaration.enableHtmlInjection
@@ -54,8 +57,8 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
     /** What each place in and around a `~p` offers, and what accepting an offer leaves. */
     fun testEachPlaceOffersTheRoutesUnderItsPathSoFar() {
         demo() ?: return
-        addTemplate(HEEX, HEEX_CALLER)
-        held(caller(ownerText("CallerHTML", ROUTE_SHAPES_ROUTER, "caller.html"), "lib/caller_html.ex"))
+        demoTemplate(HEEX, HEEX_CALLER)
+        held(demoFile("lib/caller_html.ex", ownerText("CallerHTML", ROUTE_SHAPES_ROUTER, "caller.html")))
         warm(ROWS.first())
 
         val expected = """
@@ -234,7 +237,8 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         val row = template("inner")
         warm(ROWS[1])
         held(
-            caller(
+            demoFile(
+                "lib/outer.ex",
                 """
                 defmodule Outer do
                   use Phoenix.VerifiedRoutes, endpoint: DemoWeb.Endpoint, router: DemoWeb.Router
@@ -247,7 +251,6 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
                   end
                 end
                 """,
-                "lib/outer.ex",
             )
         )
 
@@ -305,7 +308,7 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         demo() ?: return
         val row = template("bare")
         warm(ROWS[1])
-        held(caller("defmodule Bare do\n  use Phoenix.Component\n\n  embed_templates \"bare/*\"\nend\n", "lib/bare.ex"))
+        held(demoFile("lib/bare.ex", "defmodule Bare do\n  use Phoenix.Component\n\n  embed_templates \"bare/*\"\nend\n"))
 
         assertEquals("$NAME: none", row(row))
     }
@@ -371,7 +374,7 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
      * inserted its one offer or [Row.accept], with the caret marked. The file is put back, and saved, after.
      */
     private fun row(row: Row): String {
-        myFixture.caret(row.path, row.marked)
+        myFixture.caret(file(row.path), row.marked)
         val document = myFixture.editor.document
         val original = document.text
 
@@ -409,7 +412,7 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         assertEquals("$NAME: none\n$NAME: $SHAPES_ROUTES", coldThenWarm(row))
     }
 
-    private fun owner(name: String, router: String, dir: String): PsiFile = caller(ownerText(name, router, "$dir/*"), "lib/${name.lowercase()}.ex")
+    private fun owner(name: String, router: String, dir: String): PsiFile = demoFile("lib/${name.lowercase()}.ex", ownerText(name, router, "$dir/*"))
 
     /** Module [name], naming [router] in `@router`, which embeds the templates [templates] matches. */
     private fun ownerText(name: String, router: String, templates: String): String =
@@ -417,7 +420,7 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
 
     /** `lib/owner_user.ex`'s `OwnerUser`, held, requiring each of [required], which its run evaluates as dependencies. */
     private fun heldUser(vararg required: String) {
-        held(caller("defmodule OwnerUser do\n${required.joinToString("") { "  require $it\n" }}end\n", "lib/owner_user.ex"))
+        held(demoFile("lib/owner_user.ex", "defmodule OwnerUser do\n${required.joinToString("") { "  require $it\n" }}end\n"))
     }
 
     /** What [row] offers before what it asks is held, as [warm] gives it, and then once warmed. */
@@ -432,12 +435,41 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
     /** The row of [marked] in `lib/[dir]/page.html.heex`, which this adds holding [text]. */
     private fun template(dir: String, text: String = HEEX_CALLER, marked: String = IN_P): Row {
         val path = "lib/$dir/page.html.heex"
-        addTemplate(path, text)
+        demoTemplate(path, text)
 
         return Row(NAME, marked, path = path)
     }
 
-    private fun file(path: String): VirtualFile = myFixture.findFileInTempDir(path)!!
+    /** The test's file at [path], else the demo's. */
+    private fun file(path: String): VirtualFile = myFixture.tempDirFixture.getFile(path) ?: demoRoot().findFileByRelativePath(path)!!
+
+    private fun demoRoot(): VirtualFile = LocalFileSystem.getInstance().findFileByIoFile(PhoenixRouterFixture.demo.getOrThrow()!!.project)!!
+
+    /**
+     * [text], its indent trimmed, as the demo's file at [path] until the test ends, indexed. A template's owners are the
+     * demo's, as an app's are its router's project's: a project reaches only the modules of the projects it depends on.
+     */
+    private fun demoFile(path: String, text: String): PsiFile {
+        val root = demoRoot()
+        val created = generateSequence(File(root.path, path)) { it.parentFile }.takeWhile { !it.exists() }.lastOrNull()
+            ?: error("the demo already has $path")
+        val file = WriteAction.computeAndWait<VirtualFile, Throwable> {
+            val directory = VfsUtil.createDirectoryIfMissing(root, path.substringBeforeLast('/'))!!
+            directory.createChildData(this, path.substringAfterLast('/')).also { VfsUtil.saveText(it, text.trimIndent() + "\n") }
+        }
+        Disposer.register(myFixture.testRootDisposable) {
+            WriteAction.runAndWait<Throwable> { LocalFileSystem.getInstance().findFileByIoFile(created)?.delete(this) }
+        }
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+
+        return PsiManager.getInstance(project).findFile(file)!!
+    }
+
+    /** A template at the demo's [path] holding [text], opened at a caret as it is on disk, where its owner's run read it. */
+    private fun demoTemplate(path: String, text: String) {
+        (myFixture as CodeInsightTestFixtureImpl).setSelectionAndCaretMarkupApplyPolicy(UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY)
+        demoFile(path, text)
+    }
 
     /** `lib/owner.ex`'s text replaced by [text], committed and saved, as an edit in another editor leaves it. */
     private fun editOwner(text: String) {

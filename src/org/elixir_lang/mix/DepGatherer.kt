@@ -40,17 +40,40 @@ class DepGatherer(private val isDependency: Boolean = false) : DepGatherer() {
     companion object {
         /**
          * The names of the dependencies [mixExs] declares, read from its source alone, as an index must: each tuple an
-         * element of the list `deps:` calls for may be ([tuples]) has a first atom, the app Mix loads whatever its
+         * element of the list `deps:` is or calls for may be ([tuples]) has a first atom, the app Mix loads whatever its
          * requirement or options say. [ProjectKeywords.Reading.Unknown] where any part of that can't be read: a `deps:`
-         * that isn't a call of a function its module defines, a definer that may return something other than a list, or
-         * an element that may be something other than a tuple whose first element is a literal atom. A `mix.exs` with no
-         * `deps:` declares none. A definer declares each list it may return; each list `project/0` may return is a reading
-         * of its own.
+         * that is neither a list nor a call of a function its module defines, a definer that may return something other
+         * than a list, or an element that may be something other than a tuple whose first element is a literal atom. A
+         * `mix.exs` with no `deps:` declares none. A definer declares each list it may return; each list `project/0` may
+         * return is a reading of its own.
          */
         @RequiresReadLock
         fun declared(mixExs: ElixirFile): ProjectKeywords.Reading<Set<String>> =
             ProjectKeywords.keyword(mixExs, "deps", ProjectKeywords.Reading.Written(emptySet())) { value ->
                 names(value)?.let { ProjectKeywords.Reading.Written(it) }
+            }
+
+        /**
+         * Where the deps [mixExs] declares that Mix doesn't fetch are, as written, from its folder: each `path:` dep's
+         * path and each `in_umbrella:` dep's folder beside the project, read as for a project the IDE builds whoever's
+         * `mix.exs` it is, as Mix reaches them from it. [ProjectKeywords.Reading.Unknown] where `deps:` or one of its tuples
+         * can't be read, where a tuple's options or one that places its dep can't be read, and for a `path:` from the home
+         * folder, `~`, which the source doesn't say.
+         */
+        @RequiresReadLock
+        fun unfetched(mixExs: ElixirFile): ProjectKeywords.Reading<List<String>> =
+            ProjectKeywords.keyword(mixExs, "deps", ProjectKeywords.Reading.Written(emptyList())) { value ->
+                depsTuples(value)
+                    ?.mapNotNull { tuple ->
+                        if (tuple == null) return@keyword null
+                        // Read as for no dependency, a tuple gives no dep only where it has no name.
+                        val (dep, placementUnknown) = Dep.read(tuple, isDependency = false)
+                        if (dep == null || placementUnknown) return@keyword null
+
+                        dep.takeUnless(Dep::fetched)?.path?.also { if (it.startsWith("~")) return@keyword null }
+                    }
+                    ?.distinct()
+                    ?.let { ProjectKeywords.Reading.Written(it) }
             }
 
         @RequiresReadLock
@@ -61,11 +84,11 @@ class DepGatherer(private val isDependency: Boolean = false) : DepGatherer() {
 
 /**
  * The tuples ([tuples]) the elements of each list a `deps:` [value] may be made of ([lists]) may be: `null` for an
- * element that may be no tuple, and for a list that can't be read. `null` where [value] is no call, as a literal list is.
+ * element that may be no tuple, and for a list that can't be read. `null` where [value] can't be read as lists.
  */
 @RequiresReadLock
 private fun depsTuples(value: PsiElement): List<ElixirTuple?>? =
-    (value as? Call)?.let(::lists)?.flatMap { list -> list?.elements?.flatMap(::tuples) ?: listOf(null) }
+    lists(value)?.flatMap { list -> list?.elements?.flatMap(::tuples) ?: listOf(null) }
 
 /**
  * The tuples a deps-list [element] may be: a tuple is itself, and a call each value the clauses it reaches
