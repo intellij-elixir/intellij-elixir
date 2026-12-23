@@ -40,9 +40,7 @@ import org.elixir_lang.sdk.elixir.SdkDialogModel
 import org.elixir_lang.sdk.elixir.SettingsPage
 import org.elixir_lang.sdk.elixir.Type as ElixirType
 import org.elixir_lang.sdk.erlang_dependent.Asked
-import org.elixir_lang.sdk.erlang_dependent.ScriptedErlangStep
 import org.elixir_lang.sdk.erlang_dependent.ScriptedFileChooserFactory
-import org.elixir_lang.sdk.erlang_dependent.StepAnswer
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.sdk.wsl.LEGACY_WSL_PREFIX
@@ -638,8 +636,8 @@ class SdkChoiceTest : HeavyTestCase() {
         assertFalse("the boxes", inStep.isEnabled)
     }
 
-    fun testACancelledErlangStepPutsTheChoiceBack() {
-        ScriptedErlangStep(asked, ScriptedErlangStep.cancel, ScriptedErlangStep.cancel, ScriptedErlangStep.cancel).install(testRootDisposable)
+    fun testACancelledPageOfTheOffersNewSdkPutsTheChoiceBack() {
+        val dialog = ScriptedSdkDialog(save = null).install(testRootDisposable)
         toolManager.pins(elixirInstall("1.18.4", "27"), null)
 
         withAndWithoutAnEarlierRow { earlier ->
@@ -649,16 +647,15 @@ class SdkChoiceTest : HeavyTestCase() {
             panel.assertPutBack(ELIXIR_ONLY_OFFER, earlier)
 
             if (earlier == null) {
-                asked.events.clear()
+                dialog.opened.clear()
                 panel.waitFor(ELIXIR_ONLY_OFFER).doClick()
-                assertEquals("the first radio runs the step again", listOf("erlang"), asked.events)
+                assertEquals("the first radio opens the page again", 1, dialog.opened.size)
             }
         }
     }
 
     fun testCancellingTheOffersProgressPutsTheChoiceBack() {
-        val cancelled: StepAnswer = { _, _ -> throw CancellationException() }
-        ScriptedErlangStep(asked, cancelled, cancelled).install(testRootDisposable)
+        ScriptedSdkDialog(takesIn = false, atOpen = { _, _ -> throw CancellationException() }, save = null).install(testRootDisposable)
         toolManager.pins(elixirInstall("1.18.4", "27"), null)
 
         withAndWithoutAnEarlierRow { earlier ->
@@ -970,16 +967,16 @@ class SdkChoiceTest : HeavyTestCase() {
         assertPairedWithErlangAt(selected, erlangHome)
     }
 
-    fun testAnElixirPinAloneWithNoModelAsksTheErlangStep() {
+    fun testAnElixirPinAloneWithNoModelOpensANewOnesPage() {
         val elixirHome = elixirInstall("1.18.4", "27")
-        val erlang = registeredErlang("Choice step Erlang", install("27", "27.3.4"))
-        ScriptedErlangStep(asked, ScriptedErlangStep.pick(erlang.name)).install(testRootDisposable)
+        val erlang = registeredErlang("Choice page Erlang", install("27", "27.3.4"))
+        val dialog = ScriptedSdkDialog(save = { sdk -> SdkFixtures.commitPairing(sdk, erlang) }).install(testRootDisposable)
         toolManager.pins(elixirHome, null)
         val panel = offerPanel()
 
         panel.waitFor(ELIXIR_ONLY_OFFER).doClick()
 
-        assertEquals(listOf("erlang"), asked.events)
+        assertEquals(listOf(true), dialog.opened.map { it.made })
         val selected = panel.selectedModel()
         assertEquals(listOf(selected), elixirSdksAt(elixirHome))
         assertEquals(erlang.name, storedErlangName(selected))

@@ -14,7 +14,6 @@ import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkModel
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
-import com.intellij.openapi.projectRoots.impl.SdkConfigurationUtil
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.util.Disposer
@@ -42,10 +41,6 @@ class SdksService : Disposable {
     /** The service's own [model] is being applied to the table. */
     @Volatile
     private var applying = false
-
-    /** The SDK [register] is adding to the table for this service's own model. */
-    @Volatile
-    private var registering: Sdk? = null
 
     /**
      * SDKs another writer added, removed, renamed or committed since the last [pass]. The table's listeners run inside
@@ -93,7 +88,6 @@ class SdksService : Disposable {
      * a removed one, and commits each SDK it holds.
      */
     private fun tableChanged(jdk: Sdk, kind: Kind) {
-        if (kind == Kind.ADDED && jdk === registering) return
         val model = this.model ?: return
         val copy = model.projectSdks[jdk]
         // No copy to bring in line: the pass adds an SDK the table gained as the table then holds it.
@@ -413,21 +407,6 @@ class SdksService : Disposable {
             applying = false
             sdks.putAll(held)
         }
-    }
-
-    /**
-     * Adds [sdk], set up, to the table and then to [sdkModel], keyed by [sdk] itself so applying the model updates it
-     * rather than adding a second.
-     */
-    @RequiresEdt
-    internal fun register(sdk: Sdk, sdkModel: SdkModel?) {
-        registering = sdk.takeIf { sdkModel != null && sdkModel === model }
-        try {
-            SdkConfigurationUtil.addSdk(sdk)
-        } finally {
-            registering = null
-        }
-        sdkModel?.addSdk(sdk)
     }
 
     fun <T> projectJdkImplList(clazz: Class<T>) =

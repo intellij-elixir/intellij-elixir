@@ -219,6 +219,8 @@ object IdeTestContext {
                 // UI testing specific
                 addSystemProperty("expose.ui.hierarchy.url", true) // Enable UI hierarchy inspection
                 addSystemProperty("ide.experimental.ui", true) // Use new UI for testing
+                // The Welcome tab's embedded browser freezes the UI as it starts, and no test needs a browser
+                addSystemProperty("ide.browser.jcef.enabled", false)
 
                 // === Logging configuration ===
                 // Enable DEBUG logging for Elixir plugin components
@@ -244,7 +246,6 @@ object IdeTestContext {
 
                     OS.Linux -> {
                         // Linux specific settings
-                        addSystemProperty("ide.browser.jcef.enabled", true)
                         addSystemProperty("ide.native.launcher", false) // Avoid launcher issues on Linux
 
                         // X11/Wayland compatibility

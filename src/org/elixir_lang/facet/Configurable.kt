@@ -2,6 +2,7 @@ package org.elixir_lang.facet
 
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.UI
 import com.intellij.openapi.application.asContextElement
@@ -28,6 +29,7 @@ import org.elixir_lang.sdk.condition.toolManagerOffers
 import org.elixir_lang.sdk.condition.touchesAHome
 import org.elixir_lang.sdk.elixir.ModuleSdkStatus
 import org.elixir_lang.sdk.elixir.summaryHtml
+import org.elixir_lang.tool_manager.PinsTarget
 import org.elixir_lang.util.ElixirCoroutineService
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import javax.swing.JButton
@@ -122,22 +124,26 @@ abstract class Configurable(val module: Module) : UnnamedConfigurable {
 
         return JButton("Configure from ${versions.toolManagerName}").apply {
             addActionListener {
-                ToolManagerSdkCheckerService.getInstance(project).configureSdks(mapOf(module.name to versions))
-                onModuleConfiguredExternally()
+                // The job writes the module's SDK, so no other pick is taken until it ends.
+                reset()
+                sdkComboBox.isEnabled = false
+                isEnabled = false
+                val job = ToolManagerSdkCheckerService.getInstance(project).configure(listOf(PinsTarget.OfModule(module, versions)), this)
+                val modality = ModalityState.stateForComponent(this)
+                scope.launch {
+                    job.join()
+                    // Selecting in the combo reads the SDK model under a lock that `Dispatchers.UI` lacks.
+                    @Suppress("ObsoleteDispatchersEdt")
+                    withContext(Dispatchers.EDT + modality.asContextElement()) {
+                        isEnabled = true
+                        sdkComboBox.isEnabled = true
+                        // The table's listener takes a new SDK into the model only on a later EDT pass.
+                        sdksService.modelFor(project)
+                        reset()
+                    }
+                }
             }
         }
-    }
-
-    /**
-     * After the tool-manager button configures this module, [org.elixir_lang.tool_manager.ToolManagerSdkChecker.configureSdks] has
-     * registered the SDK in the JDK table and set this module's Facet SDK directly (bypassing the
-     * dialog's model). The table's listener takes the SDK into the model only on a later EDT pass, so
-     * [SdksService.modelFor] takes it in now.
-     */
-    private fun onModuleConfiguredExternally() {
-        val newSdk = initSdk() ?: return
-        sdkComboBox.selectedItem = sdksService.modelFor(project).findSdk(newSdk.name)
-        updateStatusLabel()
     }
 
     /** Off the EDT: classifying takes a read action to resolve the paired Erlang SDK, which a writer can hold up. */
@@ -180,7 +186,8 @@ abstract class Configurable(val module: Module) : UnnamedConfigurable {
     }
 
     override fun apply() {
-        if (::sdkComboBox.isInitialized) {
+        // Disabled, the module's SDK is being configured, and that writes it.
+        if (::sdkComboBox.isInitialized && sdkComboBox.isEnabled) {
             applySdk(sdkComboBox.selectedItem as Sdk?)
         }
     }

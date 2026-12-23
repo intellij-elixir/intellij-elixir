@@ -7,7 +7,7 @@ import org.elixir_lang.ui.sdk_proof.ExpectedSdk
 import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.appears
-import org.elixir_lang.ui.sdk_settings.failedErlangStepRow
+import org.elixir_lang.ui.sdk_settings.failedRow
 import org.elixir_lang.ui.sdk_settings.launchIdea
 import org.elixir_lang.ui.sdk_settings.launchPyCharm
 import org.elixir_lang.ui.sdk_settings.openInThisWindow
@@ -101,7 +101,7 @@ class BannerChooserTest {
     }
 
     private fun Driver.failed(rows: Rows, row: String, failure: Throwable) =
-        failedErlangStepRow(rows, row, failure) { cancelDialogs(CHOOSER_TITLE) }
+        failedRow(rows, row, failure) { cancelDialogs(CHOOSER_TITLE) }
 
     private companion object {
         const val NAME = "banner_chooser"

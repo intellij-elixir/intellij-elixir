@@ -24,7 +24,7 @@ import org.elixir_lang.ui.sdk_settings.cancelSettings
 import org.elixir_lang.ui.sdk_settings.closeInternalErrors
 import org.elixir_lang.ui.sdk_settings.ebins
 import org.elixir_lang.ui.sdk_settings.elixirVersion
-import org.elixir_lang.ui.sdk_settings.failedErlangStepRow
+import org.elixir_lang.ui.sdk_settings.failedRow
 import org.elixir_lang.ui.sdk_settings.fileOpenInThisWindow
 import org.elixir_lang.ui.sdk_settings.frameOf
 import org.elixir_lang.ui.sdk_settings.jdkXml
@@ -185,7 +185,7 @@ internal fun Driver.checkOnlyChanged(
 internal fun Driver.row(rows: Rows, row: String, body: () -> Unit) {
     runCatching(body).onFailure { failure ->
         runCatching { popupList().keyboard { key(KeyEvent.VK_ESCAPE) } }
-        failedErlangStepRow(rows, row, failure) {
+        failedRow(rows, row, failure) {
             runCatching { cancelDialogs(CHOOSER_TITLE) }
             runCatching { cancelSettings() }
         }

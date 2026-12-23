@@ -31,7 +31,6 @@ import org.elixir_lang.ui.sdk_settings.ERROR_OUTLINE
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.SdkPage
 import org.elixir_lang.ui.sdk_settings.appears
-import org.elixir_lang.ui.sdk_settings.checkNoErlangStep
 import org.elixir_lang.ui.sdk_settings.checkOneSdkAt
 import org.elixir_lang.ui.sdk_settings.checkPaired
 import org.elixir_lang.ui.sdk_settings.checkPreselects
@@ -171,13 +170,11 @@ internal fun Driver.mendAtPage(
 }
 
 /**
- * The rest of an add from disk once its chooser shows, choosing [install]: with no Erlang step, [dialog] opens at the new
- * SDK, preselecting [erlang], and its OK closes it having saved one SDK there paired with [erlang]; checked under
- * [label]. Its name.
+ * The rest of an add from disk once its chooser shows, choosing [install]: [dialog] opens at the new SDK, preselecting
+ * [erlang], and its OK closes it having saved one SDK there paired with [erlang]; checked under [label]. Its name.
  */
 internal fun Driver.addFromDiskOnItsPage(rows: Rows, label: String, dialog: DialogUiComponent, install: String, erlang: String): String {
     choosePath(SdkPage.ELIXIR.chooserTitle, install)
-    checkNoErlangStep(rows, label)
     rows.check(label, "the new SDK's dialog opens", opens(dialog))
     dialog.apply {
         checkPreselects(rows, label, erlang)

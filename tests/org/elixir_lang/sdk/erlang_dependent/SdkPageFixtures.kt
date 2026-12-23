@@ -166,10 +166,7 @@ internal class ListedSdkModel(vararg sdks: Sdk) : SdkModel {
     override fun getMulticaster(): SdkModel.Listener = listeners.multicaster
 }
 
-/**
- * What was asked, in order: `"home"` for a home chooser, `"erlang"` for the Erlang step,
- * `"messages"` for a `Messages` question.
- */
+/** What was asked, in order: `"home"` for a home chooser, `"messages"` for a `Messages` question. */
 internal class Asked {
     val events = mutableListOf<String>()
 
@@ -178,33 +175,6 @@ internal class Asked {
         TestDialogManager.setTestDialog({ events += "messages"; Messages.CANCEL }, disposable)
         val inputBefore = TestDialogManager.setTestInputDialog { events += "messages"; null }
         Disposer.register(disposable) { TestDialogManager.setTestInputDialog(inputBefore) }
-    }
-}
-
-/** One answer of the step's dialog, from the entries it offers and where it can go back to another Elixir install. */
-internal typealias StepAnswer = (entries: List<ErlangStepEntry>, chooseAnotherInstall: ChooseAnotherInstall?) -> ErlangStepAnswer
-
-/**
- * The Erlang step with its dialog and its install scan replaced: [answers] answer the dialog in turn, from the entries it
- * was offered.
- */
-internal class ScriptedErlangStep(private val asked: Asked, vararg answers: StepAnswer) {
-    private val answers = ArrayDeque(answers.toList())
-
-    /** Replaces the IDE's step, until [disposable] is disposed, with one built on this script. */
-    fun install(disposable: Disposable): ScriptedErlangStep = also {
-        val step = ErlangStep({ emptyList() }) { _, state, _, _, chooseAnotherInstall, _ ->
-            asked.events += "erlang"
-            answers.removeFirst()(state.entries, chooseAnotherInstall)
-        }
-        ApplicationManager.getApplication().replaceService(ErlangStep::class.java, step, disposable)
-    }
-
-    companion object {
-        fun pick(sdkName: String): StepAnswer =
-            { entries, _ -> ErlangStepAnswer.Picked(entries.single { it.sdk?.name == sdkName }) }
-
-        val cancel: StepAnswer = { _, _ -> ErlangStepAnswer.Cancelled }
     }
 }
 

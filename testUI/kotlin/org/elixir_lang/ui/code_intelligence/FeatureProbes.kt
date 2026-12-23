@@ -223,17 +223,20 @@ class FeatureProbes(internal val driver: Driver) {
 
     /**
      * The popup's text as shown, from its document: the pane's `getText` is the HTML. The zero-width spaces its `<wbr>`s
-     * leave, between a module's segments, aren't seen.
+     * leave, between a module's segments, aren't seen. The popup can open on [FETCHING], before its content comes.
      */
     fun quickDoc(file: String, marker: String, inset: Int): Reading = probe {
         val editor = editor(file, marker, inset)
         started("QuickJavaDoc", editor)
-        var doc = ""
-        frame {
-            documentationHintEditorPane {
-                val document = driver.cast(component, TextPane::class).getDocument()
-                doc = document.getText(0, document.getLength()).replace("\u200B", "")
+        var doc = "no popup"
+        until {
+            frame {
+                documentationHintEditorPane {
+                    val document = driver.cast(component, TextPane::class).getDocument()
+                    doc = document.getText(0, document.getLength()).replace("\u200B", "")
+                }
             }
+            doc.isNotBlank() && FETCHING !in doc
         }
         doc
     }
@@ -348,6 +351,9 @@ class FeatureProbes(internal val driver: Driver) {
 
     internal companion object {
         const val UNMOVED = "unmoved"
+
+        /** `CodeInsightBundle`'s `javadoc.fetching.progress`. */
+        const val FETCHING = "Fetching Documentation"
         val WAIT = 15.seconds
         val START = 5.seconds
         val POLL = 100.milliseconds

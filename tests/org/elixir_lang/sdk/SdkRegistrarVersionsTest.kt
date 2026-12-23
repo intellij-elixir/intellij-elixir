@@ -225,6 +225,21 @@ class SdkRegistrarVersionsTest : PlatformTestCase() {
         assertFalse("the two homes have their own names", first.name == second.name)
     }
 
+    fun testANewUnpairedSdkWhoseNameIsTakenBeforeItIsAddedLeavesTheOther() {
+        val made = runSuspendOnPooledThread(60_000) { SdkRegistrar.unpairedElixirSdk(elixirHome("1.18.4")) }!!
+        val other = SdkFixtures.register(SdkFixtures.elixirSdk(made.name, elixirHome("1.18.4"))).also { registered.add(it) }
+
+        WriteAction.run<Throwable> {
+            SdkRegistrar.nameUnpaired(made)
+            ProjectJdkTable.getInstance().addJdk(made)
+        }
+        registered.add(made)
+
+        val table = ProjectJdkTable.getInstance().allJdks
+        assertTrue("the SDK that has the name stays registered", table.any { it === other })
+        assertTrue("the new one is registered", table.any { it === made })
+    }
+
     private fun registerErlang(homePath: String): Sdk =
         runSuspendOnPooledThread(60_000) { SdkRegistrar.registerOrUpdateErlangSdk(homePath) }!!
             .also { registered.add(it); SdkFixtures.waitForRegistrationFills() }

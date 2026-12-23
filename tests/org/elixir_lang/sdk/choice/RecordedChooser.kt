@@ -16,21 +16,24 @@ import com.intellij.testFramework.replaceService
 import junit.framework.TestCase.assertEquals
 import org.elixir_lang.sdk.elixir.SdkSettingsOpener
 import org.elixir_lang.sdk.elixir.SettingsPage
+import java.awt.Component
 
 /**
- * What the chooser was asked for and the row it focused, answered by [answer] for every module asked, Cancel unless
+ * What the chooser was asked for, over what, and the row it focused, answered by [answer] for every module asked, Cancel unless
  * given, and the settings pages opened, until [disposable] goes. [answer] picks from the table's Elixir SDKs as a
  * chooser's state lists them.
  */
 internal class RecordedChooser(disposable: Disposable, answer: (SdkChoiceState) -> SdkChoiceEntry? = { null }) {
     val chooserAsked = mutableListOf<List<Module>>()
+    val chooserParents = mutableListOf<Component?>()
     val chooserFocused = mutableListOf<Module?>()
     val settingsOpened = mutableListOf<Pair<Project?, SettingsPage>>()
 
     init {
         val application = ApplicationManager.getApplication()
-        val chooser = SdkChoice { project, modules, _, focus ->
+        val chooser = SdkChoice { project, modules, parent, focus ->
             chooserAsked += modules
+            chooserParents += parent
             chooserFocused += focus
             val state = inProjectState(project, project.getEelDescriptor(), emptyList())
             try {

@@ -66,7 +66,24 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
         assertNull(facet)
     }
 
-    fun testConfigureFromToolManagerListsAndSelectsTheSdk() {
+    /** The page of the one module, whose pins mise offers. */
+    private inner class OfferedPage {
+        val page = Project(project)
+        val combo: ComboBox
+        val button: JButton
+
+        init {
+            val mise = offeringMise()
+            Disposer.register(testRootDisposable) { page.disposeUIResources() }
+            val component = page.createComponent()
+            combo = UIUtil.findComponentsOfType(component, ComboBox::class.java).single()
+            button = UIUtil.findComponentsOfType(component, JButton::class.java).single { it.text == "Configure from ${mise.name}" }
+        }
+
+        fun waitForTheJob() = SdkFixtures.waitUntil("the button is enabled again") { button.isEnabled }
+    }
+
+    private fun offeringMise(): FakeToolManager {
         val table = SdkFixtures.TableSnapshot()
         Disposer.register(testRootDisposable) { table.restore() }
         val mise = FakeToolManager().install(testRootDisposable)
@@ -80,18 +97,37 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
         SdkFixtures.waitUntil("mise's offer") {
             analyser.latestAnalysisResult?.tmAssignments?.get(module.name)?.elixir?.installed == true
         }
-        val page = Project(project)
-        Disposer.register(testRootDisposable) { page.disposeUIResources() }
-        val component = page.createComponent()
-        val combo = UIUtil.findComponentsOfType(component, ComboBox::class.java).single()
+        return mise
+    }
 
-        UIUtil.findComponentsOfType(component, JButton::class.java)
-            .single { it.text == "Configure from ${mise.name}" }
-            .doClick()
+    fun testConfigureFromToolManagerListsAndSelectsTheSdk() {
+        val other = models.register("Facet other")
+        val offered = OfferedPage()
+        val combo = offered.combo
+        val button = offered.button
+        combo.selectedItem = (0 until combo.itemCount).map(combo::getItemAt).single { it?.name == other.name }
+        button.doClick()
+
+        assertNull("back on the SDK the module has, none", combo.selectedItem)
+        assertFalse("disabled while it configures", button.isEnabled)
+        assertFalse("no SDK can be picked while it configures", combo.isEnabled)
+        offered.waitForTheJob()
+        assertTrue("an SDK can be picked again", combo.isEnabled)
 
         val configured = checkNotNull(facet?.sdk) { "the module was given no SDK" }
         val listed = (0 until combo.itemCount).map(combo::getItemAt).singleOrNull { it?.name == configured.name }
         assertNotNull("the combo lists the new SDK", listed)
         assertSame("the combo selects it", listed, combo.selectedItem)
+    }
+
+    fun testApplyWhileTheModuleIsConfiguredLeavesItsSdkToThat() {
+        FacetModelFixtures.facet(module).configuration.sdkName = "Facet removed"
+        val offered = OfferedPage()
+
+        offered.button.doClick()
+        offered.page.apply()
+        offered.waitForTheJob()
+
+        assertNotNull("the module was given its pins' SDK", facet?.sdk)
     }
 }

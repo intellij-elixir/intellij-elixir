@@ -33,7 +33,6 @@ import com.intellij.openapi.util.text.StringUtil.escapeXmlEntities
 import org.elixir_lang.jps.shared.ElixirSdkTypeId.ELIXIR_SDK_TYPE_ID
 import org.elixir_lang.jps.shared.ErlangSdkTypeId.ERLANG_SDK_TYPE_ID
 import org.elixir_lang.ui.code_intelligence.TextPane
-import org.elixir_lang.ui.framework.core.ERLANG_STEP_TITLE
 import org.elixir_lang.ui.framework.core.IdeTestContext
 import org.elixir_lang.ui.framework.core.LocalFileSystemRef
 import org.elixir_lang.ui.framework.core.NoScreen
@@ -41,7 +40,6 @@ import org.elixir_lang.ui.framework.core.OrderRootTypesRef
 import org.elixir_lang.ui.framework.core.SDK_FIELD
 import org.elixir_lang.ui.framework.core.SdkTable
 import org.elixir_lang.ui.framework.core.blamesPlugin
-import org.elixir_lang.ui.framework.core.cancelErlangStep
 import org.elixir_lang.ui.framework.core.choosePath
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.fieldText
@@ -259,14 +257,15 @@ class Rows {
 
 /**
  * Applies a removal of [deleted], an SDK at [home], and checks that it reached the table while the dialog is still
- * open, and that no dialog titled [askTitle] shows while it is. Then clicks OK and checks the dialog closed, which it
- * can't while an ask or its progress is modal over it.
+ * open, and that no other dialog opened. Then clicks OK and checks the dialog closed, which it can't while an ask or its
+ * progress is modal over it.
  */
-fun UiComponent.applyRemovalAskingNothing(rows: Rows, row: String, deleted: String, home: String, askTitle: String) {
+fun UiComponent.applyRemovalAskingNothing(rows: Rows, row: String, deleted: String, home: String) {
+    val dialogs = driver.dialogCount()
     clickApply()
     val removed = appears("the removal applied", 10.seconds) { deleted !in driver.sdksAt(home) }
     rows.check(row, "Apply removed '$deleted' while the dialog is open", removed)
-    rows.check(row, "nothing asks while the dialog is open", !driver.dialogShown(askTitle))
+    rows.check(row, "nothing asks while the dialog is open", driver.dialogCount() == dialogs)
     clickButtonText("OK")
     rows.check(row, "OK closes the dialog with nothing asked over it", appears("the dialog to close", 10.seconds) { !present() })
 }
@@ -312,13 +311,12 @@ internal fun stageProjectOn(name: String, elixir: String, pyCharm: Boolean): Pat
     stageProject(name, elixirModuleIml(elixir, pyCharm), mapOf("mix.exs" to mixExs(name), STAGED_SOURCE to SOURCE_TEXT))
 
 /**
- * A failed Erlang step row recorded, and what it left open closed by [closeDialog] after the step, each on its own so
- * one throwing doesn't skip the rest.
+ * A failed row recorded, and what it left open closed by [closeDialog] after IDE Internal Errors, each on its own so one
+ * throwing doesn't skip the other.
  */
-fun Driver.failedErlangStepRow(rows: Rows, row: String, failure: Throwable, closeDialog: Driver.() -> Unit) {
+fun Driver.failedRow(rows: Rows, row: String, failure: Throwable, closeDialog: Driver.() -> Unit) {
     rows.fail(row, failure)
     runCatching { closeInternalErrors("$row-failed") }
-    runCatching { cancelErlangStep() }
     runCatching { closeDialog() }
 }
 
@@ -469,26 +467,13 @@ private fun SettingsDialogUiComponent.addElixirRow(home: String, erlang: String)
 private fun <T> Driver.addOnPage(page: SdkPage, add: SettingsDialogUiComponent.() -> T): T =
     inSettings(page) { add().also { clickButtonText("OK") } }
 
-/** [page]'s Add at [home], with [afterHome] run once the home is chosen: the name of the row it added within [timeout]. */
-fun SettingsDialogUiComponent.addRow(
-    page: SdkPage,
-    home: String,
-    timeout: Duration = 10.seconds,
-    afterHome: Driver.() -> Unit = {},
-): String {
+/** [page]'s Add at [home]: the name of the row it added within [timeout]. */
+fun SettingsDialogUiComponent.addRow(page: SdkPage, home: String, timeout: Duration = 10.seconds): String {
     val before = rowNames().toSet()
     x(LIST_ADD).click()
     driver.choosePath(page.chooserTitle, home)
-    driver.afterHome()
     waitFor("a row for the add at $home", timeout) { (rowNames().toSet() - before).isNotEmpty() }
     return (rowNames().toSet() - before).single()
-}
-
-/** An Erlang step that opens fails [row], whose failure cancels it. */
-fun Driver.checkNoErlangStep(rows: Rows, row: String) {
-    val asked = appearsReading("the Erlang step", 5.seconds) { dialogShown(ERLANG_STEP_TITLE) }
-    rows.check(row, "no Erlang step opens", !asked)
-    check(!asked) { "the Erlang step opened" }
 }
 
 /** The page's home field. */

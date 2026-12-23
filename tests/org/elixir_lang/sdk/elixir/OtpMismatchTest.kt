@@ -39,7 +39,7 @@ class OtpMismatchTest : PlatformTestCase() {
         val erlangSdk = registerErlangSdk(fakeHome("erlang/25.3"), otpVersion = "25.3")
         val elixirSdk = registerElixirSdkPairedWith(erlangSdk, elixirOtpMajor = "27")
 
-        assertEquals("27" to "25", detect(elixirSdk, erlangSdk))
+        assertEquals("27" to "25.3", detect(elixirSdk, erlangSdk))
     }
 
     fun testOtpMismatchOf_comparesMajorsNotFullVersions() {
@@ -119,7 +119,7 @@ class OtpMismatchTest : PlatformTestCase() {
             ElixirSdkValidation.otpMatch(fakeHome("elixir/homes"), fakeHome("erlang/homes")),
             OtpMatch.Mismatch::class.java,
         )
-        assertEquals("27" to "26", mismatch.elixirOtpMajor to mismatch.erlangOtpMajor)
+        assertEquals("27" to "26.2.5", mismatch.elixirOtpMajor to mismatch.otpVersion)
     }
 
     fun testOtpMatch_declinesForAHomeNotReadYet() {
@@ -138,7 +138,7 @@ class OtpMismatchTest : PlatformTestCase() {
 
     private fun detect(elixirSdk: Sdk, erlangSdk: Sdk): Pair<String, String>? =
         ReadAction.computeBlocking<OtpMatch.Mismatch?, Throwable> { ElixirSdkValidation.otpMismatchOf(elixirSdk, erlangSdk) }
-            ?.let { it.elixirOtpMajor to it.erlangOtpMajor }
+            ?.let { it.elixirOtpMajor to it.otpVersion }
 
     private fun registerErlangSdk(homePath: String, otpVersion: String?): Sdk {
         val sdk = SdkFixtures.register(

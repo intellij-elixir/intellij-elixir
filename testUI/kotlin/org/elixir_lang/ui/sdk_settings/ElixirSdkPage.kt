@@ -59,7 +59,7 @@ internal fun Driver.elixirModuleSdk(pyCharm: Boolean): String? = if (pyCharm) fa
 /** [body] as row [row]: a throw is that row's failure, with the dialogs it left open closed. What [body] returned, or null if it threw. */
 internal fun <T> Driver.pageRow(rows: Rows, row: String, body: () -> T): T? =
     runCatching(body).onFailure { failure ->
-        failedErlangStepRow(rows, row, failure) {
+        failedRow(rows, row, failure) {
             runCatching { closeProjectStructure() }
             cancelSettings()
         }

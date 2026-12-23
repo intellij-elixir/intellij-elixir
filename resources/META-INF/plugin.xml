@@ -256,10 +256,7 @@
                             open="true"/>
 
         <!-- Tool Manager settings, SDK checker, and settings page. Registered here (base
-             descriptor) so they load in every IDE including small IDEs (RubyMine). SDK
-             configuration is small-IDE-safe: ToolManagerSdkChecker.configureSdks assigns the
-             Facet SDK on small IDEs (ProcessOutput.isSmallIde branch) instead of the
-             Java-module SDK, and SdkRegistrar operates purely on the ProjectJdkTable. -->
+             descriptor) so they load in every IDE including small IDEs (RubyMine). -->
         <!--suppress LightServiceMigrationXML -->
         <projectService serviceImplementation="org.elixir_lang.tool_manager.ToolManagerSettings"/>
         <!--suppress LightServiceMigrationXML -->

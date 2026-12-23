@@ -40,15 +40,24 @@ object SdkRefusals {
     }
 
     /**
-     * Posts "Can't run '[name]': " and each distinct one of [refusals]' sentences, with the links of each cause's
-     * notice. With no [project], links that need one are left out.
+     * Posts "Can't run '[name]': " with [sentences], each distinct one of [refusals]' unless given, a link asking the
+     * chooser for the modules [toChoose], if any, and the links of each refusal's notice. With no [project], links that
+     * need one are left out.
      */
-    fun report(project: Project?, name: String, refusals: List<SdkRefusal>) {
-        if (refusals.isEmpty()) return
-        val text = "Can't run '$name': " + refusals.distinct().joinToString(" ", transform = SdkRefusal::sentence)
+    fun report(
+        project: Project?,
+        name: String,
+        refusals: List<SdkRefusal>,
+        sentences: List<String> = refusals.distinct().map(SdkRefusal::sentence),
+        toChoose: List<Module> = emptyList(),
+    ) {
+        if (sentences.isEmpty()) return
+        val text = "Can't run '$name': " + sentences.joinToString(" ")
+        val names = toChoose.map(Module::getName)
+        val choose = project?.let { choose(it, names, { names }) }
         val notices = noticesOf(refusals, project?.let(::toolManagerOffers).orEmpty())
         Notification(GROUP, "", StringUtil.escapeXmlEntities(text), NotificationType.ERROR)
-            .addLinks(notices.flatMap { linksOf(project, it) })
+            .addLinks(listOfNotNull(choose) + notices.flatMap { linksOf(project, it) })
             .notify(project)
     }
 }

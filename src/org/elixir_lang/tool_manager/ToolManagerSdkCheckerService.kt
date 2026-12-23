@@ -1,5 +1,8 @@
 package org.elixir_lang.tool_manager
 
+import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.application.asContextElement
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.Disposable
@@ -8,8 +11,11 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ModuleRootListener
 import com.intellij.openapi.util.CheckedDisposable
 import com.intellij.openapi.util.Disposer
+import com.intellij.platform.ide.progress.withBackgroundProgress
+import com.intellij.util.concurrency.annotations.RequiresEdt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -20,6 +26,7 @@ import org.elixir_lang.trust.onTrustChange
 import org.elixir_lang.util.ElixirCoroutineService
 import org.elixir_lang.util.awaitJpsProjectLoaded
 import com.intellij.util.messages.Topic
+import java.awt.Component
 import java.nio.file.Path
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -34,9 +41,7 @@ private val LOG = logger<ToolManagerSdkCheckerService>()
  * - Triggers a (debounced) scan when [ToolManagerSettings], the project's trust or module roots change.
  * - Runs [ToolManagerSdkChecker.resolveVersions] on a background IO thread.
  * - Publishes raw scan results on [SCAN_TOPIC] for downstream consumers (e.g. [ToolManagerSdkAnalyser]).
- * - Exposes [configureSdks] for action buttons created by UI consumers.
- *
- * This service has **no knowledge of the UI** - it only produces scan results.
+ * - Runs [configure] for the links and buttons UI consumers create.
  */
 @Suppress("LightServiceMigrationCode")
 internal class ToolManagerSdkCheckerService(private val project: Project) : Disposable {
@@ -68,6 +73,9 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
 
     @Volatile
     private var triggerLifetime: CheckedDisposable = newTriggerLifetime()
+
+    /** The calls of [configure] still running, in order; read and written on the EDT alone. */
+    private var configuring = emptyList<Configuring>()
 
     init {
         val connection = project.messageBus.connect(this)
@@ -183,14 +191,37 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
     }
 
     /**
-     * Configures module SDKs from the given [assignments].
-     *
-     * Delegates to [ToolManagerSdkChecker.configureSdks].
-     *
-     * Must be called from a blocking context on the EDT (e.g. `AnAction.actionPerformed`).
+     * Starts giving each of [targets] the Elixir SDK its pins name, in the background, and returns at once. A dialog it
+     * needs opens over [acting], where the user clicked. A target a call still running holds, with no SDK picked for it
+     * or page cancelled since, is left out, and the rest follow the last of those calls; with none left, that last call's
+     * job is returned.
      */
-    fun configureSdks(assignments: Map<String, ToolManagerVersions>) =
-        checker.configureSdks(assignments)
+    @RequiresEdt
+    fun configure(targets: List<PinsTarget>, acting: Component): Job {
+        configuring = configuring.filter { it.job.isActive }
+        val last = configuring.lastOrNull()?.job
+        val running = clicks()
+        val held = ReadAction.computeBlocking<List<ClickedTarget>, Throwable> { running.filter { it.isWanted(running) } }
+        val clicked = ReadAction.computeBlocking<List<ClickedTarget>, Throwable> { targets.map { ClickedTarget(project, it) } }
+        val left = clicked.filterNot { held.any(it::sameAs) }
+        if (last != null && left.isEmpty()) return last
+        val toolName = targets.firstOrNull()?.pins?.toolManagerName ?: "tool manager"
+        val job = scope.launch(ModalityState.stateForComponent(acting).asContextElement()) {
+            last?.join()
+            withBackgroundProgress(project, "Configuring Elixir SDK from $toolName") {
+                ConfigureFromPins(project, acting, ::clicks).configure(toolName, left, held + left)
+            }
+        }
+        configuring += Configuring(job, left)
+        return job
+    }
+
+    /** A call of [configure]: its [job], and the [targets] it is giving their SDK. */
+    private class Configuring(val job: Job, val targets: List<ClickedTarget>)
+
+    /** What the calls of [configure] still running are giving their SDK, in the order of the clicks. */
+    @RequiresEdt
+    private fun clicks(): List<ClickedTarget> = configuring.flatMap { it.targets }
 
     override fun dispose() {
         scope.cancel()

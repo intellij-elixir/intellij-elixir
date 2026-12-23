@@ -19,7 +19,7 @@ import org.elixir_lang.ui.sdk_settings.checkWorksInAnEditor
 import org.elixir_lang.ui.sdk_settings.clickApply
 import org.elixir_lang.ui.sdk_settings.closeInternalErrors
 import org.elixir_lang.ui.sdk_settings.errorsDuring
-import org.elixir_lang.ui.sdk_settings.failedErlangStepRow
+import org.elixir_lang.ui.sdk_settings.failedRow
 import org.elixir_lang.ui.sdk_settings.launchIdea
 import org.elixir_lang.ui.sdk_settings.pageRow
 import org.elixir_lang.ui.sdk_settings.stageIdeaProject
@@ -63,7 +63,7 @@ class SdkPageBrowseTest {
                     rows.check(row, "the pairing '${stored.pairedErlang}' is still '$erlang'", stored.pairedErlang == erlang)
                     moved to erlang
                 }.onFailure { failure ->
-                    driver.failedErlangStepRow(rows, row, failure) {
+                    driver.failedRow(rows, row, failure) {
                         val projectStructure = ui.projectStructure()
                         if (projectStructure.present()) {
                             // An Apply relabels Cancel as Close.

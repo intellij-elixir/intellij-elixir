@@ -32,7 +32,6 @@ import org.elixir_lang.sdk.elixir.ElixirSdkMutation
 import org.elixir_lang.sdk.erlang.PairingRepairs
 import org.elixir_lang.sdk.erlang_dependent.Asked
 import org.elixir_lang.sdk.erlang_dependent.NO_ERLANG
-import org.elixir_lang.sdk.erlang_dependent.ScriptedErlangStep
 import org.elixir_lang.sdk.erlang_dependent.ScriptedFileChooserFactory
 import org.elixir_lang.sdk.erlang_dependent.elixirAdditionalData
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
@@ -694,7 +693,7 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
         assertFalse("no hint to save and reopen", page.showsSaveHint(copy))
     }
 
-    fun testANewSdkWithNoMatchAsksForAnErlangAndIsRefused() = addingInASmallIde {
+    fun testANewSdkWithNoMatchAsksForAnErlangAndIsRefused() = inASmallIde {
         registerErlang("Erlang Matching No Add", "27.3.4")
         val page = openPage()
 
@@ -706,7 +705,7 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
         assertApplyRefused(NO_ERLANG) { page.apply() }
     }
 
-    fun testAMatchingRegisteredErlangIsPreselected() = addingInASmallIde {
+    fun testAMatchingRegisteredErlangIsPreselected() = inASmallIde {
         registerErlang("Erlang Not Matching The Add", "27.3.4")
         val matching = registerErlang("Erlang Matching The Add", "28.1")
         val page = openPage()
@@ -718,7 +717,7 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
         page.assertDoesNotAskForAnErlang(added)
     }
 
-    fun testAPickNamesANewSdkAfterItsErlang() = addingInASmallIde {
+    fun testAPickNamesANewSdkAfterItsErlang() = inASmallIde {
         val first = registerErlang("Erlang First Picked", "28.1")
         val second = registerErlang("Erlang Picked Later", "28.2")
         val page = openPage()
@@ -732,7 +731,7 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
         assertEquals("the Name follows a later pick", nameAfter(elixirHome, second), page.nameShown(added))
     }
 
-    fun testATypedNameIsKept() = addingInASmallIde {
+    fun testATypedNameIsKept() = inASmallIde {
         val erlang = registerErlang("Erlang Picked After A Typed Name", "28.1")
         val page = openPage()
         val added = addOnThePage(page, elixirInstall("1.18.4", "28"))
@@ -743,7 +742,7 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
         assertEquals("Elixir Typed Name", page.nameShown(added))
     }
 
-    fun testASecondSdkOnTheInstallGetsANumber() = addingInASmallIde {
+    fun testASecondSdkOnTheInstallGetsANumber() = inASmallIde {
         val erlang = registerErlang("Erlang Of Two Adds", "28.1")
         val page = openPage()
         val elixirHome = elixirInstall("1.18.4", "28")
@@ -782,7 +781,7 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
         assertEquals("Elixir Edited With No Data", noData.name)
     }
 
-    fun testCancelTakesOutAnErlangMadeInTheField() = addingInASmallIde {
+    fun testCancelTakesOutAnErlangMadeInTheField() = inASmallIde {
         registerErlang("Erlang Registered Beside A Field Add", "27.3.4")
         val page = openPage()
         val added = addOnThePage(page, elixirInstall("1.18.4", "28"))
@@ -797,7 +796,7 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
         assertFalse("nor does the table", inTableAt(erlangHome))
     }
 
-    fun testApplyThenCancelKeepsBoth() = addingInASmallIde {
+    fun testApplyThenCancelKeepsBoth() = inASmallIde {
         registerErlang("Erlang Registered Beside An Applied Field Add", "27.3.4")
         val page = openPage()
         val elixirHome = elixirInstall("1.18.4", "28")
@@ -813,7 +812,7 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
         assertTrue("the Erlang SDK", inTableAt(erlangHome))
     }
 
-    fun testAnErlangMadeAndReplacedInTheFieldIsSavedOnApply() = addingInASmallIde {
+    fun testAnErlangMadeAndReplacedInTheFieldIsSavedOnApply() = inASmallIde {
         registerErlang("Erlang Registered Beside Two Field Adds", "27.3.4")
         val page = openPage()
         val elixirHome = elixirInstall("1.18.4", "28")
@@ -1674,7 +1673,7 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
      * Adds an Elixir SDK through the page's "+" and picks an OTP 28 Erlang SDK in its field, then hands [check] the
      * page, the model the page held before the add, and the Elixir install. The page stays open for [check].
      */
-    private fun addThroughThePage(check: (SdksPage, ProjectSdksModel, String) -> Unit) = addingInASmallIde {
+    private fun addThroughThePage(check: (SdksPage, ProjectSdksModel, String) -> Unit) = inASmallIde {
         val elixirHome = elixirInstall("1.18.4", "28")
         val erlang = registerErlang("Erlang Picked For An Add", "28.1")
         val page = openPage()
@@ -1686,22 +1685,9 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
         check(page, model, elixirHome)
     }
 
-    /** What the adds asked, in order. */
-    private val asked = Asked()
-
-    /** Runs [test] as the small IDEs, and then checks that none of its adds asked the Erlang step: the page asks instead. */
-    private fun addingInASmallIde(test: () -> Unit) = inASmallIde {
-        test()
-        assertFalse("an add asked the Erlang step; asked ${asked.events}", "erlang" in asked.events)
-    }
-
-    /**
-     * Clicks [page]'s "+", picks [home] in the home chooser, and returns the copy the page then selects. Should the add
-     * ask the Erlang step, the step is cancelled and [asked] says so.
-     */
+    /** Clicks [page]'s "+", picks [home] in the home chooser, and returns the copy the page then selects. */
     private fun addOnThePage(page: SdksPage, home: String): ProjectJdkImpl {
-        ScriptedErlangStep(asked, ScriptedErlangStep.cancel).install(testRootDisposable)
-        ScriptedFileChooserFactory(asked, home).install(testRootDisposable)
+        ScriptedFileChooserFactory(Asked(), home).install(testRootDisposable)
         ActionUtil.performAction(ToolbarDecorator.findAddButton((page.root as Splitter).firstComponent)!!, TestActionEvent.createTestEvent())
         return page.selected!!
     }

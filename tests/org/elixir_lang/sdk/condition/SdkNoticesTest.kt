@@ -58,13 +58,13 @@ import org.elixir_lang.package_manager.DepState
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.erlang_dependent.Asked
-import org.elixir_lang.sdk.erlang_dependent.ScriptedErlangStep
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.RecordedChooser
 import org.elixir_lang.sdk.choice.ScriptedSdkDialog
 import org.elixir_lang.sdk.choice.dispatchForAWhile
 import org.elixir_lang.sdk.choice.takenInFor
 import org.elixir_lang.sdk.condition.rescan
+import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.condition.rescan as scanAndTell
 import org.elixir_lang.sdk.elixir.SettingsPage
 import org.elixir_lang.sdk.wsl.MockWslCompatService
@@ -98,6 +98,8 @@ class SdkNoticesTest : HeavyTestCase() {
     override fun setUpProject() {
         super.setUpProject()
         if (getTestName(false) == "TheFirstNoticesAfterOpenWaitForSmartMode") {
+            // The first scan, of a project whose modules aren't loaded, is over before indexing starts.
+            scanToldEarly()
             dumb = DumbModeTestUtils.startEternalDumbModeTask(project)
         }
     }
@@ -835,7 +837,7 @@ class SdkNoticesTest : HeavyTestCase() {
             click(first, CONFIGURE_FROM_MISE, project)
 
             assertSame("none posted after it", first, posted().last())
-            assertNotNull("hub configured", ModuleRootManager.getInstance(hub).sdk)
+            SdkFixtures.waitUntil("hub is configured") { ModuleRootManager.getInstance(hub).sdk != null }
             assertEquals("alpha left on its own SDK", working.name, ModuleRootManager.getInstance(alpha).sdk?.name)
         } finally {
             runInEdtAndWait { table.restore() }
@@ -1293,11 +1295,8 @@ class SdkNoticesTest : HeavyTestCase() {
             assertEquals(listOf(project to SettingsPage.MODULE_SDKS), chooser.settingsOpened)
 
             click(pins().single(), CONFIGURE_FROM_MISE, project)
-            assertEquals(
-                "hub configured from mise's pin",
-                FileUtil.toSystemIndependentName(offer.elixir!!.installPath),
-                ModuleRootManager.getInstance(hub).sdk?.homePath,
-            )
+            val pinned = FileUtil.toSystemIndependentName(offer.elixir!!.installPath)
+            SdkFixtures.waitUntil("hub is configured from mise's pin") { ModuleRootManager.getInstance(hub).sdk?.homePath == pinned }
         } finally {
             runInEdtAndWait { table.restore() }
         }
@@ -1389,6 +1388,20 @@ class SdkNoticesTest : HeavyTestCase() {
         rescan()
 
         assertEquals(listOf(listOf(CHOOSE_ELIXIR_SDK)), shown().map(Shown::links))
+    }
+
+    fun testConfigureFromOpensANewElixirSdksPageOverTheClickedLink() {
+        mise.pins(elixirInstall("1.18.4", "27"), null)
+        toolManagerRoot(elixirModule("hub"))
+        rescan()
+        onScreen(posted().single())
+        ToolManagerSdkCheckerService.getInstance(project)
+        SdkFixtures.waitUntil("mise's offer: ${shown()}") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
+
+        click(posted().last(), CONFIGURE_FROM_MISE, project)
+
+        SdkFixtures.waitUntil("the new SDK's page opens") { dialog.opened.isNotEmpty() }
+        assertEquals(CONFIGURE_FROM_MISE, (dialog.parents.single() as JLabel).text)
     }
 
     fun testNoWorkingElixirSdkGivesChooseAlone() {
@@ -1711,12 +1724,8 @@ class SdkNoticesTest : HeavyTestCase() {
         assertNamesNoSdkOfItsOwn(alpha)
     }
 
-    /** Records any Erlang step or question asked until the test ends, each answered by cancelling. */
-    private fun noAsk(): Asked =
-        Asked().also { asked ->
-            asked.recordMessages(testRootDisposable)
-            ScriptedErlangStep(asked, ScriptedErlangStep.cancel, ScriptedErlangStep.cancel).install(testRootDisposable)
-        }
+    /** Records any question asked until the test ends, each answered by cancelling. */
+    private fun noAsk(): Asked = Asked().also { it.recordMessages(testRootDisposable) }
 
     /** A working Elixir SDK [name] on a home on disk, paired with [erlang]. */
     private fun pairedWith(name: String, erlang: Sdk): Sdk =

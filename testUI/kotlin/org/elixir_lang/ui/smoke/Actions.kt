@@ -14,6 +14,7 @@ import com.intellij.driver.sdk.ui.components.elements.dialog
 import com.intellij.driver.sdk.ui.components.settings.settingsDialog
 import com.intellij.driver.sdk.ui.ui
 import com.intellij.driver.sdk.ui.xQuery
+import com.intellij.driver.sdk.waitForIndicators
 import org.elixir_lang.ui.code_intelligence.FeatureProbes
 import org.elixir_lang.ui.code_intelligence.GestureNotStarted
 import org.elixir_lang.ui.code_intelligence.Reading
@@ -23,12 +24,14 @@ import org.elixir_lang.ui.framework.core.clearElixirSdk
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.isSdk
 import org.elixir_lang.ui.framework.core.projectStructurePage
+import org.elixir_lang.ui.framework.pickInMenu
 import org.elixir_lang.ui.sdk_choice.chooserShows
 import org.elixir_lang.ui.sdk_choice.moduleSdk
 import org.elixir_lang.ui.sdk_choice.pickInRow
 import org.elixir_lang.ui.sdk_proof.sdkBannerTexts
 import org.elixir_lang.ui.sdk_settings.cancelSettings
 import org.elixir_lang.ui.sdk_settings.closeProjectStructure
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** Tools > Elixir > [item]'s notification, as its balloon shows it. */
@@ -42,6 +45,8 @@ internal fun FeatureProbes.toolsElixirNoticed(item: String, title: String): Read
  */
 internal fun FeatureProbes.sdkChosen(module: String, sdk: String): Reading = probe {
     whileOn({ cleared -> if (cleared) driver.clearElixirSdk() else driver.assignElixirSdk() }) {
+        // Clearing the SDK changes the project's roots, and a menu opened while the IDE takes that in can close.
+        driver.waitForIndicators(1.minutes)
         toolsElixir("Choose Elixir SDK...")
         if (!driver.chooserShows()) throw GestureNotStarted("Choose Elixir SDK... showed no chooser")
         driver.chooser().closedAfter { driver.chooser().pickInRow(module, isSdk(sdk)) }
@@ -113,7 +118,10 @@ internal fun FeatureProbes.sdksDeleted(title: String, file: String): Reading = p
     "$notice\n${banner.joinToString(" ").ifEmpty { "no banner" }}"
 }
 
-private fun FeatureProbes.toolsElixir(item: String) = driver.ideFrame { openMenuItem("Tools", "Elixir", item) }
+private fun FeatureProbes.toolsElixir(item: String) = driver.ideFrame {
+    // The Main Menu button's own action isn't registered, and each of the menu's is.
+    driver.pickInMenu(isItems = { it != null }) { openMenuItem("Tools", "Elixir", item) }
+}
 
 /** [gesture]'s notification titled [title]; notifications already shown are closed first, so none is taken for it. */
 private fun FeatureProbes.noticed(title: String, gesture: () -> Unit): String {

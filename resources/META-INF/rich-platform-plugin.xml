@@ -44,9 +44,7 @@
                             overrides="true"/>
 
         <!-- Tool Manager settings, SDK checker, and settings page are registered in the base
-             plugin.xml so they load in small IDEs (RubyMine, etc.) too. SDK configuration is
-             small-IDE-safe: ToolManagerSdkChecker.configureSdks assigns the Facet SDK on small
-             IDEs (see ProcessOutput.isSmallIde branch) instead of the Java-module SDK. -->
+             plugin.xml so they load in small IDEs (RubyMine, etc.) too. -->
     </extensions>
     <applicationListeners>
         <listener class="org.elixir_lang.trust.CancelBuildsOnTrustChange"

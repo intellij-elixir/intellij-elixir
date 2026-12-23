@@ -27,8 +27,7 @@ import javax.swing.JLabel
  * Settings > Languages & Frameworks > Elixir > Tool Managers: the project's tool manager, None or one of
  * [BuiltInToolManagers], and whether its environment applies.
  *
- * Registered in the base `plugin.xml`, so available in every IDE including the small IDEs. SDK configuration is
- * small-IDE-safe (see [ToolManagerSdkChecker.configureSdks]).
+ * Registered in the base `plugin.xml`, so available in every IDE including the small IDEs.
  */
 internal class ToolManagerConfigurable(private val project: Project) : Configurable {
     private val settings: ToolManagerSettings get() = ToolManagerSettings.getInstance(project)

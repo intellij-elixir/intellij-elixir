@@ -13,7 +13,7 @@ import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.SdkPage
 import org.elixir_lang.ui.sdk_settings.appears
 import org.elixir_lang.ui.sdk_settings.appearsReading
-import org.elixir_lang.ui.sdk_settings.failedErlangStepRow
+import org.elixir_lang.ui.sdk_settings.failedRow
 import org.elixir_lang.ui.sdk_settings.launchIdea
 import org.elixir_lang.ui.sdk_settings.openInThisWindow
 import org.elixir_lang.ui.sdk_settings.stored
@@ -108,8 +108,8 @@ class WizardChooserTest {
     }
 
     /**
-     * Add... with the Elixir home [home]: no Erlang step, and the new SDK's page opens with [erlang] preselected, whose OK
-     * saves it. The chooser selects the SDK it made, which is answered.
+     * Add... with the Elixir home [home]: the new SDK's page opens with [erlang] preselected, whose OK saves it. The
+     * chooser selects the SDK it made, which is answered.
      */
     private fun NewProjectDialogUI.addSelectsWhatItMakes(rows: Rows, home: String, erlang: String, erlangVersion: String): String {
         x("//div[@class='SdkChoicePanel']//div[@class='JButton' and @text='Add...']").click()
@@ -128,10 +128,10 @@ class WizardChooserTest {
     private fun Driver.project(name: String) = getOpenProjects().firstOrNull { it.getName() == name }
 
     private fun NewProjectDialogUI.failedKeepingWizard(rows: Rows, row: String, failure: Throwable) =
-        driver.failedErlangStepRow(rows, row, failure) { cancelDialogs(SdkPage.ELIXIR.chooserTitle, CONFIGURE_SDK) }
+        driver.failedRow(rows, row, failure) { cancelDialogs(SdkPage.ELIXIR.chooserTitle, CONFIGURE_SDK) }
 
     private fun Driver.failedClosingWizard(rows: Rows, row: String, failure: Throwable) =
-        failedErlangStepRow(rows, row, failure) { cancelDialogs("New Project", "New Module") }
+        failedRow(rows, row, failure) { cancelDialogs("New Project", "New Module") }
 
     private companion object {
         const val PROJECT = "wizard_chooser"

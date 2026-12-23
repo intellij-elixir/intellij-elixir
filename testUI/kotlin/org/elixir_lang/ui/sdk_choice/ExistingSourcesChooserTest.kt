@@ -4,7 +4,7 @@ import org.elixir_lang.ui.sdk_proof.ExpectedSdk
 import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.appears
-import org.elixir_lang.ui.sdk_settings.failedErlangStepRow
+import org.elixir_lang.ui.sdk_settings.failedRow
 import org.elixir_lang.ui.sdk_settings.launchIdea
 import org.junit.jupiter.api.Test
 import kotlin.time.Duration.Companion.seconds
@@ -28,7 +28,7 @@ class ExistingSourcesChooserTest {
                 val set = appears("the module's SDK", 30.seconds) { moduleSdk() == elixir }
                 rows.check(ROW, "the module's SDK '${moduleSdk()}' is the pick '$elixir'", set)
                 proveSdk(rows, ROW, DETECTED, "", ExpectedSdk(elixir, homes.elixir.a), ExpectedSdk(erlang, homes.erlang.a))
-            }.onFailure { failure -> failedErlangStepRow(rows, ROW, failure) { cancelDialogs(IMPORT_PROJECT) } }
+            }.onFailure { failure -> failedRow(rows, ROW, failure) { cancelDialogs(IMPORT_PROJECT) } }
         }
         rows.assertAllHeld()
     }

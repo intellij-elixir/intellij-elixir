@@ -58,6 +58,7 @@ import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.Type
 import org.elixir_lang.tool_manager.BuiltInToolManagers
 import org.elixir_lang.tool_manager.ElixirToolManager
+import org.elixir_lang.tool_manager.PinnedTool
 import org.elixir_lang.tool_manager.PinsModel
 import org.elixir_lang.tool_manager.PinsPlan
 import org.elixir_lang.tool_manager.ToolManagerOptIns
@@ -552,7 +553,7 @@ class SdkRowsDialog(
             val (answer, pins, plan) = withContext(Dispatchers.IO) {
                 val answer = resolveFirst({ ToolManagerUse.of(project).pinReaders }, listOf(folder))[folder]
                 val pins = (answer as? ToolManagerResult.Success)?.versions
-                Triple(answer, pins, pins?.elixir?.takeIf { it.installed }?.let { ToolManagerPins.plan(it.installPath, listOf(pins)) })
+                Triple(answer, pins, pins?.let { ToolManagerPins.plan(it) })
             }
             // The chooser's own modality, so an answer can't land while OK makes the SDKs.
             val modality = modalityOf(rowsPanel)
@@ -563,7 +564,10 @@ class SdkRowsDialog(
                 when (plan) {
                     is PinsPlan.Paired -> row.offer(pins!!)
                     is PinsPlan.OnInstall -> row.preselect(plan.sdk)
-                    PinsPlan.NeedsErlang -> row.say(needsErlang(row, pins!!))
+                    PinsPlan.NeedsErlang -> row.say(needsErlang(row, pins!!, "Elixir ${pins.elixir?.version} but no Erlang"))
+                    is PinsPlan.NotInstalled -> if (plan.tool == PinnedTool.ERLANG) {
+                        row.say(needsErlang(row, pins!!, "Erlang ${plan.version}, which isn't installed"))
+                    }
                     is PinsPlan.Several -> {}
                     null -> (answer as? ToolManagerResult.Error)?.let { error ->
                         row.say(XmlStringUtil.wrapInHtml("${StringUtil.escapeXmlEntities(row.name)}: ${error.description}"), retry = true)
@@ -583,9 +587,7 @@ class SdkRowsDialog(
         if (answered.size == askedRows.size) agreedPins(answered.values)?.let { projectRow?.offer(it) }
     }
 
-    private fun needsErlang(row: Row, pins: ToolManagerVersions): String =
-        "${row.name}: ${managerName(pins)} pins " +
-            (pins.erlang?.let { "Erlang ${it.version}, which isn't installed" } ?: "Elixir ${pins.elixir?.version} but no Erlang")
+    private fun needsErlang(row: Row, pins: ToolManagerVersions, why: String): String = "${row.name}: ${managerName(pins)} pins $why"
 
     /** The boxes show while a row holds an entry, ticked as the project's choice has its tool manager. */
     private fun boxesFollow() {
@@ -804,7 +806,7 @@ class SdkRowsDialog(
         while (holding.isNotEmpty()) {
             val pins = holding.first().heldPins!!
             val (same, rest) = holding.partition { it.heldPins!!.samePins(pins) }
-            val made = modelUnderProgress(rowsPanel, managerName(pins), pins)
+            val made = modelUnderProgress(project, rowsPanel, managerName(pins), pins)
             // Making it can pair an SDK the table had, so the model's copy and its refusal are read afresh.
             val found = (made as? PinsModel.Found)?.sdk
             found?.let { followTable(setOf(it)) }
@@ -816,7 +818,7 @@ class SdkRowsDialog(
                     is PinsModel.Found -> row.dropEntry(found, null)
                     is PinsModel.Several -> row.dropEntry(null, severalSdks(row, pins))
                     // The entry stays, so picking it again makes its pins again.
-                    PinsModel.None -> {
+                    PinsModel.Cancelled, PinsModel.Failed, PinsModel.NotInstalled -> {
                         bySelf(row.reopen)
                         row.say(madeNoSdk(row, pins))
                     }

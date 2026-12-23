@@ -20,7 +20,6 @@ import org.elixir_lang.sdk.SdkFixtures.settle
 import org.elixir_lang.sdk.SdkFixtures.storedErlangHome
 import org.elixir_lang.sdk.SdkFixtures.storedErlangName
 import org.elixir_lang.sdk.erlang_dependent.Asked
-import org.elixir_lang.sdk.erlang_dependent.ScriptedErlangStep
 import java.io.File
 import org.intellij.erlang.sdk.ErlangSdkType as IntellijErlangSdkType
 
@@ -117,7 +116,6 @@ class IntellijErlangPairingsTest : PlatformTestCase() {
 
     fun testARenameAndAMoveThenADeleteInTheDialogAsksNothing() {
         val (erlang, elixir) = paired("Dialog rehomes and deletes")
-        ScriptedErlangStep(asked, ScriptedErlangStep.cancel).install(testRootDisposable)
 
         inADialog {
             rename(erlang, "Dialog rehomes and deletes Erlang renamed")
@@ -160,7 +158,6 @@ class IntellijErlangPairingsTest : PlatformTestCase() {
         rename(erlang, "Dialog deletes Erlang renamed")
         model.apply()
         settle()
-        ScriptedErlangStep(asked, ScriptedErlangStep.cancel).install(testRootDisposable)
 
         SdkConfigurationUtil.removeSdk(ProjectJdkTable.getInstance().findJdk("Dialog deletes Erlang renamed")!!)
         settle()

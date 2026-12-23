@@ -24,7 +24,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * On PyCharm's Settings > Elixir > SDKs: an Elixir SDK added there asks for its Erlang SDK in the platform's SDK field on
- * its page, as Project Structure's does, with no Erlang step; Apply is refused until one is chosen; and Cancel takes out
+ * its page, as Project Structure's does; Apply is refused until one is chosen; and Cancel takes out
  * the Erlang SDKs the field made, and the data a refused Apply gave a saved SDK. Each row that adds an SDK ends with it
  * working in an editor.
  */
@@ -76,7 +76,7 @@ class SettingsAddTest {
     }
 
     /**
-     * Settings opened over an opened project: an add asks for an Erlang in the field, with no step, and Apply is refused;
+     * Settings opened over an opened project: an add asks for an Erlang in the field, and Apply is refused;
      * then a Detected Erlang picked, and the one OK saves both, paired.
      */
     private fun Driver.asksAndIsRefused(homes: Homes, detected: List<String>) {
@@ -84,7 +84,7 @@ class SettingsAddTest {
         val erlangHome = detected.first()
         val before = tableNames()
         val elixir = inSettings(SdkPage.ELIXIR) {
-            addFromDisk(ASKS, homes.elixir.a)
+            addFromDisk(homes.elixir.a)
             checkAsks(ASKS)
             clickApply()
             checkRefused(ASKS)
@@ -137,7 +137,7 @@ class SettingsAddTest {
 
         openPyCharmProject("settings_add_cancel")
         val elixir = inSettings(SdkPage.ELIXIR) {
-            addFromDisk(CANCEL, homes.elixir.a)
+            addFromDisk(homes.elixir.a)
             pickDetected(second)
             Thread.sleep(SETTLE_MS)
             val elixir = nameField().text
@@ -161,7 +161,7 @@ class SettingsAddTest {
         openPyCharmProject("settings_add_replaced")
         val (_, _, firstHome, secondHome) = detected
         val elixir = inSettings(SdkPage.ELIXIR) {
-            addFromDisk(REPLACED, homes.elixir.a)
+            addFromDisk(homes.elixir.a)
             pickDetected(firstHome)
             Thread.sleep(SETTLE_MS)
             pickDetected(secondHome)
@@ -205,7 +205,7 @@ class SettingsAddTest {
         val welcome = appears("PyCharm's welcome", 30.seconds) { frameOf(WELCOME).present() }
         rows.check(PRESELECTED, "Settings opens over PyCharm's welcome", welcome)
         val elixir = inSettings(SdkPage.ELIXIR) {
-            addFromDisk(PRESELECTED, homes.elixir.a)
+            addFromDisk(homes.elixir.a)
             checkNeverAsked(rows, PRESELECTED)
             checkPreselects(rows, PRESELECTED, erlangB)
             checkNeverAsked(rows, PRESELECTED)
@@ -229,7 +229,7 @@ class SettingsAddTest {
         val home = mapOf(erlangA to homes.erlang.a, erlangB to homes.erlang.b)
         val typed = "Elixir Typed On Settings"
         val (picked, kept) = inSettings(SdkPage.ELIXIR) {
-            addFromDisk(NAME, homes.elixir.a)
+            addFromDisk(homes.elixir.a)
             val listed = openSdkField { isSdk(erlangA)(it) || isSdk(erlangB)(it) }
             driver.popupList().keyboard { key(KeyEvent.VK_ESCAPE) }
             rows.check(NAME, "the field lists '$erlangA' and '$erlangB': $listed", listed.any(isSdk(erlangA)) && listed.any(isSdk(erlangB)))
@@ -240,7 +240,7 @@ class SettingsAddTest {
             rows.check(NAME, "the Name follows a pick of '$other': '${nameField().text}'", named)
             val first = nameField().text
 
-            addFromDisk(NAME, homes.elixir.a)
+            addFromDisk(homes.elixir.a)
             pickInField(other)
             val numbered = appears("the numbered Name", 10.seconds) { nameField().text == "$first (2)" }
             rows.check(NAME, "a second SDK on the install, on '$other', is '$first (2)': '${nameField().text}'", numbered)
@@ -263,7 +263,7 @@ class SettingsAddTest {
         val install = Homes.stageErlangInstall()
         openPyCharmProject("settings_add_install")
         val elixir = inSettings(SdkPage.ELIXIR) {
-            val added = addFromDisk(INSTALL, homes.elixir.b)
+            val added = addFromDisk(homes.elixir.b)
             val selected = selectedRows()
             rows.check(INSTALL, "it is selected: $selected", selected == listOf(added))
             clickSdkFieldRow(::isErlangRow)
@@ -330,7 +330,7 @@ class SettingsAddTest {
     private fun Driver.cancelled(case: String, elixirHome: String, gesture: SettingsDialogUiComponent.(table: List<String>) -> Unit) {
         val table = tableNames()
         inSettings(SdkPage.ELIXIR) {
-            addFromDisk(CANCEL, elixirHome)
+            addFromDisk(elixirHome)
             gesture(table)
             Thread.sleep(SETTLE_MS)
             clickButtonText("Cancel")
@@ -347,9 +347,8 @@ class SettingsAddTest {
         }
     }
 
-    /** The page's Add at [home], through the folder chooser alone; the row it added. An Erlang step that opens fails [row]. */
-    private fun SettingsDialogUiComponent.addFromDisk(row: String, home: String): String =
-        addRow(SdkPage.ELIXIR, home, 30.seconds) { checkNoErlangStep(rows, row) }
+    /** The page's Add at [home]; the row it added. */
+    private fun SettingsDialogUiComponent.addFromDisk(home: String): String = addRow(SdkPage.ELIXIR, home, 30.seconds)
 
     /** [sdk] renamed [name], and Apply saves it with no refusal. */
     private fun SettingsDialogUiComponent.checkRenameApplies(row: String, sdk: String, name: String) {
@@ -406,7 +405,7 @@ class SettingsAddTest {
         val errors = errorsDuring(row) {
             runCatching { body() }.onFailure { failure ->
                 runCatching { popupList().keyboard { key(KeyEvent.VK_ESCAPE) } }
-                failedErlangStepRow(rows, row, failure) { cancelSettings() }
+                failedRow(rows, row, failure) { cancelSettings() }
             }
         }
         rows.check(row, "no IDE error: $errors", errors.isEmpty())

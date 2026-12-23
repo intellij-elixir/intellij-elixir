@@ -47,11 +47,13 @@ import org.elixir_lang.sdk.condition.unpaired
 import org.elixir_lang.sdk.elixir.ElixirVersions
 import org.elixir_lang.sdk.elixir.OtpMajor
 import org.elixir_lang.sdk.elixir.SettingsPage
+import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.tool_manager.ToolManagerSettings
 import javax.swing.JComponent
+import javax.swing.SwingUtilities
 
 private const val CHOOSE = "Choose Elixir SDK..."
 private const val CHOOSE_ERLANG = "Choose Erlang SDK..."
@@ -253,8 +255,25 @@ class ProviderTest : HeavyTestCase() {
     }
 
     fun testAToolManagersOfferLeadsTheLinks() {
+        val file = fileMiseOffersToConfigure { pinsTheOffer() }
+
+        assertEquals(listOf("Configure from mise", CHOOSE), banner(project, file).links)
+    }
+
+    fun testConfigureFromOpensANewElixirSdksPageOverTheBanner() {
+        val file = fileMiseOffersToConfigure { pins(elixirInstall("1.18.4", "27"), null) }
+        val panel = banner(project, file)
+
+        panel.click("Configure from mise")
+
+        SdkFixtures.waitUntil("the new SDK's page opens") { dialog.opened.isNotEmpty() }
+        assertTrue(SwingUtilities.isDescendingFrom(dialog.parents.single(), panel))
+    }
+
+    /** An Elixir file in a module with no SDK that mise, pinning what [pin] has it pin, has answered for. */
+    private fun fileMiseOffersToConfigure(pin: FakeToolManager.() -> Unit): VirtualFile {
         val mise = FakeToolManager().install(testRootDisposable)
-        mise.pinsTheOffer()
+        mise.pin()
         val hub = elixirModule("hub")
         val file = elixirFile(hub, tempDir.createVirtualDir())
         ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
@@ -262,8 +281,7 @@ class ProviderTest : HeavyTestCase() {
         val analyser = ToolManagerSdkAnalyser.getInstance(project)
         ToolManagerSdkCheckerService.getInstance(project)
         SdkFixtures.waitUntil("mise's offer for hub") { analyser.latestAnalysisResult?.tmAssignments?.get("hub")?.elixir?.installed == true }
-
-        assertEquals(listOf("Configure from ${mise.name}", CHOOSE), banner(project, file).links)
+        return file
     }
 
     fun testConditionOnesBannerLeadsWithUseForEachReasonOnceScanned() {

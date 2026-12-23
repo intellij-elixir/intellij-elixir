@@ -6,6 +6,7 @@ import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.util.Disposer
 import com.intellij.platform.eel.EelDescriptor
 import com.intellij.ui.ColoredListCellRenderer
+import com.intellij.ui.SimpleColoredComponent
 import com.intellij.ui.SimpleTextAttributes
 import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.AnActionLink
@@ -20,7 +21,6 @@ import com.intellij.util.ui.JBUI
 import com.intellij.xml.util.XmlStringUtil
 import org.elixir_lang.sdk.elixir.SdkSettingsOpener
 import org.elixir_lang.sdk.elixir.SettingsPage
-import org.elixir_lang.sdk.erlang_dependent.rowText
 import org.elixir_lang.tool_manager.ToolManagerVersions
 import org.elixir_lang.tool_manager.providesEnvironment
 import java.awt.BorderLayout
@@ -231,7 +231,10 @@ class SdkChoicePanel(
     }
 
     /** The text of the list's row for [entry], as its renderer draws it. */
-    internal fun rowText(entry: SdkChoiceEntry): String = list.rowText(entry)
+    internal fun rowText(entry: SdkChoiceEntry): String {
+        val row = list.cellRenderer.getListCellRendererComponent(list, entry, 0, false, false) as SimpleColoredComponent
+        return row.getCharSequence(false).toString()
+    }
 
     private class EntryRenderer : ColoredListCellRenderer<SdkChoiceEntry>() {
         override fun customizeCellRenderer(

@@ -274,6 +274,27 @@ class SdkPageInDialogTest : PlatformTestCase() {
         assertEquals(before, ProjectJdkTable.getInstance().allJdks.map { it.name })
     }
 
+    /** The dialog's list can remove the SDK it was opened on, which its OK then takes out of the table. */
+    fun testTheSdkDialogsOkDoesntSaveANewSdkRemovedInIt() {
+        val made = unpaired()
+        val before = ProjectJdkTable.getInstance().allJdks.map { it.name }
+        UiInterceptors.registerPossible(
+            testRootDisposable,
+            object : UiInterceptors.UiInterceptor<ProjectStructureSdkPage.SdkDialog>(ProjectStructureSdkPage.SdkDialog::class.java) {
+                override fun doIntercept(component: ProjectStructureSdkPage.SdkDialog) {
+                    SdkFixtures.settle()
+                    val tree = component.tree
+                    (tree.model as DefaultTreeModel).removeNodeFromParent(checkNotNull(node(tree, checkNotNull(component.shown))))
+                    component.clickOk()
+                }
+            },
+        )
+
+        assertFalse(ProjectStructureSdkPage().editInSdkDialog(project, made, JPanel(), made = true))
+
+        assertEquals(before, ProjectJdkTable.getInstance().allJdks.map { it.name })
+    }
+
     /**
      * On a small IDE, the Elixir SDKs page the chooser opens on its new SDK counts it as the page's add: OK refuses it until
      * it has an Erlang SDK, and Cancel takes it out of the shared model.

@@ -417,15 +417,16 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
     }
 
     /**
-     * Posts the notices of each scan's answer, the newest if several wait; the first scan's once indexing ends. A notice
-     * telling a deletion waits for any modal dialog, as the one that deleted the SDK, to close.
+     * Posts the notices of each scan's answer, the newest if several wait; until one has been posted, once indexing ends.
+     * A notice telling a deletion waits for any modal dialog, as the one that deleted the SDK, to close.
      */
     private suspend fun posts() = coroutineScope {
-        val answers = scanned.filterNotNull()
-        answers.first()
-        smartReadAction(project) {}
+        var posted = false
         var heldPost: Job? = null
-        answers.collect { (request, answer) ->
+        scanned.filterNotNull().collect {
+            // The first scan can end before the project's modules load, and indexing start again with them.
+            if (!posted) smartReadAction(project) {}
+            val (request, answer) = scanned.value!!
             val analysis = ToolManagerSdkAnalyser.getInstanceIfRegistered(project)?.latestAnalysisResult
             // The tool manager's notice is told only while the SDK status widget's setting is on.
             val toolManager = analysis?.takeIf { statusBarWidgetOn() }?.let { toolManagerNotice(answer, it) }
@@ -435,6 +436,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             // Posted off the EDT, a notice waits for any modal dialog to close, and meanwhile reads as dismissed. Posted
             // from it at any modality, it shows at once.
             withContext(Dispatchers.UI + ModalityState.any().asContextElement()) { notices.post(now, held) }
+            posted = posted || now.any { it.cause !in held }
             heldPost = if (held.isEmpty()) {
                 null
             } else {

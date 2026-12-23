@@ -35,17 +35,22 @@ object SdkRegistrar {
         }
     }
 
-    /**
-     * Adds [sdk] under the name [named] gives it over the table's SDKs, which must be one none of them has: adding an SDK
-     * under a taken name drops the SDK that had it.
-     */
+    /** Adds [sdk] as [named] names it. */
     @RequiresWriteLock
     private fun addNamed(sdk: Sdk, named: (List<Sdk>) -> String): Sdk {
-        val table = ProjectJdkTable.getInstance()
-        val name = named(table.allJdks.asList())
-        if (name != sdk.name) sdk.sdkModificator.apply { this.name = name }.commitChanges()
-        table.addJdk(sdk)
+        giveName(sdk, named)
+        ProjectJdkTable.getInstance().addJdk(sdk)
         return sdk
+    }
+
+    /**
+     * Gives [sdk], in no table, the name [named] gives it over the table's SDKs, which must be one none of them has: adding
+     * an SDK under a taken name drops the SDK that had it.
+     */
+    @RequiresWriteLock
+    private fun giveName(sdk: Sdk, named: (List<Sdk>) -> String) {
+        val name = named(ProjectJdkTable.getInstance().allJdks.asList())
+        if (name != sdk.name) sdk.sdkModificator.apply { this.name = name }.commitChanges()
     }
 
     @RequiresBackgroundThread
@@ -54,7 +59,6 @@ object SdkRegistrar {
         erlangSdk: Sdk,
     ): Sdk? {
         val canonicalHomePath = canonicalHomePath(homePath) ?: return null
-        val sdkType = ElixirSdkType.instance
         SdkVersionsFiller.fillCanonical(canonicalHomePath)
 
         // A confirmed match has erlangSdkHomePath persisted and its Erlang home matches; a legacy match is present but
@@ -84,15 +88,44 @@ object SdkRegistrar {
 
         val erlangHome = erlangSdk.homePath
         erlangHome?.let { SdkVersionsFiller.fillIfUnread(it) }
-        // Paired and set up before it is added, so no one finds it without its Erlang SDK or its paths, and a cancelled
-        // registration adds nothing. Looked up again then: another registration may have added the variant since.
-        val newSdk = ProjectJdkImpl(PluginsNames.name(canonicalHomePath, erlangHome, emptySet()), sdkType, canonicalHomePath, versionString)
-        edtWriteAction { ElixirSdkMutation.applyDependencySelection(elixirSdk = newSdk, erlangSdk = erlangSdk, namedByPlugin = true) }
-        sdkType.setupSdkPaths(newSdk)
+        val newSdk = built(PluginsNames.name(canonicalHomePath, erlangHome, emptySet()), canonicalHomePath, versionString, erlangSdk)
+        // Looked up again: another registration may have added the variant since.
         return edtWriteAction {
             findElixirSdkByVariant(canonicalHomePath, erlangSdk)
-                ?: addNamed(newSdk) { sdks -> PluginsNames.name(canonicalHomePath, erlangHome, sdks.mapTo(mutableSetOf()) { it.name }) }
+                ?: addNamed(newSdk) { sdks -> elixirName(canonicalHomePath, erlangHome, sdks) }
         }
+    }
+
+    /**
+     * A new Elixir SDK on the install at [homePath], in no table and paired with no Erlang SDK, or null when it has no version.
+     * [nameUnpaired] names it before it is added.
+     */
+    @RequiresBackgroundThread
+    suspend fun unpairedElixirSdk(homePath: String): Sdk? {
+        val canonicalHomePath = canonicalHomePath(homePath) ?: return null
+        SdkVersionsFiller.fillCanonical(canonicalHomePath)
+        val versionString = ElixirSdkType.versionStringForHome(canonicalHomePath) ?: return null
+        return built(PluginsNames.name(canonicalHomePath, null, emptySet()), canonicalHomePath, versionString, erlangSdk = null)
+    }
+
+    /** Names [sdk], an [unpairedElixirSdk], as none of the table's SDKs is. */
+    @RequiresWriteLock
+    fun nameUnpaired(sdk: Sdk) = giveName(sdk) { sdks -> elixirName(sdk.homePath!!, erlangHome = null, sdks) }
+
+    /** The plugin's name for an Elixir SDK on the install at [homePath], paired with the Erlang at [erlangHome], beside [sdks]. */
+    private fun elixirName(homePath: String, erlangHome: String?, sdks: List<Sdk>): String =
+        PluginsNames.name(homePath, erlangHome, sdks.mapTo(mutableSetOf()) { it.name })
+
+    /**
+     * An Elixir SDK paired with [erlangSdk], if any, and set up before anything adds it, so no one finds it without its
+     * Erlang SDK or its paths, and a cancelled registration adds nothing.
+     */
+    private suspend fun built(name: String, canonicalHomePath: String, versionString: String, erlangSdk: Sdk?): Sdk {
+        val sdkType = ElixirSdkType.instance
+        val sdk = ProjectJdkImpl(name, sdkType, canonicalHomePath, versionString)
+        erlangSdk?.let { edtWriteAction { ElixirSdkMutation.applyDependencySelection(elixirSdk = sdk, erlangSdk = it, namedByPlugin = true) } }
+        sdkType.setupSdkPaths(sdk)
+        return sdk
     }
 
     /**

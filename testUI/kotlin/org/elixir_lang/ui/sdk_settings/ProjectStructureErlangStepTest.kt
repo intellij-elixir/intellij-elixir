@@ -6,7 +6,6 @@ import com.intellij.driver.sdk.ui.components.common.ideFrame
 import com.intellij.driver.sdk.ui.components.common.welcomeScreen
 import com.intellij.driver.sdk.ui.components.elements.WindowUiComponent
 import com.intellij.driver.sdk.ui.components.idea.ProjectStructureUI
-import org.elixir_lang.ui.framework.core.ERLANG_STEP_TITLE
 import org.elixir_lang.ui.framework.core.addElixirSdkFromDisk
 import org.elixir_lang.ui.framework.core.addErlangSdkFromDisk
 import org.elixir_lang.ui.framework.core.clickButtonText
@@ -92,7 +91,7 @@ class ProjectStructureErlangStepTest {
             inProjectStructureSdks {
                 selectSdk(erlangA)
                 x(LIST_REMOVE).click()
-                applyRemovalAskingNothing(rows, row, erlangA, homes.erlang.a, ERLANG_STEP_TITLE)
+                applyRemovalAskingNothing(rows, row, erlangA, homes.erlang.a)
             }
         }
         val saved = checkDeletionNotice(rows, row, NAME, elixir, homes.elixir.a, erlangA, pick, sdkDialog())
@@ -100,7 +99,7 @@ class ProjectStructureErlangStepTest {
     }
 
     private fun Driver.failed(rows: Rows, row: String, failure: Throwable) =
-        failedErlangStepRow(rows, row, failure) { closeProjectStructure() }
+        failedRow(rows, row, failure) { closeProjectStructure() }
 
     private companion object {
         const val DELETE = "delete the paired Erlang SDK"

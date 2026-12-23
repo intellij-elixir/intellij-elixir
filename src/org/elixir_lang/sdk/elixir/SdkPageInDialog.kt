@@ -220,7 +220,7 @@ internal class ProjectStructureSdkPage : SdkPageInDialog {
         takenInFor(sdk, made) {
             // Not `showAndGet`, which refuses the modeless peer a headless test shows a dialog in.
             SdkDialog(sdk, parent, SdkDialogModel(project, sdk.takeIf { made }, sdk)).run { show(); isOK }
-        }
+        } && service<SdksService>().inTable(sdk)
 
     /**
      * `ProjectJdksEditor` at [sdk], over [model], a model of its own. Its OK applies [model] and, when that is refused, shows
@@ -253,6 +253,10 @@ internal class ProjectStructureSdkPage : SdkPageInDialog {
 
         @VisibleForTesting
         internal fun clickOk() = doOKAction()
+
+        /** The dialog's list of SDKs. */
+        @get:VisibleForTesting
+        internal val tree: Tree get() = list.tree
 
         /** The SDK whose page the dialog shows, its model's copy. */
         @get:VisibleForTesting

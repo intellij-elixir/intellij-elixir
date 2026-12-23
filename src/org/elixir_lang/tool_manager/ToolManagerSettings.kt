@@ -35,9 +35,7 @@ fun interface ToolManagerSettingsListener {
  * launch where that manager is missing. Settings saved by earlier versions in the shared `.idea/elixir.xml` are read
  * from there and moved on save.
  *
- * Registered in the base `plugin.xml`, so available in every IDE including small IDEs
- * (RubyMine, etc.); SDK configuration is small-IDE-safe (see
- * [ToolManagerSdkChecker.configureSdks], which assigns the Facet SDK on small IDEs).
+ * Registered in the base `plugin.xml`, so available in every IDE including small IDEs (RubyMine, etc.).
  * No `@Service` annotation is present so the platform does not auto-register this class
  * with default settings; it is registered explicitly with the desired storage.
  */

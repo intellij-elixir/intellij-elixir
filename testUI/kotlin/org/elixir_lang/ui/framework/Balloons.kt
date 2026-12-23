@@ -20,11 +20,12 @@ fun BalloonUiComponent.clickLink(text: String): List<String> {
         link.click()
         return inRow
     }
-    checkNotNull(more.firstOrNull()) { "the balloon shows neither '$text' nor '$MORE', only $inRow" }.click()
-    val menu = driver.ui.popupMenu()
-    val inMenu = waitFor("'$text' in the balloon's '$MORE' menu", 5.seconds, getter = { menu.itemsList() }) { text in it }
-    menu.select(text)
-    return inRow + inMenu
+    val opensMenu = checkNotNull(more.firstOrNull()) { "the balloon shows neither '$text' nor '$MORE', only $inRow" }
+    return inRow + driver.pickInMenu {
+        opensMenu.click()
+        val menu = driver.ui.popupMenu()
+        waitFor("'$text' in the balloon's '$MORE' menu", 5.seconds, getter = { menu.itemsList() }) { text in it }.also { menu.select(text) }
+    }
 }
 
 private const val MORE = "More"
