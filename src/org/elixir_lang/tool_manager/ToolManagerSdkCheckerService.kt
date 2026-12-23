@@ -208,7 +208,7 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
         val job = scope.launch(ModalityState.stateForComponent(acting).asContextElement()) {
             last?.join()
             withBackgroundProgress(project, "Configuring Elixir SDK from $toolName") {
-                ConfigureFromPins(project, acting, ::clicks).configure(toolName, left)
+                ConfigureFromPins(project, acting, ::clicks).configure(toolName, left, held + left)
             }
         }
         configuring += Configuring(job, left)

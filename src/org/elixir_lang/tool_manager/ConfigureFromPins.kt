@@ -15,8 +15,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.elixir_lang.facet.SdksService
 import org.elixir_lang.sdk.choice.RowPick
-import org.elixir_lang.sdk.choice.SdkChoice
 import org.elixir_lang.sdk.choice.SdkRowsAnswer
+import org.elixir_lang.sdk.choice.pinsText
 import org.elixir_lang.sdk.choice.writeAnswer
 import org.elixir_lang.sdk.condition.SdkCondition
 import org.elixir_lang.sdk.condition.SdkConditions
@@ -24,6 +24,7 @@ import org.elixir_lang.sdk.condition.SdkRefusal
 import org.elixir_lang.sdk.condition.SdkRefusals
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
+import org.elixir_lang.util.inSentence
 import org.elixir_lang.util.updateEditorBanners
 import java.awt.Component
 
@@ -31,11 +32,14 @@ import java.awt.Component
 internal sealed interface PinsTarget {
     val pins: ToolManagerVersions
 
-    /** The modules left as they were when [pins] can't decide. */
+    /** The modules [pins] give an SDK. */
     val modules: List<Module>
 
     /** Whether the SDK they get is the Project SDK. */
     val writesTheProjectSdk: Boolean
+
+    /** What a report calls this target. */
+    val names: List<String> get() = modules.map { it.name }
 
     /** Whether [other] gives the same modules the SDK of the same pins. */
     fun sameAs(other: PinsTarget): Boolean
@@ -56,6 +60,8 @@ internal sealed interface PinsTarget {
         override val modules: List<Module> get() = inheriting
 
         override val writesTheProjectSdk: Boolean get() = true
+
+        override val names: List<String> get() = super.names.ifEmpty { listOf("the project SDK") }
 
         override fun sameAs(other: PinsTarget): Boolean =
             other is ProjectSdk && inheriting == other.inheriting && pins.samePins(other.pins)
@@ -118,29 +124,30 @@ internal class ClickedTarget @RequiresReadLock constructor(private val project: 
 
 /**
  * Makes the Elixir SDK each target's pins name and gives it to the target, in the background. A dialog it needs opens over
- * [acting], whose modality the caller's context holds. A target the user picks an SDK for meanwhile, or that a later one
- * of [clicks] replaces, is left as it is.
+ * [acting], whose modality the caller's context holds. What can't be decided is told in one notification, and those
+ * targets are left as they were. So is a target the user picks an SDK for meanwhile, or that a later one of [clicks]
+ * replaces, and neither is asked for or told.
  */
 internal class ConfigureFromPins(
     private val project: Project,
     private val acting: Component,
     private val clicks: () -> List<ClickedTarget>,
 ) {
-    private class Made(val clicked: ClickedTarget, val model: PinsModel) {
-        val target: PinsTarget get() = clicked.target
-    }
+    /** What the pins [targets] share made, and whether the table no longer has it. */
+    private class Group(val targets: List<ClickedTarget>, val model: PinsModel, val removed: Boolean = false)
 
-    suspend fun configure(toolName: String, targets: List<ClickedTarget>) {
-        val made = groups(targets).flatMap { group ->
+    /** Gives each of [targets] its SDK, unless it shares the Project SDK with one of [among] whose pins differ. */
+    suspend fun configure(toolName: String, targets: List<ClickedTarget>, among: List<ClickedTarget>) {
+        val disagreeing = onEdt { disagreeing(targets, among) }
+        val groups = grouped(targets - disagreeing).mapNotNull { group ->
             // Asked once the EDT is free of any dialog, where the user may have picked an SDK.
-            if (!onEdt { group.any(::isWanted) }) return@flatMap emptyList()
+            if (!onEdt { group.any(::isWanted) }) return@mapNotNull null
             val model = ToolManagerPins.model(group.first().target.pins, acting)
-            group.map { Made(it, model) }
+            Group(group, model)
         }
-        val refused = refusals(made.mapNotNull { (it.model as? PinsModel.Found)?.sdk })
-        SdkRefusals.report(project, "Configure from $toolName", refused.values.toList())
-        val undecided = edtWriteAction { write(made, refused.keys) }
-        if (undecided.isNotEmpty()) onEdt { SdkChoice.getInstance().ask(project, undecided, acting) }
+        val refused = refusals(groups.mapNotNull { (it.model as? PinsModel.Found)?.sdk })
+        val (written, stillDisagreeing) = edtWriteAction { write(groups, refused.keys) to disagreeing(targets, disagreeing) }
+        report(toolName, written, stillDisagreeing, refused)
         updateEditorBanners(project)
     }
 
@@ -152,10 +159,20 @@ internal class ConfigureFromPins(
     private fun isWanted(clicked: ClickedTarget): Boolean = clicked.isWanted(clicks())
 
     /**
+     * Those of [among] sharing the Project SDK, when one of [targets] does and their pins differ: one's SDK would replace
+     * another's.
+     */
+    @RequiresEdt
+    private fun disagreeing(targets: List<ClickedTarget>, among: Collection<ClickedTarget>): Set<ClickedTarget> {
+        val sharing = among.filter { it.target.writesTheProjectSdk && isWanted(it) }
+        return if (sharing.any(targets::contains) && agreedPins(sharing.map { it.target.pins }) == null) sharing.toSet() else emptySet()
+    }
+
+    /**
      * [targets] with the same pins together. Those pinning an installed Erlang come first, so the ones on the same Elixir
      * pinning none find the SDK they made.
      */
-    private fun groups(targets: List<ClickedTarget>): List<List<ClickedTarget>> {
+    private fun grouped(targets: List<ClickedTarget>): List<List<ClickedTarget>> {
         val groups = mutableListOf<MutableList<ClickedTarget>>()
         for (clicked in targets) {
             groups.find { it.first().target.pins.samePins(clicked.target.pins) }?.add(clicked) ?: groups.add(mutableListOf(clicked))
@@ -167,29 +184,29 @@ internal class ConfigureFromPins(
         sdks.distinct().mapNotNull { sdk -> (SdkConditions.of(sdk) as? SdkCondition.Refused)?.let { sdk to it.refusal } }.toMap()
     }
 
-    /** Gives each target the SDK its pins made, but for the [refused], and returns the modules whose SDK can't be told. */
+    /**
+     * Gives the targets of each of [groups] the SDK their pins made, but for the [refused] and one the table no longer has.
+     * Answers the groups with only the targets still wanted.
+     */
     @RequiresWriteLock
-    private fun write(made: List<Made>, refused: Set<Sdk>): List<Module> {
-        val live = made.filter { isWanted(it.clicked) && (it.model is PinsModel.Found || it.model is PinsModel.Several) }
-        // A refused SDK still counts towards the Project SDK's pins disagreeing.
-        val sharing = live.filter { it.target.writesTheProjectSdk }
-        val disagreeing = if (sharing.distinctBy { it.model }.size > 1) sharing.toSet() else emptySet()
-        val (undecided, decided) = live.partition { it in disagreeing || it.model is PinsModel.Several }
-
+    private fun write(groups: List<Group>, refused: Set<Sdk>): List<Group> {
+        val wanted = groups.mapNotNull { group ->
+            val removed = (group.model as? PinsModel.Found)?.let { !service<SdksService>().inTable(it.sdk) } == true
+            group.targets.filter(::isWanted).takeIf { it.isNotEmpty() }?.let { Group(it, group.model, removed) }
+        }
         var projectSdk: Sdk? = null
         val rows = linkedMapOf<Module, RowPick>()
         val apps = linkedMapOf<Module, List<Module>>()
-        for (each in decided) {
-            val sdk = (each.model as PinsModel.Found).sdk.takeIf { it !in refused } ?: continue
-            if (!service<SdksService>().inTable(sdk)) continue
-            when (val target = each.target) {
+        for (group in wanted) {
+            val sdk = (group.model as? PinsModel.Found)?.sdk?.takeIf { it !in refused && !group.removed } ?: continue
+            for (clicked in group.targets) when (val target = clicked.target) {
                 is PinsTarget.OfModule -> {
                     rows[target.module] = RowPick.Own(sdk)
-                    apps[target.module] = target.apps.filter(each.clicked::isUnpicked)
+                    apps[target.module] = target.apps.filter(clicked::isUnpicked)
                 }
                 is PinsTarget.ProjectSdk -> {
                     projectSdk = sdk
-                    target.inheriting.filter(each.clicked::isUnpicked).associateWithTo(rows) { RowPick.Inherit }
+                    target.inheriting.filter(clicked::isUnpicked).associateWithTo(rows) { RowPick.Inherit }
                 }
             }
         }
@@ -198,6 +215,39 @@ internal class ConfigureFromPins(
             writeAnswer(project, SdkRowsAnswer(projectSdk, rows, null, apps))
             for ((clicked, places) in unpicked) clicked.reread(places)
         }
-        return undecided.flatMap { it.target.modules }.filterNot { it.isDisposed }
+        return wanted
+    }
+
+    private fun report(toolName: String, groups: List<Group>, disagreeing: Set<ClickedTarget>, refused: Map<Sdk, SdkRefusal>) {
+        val refusals = mutableListOf<SdkRefusal>()
+        val sentences = mutableListOf<String>()
+        val toChoose = mutableListOf<Module>()
+        fun tell(targets: Collection<ClickedTarget>, why: (names: String) -> String) {
+            if (targets.isNotEmpty()) sentences += why(targets.flatMap { it.target.names }.inSentence())
+        }
+        fun tellToChoose(targets: Collection<ClickedTarget>, why: (names: String) -> String) {
+            tell(targets, why)
+            targets.flatMapTo(toChoose) { it.target.modules }
+        }
+        tellToChoose(disagreeing) { "$it share the project SDK, but their pins differ." }
+        for (group in groups) {
+            val targets = group.targets
+            val pins = targets.first().target.pins
+            when (val model = group.model) {
+                is PinsModel.Several -> tellToChoose(targets) { "$it: $toolName's Elixir ${pins.elixir?.version} install has several SDKs." }
+                PinsModel.Failed -> tellToChoose(targets) { "$it: no SDK could be made of ${pinsText(toolName, pins)}." }
+                is PinsModel.Found -> {
+                    val refusal = refused[model.sdk]
+                    if (group.removed) {
+                        tellToChoose(targets) { "$it: the SDK for ${pinsText(toolName, pins)} was removed." }
+                    } else if (refusal != null) {
+                        refusals += refusal
+                        tell(targets) { "$it: ${refusal.sentence}" }
+                    }
+                }
+                PinsModel.Cancelled, PinsModel.NotInstalled -> {}
+            }
+        }
+        SdkRefusals.report(project, "Configure from $toolName", refusals, sentences, toChoose)
     }
 }

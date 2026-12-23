@@ -321,9 +321,7 @@ internal fun linksOf(
     now: () -> Notice = { notice },
     ask: ((List<Module>) -> Unit)? = null,
 ): List<SdkLink> {
-    val choose = project?.let {
-        choose(it, notice.modules, { now().modules }, ask ?: { modules -> SdkChoice.getInstance().ask(it, modules) })
-    }
+    val choose = project?.let { choose(it, notice.modules, { now().modules }, ask) }
     val configureFrom = project?.let { configureFrom(it, notice.offer) { now().offer } }
 
     return when (val cause = notice.cause) {
@@ -392,14 +390,14 @@ private fun configureFrom(
     }
 }
 
-/** A link asking the chooser for [named]'s modules when clicked, shown while [modules] names one. */
-private fun choose(project: Project, modules: List<String>, named: () -> List<String>, ask: (List<Module>) -> Unit): SdkLink? {
+/** A link asking the chooser for [named]'s modules when clicked, through [ask] if given, shown while [modules] names one. */
+internal fun choose(project: Project, modules: List<String>, named: () -> List<String>, ask: ((List<Module>) -> Unit)? = null): SdkLink? {
     // With no module named, a click would find nothing to ask for.
     if (modules.isEmpty()) return null
 
-    return SdkLink("Choose Elixir SDK...") {
+    return SdkLink("Choose Elixir SDK...") { event ->
         val found = named().mapNotNull(ModuleManager.getInstance(project)::findModuleByName)
-        if (found.isNotEmpty()) ask(found)
+        if (found.isNotEmpty()) (ask ?: { SdkChoice.getInstance().ask(project, it, actingWindow(project, event)) })(found)
     }
 }
 

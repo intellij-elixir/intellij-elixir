@@ -19,9 +19,9 @@ import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.sdk.wsl.wslCompat
 
 /**
- * "Configure from the tool manager" with no Erlang SDK to pair with (none pinned, or a pin that fails to register):
+ * "Configure from the tool manager" with no Erlang pinned:
  * the Elixir install's own SDKs decide. With none, the Erlang step is asked; with one, it is used as it is; with
- * several, the chooser asks which, once for the install's modules.
+ * several, none is.
  */
 class ToolManagerErlangAskTest : HeavyTestCase() {
     private val asked = Asked()
@@ -73,14 +73,14 @@ class ToolManagerErlangAskTest : HeavyTestCase() {
         assertEquals(existing.name, assignedSdk()?.name)
     }
 
-    fun testWithSeveralSdksOnTheInstallACancelledChooserRegistersAndAssignsNothing() {
+    fun testWithSeveralSdksOnTheInstallNothingIsRegisteredAssignedOrAsked() {
         val onTheInstall = twoSdksOnTheInstall(elixirHome, "Tool manager")
         val recorded = RecordedChooser(testRootDisposable)
         val moduleSdkBefore = assignedSdk()
 
         configure(erlang = null)
 
-        recorded.assertChooserAskedFor(module)
+        assertEmpty(recorded.chooserAsked)
         assertEmpty(asked.events)
         assertSameElements(elixirSdksOnTheInstall().map { it.name }, onTheInstall.map { it.name })
         assertEquals(moduleSdkBefore, assignedSdk())
@@ -108,56 +108,16 @@ class ToolManagerErlangAskTest : HeavyTestCase() {
         assertEmpty(elixirSdksOnTheInstall())
     }
 
-    fun testModulesOnOneInstallWithSeveralSdksAreAskedForOnce() {
-        val pick = twoSdksOnTheInstall(elixirHome, "Tool manager")[1]
-        val recorded = RecordedChooser(testRootDisposable) { state -> state.entries.single { it.sdk.name == pick.name } }
-        val other = createModule("Tool manager several SDKs module")
-        val decided = elixirModule("Tool manager Elixir module")
-        val decidedHome = elixirInstall("1.17.3", "26")
-
-        configureAndWait(
-            project,
-            linkedMapOf(
-                module to onTheInstall(erlang = null),
-                other to onTheInstall(erlang = null),
-                decided to versions(elixir = ToolEntry("1.17.3", decidedHome, true), erlang = pinnedAt(install("26", "26.2.5"))),
-            )
-        )
-
-        assertEquals(listOf(listOf(module, other)), recorded.chooserAsked)
-        assertEquals(pick.name, assignedSdk(module)?.name)
-        assertEquals(pick.name, assignedSdk(other)?.name)
-        assertEquals(elixirSdksAt(decidedHome).single().name, assignedSdk(decided)?.name)
-    }
-
-    fun testBothUndecidedCasesAskOnce() {
-        twoSdksOnTheInstall(elixirHome, "Tool manager")
-        val recorded = RecordedChooser(testRootDisposable)
-        val sharing = createModule("Tool manager sharing module")
-        val onSeveral = elixirModule("Tool manager Elixir module")
-        val erlang = pinnedAt(install("26", "26.2.5"))
-
-        configureAndWait(
-            project,
-            linkedMapOf(
-                module to versions(elixir = ToolEntry("1.17.3", elixirInstall("1.17.3", "26"), true), erlang = erlang),
-                sharing to versions(elixir = ToolEntry("1.16.3", elixirInstall("1.16.3", "26"), true), erlang = erlang),
-                onSeveral to onTheInstall(erlang = null),
-            )
-        )
-
-        assertEquals(listOf(listOf(module, sharing, onSeveral)), recorded.chooserAsked)
-    }
-
     fun testALaterModulesPinIsUsedWhenAnEarlierModuleOnTheInstallHasNone() {
         script(ScriptedErlangStep.cancel)
         val pin = install("26", "26.2.5")
-        val pinned = createModule("Tool manager pinned module")
+        val unpinned = elixirModule("Tool manager unpinned module")
+        val pinned = elixirModule("Tool manager pinned module")
 
-        configureAndWait(project, linkedMapOf(module to onTheInstall(erlang = null), pinned to onTheInstall(pinnedAt(pin))))
+        configureAndWait(project, linkedMapOf(unpinned to onTheInstall(erlang = null), pinned to onTheInstall(pinnedAt(pin))))
 
         assertEmpty(asked.events)
-        assertPairedWith(pin, module, pinned)
+        assertPairedWith(pin, unpinned, pinned)
     }
 
     fun testAPinThatFailsToRegisterDoesntTakeAnotherModulesPin() {
