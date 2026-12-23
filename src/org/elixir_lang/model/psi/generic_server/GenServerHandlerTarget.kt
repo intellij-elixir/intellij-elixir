@@ -8,9 +8,8 @@ import com.intellij.platform.backend.navigation.NavigationRequest
 import com.intellij.platform.backend.navigation.NavigationTarget
 import com.intellij.platform.backend.presentation.TargetPresentation
 import com.intellij.psi.PsiFile
-import com.intellij.psi.SmartPointerManager
-import org.elixir_lang.model.psi.function.UseSymbols
-import org.elixir_lang.psi.CallDefinitionClause
+import org.elixir_lang.model.psi.function.FunctionSymbol
+import org.elixir_lang.model.psi.placePointer
 import java.util.Objects
 
 /**
@@ -35,23 +34,7 @@ class GenServerHandlerTarget(
 
     override fun createPointer(): Pointer<out GenServerHandlerTarget> {
         val presentationText = this.presentationText
-        // Anchor to the enclosing call-definition clause (a stable ancestor) rather than to the
-        // name-identifier element or a bare file range, so the name-identifier range is recomputed
-        // correctly on restore even if the clause is edited.
-        val clause = file.findElementAt(range.startOffset)
-            ?.let(CallDefinitionClause::namedAt)
-            ?.takeIf { CallDefinitionClause.nameIdentifier(it)?.let(UseSymbols::nameRange) == range }
-        if (clause != null) {
-            val clausePointer = SmartPointerManager.getInstance(file.project)
-                .createSmartPsiElementPointer(clause, file)
-            return Pointer {
-                val restoredClause = clausePointer.dereference() ?: return@Pointer null
-                val restoredRange = CallDefinitionClause.nameIdentifier(restoredClause)?.let(UseSymbols::nameRange)
-                    ?: return@Pointer null
-                GenServerHandlerTarget(restoredClause.containingFile, restoredRange, presentationText)
-            }
-        }
-        return Pointer.fileRangePointer(file, range) { restoredFile, restoredRange ->
+        return placePointer(file, range, anchored = { FunctionSymbol.declaringCallPlace(file, range) }) { restoredFile, restoredRange ->
             GenServerHandlerTarget(restoredFile, restoredRange, presentationText)
         }
     }

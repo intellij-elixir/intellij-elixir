@@ -10,7 +10,6 @@ import com.intellij.platform.backend.navigation.NavigationTarget
 import com.intellij.platform.backend.presentation.TargetPresentation
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
-import com.intellij.psi.SmartPointerManager
 import com.intellij.psi.search.SearchScope
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.code.InspectAtom
@@ -21,6 +20,8 @@ import org.elixir_lang.expander.nestedDefmodule
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.ElixirRenameTarget
+import org.elixir_lang.model.psi.anchoredPlace
+import org.elixir_lang.model.psi.placePointer
 import org.elixir_lang.psi.Module
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.Call
@@ -98,36 +99,21 @@ class ModuleSymbol(
         val shownName = this.shownName
         val targetName = this.targetName
         val enclosing = this.enclosing
+        return placePointer(file, range, anchored = { declaringModularPlace() }) { restoredFile, restoredRange ->
+            restored(restoredFile, restoredRange, moduleName, shownName, targetName, enclosing)
+        }
+    }
+
+    private fun declaringModularPlace(): Pointer<Pair<PsiFile, TextRange>>? {
         // Anchor to the enclosing declaring call (a stable ancestor) rather than to the
         // name-identifier element or a bare file range: an in-place (Shift+F6) rename fully replaces
         // the identifier's text, which swaps out the identifier leaf (collapsing a pointer anchored to
         // it) and collapses a plain range marker to an empty range - either way the subsequent
         // programmatic commit edits the wrong range and applies nothing. The declaring call survives
         // the identifier replacement, so its name-element range is recomputed correctly on restore.
-        val modular = declaring(file, range)
-        if (modular != null) {
-            val modularPointer = SmartPointerManager.getInstance(file.project)
-                .createSmartPsiElementPointer(modular, file)
-            return Pointer {
-                val restoredModular = modularPointer.dereference() ?: return@Pointer null
-                val restoredName = moduleNameElement(restoredModular) ?: return@Pointer null
+        val modular = declaring(file, range) ?: return null
 
-                restored(
-                    restoredModular.containingFile,
-                    restoredName.textRange,
-                    moduleName,
-                    shownName,
-                    targetName,
-                    enclosing,
-                    restoredName.text
-                )
-            }
-        }
-        return Pointer.fileRangePointer(file, range) { restoredFile, restoredRange ->
-            val declarationText = textOf(restoredFile, restoredRange)
-
-            restored(restoredFile, restoredRange, moduleName, shownName, targetName, enclosing, declarationText)
-        }
+        return anchoredPlace(modular, file) { moduleNameElement(it)?.textRange }
     }
 
     override fun computePresentation(): TargetPresentation = presentation()
@@ -200,11 +186,14 @@ class ModuleSymbol(
             moduleName: String,
             shownName: String,
             targetName: String,
-            enclosing: String?,
-            declarationText: String
-        ): ModuleSymbol? =
-            OwnIdentity.restored(moduleName) { declaring(file, range)?.let(CanonicallyNamedImpl::identity) }
+            enclosing: String?
+        ): ModuleSymbol? {
+            val modular = declaring(file, range)
+            val declarationText = modular?.let(::moduleNameElement)?.text ?: textOf(file, range)
+
+            return OwnIdentity.restored(moduleName) { modular?.let(CanonicallyNamedImpl::identity) }
                 ?.let { ModuleSymbol(file, range, it, shownName, targetName, enclosing, declarationText) }
+        }
 
         /** The text at [range] in [file], read through its view provider, which loads its document. */
         @RequiresReadLock

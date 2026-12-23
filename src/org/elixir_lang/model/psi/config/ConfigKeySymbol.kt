@@ -12,6 +12,7 @@ import com.intellij.platform.backend.navigation.NavigationTarget
 import com.intellij.platform.backend.presentation.TargetPresentation
 import com.intellij.psi.PsiFile
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.model.psi.placePointer
 import org.elixir_lang.code.InspectAtom
 import java.util.Objects
 
@@ -36,8 +37,11 @@ data class ConfigKeySymbol(val app: String, val key: String) : NavigatableSymbol
     /** [symbol] as Go To offers it from the setting at [range] in [file]: the key's other settings. */
     data class FromSetting(private val symbol: ConfigKeySymbol, private val file: PsiFile, private val range: TextRange) :
         NavigatableSymbol, SearchTargetSymbol {
-        override fun createPointer(): Pointer<FromSetting> =
-            Pointer.fileRangePointer(file, range) { restoredFile, restoredRange -> FromSetting(symbol, restoredFile, restoredRange) }
+        override fun createPointer(): Pointer<out FromSetting> {
+            val symbol = this.symbol
+
+            return placePointer(file, range) { restoredFile, restoredRange -> FromSetting(symbol, restoredFile, restoredRange) }
+        }
 
         @RequiresReadLock
         override fun getNavigationTargets(project: Project): Collection<NavigationTarget> =
@@ -48,7 +52,7 @@ data class ConfigKeySymbol(val app: String, val key: String) : NavigatableSymbol
 
     /** A config line setting the key, labelled by its file. */
     private class Setting(private val file: PsiFile, private val range: TextRange) : NavigationTarget {
-        override fun createPointer(): Pointer<out NavigationTarget> = Pointer.fileRangePointer(file, range, ::Setting)
+        override fun createPointer(): Pointer<out NavigationTarget> = placePointer(file, range, restore = ::Setting)
 
         override fun computePresentation(): TargetPresentation {
             val document = file.viewProvider.document

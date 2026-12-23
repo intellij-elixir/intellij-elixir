@@ -14,7 +14,6 @@ import com.intellij.platform.backend.presentation.TargetPresentation
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.ResolveState
-import com.intellij.psi.SmartPointerManager
 import com.intellij.psi.search.SearchScope
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
@@ -36,6 +35,8 @@ import org.elixir_lang.model.psi.callback.CallbackImplementation
 import org.elixir_lang.model.psi.declarationRefusal
 import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.model.psi.protocol.ProtocolImplementation
+import org.elixir_lang.model.psi.anchoredPlace
+import org.elixir_lang.model.psi.placePointer
 import org.elixir_lang.navigation.DeclarationHead
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.Implementation
@@ -92,25 +93,7 @@ class FunctionSymbol(
         val arity = this.arity
         val macro = this.macro
         val ofUnknownArity = this.ofUnknownArity
-        // Anchor to the declaring call (a stable ancestor) rather than to the name element or a bare file range: an
-        // in-place (Shift+F6) rename fully replaces the name's text, which swaps out the name leaf (collapsing a
-        // pointer anchored to it) and collapses a plain range marker to an empty range - either way the subsequent
-        // programmatic commit edits the wrong range and applies nothing. The declaring call survives the name's
-        // replacement, so its name's range is recomputed correctly on restore.
-        val anchor = anchor()
-        if (anchor != null) {
-            val (call, form) = anchor
-            val callPointer = SmartPointerManager.getInstance(file.project).createSmartPsiElementPointer(call, file)
-            return Pointer {
-                val restored = callPointer.dereference() ?: return@Pointer null
-                val restoredName = DeclaringForm.names(restored, form).singleOrNull() ?: return@Pointer null
-                val restoredRange = UseSymbols.nameRange(restoredName)
-                val restoredOwner = restoredOwner(owner, restored.containingFile, restoredRange) ?: return@Pointer null
-
-                FunctionSymbol(restored.containingFile, restoredRange, restoredOwner, name, arity, macro, ofUnknownArity)
-            }
-        }
-        return Pointer.fileRangePointer(file, range) { restoredFile, restoredRange ->
+        return placePointer(file, range, anchored = { declaringCallPlace(file, range) }) { restoredFile, restoredRange ->
             restoredOwner(owner, restoredFile, restoredRange)?.let { restoredOwner ->
                 FunctionSymbol(restoredFile, restoredRange, restoredOwner, name, arity, macro, ofUnknownArity)
             }
@@ -154,10 +137,11 @@ class FunctionSymbol(
 
     /** The declaring call whose name this Symbol's range is. */
     @RequiresReadLock
-    private fun anchor(): DeclaringForm.Declaring? =
-        file.findElementAt(range.startOffset)
-            ?.let(DeclaringForm::named)
-            ?.takeIf { (call, form) -> DeclaringForm.names(call, form).singleOrNull()?.let(UseSymbols::nameRange) == range }
+    private fun anchor(): DeclaringForm.Declaring? = declaringAt(file, range)
+
+    /** The clause this Symbol is declared by, `null` for any other declaring form. */
+    @RequiresReadLock
+    fun clause(): Call? = anchor()?.takeIf { it.form == Form.CLAUSE }?.call
 
     /** The `defdelegate` this Symbol is declared by, `null` for any other declaring form. */
     @RequiresReadLock
@@ -253,6 +237,30 @@ class FunctionSymbol(
     }
 
     companion object {
+        /** The declaring call whose name [range] of [file] is. */
+        @RequiresReadLock
+        private fun declaringAt(file: PsiFile, range: TextRange): DeclaringForm.Declaring? =
+            file.findElementAt(range.startOffset)
+                ?.let(DeclaringForm::named)
+                ?.takeIf { (call, form) -> declaredNameRange(call, form) == range }
+
+        @RequiresReadLock
+        private fun declaredNameRange(call: Call, form: Form): TextRange? =
+            DeclaringForm.names(call, form).singleOrNull()?.let(UseSymbols::nameRange)
+
+        /** A pointer to the name at [range] in [file] through its declaring call, which it holds; null where it names none. */
+        @RequiresReadLock
+        internal fun declaringCallPlace(file: PsiFile, range: TextRange): Pointer<Pair<PsiFile, TextRange>>? {
+            // Anchor to the declaring call (a stable ancestor) rather than to the name element or a bare file range: an
+            // in-place (Shift+F6) rename fully replaces the name's text, which swaps out the name leaf (collapsing a
+            // pointer anchored to it) and collapses a plain range marker to an empty range - either way the subsequent
+            // programmatic commit edits the wrong range and applies nothing. The declaring call survives the name's
+            // replacement, so its name's range is recomputed correctly on restore.
+            val (call, form) = declaringAt(file, range) ?: return null
+
+            return anchoredPlace(call, file) { declaredNameRange(it, form) }
+        }
+
         /**
          * What a rename from [start] renames besides it, the same from every member: what each renames with directly
          * (only its implemented members, for a delegation without `as:` that gains one instead, as its targets are not

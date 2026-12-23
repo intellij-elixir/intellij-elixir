@@ -273,7 +273,7 @@ internal class CallDefinition : LineMarkerProvider {
             .getReferences(type)
             .flatMap { it.resolveReference() }
             .filterIsInstance<FunctionSymbol>()
-            .mapNotNull { symbol -> symbol.file.findElementAt(symbol.range.startOffset)?.let(CallDefinitionClause::namedAt) }
+            .mapNotNull(FunctionSymbol::clause)
 
         if (bySymbol.isNotEmpty()) return bySymbol.distinct()
 

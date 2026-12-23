@@ -163,7 +163,7 @@ class HighlightUsagesInFileBeamTest : BeamLibraryTestCase() {
 
         assertEquals(
             listOf("queue.beam:8:item", "queue.beam:8:item", "queue.beam:8:item (declaration)"),
-            usages.map { describeUsage(project, it) }.sorted()
+            usages.map { describeUsage(it) }.sorted()
         )
     }
 }

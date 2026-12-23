@@ -12,7 +12,6 @@ import com.intellij.platform.backend.presentation.TargetPresentation
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiNameIdentifierOwner
-import com.intellij.psi.SmartPointerManager
 import com.intellij.psi.search.SearchScope
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
@@ -20,6 +19,8 @@ import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.model.psi.ElixirRenameTarget
+import org.elixir_lang.model.psi.placeInAncestor
+import org.elixir_lang.model.psi.placePointer
 import org.elixir_lang.psi.ElixirVariable
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.operation.Match
@@ -56,6 +57,12 @@ class VariableSymbol(
     override fun createPointer(): Pointer<out VariableSymbol> {
         val name = this.name
         val kind = this.kind
+        return placePointer(file, range, anchored = { clausePlace() }) { restoredFile, restoredRange ->
+            VariableSymbol(restoredFile, restoredRange, name, kind)
+        }
+    }
+
+    private fun clausePlace(): Pointer<Pair<PsiFile, TextRange>>? {
         // Anchor to the enclosing call-definition clause (the `def`/`defp`/... a large, structurally
         // stable ancestor) and recompute the occurrence by its offset within that clause. A variable's
         // own name element is essentially the identifier leaf, and a plain file-range marker collapses:
@@ -64,24 +71,10 @@ class VariableSymbol(
         // re-dereferences the target pointer; if it is null the whole rename is dropped (a no-op). The
         // enclosing clause survives the identifier replacement, so the occurrence range is recomputed
         // from the (restored) clause on dereference.
-        val clause = generateSequence(file.findElementAt(range.startOffset)) { it.parent }
+        return generateSequence(file.findElementAt(range.startOffset)) { it.parent }
             .filterIsInstance<Call>()
             .firstOrNull { CallDefinitionClause.`is`(it) }
-        if (clause != null && clause.textRange.contains(range)) {
-            val clausePointer = SmartPointerManager.getInstance(file.project)
-                .createSmartPsiElementPointer(clause, file)
-            val relativeStart = range.startOffset - clause.textRange.startOffset
-            val length = range.length
-            return Pointer {
-                val restoredClause = clausePointer.dereference() ?: return@Pointer null
-                val start = restoredClause.textRange.startOffset + relativeStart
-                if (start + length > restoredClause.textRange.endOffset) return@Pointer null
-                VariableSymbol(restoredClause.containingFile, TextRange(start, start + length), name, kind)
-            }
-        }
-        return Pointer.fileRangePointer(file, range) { restoredFile, restoredRange ->
-            VariableSymbol(restoredFile, restoredRange, name, kind)
-        }
+            ?.let { placeInAncestor(it, file, range) }
     }
 
     override fun computePresentation(): TargetPresentation = presentation()

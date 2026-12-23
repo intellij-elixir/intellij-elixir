@@ -8,8 +8,9 @@ import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.IdeActions
 import com.intellij.openapi.application.ReadAction
-import com.intellij.openapi.project.Project
 import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.util.TextRange
+import com.intellij.psi.PsiFile
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.search.LocalSearchScope
 import com.intellij.psi.search.SearchScope
@@ -19,6 +20,7 @@ import org.elixir_lang.code_insight.renameTargetDirectly
 import org.elixir_lang.code_insight.renameTargetsAtCaret
 import org.elixir_lang.code_insight.searchTargetsAtCaret
 import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaretInScope
+import org.elixir_lang.code_insight.usageViewUsagesAtCaret
 import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.declaration.enableHtmlInjection
 import org.elixir_lang.heex.reference.heexSigilModuleText
@@ -123,10 +125,14 @@ class HighlightUsagesInFileTest : ExpanderSettingTestCase() {
         val file = myFixture.file
 
         for (scope in listOf(LocalSearchScope(file), GlobalSearchScope.fileScope(file))) {
-            val usages = myFixture.singleTargetPsiUsagesAtCaretInScope(project, scope).map { describeUsage(project, it) }
+            val usages = myFixture.singleTargetPsiUsagesAtCaretInScope(project, scope).map { describeUsage(it) }
 
             assertTrue("$scope: every usage in a.ex, got $usages", usages.all { it.startsWith("a.ex:") })
             assertTrue("$scope: the call is among $usages", "a.ex:2:far" in usages)
+
+            val listed = usageViewAtCaret(scope)
+            assertTrue("$scope: every listed usage in a.ex, got $listed", listed.all { it.startsWith("a.ex:") })
+            assertTrue("$scope: the call is listed in $listed", "a.ex:2:far" in listed)
         }
     }
 
@@ -138,8 +144,9 @@ class HighlightUsagesInFileTest : ExpanderSettingTestCase() {
 
         assertEquals(
             listOf("a.ex:5:attr"),
-            myFixture.singleTargetPsiUsagesAtCaretInScope(project, LocalSearchScope(defG)).map { describeUsage(project, it) }
+            myFixture.singleTargetPsiUsagesAtCaretInScope(project, LocalSearchScope(defG)).map { describeUsage(it) }
         )
+        assertEquals(listOf("a.ex:5:attr"), usageViewAtCaret(LocalSearchScope(defG)))
     }
 
     fun testFindUsagesFromALaterAttributeWriteListsNoEarlierWrite() {
@@ -151,7 +158,7 @@ class HighlightUsagesInFileTest : ExpanderSettingTestCase() {
                 .replace("@module_attribute 2", "@module_<caret>attribute 2")
         )
 
-        val usages = myFixture.singleTargetPsiUsagesAtCaretInScope(project, myFixture.platformFindUsagesScope()).map { describeUsage(project, it) }
+        val usages = myFixture.singleTargetPsiUsagesAtCaretInScope(project, myFixture.platformFindUsagesScope()).map { describeUsage(it) }
 
         assertEquals(
             listOf(
@@ -159,6 +166,10 @@ class HighlightUsagesInFileTest : ExpanderSettingTestCase() {
                 "usages_module_attribute_declaration.ex:6:module_attribute"
             ),
             usages.sorted()
+        )
+        assertEquals(
+            listOf("usages_module_attribute_declaration.ex:6:module_attribute"),
+            usageViewAtCaret(myFixture.platformFindUsagesScope())
         )
     }
 
@@ -189,9 +200,10 @@ class HighlightUsagesInFileTest : ExpanderSettingTestCase() {
         )
 
         assertEquals(
-            listOf("injected(test.ex):1:x", "injected(test.ex):1:x (declaration)"),
-            myFixture.singleTargetPsiUsagesAtCaretInScope(project, myFixture.platformFindUsagesScope()).map { describeUsage(project, it) }.sorted()
+            listOf("test.ex:4:x", "test.ex:4:x (declaration)"),
+            myFixture.singleTargetPsiUsagesAtCaretInScope(project, myFixture.platformFindUsagesScope()).map { describeUsage(it) }.sorted()
         )
+        assertEquals(listOf("test.ex:4:x"), usageViewAtCaret(myFixture.platformFindUsagesScope()))
     }
 
     fun testFindUsagesOnAVariableInADocumentationExampleFindsItsUses() {
@@ -209,9 +221,10 @@ class HighlightUsagesInFileTest : ExpanderSettingTestCase() {
         )
 
         assertEquals(
-            listOf("injected(a.ex):1:y (declaration)", "injected(a.ex):2:y"),
-            myFixture.singleTargetPsiUsagesAtCaretInScope(project, myFixture.platformFindUsagesScope()).map { describeUsage(project, it) }.sorted()
+            listOf("a.ex:5:y (declaration)", "a.ex:6:y"),
+            myFixture.singleTargetPsiUsagesAtCaretInScope(project, myFixture.platformFindUsagesScope()).map { describeUsage(it) }.sorted()
         )
+        assertEquals(listOf("a.ex:6:y"), usageViewAtCaret(myFixture.platformFindUsagesScope()))
     }
 
     fun testARenameScopedToTheCallersFileStillRenamesTheDeclaration() {
@@ -224,6 +237,15 @@ class HighlightUsagesInFileTest : ExpanderSettingTestCase() {
             "b.ex reads def near(x)",
             FileDocumentManager.getInstance().getDocument(myFixture.findFileInTempDir("lib/b.ex"))!!.text.contains("def near(x)")
         )
+    }
+
+    /** What the Find Usages tool window lists in [scope], each as [describeRange]. */
+    private fun usageViewAtCaret(scope: SearchScope): List<String> {
+        val found = myFixture.usageViewUsagesAtCaret(project, scope)
+
+        return ReadAction.nonBlocking(Callable { found.map { (file, range) -> describeRange(file, range) } })
+            .executeSynchronously()
+            .sorted()
     }
 
     private fun callIntoAnotherFile() {
@@ -261,17 +283,15 @@ internal fun CodeInsightTestFixture.platformFindUsagesScope(): SearchScope {
         ?: GlobalSearchScope.allScope(project)
 }
 
-/** [usage] as `file:line:marked text`, an injected usage's file named by its host. */
-internal fun describeUsage(project: Project, usage: PsiUsage): String =
+/** [range] of [file] as `file:line:marked text`, the line counted in [file]. */
+internal fun describeRange(file: PsiFile, range: TextRange): String {
+    val text = file.text
+
+    return "${file.name}:${text.take(range.startOffset).count { it == '\n' } + 1}:${range.substring(text)}"
+}
+
+/** [usage] as [describeRange], marked when it is a declaration. */
+internal fun describeUsage(usage: PsiUsage): String =
     ReadAction.nonBlocking(Callable {
-        val file = usage.file
-        val text = file.text
-        val line = text.take(usage.range.startOffset).count { it == '\n' } + 1
-        val injectedLanguageManager = InjectedLanguageManager.getInstance(project)
-        val name = if (injectedLanguageManager.isInjectedFragment(file)) {
-            "injected(${injectedLanguageManager.getTopLevelFile(file).name})"
-        } else {
-            file.name
-        }
-        "$name:$line:${usage.range.substring(text)}${if (usage.declaration) " (declaration)" else ""}"
+        describeRange(usage.file, usage.range) + if (usage.declaration) " (declaration)" else ""
     }).executeSynchronously()

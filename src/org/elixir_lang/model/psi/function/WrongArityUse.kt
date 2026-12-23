@@ -5,6 +5,7 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.platform.backend.presentation.TargetPresentation
 import com.intellij.psi.PsiFile
 import org.elixir_lang.model.psi.ElixirRenameTarget
+import org.elixir_lang.model.psi.placePointer
 import org.elixir_lang.util.inSentence
 import java.util.*
 
@@ -39,7 +40,7 @@ class WrongArityUse(
         val arities = this.arities
         val from = this.from
 
-        return Pointer.fileRangePointer(file, range) { restoredFile, restoredRange ->
+        return placePointer(file, range) { restoredFile, restoredRange ->
             WrongArityUse(restoredFile, restoredRange, name, arity, arities, from)
         }
     }
