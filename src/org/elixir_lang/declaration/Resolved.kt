@@ -41,6 +41,8 @@ object Resolved {
         locates: Boolean = feature.readsLocation,
         among: (Found) -> Boolean = { true },
     ): Step {
+        if (namesVariable(incompleteCode, bound)) return Step(emptyList(), absence = null)
+
         val read = read(use, incompleteCode, bound, feature, locates, among, sourceFor(feature))
 
         return Step(preferred(use, read.found, incompleteCode, bound), read.absence)
