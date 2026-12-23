@@ -1932,7 +1932,7 @@ stabInfixOperator ::= STAB_OPERATOR
 private stabOperationPrefix ::= stabParenthesesSignature stabInfixOperator |
                                 stabNoParenthesesSignature stabInfixOperator
 private stabBodyExpression ::= eexStabBodyExpression | elixirStabBodyExpression
-private eexStabBodyExpression ::= EEX_CLOSING eex EEX_OPENING
+private eexStabBodyExpression ::= EEX_CLOSING eex? EEX_OPENING
 private elixirStabBodyExpression ::= expression !(infixComma | stabInfixOperator)
 private stabBodyExpressionSeparator ::= EEX_EMPTY_MARKER | endOfExpression
 private stabBodyExpressionSeparatorMaybe ::= stabBodyExpressionSeparator?
