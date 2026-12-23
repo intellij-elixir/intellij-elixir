@@ -167,6 +167,19 @@ class ProviderTest : HeavyTestCase() {
         assertEquals(listOf(CHOOSE), panel.links)
     }
 
+    fun testAnUmbrellaAppsFileWithNoSdkNamesItsUmbrella() {
+        val hub = elixirModule("hub")
+        val alpha = elixirModule("alpha")
+
+        val panel = banner(project, fileOfAlpha(hub, alpha))
+
+        assertEquals("hub has no Elixir SDK.", panel.text)
+        assertEquals(listOf(CHOOSE), panel.links)
+        panel.click(CHOOSE)
+        assertEquals(listOf(listOf(hub)), recorded.chooserAsked)
+        assertEquals("the file's module, whose umbrella's row the chooser focuses", listOf<Module?>(alpha), recorded.chooserFocused)
+    }
+
     fun testASplitAppsFileShowsItsUmbrellasSdk() {
         val hub = elixirModule("hub").also { on(it, paired("Hub").first) }
         val alpha = elixirModule("alpha").also { on(it, paired("Own").first) }

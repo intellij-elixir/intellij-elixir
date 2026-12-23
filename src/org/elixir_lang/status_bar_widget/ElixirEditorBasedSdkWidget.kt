@@ -124,7 +124,6 @@ class ElixirEditorBasedSdkWidget(
         // The service's answer, else, before its first scan, the reader's.
         val modules = conditions.latest.value?.modules
         val status = ModuleSdkStatus.of(modules?.get(module.name) ?: SdkConditions.of(module))
-        // The tooltip names the module only in a project with more than one.
         val count = modules?.size ?: ModuleManager.getInstance(project).modules.count(SdkConditions::covers)
         val moduleName = if (count > 1) module.name else null
 

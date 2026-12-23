@@ -44,6 +44,7 @@ import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.junit.onPooledThread
+import org.elixir_lang.junit.read
 import org.elixir_lang.mix.DepsCheckerService
 import org.elixir_lang.mix.depsStatus
 import org.elixir_lang.mix.maskMixPackageManager
@@ -57,6 +58,7 @@ import org.elixir_lang.notification.setup_sdk.elixirFile
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.package_manager.DepState
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.erlang_dependent.Asked
 import org.elixir_lang.sdk.choice.FakeToolManager
@@ -281,6 +283,92 @@ class SdkNoticesTest : HeavyTestCase() {
 
         assertTrue("the notice expired", notice.isExpired)
         assertEquals(emptyList<Shown>(), shown())
+    }
+
+    fun testAnUmbrellasAppsWithNoSdkAreNamedOnceByTheirUmbrella() {
+        val hub = umbrella("alpha", "beta").first()
+
+        rescan()
+
+        assertEquals(listOf(Shown(ELIXIR_SDK_NOT_VALID, listOf("hub has no Elixir SDK."), listOf(CHOOSE_ELIXIR_SDK))), shown())
+        click(posted().single(), CHOOSE_ELIXIR_SDK, project)
+        assertEquals(listOf(listOf(hub)), chooser.chooserAsked)
+    }
+
+    fun testDeletingAnUmbrellasSdkNamesTheUmbrellaAlone() {
+        val (deleted, _) = paired("Deleted")
+        umbrella("alpha", "beta").forEach { on(it, deleted) }
+        rescan()
+
+        delete(deleted)
+        rescan()
+
+        assertEquals(listOf(listOf("Elixir SDK 'Deleted Elixir' was deleted. hub has no Elixir SDK.")), shown().map(Shown::lines))
+    }
+
+    /** Naming hub alone, "Use <name>" still reaches the apps it stands for, or it would split them from hub. */
+    fun testUseOnAnUmbrellasNoticeGivesItsAppsTheSdkToo() {
+        val (working, _) = paired("Working")
+        val modules = umbrella("alpha", "beta")
+        modules.forEach { namingMissing(it, "Elixir 1.19.5") }
+        clearProjectSdkAfterTheTest()
+        rescan()
+        assertEquals(
+            listOf(listOf("hub uses Elixir SDK 'Elixir 1.19.5', which doesn't exist on this machine.")),
+            shown().map(Shown::lines),
+        )
+
+        click(posted().single(), use(working), project)
+
+        for (module in modules) assertSame(module.name, working, ModuleRootManager.getInstance(module).sdk)
+        rescan()
+        assertEquals(emptyList<Shown>(), shown())
+    }
+
+    /** hub reads the project SDK and alpha names its own: "Use <name>" gives alpha hub's entry, not one of its own. */
+    fun testUseOnASplitUmbrellaWithNoValidSdkMakesItWhole() {
+        val (working, _) = paired("Working")
+        val (hub, alpha) = umbrella("alpha")
+        namingMissing(alpha, "Elixir 1.19.5")
+        clearProjectSdkAfterTheTest()
+        rescan()
+        val notice = posted().single { it.title == ELIXIR_SDK_NOT_VALID }
+
+        click(notice, use(working), project)
+
+        assertSame(working, ProjectRootManager.getInstance(project).projectSdk)
+        assertEquals(List(2) { ElixirSdkAssignment.Entry.Inherited }, read { listOf(hub, alpha).map(ElixirSdkAssignment::entry) })
+        rescan()
+        assertEquals(emptyList<Shown>(), shown())
+    }
+
+    fun testConfigureFromOnAnUmbrellasNoticeGivesItsAppsTheSdkToo() {
+        mise.pinsTheOffer()
+        val modules = umbrella("alpha", "beta")
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        rescan()
+        onScreen(posted().single())
+        ToolManagerSdkCheckerService.getInstance(project)
+        SdkFixtures.waitUntil("mise's offer") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
+        // The SDKs the click registers.
+        val table = SdkFixtures.TableSnapshot()
+
+        try {
+            click(posted().last(), CONFIGURE_FROM_MISE, project)
+
+            SdkFixtures.waitUntil("hub is configured") { ModuleRootManager.getInstance(modules.first()).sdk != null }
+            assertEquals("one SDK for hub and its apps", 1, modules.map { ModuleRootManager.getInstance(it).sdk }.distinct().size)
+        } finally {
+            runInEdtAndWait { table.restore() }
+        }
+    }
+
+    /** The umbrella `hub`, with the apps named [apps], none with an SDK, hub first. */
+    private fun umbrella(vararg apps: String): List<Module> {
+        val hub = elixirModule("hub")
+        val modules = apps.map(::elixirModule)
+        stageUmbrella(tempDir.createVirtualDir(), hub, modules)
+        return listOf(hub) + modules
     }
 
     fun testDeletingAnElixirSdkInUseTellsItWasDeletedNamingItsModules() {

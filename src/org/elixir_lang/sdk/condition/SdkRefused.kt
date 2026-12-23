@@ -29,9 +29,10 @@ object SdkRefusals {
      */
     fun elixirSdksOrReport(project: Project, name: String, modules: () -> Collection<Module>): Map<Module, Sdk> {
         val conditions = ReadAction.nonBlocking(Callable {
+            val roots = SdkConditions.umbrellaRoots(project)
             modules().associateWith { module ->
                 ProgressManager.checkCanceled()
-                SdkConditions.of(module)
+                SdkConditions.of(module, roots)
             }
         }).executeSynchronously()
         report(project, name, conditions.entries.sortedWith(byName { it.key.name }).mapNotNull { (it.value as? Refused)?.refusal })

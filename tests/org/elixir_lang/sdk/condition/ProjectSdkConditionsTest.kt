@@ -113,6 +113,24 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
         )
     }
 
+    fun testAnUmbrellaAppIsNamedByItsUmbrellaUnlessItIsSplit() {
+        val hub = elixirModule("hub")
+        val alpha = elixirModule("alpha")
+        val beta = elixirModule("beta").also { namingMissing(it, "Elixir 1.19.5") }
+        stageUmbrella(tempDir.createVirtualDir(), hub, listOf(alpha, beta))
+
+        rescan()
+
+        assertEquals(
+            mapOf(
+                "hub" to Refused(NoElixirSdk("hub")),
+                "alpha" to Refused(NoElixirSdk("hub")),
+                "beta" to Refused(ElixirSdkNotFound("beta", "Elixir 1.19.5")),
+            ),
+            modules(),
+        )
+    }
+
     fun testAModuleAddedReScans() {
         rescan()
         assertEquals("precondition: the plain module isn't covered", emptyMap<String, SdkCondition>(), modules())

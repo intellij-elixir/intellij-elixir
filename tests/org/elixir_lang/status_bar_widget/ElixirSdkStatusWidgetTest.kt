@@ -14,6 +14,7 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.mix.project.found.stageUmbrella
 import org.elixir_lang.sdk.condition.rescan
 import org.elixir_lang.sdk.condition.paired
 import org.elixir_lang.sdk.condition.on
@@ -230,6 +231,17 @@ class ElixirSdkStatusWidgetConditionsTest : HeavyTestCase() {
             emptySet<String>(),
             synchronized(posted) { posted.toSet() } - "Elixir SDK not valid",
         )
+    }
+
+    /** The tooltip says what the banner of the same file does. */
+    fun testAnUmbrellaAppWithNoSdkNamesItsUmbrellaInItsTooltip() {
+        val alpha = elixirModule("alpha")
+        stageUmbrella(tempDir.createVirtualDir(), elixirModule("hub"), listOf(alpha))
+
+        val (_, label) = widgetOn(alpha)
+
+        assertEquals("hub has no Elixir SDK.", label.toolTipText)
+        assertEquals("No Elixir SDK", label.text)
     }
 
     fun testAModuleWhoseErlangHomeIsGoneShowsAnErrorAndNotReady() {

@@ -368,7 +368,8 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
                 appFolders = umbrellas.flatMapTo(HashSet()) { umbrella -> Umbrellas.appFolders(project, umbrella).map(VirtualFile::getPath) } -
                     contentRoots
             }
-            val modules = conditions()
+            val roots = SdkConditions.umbrellaRoots(project)
+            val modules = conditions(roots)
             val deletions = deleted.updateAndGet { it.whileRefused(modules) }
             // No home can change the answer of a project that covers no module.
             homes = if (modules.isEmpty()) emptySet() else tableHomes()
@@ -386,7 +387,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
                 if (!offersUse(modules.values.filterIsInstance<SdkCondition.Refused>().map { it.refusal })) null
                 else SdkConditions.onlyWorkingElixirSdk(project),
                 deletions,
-                SdkConditions.splits(SdkConditions.umbrellaRoots(project)),
+                SdkConditions.splits(roots),
             )
         }
         val now = ProjectSdkAnswer(
@@ -453,14 +454,14 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         }
     }
 
-    /** The condition of each module [SdkConditions.covers], by its name. */
+    /** The condition of each module [SdkConditions.covers], by its name, an umbrella's apps in [roots] to their root. */
     @RequiresReadLock
-    private fun conditions(): Map<String, SdkCondition> =
+    private fun conditions(roots: Map<Module, Module>): Map<String, SdkCondition> =
         ModuleManager.getInstance(project).modules
             .filter(SdkConditions::covers)
             .associate { module ->
                 ProgressManager.checkCanceled()
-                module.name to SdkConditions.of(module)
+                module.name to SdkConditions.of(module, roots)
             }
 
     /** The homes of every Elixir SDK in the table, and every SDK one may take as its Erlang SDK, as [installationKey]s. */

@@ -46,8 +46,22 @@ object SdkConditions {
             UmbrellaSplit(app.name, entry.said, root.name, ElixirSdkAssignment.entry(root).said)
         }
 
+    /** [module]'s condition, naming its umbrella in its place unless it is split from it: see [subject]. */
     @RequiresReadLock
-    fun of(module: Module): SdkCondition = of(module.name, ElixirSdkLookup.resolve(module))
+    fun of(module: Module): SdkCondition =
+        of(ElixirSdkLookup.resolve(module)) { subject(module, umbrellaRoots(module.project)) }
+
+    /** As [of], with [roots], an answer of [umbrellaRoots], read once for several modules. */
+    @RequiresReadLock
+    fun of(module: Module, roots: Map<Module, Module>): SdkCondition =
+        of(ElixirSdkLookup.resolve(module)) { subject(module, roots) }
+
+    /**
+     * Whom a condition of [module] names: its root in [roots], where the SDK they share is picked, while [module] isn't
+     * split from it; else [module].
+     */
+    private fun subject(module: Module, roots: Map<Module, Module>): String =
+        (roots[module]?.takeIf { ElixirSdkAssignment.splitFrom(module, it) == null } ?: module).name
 
     /**
      * [elixirSdk]'s condition, its Erlang SDK looked up in [sdkModel] first when there is one: a settings dialog's,
@@ -57,7 +71,7 @@ object SdkConditions {
     fun of(elixirSdk: Sdk, sdkModel: SdkModel? = null): SdkCondition = ofSdk(elixirSdk, null, sdkModel)
 
     /** [elixirSdk]'s condition, its home's refusal naming [holder], the module or project that reads it, if any. */
-    private fun ofSdk(elixirSdk: Sdk, holder: String?, sdkModel: SdkModel? = null): SdkCondition =
+    private fun ofSdk(elixirSdk: Sdk, holder: (() -> String)?, sdkModel: SdkModel? = null): SdkCondition =
         when (val pairing = pairing(elixirSdk, sdkModel)) {
             is Pairing.Works -> Runs(elixirSdk, pairing.erlang, listOfNotNull(otpMismatch(elixirSdk, pairing.erlang)))
             PairingRefusal.ErlangUnpaired -> Refused(NoErlangSdk(elixirSdk.name, NoErlangSdk.Reason.Unpaired))
@@ -71,7 +85,7 @@ object SdkConditions {
                     ),
                 )
             is PairingRefusal.ElixirHomeGone ->
-                Refused(ElixirSdkHomeGone(holder, elixirSdk.name, pairing.home, pairing.distribution))
+                Refused(ElixirSdkHomeGone(holder?.invoke(), elixirSdk.name, pairing.home, pairing.distribution))
         }
 
     /**
@@ -89,7 +103,7 @@ object SdkConditions {
     @RequiresReadLock
     fun of(psiElement: PsiElement): SdkCondition {
         val (module, resolution) = ElixirSdkLookup.resolveWithModule(psiElement)
-        return of(module?.name ?: psiElement.project.name, resolution)
+        return of(resolution) { module?.let { subject(it, umbrellaRoots(it.project)) } ?: psiElement.project.name }
     }
 
     private fun otpMismatch(elixirSdk: Sdk, erlang: Sdk): OtpMismatch? =
@@ -97,10 +111,11 @@ object SdkConditions {
             OtpMismatch(elixirSdk.name, mismatch.elixirVersion, mismatch.elixirOtpMajor, mismatch.otpVersion)
         }
 
-    private fun of(holder: String, resolution: ElixirSdkResolution): SdkCondition =
+    /** [resolution]'s condition; [holder], whom a refusal names, may read each `mix.exs`, so only a refusal asks it. */
+    private fun of(resolution: ElixirSdkResolution, holder: () -> String): SdkCondition =
         when (resolution) {
             is ElixirSdkResolution.Ready -> ofSdk(resolution.sdk, holder)
             is ElixirSdkResolution.MissingElixirSdk ->
-                Refused(if (resolution.name.isEmpty()) NoElixirSdk(holder) else ElixirSdkNotFound(holder, resolution.name))
+                Refused(if (resolution.name.isEmpty()) NoElixirSdk(holder()) else ElixirSdkNotFound(holder(), resolution.name))
         }
 }
