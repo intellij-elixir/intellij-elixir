@@ -76,14 +76,23 @@ object ElixirSdkAssignment {
 
     /** A module's Elixir SDK entry as [ElixirSdkLookup.resolve] reads it. */
     sealed interface Entry {
+        /** What a sentence says the module uses. */
+        val said: String
+
         /** On IntelliJ IDEA, it names no Elixir SDK of its own, so reads the project SDK. */
-        data object Inherited : Entry
+        data object Inherited : Entry {
+            override val said: String get() = "the project SDK"
+        }
 
         /** It names an Elixir SDK of its own, which the table may or may not have. */
-        data class Named(val name: String) : Entry
+        data class Named(val name: String) : Entry {
+            override val said: String get() = name
+        }
 
         /** On a small IDE, its facet names no SDK. */
-        data object None : Entry
+        data object None : Entry {
+            override val said: String get() = "no SDK"
+        }
     }
 
     /** [module]'s [Entry]: the Elixir SDK it names for itself ([ElixirSdkLookup.ownSdk]), else what it reads without one. */

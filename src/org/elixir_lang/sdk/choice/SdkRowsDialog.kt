@@ -190,7 +190,7 @@ class SdkRowsDialog(
                 if (apps.isEmpty()) return emptyList()
                 val verb = if (apps.size == 1) "uses" else "use"
                 return listOf("umbrella: ${apps.joinToString { it.name }} $verb $name's SDK") +
-                    splits.map { (app, entry) -> "${app.name} uses ${said(entry)}; OK gives it $name's" }
+                    splits.map { (app, entry) -> "${app.name} uses ${entry.said}; OK gives it $name's" }
             }
 
         /** Whether the row opened on "Project SDK" and shows it, or none without one, so it reads the project SDK. */
@@ -500,13 +500,6 @@ class SdkRowsDialog(
         // A module naming no SDK of its own reads the project SDK, which only IntelliJ IDEA has.
         val initial = if (own == null && projectRow != null) SdkListItem.ProjectSdkItem() else combo.selectedItem!!
         return Row(module, combo, initial, facetOnly, ownEntry = facetOnly && entry != null, folder = folder, reopen = open)
-    }
-
-    /** What an app's [entry] gives it, as a split umbrella's line says. */
-    private fun said(entry: ElixirSdkAssignment.Entry): String = when (entry) {
-        ElixirSdkAssignment.Entry.Inherited -> "the project SDK"
-        is ElixirSdkAssignment.Entry.Named -> entry.name
-        ElixirSdkAssignment.Entry.None -> "no SDK"
     }
 
     /**
