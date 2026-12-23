@@ -19,11 +19,13 @@ import com.intellij.ui.EditorNotifications
 import com.intellij.workspaceModel.ide.JpsProjectLoadingManager
 import kotlinx.coroutines.cancel
 import org.elixir_lang.facet.FacetModelFixtures
+import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.project.FolderMark
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator.FolderMarkIssue
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
+import org.elixir_lang.mix.project.found.stageUmbrella
 import org.elixir_lang.mix.project.mixExsReturning
 import org.elixir_lang.mix.sync.MixDepsSyncService
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
@@ -85,6 +87,30 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
         rescan()
 
         assertNull("two working SDKs", conditions.latest.value?.onlyWorkingElixirSdk)
+    }
+
+    /** An app that can't take its root's entry, read only from the project SDK, is no split. */
+    fun testAnAppOnAnotherSdkThanItsUmbrellaIsASplit() {
+        val (hubs, _) = paired("Hub")
+        val (own, _) = paired("Own")
+        val hub = elixirModule("hub").also { on(it, hubs) }
+        val apps = listOf(
+            elixirModule("alpha").also { on(it, own) },
+            elixirModule("beta"),
+            elixirModule("gamma").also { on(it, hubs) },
+            SdkFixtures.inheritingFacetModule(doCreateRealModule("delta")),
+        )
+        stageUmbrella(tempDir.createVirtualDir(), hub, apps)
+
+        rescan()
+
+        assertEquals(
+            setOf(
+                UmbrellaSplit("alpha", "Own Elixir", "hub", "Hub Elixir"),
+                UmbrellaSplit("beta", "the project SDK", "hub", "Hub Elixir"),
+            ),
+            conditions.latest.value?.splits?.toSet(),
+        )
     }
 
     fun testAModuleAddedReScans() {
@@ -716,6 +742,21 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
             "the banners were updated for the answer naming hub: ${updates.seen}",
             updates.seen.any { it?.containsKey("hub") == true },
         )
+    }
+}
+
+/** A small IDE: an umbrella app whose facet names no SDK is split from an umbrella whose facet names one. */
+class ProjectSdkConditionsSmallIdeTest : SmallIdeFacetHeavyTestCase() {
+    fun testAnAppWithNoSdkIsSplit() {
+        val hub = elixirModule("hub")
+        FacetModelFixtures.assign(hub, paired("Hub").first)
+        stageUmbrella(tempDir.createVirtualDir(), hub, listOf(elixirModule("alpha")))
+
+        rescan()
+
+        val answer = project.service<ProjectSdkConditions>().latest.value!!
+        assertEquals(listOf(UmbrellaSplit("alpha", "no SDK", "hub", "Hub Elixir")), answer.splits)
+        assertEquals("named itself", Refused(NoElixirSdk("alpha")), answer.modules["alpha"])
     }
 }
 

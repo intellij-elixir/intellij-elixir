@@ -15,6 +15,7 @@ import com.intellij.util.concurrency.annotations.RequiresWriteLock
 import org.elixir_lang.Facet
 import org.elixir_lang.facet.Type as ElixirFacetType
 import org.elixir_lang.isElixirModuleType
+import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.sdk.ProcessOutput.isSmallIde
 
 /** Writes a module's Elixir SDK pick where the running IDE reads it, which [ElixirSdkLookup.resolve] then finds. */
@@ -105,6 +106,15 @@ object ElixirSdkAssignment {
      * SDK, which only the Project SDK row's pick reaches.
      */
     fun takesRootEntry(app: Module): Boolean = target(app) != Target.PROJECT_SDK
+
+    /** Each umbrella app among [modules] that [takesRootEntry], to its root ([Umbrellas.rootsOf]). */
+    @RequiresReadLock
+    fun appRoots(modules: Collection<Module>): Map<Module, Module> = Umbrellas.rootsOf(modules).filterKeys(::takesRootEntry)
+
+    /** Each app of [roots], as [appRoots] answers them, that is [splitFrom] its root, to its [Entry]. */
+    @RequiresReadLock
+    fun splitsIn(roots: Map<Module, Module>): Map<Module, Entry> =
+        roots.mapNotNull { (app, root) -> splitFrom(app, root)?.let { app to it } }.toMap()
 
     /** The [Entry] of [app], an umbrella app that [takesRootEntry], where it differs from its root [root]'s. */
     @RequiresReadLock

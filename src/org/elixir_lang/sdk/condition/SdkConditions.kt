@@ -1,6 +1,7 @@
 package org.elixir_lang.sdk.condition
 
 import com.intellij.openapi.module.Module
+import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkModel
@@ -16,6 +17,7 @@ import org.elixir_lang.sdk.choice.pairing
 import org.elixir_lang.sdk.choice.pairingRefusal
 import org.elixir_lang.sdk.condition.SdkCondition.Refused
 import org.elixir_lang.sdk.condition.SdkCondition.Runs
+import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.ElixirSdkResolution
 import org.elixir_lang.sdk.elixir.ElixirSdkValidation
@@ -28,6 +30,21 @@ object SdkConditions {
     /** Whether a condition of [module] is told without being asked: an Elixir module, or one with the Elixir facet. */
     @RequiresReadLock
     fun covers(module: Module): Boolean = module.isElixirModule()
+
+    /**
+     * Each umbrella app among [project]'s modules that [covers] holds for, to its root ([ElixirSdkAssignment.appRoots]).
+     */
+    @RequiresReadLock
+    fun umbrellaRoots(project: Project): Map<Module, Module> =
+        ElixirSdkAssignment.appRoots(ModuleManager.getInstance(project).modules.filter(::covers))
+
+    /** The [UmbrellaSplit] of each app in [roots], an answer of [umbrellaRoots], whose entry isn't its root's. */
+    @RequiresReadLock
+    fun splits(roots: Map<Module, Module>): List<UmbrellaSplit> =
+        ElixirSdkAssignment.splitsIn(roots).map { (app, entry) ->
+            val root = roots.getValue(app)
+            UmbrellaSplit(app.name, entry.said, root.name, ElixirSdkAssignment.entry(root).said)
+        }
 
     @RequiresReadLock
     fun of(module: Module): SdkCondition = of(module.name, ElixirSdkLookup.resolve(module))

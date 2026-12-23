@@ -71,6 +71,11 @@ data class NoErlangSdk(val elixirSdk: String, val reason: Reason) : SdkRefusal {
         }
 }
 
+/** The umbrella app [app] uses [appSdk] while its umbrella [root] uses [rootSdk], though Mix builds both with one Elixir. */
+data class UmbrellaSplit(val app: String, val appSdk: String, val root: String, val rootSdk: String) {
+    val sentence: String get() = "$app uses $appSdk; its umbrella $root uses $rootSdk."
+}
+
 /** Something that doesn't stop a run but may make it fail, with its one sentence. */
 sealed interface SdkWarning {
     val sentence: String

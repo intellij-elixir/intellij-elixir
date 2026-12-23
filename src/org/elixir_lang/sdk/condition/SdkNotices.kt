@@ -61,6 +61,8 @@ internal sealed class NoticeCause(val title: String) {
 
     data class OtpVersionMismatch(val elixirSdk: String) : NoticeCause("OTP version mismatch")
 
+    data object UmbrellaSdksDiffer : NoticeCause("Umbrella SDKs differ")
+
     data object ElixirSdkWarning : NoticeCause("Elixir SDK Warning")
 
     data object ProjectStructureSuboptimal : NoticeCause("Elixir: Project Structure Suboptimal")
@@ -70,12 +72,13 @@ internal sealed class NoticeCause(val title: String) {
 
 /**
  * One cause's notice: its [members] (a module with its reason for [NoticeCause.ElixirSdkNotValid], an Elixir SDK with
- * its reason for [NoticeCause.ErlangSdkMissing], a module for [NoticeCause.OtpVersionMismatch], an Elixir SDK for
- * [NoticeCause.ElixirSdkWarning], a folder for [NoticeCause.ProjectStructureSuboptimal], a pin row or an error for
- * [NoticeCause.ToolManager]), its [lines], the [modules] its links act on, the tool manager's [offer] for them, the
- * Elixir SDK whose [page] its links open, if any. An Elixir SDK warning's links refresh its [members]. An OTP mismatch's
- * links open its cause's Elixir SDK, so it has no [page]. A [title] and an HTML [body], already escaped, replace its
- * cause's title and its [lines]. An Elixir SDK not valid offers [use], the one working Elixir SDK, if there is one.
+ * its reason for [NoticeCause.ErlangSdkMissing], a module for [NoticeCause.OtpVersionMismatch], an [UmbrellaSplit] for
+ * [NoticeCause.UmbrellaSdksDiffer], an Elixir SDK for [NoticeCause.ElixirSdkWarning], a folder for
+ * [NoticeCause.ProjectStructureSuboptimal], a pin row or an error for [NoticeCause.ToolManager]), its [lines], the
+ * [modules] its links act on, the tool manager's [offer] for them, the Elixir SDK whose [page] its links open, if any.
+ * An Elixir SDK warning's links refresh its [members]. An OTP mismatch's links open its cause's Elixir SDK, so it has
+ * no [page]. A [title] and an HTML [body], already escaped, replace its cause's title and its [lines]. An Elixir SDK
+ * not valid offers [use], the one working Elixir SDK, if there is one.
  */
 internal data class Notice(
     val cause: NoticeCause,
@@ -104,6 +107,7 @@ internal fun noticesOf(answer: ProjectSdkAnswer, offers: Map<String, ToolManager
     return buildList {
         addAll(noticesOf(refusals, offers, answer.onlyWorkingElixirSdk, answer.deletions))
         addAll(otpVersionMismatches(answer))
+        umbrellaSdksDiffer(answer)?.let(::add)
         elixirSdkWarning(answer)?.let(::add)
         projectStructureSuboptimal(answer)?.let(::add)
     }
@@ -279,6 +283,23 @@ private fun otpVersionMismatches(answer: ProjectSdkAnswer): List<Notice> =
             )
         }
 
+/**
+ * The split umbrellas' notice: a line for each of [ProjectSdkAnswer.splits], which is all its banner says,
+ * then, in the notification, why that matters.
+ */
+private fun umbrellaSdksDiffer(answer: ProjectSdkAnswer): Notice? {
+    val splits = answer.splits.sortedWith(byName { it.app }).ifEmpty { return null }
+    val lines = splits.map(UmbrellaSplit::sentence)
+
+    return Notice(
+        NoticeCause.UmbrellaSdksDiffer,
+        splits.toSet(),
+        lines,
+        splits.map(UmbrellaSplit::app),
+        body = (lines + "An umbrella builds with one Elixir SDK.").joinToString("<br>", transform = StringUtil::escapeXmlEntities),
+    )
+}
+
 /** The broken classpaths' notice: a line for each Elixir SDK whose classpath is broken. */
 private fun elixirSdkWarning(answer: ProjectSdkAnswer): Notice? {
     val broken = answer.classpaths.entries.sortedWith(byName { it.key }).ifEmpty { return null }
@@ -336,6 +357,7 @@ internal fun linksOf(
         NoticeCause.ErlangSdkMissing -> listOf(chooseErlang(project) { now().page })
         is NoticeCause.OtpVersionMismatch ->
             listOfNotNull(choose, chooseErlang(project) { cause.elixirSdk }, dontWarn(cause.elixirSdk))
+        NoticeCause.UmbrellaSdksDiffer -> listOfNotNull(choose)
         NoticeCause.ElixirSdkWarning -> listOfNotNull(project?.let { refresh(it) { now().members.filterIsInstance<String>() } })
         NoticeCause.ProjectStructureSuboptimal -> project?.let { listOf(reconfigureNow(it), dontAskAgain(it)) }.orEmpty()
         NoticeCause.ToolManager -> listOfNotNull(configureFrom, openModuleSdks())

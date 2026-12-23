@@ -49,6 +49,7 @@ import org.elixir_lang.mix.depsStatus
 import org.elixir_lang.mix.maskMixPackageManager
 import org.elixir_lang.mix.project.FolderMark
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
+import org.elixir_lang.mix.project.found.stageUmbrella
 import org.elixir_lang.mix.project.mixExsReturning
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.notification.setup_sdk.banner
@@ -234,6 +235,52 @@ class SdkNoticesTest : HeavyTestCase() {
             shown().map(Shown::lines),
         )
         assertEquals("no home gone, so nothing to edit", listOf(CHOOSE_ELIXIR_SDK), shown().first().links)
+    }
+
+    fun testUmbrellaSdksDifferNamesEachAppAndItsUmbrella() {
+        val hub = elixirModule("hub").also { on(it, paired("Hub").first) }
+        val beta = elixirModule("beta").also { on(it, paired("Own").first) }
+        val alpha = elixirModule("alpha").also { on(it, paired("R&D").first) }
+        stageUmbrella(tempDir.createVirtualDir(), hub, listOf(beta, alpha))
+
+        rescan()
+
+        assertEquals(
+            listOf(
+                Shown(
+                    UMBRELLA_SDKS_DIFFER,
+                    listOf(
+                        "alpha uses R&D Elixir; its umbrella hub uses Hub Elixir.",
+                        "beta uses Own Elixir; its umbrella hub uses Hub Elixir.",
+                        "An umbrella builds with one Elixir SDK.",
+                    ),
+                    listOf(CHOOSE_ELIXIR_SDK),
+                ),
+            ),
+            shown(),
+        )
+        val notice = posted().single()
+        assertTrue("its names are escaped: ${notice.content}", "R&amp;D" in notice.content)
+        assertTrue("its group is registered", NotificationGroupManager.getInstance().isGroupRegistered(notice.groupId))
+
+        click(notice, CHOOSE_ELIXIR_SDK, project)
+
+        assertEquals(listOf(listOf(alpha, beta)), chooser.chooserAsked)
+    }
+
+    fun testUmbrellaSdksDifferExpiresOnceTheAppHasItsUmbrellasSdk() {
+        val (hubs, _) = paired("Hub")
+        val hub = elixirModule("hub").also { on(it, hubs) }
+        val alpha = elixirModule("alpha").also { on(it, paired("Own").first) }
+        stageUmbrella(tempDir.createVirtualDir(), hub, listOf(alpha))
+        rescan()
+        val notice = posted().single()
+
+        on(alpha, hubs)
+        rescan()
+
+        assertTrue("the notice expired", notice.isExpired)
+        assertEquals(emptyList<Shown>(), shown())
     }
 
     fun testDeletingAnElixirSdkInUseTellsItWasDeletedNamingItsModules() {
@@ -1883,7 +1930,15 @@ class SdkNoticesTest : HeavyTestCase() {
         const val OTP_VERSION_MISMATCH = "OTP version mismatch"
         const val ELIXIR_SDK_WARNING = "Elixir SDK Warning"
         const val PROJECT_STRUCTURE_SUBOPTIMAL = "Elixir: Project Structure Suboptimal"
-        val TITLES = setOf(ELIXIR_SDK_NOT_VALID, ERLANG_SDK_MISSING, OTP_VERSION_MISMATCH, ELIXIR_SDK_WARNING, PROJECT_STRUCTURE_SUBOPTIMAL)
+        const val UMBRELLA_SDKS_DIFFER = "Umbrella SDKs differ"
+        val TITLES = setOf(
+            ELIXIR_SDK_NOT_VALID,
+            ERLANG_SDK_MISSING,
+            OTP_VERSION_MISMATCH,
+            UMBRELLA_SDKS_DIFFER,
+            ELIXIR_SDK_WARNING,
+            PROJECT_STRUCTURE_SUBOPTIMAL,
+        )
 
         const val CHOOSE_ELIXIR_SDK = "Choose Elixir SDK..."
         const val CHOOSE_ERLANG_SDK = "Choose Erlang SDK..."

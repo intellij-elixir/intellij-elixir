@@ -41,7 +41,6 @@ import com.intellij.xml.util.XmlStringUtil
 import org.elixir_lang.facet.SdksService
 import org.elixir_lang.isElixirModule
 import org.elixir_lang.language_level.ElixirLanguageLevel
-import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.sdk.ProcessOutput.isSmallIde
 import org.elixir_lang.sdk.SdkHomeHolds
 import org.elixir_lang.sdk.SdkVersionsFiller
@@ -304,7 +303,7 @@ class SdkRowsDialog(
     /** Each app in [roots] whose entry differs from its root's, to its entry ([ElixirSdkAssignment.splitFrom]). */
     private val appSplits: Map<Module, ElixirSdkAssignment.Entry> =
         ReadAction.computeBlocking<Map<Module, ElixirSdkAssignment.Entry>, Throwable> {
-            roots.mapNotNull { (app, root) -> ElixirSdkAssignment.splitFrom(app, root)?.let { app to it } }.toMap()
+            ElixirSdkAssignment.splitsIn(roots)
         }
 
     /** Each umbrella root's apps in [roots], by name. */
@@ -480,7 +479,7 @@ class SdkRowsDialog(
         val owner = parent?.let(ModalTaskOwner::component) ?: ModalTaskOwner.project(project)
         return runWithModalProgressBlocking(owner, "Reading Mix projects") {
             readAction {
-                Umbrellas.rootsOf(rowModules).filterKeys(ElixirSdkAssignment::takesRootEntry)
+                ElixirSdkAssignment.appRoots(rowModules)
                     .toList().sortedWith(byName { (app, _) -> app.name }).toMap()
             }
         }
