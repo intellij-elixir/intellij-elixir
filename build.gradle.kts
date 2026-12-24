@@ -1369,7 +1369,7 @@ tasks.named<Test>("test") {
         forkLimit = providers.gradleProperty("testMaxForks").map { TestForks.parse("testMaxForks", it) },
         stepSummary = stepSummary,
     )
-    partition(providers)
+    partition(providers, providers.fileContents(testClassTimes).asText)
     shareStepSummary(stepSummary)
     addTestListener(TestProgress(every = 1000))
     providers.gradleProperty("testTimeline").orNull?.let { recordTimeline(layout.projectDirectory.file(it).asFile) }
