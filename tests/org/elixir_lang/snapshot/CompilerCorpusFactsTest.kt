@@ -30,6 +30,17 @@ class CompilerCorpusFactsTest : UnitTestCase() {
         assertTrue("Malformed facts:\n${malformed.take(REPORTED).joinToString("\n")}", malformed.isEmpty())
     }
 
+    /** The folder is in the temporary folder of the first test in the JVM to read the facts, so its path varies. */
+    fun testNoFactNamesTheTreesTemporaryFolder() {
+        if (!CompilerCorpus.measured) return
+
+        val naming = CompilerCorpus.facts.flatMap { (application, lines) ->
+            lines.filter { CompilerCorpus.TREE_COPY in it }.map { "$application: $it" }
+        }
+
+        assertTrue("Facts naming the folder:\n${naming.take(REPORTED).joinToString("\n")}", naming.isEmpty())
+    }
+
     fun testFactsMatchTheirCommittedHashes() {
         if (!CompilerCorpus.measured) return
 
