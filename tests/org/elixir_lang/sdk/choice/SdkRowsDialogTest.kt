@@ -80,7 +80,7 @@ private fun SdkListItem?.text(): String = when (this) {
 
 private fun SdkComboBox.items(): List<SdkListItem> = model.listModel.items
 
-private val SdkRows.Row.shown: String get() = combo.selectedItem.text()
+internal val SdkRows.Row.shown: String get() = combo.selectedItem.text()
 
 /** The row's value as its field draws it, "Project SDK Elixir 1.18" or "<No Project SDK>". */
 private val SdkRows.Row.drawn: String
@@ -90,15 +90,17 @@ private val SdkRows.Row.drawn: String
     }
 
 /** The SDKs, entries and items "Project SDK" and none that [this] row lists, in its order. */
-private val SdkRows.Row.listed: List<String>
+internal val SdkRows.Row.listed: List<String>
     get() = combo.items().filter { it !is SdkListItem.ActionItem && it !is SdkListItem.GroupItem && it !is SdkListItem.SuggestedItem }
         .map { it.text() }
+
+internal fun waitForEntry(row: SdkRows.Row) = SdkFixtures.waitUntil("the mise entry is listed") { ENTRY in row.listed }
 
 /** Whether [this] row lists no tool manager's entry. */
 private val SdkRows.Row.listsNoEntry: Boolean get() = listed.none { it.startsWith("mise:") }
 
 /** Picks the item [text] in [this] row, as the user does. */
-private fun SdkRows.Row.pick(text: String) {
+internal fun SdkRows.Row.pick(text: String) {
     combo.selectedItem = combo.items().single { it.text() == text }
 }
 
@@ -111,7 +113,7 @@ private val SdkRowsDialog.rowsPanel: JComponent get() = sdkRows.rowsPanel
 private fun SdkRowsDialog.row(module: Module): SdkRows.Row = moduleRows.single { it.module == module }
 
 /** The row's list as its popup opens it: the add actions, and any SDK found on disk. */
-private fun SdkComboBox.openPopup(): List<SdkListItem> {
+internal fun SdkComboBox.openPopup(): List<SdkListItem> {
     firePopupMenuWillBecomeVisible()
     return items().also { firePopupMenuWillBecomeInvisible() }
 }
@@ -130,7 +132,7 @@ private fun SdkRows.Row.pickInPopup(matches: (SdkListItem) -> Boolean) {
 private fun SdkRows.Row.addFromDisk() = pickInPopup { it.isAdd() }
 
 /** Picks the row's Detected item, then lets the SDK dialog open. */
-private fun SdkRows.Row.pickDetected() = pickInPopup { it is SdkListItem.SuggestedItem }
+internal fun SdkRows.Row.pickDetected() = pickInPopup { it is SdkListItem.SuggestedItem }
 
 /** The Erlang SDK an added SDK is paired with, returned, and the install a row's Add picks, until [disposable] is disposed. */
 private fun scriptTheAdd(disposable: Disposable): Sdk {
@@ -212,8 +214,6 @@ class SdkRowsDialogTest : HeavyTestCase() {
     }
 
     private fun folderOf(module: Module): Path = ModuleRootManager.getInstance(module).contentRoots.single().toNioPath()
-
-    private fun waitForEntry(row: SdkRows.Row) = SdkFixtures.waitUntil("the mise entry is listed") { ENTRY in row.listed }
 
     fun testModuleRowsFollowTheProjectSdkRow() {
         val older = working("Rows older", "1.17.3")
@@ -2138,10 +2138,10 @@ private fun askRows(
     return answered
 }
 
-private const val PROJECT_SDK = "Project SDK"
-private const val NONE = "<None>"
+internal const val PROJECT_SDK = "Project SDK"
+internal const val NONE = "<None>"
 private const val NO_PROJECT_SDK = "<No Project SDK>"
-private const val ENTRY = "mise: Elixir 1.18.4-otp-27, Erlang 27.3.4"
+internal const val ENTRY = "mise: Elixir 1.18.4-otp-27, Erlang 27.3.4"
 private const val BROKEN = "Rows broken"
 private const val MISMATCHED = "Rows mismatched"
 private const val GONE = "Rows gone"

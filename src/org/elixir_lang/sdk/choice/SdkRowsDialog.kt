@@ -5,13 +5,16 @@ import com.intellij.openapi.application.readAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.platform.ide.progress.ModalTaskOwner
 import com.intellij.platform.ide.progress.runWithModalProgressBlocking
 import org.elixir_lang.isElixirModule
+import org.elixir_lang.sdk.ProcessOutput.isSmallIde
 import org.elixir_lang.sdk.condition.byName
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
+import org.elixir_lang.trust.ProcessStart
 import org.jetbrains.annotations.VisibleForTesting
 import java.awt.Component
 import javax.swing.JComponent
@@ -39,7 +42,15 @@ class SdkRowsDialog(
     /** The module whose row the focused module's pick is made in. */
     private val focusRowModule: Module? = focus?.let { roots[it] ?: it }
 
-    internal val sdkRows = SdkRows(project, umbrellaRows(), disposable)
+    internal val sdkRows = SdkRows(
+        project,
+        target = null,
+        projectSdk = if (isSmallIde) null else ProjectSdkRow(ProjectRootManager.getInstance(project).projectSdkName),
+        umbrellaRows(),
+        startOf = { ProcessStart.InProject(project) },
+        handsOverOptIns = true,
+        disposable,
+    )
 
     var answer: SdkRowsAnswer? = null
         private set

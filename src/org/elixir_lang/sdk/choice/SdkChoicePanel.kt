@@ -27,7 +27,6 @@ import javax.swing.JPanel
 import javax.swing.ListSelectionModel
 import javax.swing.Timer
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The chooser's list of [state]'s Elixir SDKs, each with its pairing, with nothing selected, Add... and Manage SDKs...,
@@ -143,7 +142,7 @@ class SdkChoicePanel(
             show(null)
             // A location typed in changes with each key: its check starts once the typing pauses, so one the next key
             // drops never runs a tool manager.
-            check(after = 300.milliseconds)
+            check(after = TYPING_PAUSE)
         }
     }
 

@@ -23,6 +23,7 @@ import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.text.StringUtil
+import com.intellij.platform.eel.EelDescriptor
 import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.AnActionLink
 import com.intellij.ui.components.JBCheckBox
@@ -32,19 +33,22 @@ import com.intellij.ui.components.panels.HorizontalLayout
 import com.intellij.ui.components.panels.VerticalLayout
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.panel
+import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
+import com.intellij.util.concurrency.annotations.RequiresEdt
 import com.intellij.util.containers.FactoryMap
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
 import com.intellij.xml.util.XmlStringUtil
 import org.elixir_lang.facet.SdksService
 import org.elixir_lang.language_level.ElixirLanguageLevel
-import org.elixir_lang.sdk.ProcessOutput.isSmallIde
+import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.SdkHomeHolds
 import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.SdkVersionsListener
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.condition.SdkCondition
 import org.elixir_lang.sdk.condition.SdkConditions
+import org.elixir_lang.sdk.condition.isElixirOrItsErlang
 import org.elixir_lang.sdk.condition.otpMismatch
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment.Target
@@ -68,10 +72,12 @@ import org.elixir_lang.tool_manager.agreedPins
 import org.elixir_lang.tool_manager.providesEnvironment
 import org.elixir_lang.tool_manager.resolveFirst
 import org.elixir_lang.tool_manager.toolManagerFolder
+import org.elixir_lang.trust.ProcessStart
 import org.elixir_lang.util.ElixirAppCoroutineService
 import java.awt.BorderLayout
 import java.awt.Dimension
 import java.awt.event.ItemEvent
+import java.nio.file.Files
 import java.nio.file.Path
 import java.util.function.Predicate
 import javax.swing.JComponent
@@ -79,33 +85,58 @@ import javax.swing.JPanel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+
+/** What a module row picks the Elixir SDK of. */
+internal sealed interface RowTarget {
+    val name: String
+}
 
 /**
- * A row's module, with its umbrella [apps], a root's, by name, whose pick is made in the row, and [splits], each of them
- * whose entry differs from the root's.
+ * A module, with its umbrella [apps], a root's, by name, whose pick is made in the row, and [splits], each of them whose
+ * entry differs from the root's.
  */
 internal class RowModule(
     val module: Module,
     val apps: List<Module>,
     val splits: Map<Module, ElixirSdkAssignment.Entry>,
-)
+) : RowTarget {
+    override val name: String get() = module.name
+}
+
+/** A module its host hasn't made yet, which goes in [folder]. [SdkRows.retarget] moves it. */
+internal class PlannedModule(override val name: String, var folder: Path?) : RowTarget
+
+/** The Project SDK row, with the name of the SDK [written] for the project now, or null with none. */
+internal class ProjectSdkRow(val written: String?)
 
 /**
- * The chooser as one SDK field per row: on IntelliJ IDEA a Project SDK row, then a row for each of [rowModules], in
- * their order. The fields read one [ProjectSdksModel], whose project SDK is the Project SDK row's Elixir pick, so a
- * module row on "Project SDK" shows that row's unsaved value. A tool manager's pins for a row's folder are offered in
- * the row, and made into an SDK by [makeEntries]. The rows go with [parent].
+ * The chooser as one SDK field per row: the Project SDK row when [projectSdk] is given, then a row for each of
+ * [rowTargets], in their order, listing the SDKs of [target]'s environment, or every SDK [project] has when null. The
+ * fields read one [ProjectSdksModel], whose project SDK is the Project SDK row's Elixir pick, so a module row on
+ * "Project SDK" shows that row's unsaved value. The tool managers are asked about a row's folder where its [startOf]
+ * may start; their pins are offered in the row, and made into an SDK by [makeEntries]. The tool manager's boxes can be
+ * ticked, and are answered, when [handsOverOptIns]. The rows go with [parent].
  */
-internal class SdkRows(
+@Suppress("UnstableApiUsage") // EelDescriptor is the platform's only name for an environment.
+internal class SdkRows @RequiresEdt constructor(
     private val project: Project,
-    rowModules: List<RowModule>,
+    private var target: EelDescriptor?,
+    projectSdk: ProjectSdkRow?,
+    rowTargets: List<RowTarget>,
+    private val startOf: (Path) -> ProcessStart,
+    private val handsOverOptIns: Boolean,
     parent: Disposable,
 ) : Disposable {
-    val model: ProjectSdksModel
-        field = RowsModel().apply { reset(project) }
+    val model: ProjectSdksModel = RowsModel().apply { reset(project) }
+
+    /** Whether an SDK is in [target]'s environment. */
+    private var visible: (Sdk) -> Boolean = SdkEnvironment.visibleFor(target)
 
     /** Why a pick of each table SDK is refused, or null when it isn't, worked out once per SDK as the table holds it. */
     private val refusals: MutableMap<Sdk, String?> = FactoryMap.create { sdk -> pairingRefusal(sdk)?.message }
@@ -128,26 +159,36 @@ internal class SdkRows(
     private var confirming = false
 
     init {
+        addTargetsSdks()
         model.addListener(object : SdkModel.Listener {
             override fun sdkAdded(sdk: Sdk) = added(sdk)
         })
     }
 
+    /** Adds the SDKs on [target]'s machine that a reset, which reads [project]'s, left out. */
+    private fun addTargetsSdks() {
+        SdkEnvironment.machineOf(target)?.let(model::addTableSdksOn)
+    }
+
     /**
-     * A row: [rowModule]'s, or the Project SDK row's when null, its field, and the item it opened on, which follows its SDK's
-     * fresh copy as the rows follow the table. [facetOnly] when only the Project SDK row's pick reaches [module], and
-     * [ownEntry] when [module] holds its own entry, which the row doesn't list. [folder] is the one the tool managers
-     * are asked about, again by Check again.
+     * A row: [rowTarget]'s, or the Project SDK row's when null, its field, and the item it opened on, which follows its
+     * SDK's fresh copy as the rows follow the table. [facetOnly] when only the Project SDK row's pick reaches [module], and
+     * [ownEntry] when [module] holds its own entry, which the row doesn't list. The tool managers are asked about
+     * [folder], again by Check again: a planned module's own, or [moduleFolder].
      */
     inner class Row(
-        private val rowModule: RowModule?,
+        val rowTarget: RowTarget?,
         val combo: SdkComboBox,
         var initial: SdkListItem,
         val facetOnly: Boolean = false,
         private val ownEntry: Boolean = false,
-        val folder: Path? = null,
+        private val moduleFolder: Path? = null,
         val reopen: () -> Unit,
     ) {
+        private val rowModule: RowModule? get() = rowTarget as? RowModule
+
+        val folder: Path? get() = if (rowTarget is PlannedModule) rowTarget.folder else moduleFolder
+
         val module: Module? get() = rowModule?.module
 
         /** The umbrella apps whose pick is made in the row, a root's. */
@@ -173,8 +214,9 @@ internal class SdkRows(
         private val offerPicks: Boolean
             get() = !touched && initial !is SdkListItem.SdkItem && initial !is SdkListItem.InvalidSdkItem
 
-        /** The SDK OK made from the row's entry. */
+        /** The SDK OK made from the entry the row holds. */
         var made: Sdk? = null
+            get() = field.takeIf { holdsEntry }
 
         val holdsEntry: Boolean get() = entry != null && combo.selectedItem == entry
 
@@ -182,12 +224,14 @@ internal class SdkRows(
         val heldPins: ToolManagerVersions? get() = pins?.takeIf { holdsEntry }
 
         /** The table SDK the row holds, or null for "Project SDK", "Keep <JDK>", an entry OK didn't make, or none. */
-        val sdk: Sdk? get() = if (holdsEntry) made else tableSdkOf(combo.selectedItem)
+        val sdk: Sdk? get() = made ?: tableSdkOf(combo.selectedItem)
 
         /** Whether OK sets the module's own entry to inherit: only while the Project SDK row gives an SDK to inherit. */
         private val clearsOwnEntry: Boolean get() = ownEntry && projectRow?.sdk != null
 
-        val changed: Boolean get() = clearsOwnEntry || splits.isNotEmpty() || combo.selectedItem != initial
+        /** Whether OK writes the row: it differs from what it opened on, or its module, not made yet, has nothing written. */
+        val changed: Boolean
+            get() = rowTarget is PlannedModule || clearsOwnEntry || splits.isNotEmpty() || combo.selectedItem != initial
 
         /** The lines under an umbrella root's field: its apps, then each split. */
         val appsLines: List<String>
@@ -213,12 +257,12 @@ internal class SdkRows(
          * The table SDK OK gives the row's module: the row's own, or, for a module row OK sets to inherit, the Project
          * SDK row's.
          */
-        val given: Sdk? get() = if (module != null && inherits) projectRow?.sdk else sdk
+        val given: Sdk? get() = if (rowTarget != null && inherits) projectRow?.sdk else sdk
 
         /** What OK writes to the row's module, or nothing; an entry the row holds gives its SDK once OK made it. */
         val pick: RowPick? get() = if (inherits) RowPick.Inherit else sdk?.let(RowPick::Own)
 
-        val name: String get() = module?.name ?: "Project SDK"
+        val name: String get() = rowTarget?.name ?: "Project SDK"
 
         /** The row's latest check of its folder, which Check again cancels for a new one. */
         var check: Job? = null
@@ -264,15 +308,30 @@ internal class SdkRows(
          * opens on now, and says [why] under the rows.
          */
         fun dropEntry(instead: Sdk?, why: String?) {
-            val held = entry as? SdkListItem.SdkReferenceItem ?: return
-            entry = null
-            pins = null
+            if (!unlistEntry()) return
             bySelf {
-                combo.model.modelBuilder.removeSdkReferenceItem(held)
                 val copy = instead?.let { model.projectSdks[it] }
                 if (copy != null) combo.setSelectedSdk(copy) else reopen()
             }
             say(why)
+        }
+
+        /** Takes the entry out of the list, leaving the row's selection; false when it lists none. */
+        private fun unlistEntry(): Boolean {
+            val listed = entry as? SdkListItem.SdkReferenceItem ?: return false
+            entry = null
+            pins = null
+            made = null
+            combo.model.modelBuilder.removeSdkReferenceItem(listed)
+            return true
+        }
+
+        /** Takes back what the tool managers' answers gave the row, which opens again unless the user picked an SDK in it. */
+        fun withdraw() {
+            if (holdsEntry) touched = false
+            unlistEntry()
+            if (!touched) bySelf(reopen)
+            say(null)
         }
 
         /** Picks the table's [sdk], unless the user changed the row, it opened on an SDK of its own, or it is facet-only. */
@@ -290,16 +349,25 @@ internal class SdkRows(
         }
     }
 
-    val projectRow: Row? = if (isSmallIde) null else projectRow()
+    val projectRow: Row? = projectSdk?.let { projectRow(it.written) }
 
-    val moduleRows: List<Row> = rowModules.map(::moduleRow)
+    val moduleRows: List<Row> = rowTargets.map { rowTarget ->
+        when (rowTarget) {
+            is RowModule -> moduleRow(rowTarget)
+            is PlannedModule -> plannedRow(rowTarget)
+        }
+    }
 
     /** The module rows whose folder the tool managers are asked about: those with a folder. */
-    private val askedRows: List<Row> = moduleRows.filter { it.folder != null }
+    private val askedRows: List<Row> get() = moduleRows.filter { it.folder != null }
+
     private val rows: List<Row> = listOfNotNull(projectRow) + moduleRows
     val manageSdksLink = manageSdksLink()
 
-    private val inStepBox = JBCheckBox().apply { addActionListener { environmentBox.isEnabled = isSelected } }
+    private val inStepBox = JBCheckBox().apply {
+        isEnabled = handsOverOptIns
+        addActionListener { environmentBox.isEnabled = isSelected }
+    }
     private val environmentBox = JBCheckBox().apply { border = JBUI.Borders.emptyLeft(20) }
 
     /** The tool manager's boxes, shown while a row holds its entry. */
@@ -343,10 +411,15 @@ internal class SdkRows(
     /** The pins each module row's folder offers, once the tool managers answered it. */
     private val answered = mutableMapOf<Row, ToolManagerVersions?>()
 
-    /** The Project SDK row's entry as the module rows show it: an Elixir SDK of its name, never in the table. */
-    private val heldEntry: Sdk by lazy {
-        ProjectJdkTable.getInstance().createSdk(entryName(projectRow!!.heldPins!!), Type.instance)
-            .also { sdk -> (sdk as? Disposable)?.let { Disposer.register(this, it) } }
+    private var entrySdk: Sdk? = null
+
+    /** The Project SDK row's entry of [pins] as the module rows show it: an Elixir SDK of its name, never in the table. */
+    private fun entrySdk(pins: ToolManagerVersions): Sdk {
+        val name = entryName(pins)
+        return entrySdk?.takeIf { it.name == name } ?: ProjectJdkTable.getInstance().createSdk(name, Type.instance).also { sdk ->
+            (sdk as? Disposable)?.let { Disposer.register(this, it) }
+            entrySdk = sdk
+        }
     }
 
     init {
@@ -361,7 +434,7 @@ internal class SdkRows(
                 if (row === projectRow) projectRowChanged()
                 if (!selecting) row.touched = true
                 // "<None>" stands in only while there is no project SDK; a module row picking it reads the project SDK.
-                if (row.showsNone && row.module != null && model.projectSdk != null) bySelf(row.reopen)
+                if (row.showsNone && row.rowTarget != null && model.projectSdk != null) bySelf(row.reopen)
                 boxesFollow()
             }
         }
@@ -395,12 +468,12 @@ internal class SdkRows(
     }
 
     /**
-     * The Project SDK row, opening on the project SDK when it is Elixir, else the newest working Elixir SDK, which the
-     * model takes as its project SDK. A JDK project SDK is listed first as "Keep <JDK>", which keeps it, and with no
-     * Elixir SDK to offer the row opens on it; with no project SDK at all, on "<No Project SDK>".
+     * The Project SDK row, opening on the project SDK, named [written], when it is Elixir, else the newest working
+     * Elixir SDK, which the model takes as its project SDK. A JDK project SDK is listed first as "Keep <JDK>", which
+     * keeps it, and with no Elixir SDK to offer the row opens on it; with no project SDK at all, on "<No Project SDK>".
      */
-    private fun projectRow(): Row {
-        val saved = model.saved
+    private fun projectRow(written: String?): Row {
+        val saved = written?.let { model.findSdk(it) }
         // The table's SDK, whose copy in the model a table change replaces.
         val savedElixir = saved?.takeIf { it.sdkType === Type.instance }?.let(model::findSdk)
         val offer = { savedElixir?.let { model.projectSdks[it] } ?: newestWorkingElixir().also { offered = it?.let(model::findSdk) } }
@@ -442,7 +515,15 @@ internal class SdkRows(
     private fun field(facetOnly: Boolean = false): SdkComboBox {
         val sdks = if (facetOnly) ProjectSdkOnly(model) else model
         val creates = if (facetOnly) noType else elixirOnly
-        return SdkComboBox(SdkComboBoxModel.createSdkComboBoxModel(project, sdks, elixirOnly, creates))
+        return SdkComboBox(SdkComboBoxModel.createSdkComboBoxModel(project, sdks, elixirOnly, creates) { visible(it) })
+    }
+
+    /** [planned]'s row, opening as a module's with no SDK of its own does. */
+    private fun plannedRow(planned: PlannedModule): Row {
+        val combo = field()
+        val open = { openModuleRow(combo, own = null) }
+        open()
+        return Row(planned, combo, openedOn(combo, own = null), reopen = open)
     }
 
     /** [rowModule]'s row, opening on what [openModuleRow] selects. */
@@ -457,10 +538,12 @@ internal class SdkRows(
         val own = entry.takeUnless { facetOnly }
         val open = { openModuleRow(combo, own) }
         open()
-        // A module naming no SDK of its own reads the project SDK, which only IntelliJ IDEA has.
-        val initial = if (own == null && projectRow != null) SdkListItem.ProjectSdkItem() else combo.selectedItem!!
-        return Row(rowModule, combo, initial, facetOnly, ownEntry = facetOnly && entry != null, folder = folder, reopen = open)
+        return Row(rowModule, combo, openedOn(combo, own), facetOnly, ownEntry = facetOnly && entry != null, moduleFolder = folder, reopen = open)
     }
+
+    /** The item a module row's [combo] opened on: a module naming no SDK of its [own] reads the Project SDK row's, if any. */
+    private fun openedOn(combo: SdkComboBox, own: ElixirSdkLookup.OwnSdk?): SdkListItem =
+        if (own == null && projectRow != null) SdkListItem.ProjectSdkItem() else combo.selectedItem!!
 
     /**
      * Selects in a module row's [combo] what it opens on: the model's copy of its [own] Elixir SDK, shown invalid when
@@ -487,7 +570,7 @@ internal class SdkRows(
         val projectRow = projectRow!!
         val picked = (projectRow.combo.selectedItem as? SdkListItem.SdkItem)?.sdk
         if (picked != null && !inTable(picked)) return
-        val shown = if (projectRow.holdsEntry) heldEntry else picked
+        val shown = projectRow.heldPins?.let(::entrySdk) ?: picked
         model.projectSdk = shown
         bySelf {
             for (row in moduleRows) {
@@ -498,13 +581,18 @@ internal class SdkRows(
         }
     }
 
-    /** Asks the tool managers about [row]'s folder off the EDT, and acts on what [ToolManagerPins.plan] makes of the pins. */
-    private fun ask(row: Row) {
-        val folder = row.folder!!
+    /**
+     * Asks the tool managers about [row]'s folder off the EDT once [after] has passed, and acts on what
+     * [ToolManagerPins.plan] makes of the pins.
+     */
+    private fun ask(row: Row, after: Duration = Duration.ZERO) {
         row.check?.cancel()
+        val folder = row.folder ?: return
         row.check = scope.launch {
+            delay(after)
             val (answer, pins, plan) = withContext(Dispatchers.IO) {
-                val answer = resolveFirst({ ToolManagerUse.of(project).pinReaders }, listOf(folder))[folder]
+                val asked = if (row.rowTarget is PlannedModule) nearestExisting(folder) else folder
+                val answer = asked?.let { resolveFirst({ ToolManagerUse.of(project, startOf(folder)).pinReaders }, listOf(it))[it] }
                 val pins = (answer as? ToolManagerResult.Success)?.versions
                 Triple(answer, pins, pins?.let { ToolManagerPins.plan(it) })
             }
@@ -531,12 +619,14 @@ internal class SdkRows(
         }
     }
 
-    /**
-     * [row] answered, offering [pins] or none. Once every row asked has answered, and each offers the same pins, the
-     * Project SDK row offers them.
-     */
+    /** [row] answered, offering [pins] or none. */
     private fun answered(row: Row, pins: ToolManagerVersions?) {
         answered[row] = pins
+        offerAgreed()
+    }
+
+    /** Once every row asked has answered, and each offers the same pins, the Project SDK row offers them. */
+    private fun offerAgreed() {
         if (answered.size == askedRows.size) agreedPins(answered.values)?.let { projectRow?.offer(it) }
     }
 
@@ -554,7 +644,7 @@ internal class SdkRows(
         environmentBox.text = environmentText(manager.displayName)
         environmentBox.isSelected = settings.isEnvironmentEnabled(manager)
         environmentBox.isVisible = providesEnvironment(manager)
-        environmentBox.isEnabled = inStepBox.isSelected
+        environmentBox.isEnabled = handsOverOptIns && inStepBox.isSelected
     }
 
     /**
@@ -562,7 +652,7 @@ internal class SdkRows(
      * box: OK writes them, unticked choosing none.
      */
     private fun optIns(): ToolManagerOptIns? {
-        val manager = boxesManager?.takeIf { boxes.isVisible } ?: return null
+        val manager = boxesManager?.takeIf { handsOverOptIns && boxes.isVisible } ?: return null
         val settings = ToolManagerSettings.getInstance(project)
         return ToolManagerOptIns(manager.name, environment = environmentBox.isSelected, enabled = inStepBox.isSelected)
             .takeIf {
@@ -627,6 +717,7 @@ internal class SdkRows(
         val opened = rows.associateWith { tableSdkOf(it.initial) }
         for (sdk in touched) model.projectSdks[sdk]?.let(::dropCopy)
         service<SdksService>().heldByAFreshModel(touched, project).forEach(model::addSdk)
+        addTargetsSdks()
         bySelf {
             for (row in rows) {
                 row.combo.reloadModel()
@@ -649,6 +740,7 @@ internal class SdkRows(
      * would give no SDK, saying why: refused at OK once the user changed it, outlined but allowed while unchanged. Each
      * row giving a refused SDK shows its Edit SDK.... A row giving an SDK whose OTP doesn't match warns, OK allowed.
      */
+    @RequiresEdt
     fun check(): List<ValidationInfo> = rows.mapNotNull { row ->
         val given = row.given
         val refused = given?.let(refusals::get)
@@ -656,7 +748,7 @@ internal class SdkRows(
         val reason = when {
             given != null -> refused
             // "Project SDK" stays listed once shown, as the platform can't take it away, and draws red with none.
-            row.module != null && row.inherits && model.projectSdk == null -> "No Elixir project SDK to inherit."
+            row.rowTarget != null && row.inherits && model.projectSdk == null -> "No Elixir project SDK to inherit."
             // OK makes an entry the row holds before it reads the pick, and says itself when it makes none.
             else -> noSdkToGive(row.splits.keys, given = row.pick != null || row.holdsEntry)
         } ?: return@mapNotNull given?.let(warnings::get)?.let { ValidationInfo(it, row.combo).asWarning().withOKEnabled() }
@@ -669,16 +761,18 @@ internal class SdkRows(
         if (SdkPageInDialog.getInstance().editInSdkDialog(project, sdk, rowsPanel, made = false)) followTable(setOf(sdk))
     }
 
+    /** The model's copy of each Elixir SDK in [target]'s environment. */
+    private val elixirSdks: Map<Sdk, Sdk> get() = model.projectSdks.filterKeys { it.sdkType === Type.instance && visible(it) }
+
     /**
-     * The newest Elixir SDK in the model that a pick would not refuse, by its home's version with unread homes last, as
-     * the model's copy.
+     * The newest of [elixirSdks] that a pick would not refuse, by its home's version with unread homes last, as the
+     * model's copy.
      */
     private fun newestWorkingElixir(): Sdk? {
         val store = SdkVersionsStore.getInstance()
 
         // Each version is read once: a fill off the EDT can record one during the sort.
-        return model.projectSdks.entries
-            .filter { (sdk, _) -> sdk.sdkType === Type.instance }
+        return elixirSdks.entries
             .map { it to ElixirLanguageLevel.parse(store.elixirVersions(it.key.homePath)?.elixirVersion) }
             .sortedWith(compareByDescending(nullsFirst(ElixirLanguageLevel.ELIXIR_ORDER)) { it.second })
             .firstOrNull { (entry, _) -> refusals[entry.key] == null }
@@ -688,7 +782,7 @@ internal class SdkRows(
     /** Holds the homes the offer is ranked by until the chooser closes, and reads the unread ones off the EDT. */
     private fun readHomes() {
         if (projectRow == null) return
-        val homes = model.projectSdks.keys.filter { it.sdkType === Type.instance }.mapNotNull { it.homePath }
+        val homes = elixirSdks.keys.mapNotNull { it.homePath }
         SdkHomeHolds.getInstance().hold(this, homes)
         scope.launch(Dispatchers.IO) { homes.forEach { SdkVersionsFiller.fillIfUnread(it) } }
     }
@@ -706,12 +800,55 @@ internal class SdkRows(
         if (newest != offered) bySelf(row.reopen)
     }
 
-    /** What the rows that differ from what they opened on give, once [makeEntries] made their entries. */
+    /**
+     * Lists the SDKs of [target]'s environment, with [folders] where the planned modules go now, in their rows' order. A
+     * row whose folder changed loses what the tool managers' answers gave it, and they are asked again.
+     */
+    @RequiresEdt
+    fun retarget(target: EelDescriptor?, folders: List<Path?>) {
+        if (target != this.target) listFor(target)
+        val moved = moduleRows.filter { it.rowTarget is PlannedModule }.zip(folders).filter { (row, folder) -> row.folder != folder }
+        if (moved.isEmpty()) return
+        projectRow?.withdraw()
+        for ((row, folder) in moved) {
+            (row.rowTarget as PlannedModule).folder = folder
+            row.withdraw()
+            answered -= row
+            // A location typed in changes with each key, so one the next key drops never runs a tool manager.
+            ask(row, after = TYPING_PAUSE)
+        }
+        // A row left with no folder answers nothing, so the others' answers may agree now.
+        offerAgreed()
+        boxesFollow()
+    }
+
+    /** Lists the SDKs of [target]'s environment instead: a row on an SDK that isn't in it opens again. */
+    private fun listFor(target: EelDescriptor?) {
+        this.target = target
+        visible = SdkEnvironment.visibleFor(target)
+        val hidden = rows.filter { row -> tableSdkOf(row.combo.selectedItem)?.let(visible) == false }
+        bySelf {
+            for (row in hidden) {
+                row.touched = false
+                row.reopen()
+            }
+        }
+        followTable(ProjectJdkTable.getInstance().allJdks.filter(Sdk::isElixirOrItsErlang))
+        projectRow?.takeUnless { it.touched || it.holdsEntry }?.let { bySelf(it.reopen) }
+    }
+
+    /** What each planned module's row gives, changed or not, once [makeEntries] made their entries; a row on none is left out. */
+    @RequiresEdt
+    fun plannedPicks(): Map<PlannedModule, RowPick> =
+        moduleRows.mapNotNull { row -> (row.rowTarget as? PlannedModule)?.let { planned -> row.pick?.let { planned to it } } }.toMap()
+
+    /** What the modules' rows that differ from what they opened on give, once [makeEntries] made their entries. */
+    @RequiresEdt
     fun answer(): SdkRowsAnswer {
         val changed = moduleRows.filter { it.changed }
         return SdkRowsAnswer(
             projectRow?.takeIf { it.changed }?.sdk,
-            changed.mapNotNull { row -> row.pick?.let { row.module!! to it } }.toMap(),
+            changed.mapNotNull { row -> row.module?.let { module -> row.pick?.let { module to it } } }.toMap(),
             optIns(),
             changed.filter { it.apps.isNotEmpty() }.associate { it.module!! to it.apps },
         )
@@ -724,6 +861,7 @@ internal class SdkRows(
      * entry for that SDK, and one whose install has several drops it for what it opens on; one whose pins made nothing
      * keeps it and opens on what it opened on.
      */
+    @RequiresEdt
     fun makeEntries(): Boolean {
         confirming = true
         val made = try {
@@ -779,9 +917,6 @@ internal class SdkRows(
     private class RowsModel : ProjectSdksModel() {
         private var shown: Sdk? = null
 
-        /** The project SDK [reset] read, as the model's copy. */
-        val saved: Sdk? get() = super.getProjectSdk()
-
         override fun getProjectSdk(): Sdk? = shown
 
         override fun setProjectSdk(projectSdk: Sdk?) {
@@ -796,6 +931,13 @@ internal class SdkRows(
         override fun getProjectSdk(): Sdk? = rows.projectSdk
     }
 }
+
+/** How long a folder typed in stands before the tool managers are asked about it. */
+internal val TYPING_PAUSE = 300.milliseconds
+
+/** A new project's folder does not exist yet; the one it goes in decides its pins. */
+@RequiresBackgroundThread
+internal fun nearestExisting(folder: Path): Path? = generateSequence(folder) { it.parent }.firstOrNull(Files::isDirectory)
 
 /** How many rows the chooser shows before they scroll. */
 private const val SHOWN_ROWS = 10
