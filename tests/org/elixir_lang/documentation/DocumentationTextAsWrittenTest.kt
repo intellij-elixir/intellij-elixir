@@ -32,7 +32,7 @@ class DocumentationTextAsWrittenTest : QuickDocumentationTestCase() {
 
     fun testAnImplementedBehaviour() =
         assertShows(
-            "<pre>:&quot;a&lt;i&gt;b&quot;</pre>",
+            "<code>:&quot;a&lt;i&gt;b&quot;.f/0</code>",
             "defmodule :\"a<i>b\" do\n  @callback f() :: :ok\nend\n\n" +
                 "defmodule User do\n  @behaviour :\"a<i>b\"\n\n  @doc \"Own docs.\"\n  @impl :\"a<i>b\"\n  def <caret>f, do: :ok\nend\n"
         )

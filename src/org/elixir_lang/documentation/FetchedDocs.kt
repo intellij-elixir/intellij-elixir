@@ -44,12 +44,13 @@ sealed class FetchedDocs(open val module: String?) {
         override val module: String?,
         val deprecated: OtpErlangObject?,
         val doc: Doc?,
-        val impls: List<String>,
         val specs: List<String>,
         val heads: List<String>,
         val titles: List<String> = emptyList(),
         /** What hides the function, where [doc] is hidden. */
-        val hiding: Hiding? = null
+        val hiding: Hiding? = null,
+        /** The callbacks the function implements, each `Behaviour.name/arity` as Elixir writes it. */
+        val callbacks: List<String> = emptyList()
     ) : FetchedDocs(module) {
         val heading: Heading get() = Heading(titles, specs, heads)
 
@@ -65,7 +66,6 @@ sealed class FetchedDocs(open val module: String?) {
 
             val deprecated = mergeDeprecated(this.deprecated, other.deprecated)
             val doc = Doc.merge(this.doc, other.doc)
-            val impls = this.impls + other.impls
             val specs = this.specs + other.specs
             val heads = headsOf(listOf(this, other))
 
@@ -73,7 +73,6 @@ sealed class FetchedDocs(open val module: String?) {
                 module,
                 deprecated,
                 doc,
-                impls,
                 specs,
                 heads
             )
@@ -203,13 +202,13 @@ internal class DeclarationAttributes private constructor(
         get() = doc == null || hidesDoc || doc.moduleAttributeValue()?.documentationMarkdownText() != null
 
     /**
-     * Whether the `@impl` that stands, the last one written, is `true` or a module, an alias or an atom as Erlang's
-     * `:gen_server` is, which marks the function a callback and so hides it where no doc is written; `@impl false`, or a
-     * value this can't read, doesn't (`Module.preprocess_attribute/2`).
+     * Whether the `@impl` that stands, the last one written, marks the function a callback, and so hides it where no doc
+     * is written: `true` or a module, an alias or an atom as Erlang's `:gen_server` is, does, and `false` says it is none
+     * (`Module.preprocess_attribute/2`); `null` where none is written, or its value can't be read.
      */
-    val implemented: Boolean
+    val implemented: Boolean?
         @RequiresReadLock
-        get() = attributeListByName[IMPL]?.firstOrNull()?.moduleAttributeValue()?.let(::marksCallback) == true
+        get() = attributeListByName[IMPL]?.firstOrNull()?.moduleAttributeValue()?.let(::marksCallback)
 
     /** The docs these write for the declaration, shown with [head], in [module]. */
     @RequiresReadLock
@@ -217,10 +216,9 @@ internal class DeclarationAttributes private constructor(
         val deprecated = attributeListByName[DEPRECATED]?.joinModuleAttributeQuoteText()
             ?.let { OtpErlangBinary(it.toByteArray()) }
         val markdown = doc?.moduleAttributeValue()?.documentationMarkdownText()?.let { MarkdownByLanguage.english(it) }
-        val impls = attributeListByName[IMPL].moduleAttributeValueTextList()
         val specs = attributeListByName[SPEC].moduleAttributeValueTextList()
 
-        return FetchedDocs.FunctionOrMacroDocumentation(module, deprecated, markdown, impls, specs, listOfNotNull(head))
+        return FetchedDocs.FunctionOrMacroDocumentation(module, deprecated, markdown, specs, listOfNotNull(head))
     }
 
     companion object {
@@ -241,11 +239,14 @@ internal class DeclarationAttributes private constructor(
     }
 }
 
-/** Whether [impl], the value of an `@impl`, is `true` or a module: an alias, or an atom other than `false` and `nil`. */
+/** Whether [impl], the value of an `@impl`, is `true` or a module, an alias or an atom, not `false`; `null` for any other value. */
 @RequiresReadLock
-private fun marksCallback(impl: PsiElement): Boolean =
-    impl is QualifiableAlias ||
-        ((impl is ElixirAtom || impl is ElixirAtomKeyword) && AtomName.of(impl)?.let { it != "false" && it != "nil" } == true)
+private fun marksCallback(impl: PsiElement): Boolean? =
+    when (impl) {
+        is QualifiableAlias -> true
+        is ElixirAtom, is ElixirAtomKeyword -> AtomName.of(impl)?.takeIf { it != "nil" }?.let { it != "false" }
+        else -> null
+    }
 
 private fun callDefinitionAttributeListByName(callDefinitionCall: Call): Map<String, List<AtUnqualifiedNoParenthesesCall<*>>> {
     val source = sourceFor(Feature.DOCUMENTATION)

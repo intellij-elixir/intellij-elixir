@@ -2,6 +2,7 @@ package org.elixir_lang.documentation
 
 import com.ericsson.otp.erlang.OtpErlangBinary
 import com.ericsson.otp.erlang.OtpErlangObject
+import com.intellij.codeInsight.documentation.DocumentationManagerProtocol.PSI_ELEMENT_PROTOCOL
 import com.intellij.lang.documentation.DocumentationMarkup
 import com.intellij.lang.documentation.DocumentationProvider
 import com.intellij.openapi.diagnostic.logger
@@ -386,10 +387,9 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
         }
 
         val deprecated = function.deprecated
-        val impls = function.impls
-        val implsIsNotEmpty = impls.isNotEmpty()
+        val callbacks = function.callbacks
 
-        if (deprecated != null || implsIsNotEmpty) {
+        if (deprecated != null || callbacks.isNotEmpty()) {
             documentationHtml.append(DocumentationMarkup.SECTIONS_START)
 
             if (deprecated != null) {
@@ -401,18 +401,18 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
                     .append(DocumentationMarkup.SECTION_END)
             }
 
-            if (implsIsNotEmpty) {
+            if (callbacks.isNotEmpty()) {
                 documentationHtml
                     .append(DocumentationMarkup.SECTION_HEADER_START)
                     .append("Behaviors Implemented")
                     .append(DocumentationMarkup.SECTION_SEPARATOR)
                     .append("<ul>")
 
-                for (impl in impls) {
+                for (callback in callbacks.map(StringUtil::escapeXmlEntities)) {
                     documentationHtml
-                        .append("<pre>")
-                        .append(StringUtil.escapeXmlEntities(impl))
-                        .append("</pre>")
+                        .append("<li><a href=\"").append(PSI_ELEMENT_PROTOCOL).append("c:").append(callback).append("\"><code>")
+                        .append(callback)
+                        .append("</code></a></li>")
                 }
 
                 documentationHtml

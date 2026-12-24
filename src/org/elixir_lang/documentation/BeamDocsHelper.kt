@@ -136,7 +136,6 @@ object BeamDocsHelper {
                     module,
                     deprecated,
                     doc,
-                    impls = emptyList(),
                     specs = specs,
                     // The chunk holds no head as written; the decompiled source does, and it is read first.
                     heads = emptyList(),

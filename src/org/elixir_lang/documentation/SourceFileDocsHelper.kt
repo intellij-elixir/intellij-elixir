@@ -9,6 +9,7 @@ import org.elixir_lang.NameArity
 import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.Hidden
 import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.MarkdownByLanguage
 import org.elixir_lang.beam.psi.Module as BeamModule
+import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.code_insight.RecordedSignature
 import org.elixir_lang.declaration.ClauseOrder
 import org.elixir_lang.declaration.Declaration
@@ -26,6 +27,9 @@ import org.elixir_lang.declaration.definition
 import org.elixir_lang.declaration.indexName as beamIndexName
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.lowering.AtomName
+import org.elixir_lang.model.psi.callback.Callback
+import org.elixir_lang.model.psi.callback.CallbackImplementation
+import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
@@ -253,15 +257,36 @@ object SourceFileDocsHelper {
 
         /**
          * [function]'s docs as Elixir keeps them: those its [written] declarations write, over the definitions it replaced,
-         * and hidden where [Kept.hides] says so.
+         * and hidden where [Kept.hides] says so, with the callbacks it implements.
          */
+        @RequiresReadLock
         fun documentation(function: List<Written>, written: List<Written> = function): FetchedDocs.FunctionOrMacroDocumentation {
             val kept = replaced.of(function)
             val documentation = kept.then(written, written.map(Written::documentation).reduce(FetchedDocs.FunctionOrMacroDocumentation::merge)).documentation
+                .copy(callbacks = implementedCallbacks(function).map(::shownName))
 
             return kept.hides(function)?.let { documentation.copy(doc = Hidden, hiding = it) } ?: documentation
         }
     }
+
+    /**
+     * The callbacks [function], the declarations of one function, implements, each once: none where an `@impl false`
+     * says so. Of its own clauses, one is asked for all with the same defaults, which decide the arities it answers for.
+     */
+    @RequiresReadLock
+    private fun implementedCallbacks(function: List<Written>): List<Callback> =
+        function.own
+            .takeUnless { own -> own.any { it.implemented == false } }
+            .orEmpty()
+            // A placed head's call isn't its clause: it may be the macro that defines it, with a callback of its own.
+            .filterNot { it.found.head.placed }
+            .distinctBy { FunctionSymbol.defaultsClauses(it.call) }
+            .flatMap { CallbackImplementation.implementedCallbacks(it.call, within = it.found.head.placedBy ?: it.call) }
+            .distinct()
+
+    /** [callback] as `Behaviour.name/arity`, which a link to it names. */
+    private fun shownName(callback: Callback): String =
+        InspectAtom.functionName(Module.inspect(callback.moduleName), callback.name, callback.arity)
 
     /**
      * What Elixir keeps of the definitions each function replaced, by the function's identity; [none] for one that
@@ -314,7 +339,7 @@ object SourceFileDocsHelper {
         private fun implicitly(function: List<Written>): Hiding? =
             when {
                 unknown || documentation.doc != null || function.any { it.documentation.doc != null || !it.docKnown } -> null
-                function.any(Written::implemented) -> Hiding.IMPL
+                function.any { it.implemented == true } -> Hiding.IMPL
                 function.first().declaration.name.startsWith("_") -> Hiding.UNDERSCORE
                 else -> null
             }
@@ -351,6 +376,12 @@ object SourceFileDocsHelper {
 
     /** Whether one of a function's declarations is public, as its module's docs hold only those. */
     private val List<Written>.exported: Boolean get() = any { Reach.OWN.exports(it.declaration.capabilities) }
+
+    /** Whether a call placed it in the module, as a `use` or another macro's does what it injects. */
+    private val Found.injected: Boolean get() = head.placedBy.let { it != null && it != element }
+
+    /** The declarations of a function that no call placed, else, where it has none, all of them. */
+    private val List<Written>.own: List<Written> get() = filterNot { it.found.injected }.ifEmpty { this }
 
     /** Whether [modular] calls `use` itself: not a module nested in it, nor a `quote` in it. */
     @RequiresReadLock
@@ -430,8 +461,7 @@ object SourceFileDocsHelper {
      */
     @RequiresReadLock
     private fun ownAmong(own: Found, atHead: List<Found>): Pair<Found, List<Found>> {
-        val injected = own.head.placedBy.let { it != null && it != own.element }
-        if (!injected || Documented.inCopyOf(own, atHead).size == atHead.size) return own to atHead
+        if (!own.injected || Documented.inCopyOf(own, atHead).size == atHead.size) return own to atHead
         val alone = own.copy(head = own.head.copy(module = null))
 
         return alone to listOf(alone)
@@ -492,7 +522,7 @@ object SourceFileDocsHelper {
 
         // A head a macro's quote writes takes the `@doc` above the macro's call, not one above itself.
         if (found.recordedDoc != null && found.head.placedBy != call) {
-            return recorded(found, form, arities, documentation, docFalse ?: Hiding.IMPL.takeIf { attributes.implemented } ?: Hiding.UNSTATED)
+            return recorded(found, form, arities, documentation, docFalse ?: Hiding.IMPL.takeIf { attributes.implemented == true } ?: Hiding.UNSTATED, attributes.implemented)
         }
 
         return Written(found, form, arities, documentation, docFalse, attributes.implemented, docKnown = attributes.docReadable)
@@ -507,18 +537,19 @@ object SourceFileDocsHelper {
         form: Form,
         arities: ArityInterval,
         documentation: FetchedDocs.FunctionOrMacroDocumentation,
-        reason: Hiding = Hiding.UNSTATED
+        reason: Hiding = Hiding.UNSTATED,
+        implemented: Boolean? = null
     ): Written =
         when (val recorded = found.recordedDoc) {
             is RecordedDoc.Text ->
-                Written(found, form, arities, documentation.copy(doc = MarkdownByLanguage.english(recorded.markdown)), hiding = null)
-            RecordedDoc.Hidden -> Written(found, form, arities, documentation.copy(doc = null), reason)
-            null -> Written(found, form, arities, documentation, hiding = null, docKnown = false)
+                Written(found, form, arities, documentation.copy(doc = MarkdownByLanguage.english(recorded.markdown)), hiding = null, implemented)
+            RecordedDoc.Hidden -> Written(found, form, arities, documentation.copy(doc = null), reason, implemented)
+            null -> Written(found, form, arities, documentation, hiding = null, implemented, docKnown = false)
         }
 
     /** No docs, no head and no spec, in [module]. */
     private fun undocumented(module: String?): FetchedDocs.FunctionOrMacroDocumentation =
-        FetchedDocs.FunctionOrMacroDocumentation(module, null, null, emptyList(), emptyList(), emptyList())
+        FetchedDocs.FunctionOrMacroDocumentation(module, null, null, emptyList(), emptyList())
 
     /**
      * One `def`, `defmacro`, other clause, `defdelegate` or `defexception` function of a name, the [head] it writes, and
@@ -531,8 +562,8 @@ object SourceFileDocsHelper {
         val documentation: FetchedDocs.FunctionOrMacroDocumentation,
         /** What hides it: `@doc false`, `defexception` defining it, or its expansion having recorded its doc hidden. */
         val hiding: Hiding?,
-        /** Whether a truthy `@impl` is written above it. */
-        val implemented: Boolean = false,
+        /** Whether the `@impl` written above it marks it a callback, as [DeclarationAttributes.implemented] says. */
+        val implemented: Boolean? = null,
         /**
          * Whether its doc is known: it is not for a placed head its expansion recorded none for, as a compiled `quote`'s,
          * nor where the `@doc` written above it can't be read.
