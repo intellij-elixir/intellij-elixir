@@ -365,9 +365,9 @@ class Process(session: XDebugSession, private val executionEnvironment: Executio
             session.reportMessage("Interpreting modules... ", MessageType.INFO)
 
             val interpretationSeconds = measureNanoTime {
-                val sdkPaths = ReadAction.nonBlocking(Callable {
-                    debuggableConfiguration.let { it as Configuration }.sdkPaths()
-                }).executeSynchronously()
+                val configuration = debuggableConfiguration as Configuration
+                configuration.refreshWorkingDirectory()
+                val sdkPaths = ReadAction.nonBlocking(Callable { configuration.sdkPaths() }).executeSynchronously()
 
                 node.interpret(
                     sdkPaths,
