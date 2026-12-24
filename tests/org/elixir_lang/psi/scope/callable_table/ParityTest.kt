@@ -10,7 +10,7 @@ import org.elixir_lang.psi.scope.WalkTestSupport
 
 /**
  * The table answers every use exactly as walking the module does: `multiResolve` in both modes, the
- * candidates, and completion, unsorted. The only uses that differ are [AnswerChangeTest]'s.
+ * candidates, and completion, unsorted.
  */
 class ParityTest : PlatformTestCase() {
     override fun setUp() {
@@ -29,7 +29,7 @@ class ParityTest : PlatformTestCase() {
     fun testInputs() = assertParity("snapshot/inputs")
     fun testCallableDeclaration() = assertParity("psi/callable_declaration")
     fun testForms() = assertParity("psi/scope/callable_table/forms")
-    fun testUnquotes() = assertParity("psi/scope/callable_table/unquotes", AnswerChangeTest.CHANGED)
+    fun testUnquotes() = assertParity("psi/scope/callable_table/unquotes")
     fun testOrder() = assertParity("psi/scope/callable_table/order")
     fun testPlacement() = assertParity("psi/scope/callable_table/placement")
     fun testImplicitImportIndex() = assertParity("psi/scope/implicit_import_index")
@@ -58,11 +58,8 @@ class ParityTest : PlatformTestCase() {
     private fun withKernel(block: () -> Unit) =
         WalkTestSupport.withLibrary(project, myFixture.module, testRootDisposable, LIBRARY, WalkTestSupport.DOCS_KERNEL) { block() }
 
-    /**
-     * [changed]: the locations of uses whose resolution the table changes on purpose. [injected]: also the uses in what
-     * the files inject.
-     */
-    private fun assertParity(directory: String, changed: Set<String> = emptySet(), injected: Boolean = false) {
+    /** [injected]: also the uses in what the files inject. */
+    private fun assertParity(directory: String, injected: Boolean = false) {
         val root = myFixture.copyDirectoryToProject(directory, "")
         val files = mutableListOf<VirtualFile>()
         VfsUtilCore.iterateChildrenRecursively(root, null) { if (!it.isDirectory) files += it; true }
@@ -76,13 +73,10 @@ class ParityTest : PlatformTestCase() {
         assertTrue("no table was built, so the table run walked live", counts.getValue(Counter.TABLE_BUILD) > 0)
         assertEquals(
             directory,
-            live.filterNot { isChanged(it, changed) }.joinToString("\n"),
-            tabled.filterNot { isChanged(it, changed) }.joinToString("\n")
+            live.joinToString("\n"),
+            tabled.joinToString("\n")
         )
     }
-
-    private fun isChanged(line: String, changed: Set<String>): Boolean =
-        changed.any { line.startsWith("$it ") } && "  multiResolve  " in line
 
     override fun getTestDataPath(): String = "testData/org/elixir_lang"
 

@@ -112,7 +112,7 @@ internal object DocumentedAt {
             ?: callAt(original)?.let { call ->
                 val capture = CaptureNameArity.of(call)
 
-                useOf(call, capture)?.let { UseAt(it, bound = capture == null && isBound(call, it)) }
+                useOf(call, capture)?.let { UseAt(it, bound = isBound(call, it)) }
             }
 
     private fun atomAt(element: PsiElement?): ElixirAtom? = enclosing(element)
@@ -133,7 +133,7 @@ internal object DocumentedAt {
         else -> null
     }
 
-    /** Whether a valid variable binds [call]'s name, which a use of it then names, where the name is no capture's. */
+    /** Whether a valid variable binds [call]'s name, which a use of it then names. */
     private fun isBound(call: Call, use: Use): Boolean = use is Use.OfCall && Callable.bound(call, false)
 
     /**

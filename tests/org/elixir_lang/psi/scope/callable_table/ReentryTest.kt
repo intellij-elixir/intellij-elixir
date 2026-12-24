@@ -5,7 +5,7 @@ import com.intellij.psi.PsiManager
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.IdempotenceChecker
-import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.CallableTable
 import org.elixir_lang.psi.scope.WalkProbe
@@ -15,7 +15,7 @@ import org.elixir_lang.psi.scope.WalkProbe.Counter
  * A module-level call in `Kernel` whose resolve builds `Kernel`'s table, where building it resolves that same call.
  * Each step answers as walking the module does, and no step re-enters a table while it is being built.
  */
-class ReentryTest : PlatformTestCase() {
+class ReentryTest : ExpanderSettingTestCase() {
     override fun setUp() {
         super.setUp()
         IdempotenceChecker.disableRandomChecksUntil(testRootDisposable)

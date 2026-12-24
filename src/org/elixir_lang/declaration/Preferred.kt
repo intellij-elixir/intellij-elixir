@@ -92,11 +92,14 @@ internal fun paired(found: List<Found>): List<Preferred> {
 internal fun Found.isDelegation(): Boolean =
     (candidate.declaration.declared as? Declared.Source)?.form == Form.DELEGATION
 
-/** Only what a complete call can use, and nothing where [bound], unless the code is incomplete. */
+/** Whether a use names only the variable that binds its name ([bound]), as one in complete code does. */
+internal fun namesVariable(incompleteCode: Boolean, bound: Boolean): Boolean = bound && !incompleteCode
+
+/** Only what a complete call can use, and nothing where it [namesVariable], unless the code is incomplete. */
 internal fun <T> admitted(list: List<T>, incompleteCode: Boolean, bound: Boolean, found: (T) -> Found): List<T> =
     when {
+        namesVariable(incompleteCode, bound) -> emptyList()
         incompleteCode -> list
-        bound -> emptyList()
         else -> Resolver.preferValid(list) { found(it).candidate.applicability.admitted }
     }
 

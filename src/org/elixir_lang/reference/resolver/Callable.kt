@@ -11,7 +11,7 @@ import org.elixir_lang.declaration.Uncertain
 import org.elixir_lang.declaration.Use as DeclarationUse
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.VisitedElementSetResolveResult
-import org.elixir_lang.psi.scope.call_definition_clause.LegacyWalkSource
+import org.elixir_lang.psi.scope.variable.Variables
 
 object Callable : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Callable> {
     override fun resolve(callable: org.elixir_lang.reference.Callable, incompleteCode: Boolean): Array<ResolveResult> {
@@ -40,7 +40,7 @@ object Callable : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Cal
     /** What [call] resolves to, its declared part read from [feature]'s source. */
     @RequiresReadLock
     fun answer(call: Call, incompleteCode: Boolean, feature: Feature = Feature.SYMBOL_REFERENCES): Answer {
-        val variables = LegacyWalkSource.variables(call, incompleteCode)
+        val variables = Variables.of(call, incompleteCode)
         val bound = bound(variables)
 
         return answer(DeclarationUse.of(call), incompleteCode, feature, variables, bound)
@@ -62,7 +62,7 @@ object Callable : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Cal
 
     /** Whether a valid variable binds [call]'s name, which then names the variable and no function. */
     @RequiresReadLock
-    fun bound(call: Call, incompleteCode: Boolean): Boolean = bound(LegacyWalkSource.variables(call, incompleteCode))
+    fun bound(call: Call, incompleteCode: Boolean): Boolean = bound(Variables.of(call, incompleteCode))
 
     /** A stand-in binds nothing, so a bare name after `x = f` still calls `f`. */
     private fun bound(variables: List<VisitedElementSetResolveResult>): Boolean =

@@ -43,7 +43,6 @@ import org.elixir_lang.psi.Alias.aliasTargetName
 import org.elixir_lang.psi.Import
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.QuoteMacro
-import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.Use as UseCall
 import org.elixir_lang.psi.Using
@@ -108,14 +107,25 @@ object LegacyWalkSource : CandidateSource {
 
     /**
      * [candidates], which may not be all where [use]'s qualifier is rooted on a `__MODULE__` whose name can't be
-     * known here ([Uncertain.MODULE]).
+     * known here ([Uncertain.MODULE]), or where the walk had no name to look for and met a head that an `unquote` names
+     * ([Uncertain.UNPLACED]).
      */
     override fun answer(use: Use, incompleteCode: Boolean): Answer {
         val found = candidates(use, incompleteCode)
+        // The walk finds nothing through such a qualifier or head, so only an empty answer needs the tests.
+        val absence = when {
+            found.isNotEmpty() -> null
+            rootedOnUnknownModule(use) -> Uncertain.MODULE
+            metHeadThatAnUnquoteNames(use, incompleteCode) -> Uncertain.UNPLACED
+            else -> null
+        }
 
-        // The walk finds nothing through such a qualifier, so only an empty answer needs the test.
-        return Answer(found, absence = Uncertain.MODULE.takeIf { found.isEmpty() && rootedOnUnknownModule(use) })
+        return Answer(found, absence)
     }
+
+    /** Whether the walk for `Mod.unquote(f)(...)`, which has no name to look for, met a head that declares no name. */
+    private fun metHeadThatAnUnquoteNames(use: Use, incompleteCode: Boolean): Boolean =
+        use is Use.AnyName && walk(use.entrance, use.arity, incompleteCode).any { it.reached.isEmpty() }
 
     /** Whether [use]'s qualifier may name a module the walk can't find: an alias's [module] is unknown, else it is rooted on one. */
     private fun rootedOnUnknownModule(use: Use): Boolean =
@@ -162,11 +172,6 @@ object LegacyWalkSource : CandidateSource {
 
     private fun walk(modular: PsiElement, name: String, arity: Int?, incompleteCode: Boolean): List<VisitedElementSetResolveResult> =
         resolveResults(name, arity, incompleteCode, modular, atom = true)
-
-    /** The variables [call] may name. A variable declares nothing, so the step never sees it. */
-    @RequiresReadLock
-    internal fun variables(call: Call, incompleteCode: Boolean): List<VisitedElementSetResolveResult> =
-        walk(call, Unquote.arity(call), incompleteCode).filter { it.reached.isEmpty() }
 
     private val WALK =
         Key<CachedValue<ConcurrentMap<Arity, List<VisitedElementSetResolveResult>>>>("${LegacyWalkSource::class.java.name}.WALK")
@@ -275,27 +280,9 @@ object LegacyWalkSource : CandidateSource {
         resolvedPrimaryArity: Arity,
         incompleteCode: Boolean
     ): List<VisitedElementSetResolveResult> {
-        val resolveResultList = mutableListOf<VisitedElementSetResolveResult>()
-
-        // UnqualifiedNoArgumentsCall prevents `foo()` from being treated as a variable.
-        // resolvedFinalArity prevents `|> foo` from being counted as 0-arity
-        if (element is UnqualifiedNoArgumentsCall<*> && resolvedPrimaryArity == 0) {
-            val variableResolveList = org.elixir_lang.psi.scope.variable.MultiResolve.resolveResultList(
-                name,
-                incompleteCode,
-                element
-            )
-
-            resolveResultList.addAll(variableResolveList)
-        }
-
         val atom = (Use.of(element) as? Use.Named)?.name
-        val callDefinitionClauseResolveResultList =
-            resolveResults(atom ?: name, resolvedPrimaryArity, incompleteCode, element, atom != null)
 
-        resolveResultList.addAll(callDefinitionClauseResolveResultList)
-
-        return resolveResultList
+        return resolveResults(atom ?: name, resolvedPrimaryArity, incompleteCode, element, atom != null)
     }
 
     private fun resolveQualified(

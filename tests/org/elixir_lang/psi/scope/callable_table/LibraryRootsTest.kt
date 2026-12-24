@@ -3,15 +3,15 @@ package org.elixir_lang.psi.scope.callable_table
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.util.IdempotenceChecker
 import org.elixir_lang.ElixirLanguage
-import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.beam.validDefinitions
+import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.psi.scope.WalkProbe
 import org.elixir_lang.psi.scope.WalkProbe.Counter
 import org.elixir_lang.psi.scope.WalkTestSupport
 import java.io.File
 
 /** A library added after a use first resolves is found by the next resolve, through an `import` the table recorded. */
-class LibraryRootsTest : PlatformTestCase() {
+class LibraryRootsTest : ExpanderSettingTestCase() {
     override fun setUp() {
         super.setUp()
         IdempotenceChecker.disableRandomChecksUntil(testRootDisposable)

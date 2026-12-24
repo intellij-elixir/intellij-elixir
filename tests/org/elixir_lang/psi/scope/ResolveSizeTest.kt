@@ -9,8 +9,8 @@ import com.intellij.psi.ResolveState
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.IdempotenceChecker
 import org.elixir_lang.ElixirLanguage
-import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.beam.psi.BeamFileImpl
+import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.WalkProbe.Counter
@@ -22,7 +22,7 @@ import java.io.File
  * The work one resolve does, at 10, 100 and 1,000 unrelated definitions. [USES] distinct uses sit at a fixed offset
  * from the module's end: the first may pay a linear build, and every later one must cost the same at every size.
  */
-class ResolveSizeTest : PlatformTestCase() {
+class ResolveSizeTest : ExpanderSettingTestCase() {
     override fun setUp() {
         super.setUp()
         // At the platform's random rate a cached value is recomputed on a read, which a count of work would include.
