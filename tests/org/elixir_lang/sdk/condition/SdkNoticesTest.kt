@@ -1526,7 +1526,7 @@ class SdkNoticesTest : HeavyTestCase() {
         Disposer.register(testRootDisposable, ElixirEditorBasedSdkWidget(project, widgetScope()))
 
         rescan()
-        dispatchForAWhile(millis = 12_000)
+        dispatchForAWhile()
 
         assertEquals(emptyList<String>(), synchronized(notices) { notices.map { "${it.groupId}: ${it.title}: ${it.content}" } })
     }

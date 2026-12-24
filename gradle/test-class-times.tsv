@@ -689,7 +689,7 @@ org.elixir_lang.sdk.condition.ProjectSdkConditionsTest	62
 org.elixir_lang.sdk.condition.SdkConditionsSmallIdeTest	2
 org.elixir_lang.sdk.condition.SdkConditionsTest	10
 org.elixir_lang.sdk.condition.SdkNoticesSmallIdeTest	4
-org.elixir_lang.sdk.condition.SdkNoticesTest	73
+org.elixir_lang.sdk.condition.SdkNoticesTest	62
 org.elixir_lang.sdk.elixir.ElixirSdkAssignmentSmallIdeTest	1
 org.elixir_lang.sdk.elixir.ElixirSdkAssignmentTest	8
 org.elixir_lang.sdk.elixir.ProjectStructureJumpTest	6
