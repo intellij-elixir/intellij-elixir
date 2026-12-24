@@ -10,7 +10,9 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.IO_WARN_READS_THE_ME
 import org.elixir_lang.language_level.ElixirLanguageFeature.IO_WARN_TAKES_AN_ENV_OR_OPTIONS
 import org.elixir_lang.language_level.ElixirLanguageFeature.REGEX_COMPILED_AT_RUN_TIME_ON_OTP_28
 import org.elixir_lang.language_level.ElixirLanguageFeature.REGEX_ESCAPED_IN_FIXED_FIELD_ORDER
+import org.elixir_lang.language_level.ElixirLanguageFeature.REGEX_EXPORT_MODIFIER
 import org.elixir_lang.language_level.ElixirLanguageFeature.REGEX_OPTIONS_AS_LIST
+import org.elixir_lang.language_level.ElixirLanguageFeature.RE_IMPORTS_EXPORTED_PATTERNS
 
 /**
  * A value from the environment, unknown to the plugin, passing through code that tests it. Each arm that may be taken runs
@@ -1527,6 +1529,9 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
     /** The shape `mix phx.new` writes under `live_reload:`. */
     fun testRegexesInAList() = assertEachBeside("k=Configured k1=1", "[patterns: [~r\"a$\", ~r/b/i]]")
 
+    fun testAnExportedRegex() =
+        assertEachBeside(exported("k=Configured k1=1"), "~r/a/E", "[patterns: [~r\"a$\"E]]")
+
     fun testARegexKeepsWhatIsKnown() {
         val asList = REGEX_OPTIONS_AS_LIST.isSufficient(legLevel())
         // Where `~r` is a `Regex.compile!` call for run time, nothing of its value is known.
@@ -1538,6 +1543,9 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
             "~r/a/i.opts",
         )
         assertEachBeside(if (compiledAtRunTime) "k=Configured k1=1" else "k=true k1=1", "is_struct(~r/a/, Regex)")
+        assertEachBeside(exported("k=[:export] k1=1", "k=[] k1=1"), "~r/a/E.opts")
+        assertEachBeside(exported("k=[:export, :caseless] k1=1", "k=[:caseless] k1=1"), "~r/a/iE.opts")
+        assertEachBeside(exported("k=[:caseless, :export] k1=1", "k=[:caseless] k1=1"), "~r/a/Ei.opts")
         assertEachBeside(
             if (compiledAtRunTime) "declined" else "k=Configured k1=1",
             "~r/a/.re_pattern",
@@ -1585,6 +1593,16 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
             values.joinToString("\n") { "$it: $expected" },
             values.joinToString("\n") { "$it: ${keysInOwnRoot("config :app, k: $it, k1: 1\n", listOf("k", "k1"))}" },
         )
+
+    /**
+     * [expected], or on a leg where `~r` takes no `E`, `raised`, and on one whose OTP imports no exported pattern, where
+     * the letter does nothing, [unexported].
+     */
+    private fun exported(expected: String, unexported: String = expected) = when {
+        !REGEX_EXPORT_MODIFIER.isSufficient(legLevel()) -> "raised"
+        !RE_IMPORTS_EXPORTED_PATTERNS.isSufficient(legLevel()) -> unexported
+        else -> expected
+    }
 
     /**
      * `IO.warn/2` of a tuple, which `String.Chars` doesn't take, at [location]: it raises `Protocol.UndefinedError`, and

@@ -269,6 +269,7 @@ class ElixirLanguageFeatureTest : LightTestCase() {
             REGEX_COMPILED_AT_RUN_TIME_ON_OTP_28 to ("1.18.1" to "1.18.2"),
             ESCAPED_REGEX_RECOMPILES_ON_OTP_28 to ("1.19.0-rc.0" to "1.19.0-rc.1"),
             ESCAPED_REGEX_IMPORTS_ON_OTP_28_1 to ("1.19.0-rc.0" to "1.19.0-rc.1"),
+            REGEX_EXPORT_MODIFIER to ("1.19.2" to "1.19.3"),
             REGEX_ESCAPED_IN_FIXED_FIELD_ORDER to ("1.19.0-rc.0" to "1.19.0-rc.1"),
             ESCAPED_MAP_ENTRIES_SORTED to ("1.15.0-rc.0" to "1.15.0-rc.1"),
             ESCAPED_MAP_ENTRIES_QUOTED_APART to ("1.18.3" to "1.18.4"),

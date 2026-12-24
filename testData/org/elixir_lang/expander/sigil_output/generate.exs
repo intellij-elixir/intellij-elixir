@@ -16,8 +16,9 @@
 #   then `meta: ` and the sorted, deduplicated metadata of every node, each value shortened as `short/1` does. A
 #   `Regex` struct is written `REGEX{source: <binary>, opts: <opts>, pattern: <pattern>, keys: <keys>}`, the keys in the
 #   order the release writes them, and the compiled pattern, which is PCRE's, by its shape: `pattern` is `:escaped` for
-#   the compiled tuple and `{:import, <metadata>, <source>, <options>}` for a call that imports it, whose header and
-#   compiled bytes are left out, and the PCRE version is left out too;
+#   the compiled tuple, `{:exported, <source>, <options>}` for an exported tuple written as it is, and
+#   `{:import, <metadata>, <source>, <options>}` for a call that imports one, whose header and compiled bytes are left
+#   out, and the PCRE version is left out too;
 # - `RAISE <exception module> <message>`, or `THROW :error <message>` for the `{:error, charlist}` Elixir before 1.12
 #   throws, or `<KIND> <value>` for any other throw or exit;
 # - `SKIP`, on a release whose parser lacks the case's syntax.
@@ -103,6 +104,11 @@ defmodule SigilOutput do
     {"sigil_r_modifier_r", ~S|~r/a/r|, nil, "1.11.0"},
     {"sigil_r_dotall", ~S|~r/a/s|, nil, "1.11.0"},
     {"sigil_r_bad_modifier", ~S|~r/a/k|, nil, "1.11.0"},
+    {"sigil_r_export", ~S|~r/a/E|, nil, "1.11.0"},
+    {"sigil_r_export_opts", ~S|~r/a/iE|, nil, "1.11.0"},
+    {"sigil_r_export_first", ~S|~r/a/Ei|, nil, "1.11.0"},
+    {"sigil_r_export_bad_modifier", ~S|~r/a/Ek|, nil, "1.11.0"},
+    {"sigil_r_export_interp", ~S|~r/a#{x}/E|, nil, "1.11.0"},
     {"sigil_r_interp", ~S|~r/a#{x}/|, nil, "1.11.0"},
     {"sigil_r_interp_opts", ~S|~r/a#{x}/i|, nil, "1.11.0"},
     {"sigil_r_interp_bad_modifier", ~S|~r/a#{x}/k|, nil, "1.11.0"},
@@ -123,6 +129,7 @@ defmodule SigilOutput do
     {"sigil_R_opts", ~S|~R/a/i|, nil, "1.11.0"},
     {"sigil_R_escape_tab", ~S|~R/a\tb/|, nil, "1.11.0"},
     {"sigil_R_bad_modifier", ~S|~R/a/k|, nil, "1.11.0"},
+    {"sigil_R_export", ~S|~R/a/E|, nil, "1.11.0"},
     {"sigil_R_match", ~S|~R/a/|, :match, "1.11.0"},
     {"sigil_R_call", ~S|sigil_R(x, [])|, nil, "1.11.0"},
     {"sigil_D_iso", ~S|~D[2015-01-13]|, nil, "1.11.0"},
@@ -334,6 +341,9 @@ defmodule SigilOutput do
   defp kept(meta), do: for({key, value} <- meta, key not in [:line, :column], do: {key, if(key == :counter, do: :N, else: value)})
 
   defp pattern({:{}, _, [:re_pattern, _captures, _unicode, _anchored, _binary]}), do: ":escaped"
+  defp pattern({:{}, _, [:re_exported_pattern, _header, source, opts, _compiled]}),
+    do: "{:exported, " <> render(source) <> ", " <> render(opts) <> "}"
+
   defp pattern({{:., _, [_, :__import_pattern__]}, meta, [{:{}, _, [:re_exported_pattern, _header, source, opts, _compiled]}]}),
     do: "{:import, " <> render(kept(meta)) <> ", " <> render(source) <> ", " <> render(opts) <> "}"
 

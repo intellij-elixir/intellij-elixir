@@ -5,8 +5,10 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.ESCAPED_REGEX_IMPORT
 import org.elixir_lang.language_level.ElixirLanguageFeature.ESCAPED_REGEX_RECOMPILES_ON_OTP_28
 import org.elixir_lang.language_level.ElixirLanguageFeature.REGEX_COMPILED_AT_RUN_TIME_ON_OTP_28
 import org.elixir_lang.language_level.ElixirLanguageFeature.REGEX_ESCAPED_IN_FIXED_FIELD_ORDER
+import org.elixir_lang.language_level.ElixirLanguageFeature.REGEX_EXPORT_MODIFIER
 import org.elixir_lang.language_level.ElixirLanguageFeature.REGEX_OPTIONS_AS_LIST
 import org.elixir_lang.language_level.ElixirLanguageFeature.REGEX_REFUSED_IN_MATCH_AND_GUARD
+import org.elixir_lang.language_level.ElixirLanguageFeature.RE_IMPORTS_EXPORTED_PATTERNS
 import org.elixir_lang.language_level.ElixirLanguageFeature.RE_VERSION_IN_REGEX
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
@@ -155,7 +157,7 @@ private fun words(node: ElixirAst.Call, modifiers: ElixirAst, string: ElixirAst,
 }
 
 /** `~r`'s modifiers, an unrecognised one raising: the translation `Regex.compile!/2` makes of a modifier. */
-private fun translateOptions(s: Synthetic, letters: ByteArray): List<ElixirAst>? {
+private fun translateOptions(s: Synthetic, letters: ByteArray, level: ElixirLanguageLevel): List<ElixirAst>? {
     val options = mutableListOf<List<ElixirAst>>()
 
     for (letter in letters) {
@@ -169,6 +171,11 @@ private fun translateOptions(s: Synthetic, letters: ByteArray): List<ElixirAst>?
             'f' -> listOf(s.atom("firstline"))
             'U', 'r' -> listOf(s.atom("ungreedy"))
             'm' -> listOf(s.atom("multiline"))
+            'E' -> when {
+                !REGEX_EXPORT_MODIFIER.isSufficient(level) -> return null
+                RE_IMPORTS_EXPORTED_PATTERNS.isSufficient(level) -> listOf(s.atom("export"))
+                else -> emptyList()
+            }
             else -> return null
         }
     }
@@ -223,23 +230,28 @@ private fun compileRegex(
     if (pattern !is ElixirAst.Literal.Binary) return compile(pattern)
     if (REGEX_COMPILED_AT_RUN_TIME_ON_OTP_28.isSufficient(level)) return compile(ElixirAst.Literal.Binary(s.meta(), pattern.bytes))
 
-    if ('E'.code.toByte() in letters) return Summary.Output.Unported(node)
-
-    val translated = translateOptions(s, letters) ?: return Summary.Output.Raised("regex_invalid_option")
+    val translated = translateOptions(s, letters, level) ?: return Summary.Output.Raised("regex_invalid_option")
     val source = ElixirAst.Literal.Binary(s.meta(), pattern.bytes)
     val compiled = { ElixirAst.Placeholder(s.meta(), ElixirAst.Placeholder.Reason.Compiled) }
     val rePattern = when {
         ESCAPED_REGEX_IMPORTS_ON_OTP_28_1.isSufficient(level) -> {
+            // A pattern compiled with `export` is written as it is, and imported by what runs it.
+            val exports = translated.any { (it as? ElixirAst.Literal.Atom)?.name == "export" }
+            val exportOptions = if (exports) translated else listOf(s.atom("export")) + translated
             val exported = s.tuple(
-                listOf(s.atom("re_exported_pattern"), compiled(), source, s.list(listOf(s.atom("export")) + translated), compiled()),
+                listOf(s.atom("re_exported_pattern"), compiled(), source, s.list(exportOptions), compiled()),
                 emptyList(),
             )
 
-            ElixirAst.Call(
-                s.meta(listOf(entry("required", "true"))),
-                ElixirAst.Call(s.meta(), s.atom("."), listOf(kernelAlias(s, "Regex"), s.atom("__import_pattern__"))),
-                listOf(exported),
-            )
+            if (exports) {
+                exported
+            } else {
+                ElixirAst.Call(
+                    s.meta(listOf(entry("required", "true"))),
+                    ElixirAst.Call(s.meta(), s.atom("."), listOf(kernelAlias(s, "Regex"), s.atom("__import_pattern__"))),
+                    listOf(exported),
+                )
+            }
         }
         ESCAPED_REGEX_RECOMPILES_ON_OTP_28.isSufficient(level) -> {
             val recompile = s.remoteCall("re", "compile", listOf(source, s.list(translated)))

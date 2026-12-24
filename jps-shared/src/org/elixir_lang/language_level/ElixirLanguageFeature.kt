@@ -2561,6 +2561,14 @@ enum class ElixirLanguageFeature(
     ESCAPED_REGEX_IMPORTS_ON_OTP_28_1(sinceElixir = "1.19.0-rc.1", sinceOtp = "28.1"),
 
     /**
+     * `~r` takes the `E` modifier, which adds `:export` to the options where `:re.import/1` exists and otherwise does
+     * nothing.
+     *
+     * `elixir-lang/elixir@b45853f04` ("Add 'E' modifier to Regex for :export option", #14907), first released in v1.19.3.
+     */
+    REGEX_EXPORT_MODIFIER(sinceElixir = "1.19.3"),
+
+    /**
      * `Regex.__escape__/1` writes a `Regex` struct into the AST with its fields in one fixed order, `__struct__`,
      * `re_pattern`, `source`, `opts`. Before it, `Macro.escape/1` lists the map's entries in term order, bar the window of
      * [ESCAPED_MAP_IN_VM_ORDER]. From it, `Macro.escape/1` escapes any struct whose module exports `__escape__/1` by

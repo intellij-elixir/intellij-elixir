@@ -2,6 +2,8 @@ package org.elixir_lang.expander
 
 import org.elixir_lang.NameArity
 import org.elixir_lang.language_level.ElixirLanguageFeature.ESCAPED_REGEX_IMPORTS_ON_OTP_28_1
+import org.elixir_lang.language_level.ElixirLanguageFeature.REGEX_COMPILED_AT_RUN_TIME_ON_OTP_28
+import org.elixir_lang.language_level.ElixirLanguageFeature.REGEX_EXPORT_MODIFIER
 import org.elixir_lang.lowering.ElixirAst
 
 /**
@@ -29,6 +31,44 @@ class RegexImportProbeTest : SdkProbeTestCase(accounting = true) {
                 .joinToString("\n"),
         )
         printed { probes.assertMatchesElixir(expansions) }
+    }
+
+    /** An exported pattern is written with no `Regex.__import_pattern__/1` call to expand. */
+    fun testAFunctionExpandsAnExportedRegex() {
+        val takesE = REGEX_EXPORT_MODIFIER.isSufficient(legLevel())
+        // Where the sigil is a `Regex.compile!` call for run time, its letters are read only where the module's body
+        // makes that call.
+        val compiledAtRunTime = REGEX_COMPILED_AT_RUN_TIME_ON_OTP_28.isSufficient(legLevel())
+        val inBody = "x = ~r/a/E\n_ = x"
+        val bodies = listOf(
+            "def a, do: ~r/a/E",
+            "def a, do: ~R/a/E",
+            "def a, do: ~r/a/iE",
+            "def a, do: ~r/a/Ei",
+            "def a, do: ~r/a/sEu",
+            "def a, do: ~r/a/EE",
+            inBody,
+            "def a(x \\\\ ~r/a/E), do: x",
+        )
+        val expansions = bodies.associateWith { expand(it, "") }
+        val bad = expand("def a, do: ~r/a/Ez", "")
+        val quoted = expand("_ = quote(do: ~r/a/E)", "")
+
+        assertEquals(
+            "",
+            expansions.filter { (body, expansion) ->
+                stops(expansion) || expansion.ended.raises != (!takesE && (!compiledAtRunTime || body == inBody))
+            }
+                .map { (body, expansion) -> "${oneLine(body)}: ${expansion.outcome} ${expansion.ended} ${expansion.result.opaque}" }
+                .joinToString("\n"),
+        )
+        assertEquals("${bad.outcome} ${bad.ended}", !compiledAtRunTime, bad.ended.raises)
+        assertFalse("${quoted.outcome} ${quoted.ended}", stops(quoted) || quoted.ended.raises)
+        printed {
+            probes.assertMatchesElixir(
+                expansions + ("def a, do: ~r/a/Ez" to bad) + ("_ = quote(do: ~r/a/E)" to quoted),
+            )
+        }
     }
 
     fun testAModuleContinuesPastARegex() {

@@ -215,6 +215,21 @@ meta: [{:alias, :false}, {:counter, :N}]
 ## sigil_r_bad_modifier: ~r/a/k
 {{:".", [], [{:__aliases__, [{:counter, :N}, {:alias, :false}], [:Regex]}, :compile!]}, [], ["a", "k"]}
 meta: [{:alias, :false}, {:counter, :N}]
+## sigil_r_export: ~r/a/E
+{{:".", [], [{:__aliases__, [{:counter, :N}, {:alias, :false}], [:Regex]}, :compile!]}, [], ["a", "E"]}
+meta: [{:alias, :false}, {:counter, :N}]
+## sigil_r_export_opts: ~r/a/iE
+{{:".", [], [{:__aliases__, [{:counter, :N}, {:alias, :false}], [:Regex]}, :compile!]}, [], ["a", "iE"]}
+meta: [{:alias, :false}, {:counter, :N}]
+## sigil_r_export_first: ~r/a/Ei
+{{:".", [], [{:__aliases__, [{:counter, :N}, {:alias, :false}], [:Regex]}, :compile!]}, [], ["a", "Ei"]}
+meta: [{:alias, :false}, {:counter, :N}]
+## sigil_r_export_bad_modifier: ~r/a/Ek
+{{:".", [], [{:__aliases__, [{:counter, :N}, {:alias, :false}], [:Regex]}, :compile!]}, [], ["a", "Ek"]}
+meta: [{:alias, :false}, {:counter, :N}]
+## sigil_r_export_interp: ~r/a#{x}/E
+{{:".", [], [{:__aliases__, [{:counter, :N}, {:alias, :false}], [:Regex]}, :compile!]}, [], [{:"<<>>", [], ["a", {:"::", [], [{{:".", [], [:"Elixir.Kernel", :to_string]}, [{:from_interpolation, :true}], [{:x, [], :nil}]}, {:binary, [], :nil}]}]}, "E"]}
+meta: [{:alias, :false}, {:counter, :N}, {:from_interpolation, :true}]
 ## sigil_r_interp: ~r/a#{x}/
 {{:".", [], [{:__aliases__, [{:counter, :N}, {:alias, :false}], [:Regex]}, :compile!]}, [], [{:"<<>>", [], ["a", {:"::", [], [{{:".", [], [:"Elixir.Kernel", :to_string]}, [{:from_interpolation, :true}], [{:x, [], :nil}]}, {:binary, [], :nil}]}]}, ""]}
 meta: [{:alias, :false}, {:counter, :N}, {:from_interpolation, :true}]
@@ -273,6 +288,9 @@ meta: [{:alias, :false}, {:counter, :N}]
 meta: [{:alias, :false}, {:counter, :N}]
 ## sigil_R_bad_modifier: ~R/a/k
 {{:".", [], [{:__aliases__, [{:counter, :N}, {:alias, :false}], [:Regex]}, :compile!]}, [], ["a", "k"]}
+meta: [{:alias, :false}, {:counter, :N}]
+## sigil_R_export: ~R/a/E
+{{:".", [], [{:__aliases__, [{:counter, :N}, {:alias, :false}], [:Regex]}, :compile!]}, [], ["a", "E"]}
 meta: [{:alias, :false}, {:counter, :N}]
 ## sigil_R_match (match): ~R/a/
 {{:".", [], [{:__aliases__, [{:counter, :N}, {:alias, :false}], [:Regex]}, :compile!]}, [], ["a", ""]}

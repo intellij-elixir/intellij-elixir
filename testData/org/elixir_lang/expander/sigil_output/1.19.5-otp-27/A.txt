@@ -214,6 +214,20 @@ meta: []
 meta: []
 ## sigil_r_bad_modifier: ~r/a/k
 RAISE :"Elixir.Regex.CompileError" "invalid_option at position k"
+## sigil_r_export: ~r/a/E
+{:"%{}", [], REGEX{source: "a", opts: [], pattern: :escaped, keys: [:__struct__, :re_pattern, :source, :opts]}}
+meta: []
+## sigil_r_export_opts: ~r/a/iE
+{:"%{}", [], REGEX{source: "a", opts: [:caseless], pattern: :escaped, keys: [:__struct__, :re_pattern, :source, :opts]}}
+meta: []
+## sigil_r_export_first: ~r/a/Ei
+{:"%{}", [], REGEX{source: "a", opts: [:caseless], pattern: :escaped, keys: [:__struct__, :re_pattern, :source, :opts]}}
+meta: []
+## sigil_r_export_bad_modifier: ~r/a/Ek
+RAISE :"Elixir.Regex.CompileError" "invalid_option at position k"
+## sigil_r_export_interp: ~r/a#{x}/E
+{{:".", [], [{:__aliases__, [{:counter, :N}, {:alias, :false}], [:Regex]}, :compile!]}, [], [{:"<<>>", [], ["a", {:"::", [], [{{:".", [], [:"Elixir.Kernel", :to_string]}, [{:from_interpolation, :true}], [{:x, [], :nil}]}, {:binary, [], :nil}]}]}, "E"]}
+meta: [{:alias, :false}, {:counter, :N}, {:from_interpolation, :true}]
 ## sigil_r_interp: ~r/a#{x}/
 {{:".", [], [{:__aliases__, [{:counter, :N}, {:alias, :false}], [:Regex]}, :compile!]}, [], [{:"<<>>", [], ["a", {:"::", [], [{{:".", [], [:"Elixir.Kernel", :to_string]}, [{:from_interpolation, :true}], [{:x, [], :nil}]}, {:binary, [], :nil}]}]}, ""]}
 meta: [{:alias, :false}, {:counter, :N}, {:from_interpolation, :true}]
@@ -272,6 +286,9 @@ meta: []
 meta: []
 ## sigil_R_bad_modifier: ~R/a/k
 RAISE :"Elixir.Regex.CompileError" "invalid_option at position k"
+## sigil_R_export: ~R/a/E
+{:"%{}", [], REGEX{source: "a", opts: [], pattern: :escaped, keys: [:__struct__, :re_pattern, :source, :opts]}}
+meta: []
 ## sigil_R_match (match): ~R/a/
 {:"%{}", [], REGEX{source: "a", opts: [], pattern: :escaped, keys: [:__struct__, :re_pattern, :source, :opts]}}
 meta: []
