@@ -134,6 +134,7 @@ internal class Type : SdkType(ErlangSdkTypeId.ERLANG_SDK_TYPE_ID) {
         }
     }
 
+    // Modal: the platform's editors read the paths as soon as this returns.
     override fun setupSdkPaths(sdk: Sdk) = runWithEdtGuard("Setting Up Erlang SDK Paths...") { setupSdkPathsImpl(sdk) }
 
     private fun setupSdkPathsImpl(sdk: Sdk) {

@@ -106,6 +106,7 @@ ELIXIR_SDK_HOME
                 SdkEbinPaths.hasEbinPath(path)
     }
 
+    // Waits for the paths: the platform's editors read them as soon as this returns.
     override fun setupSdkPaths(sdk: Sdk) {
         ElixirSdkPathConfigurator.configure(sdk)
     }

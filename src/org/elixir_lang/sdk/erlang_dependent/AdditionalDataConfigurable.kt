@@ -494,6 +494,7 @@ class AdditionalDataConfigurable(
             }
         }
         val rehomed = pairingPicked && (writeInternalErlangSdk(myElixirSdk) || homeMoved)
+        // Waits for the paths: the edits put back over them, and the caller's Apply of the model, follow at once.
         if (!homeSetUp.followHome(::followErlangHome) && rehomed) homeSetUp.keepingEdits(::followErlangHome)
 
         markStored()

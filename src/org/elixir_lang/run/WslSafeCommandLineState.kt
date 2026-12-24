@@ -22,6 +22,7 @@ abstract class WslSafeCommandLineState<T>(
         ProjectProcesses.askOrThrow(configuration.project)
 
         // In the background: finding the module reads the disk, and starting the process patches its command line for WSL.
+        // Modal: `CommandLineState.execute` needs the handler this returns.
         val (process, commandLine) = runWithModalProgressBlocking(configuration.project, modalProgressMessage) {
             configuration.refreshWorkingDirectory()
 

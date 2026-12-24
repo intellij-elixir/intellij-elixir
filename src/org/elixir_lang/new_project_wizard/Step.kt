@@ -121,6 +121,7 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
             val projectDirectory = context.projectDirectory
             val commandLine = mixNewCommandLine(project, sdk)
 
+            // Modal: the wizard needs the project made by the time this returns.
             val processOutput = ProgressManager
                 .getInstance()
                 .run(object : Task.WithResult<ProcessOutput?, Exception>(
