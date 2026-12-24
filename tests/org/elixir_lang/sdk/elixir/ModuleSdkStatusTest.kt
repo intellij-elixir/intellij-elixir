@@ -31,8 +31,9 @@ class ModuleSdkStatusTest : PlatformTestCase() {
         val homeGone = ElixirSdkHomeGone("hub", "Elixir 1.17", "/gone", null)
 
         assertEquals(ModuleSdkStatus.Ready(elixir, erlang), ModuleSdkStatus.of(SdkCondition.Runs(elixir, erlang, emptyList())))
-        assertEquals(ModuleSdkStatus.NoSdk, ModuleSdkStatus.of(SdkCondition.Refused(NoElixirSdk("hub"))))
-        assertEquals(ModuleSdkStatus.NoSdk, ModuleSdkStatus.of(SdkCondition.Refused(ElixirSdkNotFound("hub", "Elixir 1.17"))))
+        for (refusal in listOf(NoElixirSdk("hub"), ElixirSdkNotFound("hub", "Elixir 1.17"))) {
+            assertEquals(ModuleSdkStatus.NoSdk(refusal), ModuleSdkStatus.of(SdkCondition.Refused(refusal)))
+        }
         assertEquals(
             ModuleSdkStatus.MissingErlang("Elixir 1.17"),
             ModuleSdkStatus.of(
@@ -43,7 +44,7 @@ class ModuleSdkStatusTest : PlatformTestCase() {
     }
 
     fun testOfNull() {
-        assertEquals(ModuleSdkStatus.NoSdk, ModuleSdkStatus.of(null))
+        assertEquals(ModuleSdkStatus.NoSdk(null), ModuleSdkStatus.of(null))
         assertEquals("No Elixir SDK configured", ModuleSdkStatus.of(null).summaryHtml())
     }
 
@@ -70,7 +71,9 @@ class ModuleSdkStatusTest : PlatformTestCase() {
         assertEquals("hub's Elixir SDK 'Elixir 1.17': its home doesn't exist.", status.summaryHtml("hub"))
     }
 
-    fun testSummaryNoSdkWithModuleName() {
-        assertEquals("No Elixir SDK configured (module 'my_app')", ModuleSdkStatus.NoSdk.summaryHtml("my_app"))
+    fun testSummaryNoSdkIsItsSentence() {
+        assertEquals("hub has no Elixir SDK.", ModuleSdkStatus.NoSdk(NoElixirSdk("hub")).summaryHtml("alpha"))
+        val notFound = ModuleSdkStatus.NoSdk(ElixirSdkNotFound("hub", "Elixir 1.17"))
+        assertEquals("hub's Elixir SDK 'Elixir 1.17' doesn't exist.", notFound.summaryHtml("alpha"))
     }
 }

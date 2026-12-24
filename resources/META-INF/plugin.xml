@@ -65,6 +65,7 @@
         <notificationGroup displayType="BALLOON" id="Elixir SDK not valid"/>
         <notificationGroup displayType="BALLOON" id="Erlang SDK missing"/>
         <notificationGroup displayType="BALLOON" id="OTP version mismatch"/>
+        <notificationGroup displayType="BALLOON" id="Umbrella SDKs differ"/>
         <notificationGroup displayType="BALLOON" id="Elixir SDK Warning"/>
         <notificationGroup displayType="BALLOON" id="Elixir: Project Structure Suboptimal"/>
         <notificationGroup displayType="BALLOON" id="Elixir SDK tool manager"/>

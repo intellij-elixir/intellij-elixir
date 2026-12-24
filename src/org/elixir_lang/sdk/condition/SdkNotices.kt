@@ -61,6 +61,8 @@ internal sealed class NoticeCause(val title: String) {
 
     data class OtpVersionMismatch(val elixirSdk: String) : NoticeCause("OTP version mismatch")
 
+    data object UmbrellaSdksDiffer : NoticeCause("Umbrella SDKs differ")
+
     data object ElixirSdkWarning : NoticeCause("Elixir SDK Warning")
 
     data object ProjectStructureSuboptimal : NoticeCause("Elixir: Project Structure Suboptimal")
@@ -70,12 +72,13 @@ internal sealed class NoticeCause(val title: String) {
 
 /**
  * One cause's notice: its [members] (a module with its reason for [NoticeCause.ElixirSdkNotValid], an Elixir SDK with
- * its reason for [NoticeCause.ErlangSdkMissing], a module for [NoticeCause.OtpVersionMismatch], an Elixir SDK for
- * [NoticeCause.ElixirSdkWarning], a folder for [NoticeCause.ProjectStructureSuboptimal], a pin row or an error for
- * [NoticeCause.ToolManager]), its [lines], the [modules] its links act on, the tool manager's [offer] for them, the
- * Elixir SDK whose [page] its links open, if any. An Elixir SDK warning's links refresh its [members]. An OTP mismatch's
- * links open its cause's Elixir SDK, so it has no [page]. A [title] and an HTML [body], already escaped, replace its
- * cause's title and its [lines]. An Elixir SDK not valid offers [use], the one working Elixir SDK, if there is one.
+ * its reason for [NoticeCause.ErlangSdkMissing], a module for [NoticeCause.OtpVersionMismatch], an [UmbrellaSplit] for
+ * [NoticeCause.UmbrellaSdksDiffer], an Elixir SDK for [NoticeCause.ElixirSdkWarning], a folder for
+ * [NoticeCause.ProjectStructureSuboptimal], a pin row or an error for [NoticeCause.ToolManager]), its [lines], the
+ * [modules] its links act on, the tool manager's [offer] for them, the Elixir SDK whose [page] its links open, if any.
+ * An Elixir SDK warning's links refresh its [members]. An OTP mismatch's links open its cause's Elixir SDK, so it has
+ * no [page]. A [title] and an HTML [body], already escaped, replace its cause's title and its [lines]. An Elixir SDK
+ * not valid offers [use], the one working Elixir SDK, if there is one.
  */
 internal data class Notice(
     val cause: NoticeCause,
@@ -104,6 +107,7 @@ internal fun noticesOf(answer: ProjectSdkAnswer, offers: Map<String, ToolManager
     return buildList {
         addAll(noticesOf(refusals, offers, answer.onlyWorkingElixirSdk, answer.deletions))
         addAll(otpVersionMismatches(answer))
+        umbrellaSdksDiffer(answer)?.let(::add)
         elixirSdkWarning(answer)?.let(::add)
         projectStructureSuboptimal(answer)?.let(::add)
     }
@@ -133,6 +137,8 @@ private fun elixirSdkNotValid(
 ): Notice? {
     val members = refusals
         .mapNotNull { ElixirMember.of(it, deletions) }
+        // An umbrella's condition is that of each of its apps it is named for.
+        .distinct()
         .sortedWith(compareBy<ElixirMember> { it.reason.order }.then(byName { it.module }))
     // An Elixir SDK's home read through the SDK alone names no module, so it gets no line, only its page.
     val page = members.firstNotNullOfOrNull { (it.reason as? ElixirReason.HomeGone)?.sdk }
@@ -279,6 +285,23 @@ private fun otpVersionMismatches(answer: ProjectSdkAnswer): List<Notice> =
             )
         }
 
+/**
+ * The split umbrellas' notice: a line for each of [ProjectSdkAnswer.splits], which is all its banner says,
+ * then, in the notification, why that matters.
+ */
+private fun umbrellaSdksDiffer(answer: ProjectSdkAnswer): Notice? {
+    val splits = answer.splits.sortedWith(byName { it.app }).ifEmpty { return null }
+    val lines = splits.map(UmbrellaSplit::sentence)
+
+    return Notice(
+        NoticeCause.UmbrellaSdksDiffer,
+        splits.toSet(),
+        lines,
+        splits.map(UmbrellaSplit::app),
+        body = (lines + "An umbrella builds with one Elixir SDK.").joinToString("<br>", transform = StringUtil::escapeXmlEntities),
+    )
+}
+
 /** The broken classpaths' notice: a line for each Elixir SDK whose classpath is broken. */
 private fun elixirSdkWarning(answer: ProjectSdkAnswer): Notice? {
     val broken = answer.classpaths.entries.sortedWith(byName { it.key }).ifEmpty { return null }
@@ -336,6 +359,7 @@ internal fun linksOf(
         NoticeCause.ErlangSdkMissing -> listOf(chooseErlang(project) { now().page })
         is NoticeCause.OtpVersionMismatch ->
             listOfNotNull(choose, chooseErlang(project) { cause.elixirSdk }, dontWarn(cause.elixirSdk))
+        NoticeCause.UmbrellaSdksDiffer -> listOfNotNull(choose)
         NoticeCause.ElixirSdkWarning -> listOfNotNull(project?.let { refresh(it) { now().members.filterIsInstance<String>() } })
         NoticeCause.ProjectStructureSuboptimal -> project?.let { listOf(reconfigureNow(it), dontAskAgain(it)) }.orEmpty()
         NoticeCause.ToolManager -> listOfNotNull(configureFrom, openModuleSdks())
@@ -383,12 +407,25 @@ private fun configureFrom(
     val toolManager = offer.values.firstOrNull()?.toolManagerName ?: return null
 
     return SdkLink("Configure from $toolManager") { event ->
-        val modules = ModuleManager.getInstance(project)
-        val targets = offered().mapNotNull { (name, pins) -> modules.findModuleByName(name)?.let { PinsTarget.OfModule(it, pins) } }
+        val pins = offered()
+        val modules = pins.keys.mapNotNull(ModuleManager.getInstance(project)::findModuleByName)
+        val targets = ReadAction
+            .computeBlocking<Map<Module, List<Module>>, Throwable> { withApps(SdkConditions.umbrellaRoots(project), modules) }
+            .map { (module, apps) -> PinsTarget.OfModule(module, pins.getValue(module.name), apps) }
         val acting = actingWindow(project, event)
         if (targets.isNotEmpty() && acting != null) ToolManagerSdkCheckerService.getInstance(project).configure(targets, acting)
     }
 }
+
+/**
+ * Those of [modules] to write an Elixir SDK to, each with its umbrella apps in [roots], which take its entry: an app that
+ * isn't split from it, as the notice names only it, and an app in [modules] itself, which is then written nothing of its own.
+ */
+@RequiresReadLock
+private fun withApps(roots: Map<Module, Module>, modules: List<Module>): Map<Module, List<Module>> =
+    modules.filter { roots[it] !in modules }.associateWith { module ->
+        roots.filterValues(module::equals).keys.filter { it in modules || ElixirSdkAssignment.splitFrom(it, module) == null }
+    }
 
 /** A link asking the chooser for [named]'s modules when clicked, through [ask] if given, shown while [modules] names one. */
 internal fun choose(project: Project, modules: List<String>, named: () -> List<String>, ask: ((List<Module>) -> Unit)? = null): SdkLink? {
@@ -416,22 +453,24 @@ private fun use(project: Project, name: String, named: () -> List<String>) =
 /**
  * The chooser's answer giving those of [named]'s modules whose Elixir SDK is still not valid the Elixir SDK [name], found
  * as a stored name is, renames followed; null unless it is [SdkConditions.onlyWorkingElixirSdk], or with no such module.
- * A module reading its facet, or naming an SDK of its own, is given it there; the rest read the project SDK.
+ * A module reading its facet, or naming an SDK of its own, is given it there; the rest read the project SDK. [withApps]
+ * says which umbrella apps take their root's.
  */
 @RequiresReadLock
 private fun useAnswer(project: Project, name: String, named: List<String>): SdkRowsAnswer? {
     val sdk = SdkRenames.getInstance().sdkNamed(name)
         ?.takeIf { it.name == SdkConditions.onlyWorkingElixirSdk(project) }
         ?: return null
+    val roots = SdkConditions.umbrellaRoots(project)
     // The notice can be older than a change the scan hasn't answered yet, as a facet removed.
-    val (own, inheriting) = named
+    val found = named
         .mapNotNull(ModuleManager.getInstance(project)::findModuleByName)
-        .filter { SdkConditions.covers(it) && ((SdkConditions.of(it) as? Refused)?.refusal?.let(ElixirMember::of) != null) }
-        .takeIf { it.isNotEmpty() }
-        ?.partition { ElixirSdkAssignment.entry(it) != ElixirSdkAssignment.Entry.Inherited }
-        ?: return null
+        .filter { SdkConditions.covers(it) && ((SdkConditions.of(it, roots) as? Refused)?.refusal?.let(ElixirMember::of) != null) }
+        .ifEmpty { return null }
+    val targets = withApps(roots, found)
+    val (own, inheriting) = targets.keys.partition { ElixirSdkAssignment.entry(it) != ElixirSdkAssignment.Entry.Inherited }
 
-    return SdkRowsAnswer(sdk.takeIf { inheriting.isNotEmpty() }, own.associateWith { RowPick.Own(sdk) }, null)
+    return SdkRowsAnswer(sdk.takeIf { inheriting.isNotEmpty() }, own.associateWith { RowPick.Own(sdk) }, null, targets)
 }
 
 private fun chooseErlang(project: Project?, elixirSdk: () -> String?) = openPage("Choose Erlang SDK...", project, elixirSdk)

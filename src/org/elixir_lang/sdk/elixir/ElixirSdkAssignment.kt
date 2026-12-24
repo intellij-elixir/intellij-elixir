@@ -15,6 +15,7 @@ import com.intellij.util.concurrency.annotations.RequiresWriteLock
 import org.elixir_lang.Facet
 import org.elixir_lang.facet.Type as ElixirFacetType
 import org.elixir_lang.isElixirModuleType
+import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.sdk.ProcessOutput.isSmallIde
 
 /** Writes a module's Elixir SDK pick where the running IDE reads it, which [ElixirSdkLookup.resolve] then finds. */
@@ -76,14 +77,23 @@ object ElixirSdkAssignment {
 
     /** A module's Elixir SDK entry as [ElixirSdkLookup.resolve] reads it. */
     sealed interface Entry {
+        /** What a sentence says the module uses. */
+        val said: String
+
         /** On IntelliJ IDEA, it names no Elixir SDK of its own, so reads the project SDK. */
-        data object Inherited : Entry
+        data object Inherited : Entry {
+            override val said: String get() = "the project SDK"
+        }
 
         /** It names an Elixir SDK of its own, which the table may or may not have. */
-        data class Named(val name: String) : Entry
+        data class Named(val name: String) : Entry {
+            override val said: String get() = name
+        }
 
         /** On a small IDE, its facet names no SDK. */
-        data object None : Entry
+        data object None : Entry {
+            override val said: String get() = "no SDK"
+        }
     }
 
     /** [module]'s [Entry]: the Elixir SDK it names for itself ([ElixirSdkLookup.ownSdk]), else what it reads without one. */
@@ -96,6 +106,15 @@ object ElixirSdkAssignment {
      * SDK, which only the Project SDK row's pick reaches.
      */
     fun takesRootEntry(app: Module): Boolean = target(app) != Target.PROJECT_SDK
+
+    /** Each umbrella app among [modules] that [takesRootEntry], to its root ([Umbrellas.rootsOf]). */
+    @RequiresReadLock
+    fun appRoots(modules: Collection<Module>): Map<Module, Module> = Umbrellas.rootsOf(modules).filterKeys(::takesRootEntry)
+
+    /** Each app of [roots], as [appRoots] answers them, that is [splitFrom] its root, to its [Entry]. */
+    @RequiresReadLock
+    fun splitsIn(roots: Map<Module, Module>): Map<Module, Entry> =
+        roots.mapNotNull { (app, root) -> splitFrom(app, root)?.let { app to it } }.toMap()
 
     /** The [Entry] of [app], an umbrella app that [takesRootEntry], where it differs from its root [root]'s. */
     @RequiresReadLock

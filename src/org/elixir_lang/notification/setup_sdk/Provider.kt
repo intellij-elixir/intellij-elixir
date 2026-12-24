@@ -28,8 +28,8 @@ import java.util.function.Function
 import javax.swing.JComponent
 
 /**
- * An Elixir file's banner: its module's SDK refusal or first warning, else its Elixir SDK's broken classpath, else its
- * module's folders not marked as Mix marks them, with that condition's notice's links.
+ * An Elixir file's banner: its module's SDK refusal or first warning, else its umbrella's other Elixir SDK, else its Elixir
+ * SDK's broken classpath, else its module's folders not marked as Mix marks them, with that condition's notice's links.
  */
 internal class Provider : EditorNotificationProvider {
     override fun collectNotificationData(
@@ -50,8 +50,14 @@ internal class Provider : EditorNotificationProvider {
         val latest = project.service<ProjectSdkConditions>().latest.value
         val classpaths = (condition as? Runs)?.let { runs -> latest?.classpaths?.filterKeys(runs.elixir.name::equals) }
         val folderMarks = latest?.folderMarks.orEmpty().filter { it.moduleName == module.name }
-        val answer =
-            ProjectSdkAnswer(mapOf(module.name to condition), classpaths.orEmpty(), folderMarks, latest?.onlyWorkingElixirSdk)
+        val splits = latest?.splits.orEmpty().filter { it.app == module.name }
+        val answer = ProjectSdkAnswer(
+            mapOf(module.name to condition),
+            classpaths.orEmpty(),
+            folderMarks,
+            latest?.onlyWorkingElixirSdk,
+            splits = splits,
+        )
         // The first notice decides whether there is a banner; its condition's sentence, else its lines, what it says.
         val notice = noticesOf(answer, toolManagerOffers(project)).firstOrNull() ?: return null
         val sentence = when (condition) {

@@ -83,8 +83,8 @@ import kotlin.time.Duration.Companion.milliseconds
 /**
  * One scan's answer: the [SdkCondition] of each module [SdkConditions.covers], by its name; each Elixir SDK
  * that runs whose classpath is broken, by its name; the folders not marked as Mix marks them, unless
- * the user asked not to be told in this project; while a notice [offersUse], [SdkConditions.onlyWorkingElixirSdk]; and
- * whom deleting an SDK left without one.
+ * the user asked not to be told in this project; while a notice [offersUse], [SdkConditions.onlyWorkingElixirSdk]; whom
+ * deleting an SDK left without one; and [SdkConditions.splits].
  */
 data class ProjectSdkAnswer(
     val modules: Map<String, SdkCondition>,
@@ -92,6 +92,7 @@ data class ProjectSdkAnswer(
     val folderMarks: List<FolderMarkIssue>,
     val onlyWorkingElixirSdk: String?,
     val deletions: Deletions = Deletions(),
+    val splits: List<UmbrellaSplit>,
 )
 
 /**
@@ -358,7 +359,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         withContext(Dispatchers.IO) { MixProject.refreshUmbrellaApps(project, mixRoots) }
         val previousMixFolders = publishedMixFolders
         val previousDepsChecked = publishedDepsChecked
-        val (modules, folderMarks, onlyWorkingElixirSdk, deletions) = readAction {
+        val (modules, folderMarks, onlyWorkingElixirSdk, deletions, splits) = readAction {
             // Whatever folder marks are asked: the deps sync reads it.
             mixFolders = Umbrellas.mixFoldersOf(project, project.validContentRoots())
             depsChecked = MixEventClassifier.depsCheckedOf(project)
@@ -367,7 +368,8 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
                 appFolders = umbrellas.flatMapTo(HashSet()) { umbrella -> Umbrellas.appFolders(project, umbrella).map(VirtualFile::getPath) } -
                     contentRoots
             }
-            val modules = conditions()
+            val roots = SdkConditions.umbrellaRoots(project)
+            val modules = conditions(roots)
             val deletions = deleted.updateAndGet { it.whileRefused(modules) }
             // No home can change the answer of a project that covers no module.
             homes = if (modules.isEmpty()) emptySet() else tableHomes()
@@ -385,6 +387,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
                 if (!offersUse(modules.values.filterIsInstance<SdkCondition.Refused>().map { it.refusal })) null
                 else SdkConditions.onlyWorkingElixirSdk(project),
                 deletions,
+                SdkConditions.splits(roots),
             )
         }
         val now = ProjectSdkAnswer(
@@ -393,6 +396,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             folderMarks,
             onlyWorkingElixirSdk,
             deletions,
+            splits,
         )
         if (project.isDisposed) return
         // A folder both scans read keeps its deps, or its leftover, somewhere else: a whole sync takes the libraries
@@ -450,14 +454,14 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         }
     }
 
-    /** The condition of each module [SdkConditions.covers], by its name. */
+    /** The condition of each module [SdkConditions.covers], by its name, an umbrella's apps in [roots] to their root. */
     @RequiresReadLock
-    private fun conditions(): Map<String, SdkCondition> =
+    private fun conditions(roots: Map<Module, Module>): Map<String, SdkCondition> =
         ModuleManager.getInstance(project).modules
             .filter(SdkConditions::covers)
             .associate { module ->
                 ProgressManager.checkCanceled()
-                module.name to SdkConditions.of(module)
+                module.name to SdkConditions.of(module, roots)
             }
 
     /** The homes of every Elixir SDK in the table, and every SDK one may take as its Erlang SDK, as [installationKey]s. */
@@ -493,6 +497,7 @@ private data class Scanned(
     val folderMarks: List<FolderMarkIssue>,
     val onlyWorkingElixirSdk: String?,
     val deletions: Deletions,
+    val splits: List<UmbrellaSplit>,
 )
 
 /** Whether [condition] ran on the Elixir SDK [removed], or was refused naming it. */

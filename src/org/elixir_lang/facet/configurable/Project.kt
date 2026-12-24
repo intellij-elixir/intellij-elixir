@@ -3,8 +3,10 @@ package org.elixir_lang.facet.configurable
 import com.intellij.application.options.ModuleAwareProjectConfigurable
 import com.intellij.facet.FacetManager
 import com.intellij.ide.DataManager
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.Module
+import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.options.ex.Settings
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
@@ -14,6 +16,10 @@ import com.intellij.util.ui.JBUI
 import org.elixir_lang.Facet
 import org.elixir_lang.facet.Configurable
 import org.elixir_lang.help.HelpTopic
+import org.elixir_lang.sdk.choice.RowPick
+import org.elixir_lang.sdk.choice.SdkRowsAnswer
+import org.elixir_lang.sdk.choice.writeAnswer
+import org.elixir_lang.sdk.condition.byName
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.settings.SettingsPageId
 import java.awt.BorderLayout
@@ -25,10 +31,17 @@ import javax.swing.JPanel
 
 class Project(project: Project) :
     ModuleAwareProjectConfigurable<Configurable>(project, "Elixir", HelpTopic.SMALL_IDES.id) {
+    /** Each umbrella app, to its root, which has the entry the app's SDK is picked in; read as the page is made. */
+    private var roots: Map<Module, Module> = emptyMap()
+
     override fun isSuitableForModule(module: Module): Boolean =
-        ElixirSdkAssignment.target(module) == ElixirSdkAssignment.Target.FACET
+        ElixirSdkAssignment.target(module) == ElixirSdkAssignment.Target.FACET && module !in roots
 
     override fun createComponent(): JComponent {
+        // Settings makes a page inside a read action, where the chooser's modal progress can't run.
+        roots = ReadAction.computeBlocking<Map<Module, Module>, Throwable> {
+            ElixirSdkAssignment.appRoots(ModuleManager.getInstance(project).modules.asList())
+        }
         val base = super.createComponent()
         return JPanel(BorderLayout()).apply {
             add(createHeaderPanel(), BorderLayout.NORTH)
@@ -38,12 +51,12 @@ class Project(project: Project) :
 
     /**
      * Guidance shown at the top of the Elixir settings page: SDKs are added and edited on the child
-     * pages, and this page assigns one to each module. The links navigate to those child pages.
+     * pages, and this page assigns one to each Mix project. The links navigate to those child pages.
      */
     private fun createHeaderPanel(): JComponent {
         val intro = JBLabel(
             "<html>Elixir and Erlang SDKs are added and edited on the pages below. " +
-                "Add or edit them there, then assign an Elixir SDK to each module on this page.</html>"
+                "Add or edit them there, then assign an Elixir SDK to each Mix project on this page.</html>"
         ).apply { alignmentX = Component.LEFT_ALIGNMENT }
 
         val linksRow = JPanel(FlowLayout(FlowLayout.LEFT, 12, 0)).apply {
@@ -70,14 +83,13 @@ class Project(project: Project) :
         }
 
     override fun createModuleConfigurable(module: Module): Configurable {
-        return object : Configurable(module) {
+        val apps = roots.filterValues(module::equals).keys.sortedWith(byName { it.name })
+        return object : Configurable(module, apps) {
             override fun applySdk(sdk: Sdk?) {
                 WriteAction.run<Throwable> {
-                    if (sdk != null) {
-                        ElixirSdkAssignment.assign(module, sdk)
-                    } else {
-                        FacetManager.getInstance(module).getFacetByType(Facet.ID)?.sdk = null
-                    }
+                    if (sdk == null) FacetManager.getInstance(module).getFacetByType(Facet.ID)?.sdk = null
+                    val picks = sdk?.let { mapOf(module to RowPick.Own(it)) }.orEmpty()
+                    writeAnswer(project, SdkRowsAnswer(null, picks, null, mapOf(module to apps)))
                 }
             }
 

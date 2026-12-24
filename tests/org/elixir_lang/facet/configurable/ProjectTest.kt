@@ -1,31 +1,45 @@
 package org.elixir_lang.facet.configurable
 
 import com.intellij.facet.FacetManager
+import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.module.Module
+import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PsiTestUtil
+import com.intellij.testFramework.VfsTestUtil
+import com.intellij.ui.components.JBLabel
+import com.intellij.ui.components.JBList
 import com.intellij.util.ui.UIUtil
 import org.elixir_lang.Facet
 import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.facet.SdksService
 import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
 import org.elixir_lang.facet.sdk.ComboBox
+import org.elixir_lang.mix.project._import.mixExs
+import org.elixir_lang.mix.project.found.stageUmbrella
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.FakeToolManager
+import org.elixir_lang.sdk.condition.paired
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
+import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.tool_manager.ToolManagerSettings
+import java.awt.Component
 import javax.swing.JButton
+import javax.swing.JComponent
 
-/** The small IDEs' Settings > Elixir page, applied with its one module's SDK combo set to a pick. */
+/** The small IDEs' Settings > Elixir page. */
 class ProjectTest : SmallIdeFacetHeavyTestCase() {
     private fun applyPick(pick: Sdk?) {
         val page = Project(project)
         Disposer.register(testRootDisposable) { page.disposeUIResources() }
         val combo = UIUtil.findComponentsOfType(page.createComponent(), ComboBox::class.java).single()
+        page.reset()
 
         combo.selectedItem = pick?.let { SdksService.getInstance()!!.getModel().findSdk(it.name) }
         page.apply()
@@ -83,7 +97,7 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
         fun waitForTheJob() = SdkFixtures.waitUntil("the button is enabled again") { button.isEnabled }
     }
 
-    private fun offeringMise(): FakeToolManager {
+    private fun offeringMise(module: Module = this.module): FakeToolManager {
         val table = SdkFixtures.TableSnapshot()
         Disposer.register(testRootDisposable) { table.restore() }
         val mise = FakeToolManager().install(testRootDisposable)
@@ -129,5 +143,217 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
         offered.waitForTheJob()
 
         assertNotNull("the module was given its pins' SDK", facet?.sdk)
+    }
+
+    /** The page of a project with more than one module, which lists them. */
+    private inner class ListedPage {
+        val page = Project(project)
+        private val component: JComponent
+
+        init {
+            Disposer.register(testRootDisposable) { page.disposeUIResources() }
+            // As Settings does, inside a read action.
+            component = ReadAction.computeBlocking<JComponent, Throwable> { page.createComponent() }
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        private val list: JBList<Module> = UIUtil.findComponentOfType(component, JBList::class.java) as JBList<Module>
+
+        val listed: List<String> get() = (0 until list.model.size).map { list.model.getElementAt(it).name }
+
+        /** The panel shown once [module] is selected. */
+        fun select(module: Module): List<JComponent> {
+            list.setSelectedValue(module, false)
+            return UIUtil.findComponentsOfType(component, JComponent::class.java)
+                .filter { shown -> generateSequence<Component>(shown, Component::getParent).all(Component::isVisible) }
+        }
+
+        fun lines(module: Module): List<String> =
+            select(module).filterIsInstance<JBLabel>().mapNotNull { it.text }.filter { it.startsWith("umbrella: ") || Regex("\\w+ uses .*").matches(it) }
+
+        fun pick(module: Module, sdk: Sdk?) {
+            select(module).filterIsInstance<ComboBox>().single().selectedItem =
+                sdk?.let { SdksService.getInstance()!!.getModel().findSdk(it.name) }
+        }
+    }
+
+    /** The umbrella `hub` in [folder], with the apps `alpha` and `beta`; hub first. */
+    private fun umbrella(folder: VirtualFile = tempDir.createVirtualDir()): List<Module> {
+        val hub = elixirModule("hub")
+        val apps = listOf(elixirModule("beta"), elixirModule("alpha"))
+        stageUmbrella(folder, hub, apps)
+        return listOf(hub) + apps.reversed()
+    }
+
+    fun testOnlyTopLevelMixProjectsAreListed() {
+        umbrella()
+        elixirModule("web")
+
+        assertEquals(setOf("hub", "web", module.name), ListedPage().listed.toSet())
+    }
+
+    fun testANestedProjectThatIsNoAppIsListed() {
+        val folder = tempDir.createVirtualDir()
+        umbrella(folder)
+        PsiTestUtil.addContentRoot(elixirModule("tool"), VfsTestUtil.createDir(folder, "tool").also { mixExs(it, "tool") })
+
+        assertEquals(setOf("hub", "tool", module.name), ListedPage().listed.toSet())
+    }
+
+    fun testTheUmbrellasPanelNamesItsApps() {
+        val (hub) = umbrella()
+        val page = ListedPage()
+
+        assertEquals(listOf("umbrella: alpha, beta use hub's SDK"), page.lines(hub))
+        assertEquals("a project with no apps", emptyList<String>(), page.lines(module))
+        assertFalse("nothing to apply", page.page.isModified)
+    }
+
+    fun testNoSdkClearsEachAppsName() {
+        val modules = umbrella()
+        val before = models.register("before")
+        modules.forEach { FacetModelFixtures.assign(it, before) }
+        val page = ListedPage()
+
+        page.pick(modules[0], null)
+        page.page.apply()
+
+        assertEquals(listOf(null, null, null), modules.map(FacetModelFixtures::storedName))
+    }
+
+    /** The umbrella `hub` on [hubs], as `beta` is, and `alpha` split from it, on "own"; hub first. */
+    private fun splitUmbrella(hubs: Sdk): List<Module> {
+        val modules = umbrella()
+        val (hub, alpha, beta) = modules
+        FacetModelFixtures.assign(hub, hubs)
+        FacetModelFixtures.assign(beta, hubs)
+        FacetModelFixtures.assign(alpha, models.register("own"))
+        return modules
+    }
+
+    fun testTheUmbrellasApplyWritesEachAppsFacet() {
+        val modules = splitUmbrella(models.register("hub's"))
+        val hub = modules.first()
+        val pick = models.register("pick")
+        val page = ListedPage()
+
+        page.pick(hub, pick)
+
+        assertEquals(listOf("umbrella: alpha, beta use hub's SDK", "alpha uses own; Apply gives it hub's"), page.lines(hub))
+        assertTrue("there is a change to apply", page.page.isModified)
+
+        page.page.apply()
+
+        assertEquals(listOf("pick", "pick", "pick"), modules.map(FacetModelFixtures::storedName))
+        assertNull("no other module's", FacetModelFixtures.storedName(module))
+        assertFalse("nothing more to apply", page.page.isModified)
+        assertEquals(listOf("umbrella: alpha, beta use hub's SDK"), page.lines(hub))
+    }
+
+    /** Settings applies every panel shown, and the user may have come to set another project's SDK. */
+    fun testAnUnchangedSplitUmbrellaIsLeftAsItIs() {
+        val hubs = paired("Hub").first
+        val modules = splitUmbrella(hubs)
+        val hub = modules.first()
+        val pick = models.register("pick")
+        val page = ListedPage()
+
+        SdkFixtures.waitUntil("the status line says hub's SDK runs") {
+            page.select(hub).filterIsInstance<JBLabel>().any { "Erlang: <b>" in it.text.orEmpty() }
+        }
+
+        page.pick(module, pick)
+        page.page.apply()
+
+        assertEquals("pick", FacetModelFixtures.storedName(module))
+        assertEquals(listOf(hubs.name, "own", hubs.name), modules.map(FacetModelFixtures::storedName))
+        assertFalse("nothing to apply", page.page.isModified)
+        assertEquals(listOf("umbrella: alpha, beta use hub's SDK", "alpha uses own"), page.lines(hub))
+    }
+
+    /** The field still shows the SDK removed, which nobody picked. */
+    fun testAnUmbrellaWhoseSdkIsRemovedOnItsOwnPageIsLeftAsItIs() {
+        val modules = splitUmbrella(models.register("hub's"))
+        val hub = modules.first()
+        val page = ListedPage()
+        page.select(hub)
+
+        SdksService.getInstance()!!.run { apply(removed = listOf(getModel().findSdk("hub's")!!)) }
+        page.page.apply()
+
+        assertEquals(listOf("hub's", "own", "hub's"), modules.map(FacetModelFixtures::storedName))
+        assertFalse("nothing to apply", page.page.isModified)
+        assertEquals(listOf("umbrella: alpha, beta use hub's SDK", "alpha uses own"), page.lines(hub))
+    }
+
+    /** An Elixir SDK and an Erlang SDK can share a name, and the field lists only the Elixir one. */
+    fun testAnUnchangedUmbrellaWhoseSdkSharesItsNameWithAnErlangSdkIsLeftAsItIs() {
+        val modules = umbrella()
+        val shared = models.register("shared")
+        modules.forEach { FacetModelFixtures.assign(it, shared) }
+        val model = SdksService.getInstance()!!.getModel()
+        // The model finds either by the name, in no set order.
+        while (model.findSdk("shared")!!.sdkType === ElixirSdkType.instance) model.addSdk(ProjectJdkImpl("shared", ErlangSdkType.instance))
+        val page = ListedPage()
+        page.select(modules.first())
+
+        assertFalse("nothing to apply", page.page.isModified)
+        page.page.apply()
+        assertEquals(listOf("shared", "shared", "shared"), modules.map(FacetModelFixtures::storedName))
+    }
+
+    /** Making the umbrella whole would take alpha's working SDK, and the user came to set another project's. */
+    fun testAnUnchangedSplitUmbrellaWithNoSdkIsLeftAsItIs() {
+        val modules = umbrella()
+        val (hub, alpha) = modules
+        FacetModelFixtures.assign(alpha, models.register("own"))
+        val pick = models.register("pick")
+        val page = ListedPage()
+
+        assertEquals(listOf("umbrella: alpha, beta use hub's SDK", "alpha uses own"), page.lines(hub))
+        assertFalse("nothing to apply", page.page.isModified)
+
+        page.pick(module, pick)
+        page.page.apply()
+
+        assertEquals("pick", FacetModelFixtures.storedName(module))
+        assertEquals(listOf(null, "own", null), modules.map(FacetModelFixtures::storedName))
+    }
+
+    fun testAnUnchangedUmbrellaNamingADeletedSdkKeepsTheName() {
+        val modules = umbrella()
+        modules.forEach { FacetModelFixtures.nameFacet(it, "deleted") }
+        val pick = models.register("pick")
+        val page = ListedPage()
+        page.select(modules[0])
+
+        page.pick(module, pick)
+        page.page.apply()
+
+        assertEquals(listOf("deleted", "deleted", "deleted"), modules.map(FacetModelFixtures::storedName))
+    }
+
+    fun testChangingASplitUmbrellaToNoSdkIsRefused() {
+        val modules = splitUmbrella(models.register("hub's"))
+        val hub = modules.first()
+        val page = ListedPage()
+
+        page.pick(hub, null)
+
+        assertEquals(listOf("umbrella: alpha, beta use hub's SDK", "alpha uses own"), page.lines(hub))
+        assertTrue("there is a change to refuse", page.page.isModified)
+        assertThrows(ConfigurationException::class.java, "No Elixir SDK to give alpha.") { page.page.apply() }
+        assertEquals(listOf("hub's", "own", "hub's"), modules.map(FacetModelFixtures::storedName))
+    }
+
+    fun testConfigureFromToolManagerGivesTheUmbrellasAppsTheSdk() {
+        val modules = umbrella()
+        offeringMise(modules.first())
+        val page = ListedPage()
+
+        page.select(modules.first()).filterIsInstance<JButton>().single { it.text.startsWith("Configure from") }.doClick()
+
+        SdkFixtures.waitUntil("hub is configured") { FacetModelFixtures.storedName(modules.first()) != null }
+        assertEquals("one SDK for hub and its apps", 1, modules.map(FacetModelFixtures::storedName).distinct().size)
     }
 }

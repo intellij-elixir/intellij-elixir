@@ -8,6 +8,7 @@ import org.elixir_lang.sdk.condition.NoElixirSdk
 import org.elixir_lang.sdk.condition.NoErlangSdk
 import org.elixir_lang.sdk.condition.SdkCondition
 import org.elixir_lang.sdk.condition.SdkConditions
+import org.elixir_lang.sdk.condition.SdkRefusal
 import org.elixir_lang.util.ReadActions
 
 /**
@@ -15,7 +16,8 @@ import org.elixir_lang.util.ReadActions
  * per-module SDK page ([org.elixir_lang.facet.Configurable]) present an [SdkCondition].
  */
 sealed interface ModuleSdkStatus {
-    object NoSdk : ModuleSdkStatus
+    /** With no [refusal], none is picked on the settings page. */
+    data class NoSdk(val refusal: SdkRefusal?) : ModuleSdkStatus
     data class HomeGone(val refusal: ElixirSdkHomeGone) : ModuleSdkStatus
     data class MissingErlang(val elixirSdk: String) : ModuleSdkStatus
     data class Ready(val elixirSdk: Sdk, val erlangSdk: Sdk) : ModuleSdkStatus
@@ -25,7 +27,7 @@ sealed interface ModuleSdkStatus {
             when (condition) {
                 is SdkCondition.Runs -> Ready(condition.elixir, condition.erlang)
                 is SdkCondition.Refused -> when (val refusal = condition.refusal) {
-                    is NoElixirSdk, is ElixirSdkNotFound -> NoSdk
+                    is NoElixirSdk, is ElixirSdkNotFound -> NoSdk(refusal)
                     is NoErlangSdk -> MissingErlang(refusal.elixirSdk)
                     is ElixirSdkHomeGone -> HomeGone(refusal)
                 }
@@ -33,19 +35,18 @@ sealed interface ModuleSdkStatus {
 
         /** @param sdkModel the settings dialog's model, where there is one: see [SdkConditions.of]. */
         fun of(elixirSdk: Sdk?, sdkModel: SdkModel? = null): ModuleSdkStatus =
-            if (elixirSdk == null) NoSdk else of(ReadActions.compute { SdkConditions.of(elixirSdk, sdkModel) })
+            if (elixirSdk == null) NoSdk(null) else of(ReadActions.compute { SdkConditions.of(elixirSdk, sdkModel) })
     }
 }
 
 /**
  * HTML summary of the SDK status (usable in tooltips and [com.intellij.ui.components.JBLabel]s).
- * When [moduleName] is non-null it is appended, matching the status-bar widget's multi-module tooltip.
  */
 fun ModuleSdkStatus.summaryHtml(moduleName: String? = null): String {
     val moduleSuffix = moduleName?.let { " (module '$it')" } ?: ""
     return when (this) {
         is ModuleSdkStatus.NoSdk ->
-            "No Elixir SDK configured$moduleSuffix"
+            refusal?.sentence ?: "No Elixir SDK configured"
         is ModuleSdkStatus.HomeGone ->
             refusal.sentence
         is ModuleSdkStatus.MissingErlang ->

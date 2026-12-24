@@ -44,7 +44,7 @@ internal sealed interface PinsTarget {
     /** Whether [other] gives the same modules the SDK of the same pins. */
     fun sameAs(other: PinsTarget): Boolean
 
-    /** [module], and each of its umbrella [apps] whose entry isn't its own. */
+    /** [module], and the umbrella [apps] given its entry. */
     class OfModule(val module: Module, override val pins: ToolManagerVersions, val apps: List<Module> = emptyList()) : PinsTarget {
         override val modules: List<Module> get() = listOf(module)
 

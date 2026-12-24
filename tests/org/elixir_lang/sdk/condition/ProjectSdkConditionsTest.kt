@@ -19,11 +19,13 @@ import com.intellij.ui.EditorNotifications
 import com.intellij.workspaceModel.ide.JpsProjectLoadingManager
 import kotlinx.coroutines.cancel
 import org.elixir_lang.facet.FacetModelFixtures
+import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.project.FolderMark
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator.FolderMarkIssue
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
+import org.elixir_lang.mix.project.found.stageUmbrella
 import org.elixir_lang.mix.project.mixExsReturning
 import org.elixir_lang.mix.sync.MixDepsSyncService
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
@@ -87,6 +89,48 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
         assertNull("two working SDKs", conditions.latest.value?.onlyWorkingElixirSdk)
     }
 
+    /** An app that can't take its root's entry, read only from the project SDK, is no split. */
+    fun testAnAppOnAnotherSdkThanItsUmbrellaIsASplit() {
+        val (hubs, _) = paired("Hub")
+        val (own, _) = paired("Own")
+        val hub = elixirModule("hub").also { on(it, hubs) }
+        val apps = listOf(
+            elixirModule("alpha").also { on(it, own) },
+            elixirModule("beta"),
+            elixirModule("gamma").also { on(it, hubs) },
+            SdkFixtures.inheritingFacetModule(doCreateRealModule("delta")),
+        )
+        stageUmbrella(tempDir.createVirtualDir(), hub, apps)
+
+        rescan()
+
+        assertEquals(
+            setOf(
+                UmbrellaSplit("alpha", "Own Elixir", "hub", "Hub Elixir"),
+                UmbrellaSplit("beta", "the project SDK", "hub", "Hub Elixir"),
+            ),
+            conditions.latest.value?.splits?.toSet(),
+        )
+    }
+
+    fun testAnUmbrellaAppIsNamedByItsUmbrellaUnlessItIsSplit() {
+        val hub = elixirModule("hub")
+        val alpha = elixirModule("alpha")
+        val beta = elixirModule("beta").also { namingMissing(it, "Elixir 1.19.5") }
+        stageUmbrella(tempDir.createVirtualDir(), hub, listOf(alpha, beta))
+
+        rescan()
+
+        assertEquals(
+            mapOf(
+                "hub" to Refused(NoElixirSdk("hub")),
+                "alpha" to Refused(NoElixirSdk("hub")),
+                "beta" to Refused(ElixirSdkNotFound("beta", "Elixir 1.19.5")),
+            ),
+            modules(),
+        )
+    }
+
     fun testAModuleAddedReScans() {
         rescan()
         assertEquals("precondition: the plain module isn't covered", emptyMap<String, SdkCondition>(), modules())
@@ -123,7 +167,7 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
 
         WriteAction.runAndWait<Throwable> { FacetUtil.deleteFacet(facet) }
 
-        SdkFixtures.waitUntil("an Elixir facet removed re-scans: latest ${modules()}") { modules()?.containsKey(module.name) == false }
+        SdkFixtures.waitUntil("an Elixir facet removed re-scans") { modules()?.containsKey(module.name) == false }
     }
 
     fun testAModuleSdkSetReScans() {
@@ -701,7 +745,7 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
         ProjectSdkConditions(project, scope).also { Disposer.register(testRootDisposable, it) }
 
         SdkFixtures.waitUntil("the first scan's classpath read ended it") { disposed.thrown.get() }
-        SdkFixtures.waitUntil("the held file was published by a later scan, ${sync.counts}", 30_000) { sync.isIdle }
+        SdkFixtures.waitUntil("the held file was published by a later scan", 30_000) { sync.isIdle }
     }
 
     fun testRescanReturnsOnceTheBannersAreUpdated() {
@@ -716,6 +760,21 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
             "the banners were updated for the answer naming hub: ${updates.seen}",
             updates.seen.any { it?.containsKey("hub") == true },
         )
+    }
+}
+
+/** A small IDE: an umbrella app whose facet names no SDK is split from an umbrella whose facet names one. */
+class ProjectSdkConditionsSmallIdeTest : SmallIdeFacetHeavyTestCase() {
+    fun testAnAppWithNoSdkIsSplit() {
+        val hub = elixirModule("hub")
+        FacetModelFixtures.assign(hub, paired("Hub").first)
+        stageUmbrella(tempDir.createVirtualDir(), hub, listOf(elixirModule("alpha")))
+
+        rescan()
+
+        val answer = project.service<ProjectSdkConditions>().latest.value!!
+        assertEquals(listOf(UmbrellaSplit("alpha", "no SDK", "hub", "Hub Elixir")), answer.splits)
+        assertEquals("named itself", Refused(NoElixirSdk("alpha")), answer.modules["alpha"])
     }
 }
 

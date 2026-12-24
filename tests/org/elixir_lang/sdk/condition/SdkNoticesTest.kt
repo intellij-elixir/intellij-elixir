@@ -44,11 +44,13 @@ import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.junit.onPooledThread
+import org.elixir_lang.junit.read
 import org.elixir_lang.mix.DepsCheckerService
 import org.elixir_lang.mix.depsStatus
 import org.elixir_lang.mix.maskMixPackageManager
 import org.elixir_lang.mix.project.FolderMark
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
+import org.elixir_lang.mix.project.found.stageUmbrella
 import org.elixir_lang.mix.project.mixExsReturning
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.notification.setup_sdk.banner
@@ -56,6 +58,7 @@ import org.elixir_lang.notification.setup_sdk.elixirFile
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.package_manager.DepState
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.erlang_dependent.Asked
 import org.elixir_lang.sdk.choice.FakeToolManager
@@ -234,6 +237,138 @@ class SdkNoticesTest : HeavyTestCase() {
             shown().map(Shown::lines),
         )
         assertEquals("no home gone, so nothing to edit", listOf(CHOOSE_ELIXIR_SDK), shown().first().links)
+    }
+
+    fun testUmbrellaSdksDifferNamesEachAppAndItsUmbrella() {
+        val hub = elixirModule("hub").also { on(it, paired("Hub").first) }
+        val beta = elixirModule("beta").also { on(it, paired("Own").first) }
+        val alpha = elixirModule("alpha").also { on(it, paired("R&D").first) }
+        stageUmbrella(tempDir.createVirtualDir(), hub, listOf(beta, alpha))
+
+        rescan()
+
+        assertEquals(
+            listOf(
+                Shown(
+                    UMBRELLA_SDKS_DIFFER,
+                    listOf(
+                        "alpha uses R&D Elixir; its umbrella hub uses Hub Elixir.",
+                        "beta uses Own Elixir; its umbrella hub uses Hub Elixir.",
+                        "An umbrella builds with one Elixir SDK.",
+                    ),
+                    listOf(CHOOSE_ELIXIR_SDK),
+                ),
+            ),
+            shown(),
+        )
+        val notice = posted().single()
+        assertTrue("its names are escaped: ${notice.content}", "R&amp;D" in notice.content)
+        assertTrue("its group is registered", NotificationGroupManager.getInstance().isGroupRegistered(notice.groupId))
+
+        click(notice, CHOOSE_ELIXIR_SDK, project)
+
+        assertEquals(listOf(listOf(alpha, beta)), chooser.chooserAsked)
+    }
+
+    fun testUmbrellaSdksDifferExpiresOnceTheAppHasItsUmbrellasSdk() {
+        val (hubs, _) = paired("Hub")
+        val hub = elixirModule("hub").also { on(it, hubs) }
+        val alpha = elixirModule("alpha").also { on(it, paired("Own").first) }
+        stageUmbrella(tempDir.createVirtualDir(), hub, listOf(alpha))
+        rescan()
+        val notice = posted().single()
+
+        on(alpha, hubs)
+        rescan()
+
+        assertTrue("the notice expired", notice.isExpired)
+        assertEquals(emptyList<Shown>(), shown())
+    }
+
+    fun testAnUmbrellasAppsWithNoSdkAreNamedOnceByTheirUmbrella() {
+        val hub = umbrella("alpha", "beta").first()
+
+        rescan()
+
+        assertEquals(listOf(Shown(ELIXIR_SDK_NOT_VALID, listOf("hub has no Elixir SDK."), listOf(CHOOSE_ELIXIR_SDK))), shown())
+        click(posted().single(), CHOOSE_ELIXIR_SDK, project)
+        assertEquals(listOf(listOf(hub)), chooser.chooserAsked)
+    }
+
+    fun testDeletingAnUmbrellasSdkNamesTheUmbrellaAlone() {
+        val (deleted, _) = paired("Deleted")
+        umbrella("alpha", "beta").forEach { on(it, deleted) }
+        rescan()
+
+        delete(deleted)
+        rescan()
+
+        assertEquals(listOf(listOf("Elixir SDK 'Deleted Elixir' was deleted. hub has no Elixir SDK.")), shown().map(Shown::lines))
+    }
+
+    /** Naming hub alone, "Use <name>" still reaches the apps it stands for, or it would split them from hub. */
+    fun testUseOnAnUmbrellasNoticeGivesItsAppsTheSdkToo() {
+        val (working, _) = paired("Working")
+        val modules = umbrella("alpha", "beta")
+        modules.forEach { namingMissing(it, "Elixir 1.19.5") }
+        clearProjectSdkAfterTheTest()
+        rescan()
+        assertEquals(
+            listOf(listOf("hub uses Elixir SDK 'Elixir 1.19.5', which doesn't exist on this machine.")),
+            shown().map(Shown::lines),
+        )
+
+        click(posted().single(), use(working), project)
+
+        for (module in modules) assertSame(module.name, working, ModuleRootManager.getInstance(module).sdk)
+        rescan()
+        assertEquals(emptyList<Shown>(), shown())
+    }
+
+    /** hub reads the project SDK and alpha names its own: "Use <name>" gives alpha hub's entry, not one of its own. */
+    fun testUseOnASplitUmbrellaWithNoValidSdkMakesItWhole() {
+        val (working, _) = paired("Working")
+        val (hub, alpha) = umbrella("alpha")
+        namingMissing(alpha, "Elixir 1.19.5")
+        clearProjectSdkAfterTheTest()
+        rescan()
+        val notice = posted().single { it.title == ELIXIR_SDK_NOT_VALID }
+
+        click(notice, use(working), project)
+
+        assertSame(working, ProjectRootManager.getInstance(project).projectSdk)
+        assertEquals(List(2) { ElixirSdkAssignment.Entry.Inherited }, read { listOf(hub, alpha).map(ElixirSdkAssignment::entry) })
+        rescan()
+        assertEquals(emptyList<Shown>(), shown())
+    }
+
+    fun testConfigureFromOnAnUmbrellasNoticeGivesItsAppsTheSdkToo() {
+        mise.pinsTheOffer()
+        val modules = umbrella("alpha", "beta")
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        rescan()
+        onScreen(posted().single())
+        ToolManagerSdkCheckerService.getInstance(project)
+        SdkFixtures.waitUntil("mise's offer") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
+        // The SDKs the click registers.
+        val table = SdkFixtures.TableSnapshot()
+
+        try {
+            click(posted().last(), CONFIGURE_FROM_MISE, project)
+
+            SdkFixtures.waitUntil("hub is configured") { ModuleRootManager.getInstance(modules.first()).sdk != null }
+            assertEquals("one SDK for hub and its apps", 1, modules.map { ModuleRootManager.getInstance(it).sdk }.distinct().size)
+        } finally {
+            runInEdtAndWait { table.restore() }
+        }
+    }
+
+    /** The umbrella `hub`, with the apps named [apps], none with an SDK, hub first. */
+    private fun umbrella(vararg apps: String): List<Module> {
+        val hub = elixirModule("hub")
+        val modules = apps.map(::elixirModule)
+        stageUmbrella(tempDir.createVirtualDir(), hub, modules)
+        return listOf(hub) + modules
     }
 
     fun testDeletingAnElixirSdkInUseTellsItWasDeletedNamingItsModules() {
@@ -733,7 +868,7 @@ class SdkNoticesTest : HeavyTestCase() {
 
         ToolManagerSdkCheckerService.getInstance(project)
 
-        SdkFixtures.waitUntil("mise's offer added: ${shown()}") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
+        SdkFixtures.waitUntil("mise's offer added") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
         assertTrue("the first expired", first.isExpired)
         assertEquals(listOf(listOf("hub has no Elixir SDK.")), shown().map(Shown::lines))
     }
@@ -825,7 +960,7 @@ class SdkNoticesTest : HeavyTestCase() {
         // On screen, so the offer replaces it with a notice that holds the offer's link and is then dismissed.
         onScreen(posted().single())
         ToolManagerSdkCheckerService.getInstance(project)
-        SdkFixtures.waitUntil("mise's offer for both: ${shown()}") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
+        SdkFixtures.waitUntil("mise's offer for both") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
         val first = posted().last()
         val working = paired("Working").first
         // The SDKs the click registers.
@@ -1396,7 +1531,7 @@ class SdkNoticesTest : HeavyTestCase() {
         rescan()
         onScreen(posted().single())
         ToolManagerSdkCheckerService.getInstance(project)
-        SdkFixtures.waitUntil("mise's offer: ${shown()}") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
+        SdkFixtures.waitUntil("mise's offer") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
 
         click(posted().last(), CONFIGURE_FROM_MISE, project)
 
@@ -1424,7 +1559,7 @@ class SdkNoticesTest : HeavyTestCase() {
 
         ToolManagerSdkCheckerService.getInstance(project)
 
-        SdkFixtures.waitUntil("mise's offer replaces Use: ${shown()}") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
+        SdkFixtures.waitUntil("mise's offer replaces Use") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
     }
 
     fun testAnOpenNoticeIsReplacedAsUsesOfferComesAndGoes() {
@@ -1555,7 +1690,7 @@ class SdkNoticesTest : HeavyTestCase() {
 
         assertNothingWritten(hub)
         assertTrue("the refused link's notification expired", notice.isExpired)
-        SdkFixtures.waitUntil("the click's scan tells the notice again: ${shown()}") { shown().isNotEmpty() }
+        SdkFixtures.waitUntil("the click's scan tells the notice again") { shown().isNotEmpty() }
         assertEquals(listOf(listOf(CHOOSE_ELIXIR_SDK)), shown().map(Shown::links))
     }
 
@@ -1574,7 +1709,7 @@ class SdkNoticesTest : HeavyTestCase() {
         click(notice, use(elixir), project)
 
         assertNothingWritten(hub)
-        SdkFixtures.waitUntil("the click's scan replaces the notice: ${shown()}") { shown().singleOrNull()?.links == listOf(CHOOSE_ELIXIR_SDK) }
+        SdkFixtures.waitUntil("the click's scan replaces the notice") { shown().singleOrNull()?.links == listOf(CHOOSE_ELIXIR_SDK) }
         assertTrue("the first expired", notice.isExpired)
     }
 
@@ -1883,7 +2018,15 @@ class SdkNoticesTest : HeavyTestCase() {
         const val OTP_VERSION_MISMATCH = "OTP version mismatch"
         const val ELIXIR_SDK_WARNING = "Elixir SDK Warning"
         const val PROJECT_STRUCTURE_SUBOPTIMAL = "Elixir: Project Structure Suboptimal"
-        val TITLES = setOf(ELIXIR_SDK_NOT_VALID, ERLANG_SDK_MISSING, OTP_VERSION_MISMATCH, ELIXIR_SDK_WARNING, PROJECT_STRUCTURE_SUBOPTIMAL)
+        const val UMBRELLA_SDKS_DIFFER = "Umbrella SDKs differ"
+        val TITLES = setOf(
+            ELIXIR_SDK_NOT_VALID,
+            ERLANG_SDK_MISSING,
+            OTP_VERSION_MISMATCH,
+            UMBRELLA_SDKS_DIFFER,
+            ELIXIR_SDK_WARNING,
+            PROJECT_STRUCTURE_SUBOPTIMAL,
+        )
 
         const val CHOOSE_ELIXIR_SDK = "Choose Elixir SDK..."
         const val CHOOSE_ERLANG_SDK = "Choose Erlang SDK..."

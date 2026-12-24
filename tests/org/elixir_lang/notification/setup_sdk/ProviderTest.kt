@@ -25,6 +25,7 @@ import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.read
 import org.elixir_lang.mix.project.FolderMark
+import org.elixir_lang.mix.project.found.stageUmbrella
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkVersionsStore
@@ -164,6 +165,49 @@ class ProviderTest : HeavyTestCase() {
 
         assertEquals("elixir has no Elixir SDK.", panel.text)
         assertEquals(listOf(CHOOSE), panel.links)
+    }
+
+    fun testAnUmbrellaAppsFileWithNoSdkNamesItsUmbrella() {
+        val hub = elixirModule("hub")
+        val alpha = elixirModule("alpha")
+
+        val panel = banner(project, fileOfAlpha(hub, alpha))
+
+        assertEquals("hub has no Elixir SDK.", panel.text)
+        assertEquals(listOf(CHOOSE), panel.links)
+        panel.click(CHOOSE)
+        assertEquals(listOf(listOf(hub)), recorded.chooserAsked)
+        assertEquals("the file's module, whose umbrella's row the chooser focuses", listOf<Module?>(alpha), recorded.chooserFocused)
+    }
+
+    fun testASplitAppsFileShowsItsUmbrellasSdk() {
+        val hub = elixirModule("hub").also { on(it, paired("Hub").first) }
+        val alpha = elixirModule("alpha").also { on(it, paired("Own").first) }
+        val file = fileOfAlpha(hub, alpha)
+        rescan(project)
+
+        val panel = banner(project, file)
+
+        assertEquals("alpha uses Own Elixir; its umbrella hub uses Hub Elixir.", panel.text)
+        assertEquals(listOf(CHOOSE), panel.links)
+        panel.click(CHOOSE)
+        recorded.assertChooserAskedFor(alpha)
+    }
+
+    fun testASplitUmbrellasOwnFileShowsNoBanner() {
+        val hub = elixirModule("hub").also { on(it, paired("Hub").first) }
+        val alpha = elixirModule("alpha").also { on(it, paired("Own").first) }
+        fileOfAlpha(hub, alpha)
+        rescan(project)
+
+        assertNull(bannerOrNull(project, elixirFile(hub, tempDir.createVirtualDir())))
+    }
+
+    /** An Elixir file of [alpha], the one app of the umbrella [hub]. */
+    private fun fileOfAlpha(hub: Module, alpha: Module): VirtualFile {
+        val folder = tempDir.createVirtualDir()
+        stageUmbrella(folder, hub, listOf(alpha))
+        return VfsTestUtil.createFile(folder, "apps/alpha/banner.ex", "")
     }
 
     fun testAModuleSdkMissingFromTheTableShowsTheBannerBesideAnElixirProjectSdk() {

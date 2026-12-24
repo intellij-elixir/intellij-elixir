@@ -15,6 +15,7 @@ import org.elixir_lang.junit.logs.expectReadAccessErrorOffLock
 import org.elixir_lang.junit.read
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
+import org.elixir_lang.mix.project.found.stageUmbrella
 import org.elixir_lang.notification.setup_sdk.Provider
 import org.elixir_lang.sdk.PushedVersions
 import org.elixir_lang.sdk.SdkFixtures
@@ -42,6 +43,15 @@ class SdkConditionsTest : HeavyTestCase() {
         val hub = elixirModule("hub")
 
         assertEquals(Refused(NoElixirSdk("hub")), of(hub))
+    }
+
+    fun testAnUmbrellaAppsFileNamesItsUmbrella() {
+        val alpha = elixirModule("alpha")
+        val folder = tempDir.createVirtualDir()
+        stageUmbrella(folder, elixirModule("hub"), listOf(alpha))
+        val file = VfsTestUtil.createFile(folder, "apps/alpha/lib/alpha.ex", "")
+
+        assertEquals(Refused(NoElixirSdk("hub")), read { SdkConditions.of(PsiManager.getInstance(project).findFile(file)!!) })
     }
 
     fun testAnOwnEntryNamingAMissingSdkGivesElixirSdkNotFound() {
