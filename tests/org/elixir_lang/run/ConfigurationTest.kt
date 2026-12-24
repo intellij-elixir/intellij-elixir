@@ -21,6 +21,8 @@ import org.elixir_lang.sdk.condition.SdkRefused
 import org.elixir_lang.sdk.condition.cantRunNotices
 import org.elixir_lang.sdk.condition.paired
 import org.elixir_lang.sdk.wsl.MockWslCompatService
+import org.elixir_lang.sdk.wsl.RecordedReads
+import org.elixir_lang.sdk.wsl.RecordedReads.Read
 import org.elixir_lang.sdk.wsl.WslCompatService
 import org.mockito.Mockito
 import java.util.concurrent.CopyOnWriteArrayList
@@ -28,7 +30,7 @@ import java.util.concurrent.CountDownLatch
 
 /** The start of a run configuration with no module, whose working directory, new to the VFS, finds its module. */
 class ConfigurationTest : PlatformTestCase() {
-    private val refreshes = CopyOnWriteArrayList<Refresh>()
+    private val refreshes = CopyOnWriteArrayList<Read>()
 
     override fun setUp() {
         super.setUp()
@@ -54,7 +56,7 @@ class ConfigurationTest : PlatformTestCase() {
 
         assertEquals(1, errors.size)
         Mockito.verify(session).reportError(Mockito.endsWith("${module.name} has no Elixir SDK."))
-        assertEquals(listOf(Refresh(onEdt = false, underReadLock = false)), refreshes)
+        assertEquals(RecordedReads.IN_THE_BACKGROUND.toList(), refreshes)
     }
 
     fun testARunRefreshesOffTheEdt() {
@@ -62,7 +64,7 @@ class ConfigurationTest : PlatformTestCase() {
 
         assertThrows(ExecutionException::class.java) { run(configuration("Run")) }
 
-        assertEquals(listOf(Refresh(onEdt = false, underReadLock = false)), refreshes)
+        assertEquals(RecordedReads.IN_THE_BACKGROUND.toList(), refreshes)
     }
 
     fun testAFailedStartReportsWithNoRefresh() {
@@ -75,7 +77,7 @@ class ConfigurationTest : PlatformTestCase() {
             listOf("Can't run 'Refused': ${module.name} has no Elixir SDK." to listOf("Choose Elixir SDK...")),
             notices(),
         )
-        assertEquals(listOf(Refresh(onEdt = false, underReadLock = false)), refreshes)
+        assertEquals(RecordedReads.IN_THE_BACKGROUND.toList(), refreshes)
     }
 
     private fun run(configuration: Configuration) {
@@ -90,8 +92,6 @@ class ConfigurationTest : PlatformTestCase() {
         workingDirectory = FileUtil.createTempDirectory("configuration", null, true).path
     }
 
-    private data class Refresh(val onEdt: Boolean, val underReadLock: Boolean)
-
     /** Finds [directory] at every path, once a refresh, which it records, has loaded it. */
     private inner class UnloadedDirectory(private val directory: VirtualFile) :
         WslCompatService by MockWslCompatService() {
@@ -101,7 +101,7 @@ class ConfigurationTest : PlatformTestCase() {
         override fun findFileByPath(path: String, refresh: Boolean): VirtualFile? {
             if (refresh) {
                 val application = ApplicationManager.getApplication()
-                refreshes += Refresh(application.isDispatchThread, application.holdsReadLock())
+                refreshes += Read(application.isDispatchThread, application.holdsReadLock())
                 loaded = true
             }
 
