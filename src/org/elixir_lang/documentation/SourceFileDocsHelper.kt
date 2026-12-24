@@ -41,7 +41,6 @@ import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.CanonicallyNamed
 import org.elixir_lang.psi.impl.identifierName
-import org.elixir_lang.psi.impl.siblingExpressions
 import org.elixir_lang.psi.operation.Operation
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
@@ -79,12 +78,8 @@ object SourceFileDocsHelper {
         }
 
     private fun fetchTypeDocs(moduleAttribute: AtUnqualifiedNoParenthesesCall<*>): FetchedDocs.TypeDocumentation? {
-        val typeDoc = moduleAttribute
-            .siblingExpressions(forward = false, withSelf = false)
-            .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
-            .firstOrNull { previousModuleAttribute ->
-                previousModuleAttribute.atIdentifier.identifierName() == "typedoc"
-            }
+        val typeDoc = attributesAbove(moduleAttribute, setOf("typedoc"), ::takesTypedoc)["typedoc"]
+            ?.let(::standing)
             ?.moduleAttributeValue()
             ?.documentationMarkdownText()
 

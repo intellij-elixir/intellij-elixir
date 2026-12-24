@@ -201,6 +201,13 @@ class CollectDocCommentsTest : PlatformTestCase() {
         assertOwner("defdelegate d(), to: Other", "@doc \"D.\"\n  defdelegate d(), to: Other\n\n  def f, do: 1")
     }
 
+    fun testTypeDocumentationIsOwnedByTheNextTypeDeclared() {
+        assertOwner(
+            "@typep p :: 1",
+            "@typedoc \"P.\"\n  @typedoc since: \"1.0\"\n  def f, do: 1\n\n  @typep p :: 1\n  @type t :: 2"
+        )
+    }
+
     /** The first documentation comment in a module of [body] is owned by the declaration written [owner]. */
     private fun assertOwner(owner: String, body: String) {
         myFixture.configureByText("owned.ex", "defmodule Owned do\n  $body\nend\n")

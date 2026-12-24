@@ -29,6 +29,7 @@ import org.elixir_lang.psi.ElixirAtomKeyword
 import org.elixir_lang.psi.ElixirBlockList
 import org.elixir_lang.psi.ElixirDoBlock
 import org.elixir_lang.psi.ElixirStab
+import org.elixir_lang.psi.ModuleAttribute.isTypeName
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.QuotableKeywordList
 import org.elixir_lang.psi.arityKnowledge
@@ -251,15 +252,14 @@ internal class DeclarationAttributes private constructor(
 
     companion object {
         /**
-         * The attributes written above a declaration [call]. The `@doc` that stands is the nearest one: a keyword list
-         * only sets metadata beside the doc and replaces nothing, and `@doc nil` writes no doc, so the function keeps
-         * any it replaced (`Module.compile_doc/6`).
+         * The attributes written above a declaration [call]. Its [standing] `@doc` is the doc, and `@doc nil` writes no
+         * doc, so the function keeps any it replaced (`Module.compile_doc/6`).
          */
         @RequiresReadLock
         fun of(call: Call): DeclarationAttributes {
             val attributeListByName = callDefinitionAttributeListByName(call)
             val doc = attributeListByName[DOC]
-                ?.firstOrNull { it.moduleAttributeValue() !is QuotableKeywordList }
+                ?.let(::standing)
                 ?.takeUnless { it.moduleAttributeValue()?.let(AtomName::of) == "nil" }
 
             return DeclarationAttributes(attributeListByName, doc, doc?.moduleAttributeValue()?.let(AtomName::of) == "false")
@@ -292,6 +292,14 @@ private fun marksCallback(impl: PsiElement): Boolean? =
     }
 
 /**
+ * The one of [docs], `@doc`s or `@typedoc`s written above one declaration, nearest first, that stands: the nearest, but a
+ * keyword list only sets metadata beside the doc and replaces nothing.
+ */
+@RequiresReadLock
+internal fun standing(docs: Iterable<AtUnqualifiedNoParenthesesCall<*>>): AtUnqualifiedNoParenthesesCall<*>? =
+    docs.firstOrNull { it.moduleAttributeValue() !is QuotableKeywordList }
+
+/**
  * Whether [element] declares a function, macro or callback, each of which takes the `@doc` written above it. A later
  * clause of a callback declares nothing new, and takes none (`Kernel.Typespec`).
  */
@@ -308,13 +316,18 @@ internal fun takesDoc(element: PsiElement): Boolean =
 private fun isDefinition(element: PsiElement): Boolean =
     element is Call && SourceFileDocsHelper.functionForm(element) != null
 
+/** Whether [element] declares a type, which takes the `@typedoc` written above it (`Kernel.Typespec`). */
+@RequiresReadLock
+internal fun takesTypedoc(element: PsiElement): Boolean =
+    element is AtUnqualifiedNoParenthesesCall<*> && isTypeName(element.atIdentifier.identifierName())
+
 private fun callDefinitionAttributeListByName(callDefinitionCall: Call): Map<String, List<AtUnqualifiedNoParenthesesCall<*>>> =
     attributesAbove(callDefinitionCall, setOf(DOC), ::takesDoc) +
         attributesAbove(callDefinitionCall, DEFINITION_ATTRIBUTE_NAMES, ::isDefinition)
 
 /** The attributes called one of [names] above [call], nearest first, back to the first declaration that [takes] them. */
 @RequiresReadLock
-private fun attributesAbove(
+internal fun attributesAbove(
     call: Call,
     names: Set<String>,
     takes: (PsiElement) -> Boolean
