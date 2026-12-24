@@ -14,16 +14,15 @@ class MixNewOptionsTest : UnitTestCase() {
 
     fun testParametersWithNoOptionsSet() {
         assertEquals(
-            listOf("new", projectDirectory),
-            MixNewOptions.parameters(projectDirectory, app = "", module = "", sup = false, umbrella = false)
+            listOf("new", "."),
+            MixNewOptions.parameters(app = "", module = "", sup = false, umbrella = false)
         )
     }
 
     fun testParametersPassesEverySetOption() {
         assertEquals(
-            listOf("new", projectDirectory, "--app", "other_app", "--module", "OtherModule", "--sup"),
+            listOf("new", ".", "--app", "other_app", "--module", "OtherModule", "--sup"),
             MixNewOptions.parameters(
-                projectDirectory,
                 app = "other_app",
                 module = "OtherModule",
                 sup = true,
@@ -35,8 +34,8 @@ class MixNewOptionsTest : UnitTestCase() {
     fun testParametersDropsSupForAnUmbrella() {
         assertEquals(
             "mix new ignores --sup at an umbrella root without reporting it, so it must not be sent",
-            listOf("new", projectDirectory, "--umbrella"),
-            MixNewOptions.parameters(projectDirectory, app = "", module = "", sup = true, umbrella = true)
+            listOf("new", ".", "--umbrella"),
+            MixNewOptions.parameters(app = "", module = "", sup = true, umbrella = true)
         )
     }
 

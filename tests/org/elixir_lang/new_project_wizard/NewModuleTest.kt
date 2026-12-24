@@ -18,17 +18,23 @@ import com.intellij.openapi.ui.DialogPanel
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.openapi.vfs.VirtualFileManager
+import com.intellij.openapi.vfs.newvfs.events.VFileCreateEvent
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.common.runAll
 import com.intellij.ui.UIBundle
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.system.OS
+import org.elixir_lang.expander.LegSdk
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironment
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironmentResolver
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.logs.expectErrors
+import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.junit.onPooledThread
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.project.assertBuildsUnder
+import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.sdk.SdkDetectionContext
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
@@ -47,8 +53,10 @@ import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.elixirSdksAt
 import org.elixir_lang.trust.TrustQuestion
 import org.elixir_lang.trust.untrusted
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 
 /** File > New > Module with the Elixir generator, in this test's project, as the wizard builds its steps. */
@@ -139,7 +147,7 @@ class NewModuleTest : HeavyTestCase() {
 
         assertEquals("asked", 1, question.asked)
         assertNull(failure)
-        assertTrue("the location mix new replaces was deleted", Files.isDirectory(directory))
+        assertTrue("the location was deleted", Files.isDirectory(directory))
         assertNull(ModuleManager.getInstance(project).findModuleByName("extra"))
     }
 
@@ -159,8 +167,68 @@ class NewModuleTest : HeavyTestCase() {
             refusals().map { it.first },
         )
         assertEquals(emptyList<Pair<String, List<String>>>(), applicationRefusals())
-        assertTrue("the location mix new replaces was deleted", Files.isDirectory(directory))
+        assertTrue("the location was deleted", Files.isDirectory(directory))
         assertNull(ModuleManager.getInstance(project).findModuleByName("extra"))
+    }
+
+    fun testCreateKeepsTheFilesInItsLocation() = withLegSdk { sdk ->
+        val location = Path.of(FileUtil.createTempDirectory("newModule", null).path, "extra")
+        val kept = mapOf(".git/HEAD" to "ref: refs/heads/main\n", "README.md" to "# Mine\n")
+        write(location, kept)
+
+        create(location, sdk)
+
+        assertEquals(kept, kept.mapValues { (path, _) -> Files.readString(location.resolve(path)) })
+        assertTrue("mix new made no mix.exs", Files.isRegularFile(location.resolve("mix.exs")))
+    }
+
+    fun testALocationWithAMixProjectIsRefusedWithNothingWritten() = withLegSdk { sdk ->
+        val location = Path.of(FileUtil.createTempDirectory("newModule", null).path, "extra")
+        val before = mapOf("mix.exs" to "# mine\n", "lib/mine.ex" to "# mine\n")
+        write(location, before)
+        val refusals = notifiedOn(ApplicationManager.getApplication().messageBus, testRootDisposable) { it.title to it.content }
+
+        val errors = expectErrors(Step::class.java, Regex("already has a Mix project")) {
+            assertThrows(IOException::class.java) { create(location, sdk) }
+        }
+
+        assertEquals(1, errors.size)
+        assertEquals(listOf("mix new failed" to "$location already has a Mix project"), refusals.filter { it.first == "mix new failed" })
+        assertEquals(before, filesIn(location))
+    }
+
+    fun testAnEmptyAndAMissingLocationGiveTheSameProject() = withLegSdk { sdk ->
+        val empty = Path.of(FileUtil.createTempDirectory("newModule", null).path, "extra").also(Files::createDirectories)
+        val missing = Path.of(FileUtil.createTempDirectory("newModule", null).path, "extra")
+
+        create(empty, sdk)
+        // The second project's module takes the same name.
+        ModuleManager.getInstance(project).run { WriteAction.run<Throwable> { disposeModule(findModuleByName("extra")!!) } }
+        create(missing, sdk)
+
+        val made = filesIn(empty)
+        assertContainsElements(made.keys, "mix.exs", "lib/extra.ex")
+        assertEquals(made, filesIn(missing))
+    }
+
+    fun testTheNewProjectIsRefreshedOffTheEdt() = withLegSdk { sdk ->
+        val parent = writtenFolder(FileUtil.createTempDirectory("newModule", null))
+        // Unlisted, the parent would find the new folder with no event.
+        assertEmpty(parent.children)
+        val onEdt = CopyOnWriteArrayList<Boolean>()
+        VirtualFileManager.getInstance().addAsyncFileListener(
+            { events ->
+                if (events.any { it is VFileCreateEvent && it.path == "${parent.path}/extra" }) {
+                    onEdt += ApplicationManager.getApplication().isDispatchThread
+                }
+                null
+            },
+            testRootDisposable,
+        )
+
+        create(parent.toNioPath().resolve("extra"), sdk)
+
+        assertEquals(listOf(false), onEdt)
     }
 
     fun testProjectStructuresNewModuleShowsTheBoxesDisabledAndLeavesTheToolManagerAlone() {
@@ -199,6 +267,39 @@ class NewModuleTest : HeavyTestCase() {
         WriteAction.run<Throwable> { model.commit() }
 
         assertSame(sdk, ModuleManager.getInstance(project).findModuleByName("extra")?.let { ModuleRootManager.getInstance(it).sdk })
+    }
+
+    /** [block] with the leg's Elixir SDK, whose `mix new` runs. */
+    private fun withLegSdk(block: (Sdk) -> Unit) {
+        disableMixDepsCheck(testRootDisposable)
+        try {
+            block(LegSdk.setUp(module, testRootDisposable))
+        } finally {
+            LegSdk.tearDown(module)
+        }
+    }
+
+    /** Creates a module at [location], as the wizard does after its last page. */
+    private fun create(location: Path, sdk: Sdk) {
+        val wizard = Wizard()
+        wizard.base.name = location.fileName.toString()
+        wizard.base.path = location.parent.toString()
+        wizard.step.sdk = sdk
+        wizard.step.context.setProjectFileDirectory(location, false)
+        wizard.step.setupProject(project)
+    }
+
+    private fun write(directory: Path, textByPath: Map<String, String>) {
+        for ((path, text) in textByPath) {
+            Files.createDirectories(directory.resolve(path).parent)
+            Files.writeString(directory.resolve(path), text)
+        }
+    }
+
+    /** The text of each file under [directory], by its path there, but the module file the IDE writes. */
+    private fun filesIn(directory: Path): Map<String, String> = Files.walk(directory).use { files ->
+        files.filter { Files.isRegularFile(it) && !it.toString().endsWith(".iml") }.toList()
+            .associate { FileUtil.toSystemIndependentName(directory.relativize(it).toString()) to Files.readString(it) }
     }
 
     private fun fakeSdk(): Sdk =
@@ -249,6 +350,8 @@ class NewModuleTest : HeavyTestCase() {
         wizard.panel.waitFor(ENVIRONMENT).doClick()
         wizard.base.name = "extra"
         wizard.panel.apply()
+        // A process can't start in a missing folder.
+        Files.createDirectories(wizard.step.context.projectDirectory)
 
         val lines = onPooledThread(60_000) {
             val commandLine = wizard.step.mixNewCommandLine(project, wizard.step.sdk!!).apply {

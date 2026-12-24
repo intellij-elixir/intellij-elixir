@@ -11,18 +11,19 @@ import java.nio.file.Paths
  */
 internal object MixNewOptions {
     /**
+     * For `mix new` run inside the project's folder, so the folder may already exist.
+     *
      * `mix new` ignores `--sup` at an umbrella root and reports nothing, so it is dropped here
      * rather than passed and silently lost.
      */
     fun parameters(
-        projectDirectory: String,
         app: String,
         module: String,
         sup: Boolean,
         umbrella: Boolean
     ): List<String> = buildList {
         add("new")
-        add(projectDirectory)
+        add(".")
 
         if (app.isNotBlank()) {
             add("--app")
