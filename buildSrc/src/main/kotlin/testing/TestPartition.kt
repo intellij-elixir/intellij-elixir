@@ -42,7 +42,9 @@ object TestPartition {
      */
     val EXHAUSTIVE: List<String> = listOf(
         "org.elixir_lang.code_insight.completion.code_fragment.CodeFragmentOracleShard*Test",
+        "org.elixir_lang.expander.MacroOutputDepthSweepTest",
         "org.elixir_lang.injection.markdown.DocumentationMarkdownDifferentialShard*Test",
+        "org.elixir_lang.snapshot.CompilerCorpusJoinShard*Test",
     )
 
     /**

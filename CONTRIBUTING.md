@@ -359,7 +359,9 @@ CI runs each leg's suite as two jobs, split by `buildSrc/src/main/kotlin/testing
 leaves out the classes that cannot differ by Elixir/OTP, which run only on the baseline pair's legs.
 `-PtestExhaustive=false` leaves out the classes whose value is exhaustiveness over a case table, such as the
 oracle and differential shards, which run only in the full run (nightly or manual), never on a pull request or a
-push. Without any of these properties, as locally, every class runs.
+push. Without any of these properties, as locally, every class runs. A change to what a name resolves to is worth a run
+of the classes that compare every name in Elixir's own test suites with the compiler's answer:
+`./gradlew test --tests "org.elixir_lang.snapshot.CompilerCorpusJoinShard*Test"`.
 
 A test fails on any error logged while it runs, any warning from the plugin's own (`org.elixir_lang`)
 loggers, and any exception left uncaught, on any thread, that it did not expect. A platform warning does not fail
