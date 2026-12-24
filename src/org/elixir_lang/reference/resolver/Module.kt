@@ -145,8 +145,8 @@ object Module : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Modul
         private val all: List<VisitedElementSetResolveResult>,
     ) {
         /**
-         * The CLASSES and SOURCES roots of each library or SDK entry of [asker]'s IDE module and of the SDK its facet
-         * names, the roots [narrowedScope] searches.
+         * The CLASSES and SOURCES roots of each library or SDK entry of [asker]'s IDE module and of the Elixir SDK it
+         * reads that no entry carries, the roots [narrowedScope] searches.
          */
         private val entries: List<Pair<Set<VirtualFile>, Array<VirtualFile>>> by lazy(LazyThreadSafetyMode.NONE) {
             val module = moduleOf(asker) ?: return@lazy emptyList()

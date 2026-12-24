@@ -3,7 +3,9 @@ package org.elixir_lang.expander
 import com.ericsson.otp.erlang.OtpErlangAtom
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
+import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
@@ -13,9 +15,11 @@ import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.VfsTestUtil
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.expander.interpreter.ARM_BUDGET
+import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.library.Kind as MixLibraryKind
 import org.elixir_lang.psi.ElixirFile
+import org.elixir_lang.sdk.SdkFixtures
 import java.io.File
 import java.util.concurrent.Callable
 
@@ -74,6 +78,32 @@ class ProjectAppEnvHeavyTest : ConfigHeavyTestCase() {
         save(test.findChild("dep.app")!!, app("dep", "{key, other}"))
 
         assertEquals("the copies differ", "Elixir.Declared compiled different/0 equal/0", ended(declared))
+    }
+
+    /**
+     * On IntelliJ IDEA a module with the Elixir facet that keeps a JDK reads the project's Elixir SDK, whose `logger.app`
+     * sets `:truncate`: once the facet is added, while the SDK has `logger`'s root, and once it has it back.
+     */
+    fun testTheSdksAppFileAnswersWhereEveryModuleKeepsItsJdk() {
+        val root = project("lib/logs.ex" to module("Logs", "Application.get_env(:logger, :truncate)", "8096"))
+        val sdk = SdkFixtures.makeProjectSdk(project, ModuleRootManager.getInstance(module).sdk!!)
+        val logger = sdk.rootProvider.getFiles(OrderRootType.CLASSES).single { it.findChild("logger.app") != null }
+        ModuleRootModificationUtil.setModuleSdk(module, SdkFixtures.jdk("Kept JDK", testRootDisposable))
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+        val logs = psi(root, "lib/logs.ex")
+        assertEquals("with no facet", "Elixir.Logs compiled different/0", ended(logs))
+
+        FacetModelFixtures.facet(module)
+        FacetModelFixtures.settle(project)
+        assertEquals("the facet added", "Elixir.Logs compiled equal/0", ended(logs))
+
+        SdkFixtures.commit(sdk) { removeRoot(logger, OrderRootType.CLASSES) }
+        FacetModelFixtures.settle(project)
+        assertEquals("the SDK's root removed", "Elixir.Logs compiled different/0", ended(logs))
+
+        FacetModelFixtures.addClassesRoot(sdk, logger)
+        FacetModelFixtures.settle(project)
+        assertEquals("the SDK's root added", "Elixir.Logs compiled equal/0", ended(logs))
     }
 
     /** A stale install's `ex_unit.app` beside the SDK's, differing in env: the SDK's copy is the one the asker loads. */
