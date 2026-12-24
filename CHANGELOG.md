@@ -422,6 +422,8 @@
 
 ### Bug Fixes
 
+- [#5203](https://github.com/intellij-elixir/intellij-elixir/pull/5203) [@sh41](https://github.com/sh41)
+  - **A template's block no longer shows syntax errors because of how its tags follow each other, so names bound in it resolve.** Examples are `<% x = 1 %>` directly after `do %>`, and `<% else %>` followed by `<% _ -> %>`. Refs [#3956](https://github.com/intellij-elixir/intellij-elixir/issues/3956).
 - [#5180](https://github.com/intellij-elixir/intellij-elixir/pull/5180) [@sh41](https://github.com/sh41)
   - **"Configure from mise" no longer blocks the IDE: it sets up the pinned SDKs in the background, and one notification names any module it couldn't set up.** Refs [#5135](https://github.com/intellij-elixir/intellij-elixir/issues/5135).
   - **An SDK notice no longer appears while the IDE is still indexing a project it has just opened.** Refs [#5135](https://github.com/intellij-elixir/intellij-elixir/issues/5135).
