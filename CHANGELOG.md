@@ -422,6 +422,8 @@
 
 ### Bug Fixes
 
+- [#5214](https://github.com/intellij-elixir/intellij-elixir/pull/5214) [@sh41](https://github.com/sh41)
+  - **Completion and errors come back sooner while you type where many variables are in scope.** Refs [#5168](https://github.com/intellij-elixir/intellij-elixir/issues/5168).
 - [#5208](https://github.com/intellij-elixir/intellij-elixir/pull/5208) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, a function in a LiveView or component module leads to your own `def`, not to Phoenix's source, except a component with `attr` or `slot`.** Refs [#5166](https://github.com/intellij-elixir/intellij-elixir/issues/5166).
 - [#5200](https://github.com/intellij-elixir/intellij-elixir/pull/5200) [@sh41](https://github.com/sh41)
