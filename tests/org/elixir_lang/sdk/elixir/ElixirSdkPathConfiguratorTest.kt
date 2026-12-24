@@ -2,6 +2,7 @@ package org.elixir_lang.sdk.elixir
 
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.OrderRootType
@@ -16,6 +17,7 @@ import org.elixir_lang.sdk.erlang.PairingRepairs
 import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResolver
 import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData
 import org.elixir_lang.sdk.wsl.RecordedReads
+import org.elixir_lang.sdk.wsl.RecordedReads.Read
 import java.util.concurrent.Callable
 
 class ElixirSdkPathConfiguratorTest : PlatformTestCase() {
@@ -29,6 +31,26 @@ class ElixirSdkPathConfiguratorTest : PlatformTestCase() {
     }
 
     override fun tearDown() = runAll({ table.restore() }, { super.tearDown() })
+
+    fun testASynchronousConfigureReadsOffTheEdt() {
+        val (erlang, elixir) = paired("Configured")
+        reads.clear()
+
+        ElixirSdkPathConfigurator.configure(elixir)
+
+        assertEquals(RecordedReads.IN_THE_BACKGROUND, reads.of(elixir.homePath!!))
+        assertEquals(codePaths(erlang), codePathsUnder(elixir, erlang.homePath!!))
+    }
+
+    fun testInAWriteActionThePathsAreSetWithNoProgressDialog() {
+        val (erlang, elixir) = paired("Configured in a write action")
+        reads.clear()
+
+        WriteAction.run<Throwable> { ElixirSdkPathConfigurator.configure(elixir) }
+
+        assertEquals("read with no progress dialog to leave the EDT for", setOf(Read(onEdt = true, underReadLock = false)), reads.of(elixir.homePath!!))
+        assertEquals(codePaths(erlang), codePathsUnder(elixir, erlang.homePath!!))
+    }
 
     fun testBothPathsSetTheSamePathsForOnePairing() {
         val (erlang, waitedFor) = paired("Waited for")

@@ -149,7 +149,7 @@ internal class PairingRepairs(private val scope: CoroutineScope) : Disposable {
     @RequiresEdt
     fun flush() {
         val repair = pendingRepair() ?: return
-        val paths = repair.pathInputs().map(ElixirSdkPaths::read)
+        val paths = ElixirSdkPaths.readNow(repair.pathInputs())
         WriteAction.run<Throwable> {
             repair.write()
             paths.forEach(ElixirSdkPaths::commit)

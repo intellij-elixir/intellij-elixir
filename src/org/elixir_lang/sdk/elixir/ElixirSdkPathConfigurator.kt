@@ -32,6 +32,7 @@ import org.elixir_lang.sdk.erlang_dependent.Type.Companion.ERLANG_SDK_KEY
 import org.elixir_lang.sdk.erlang_dependent.elixirAdditionalData
 import org.elixir_lang.util.ReadActions
 import org.elixir_lang.util.WriteActions
+import org.elixir_lang.util.runWithEdtGuard
 import org.jetbrains.annotations.TestOnly
 import java.util.IdentityHashMap
 
@@ -41,12 +42,12 @@ object ElixirSdkPathConfigurator {
         val inputs = { ElixirSdkPathInputs.of(sdk, sdkModel = sdkModel) }
         do {
             val readFrom = ReadActions.compute(inputs)
-            val paths = ElixirSdkPaths.read(readFrom)
+            val paths = ElixirSdkPaths.readNow(listOf(readFrom))
             var unchanged = false
             // Off the EDT, its Erlang SDK can move while the disk is read.
             WriteActions.runWriteAction {
                 unchanged = inputs() == readFrom
-                if (unchanged) paths.commit()
+                if (unchanged) paths.forEach(ElixirSdkPaths::commit)
             }
         } while (!unchanged)
     }
@@ -241,6 +242,15 @@ internal class ElixirSdkPaths private constructor(
 
     companion object {
         private val LOG = Logger.getInstance(ElixirSdkPaths::class.java)
+
+        /**
+         * [read] for a caller that waits, behind a progress dialog on the EDT. A write action can't open one, so there the
+         * disk is read on the EDT.
+         */
+        fun readNow(inputs: List<ElixirSdkPathInputs>): List<ElixirSdkPaths> {
+            if (inputs.isEmpty()) return emptyList()
+            return runWithEdtGuard("Setting Up Elixir SDK Paths...") { inputs.map(::read) }
+        }
 
         /** Reads the disk. */
         fun read(inputs: ElixirSdkPathInputs): ElixirSdkPaths =
