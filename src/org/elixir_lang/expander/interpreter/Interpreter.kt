@@ -2189,7 +2189,7 @@ internal class Evaluation(
         fun effect(call: ElixirAst.Call, frame: Frame): Boolean = walk(call, frame, HashSet(), HashMap())
 
         /** Adds what [node] writes to [names], [held] the variables that hold the module; `false` where it can't. */
-        private fun walk(node: ElixirAst, frame: Frame, held: MutableSet<String>, listed: MutableMap<String, List<String>>): Boolean {
+        private fun walk(node: ElixirAst, frame: Frame, held: MutableSet<String>, listed: MutableMap<Binding, List<String>>): Boolean {
             ProgressManager.checkCanceled()
 
             val expanded = frame.expanded(node)
@@ -2236,7 +2236,7 @@ internal class Evaluation(
         }
 
         /** The generator [pattern] `<-` [enumerable]: its elements hold the module where it does, or are named by it. */
-        private fun generator(pattern: ElixirAst, enumerable: ElixirAst, frame: Frame, held: MutableSet<String>, listed: MutableMap<String, List<String>>) {
+        private fun generator(pattern: ElixirAst, enumerable: ElixirAst, frame: Frame, held: MutableSet<String>, listed: MutableMap<Binding, List<String>>) {
             if (holds(enumerable, frame, held)) variables(listOf(pattern), frame, held)
 
             val attribute = attributeRead(enumerable, frame, held) ?: return
@@ -2246,7 +2246,7 @@ internal class Evaluation(
             val value = natives.attributeAt(given, attribute) as? OtpErlangList ?: return
             val elements = value.elements().map { (it as? OtpErlangAtom)?.atomValue() ?: return }
 
-            if (isVariable(pattern)) listed[variableName(pattern)] = elements
+            frame.binding(frame.expanded(pattern))?.let { listed[it] = elements }
         }
 
         /** The attribute of the module that [node] reads by a literal name, where it is such a read. */
@@ -2272,7 +2272,7 @@ internal class Evaluation(
             definition: () -> ModuleClauses.Definition? = { run.clausesOf(module)?.definitions[NameArity(function, arity)] },
         ): Boolean = nativeOnly(module, definition) && !natives.runsAFunction(module, function, arity)
 
-        private fun remote(module: String, function: String, args: List<ElixirAst>, frame: Frame, held: MutableSet<String>, listed: MutableMap<String, List<String>>): Boolean {
+        private fun remote(module: String, function: String, args: List<ElixirAst>, frame: Frame, held: MutableSet<String>, listed: MutableMap<Binding, List<String>>): Boolean {
             // A raise's arguments run before it and a `try` can catch it, so what they write is written. A message that
             // can't be read, as one interpolating the module, doesn't end the reading.
             if (natives.neverReturns(module, function, args.size)) {
@@ -2317,12 +2317,11 @@ internal class Evaluation(
          * Adds what `Module`'s writer [function] writes, its attribute named by a literal or by a variable [listed], as
          * its row in [ModuleEffects] has it. A delete known to change nothing writes nothing.
          */
-        private fun wrote(module: String, function: String, args: List<ElixirAst>, frame: Frame, listed: Map<String, List<String>>): Boolean {
+        private fun wrote(module: String, function: String, args: List<ElixirAst>, frame: Frame, listed: Map<Binding, List<String>>): Boolean {
             val attribute = args.getOrNull(1)?.let(frame::expanded) ?: return false
             val attributes = when {
                 attribute is ElixirAst.Literal.Atom -> listOf(attribute.name)
-                isVariable(attribute) -> listed[variableName(attribute)] ?: return false
-                else -> return false
+                else -> frame.binding(attribute)?.let(listed::get) ?: return false
             }
 
             return attributes.all { name ->
