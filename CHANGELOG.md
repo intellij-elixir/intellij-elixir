@@ -422,6 +422,11 @@
 
 ### Bug Fixes
 
+- [#5206](https://github.com/intellij-elixir/intellij-elixir/pull/5206) [@sh41](https://github.com/sh41)
+  - **An `EEx.function_from_*` function whose argument list is a module attribute, such as `@args`, now has its arity and parameter names, so Quick Documentation shows `render(q, x)`, with or without a `@doc`.** Refs [#5014](https://github.com/intellij-elixir/intellij-elixir/issues/5014).
+  - **With "Run the expander" on, a call that is looked up in the index, such as one after a `use` of a module that isn't found, no longer matches a library function at an arity its compiled module doesn't have.** Refs [#5014](https://github.com/intellij-elixir/intellij-elixir/issues/5014).
+  - **Quick Documentation now answers with the caret just after a name or an operator, such as after `valid?` in `valid?(x)`, `Name` in `defmodule Name do` or `|>` in `a |> b`.** Refs [#5014](https://github.com/intellij-elixir/intellij-elixir/issues/5014).
+  - **Go to Declaration and Find Usages on a module attribute read in its own new value, such as the second `@list` in `@list [:a | @list]`, now go to the earlier write.** Refs [#5173](https://github.com/intellij-elixir/intellij-elixir/issues/5173).
 - [#5203](https://github.com/intellij-elixir/intellij-elixir/pull/5203) [@sh41](https://github.com/sh41)
   - **A template's block no longer shows syntax errors because of how its tags follow each other, so names bound in it resolve.** Examples are `<% x = 1 %>` directly after `do %>`, and `<% else %>` followed by `<% _ -> %>`. Refs [#3956](https://github.com/intellij-elixir/intellij-elixir/issues/3956).
 - [#5180](https://github.com/intellij-elixir/intellij-elixir/pull/5180) [@sh41](https://github.com/sh41)
