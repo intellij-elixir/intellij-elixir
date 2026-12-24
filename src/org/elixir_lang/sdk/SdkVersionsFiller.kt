@@ -23,6 +23,7 @@ import org.elixir_lang.sdk.erlang.ErlangVersionDetector
 import org.elixir_lang.sdk.erlang.Release
 import org.elixir_lang.sdk.erlang_dependent.elixirAdditionalData
 import org.elixir_lang.sdk.wsl.wslCompat
+import org.elixir_lang.util.checkNoReadLock
 import org.jetbrains.annotations.TestOnly
 import java.io.File
 import java.io.IOException
@@ -283,9 +284,7 @@ internal object SdkVersionsFiller {
     @RequiresBackgroundThread
     private fun detect(canonicalHome: String): DetectedVersions {
         ThreadingAssertions.assertBackgroundThread()
-        check(!ApplicationManager.getApplication().holdsReadLock()) {
-            "Reading an installation's version files must not happen under a read lock"
-        }
+        checkNoReadLock("Reading an installation's version files")
         val elixirVersion = ElixirVersionDetector.readElixirAppVersion(canonicalHome)
 
         val elixirOtpMajor = when {

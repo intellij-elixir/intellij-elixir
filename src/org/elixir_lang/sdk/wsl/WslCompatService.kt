@@ -15,6 +15,7 @@ import java.io.File
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.execution.ExecutionException
+import org.elixir_lang.util.checkNoReadLock
 
 private val envVarsToConvert = setOf("MIX_HOME", "MIX_ARCHIVES")
 /**
@@ -129,10 +130,7 @@ interface WslCompatService {
     fun canonicalizePath(path: String): String {
         // Must stay outside the try/catch below: moving it inside would let an unresolvable-path
         // fallback silently swallow a genuine read-lock violation.
-        check(!ApplicationManager.getApplication().holdsReadLock()) {
-            "canonicalizePath() resolves symlinks and must not be called under a read lock - " +
-                "filesystem I/O on a \\\\wsl.localhost path boots the WSL distro and can block indefinitely"
-        }
+        checkNoReadLock("Resolving symlinks")
         val maybeConvertedPath = path.canonicalizeWslPrefix()
         if (!isReachable(maybeConvertedPath)) return maybeConvertedPath
         // toRealPath can fail for reasons other than IOException - a dead IJent bridge can surface
