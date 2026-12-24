@@ -37,6 +37,12 @@ public class ElixirBlockItemImpl extends ASTWrapperPsiElement implements ElixirB
 
   @Override
   @NotNull
+  public List<ElixirEexTag> getEexTagList() {
+    return PsiTreeUtil.getChildrenOfTypeAsList(this, ElixirEexTag.class);
+  }
+
+  @Override
+  @NotNull
   public List<ElixirEndOfExpression> getEndOfExpressionList() {
     return PsiTreeUtil.getChildrenOfTypeAsList(this, ElixirEndOfExpression.class);
   }

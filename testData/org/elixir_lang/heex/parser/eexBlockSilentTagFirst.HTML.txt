@@ -1,0 +1,5 @@
+HtmlFile:eexBlockSilentTagFirst.html.heex
+  PsiElement(HTML_DOCUMENT)
+    PsiElement(XML_PROLOG)
+      <empty list>
+    PsiElement(HEEx)('<%= if @ok do %><% total = 1 %><%= total %><% end %>')

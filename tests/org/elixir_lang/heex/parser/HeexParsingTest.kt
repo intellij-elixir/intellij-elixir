@@ -21,6 +21,11 @@ class HeexParsingTest : HeexParsingTestCase() {
         doTest(true)
     }
 
+    /** The first tag's match is in the block's body, as it is after text. */
+    fun testEexBlockSilentTagFirst() {
+        doTest(true)
+    }
+
     fun testBraceInBody() {
         doTest(true)
     }

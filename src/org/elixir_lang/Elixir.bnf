@@ -1932,7 +1932,7 @@ stabInfixOperator ::= STAB_OPERATOR
 private stabOperationPrefix ::= stabParenthesesSignature stabInfixOperator |
                                 stabNoParenthesesSignature stabInfixOperator
 private stabBodyExpression ::= eexStabBodyExpression | elixirStabBodyExpression
-private eexStabBodyExpression ::= EEX_CLOSING eex EEX_OPENING
+private eexStabBodyExpression ::= EEX_CLOSING eex? EEX_OPENING
 private elixirStabBodyExpression ::= expression !(infixComma | stabInfixOperator)
 private stabBodyExpressionSeparator ::= EEX_EMPTY_MARKER | endOfExpression
 private stabBodyExpressionSeparatorMaybe ::= stabBodyExpressionSeparator?
@@ -2061,6 +2061,8 @@ eexTag ::= EEX_OPENING (eexCommentBody | eexElixirBody) EEX_CLOSING
 
 private eexCommentBody ::= EEX_COMMENT_MARKER EEX_COMMENT?
                            { pin = 1 }
+eexCommentTag ::= EEX_OPENING eexCommentBody EEX_CLOSING
+                  { elementType = eexTag }
 private eexFunctionalMarker ::= EEX_EQUALS_MARKER | EEX_FORWARD_SLASH_MARKER | EEX_PIPE_MARKER
 private eexFunctionalElixirBody ::= eexFunctionalMarker elixirFile
                                     { pin = 1 }
@@ -2540,14 +2542,15 @@ blockIdentifier ::= AFTER | CATCH | ELSE | RESCUE
                     { implements = "org.elixir_lang.psi.Quotable" methods = [quote] }
 
 // @see https://github.com/elixir-lang/elixir/blob/39b6789a8625071e149f0a7347ca7a2111f7c8f2/lib/elixir/src/elixir_parser.yrl#L313-L314
-blockItem ::= blockIdentifier endOfExpressionMaybe // @see https://github.com/elixir-lang/elixir/blob/39b6789a8625071e149f0a7347ca7a2111f7c8f2/lib/elixir/src/elixir_parser.yrl#L290-L291
-              (doBlockStab endOfExpressionMaybe)? // @see https://github.com/elixir-lang/elixir/blob/39b6789a8625071e149f0a7347ca7a2111f7c8f2/lib/elixir/src/elixir_parser.yrl#L313
+blockItem ::= blockIdentifier doStabSeparatorMaybe // @see https://github.com/elixir-lang/elixir/blob/39b6789a8625071e149f0a7347ca7a2111f7c8f2/lib/elixir/src/elixir_parser.yrl#L290-L291
+              (doBlockStab stabBodyExpressionSeparatorMaybe)? // @see https://github.com/elixir-lang/elixir/blob/39b6789a8625071e149f0a7347ca7a2111f7c8f2/lib/elixir/src/elixir_parser.yrl#L313
               { implements = "org.elixir_lang.psi.Quotable" methods = [quote] }
 
 // @see https://github.com/elixir-lang/elixir/blob/39b6789a8625071e149f0a7347ca7a2111f7c8f2/lib/elixir/src/elixir_parser.yrl#L316-L317
 blockList ::= blockItem+
               { implements = "org.elixir_lang.psi.QuotableArguments" }
-private eexWhitespace ::= EEX_CLOSING EEX_OPENING EEX_EMPTY_MARKER
+private eexWhitespace ::= &EEX_CLOSING <<stabOperationAhead>> EEX_CLOSING eexClauseComment* EEX_OPENING EEX_EMPTY_MARKER
+private eexClauseComment ::= (&EEX_DATA <<blankEexData>>)? eexCommentTag
 private doStabSeparator ::= endOfExpression | eexWhitespace
 private doStabSeparatorMaybe ::= doStabSeparator?
 

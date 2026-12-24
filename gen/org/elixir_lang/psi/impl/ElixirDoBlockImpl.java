@@ -35,6 +35,12 @@ public class ElixirDoBlockImpl extends ASTWrapperPsiElement implements ElixirDoB
 
   @Override
   @NotNull
+  public List<ElixirEexTag> getEexTagList() {
+    return PsiTreeUtil.getChildrenOfTypeAsList(this, ElixirEexTag.class);
+  }
+
+  @Override
+  @NotNull
   public List<ElixirEndOfExpression> getEndOfExpressionList() {
     return PsiTreeUtil.getChildrenOfTypeAsList(this, ElixirEndOfExpression.class);
   }

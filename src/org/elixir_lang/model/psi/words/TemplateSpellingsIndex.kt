@@ -29,8 +29,8 @@ internal class TemplateSpellingsIndex : ScalarIndexExtension<String>() {
     override fun getVersion() = (VERSION * 1000 + AtomName.VERSION) * 2 + if (PsiLanguageInjectionHost.sigilsAreHosts()) 1 else 0
 
     companion object {
-        /** Bumped when the rule for which atoms are keys, or the level a template is parsed at, changes. */
-        private const val VERSION = 3
+        /** Bumped when the rule for which atoms are keys, the grammar, or the level a template is parsed at, changes. */
+        private const val VERSION = 4
     }
 }
 

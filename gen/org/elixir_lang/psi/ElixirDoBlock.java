@@ -11,6 +11,9 @@ public interface ElixirDoBlock extends QuotableArguments {
   ElixirBlockList getBlockList();
 
   @NotNull
+  List<ElixirEexTag> getEexTagList();
+
+  @NotNull
   List<ElixirEndOfExpression> getEndOfExpressionList();
 
   @Nullable
