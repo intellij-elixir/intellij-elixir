@@ -3,6 +3,7 @@ package org.elixir_lang.expander
 import com.intellij.openapi.progress.EmptyProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.util.Computable
+import org.elixir_lang.FIXED_STACK
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.onAStack
@@ -20,9 +21,9 @@ abstract class MacroOutputDepthTestCase : ExpanderTestCase() {
      * the old value: at every depth the read is Elixir's or declines. An output that expands but is too deep to run in
      * the module body is given up on once, at the unit running it: were the units nested in it run again from the body,
      * one at every level of a nested `if`, each would descend to the same boundary and be given up on there in turn,
-     * each repeat redoing the work below it, and the attempt would not finish. Each attempt runs on a thread with the
-     * default stack and is cancelled at a bound. [depths] start at 100, below the depth whose run overflows, as the
-     * overflow points move with the JIT.
+     * each repeat redoing the work below it, and the attempt would not finish. Each attempt runs on [FIXED_STACK] and
+     * is cancelled at a bound. [depths] start at 100, below the depth whose run overflows, as the overflow points move
+     * with the JIT.
      */
     protected fun assertNoReadMisled(depths: List<Int>) {
         val inFunction = { ones: String, nest: String ->
@@ -108,12 +109,12 @@ abstract class MacroOutputDepthTestCase : ExpanderTestCase() {
     }
 
     /**
-     * What a read in `Two` found at [code] expanded at [version] on a thread with the default stack, or `unfinished` where
-     * the expansion was cancelled at [BOUND_MS].
+     * What a read in `Two` found at [code] expanded at [version] on [FIXED_STACK], or `unfinished` where the expansion was
+     * cancelled at [BOUND_MS].
      */
     private fun readAfterDeepOutput(code: String, version: String): String {
         val indicator = EmptyProgressIndicator()
-        val rendered = onAStack(0, BOUND_MS, indicator::cancel) {
+        val rendered = onAStack(FIXED_STACK, BOUND_MS, indicator::cancel) {
             ProgressManager.getInstance().runProcess(Computable { expandAndRender(code, version) }, indicator)
         } ?: return "unfinished"
 
