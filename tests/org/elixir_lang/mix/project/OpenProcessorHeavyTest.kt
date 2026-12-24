@@ -139,6 +139,22 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
     fun testOnIntelliJIdeaANestedProjectBuildsInItsOwnFolder() =
         opened(::fileOpen, "backend/mix.exs" to mixExs("backend")) { project -> assertBuildsIn(project, "backend", "backend") }
 
+    fun testOnIntelliJIdeaAnUmbrellaRootOwnsNoBuildOutput() = opened(
+        ::fileOpen,
+        "mix.exs" to UMBRELLA_MIX_EXS,
+        "apps/alpha/mix.exs" to mixExs("alpha"),
+        rootMixExs = false,
+    ) { project ->
+        assertOwnsNoBuildOutput(ModuleManager.getInstance(project).modules.single { it.name != "alpha" })
+        assertBuildsIn(project, "alpha", "")
+    }
+
+    fun testOnIntelliJIdeaAnUmbrellaRootWithTwoAppsPathsOwnsNoBuildOutput() = opened(
+        ::fileOpen,
+        "mix.exs" to mixExsReturning("if(System.get_env(\"CI\"), do: [apps_path: \"apps\"], else: [apps_path: \"src/apps\"])"),
+        rootMixExs = false,
+    ) { project -> assertOwnsNoBuildOutput(ModuleManager.getInstance(project).modules.single()) }
+
     fun testANewProjectTakesTheMixCompilerSettingForNewProjects() {
         val used = newProjectsUseMixCompiler(false)
         try {
@@ -247,6 +263,11 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
         val build = VfsUtil.findFile(Path.of(project.basePath!!).resolve(folder), false)!!
         val module = ModuleManager.getInstance(project).findModuleByName(app)!!
         read { assertBuildsUnder(CompilerModuleExtension.getInstance(module)!!, build, app) }
+    }
+
+    private fun assertOwnsNoBuildOutput(module: Module) = read {
+        val extension = CompilerModuleExtension.getInstance(module)!!
+        assertTrue("${module.name}'s own output: ${extension.compilerOutputUrl}", extension.isCompilerOutputPathInherited)
     }
 
     /** As File > Open on a folder ends. */

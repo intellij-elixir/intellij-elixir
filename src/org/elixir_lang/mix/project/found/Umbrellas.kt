@@ -15,6 +15,7 @@ import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import com.intellij.util.PathUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.mix.CompiledFiles
 import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.ProjectKeywords
 import org.elixir_lang.mix.ProjectKeywords.Reading
@@ -87,6 +88,11 @@ object Umbrellas {
     @RequiresReadLock
     internal fun appsPathOf(project: Project, folder: VirtualFile): String? =
         mixExsIn(project, folder)?.let { appsPathOf(it, folder) }
+
+    /** Whether each list the `project/0` in [folder] may return is an umbrella's; `false` where one can't be read. */
+    @RequiresReadLock
+    internal fun isUmbrella(project: Project, folder: VirtualFile): Boolean =
+        mixExsIn(project, folder)?.let(CompiledFiles::sources)?.all { it.umbrella } == true
 
     // An absolute `apps_path:` names no folder under the umbrella's.
     private fun appsPathOf(mixExs: ElixirFile, folder: VirtualFile): String? =

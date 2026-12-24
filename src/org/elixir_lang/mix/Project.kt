@@ -265,7 +265,9 @@ object Project {
             ReadAction.computeBlocking<ModifiableRootModel, Throwable> {
                 ModuleRootManager.getInstance(module).modifiableModel.also {
                     addFolders(it, otpApp.root, importedRoots)
-                    shape.buildOutput(it, Umbrellas.buildPathOf(module.project, otpApp.root), otpApp.name, ownsBeams = true)
+                    // Mix builds no beams for an umbrella itself.
+                    val ownsBeams = !Umbrellas.isUmbrella(module.project, otpApp.root)
+                    shape.buildOutput(it, Umbrellas.buildPathOf(module.project, otpApp.root), otpApp.name, ownsBeams)
                 }
             }
         } else {
