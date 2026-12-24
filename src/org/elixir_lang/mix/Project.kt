@@ -241,21 +241,20 @@ object Project {
         return names.firstNotNullOf { name ->
             val named = moduleModel.findModuleByName(name)
             when {
-                named == null -> newModuleForOtpApp(otpApp, moduleModel, name, name == moduleName, projectRoot, importedRoots)
+                named == null -> newModuleForOtpApp(otpApp, moduleModel, name, name == moduleName, importedRoots)
                 otpApp.root in ModuleRootManager.getInstance(named).contentRoots -> named to null
                 else -> null
             }
         }.also { (module, _) -> otpApp.module = module }
     }
 
-    /** [otpApp]'s new module [name], of the project at [projectRoot], imported beside the apps at [importedRoots]. */
+    /** [otpApp]'s new module [name], imported beside the apps at [importedRoots]. */
     @RequiresEdt
     private fun newModuleForOtpApp(
         otpApp: OtpApp,
         moduleModel: ModifiableModuleModel,
         name: String,
         isOwnName: Boolean,
-        projectRoot: VirtualFile?,
         importedRoots: Collection<VirtualFile>,
     ): Pair<Module, ModifiableRootModel?> {
         val shape = ModuleShape.getInstance()
@@ -263,12 +262,12 @@ object Project {
 
         // The app's own module file is under its own name, so a path name's module has none.
         return module to if (otpApp.ideaModuleFile == null || !isOwnName) {
-            val rootModel = ReadAction.computeBlocking<ModifiableRootModel, Throwable> {
-                ModuleRootManager.getInstance(module).modifiableModel.also { addFolders(it, otpApp.root, importedRoots) }
+            ReadAction.computeBlocking<ModifiableRootModel, Throwable> {
+                ModuleRootManager.getInstance(module).modifiableModel.also {
+                    addFolders(it, otpApp.root, importedRoots)
+                    shape.buildOutput(it, Umbrellas.buildPathOf(module.project, otpApp.root), otpApp.name, ownsBeams = true)
+                }
             }
-            shape.buildOutput(rootModel, otpApp.root, projectRoot, otpApp.name, ownsBeams = true)
-
-            rootModel
         } else {
             null
         }

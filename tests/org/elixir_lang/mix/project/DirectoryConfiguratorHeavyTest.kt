@@ -222,17 +222,41 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
         }
     }
 
-    fun testOnIntelliJIdeaEachAppBelowTheFolderGetsItsBuildOutput() {
-        onIntelliJIdea()
-        val dir = appsBelow()
+    fun testOnIntelliJIdeaEachAppBelowTheFolderGetsItsBuildOutput() = assertOnIntelliJIdeaBuildsIn(
+        mapOf("apps/alpha/mix.exs" to mixExs("alpha"), "apps/beta/mix.exs" to mixExs("beta")),
+        "alpha" to "apps/alpha",
+        "beta" to "apps/beta",
+    )
 
-        configureDirectory(dir)
+    fun testOnIntelliJIdeaANestedProjectBuildsInItsOwnFolder() = assertOnIntelliJIdeaBuildsIn(
+        mapOf("mix.exs" to mixExs("hub"), "backend/mix.exs" to mixExs("backend")),
+        "backend" to "backend",
+    )
 
-        val build = getVirtualFile(dir)
-        for (app in appsBelowModules()) {
-            read { assertBuildsUnder(CompilerModuleExtension.getInstance(app)!!, build, app.name) }
-        }
-    }
+    fun testOnIntelliJIdeaSiblingProjectsEachBuildInTheirOwnFolder() = assertOnIntelliJIdeaBuildsIn(
+        mapOf("work/one/mix.exs" to mixExs("one"), "work/two/mix.exs" to mixExs("two")),
+        "one" to "work/one",
+        "two" to "work/two",
+    )
+
+    fun testOnIntelliJIdeaAnUmbrellaAppBuildsInTheUmbrellasFolder() = assertOnIntelliJIdeaBuildsIn(
+        mapOf("mix.exs" to UMBRELLA_MIX_EXS, "apps/alpha/mix.exs" to mixExs("alpha")),
+        "alpha" to "",
+    )
+
+    fun testOnIntelliJIdeaAnAppUnderAnotherAppsPathBuildsInTheUmbrellasFolder() = assertOnIntelliJIdeaBuildsIn(
+        mapOf("mix.exs" to mixExsReturning("""[apps_path: "src/apps"]"""), "src/apps/alpha/mix.exs" to mixExs("alpha")),
+        "alpha" to "",
+    )
+
+    fun testOnIntelliJIdeaAnAppOfANestedUmbrellaBuildsInTheOutermostUmbrellasFolder() = assertOnIntelliJIdeaBuildsIn(
+        mapOf(
+            "mix.exs" to UMBRELLA_MIX_EXS,
+            "apps/inner/mix.exs" to UMBRELLA_MIX_EXS,
+            "apps/inner/apps/deep/mix.exs" to mixExs("deep"),
+        ),
+        "deep" to "",
+    )
 
     fun testAnAppsModuleAlreadyInTheProjectIsReused() {
         val dir = createTempDir("mix_attached")
@@ -336,6 +360,23 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
             listOf("Elixir SDK not valid" to "${names.dropLast(1).joinToString()} and ${names.last()} have no Elixir SDK."),
             synchronized(notices) { notices.toList() },
         )
+    }
+
+    /**
+     * Opened in IntelliJ IDEA, a folder holding [files] by path has each module of [builds] build in the `_build` of its
+     * folder there, "" for the opened folder itself.
+     */
+    private fun assertOnIntelliJIdeaBuildsIn(files: Map<String, String>, vararg builds: Pair<String, String>) {
+        onIntelliJIdea()
+        val dir = createTempDir("mix_builds")
+        for ((path, text) in files) FileUtil.writeToFile(File(dir, path), text)
+        writtenFolder(dir)
+
+        configureDirectory(dir)
+
+        for ((app, folder) in builds) {
+            read { assertBuildsUnder(CompilerModuleExtension.getInstance(moduleNamed(app))!!, getVirtualFile(File(dir, folder)), app) }
+        }
     }
 
     private fun onIntelliJIdea() {

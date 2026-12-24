@@ -132,13 +132,12 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
         "apps/beta/mix.exs" to mixExs("beta"),
         rootMixExs = false,
     ) { project ->
-        val build = VfsUtil.findFile(Path.of(project.basePath!!), false)!!
-        for (app in listOf("alpha", "beta")) {
-            val module = ModuleManager.getInstance(project).findModuleByName(app)!!
-            read { assertBuildsUnder(CompilerModuleExtension.getInstance(module)!!, build, app) }
-        }
+        for (app in listOf("alpha", "beta")) assertBuildsIn(project, app, "apps/$app")
         assertFalse("Clear output directory on rebuild", CompilerWorkspaceConfiguration.getInstance(project).CLEAR_OUTPUT_DIRECTORY)
     }
+
+    fun testOnIntelliJIdeaANestedProjectBuildsInItsOwnFolder() =
+        opened(::fileOpen, "backend/mix.exs" to mixExs("backend")) { project -> assertBuildsIn(project, "backend", "backend") }
 
     fun testANewProjectTakesTheMixCompilerSettingForNewProjects() {
         val used = newProjectsUseMixCompiler(false)
@@ -241,6 +240,13 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
         } finally {
             runBlocking { project.closeProjectAsync() }
         }
+    }
+
+    /** The module [app] of [project] builds in the `_build` of the project's folder [folder], "" for the opened one. */
+    private fun assertBuildsIn(project: Project, app: String, folder: String) {
+        val build = VfsUtil.findFile(Path.of(project.basePath!!).resolve(folder), false)!!
+        val module = ModuleManager.getInstance(project).findModuleByName(app)!!
+        read { assertBuildsUnder(CompilerModuleExtension.getInstance(module)!!, build, app) }
     }
 
     /** As File > Open on a folder ends. */

@@ -21,38 +21,22 @@ class ModuleShapeTest : LightTestCase() {
         assertEquals(ELIXIR_MODULE_TYPE_ID, ModuleShape.getInstance().moduleTypeId())
     }
 
-    fun testOnIntelliJIdeaTheRootAppBuildsInItsOwnFolder() {
-        val hub = myFixture.tempDirFixture.findOrCreateDir("hub")
+    fun testOnIntelliJIdeaAnAppBuildsInTheBuildFolder() = withRootModel { model ->
+        IdeaModuleShape().buildOutput(model, BUILD, "alpha", ownsBeams = true)
 
-        withRootModel { model ->
-            IdeaModuleShape().buildOutput(model, hub, hub, "hub", ownsBeams = true)
-
-            assertBuildsUnder(model.compilerExtension(), hub, "hub")
-        }
+        val extension = model.compilerExtension()
+        assertFalse("alpha's output is inherited", extension.isCompilerOutputPathInherited)
+        assertEquals("file://$BUILD/dev/lib/alpha/ebin", extension.compilerOutputUrl)
+        assertEquals("file://$BUILD/test/lib/alpha/ebin", extension.compilerOutputUrlForTests)
     }
 
-    fun testOnIntelliJIdeaAnUmbrellaAppBuildsInTheUmbrellasFolder() {
-        val hub = myFixture.tempDirFixture.findOrCreateDir("hub")
-        val alpha = myFixture.tempDirFixture.findOrCreateDir("hub/apps/alpha")
+    fun testOnIntelliJIdeaAnAppOwningNoBeamsInheritsTheProjectsOutput() = withRootModel { model ->
+        val extension = model.compilerExtension()
+        extension.inheritCompilerOutputPath(false)
 
-        withRootModel { model ->
-            IdeaModuleShape().buildOutput(model, alpha, hub, "alpha", ownsBeams = true)
+        IdeaModuleShape().buildOutput(model, BUILD, "hub", ownsBeams = false)
 
-            assertBuildsUnder(model.compilerExtension(), hub, "alpha")
-        }
-    }
-
-    fun testOnIntelliJIdeaAnAppOwningNoBeamsInheritsTheProjectsOutput() {
-        val hub = myFixture.tempDirFixture.findOrCreateDir("hub")
-
-        withRootModel { model ->
-            val extension = model.compilerExtension()
-            extension.inheritCompilerOutputPath(false)
-
-            IdeaModuleShape().buildOutput(model, hub, hub, "hub", ownsBeams = false)
-
-            assertTrue("hub's output is inherited", extension.isCompilerOutputPathInherited)
-        }
+        assertTrue("hub's output is inherited", extension.isCompilerOutputPathInherited)
     }
 
     fun testOnIntelliJIdeaTheOutputIsIncluded() = withRootModel { model ->
@@ -64,19 +48,15 @@ class ModuleShapeTest : LightTestCase() {
         assertFalse("the output is excluded", extension.isExcludeOutput)
     }
 
-    fun testOnASmallIdeTheShapeChangesNothing() {
-        val hub = myFixture.tempDirFixture.findOrCreateDir("hub")
+    fun testOnASmallIdeTheShapeChangesNothing() = withRootModel { model ->
+        val extension = model.compilerExtension()
+        extension.isExcludeOutput = true
+        val before = extension.settings()
 
-        withRootModel { model ->
-            val extension = model.compilerExtension()
-            extension.isExcludeOutput = true
-            val before = extension.settings()
+        BaseModuleShape().buildOutput(model, BUILD, "hub", ownsBeams = true)
+        BaseModuleShape().includeOutput(model)
 
-            BaseModuleShape().buildOutput(model, hub, hub, "hub", ownsBeams = true)
-            BaseModuleShape().includeOutput(model)
-
-            assertEquals(before, extension.settings())
-        }
+        assertEquals(before, extension.settings())
     }
 
     /** [body] given a modifiable root model of the fixture's module, then disposed uncommitted. */
@@ -94,6 +74,10 @@ class ModuleShapeTest : LightTestCase() {
 
     private fun CompilerModuleExtension.settings(): List<Any?> =
         listOf(isCompilerOutputPathInherited, compilerOutputUrl, compilerOutputUrlForTests, isExcludeOutput)
+
+    private companion object {
+        const val BUILD = "/work/hub/_build"
+    }
 }
 
 /** [extension]'s module builds [app]'s beams where Mix does under [build]: `_build/dev` and `_build/test`. */
