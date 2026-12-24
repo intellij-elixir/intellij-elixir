@@ -175,6 +175,8 @@
                                      implementationClass="org.elixir_lang.heex.xml.HeexComponentSymbolReferenceProvider"
                                      targetClass="org.elixir_lang.model.psi.function.FunctionSymbol"/>
 
+        <typedHandler implementation="org.elixir_lang.heex.AttributeBraceHandler" order="first"/>
+
         <!-- HEEx special attributes (:let, :if, :for, :key, :type) and phx-* bindings on HTML tags. -->
         <xml.attributeDescriptorsProvider
             implementation="org.elixir_lang.heex.xml.HeexAttributeDescriptorsProvider"
