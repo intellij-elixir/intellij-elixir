@@ -374,13 +374,17 @@ internal fun mixNew(homes: Homes, name: String, umbrella: Boolean = false): Path
 
 private fun Homes.run(dir: Path, vararg command: String) = IdeTestContext.runInPrivateHome(elixir.a, erlang.a, dir, *command)
 
-/** One folder's pins: Elixir [elixirVersion] at [elixirHome], and Erlang [erlangVersion] at [erlangHome], [erlangInstalled] or not. */
+/**
+ * One folder's pins: Elixir [elixirVersion] at [elixirHome], and, when [erlangPinned], Erlang [erlangVersion] at
+ * [erlangHome], [erlangInstalled] or not.
+ */
 internal data class Pins(
     val elixirVersion: String,
     val elixirHome: String,
     val erlangVersion: String,
     val erlangHome: String,
     val erlangInstalled: Boolean = true,
+    val erlangPinned: Boolean = true,
 )
 
 /** The folders [stubMiseByFolder]'s `mise` has answered `ls --current` in since it was stubbed, one a line. */
@@ -397,10 +401,12 @@ internal fun miseAnswered(folder: Path): Boolean =
 internal fun stubMiseByFolder(pins: Map<Path, Pins>, delaySeconds: Int = 0) {
     miseAnswersLog.deleteIfExists()
     val cases = pins.entries.joinToString("\n") { (folder, pin) ->
-        toolVersions(folder).writeText("elixir ${pin.elixirVersion}\nerlang ${pin.erlangVersion}\n")
-        val ls = "{" + misePin("elixir", pin.elixirVersion, pin.elixirHome, folder) + "," +
-            misePin("erlang", pin.erlangVersion, pin.erlangHome, folder, pin.erlangInstalled) + "}"
-        """  "$folder") LS='$ls'; CONFIG='${configLs(folder, listOf("elixir", "erlang"))}' ;;"""
+        toolVersions(folder).writeText("elixir ${pin.elixirVersion}\n" + if (pin.erlangPinned) "erlang ${pin.erlangVersion}\n" else "")
+        val elixir = misePin("elixir", pin.elixirVersion, pin.elixirHome, folder)
+        val erlang = if (pin.erlangPinned) misePin("erlang", pin.erlangVersion, pin.erlangHome, folder, pin.erlangInstalled) else null
+        val ls = listOfNotNull(elixir, erlang).joinToString(",", "{", "}")
+        val tools = if (pin.erlangPinned) listOf("elixir", "erlang") else listOf("elixir")
+        """  "$folder") LS='$ls'; CONFIG='${configLs(folder, tools)}' ;;"""
     }
     writeMiseStub(
         ls = $$"""sleep $$delaySeconds; echo "$LS"; echo "$PWD" >> '$$miseAnswersLog'""",
