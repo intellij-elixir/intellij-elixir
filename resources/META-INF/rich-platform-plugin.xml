@@ -10,6 +10,7 @@
         <projectStructureDetector implementation="org.elixir_lang.module.ElixirProjectStructureDetector"/>
         <moduleConfigurationEditorProvider implementation="org.elixir_lang.module.DefaultModuleEditorsProvider"
                                            order="first"/>
+        <configuration.ModuleStructureExtension implementation="org.elixir_lang.sdk.elixir.UmbrellaSdkStructureExtension"/>
 
         <framework.detector implementation="org.elixir_lang.FrameworkDetector"/>
         <projectImportProvider implementation="org.elixir_lang.mix.project._import.Provider"/>

@@ -4,6 +4,7 @@ import com.intellij.openapi.module.Module
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.roots.ModuleRootModel
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.io.OSAgnosticPathUtil
@@ -21,6 +22,7 @@ import org.elixir_lang.mix.project.readWithNoProject
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.sdk.foldedCase
 import org.elixir_lang.validContentRoots
+import org.elixir_lang.validRoots
 
 /**
  * Umbrellas among a project's modules, found as Mix's `apps_paths/1` finds an umbrella's apps: the folders under its
@@ -34,14 +36,18 @@ object Umbrellas {
     /**
      * Each umbrella app among [modules], to its root: the outermost umbrella it is under, as an umbrella app may be an
      * umbrella itself, taking the first module in [modules] whose apps it is among at each step. Umbrellas listing each
-     * other have no outermost, so none of them is grouped.
+     * other have no outermost, so none of them is grouped. [rootModel] is a module's saved roots or the ones a dialog would
+     * save.
      */
     @RequiresReadLock
-    fun rootsOf(modules: Collection<Module>): Map<Module, Module> {
+    fun rootsOf(
+        modules: Collection<Module>,
+        rootModel: (Module) -> ModuleRootModel = ModuleRootManager::getInstance,
+    ): Map<Module, Module> {
         val parents = buildMap {
             for (root in modules) {
                 ProgressManager.checkCanceled()
-                for (app in appsOf(root, modules)) {
+                for (app in appsOf(root, modules, rootModel)) {
                     ProgressManager.checkCanceled()
                     putIfAbsent(app, root)
                 }
@@ -61,16 +67,18 @@ object Umbrellas {
         return null
     }
 
-    /** The apps of the umbrella [root] among [modules], in their order. */
+    /** The apps of the umbrella [root] among [modules], in their order, each at its [rootModel]'s content roots. */
     @RequiresReadLock
-    fun appsOf(root: Module, modules: Collection<Module>): List<Module> {
+    fun appsOf(
+        root: Module,
+        modules: Collection<Module>,
+        rootModel: (Module) -> ModuleRootModel = ModuleRootManager::getInstance,
+    ): List<Module> {
         val appFolders =
-            root.validContentRoots().flatMapTo(mutableSetOf()) { appFolders(root.project, it) }
+            rootModel(root).contentRoots.asIterable().validRoots().flatMapTo(mutableSetOf()) { appFolders(root.project, it) }
         if (appFolders.isEmpty()) return emptyList()
-        return modules.filter { it != root && folderOf(it) in appFolders }
+        return modules.filter { it != root && rootModel(it).contentRoots.firstOrNull() in appFolders }
     }
-
-    private fun folderOf(module: Module): VirtualFile? = ModuleRootManager.getInstance(module).contentRoots.firstOrNull()
 
     /**
      * The path of the folder the `apps_path:` of the umbrella whose `mix.exs` is in [folder] names, whether or not it

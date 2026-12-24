@@ -48,7 +48,7 @@ import javax.swing.JPanel
  * that only the EDT mutates and the read lock does not cover, so reading it from a coroutine while the sibling SDKs
  * page adds or removes one can throw or see a half-updated list.
  */
-private class CapturedSdkModel(private val live: SdkModel, private val captured: Array<Sdk>) : SdkModel by live {
+internal class CapturedSdkModel(private val live: SdkModel, private val captured: Array<Sdk>) : SdkModel by live {
     override fun getSdks(): Array<Sdk> = captured
 
     // Kotlin's `by` forwards only the interface's abstract members, so a Java `default` method would run the

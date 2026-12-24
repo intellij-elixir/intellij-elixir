@@ -118,9 +118,12 @@ object ElixirSdkAssignment {
      */
     fun takesRootEntry(app: Module): Boolean = target(app) != Target.PROJECT_SDK
 
-    /** Each umbrella app among [modules] that [takesRootEntry], to its root ([Umbrellas.rootsOf]). */
+    /** Each umbrella app among [modules] that [takesRootEntry], to its root, over each [rootModel] ([Umbrellas.rootsOf]). */
     @RequiresReadLock
-    fun appRoots(modules: Collection<Module>): Map<Module, Module> = Umbrellas.rootsOf(modules).filterKeys(::takesRootEntry)
+    fun appRoots(
+        modules: Collection<Module>,
+        rootModel: (Module) -> ModuleRootModel = ModuleRootManager::getInstance,
+    ): Map<Module, Module> = Umbrellas.rootsOf(modules, rootModel).filterKeys(::takesRootEntry)
 
     /** Each app of [roots], as [appRoots] answers them, that is [splitFrom] its root, to its [Entry]. */
     @RequiresReadLock
