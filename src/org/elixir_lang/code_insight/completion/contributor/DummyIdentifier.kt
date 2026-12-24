@@ -96,8 +96,9 @@ private fun dummy(file: PsiFile, caret: Int, context: CaretContext): String {
 
         is CaretContext.Struct -> ALIAS
 
-        // A name alone in a map's braces does not parse; an alias does.
-        CaretContext.Expr -> if (aloneInMapBraces(file, caret) || StructBraces.at(before)?.struct != null) ALIAS else NAME
+        // A name alone in a map's braces, or where a struct's key starts, does not parse; an alias does.
+        CaretContext.Expr ->
+            if (aloneInMapBraces(file, caret) || StructBraces.at(before)?.let { it.struct != null && it.startsKey } == true) ALIAS else NAME
 
         is CaretContext.Dot -> when {
             // An operator after the dot is already the member's name, as in `&Kernel.+/2`.

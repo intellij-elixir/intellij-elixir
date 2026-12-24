@@ -50,7 +50,21 @@ import org.elixir_lang.psi.scope.module.firstSegment
  * @property written the code outside any bracket in the braces, last first: each leaf, a string, a sigil or a call with a
  *   `do` block whole
  */
-internal class StructBraces(val struct: ElixirStructOperation?, val written: List<PsiElement>) {
+internal class StructBraces(val struct: ElixirStructOperation?, private val written: List<PsiElement>) {
+    /**
+     * What of [written] is the braces' pairs: all of it, or in an update what follows its `|`, which is the first of the
+     * braces' operators, before any `,`, key or `=>`.
+     */
+    val pairs: List<PsiElement>
+        get() {
+            val update = written.lastOrNull { it.elementType in UPDATE_OR_PAIR }?.takeIf { it.elementType == ElixirTypes.PIPE_OPERATOR }
+
+            return written.takeWhile { it !== update }
+        }
+
+    /** Whether a key can start at the caret: it starts the first pair, or follows a `,` after the pairs before it. */
+    val startsKey: Boolean get() = pairs.firstOrNull().let { it == null || it.elementType == ElixirTypes.COMMA }
+
     companion object {
         /**
          * The [StructBraces] the caret is in, just after [before]; `null` where the nearest bracket open before it is
@@ -115,17 +129,9 @@ internal class FieldPoint private constructor(val struct: PsiElement, val given:
         fun at(file: PsiFile, start: Int): FieldPoint? {
             val braces = StructBraces.at(CaretContext.leafBefore(file, start)) ?: return null
             val struct = braces.struct?.let(::moduleNamed) ?: return null
-            // An update's `|` is the first of the braces' operators, before any `,` or key; its pairs are those after it.
-            val update = braces.written
-                .lastOrNull { it.elementType in UPDATE_OR_PAIR }
-                ?.takeIf { it.elementType == ElixirTypes.PIPE_OPERATOR }
-            val written = braces.written.takeWhile { it !== update }
-            // The caret starts the first pair, or follows a `,` after the pairs before it.
-            val pairs = when (written.firstOrNull()?.elementType) {
-                null -> emptyList()
-                ElixirTypes.COMMA -> written.drop(1).split { it.elementType == ElixirTypes.COMMA }
-                else -> return null
-            }
+            if (!braces.startsKey) return null
+            val written = braces.pairs
+            val pairs = if (written.isEmpty()) emptyList() else written.drop(1).split { it.elementType == ElixirTypes.COMMA }
             // A second key's `:` in one pair is a call without parentheses taking keywords, every later pair its own.
             if (pairs.any { pair -> pair.count { it.elementType == ElixirTypes.KEYWORD_PAIR_COLON } > 1 }) return null
             val given = pairs.map { pair -> pair.lastOrNull()?.let(::keywordKey) ?: return null }
@@ -209,8 +215,13 @@ private object KeywordKeyInsertHandler : InsertHandler<LookupElement> {
 
 private const val KEYWORD_KEY_TAIL = ": "
 
-/** The first of these in a struct's braces is an update's `|`, else a `,` or a key's `:` showing they hold no update. */
-private val UPDATE_OR_PAIR = TokenSet.create(ElixirTypes.PIPE_OPERATOR, ElixirTypes.COMMA, ElixirTypes.KEYWORD_PAIR_COLON)
+/** The first of these in a struct's braces is an update's `|`, else a `,`, a key's `:` or a `=>` showing they hold no update. */
+private val UPDATE_OR_PAIR = TokenSet.create(
+    ElixirTypes.PIPE_OPERATOR,
+    ElixirTypes.COMMA,
+    ElixirTypes.KEYWORD_PAIR_COLON,
+    ElixirTypes.ASSOCIATION_OPERATOR
+)
 
 /**
  * Whether Elixir reads on past [newline], past what the lexer reads as white space and comments: the line before it

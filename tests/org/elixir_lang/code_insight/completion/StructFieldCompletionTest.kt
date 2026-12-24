@@ -219,6 +219,11 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         assertNoField("%Geo.Point{alpha: <caret>}")
     }
 
+    /** The `|` is the value's operator, not an update's, which comes before any `=>`. */
+    fun testAfterAPipeInAnArrowPairsValueNoFieldIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertNoField("%Geo.Point{:alpha => 1 | <caret>}")
+    }
+
     fun testInTheModuleDefiningItTheWalkOffersNoField() {
         configureDefining()
 
