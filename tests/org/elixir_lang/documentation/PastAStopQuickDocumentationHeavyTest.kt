@@ -1,19 +1,17 @@
 package org.elixir_lang.documentation
 
-import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiFile
-import com.intellij.testFramework.IndexingTestUtil
 import org.elixir_lang.code_insight.parameterInfoSignaturesAtCaret
 import org.elixir_lang.expander.ExpanderSource
 import org.elixir_lang.expander.ExpanderSourceRows.candidates
 import org.elixir_lang.expander.ExpanderSourceRows.withExpanderSwitch
 import org.elixir_lang.expander.LegSdkFixtureTestCase
 import org.elixir_lang.expander.TypeQualifierShapes.STOPS
+import org.elixir_lang.expander.attachSdkSources
 import org.elixir_lang.intellij_elixir.Quoter
 import org.elixir_lang.model.psi.config.caret
-import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -28,15 +26,7 @@ class PastAStopQuickDocumentationHeavyTest : LegSdkFixtureTestCase() {
         super.setUp()
     }
 
-    override fun setUpSdk(sdk: Sdk) {
-        WriteAction.runAndWait<Throwable> {
-            sdk.sdkModificator.apply {
-                ElixirSdkPathConfigurator.addSourcePaths(this)
-                commitChanges()
-            }
-        }
-        IndexingTestUtil.waitUntilIndexesAreReady(project)
-    }
+    override fun setUpSdk(sdk: Sdk) = attachSdkSources(module)
 
     fun testPastAStopAnSdkFunctionIsDocumentedAtTheHeadsItsSourceWrites() {
         val file = pastAStop("import String\n  def f(s), do: pad_leading(s, 3)")

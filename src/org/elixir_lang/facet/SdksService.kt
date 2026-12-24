@@ -43,8 +43,8 @@ class SdksService : Disposable {
     private var applying = false
 
     /**
-     * SDKs another writer added, removed, renamed or committed since the last [pass]. The table's listeners run inside
-     * its write action, maybe off the EDT, so they only record.
+     * SDKs another writer added, removed, renamed or committed since the last [followTable]. The table's listeners run
+     * inside its write action, maybe off the EDT, so they only record.
      */
     private val touched: MutableSet<Sdk> = ConcurrentHashMap.newKeySet()
 
@@ -59,7 +59,7 @@ class SdksService : Disposable {
     @Suppress("UnstableApiUsage") // EelMachine is the platform's only name for a machine.
     private val takenIn = mutableSetOf<EelMachine>()
 
-    /** An open SDKs page, which [pass] asks what it has edited and tells what changed. */
+    /** An open SDKs page, which [followTable] asks what it has edited and tells what changed. */
     internal interface Page {
         /** The copies whose editors hold changes not yet applied to the table. */
         fun editedCopies(): Collection<Sdk>
@@ -109,23 +109,29 @@ class SdksService : Disposable {
 
     private fun schedule() {
         if (!passScheduled.compareAndSet(false, true)) return
-        val application = ApplicationManager.getApplication()
-        application.invokeLater({
+        PairingRepairs.getInstance().repairThen(ModalityState.nonModal()) {
             passScheduled.set(false)
-            pass()
-        }, ModalityState.nonModal(), application.disposed)
+            followTable()
+        }.invokeOnCompletion { failure -> if (failure != null) passScheduled.set(false) }
+    }
+
+    /**
+     * [followTable], once [PairingRepairs] has repaired what the commits left, so an edited path list is re-based onto the
+     * repaired copy before an Apply writes it. A repair after the commit reconfigures the SDK, which drops a path the user
+     * added.
+     */
+    @RequiresEdt
+    private fun pass(all: Boolean = false) {
+        PairingRepairs.getInstance().flush()
+        followTable(all)
     }
 
     /**
      * Brings the model in line with the table: an SDK the table lost leaves it, even when edited; one it gained enters
      * it; and a touched copy no open page has edited, or with [all] every such copy, is refreshed from the table.
-     *
-     * [PairingRepairs] repairs first what the commits left, so an edited path list is re-based onto the repaired copy
-     * before an Apply writes it. A repair after the commit reconfigures the SDK, which drops a path the user added.
      */
     @RequiresEdt
-    private fun pass(all: Boolean = false) {
-        PairingRepairs.getInstance().flush()
+    private fun followTable(all: Boolean = false) {
         val sdks = touched.toList().also(touched::removeAll)
         val model = model ?: return
         if (!all && sdks.isEmpty()) return
@@ -161,8 +167,8 @@ class SdksService : Disposable {
 
     /**
      * Tells the open pages and the model's listeners the model is in line with the table again. A copy's home, and so its
-     * machine, can change under them with no [SdkModel.Listener] event: a page's Apply writes it, and [pass] refreshes it
-     * from the table or replaces the copy.
+     * machine, can change under them with no [SdkModel.Listener] event: a page's Apply writes it, and [followTable]
+     * refreshes it from the table or replaces the copy.
      */
     private fun modelChanged() {
         pages.forEach(Page::modelChanged)
@@ -218,7 +224,7 @@ class SdksService : Disposable {
         modelChanged()
     }
 
-    /** Runs inside the one write action [pass] takes for all the copies it refreshes. */
+    /** Runs inside the one write action [followTable] takes for all the copies it refreshes. */
     private fun refresh(copy: Sdk, original: Sdk) {
         val modificator = copy.sdkModificator
         modificator.name = original.name
@@ -418,8 +424,8 @@ class SdksService : Disposable {
 
     /**
      * The shared model, also holding the table SDKs on [sdk]'s machine, which its `reset` over the first open project, or
-     * over none, leaves out. It adds them and never resets, so the copies open pages hold stay valid, and [pass] takes in
-     * what the table gains on that machine later.
+     * over none, leaves out. It adds them and never resets, so the copies open pages hold stay valid, and [followTable]
+     * takes in what the table gains on that machine later.
      */
     @RequiresEdt
     fun modelHolding(sdk: Sdk): ProjectSdksModel = modelTakingIn(SdkEnvironment.machineOf(sdk))

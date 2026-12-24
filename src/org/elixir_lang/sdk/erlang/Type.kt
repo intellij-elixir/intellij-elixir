@@ -166,7 +166,7 @@ internal class Type : SdkType(ErlangSdkTypeId.ERLANG_SDK_TYPE_ID) {
      * frame in a stack trace names a file nothing indexed can find, and `gen_server.erl` is not
      * navigable.
      *
-     * Mirrors `ElixirSdkPathConfigurator.addSourcePaths`, which does the same for Elixir's
+     * Mirrors `ElixirSdkPathConfigurator.sourceRoots`, which does the same for Elixir's
      * `lib/<app>/lib`. Existing roots are removed first so a refresh does not accumulate
      * duplicates, matching that configurator.
      */

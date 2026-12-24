@@ -48,7 +48,6 @@ import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.config.caret
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.scope.call_definition_clause.LegacyWalkSource
-import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import java.io.File
 import java.lang.ref.Reference
 import org.elixir_lang.beam.psi.Module as BeamModule
@@ -61,10 +60,10 @@ class SourceOfCompiledHeavyTest : LegSdkFixtureTestCase() {
     override fun setUpSdk(sdk: Sdk) {
         // The sources `ElixirSdkPathConfigurator` attaches, and Erlang's `stdlib`, as `ElixirErlangClasspath` adds the Erlang
         // SDK's code paths.
+        attachSdkSources(module)
         val stdlib = stdlibEbin()
         WriteAction.runAndWait<Throwable> {
             sdk.sdkModificator.apply {
-                ElixirSdkPathConfigurator.addSourcePaths(this)
                 addRoot(LocalFileSystem.getInstance().refreshAndFindFileByIoFile(stdlib)!!, OrderRootType.CLASSES)
                 commitChanges()
             }

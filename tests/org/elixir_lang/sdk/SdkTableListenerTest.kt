@@ -13,6 +13,7 @@ import org.elixir_lang.sdk.SdkFixtures.settle
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.elixir.SdkRenames
 import org.elixir_lang.sdk.erlang_dependent.install
+import org.elixir_lang.sdk.wsl.RecordedReads
 
 /**
  * An Erlang SDK added at the stored Erlang home of an Elixir SDK set up while its pairing resolved to nothing gives that
@@ -55,6 +56,24 @@ class SdkTableListenerTest : PlatformTestCase() {
         settle()
 
         assertEquals(codePaths(added), codePathsUnder(elixirSdk, home))
+    }
+
+    fun testTheElixirSdksPathsAreSetOffTheEdtInOneWriteAction() {
+        val reads = RecordedReads().install(testRootDisposable)
+        val home = install("27", "27.3.4")
+        val elixirSdks = listOf(unpaired("Listener first Elixir", home), unpaired("Listener second Elixir", home))
+        val added = SdkFixtures.withCodePaths(SdkFixtures.erlangSdk("Listener shared Erlang", home))
+        val commits = RecordedCommits(elixirSdks, testRootDisposable)
+        reads.clear()
+
+        SdkFixtures.register(added)
+        SdkFixtures.waitUntil("both are set up") { elixirSdks.all { codePathsUnder(it, home) == codePaths(added) } }
+
+        for (elixirSdk in elixirSdks) {
+            assertEquals(elixirSdk.name, RecordedReads.IN_THE_BACKGROUND, reads.of(elixirSdk.homePath!!))
+        }
+        assertEquals("each is committed once", 2, commits.writeActions.size)
+        assertEquals("in one write action", 1, commits.writeActions.distinct().size)
     }
 
     fun testAnErlangSdkTheRegistrarRegistersAtAnUnpairedElixirSdksHomeSetsItUp() {

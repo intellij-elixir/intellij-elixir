@@ -177,6 +177,20 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
         assertEquals("the stored home's code paths", emptyList<String>(), codePathsUnder(page.elixirSdk, atStoredHome.homePath!!))
     }
 
+    fun testApplyLeavesThePathsSetWhenItReturns() {
+        val first = SdkFixtures.withCodePaths(erlang("Set at return first Erlang", "27", "27.3.4"))
+        val second = SdkFixtures.withCodePaths(erlang("Set at return second Erlang", "26", "26.2.5"))
+        val elixir = paired("Set at return", first.name, first.homePath!!)
+        val model = model(first, second, elixir)
+        ElixirSdkPathConfigurator.configure(elixir, model)
+        val page = open(model, elixir.name)
+        page.combo.selectedItem = model.findSdk(second.name)
+
+        page.configurable.apply()
+
+        SdkFixtures.assertCodePathsFollowed(page.elixirSdk, second, first.homePath!!)
+    }
+
     fun testARootAddedBeforeARePairsApplyIsKept() {
         val named = SdkFixtures.withCodePaths(erlang("Re-pair added root Erlang", "27", "27.3.4"))
         val atStoredHome = SdkFixtures.withCodePaths(erlang("Re-pair added root stored Erlang", "26", "26.2.5"))

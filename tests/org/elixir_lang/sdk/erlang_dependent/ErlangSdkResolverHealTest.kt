@@ -7,6 +7,7 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkModel
 import com.intellij.testFramework.registerOrReplaceServiceInstance
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.sdk.RecordedCommits
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.codePaths
 import org.elixir_lang.sdk.SdkFixtures.codePathsUnder
@@ -16,6 +17,7 @@ import org.elixir_lang.sdk.condition.intellijErlang
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.wsl.MockWslCompatService
+import org.elixir_lang.sdk.wsl.RecordedReads
 import org.elixir_lang.sdk.wsl.WslCompatService
 import java.util.concurrent.Callable
 import java.util.concurrent.atomic.AtomicInteger
@@ -51,6 +53,23 @@ class ErlangSdkResolverHealTest : PlatformTestCase() {
         SdkFixtures.settle()
 
         assertEquals("/fake/erlang/heal-by-name", storedErlangHome(elixirSdk))
+    }
+
+    @RequiresEdt
+    fun testTheElixirSdksPathsAreSetOffTheEdtInOneWriteAction() {
+        val reads = RecordedReads().install(testRootDisposable)
+        val home = SdkFixtures.erlangHomeWithEbin("27", "27.3.4")
+        val erlangSdk = SdkFixtures.withCodePaths(register(SdkFixtures.erlangSdk("Heal paths Erlang", home)))
+        val elixirSdk = register(SdkFixtures.elixirSdk("Heal paths Elixir", SdkFixtures.elixirHome("1.18.4")))
+        SdkFixtures.commitPairing(elixirSdk, erlangSdk.name)
+        val commits = RecordedCommits(listOf(elixirSdk), testRootDisposable)
+        reads.clear()
+
+        assertSame(erlangSdk, resolve(elixirSdk))
+        SdkFixtures.waitUntil("the healed SDK is set up") { codePathsUnder(elixirSdk, home) == codePaths(erlangSdk) }
+
+        assertEquals(RecordedReads.IN_THE_BACKGROUND, reads.of(elixirSdk.homePath!!))
+        assertEquals("the stored home, then the paths", 2, commits.writeActions.size)
     }
 
     @RequiresEdt

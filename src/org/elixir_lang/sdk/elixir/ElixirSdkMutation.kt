@@ -11,8 +11,6 @@ import org.elixir_lang.sdk.wsl.wslCompat
 
 /**
  * Write-side SDK mutation commands for Elixir SDK additional data.
- *
- * Caller-managed threading: all methods require an already-held write lock.
  */
 object ElixirSdkMutation {
 
@@ -20,7 +18,7 @@ object ElixirSdkMutation {
      * Applies dependent Erlang SDK selection and optional warning-suppress flag and naming marker updates
      * in a single committed SDK mutation.
      *
-     * @return whether the stored Erlang home changed, so [ElixirSdkPathConfigurator.followErlangHome] is owed.
+     * @return whether the stored Erlang home changed, so [elixirSdk]'s paths must be set up again.
      */
     @RequiresWriteLock
     fun applyDependencySelection(
@@ -32,16 +30,14 @@ object ElixirSdkMutation {
         ThreadingAssertions.assertWriteAccess()
         var rehomed = false
         mutateAdditionalData(elixirSdk) { data ->
-            val storedHome = ErlangPairing.storedHome(data.getErlangSdkHomePath())
+            rehomed = rehomes(data, erlangSdk)
             data.setErlangSdk(erlangSdk)
-            val home = ErlangPairing.storedHome(data.getErlangSdkHomePath())
-            rehomed = storedHome != home && !wslCompat.pathsEqualWslAware(storedHome, home)
             if (suppressOtpMismatchWarning != null) {
                 data.setSuppressOtpMismatchWarning(suppressOtpMismatchWarning)
             }
             if (namedByPlugin) data.setNamedByPlugin(true)
         }
-        // Read and cleared by the set-up that follows every write changing the home; a write keeping it has none.
+        // Cleared by the set-up that follows every write changing the home; a write keeping it has none.
         if (rehomed) elixirSdk.putUserData(ErlangDependentType.ERLANG_SDK_KEY, erlangSdk)
         return rehomed
     }
@@ -52,17 +48,11 @@ object ElixirSdkMutation {
         mutateAdditionalData(elixirSdk) { it.setNamedByPlugin(false) }
     }
 
-    /**
-     * Pairs with [erlangSdk] the Elixir SDKs in [sdks] that [storesPairingBefore] says store its pairing as it was before
-     * an edit. Every stored pairing is read before any is written. Returns those whose stored home this changes.
-     */
-    @RequiresWriteLock
-    fun repairPairings(sdks: Iterable<Sdk>, erlangSdk: Sdk, previousName: String, previousHome: String?): List<Sdk> {
-        ThreadingAssertions.assertWriteAccess()
-        val stale = sdks.filter { elixirSdk ->
-            elixirSdk.elixirAdditionalData?.let { storesPairingBefore(it, sdks, erlangSdk, previousName, previousHome) } == true
-        }
-        return stale.filter { applyDependencySelection(it, erlangSdk) }
+    /** Whether pairing [data]'s Elixir SDK with [erlangSdk] changes the Erlang home it stores. */
+    internal fun rehomes(data: SdkAdditionalData?, erlangSdk: Sdk?): Boolean {
+        val storedHome = ErlangPairing.storedHome(data?.getErlangSdkHomePath())
+        val home = ErlangPairing.storedHome(erlangSdk?.homePath)
+        return storedHome != home && !wslCompat.pathsEqualWslAware(storedHome, home)
     }
 
     /**

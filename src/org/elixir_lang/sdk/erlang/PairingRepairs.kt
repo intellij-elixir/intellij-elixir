@@ -11,13 +11,18 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.util.Disposer
 import com.intellij.util.concurrency.annotations.RequiresEdt
+import com.intellij.util.concurrency.annotations.RequiresWriteLock
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkTableChanges.Kind
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
-import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
+import org.elixir_lang.sdk.elixir.ElixirSdkPathFlow
+import org.elixir_lang.sdk.elixir.ElixirSdkPathInputs
+import org.elixir_lang.sdk.elixir.ElixirSdkPaths
 import org.elixir_lang.sdk.erlang_dependent.ErlangPairing
 import org.elixir_lang.sdk.erlang_dependent.Type.Companion.staticIsValidDependency
+import org.elixir_lang.sdk.erlang_dependent.elixirAdditionalData
 import org.jetbrains.annotations.TestOnly
 import java.util.IdentityHashMap
 
@@ -44,7 +49,7 @@ internal class PairingRepairs(private val scope: CoroutineScope) : Disposable {
     /** Each followed SDK's name and home as last seen. */
     private val known = IdentityHashMap<Sdk, Pairing>()
 
-    /** The first name and home each SDK had since the last [flush], which its Elixir SDKs still store. */
+    /** The first name and home each SDK had since its last repair, which its Elixir SDKs still store. */
     private val pending = IdentityHashMap<Sdk, Pairing>()
 
     /** Each open model, with how many holders opened it. */
@@ -116,42 +121,93 @@ internal class PairingRepairs(private val scope: CoroutineScope) : Disposable {
      */
     private fun schedule() {
         val application = ApplicationManager.getApplication()
-        val modality = if (application.isDispatchThread) ModalityState.current() else ModalityState.nonModal()
-        application.invokeLater(::flush, modality, application.disposed)
+        repairThen(if (application.isDispatchThread) ModalityState.current() else ModalityState.nonModal())
     }
 
-    /** Repairs now what the commits since the last pass left, before a reader shows a copy they leave stale. */
+    /**
+     * Repairs what the commits since the last pass left, with the code paths read in the background, and then runs [then]
+     * in the EDT event that wrote the repair. Nothing leaves [pending] before that event, so a [flush] meanwhile repairs
+     * it instead, and what was read for it is dropped.
+     */
+    fun repairThen(modality: ModalityState, then: () -> Unit = {}): Job {
+        var repair: Repair? = null
+        return service<ElixirSdkPathFlow>().emit(
+            modality,
+            inputs = { pendingRepair().also { repair = it }?.pathInputs() },
+            write = { repair?.write() },
+            then = {
+                repair?.tell()
+                then()
+            },
+        )
+    }
+
+    /**
+     * Repairs now what the commits since the last pass left, before a reader shows a copy they leave stale. It leaves
+     * [pending] only as it is written, so the queued pass still makes a repair whose read ends early.
+     */
     @RequiresEdt
     fun flush() {
-        val (changed, models) = synchronized(lock) {
-            (IdentityHashMap(pending).also { pending.clear() }) to open.keys.toList()
+        val repair = pendingRepair() ?: return
+        val paths = repair.pathInputs().map(ElixirSdkPaths::read)
+        WriteAction.run<Throwable> {
+            repair.write()
+            paths.forEach(ElixirSdkPaths::commit)
         }
-        if (changed.isEmpty()) return
-        val table = ProjectJdkTable.getInstance().allJdks.asList()
-        val moves = ErlangMoveRenames.before(changed, table, models)
-        val rehomed = WriteAction.compute<List<Sdk>, Throwable> {
-            changed.flatMap { (erlangSdk, was) -> repair(erlangSdk, was, table, models) }
-        }
-        // Against the table, which holds what was committed: a model's copy of the Erlang SDK may not yet.
-        ElixirSdkPathConfigurator.followErlangHome(rehomed)
-        // An open editor over a copy holds the roots it last read, which its next Apply would write back.
-        for (model in models) {
-            val copies = model.projectSdks.values
-            rehomed.filter { sdk -> copies.any { it === sdk } }.forEach { model.multicaster.sdkChanged(it, it.name) }
-        }
-        ErlangMoveRenames.rename(moves, models, scope, this)
+        repair.tell()
     }
 
-    /** Pairs with [erlangSdk] the SDKs in [table] and [models] that store [was]; returns those paired at another home. */
-    private fun repair(erlangSdk: Sdk, was: Pairing, table: List<Sdk>, models: List<ProjectSdksModel>): List<Sdk> {
-        if (table.none { it === erlangSdk }) return emptyList()
-        val copies = models.map { model ->
-            // Its own copy of the Erlang SDK may still be stale, and would read as another SDK holding the old pairing.
-            val own = model.projectSdks[erlangSdk]
-            model.projectSdks.values.filter { it !== own }
+    @RequiresEdt
+    private fun pendingRepair(): Repair? {
+        val (changed, models) = synchronized(lock) { IdentityHashMap(pending) to open.keys.toList() }
+        return if (changed.isEmpty()) null else Repair(changed, models)
+    }
+
+    /** What the Erlang SDKs [changed], each with its name and home from before, leave to write in the table and [models]. */
+    private inner class Repair(private val changed: Map<Sdk, Pairing>, private val models: List<ProjectSdksModel>) {
+        private val table = ProjectJdkTable.getInstance().allJdks.asList()
+        private val moves = ErlangMoveRenames.before(changed, table, models)
+
+        /** Each Elixir SDK whose pairing is written, with the Erlang SDK it names. */
+        private val pairings = changed.flatMap { (erlangSdk, was) -> stale(erlangSdk, was).map { it to erlangSdk } }
+            .distinctBy { (elixirSdk) -> elixirSdk }
+        private val rehomed =
+            pairings.filter { (elixirSdk, erlangSdk) -> ElixirSdkMutation.rehomes(elixirSdk.elixirAdditionalData, erlangSdk) }
+
+        /** The SDKs in [table] and [models] that store [erlangSdk]'s pairing as it [was]. */
+        private fun stale(erlangSdk: Sdk, was: Pairing): List<Sdk> {
+            if (table.none { it === erlangSdk }) return emptyList()
+            val copies = models.map { model ->
+                // Its own copy of the Erlang SDK may still be stale, and would read as another SDK holding the old pairing.
+                val own = model.projectSdks[erlangSdk]
+                model.projectSdks.values.filter { it !== own }
+            }
+            return (listOf(table) + copies).flatMap { sdks ->
+                sdks.filter { sdk ->
+                    sdk.elixirAdditionalData
+                        ?.let { ElixirSdkMutation.storesPairingBefore(it, sdks, erlangSdk, was.name, was.home) } == true
+                }
+            }
         }
-        return (listOf(table) + copies).flatMap { sdks ->
-            ElixirSdkMutation.repairPairings(sdks, erlangSdk, was.name, was.home)
+
+        /** Against the table, which holds what was committed: a model's copy of the Erlang SDK may not yet. */
+        fun pathInputs() = rehomed.map { (elixirSdk, erlangSdk) -> ElixirSdkPathInputs.of(elixirSdk, erlangSdk) }
+
+        @RequiresWriteLock
+        fun write() {
+            synchronized(lock) { pending.keys.removeAll(changed.keys) }
+            pairings.forEach { (elixirSdk, erlangSdk) -> ElixirSdkMutation.applyDependencySelection(elixirSdk, erlangSdk) }
+        }
+
+        @RequiresEdt
+        fun tell() {
+            // An open editor over a copy holds the roots it last read, which its next Apply would write back.
+            for (model in models) {
+                val copies = model.projectSdks.values
+                rehomed.map { it.first }.filter { sdk -> copies.any { it === sdk } }
+                    .forEach { model.multicaster.sdkChanged(it, it.name) }
+            }
+            ErlangMoveRenames.rename(moves, models, scope, this@PairingRepairs)
         }
     }
 

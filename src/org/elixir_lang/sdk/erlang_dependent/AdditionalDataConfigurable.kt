@@ -500,7 +500,7 @@ class AdditionalDataConfigurable(
     }
 
     /** The paired Erlang SDK's code paths onto [sdk]. */
-    private fun followErlangHome(sdk: Sdk) = ElixirSdkPathConfigurator.followErlangHome(listOf(sdk), sdkModel)
+    private fun followErlangHome(sdk: Sdk) = ElixirSdkPathConfigurator.configure(sdk, sdkModel)
 
     /** What the combo, the checkbox and the path lists show is now what the SDK stores. */
     private fun markStored() {
