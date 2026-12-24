@@ -3,11 +3,16 @@ package org.elixir_lang.code_insight.enter
 import com.intellij.codeInsight.CodeInsightSettings
 import com.intellij.codeInsight.editorActions.enter.EnterHandlerDelegate
 import com.intellij.codeInsight.highlighting.BraceMatchingUtil
+import com.intellij.codeInsight.lookup.Lookup
+import com.intellij.codeInsight.lookup.LookupManager
 import com.intellij.injected.editor.EditorWindow
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.actionSystem.DataContext
+import com.intellij.openapi.actionSystem.IdeActions
+import com.intellij.openapi.editor.Caret
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.actionSystem.EditorActionHandler
+import com.intellij.openapi.editor.actionSystem.EditorActionManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Ref
 import com.intellij.psi.PsiDocumentManager
@@ -113,12 +118,43 @@ class EndAfterDoEnterHandler : EnterHandlerDelegate {
 
         document.replaceString(hostNext + 1, hostNext + 1 + doIndent.length, DocumentUtil.getIndent(document, callStart))
     }
+}
 
-    private fun endsDo(editor: Editor, offset: Int): Boolean {
-        if (offset == 0) return false
+/**
+ * Enter on a completion list whose highlighted item is the `do` already typed is the editor's Enter, so that
+ * [EndAfterDoEnterHandler] writes its `end`. Any other item is chosen as before.
+ */
+class EndAfterDoLookupHandler(private val original: EditorActionHandler) : EditorActionHandler() {
+    override fun isEnabledForCaret(editor: Editor, caret: Caret, dataContext: DataContext?): Boolean =
+        original.isEnabled(editor, caret, dataContext)
 
-        val iterator = editor.highlighter.createIterator(offset - 1)
+    override fun doExecute(editor: Editor, caret: Caret?, dataContext: DataContext?) {
+        val lookup = LookupManager.getActiveLookup(editor)
 
-        return !iterator.atEnd() && iterator.tokenType == ElixirTypes.DO && iterator.end == offset
+        if (lookup != null && isTypedDo(lookup)) {
+            val typedIn = lookup.editor
+            editor.project?.let(LookupManager::hideActiveLookup)
+            EditorActionManager.getInstance()
+                .getActionHandler(IdeActions.ACTION_EDITOR_ENTER)
+                .execute(typedIn, null, dataContext)
+        } else {
+            original.execute(editor, caret, dataContext)
+        }
     }
+
+    /** Told by the item's text: any item that reads `do` with `do` typed would only write it again. */
+    private fun isTypedDo(lookup: Lookup): Boolean {
+        val item = lookup.currentItem ?: return false
+
+        return lookup.psiFile is ElixirFile && item.lookupString == "do" && lookup.itemPattern(item) == "do" &&
+            endsDo(lookup.editor, lookup.editor.caretModel.offset)
+    }
+}
+
+private fun endsDo(editor: Editor, offset: Int): Boolean {
+    if (offset == 0) return false
+
+    val iterator = editor.highlighter.createIterator(offset - 1)
+
+    return !iterator.atEnd() && iterator.tokenType == ElixirTypes.DO && iterator.end == offset
 }

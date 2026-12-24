@@ -61,20 +61,55 @@ class EndAfterDoTest : PlatformTestCase() {
     }
 
     fun testEndAfterDoInDocumentationCode() {
-        check(
-            listOf(
-                Row(
-                    "defmodule M do\n  @doc \"\"\"\n  Text\n\n      <caret>\n  \"\"\"\nend\n",
-                    "case g(x) do",
-                    "defmodule M do\n  @doc \"\"\"\n  Text\n\n      case g(x) do\n        ▮\n      end\n  \"\"\"\nend\n",
-                )
-            ),
-            list = false
+        val rows = listOf(
+            Row(
+                "defmodule M do\n  @doc \"\"\"\n  Text\n\n      <caret>\n  \"\"\"\nend\n",
+                "case g(x) do",
+                "defmodule M do\n  @doc \"\"\"\n  Text\n\n      case g(x) do\n        ▮\n      end\n  \"\"\"\nend\n",
+            )
         )
+
+        check(rows, list = false)
+        check(rows, list = true)
+    }
+
+    fun testEndAfterDoAtTwoCarets() {
+        val rows = listOf(
+            Row(
+                "def f(a) do\n  <caret>\nend\ndef g(a) do\n  <caret>\nend\n",
+                "if a do",
+                "def f(a) do\n  if a do\n    ▮\n  end\nend\ndef g(a) do\n  if a do\n    ▮\n  end\nend\n",
+            )
+        )
+
+        check(rows, list = true, listOpen = true)
+        check(rows, list = false)
+    }
+
+    fun testEndAfterDoWithTheListOpen() {
+        check(bareNameRows(), list = true, listOpen = true)
     }
 
     fun testEndAfterDoBeforeTheListOpens() {
         check(bareNameRows(), list = false)
+    }
+
+    fun testNoSecondEnd() {
+        check(
+            listOf(
+                Row(
+                    "defmodule M do\n  <caret>\n    x\n  end\nend\n",
+                    "def foo(x) do",
+                    "defmodule M do\n  def foo(x) do\n    ▮\n    x\n  end\nend\n",
+                ),
+                Row(
+                    "defmodule M do\n  def f(user) do\n    <caret>\n      x\n    end\n  end\nend\n",
+                    "case user do",
+                    "defmodule M do\n  def f(user) do\n    case user do\n      ▮\n      x\n    end\n  end\nend\n",
+                ),
+            ),
+            list = true
+        )
     }
 
     fun testInsideBrackets() {
@@ -90,6 +125,7 @@ class EndAfterDoTest : PlatformTestCase() {
             ),
         )
 
+        check(rows, list = true)
         check(rows, list = false)
     }
 
@@ -151,7 +187,9 @@ class EndAfterDoTest : PlatformTestCase() {
         val was = settings.INSERT_BRACE_ON_ENTER
         settings.INSERT_BRACE_ON_ENTER = false
         try {
-            check(listOf(inBody("case user do", closing = null), inModule("def foo(x) do", closing = null)), list = false)
+            val case = inBody("case user do", closing = null)
+            check(listOf(case), list = true, listOpen = true)
+            check(listOf(case, inModule("def foo(x) do", closing = null)), list = false)
         } finally {
             settings.INSERT_BRACE_ON_ENTER = was
         }
@@ -191,7 +229,22 @@ class EndAfterDoTest : PlatformTestCase() {
             ),
         )
 
+        check(rows, list = true)
         check(rows, list = false)
+    }
+
+    fun testOtherItemsAreAccepted() {
+        check(
+            listOf(
+                Row(
+                    "defmodule M do\n  <caret>\n  def f, do: 1\nend\n",
+                    "@doc",
+                    "defmodule M do\n  @doc \"\"\"\n  \n  \"\"\"\n  ▮\n  def f, do: 1\nend\n",
+                )
+            ),
+            list = true,
+            listOpen = true
+        )
     }
 
     /** [text] with its caret, typed there [typed], then Enter, leaving [expected], `▮` the caret. */
