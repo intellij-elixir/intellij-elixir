@@ -2,6 +2,7 @@ package org.elixir_lang.expander
 
 import org.elixir_lang.NameArity
 import org.elixir_lang.language_level.ElixirLanguageFeature.ESCAPED_REGEX_IMPORTS_ON_OTP_28_1
+import org.elixir_lang.language_level.ElixirLanguageFeature.ESCAPED_REGEX_RECOMPILES_ON_OTP_28
 import org.elixir_lang.language_level.ElixirLanguageFeature.REGEX_COMPILED_AT_RUN_TIME_ON_OTP_28
 import org.elixir_lang.language_level.ElixirLanguageFeature.REGEX_EXPORT_MODIFIER
 import org.elixir_lang.lowering.ElixirAst
@@ -113,6 +114,14 @@ class RegexImportProbeTest : SdkProbeTestCase(accounting = true) {
 
     /** Elixir gives such a macro bytes the expander can't build, so what it makes of them is never `Known`. */
     fun testAMacroReadingAnExpandedRegexIsNotKnown() {
+        val level = legLevel()
+        // No bytes there: `~r` is a call that compiles at run time, or its struct holds one.
+        if (REGEX_COMPILED_AT_RUN_TIME_ON_OTP_28.isSufficient(level) ||
+            ESCAPED_REGEX_RECOMPILES_ON_OTP_28.isSufficient(level) && !ESCAPED_REGEX_IMPORTS_ON_OTP_28_1.isSufficient(level)
+        ) {
+            return
+        }
+
         val expansions = listOf(
             "@x {token}.Reader.expanded(~r/a/)\ndef a, do: @x",
             "@x {token}.Reader.once(~r/a/)\ndef a, do: @x",
