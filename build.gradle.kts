@@ -38,6 +38,8 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 import quoter.QuoterService
+import quoter.tasks.FixtureDigest
+import quoter.tasks.GetFixtureDepsTask
 import quoter.tasks.GetQuoterDepsTask
 import quoter.tasks.ReleaseQuoterTask
 import quoter.tasks.StartQuoterTask
@@ -70,7 +72,6 @@ import versioning.ChangelogSettings
 import versioning.GitSourceIdValueSource
 import versioning.PluginVersion
 import versioning.VersionFetcher
-import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.time.Duration
 import java.util.*
@@ -966,93 +967,69 @@ val getQuoterDeps: TaskProvider<GetQuoterDepsTask> = tasks.register<GetQuoterDep
 }
 
 /**
- * A fixture's dependencies, `MIX_HOME` and `MIX_ARCHIVES` under [dir], which the test JVM is given as the system
- * properties `elixir.<property>.deps`, `.mixHome` and `.mixArchives`.
+ * A fixture's dependencies, their `_build`, `MIX_HOME` and `MIX_ARCHIVES` under [dir], which the test JVM is given as the
+ * system properties `elixir.<property>.deps`, `.build`, `.mixHome` and `.mixArchives`.
  */
 class FixtureCache(property: String, dir: Directory) {
     val deps: Directory = dir.dir("deps")
+    val build: Directory = dir.dir("_build")
     val mixHome: Directory = dir.dir("mix_home")
     val mixArchives: Directory = dir.dir("mix_archives")
 
     val systemProperties: List<Pair<String, File>> =
-        listOf("deps" to deps, "mixHome" to mixHome, "mixArchives" to mixArchives).map { (name, dir) -> "elixir.$property.$name" to dir.asFile }
+        listOf("deps" to deps, "build" to build, "mixHome" to mixHome, "mixArchives" to mixArchives)
+            .map { (name, dir) -> "elixir.$property.$name" to dir.asFile }
 
     val directories: List<File> get() = systemProperties.map { (_, dir) -> dir }
 }
 
-/**
- * An expander test fixture's [cache], the task that fetches its dependencies into it ([fetch]), and the digest of the
- * lock it fetches for the requested Elixir ([lockDigest]).
- */
-class ExpanderFixture(val cache: FixtureCache, val fetch: TaskProvider<GetQuoterDepsTask>, val lockDigest: Provider<String>)
+/** An expander test fixture's [cache], and the task that fetches its dependencies and compiles them into it ([fetch]). */
+class ExpanderFixture(val cache: FixtureCache, val fetch: TaskProvider<GetFixtureDepsTask>, val digest: Provider<String>)
 
-/** The SHA-256 of [lock], `none` where it doesn't exist. */
-fun digestOf(lock: RegularFile): Provider<String> =
-    providers.fileContents(lock).asBytes
-        .map { bytes -> MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) } }
-        .orElse("none")
+/** The `MIX_ENV` the expander test fixtures compile in, in Gradle and in the tests. */
+val fixtureMixEnv = "dev"
 
 /**
  * The expander test fixture, the Mix project at [path], that [property] names: its system properties, its cache
  * directory (`ectoFixture`'s is `<pair>-ecto-fixture`) and its fetch task (`getEctoFixtureDeps`). Its dependencies are
- * fetched into the cache, never beside the committed project, with a MIX_HOME and MIX_ARCHIVES of their own, since
- * getQuoterDeps declares the quoter's as its outputs. [declare] declares the fetch's inputs and the Elixir it runs
- * for, and [lockDigest] is the digest of the lock it fetches for the requested Elixir.
+ * fetched and compiled into the cache, never beside the committed project, with a MIX_HOME and MIX_ARCHIVES of their own,
+ * since getQuoterDeps declares the quoter's as its outputs. [declare] declares the Elixir it runs for.
  */
-fun expanderFixture(
-    property: String,
-    path: Directory,
-    description: String,
-    lockDigest: Provider<String>,
-    declare: GetQuoterDepsTask.() -> Unit,
-): ExpanderFixture {
+fun expanderFixture(property: String, path: Directory, description: String, declare: GetFixtureDepsTask.() -> Unit): ExpanderFixture {
     val cache = FixtureCache(property, cachePath.dir("$quoterPairToken-${property.replace(Regex("([a-z])([A-Z])"), "$1-$2").lowercase()}"))
-    val fetch = tasks.register<GetQuoterDepsTask>("get${property.replaceFirstChar(Char::uppercaseChar)}Deps") {
+    val digest = providers.of(FixtureDigest::class) { parameters.project = path }
+    val fetch = tasks.register<GetFixtureDepsTask>("get${property.replaceFirstChar(Char::uppercaseChar)}Deps") {
         this.description = description
         dependsOn(resolveElixirErlangSdks)
 
         projectDir.set(path)
         depsDir.set(cache.deps)
+        buildDir.set(cache.build)
+        this.digest.set(digest)
         sdkProperties.set(sdkPropertiesFile)
         mixHome.set(cache.mixHome)
         mixArchives.set(cache.mixArchives)
-        mixEnv.set("dev")
+        mixEnv.set(fixtureMixEnv)
 
         declare()
     }
 
-    return ExpanderFixture(cache, fetch, lockDigest)
+    return ExpanderFixture(cache, fetch, digest)
 }
 
 /**
  * The expander test fixture at [path] with a lock for each Elixir it is tested on, in `locks/`, its `mix.exs` choosing
  * the one for the running Elixir, fetched for an Elixir it has a lock for. [name] names it in the task's text.
  */
-fun lockedExpanderFixture(property: String, path: Directory, name: String): ExpanderFixture {
-    val locks = path.dir("locks")
-
-    return expanderFixture(
-        property,
-        path,
-        "Fetches the $name fixture's dependencies, for an Elixir it has a lock for",
-        digestOf(locks.file("$elixirVersion.lock")),
-    ) {
-        inputs.file(path.file("mix.exs"))
-            .withPropertyName("mixExs")
-            .withPathSensitivity(PathSensitivity.RELATIVE)
-        // Every lock, since which one `mix.exs` reads is known only once the SDK is resolved.
-        inputs.dir(locks)
-            .withPropertyName("mixLocks")
-            .withPathSensitivity(PathSensitivity.RELATIVE)
-
+fun lockedExpanderFixture(property: String, path: Directory, name: String): ExpanderFixture =
+    expanderFixture(property, path, "Fetches and compiles the $name fixture's dependencies, for an Elixir it has a lock for") {
         // The resolved Elixir's, as `mix.exs` and the test read it: `-PelixirVersion=1.20` resolves to a 1.20.4.
         val resolvedSdks = sdkPropertiesFile.get().asFile
-        val lockDir = locks.asFile
+        val lockDir = path.dir("locks").asFile
         onlyIf("the $name fixture has a lock for this Elixir") {
             File(lockDir, "${readPropertiesFile(resolvedSdks)["elixir.version"]}.lock").isFile
         }
     }
-}
 
 val ectoFixture = lockedExpanderFixture("ectoFixture", layout.projectDirectory.dir("testData/org/elixir_lang/expander/ecto"), "Ecto")
 
@@ -1069,19 +1046,8 @@ val phoenixRouterFixturePath: Directory = layout.projectDirectory.dir("testData/
 val phoenixRouterFixture = expanderFixture(
     "phoenixRouterFixture",
     phoenixRouterFixturePath,
-    "Fetches the Phoenix router fixture's dependencies, for the Elixir its lock resolved under",
-    providers.fileContents(phoenixRouterFixturePath.file("elixir-version")).asText
-        .flatMap { version -> if (version.trim() == elixirVersion) digestOf(phoenixRouterFixturePath.file("mix.lock")) else providers.provider { "none" } },
+    "Fetches and compiles the Phoenix router fixture's dependencies, for the Elixir its lock resolved under",
 ) {
-    for (name in listOf("mix.exs", "mix.lock", "elixir-version")) {
-        inputs.file(phoenixRouterFixturePath.file(name))
-            .withPropertyName(name)
-            .withPathSensitivity(PathSensitivity.RELATIVE)
-    }
-
-    // Mix takes a git dependency as checked out by its `.git`, which the build cache doesn't store.
-    outputs.doNotCacheIf("its git dependencies need their `.git`") { true }
-
     val resolvedSdks = sdkPropertiesFile.get().asFile
     val version = phoenixRouterFixturePath.file("elixir-version").asFile
     onlyIf("the Phoenix router fixture's lock resolved under this Elixir") {
@@ -1091,9 +1057,9 @@ val phoenixRouterFixture = expanderFixture(
 
 val expanderFixtures = listOf(ectoFixture, phoenixComponentFixture, phoenixRouterFixture)
 
-// CI runs this before it saves the Elixir cache, so the cache holds every fixture's dependencies.
+// CI runs this before it saves the Elixir cache, so the cache holds every fixture's compiled dependencies.
 val getExpanderFixtureDeps: TaskProvider<Task> = tasks.register("getExpanderFixtureDeps") {
-    description = "Fetches the dependencies of each expander test fixture"
+    description = "Fetches and compiles the dependencies of each expander test fixture"
     dependsOn(expanderFixtures.map { it.fetch })
 }
 
@@ -1164,10 +1130,8 @@ tasks.register<CachePathsTask>("quoterCachePaths") {
             // Sockets, not build output - actions/cache cannot archive them.
             "!cache/**/tmp/pipe/**"
     )
-    // The cache is saved only when its key misses, so a lock bump must change the key for the new dependencies to
-    // be saved. CI asks for this before any SDK is resolved, so the lock is named by the requested Elixir, which
-    // CI gives in full.
-    key.set(expanderFixtures.map { it.lockDigest }.reduce { digests, digest -> digests.zip(digest) { a, b -> "$a-$b" } })
+    // The cache is saved only when its key misses, so whatever makes a fixture's dependencies compile again must change it.
+    key.set(expanderFixtures.map { it.digest }.reduce { digests, digest -> digests.zip(digest) { a, b -> "$a-$b" } })
 }
 
 // --- Elixir parsing corpus ---
@@ -1323,6 +1287,7 @@ tasks.named<Test>("test") {
     val quoterAvailability = quoterAvailabilityFile.asFile
     val quoterStarted = quoterStartedFile.asFile
     val corpusRoot = elixirParsingCorpusRoot.asFile.takeIf { elixirParsingCorpus.isNotEmpty() }
+    systemProperty("elixir.fixtureMixEnv", fixtureMixEnv)
     val fixtureMix = expanderFixtures.flatMap { it.cache.systemProperties }
     doFirst {
         // `startQuoter` writes the start marker every run and copies the build marker's reason when it
@@ -1331,8 +1296,8 @@ tasks.named<Test>("test") {
         val effective = if (quoterStarted.isFile) quoterStarted else quoterAvailability
         environment(elixirTestEnvironment(sdkProps.get().asFile, effective))
         corpusRoot?.let { environment("ELIXIR_PARSING_CORPUS", it.absolutePath) }
-        // Set here rather than as inputs: each is a path under this checkout, and the lock that decides what the
-        // deps hold is already an input as part of testData.
+        // Set here rather than as inputs: each is a path under this checkout, and the files that decide what
+        // it holds are already inputs as part of testData.
         fixtureMix.forEach { (name, dir) -> systemProperty(name, dir.absolutePath) }
     }
 

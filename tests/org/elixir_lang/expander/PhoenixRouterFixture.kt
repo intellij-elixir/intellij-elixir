@@ -57,8 +57,7 @@ internal object PhoenixRouterFixture {
             val from = routeTie.getOrThrow()?.project ?: return@runCatching null
 
             compile("route-tie-compile", "phoenixRouterFixture") { project ->
-                // LiveView links `node_modules` into `phoenix-colocated` on each compile, and copyDir can't copy the link.
-                FileUtil.copyDir(from, project) { it.name != "node_modules" }
+                FileUtil.copyDir(from, project) { it != File(from, "_build") && it != File(from, "deps") }
                 val dev = File(project, "config/dev.exs")
                 val text = dev.readText()
                 check(RUNTIME_INIT in text) { "${dev.path} no longer sets $RUNTIME_INIT" }

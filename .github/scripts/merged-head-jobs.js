@@ -31,6 +31,8 @@ const EVENTS = new Set(['push', 'schedule']);
 //   buildSrc, *.gradle*, wrapper, version catalogs
 //                                    what setup-gradle's Gradle User Home holds, and what the Gradle tasks
 //                                    that emit the quoter and corpus cache paths and keys compute
+//   the expander fixtures' mix.exs, locks, elixir-version and config
+//                                    the quoter key (FixtureDigest), and the compiled dependencies its cache holds
 const CACHE_INPUTS = [
   /^\.github\/ci-versions\.json$/,
   /^\.github\/workflows\/shared-test\.yml$/,
@@ -42,6 +44,7 @@ const CACHE_INPUTS = [
   /(^|\/)gradle-wrapper\.properties$/,
   /(^|\/)gradle\/[^/]*\.versions\.toml$/,
   /(^|\/)versions\.properties$/,
+  /^testData\/org\/elixir_lang\/expander\/[^/]+\/(mix\.exs$|mix\.lock$|elixir-version$|locks\/|config\/)/,
 ];
 
 function run() {

@@ -442,7 +442,9 @@ suite reports a single failing test saying so.
 `EctoFixtureTest` compiles `testData/org/elixir_lang/expander/ecto`, a Mix project using Ecto, and compares the
 plugin's expansion of its queries with Elixir's. The project's dependencies are pinned per Elixir version in
 `locks/<elixir version>.lock`. On a cold cache `getEctoFixtureDeps` fetches them from Hex into
-`cache/<pair>-ecto-fixture/deps`, with hex and rebar of its own beside them, never into `testData`. An Elixir with
+`cache/<pair>-ecto-fixture/deps` and compiles them into `_build` beside it, with hex and rebar of its own, never into
+`testData`. It compiles them again only when the project's `mix.exs`, locks or `config/` change; deleting the
+`<pair>-ecto-fixture` directory starts afresh. An Elixir with
 no lock fetches nothing and the test asserts nothing; a lock whose dependencies are missing fails the test by name.
 To pin another Elixir, run `MIX_DEPS_PATH=<a scratch directory> mix deps.get` in the project with that Elixir,
 which writes its lock.
