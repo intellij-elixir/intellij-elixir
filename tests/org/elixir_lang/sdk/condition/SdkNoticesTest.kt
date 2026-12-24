@@ -868,7 +868,7 @@ class SdkNoticesTest : HeavyTestCase() {
 
         ToolManagerSdkCheckerService.getInstance(project)
 
-        SdkFixtures.waitUntil("mise's offer added: ${shown()}") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
+        SdkFixtures.waitUntil("mise's offer added") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
         assertTrue("the first expired", first.isExpired)
         assertEquals(listOf(listOf("hub has no Elixir SDK.")), shown().map(Shown::lines))
     }
@@ -960,7 +960,7 @@ class SdkNoticesTest : HeavyTestCase() {
         // On screen, so the offer replaces it with a notice that holds the offer's link and is then dismissed.
         onScreen(posted().single())
         ToolManagerSdkCheckerService.getInstance(project)
-        SdkFixtures.waitUntil("mise's offer for both: ${shown()}") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
+        SdkFixtures.waitUntil("mise's offer for both") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
         val first = posted().last()
         val working = paired("Working").first
         // The SDKs the click registers.
@@ -1531,7 +1531,7 @@ class SdkNoticesTest : HeavyTestCase() {
         rescan()
         onScreen(posted().single())
         ToolManagerSdkCheckerService.getInstance(project)
-        SdkFixtures.waitUntil("mise's offer: ${shown()}") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
+        SdkFixtures.waitUntil("mise's offer") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
 
         click(posted().last(), CONFIGURE_FROM_MISE, project)
 
@@ -1559,7 +1559,7 @@ class SdkNoticesTest : HeavyTestCase() {
 
         ToolManagerSdkCheckerService.getInstance(project)
 
-        SdkFixtures.waitUntil("mise's offer replaces Use: ${shown()}") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
+        SdkFixtures.waitUntil("mise's offer replaces Use") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
     }
 
     fun testAnOpenNoticeIsReplacedAsUsesOfferComesAndGoes() {
@@ -1690,7 +1690,7 @@ class SdkNoticesTest : HeavyTestCase() {
 
         assertNothingWritten(hub)
         assertTrue("the refused link's notification expired", notice.isExpired)
-        SdkFixtures.waitUntil("the click's scan tells the notice again: ${shown()}") { shown().isNotEmpty() }
+        SdkFixtures.waitUntil("the click's scan tells the notice again") { shown().isNotEmpty() }
         assertEquals(listOf(listOf(CHOOSE_ELIXIR_SDK)), shown().map(Shown::links))
     }
 
@@ -1709,7 +1709,7 @@ class SdkNoticesTest : HeavyTestCase() {
         click(notice, use(elixir), project)
 
         assertNothingWritten(hub)
-        SdkFixtures.waitUntil("the click's scan replaces the notice: ${shown()}") { shown().singleOrNull()?.links == listOf(CHOOSE_ELIXIR_SDK) }
+        SdkFixtures.waitUntil("the click's scan replaces the notice") { shown().singleOrNull()?.links == listOf(CHOOSE_ELIXIR_SDK) }
         assertTrue("the first expired", notice.isExpired)
     }
 

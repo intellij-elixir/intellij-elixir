@@ -167,7 +167,7 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
 
         WriteAction.runAndWait<Throwable> { FacetUtil.deleteFacet(facet) }
 
-        SdkFixtures.waitUntil("an Elixir facet removed re-scans: latest ${modules()}") { modules()?.containsKey(module.name) == false }
+        SdkFixtures.waitUntil("an Elixir facet removed re-scans") { modules()?.containsKey(module.name) == false }
     }
 
     fun testAModuleSdkSetReScans() {
@@ -745,7 +745,7 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
         ProjectSdkConditions(project, scope).also { Disposer.register(testRootDisposable, it) }
 
         SdkFixtures.waitUntil("the first scan's classpath read ended it") { disposed.thrown.get() }
-        SdkFixtures.waitUntil("the held file was published by a later scan, ${sync.counts}", 30_000) { sync.isIdle }
+        SdkFixtures.waitUntil("the held file was published by a later scan", 30_000) { sync.isIdle }
     }
 
     fun testRescanReturnsOnceTheBannersAreUpdated() {
