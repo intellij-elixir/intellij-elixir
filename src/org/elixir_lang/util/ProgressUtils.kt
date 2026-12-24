@@ -2,6 +2,7 @@ package org.elixir_lang.util
 
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.platform.ide.progress.ModalTaskOwner
+import com.intellij.platform.ide.progress.TaskCancellation
 import com.intellij.platform.ide.progress.runWithModalProgressBlocking
 
 /**
@@ -11,6 +12,9 @@ import com.intellij.platform.ide.progress.runWithModalProgressBlocking
  * Use [skipModalIf] when the modal progress dialog must not be shown - for example, when a write
  * action is already held on the EDT (`ApplicationManager.getApplication().isWriteAccessAllowed`),
  * because starting modal progress from inside a write action would deadlock.
+ *
+ * The dialog has no Cancel button: a caller has often written part of its change by then, so a Cancel that throws would
+ * leave it half done.
  *
  * Use this to guard any blocking subprocess or I/O call that may be triggered from the EDT.
  *
@@ -26,7 +30,7 @@ fun <T> runWithEdtGuard(
 ): T {
     val app = ApplicationManager.getApplication()
     return if (app.isDispatchThread && !skipModalIf()) {
-        runWithModalProgressBlocking(ModalTaskOwner.guess(), title) { block() }
+        runWithModalProgressBlocking(ModalTaskOwner.guess(), title, TaskCancellation.nonCancellable()) { block() }
     } else {
         block()
     }
