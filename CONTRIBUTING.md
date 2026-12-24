@@ -354,9 +354,10 @@ leave out. Each fork keeps its own index in the
 sandbox's `system-test-fork-<n>` between builds, so a stale index is reset by deleting `system-test*`, not
 just `system-test`.
 
-`gradle/test-class-times.tsv` lists each test class that takes a second or more on CI, with its seconds. CI splits each
-leg's suite into two jobs by it: `-PtestPart=heavy` runs the slowest classes, up to half of the listed time, and
-`-PtestPart=rest` everything else. An old file, or a class it doesn't list, costs time and nothing else.
+`gradle/test-class-times.tsv` lists each test class that takes a second or more on CI, with its seconds. The build deals
+those classes to the test JVMs longest first, each to the one with the least so far, and the others in turn after them.
+CI also splits each leg's suite into two jobs by it: `-PtestPart=heavy` runs the slowest classes, up to half of the
+listed time, and `-PtestPart=rest` everything else. An old file, or a class it doesn't list, costs time and nothing else.
 Record it again when the "Run tests" steps of a leg's two jobs differ by more than about 5 minutes, from the results of a
 run of the `Test` workflow:
 

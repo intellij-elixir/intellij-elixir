@@ -69,28 +69,29 @@ object TestPartition {
 /**
  * Narrows the run to `-PtestPart=heavy|rest`, by the [recorded] times ([TestClassTimes]), and leaves out
  * [TestPartition.VERSION_INDEPENDENT] when `-PtestVersionIndependent` is false and [TestPartition.EXHAUSTIVE] when
- * `-PtestExhaustive` is false. With none set every class runs.
+ * `-PtestExhaustive` is false. With none set every class runs. Returns the times of the classes the run is left with,
+ * longest first.
  */
-fun Test.partition(properties: ProviderFactory, recorded: Provider<String>) {
+fun Test.partition(properties: ProviderFactory, recorded: Provider<String>): List<TestClassTime> {
     val part = properties.gradleProperty("testPart").orNull?.let(TestPart::parse)
     val leftOut = buildList {
         if (!properties.flag("testVersionIndependent")) addAll(TestPartition.VERSION_INDEPENDENT)
         if (!properties.flag("testExhaustive")) addAll(TestPartition.EXHAUSTIVE)
     }
     leftOut.forEach(filter::excludeTestsMatching)
-    if (part == null) return
 
     val times = TestClassTimes.parse(recorded.getOrElse(""))
         .filter { time -> leftOut.none { TestPartition.matches(it, time.name) } }
         .sortedWith(compareByDescending(TestClassTime::seconds).thenBy(TestClassTime::name))
+    if (part == null) return times
 
     val heavy = TestPartition.heavy(times)
     // With nothing to include, the heavy part would run every class.
     if (heavy.isEmpty()) throw GradleException("testPart needs the recorded test class times, which name too few classes to split")
 
-    when (part) {
-        TestPart.HEAVY -> heavy.forEach { filter.includeTestsMatching(it.name) }
-        TestPart.REST -> heavy.forEach { filter.excludeTestsMatching(it.name) }
+    return when (part) {
+        TestPart.HEAVY -> heavy.onEach { filter.includeTestsMatching(it.name) }
+        TestPart.REST -> times.drop(heavy.size).also { heavy.forEach { filter.excludeTestsMatching(it.name) } }
     }
 }
 

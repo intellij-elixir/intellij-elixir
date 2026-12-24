@@ -11,8 +11,8 @@
 // it names. A pointer with no active pre-release for a product composes no legs for it.
 //
 // Which legs exist depends on the event. A pull request or a push to main gets the IDEA legs, the pairs
-// marked `pull-request` in the declaration, and (on a pull request only) Windows when it changes the code
-// Windows has found bugs in. Any other event - the nightly run, a manual run, tag.yml's release dispatch -
+// marked `pull-request` in the declaration, and (on a pull request only) Windows when it changes code that
+// writes paths. Any other event - the nightly run, a manual run, tag.yml's release dispatch -
 // gets every declared leg (run-events.js), so an event nobody listed composes the most, not the least.
 // A run on main also drops the jobs merged-head-jobs.js says already passed over the same code.
 
@@ -29,6 +29,7 @@ const WINDOWS_PATHS = [
   'jps-builder/',
   'src/org/elixir_lang/run/',
   'src/org/elixir_lang/console/',
+  'buildSrc/src/main/kotlin/testing/',
 ];
 
 // The API lists at most this many files of a pull request; a full page means some are missing.

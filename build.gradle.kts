@@ -1364,12 +1364,13 @@ tasks.named<Test>("test") {
     exclude($$"**/*$Companion.class")
 
     val stepSummary = providers.environmentVariable("GITHUB_STEP_SUMMARY")
+    val times = partition(providers, providers.fileContents(testClassTimes).asText)
     runInForks(
         explicitForks = providers.gradleProperty("testForks").map { TestForks.parse("testForks", it) },
         forkLimit = providers.gradleProperty("testMaxForks").map { TestForks.parse("testMaxForks", it) },
         stepSummary = stepSummary,
+        times = times,
     )
-    partition(providers, providers.fileContents(testClassTimes).asText)
     shareStepSummary(stepSummary)
     addTestListener(TestProgress(every = 1000))
     providers.gradleProperty("testTimeline").orNull?.let { recordTimeline(layout.projectDirectory.file(it).asFile) }
