@@ -134,14 +134,7 @@ internal class Type : SdkType(ErlangSdkTypeId.ERLANG_SDK_TYPE_ID) {
         }
     }
 
-    // If called from inside a write action the modal progress dialog would deadlock, so skip
-    // it in that case and call setupSdkPathsImpl directly (see ElixirSdkPathConfigurator for
-    // the same pattern).
-    override fun setupSdkPaths(sdk: Sdk) =
-            runWithEdtGuard(
-                "Setting Up Erlang SDK Paths...",
-                skipModalIf = { ApplicationManager.getApplication().isWriteAccessAllowed },
-            ) { setupSdkPathsImpl(sdk) }
+    override fun setupSdkPaths(sdk: Sdk) = runWithEdtGuard("Setting Up Erlang SDK Paths...") { setupSdkPathsImpl(sdk) }
 
     private fun setupSdkPathsImpl(sdk: Sdk) {
         val sdkModificator = sdk.sdkModificator
