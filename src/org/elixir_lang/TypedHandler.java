@@ -38,11 +38,7 @@ public class TypedHandler extends TypedHandlerDelegate {
                 int caret = editor.getCaretModel().getOffset();
 
                 if (caret > 2) { // "(do|fn)<space><caret>"
-                    final EditorHighlighter highlighter = editor.getHighlighter();
-                    HighlighterIterator iterator = highlighter.createIterator(caret - 2);
-                    IElementType tokenType = iterator.getTokenType();
-
-                    if ((tokenType == ElixirTypes.DO || tokenType == ElixirTypes.FN) &&
+                    if (EndAfterDoKt.blockOpenerEndingAt(file, editor, caret - 1) != null &&
                             EndAfterDoKt.isUnclosed(file, editor, caret - 1)) {
                         editor.getDocument().insertString(caret, " end");
                         result = Result.STOP;

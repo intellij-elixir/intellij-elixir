@@ -8,6 +8,7 @@ import com.intellij.testFramework.fixtures.CompletionAutoPopupTester
 import com.intellij.testFramework.runInEdtAndGet
 import com.intellij.testFramework.runInEdtAndWait
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.declaration.legSdkWhenTheExpanderIsOn
 import org.elixir_lang.injection.markdown.assertNoProblems
 import org.elixir_lang.injection.markdown.compare
 
@@ -182,6 +183,41 @@ class EndAfterDoTest : PlatformTestCase() {
         )
     }
 
+    /** A field or function named after a dot, as `p.end`, opens and closes no block. */
+    fun testNamesAfterADotAreNotBlocks() {
+        runInEdtAndWait { legSdkWhenTheExpanderIsOn(module, testRootDisposable) }
+        check(
+            listOf(
+                Row(
+                    "defmodule M do\n  x = p.end\n  <caret>\nend\n",
+                    "g(x) do",
+                    "defmodule M do\n  x = p.end\n  g(x) do\n    ▮\n  end\nend\n",
+                ),
+            ),
+            list = false
+        )
+        // Only the lines are compared: where the caret lands is the formatter's answer.
+        runInEdtAndWait {
+            myFixture.configureByText("${files++}caret.ex", "def f(p) do\n  p.do<caret>\n")
+            myFixture.type('\n')
+        }
+        val lines = runInEdtAndGet { myFixture.editor.document.text.lines().map(String::trim) }
+        assertEquals(listOf("def f(p) do", "p.do", "", ""), lines)
+        // The list offers the module's functions, and Enter accepts `do` as a call.
+        val mod = "defmodule Mod do\n  def unquote(:do)(), do: 1\n  def done(), do: 2\nend\n\n"
+        check(
+            listOf(
+                Row(
+                    "${mod}defmodule User do\n  def f do\n    Mod<caret>\n  end\nend\n",
+                    ".do",
+                    "${mod}defmodule User do\n  def f do\n    Mod.do(▮)\n  end\nend\n",
+                )
+            ),
+            list = true,
+            listOpen = true
+        )
+    }
+
     fun testSettingOff() {
         val settings = CodeInsightSettings.getInstance()
         val was = settings.INSERT_BRACE_ON_ENTER
@@ -242,6 +278,11 @@ class EndAfterDoTest : PlatformTestCase() {
             "defmodule M do\n  fn<caret>\nend\n" to "defmodule M do\n  fn ▮ end\nend\n",
             "if x do<caret>" to "if x do ▮ end",
             "fn<caret>" to "fn ▮ end",
+            "do<caret>" to "do ▮ end",
+            "def f(p) do\n  x = p.end\n  if x do<caret>\nend\n" to "def f(p) do\n  x = p.end\n  if x do ▮ end\nend\n",
+            "def f(p) do\n  x = p.\n    end\n  if x do<caret>\nend\n" to "def f(p) do\n  x = p.\n    end\n  if x do ▮ end\nend\n",
+            "if x do<caret>\n  p.do\nend\n" to "if x do ▮\n  p.do\nend\n",
+            "def f(p) do\n  p.do<caret>\n" to "def f(p) do\n  p.do ▮\n",
         )
         assertNoProblems {
             for ((text, expected) in rows) {

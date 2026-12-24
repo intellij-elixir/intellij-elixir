@@ -18,6 +18,7 @@ import com.intellij.openapi.util.Ref
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
 import com.intellij.psi.impl.source.tree.injected.InjectedLanguageEditorUtil
+import com.intellij.psi.tree.IElementType
 import com.intellij.util.DocumentUtil
 import com.intellij.util.text.CharArrayUtil
 import org.elixir_lang.ElixirLanguage
@@ -40,7 +41,9 @@ class EndAfterDoEnterHandler : EnterHandlerDelegate {
     ): EnterHandlerDelegate.Result {
         val offset = caretOffset.get()
 
-        if (file !is ElixirFile || !CodeInsightSettings.getInstance().INSERT_BRACE_ON_ENTER || !endsDo(editor, offset)) {
+        if (file !is ElixirFile || !CodeInsightSettings.getInstance().INSERT_BRACE_ON_ENTER ||
+            blockOpenerEndingAt(file, editor, offset) != ElixirTypes.DO
+        ) {
             return EnterHandlerDelegate.Result.Continue
         }
 
@@ -110,15 +113,16 @@ class EndAfterDoLookupHandler(private val original: EditorActionHandler) : Edito
     /** Told by the item's text: any item that reads `do` with `do` typed would only write it again. */
     private fun isTypedDo(lookup: Lookup): Boolean {
         val item = lookup.currentItem ?: return false
+        val file = lookup.psiFile
 
-        return lookup.psiFile is ElixirFile && item.lookupString == "do" && lookup.itemPattern(item) == "do" &&
-            endsDo(lookup.editor, lookup.editor.caretModel.offset)
+        return file is ElixirFile && item.lookupString == "do" && lookup.itemPattern(item) == "do" &&
+            blockOpenerEndingAt(file, lookup.editor, lookup.editor.caretModel.offset) == ElixirTypes.DO
     }
 }
 
 /**
  * Whether more blocks are open at [offset] than the `end`s after it close. The brace matcher tells a block's `do`,
- * `fn` and `end` from a keyword key.
+ * `fn` and `end` from a keyword key and from a name after a dot.
  */
 internal fun isUnclosed(file: PsiFile, editor: Editor, offset: Int): Boolean {
     val matcher = BraceMatchingUtil.getBraceMatcher(file.fileType, ElixirLanguage)
@@ -151,10 +155,17 @@ internal fun isUnclosed(file: PsiFile, editor: Editor, offset: Int): Boolean {
     return openAtOffset > 0
 }
 
-private fun endsDo(editor: Editor, offset: Int): Boolean {
-    if (offset == 0) return false
+/** The `do` or `fn` ending at [offset] where the brace matcher counts it as opening a block. */
+internal fun blockOpenerEndingAt(file: PsiFile, editor: Editor, offset: Int): IElementType? {
+    if (offset == 0) return null
 
     val iterator = editor.highlighter.createIterator(offset - 1)
+    if (iterator.atEnd() || iterator.end != offset) return null
 
-    return !iterator.atEnd() && iterator.tokenType == ElixirTypes.DO && iterator.end == offset
+    val tokenType = iterator.tokenType
+    if (tokenType != ElixirTypes.DO && tokenType != ElixirTypes.FN) return null
+
+    val matcher = BraceMatchingUtil.getBraceMatcher(file.fileType, ElixirLanguage)
+
+    return tokenType.takeIf { matcher.isLBraceToken(iterator, editor.document.charsSequence, file.fileType) }
 }
