@@ -16,7 +16,7 @@ class HtmlOuterLanguageRangePatcher : TemplateDataElementType.OuterLanguageRange
         templateDataElementType: TemplateDataElementType,
         outerElementText: CharSequence
     ): String? {
-        if (templateDataElementType !== org.elixir_lang.heex.file.psi.TemplateData.INSTANCE &&
+        if (templateDataElementType !is org.elixir_lang.heex.file.psi.TemplateData &&
             templateDataElementType !is org.elixir_lang.eex.element_type.TemplateData
         ) {
             return null

@@ -11,27 +11,22 @@ import com.intellij.psi.templateLanguages.TemplateDataElementType;
 import com.intellij.psi.tree.IElementType;
 import com.intellij.psi.tree.OuterLanguageElementType;
 import com.intellij.testFramework.LightVirtualFile;
+import org.elixir_lang.file.TemplateDataHighlighter;
 import org.elixir_lang.heex.HeexLanguage;
 import org.elixir_lang.heex.html.HeexHTMLFileElementType;
 import org.elixir_lang.heex.html.HeexHTMLLanguage;
 import org.elixir_lang.heex.psi.Types;
-import org.jetbrains.annotations.NonNls;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 public class TemplateData extends TemplateDataElementType {
-    // Declared before INSTANCE, which reads it during static initialization.
     private static final IElementType OUTER_ELEMENT = new OuterLanguageElementType("HEEx", HeexLanguage.INSTANCE);
 
-    public static final TemplateData INSTANCE = new TemplateData(
-      "HEEX_TEMPLATE_DATA",
-      HeexLanguage.INSTANCE,
-      Types.DATA,
-      OUTER_ELEMENT
-    );
+    private final Language dataLanguage;
 
-    protected TemplateData(@NonNls String debugName, Language language, @NotNull IElementType templateElementType, @NotNull IElementType outerElementType) {
-        super(debugName, language, templateElementType, outerElementType);
+    public TemplateData(@NotNull Language dataLanguage) {
+        super("HEEX_TEMPLATE_DATA", HeexLanguage.INSTANCE, Types.DATA, OUTER_ELEMENT);
+        this.dataLanguage = dataLanguage;
     }
 
     @Override
@@ -43,7 +38,8 @@ public class TemplateData extends TemplateDataElementType {
         // for the `{`, and RangeCollectorImpl.addOuterRange drops empty ranges - adjacent outer
         // ranges are joined, and a join stays an insertion if either side is, so flagging
         // BRACE_OPENING is what makes the join (and so the whole `{expr}`) count as an insertion.
-        return tokenType == Types.BRACE_OPENING || tokenType == Types.EQUALS_MARKER;
+        return (tokenType == Types.BRACE_OPENING || tokenType == Types.EQUALS_MARKER) &&
+                TemplateDataHighlighter.standsInForValues(dataLanguage);
     }
 
     @Override

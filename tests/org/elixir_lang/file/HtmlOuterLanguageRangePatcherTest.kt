@@ -16,7 +16,7 @@ class HtmlOuterLanguageRangePatcherTest : UnitTestCase() {
     private val patcher = HtmlOuterLanguageRangePatcher()
 
     fun testReturnsThePlatformPlaceholderForHeex() {
-        assertPlaceholder(org.elixir_lang.heex.file.psi.TemplateData.INSTANCE)
+        assertPlaceholder(org.elixir_lang.heex.file.psi.TemplateData(ElixirLanguage))
     }
 
     fun testReturnsThePlatformPlaceholderForEex() {
