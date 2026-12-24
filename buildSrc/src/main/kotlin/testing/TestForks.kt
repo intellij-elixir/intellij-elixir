@@ -73,12 +73,18 @@ object TestForks {
  * Sizes the forks when the task runs, as available memory differs build to build, at most [forkLimit] (`testMaxForks`);
  * [explicitForks] (`-PtestForks=N`) overrides both. Each fork is its own IDE: `org.elixir_lang.junit.ForkIsolation`
  * gives it its own sandbox directories and quoter client node when there is more than one. The count moves a leg's wall time by a whole fork's share, so it is
- * also appended to [stepSummary], where CI compares the timings.
+ * also appended to [stepSummary], where CI compares the timings. The classes of [times] are dealt to them longest first.
  */
-fun Test.runInForks(explicitForks: Provider<Int>, forkLimit: Provider<Int>, stepSummary: Provider<String>) {
+fun Test.runInForks(
+    explicitForks: Provider<Int>,
+    forkLimit: Provider<Int>,
+    stepSummary: Provider<String>,
+    times: List<TestClassTime>,
+) {
     // Read while configuring, so a bad value also fails a run that is up to date or taken from the cache.
     val explicit = explicitForks.orNull
     val cap = forkLimit.orNull
+    val roots = project.objects.fileCollection()
     doFirst {
         val (forks, basis) = explicit?.let { it to "-PtestForks" } ?: TestForks.choose(cap).let { it.forks to it.basis }
         maxParallelForks = forks
@@ -86,6 +92,7 @@ fun Test.runInForks(explicitForks: Provider<Int>, forkLimit: Provider<Int>, step
         val line = "Running tests in $forks fork(s) ($basis)"
         logger.lifecycle(line)
         stepSummary.orNull?.let { File(it).appendText("$line\n") }
+        dealLongestFirst(times, forks, roots)
     }
 }
 

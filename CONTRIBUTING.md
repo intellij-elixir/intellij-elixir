@@ -354,12 +354,24 @@ leave out. Each fork keeps its own index in the
 sandbox's `system-test-fork-<n>` between builds, so a stale index is reset by deleting `system-test*`, not
 just `system-test`.
 
-CI runs each leg's suite as two jobs, split by `buildSrc/src/main/kotlin/testing/TestPartition.kt`:
-`-PtestPart=heavy` runs only the slowest classes and `-PtestPart=rest` everything else. `-PtestVersionIndependent=false`
-leaves out the classes that cannot differ by Elixir/OTP, which run only on the baseline pair's legs.
-`-PtestExhaustive=false` leaves out the classes whose value is exhaustiveness over a case table, such as the
-oracle and differential shards, which run only in the full run (nightly or manual), never on a pull request or a
-push. Without any of these properties, as locally, every class runs.
+`gradle/test-class-times.tsv` lists each test class that takes a second or more on CI, with its seconds. The build deals
+those classes to the test JVMs longest first, each to the one with the least so far, and the others in turn after them.
+CI also splits each leg's suite into two jobs by it: `-PtestPart=heavy` runs the slowest classes, up to half of the
+listed time, and `-PtestPart=rest` everything else. An old file, or a class it doesn't list, costs time and nothing else.
+Record it again when the "Run tests" steps of a leg's two jobs differ by more than about 5 minutes, from the results of a
+run of the `Test` workflow:
+
+```sh
+gh run download <run> --dir results --name "Test Results (IDEA <version>)" --name "Test Results (heavy IDEA <version>)"
+./gradlew recordTestClassTimes -PtestResults=results
+```
+
+`-PtestVersionIndependent=false` leaves out the classes that cannot differ by Elixir/OTP, which run only on the
+baseline pair's legs. `-PtestExhaustive=false` leaves out the classes whose value is exhaustiveness over a case table,
+such as the oracle and differential shards, which run only in the full run (nightly or manual), never on a pull
+request or a push. Without any of these properties, as locally, every class runs. A change to what a name resolves to
+is worth a run of the classes that compare every name in Elixir's own test suites with the compiler's answer:
+`./gradlew test --tests "org.elixir_lang.snapshot.CompilerCorpusJoinShard*Test"`.
 
 A test fails on any error logged while it runs, any warning from the plugin's own (`org.elixir_lang`)
 loggers, and any exception left uncaught, on any thread, that it did not expect. A platform warning does not fail
@@ -442,7 +454,9 @@ suite reports a single failing test saying so.
 `EctoFixtureTest` compiles `testData/org/elixir_lang/expander/ecto`, a Mix project using Ecto, and compares the
 plugin's expansion of its queries with Elixir's. The project's dependencies are pinned per Elixir version in
 `locks/<elixir version>.lock`. On a cold cache `getEctoFixtureDeps` fetches them from Hex into
-`cache/<pair>-ecto-fixture/deps`, with hex and rebar of its own beside them, never into `testData`. An Elixir with
+`cache/<pair>-ecto-fixture/deps` and compiles them into `_build` beside it, with hex and rebar of its own, never into
+`testData`. It compiles them again only when the project's `mix.exs`, locks or `config/` change; deleting the
+`<pair>-ecto-fixture` directory starts afresh. An Elixir with
 no lock fetches nothing and the test asserts nothing; a lock whose dependencies are missing fails the test by name.
 To pin another Elixir, run `MIX_DEPS_PATH=<a scratch directory> mix deps.get` in the project with that Elixir,
 which writes its lock.

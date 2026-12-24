@@ -244,8 +244,8 @@ jobs:
           skip-searchable-options: 'true'
 
       # Restore the quoter cache (the quoter source zip, its deps and _build, the pair's hex and rebar, and the
-      # test fixtures' dependencies, keyed by their locks) so the Build quoter step goes incremental without the
-      # network. This and its Save counterpart live here, not in setup-env, so the whole cache lifecycle sits
+      # test fixtures' compiled dependencies, keyed by the files that decide them) so the Build quoter step goes
+      # incremental without the network. This and its Save counterpart live here, not in setup-env, so the whole cache lifecycle sits
       # next to the quoter build.
       #
       # The patterns come from the build rather than being derived here. Deriving them meant grepping
@@ -280,7 +280,8 @@ jobs:
       #   Compile         - fail-fast compile gate; no packaging, Elixir, or quoter.
       #   Prepare sandbox - stage the plugin into the test sandbox (not the buildPlugin distribution).
       #   Build quoter    - releaseQuoter builds the executable; does not start the daemon. getExpanderFixtureDeps
-      #                     fetches each expander test fixture's dependencies, so the Save below holds them too.
+      #                     fetches and compiles each expander test fixture's dependencies, so the Save below holds
+      #                     them too.
       #   Download corpus - elixirParsingCorpus fetches and extracts the parser tests' corpus.
       #   Run tests       - check (test + :jps-builder:test), or :test alone for the heavy part, since
       #                     -PtestPart narrows only the root test task; owns the quoter daemon start/stop.

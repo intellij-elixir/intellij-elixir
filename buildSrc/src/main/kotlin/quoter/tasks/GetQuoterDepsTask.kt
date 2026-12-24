@@ -20,7 +20,7 @@ import java.io.File
 import javax.inject.Inject
 
 /**
- * Fetches a Mix project's dependencies - the Quoter's, and a test fixture's - using the Elixir/Erlang SDK
+ * Fetches a Mix project's dependencies - the Quoter's, and, as [GetFixtureDepsTask], a test fixture's - using the Elixir/Erlang SDK
  * resolved by `resolveElixirErlangSdks` (mise/PATH/env aware) - no from-source Elixir build required.
  */
 abstract class GetQuoterDepsTask : DefaultTask() {
@@ -34,9 +34,7 @@ abstract class GetQuoterDepsTask : DefaultTask() {
      * The Mix project, and the working directory for `mix`. Deliberately @Internal, not @InputDirectory:
      * the quoter's `deps` output - and `releaseQuoter`'s `_build` output - are nested inside it, so
      * tracking the whole tree as an input made every build invalidate this task and re-run
-     * `mix local.hex` (a network round-trip; `--force` skips the prompt, not the download). The inputs
-     * that actually decide the dependency set, `mix.exs` and the lock, are declared at each registration
-     * site.
+     * `mix local.hex` (a network round-trip; `--force` skips the prompt, not the download).
      */
     @get:Internal
     abstract val projectDir: DirectoryProperty
@@ -92,28 +90,30 @@ abstract class GetQuoterDepsTask : DefaultTask() {
         outputs.cacheIf { true }
     }
 
-    @TaskAction
-    fun getDeps() {
+    /** Runs `mix` with [args] in [projectDir], with [extraEnvironment] beside the SDKs' and this task's directories. */
+    protected fun mix(vararg args: String, extraEnvironment: Map<String, String> = emptyMap()) {
         val props = readPropertiesFile(sdkProperties.get().asFile)
         val elixirHome = File(props["elixir.sdk.path"] ?: throw GradleException("Missing elixir.sdk.path"))
         val erlangHome = File(props["erlang.sdk.path"] ?: throw GradleException("Missing erlang.sdk.path"))
-        val mixExe = mixExecutable(elixirHome)
+        val environment = mixEnvironment(
+            elixirHome, erlangHome, mixHome.get().asFile, mixArchives.get().asFile, mixEnv.get(), depsDir.get().asFile,
+        )
+
+        execOps.exec {
+            commandLine(listOf(mixExecutable(elixirHome)) + args)
+            workingDir(projectDir.get().asFile)
+            environment(environment + extraEnvironment)
+        }
+    }
+
+    @TaskAction
+    open fun getDeps() {
         val home = mixHome.get().asFile.apply { mkdirs() }
         val archives = mixArchives.get().asFile.apply { mkdirs() }
         // `--only <env>` can have nothing to fetch - a quoter whose every dependency is dev/test-only
         // has an empty prod set - and mix then does not create `deps` at all. It is a declared output
         // here and a declared input of `releaseQuoter`, so create it rather than leave that to mix.
-        val deps = depsDir.get().asFile.apply { mkdirs() }
-        val environment = mixEnvironment(elixirHome, erlangHome, home, archives, mixEnv.get(), deps)
-        val dir = projectDir.get().asFile
-
-        fun mix(vararg args: String) {
-            execOps.exec {
-                commandLine(listOf(mixExe) + args)
-                workingDir(dir)
-                environment(environment)
-            }
-        }
+        depsDir.get().asFile.mkdirs()
 
         // hex + rebar are required to fetch dependencies.
         //

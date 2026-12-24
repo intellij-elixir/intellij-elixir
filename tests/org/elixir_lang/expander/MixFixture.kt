@@ -13,18 +13,18 @@ import org.elixir_lang.elixir_surface.LegManifest
 import java.io.File
 
 /**
- * A Mix project a fixture test lays out in [project] and compiles with the dependencies, `MIX_HOME` and `MIX_ARCHIVES`
- * that Gradle's `test` names by the system properties `elixir.<properties>.deps`, `.mixHome` and `.mixArchives`, and the
- * directory [oracle] its oracle scripts write into. Both are in a fresh directory named [name] under `build/tmp`, not
+ * A Mix project a fixture test lays out in [project] and compiles with the compiled dependencies, `MIX_HOME` and
+ * `MIX_ARCHIVES` that Gradle's `test` names by the system properties `elixir.<properties>.deps` and `.build`, `.mixHome`
+ * and `.mixArchives`, and the directory [oracle] its oracle scripts write into. Both are in a fresh directory named [name] under `build/tmp`, not
  * under the test framework's temporary directory, which it empties after each test. The dependencies must hold
  * [dependency].
  */
-internal class MixFixture(name: String, properties: String, dependency: String, projectName: String = "project") {
+internal class MixFixture(name: String, private val properties: String, dependency: String, projectName: String = "project") {
     private val deps = File(property("elixir.$properties.deps"))
 
     init {
         if (!File(deps, dependency).isDirectory) {
-            throw AssertionError("This test needs the fixture's dependencies in $deps, which `get${properties.replaceFirstChar(Char::uppercaseChar)}Deps` fetches.")
+            throw AssertionError("This test needs the fixture's dependencies in $deps, which `get${properties.replaceFirstChar(Char::uppercaseChar)}Deps` fetches and compiles.")
         }
     }
 
@@ -36,16 +36,16 @@ internal class MixFixture(name: String, properties: String, dependency: String, 
     private val environment = System.getenv().filterKeys { !it.startsWith("MIX_") } + mapOf(
         "MIX_HOME" to property("elixir.$properties.mixHome"),
         "MIX_ARCHIVES" to property("elixir.$properties.mixArchives"),
-        "MIX_ENV" to "dev",
+        "MIX_ENV" to property("elixir.fixtureMixEnv"),
     )
 
-    /** [project], as the test laid it out, with the dependencies and a `test` directory, compiled: `mix compile`'s output. */
+    /** [project], as the test laid it out, with the compiled dependencies and a `test` directory, compiled: `mix compile`'s output. */
     fun compile(): ProcessOutput {
+        val build = File(project, "_build")
+        FileUtil.delete(build)
+        FileUtil.copyDir(File(property("elixir.$properties.build")), build)
         FileUtil.copyDir(deps, File(project, "deps"))
         File(project, "test").mkdirs()
-
-        // Apart, so the output is the project's own.
-        MixProcess.run(project, environment, listOf("deps.compile"), timeoutMinutes = 15)
 
         // The fetch checked the lock; Mix's own check reads git dependencies in parallel and fails at random on Windows.
         return MixProcess.run(project, environment, listOf("compile", "--no-deps-check"))
