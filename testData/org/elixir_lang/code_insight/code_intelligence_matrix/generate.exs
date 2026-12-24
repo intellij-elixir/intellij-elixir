@@ -721,7 +721,7 @@ defmodule Matrix do
   @injecting_worlds @use_worlds ++ @use_wrapper_worlds ++ @use_parens_worlds ++ @use_quote_wrapper_worlds ++ @use_quote_shape_worlds
 
   # A definition with defaults is one function at several arities, so a `@spec` of any of them is about it.
-  @spec_worlds ["w1", "src_stale_beam", "x_arity", "x_defaults", "x_defaults_head" | @spec_parens_worlds]
+  @spec_worlds ["w1", "src_stale_beam", "x_arity", "x_defaults", "x_defaults_head", "x_defaults_clause" | @spec_parens_worlds]
 
   # EEx declares one clause per name and arity, with no guard and no defaults, so only the worlds made of those.
   # Under a wrapper, only the literal call and only the calls in its own module ask anything `def` does not.
@@ -771,6 +771,9 @@ defmodule Matrix do
          {["a", "b"], {"is_nil", "a"}},
          {["a", "b"], nil}
        ]}
+
+    # The defaults on a clause with a body, another clause after it: Elixir warns and compiles one family.
+    defaults_clause = {"snoc", [{["a", {"b", "nil"}], {"is_nil", "a"}}, {["a", "b"], nil}]}
 
     separate = [{"snoc", [{[], nil}]}, {"snoc", [{["a"], nil}]}, {"snoc", [{["a", "b"], nil}]}]
 
@@ -851,6 +854,7 @@ defmodule Matrix do
             ]
       },
       "x_defaults_head" => %{modules: [[defaults_head]], calls: spread_calls ++ lower_arity_uses},
+      "x_defaults_clause" => %{modules: [[defaults_clause]], calls: spread_calls ++ lower_arity_uses},
       "x_arity_separate" => %{modules: [separate], calls: spread_calls},
       # Every way `snoc` is written, spelled the other way from its declaration: normalisation is the language's,
       # so no gesture may depend on which of the two equal spellings it was handed.
@@ -1074,7 +1078,7 @@ defmodule Matrix do
 
   def not_applicable(_backing, %{eex: true}, world) when world not in @eex_worlds,
     do: "EEx declares one clause per name and arity, with no guard, no defaults and a name that is an atom"
-  def not_applicable(%{language: :erlang}, _form, world) when world in ["x_defaults", "x_defaults_head"],
+  def not_applicable(%{language: :erlang}, _form, world) when world in ["x_defaults", "x_defaults_head", "x_defaults_clause"],
     do: "Erlang has no default arguments"
 
   def not_applicable(%{language: :erlang}, _form, "x_nfc"), do: "Erlang does not normalise the declared name, so a precomposed call cannot reach it"
@@ -1083,8 +1087,11 @@ defmodule Matrix do
     do: "a private macro is expanded away at compile time, so the .beam has no definition of it"
 
   def not_applicable(%{compiled: true}, %{delegate: :compiled}, _world), do: "a compiled delegator's target is compiled either way"
-  def not_applicable(_backing, %{guard: true}, world) when world in ["x_defaults", "x_defaults_head"],
+  def not_applicable(_backing, %{guard: true}, world) when world in ["x_defaults", "x_defaults_head", "x_defaults_clause"],
     do: "a guard cannot have default arguments"
+
+  def not_applicable(_backing, %{delegate: _}, "x_defaults_clause"),
+    do: "a delegate has one clause, so this is x_defaults'"
 
   def not_applicable(_backing, %{guard: true}, world) when world in ["x_arity_zero", "x_arity_separate"],
     do: "a guard takes at least one argument, so it cannot define the zero-arity clause this world is about"
@@ -1214,7 +1221,7 @@ defmodule Matrix do
   # The worlds with several arities of one name, which is where an import that names an arity can be told apart
   # from one that takes the whole name: `x_defaults` and `x_defaults_head` declare them with defaults, so one
   # definition covers the arity an `only:` keeps and the one it leaves out.
-  @import_worlds ["w2", "x_defaults", "x_defaults_head", "x_arity_separate", "x_use_injected" | @use_parens_worlds]
+  @import_worlds ["w2", "x_defaults", "x_defaults_head", "x_defaults_clause", "x_arity_separate", "x_use_injected" | @use_parens_worlds]
 
   # A private definition's remote calls: at the arity it declares and at fewer and more arguments than that. The compiler reads both as
   # "undefined or private", and names no private arity - so neither may the editor.
@@ -4646,6 +4653,8 @@ defmodule Matrix do
     diagnostics = Enum.reject(diagnostics, &(&1.message =~ ~r/^found quoted keyword "do" but the quotes are not required/ and path =~ ~r/quoted_do/))
     # A moduledoc world setting the doc a second time, which is what it asks about.
     diagnostics = Enum.reject(diagnostics, &(&1.message =~ ~r/^redefining @moduledoc attribute/ and path =~ ~r/x_moduledoc/))
+    # Defaults on a clause with a body, beside another clause, on purpose.
+    diagnostics = Enum.reject(diagnostics, &(&1.message =~ ~r/ has multiple clauses and also declares default values/ and path =~ ~r/x_defaults_clause/))
     if diagnostics != [], do: raise("#{path} compiled with diagnostics: #{inspect(diagnostics)}")
     {modules, Matrix.Events.take()}
   end
