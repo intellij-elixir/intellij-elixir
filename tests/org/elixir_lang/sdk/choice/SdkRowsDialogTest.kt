@@ -2028,6 +2028,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
 class SdkRowsDialogSmallIdeTest : SmallIdeFacetHeavyTestCase() {
     override fun setUp() {
         super.setUp()
+        FakeToolManager().install(testRootDisposable)
         // The platform's own detection skips, warning, when run synchronously as in tests.
         SdkFixtures.detectsElixir(null, testRootDisposable)
     }
