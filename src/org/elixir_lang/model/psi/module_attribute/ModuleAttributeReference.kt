@@ -4,6 +4,7 @@ import com.intellij.model.Symbol
 import com.intellij.model.psi.PsiSymbolReference
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElement
+import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
@@ -30,16 +31,22 @@ class ModuleAttributeReference(
             return ModuleAttributeSymbol.fromDeclaration(declaration)?.let { listOf(it) } ?: emptyList()
         }
 
+        /**
+         * The nearest write of the attribute [call] reads that does not hold [call], as a write's value is evaluated
+         * before the attribute is set; else the write holding it.
+         */
         @RequiresReadLock
         fun resolveDeclaration(call: Call): AtUnqualifiedNoParenthesesCall<*>? {
             ThreadingAssertions.assertReadAccess()
 
             val name = call.functionName() ?: return null
+            val writes = MultiResolve.resolveResultOrderedSet("@$name", call).toList().filter { it.isValidResult }
 
-            return MultiResolve.resolveResultOrderedSet("@$name", call)
-                .toList()
-                .firstOrNull { it.isValidResult }
+            return (writes.firstOrNull { !holds(it.element, call) } ?: writes.firstOrNull())
                 ?.element as? AtUnqualifiedNoParenthesesCall<*>
         }
+
+        /** Whether [read] is inside [write], the attribute's write, so reads the value set before it. */
+        internal fun holds(write: PsiElement, read: PsiElement): Boolean = PsiTreeUtil.isAncestor(write, read, true)
     }
 }

@@ -1,6 +1,5 @@
-ref	matched	89
+ref	matched	90
 ref	no use	12
-ref	unknown	1
 ref	other	1
 ref	nothing	6
 alias	matched	35
@@ -28,7 +27,6 @@ nothing	ref	through_import.ex:18:27	imported_function	Views	greet	1
 nothing	ref	through_import.ex:18:39	local_function	User	hidden	0
 nothing	ref	through_import.ex:18:64	imported_function	Views	message	1
 nothing	ref	through_import.ex:18:78	local_function	User	hook	0
-unknown	ref	unknown_arity.ex:4:18	local_function	UnknownArity	render	1
 no use	ref	unknown_arity.ex:6:3	imported_macro	Kernel	@	1
 no use	ref	unknown_arity.ex:7:55	imported_macro	Kernel	@	1
 no use	ref	unknown_arity.ex:8:3	imported_macro	Kernel	@	1

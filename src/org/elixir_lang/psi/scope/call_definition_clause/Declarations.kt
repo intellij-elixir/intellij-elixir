@@ -1,10 +1,12 @@
 package org.elixir_lang.psi.scope.call_definition_clause
 
+import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.call.Visibility
+import org.elixir_lang.code_insight.attributeValue
 import org.elixir_lang.declaration.ArityKnowledge
 import org.elixir_lang.declaration.Capabilities
 import org.elixir_lang.declaration.Declaration
@@ -37,7 +39,6 @@ object Declarations {
 
     private val PUBLIC_RUNTIME = runtime(Visibility.PUBLIC)
     private val PRIVATE_RUNTIME = runtime(Visibility.PRIVATE)
-    private val UNDECIDED_RUNTIME = runtime(Visibility.UNDECIDED)
 
     @RequiresReadLock
     fun of(form: Form, call: Call, state: ResolveState): List<Spelled> {
@@ -65,6 +66,15 @@ object Declarations {
     @RequiresReadLock
     fun first(form: Form, call: Call, state: ResolveState): Declaration? =
         of(form, call, state).firstNotNullOfOrNull { it.declaration }
+
+    /** The name of each declaration of [of] whose name has an atom value, without reading an EEx function's bindings. */
+    @RequiresReadLock
+    fun names(form: Form, call: Call, state: ResolveState): List<String> =
+        if (form == Form.EEX_FUNCTION_FROM) {
+            listOfNotNull(eexName(call)?.let(::quotedAtomValue))
+        } else {
+            of(form, call, state).mapNotNull { it.declaration?.name }
+        }
 
     private fun clause(call: Call, state: ResolveState): List<Spelled> {
         val declaration = CallDefinitionClause.declaration(call, state) ?: return emptyList()
@@ -102,52 +112,75 @@ object Declarations {
         }
 
     /**
-     * The arity of the function an `EEx.function_from_*` call with [arguments] defines: one per binding of a literal
-     * list, none when there is no binding list, unknown for bindings that are not a list.
+     * The arity of the function an `EEx.function_from_*` call with [arguments] defines, as [eexBindings] reads
+     * its bindings: unknown where that is `null`.
      */
+    @RequiresReadLock
     fun eexArity(arguments: Array<PsiElement>): ArityKnowledge =
         eexBindings(arguments)
             ?.let { (bindings, open) -> if (open) ArityKnowledge.Open(bindings.size) else ArityKnowledge.Exact(bindings.size) }
             ?: ArityKnowledge.Unknown
 
     /**
-     * The bindings of an `EEx.function_from_*` call with [arguments], and whether a tail leaves more to come after them:
-     * none when there is no binding list, `null` for bindings that are not a list.
+     * The visibility of the function an `EEx.function_from_*` call with [arguments] defines. The kind is `bind_quoted`,
+     * so any expression but `:def` or `:defp` leaves it undecided.
      */
+    @RequiresReadLock
+    fun eexVisibility(arguments: Array<PsiElement>): Visibility =
+        when ((arguments[0].stripAccessExpression() as? ElixirAtom)?.let(::quotedAtomValue)) {
+            "def" -> Visibility.PUBLIC
+            "defp" -> Visibility.PRIVATE
+            else -> Visibility.UNDECIDED
+        }
+
+    /**
+     * The bindings of an `EEx.function_from_*` call with [arguments], and whether a tail leaves more to come after them:
+     * none when there is no binding list, `null` for bindings that are neither a list nor an attribute
+     * holding one.
+     */
+    @RequiresReadLock
     fun eexBindings(arguments: Array<PsiElement>): Pair<List<PsiElement>, Boolean>? =
         if (arguments.size >= 4) {
-            (arguments[3].stripAccessExpression() as? ElixirList)?.let(::bindings)
+            literalList(arguments[3])?.let { bindings(it) }
         } else {
             emptyList<PsiElement>() to false
         }
 
+    /** The list [element] is, or the list the attribute it reads holds. */
+    private fun literalList(element: PsiElement): ElixirList? =
+        (attributeValue(element) ?: element).stripAccessExpression() as? ElixirList
+
     /**
-     * The bindings of [list], an `EEx.function_from_*` call's binding list, read through a literal `|` tail, as
-     * `[:a | [:b]]` is `[:a, :b]`, and whether any other tail leaves more to come after them, following [before].
+     * The bindings of [list], an `EEx.function_from_*` call's binding list, read through a `|` tail that is a list or an
+     * attribute holding one, as `[:a | [:b]]` is `[:a, :b]`, and whether any other tail leaves more to come after them,
+     * following [before]. A tail that reads a list already in [read] is one of those others.
      */
-    private tailrec fun bindings(list: ElixirList, before: List<PsiElement> = emptyList()): Pair<List<PsiElement>, Boolean> {
+    private tailrec fun bindings(
+        list: ElixirList,
+        before: List<PsiElement> = emptyList(),
+        read: MutableSet<ElixirList> = mutableSetOf(list),
+    ): Pair<List<PsiElement>, Boolean> {
+        ProgressManager.checkCanceled()
+
         val children = list.children
         val tail = children.lastOrNull() as? Pipe ?: return (before + children) to false
         val bindings = before + children.dropLast(1) + (tail.leftOperand() ?: tail)
 
-        return when (val rest = tail.rightOperand()?.stripAccessExpression()) {
-            is ElixirList -> bindings(rest, bindings)
-            else -> bindings to true
+        return when (val rest = tail.rightOperand()?.let(::literalList)?.takeIf(read::add)) {
+            null -> bindings to true
+            else -> bindings(rest, bindings, read)
         }
     }
 
+    /** The atom an `EEx.function_from_*` [call] names its function by. */
+    private fun eexName(call: Call): ElixirAtom? =
+        DeclaringForm.names(call, Form.EEX_FUNCTION_FROM).singleOrNull()?.stripAccessExpression() as? ElixirAtom
+
     private fun eexFunctionFrom(call: Call): List<Spelled> {
         val arguments = call.finalArguments() ?: return emptyList()
-        val atom = DeclaringForm.names(call, Form.EEX_FUNCTION_FROM).singleOrNull()?.stripAccessExpression() as? ElixirAtom
-            ?: return emptyList()
+        val atom = eexName(call) ?: return emptyList()
         val arity = eexArity(arguments)
-        // The kind is `bind_quoted`, so any other expression is known only once evaluated.
-        val capabilities = when ((arguments[0].stripAccessExpression() as? ElixirAtom)?.let(::quotedAtomValue)) {
-            "def" -> PUBLIC_RUNTIME
-            "defp" -> PRIVATE_RUNTIME
-            else -> UNDECIDED_RUNTIME
-        }
-
+        val capabilities = runtime(eexVisibility(arguments))
         val name = quotedAtomValue(atom)
 
         return listOf(
@@ -155,11 +188,12 @@ object Declarations {
         )
     }
 
-    /** The arity of the function `Mix.Generator.embed_<suffix>` defines: `name_template(assigns)` or `name_text()`. */
-    fun embedArity(suffix: String): Int? =
-        when (suffix) {
-            "template" -> 1
-            "text" -> 0
+    /** The parameters of the function `Mix.Generator.embed_<suffix>` defines: `name_template(assigns)` or `name_text()`. */
+    @RequiresReadLock
+    fun embedParameters(call: Call): List<String>? =
+        when (call.functionName()) {
+            "embed_template" -> listOf("assigns")
+            "embed_text" -> emptyList()
             else -> null
         }
 
@@ -167,7 +201,7 @@ object Declarations {
         val atom = DeclaringForm.names(call, Form.GENERATOR_EMBED).singleOrNull()?.stripAccessExpression() as? ElixirAtom
             ?: return emptyList()
         val suffix = call.functionName()?.removePrefix("embed_") ?: return emptyList()
-        val arity = embedArity(suffix)?.let(ArityKnowledge::Exact) ?: return emptyList()
+        val arity = embedParameters(call)?.let { ArityKnowledge.Exact(it.size) } ?: return emptyList()
 
         val name = quotedAtomValue(atom)
 

@@ -5,21 +5,18 @@ import com.intellij.ide.util.treeView.smartTree.TreeElement
 import com.intellij.navigation.ItemPresentation
 import com.intellij.navigation.NavigationItem
 import com.intellij.platform.backend.navigation.NavigationRequest
+import com.intellij.psi.ResolveState
 import com.intellij.util.OpenSourceUtil
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.call.Visibility
 import org.elixir_lang.declaration.ArityKnowledge
+import org.elixir_lang.declaration.Form
 import org.elixir_lang.name_arity.PresentationData
 import org.elixir_lang.navigation.item_presentation.NameArity
 import org.elixir_lang.navigation.item_presentation.Parent
-import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.call.name.Function.DEF
-import org.elixir_lang.psi.call.name.Function.DEFP
 import org.elixir_lang.psi.impl.call.finalArguments
-import org.elixir_lang.psi.impl.quotedAtomValue
-import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.structure_view.element.CallDefinitionClause.Companion.enclosingModular
 import org.elixir_lang.structure_view.element.modular.Modular
@@ -60,8 +57,7 @@ class EExFunctionFrom(val modular: Modular, val call: Call) : StructureViewTreeE
     override fun getChildren(): Array<TreeElement> = arrayOf(EExFunctionFromHead(this))
 
     private val declaredName: String by lazy {
-        call.finalArguments()?.get(1)?.stripAccessExpression()?.let { it as? ElixirAtom }?.let(::quotedAtomValue)
-            ?: "unknown_name"
+        Declarations.names(Form.EEX_FUNCTION_FROM, call, ResolveState.initial()).singleOrNull() ?: "unknown_name"
     }
 
     /** The arity of the declared function, `null` where the bindings are not a list of one length: an open tail leaves a minimum only. */
@@ -70,15 +66,7 @@ class EExFunctionFrom(val modular: Modular, val call: Call) : StructureViewTreeE
     }
 
     override fun visibility(): Visibility? =
-        call.finalArguments()?.get(0)?.stripAccessExpression()
-            ?.let { it as? ElixirAtom }?.let(::quotedAtomValue)?.let { macro ->
-            when (macro) {
-                DEF -> Visibility.PUBLIC
-                DEFP -> Visibility.PRIVATE
-                else -> null
-            }
-        }
-
+        call.finalArguments()?.let(Declarations::eexVisibility)?.takeUnless { it == Visibility.UNDECIDED }
 
     companion object {
         @RequiresReadLock

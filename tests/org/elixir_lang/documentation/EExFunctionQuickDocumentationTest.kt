@@ -115,7 +115,7 @@ class EExFunctionQuickDocumentationTest : QuickDocumentationTestCase() {
         assertTrue("Expected the signature, got: $documentation", "page_text()" in documentation)
     }
 
-    /** The arity comes from a literal list; a list built elsewhere has no known arity, so the head claims none. */
+    /** Bindings held by a variable have no known arity, so the head claims none. */
     fun testAnEExFunctionWhoseArgumentsAreNotAListShowsNoArity() {
         myFixture.copyFileToProject("eex.ex")
         val documentation = quickDocumentationIn(
@@ -124,10 +124,10 @@ class EExFunctionQuickDocumentationTest : QuickDocumentationTestCase() {
             defmodule Views do
               require EEx
 
-              @args [:assigns]
+              args = [:assigns]
 
               @doc "Renders the page."
-              EEx.function_from_string(:def, :render, "<%= @a %>", @args)
+              EEx.function_from_string(:def, :render, "<%= @a %>", args)
 
               def page(assigns), do: ren<caret>der(assigns)
             end
@@ -189,6 +189,138 @@ class EExFunctionQuickDocumentationTest : QuickDocumentationTestCase() {
 
     fun testAnEmbeddedTextWithNoDocShowsItsHeadAndModuleWithTheExpanderOn() =
         assertShowsInViews(true, EMBED_TEXT, CALLS_TEXT, "page_text()", "Views")
+
+    /** Bindings an attribute holds are the function's parameters, as are those of an attribute tail. */
+    fun testBindingsInAnAttributeAreShown() = assertShowsInViews(false, ATTRIBUTE_BINDINGS, CALLS_PAGE, "render(q, x)")
+
+    fun testBindingsInAnAttributeAreShownWithTheExpanderOn() = assertShowsInViews(true, ATTRIBUTE_BINDINGS, CALLS_PAGE, "render(q, x)")
+
+    fun testBindingsInAnAttributeAreShownWithADoc() =
+        assertShowsInViews(false, "$DOC$ATTRIBUTE_BINDINGS", CALLS_PAGE, "render(q, x)", "Renders.")
+
+    fun testBindingsInAnAttributeAreShownWithADocWithTheExpanderOn() =
+        assertShowsInViews(true, "$DOC$ATTRIBUTE_BINDINGS", CALLS_PAGE, "render(q, x)", "Renders.")
+
+    fun testBindingsInAnAttributeTailAreShown() = assertShowsInViews(false, ATTRIBUTE_TAIL, CALLS_PAGE, "render(q, x)")
+
+    fun testBindingsInAnAttributeTailAreShownWithTheExpanderOn() = assertShowsInViews(true, ATTRIBUTE_TAIL, CALLS_PAGE, "render(q, x)")
+
+    fun testBindingsInAnAttributeTailAreShownWithADoc() =
+        assertShowsInViews(false, "$DOC$ATTRIBUTE_TAIL", CALLS_PAGE, "render(q, x)", "Renders.")
+
+    fun testBindingsInAnAttributeTailAreShownWithADocWithTheExpanderOn() =
+        assertShowsInViews(true, "$DOC$ATTRIBUTE_TAIL", CALLS_PAGE, "render(q, x)", "Renders.")
+
+    /** The attribute is read where the call is written. */
+    fun testAnAttributeSetAgainAfterTheCallKeepsTheBindingsBeforeIt() =
+        assertShowsInViews(false, "$ATTRIBUTE_BINDINGS\n  @args [:y]", CALLS_PAGE, "render(q, x)")
+
+    fun testAnAttributeSetAgainAfterTheCallKeepsTheBindingsBeforeItWithTheExpanderOn() =
+        assertShowsInViews(true, "$ATTRIBUTE_BINDINGS\n  @args [:y]", CALLS_PAGE, "render(q, x)")
+
+    /** A tail reading the attribute it is written in reads the value set before it. */
+    fun testAnAttributeRebuiltFromItsValueShowsEveryBinding() =
+        assertShowsInViews(false, "@args [:x]\n  @args [:q | @args]\n  $EEX_FROM_ARGS", CALLS_PAGE, "render(q, x)")
+
+    fun testAnAttributeRebuiltFromItsValueShowsEveryBindingWithTheExpanderOn() =
+        assertShowsInViews(true, "@args [:x]\n  @args [:q | @args]\n  $EEX_FROM_ARGS", CALLS_PAGE, "render(q, x)")
+
+    /** With no write before it, a tail reading the attribute it is written in is not known, so adds no binding. */
+    fun testAnAttributeRebuiltWithNoEarlierWriteCountsItsOwnBinding() =
+        assertShowsInViews(false, "@args [:q | @args]\n  $EEX_FROM_ARGS", CALLS_PAGE, "render/1..")
+
+    /** Elixir reads `nil` there, so with the expander on there is no list of bindings to define a function from. */
+    fun testAnAttributeRebuiltWithNoEarlierWriteDefinesNothingWithTheExpanderOn() {
+        useViewsMacros(true)
+        val documentation = quickDocumentationIn("views.ex", views("@args [:q | @args]\n  $EEX_FROM_ARGS", CALLS_PAGE))
+
+        assertFalse("Expected no parameters, got: $documentation", "render(" in documentation)
+    }
+
+    /** An accumulating attribute's value is every write, which the plugin does not gather, so no parameters are claimed. */
+    fun testAnAccumulatingAttributeShowsNoParameters() = assertAnAccumulatingAttributeShowsNoParameters(false)
+
+    fun testAnAccumulatingAttributeShowsNoParametersWithTheExpanderOn() = assertAnAccumulatingAttributeShowsNoParameters(true)
+
+    private fun assertAnAccumulatingAttributeShowsNoParameters(expander: Boolean) {
+        useViewsMacros(expander)
+        val documentation = quickDocumentationIn(
+            "views.ex",
+            views(
+                "Module.register_attribute(__MODULE__, :args, accumulate: true)\n  @args :q\n  $DOC$EEX_FROM_ARGS",
+                CALLS_PAGE
+            )
+        )
+
+        assertTrue("Expected the @doc, got: $documentation", "Renders." in documentation)
+        assertFalse("Expected no parameters, got: $documentation", "render(" in documentation)
+    }
+
+    /**
+     * The `use` in the quote registers the attribute, so reading it walks that `use` while the quote's EEx call is being
+     * read. With the expander on, only that the lookup ends and names `render/2` is checked.
+     */
+    fun testBindingsInAnAttributeAUseRegistersAreShown() = assertUsedRegistrationShows(false, "persist: true", SET, "render(q, x)")
+
+    fun testBindingsInAnAttributeAUseRegistersAreShownWithTheExpanderOn() {
+        val documentation = usedRegistrationDocumentation(true, "persist: true", SET)
+
+        assertTrue("Expected render/2, got: $documentation", Regex("""render\([^,()]+, [^,()]+\)""").containsMatchIn(documentation))
+    }
+
+    fun testAnAttributeAUseRegistersAsAccumulatingShowsNoParameters() =
+        assertUsedRegistrationShows(false, "accumulate: true", ACCUMULATED, null)
+
+    fun testAnAttributeAUseRegistersAsAccumulatingShowsNoParametersWithTheExpanderOn() =
+        assertUsedRegistrationShows(true, "accumulate: true", ACCUMULATED, null)
+
+    private fun assertUsedRegistrationShows(expander: Boolean, options: String, writes: String, expected: String?) {
+        val documentation = usedRegistrationDocumentation(expander, options, writes)
+
+        assertTrue("Expected the @doc, got: $documentation", "Renders." in documentation)
+
+        if (expected == null) {
+            assertFalse("Expected no binding names, got: $documentation", "render(q" in documentation || "render(x" in documentation)
+        } else {
+            assertTrue("Expected $expected, got: $documentation", expected in documentation)
+        }
+    }
+
+    private fun usedRegistrationDocumentation(expander: Boolean, options: String, writes: String): String {
+        useViewsMacros(expander)
+        return quickDocumentationIn(
+            "views.ex",
+            """
+            defmodule Registers do
+              defmacro __using__(_) do
+                quote do
+                  Module.register_attribute(__MODULE__, :args, $options)
+                end
+              end
+            end
+
+            defmodule Embeds do
+              defmacro __using__(_) do
+                quote do
+                  require EEx
+
+                  use Registers
+
+                  $writes
+                  @doc "Renders."
+                  EEx.function_from_string(:def, :render, "<%= q %><%= x %>", @args)
+                end
+              end
+            end
+
+            defmodule Views do
+              use Embeds
+
+              $CALLS_PAGE
+            end
+            """.trimIndent() + "\n"
+        )
+    }
 
     fun testAnEExFunctionWithDocFalseShowsTheLine() =
         assertShowsInViews(false, "@doc false\n  $RENDER", CALLS_RENDER, "render(assigns)", "Not part of the public API")
@@ -379,10 +511,10 @@ class EExFunctionQuickDocumentationTest : QuickDocumentationTestCase() {
             defmodule Pages do
               require EEx
 
-              @args [:a, :b]
+              args = [:a, :b]
 
               @doc "Renders."
-              EEx.function_from_string(:def, :page, "<%= a %><%= b %>", @args)
+              EEx.function_from_string(:def, :page, "<%= a %><%= b %>", args)
 
               def calls(x), do: pa<caret>ge(x, x)
             end
@@ -635,5 +767,12 @@ class EExFunctionQuickDocumentationTest : QuickDocumentationTestCase() {
         const val EMBED_TEXT = "Mix.Generator.embed_text(:page, \"text\")"
         const val CALLS_TEXT = "def show, do: page_te<caret>xt()"
         const val CALLER = "\ndefmodule Caller do\n  def calls(a), do: Views.ren<caret>der(a)\nend\n"
+        const val DOC = "@doc \"Renders.\"\n  "
+        const val EEX_FROM_ARGS = "EEx.function_from_string(:def, :render, \"<%= q %><%= x %>\", @args)"
+        const val SET = "@args [:q, :x]"
+        const val ACCUMULATED = "@args :q; @args :x"
+        const val ATTRIBUTE_BINDINGS = "@args [:q, :x]\n  $EEX_FROM_ARGS"
+        const val ATTRIBUTE_TAIL = "@rest [:x]\n  EEx.function_from_string(:def, :render, \"<%= q %><%= x %>\", [:q | @rest])"
+        const val CALLS_PAGE = "def page(a, b), do: ren<caret>der(a, b)"
     }
 }

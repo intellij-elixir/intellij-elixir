@@ -13,10 +13,10 @@ class OpaqueArityLinkTest : QuickDocumentationTestCase() {
             """
             defmodule Views do
               require EEx
-              @bindings [:a]
+              bindings = [:a]
 
               @doc "Renders the page."
-              EEx.function_from_string(:def, :page, "<%= a %>", @bindings)
+              EEx.function_from_string(:def, :page, "<%= a %>", bindings)
             end
 
             defmodule Re<caret>ader do
@@ -38,10 +38,10 @@ class OpaqueArityLinkTest : QuickDocumentationTestCase() {
             """
             defmodule Views do
               require EEx
-              @rest [:b]
+              rest = [:b]
 
               @doc "Renders a sample."
-              EEx.function_from_string(:def, :sample, "<%= a %>", [:a | @rest])
+              EEx.function_from_string(:def, :sample, "<%= a %>", [:a | rest])
             end
 
             defmodule Re<caret>ader do
@@ -63,10 +63,10 @@ class OpaqueArityLinkTest : QuickDocumentationTestCase() {
             """
             defmodule Views do
               require EEx
-              @bindings [:a, :b]
+              bindings = [:a, :b]
 
               @doc "Renders from a template."
-              EEx.function_from_string(:def, :page, "<%= a %>", @bindings)
+              EEx.function_from_string(:def, :page, "<%= a %>", bindings)
 
               @doc "Renders the page."
               def page(x), do: x
@@ -90,14 +90,14 @@ class OpaqueArityLinkTest : QuickDocumentationTestCase() {
             """
             defmodule Views do
               require EEx
-              @first [:a]
-              @second [:a, :b]
+              first = [:a]
+              second = [:a, :b]
 
               @doc "Renders from a template."
-              EEx.function_from_string(:def, :page, "<%= a %>", @first)
+              EEx.function_from_string(:def, :page, "<%= a %>", first)
 
               @doc "Renders from another template."
-              EEx.function_from_string(:def, :page, "<%= a %>", @second)
+              EEx.function_from_string(:def, :page, "<%= a %>", second)
             end
 
             defmodule Re<caret>ader do

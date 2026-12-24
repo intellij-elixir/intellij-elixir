@@ -6,6 +6,8 @@ import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.Declared
+import org.elixir_lang.declaration.Form
+import org.elixir_lang.expander.cancelledAfter
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.snapshot.text
 
@@ -88,6 +90,39 @@ class DeclarationsTest : PlatformTestCase() {
             "EEx.function_from_string(:def, :eex_unknown_args",
             "eex_unknown_args/? public function eex_function_from"
         )
+
+    fun testEExArgumentsInAnAttributeAreItsListLength() =
+        assertDeclares(
+            "EEx.function_from_string(:def, :eex_attribute_args",
+            "eex_attribute_args/2 public function eex_function_from"
+        )
+
+    /** A `use` in its own `__using__` quote has the two attributes read each other. */
+    fun testEExArgumentsInAttributesThatReadEachOtherAreOpen() {
+        val file = myFixture.configureByText(
+            "cycle.ex",
+            """
+            defmodule M do
+              use M
+
+              defmacro __using__(_) do
+                quote do
+                  @a [:x | @b]
+                  @b [:y | @a]
+                  EEx.function_from_string(:def, :render, "", @a)
+                end
+              end
+            end
+            """.trimIndent()
+        )
+        val call = PsiTreeUtil.findChildrenOfType(file, Call::class.java).first { it.text.startsWith("EEx.") }
+
+        val declared = cancelledAfter(30) {
+            Declarations.of(Form.EEX_FUNCTION_FROM, call, ResolveState.initial()).map { describe(it.declaration) }
+        }
+
+        assertEquals(listOf("render/2.. public function eex_function_from"), declared)
+    }
 
     fun testEExQuotedName() =
         assertDeclares(

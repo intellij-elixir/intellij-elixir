@@ -21,12 +21,11 @@ import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
  * [DocumentedAt.answeredAt] answers, and in a template wherever [DocumentedAt.of] does. It answers nowhere else.
  */
 internal class ElixirDeclarationDocumentationTargetProvider : DocumentationTargetProvider {
-    // A caret just after a name is on the next leaf, as at the end of `def push<caret>(a)`.
     override fun documentationTargets(file: PsiFile, offset: Int): List<DocumentationTarget> =
-        listOfNotNull(targetAt(file, offset) ?: if (offset > 0) targetAt(file, offset - 1) else null)
+        listOfNotNull(targetAt(file, offset))
 
     private fun targetAt(file: PsiFile, offset: Int): DocumentationTarget? {
-        val leaf = file.findElementAt(offset)?.takeIf { it.language.isKindOf(ElixirLanguage) } ?: return null
+        val leaf = DocumentedAt.leafAt(file, offset)?.takeIf { it.language.isKindOf(ElixirLanguage) } ?: return null
         val named = DeclaringForm.named(leaf)
 
         return if (named != null && sourceFor(Feature.DOCUMENTATION).declaredForm(named.call) != null) {

@@ -75,19 +75,15 @@ class ModuleNameQuickDocumentationTest : QuickDocumentationTestCase() {
             """.trimIndent()
         )
 
-    /** A caret on the space after the name documents no `defmodule`: the call around the name is not what it names. */
-    fun testQuickDocAfterTheDefmoduleNameDocumentsNoDefmodule() {
-        myFixture.configureByText(
-            "module_name_quick_doc.ex",
+    /** A caret just after a module's name documents the module, as it does inside the name. */
+    fun testQuickDocJustAfterTheDefmoduleNameShowsModuledoc() =
+        assertShowsModuledoc(
             """
             defmodule Documented<caret> do
               @moduledoc "Describes a value."
             end
             """.trimIndent()
         )
-
-        assertFalse(quickDocumentationAtCaret().orEmpty().contains("Kernel"))
-    }
 
     fun testQuickDocBeforeAnAliasedNameShowsModuledoc() = assertShowsModuledoc(named("alias <caret>Documented"))
 
@@ -110,20 +106,31 @@ class ModuleNameQuickDocumentationTest : QuickDocumentationTestCase() {
         """.trimIndent()
     )
 
-    /**
-     * With the expander on, a caret just after a call's name documents the called function, as it does inside the name.
-     * Only the target provider's retry one character back answers there: the default path shows nothing.
-     */
-    fun testQuickDocJustAfterACallNameShowsItsDocWithTheExpanderOn() = withTheExpanderOn(::assertShowsDocJustAfterACallName)
+    /** A caret just after a call's name documents the called function, as it does inside the name. */
+    fun testQuickDocJustAfterACallNameShowsItsDoc() = assertShowsDocJustAfterACallName("push")
 
-    private fun assertShowsDocJustAfterACallName() = assertShowsDoc(
+    fun testQuickDocJustAfterACallNameEndingInAQuestionMarkShowsItsDoc() = assertShowsDocJustAfterACallName("valid?")
+
+    fun testQuickDocJustAfterACallNameEndingInABangShowsItsDoc() = assertShowsDocJustAfterACallName("push!")
+
+    fun testQuickDocJustAfterADefinitionNameEndingInAQuestionMarkShowsItsDoc() = assertShowsDoc(
+        "Validates.",
+        """
+        defmodule Stack do
+          @doc "Validates."
+          def valid?<caret>(a), do: a
+        end
+        """.trimIndent()
+    )
+
+    private fun assertShowsDocJustAfterACallName(name: String) = assertShowsDoc(
         "Pushes.",
         """
         defmodule Stack do
           @doc "Pushes."
-          def push(a), do: a
+          def $name(a), do: a
 
-          def twice(a), do: push<caret>(a)
+          def twice(a), do: $name<caret>(a)
         end
         """.trimIndent()
     )
@@ -131,8 +138,20 @@ class ModuleNameQuickDocumentationTest : QuickDocumentationTestCase() {
     fun testQuickDocBeforeTheDefmoduleNameShowsModuledocWithTheExpanderOn() =
         withTheExpanderOn(::testQuickDocBeforeTheDefmoduleNameShowsModuledoc)
 
-    fun testQuickDocAfterTheDefmoduleNameDocumentsNoDefmoduleWithTheExpanderOn() =
-        withTheExpanderOn(::testQuickDocAfterTheDefmoduleNameDocumentsNoDefmodule)
+    fun testQuickDocJustAfterTheDefmoduleNameShowsModuledocWithTheExpanderOn() =
+        withTheExpanderOn(::testQuickDocJustAfterTheDefmoduleNameShowsModuledoc)
+
+    fun testQuickDocJustAfterACallNameShowsItsDocWithTheExpanderOn() =
+        withTheExpanderOn(::testQuickDocJustAfterACallNameShowsItsDoc)
+
+    fun testQuickDocJustAfterACallNameEndingInAQuestionMarkShowsItsDocWithTheExpanderOn() =
+        withTheExpanderOn(::testQuickDocJustAfterACallNameEndingInAQuestionMarkShowsItsDoc)
+
+    fun testQuickDocJustAfterACallNameEndingInABangShowsItsDocWithTheExpanderOn() =
+        withTheExpanderOn(::testQuickDocJustAfterACallNameEndingInABangShowsItsDoc)
+
+    fun testQuickDocJustAfterADefinitionNameEndingInAQuestionMarkShowsItsDocWithTheExpanderOn() =
+        withTheExpanderOn(::testQuickDocJustAfterADefinitionNameEndingInAQuestionMarkShowsItsDoc)
 
     fun testQuickDocBeforeAnAliasedNameShowsModuledocWithTheExpanderOn() =
         withTheExpanderOn(::testQuickDocBeforeAnAliasedNameShowsModuledoc)
@@ -151,6 +170,22 @@ class ModuleNameQuickDocumentationTest : QuickDocumentationTestCase() {
 
     fun testQuickDocJustAfterADefinitionNameShowsItsDocWithTheExpanderOn() =
         withTheExpanderOn(::testQuickDocJustAfterADefinitionNameShowsItsDoc)
+
+    /** In a template, whose language is not Elixir, a caret right after a name still documents it. */
+    fun testQuickDocJustAfterANameEndingInAQuestionMarkInATemplateShowsItsDoc() {
+        myFixture.addFileToProject(
+            "documented.ex",
+            "defmodule Documented do\n  @doc \"Says whether it is valid.\"\n  def valid?(value), do: value\nend\n"
+        )
+        myFixture.configureByText("page.html.heex", "<%= Documented.valid?<caret>(1) %>\n")
+
+        val documentation = quickDocumentationAtCaret()
+
+        assertTrue("Expected its @doc, got: $documentation", documentation?.contains("Says whether it is valid.") == true)
+    }
+
+    fun testQuickDocJustAfterANameEndingInAQuestionMarkInATemplateShowsItsDocWithTheExpanderOn() =
+        withTheExpanderOn(::testQuickDocJustAfterANameEndingInAQuestionMarkInATemplateShowsItsDoc)
 
     /** `Documented`, then `Caller` whose body is [line], which holds the caret. */
     private fun named(line: String): String =

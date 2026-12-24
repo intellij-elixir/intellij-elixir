@@ -45,7 +45,7 @@ class ResolveTest : ExpanderSettingTestCase() {
         assertResolves<Callable>("m.ex:2: def f(1), do: 1", listOf("m.ex:2: def f(1), do: 1 (true)", "m.ex:3: def f(n), do: n (true)"))
     }
 
-    /** `@args` gives the EEx function no known arity, so the call's candidate is `OPAQUE`. */
+    /** Bindings in a variable give the EEx function no known arity, so the call's candidate is `OPAQUE`. */
     fun testALoneOpaqueCandidateIsTheTarget() {
         myFixture.addFileToProject(
             "eex.ex",
@@ -54,11 +54,11 @@ class ResolveTest : ExpanderSettingTestCase() {
         )
         myFixture.configureByText(
             "m.ex",
-            "defmodule M do\n  require EEx\n  @args [:a]\n  EEx.function_from_string(:def, :render, \"<%= a %>\", @args)\n\n" +
+            "defmodule M do\n  require EEx\n  args = [:a]\n  EEx.function_from_string(:def, :render, \"<%= a %>\", args)\n\n" +
                 "  def run, do: <caret>render(1)\nend\n"
         )
 
-        val eex = "m.ex:4: EEx.function_from_string(:def, :render, \"<%= a %>\", @args)"
+        val eex = "m.ex:4: EEx.function_from_string(:def, :render, \"<%= a %>\", args)"
 
         assertResolves<Callable>(eex, listOf("$eex (true)"))
     }
@@ -108,11 +108,11 @@ class ResolveTest : ExpanderSettingTestCase() {
         myFixture.addFileToProject("kernel.ex", "defmodule Kernel do\n  def length(list), do: list\nend\n")
         myFixture.configureByText(
             "m.ex",
-            "defmodule M do\n  require EEx\n  @args [:a, :b]\n" +
-                "  EEx.function_from_string(:def, :length, \"<%= a %>\", @args)\n\n  def run, do: <caret>length([])\nend\n"
+            "defmodule M do\n  require EEx\n  args = [:a, :b]\n" +
+                "  EEx.function_from_string(:def, :length, \"<%= a %>\", args)\n\n  def run, do: <caret>length([])\nend\n"
         )
 
-        val eex = "m.ex:4: EEx.function_from_string(:def, :length, \"<%= a %>\", @args)"
+        val eex = "m.ex:4: EEx.function_from_string(:def, :length, \"<%= a %>\", args)"
         val imported = "kernel.ex:2: def length(list), do: list"
 
         assertResolves<Callable>(imported, listOf("$eex (true)", "$imported (true)"))

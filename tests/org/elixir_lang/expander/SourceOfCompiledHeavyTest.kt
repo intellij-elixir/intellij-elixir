@@ -344,8 +344,8 @@ class SourceOfCompiledHeavyTest : LegSdkFixtureTestCase() {
         )
     }
 
-    /** A head declares only the arities the `.beam` exports of those it admits: none of a splice's others, or a default's. */
-    fun testAHeadDeclaresOnlyTheExportedArities() {
+    /** A head declares only the arities the `.beam` holds of those it admits: none of a splice's others, or a default's. */
+    fun testAHeadDeclaresOnlyTheHeldArities() {
         dependency()
         val file = caller(
             """
@@ -353,6 +353,7 @@ class SourceOfCompiledHeavyTest : LegSdkFixtureTestCase() {
               def none, do: SourceOfCompiled.Unexported.spliced()
               def capture, do: &SourceOfCompiled.Unexported.spliced/3
               def defaulted(x), do: SourceOfCompiled.Unexported.g(x)
+              def hidden(x), do: SourceOfCompiled.Unexported.p(x)
             end
             """
         )
@@ -363,14 +364,53 @@ class SourceOfCompiledHeavyTest : LegSdkFixtureTestCase() {
                 "none" to spliced,
                 "capture" to spliced,
                 "defaulted" to lines("SourceOfCompiled.Unexported.g/2 OWN WRONG_ARITY via []", 9, 16),
+                "hidden" to "SourceOfCompiled.Unexported.p/2 OWN WRONG_ARITY via [] line 18",
             ),
             rows(
                 "none" to candidates(file, "SourceOfCompiled.Unexported.spliced()"),
                 "capture" to capture(file, "SourceOfCompiled.Unexported.spliced"),
                 "defaulted" to candidates(file, "SourceOfCompiled.Unexported.g(x)"),
+                "hidden" to candidates(file, "SourceOfCompiled.Unexported.p(x)"),
             ),
         )
     }
+
+    /**
+     * The index's find of a `.beam`'s definition, as past a `use` of a missing module, declares only the arities the
+     * `.beam` holds, as the `.beam`'s own find does.
+     */
+    fun testAnIndexFindOfAHeadDeclaresOnlyTheHeldArities() {
+        dependency()
+        val file = caller(
+            """
+            defmodule Caller do
+              use Missing.Module
+              alias SourceOfCompiled.Unexported
+
+              def spliced(x), do: Unexported.spliced(x, x)
+              def defaulted(x), do: Unexported.g(x)
+            end
+            """
+        )
+
+        assertEquals(
+            rows(
+                "spliced" to "SourceOfCompiled.Unexported.spliced/2 INDEXED VALID via [] line 4 INDEX",
+                "defaulted" to "SourceOfCompiled.Unexported.g/2 INDEXED WRONG_ARITY via [] line 9 INDEX\n" +
+                    "SourceOfCompiled.Unexported.g/2 INDEXED WRONG_ARITY via [] line 16 INDEX",
+            ),
+            rows(
+                "spliced" to located(use(file, "Unexported.spliced(x, x)")),
+                "defaulted" to located(use(file, "Unexported.g(x)")),
+            ),
+        )
+    }
+
+    /** The expander's candidates for [use], where each is written. */
+    private fun located(use: Use): String =
+        ExpanderSourceRows.render(
+            read { ExpanderSource.candidates(use, false).flatMap { ExpanderSource.located(use, it) } }
+        )
 
     /** A source edited to define the module once answers from its heads, though the names its files define are unchanged. */
     fun testASourceEditedToDefineTheModuleOnceAnswersFromIt() {

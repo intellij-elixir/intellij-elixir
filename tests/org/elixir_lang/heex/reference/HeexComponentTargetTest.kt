@@ -189,8 +189,8 @@ class HeexComponentTargetTest : HeexHostTestCase() {
         const val DEFMACRO = "core_components.ex: defmacro button(assigns), do: assigns"
 
         const val OVERRIDING_DEF = "core_components.ex: def button(assigns), do: {:overridden, assigns}"
-        const val EEX_FUNCTION = "core_components.ex: EEx.function_from_string(:def, :button, \"<%= @x %>\", @args)"
-        const val OWN_EEX_FUNCTION = "page_live.ex: EEx.function_from_string(:def, :button, \"<%= @x %>\", @args)"
+        const val EEX_FUNCTION = "core_components.ex: EEx.function_from_string(:def, :button, \"<%= @x %>\", args)"
+        const val OWN_EEX_FUNCTION = "page_live.ex: EEx.function_from_string(:def, :button, \"<%= @x %>\", args)"
         const val OWN_DEF = "page_live.ex: def button(assigns), do: assigns"
         const val OWN_OVERRIDING_DEF = "page_live.ex: def button(assigns), do: {:overridden, assigns}"
         const val OWN_BUTTON = "page_live.ex: button"

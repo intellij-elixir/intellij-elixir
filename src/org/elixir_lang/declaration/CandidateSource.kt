@@ -255,17 +255,46 @@ internal fun Declaration.writesEntry(entry: NameArity, macro: Boolean, public: B
     capabilities.public == public && !isContract(this) && declaresEntry(entry, macro)
 
 /**
- * [this], a `.beam`'s definition, at each of [written], heads that write it, in [module], declared and headed as each
- * declares it.
+ * [this], a head, as written where [held], the arities the `.beam` holds it at, holds every arity it admits; else at
+ * [arity] alone, as a splice or a default in a branch that didn't run admits arities the `.beam` lacks.
  */
-internal fun Found.atWritten(written: List<WrittenHead>, module: String? = head.module): List<Found> =
-    written.map {
+internal fun Declaration.atHeldArities(arity: Int, held: Set<Int>): Declaration {
+    val listing = this.arity.listing()
+
+    return if (listing.from == null && listing.arities.isNotEmpty() && held.containsAll(listing.arities)) {
+        this
+    } else {
+        copy(arity = ArityKnowledge.Exact(arity))
+    }
+}
+
+/** The arities [this], a `.beam`'s definitions, hold [name] at, as a [macro] or not and exported or not, as [public]. */
+internal fun NameIndex<BeamCallDefinition>.heldArities(name: String, macro: Boolean, public: Boolean): Set<Int> =
+    named(name)
+        .filter { it.isExported == public && it.capabilities.compileTime == macro }
+        .mapTo(HashSet()) { it.nameArityInterval.arityInterval.minimum }
+
+/**
+ * [this], a `.beam`'s definition, at each of [written], heads that write it, in [module], declared and headed as each
+ * declares it, at the arities [atHeldArities] gives it.
+ */
+@RequiresReadLock
+internal fun Found.atWritten(written: List<WrittenHead>, module: String? = head.module): List<Found> {
+    val definition = element as BeamCallDefinition
+    val arity = definition.nameArityInterval.arityInterval.minimum
+    val held = NameIndex.of(definition.parent)
+        .heldArities(definition.nameArityInterval.name, definition.capabilities.compileTime, definition.isExported)
+
+    return written.map {
+        val declaration = it.declaration.atHeldArities(arity, held)
+
         copy(
-            candidate = candidate.copy(declaration = it.declaration),
+            candidate = candidate.copy(declaration = declaration),
             element = it.call,
-            head = Head(it.written, module, it.call, it.declaration.name, it.declaration.arity),
+            head = Head(it.written, module, it.call, declaration.name, declaration.arity),
         )
     }
+}
 
 /** Each head of [index] that writes [this], a `.beam`'s definition, at its visibility; `null` where none does. */
 internal fun Declaration.writtenBy(index: NameIndex<WrittenHead>): List<WrittenHead>? {

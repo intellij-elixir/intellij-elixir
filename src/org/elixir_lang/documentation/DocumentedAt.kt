@@ -1,7 +1,9 @@
 package org.elixir_lang.documentation
 
+import com.intellij.codeInsight.TargetElementUtilBase
 import com.intellij.psi.PsiComment
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiNamedElement
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.PsiReference
@@ -10,6 +12,8 @@ import com.intellij.psi.ResolveResult
 import com.intellij.psi.impl.source.tree.LeafPsiElement
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.ElixirLanguage
+import org.elixir_lang.NAME_TOKENS
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.sourceFor
@@ -29,6 +33,7 @@ import org.elixir_lang.psi.impl.declaringModuleCall
 import org.elixir_lang.psi.impl.call.computeReference
 import org.elixir_lang.psi.impl.isInterpolatedWithin
 import org.elixir_lang.psi.operation.Infix
+import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.stub.type.call.Stub.isModular
 import org.elixir_lang.reference.CaptureNameArity
 import org.elixir_lang.reference.Resolver
@@ -42,6 +47,38 @@ internal object DocumentedAt {
         @RequiresReadLock
         fun choice(): Documented.Choice = Documented.of(use, bound)
     }
+
+    /**
+     * The leaf a caret at [offset] in [file] is at, a name just before it included, as at the end of
+     * `def push<caret>(a)`. The Elixir tree, a template's Elixir code included, says whether a `?` or `!` ends a name.
+     */
+    @RequiresReadLock
+    fun leafAt(file: PsiFile, offset: Int): PsiElement? {
+        val leaf = file.findElementAt(offset)
+        val document = file.viewProvider.document
+
+        // An operator written against the name before it, as in `a<caret>+b`, which `adjustOffset` steps off.
+        if (document == null || leaf != null && namesAnOperator(leaf)) return leaf
+
+        val adjusted = TargetElementUtilBase.adjustOffset(file.viewProvider.getPsi(ElixirLanguage) ?: file, document, offset)
+
+        return when {
+            adjusted != offset -> file.findElementAt(adjusted)
+            leaf != null && leaf.node.elementType in NAME_TOKENS -> leaf
+            // `adjustOffset` steps back onto no operator, as from the end of `a +++<caret> b` or `&+++<caret>/2`.
+            else -> operatorOrNameEndingAt(file, offset) ?: leaf
+        }
+    }
+
+    /** Whether [leaf] is an operator used or declared as a function, unlike the `/` of a capture's `name/arity`. */
+    @RequiresReadLock
+    private fun namesAnOperator(leaf: PsiElement): Boolean =
+        leaf.parent is Operator && (useAt(leaf) != null || DeclaringForm.named(leaf) != null)
+
+    private fun operatorOrNameEndingAt(file: PsiFile, offset: Int): PsiElement? =
+        file.findElementAt(offset - 1)?.takeIf {
+            (it.parent is Operator || it.node.elementType in NAME_TOKENS) && it.textRange.endOffset == offset
+        }
 
     /**
      * What [original] documents: what the use written there documents, else the module its name names; `null` where

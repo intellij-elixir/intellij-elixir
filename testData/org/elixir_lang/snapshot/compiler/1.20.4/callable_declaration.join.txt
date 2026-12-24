@@ -1,6 +1,5 @@
-ref	matched	80
+ref	matched	81
 ref	no use	12
-ref	unknown	1
 ref	nothing	3
 alias	matched	22
 alias	nothing	3
@@ -23,7 +22,6 @@ no use	ref	spec_targets.ex:10:3	imported_macro	Kernel	@	1
 no use	ref	through_import.ex:11:3	imported_macro	Kernel	@	1
 nothing	ref	through_import.ex:18:27	imported_function	Views	greet	1
 nothing	ref	through_import.ex:18:64	imported_function	Views	message	1
-unknown	ref	unknown_arity.ex:4:18	local_function	UnknownArity	render	1
 no use	ref	unknown_arity.ex:6:3	imported_macro	Kernel	@	1
 no use	ref	unknown_arity.ex:7:55	imported_macro	Kernel	@	1
 no use	ref	unknown_arity.ex:8:3	imported_macro	Kernel	@	1

@@ -36,9 +36,9 @@ class FormsParameterInfoTest : ExpanderSettingTestCase() {
             defmodule Pages do
               require EEx
 
-              @args [:a, :b]
+              args = [:a, :b]
 
-              EEx.function_from_string(:def, :page, "<%= a %><%= b %>", @args)
+              EEx.function_from_string(:def, :page, "<%= a %><%= b %>", args)
 
               def calls(x), do: page(<caret>x, x)
             end

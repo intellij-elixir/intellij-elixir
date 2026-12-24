@@ -254,7 +254,8 @@ class RecordedSignature(
                 Form.EXCEPTION -> return exception(name, clause.head as? Call)?.let(Built::Recorded) ?: Built.None
                 Form.EEX_FUNCTION_FROM ->
                     (clause.head as? Call)?.let { eexFunctionFrom(Simplifier(module, it), it) } ?: return Built.Unknown
-                Form.GENERATOR_EMBED -> embed(clause.head as? Call)
+                Form.GENERATOR_EMBED ->
+                    (clause.head as? Call)?.let(Declarations::embedParameters).orEmpty().map { Variable(it, false) }
                 Form.CALLBACK -> return Built.None
             }
 
@@ -290,19 +291,12 @@ class RecordedSignature(
             return ((written as? Quotable)?.quote() as? OtpErlangList)?.elements()
         }
 
-        /**
-         * The macro's own `[:a, :b]` argument-name list, which no PSI head spells, each name read as a variable; `null`
-         * where the bindings aren't a list.
-         */
+        /** The macro's own `[:a, :b]` argument-name list, which no PSI head spells, each name read as a variable. */
         private fun eexFunctionFrom(simplifier: Simplifier, call: Call): List<Simplified>? =
             call.finalArguments()
                 ?.let(Declarations::eexBindings)
                 ?.first
                 ?.map(simplifier::variableNamed)
-
-        /** `embed_template` defines a function of `assigns`, `embed_text` one of nothing. */
-        private fun embed(call: Call?): List<Simplified> =
-            if (call?.functionName() == "embed_template") listOf(Variable("assigns", false)) else emptyList()
 
         private val MESSAGE = OtpErlangAtom("message")
     }
@@ -419,11 +413,12 @@ private fun isBinaryOperator(name: String): Boolean =
     InspectAtom.classify(name).let { it == InspectAtom.Class.UNQUOTED_OPERATOR || it == InspectAtom.Class.QUOTED_OPERATOR } &&
         (Identifier.unaryOperator(name) == null || name == "+" || name == "-")
 
-private fun attributeValue(use: PsiElement): PsiElement? = attributeDeclaration(use)?.moduleAttributeValue()
+@RequiresReadLock
+internal fun attributeValue(use: PsiElement): PsiElement? = attributeDeclaration(use)?.moduleAttributeValue()
 
 /**
- * Where the attribute [use], an `@name` use, is set, or `null` where [use] is no `@name`, names none, or may accumulate,
- * as its value is then every write, which the plugin does not gather.
+ * Where the attribute [use], an `@name` use, is set, or `null` where [use] is no `@name`, names none, may accumulate,
+ * as its value is then every write, which the plugin does not gather, or reads a value set before any write it sees.
  */
 @RequiresReadLock
 internal fun attributeDeclaration(use: PsiElement): AtUnqualifiedNoParenthesesCall<*>? {
@@ -434,7 +429,7 @@ internal fun attributeDeclaration(use: PsiElement): AtUnqualifiedNoParenthesesCa
     return if (accumulates(name, ElixirLanguageLevelResolver.languageLevelFor(at)) || registeredToAccumulate(name, at)) {
         null
     } else {
-        ModuleAttributeReference.resolveDeclaration(call)
+        ModuleAttributeReference.resolveDeclaration(call)?.takeUnless { ModuleAttributeReference.holds(it, use) }
     }
 }
 

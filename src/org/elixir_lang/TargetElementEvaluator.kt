@@ -1,10 +1,13 @@
 package org.elixir_lang
 
+import com.intellij.codeInsight.TargetElementEvaluatorEx
 import com.intellij.codeInsight.TargetElementEvaluatorEx2
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.PsiReference
 import com.intellij.psi.ResolveResult
+import com.intellij.psi.tree.TokenSet
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.ThreeState
 import org.elixir_lang.model.psi.module_attribute.ModuleAttributeSymbol
@@ -21,8 +24,22 @@ import org.elixir_lang.structure_view.element.Callback
 import org.elixir_lang.structure_view.element.Type as TypeElement
 import org.elixir_lang.util.ReadActions
 
+/** The tokens a name is lexed as. */
+internal val NAME_TOKENS = TokenSet.create(ElixirTypes.IDENTIFIER_TOKEN, ElixirTypes.ALIAS_TOKEN, ElixirTypes.ATOM_FRAGMENT)
+
 /** The platform's target lookup calls these with no read lock. */
-internal class TargetElementEvaluator : TargetElementEvaluatorEx2() {
+internal class TargetElementEvaluator : TargetElementEvaluatorEx2(), TargetElementEvaluatorEx {
+    /**
+     * A `?` or `!` that ends a name is part of it, so a caret right after the name moves back onto it; a char literal's
+     * `?` and the `!` operator are not.
+     */
+    override fun isIdentifierPart(element: PsiFile, text: CharSequence, offset: Int): Boolean =
+        (text[offset] == '?' || text[offset] == '!') && ReadActions.compute {
+            val leaf = element.findElementAt(offset)
+
+            leaf != null && leaf.node.elementType in NAME_TOKENS && leaf.textRange.endOffset == offset + 1
+        }
+
     override fun isAcceptableNamedParent(parent: PsiElement): Boolean = ReadActions.compute {
         when {
             Callback.isHead(parent) || TypeElement.isHead(parent) || ModuleAttributeSymbol.isHead(parent) || VariableSymbol.isHead(parent) || (DeclaringForm.isDeclaration(parent) && !Protocol.isHead(parent)) -> {

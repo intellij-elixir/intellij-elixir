@@ -7,11 +7,10 @@ ref	imported_macro	no use	none	8
 ref	imported_quoted	matched	clause	3
 ref	local_function	matched	clause	2
 ref	local_function	matched	delegation	4
-ref	local_function	matched	eex_function_from	3
+ref	local_function	matched	eex_function_from	4
 ref	local_function	matched	exception	4
 ref	local_function	matched	generator_embed	5
 ref	local_function	matched	none	2
-ref	local_function	unknown	none	1
 ref	local_function	other	none	1
 ref	local_function	nothing	none	3
 ref	remote_function	no use	none	2
