@@ -7,16 +7,19 @@ import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
 import com.intellij.testFramework.LightProjectDescriptor
 import org.elixir_lang.NameArity
 import org.elixir_lang.beam.term.inspect
 import org.elixir_lang.code_insight.destinationLine
 import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
+import org.elixir_lang.code_insight.location
 import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.intellij_elixir.Quoter
 import org.elixir_lang.lowering.ElixirAst
+import org.elixir_lang.model.psi.function.PHOENIX_SHAPED_DEF
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.scope.WalkTestSupport
 import org.elixir_lang.snapshot.LegElixirProjectDescriptor
@@ -579,22 +582,172 @@ class InjectedDefinitionTest : ExpanderSettingTestCase() {
         )
     }
 
-    /** Go To Declaration's destinations from the caret in `a.ex`, holding [code], each as `<file>:<line> <line's text>`. */
+    /** Each head the caller writes, through a macro that passes it on and through Phoenix's `def`, which rebuilds some. */
+    fun testAHeadTheCallerWroteIsNotInjected() {
+        add("wrap.ex", PHOENIX_SHAPED_DEF)
+        add(
+            "pass.ex",
+            "defmodule Pass do\n  defmacro __using__(_) do\n    quote do\n      import Kernel, except: [def: 2, defp: 2]\n" +
+                "      import Pass\n    end\n  end\n\n  defmacro def(head, body) do\n" +
+                "    quote do: Kernel.def(unquote(head), unquote(body))\n  end\n\n  defmacro defp(head, body) do\n" +
+                "    quote do: Kernel.defp(unquote(head), unquote(body))\n  end\nend\n",
+        )
+        add(
+            "outer.ex",
+            "defmodule Outer do\n  use Wrap\n\n  defmacro defwrapped(head, body) do\n" +
+                "    quote do: def(unquote(head), unquote(body))\n  end\nend\n",
+        )
+        add(
+            "kinds.ex",
+            "defmodule Kinds do\n  defmacro card(head), do: quote(do: defmacro(unquote(head), do: nil))\n" +
+                "  defmacro cardp(head), do: quote(do: defmacrop(unquote(head), do: nil))\n" +
+                "  defmacro guard(head), do: quote(do: defguard(unquote(head) when true))\n" +
+                "  defmacro guardp(head), do: quote(do: defguardp(unquote(head) when true))\nend\n",
+        )
+        add("blk.ex", "defmodule Blk do\n  defmacro block(do: body), do: body\nend\n")
+
+        val rows = mutableListOf<Pair<String, String>>()
+
+        for (using in listOf("Pass", "Wrap")) {
+            for (kind in listOf("def", "defp")) {
+                for (guard in listOf("", " when true")) {
+                    val clauses = HEADS.joinToString("") { (head, body) -> "  $kind $head$guard, do: $body\n" }
+
+                    rows += "  use $using\n\n$clauses" to HEAD_NAMES
+                }
+            }
+
+            rows += "  use $using\n\n" +
+                "  for n <- [:q] do\n    def unquote(n)(), do: 1\n  end\n\n" +
+                "  for n <- [:r] do\n    def unquote(n)(a), do: a\n  end\n\n" +
+                "  for n <- [:s] do\n    def unquote(n)(a, b), do: {a, b}\n  end\n\n" +
+                "  for n <- [:t] do\n    defp unquote(n)(a) when true, do: a\n  end\n\n" +
+                "  for v <- [:v] do\n    def lit(unquote(v)), do: 1\n  end\n" to "q/0 r/1 s/2 t/1 lit/1"
+        }
+
+        rows += "  use Wrap\n  import Outer\n\n  defwrapped u(a), do: a\n" to "u/1"
+        rows += "  use Wrap\n  import Blk\n\n  block do\n    def v(a), do: a\n  end\n" to "v/1"
+        rows += "  import Kinds\n\n  card c(a)\n  cardp d(a)\n  guard e(a)\n  guardp g(a)\n" to "c/1 d/1 e/1 g/1"
+
+        val expected = mutableListOf<String>()
+        val actual = mutableListOf<String>()
+
+        rows.forEachIndexed { index, (body, names) ->
+            val code = "defmodule R$index do\n${body}end\n"
+            val result = moduleOf(myFixture.addFileToProject("r$index.ex", code), "Elixir.R$index")
+            val defined = result.table.entries.filterValues { !it.default }.keys.joinToString(" ") { "${it.name}/${it.arity}" }
+
+            expected += "$body defined $names injected [] by []"
+            actual += "$body defined $defined injected [${injected(result.table, code)}] by [${injectedBy(result.table, code)}]"
+        }
+
+        assertEquals(expected.joinToString("\n"), actual.joinToString("\n"))
+    }
+
+    /**
+     * A `def` `Deco.deco` rebuilds in a module whose `def` is another macro's: its head is the caller's, so a call lands on
+     * the injecting `Deco.deco`, not on the `def` inside it.
+     */
+    fun testAHeadInsideARebuiltDefOfAWrappingModule() {
+        add("wrap.ex", PHOENIX_SHAPED_DEF)
+        add(
+            "deco.ex",
+            "defmodule Deco do\n  defmacro deco(do: {:def, meta, [head, [do: body]]}) do\n" +
+                "    {:def, meta, [head, [do: quote(do: (_ = :wrapped; unquote(body)))]]}\n  end\nend\n",
+        )
+        val code = "defmodule A do\n  use Wrap\n  require Deco\n\n  Deco.deco do\n    def f(a), do: a\n  end\n\n" +
+            "  Deco.deco do\n    def g(a, b), do: {a, b}\n  end\n\n  def run(x), do: {f(x), g(x, x)}\nend\n"
+
+        expanderOn()
+        myFixture.configureByText("a.ex", code)
+
+        assertEquals("", injected(moduleOf(myFixture.file).table, code))
+        assertEquals(listOf("a.ex:5 Deco.deco do"), goToFrom("{f(x)"))
+        assertEquals(listOf("a.ex:9 Deco.deco do"), goToFrom(" g(x, x)"))
+    }
+
+    /** A head the macro makes, from the caller's or its own, is placed at the macro. */
+    fun testAHeadTheMacroMakesIsInjected() {
+        add(
+            "b.ex",
+            "defmodule Makes do\n  defmacro bang({name, meta, args} = head, do: block) do\n" +
+                "    banged = {:\"#{name}!\", meta, args}\n\n    quote do\n      def unquote(head), do: unquote(block)\n" +
+                "      def unquote(banged), do: unquote(block)\n    end\n  end\n\n" +
+                "  defmacro more({name, meta, args}, do: block) do\n    head = {name, meta, [quote(do: _extra) | args]}\n" +
+                "    quote do: def(unquote(head), do: unquote(block))\n  end\n\n" +
+                "  defmacro named({name, _, _}, do: block) do\n    quote do: def(unquote(name)(x), do: unquote(block))\n" +
+                "  end\n\n  defmacro parts({name, _, args}, do: block) do\n" +
+                "    quote do: def(unquote(name)(unquote_splicing(args)), do: unquote(block))\n  end\n\n" +
+                "  defmacro elsewhere do\n    quote do: def(elsewhere(x), do: x)\n  end\n\n" +
+                "  defmacro deleg(head, opts) do\n    quote do: defdelegate(unquote(head), unquote(opts))\n  end\n\n" +
+                "  defmacro also({_, meta, args}, {name, _, _}) do\n" +
+                "    quote do: def(unquote({name, meta, args}), do: nil)\n  end\nend\n",
+        )
+        val code = "defmodule Local do\n  defmacro here do\n    quote do: def(here(x), do: x)\n  end\nend\n\n" +
+            "defmodule A do\n  import Makes\n  require Local\n\n  bang foo(a) do\n    1\n  end\n\n" +
+            "  more added(a) do\n    1\n  end\n\n  named nm(a) do\n    1\n  end\n\n  parts pt(a) do\n    1\n" +
+            "  end\n\n  elsewhere()\n  Local.here()\n  deleg upcase(s), to: String\n  also first(a), second(b)\nend\n"
+
+        assertEquals(
+            listOf(
+                "def foo!/1 b.ex line 7 `def unquote(banged), do: unquote(block)`",
+                "def added/2 b.ex line 13 `def(unquote(head), do: unquote(block))`",
+                "def nm/1 b.ex line 17 `def(unquote(name)(x), do: unquote(block))`",
+                "def pt/1 b.ex line 21 `def(unquote(name)(unquote_splicing(args)), do: unquote(block))`",
+                "def elsewhere/1 b.ex line 25 `def(elsewhere(x), do: x)`",
+                "def here/1 a.ex line 3 `def(here(x), do: x)`",
+                "def upcase/1 b.ex line 29 `defdelegate(unquote(head), unquote(opts))`",
+                "def second/1 b.ex line 33 `def(unquote({name, meta, args}), do: nil)`",
+            ).joinToString(" | "),
+            injected(code),
+        )
+    }
+
+    /** The macros are in their caller's file, and a completion copy of it has no `VirtualFile` to place their `def` in. */
+    fun testAHeadPassedToAMacroOfTheSameFileIsNotInjected() {
+        val code = "$PHOENIX_SHAPED_DEF\ndefmodule Card do\n  defmacro defcard(head, do: block) do\n" +
+            "    quote do: def(unquote(head), do: unquote(block))\n  end\nend\n\ndefmodule A do\n  use Wrap\n" +
+            "  import Card\n\n  defcard card(a) do\n    a\n  end\n\n  def one(a), do: a\nend\n"
+        val file = myFixture.addFileToProject("a.ex", code)
+
+        val actual = listOf(file, completionCopy(file)).map { expanded ->
+            val table = moduleOf(expanded).table
+            val defined = table.entries.filterValues { !it.default }.keys.joinToString(" ") { "${it.name}/${it.arity}" }
+
+            "defined $defined injected [${injected(table, code)}]"
+        }
+
+        assertEquals(List(2) { "defined card/1 one/1 injected []" }, actual)
+    }
+
+    /** Go To Declaration's destinations from one character into [part] of the configured file. */
+    private fun goToFrom(part: String): List<String> {
+        myFixture.editor.caretModel.moveToOffset(myFixture.file.text.indexOf(part) + 1)
+
+        return goTo()
+    }
+
+    /** Go To Declaration's destinations from the caret in `a.ex`, holding [code]. */
     private fun goToWithTheExpanderOn(code: String): List<String> {
         expanderOn()
         myFixture.configureByText("a.ex", code)
 
-        return myFixture.gotoDeclarationTargetsAtCaret().orEmpty().map { it.destinationLine().let { (file, number, text) -> "$file:$number $text" } }
+        return goTo()
     }
+
+    /** Go To Declaration's destinations from the caret, each as `<file>:<line> <line's text>`. */
+    private fun goTo(): List<String> =
+        myFixture.gotoDeclarationTargetsAtCaret().orEmpty().map { it.destinationLine() }.map { "${it.location} ${it.text}" }
 
     private fun render(code: String): String = ModuleRendering.render(code, moduleOf(code))
 
     /** Module [name] of `a.ex`, holding [code], at any depth. */
-    private fun moduleOf(code: String, name: String = "Elixir.A"): ExpansionResult {
-        val file = myFixture.addFileToProject("a.ex", code) as ElixirFile
+    private fun moduleOf(code: String, name: String = "Elixir.A"): ExpansionResult =
+        moduleOf(myFixture.addFileToProject("a.ex", code), name)
 
-        return ProjectModules.results(holder.expansion(file, legInputs)).single { it.module == name }
-    }
+    /** Module [name] of [file], at any depth. */
+    private fun moduleOf(file: PsiFile, name: String = "Elixir.A"): ExpansionResult =
+        ProjectModules.results(holder.expansion(file as ElixirFile, legInputs)).single { it.module == name }
 
     private fun injectedBy(code: String): String = injectedBy(moduleOf(code).table, code)
 
@@ -606,8 +759,10 @@ class InjectedDefinitionTest : ExpanderSettingTestCase() {
         table.entries.filterValues { !it.default }.flatMap { (nameArity, entry) ->
             entry.heads.mapNotNull { head ->
                 val call = head.injected?.call ?: return@mapNotNull null
-                val dot = call.callee as ElixirAst.Call
-                val name = (dot.arguments!![1] as ElixirAst.Literal.Atom).name
+                // A local call's callee is its name, a remote one's the `.` call that names it.
+                val callee = call.callee
+                val named = if (callee is ElixirAst.Call) callee.arguments!![1] else callee
+                val name = (named as ElixirAst.Literal.Atom).name
 
                 "${entry.kind.name.lowercase()} ${nameArity.name}/${nameArity.arity} by " +
                     "`${firstLine(call.meta.origin, code)}` ($name)"
@@ -711,4 +866,32 @@ class InjectedDefinitionTest : ExpanderSettingTestCase() {
     private fun textOf(file: VirtualFile): String = PsiManager.getInstance(project).findFile(file)!!.text
 
     private fun firstLine(range: TextRange, text: String) = range.substring(text).lineSequence().first()
+
+    private companion object {
+        /** A clause's head and body for each shape a head takes; [HEAD_NAMES] are the functions they define. */
+        val HEADS = listOf(
+            "a" to "1",
+            "b()" to "1",
+            "c(x)" to "x",
+            "d({x, y})" to "{x, y}",
+            "e(%{} = x)" to "x",
+            "f(x = %{})" to "x",
+            "g(x = y)" to "{x, y}",
+            "h(x \\\\ 1)" to "x",
+            "i(%{} = x \\\\ %{})" to "x",
+            "j(x = %{} \\\\ %{})" to "x",
+            "k(x, y)" to "{x, y}",
+            "l(x, y \\\\ 1)" to "{x, y}",
+            "m(x, y, z)" to "{x, y, z}",
+            "n(%{} = x, [h | t] = y)" to "{x, h, t, y}",
+            "o(:a)" to "1",
+            "o(:b)" to "2",
+            "p(x)" to "p(x)",
+            "x <~> y" to "{x, y}",
+            "unquote(:named)(x)" to "x",
+            "unquote(:\"odd name\")(x)" to "x",
+        )
+        const val HEAD_NAMES =
+            "a/0 b/0 c/1 d/1 e/1 f/1 g/1 h/1 i/1 j/1 k/2 l/2 m/3 n/2 o/1 p/1 <~>/2 named/1 odd name/1"
+    }
 }

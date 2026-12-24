@@ -8,6 +8,7 @@ import com.ericsson.otp.erlang.OtpErlangObject
 import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.util.io.FileUtil
+import org.elixir_lang.NameArity
 import org.elixir_lang.coverage.ExpanderProgress
 import org.elixir_lang.coverage.macroName
 import org.elixir_lang.junit.HeavyTestCase
@@ -84,6 +85,24 @@ class PhoenixComponentFixtureTest : HeavyTestCase() {
         }
 
         assertEquals(expected.joinToString("\n"), actual.joinToString("\n"))
+    }
+
+    /** `mount/3` is written through Phoenix's `def`; `badge/1` has an `attr`, so the live definition is Phoenix's. */
+    fun testAFunctionWrittenThroughPhoenixsDefIsItsModulesOwn() {
+        val compiled = compiled ?: return
+        val holder = ProjectModules(project)
+
+        fun injected(file: String, name: String, arity: Int): String {
+            val table = expansion(holder, corpus!!.psi(compiled.project, "lib/phoenix_component_fixture_web/$file"))
+                .modules.single().table
+
+            return "$name/$arity injected " + table[NameArity(name, arity)]!!.heads.map { it.injected != null }
+        }
+
+        assertEquals(
+            listOf("mount/3 injected [false]", "badge/1 injected [true]"),
+            listOf(injected("colocated_live.ex", "mount", 3), injected("core_components.ex", "badge", 1)),
+        )
     }
 
     fun testAModuleWithASigilBeforeItsBeforeCompileCompiles() {

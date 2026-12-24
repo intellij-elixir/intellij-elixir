@@ -1123,7 +1123,7 @@ internal sealed interface Pending {
      * @property resolve the effect from the attributes as they are where the walk reaches it, where [effect] depends on
      *   them; [effect] is what the call leaves when they aren't known
      * @property raises the error the call's arguments raise where the walk reaches it, if they do
-     * @property injectedBy the call whose evaluated output wrote [at], as [Definition.injectedBy] is
+     * @property injectedBy the call whose evaluated output wrote [at]
      */
     class Attribute(
         val effect: org.elixir_lang.expander.Effect,
