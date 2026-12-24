@@ -35,6 +35,7 @@ import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall
+import org.elixir_lang.psi.DefinitionDeclaration
 import org.elixir_lang.psi.Use as PsiUse
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
@@ -98,25 +99,21 @@ object SourceFileDocsHelper {
         }
     }
 
+    /**
+     * The documentation of the callback [moduleAttribute] is a clause of: the head of each clause, and the `@doc` Elixir
+     * attaches to it at the first (`Kernel.Typespec`). `null` where that is `@doc false`.
+     */
+    @RequiresReadLock
     private fun fetchCallbackDocs(moduleAttribute: AtUnqualifiedNoParenthesesCall<*>): FetchedDocs.CallbackDocumentation? {
-        val typeDoc = moduleAttribute
-            .siblingExpressions(forward = false, withSelf = false)
-            .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
-            .firstOrNull { previousModuleAttribute ->
-                previousModuleAttribute.atIdentifier.identifierName() == "doc"
-            }
-            ?.moduleAttributeValue()
-            ?.documentationMarkdownText()
+        val clauses = callbackClauses(moduleAttribute)
+        val attributes = DeclarationAttributes.of(clauses.first())
+        if (attributes.hidesDoc) return null
 
-        return if (!typeDoc.isNullOrEmpty()) {
-            enclosingModularMacroCall(moduleAttribute)?.let { modular ->
-                val module = moduleName(modular)
-
-                FetchedDocs.CallbackDocumentation(module, moduleAttribute.text, typeDoc)
-            }
-        } else {
-            null
-        }
+        return FetchedDocs.CallbackDocumentation(
+            enclosingModularMacroCall(moduleAttribute)?.let(::moduleName),
+            clauses.map { it.text },
+            attributes.docText?.takeIf(String::isNotEmpty)
+        )
     }
 
     private fun fetchDocs(call: Call, remote: Boolean, used: Found?): FetchedDocs? = when {
@@ -167,7 +164,7 @@ object SourceFileDocsHelper {
 
     /** The form the documentation's source declares [call] with, where it declares a function: a `def*` clause, a `defdelegate`, a `defexception`, an EEx function or an embed. */
     @RequiresReadLock
-    private fun functionForm(call: Call): Form? =
+    internal fun functionForm(call: Call): Form? =
         sourceFor(Feature.DOCUMENTATION).declaredForm(call)
             ?.takeIf { form ->
                 when (form) {
@@ -517,7 +514,7 @@ object SourceFileDocsHelper {
         val head = found.head.written ?: return recorded(found, form, arities, undocumented(module))
 
         val attributes = DeclarationAttributes.of(call)
-        val documentation = attributes.documentation(module, shownHead(call, form, head, name))
+        val documentation = attributes.documentation(module, shownHead(call, form, head, name), arityDeclarations(call, declaration))
         val docFalse = Hiding.DOC_FALSE.takeIf { attributes.hidesDoc }
 
         // A head a macro's quote writes takes the `@doc` above the macro's call, not one above itself.
@@ -527,6 +524,11 @@ object SourceFileDocsHelper {
 
         return Written(found, form, arities, documentation, docFalse, attributes.implemented, docKnown = attributes.docReadable)
     }
+
+    /** [declaration], which [call] writes, and those of the clauses that declare its function's defaults: between them, the function's arities. */
+    @RequiresReadLock
+    private fun arityDeclarations(call: Call, declaration: Declaration): List<Declaration> =
+        FunctionSymbol.defaultsClauses(call).mapNotNull { DefinitionDeclaration.of(it, ResolveState.initial()) } + declaration
 
     /**
      * [found], whose docs are [documentation] but for its doc, which is the one its expansion recorded, if any; where
@@ -590,11 +592,6 @@ object SourceFileDocsHelper {
         val identity: NameArity? get() = definition.identity
     }
 
-    /** The head an EEx function or an embed [call] declares with [form] shows its docs under, `name/arity`. */
-    @RequiresReadLock
-    private fun templateHead(call: Call, form: Form): String? =
-        declaredFunction(call, form)?.let { templateHead(it.text, it.declaration?.arity?.arityInterval()) }
-
     /** [name] with the [arities] it may have, as `name/arity`, or [name] alone where they are not known. */
     private fun templateHead(name: String, arities: ArityInterval?): String {
         val arity = when {
@@ -610,12 +607,13 @@ object SourceFileDocsHelper {
     /** The `@doc` written on the EEx function or embed [call] declares with [form], shown with its head, or `null` when it has none. */
     @RequiresReadLock
     private fun ownDocs(call: Call, form: Form, used: Found?): FetchedDocs? {
+        val written = declaredFunction(call, form)
         // A name the call computes is not written, but the use found the function it names.
-        val head = templateHead(call, form) ?: used?.candidate?.declaration?.let { templateHead(it.name, it.arity.arityInterval()) }
-            ?: return null
+        val declaration = if (written == null) used?.candidate?.declaration else written.declaration
+        val name = written?.text ?: declaration?.name ?: return null
 
         return enclosingModularMacroCall(call)?.let { modular ->
-            DeclarationAttributes.of(call).documentation(moduleName(modular), head).takeIf { it.doc != null }
+            DeclarationAttributes.of(call).documentation(moduleName(modular), templateHead(name, declaration?.arity?.arityInterval()), listOfNotNull(declaration)).takeIf { it.doc != null }
         }
     }
 

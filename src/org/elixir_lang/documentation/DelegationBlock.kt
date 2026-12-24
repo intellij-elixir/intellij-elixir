@@ -4,6 +4,7 @@ import com.intellij.codeInsight.documentation.DocumentationManagerProtocol.PSI_E
 import com.intellij.lang.documentation.DocumentationMarkup
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiElement
+import com.intellij.psi.ResolveState
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module
 import org.elixir_lang.code.InspectAtom
@@ -12,6 +13,7 @@ import org.elixir_lang.declaration.Preferred
 import org.elixir_lang.declaration.declaringModuleName
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.impl.headAtomValue
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.structure_view.element.Delegation
 
@@ -64,7 +66,10 @@ internal object DelegationBlock {
             }
             .ifEmpty {
                 val attributes = DeclarationAttributes.of(delegation)
-                val documentation = attributes.documentation(module, headOf(delegation, reached.head))
+                val declaration = reached.head
+                    ?.takeIf { headAtomValue(it) != null }
+                    ?.let { Delegation.declaration(delegation, it, ResolveState.initial()) }
+                val documentation = attributes.documentation(module, headOf(delegation, reached.head), listOfNotNull(declaration))
                 val writes = attributes.writesDoc
 
                 listOf(entry(reached, module, listOf(documentation), if (writes) emptyList() else listOf(reached.head), titles = emptyList(), documentation.takeIf { writes }))

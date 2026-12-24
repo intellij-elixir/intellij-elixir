@@ -261,9 +261,7 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
         fetchedDocs.module?.let { documentationHtml.append("<i>module</i> <b>").append(StringUtil.escapeXmlEntities(it)).append("</b>\n") }
 
         when (fetchedDocs) {
-            is FetchedDocs.CallbackDocumentation -> {
-                documentationHtml.append(StringUtil.escapeXmlEntities(fetchedDocs.head)).append("\n")
-            }
+            is FetchedDocs.CallbackDocumentation -> fetchedDocs.heading.appendTo(documentationHtml, link = null)
 
             is FetchedDocs.FunctionOrMacroDocumentation -> fetchedDocs.heading.appendTo(documentationHtml, link = null)
 
@@ -284,7 +282,7 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
 
         when (fetchedDocs) {
             is FetchedDocs.CallbackDocumentation -> {
-                fetchedDocs.doc.let { doc ->
+                fetchedDocs.doc?.let { doc ->
                     documentationHtml
                         .append(DocumentationMarkup.CONTENT_START)
                         .append(html(element, doc, linkables = linkables))

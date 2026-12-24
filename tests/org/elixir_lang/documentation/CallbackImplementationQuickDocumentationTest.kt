@@ -1,6 +1,12 @@
 package org.elixir_lang.documentation
 
-/** Quick Documentation of a function that implements a `@callback` names the callback, linked. */
+import com.intellij.psi.util.parentOfType
+import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
+
+/**
+ * Quick Documentation of a function that implements a `@callback` names the callback, linked. A callback's own
+ * documentation is every clause's head and the `@doc` Elixir attaches to it at its first clause.
+ */
 class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase() {
     // What is shown for an implementation
 
@@ -102,7 +108,196 @@ class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase(
         assertListed(documentation)
     }
 
+    // Which `@doc` is a callback's
+
+    fun testACallbackAfterAnothersDocHasNone() {
+        val documentation = openedCallback("b/0", AFTER_ANOTHER)
+
+        assertTrue("Expected the callback's head, got: $documentation", "@callback b() :: term" in documentation)
+        assertFalse("Expected no doc of a/0, got: $documentation", "A." in documentation)
+    }
+
+    fun testACallbackAfterAnothersDocHasNoneWithTheExpanderOn() = withTheExpanderOn(::testACallbackAfterAnothersDocHasNone)
+
+    fun testACallbackAfterADocumentedFunctionHasNoDoc() {
+        val documentation = openedCallback("b/0", "@doc \"F.\"\n  def f, do: 1\n\n  @callback b() :: term")
+
+        assertTrue("Expected the callback's head, got: $documentation", "@callback b() :: term" in documentation)
+        assertFalse("Expected no doc of f/0, got: $documentation", "F." in documentation)
+    }
+
+    fun testACallbackAfterADocumentedFunctionHasNoDocWithTheExpanderOn() =
+        withTheExpanderOn(::testACallbackAfterADocumentedFunctionHasNoDoc)
+
+    /** Elixir takes the `@doc` at a callback's first clause, so one written before a later clause isn't its. */
+    fun testATwoClauseCallbackIsOneWithBothHeadsAndItsFirstClausesDoc() {
+        assertInfo(openedCallback("info/1", TWO_CLAUSES))
+
+        assertInfo(documentationOfWritten("@callback info(:b)"))
+    }
+
+    fun testATwoClauseCallbackIsOneWithBothHeadsAndItsFirstClausesDocWithTheExpanderOn() =
+        withTheExpanderOn(::testATwoClauseCallbackIsOneWithBothHeadsAndItsFirstClausesDoc)
+
+    private fun assertInfo(documentation: String) {
+        assertTrue("Expected the first clause's head, got: $documentation", "@callback info(:a) :: term" in documentation)
+        assertTrue("Expected the second clause's head, got: $documentation", "@callback info(:b) :: term" in documentation)
+        assertTrue("Expected the callback's doc, got: $documentation", "Info." in documentation)
+        assertFalse("Expected no doc between the clauses, got: $documentation", "Not info" in documentation)
+    }
+
+    /** Only one branch of an `if` runs, so what each declares is a callback of its own. */
+    fun testACallbackInEachBranchOfAnIfShowsItsOwnDocAndHead() =
+        assertEachBranchShowsItsOwn("if @flag do", "else")
+
+    fun testACallbackInEachBranchOfAnIfShowsItsOwnDocAndHeadWithTheExpanderOn() =
+        withTheExpanderOn(::testACallbackInEachBranchOfAnIfShowsItsOwnDocAndHead)
+
+    fun testACallbackInEachClauseOfACaseShowsItsOwnDocAndHead() =
+        assertEachBranchShowsItsOwn("case @flag do\n    true ->", "_ ->")
+
+    fun testACallbackInEachClauseOfACaseShowsItsOwnDocAndHeadWithTheExpanderOn() =
+        withTheExpanderOn(::testACallbackInEachClauseOfACaseShowsItsOwnDocAndHead)
+
+    private fun assertEachBranchShowsItsOwn(first: String, second: String) {
+        myFixture.configureByText(
+            "callback_implementation.ex",
+            "defmodule B do\n  @flag true\n\n  $first\n    @doc \"First.\"\n    @callback info(:a) :: term\n  $second\n    @doc \"Second.\"\n    @callback info(:b) :: term\n  end\nend\n"
+        )
+
+        val inFirst = documentationOfWritten("@callback info(:a)")
+        val inSecond = documentationOfWritten("@callback info(:b)")
+
+        assertTrue("Expected the first's own, got: $inFirst", "First." in inFirst && "info(:a)" in inFirst)
+        assertFalse("Expected nothing of the second's, got: $inFirst", "Second." in inFirst || "info(:b)" in inFirst)
+        assertTrue("Expected the second's own, got: $inSecond", "Second." in inSecond && "info(:b)" in inSecond)
+        assertFalse("Expected nothing of the first's, got: $inSecond", "First." in inSecond || "info(:a)" in inSecond)
+    }
+
+    fun testADocFalseInOneBranchOfAnIfHidesNothingOfTheOthers() {
+        myFixture.configureByText(
+            "callback_implementation.ex",
+            "defmodule B do\n  if false do\n    @doc false\n    @callback info(:a) :: term\n  else\n    @doc \"Info.\"\n    @callback info(:b) :: term\n  end\nend\n"
+        )
+
+        assertTrue("Expected the callback's doc", "Info." in documentationOfWritten("@callback info(:b)"))
+    }
+
+    fun testADocFalseInOneBranchOfAnIfHidesNothingOfTheOthersWithTheExpanderOn() =
+        withTheExpanderOn(::testADocFalseInOneBranchOfAnIfHidesNothingOfTheOthers)
+
+    /** What an `if` declares can run with what follows it, so a clause in each is one callback. */
+    fun testAClauseInAnIfAndOneAfterItAreOneCallback() {
+        myFixture.configureByText(
+            "callback_implementation.ex",
+            "defmodule B do\n  if true do\n    @doc \"Info.\"\n    @callback info(:a) :: term\n  end\n\n  @doc \"Not info's.\"\n  @callback info(:b) :: term\nend\n"
+        )
+
+        assertInfo(documentationOfWritten("@callback info(:b)"))
+    }
+
+    fun testAClauseInAnIfAndOneAfterItAreOneCallbackWithTheExpanderOn() =
+        withTheExpanderOn(::testAClauseInAnIfAndOneAfterItAreOneCallback)
+
+    fun testTheDocOfACallbackInAnElseIsNotTheNextFunctions() {
+        val documentation = documentationOf(
+            "defmodule B do\n  if false do\n    @callback info(:a) :: term\n  else\n    @doc \"Info.\"\n    @callback info(:b) :: term\n    def x<caret>, do: 1\n  end\nend\n"
+        )
+
+        assertFalse("Expected no doc of the callback's, got: $documentation", "Info." in documentation)
+    }
+
+    fun testTheDocOfACallbackInAnElseIsNotTheNextFunctionsWithTheExpanderOn() =
+        withTheExpanderOn(::testTheDocOfACallbackInAnElseIsNotTheNextFunctions)
+
+    /** A later clause of a callback leaves the `@doc` before it for what is declared next. */
+    fun testADocBeforeALaterClauseIsWhatIsDeclaredNexts() {
+        val callbacks = "@callback info(:a) :: term\n\n  @doc \"D.\"\n  @callback info(:b) :: term\n"
+
+        val callback = openedCallback("next/0", "$callbacks\n  @callback next() :: term")
+        val function = documentationOf("defmodule B do\n  $callbacks\n  def x<caret>, do: 1\nend\n")
+
+        assertTrue("Expected the doc before the later clause for the callback, got: $callback", "D." in callback)
+        assertTrue("Expected the doc before the later clause for the function, got: $function", "D." in function)
+    }
+
+    fun testADocBeforeALaterClauseIsWhatIsDeclaredNextsWithTheExpanderOn() =
+        withTheExpanderOn(::testADocBeforeALaterClauseIsWhatIsDeclaredNexts)
+
+    /** A callback takes only the `@doc`, so the `@deprecated` above it is the next function's. */
+    fun testADeprecationAboveACallbackIsTheNextFunctions() {
+        val attributes = "@doc \"For c.\"\n  @deprecated \"Old.\"\n  @callback c() :: term"
+        val documentation = documentationOf("defmodule M do\n  $attributes\n  def f<caret>, do: 1\nend\n")
+
+        assertTrue("Expected the function's deprecation, got: $documentation", "Old." in documentation)
+        assertFalse("Expected no doc of the callback's, got: $documentation", "For c." in documentation)
+    }
+
+    fun testADeprecationAboveACallbackIsTheNextFunctionsWithTheExpanderOn() =
+        withTheExpanderOn(::testADeprecationAboveACallbackIsTheNextFunctions)
+
+    /** The last `@deprecated` before a function is its deprecation. */
+    fun testTheLastDeprecationAroundACallbackIsTheNextFunctions() {
+        val attributes = "@deprecated \"Older.\"\n  @callback c() :: term\n  @deprecated \"Newer.\""
+        val documentation = documentationOf("defmodule M do\n  $attributes\n  def f<caret>, do: 1\nend\n")
+
+        assertTrue("Expected the last deprecation, got: $documentation", "Newer." in documentation)
+        assertFalse("Expected no replaced deprecation, got: $documentation", "Older." in documentation)
+    }
+
+    fun testTheLastDeprecationAroundACallbackIsTheNextFunctionsWithTheExpanderOn() =
+        withTheExpanderOn(::testTheLastDeprecationAroundACallbackIsTheNextFunctions)
+
+    /** A `@spec` is the function's that it names, not the next one's. */
+    fun testASpecAboveACallbackIsTheFunctionsItNames() {
+        val attributes = "@spec f() :: 1\n  @spec g(integer) :: integer\n  @callback c() :: term"
+        val documentation = documentationOf("defmodule M do\n  $attributes\n  def f<caret>, do: 1\n  def g(x), do: x\nend\n")
+
+        assertTrue("Expected the function's spec, got: $documentation", "@spec f() :: 1" in documentation)
+        assertFalse("Expected no spec of another function, got: $documentation", "@spec g(" in documentation)
+    }
+
+    fun testASpecAboveACallbackIsTheFunctionsItNamesWithTheExpanderOn() =
+        withTheExpanderOn(::testASpecAboveACallbackIsTheFunctionsItNames)
+
+    /** The `@impl` above a callback is the next function's too. */
+    fun testAnImplAboveACallbackIsTheNextFunctions() {
+        val documentation = documentationOf("defmodule M do\n  @impl true\n  @callback c() :: term\n  def f<caret>, do: 1\nend\n")
+
+        assertHidden(documentation, "<code>@impl</code>")
+    }
+
+    fun testAnImplAboveACallbackIsTheNextFunctionsWithTheExpanderOn() =
+        withTheExpanderOn(::testAnImplAboveACallbackIsTheNextFunctions)
+
+    fun testAKeywordDocBeforeACallbackKeepsItsDoc() {
+        val documentation = openedCallback("b/0", "@doc \"Kept.\"\n  @doc since: \"1.2.0\"\n  @callback b() :: term")
+
+        assertTrue("Expected the doc before the metadata, got: $documentation", "Kept." in documentation)
+    }
+
+    fun testAKeywordDocBeforeACallbackKeepsItsDocWithTheExpanderOn() =
+        withTheExpanderOn(::testAKeywordDocBeforeACallbackKeepsItsDoc)
+
     private fun documentationOf(code: String): String = quickDocumentationIn("callback_implementation.ex", code)
+
+    /** The documentation of the module attribute whose text starts with [start], in the file configured. */
+    private fun documentationOfWritten(start: String): String {
+        val attribute = myFixture.file.findElementAt(myFixture.file.text.indexOf(start))
+            ?.parentOfType<AtUnqualifiedNoParenthesesCall<*>>()!!
+
+        return ElixirDocumentationProvider().generateDoc(attribute, null).orEmpty()
+    }
+
+    /** What the link to [callback] of a behaviour `B` declaring [callbacks] opens, followed from the documentation of `B`. */
+    private fun openedCallback(callback: String, callbacks: String): String {
+        myFixture.configureByText(
+            "callback_implementation.ex",
+            "defmodule B do\n  @moduledoc \"A behaviour.\"\n\n  $callbacks\nend\n\ndefmodule User do\n  def f, do: B<caret>\nend\n"
+        )
+
+        return myFixture.followedLinkAtCaret(project, "psi_element://c:B.$callback").orEmpty()
+    }
 
     /** A behaviour `B` declaring [callbacks], and a module `M` implementing it with [definition]. */
     private fun implementing(definition: String, callbacks: String): String =
@@ -128,6 +323,12 @@ class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase(
         const val NOT_PUBLIC = "Not part of the public API"
         const val SECTION = "Behaviors Implemented"
         const val FETCH = "@doc \"Fetches.\"\n  @callback fetch(term) :: term"
+
+        /** `b/0`, with no doc, after the documented `a/0`. */
+        const val AFTER_ANOTHER = "@doc \"A.\"\n  @callback a() :: term\n  @callback b() :: term"
+
+        /** `info/1` in two clauses, with a `@doc` before each. */
+        const val TWO_CLAUSES = "@doc \"Info.\"\n  @callback info(:a) :: term\n  @doc \"Not info's.\"\n  @callback info(:b) :: term"
 
         val USED =
             """

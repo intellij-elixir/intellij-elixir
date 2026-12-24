@@ -5,24 +5,39 @@ import com.ericsson.otp.erlang.OtpErlangObject
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiElement
+import com.intellij.psi.ResolveState
+import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.Doc
 import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.MarkdownByLanguage
 import org.elixir_lang.beam.term.inspect
 import org.elixir_lang.code_insight.definition
+import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.Feature
+import org.elixir_lang.declaration.Form
+import org.elixir_lang.declaration.SameFunction
 import org.elixir_lang.declaration.StructField
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.lowering.AtomName
+import org.elixir_lang.model.psi.callback.Callback
 import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
+import org.elixir_lang.psi.CallDefinitionClause
+import org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirAtomKeyword
+import org.elixir_lang.psi.ElixirBlockList
+import org.elixir_lang.psi.ElixirDoBlock
+import org.elixir_lang.psi.ElixirStab
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.QuotableKeywordList
+import org.elixir_lang.psi.arityKnowledge
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.impl.headAtomValue
 import org.elixir_lang.psi.impl.identifierName
 import org.elixir_lang.psi.impl.prevSiblingSequence
+import org.elixir_lang.structure_view.element.CallDefinitionHead
+import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 
 /**
  * What hides a function or macro from its module's docs, where Quick Documentation can say: [because] is the reason the
@@ -37,8 +52,11 @@ enum class Hiding(val because: String?) {
 
 /** What the documentation of one declaration holds; [module] is `null` where the module is not known, as in a `quote`. */
 sealed class FetchedDocs(open val module: String?) {
-    data class CallbackDocumentation(override val module: String?, val head: String, val doc: String) :
-        FetchedDocs(module)
+    /** A callback's [heads], one for each clause it is declared in, and its [doc], `null` where it has none. */
+    data class CallbackDocumentation(override val module: String?, val heads: List<String>, val doc: String?) :
+        FetchedDocs(module) {
+        val heading: Heading get() = Heading(titles = emptyList(), specs = emptyList(), heads)
+    }
 
     data class FunctionOrMacroDocumentation(
         override val module: String?,
@@ -178,7 +196,9 @@ private const val DEPRECATED = "deprecated"
 private const val DOC = "doc"
 private const val IMPL = "impl"
 private const val SPEC = "spec"
-private val CALL_DEFINITION_ATTRIBUTE_NAME_SET: Set<String> = setOf(DEPRECATED, DOC, IMPL, SPEC)
+
+/** The attributes that a callback doesn't take, so those above one are the next definition's. */
+private val DEFINITION_ATTRIBUTE_NAMES: Set<String> = setOf(DEPRECATED, IMPL, SPEC)
 
 /** Whether an `@doc` that is not metadata is written above [call]: `false` hides the function, which says something. */
 @RequiresReadLock
@@ -196,10 +216,15 @@ internal class DeclarationAttributes private constructor(
     /** Whether an `@doc` that is not metadata is written: `false` hides the function, which says something. */
     val writesDoc: Boolean get() = doc != null
 
+    /** The text of the `@doc` that stands, `null` where none is written or it can't be read. */
+    val docText: String?
+        @RequiresReadLock
+        get() = doc?.moduleAttributeValue()?.documentationMarkdownText()
+
     /** Whether the `@doc` written, if any, can be read: one whose value is another attribute can't, which is not no doc. */
     val docReadable: Boolean
         @RequiresReadLock
-        get() = doc == null || hidesDoc || doc.moduleAttributeValue()?.documentationMarkdownText() != null
+        get() = doc == null || hidesDoc || docText != null
 
     /**
      * Whether the `@impl` that stands, the last one written, marks the function a callback, and so hides it where no doc
@@ -210,13 +235,16 @@ internal class DeclarationAttributes private constructor(
         @RequiresReadLock
         get() = attributeListByName[IMPL]?.firstOrNull()?.moduleAttributeValue()?.let(::marksCallback)
 
-    /** The docs these write for the declaration, shown with [head], in [module]. */
+    /**
+     * The docs these write for the declaration, shown with [head], in [module]: of its `@spec`s, those that specify
+     * [function], the declarations that give it its arities, and all of them where it has none.
+     */
     @RequiresReadLock
-    fun documentation(module: String?, head: String?): FetchedDocs.FunctionOrMacroDocumentation {
-        val deprecated = attributeListByName[DEPRECATED]?.joinModuleAttributeQuoteText()
+    fun documentation(module: String?, head: String?, function: List<Declaration>): FetchedDocs.FunctionOrMacroDocumentation {
+        val deprecated = attributeListByName[DEPRECATED]?.firstOrNull()?.moduleAttributeValue()?.documentationMarkdownText()
             ?.let { OtpErlangBinary(it.toByteArray()) }
-        val markdown = doc?.moduleAttributeValue()?.documentationMarkdownText()?.let { MarkdownByLanguage.english(it) }
-        val specs = attributeListByName[SPEC].moduleAttributeValueTextList()
+        val markdown = docText?.let { MarkdownByLanguage.english(it) }
+        val specs = attributeListByName[SPEC]?.filter { function.isEmpty() || specifies(it, function) }.moduleAttributeValueTextList()
 
         return FetchedDocs.FunctionOrMacroDocumentation(module, deprecated, markdown, specs, listOfNotNull(head))
     }
@@ -239,6 +267,21 @@ internal class DeclarationAttributes private constructor(
     }
 }
 
+/**
+ * Whether [spec], a `@spec`, specifies the function that [function] declares, which it names with one of its arities
+ * (`Kernel.Typespec`); `true` where the name it gives isn't an atom that can be read, as `unquote(name)` isn't.
+ */
+@RequiresReadLock
+private fun specifies(spec: AtUnqualifiedNoParenthesesCall<*>, function: List<Declaration>): Boolean {
+    val (name, arities) = CallDefinitionSpecification.specification(spec)
+        ?.let(CallDefinitionSpecification::specificationType)
+        ?.takeIf { headAtomValue(it) != null }
+        ?.let { CallDefinitionHead.nameArityInterval(it, ResolveState.initial()) }
+        ?: return true
+
+    return function.any { it.sameFunction(name, arities.arityKnowledge()) != SameFunction.NO }
+}
+
 /** Whether [impl], the value of an `@impl`, is `true` or a module, an alias or an atom, not `false`; `null` for any other value. */
 @RequiresReadLock
 private fun marksCallback(impl: PsiElement): Boolean? =
@@ -248,26 +291,68 @@ private fun marksCallback(impl: PsiElement): Boolean? =
         else -> null
     }
 
-private fun callDefinitionAttributeListByName(callDefinitionCall: Call): Map<String, List<AtUnqualifiedNoParenthesesCall<*>>> {
-    val source = sourceFor(Feature.DOCUMENTATION)
+/**
+ * Whether [element] declares a function, macro or callback, each of which takes the `@doc` written above it. A later
+ * clause of a callback declares nothing new, and takes none (`Kernel.Typespec`).
+ */
+@RequiresReadLock
+internal fun takesDoc(element: PsiElement): Boolean =
+    element is Call && when (sourceFor(Feature.DOCUMENTATION).declaredForm(element)) {
+        null -> false
+        Form.CALLBACK -> !isLaterClause(element)
+        else -> true
+    }
 
-    return callDefinitionCall
+/** Whether [element] declares a function or macro. */
+@RequiresReadLock
+private fun isDefinition(element: PsiElement): Boolean =
+    element is Call && SourceFileDocsHelper.functionForm(element) != null
+
+private fun callDefinitionAttributeListByName(callDefinitionCall: Call): Map<String, List<AtUnqualifiedNoParenthesesCall<*>>> =
+    attributesAbove(callDefinitionCall, setOf(DOC), ::takesDoc) +
+        attributesAbove(callDefinitionCall, DEFINITION_ATTRIBUTE_NAMES, ::isDefinition)
+
+/** The attributes called one of [names] above [call], nearest first, back to the first declaration that [takes] them. */
+@RequiresReadLock
+private fun attributesAbove(
+    call: Call,
+    names: Set<String>,
+    takes: (PsiElement) -> Boolean
+): Map<String, List<AtUnqualifiedNoParenthesesCall<*>>> =
+    call
         .prevSiblingSequence()
         .drop(1)
-        // Every declaration takes the attributes written above it, so the run ends at the previous one.
-        .takeWhile { it !is Call || source.declaredForm(it) == null }
+        .takeWhile { !takes(it) }
         .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
-        .filter { CALL_DEFINITION_ATTRIBUTE_NAME_SET.contains(it.atIdentifier.identifierName()) }
+        .filter { it.atIdentifier.identifierName() in names }
         .groupBy { it.atIdentifier.identifierName() }
+
+private fun isLaterClause(callback: Call): Boolean =
+    callback is AtUnqualifiedNoParenthesesCall<*> && callbackClauses(callback).first() != callback
+
+/**
+ * The `@callback`s of [attribute]'s module that declare the callback it declares, in order: one of the same kind, name
+ * and arity is another clause of it, unless it is [in another branch][inDifferentBranches]. [attribute] alone where what it declares, or its module, is not known.
+ */
+@RequiresReadLock
+internal fun callbackClauses(attribute: AtUnqualifiedNoParenthesesCall<*>): List<AtUnqualifiedNoParenthesesCall<*>> {
+    val declared = Callback.fromModuleAttribute(attribute).ifEmpty { return listOf(attribute) }
+
+    return enclosingModularMacroCall(attribute)
+        ?.let(CallDefinitionClause::modularChildCalls)
+        .orEmpty()
+        .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
+        .filter { Callback.fromModuleAttribute(it) == declared && !inDifferentBranches(it, attribute) }
+        .ifEmpty { listOf(attribute) }
 }
 
-private fun List<AtUnqualifiedNoParenthesesCall<*>>.joinModuleAttributeQuoteText(): String? =
-    this
-        .asSequence()
-        .mapNotNull { moduleAttribute -> moduleAttribute.moduleAttributeValue()?.documentationMarkdownText() }
-        .toList()
-        .takeIf(List<*>::isNotEmpty)
-        ?.joinToString("")
+/** Whether [first] and [second] are in different blocks or clauses of one call, as an `if`'s `do` and `else` or a `case`'s clauses. */
+@RequiresReadLock
+private fun inDifferentBranches(first: PsiElement, second: PsiElement): Boolean =
+    when (PsiTreeUtil.findCommonParent(first, second)) {
+        is ElixirDoBlock, is ElixirBlockList, is ElixirStab, is QuotableKeywordList -> true
+        else -> false
+    }
 
 private fun List<AtUnqualifiedNoParenthesesCall<*>>?.moduleAttributeValueTextList(): List<String> =
     this?.mapNotNull { it.moduleAttributeValueText() }.orEmpty()
