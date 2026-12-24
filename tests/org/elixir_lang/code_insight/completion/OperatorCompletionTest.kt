@@ -118,6 +118,18 @@ class OperatorCompletionTest : ExpanderSettingTestCase() {
     fun testInsideAnOperatorTheOperatorsStartingWithWhatIsBeforeTheCaretAreOfferedWithTheExpanderOn() =
         withTheExpanderOn(::assertInsideAnOperatorTheOperatorsStartingWithWhatIsBeforeTheCaretAreOffered)
 
+    fun testAfterAnExpressionInAnUnclosedTag() = assertAfterAnExpressionInAnUnclosedTag()
+
+    fun testAfterAnExpressionInAnUnclosedTagWithTheExpanderOn() = withTheExpanderOn(::assertAfterAnExpressionInAnUnclosedTag)
+
+    private fun assertAfterAnExpressionInAnUnclosedTag() {
+        for (name in listOf("page.html.eex", "page.html.heex")) {
+            val offered = myFixture.shownLookupStrings(name, "<p>\n<% y = 1 %>\n<%= if g(@x) a<caret>\n</p>\n")
+
+            assertContainsElements(offered, "and")
+        }
+    }
+
     fun testAfterALiteralTheImportedOperatorsAreOffered() = assertAfterALiteralTheImportedOperatorsAreOffered()
 
     fun testAfterALiteralTheImportedOperatorsAreOfferedWithTheExpanderOn() =

@@ -247,7 +247,7 @@ object ProcessDeclarationsImpl {
         lastParent: PsiElement,
         place: PsiElement
     ): Boolean =
-        processDeclarationsInPreviousSibling(scope, processor, state, lastParent, place)
+        processDeclarationsInTemplate(scope, processor, state, lastParent, place)
 
     @JvmStatic
     fun processDeclarations(
@@ -257,12 +257,20 @@ object ProcessDeclarationsImpl {
         lastParent: PsiElement,
         place: PsiElement
     ): Boolean =
+        processDeclarationsInTemplate(scope, processor, state, lastParent, place)
+
+    /** A walk from a child of [scope] reads the children before it; one from after [scope] reads them all. */
+    private fun processDeclarationsInTemplate(
+        scope: PsiElement,
+        processor: PsiScopeProcessor,
+        state: ResolveState,
+        lastParent: PsiElement,
+        place: PsiElement
+    ): Boolean =
         if (scope.isEquivalentTo(lastParent.parent)) {
             processDeclarationsInPreviousSibling(scope, processor, state, lastParent, place)
         } else {
-            scope
-                .childExpressions(forward = false)
-                .let { processDeclarations(it, processor, state, lastParent, place) }
+            processDeclarations(scope.childExpressions(forward = false), processor, state, lastParent, place)
         }
 
     @JvmStatic
