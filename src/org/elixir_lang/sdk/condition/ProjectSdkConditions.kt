@@ -76,8 +76,11 @@ import org.elixir_lang.util.changeAPath
 import org.elixir_lang.util.updateEditorBanners
 import org.elixir_lang.validContentRoots
 import org.elixir_lang.validRoots
+import org.jetbrains.annotations.TestOnly
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -119,6 +122,9 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
     /** Each request's number; a scan answers every request up to the one it took. */
     private val requested = MutableStateFlow(0L)
     private val answered = MutableStateFlow(0L)
+
+    /** How many [rescan]s wait for an answer; while any does, a scan takes each request at once. */
+    private val rescansWaiting = AtomicInteger()
 
     /** Whom each deletion the service followed left without an SDK, less those that run again. */
     private val deleted = MutableStateFlow(Deletions())
@@ -272,11 +278,20 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         }
 
     /**
-     * Scans again, and returns once that scan's answer is in [latest] and the editors' banners are updated if it moved.
+     * Scans again at once, and returns when no request is left to answer: the newest scan's answer is in [latest], the
+     * editors' banners are updated if it moved, and its notices are posted, those a deletion holds too unless a modal
+     * dialog is open.
      */
+    @TestOnly
     suspend fun rescan() {
-        val request = requested.updateAndGet { it + 1 }
-        answered.first { it >= request }
+        // Before the request, which ends a delay already begun.
+        rescansWaiting.incrementAndGet()
+        try {
+            request()
+            answered.first { it >= requested.value }
+        } finally {
+            rescansWaiting.decrementAndGet()
+        }
     }
 
     /** Asks for a scan, as a change can. */
@@ -322,7 +337,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
     private suspend fun scans() {
         // Before the JPS sync, a scan would read the model the sync then overwrites.
         awaitJpsProjectLoaded(project)
-        requested.debounce(DEBOUNCE).collect { asked ->
+        requested.debounce { if (rescansWaiting.get() > 0) Duration.ZERO else DEBOUNCE }.collect { asked ->
             try {
                 scan(asked)
             } catch (
@@ -420,6 +435,14 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         scanned.value = request to now
     }
 
+    /** The notices [answer] calls for, with what the tool managers say now. */
+    private fun noticesNow(answer: ProjectSdkAnswer): List<Notice> {
+        val analysis = ToolManagerSdkAnalyser.getInstanceIfRegistered(project)?.latestAnalysisResult
+        // The tool manager's notice is told only while the SDK status widget's setting is on.
+        val toolManager = analysis?.takeIf { statusBarWidgetOn() }?.let { toolManagerNotice(answer, it) }
+        return noticesOf(answer, analysis?.tmAssignments.orEmpty()) + listOfNotNull(toolManager)
+    }
+
     /**
      * Posts the notices of each scan's answer, the newest if several wait; until one has been posted, once indexing ends.
      * A notice telling a deletion waits for any modal dialog, as the one that deleted the SDK, to close.
@@ -428,29 +451,40 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         var posted = false
         var heldPost: Job? = null
         scanned.filterNotNull().collect {
-            // The first scan can end before the project's modules load, and indexing start again with them.
-            if (!posted) smartReadAction(project) {}
-            val (request, answer) = scanned.value!!
-            val analysis = ToolManagerSdkAnalyser.getInstanceIfRegistered(project)?.latestAnalysisResult
-            // The tool manager's notice is told only while the SDK status widget's setting is on.
-            val toolManager = analysis?.takeIf { statusBarWidgetOn() }?.let { toolManagerNotice(answer, it) }
-            val now = noticesOf(answer, analysis?.tmAssignments.orEmpty()) + listOfNotNull(toolManager)
-            val held = now.filter(Notice::tellsADeletion).mapTo(mutableSetOf(), Notice::cause)
-            heldPost?.cancel()
-            // Posted off the EDT, a notice waits for any modal dialog to close, and meanwhile reads as dismissed. Posted
-            // from it at any modality, it shows at once.
-            withContext(Dispatchers.UI + ModalityState.any().asContextElement()) { notices.post(now, held) }
-            posted = posted || now.any { it.cause !in held }
-            heldPost = if (held.isEmpty()) {
-                null
-            } else {
-                // A change asked for since, such as the OK that closed the dialog adding the SDK back, leaves the post to
-                // the scan it asked for.
-                this@coroutineScope.launch(Dispatchers.UI + ModalityState.nonModal().asContextElement()) {
-                    if (requested.value == request) notices.post(now)
+            var indexed = posted
+            while (true) {
+                val (request, answer) = scanned.value!!
+                val now = noticesNow(answer)
+                heldPost?.cancel()
+                // Posted off the EDT, a notice waits for any modal dialog to close, and meanwhile reads as dismissed.
+                // Posted from it at any modality, it shows at once.
+                val held = withContext(Dispatchers.UI + ModalityState.any().asContextElement()) {
+                    val held =
+                        if (ModalityState.current() == ModalityState.nonModal() && requested.value == request) emptySet()
+                        else now.filter(Notice::tellsADeletion).mapTo(mutableSetOf(), Notice::cause)
+                    if (indexed || now.all { it.cause in held }) held.also { notices.post(now, it) } else null
                 }
+                if (held == null) {
+                    // The first scan can end before the project's modules load, and indexing start again with them. An
+                    // open modal dialog holds this up until it closes.
+                    smartReadAction(project) {}
+                    indexed = true
+                    continue
+                }
+                posted = posted || now.any { it.cause !in held }
+                heldPost = if (held.isEmpty()) {
+                    null
+                } else {
+                    this@coroutineScope.launch(Dispatchers.UI + ModalityState.nonModal().asContextElement()) {
+                        if (!indexed) smartReadAction(project) {}
+                        // A change asked for since, such as the OK that closed the dialog adding the SDK back, leaves
+                        // the post to the scan it asked for.
+                        if (requested.value == request) notices.post(now)
+                    }
+                }
+                answered.value = request
+                break
             }
-            answered.value = request
         }
     }
 

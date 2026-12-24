@@ -418,10 +418,35 @@ class SdkNoticesTest : HeavyTestCase() {
 
             assertEquals("nothing told while the dialog is open", emptyList<Notification>(), posted())
         }
-        SdkFixtures.settle()
+        // Deleting the SDK also has its homes' versions forgotten, which can ask for a scan that then tells it.
+        SdkFixtures.waitUntil("the deletion is told once the dialog closes") { shown().isNotEmpty() }
+        rescan()
 
         assertEquals(listOf(listOf("Elixir SDK 'Deleted Elixir' was deleted. hub has no Elixir SDK.")), shown().map(Shown::lines))
         assertEquals("told once", 1, posted().size)
+    }
+
+    /** The project's first notice, as [testTheFirstNoticesAfterOpenWaitForSmartMode]'s is. */
+    fun testADeletionNoticeHeldByADialogAlsoWaitsForSmartMode() {
+        val (deleted, _) = paired("Deleted")
+        on(elixirModule("hub"), deleted)
+        rescan()
+        dumb = DumbModeTestUtils.startEternalDumbModeTask(project)
+
+        SdkFixtures.inADialog {
+            delete(deleted)
+            rescan()
+        }
+        dispatchForAWhile(millis = 1_000)
+        assertTrue("still dumb", DumbService.isDumb(project))
+        assertEquals("no notice while dumb", emptyList<Notification>(), posted())
+
+        DumbModeTestUtils.endEternalDumbModeTaskAndWaitForSmartMode(project, dumb!!)
+        dumb = null
+        SdkFixtures.waitUntil("the deletion is told once smart") { shown().isNotEmpty() }
+
+        assertEquals(listOf(listOf("Elixir SDK 'Deleted Elixir' was deleted. hub has no Elixir SDK.")), shown().map(Shown::lines))
+        assertEquals("posted once smart", listOf(false), postedDumb)
     }
 
     fun testACauseDroppedWhileHeldIsNeverTold() {

@@ -10,6 +10,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.VfsTestUtil
 import com.intellij.ui.EditorNotificationPanel
@@ -83,6 +84,8 @@ private fun bannerOrNull(project: Project, file: VirtualFile): EditorNotificatio
 private fun openEditorsBanner(project: Project, file: VirtualFile): JComponent? {
     val editor = FileEditorManager.getInstance(project).openFile(file, false).first()
     val notifications = EditorNotifications.getInstance(project) as EditorNotificationsImpl
+    // The platform doesn't ask [Provider] for a banner while the project is indexed.
+    IndexingTestUtil.waitUntilIndexesAreReady(project)
     notifications.completeAsyncTasks()
     return notifications.getNotificationPanels(editor).entries.singleOrNull { it.key == Provider::class.java }?.value
 }
