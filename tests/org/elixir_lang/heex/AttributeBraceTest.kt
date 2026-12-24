@@ -109,6 +109,11 @@ class AttributeBraceTest : HeexHostTestCase() {
         )
     }
 
+    /** An attribute after a `{}` value is read as one, so the quotes typed after it pair. */
+    fun testQuotesAfterBraces() {
+        assertLines(listOf(Row(heex, "<caret>", "<div id={@id} class=\"a b\">", "</div>") { type("<div id={@id} class=\"a b\">") }))
+    }
+
     /** After [act] in [host], the caret's line up to the caret is [expected], and what follows starts with [after]. */
     private class Row(
         val host: Host,
