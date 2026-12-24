@@ -1,8 +1,8 @@
 package org.elixir_lang.sdk.erlang
 
-import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.fileChooser.FileChooserDescriptor
 import com.intellij.openapi.project.Project
+import org.elixir_lang.util.WriteActions
 import org.elixir_lang.util.runWithEdtGuard
 import com.intellij.openapi.projectRoots.AdditionalDataConfigurable
 import com.intellij.openapi.projectRoots.Sdk
@@ -143,20 +143,7 @@ internal class Type : SdkType(ErlangSdkTypeId.ERLANG_SDK_TYPE_ID) {
             .addCodePaths(sdkModificator)
         addSourcePaths(sdkModificator)
 
-        // Check if we're already in a write action (called from Elixir SDK setup)
-        val app = ApplicationManager.getApplication()
-        if (app.isWriteAccessAllowed) {
-            // We're already in a write action, commit directly
-            sdkModificator.commitChanges()
-            return
-        }
-
-        val runnable = Runnable { app.runWriteAction { sdkModificator.commitChanges() } }
-        if (app.isDispatchThread) {
-            runnable.run()
-        } else {
-            app.invokeAndWait(runnable)
-        }
+        WriteActions.runWriteAction(sdkModificator::commitChanges)
     }
 
     /**
