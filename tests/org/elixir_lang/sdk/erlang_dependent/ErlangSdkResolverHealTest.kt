@@ -20,7 +20,6 @@ import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.RecordedReads
 import org.elixir_lang.sdk.wsl.WslCompatService
 import java.util.concurrent.Callable
-import java.util.concurrent.atomic.AtomicInteger
 import com.intellij.util.concurrency.annotations.RequiresEdt
 
 /**
@@ -190,12 +189,11 @@ class ErlangSdkResolverHealTest : PlatformTestCase() {
         assertSame(erlangSdk, resolve(elixirSdk))
         // The same repair, committed before the queued one runs.
         WriteAction.run<Throwable> { ElixirSdkMutation.applyDependencySelection(elixirSdk, erlangSdk) }
-        val commits = AtomicInteger()
-        elixirSdk.rootProvider.addRootSetChangedListener({ commits.incrementAndGet() }, testRootDisposable)
+        val commits = RecordedCommits(listOf(elixirSdk), testRootDisposable)
 
         SdkFixtures.settle()
 
-        assertEquals("a pairing that already names the SDK is not committed again", 0, commits.get())
+        assertEquals("a pairing that already names the SDK is not committed again", emptyList<Int>(), commits.writeActions)
     }
 
     @RequiresEdt
@@ -203,14 +201,13 @@ class ErlangSdkResolverHealTest : PlatformTestCase() {
         val erlangSdk = register(SdkFixtures.erlangSdk("Heal homeless Erlang", ""))
         val elixirSdk = register(SdkFixtures.elixirSdk("Heal homeless Elixir", "/fake/elixir/heal-homeless"))
         SdkFixtures.commitPairing(elixirSdk, erlangSdk.name)
-        val commits = AtomicInteger()
-        elixirSdk.rootProvider.addRootSetChangedListener({ commits.incrementAndGet() }, testRootDisposable)
+        val commits = RecordedCommits(listOf(elixirSdk), testRootDisposable)
 
         resolve(elixirSdk)
         SdkFixtures.settle()
 
         // A repair would store the same blank home, so the next resolution would repair it again, forever.
-        assertEquals("an Erlang SDK with no home has nothing to repair", 0, commits.get())
+        assertEquals("an Erlang SDK with no home has nothing to repair", emptyList<Int>(), commits.writeActions)
     }
 
     @RequiresEdt
