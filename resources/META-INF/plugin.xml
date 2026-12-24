@@ -643,6 +643,7 @@
 
         <stubIndex implementation="org.elixir_lang.psi.stub.index.AllName"/>
         <typedHandler implementation="org.elixir_lang.TypedHandler"/>
+        <enterHandlerDelegate implementation="org.elixir_lang.code_insight.enter.EndAfterDoEnterHandler"/>
 
         <stubIndex implementation="org.elixir_lang.psi.stub.index.ModularName"/>
         <gotoClassContributor implementation="org.elixir_lang.navigation.GotoClassContributor"/>
