@@ -1532,6 +1532,23 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
     fun testAnExportedRegex() =
         assertEachBeside(exported("k=Configured k1=1"), "~r/a/E", "[patterns: [~r\"a$\"E]]")
 
+    fun testAPathFromTheEnvironment() =
+        assertEachBeside(
+            "k=Configured k1=1",
+            "Path.expand($ENV)",
+            "Path.expand(\"a\", $ENV)",
+            "Path.expand($ENV, \"/a\")",
+            "Path.absname($ENV)",
+            "Path.absname($ENV, \"/a\")",
+            "Path.absname(\"a\", $ENV)",
+            "((System.get_env(\"X\") || \"y\") |> Path.expand())",
+            "Path.expand([$ENV, \"/a\"])",
+            "Path.absname([$ENV, \"/a\"])",
+            "Path.expand(\"~/a\")",
+            "Path.expand(\"~\")",
+            "Path.expand(\"a\", \"~/b\")",
+        )
+
     fun testARegexKeepsWhatIsKnown() {
         val asList = REGEX_OPTIONS_AS_LIST.isSufficient(legLevel())
         // Where `~r` is a `Regex.compile!` call for run time, nothing of its value is known.
