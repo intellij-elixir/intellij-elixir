@@ -422,6 +422,8 @@
 
 ### Bug Fixes
 
+- [#5200](https://github.com/intellij-elixir/intellij-elixir/pull/5200) [@sh41](https://github.com/sh41)
+  - **Rename of a function with default arguments renames all of its clauses and the calls in them, and the callback or protocol function it implements, wherever it starts. Find Usages and Highlight Usages in File list the same calls, and Go To Declaration, Go to Super and the gutter icon work from each clause of an implementation.** Refs [#5158](https://github.com/intellij-elixir/intellij-elixir/issues/5158).
 - [#5207](https://github.com/intellij-elixir/intellij-elixir/pull/5207) [@sh41](https://github.com/sh41)
   - **An umbrella's apps share its Elixir SDK: a notification and a banner say when an app uses another, an umbrella with no valid Elixir SDK is named once instead of app by app, and Settings > Elixir lists the umbrella in place of its apps.** Refs [#5088](https://github.com/intellij-elixir/intellij-elixir/issues/5088).
 - [#5206](https://github.com/intellij-elixir/intellij-elixir/pull/5206) [@sh41](https://github.com/sh41)
