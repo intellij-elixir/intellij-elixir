@@ -7,10 +7,13 @@ import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.application.runReadActionBlocking
 import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.components.serviceIfCreated
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.module.ModuleUtilCore
+import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectFileIndex
 import com.intellij.openapi.util.Disposer
@@ -34,11 +37,13 @@ import com.intellij.testFramework.utils.parameterInfo.MockParameterInfoUIContext
 import org.elixir_lang.documentation.quickDocumentationAtCaret
 import org.elixir_lang.expander.LegSdk
 import org.elixir_lang.junit.writtenFolder
+import org.elixir_lang.mix.sync.MixDepsSyncService
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.psi.Arguments
 import org.elixir_lang.sdk.choice.RecordedChooser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.jupiter.api.DynamicContainer
 import org.junit.jupiter.api.DynamicContainer.dynamicContainer
 import org.junit.jupiter.api.DynamicTest.dynamicTest
@@ -433,11 +438,12 @@ private class LayoutProject(private val layout: Layout, private val event: Event
                 createTestOpenProjectOptions().copy(projectRootDir = path, runConfigurators = true),
             )
         } ?: error("$directory did not open")
+        val opened = state(project)
         IndexingTestUtil.waitUntilIndexesAreReady(project)
         ModuleManager.getInstance(project).modules.forEach { ModuleRootModificationUtil.setModuleSdk(it, sdk) }
         MixSyncTestHelpers.awaitMixDepsSyncs(project)
         IndexingTestUtil.waitUntilIndexesAreReady(project)
-        if (event == Event.AT_OPEN || event == Event.DEP_REMOVED) awaitRoots(project)
+        if (event == Event.AT_OPEN || event == Event.DEP_REMOVED) awaitRoots(project, opened)
 
         if (later.isNotEmpty() || event == Event.LEFTOVER_DELETED || event == Event.DEP_REMOVED) {
             write(later)
@@ -450,7 +456,7 @@ private class LayoutProject(private val layout: Layout, private val event: Event
             MixSyncTestHelpers.awaitMixDepsSyncs(project)
             IndexingTestUtil.waitUntilIndexesAreReady(project)
         }
-        if (event == Event.DEPS_FETCHED || event == Event.LEFTOVER_DELETED) awaitRoots(project)
+        if (event == Event.DEPS_FETCHED || event == Event.LEFTOVER_DELETED) awaitRoots(project, opened)
 
         val caller = callerModule(project)
         val projectFixture = OpenedProject(project, caller)
@@ -468,9 +474,10 @@ private class LayoutProject(private val layout: Layout, private val event: Event
 
     /**
      * A Mix deps sync not yet scheduled when [MixSyncTestHelpers.awaitMixDepsSyncs] looks is not waited for, so wait
-     * until the caller reaches the other folders. At the limit the cells are read as things stand.
+     * until the caller reaches the other folders. Failing at the limit keeps `dep_removed` from passing on roots
+     * that were never there.
      */
-    private fun awaitRoots(project: Project) {
+    private fun awaitRoots(project: Project, opened: String) {
         val wanted = layout.targets.filter { it != Target.OWN }.map(layout::definition)
         val deadline = System.nanoTime() + ROOTS_TIMEOUT.inWholeNanoseconds
         var missing: List<String>
@@ -486,9 +493,27 @@ private class LayoutProject(private val layout: Layout, private val event: Event
             if (missing.isNotEmpty()) Thread.sleep(100)
         } while (missing.isNotEmpty() && System.nanoTime() < deadline)
 
-        if (missing.isNotEmpty()) println("matrix layout ${layout.id} ${event.id}: not reached after $ROOTS_TIMEOUT: $missing")
+        if (missing.isNotEmpty()) {
+            val sync = project.serviceIfCreated<MixDepsSyncService>()?.counts
+            val entries = runReadActionBlocking {
+                ModuleRootManager.getInstance(callerModule(project)).orderEntries.map { it.presentableName }
+            }
+            fail(
+                "matrix layout ${layout.id} ${event.id}: not reached after $ROOTS_TIMEOUT: $missing; " +
+                    "sync: $sync; the caller's order entries: $entries; " +
+                    "as opened, before the SDK was given: $opened; now: ${state(project)}"
+            )
+        }
         MixSyncTestHelpers.awaitMixDepsSyncs(project)
         IndexingTestUtil.waitUntilIndexesAreReady(project)
+    }
+
+    /** Each module's SDK and whether indexing is running. */
+    private fun state(project: Project): String = runReadActionBlocking {
+        val sdks = ModuleManager.getInstance(project).modules.associate {
+            it.name to ModuleRootManager.getInstance(it).sdk?.name
+        }
+        "SDKs $sdks, dumb ${DumbService.isDumb(project)}"
     }
 
     private fun write(files: List<Map.Entry<String, String>>) {
