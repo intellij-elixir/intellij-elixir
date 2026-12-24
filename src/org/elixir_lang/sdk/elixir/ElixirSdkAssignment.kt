@@ -6,7 +6,9 @@ import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.roots.ModifiableRootModel
 import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.roots.ModuleRootModel
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.ui.EditorNotifications
@@ -99,7 +101,16 @@ object ElixirSdkAssignment {
     /** [module]'s [Entry]: the Elixir SDK it names for itself ([ElixirSdkLookup.ownSdk]), else what it reads without one. */
     @RequiresReadLock
     fun entry(module: Module): Entry =
-        ElixirSdkLookup.ownSdk(module)?.let { Entry.Named(it.name) } ?: if (isSmallIde) Entry.None else Entry.Inherited
+        if (isSmallIde) ElixirSdkLookup.ownSdk(module)?.let { Entry.Named(it.name) } ?: Entry.None
+        else entry(ModuleRootManager.getInstance(module))
+
+    /** On IntelliJ IDEA, the [Entry] of [rootModel], a module's saved roots or the ones a dialog would save. */
+    @RequiresReadLock
+    fun entry(rootModel: ModuleRootModel): Entry = ElixirSdkLookup.ownSdk(rootModel)?.let { Entry.Named(it.name) } ?: Entry.Inherited
+
+    /** On IntelliJ IDEA, sets [rootModel]'s SDK to [entry]: the one it names, whether or not the table has it, else the project's. */
+    fun write(rootModel: ModifiableRootModel, entry: Entry) =
+        if (entry is Entry.Named) rootModel.setInvalidSdk(entry.name, Type.instance.name) else rootModel.inheritSdk()
 
     /**
      * Whether the umbrella app [app] can be given its root's [Entry] by [copyRoot]: not when its [target] is the project
@@ -116,9 +127,9 @@ object ElixirSdkAssignment {
     fun splitsIn(roots: Map<Module, Module>): Map<Module, Entry> =
         roots.mapNotNull { (app, root) -> splitFrom(app, root)?.let { app to it } }.toMap()
 
-    /** The [Entry] of [app], an umbrella app that [takesRootEntry], where it differs from its root [root]'s. */
+    /** The [Entry] of [app], an umbrella app that [takesRootEntry], where it differs from its root [root]'s, each read by [entries]. */
     @RequiresReadLock
-    fun splitFrom(app: Module, root: Module): Entry? = entry(app).takeIf { it != entry(root) }
+    fun splitFrom(app: Module, root: Module, entries: (Module) -> Entry = ::entry): Entry? = entries(app).takeIf { it != entries(root) }
 
     /**
      * Gives the umbrella app [app], which [takesRootEntry], [entry], its root's [Entry], as the root holds it: an SDK by
@@ -126,16 +137,13 @@ object ElixirSdkAssignment {
      */
     @RequiresWriteLock
     fun copyRoot(app: Module, entry: Entry) {
-        val name = (entry as? Entry.Named)?.name
         when (target(app)) {
             Target.FACET -> {
                 val facet = facet(app)
-                facet.configuration.sdkName = name
+                facet.configuration.sdkName = (entry as? Entry.Named)?.name
                 FacetManager.getInstance(app).facetConfigurationChanged(facet)
             }
-            Target.MODULE_SDK -> ModuleRootModificationUtil.updateModel(app) { model ->
-                if (name != null) model.setInvalidSdk(name, Type.instance.name) else model.inheritSdk()
-            }
+            Target.MODULE_SDK -> ModuleRootModificationUtil.updateModel(app) { model -> write(model, entry) }
             Target.PROJECT_SDK -> error("Only the project SDK reaches '${app.name}', which takes no umbrella root's entry")
         }
         EditorNotifications.getInstance(app.project).updateAllNotifications()
