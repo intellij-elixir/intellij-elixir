@@ -3183,6 +3183,43 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             tables = true,
         )
 
+    /** A variable a pattern's macro binds holds the module, as one written there does. */
+    fun testADeclinedForWritingThroughAVariableAMacroInAHeadBindsMarksWhatItWrites() =
+        assertFile(
+            "defmodule Callee do\n  defmacrop bind, do: quote(do: var!(n))\n  def w(x), do: Module.put_attribute(x, :written, :p)\n  def f(bind()), do: w(n)\nend\n$GIVEN_TO_CALLEE_F",
+            "top expanded\nmodule Elixir.Callee compiled [bind/0 defmacrop, f/1 def, w/1 def]\nmodule Elixir.M stopped `unquote(@written)` [o/0 def]",
+            tables = true,
+        )
+
+    fun testADeclinedForWritingThroughAVariableAMacroInAMatchBindsMarksWhatItWrites() =
+        assertFile(
+            "defmodule Callee do\n  defmacrop bind, do: quote(do: var!(n))\n  def w(x), do: Module.put_attribute(x, :written, :p)\n  def f(m) do\n    bind() = m\n    w(n)\n  end\nend\n$GIVEN_TO_CALLEE_F",
+            "top expanded\nmodule Elixir.Callee compiled [bind/0 defmacrop, f/1 def, w/1 def]\nmodule Elixir.M stopped `unquote(@written)` [o/0 def]",
+            tables = true,
+        )
+
+    fun testADeclinedForWritingThroughAVariableAMacroInACaseBindsMarksWhatItWrites() =
+        assertFile(
+            "defmodule Callee do\n  defmacrop bind, do: quote(do: var!(n))\n  defmacrop read, do: quote(do: var!(n))\n  def w(x), do: Module.put_attribute(x, :written, :p)\n  def f(m) do\n    case m do\n      bind() -> w(read())\n    end\n  end\nend\n$GIVEN_TO_CALLEE_F",
+            "top expanded\nmodule Elixir.Callee compiled [bind/0 defmacrop, f/1 def, read/0 defmacrop, w/1 def]\nmodule Elixir.M stopped `unquote(@written)` [o/0 def]",
+            tables = true,
+        )
+
+    fun testADeclinedForWritingThroughAVariableAMacroInAGeneratorBindsMarksWhatItWrites() =
+        assertFile(
+            "defmodule Callee do\n  defmacrop bind, do: quote(do: var!(n))\n  def w(x), do: Module.put_attribute(x, :written, :p)\n  def f(m) do\n    for bind() <- [m], do: w(n)\n  end\nend\n$GIVEN_TO_CALLEE_F",
+            "top expanded\nmodule Elixir.Callee compiled [bind/0 defmacrop, f/1 def, w/1 def]\nmodule Elixir.M stopped `unquote(@written)` [o/0 def]",
+            tables = true,
+        )
+
+    /** After `^n = m`, `n` holds the module too. */
+    fun testADeclinedForWritingThroughAPinnedVariableMarksWhatItWrites() =
+        assertFile(
+            "defmodule Callee do\n  def w(x), do: Module.put_attribute(x, :written, :p)\n  def f(m) do\n    n = String.to_atom(\"Elixir.M\")\n    ^n = m\n    w(n)\n  end\nend\n$GIVEN_TO_CALLEE_F",
+            "top expanded\nmodule Elixir.Callee compiled [f/1 def, w/1 def]\nmodule Elixir.M stopped `unquote(@written)` [o/0 def]",
+            tables = true,
+        )
+
     /** A known divergence: a call followed into an Elixir callee's clauses has its arguments unread, so Elixir's `:p` is read as `:w`. */
     fun testADeclinedForMissesAWriteInAnArgumentOfAFollowedCall() =
         assertFile(

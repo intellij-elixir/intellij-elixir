@@ -379,8 +379,15 @@ internal class Frame(
     /** Unbinds each variable [patterns] bind, as a construct that binds them afresh does before it binds them. */
     fun unbind(patterns: List<ElixirAst>) = eachBinding(patterns) { vars.remove(it) }
 
-    /** [action] on the binding of each variable [patterns] bind, read from what each pattern expands to ([expanded]). */
-    private inline fun eachBinding(patterns: List<ElixirAst>, action: (Binding) -> Unit) {
+    /** [action] on the binding of each variable [patterns] bind. */
+    private inline fun eachBinding(patterns: List<ElixirAst>, action: (Binding) -> Unit) =
+        eachVariable(patterns) { variable, pinned -> if (!pinned) binding(variable)?.let(action) }
+
+    /**
+     * [action] on each variable [patterns] bind or `^` pins, but `_`, read from what each pattern expands to
+     * ([expanded]).
+     */
+    inline fun eachVariable(patterns: List<ElixirAst>, action: (variable: ElixirAst, pinned: Boolean) -> Unit) {
         val pending = ArrayDeque(patterns)
 
         while (pending.isNotEmpty()) {
@@ -389,8 +396,12 @@ internal class Frame(
             val node = expanded(pending.removeLast())
 
             when {
-                isVariable(node) -> if (!isUnderscore(node)) binding(node)?.let(action)
-                isCall(node, "^", 1) -> {}
+                isVariable(node) -> if (!isUnderscore(node)) action(node, false)
+                isCall(node, "^", 1) -> {
+                    val pinned = expanded((node as ElixirAst.Call).arguments!!.single())
+
+                    if (isVariable(pinned)) action(pinned, true)
+                }
                 // A segment's type and size bind nothing.
                 isCall(node, "::", 2) -> pending.add((node as ElixirAst.Call).arguments!!.first())
                 else -> pending.addAll(children(node))
@@ -2169,7 +2180,7 @@ internal class Evaluation(
             return bodies.all { clause ->
                 val held = HashSet<String>()
 
-                for (position in positions) clause.args.getOrNull(position)?.let { variables(it, held) }
+                variables(positions.mapNotNull(clause.args::getOrNull), frame, held)
                 clause.body?.let { walk(it, frame, held, HashMap()) } == true
             }
         }
@@ -2197,10 +2208,10 @@ internal class Evaluation(
                 isCall(expanded, "=", 2) -> {
                     val right = walk(args[1], frame, held, listed)
 
-                    if (holds(args[1], frame, held)) variables(args[0], held)
+                    if (holds(args[1], frame, held)) variables(listOf(args[0]), frame, held)
                     return right
                 }
-                isCall(expanded, "case", 2) && holds(args[0], frame, held) -> variables(args[1], held)
+                isCall(expanded, "case", 2) && holds(args[0], frame, held) -> variables(listOf(args[1]), frame, held)
                 isCall(expanded, "<-", 2) -> generator(args[0], args[1], frame, held, listed)
             }
 
@@ -2226,7 +2237,7 @@ internal class Evaluation(
 
         /** The generator [pattern] `<-` [enumerable]: its elements hold the module where it does, or are named by it. */
         private fun generator(pattern: ElixirAst, enumerable: ElixirAst, frame: Frame, held: MutableSet<String>, listed: MutableMap<String, List<String>>) {
-            if (holds(enumerable, frame, held)) variables(pattern, held)
+            if (holds(enumerable, frame, held)) variables(listOf(pattern), frame, held)
 
             val attribute = attributeRead(enumerable, frame, held) ?: return
 
@@ -2374,9 +2385,8 @@ internal class Evaluation(
 
         private fun valueHolds(value: OtpErlangObject): Boolean = !Given().apply { add(listOf(value), setOf(given)) }.none
 
-        private fun variables(pattern: ElixirAst, into: MutableSet<String>) {
-            if (isVariable(pattern)) into += variableName(pattern) else children(pattern).forEach { variables(it, into) }
-        }
+        private fun variables(patterns: List<ElixirAst>, frame: Frame, into: MutableSet<String>) =
+            frame.eachVariable(patterns) { variable, _ -> into += variableName(variable) }
 
         private fun variableName(variable: ElixirAst): String =
             ((variable as ElixirAst.Call).callee as ElixirAst.Literal.Atom).name
@@ -3987,11 +3997,7 @@ internal class Evaluation(
         val args = pattern.arguments ?: decline("a pattern call")
 
         return when ((pattern.callee as? ElixirAst.Literal.Atom)?.name) {
-            "^" -> {
-                val pinned = args.single() as? ElixirAst.Call ?: decline("a pin of a non-variable")
-
-                equal(frame.binding(pinned)?.let(frame.vars::get) ?: decline("a pin of an unbound variable"), value, true, run.level)
-            }
+            "^" -> equal(pinnedValue(pattern, frame), value, true, run.level)
             "=" -> allMatch(args.size) { match(args[it], value, frame, pending) }
             "{}" -> matchTuple(args, value, frame, pending)
             "%{}" -> matchMap(args, value, frame, pending)
@@ -4020,6 +4026,10 @@ internal class Evaluation(
         }
     }
 
+    /** The value of the variable [pin], a `^`, pins, read from what its operand expands to. */
+    private fun pinnedValue(pin: ElixirAst.Call, frame: Frame): OtpErlangObject =
+        frame.binding(frame.expanded(pin.arguments!!.single()))?.let(frame.vars::get) ?: decline("a pin of an unbound variable")
+
     private fun matchMap(
         args: List<ElixirAst>,
         value: OtpErlangObject,
@@ -4032,12 +4042,7 @@ internal class Evaluation(
 
         return allMatch(pairs.size) { index ->
             val (key, valuePattern) = (pairs[index] as? ElixirAst.Tuple)?.elements?.takeIf { it.size == 2 } ?: decline("a map pattern pair")
-            val keyValue = if (isCall(key, "^", 1)) {
-                frame.binding((key as ElixirAst.Call).arguments!!.single())?.let(frame.vars::get)
-                    ?: decline("a pin of an unbound variable")
-            } else {
-                eval(key, frame)
-            }
+            val keyValue = if (isCall(key, "^", 1)) pinnedValue(key as ElixirAst.Call, frame) else eval(key, frame)
             val found = valueAt(map, keyValue, run.level)
 
             found != null && match(valuePattern, found, frame, pending)

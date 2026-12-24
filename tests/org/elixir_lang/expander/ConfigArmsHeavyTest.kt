@@ -1630,6 +1630,15 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
+    fun testAPinThroughAMacro() =
+        assertEquals(
+            "k=2 k1=1 | k=2 k1=1",
+            listOf(
+                "defmodule Pin do\n  defmacro bind, do: quote(do: var!(n))\nend\n\ndefmodule Cut do\n  require Pin\n\n  def cut(n) do\n    case 1 do\n      ^Pin.bind() -> 2\n      _ -> 3\n    end\n  end\nend\n\nconfig :app, k: Cut.cut(1), k1: 1\n",
+                "defmodule Pin do\n  defmacro bind, do: quote(do: var!(n))\nend\n\ndefmodule Cut do\n  require Pin\n\n  def cut(n) do\n    case %{1 => 2} do\n      %{^Pin.bind() => v} -> v\n      _ -> 3\n    end\n  end\nend\n\nconfig :app, k: Cut.cut(1), k1: 1\n",
+            ).joinToString(" | ") { keysInOwnRoot(it, listOf("k", "k1")) },
+        )
+
     /** What `k` and `k1` answer for each of [values], [expected] of each, in one comparison. */
     private fun assertEachBeside(expected: String, vararg values: String) =
         assertEquals(
