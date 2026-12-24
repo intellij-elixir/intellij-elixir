@@ -17,7 +17,6 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.ResolveResult
-import com.intellij.psi.ResolveState
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.search.LocalSearchScope
 import com.intellij.psi.search.SearchScope
@@ -34,8 +33,6 @@ import com.intellij.util.Query
 import com.intellij.util.UniqueResultsQuery
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ElixirLanguage
-import org.elixir_lang.code_insight.defaults
-import org.elixir_lang.code_insight.definition
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.declaration.Resolved
@@ -370,9 +367,9 @@ internal object ElixirUsageQueries {
 
     /**
      * For each implementing definition [implementerAt] finds at an occurrence of [name]: the other clauses of the
-     * function it defines, which implement nothing themselves, and its uses. One search per definition, however many
-     * clauses of one function there are. The implementing definitions are found everywhere, so that a search limited
-     * to a client lists its calls of an implementation defined outside it; only the uses are limited to [searchScope].
+     * function it defines, and its uses. One search per definition, however many clauses of one function there are. The
+     * implementing definitions are found everywhere, so that a search limited to a client lists its calls of an
+     * implementation defined outside it; only the uses are limited to [searchScope].
      */
     private fun implementedQuery(
         project: Project,
@@ -383,7 +380,12 @@ internal object ElixirUsageQueries {
         val implemented = wordQuery(project, name, GlobalSearchScope.allScope(project), { leaf, _ ->
             listOfNotNull(
                 implementerAt(leaf)?.let {
-                    ImplementedFunctions(FunctionSymbol.definitionKey(it.definition), FunctionSymbol.fromDefinition(it.definition))
+                    val declaring = FunctionSymbol.arityClauses(it.definition)
+
+                    ImplementedFunctions(
+                        declaring.map(FunctionSymbol::definitionKey),
+                        declaring.flatMap(FunctionSymbol::fromDefinition).distinct()
+                    )
                 }
             )
         })
@@ -414,7 +416,7 @@ internal object ElixirUsageQueries {
         CallDefinitionClause.namedAt(leaf)?.let { ProtocolFunction.fromClause(it).isNotEmpty() } == true
 
     /** The functions one implementing definition defines, and what tells it from the other definitions. */
-    private class ImplementedFunctions(val key: Any?, val functions: List<FunctionSymbol>)
+    private class ImplementedFunctions(val key: List<Any?>, val functions: List<FunctionSymbol>)
 
     /** [query] without the second of two usages of one file and range. */
     private fun <T : PsiUsage> eachRangeOnce(query: Query<out T>): Query<out T> =
@@ -611,7 +613,7 @@ internal object ElixirUsageQueries {
     @RequiresReadLock
     private fun protocolImplementer(leaf: PsiElement, protocolFunction: ProtocolFunction): Implementer? =
         // Directly inside a `defimpl` for this protocol, as every other test of "implements" says.
-        namedDefinition(leaf)?.takeIf { protocolFunction in ProtocolImplementation.membersOfImplementedDefs(it.definition) }
+        namedDefinition(leaf)?.takeIf { ProtocolImplementation.implementsDefOf(it.definition, protocolFunction) }
 
     /** The clause or `defdelegate` whose head's name [leaf] is, not a call in its body. */
     @RequiresReadLock
@@ -624,21 +626,14 @@ internal object ElixirUsageQueries {
     }
 
     /**
-     * Whether [definition] is a clause after an earlier one of the same name and definition that declares default
-     * arguments, as a bodiless head does for the clauses below it.
+     * Whether [definition] is a clause after one that declares its default arguments, as a bodiless head does for the
+     * clauses below it.
      */
     @RequiresReadLock
     private fun isBehindDefaultsHead(definition: Call): Boolean {
-        val (name, arityInterval) = CallDefinitionClause.nameArityInterval(definition, ResolveState.initial()) ?: return false
-        if (arityInterval.singleOrNull() == null) return false
-        val own = arityInterval.definition()
+        val declaringDefaults = FunctionSymbol.defaultsClauses(definition)
 
-        return generateSequence(definition.prevSibling) { it.prevSibling }
-            .filterIsInstance<Call>()
-            .mapNotNull { CallDefinitionClause.nameArityInterval(it, ResolveState.initial()) }
-            .any { earlier ->
-                earlier.name == name && earlier.arityInterval.defaults() > 0 && earlier.arityInterval.definition() == own
-            }
+        return definition !in declaringDefaults && declaringDefaults.any { it.textOffset < definition.textOffset }
     }
 
     /**
@@ -897,8 +892,7 @@ internal object ElixirUsageQueries {
     }
 
     /**
-     * Finds additional declaration clauses for the same logical function family
-     * (`module.name/arity`) as [symbol].
+     * Finds additional declaration clauses for the same logical function family as [symbol].
      */
     private fun functionDeclarationFamilyQuery(
         project: Project,
@@ -997,7 +991,7 @@ internal object ElixirUsageQueries {
 
     /**
      * Maps each occurrence of a function name to a matching declaration clause in the same
-     * logical function family (`module.name/arity`).
+     * logical function family.
      */
     private class FunctionDeclarationFamilyMapper(
         private val symbolPointer: Pointer<out FunctionSymbol>
@@ -1012,11 +1006,7 @@ internal object ElixirUsageQueries {
             if (!FunctionSymbol.isFamilyMember(defClause, symbol)) return emptyList()
 
             // Direct usage query already contributes the symbol's own declaration.
-            if (defClause.containingFile.virtualFile == symbol.file.virtualFile &&
-                UseSymbols.nameRange(nameIdentifier) == symbol.range
-            ) {
-                return emptyList()
-            }
+            if (FunctionSymbol.isMadeFrom(symbol, defClause, nameIdentifier)) return emptyList()
 
             return listOf(
                 ElixirPsiUsage.create(
@@ -1185,7 +1175,8 @@ internal object ElixirUsageQueries {
                 is ComponentTagName.Slot, null -> return null
             }
 
-            if (symbol !in HeexComponentResolver.resolveFunctionSymbols(tag)) return null
+            val clause = HeexComponentResolver.resolveCall(tag)?.takeIf(CallDefinitionClause::`is`) ?: return null
+            if (!FunctionSymbol.matches(clause, symbol, tag)) return null
 
             return ElixirPsiUsage.create(
                 htmlLeaf,

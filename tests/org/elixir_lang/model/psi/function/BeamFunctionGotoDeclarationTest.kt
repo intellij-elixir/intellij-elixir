@@ -5,6 +5,7 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.code_insight.assertGotoDeclarationChosenAtCaret
 import org.elixir_lang.code_insight.assertShowUsagesChosenAtCaret
+import org.elixir_lang.code_insight.chosenTargetPsiUsagesAtCaret
 import org.elixir_lang.code_insight.destinationLine
 import org.elixir_lang.code_insight.gotoDeclarationDestinationAtCaret
 import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
@@ -99,6 +100,42 @@ class BeamFunctionGotoDeclarationTest : ExpanderSettingBeamLibraryTestCase() {
             3,
             myFixture.nonDeclarationUsageCountAtCaret(project)
         )
+    }
+
+    fun testUsagesFromARemoteCallHoldEachClauseOfTheBeamFunctionOnce() = assertUsagesFromACallHoldEachClauseOnce()
+
+    fun testUsagesFromARemoteCallHoldEachClauseOfTheBeamFunctionOnceWithTheExpanderOn() =
+        withTheExpanderOn { assertUsagesFromACallHoldEachClauseOnce() }
+
+    fun testUsagesFromWithinTheBeamHoldEachClauseOnce() = assertUsagesFromTheBeamHoldEachClauseOnce()
+
+    fun testUsagesFromWithinTheBeamHoldEachClauseOnceWithTheExpanderOn() =
+        withTheExpanderOn { assertUsagesFromTheBeamHoldEachClauseOnce() }
+
+    private fun assertUsagesFromACallHoldEachClauseOnce() {
+        myFixture.configureByFiles("beam_qualified_call_find_usages.ex")
+        assertDeclarationsAtCaret(1)
+
+        myFixture.configureByFiles("beam_qualified_call_multi_clause_goto.ex")
+        assertDeclarationsAtCaret(3)
+    }
+
+    private fun assertUsagesFromTheBeamHoldEachClauseOnce() {
+        openBeamAndMoveCaretTo("queue.beam", "def new")
+        assertDeclarationsAtCaret(1)
+
+        openBeamAndMoveCaretTo("queue.beam", "def in_r")
+        assertDeclarationsAtCaret(3)
+    }
+
+    /** The usage view leaves declarations out, so they are read from the search itself. */
+    @Suppress("UnstableApiUsage")
+    private fun assertDeclarationsAtCaret(clauses: Int) {
+        val usages = myFixture.chosenTargetPsiUsagesAtCaret(project) { it.first() }
+        val places = usages.map { it.file.originalFile to it.range }
+
+        assertEquals("No place is given twice", places.distinct(), places)
+        assertEquals(clauses, usages.count { it.declaration })
     }
 
     fun testCtrlClickWithinBeamFunctionChoosesShowUsages() {

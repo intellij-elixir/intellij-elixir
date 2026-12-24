@@ -41,6 +41,12 @@ internal const val TOP_LEVEL_PROTOCOL = "defprotocol P do\n  def p(x)\nend\n"
 internal const val NESTED_PROTOCOL_AND_IMPLEMENTATION =
     "defmodule Outer do\n  defprotocol P do\n    def p(x)\n  end\n\n  defimpl P, for: Map do\n    def p(_), do: 1\n  end\nend\n"
 
+/** `P.foo/1`, implemented for `List` by a head whose defaults leave one argument, and clauses that take two. */
+internal const val CLAUSE_BEHIND_A_DEFAULTS_HEAD =
+    "defprotocol P do\n  def foo(t)\nend\n\n" +
+        "defimpl P, for: List do\n  def foo(t, n \\\\ 0)\n  def foo([], n), do: n\n" +
+        "  def foo([_ | t], n), do: foo(t, n + 1)\nend\n"
+
 /** A protocol `Str.Chars`. */
 internal const val STR_CHARS_PROTOCOL = "defprotocol Str.Chars do\n  def to_s(x)\nend\n"
 

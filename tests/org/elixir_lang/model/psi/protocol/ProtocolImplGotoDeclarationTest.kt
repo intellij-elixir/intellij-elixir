@@ -8,6 +8,7 @@ import org.elixir_lang.code_insight.assertGotoDeclarationChosenAtCaret
 import org.elixir_lang.code_insight.assertGotoDeclarationLandsIn
 import org.elixir_lang.code_insight.assertShowUsagesChosenAtCaret
 import org.elixir_lang.code_insight.enclosingCallAtCaret
+import org.elixir_lang.code_insight.gotoDeclarationDestinationAtCaret
 import org.elixir_lang.code_insight.psiUsagesAtCaret
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.Protocol
@@ -42,6 +43,24 @@ class ProtocolImplGotoDeclarationTest : PlatformTestCase() {
         val defprotocol = CallDefinitionClause.enclosingModularMacroCall(enclosingClause)
         assertNotNull("Expected the clause to be inside a defprotocol", defprotocol)
         assertTrue("Expected the enclosing macro to be a defprotocol", Protocol.`is`(defprotocol!!))
+    }
+
+    /** The head's defaults give the clause the arity the protocol declares. */
+    fun testGoToDeclarationFromAClauseBehindADefaultsHeadNavigatesToProtocolFunction() {
+        myFixture.configureByText("p.ex", CLAUSE_BEHIND_A_DEFAULTS_HEAD.replace("def foo([], n)", "def f<caret>oo([], n)"))
+
+        assertEquals(myFixture.file.text.indexOf("foo(t)"), myFixture.gotoDeclarationDestinationAtCaret()!!.textOffset)
+    }
+
+    /** The other branch's private function is another definition, so its defaults aren't this one's. */
+    fun testGoToDeclarationFromAFunctionBesideAPrivateOneWithDefaultsNavigatesToProtocolFunction() {
+        myFixture.configureByText(
+            "p.ex",
+            "defprotocol P do\n  def foo(t, n)\nend\n\ndefimpl P, for: List do\n  if true do\n    defp foo(t, n \\\\ 0), do: {t, n}\n" +
+                "  else\n    def f<caret>oo(t, n), do: [t, n]\n  end\nend\n"
+        )
+
+        assertEquals(myFixture.file.text.indexOf("foo(t, n)"), myFixture.gotoDeclarationDestinationAtCaret()!!.textOffset)
     }
 
     /**
