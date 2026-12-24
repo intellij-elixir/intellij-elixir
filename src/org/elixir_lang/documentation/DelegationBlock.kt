@@ -135,7 +135,7 @@ internal object DelegationBlock {
         val passed = passed(head, preferred) ?: return emptyList()
 
         return preferred.directlyDelegatedTo.mapNotNull { target ->
-            target.declaringModuleName()?.let { "$it.${InspectAtom.remoteCall(target.candidate.declaration.name)}/$passed" }
+            target.declaringModuleName()?.let { InspectAtom.functionName(Module.inspect(it), target.candidate.declaration.name, passed) }
         }
     }
 

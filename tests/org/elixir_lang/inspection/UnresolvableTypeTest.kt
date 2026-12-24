@@ -23,6 +23,14 @@ class UnresolvableTypeTest : BeamLibraryTestCase() {
         myFixture.checkHighlighting()
     }
 
+    /** The type's name is written as Elixir writes it after its module, quoted where it is no identifier. */
+    fun testMissingTypeWithAQuotedNameIsWrittenInQuotes() {
+        // The walk's answer: with Run the expander on and no SDK, the module isn't known.
+        disableExpander(myFixture.testRootDisposable)
+        myFixture.configureByFiles("quoted_missing_type_on_resolved_module_flagged.ex", "other.ex")
+        myFixture.checkHighlighting()
+    }
+
     fun testResolvedTypeNotFlagged() {
         myFixture.configureByFiles("resolved_type_not_flagged.ex", "other.ex")
         myFixture.checkHighlighting()

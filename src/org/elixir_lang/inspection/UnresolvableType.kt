@@ -9,6 +9,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiElementVisitor
 import org.elixir_lang.annotator.Injection
 import org.elixir_lang.beam.psi.Module as BeamModule
+import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.sourceFor
@@ -66,7 +67,7 @@ internal class UnresolvableType : LocalInspectionTool() {
 
                     holder.registerProblem(
                         nameElement,
-                        "Type '${call.qualifier().text}.$name/$arity' is not defined",
+                        "Type '${InspectAtom.functionName(call.qualifier().text, name, arity)}' is not defined",
                         ProblemHighlightType.ERROR
                     )
                 } else {

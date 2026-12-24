@@ -183,6 +183,20 @@ class ComputedModuleIdentityTest : ExpanderSettingTestCase() {
         assertEquals("P.p/1", presentationAt("computed.ex", "def <caret>p(x)", mapOf("computed.ex" to inAComputedModule(PROTOCOL.replace("<caret>", "")))).presentableText)
     }
 
+    /** A protocol function whose name is no identifier is shown as Elixir writes it after its module. */
+    fun testAProtocolFunctionWithAQuotedNameIsShownAsElixirWritesIt() =
+        assertEquals(
+            "P.\"two words\"/1",
+            presentationAt("p.ex", "unquote(:\"<caret>two", mapOf("p.ex" to "defprotocol P do\n  def unquote(:\"two words\")(x)\nend\n")).presentableText
+        )
+
+    /** A type of a module whose name is no alias is shown with that name quoted, as Elixir writes it. */
+    fun testATypeOfAModuleNamedByAQuotedAtomIsShownAsElixirWritesIt() =
+        assertEquals(
+            ":\"two words\".t/0",
+            presentationAt("t.ex", "@type <caret>t", mapOf("t.ex" to "defmodule :\"two words\" do\n  @type t :: integer\nend\n")).presentableText
+        )
+
     fun testRenameOfAnUnpairedImplementationsFunctionLeavesAnotherComputedModulesWithTheSettingOff() =
         assertEquals(UNPAIRED + ("u1.ex" to UNPAIRED.getValue("u1.ex").replace("def p(", "def q(")), renameAt("u1.ex", "def <caret>p(", UNPAIRED))
 

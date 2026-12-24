@@ -13,6 +13,8 @@ import com.intellij.psi.ResolveState
 import com.intellij.psi.search.SearchScope
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.Module
+import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.anchoredPlace
@@ -77,7 +79,7 @@ class TypeSymbol(
         get() = UsageHandler.createEmptyUsageHandler("$name/$arity")
 
     override fun presentation(): TargetPresentation =
-        TargetPresentation.builder("$shownModuleName.$name/$arity")
+        TargetPresentation.builder(InspectAtom.functionName(shownModuleName, name, arity))
             .icon(AllIcons.Nodes.Type)
             .presentation()
 
@@ -107,7 +109,7 @@ class TypeSymbol(
             val range = nameRange(typeAttributeCall) ?: return emptyList()
             val enclosingModular = CallDefinitionClause.enclosingModularMacroCall(typeAttributeCall) ?: return emptyList()
             val moduleName = CanonicallyNamedImpl.identityOrName(enclosingModular) ?: return emptyList()
-            val shownModuleName = CanonicallyNamedImpl.shownName(enclosingModular, moduleName)
+            val shownModuleName = CanonicallyNamedImpl.shownName(enclosingModular, moduleName, Module::inspect)
 
             // For a decompiled BEAM type, this `@type` Call lives in an in-memory mirror file built from the
             // `.beam`'s decompiled text; its `originalFile` is the navigable compiled file whose virtual file opens
