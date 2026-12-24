@@ -1292,6 +1292,8 @@
 
 ### Threading / Platform Hygiene
 
+- [#5215](https://github.com/intellij-elixir/intellij-elixir/pull/5215) [@sh41](https://github.com/sh41)
+  - **The rows that choose each module's Elixir SDK are a component of their own, for the New Project and import wizards to ask with.** Refs [#5040](https://github.com/intellij-elixir/intellij-elixir/issues/5040).
 - [#5112](https://github.com/intellij-elixir/intellij-elixir/pull/5112) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, the expander keeps, for each route of a Phoenix router, the call in the router that wrote it and the nodes its module and action were written in, so that a later release can make Ctrl-Click on a route's controller, LiveView or action go to what it names.** Refs [#5048](https://github.com/intellij-elixir/intellij-elixir/issues/5048).
 - [#5081](https://github.com/intellij-elixir/intellij-elixir/pull/5081) [@sh41](https://github.com/sh41)
