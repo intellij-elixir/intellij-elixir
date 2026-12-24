@@ -57,41 +57,6 @@ class EndAfterDoEnterHandler : EnterHandlerDelegate {
     }
 
     /**
-     * Whether more blocks are open at [offset] than the `end`s after it close. The brace matcher tells a block's `do`,
-     * `fn` and `end` from a keyword key.
-     */
-    private fun isUnclosed(file: PsiFile, editor: Editor, offset: Int): Boolean {
-        val matcher = BraceMatchingUtil.getBraceMatcher(file.fileType, ElixirLanguage)
-        val text = editor.document.charsSequence
-        val iterator = editor.highlighter.createIterator(0)
-        var openAtOffset = 0
-        var openedAfter = 0
-
-        while (!iterator.atEnd()) {
-            val isAfter = iterator.start >= offset
-            val tokenType = iterator.tokenType
-
-            if ((tokenType == ElixirTypes.DO || tokenType == ElixirTypes.FN) &&
-                matcher.isLBraceToken(iterator, text, file.fileType)
-            ) {
-                if (isAfter) openedAfter++ else openAtOffset++
-            } else if (tokenType == ElixirTypes.END && matcher.isRBraceToken(iterator, text, file.fileType)) {
-                if (openedAfter > 0) {
-                    openedAfter--
-                } else if (openAtOffset > 0) {
-                    openAtOffset--
-
-                    if (isAfter && openAtOffset == 0) return false
-                }
-            }
-
-            iterator.advance()
-        }
-
-        return openAtOffset > 0
-    }
-
-    /**
      * Writes the `end` at [next], under the `do`'s line first, as the parser needs it to give the `do` its block, then
      * moves it under the line the owning call starts on. All on the host document: committing replaces the file
      * injected in a documentation code block.
@@ -149,6 +114,41 @@ class EndAfterDoLookupHandler(private val original: EditorActionHandler) : Edito
         return lookup.psiFile is ElixirFile && item.lookupString == "do" && lookup.itemPattern(item) == "do" &&
             endsDo(lookup.editor, lookup.editor.caretModel.offset)
     }
+}
+
+/**
+ * Whether more blocks are open at [offset] than the `end`s after it close. The brace matcher tells a block's `do`,
+ * `fn` and `end` from a keyword key.
+ */
+internal fun isUnclosed(file: PsiFile, editor: Editor, offset: Int): Boolean {
+    val matcher = BraceMatchingUtil.getBraceMatcher(file.fileType, ElixirLanguage)
+    val text = editor.document.charsSequence
+    val iterator = editor.highlighter.createIterator(0)
+    var openAtOffset = 0
+    var openedAfter = 0
+
+    while (!iterator.atEnd()) {
+        val isAfter = iterator.start >= offset
+        val tokenType = iterator.tokenType
+
+        if ((tokenType == ElixirTypes.DO || tokenType == ElixirTypes.FN) &&
+            matcher.isLBraceToken(iterator, text, file.fileType)
+        ) {
+            if (isAfter) openedAfter++ else openAtOffset++
+        } else if (tokenType == ElixirTypes.END && matcher.isRBraceToken(iterator, text, file.fileType)) {
+            if (openedAfter > 0) {
+                openedAfter--
+            } else if (openAtOffset > 0) {
+                openAtOffset--
+
+                if (isAfter && openAtOffset == 0) return false
+            }
+        }
+
+        iterator.advance()
+    }
+
+    return openAtOffset > 0
 }
 
 private fun endsDo(editor: Editor, offset: Int): Boolean {

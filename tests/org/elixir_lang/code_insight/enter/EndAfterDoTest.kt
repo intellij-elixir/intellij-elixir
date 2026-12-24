@@ -233,6 +233,27 @@ class EndAfterDoTest : PlatformTestCase() {
         check(rows, list = false)
     }
 
+    /** A space after `do` or `fn` writes ` end` only where the block has none yet. */
+    fun testSpaceAfterDo() {
+        val rows = listOf(
+            "if x do<caret>\n  y\nend\n" to "if x do ▮\n  y\nend\n",
+            "Enum.map(l, fn<caret> x -> x end)\n" to "Enum.map(l, fn ▮ x -> x end)\n",
+            "defmodule M do\n  if x do<caret>\nend\n" to "defmodule M do\n  if x do ▮ end\nend\n",
+            "defmodule M do\n  fn<caret>\nend\n" to "defmodule M do\n  fn ▮ end\nend\n",
+            "if x do<caret>" to "if x do ▮ end",
+            "fn<caret>" to "fn ▮ end",
+        )
+        assertNoProblems {
+            for ((text, expected) in rows) {
+                runInEdtAndWait {
+                    myFixture.configureByText("${files++}caret.ex", text)
+                    myFixture.type(' ')
+                }
+                compare(text, expected, textWithCaret())
+            }
+        }
+    }
+
     fun testOtherItemsAreAccepted() {
         check(
             listOf(

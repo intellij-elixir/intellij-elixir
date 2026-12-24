@@ -8,6 +8,7 @@ import com.intellij.openapi.project.Project;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.tree.IElementType;
 import org.elixir_lang.code_insight.completion.StructFieldsKt;
+import org.elixir_lang.code_insight.enter.EndAfterDoKt;
 import org.elixir_lang.psi.ElixirFile;
 import org.elixir_lang.psi.ElixirTypes;
 import org.jetbrains.annotations.NotNull;
@@ -41,7 +42,8 @@ public class TypedHandler extends TypedHandlerDelegate {
                     HighlighterIterator iterator = highlighter.createIterator(caret - 2);
                     IElementType tokenType = iterator.getTokenType();
 
-                    if (tokenType == ElixirTypes.DO || tokenType == ElixirTypes.FN) {
+                    if ((tokenType == ElixirTypes.DO || tokenType == ElixirTypes.FN) &&
+                            EndAfterDoKt.isUnclosed(file, editor, caret - 1)) {
                         editor.getDocument().insertString(caret, " end");
                         result = Result.STOP;
                     }
