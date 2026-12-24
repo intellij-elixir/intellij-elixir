@@ -64,7 +64,7 @@ class StackFrame(
         } else {
             ""
         }
-        val title = "$elixirModuleName.${InspectAtom.remoteCall(traceElement.function)}/${traceElement.arguments.size}$lineSuffix"
+        val title = InspectAtom.functionName(elixirModuleName, traceElement.function, traceElement.arguments.size) + lineSuffix
 
         component.append(title, SimpleTextAttributes.REGULAR_ATTRIBUTES)
         component.setIcon(AllIcons.Debugger.Frame)
