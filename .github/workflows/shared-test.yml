@@ -283,8 +283,9 @@ jobs:
       #                     fetches and compiles each expander test fixture's dependencies, so the Save below holds
       #                     them too.
       #   Download corpus - elixirParsingCorpus fetches and extracts the parser tests' corpus.
-      #   Run tests       - check (test + :jps-builder:test), or :test alone for the heavy part, since
-      #                     -PtestPart narrows only the root test task; owns the quoter daemon start/stop.
+      #   Run tests       - check (test + :jps-builder:test) and :buildSrc:test, which check can't depend on, or
+      #                     :test alone for the heavy part, since -PtestPart narrows only the root test task; owns the
+      #                     quoter daemon start/stop.
       - name: Compile
         id: compile
         continue-on-error: ${{ matrix.continue-on-error || false }}
@@ -351,8 +352,8 @@ jobs:
         timeout-minutes: ${{ matrix.exhaustive && 90 || 60 }}
         continue-on-error: ${{ matrix.continue-on-error || false }}
         env:
-          TASK: ${{ matrix.part == 'heavy' && ':test' || 'check' }}
-        run: ./gradlew $GRADLE_FLAGS -Dtestlogger.theme=standard "$TASK"
+          TASKS: ${{ matrix.part == 'heavy' && ':test' || ':buildSrc:test check' }}
+        run: ./gradlew $GRADLE_FLAGS -Dtestlogger.theme=standard $TASKS
 
       # Without this the reporting cannot tell a leg that never compiled from one that passed: it
       # publishes whatever result XMLs exist, so the check reads "All 6 tests pass" for the six
