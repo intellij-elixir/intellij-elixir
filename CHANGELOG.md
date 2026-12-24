@@ -422,6 +422,8 @@
 
 ### Bug Fixes
 
+- [#5208](https://github.com/intellij-elixir/intellij-elixir/pull/5208) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, a function in a LiveView or component module leads to your own `def`, not to Phoenix's source, except a component with `attr` or `slot`.** Refs [#5166](https://github.com/intellij-elixir/intellij-elixir/issues/5166).
 - [#5200](https://github.com/intellij-elixir/intellij-elixir/pull/5200) [@sh41](https://github.com/sh41)
   - **Rename of a function with default arguments renames all of its clauses and the calls in them, and the callback or protocol function it implements, wherever it starts. Find Usages and Highlight Usages in File list the same calls, and Go To Declaration, Go to Super and the gutter icon work from each clause of an implementation.** Refs [#5158](https://github.com/intellij-elixir/intellij-elixir/issues/5158).
 - [#5207](https://github.com/intellij-elixir/intellij-elixir/pull/5207) [@sh41](https://github.com/sh41)
