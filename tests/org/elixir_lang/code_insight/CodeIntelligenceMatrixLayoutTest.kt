@@ -2,13 +2,17 @@ package org.elixir_lang.code_insight
 
 import com.intellij.codeInsight.lookup.LookupManager
 import com.intellij.ide.impl.HeadlessDataManager
+import com.intellij.ide.impl.ProjectUtil
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.PathManager
+import com.intellij.openapi.application.runReadActionBlocking
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.module.ModuleUtilCore
-import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.roots.ModuleRootModificationUtil
+import com.intellij.openapi.roots.ProjectFileIndex
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VfsUtil
@@ -17,7 +21,9 @@ import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PlatformTestUtil
+import com.intellij.testFramework.createTestOpenProjectOptions
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture
+import com.intellij.testFramework.fixtures.IdeaProjectTestFixture
 import com.intellij.testFramework.fixtures.IdeaTestFixtureFactory
 import com.intellij.testFramework.fixtures.impl.TempDirTestFixtureImpl
 import com.intellij.testFramework.junit5.TestApplication
@@ -25,25 +31,22 @@ import com.intellij.testFramework.runInEdtAndGet
 import com.intellij.testFramework.runInEdtAndWait
 import com.intellij.testFramework.utils.parameterInfo.MockCreateParameterInfoContext
 import com.intellij.testFramework.utils.parameterInfo.MockParameterInfoUIContext
-import com.intellij.ide.impl.ProjectUtil
-import com.intellij.openapi.application.PathManager
-import com.intellij.testFramework.createTestOpenProjectOptions
-import com.intellij.testFramework.fixtures.IdeaProjectTestFixture
-import kotlinx.coroutines.runBlocking
-import org.elixir_lang.sdk.choice.RecordedChooser
-import java.io.File
-import java.nio.file.Files
 import org.elixir_lang.documentation.quickDocumentationAtCaret
 import org.elixir_lang.expander.LegSdk
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.psi.Arguments
+import org.elixir_lang.sdk.choice.RecordedChooser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.jupiter.api.DynamicContainer
 import org.junit.jupiter.api.DynamicContainer.dynamicContainer
 import org.junit.jupiter.api.DynamicTest.dynamicTest
 import org.junit.jupiter.api.TestFactory
+import java.io.File
+import java.nio.file.Files
+import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.runBlocking
 
 /**
  * The same features asked of projects whose folders and modules differ: a call from one app into a dependency, into
@@ -434,6 +437,7 @@ private class LayoutProject(private val layout: Layout, private val event: Event
         ModuleManager.getInstance(project).modules.forEach { ModuleRootModificationUtil.setModuleSdk(it, sdk) }
         MixSyncTestHelpers.awaitMixDepsSyncs(project)
         IndexingTestUtil.waitUntilIndexesAreReady(project)
+        if (event == Event.AT_OPEN || event == Event.DEP_REMOVED) awaitRoots(project)
 
         if (later.isNotEmpty() || event == Event.LEFTOVER_DELETED || event == Event.DEP_REMOVED) {
             write(later)
@@ -446,14 +450,45 @@ private class LayoutProject(private val layout: Layout, private val event: Event
             MixSyncTestHelpers.awaitMixDepsSyncs(project)
             IndexingTestUtil.waitUntilIndexesAreReady(project)
         }
+        if (event == Event.DEPS_FETCHED || event == Event.LEFTOVER_DELETED) awaitRoots(project)
 
-        val callerFile = root.findFileByRelativePath("${layout.caller}mix.exs") ?: error("no caller mix.exs")
-        val caller = ModuleUtilCore.findModuleForFile(callerFile, project)
-            ?: error("${layout.caller} is in none of ${ModuleManager.getInstance(project).modules.map { it.name }}")
+        val caller = callerModule(project)
         val projectFixture = OpenedProject(project, caller)
         fixture = IdeaTestFixtureFactory.getFixtureFactory()
             .createCodeInsightFixture(projectFixture, TempDirTestFixtureImpl())
             .also { it.setUp() }
+    }
+
+    private fun callerModule(project: Project): Module {
+        val callerFile = root.findFileByRelativePath("${layout.caller}mix.exs") ?: error("no caller mix.exs")
+
+        return ModuleUtilCore.findModuleForFile(callerFile, project)
+            ?: error("${layout.caller} is in none of ${ModuleManager.getInstance(project).modules.map { it.name }}")
+    }
+
+    /**
+     * A Mix deps sync not yet scheduled when [MixSyncTestHelpers.awaitMixDepsSyncs] looks is not waited for, so wait
+     * until the caller reaches the other folders. At the limit the cells are read as things stand.
+     */
+    private fun awaitRoots(project: Project) {
+        val wanted = layout.targets.filter { it != Target.OWN }.map(layout::definition)
+        val deadline = System.nanoTime() + ROOTS_TIMEOUT.inWholeNanoseconds
+        var missing: List<String>
+        do {
+            missing = runReadActionBlocking {
+                val caller = callerModule(project)
+                val index = ProjectFileIndex.getInstance(project)
+                wanted.filter { relative ->
+                    val file = root.findFileByRelativePath(relative)
+                    file == null || index.getOrderEntriesForFile(file).none { it.ownerModule == caller }
+                }
+            }
+            if (missing.isNotEmpty()) Thread.sleep(100)
+        } while (missing.isNotEmpty() && System.nanoTime() < deadline)
+
+        if (missing.isNotEmpty()) println("matrix layout ${layout.id} ${event.id}: not reached after $ROOTS_TIMEOUT: $missing")
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
     }
 
     private fun write(files: List<Map.Entry<String, String>>) {
@@ -477,6 +512,8 @@ private class LayoutProject(private val layout: Layout, private val event: Event
         }
     }
 }
+
+private val ROOTS_TIMEOUT = 2.minutes
 
 /** Shares the prefix completion is asked with. */
 private const val LEFTOVER_FUNCTION = "dep_valid"
