@@ -15,12 +15,12 @@ import com.intellij.psi.xml.StartTagEndTokenProvider
 import com.intellij.testFramework.ParsingTestCase
 import com.intellij.util.ThrowableRunnable
 import com.intellij.xml.testFramework.XmlElementTypeServiceHelper.registerXmlElementTypeServices
+import org.elixir_lang.file.HtmlOuterLanguageRangePatcher
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.ElixirParserDefinition
 import org.elixir_lang.heex.HeexLanguage
 import org.elixir_lang.heex.ParserDefinition
 import org.elixir_lang.heex.file.view_provider.Factory
-import org.elixir_lang.heex.html.HeexHTMLOuterLanguageRangePatcher
 import org.elixir_lang.junit.logs.UnexpectedLogs
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
@@ -81,7 +81,7 @@ abstract class HeexParsingTestCase : ParsingTestCase(
         addExplicitExtension(
             TemplateDataElementType.OuterLanguageRangePatcher.EXTENSION,
             HTMLLanguage.INSTANCE,
-            HeexHTMLOuterLanguageRangePatcher()
+            HtmlOuterLanguageRangePatcher()
         )
     }
 

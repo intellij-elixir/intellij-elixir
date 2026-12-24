@@ -4,28 +4,40 @@ import com.intellij.lang.Language;
 import com.intellij.lexer.Lexer;
 import com.intellij.psi.templateLanguages.TemplateDataElementType;
 import com.intellij.psi.templateLanguages.TemplateLanguageFileViewProvider;
+import com.intellij.psi.tree.IElementType;
+import com.intellij.psi.tree.OuterLanguageElementType;
+import org.elixir_lang.eex.lexer.LookAhead;
+import org.elixir_lang.eex.psi.Types;
+import org.elixir_lang.file.TemplateDataHighlighter;
 import org.jetbrains.annotations.NotNull;
-
-import static org.elixir_lang.eex.lexer.TemplateData.EEX;
-import static org.elixir_lang.eex.psi.Types.DATA;
+import org.jetbrains.annotations.Nullable;
 
 public class TemplateData extends TemplateDataElementType {
+    private static final IElementType OUTER_ELEMENT =
+            new OuterLanguageElementType("EEx", org.elixir_lang.eex.Language.INSTANCE);
+
     private final Language templateFileLanguage;
 
     public TemplateData(@NotNull Language templateFileLanguage) {
         super(
                 "EEX_TEMPLATE_DATA",
                 org.elixir_lang.eex.Language.INSTANCE,
-                DATA,
-                EEX
+                Types.DATA,
+                OUTER_ELEMENT
         );
         this.templateFileLanguage = templateFileLanguage;
+    }
+
+    @Override
+    protected boolean isInsertionToken(@Nullable IElementType tokenType, @NotNull CharSequence tokenSequence) {
+        // Outer tokens that touch are joined, and one that writes a value makes the whole run an insertion.
+        return tokenType == Types.EQUALS_MARKER && TemplateDataHighlighter.standsInForValues(templateFileLanguage);
     }
 
     @NotNull
     @Override
     protected Lexer createBaseLexer(@NotNull TemplateLanguageFileViewProvider templateLanguageFileViewProvider) {
-        return new org.elixir_lang.eex.lexer.TemplateData();
+        return new LookAhead();
     }
 
     @NotNull

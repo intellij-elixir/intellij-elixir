@@ -153,10 +153,10 @@
         />
 
         <!-- Registered per data language, so it runs for every HTML-data template language; the
-             patcher itself ignores ranges that are not HEEx's. -->
+             patcher itself ignores ranges that are not HEEx's or EEx's. -->
         <outerLanguageRangePatcher
             language="HTML"
-            implementationClass="org.elixir_lang.heex.html.HeexHTMLOuterLanguageRangePatcher"
+            implementationClass="org.elixir_lang.file.HtmlOuterLanguageRangePatcher"
         />
 
         <!-- Resolves `<.button>` / `<MyAppWeb.CoreComponents.button>` component tags to the

@@ -34,13 +34,18 @@ public final class TemplateDataHighlighter {
     /**
      * Goes before every piece of a template's HTML, also where no value was written. It stands for a value, without
      * which the attribute after it is read as its value. A HEEx {@code {...}} is always the whole value, but after an
-     * EEx tag the value can go on, as in {@code href=<%= @base %>/edit}. Other data is read worse with anything added.
+     * EEx tag the value can go on, as in {@code href=<%= @base %>/edit}.
      */
     public static @NotNull String separator(@NotNull Language dataLanguage, @NotNull Language templateLanguage) {
-        if (!dataLanguage.isKindOf(HTMLLanguage.INSTANCE)) {
+        if (!standsInForValues(dataLanguage)) {
             return "";
         }
 
         return templateLanguage == HeexLanguage.INSTANCE ? "x " : "x";
+    }
+
+    /** Whether something stands for a template's values in this data. Data other than HTML is read worse with it. */
+    public static boolean standsInForValues(@NotNull Language dataLanguage) {
+        return dataLanguage.isKindOf(HTMLLanguage.INSTANCE);
     }
 }
