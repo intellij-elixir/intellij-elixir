@@ -6,20 +6,15 @@ import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.OrderRootType
-import com.intellij.openapi.roots.ProjectRootModificationTracker
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
-import com.intellij.psi.util.CachedValue
-import com.intellij.psi.util.CachedValueProvider
-import com.intellij.psi.util.CachedValuesManager
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.beam.ReadResult
 import org.elixir_lang.sdk.wsl.effectiveOS
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.sdk.PushedVersions
-import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.sdk
 import java.io.IOException
@@ -29,7 +24,7 @@ import java.io.IOException
  * SDK they can't be read from answers why, never a default.
  */
 @Service(Service.Level.PROJECT)
-internal class SdkInputs(private val project: Project) {
+internal class SdkInputs {
     sealed interface Answer {
         data class Ready(val sdk: Sdk, val inputs: ProjectModules.Inputs) : Answer
         data object NoSdk : Answer
@@ -53,16 +48,8 @@ internal class SdkInputs(private val project: Project) {
     fun inputsFor(file: PsiFile): Answer {
         if (file.viewProvider.baseLanguage != ElixirLanguage) return Answer.Template
 
-        val sdk = CachedValuesManager.getCachedValue(file, SDK_BY_FILE) {
-            CachedValueProvider.Result.create(
-                ElixirSdkLookup.resolve(file).sdk,
-                // The roots tracker is what moves when the file's module is given another SDK.
-                ProjectRootModificationTracker.getInstance(project),
-                SdkVersionsStore.getInstance(),
-            )
-        }
-
-        return sdk?.let { heldFor(it).answer } ?: Answer.NoSdk
+        // Not held on [file]: a copy's SDK is its original's or its context's, and no tracker moves when it is given one.
+        return ElixirSdkLookup.resolve(file).sdk?.let { heldFor(it).answer } ?: Answer.NoSdk
     }
 
     /**
@@ -124,7 +111,6 @@ internal class SdkInputs(private val project: Project) {
 
     companion object {
         private const val KERNEL_BEAM = "Elixir.Kernel.beam"
-        private val SDK_BY_FILE = Key.create<CachedValue<Sdk?>>("org.elixir_lang.expander.SdkInputs.SDK_BY_FILE")
         private val BY_SDK = Key.create<Held>("org.elixir_lang.expander.SdkInputs.BY_SDK")
 
         fun getInstance(project: Project): SdkInputs = project.service()
