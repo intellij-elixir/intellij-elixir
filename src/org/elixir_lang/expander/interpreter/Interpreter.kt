@@ -1126,7 +1126,7 @@ internal class Evaluation(
                 using(use.ofPartsOf(node)) { placed(OtpErlangTuple(parts(node.elements, frame).toTypedArray()), node, frame) }
             is ElixirAst.Block -> block(node.expressions, frame, tail)
             is ElixirAst.Alias -> if (frame.source) value(node, frame).also { made(it, node, frame) } else decline("an alias in debug info")
-            is ElixirAst.Placeholder -> decline("a placeholder")
+            is ElixirAst.Placeholder -> if (node.stopsExpansion) decline("a placeholder") else Unknown
             // A function's arguments are read wherever it is called ([operands]).
             is ElixirAst.Call -> using(use.ofPartsOf(node)) { evalCall(node, frame, tail) }
             is ElixirAst.Value -> node.term
