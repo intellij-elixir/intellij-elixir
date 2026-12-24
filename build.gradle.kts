@@ -55,6 +55,7 @@ import sdk.resolveMixEnv
 import sdk.versionWithoutBuildTag
 import sdk.elixirTestEnvironment
 import testing.CheckUnexpectedLogs
+import testing.RecordTestClassTimes
 import testing.configureJul
 import testing.keepWinpHelpersIn
 import testing.partition
@@ -1221,6 +1222,16 @@ val checkUnexpectedLogs: TaskProvider<CheckUnexpectedLogs> = tasks.register<Chec
     group = "verification"
     mode = unexpectedLogsMode
     reportDir = unexpectedLogsDir
+}
+
+val testClassTimes: RegularFile = layout.projectDirectory.file("gradle/test-class-times.tsv")
+
+tasks.register<RecordTestClassTimes>("recordTestClassTimes") {
+    description = "Records each test class's time from the CI test results in -PtestResults=<dir>"
+    group = "verification"
+    results = layout.projectDirectory.dir(providers.gradleProperty("testResults"))
+    classes.from(sourceSets.test.map { it.output.classesDirs })
+    times = testClassTimes
 }
 
 // The whole JUnit suite. The parser tests (org.elixir_lang.parser_definition) quote source through

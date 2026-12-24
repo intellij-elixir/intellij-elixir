@@ -354,6 +354,14 @@ leave out. Each fork keeps its own index in the
 sandbox's `system-test-fork-<n>` between builds, so a stale index is reset by deleting `system-test*`, not
 just `system-test`.
 
+`gradle/test-class-times.tsv` lists each test class that takes a second or more on CI, with its seconds. Record it
+again from the results of a run of the `Test` workflow:
+
+```sh
+gh run download <run> --dir results --name "Test Results (IDEA <version>)" --name "Test Results (heavy IDEA <version>)"
+./gradlew recordTestClassTimes -PtestResults=results
+```
+
 CI runs each leg's suite as two jobs, split by `buildSrc/src/main/kotlin/testing/TestPartition.kt`:
 `-PtestPart=heavy` runs only the slowest classes and `-PtestPart=rest` everything else. `-PtestVersionIndependent=false`
 leaves out the classes that cannot differ by Elixir/OTP, which run only on the baseline pair's legs.
