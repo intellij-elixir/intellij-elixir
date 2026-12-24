@@ -422,6 +422,8 @@
 
 ### Bug Fixes
 
+- [#5207](https://github.com/intellij-elixir/intellij-elixir/pull/5207) [@sh41](https://github.com/sh41)
+  - **An umbrella's apps share its Elixir SDK: a notification and a banner say when an app uses another, an umbrella with no valid Elixir SDK is named once instead of app by app, and Settings > Elixir lists the umbrella in place of its apps.** Refs [#5088](https://github.com/intellij-elixir/intellij-elixir/issues/5088).
 - [#5206](https://github.com/intellij-elixir/intellij-elixir/pull/5206) [@sh41](https://github.com/sh41)
   - **An `EEx.function_from_*` function whose argument list is a module attribute, such as `@args`, now has its arity and parameter names, so Quick Documentation shows `render(q, x)`, with or without a `@doc`.** Refs [#5014](https://github.com/intellij-elixir/intellij-elixir/issues/5014).
   - **With "Run the expander" on, a call that is looked up in the index, such as one after a `use` of a module that isn't found, no longer matches a library function at an arity its compiled module doesn't have.** Refs [#5014](https://github.com/intellij-elixir/intellij-elixir/issues/5014).
