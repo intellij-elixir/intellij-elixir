@@ -176,6 +176,7 @@
                                      targetClass="org.elixir_lang.model.psi.function.FunctionSymbol"/>
 
         <typedHandler implementation="org.elixir_lang.heex.AttributeBraceHandler" order="first"/>
+        <enterHandlerDelegate implementation="org.elixir_lang.heex.EnterBetweenTagsHandler" order="before xmlEnter"/>
 
         <!-- HEEx special attributes (:let, :if, :for, :key, :type) and phx-* bindings on HTML tags. -->
         <xml.attributeDescriptorsProvider
