@@ -1604,6 +1604,32 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
         if (windows) assertEachBeside("k=Configured k1=1", "Path.expand(\"/a\", $ENV)")
     }
 
+    /** A macro in a pattern, such as `<>`, binds its variables from a value not known. */
+    fun testAMacroInAPattern() {
+        assertEachBeside(
+            "k=Configured k1=1",
+            "(case $ENV do\n  \"~\" <> t -> t\n  _ -> \"z\"\nend)",
+            "(with \"~\" <> t <- $ENV, do: t)",
+            "(fn \"~\" <> t -> t end).($ENV)",
+            "(\"~\" <> t = $ENV; t)",
+            "(for \"~\" <> t <- String.split($ENV, \",\"), do: t)",
+        )
+        assertEachBeside("declined", "(for \"~\" <> t <- [$ENV], do: t)")
+    }
+
+    fun testAProjectsMacroInAPattern() =
+        assertEquals(
+            "k=Configured k1=1",
+            keys(
+                "defmodule Tilde do\n  defmacro tail(t), do: quote(do: \"~\" <> unquote(t))\nend\n\n" +
+                    "defmodule Cut do\n  require Tilde\n\n  def cut(e) do\n    case e do\n      Tilde.tail(t) -> t\n" +
+                    "      _ -> \"z\"\n    end\n  end\nend\n\n" +
+                    "config :app, k: Cut.cut($ENV), k1: 1\n",
+                "k",
+                "k1",
+            ),
+        )
+
     /** What `k` and `k1` answer for each of [values], [expected] of each, in one comparison. */
     private fun assertEachBeside(expected: String, vararg values: String) =
         assertEquals(

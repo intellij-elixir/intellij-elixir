@@ -379,14 +379,14 @@ internal class Frame(
     /** Unbinds each variable [patterns] bind, as a construct that binds them afresh does before it binds them. */
     fun unbind(patterns: List<ElixirAst>) = eachBinding(patterns) { vars.remove(it) }
 
-    /** [action] on the binding of each variable [patterns] bind. */
+    /** [action] on the binding of each variable [patterns] bind, read from what each pattern expands to ([expanded]). */
     private inline fun eachBinding(patterns: List<ElixirAst>, action: (Binding) -> Unit) {
         val pending = ArrayDeque(patterns)
 
         while (pending.isNotEmpty()) {
             ProgressManager.checkCanceled()
 
-            val node = pending.removeLast()
+            val node = expanded(pending.removeLast())
 
             when {
                 isVariable(node) -> if (!isUnderscore(node)) binding(node)?.let(action)
