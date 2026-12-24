@@ -1639,6 +1639,12 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
             ).joinToString(" | ") { keysInOwnRoot(it, listOf("k", "k1")) },
         )
 
+    fun testAStructNameAMacroGivesInAPattern() =
+        assertEquals("k=2 k1=1", keysInOwnRoot("defmodule Pin do\n  defmacro bind, do: quote(do: var!(n))\nend\n\ndefmodule Cut do\n  require Pin\n\n  def cut(s) do\n    case s do\n      %Pin.bind(){} -> n\n      _ -> 2\n    end\n  end\nend\n\nconfig :app, k: Cut.cut(%{__struct__: 1}), k1: 1\n", listOf("k", "k1")))
+
+    fun testAPinnedStructNameInAPattern() =
+        assertEquals("k=2 k1=1", keysInOwnRoot("defmodule Cut do\n  def cut(s) do\n    n = 1\n\n    case s do\n      %^n{} -> 1\n      _ -> 2\n    end\n  end\nend\n\nconfig :app, k: Cut.cut(%{__struct__: 1}), k1: 1\n", listOf("k", "k1")))
+
     /** What `k` and `k1` answer for each of [values], [expected] of each, in one comparison. */
     private fun assertEachBeside(expected: String, vararg values: String) =
         assertEquals(

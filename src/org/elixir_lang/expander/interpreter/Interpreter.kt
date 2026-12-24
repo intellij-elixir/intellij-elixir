@@ -4008,7 +4008,7 @@ internal class Evaluation(
                     if (it == 0) {
                         val module = seen(struct)
 
-                        !(isVariable(name) && module !is OtpErlangAtom) && match(name, module, frame, pending)
+                        module is OtpErlangAtom && match(name, module, frame, pending)
                     } else {
                         matchMap((fields as? ElixirAst.Call)?.arguments ?: decline("a struct pattern's fields"), value, frame, pending)
                     }
