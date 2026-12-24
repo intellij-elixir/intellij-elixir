@@ -1402,6 +1402,8 @@
 
 ### Build / CI
 
+- [#5205](https://github.com/intellij-elixir/intellij-elixir/pull/5205) [@sh41](https://github.com/sh41)
+  - **A pull request's tests finish in about half the time.** Refs [#5199](https://github.com/intellij-elixir/intellij-elixir/issues/5199).
 - [#5128](https://github.com/intellij-elixir/intellij-elixir/pull/5128) [@sh41](https://github.com/sh41)
   - **The nightly UI tests check what the Experimental Settings, Tool Managers and Elixir Compiler pages, each Tools > Elixir action and PyCharm's Elixir page show.** Refs [#4929](https://github.com/intellij-elixir/intellij-elixir/issues/4929).
 - [#5124](https://github.com/intellij-elixir/intellij-elixir/pull/5124) [@sh41](https://github.com/sh41)
