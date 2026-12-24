@@ -1,14 +1,26 @@
 package org.elixir_lang.documentation
 
 import com.intellij.psi.util.parentOfType
+import org.elixir_lang.expander.attachSdkSources
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 
 /**
- * Quick Documentation of a function that implements a `@callback` names the callback, linked. A callback's own
- * documentation is every clause's head and the `@doc` Elixir attaches to it at its first clause.
+ * Quick Documentation of a function that implements a `@callback` names the callback, linked, and, where the function has
+ * no doc of its own, shows the callback's, as IEx's `h` does for one with no doc. A callback's own documentation is every
+ * clause's head and the `@doc` Elixir attaches to it at its first clause.
  */
 class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase() {
     // What is shown for an implementation
+
+    fun testAnImplementationThroughAUseShowsTheCallbacksDocs() {
+        val documentation = documentationOf(USED)
+
+        assertStandsIn(documentation, "MyWorker.perform/1", "Worker", "@callback perform(job :: term) :: :ok", "Runs the job.")
+        assertListed(documentation, "Worker.perform/1")
+    }
+
+    fun testAnImplementationThroughAUseShowsTheCallbacksDocsWithTheExpanderOn() =
+        withTheExpanderOn(::testAnImplementationThroughAUseShowsTheCallbacksDocs)
 
     fun testTheListedCallbacksLinkOpensIt() {
         val documentation = documentationOf(USED)
@@ -22,10 +34,31 @@ class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase(
 
     fun testTheListedCallbacksLinkOpensItWithTheExpanderOn() = withTheExpanderOn(::testTheListedCallbacksLinkOpensIt)
 
+    fun testAnImplementationNamingItsBehaviourShowsTheCallbacksDocs() {
+        val documentation = documentationOf(implementing("@impl B\n  def f<caret>etch(k), do: k", FETCH))
+
+        assertStandsIn(documentation, "M.fetch/1", "B", "@callback fetch(term) :: term", "Fetches.")
+        assertListed(documentation, "B.fetch/1")
+    }
+
+    fun testAnImplementationNamingItsBehaviourShowsTheCallbacksDocsWithTheExpanderOn() =
+        withTheExpanderOn(::testAnImplementationNamingItsBehaviourShowsTheCallbacksDocs)
+
+    fun testAnImplementationWithNoImplShowsTheCallbacksDocs() {
+        val documentation = documentationOf(implementing("def f<caret>etch(k), do: k", FETCH))
+
+        assertStandsIn(documentation, "M.fetch/1", "B", "@callback fetch(term) :: term", "Fetches.")
+        assertListed(documentation, "B.fetch/1")
+    }
+
+    fun testAnImplementationWithNoImplShowsTheCallbacksDocsWithTheExpanderOn() =
+        withTheExpanderOn(::testAnImplementationWithNoImplShowsTheCallbacksDocs)
+
     fun testAnImplementationKeepsItsOwnDocAndNamesTheCallback() {
         val documentation = documentationOf(implementing("@doc \"Own docs.\"\n  @impl true\n  def f<caret>etch(k), do: k", FETCH))
 
         assertTrue("Expected its own doc, got: $documentation", "Own docs." in documentation)
+        assertNoStandIn(documentation, "Fetches.")
         assertListed(documentation, "B.fetch/1")
     }
 
@@ -36,16 +69,31 @@ class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase(
         val documentation = documentationOf(implementing("@doc false\n  @impl true\n  def f<caret>etch(k), do: k", FETCH))
 
         assertHidden(documentation, "<code>@doc false</code>")
+        assertNoStandIn(documentation, "Fetches.")
         assertListed(documentation, "B.fetch/1")
     }
 
     fun testAnImplementationsOwnDocFalseKeepsTheLineWithTheExpanderOn() =
         withTheExpanderOn(::testAnImplementationsOwnDocFalseKeepsTheLine)
 
+    /** A doc that can't be read is not no doc, so the callback's isn't shown in its place. */
+    fun testAnImplementationWithAnUnreadableDocShowsNoCallbackDocs() {
+        for (value in listOf("\"Own docs.\"", "false")) {
+            val documentation = documentationOf(implementing("@text $value\n  @doc @text\n  @impl true\n  def f<caret>etch(k), do: k", FETCH))
+
+            assertNoStandIn(documentation, "Fetches.")
+            assertListed(documentation, "B.fetch/1")
+        }
+    }
+
+    fun testAnImplementationWithAnUnreadableDocShowsNoCallbackDocsWithTheExpanderOn() =
+        withTheExpanderOn(::testAnImplementationWithAnUnreadableDocShowsNoCallbackDocs)
+
     fun testImplFalseNamesNoCallback() {
         val documentation = documentationOf(implementing("@impl false\n  def f<caret>etch(k), do: k", FETCH))
 
         assertTrue("Expected the head, got: $documentation", "def fetch(k)" in documentation)
+        assertNoStandIn(documentation, "Fetches.")
         assertListed(documentation)
     }
 
@@ -59,6 +107,50 @@ class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase(
     }
 
     fun testImplTrueWithNoCallbackNamesNoneWithTheExpanderOn() = withTheExpanderOn(::testImplTrueWithNoCallbackNamesNone)
+
+    /** As in IEx, a callback that is itself hidden documents nothing. It has nothing to open, so its name is no link. */
+    fun testAHiddenCallbackIsPassedOver() {
+        val hidden = "@doc false\n  @callback fetch(term) :: term"
+        assertEquals("", openedCallback("fetch/1", hidden))
+
+        val documentation = documentationOf(implementing("@impl true\n  def f<caret>etch(k), do: k", hidden))
+
+        assertHidden(documentation, "<code>@impl</code>")
+        assertNoStandIn(documentation, "@callback fetch(term)")
+        assertListedAs(documentation, unlinked("B.fetch/1"))
+    }
+
+    fun testAHiddenCallbackIsPassedOverWithTheExpanderOn() = withTheExpanderOn(::testAHiddenCallbackIsPassedOver)
+
+    fun testAHiddenCallbackIsPassedOverForAnotherBehaviours() {
+        val documentation = documentationOf(
+            """
+            defmodule Hides do
+              @doc false
+              @callback fetch(term) :: term
+            end
+
+            defmodule Shows do
+              @doc "Fetches."
+              @callback fetch(term) :: term
+            end
+
+            defmodule M do
+              @behaviour Hides
+              @behaviour Shows
+
+              @impl true
+              def f<caret>etch(k), do: k
+            end
+            """.trimIndent()
+        )
+
+        assertStandsIn(documentation, "M.fetch/1", "Shows", "@callback fetch(term) :: term", "Fetches.")
+        assertListedAs(documentation, unlinked("Hides.fetch/1"), linked("Shows.fetch/1"))
+    }
+
+    fun testAHiddenCallbackIsPassedOverForAnotherBehavioursWithTheExpanderOn() =
+        withTheExpanderOn(::testAHiddenCallbackIsPassedOverForAnotherBehaviours)
 
     fun testATwoClauseImplementationNamesItsCallbackOnce() {
         val documentation = documentationOf(implementing("@impl true\n  def f<caret>etch(:a), do: 1\n  def fetch(:b), do: 2", FETCH))
@@ -106,6 +198,96 @@ class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase(
 
         assertTrue("Expected the function's head, got: $documentation", "f(arg1)" in documentation)
         assertListed(documentation)
+        assertNoStandIn(documentation, "Macro docs.")
+    }
+
+    fun testAnImplementationOfAnUndocumentedCallbackShowsItsHead() {
+        val documentation = documentationOf(implementing("@impl true\n  def b<caret>(), do: 1", AFTER_ANOTHER))
+
+        assertStandsIn(documentation, "M.b/0", "B", "@callback b() :: term", doc = null)
+        assertFalse("Expected no doc of a/0, got: $documentation", "A." in documentation)
+    }
+
+    fun testAnImplementationOfAnUndocumentedCallbackShowsItsHeadWithTheExpanderOn() =
+        withTheExpanderOn(::testAnImplementationOfAnUndocumentedCallbackShowsItsHead)
+
+    fun testAnImplementationOfATwoClauseCallbackShowsBothHeads() {
+        val documentation = documentationOf(implementing("@impl true\n  def in<caret>fo(_), do: 1", TWO_CLAUSES))
+
+        assertStandsIn(documentation, "M.info/1", "B", "@callback info(:a) :: term", "Info.")
+        assertInfo(documentation)
+        assertListed(documentation, "B.info/1")
+    }
+
+    fun testAnImplementationOfATwoClauseCallbackShowsBothHeadsWithTheExpanderOn() =
+        withTheExpanderOn(::testAnImplementationOfATwoClauseCallbackShowsBothHeads)
+
+    // What Elixir's own behaviours and a `use`'s defaults leave
+
+    fun testAGenServerCallbackShowsTheCallbacksDocs() = onTheWalk(::assertAGenServerCallbackShowsTheCallbacksDocs)
+
+    fun testAGenServerCallbackShowsTheCallbacksDocsWithTheExpanderOn() =
+        withTheExpanderOn(::assertAGenServerCallbackShowsTheCallbacksDocs)
+
+    private fun assertAGenServerCallbackShowsTheCallbacksDocs() {
+        attachSdkSources(module)
+
+        val documentation = documentationOf(
+            "defmodule Server do\n  use GenServer\n\n  @impl true\n  def handle_<caret>call(_request, _from, state), do: {:reply, :ok, state}\nend\n"
+        )
+
+        assertStandsIn(documentation, "Server.handle_call/3", "GenServer", "@callback handle_call(request :: term, from, state :: term)", "Invoked to handle synchronous")
+        assertListed(documentation, "GenServer.handle_call/3")
+    }
+
+    /** The `@doc false` is the default's, which Elixir keeps, not the function's own. */
+    fun testAnOverrideOfAUsesHiddenDefaultShowsTheCallbacksDocs() = onTheWalk(::assertAnOverrideOfAUsesHiddenDefaultShowsTheCallbacksDocs)
+
+    fun testAnOverrideOfAUsesHiddenDefaultShowsTheCallbacksDocsWithTheExpanderOn() =
+        withTheExpanderOn(::assertAnOverrideOfAUsesHiddenDefaultShowsTheCallbacksDocs)
+
+    private fun assertAnOverrideOfAUsesHiddenDefaultShowsTheCallbacksDocs() {
+        val documentation = documentationOf(
+            """
+            defmodule Worker do
+              @doc "Runs the job."
+              @callback perform(job :: term) :: :ok
+
+              defmacro __using__(_) do
+                quote do
+                  @behaviour Worker
+
+                  @doc false
+                  def perform(_job), do: :ok
+
+                  defoverridable perform: 1
+                end
+              end
+            end
+
+            defmodule MyWorker do
+              use Worker
+
+              @impl true
+              def per<caret>form(_job), do: :ok
+            end
+            """.trimIndent()
+        )
+
+        assertStandsIn(documentation, "MyWorker.perform/1", "Worker", "@callback perform(job :: term) :: :ok", "Runs the job.")
+        assertListed(documentation, "Worker.perform/1")
+    }
+
+    /** The walk can't tell the definition replaced from the function's own, so it keeps the line. */
+    fun testAnOverrideOfTheModulesOwnHiddenDefaultKeepsTheLineWithTheExpanderOff() {
+        val documentation = documentationOf(ownDefault())
+
+        assertHidden(documentation, "<code>@doc false</code>")
+        assertNoStandIn(documentation, "Fetches.")
+    }
+
+    fun testAnOverrideOfTheModulesOwnHiddenDefaultShowsTheCallbacksDocsWithTheExpanderOn() = withTheExpanderOn {
+        assertStandsIn(documentationOf(ownDefault()), "M.fetch/1", "B", "@callback fetch(term) :: term", "Fetches.")
     }
 
     // Which `@doc` is a callback's
@@ -185,6 +367,23 @@ class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase(
 
     fun testADocFalseInOneBranchOfAnIfHidesNothingOfTheOthersWithTheExpanderOn() =
         withTheExpanderOn(::testADocFalseInOneBranchOfAnIfHidesNothingOfTheOthers)
+
+    /** Which branch runs isn't known, so the docs shown are those of the first clause that has any. */
+    fun testAnImplementationShowsTheDocOfTheBranchThatHasOne() {
+        for (undocumented in listOf("@doc false\n    ", "")) {
+            val callbacks = "if false do\n    ${undocumented}@callback info(:a) :: term\n  else\n    @doc \"Info.\"\n    @callback info(:b) :: term\n  end"
+            val documentation = documentationOf(implementing("@impl true\n  def in<caret>fo(_), do: 1", callbacks))
+
+            assertStandsIn(documentation, "M.info/1", "B", "@callback info(:b) :: term", "Info.")
+            assertListed(documentation, "B.info/1")
+
+            val opened = openedCallback("info/1", callbacks)
+            assertTrue("Expected the callback's doc, got: $opened", "Info." in opened)
+        }
+    }
+
+    fun testAnImplementationShowsTheDocOfTheBranchThatHasOneWithTheExpanderOn() =
+        withTheExpanderOn(::testAnImplementationShowsTheDocOfTheBranchThatHasOne)
 
     /** What an `if` declares can run with what follows it, so a clause in each is one callback. */
     fun testAClauseInAnIfAndOneAfterItAreOneCallback() {
@@ -279,6 +478,277 @@ class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase(
     fun testAKeywordDocBeforeACallbackKeepsItsDocWithTheExpanderOn() =
         withTheExpanderOn(::testAKeywordDocBeforeACallbackKeepsItsDoc)
 
+    // A `defdelegate` that implements a callback
+
+    fun testADelegationToAnUndocumentedFunctionShowsTheCallbacksDocs() {
+        val documentation = documentationOf(delegating("@impl true\n  defdelegate f<caret>etch(k), to: Impl", FETCH, "def fetch(k), do: k"))
+
+        assertStandsIn(documentation, "M.fetch/1", "B", "@callback fetch(term) :: term", "Fetches.")
+        assertListed(documentation, "B.fetch/1")
+        assertTrue("Expected the target, got: $documentation", DELEGATES_TO in documentation)
+    }
+
+    fun testADelegationToAnUndocumentedFunctionShowsTheCallbacksDocsWithTheExpanderOn() =
+        withTheExpanderOn(::testADelegationToAnUndocumentedFunctionShowsTheCallbacksDocs)
+
+    fun testACallThroughADelegationToAnUndocumentedFunctionShowsTheCallbacksDocs() {
+        val documentation = documentationOf(
+            delegating("@impl true\n  defdelegate fetch(k), to: Impl", FETCH, "def fetch(k), do: k") +
+                "\ndefmodule Caller do\n  def run, do: M.f<caret>etch(1)\nend\n"
+        )
+
+        assertStandsIn(documentation, "M.fetch/1", "B", "@callback fetch(term) :: term", "Fetches.")
+        assertListed(documentation, "B.fetch/1")
+    }
+
+    fun testACallThroughADelegationToAnUndocumentedFunctionShowsTheCallbacksDocsWithTheExpanderOn() =
+        withTheExpanderOn(::testACallThroughADelegationToAnUndocumentedFunctionShowsTheCallbacksDocs)
+
+    fun testADelegationToADocumentedFunctionShowsItsDocsAndNamesTheCallback() {
+        val documentation = documentationOf(
+            delegating("@impl true\n  defdelegate f<caret>etch(k), to: Impl", FETCH, "@doc \"The target's.\"\n  def fetch(k), do: k")
+        )
+
+        assertTrue("Expected the target's doc, got: $documentation", "The target's." in documentation)
+        assertNoStandIn(documentation, "Fetches.")
+        assertListed(documentation, "B.fetch/1")
+        assertTrue("Expected the target, got: $documentation", DELEGATES_TO in documentation)
+    }
+
+    fun testADelegationToADocumentedFunctionShowsItsDocsAndNamesTheCallbackWithTheExpanderOn() =
+        withTheExpanderOn(::testADelegationToADocumentedFunctionShowsItsDocsAndNamesTheCallback)
+
+    fun testADelegationToAFunctionDocumentedAtAnotherArityShowsTheCallbacksDocs() {
+        val documentation = documentationOf(
+            delegating(
+                "@impl true\n  defdelegate f<caret>etch(k), to: Impl",
+                FETCH,
+                "def fetch(k), do: k\n\n  @doc \"Of two.\"\n  def fetch(k, o), do: {k, o}"
+            )
+        )
+
+        assertStandsIn(documentation, "M.fetch/1", "B", "@callback fetch(term) :: term", "Fetches.")
+    }
+
+    fun testADelegationToAFunctionDocumentedAtAnotherArityShowsTheCallbacksDocsWithTheExpanderOn() =
+        withTheExpanderOn(::testADelegationToAFunctionDocumentedAtAnotherArityShowsTheCallbacksDocs)
+
+    /** The target shows the callback's docs for its own. */
+    fun testADelegationToAnotherImplementationShowsTheCallbacksDocsOnce() {
+        val documentation = documentationOf(
+            delegating("@impl true\n  defdelegate f<caret>etch(k), to: Impl", FETCH, "@behaviour B\n\n  @impl true\n  def fetch(k), do: k")
+        )
+
+        assertEquals("Expected the docs once, got: $documentation", 2, documentation.split("Fetches.").size)
+        assertListed(documentation, "B.fetch/1", "B.fetch/1")
+    }
+
+    fun testADelegationToAnotherImplementationShowsTheCallbacksDocsOnceWithTheExpanderOn() =
+        withTheExpanderOn(::testADelegationToAnotherImplementationShowsTheCallbacksDocsOnce)
+
+    /** The block lists `fetch/1` beside the `fetch/2` at the caret, whose target's docs are shown. */
+    fun testADelegationAtAnotherArityShowsItsCallbacksDocs() {
+        val documentation = documentationOf(
+            delegating(
+                "@impl true\n  defdelegate fetch(k), to: Impl\n\n  defdelegate f<caret>etch(k, o), to: Impl",
+                FETCH,
+                "def fetch(k), do: k\n\n  @doc \"Of two.\"\n  def fetch(k, o), do: {k, o}"
+            )
+        )
+
+        assertStandsIn(documentation, "M.fetch/1", "B", "@callback fetch(term) :: term", "Fetches.")
+        assertTrue("Expected the target's doc, got: $documentation", "Of two." in documentation)
+        assertListed(documentation, "B.fetch/1")
+    }
+
+    fun testADelegationAtAnotherArityShowsItsCallbacksDocsWithTheExpanderOn() =
+        withTheExpanderOn(::testADelegationAtAnotherArityShowsItsCallbacksDocs)
+
+    /** The block lists `fetch/1` beside the `fetch/2` at the caret, and its target is documented too. */
+    fun testADelegationAtAnotherArityToADocumentedFunctionShowsNoCallbackDocs() {
+        val documentation = documentationOf(
+            delegating(
+                "@impl true\n  defdelegate fetch(k), to: Impl\n\n  defdelegate f<caret>etch(k, o), to: Impl",
+                FETCH,
+                "@doc \"Of one.\"\n  def fetch(k), do: k\n\n  @doc \"Of two.\"\n  def fetch(k, o), do: {k, o}"
+            )
+        )
+
+        assertNoStandIn(documentation, "Fetches.")
+        assertListed(documentation, "B.fetch/1")
+    }
+
+    fun testADelegationAtAnotherArityToADocumentedFunctionShowsNoCallbackDocsWithTheExpanderOn() =
+        withTheExpanderOn(::testADelegationAtAnotherArityToADocumentedFunctionShowsNoCallbackDocs)
+
+    /** The docs at the end of the chain are the ones shown. */
+    fun testADelegationThroughAnotherToADocumentedFunctionShowsNoCallbackDocs() {
+        val documentation = documentationOf(
+            "defmodule End do\n  @doc \"The end's.\"\n  def fetch(k), do: k\nend\n\n" +
+                delegating("@impl true\n  defdelegate f<caret>etch(k), to: Impl", FETCH, "defdelegate fetch(k), to: End")
+        )
+
+        assertTrue("Expected the end's doc, got: $documentation", "The end's." in documentation)
+        assertNoStandIn(documentation, "Fetches.")
+        assertListed(documentation, "B.fetch/1")
+    }
+
+    fun testADelegationThroughAnotherToADocumentedFunctionShowsNoCallbackDocsWithTheExpanderOn() =
+        withTheExpanderOn(::testADelegationThroughAnotherToADocumentedFunctionShowsNoCallbackDocs)
+
+    /** A `use` writes the delegation into the module that names the behaviour. */
+    fun testADelegationAUseInjectsShowsTheCallbacksDocs() {
+        val documentation = documentationOf(
+            "defmodule Impl do\n  def fetch(k), do: k\nend\n\n" +
+                "defmodule Gen do\n  defmacro __using__(_) do\n    quote do\n      defdelegate fetch(k), to: Impl\n    end\n  end\nend\n\n" +
+                implementing("use Gen", FETCH) +
+                "\ndefmodule Caller do\n  def run, do: M.f<caret>etch(1)\nend\n"
+        )
+
+        assertStandsIn(documentation, "M.fetch/1", "B", "@callback fetch(term) :: term", "Fetches.")
+        assertListed(documentation, "B.fetch/1")
+    }
+
+    fun testADelegationAUseInjectsShowsTheCallbacksDocsWithTheExpanderOn() =
+        withTheExpanderOn(::testADelegationAUseInjectsShowsTheCallbacksDocs)
+
+    /** The default the `use` injects writes no docs either, and the target's are shown. */
+    fun testADelegationOverAUsesDefaultToADocumentedFunctionShowsNoCallbackDocs() {
+        val documentation = documentationOf(
+            "defmodule Gen do\n  defmacro __using__(_) do\n    quote do\n      def fetch(_), do: nil\n      defoverridable fetch: 1\n    end\n  end\nend\n\n" +
+                delegating("use Gen\n\n  @impl true\n  defdelegate f<caret>etch(k), to: Impl", FETCH, "@doc \"The target's.\"\n  def fetch(k), do: k")
+        )
+
+        assertTrue("Expected the target's doc, got: $documentation", "The target's." in documentation)
+        assertNoStandIn(documentation, "Fetches.")
+        assertListed(documentation, "B.fetch/1")
+    }
+
+    fun testADelegationOverAUsesDefaultToADocumentedFunctionShowsNoCallbackDocsWithTheExpanderOn() =
+        withTheExpanderOn(::testADelegationOverAUsesDefaultToADocumentedFunctionShowsNoCallbackDocs)
+
+    fun testADelegationOverADefaultToADocumentedFunctionShowsNoCallbackDocs() {
+        val documentation = documentationOf(
+            delegating(
+                "def fetch(_), do: nil\n\n  defoverridable fetch: 1\n\n  @impl true\n  defdelegate f<caret>etch(k), to: Impl",
+                FETCH,
+                "@doc \"The target's.\"\n  def fetch(k), do: k"
+            )
+        )
+
+        assertTrue("Expected the target's doc, got: $documentation", "The target's." in documentation)
+        assertNoStandIn(documentation, "Fetches.")
+        assertListed(documentation, "B.fetch/1")
+    }
+
+    fun testADelegationOverADefaultToADocumentedFunctionShowsNoCallbackDocsWithTheExpanderOn() =
+        withTheExpanderOn(::testADelegationOverADefaultToADocumentedFunctionShowsNoCallbackDocs)
+
+    fun testADelegationOverAUsesHiddenDefaultShowsItsDeprecationAndNoHidingLine() {
+        val documentation = documentationOf(
+            "defmodule Impl do\n  @doc \"The target's.\"\n  def run(x), do: x\nend\n\n" +
+                "defmodule Gen do\n  defmacro __using__(_) do\n    quote do\n      @doc false\n      def run(x), do: x\n      defoverridable run: 1\n    end\n  end\nend\n\n" +
+                "defmodule M do\n  use Gen\n\n  @deprecated \"Use go/1.\"\n  defdelegate r<caret>un(x), to: Impl\nend\n"
+        )
+
+        assertTrue("Expected the deprecation, got: $documentation", "Use go/1." in documentation)
+        assertFalse("Expected no hiding line, got: $documentation", NOT_PUBLIC in documentation)
+    }
+
+    fun testADelegationOverAUsesHiddenDefaultShowsItsDeprecationAndNoHidingLineWithTheExpanderOn() =
+        withTheExpanderOn(::testADelegationOverAUsesHiddenDefaultShowsItsDeprecationAndNoHidingLine)
+
+    /** `run/1` keeps the deprecation written last, as Elixir does (`Module.compile_doc/6`). */
+    fun testADelegationOverAUsesDeprecatedDefaultShowsItsOwnDeprecation() {
+        val documentation = documentationOf(
+            "defmodule Impl do\n  @doc \"The target's.\"\n  def run(x), do: x\nend\n\n" +
+                "defmodule Gen do\n  defmacro __using__(_) do\n    quote do\n      @deprecated \"Use old/1.\"\n      def run(x), do: x\n      defoverridable run: 1\n    end\n  end\nend\n\n" +
+                "defmodule M do\n  use Gen\n\n  @deprecated \"Use go/1.\"\n  defdelegate r<caret>un(x), to: Impl\nend\n"
+        )
+
+        assertTrue("Expected its own deprecation, got: $documentation", "Use go/1." in documentation)
+        assertFalse("Expected no other deprecation, got: $documentation", "Use old/1." in documentation)
+    }
+
+    fun testADelegationOverAUsesDeprecatedDefaultShowsItsOwnDeprecationWithTheExpanderOn() =
+        withTheExpanderOn(::testADelegationOverAUsesDeprecatedDefaultShowsItsOwnDeprecation)
+
+    fun testADelegationOverAUsesDeprecatedDelegationShowsItsOwnDeprecation() {
+        val documentation = documentationOf(
+            "defmodule Impl do\n  @doc \"The target's.\"\n  def run(x), do: x\nend\n\n" +
+                "defmodule Gen do\n  defmacro __using__(_) do\n    quote do\n      @deprecated \"Use old/1.\"\n      defdelegate run(x), to: Impl\n      defoverridable run: 1\n    end\n  end\nend\n\n" +
+                "defmodule M do\n  use Gen\n\n  @deprecated \"Use go/1.\"\n  defdelegate r<caret>un(x), to: Impl\nend\n"
+        )
+
+        assertTrue("Expected its own deprecation, got: $documentation", "Use go/1." in documentation)
+        assertFalse("Expected no other deprecation, got: $documentation", "Use old/1." in documentation)
+    }
+
+    fun testADelegationOverAUsesDeprecatedDelegationShowsItsOwnDeprecationWithTheExpanderOn() =
+        withTheExpanderOn(::testADelegationOverAUsesDeprecatedDelegationShowsItsOwnDeprecation)
+
+    /** `run/1` is one function, and its first clause's `@doc false` hides it. */
+    fun testADelegationBesideAClauseWithDocFalseSaysItIsHidden() {
+        val documentation = documentationOf(
+            "defmodule Impl do\n  @doc \"The target's.\"\n  def run(x), do: x\nend\n\n" +
+                "defmodule M do\n  @doc false\n  def run(:stop), do: :ok\n\n  defdelegate r<caret>un(x), to: Impl\nend\n"
+        )
+
+        assertTrue("Expected the hiding line, got: $documentation", NOT_PUBLIC in documentation)
+    }
+
+    fun testADelegationBesideAClauseWithDocFalseSaysItIsHiddenWithTheExpanderOn() =
+        withTheExpanderOn(::testADelegationBesideAClauseWithDocFalseSaysItIsHidden)
+
+    fun testADelegationBesideAClauseWithImplAndNoCallbackSaysItIsHidden() {
+        val documentation = documentationOf(
+            delegating("@impl true\n  def fetch(:stop), do: :ok\n\n  defdelegate f<caret>etch(k), to: Impl", "@callback other(term) :: term", "@doc \"The target's.\"\n  def fetch(k), do: k")
+        )
+
+        assertTrue("Expected the hiding line, got: $documentation", NOT_PUBLIC in documentation)
+    }
+
+    fun testADelegationBesideAClauseWithImplAndNoCallbackSaysItIsHiddenWithTheExpanderOn() =
+        withTheExpanderOn(::testADelegationBesideAClauseWithImplAndNoCallbackSaysItIsHidden)
+
+    /** The target's docs are shown, not the callback's, and Elixir still hides the function. */
+    fun testADelegationBesideAClauseWithImplAndADocumentedTargetSaysItIsHidden() {
+        val documentation = documentationOf(
+            delegating("@impl true\n  def fetch(:stop), do: :ok\n\n  defdelegate f<caret>etch(k), to: Impl", FETCH, "@doc \"The target's.\"\n  def fetch(k), do: k")
+        )
+
+        assertTrue("Expected the hiding line, got: $documentation", NOT_PUBLIC in documentation)
+        assertTrue("Expected the target's doc, got: $documentation", "The target's." in documentation)
+        assertFalse("Expected no callback's doc, got: $documentation", "Fetches." in documentation)
+    }
+
+    fun testADelegationBesideAClauseWithImplAndADocumentedTargetSaysItIsHiddenWithTheExpanderOn() =
+        withTheExpanderOn(::testADelegationBesideAClauseWithImplAndADocumentedTargetSaysItIsHidden)
+
+    fun testADelegationWithImplAndNoCallbackShowsItsTargetsDocsAlone() {
+        val documentation = documentationOf(
+            delegating("@impl true\n  defdelegate f<caret>etch(k), to: Impl", "@callback other(term) :: term", "@doc \"The target's.\"\n  def fetch(k), do: k")
+        )
+
+        assertTrue("Expected the target's doc, got: $documentation", "The target's." in documentation)
+        assertFalse("Expected no hiding line, got: $documentation", NOT_PUBLIC in documentation)
+        assertListed(documentation)
+    }
+
+    fun testADelegationWithImplAndNoCallbackShowsItsTargetsDocsAloneWithTheExpanderOn() =
+        withTheExpanderOn(::testADelegationWithImplAndNoCallbackShowsItsTargetsDocsAlone)
+
+    fun testADelegationShowsItsDeprecation() {
+        val documentation = documentationOf(
+            delegating("@deprecated \"Use get.\"\n  defdelegate f<caret>etch(k), to: Impl", FETCH, "@doc \"The target's.\"\n  def fetch(k), do: k")
+        )
+
+        assertTrue("Expected the deprecation, got: $documentation", "Use get." in documentation)
+    }
+
+    fun testADelegationShowsItsDeprecationWithTheExpanderOn() =
+        withTheExpanderOn(::testADelegationShowsItsDeprecation)
+
     private fun documentationOf(code: String): String = quickDocumentationIn("callback_implementation.ex", code)
 
     /** The documentation of the module attribute whose text starts with [start], in the file configured. */
@@ -303,25 +773,57 @@ class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase(
     private fun implementing(definition: String, callbacks: String): String =
         "defmodule B do\n  $callbacks\nend\n\ndefmodule M do\n  @behaviour B\n\n  $definition\nend\n"
 
+    /** [implementing] with [definition], a delegation to a module `Impl` that defines [target]. */
+    private fun delegating(definition: String, callbacks: String, target: String): String =
+        "defmodule Impl do\n  $target\nend\n\n" + implementing(definition, callbacks)
+
+    /** `M.fetch/1` implements `B.fetch/1` over a default of its own, written `@doc false`. */
+    private fun ownDefault(): String =
+        implementing("@doc false\n  def fetch(_), do: nil\n\n  defoverridable fetch: 1\n\n  @impl true\n  def f<caret>etch(k), do: k", FETCH)
+
+    /** IEx's line for [function], then the [head] and [doc] of [behaviour]'s callback, and no line hiding it. */
+    private fun assertStandsIn(documentation: String, function: String, behaviour: String, head: String, doc: String?) {
+        val line = "<code>$function</code> has no docs but is a callback for behaviour <code>$behaviour</code>. Showing callback docs instead."
+
+        assertTrue("Expected $line, got: $documentation", line in documentation)
+        val shown = documentation.substringAfter(line)
+        assertTrue("Expected the head $head, got: $shown", head in shown)
+        doc?.let { assertTrue("Expected the doc $it, got: $shown", it in shown) }
+        assertFalse("Expected no hiding line, got: $documentation", NOT_PUBLIC in documentation)
+    }
+
+    private fun assertNoStandIn(documentation: String, callbacks: String) {
+        assertFalse("Expected no callback docs, got: $documentation", "Showing callback docs" in documentation)
+        assertFalse("Expected no $callbacks, got: $documentation", callbacks in documentation)
+    }
+
     private fun assertHidden(documentation: String, reason: String) {
         assertTrue("Expected the hiding line, got: $documentation", NOT_PUBLIC in documentation)
         assertTrue("Expected the reason $reason, got: $documentation", reason in documentation.substringAfter(NOT_PUBLIC))
     }
 
     /** "Behaviors Implemented" lists exactly [callbacks], in order, each once; with none it isn't shown. */
-    private fun assertListed(documentation: String, vararg callbacks: String) {
-        val listed = Regex("<a href=\"psi_element://c:([^\"]+)\"><code>([^<]+)</code></a>")
+    private fun assertListed(documentation: String, vararg callbacks: String) = assertListedAs(documentation, *callbacks.map(::linked).toTypedArray())
+
+    /** "Behaviors Implemented" lists exactly [items], in order; with none it isn't shown. */
+    private fun assertListedAs(documentation: String, vararg items: String) {
+        val listed = Regex("<li>(.*?)</li>")
             .findAll(documentation.substringAfter(SECTION, missingDelimiterValue = ""))
-            .map { it.groupValues[1] to it.groupValues[2] }
+            .map { it.groupValues[1] }
             .toList()
 
-        assertEquals("Expected these callbacks listed, got: $documentation", callbacks.map { it to it }, listed)
-        assertEquals("Expected the section only where a callback is listed, got: $documentation", callbacks.isNotEmpty(), SECTION in documentation)
+        assertEquals("Expected these callbacks listed, got: $documentation", items.toList(), listed)
+        assertEquals("Expected the section only where a callback is listed, got: $documentation", items.isNotEmpty(), SECTION in documentation)
     }
+
+    private fun linked(callback: String): String = "<a href=\"psi_element://c:$callback\">${unlinked(callback)}</a>"
+
+    private fun unlinked(callback: String): String = "<code>$callback</code>"
 
     private companion object {
         const val NOT_PUBLIC = "Not part of the public API"
         const val SECTION = "Behaviors Implemented"
+        const val DELEGATES_TO = "Delegates to <a href=\"psi_element://Impl.fetch/1\">"
         const val FETCH = "@doc \"Fetches.\"\n  @callback fetch(term) :: term"
 
         /** `b/0`, with no doc, after the documented `a/0`. */

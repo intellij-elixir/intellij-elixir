@@ -3,6 +3,7 @@ package org.elixir_lang.documentation
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
+import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module
 import org.elixir_lang.NameArity
@@ -226,15 +227,11 @@ object SourceFileDocsHelper {
 
     /** The functions [declaredDocs] lists for [declaring], ascending by arity, each the declarations that are one function, which a delegation's block shows. */
     @RequiresReadLock
-    internal fun listedGroups(declaring: Call, remote: Boolean): Listing =
-        functionForm(declaring)?.let { listedFunctions(declaring, it, remote) } ?: Listing(emptyList(), Replaced.NONE)
+    internal fun listedGroups(declaring: Call, remote: Boolean, used: Found?): Listing =
+        functionForm(declaring)?.let { listedFunctions(declaring, it, remote, used) } ?: Listing(emptyList(), Replaced.NONE)
 
     /** The functions a listing shows, each the declarations that are one function. */
     internal class Listing(val functions: List<List<Written>>, private val replaced: Replaced) {
-        /** What Elixir keeps of the docs written by the definitions [function] replaced: their doc and its metadata. */
-        fun replacedDocs(function: List<Written>): FetchedDocs.FunctionOrMacroDocumentation? =
-            replaced.at(function)?.documentation?.let { undocumented(it.module).replacing(it) }
-
         /**
          * The signature Elixir records for [function], the declarations of one function, in the module that declares it,
          * from every clause of it where the module defines it, those an override replaced among them.
@@ -248,22 +245,40 @@ object SourceFileDocsHelper {
             )
 
         /**
-         * [function]'s docs as Elixir keeps them: those its [written] declarations write, over the definitions it replaced,
-         * and hidden where [Kept.hides] says so, with the callbacks it implements.
+         * [function]'s docs as Elixir keeps them: those its declarations write, over the definitions it replaced, and
+         * hidden where [Kept.hides] says so, with the callbacks it implements, the docs of the first of them that isn't
+         * `@doc false` standing in where it may, unless [targetHasDocs]: what the function delegates to has docs to show.
          */
         @RequiresReadLock
-        fun documentation(function: List<Written>, written: List<Written> = function): FetchedDocs.FunctionOrMacroDocumentation {
+        fun documentation(function: List<Written>, targetHasDocs: () -> Boolean = { false }): FetchedDocs.FunctionOrMacroDocumentation {
             val kept = replaced.of(function)
-            val documentation = kept.then(written, written.map(Written::documentation).reduce(FetchedDocs.FunctionOrMacroDocumentation::merge)).documentation
-                .copy(callbacks = implementedCallbacks(function).map(::shownName))
+            val documentation = kept.then(function, function.map(Written::documentation).reduce(FetchedDocs.FunctionOrMacroDocumentation::merge)).documentation
+            val callbacks = implementedCallbacks(function).groupBy { it }.map { (callback, declared) -> callback to documentedCallback(declared.mapNotNull(::attribute))?.second }
+            val hides = kept.hides(function)
+            val standIn = if (hides.standsIn) {
+                callbacks.firstNotNullOfOrNull { (callback, docs) -> docs?.let { standIn(documentation.module, callback, it) } }?.takeUnless { targetHasDocs() }
+            } else null
+            val implemented = callbacks.map { (callback, docs) -> FetchedDocs.FunctionOrMacroDocumentation.Implemented(shownName(callback), opens = docs != null) }
+            val named = documentation.copy(callbacks = implemented, standIn = standIn)
 
-            return kept.hides(function)?.let { documentation.copy(doc = Hidden, hiding = it) } ?: documentation
+            return if (hides.hiding != null && standIn == null) named.copy(doc = Hidden, hiding = hides.hiding) else named
         }
+
+        /**
+         * [function]'s [documentation], where a delegation [links][Written.linksTargets] what it delegates to: that the
+         * function is hidden isn't said, unless its module also writes another declaration of it.
+         */
+        @RequiresReadLock
+        fun linkedDocs(function: List<Written>, targetHasDocs: () -> Boolean): FetchedDocs.FunctionOrMacroDocumentation =
+            documentation(function, targetHasDocs).let { docs ->
+                if (docs.doc is Hidden && function.own.all(Written::linksTargets)) docs.copy(doc = null, hiding = null) else docs
+            }
     }
 
     /**
-     * The callbacks [function], the declarations of one function, implements, each once: none where an `@impl false`
-     * says so. Of its own clauses, one is asked for all with the same defaults, which decide the arities it answers for.
+     * The callbacks [function], the declarations of one function, implements, each at every `@callback` that declares it:
+     * none where an `@impl false` says so. Of its own clauses, one is asked for all with the same defaults, which decide
+     * the arities it answers for.
      */
     @RequiresReadLock
     private fun implementedCallbacks(function: List<Written>): List<Callback> =
@@ -274,7 +289,37 @@ object SourceFileDocsHelper {
             .filterNot { it.found.head.placed }
             .distinctBy { FunctionSymbol.defaultsClauses(it.call) }
             .flatMap { CallbackImplementation.implementedCallbacks(it.call, within = it.found.head.placedBy ?: it.call) }
-            .distinct()
+
+    /** The `@callback` that declares [callback]. */
+    @RequiresReadLock
+    private fun attribute(callback: Callback): AtUnqualifiedNoParenthesesCall<*>? =
+        PsiTreeUtil.getParentOfType(callback.file.findElementAt(callback.range.startOffset), AtUnqualifiedNoParenthesesCall::class.java)
+
+    /**
+     * Of [attributes], each declaring the same callback, the one whose docs are shown for it, with those docs: the first
+     * with a doc, else the first that isn't `@doc false`, as two may be in branches of which only one runs. `null` where
+     * all are `@doc false`.
+     */
+    @RequiresReadLock
+    internal fun documentedCallback(
+        attributes: List<AtUnqualifiedNoParenthesesCall<*>>
+    ): Pair<AtUnqualifiedNoParenthesesCall<*>, FetchedDocs.CallbackDocumentation>? {
+        val documented = attributes.mapNotNull { attribute -> fetchCallbackDocs(attribute)?.let { attribute to it } }
+
+        return documented.firstOrNull { (_, docs) -> docs.doc != null } ?: documented.firstOrNull()
+    }
+
+    /** The [docs] of [callback], for those of the function of [module] that implements it. */
+    private fun standIn(
+        module: String?,
+        callback: Callback,
+        docs: FetchedDocs.CallbackDocumentation
+    ): FetchedDocs.FunctionOrMacroDocumentation.StandIn =
+        FetchedDocs.FunctionOrMacroDocumentation.StandIn(
+            InspectAtom.functionName(module, callback.name, callback.arity),
+            Module.inspect(callback.moduleName),
+            docs
+        )
 
     /** [callback] as `Behaviour.name/arity`, which a link to it names. */
     private fun shownName(callback: Callback): String =
@@ -285,9 +330,7 @@ object SourceFileDocsHelper {
      * replaced none. [found] are the replaced definitions, as the source reported them.
      */
     internal class Replaced(private val kept: Map<NameArity?, Kept>, private val none: Kept = Kept.NONE, val found: List<Found> = emptyList()) {
-        fun at(function: List<Written>): Kept? = kept[function.first().identity]
-
-        fun of(function: List<Written>): Kept = at(function) ?: none
+        fun of(function: List<Written>): Kept = kept[function.first().identity] ?: none
 
         companion object {
             /** Nothing replaced. */
@@ -301,36 +344,55 @@ object SourceFileDocsHelper {
     /**
      * What Elixir's docs row holds of the definitions a function replaced, taken in definition order: each one's doc,
      * `@doc false` included, where it writes one, else the earlier's, and its metadata over the earlier's
-     * (`Module.compile_doc/6`). [hiding] is what hides the function so far, and [unknown] whether a definition's doc is
-     * not known, as one a compiled `quote` defines is not, so that a doc it may write is not read as none.
+     * (`Module.compile_doc/6`). [hiding] is what hides the function so far, [unknown] whether what was replaced is not
+     * known, and [unread] whether a definition's doc is not, as one a compiled `quote` defines is not, so that a doc it
+     * may write is not read as none.
      */
-    internal class Kept(val documentation: FetchedDocs.FunctionOrMacroDocumentation, private val hiding: Hiding?, private val unknown: Boolean) {
+    internal class Kept(
+        val documentation: FetchedDocs.FunctionOrMacroDocumentation,
+        private val hiding: Hiding?,
+        private val unknown: Boolean = false,
+        private val unread: Boolean = false
+    ) {
+        /** What hides a function, `null` where nothing does, and whether its callback's docs may stand in for its own. */
+        class Hides(val hiding: Hiding?, val standsIn: Boolean)
+
         /** These once [function], whose declarations' docs merge to [documentation], is defined over them. */
         fun then(function: List<Written>, documentation: FetchedDocs.FunctionOrMacroDocumentation): Kept =
             Kept(
                 documentation.replacing(this.documentation).let { merged -> if (function.any { it.hiding != null }) merged.copy(doc = documentation.doc) else merged },
-                hides(function),
-                unknown || function.any { !it.docKnown }
+                hides(function).hiding,
+                unknown,
+                unread(function)
             )
 
         /**
-         * What hides [function], replacing these: its own `@doc false`, or no doc of its own where these are hidden, as
-         * only the function's own `@doc` replaces it; else, with no doc written or kept, a truthy `@impl`, or a name with
-         * a leading underscore (`Module.compile_doc/6`). `null` where it is not hidden, or a doc it may write is unknown,
-         * and for a private function, which Elixir's docs don't hold.
+         * What hides [function], replacing these: its own `@doc false`, or no doc of its own where these are hidden, or a
+         * clause injected into it is, as only the function's own `@doc` replaces it; else, with no doc written or kept, a
+         * truthy `@impl`, or a name with a leading underscore (`Module.compile_doc/6`). Nothing where it is not hidden, or
+         * a doc it may write is unknown, and for a private function, which Elixir's docs don't hold.
+         *
+         * A callback's docs may stand in where no doc is written, kept or unread, unless its own `@doc false` hides it. A
+         * kept doc that is unread is none where the expansion recorded what Elixir keeps for [function] as hidden.
          */
-        fun hides(function: List<Written>): Hiding? =
-            if (!function.exported) {
-                null
-            } else {
-                function.firstNotNullOfOrNull { it.hiding }
-                    ?: hiding.takeIf { function.all { it.documentation.doc == null } }
-                    ?: implicitly(function)
-            }
+        fun hides(function: List<Written>): Hides {
+            if (!function.exported) return Hides(hiding = null, standsIn = false)
+            val own = function.own.firstNotNullOfOrNull { it.hiding }
+            val writesNone = function.all { it.documentation.doc == null }
+            val keepsNone = documentation.doc == null && (!unread || function.any { it.found.recordedDoc == RecordedDoc.Hidden })
 
+            return Hides(
+                own ?: if (writesNone) hiding ?: function.firstNotNullOfOrNull { it.hiding } ?: implicitly(function) else null,
+                standsIn = (own == null || own == Hiding.IMPL) && writesNone && keepsNone && function.all { it.docKnown }
+            )
+        }
+
+        private fun unread(function: List<Written>): Boolean = unread || function.any { !it.docKnown }
+
+        /** What hides [function], which writes no doc, where no `@doc false` does. */
         private fun implicitly(function: List<Written>): Hiding? =
             when {
-                unknown || documentation.doc != null || function.any { it.documentation.doc != null || !it.docKnown } -> null
+                unknown || unread(function) || documentation.doc != null -> null
                 function.any { it.implemented == true } -> Hiding.IMPL
                 function.first().declaration.name.startsWith("_") -> Hiding.UNDERSCORE
                 else -> null
@@ -338,7 +400,7 @@ object SourceFileDocsHelper {
 
         companion object {
             /** What Elixir keeps where nothing was replaced. */
-            val NONE = Kept(undocumented(null), hiding = null, unknown = false)
+            val NONE = Kept(undocumented(null), hiding = null)
 
             /** What Elixir keeps where the definitions replaced are not known, as those of a `use` the source can't answer. */
             val UNKNOWN = Kept(undocumented(null), hiding = null, unknown = true)
@@ -387,7 +449,7 @@ object SourceFileDocsHelper {
      * among them and a `def` the module body never runs is not.
      */
     @RequiresReadLock
-    private fun listedFunctions(declaring: Call, declaringForm: Form, remote: Boolean, used: Found? = null): Listing? {
+    private fun listedFunctions(declaring: Call, declaringForm: Form, remote: Boolean, used: Found?): Listing? {
         val listed = used?.candidate?.declaration ?: declaredFunction(declaring, declaringForm)?.declaration ?: return null
         val minimum = listed.arity.arityInterval()?.minimum ?: return null
         val modular = enclosingModularMacroCall(declaring) ?: return null
@@ -414,7 +476,7 @@ object SourceFileDocsHelper {
                 FetchedDocs.Arities.listed(
                     inside = !remote,
                     exported = function.exported,
-                    hidden = kept.of(function).hides(function) != null,
+                    hidden = kept.of(function).hides(function).hiding != null,
                     // Where a `def` of its arity replaced what `defexception` defines, the use found the `def`.
                     used = function.any {
                         if (it.generated || it.identity == null || usedDefinition.identity == null) {
@@ -572,6 +634,10 @@ object SourceFileDocsHelper {
         val head: PsiElement? get() = found.head.written
 
         val declaration: Declaration get() = found.candidate.declaration
+
+        /** Whether it is a `defdelegate` that writes no doc, which links what it delegates to. */
+        @get:RequiresReadLock
+        val linksTargets: Boolean get() = form == Form.DELEGATION && !writesDoc(call)
 
         /** Whether `defexception` defines it, not a declaration written in the module. */
         val generated: Boolean get() = form == Form.EXCEPTION

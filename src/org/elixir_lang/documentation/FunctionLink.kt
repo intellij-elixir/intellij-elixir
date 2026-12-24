@@ -9,7 +9,9 @@ import org.elixir_lang.declaration.RejectedCall
 import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.isContract
+import org.elixir_lang.model.psi.callback.Callback
 import org.elixir_lang.model.psi.function.UseSymbols
+import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 
 /**
  * The one reader of the definitions a plain or `c:` function link names. A `null` module is a link within the
@@ -98,7 +100,7 @@ internal object FunctionLink {
                 ?.let { Documented.choice(step, it.element, use = null) }
         }
 
-        val target = Resolved.target(results) ?: return null
+        val target = Resolved.target(results)?.let { documentedCallback(it, results) ?: it } ?: return null
         val preferred = step.firstOrNull { it.found.element == target }
         val delegatedTo = preferred?.admittedDelegatedTo.orEmpty()
         val one = Resolved.target(Resolved.results(delegatedTo, contracts = true))
@@ -107,4 +109,24 @@ internal object FunctionLink {
 
         return Documented.choice(step, element, use = null)
     }
+
+    /**
+     * The `@callback` among [results] whose docs are shown for the callback [target] declares; `null` where it declares
+     * none, or all are `@doc false`.
+     */
+    @RequiresReadLock
+    private fun documentedCallback(target: PsiElement, results: List<ResolveResult>): PsiElement? {
+        val callbacks = callbacks(target).ifEmpty { return null }
+
+        return results
+            .mapNotNull(ResolveResult::getElement)
+            .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
+            .filter { attribute -> callbacks(attribute).any(callbacks::contains) }
+            .let(SourceFileDocsHelper::documentedCallback)
+            ?.first
+    }
+
+    @RequiresReadLock
+    private fun callbacks(element: PsiElement): List<Callback> =
+        (element as? AtUnqualifiedNoParenthesesCall<*>)?.let(Callback::fromModuleAttribute).orEmpty()
 }

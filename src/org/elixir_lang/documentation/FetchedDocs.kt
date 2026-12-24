@@ -66,9 +66,17 @@ sealed class FetchedDocs(open val module: String?) {
         val titles: List<String> = emptyList(),
         /** What hides the function, where [doc] is hidden. */
         val hiding: Hiding? = null,
-        /** The callbacks the function implements, each `Behaviour.name/arity` as Elixir writes it. */
-        val callbacks: List<String> = emptyList()
+        /** The callbacks the function implements. */
+        val callbacks: List<Implemented> = emptyList(),
+        /** The docs of a callback the function implements, shown for its own, which it doesn't have. */
+        val standIn: StandIn? = null
     ) : FetchedDocs(module) {
+        /** A callback, [name] its `Behaviour.name/arity` as Elixir writes it, and whether it [opens] any docs, as one that is `@doc false` doesn't. */
+        data class Implemented(val name: String, val opens: Boolean)
+
+        /** The docs of [behaviour]'s [callback], shown for those of [function], the `Module.name/arity` that implements it. */
+        data class StandIn(val function: String, val behaviour: String, val callback: CallbackDocumentation)
+
         val heading: Heading get() = Heading(titles, specs, heads)
 
         /**
@@ -85,7 +93,8 @@ sealed class FetchedDocs(open val module: String?) {
             val deprecated = other.deprecated ?: this.deprecated
             val doc = Doc.merge(this.doc, other.doc)
             val specs = this.specs + other.specs
-            val heads = headsOf(listOf(this, other))
+            // Each once: a bodiless head and a clause may be written alike.
+            val heads = (this.heads + other.heads).distinct()
 
             return FunctionOrMacroDocumentation(
                 module,
@@ -94,12 +103,6 @@ sealed class FetchedDocs(open val module: String?) {
                 specs,
                 heads
             )
-        }
-
-        companion object {
-            /** The heads of declarations of one function, in order, each once: a bodiless head and a clause may be written alike. */
-            fun headsOf(documentation: List<FunctionOrMacroDocumentation>): List<String> =
-                documentation.flatMap { it.heads }.distinct()
         }
     }
 

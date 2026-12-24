@@ -8,7 +8,8 @@ import java.io.File
  * Elixir hides a function from its docs when its doc is `false`, or when it has none and `@impl` marks it a callback, or
  * its name starts with an underscore (`Module.compile_doc/6`, `Code.fetch_docs/1` gives `:hidden`). Quick Documentation
  * still shows a hidden function a call names, with its head and a line saying it isn't part of the public API, and
- * leaves it out of the listing of another module's functions.
+ * leaves it out of the listing of another module's functions. One hidden only by `@impl` shows, in place of that line, the
+ * docs of the callback it implements, where one is found.
  *
  * With Run the expander off a module that calls `use` shows its `@impl` and underscore functions with no line, as the
  * walk can't tell what a `use` leaves them: `Code.fetch_docs` on 1.20.4 hides them, and showing less is not wrong.
@@ -84,24 +85,24 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
 
     // `@impl`
 
-    fun testAnImplTrueFunctionWithNoDocIsHidden() = assertHiddenBy("@impl", "N.<caret>cb()", "cb()")
+    fun testAnImplTrueFunctionWithNoDocShowsItsCallbacksDocs() = assertStandsIn("N.<caret>cb()", "N.cb/0", "@callback cb() :: any")
 
-    fun testAnImplTrueFunctionWithNoDocIsHiddenWithTheExpanderOn() = withTheExpanderOn(::testAnImplTrueFunctionWithNoDocIsHidden)
+    fun testAnImplTrueFunctionWithNoDocShowsItsCallbacksDocsWithTheExpanderOn() = withTheExpanderOn(::testAnImplTrueFunctionWithNoDocShowsItsCallbacksDocs)
 
-    fun testAnImplWithABehaviourFunctionWithNoDocIsHidden() = assertHiddenBy("@impl", "N.<caret>cb3()", "cb3()")
+    fun testAnImplWithABehaviourFunctionWithNoDocShowsItsCallbacksDocs() = assertStandsIn("N.<caret>cb3()", "N.cb3/0", "@callback cb3() :: any")
 
-    fun testAnImplWithABehaviourFunctionWithNoDocIsHiddenWithTheExpanderOn() =
-        withTheExpanderOn(::testAnImplWithABehaviourFunctionWithNoDocIsHidden)
+    fun testAnImplWithABehaviourFunctionWithNoDocShowsItsCallbacksDocsWithTheExpanderOn() =
+        withTheExpanderOn(::testAnImplWithABehaviourFunctionWithNoDocShowsItsCallbacksDocs)
 
-    /** Every clause of a function is one function: `@impl` above its first clause hides it. */
-    fun testAFunctionWhoseFirstClauseIsImplIsHidden() = assertHiddenBy("@impl", "N.<caret>cb6(1)", "cb6(")
+    /** Every clause of a function is one function: `@impl` above its first clause marks it. */
+    fun testAFunctionWhoseFirstClauseIsImplShowsItsCallbacksDocs() = assertStandsIn("N.<caret>cb6(1)", "N.cb6/1", "@callback cb6(integer) :: any")
 
-    fun testAFunctionWhoseFirstClauseIsImplIsHiddenWithTheExpanderOn() = withTheExpanderOn(::testAFunctionWhoseFirstClauseIsImplIsHidden)
+    fun testAFunctionWhoseFirstClauseIsImplShowsItsCallbacksDocsWithTheExpanderOn() = withTheExpanderOn(::testAFunctionWhoseFirstClauseIsImplShowsItsCallbacksDocs)
 
-    /** `Module.compile_doc/6` runs for each clause, so a later one's `@impl` hides the function too. */
-    fun testAFunctionWhoseLaterClauseIsImplIsHidden() = assertHiddenBy("@impl", "N.<caret>c1(1)", "c1(")
+    /** `Module.compile_doc/6` runs for each clause, so a later one's `@impl` marks the function too. */
+    fun testAFunctionWhoseLaterClauseIsImplShowsItsCallbacksDocs() = assertStandsIn("N.<caret>c1(1)", "N.c1/1", "@callback c1(integer) :: any")
 
-    fun testAFunctionWhoseLaterClauseIsImplIsHiddenWithTheExpanderOn() = withTheExpanderOn(::testAFunctionWhoseLaterClauseIsImplIsHidden)
+    fun testAFunctionWhoseLaterClauseIsImplShowsItsCallbacksDocsWithTheExpanderOn() = withTheExpanderOn(::testAFunctionWhoseLaterClauseIsImplShowsItsCallbacksDocs)
 
     fun testAnImplFunctionWithADocIsDocumented() = assertShown("N.<caret>cb2()", N, "Cb2.", hidden = false)
 
@@ -112,7 +113,8 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
     fun testAnImplFalseFunctionIsNotHiddenWithTheExpanderOn() = withTheExpanderOn(::testAnImplFalseFunctionIsNotHidden)
 
     /** The last `@impl` written stands: `@impl false` then `@impl true` marks a callback. */
-    fun testTheLastImplWrittenStandsWhenItIsTrue() = assertHiddenBy("@impl", "N.<caret>stacked_true()", "stacked_true()")
+    fun testTheLastImplWrittenStandsWhenItIsTrue() =
+        assertStandsIn("N.<caret>stacked_true()", "N.stacked_true/0", "@callback stacked_true() :: any")
 
     fun testTheLastImplWrittenStandsWhenItIsTrueWithTheExpanderOn() = withTheExpanderOn(::testTheLastImplWrittenStandsWhenItIsTrue)
 
@@ -203,15 +205,16 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
         assertShown("M.<caret>cb4()", M, "Orig.", hidden = false)
     }
 
-    fun testAFunctionOverWhatAUseDefinesWithImplIsHiddenWithTheExpanderOn() = withTheExpanderOn {
-        assertShown("M.<caret>o1()", M, null, hidden = true)
+    fun testAFunctionOverWhatAUseDefinesWithImplShowsItsCallbacksDocsWithTheExpanderOn() = withTheExpanderOn {
+        assertStandsIn("M.<caret>o1()", "M.o1/0", "@callback o1() :: any", M)
     }
 
     /** A `use` in a module nested in this one is the nested module's, so it leaves this module's own functions readable. */
-    fun testAFunctionOfAModuleWhoseNestedModuleCallsUseIsHidden() = assertShown("Outer.<caret>cb()", NESTED, "cb()", hidden = true)
+    fun testAnImplementationInAModuleWhoseNestedModuleCallsUseShowsItsCallbacksDocs() =
+        assertStandsIn("Outer.<caret>cb()", "Outer.cb/0", "@callback cb() :: any", NESTED)
 
-    fun testAFunctionOfAModuleWhoseNestedModuleCallsUseIsHiddenWithTheExpanderOn() =
-        withTheExpanderOn(::testAFunctionOfAModuleWhoseNestedModuleCallsUseIsHidden)
+    fun testAnImplementationInAModuleWhoseNestedModuleCallsUseShowsItsCallbacksDocsWithTheExpanderOn() =
+        withTheExpanderOn(::testAnImplementationInAModuleWhoseNestedModuleCallsUseShowsItsCallbacksDocs)
 
     fun testAnUnderscoreFunctionOfAModuleWhoseNestedModuleCallsUseIsHidden() = assertShown("Outer.<caret>_under()", NESTED, "_under()", hidden = true)
 
@@ -273,9 +276,9 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
         assertHiddenBy("@doc false", "Mine2.<caret>written_false()", "written_false()", WRITES_HEAD)
     }
 
-    /** A head a quote writes under its own `@impl true` and no doc is hidden for that reason. */
-    fun testAnImplTrueAQuoteWritesNamesItAsTheReasonWithTheExpanderOn() = withTheExpanderOn {
-        assertHiddenBy("@impl", "Mine2.<caret>written_cb()", "written_cb()", WRITES_HEAD)
+    /** A head a quote writes under its own `@impl true` and no doc shows its callback's docs. */
+    fun testAnImplTrueAQuoteWritesShowsItsCallbacksDocsWithTheExpanderOn() = withTheExpanderOn {
+        assertStandsIn("Mine2.<caret>written_cb()", "Mine2.written_cb/0", "@callback written_cb() :: any", WRITES_HEAD)
     }
 
     /** With the setting off, the `@doc` above the `use` that injects a head has no record to read, so its name's underscore does not hide it. */
@@ -313,6 +316,16 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
         assertTrue("Expected the line, got: $documentation", NOT_PUBLIC in documentation)
         assertTrue("Expected the reason $reason, got: $documentation", reason in documentation.substringAfter(NOT_PUBLIC))
         assertFalse("Expected no raw backtick, got: $documentation", '`' in documentation)
+    }
+
+    /** The documentation of [call] says [function] shows its callback's docs, then the callback's [head], with no hiding line. */
+    private fun assertStandsIn(call: String, function: String, head: String, definitions: String = N) {
+        val documentation = documentationOf(caller(call), definitions)
+        val line = "<code>$function</code> has no docs but is a callback"
+
+        assertTrue("Expected $line, got: $documentation", line in documentation)
+        assertTrue("Expected the callback's head $head, got: $documentation", head in documentation.substringAfter(line))
+        assertFalse("Expected no line, got: $documentation", NOT_PUBLIC in documentation)
     }
 
     /**

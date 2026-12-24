@@ -72,7 +72,7 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
         return docs?.let { own ->
             val (fetched, everyCopyShown) = withCopies(own, choice?.copies.orEmpty(), remote)
             val reached = reachedThrough(head, choice)?.takeIf { it.delegation != element }
-            val delegations = reached?.let(DelegationBlock::of).orEmpty()
+            val delegations = reached?.let { DelegationBlock.of(it, ::hasDocs) }.orEmpty()
             // Through a delegation the target is called at the arity the delegation passes on, not the one written at the use.
             val opened = reached?.let { DelegationBlock.passedTo(it, element) } ?: followed?.arity ?: calledArity(head, used?.use)
 
@@ -116,6 +116,14 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
             (fetched.entries.isNotEmpty() && entries.all { it.isNotEmpty() })
     }
 
+    /** Whether the function [found] finds has docs to show at [arity], a callback's among them; at any arity where it isn't known. */
+    @RequiresReadLock
+    private fun hasDocs(found: Found, arity: Int?): Boolean =
+        when (val docs = fetchDocs(found.element, remote = true, found)) {
+            is FetchedDocs.Arities -> docs.entries.filter { arity == null || arity in it.arities }.map { it.documentation }
+            else -> listOfNotNull(docs as? FetchedDocs.FunctionOrMacroDocumentation)
+        }.any { it.doc is MarkdownByLanguage || it.standIn != null }
+
     /**
      * Whether the caret is inside the module that holds [element]: [head], the declaring call at the caret, is the call
      * that declares [element], whatever it spells, or the use [choice] of [element] is.
@@ -129,7 +137,7 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
      */
     private fun reachedThrough(head: Head?, choice: Documented.Choice?): DelegationBlock.Reached? =
         if (head != null) {
-            head.call.takeIf { head.form == Form.DELEGATION }?.let { delegation -> DelegationBlock.Reached(delegation, Delegation.head(delegation), moduleOf(delegation), inside = true) }
+            head.call.takeIf { head.form == Form.DELEGATION }?.let { delegation -> DelegationBlock.Reached(delegation, Delegation.head(delegation), moduleOf(delegation), inside = true, found = null) }
         } else {
             val found = choice?.delegation
 
@@ -137,7 +145,7 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
                 // What a `use` injects is in the module that holds the `use`, which `quote` does not name.
                 val injectedInto = found.takeIf { it.candidate.reach == Reach.USE }?.declaringModuleName()
 
-                DelegationBlock.Reached(delegation, found.head.written, injectedInto ?: moduleOf(delegation), inside = choice.insideDelegation)
+                DelegationBlock.Reached(delegation, found.head.written, injectedInto ?: moduleOf(delegation), inside = choice.insideDelegation, found)
             }
         }
 
@@ -384,6 +392,8 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
             }
         }
 
+        function.standIn?.let { appendStandIn(documentationHtml, element, it, linkables) }
+
         val deprecated = function.deprecated
         val callbacks = function.callbacks
 
@@ -406,11 +416,14 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
                     .append(DocumentationMarkup.SECTION_SEPARATOR)
                     .append("<ul>")
 
-                for (callback in callbacks.map(StringUtil::escapeXmlEntities)) {
+                for ((callback, opens) in callbacks) {
+                    val name = StringUtil.escapeXmlEntities(callback)
+                    val shown = "<code>$name</code>"
+
                     documentationHtml
-                        .append("<li><a href=\"").append(PSI_ELEMENT_PROTOCOL).append("c:").append(callback).append("\"><code>")
-                        .append(callback)
-                        .append("</code></a></li>")
+                        .append("<li>")
+                        .append(if (opens) "<a href=\"${PSI_ELEMENT_PROTOCOL}c:$name\">$shown</a>" else shown)
+                        .append("</li>")
                 }
 
                 documentationHtml
@@ -419,6 +432,33 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
             }
 
             documentationHtml.append(DocumentationMarkup.SECTIONS_END)
+        }
+    }
+
+    /** [standIn] as IEx shows it: the line saying whose docs these are, then the callback's heads and its doc. */
+    private fun appendStandIn(
+        documentationHtml: StringBuilder,
+        element: PsiElement,
+        standIn: FetchedDocs.FunctionOrMacroDocumentation.StandIn,
+        linkables: MutableMap<String, Boolean>
+    ) {
+        val callback = standIn.callback
+
+        documentationHtml
+            .append(DocumentationMarkup.CONTENT_START)
+            .append("<code>").append(StringUtil.escapeXmlEntities(standIn.function)).append("</code> has no docs but is a callback for behaviour <code>")
+            .append(StringUtil.escapeXmlEntities(standIn.behaviour))
+            .append("</code>. Showing callback docs instead.")
+            .append(DocumentationMarkup.CONTENT_END)
+            .append(DocumentationMarkup.DEFINITION_START)
+        callback.heading.appendTo(documentationHtml, link = null)
+        documentationHtml.append(DocumentationMarkup.DEFINITION_END)
+
+        callback.doc?.let { doc ->
+            documentationHtml
+                .append(DocumentationMarkup.CONTENT_START)
+                .append(html(element, doc, callback.module, linkables))
+                .append(DocumentationMarkup.CONTENT_END)
         }
     }
 

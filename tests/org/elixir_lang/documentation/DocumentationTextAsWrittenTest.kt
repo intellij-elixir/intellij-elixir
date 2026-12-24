@@ -37,6 +37,13 @@ class DocumentationTextAsWrittenTest : QuickDocumentationTestCase() {
                 "defmodule User do\n  @behaviour :\"a<i>b\"\n\n  @doc \"Own docs.\"\n  @impl :\"a<i>b\"\n  def <caret>f, do: :ok\nend\n"
         )
 
+    fun testTheLineOfAnUndocumentedImplementation() =
+        assertShows(
+            "<code>:&quot;c&lt;i&gt;d&quot;.f/0</code> has no docs but is a callback for behaviour <code>:&quot;a&lt;i&gt;b&quot;</code>.",
+            "defmodule :\"a<i>b\" do\n  @callback f() :: :ok\nend\n\n" +
+                "defmodule :\"c<i>d\" do\n  @behaviour :\"a<i>b\"\n\n  @impl true\n  def <caret>f, do: :ok\nend\n"
+        )
+
     private fun assertShows(expected: String, code: String) {
         val documentation = quickDocumentationIn("as_written.ex", code)
 
