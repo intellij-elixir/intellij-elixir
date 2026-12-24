@@ -24,26 +24,8 @@ object SdkEbinPaths {
         }
         val lib = Paths.get(homePath, "lib")
 
-        // For WSL paths, newDirectoryStream translates them to Linux paths, and there's no way to stop it. It's also the
-        // most performant way of dealing with files so we prefer to keep it and then fix it with `resolve` to get back to the UNC path.
-        val filter = DirectoryStream.Filter<Path> { path -> wslSafeIsDirectory(lib, path) }
-
         try {
-            Files.newDirectoryStream(lib, filter).use { libDirectoryStream ->
-                for (app in libDirectoryStream) {
-                    val uncApp = maybeTranslateToUnc(lib, app)
-                    try {
-                        Files.newDirectoryStream(uncApp, "ebin").use { ebinDirectoryStream ->
-                            for (ebinPath in ebinDirectoryStream) {
-                                val uncEbinPath = maybeTranslateToUnc(uncApp, ebinPath)
-                                ebinPathConsumer(uncEbinPath)
-                            }
-                        }
-                    } catch (ioException: IOException) {
-                        LOGGER.error("IOException processing app $uncApp", ioException)
-                    }
-                }
-            }
+            anyEbinPath(lib) { ebinPathConsumer(it); false }
         } catch (noSuchFileException: NoSuchFileException) {
             NotificationGroupManager.getInstance()
                 .getNotificationGroup("Elixir")
@@ -63,35 +45,39 @@ object SdkEbinPaths {
         checkNoReadLock("Reading an SDK's ebin folders")
         if (!wslCompat.isReachable(homePath)) return false
         val lib = Paths.get(homePath, "lib")
-        var hasEbinPath = false
 
-        val filter = DirectoryStream.Filter<Path> { path -> wslSafeIsDirectory(lib, path) }
-        try {
-            Files.newDirectoryStream(lib, filter).use { libDirectoryStream ->
-                for (app in libDirectoryStream) {
-                    try {
-                        Files.newDirectoryStream(app, "ebin").use { ebinDirectoryStream ->
-                            if (ebinDirectoryStream.iterator().hasNext()) {
-                                hasEbinPath = true
-                                break
-                            }
-                        }
-                    } catch (ioException: IOException) {
-                        LOGGER.error(ioException)
-                    }
-                }
-            }
+        return try {
+            anyEbinPath(lib) { true }
         } catch (_: NoSuchFileException) {
             // A home with no lib folder, or one deleted since it was read, has no ebin.
+            false
         } catch (ioException: IOException) {
             LOGGER.error(ioException)
+            false
         }
-
-        return hasEbinPath
     }
 
-    private fun wslSafeIsDirectory(basePath: Path, path: Path): Boolean {
-        return Files.isDirectory(maybeTranslateToUnc(basePath, path))
+    /** Whether [found] answers `true` for an `ebin` folder of an application under [lib], which ends the walk. */
+    private inline fun anyEbinPath(lib: Path, found: (Path) -> Boolean): Boolean {
+        // For WSL paths, newDirectoryStream translates them to Linux paths, and there's no way to stop it. It's also the
+        // most performant way of dealing with files so we prefer to keep it and then fix it with `resolve` to get back to the UNC path.
+        val filter = DirectoryStream.Filter<Path> { path -> Files.isDirectory(maybeTranslateToUnc(lib, path)) }
+
+        Files.newDirectoryStream(lib, filter).use { libDirectoryStream ->
+            for (app in libDirectoryStream) {
+                val uncApp = maybeTranslateToUnc(lib, app)
+                try {
+                    Files.newDirectoryStream(uncApp, "ebin").use { ebinDirectoryStream ->
+                        for (ebinPath in ebinDirectoryStream) {
+                            if (found(maybeTranslateToUnc(uncApp, ebinPath))) return true
+                        }
+                    }
+                } catch (ioException: IOException) {
+                    LOGGER.error("IOException processing app $uncApp", ioException)
+                }
+            }
+        }
+        return false
     }
 
     private fun maybeTranslateToUnc(basePath: Path, path: Path): Path {
