@@ -9,6 +9,7 @@ import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import org.elixir_lang.sdk.wsl.wslCompat
+import org.elixir_lang.util.runWithEdtGuard
 import java.nio.file.Path
 import java.util.function.Consumer
 
@@ -97,7 +98,8 @@ object Type {
             object : FileChooserDescriptor(false, true, false, false, false, false) {
                 override fun validateSelectedFiles(files: Array<VirtualFile>) {
                     files.firstOrNull()?.let {
-                        validateSdkHomePath(it)
+                        // The chooser needs the answer before it closes, and calls this on the EDT.
+                        runWithEdtGuard("Checking SDK Home...") { validateSdkHomePath(it) }
                     }
                 }
             }

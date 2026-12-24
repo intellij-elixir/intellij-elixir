@@ -9,12 +9,15 @@ import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.runBlockingCancellable
 import com.intellij.openapi.project.guessProjectDir
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.util.concurrency.AppExecutorUtil
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.sdk.erlang_dependent.Asked
 import org.elixir_lang.sdk.erlang_dependent.ScriptedFileChooserFactory
+import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
+import org.elixir_lang.sdk.wsl.RecordedReads
 import org.elixir_lang.sdk.wsl.WslCompatServiceImpl
 import org.mockito.Mockito
 import java.util.concurrent.TimeUnit
@@ -139,6 +142,28 @@ class SdkHomeChooserTest : HeavyTestCase() {
             SdkHomeChooser.chooserDescriptor(ErlangSdkType.instance).isForcedToUseIdeaFileChooser,
         )
         assertFalse(ErlangSdkType.instance.homeChooserDescriptor.isForcedToUseIdeaFileChooser)
+    }
+
+    fun testTheChooserValidatesAHomeOffTheEdt() {
+        val home = install("27", "27.3.4")
+        val folder = LocalFileSystem.getInstance().refreshAndFindFileByPath(home)!!
+        val reads = RecordedReads().install(testRootDisposable)
+
+        ErlangSdkType.instance.homeChooserDescriptor.validateSelectedFiles(arrayOf(folder))
+
+        assertEquals(RecordedReads.IN_THE_BACKGROUND, reads.of(home))
+    }
+
+    /** `validateSelectedFiles` refuses a folder by throwing, with the message the chooser shows. */
+    fun testTheChooserRefusesAFolderThatIsNoHome() {
+        val folder = tempDir.createVirtualDir()
+
+        val refusal = runCatching { ErlangSdkType.instance.homeChooserDescriptor.validateSelectedFiles(arrayOf(folder)) }
+
+        assertEquals(
+            "The selected directory is not a valid home for ${ErlangSdkType.instance.presentableName}",
+            refusal.exceptionOrNull()?.message,
+        )
     }
 
     fun testCancellingTheHomeCheckChoosesNothing() {
