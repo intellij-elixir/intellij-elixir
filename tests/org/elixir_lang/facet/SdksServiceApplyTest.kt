@@ -2,6 +2,7 @@ package org.elixir_lang.facet
 
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
@@ -21,6 +22,8 @@ import java.util.concurrent.Callable
 import org.elixir_lang.facet.sdks.elixir.Configurable as ElixirSdksConfigurable
 
 class SdksServiceApplyTest : PlatformTestCase() {
+    private val pages = mutableListOf<SdksPage>()
+
     override fun runInDispatchThread(): Boolean = false
 
     override fun setUp() {
@@ -36,6 +39,7 @@ class SdksServiceApplyTest : PlatformTestCase() {
 
     override fun tearDown() {
         try {
+            runInEdtAndWait { pages.toList().forEach(SdksPage::cancel) }
             ProcessOutput.isSmallIdeOverride = null
             SdksService.getInstance()!!.resetForTests()
         } finally {
@@ -88,7 +92,7 @@ class SdksServiceApplyTest : PlatformTestCase() {
         runInEdtAndWait {
             x = register(SdkFixtures.elixirSdk(X, xHome)).also { SdkFixtures.commit(it, SdkAdditionalData(it)) }
             SdksService.getInstance()!!.resetForTests()
-            page = SdksPage(ElixirSdksConfigurable(), mutableListOf())
+            page = SdksPage(ElixirSdksConfigurable(), pages)
             page.rename(x, RENAMED)
             assertThrows(ConfigurationException::class.java) { page.apply() }
         }
@@ -101,12 +105,82 @@ class SdksServiceApplyTest : PlatformTestCase() {
         runInEdtAndWait { assertEquals(X, SdksPage.copy(x).name) }
     }
 
+    /** Another project's Settings tab may have the shared model's SDKs open too. */
+    fun testClosingASettingsTabAfterARefusedApplyRefreshesAnotherOpenPage() {
+        val xHome = elixirInstall("1.18.4", "27")
+        lateinit var other: SdksPage
+        lateinit var page: SdksPage
+        runInEdtAndWait {
+            val (_, paired) = SdkFixtures.pairedInTable(PAIRED, add = ::register)
+            val x = register(SdkFixtures.elixirSdk(X, xHome)).also { SdkFixtures.commit(it, SdkAdditionalData(it)) }
+            SdksService.getInstance()!!.resetForTests()
+            other = SdksPage(ElixirSdksConfigurable(), pages).also { it.select(paired) }
+            page = SdksPage(ElixirSdksConfigurable(), pages)
+            page.rename(x, RENAMED)
+            assertThrows(ConfigurationException::class.java) { page.apply() }
+            assertContainsElements(other.listed(), RENAMED)
+        }
+
+        runInEdtAndWait(writeIntent = false) { page.cancel() }
+
+        runInEdtAndWait { assertSameElements(other.listed(), PAIRED, X) }
+    }
+
+    fun testClosingASettingsTabTakesTheErlangSdkItAddedOffAnotherOpenPage() {
+        lateinit var paired: Pair<Sdk, Sdk>
+        lateinit var other: SdksPage
+        lateinit var page: SdksPage
+        runInEdtAndWait {
+            paired = SdkFixtures.pairedInTable(PAIRED, add = ::register)
+            SdksService.getInstance()!!.resetForTests()
+            val copy = SdksPage.copy(paired.second)
+            page = SdksPage(ElixirSdksConfigurable(), pages)
+            other = SdksPage(ElixirSdksConfigurable(), pages)
+            other.pickErlang(copy, page.addErlangInField(copy, E2, SdkFixtures.erlangHomeWithEbin("26", "26.2.5")))
+            assertEquals(E2, other.shownErlang(copy)?.name)
+        }
+
+        runInEdtAndWait(writeIntent = false) { page.cancel() }
+
+        runInEdtAndWait { assertShowsStoredPairing(other, paired) }
+    }
+
+    fun testClosingASettingsTabTakesAnErlangSdkTheTableLostOffAnotherOpenPage() {
+        lateinit var paired: Pair<Sdk, Sdk>
+        lateinit var picked: Sdk
+        lateinit var other: SdksPage
+        lateinit var page: SdksPage
+        runInEdtAndWait {
+            paired = SdkFixtures.pairedInTable(PAIRED, add = ::register)
+            picked = register(SdkFixtures.erlangSdk(E2, SdkFixtures.erlangHomeWithEbin("26", "26.2.5")))
+            val x = register(SdkFixtures.elixirSdk(X, elixirInstall("1.18.4", "27")))
+            SdksService.getInstance()!!.resetForTests()
+            page = SdksPage(ElixirSdksConfigurable(), pages)
+            other = SdksPage(ElixirSdksConfigurable(), pages)
+            page.rename(x, RENAMED)
+            other.pickErlang(paired.second, picked)
+        }
+
+        runInEdtAndWait(writeIntent = false) {
+            WriteAction.run<Throwable> { ProjectJdkTable.getInstance().removeJdk(picked) }
+            page.cancel()
+        }
+
+        runInEdtAndWait { assertShowsStoredPairing(other, paired) }
+    }
+
+    private fun assertShowsStoredPairing(page: SdksPage, paired: Pair<Sdk, Sdk>) {
+        val (erlangSdk, elixirSdk) = paired
+        assertSame(SdksPage.copy(erlangSdk), page.shownErlang(SdksPage.copy(elixirSdk)))
+    }
+
     private fun register(sdk: Sdk): Sdk = SdkFixtures.register(sdk, testRootDisposable)
 
     private companion object {
         const val E1 = "Tab Save Erlang 1"
         const val E2 = "Tab Save Erlang 2"
         const val X = "Tab Save Elixir"
+        const val PAIRED = "Tab Save Paired"
         const val RENAMED = "Tab Save Renamed"
     }
 }

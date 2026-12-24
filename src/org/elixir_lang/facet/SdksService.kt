@@ -211,7 +211,7 @@ class SdksService : Disposable {
 
     /** [copies], which the table never held, leave the model, and the open pages are told. */
     @RequiresEdt
-    internal fun takeOut(copies: Collection<Sdk>) {
+    private fun takeOut(copies: Collection<Sdk>) {
         if (copies.isEmpty()) return
         val model = model ?: return
         copies.forEach { leave(model, it) }
@@ -251,12 +251,16 @@ class SdksService : Disposable {
     /**
      * [page] closed; when [unapplied] changes were written to copies, a pass refreshes them now, as a modal dialog left
      * open, such as the chooser, holds a queued one back. Otherwise the next pass refreshes the copies an earlier pass
-     * left stale because [page] had them edited.
+     * left stale because [page] had them edited. What [page] added and never applied leaves the model.
+     *
+     * Another page's open editor looks its Erlang SDK up again, which needs the lock a closing Settings tab does not hold.
      */
+    @Suppress("UnstableApiUsage")
     @RequiresEdt
-    internal fun removePage(page: Page, unapplied: Boolean) {
+    internal fun removePage(page: Page, unapplied: Boolean) = WriteIntentReadAction.run {
         pages -= page
         if (unapplied) pass(all = true) else schedule()
+        takeOut(page.unappliedAdds())
     }
 
     override fun dispose() {}
