@@ -7,7 +7,6 @@ import org.elixir_lang.tool_manager.ToolManagerResult
 import org.elixir_lang.tool_manager.ToolManagerVersions
 import org.elixir_lang.tool_manager.agreedPins
 import org.elixir_lang.tool_manager.resolveFirst
-import java.nio.file.Files
 import java.nio.file.Path
 
 /** What the tool managers asked for pins answer for the chooser's folders. */
@@ -34,8 +33,5 @@ sealed interface ToolManagerCheck {
             val first = agreedPins(pins)?.takeIf { it.isConfigurable } ?: return null
             return toolManagers().singleOrNull { it.name == first.toolManagerName }?.let { Offer(it, first) }
         }
-
-        /** A new project's folder does not exist yet; the one it goes in decides its pins. */
-        private fun nearestExisting(folder: Path): Path? = generateSequence(folder) { it.parent }.firstOrNull(Files::isDirectory)
     }
 }

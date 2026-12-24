@@ -1,15 +1,12 @@
 package org.elixir_lang.sdk.choice
 
 import com.intellij.openapi.Disposable
-import com.intellij.openapi.actionSystem.AnActionEvent
-import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.util.Disposer
 import com.intellij.platform.eel.EelDescriptor
 import com.intellij.ui.ColoredListCellRenderer
 import com.intellij.ui.SimpleColoredComponent
 import com.intellij.ui.SimpleTextAttributes
 import com.intellij.ui.components.ActionLink
-import com.intellij.ui.components.AnActionLink
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBList
@@ -19,9 +16,6 @@ import com.intellij.ui.components.panels.VerticalLayout
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import com.intellij.util.ui.JBUI
 import com.intellij.xml.util.XmlStringUtil
-import org.elixir_lang.sdk.elixir.SdkSettingsOpener
-import org.elixir_lang.sdk.elixir.SettingsPage
-import org.elixir_lang.tool_manager.ToolManagerVersions
 import org.elixir_lang.tool_manager.providesEnvironment
 import java.awt.BorderLayout
 import java.awt.FlowLayout
@@ -33,22 +27,6 @@ import javax.swing.JPanel
 import javax.swing.ListSelectionModel
 import javax.swing.Timer
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
-
-/** "Manage SDKs...", which opens the SDK pages: Project Structure > SDKs, or Settings > Elixir > SDKs on the small IDEs. */
-internal fun manageSdksLink() = AnActionLink("Manage SDKs...", object : DumbAwareAction() {
-    override fun actionPerformed(e: AnActionEvent) = SdkSettingsOpener.getInstance().open(e, SettingsPage.SDKS)
-})
-
-/** The tool manager's box: "Keep the SDKs in step with mise". */
-internal fun inStepText(manager: String) = "Keep the SDKs in step with $manager"
-
-/** Its environment's box: "Use mise's environment for Mix and the build". */
-internal fun environmentText(manager: String) = "Use $manager's environment for Mix and the build"
-
-/** "mise's Elixir 1.20.4 and Erlang 29.0.6": the tool manager [manager] and the versions [pins] names. */
-internal fun pinsText(manager: String, pins: ToolManagerVersions) =
-    "$manager's Elixir ${pins.elixir?.version}" + (pins.erlang?.let { " and Erlang ${it.version}" } ?: "")
 
 /**
  * The chooser's list of [state]'s Elixir SDKs, each with its pairing, with nothing selected, Add... and Manage SDKs...,
@@ -164,7 +142,7 @@ class SdkChoicePanel(
             show(null)
             // A location typed in changes with each key: its check starts once the typing pauses, so one the next key
             // drops never runs a tool manager.
-            check(after = 300.milliseconds)
+            check(after = TYPING_PAUSE)
         }
     }
 

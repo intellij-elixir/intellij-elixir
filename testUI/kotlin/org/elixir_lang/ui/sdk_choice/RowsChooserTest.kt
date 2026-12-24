@@ -301,8 +301,8 @@ class RowsChooserTest {
             }
 
             row(rows, SEVERAL) {
-                // NEW's install has NEW and BROKEN on it, and no Erlang pin that registers.
-                stubMiseByFolder(mapOf(alpha to newPins().withMissingErlang()))
+                // NEW's install has NEW and BROKEN on it, and no Erlang is pinned to tell them apart.
+                stubMiseByFolder(mapOf(alpha to newPins().copy(erlangPinned = false)))
                 cancelChooser(frame) {
                     val before = rowText("alpha")
                     // The answer comes with no sign in the row: wait for the stub to give it, then for the chooser to take it.

@@ -64,6 +64,7 @@ import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import javax.swing.JComponent
 import javax.swing.JList
 import kotlin.io.path.createDirectories
 
@@ -79,32 +80,40 @@ private fun SdkListItem?.text(): String = when (this) {
 
 private fun SdkComboBox.items(): List<SdkListItem> = model.listModel.items
 
-private val SdkRowsDialog.Row.shown: String get() = combo.selectedItem.text()
+internal val SdkRows.Row.shown: String get() = combo.selectedItem.text()
 
 /** The row's value as its field draws it, "Project SDK Elixir 1.18" or "<No Project SDK>". */
-private val SdkRowsDialog.Row.drawn: String
+private val SdkRows.Row.drawn: String
     get() {
         val drawn = combo.renderer.getListCellRendererComponent(JList(), combo.selectedItem, -1, false, false)
         return UIUtil.uiTraverser(drawn).filter(SimpleColoredComponent::class.java).first()!!.getCharSequence(false).toString()
     }
 
 /** The SDKs, entries and items "Project SDK" and none that [this] row lists, in its order. */
-private val SdkRowsDialog.Row.listed: List<String>
+internal val SdkRows.Row.listed: List<String>
     get() = combo.items().filter { it !is SdkListItem.ActionItem && it !is SdkListItem.GroupItem && it !is SdkListItem.SuggestedItem }
         .map { it.text() }
 
+internal fun waitForEntry(row: SdkRows.Row) = SdkFixtures.waitUntil("the mise entry is listed") { ENTRY in row.listed }
+
 /** Whether [this] row lists no tool manager's entry. */
-private val SdkRowsDialog.Row.listsNoEntry: Boolean get() = listed.none { it.startsWith("mise:") }
+private val SdkRows.Row.listsNoEntry: Boolean get() = listed.none { it.startsWith("mise:") }
 
 /** Picks the item [text] in [this] row, as the user does. */
-private fun SdkRowsDialog.Row.pick(text: String) {
+internal fun SdkRows.Row.pick(text: String) {
     combo.selectedItem = combo.items().single { it.text() == text }
 }
 
-private fun SdkRowsDialog.row(module: Module): SdkRowsDialog.Row = moduleRows.single { it.module == module }
+private val SdkRowsDialog.projectRow: SdkRows.Row? get() = sdkRows.projectRow
+
+private val SdkRowsDialog.moduleRows: List<SdkRows.Row> get() = sdkRows.moduleRows
+
+private val SdkRowsDialog.rowsPanel: JComponent get() = sdkRows.rowsPanel
+
+private fun SdkRowsDialog.row(module: Module): SdkRows.Row = moduleRows.single { it.module == module }
 
 /** The row's list as its popup opens it: the add actions, and any SDK found on disk. */
-private fun SdkComboBox.openPopup(): List<SdkListItem> {
+internal fun SdkComboBox.openPopup(): List<SdkListItem> {
     firePopupMenuWillBecomeVisible()
     return items().also { firePopupMenuWillBecomeInvisible() }
 }
@@ -114,16 +123,16 @@ internal fun SdkListItem.isAdd(): Boolean =
     this is SdkListItem.ActionItem && role == SdkListItem.ActionRole.ADD && action.sdkType === Type.instance
 
 /** Picks the row's one popup item [matches] accepts, then lets the SDK dialog open. */
-private fun SdkRowsDialog.Row.pickInPopup(matches: (SdkListItem) -> Boolean) {
+private fun SdkRows.Row.pickInPopup(matches: (SdkListItem) -> Boolean) {
     combo.selectedItem = combo.openPopup().single(matches)
     SdkFixtures.settle()
 }
 
 /** Picks the row's "Add Elixir SDK from disk...", with the install scripted, then lets the SDK dialog open. */
-private fun SdkRowsDialog.Row.addFromDisk() = pickInPopup { it.isAdd() }
+private fun SdkRows.Row.addFromDisk() = pickInPopup { it.isAdd() }
 
 /** Picks the row's Detected item, then lets the SDK dialog open. */
-private fun SdkRowsDialog.Row.pickDetected() = pickInPopup { it is SdkListItem.SuggestedItem }
+internal fun SdkRows.Row.pickDetected() = pickInPopup { it is SdkListItem.SuggestedItem }
 
 /** The Erlang SDK an added SDK is paired with, returned, and the install a row's Add picks, until [disposable] is disposed. */
 private fun scriptTheAdd(disposable: Disposable): Sdk {
@@ -133,7 +142,7 @@ private fun scriptTheAdd(disposable: Disposable): Sdk {
 }
 
 /** The label [text] under this component, once it shows. */
-private fun javax.swing.JComponent.waitForLine(text: String) = waitFor(text) { it == text }
+private fun JComponent.waitForLine(text: String) = waitFor(text) { it == text }
 
 /** IntelliJ IDEA: a Project SDK row and a row per Elixir module, built unshown and driven as the user does. */
 class SdkRowsDialogTest : HeavyTestCase() {
@@ -205,8 +214,6 @@ class SdkRowsDialogTest : HeavyTestCase() {
     }
 
     private fun folderOf(module: Module): Path = ModuleRootManager.getInstance(module).contentRoots.single().toNioPath()
-
-    private fun waitForEntry(row: SdkRowsDialog.Row) = SdkFixtures.waitUntil("the mise entry is listed") { ENTRY in row.listed }
 
     fun testModuleRowsFollowTheProjectSdkRow() {
         val older = working("Rows older", "1.17.3")
@@ -502,7 +509,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         SdkFixtures.watchSettles("the sweep after the page closes finishes")
         SdkFixtures.settle()
 
-        assertEquals("Rows moved", rows.projectRow.shown)
+        assertEquals("Rows moved", rows.projectRow!!.shown)
     }
 
     fun testTheOnlyOfferedSdkIsStillOfferedOnceItsHomeIsBack() {
@@ -516,7 +523,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         SdkFixtures.commit(only) { homePath = home }
         SdkFixtures.settle()
 
-        assertEquals("Rows only", rows.projectRow.shown)
+        assertEquals("Rows only", rows.projectRow!!.shown)
     }
 
     fun testWithNoElixirProjectSdkAnSdkWhoseHomeIsGoneIsNotOffered() {
@@ -547,7 +554,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         val scroll = UIUtil.getParentOfType(JBScrollPane::class.java, rows.row(modules.last()).combo)!!
 
         assertTrue("shorter than its rows", scroll.preferredSize.height < scroll.viewport.view.preferredSize.height)
-        assertNull(UIUtil.getParentOfType(JBScrollPane::class.java, rows.manageSdksLink))
+        assertNull(UIUtil.getParentOfType(JBScrollPane::class.java, rows.sdkRows.manageSdksLink))
     }
 
     fun testUpToTenRowsShowWhole() {
@@ -769,7 +776,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         val rows = rows()
         val row = rows.row(alpha)
         rows.projectRow!!.pick(BROKEN)
-        rows.projectRow.pick(NONE)
+        rows.projectRow!!.pick(NONE)
         row.pick(PROJECT_SDK)
 
         rows.clickOk()
@@ -828,7 +835,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
 
         waitForEntry(rows.projectRow!!)
 
-        assertEquals(ENTRY, rows.projectRow.shown)
+        assertEquals(ENTRY, rows.projectRow!!.shown)
     }
 
     fun testSamePinsEverywhereWriteInherit() {
@@ -854,7 +861,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
 
         val answer = ask {
             waitForEntry(projectRow!!)
-            projectRow.pick(ENTRY)
+            projectRow!!.pick(ENTRY)
             row(alpha).pick(PROJECT_SDK)
         }
 
@@ -873,7 +880,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
 
         waitForEntry(rows.projectRow!!)
 
-        assertEquals(ENTRY, rows.projectRow.shown)
+        assertEquals(ENTRY, rows.projectRow!!.shown)
         assertEquals("Project SDK $ENTRY", rows.row(module).drawn)
     }
 
@@ -1051,7 +1058,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         assertEquals("Rows older", rows.projectRow!!.shown)
         SdkFixtures.commit(moved) { homePath = SdkFixtures.elixirHome("1.19.0") }
 
-        SdkFixtures.waitUntil("the newest is offered") { rows.projectRow.shown == "Rows moved" }
+        SdkFixtures.waitUntil("the newest is offered") { rows.projectRow!!.shown == "Rows moved" }
     }
 
     fun testAnEntryThatMakesARefusedSdkKeepsTheChooserOpenOnIt() {
@@ -1083,7 +1090,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         pinsWhoseErlangIsGone()
         val rows = rows()
         waitForEntry(rows.projectRow!!)
-        assertEquals(ENTRY, rows.projectRow.shown)
+        assertEquals(ENTRY, rows.projectRow!!.shown)
 
         rows.row(alpha).pick(PROJECT_SDK)
         rows.clickOk()
@@ -1482,7 +1489,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         val saved = elixirSdksAt(home).single()
         assertEquals(listOf(ScriptedSdkDialog.Opened(saved.name, made = true)), dialog.opened)
         assertPairedWithErlangAt(saved, erlangHome)
-        val copy = rows.model.projectSdks[saved]
+        val copy = rows.sdkRows.model.projectSdks[saved]
         assertSame("the Project SDK row holds the saved SDK's fresh copy", copy, (projectRow.combo.selectedItem as SdkListItem.SdkItem).sdk)
         assertTrue(projectRow.changed)
         assertEquals("beta keeps its unsaved pick", other.name, rows.row(beta).shown)
@@ -1710,7 +1717,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
     fun testManageSdksOpensTheSdksPage() {
         val recorded = RecordedChooser(testRootDisposable)
 
-        rows().manageSdksLink.doClick()
+        rows().sdkRows.manageSdksLink.doClick()
 
         assertEquals(listOf(project to SettingsPage.SDKS), recorded.settingsOpened)
     }
@@ -2021,6 +2028,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
 class SdkRowsDialogSmallIdeTest : SmallIdeFacetHeavyTestCase() {
     override fun setUp() {
         super.setUp()
+        FakeToolManager().install(testRootDisposable)
         // The platform's own detection skips, warning, when run synchronously as in tests.
         SdkFixtures.detectsElixir(null, testRootDisposable)
     }
@@ -2130,10 +2138,10 @@ private fun askRows(
     return answered
 }
 
-private const val PROJECT_SDK = "Project SDK"
-private const val NONE = "<None>"
+internal const val PROJECT_SDK = "Project SDK"
+internal const val NONE = "<None>"
 private const val NO_PROJECT_SDK = "<No Project SDK>"
-private const val ENTRY = "mise: Elixir 1.18.4-otp-27, Erlang 27.3.4"
+internal const val ENTRY = "mise: Elixir 1.18.4-otp-27, Erlang 27.3.4"
 private const val BROKEN = "Rows broken"
 private const val MISMATCHED = "Rows mismatched"
 private const val GONE = "Rows gone"
