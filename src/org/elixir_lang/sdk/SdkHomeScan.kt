@@ -7,6 +7,7 @@ import com.intellij.util.system.OS
 import org.elixir_lang.jps.shared.sdk.SdkPaths
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.sdk.wsl.wslCompat
+import org.elixir_lang.util.checkNoReadLock
 import java.io.File
 import java.nio.file.Path
 import java.util.*
@@ -58,6 +59,7 @@ object SdkHomeScan {
      * @return Map of versions to SDK home paths, sorted by version (descending)
      */
     fun homePathByVersion(path: Path?, config: Config): Map<SdkHomeKey, String> {
+        checkNoReadLock("Scanning for SDKs")
         LOG.debug("Scanning for ${config.toolName} SDKs (path: $path, platform: ${OS.CURRENT})")
         val homePathByVersion: MutableMap<SdkHomeKey, String> = TreeMap(keyOrder(config.toolName))
         // A project inside a distribution can only use that distribution's SDKs, and conversely a

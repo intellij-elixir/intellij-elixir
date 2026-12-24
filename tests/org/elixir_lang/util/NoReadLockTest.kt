@@ -1,6 +1,7 @@
 package org.elixir_lang.util
 
 import com.intellij.execution.configurations.GeneralCommandLine
+import com.intellij.execution.wsl.WSLDistribution
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.util.SystemInfo
 import com.intellij.openapi.vfs.LocalFileSystem
@@ -10,13 +11,18 @@ import org.elixir_lang.junit.onPooledThread
 import org.elixir_lang.run.ElixirDoubleSignalTerminator
 import org.elixir_lang.run.WslAwareCommandLine
 import org.elixir_lang.run.WslAwarePtyCommandLine
+import org.elixir_lang.sdk.SdkEbinPaths
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.SdkHomePaths
+import org.elixir_lang.sdk.SdkHomeScan
+import org.elixir_lang.sdk.wsl.WslCompatServiceImpl
 import org.elixir_lang.tool_manager.ToolManagerEnvironments
 import org.elixir_lang.trust.ProcessStart
 import org.mockito.Mockito
+import java.io.File
 import java.nio.file.Path
 
-/** Each start of a process refuses to run under a read lock. */
+/** Each start of a process, and each read of a file or of a WSL distribution, refuses to run under a read lock. */
 class NoReadLockTest : PlatformTestCase() {
     private lateinit var home: String
 
@@ -34,12 +40,30 @@ class NoReadLockTest : PlatformTestCase() {
 
     fun testPidKill() = assertRefusesAReadLock(::terminateProcess)
 
+    fun testWslUserHome() = assertRefusesAReadLock(::readWslUserHome)
+
+    fun testExists() = assertRefusesAReadLock(::checkExists)
+
+    fun testHasEbinPath() = assertRefusesAReadLock(::findAnEbinPath)
+
+    fun testEachEbinPath() = assertRefusesAReadLock(::walkEbinPaths)
+
+    fun testHomeScan() = assertRefusesAReadLock(::scanHomes)
+
+    fun testRefreshingFind() = assertRefusesAReadLock(::findRefreshing)
+
     fun testEachRunsWithNoLock() {
         for (entryPoint in listOf(
             ::startCommandLine,
             ::startPtyCommandLine,
             ::resolveToolManagerEnvironment,
             ::terminateProcess,
+            ::readWslUserHome,
+            ::checkExists,
+            ::findAnEbinPath,
+            ::walkEbinPaths,
+            ::scanHomes,
+            ::findRefreshing,
         )) {
             onPooledThread { entryPoint() }
         }
@@ -76,5 +100,34 @@ class NoReadLockTest : PlatformTestCase() {
     private fun terminateProcess() {
         val ended = Mockito.mock(Process::class.java)
         ElixirDoubleSignalTerminator().performDoubleSignalTermination(ended) {}
+    }
+
+    private fun readWslUserHome() {
+        WslCompatServiceImpl().getWslUserHome(Mockito.mock(WSLDistribution::class.java))
+    }
+
+    private fun checkExists() {
+        WslCompatServiceImpl().exists(File(home))
+    }
+
+    private fun findAnEbinPath() {
+        SdkEbinPaths.hasEbinPath(home)
+    }
+
+    private fun walkEbinPaths() = SdkEbinPaths.eachEbinPath(home) {}
+
+    /** For a tool that nothing installs: an install the scan finds is canonicalized, which refuses a read lock itself. */
+    private fun scanHomes() {
+        val config = SdkHomeScan.Config(
+            toolName = "no-such-tool",
+            nixPattern = SdkHomePaths.nixPattern("no-such-tool"),
+            windowsDefaultPath = null,
+            elixirInstallScriptDirName = "no-such-tool",
+        )
+        SdkHomeScan.homePathByVersion(null, config)
+    }
+
+    private fun findRefreshing() {
+        WslCompatServiceImpl().findFileByPath(home, refresh = true)
     }
 }

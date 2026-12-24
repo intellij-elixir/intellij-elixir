@@ -10,12 +10,14 @@ import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.Paths
 import org.elixir_lang.sdk.wsl.wslCompat
+import org.elixir_lang.util.checkNoReadLock
 
 object SdkEbinPaths {
     private val LOGGER = Logger.getInstance(SdkEbinPaths::class.java)
 
     @JvmStatic
     fun eachEbinPath(homePath: String, ebinPathConsumer: (Path) -> Unit) {
+        checkNoReadLock("Reading an SDK's ebin folders")
         if (!wslCompat.isReachable(homePath)) {
             LOGGER.info("$homePath is in a WSL distribution that is not installed, so its ebin paths are not enumerated")
             return
@@ -58,6 +60,7 @@ object SdkEbinPaths {
 
     @JvmStatic
     fun hasEbinPath(homePath: String): Boolean {
+        checkNoReadLock("Reading an SDK's ebin folders")
         if (!wslCompat.isReachable(homePath)) return false
         val lib = Paths.get(homePath, "lib")
         var hasEbinPath = false

@@ -89,7 +89,11 @@ interface WslCompatService {
     fun knownInstalledDistributions(): List<WSLDistribution>? = getInstalledDistributions().takeIf { it.isNotEmpty() }
 
     /** [File.exists], but false without touching the file system for a path that is not [isReachable]. */
-    fun exists(file: File): Boolean = isReachable(file.path) && file.exists()
+    fun exists(file: File): Boolean {
+        checkNoReadLock("Checking whether a file exists")
+
+        return isReachable(file.path) && file.exists()
+    }
 
     /** Throws [ExecutionException] naming [what] for a path that is not [isReachable], before anything reads it. */
     @Throws(ExecutionException::class)
@@ -104,6 +108,7 @@ interface WslCompatService {
      * touching the file system for a path that is not [isReachable].
      */
     fun findFileByPath(path: String, refresh: Boolean = false): VirtualFile? {
+        if (refresh) checkNoReadLock("Refreshing a file")
         if (!isReachable(path)) return null
         val localFileSystem = LocalFileSystem.getInstance()
 
