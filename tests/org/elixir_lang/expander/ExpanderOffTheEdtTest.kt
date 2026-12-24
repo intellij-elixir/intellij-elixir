@@ -35,7 +35,6 @@ import org.elixir_lang.intellij_elixir.Quoter
 import org.elixir_lang.junit.onPooledThread
 import org.elixir_lang.model.psi.config.ConfigKeySymbol
 import org.elixir_lang.model.psi.config.caret
-import java.lang.ref.Reference
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -128,7 +127,6 @@ class ExpanderOffTheEdtTest : LegSdkFixtureTestCase() {
         val warm = offTheEdt { usagesIn("reader.ex", config, module) }
 
         assertEquals("on the EDT: $cold", "lib/reader.ex:3 __MODULE__", warm)
-        Reference.reachabilityFence(reader)
     }
 
     /**
@@ -153,7 +151,6 @@ class ExpanderOffTheEdtTest : LegSdkFixtureTestCase() {
         val warm = offTheEdt { resolved(reference) }
 
         assertEquals("on the EDT: \"$cold\", warm-up queued: $queued", "lib/b.ex:2", warm)
-        Reference.reachabilityFence(b)
     }
 
     /**
