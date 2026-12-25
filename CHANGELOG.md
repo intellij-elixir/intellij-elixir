@@ -1417,6 +1417,8 @@
 
 ### Build / CI
 
+- [#5216](https://github.com/intellij-elixir/intellij-elixir/pull/5216) [@sh41](https://github.com/sh41)
+  - **A pull request's longest Linux test job takes about 28 minutes, down from about 39.** Fixes [#5199](https://github.com/intellij-elixir/intellij-elixir/issues/5199).
 - [#5205](https://github.com/intellij-elixir/intellij-elixir/pull/5205) [@sh41](https://github.com/sh41)
   - **A pull request's longest Linux test job takes about 30 minutes, down from about 39.** Refs [#5199](https://github.com/intellij-elixir/intellij-elixir/issues/5199).
 - [#5128](https://github.com/intellij-elixir/intellij-elixir/pull/5128) [@sh41](https://github.com/sh41)
