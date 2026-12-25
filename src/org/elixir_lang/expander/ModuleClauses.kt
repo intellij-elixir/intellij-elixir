@@ -1,7 +1,10 @@
 package org.elixir_lang.expander
 
+import com.ericsson.otp.erlang.OtpErlangBitstr
+import com.ericsson.otp.erlang.OtpErlangObject
 import com.intellij.openapi.vfs.VirtualFile
 import org.elixir_lang.NameArity
+import org.elixir_lang.expander.interpreter.anyHeld
 import org.elixir_lang.lowering.ElixirAst
 import java.math.BigInteger
 import java.util.Collections
@@ -39,7 +42,8 @@ internal class ModuleClauses(
 
     /**
      * The bytes these clauses retain: each clause, each definition with none, each node its arguments, guards, body and
-     * records hold, each variable's version, each place, and the bytes of each binary those hold, once for each array.
+     * records hold and each term in one, each variable's version, each place, and the bytes of each binary those hold, once
+     * for each array.
      */
     fun weight(): Long {
         val clauses = definitions.values.flatMap { it.clauses.orEmpty() }
@@ -217,15 +221,26 @@ internal class ModuleClauses(
         /** As measured over the clauses of the Elixir 1.20.4 apps' `.beam`s, with their mirrors released. */
         const val BYTES_PER_NODE = 192L
 
-        /** The nodes under [roots], each once, and the bytes of each binary, once for each array. */
+        /** The nodes under [roots] and the terms they hold, each once, and the bytes of each binary, once for each array. */
         private fun weigh(roots: List<ElixirAst>): Long {
             val arrays = Collections.newSetFromMap(IdentityHashMap<ByteArray, Boolean>())
             var count = 0L
             var bytes = 0L
+            val add = { array: ByteArray -> if (arrays.add(array)) bytes += array.size }
+            val terms = ArrayList<OtpErlangObject>()
 
             eachNodeOnce(roots) { node ->
                 count++
-                if (node is ElixirAst.Literal.Binary && arrays.add(node.bytes)) bytes += node.bytes.size
+                when (node) {
+                    is ElixirAst.Literal.Binary -> add(node.bytes)
+                    is ElixirAst.Value -> terms += node.term
+                    else -> {}
+                }
+            }
+            anyHeld(terms) { term ->
+                count++
+                if (term is OtpErlangBitstr) add(term.binaryValue())
+                false
             }
 
             return BYTES_PER_NODE * count + bytes

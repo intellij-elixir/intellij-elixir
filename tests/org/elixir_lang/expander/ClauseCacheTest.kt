@@ -244,6 +244,15 @@ class ClauseCacheTest : PlatformTestCase() {
         assertEquals(999L, clauses(holder, a, "Elixir.B")!!.weight() - clauses(holder, a, "Elixir.C")!!.weight())
     }
 
+    /** A term no literal is made for weighs its binaries' bytes: here, those of a tuple of three `@t` injects. */
+    fun testAValueNoLiteralHoldsWeighsItsTerm() {
+        val a = add("a.ex", "defmodule A do\nend\n")
+        add("b.ex", "defmodule B do\n  @t {1, 2, \"${"x".repeat(1000)}\"}\n  def t, do: @t\nend\n")
+        add("c.ex", "defmodule C do\n  @t {1, 2, \"x\"}\n  def t, do: @t\nend\n")
+
+        assertEquals(999L, clauses(holder, a, "Elixir.B")!!.weight() - clauses(holder, a, "Elixir.C")!!.weight())
+    }
+
     /** A clause overridden without `super` weighs what its dispatch records retain: here, its call's binary. */
     fun testAnOverriddenClausesDispatchRecordsWeigh() {
         val a = add("a.ex", "defmodule A do\nend\n")
