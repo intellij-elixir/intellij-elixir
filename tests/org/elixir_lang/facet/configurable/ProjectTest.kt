@@ -6,9 +6,11 @@ import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.options.ConfigurationException
+import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.roots.ui.configuration.SdkComboBox
+import com.intellij.openapi.roots.ui.configuration.SdkListItem
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PsiTestUtil
@@ -22,16 +24,26 @@ import org.elixir_lang.facet.SdksService
 import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
 import org.elixir_lang.facet.sdkField
 import org.elixir_lang.facet.sdks.SdksPage
+import org.elixir_lang.facet.sdks.settingsScripted
 import org.elixir_lang.facet.shown
 import org.elixir_lang.mix.project._import.mixExs
 import org.elixir_lang.mix.project.found.stageUmbrella
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.NONE
+import org.elixir_lang.sdk.choice.ScriptedSdkDialog
+import org.elixir_lang.sdk.choice.isAdd
+import org.elixir_lang.sdk.choice.openPopup
 import org.elixir_lang.sdk.condition.paired
-import org.elixir_lang.sdk.erlang_dependent.pickInField
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
+import org.elixir_lang.sdk.erlang_dependent.Asked
+import org.elixir_lang.sdk.erlang_dependent.ScriptedFileChooserFactory
+import org.elixir_lang.sdk.erlang_dependent.elixirInstall
+import org.elixir_lang.sdk.erlang_dependent.pickInField
+import org.elixir_lang.sdk.erlang_dependent.registeredErlang
+import org.elixir_lang.sdk.erlang_dependent.tableSdksAt
+import org.elixir_lang.sdk.wsl.wslCompat
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
@@ -39,17 +51,14 @@ import org.elixir_lang.tool_manager.ToolManagerSettings
 import java.awt.Component
 import javax.swing.JButton
 import javax.swing.JComponent
+import javax.swing.SwingUtilities
 
 /** The small IDEs' Settings > Elixir page. */
 class ProjectTest : SmallIdeFacetHeavyTestCase() {
     private fun applyPick(pick: Sdk?) {
-        val page = Project(project)
-        Disposer.register(testRootDisposable) { page.disposeUIResources() }
-        val field = page.createComponent().sdkField()
-        page.reset()
-
-        field.pick(pick)
-        page.apply()
+        val page = OnePage()
+        page.field.pick(pick)
+        page.page.apply()
     }
 
     /** Picks [sdk]'s copy, or the "None" row. */
@@ -68,13 +77,187 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
         assertEquals("pick", FacetModelFixtures.storedName(module))
     }
 
-    fun testAPickNotYetInTheTableIsNamed() {
-        val pick = ProjectJdkImpl("not yet applied", ElixirSdkType.instance)
-        SdksService.getInstance()!!.getModel().addSdk(pick)
+    fun testAnSdkAddedOnItsPageAndNotYetAppliedOpensNothingAndIsNamed() {
+        val dialog = ScriptedSdkDialog(save = null).install(testRootDisposable)
+        val page = OnePage()
+        val added = ProjectJdkImpl("not yet applied", ElixirSdkType.instance)
 
-        applyPick(pick)
+        SdksService.getInstance()!!.getModel().addSdk(added)
+        page.field.pick(added)
+        SdkFixtures.settle()
+        page.page.apply()
 
+        assertEmpty("no page opens", dialog.opened)
         assertEquals("not yet applied", FacetModelFixtures.storedName(module))
+    }
+
+    /** The page of the one module. */
+    private inner class OnePage {
+        val page = Project(project)
+        val field: SdkComboBox
+
+        init {
+            Disposer.register(testRootDisposable) { page.disposeUIResources() }
+            field = page.createComponent().sdkField()
+        }
+
+        fun pickInPopup(matches: (SdkListItem) -> Boolean) {
+            field.selectedItem = field.openPopup().single(matches)
+        }
+    }
+
+    /** An Elixir install that a from-disk pick browses to and each popup detects; the SDKs made of it go after the test. */
+    private fun installOnDisk(): String {
+        SdkFixtures.asSmallIde(testRootDisposable)
+        val table = SdkFixtures.TableSnapshot()
+        Disposer.register(testRootDisposable) { table.restore() }
+        val home = elixirInstall("1.18.4", "27")
+        SdkFixtures.detectsElixir(home, testRootDisposable)
+        ScriptedFileChooserFactory(Asked(), home).install(testRootDisposable)
+        return home
+    }
+
+    private fun assertItsPagesOkGivesTheFieldTheSdk(pick: (SdkListItem) -> Boolean) {
+        val home = installOnDisk()
+        val erlang = registeredErlang("made's Erlang", "27.3.4")
+        val shown = OnePage()
+        val over = mutableListOf<Component?>()
+        settingsScripted(mutableListOf(), testRootDisposable) { parent, page ->
+            over += parent
+            val copy = page.selected!!
+            assertEquals("the field holds it meanwhile", copy.name, shown.field.shown)
+            page.pickErlang(copy, SdksPage.copy(erlang))
+            page.apply()
+            page.cancel()
+            true
+        }
+
+        shown.pickInPopup(pick)
+        SdkFixtures.settle()
+
+        assertTrue("one page, over the panel", SwingUtilities.isDescendingFrom(shown.field, over.single()))
+        val saved = tableSdksAt(home).single()
+        assertEquals(saved.name, shown.field.shown)
+        assertNull("nothing is written before Apply", FacetModelFixtures.storedName(module))
+        assertTrue("there is a change to apply", shown.page.isModified)
+
+        shown.page.apply()
+
+        assertEquals(saved.name, FacetModelFixtures.storedName(module))
+    }
+
+    fun testAnSdkAddedFromDiskIsSavedOnItsPageAndWrittenAtApply() = assertItsPagesOkGivesTheFieldTheSdk { it.isAdd() }
+
+    fun testADetectedInstallIsSavedOnItsPageAndWrittenAtApply() = assertItsPagesOkGivesTheFieldTheSdk { it is SdkListItem.SuggestedItem }
+
+    fun testAnSdkAddedUnderTheNameOfTheModulesDeletedOneAndRenamedOnItsPageIsGiven() {
+        val home = installOnDisk()
+        FacetModelFixtures.nameFacet(module, ElixirSdkType.instance.suggestSdkName(null, home))
+        val erlang = registeredErlang("made's Erlang", "27.3.4")
+        val shown = OnePage()
+        settingsScripted(mutableListOf(), testRootDisposable) { _, page ->
+            val copy = page.selected!!
+            assertEquals("precondition: the new SDK has the deleted one's name", FacetModelFixtures.storedName(module), copy.name)
+            page.pickErlang(copy, SdksPage.copy(erlang))
+            page.rename(copy, "renamed")
+            page.apply()
+            page.cancel()
+            true
+        }
+
+        shown.pickInPopup { it is SdkListItem.SuggestedItem }
+        SdkFixtures.settle()
+
+        assertEquals("renamed", shown.field.shown)
+
+        shown.page.apply()
+
+        assertEquals("renamed", FacetModelFixtures.storedName(module))
+    }
+
+    private fun assertItsPagesCancelPutsTheFieldBack(before: Sdk?, modified: Boolean, pick: (SdkListItem) -> Boolean) {
+        installOnDisk()
+        val shown = OnePage()
+        if (modified) shown.field.pick(before)
+        val fieldShowed = shown.field.shown
+        val held = SdksService.getInstance()!!.getModel().projectSdks.toMap()
+        val table = ProjectJdkTable.getInstance().allJdks.toList()
+        var opened = 0
+        settingsScripted(mutableListOf(), testRootDisposable) { _, page ->
+            opened++
+            page.cancel()
+            false
+        }
+
+        shown.pickInPopup(pick)
+        SdkFixtures.settle()
+
+        assertEquals("one page opened", 1, opened)
+        assertEquals(fieldShowed, shown.field.shown)
+        assertEquals(modified, shown.page.isModified)
+        assertEquals("the shared model", held, SdksService.getInstance()!!.getModel().projectSdks)
+        assertEquals("the table", table, ProjectJdkTable.getInstance().allJdks.toList())
+    }
+
+    fun testAnSdkAddedFromDiskAndCancelledPutsBackTheModulesOwn() {
+        FacetModelFixtures.assign(module, models.register("own"))
+
+        assertItsPagesCancelPutsTheFieldBack(before = null, modified = false) { it.isAdd() }
+    }
+
+    fun testADetectedInstallCancelledPutsBackAnEarlierPick() {
+        FacetModelFixtures.assign(module, models.register("own"))
+
+        assertItsPagesCancelPutsTheFieldBack(models.register("picked"), modified = true) { it is SdkListItem.SuggestedItem }
+    }
+
+    /** What the page picked before its new SDK opens nothing: the SDK leaves with nobody's page to save it. */
+    private fun assertNoPageOpensAndNoSdkIsLeft(beforeItOpens: (OnePage) -> Unit) {
+        val home = installOnDisk()
+        val dialog = ScriptedSdkDialog(save = null).install(testRootDisposable)
+        val page = OnePage()
+
+        page.pickInPopup { it is SdkListItem.SuggestedItem }
+        assertTrue("precondition: the shared model has it", sharedSdksAt(home).isNotEmpty())
+        beforeItOpens(page)
+        SdkFixtures.settle()
+
+        assertEmpty("no page opens", dialog.opened)
+        assertEmpty("the shared model", sharedSdksAt(home))
+    }
+
+    /** The shared model's SDKs at [home]. */
+    private fun sharedSdksAt(home: String): List<Sdk> =
+        SdksService.getInstance()!!.getModel().sdks.filter { wslCompat.pathsEqualWslAware(home, it.homePath) }
+
+    fun testAPickChangedBeforeItsPageOpensLeavesNoSdk() {
+        val picked = models.register("picked")
+
+        assertNoPageOpensAndNoSdkIsLeft {
+            it.field.pick(picked)
+            SdkFixtures.settle()
+            assertEquals("picked", it.field.shown)
+        }
+    }
+
+    fun testSettingsClosedBeforeThePageOpensLeavesNoSdk() = assertNoPageOpensAndNoSdkIsLeft { it.page.disposeUIResources() }
+
+    /** The shared model takes a table SDK in only on a later pass, and Reset reads the module's entry before it. */
+    fun testAnSdkTheModuleNamesThatTheTableGainsOpensNoPage() {
+        val dialog = ScriptedSdkDialog(save = null).install(testRootDisposable)
+        FacetModelFixtures.nameFacet(module, "gained")
+        val page = OnePage()
+        val table = SdkFixtures.TableSnapshot()
+        Disposer.register(testRootDisposable) { table.restore() }
+
+        val gained = ProjectJdkImpl("gained", ElixirSdkType.instance)
+        WriteAction.run<Throwable> { ProjectJdkTable.getInstance().addJdk(gained) }
+        page.page.reset()
+
+        SdkFixtures.waitUntil("the field shows the SDK the table gained") { page.field.shown == "gained" }
+        SdkFixtures.settle()
+        assertEmpty("no page opens", dialog.opened)
+        assertFalse("nothing to apply", page.page.isModified)
     }
 
     fun testNoSdkClearsTheName() {

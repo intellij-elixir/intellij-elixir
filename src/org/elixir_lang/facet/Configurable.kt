@@ -48,6 +48,7 @@ import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup.OwnSdk
 import org.elixir_lang.sdk.elixir.ModuleSdkStatus
+import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.Type
 import org.elixir_lang.sdk.elixir.sdk
 import org.elixir_lang.sdk.elixir.summaryHtml
@@ -104,12 +105,23 @@ abstract class Configurable(val module: Module, private val umbrellaApps: List<M
     private var opened: OwnSdk? = null
     private var shown: OwnSdk? = null
 
+    /** What the field showed before [shown]. */
+    private var previous: OwnSdk? = null
+
     /** The shared model's copy of the SDK the field shows, null when it shows none or one the model doesn't have. */
     private val selected: Sdk? get() = shown?.sdk?.let(projectSdksModel.projectSdks::get)
 
+    /** The shared model's Elixir SDKs that the field left out as on another machine than [project]'s. */
+    private val unlisted = mutableSetOf<Sdk>()
+
     private val follow: () -> Unit = ::followModel
     private val sdkModelListener = object : SdkModel.Listener {
-        override fun sdkAdded(sdk: Sdk) = followModel()
+        override fun sdkAdded(sdk: Sdk) {
+            // The field's Add and Detected rows list and pick the SDK they make before the model tells of it.
+            val key = projectSdksModel.findSdk(sdk)
+            if (key != null && (key === shown?.sdk || sdk in unlisted)) openAdded(key)
+            followModel()
+        }
 
         override fun beforeSdkRemove(sdk: Sdk) = followModel()
     }
@@ -194,7 +206,9 @@ abstract class Configurable(val module: Module, private val umbrellaApps: List<M
     @Suppress("UnstableApiUsage") // Project.getEelDescriptor is experimental.
     private fun elixirField(): SdkComboBox {
         val visible = SdkEnvironment.visibleFor(project.getEelDescriptor())
-        val model = SdkComboBoxModel.createSdkComboBoxModel(project, projectSdksModel, { it === Type.instance }, { false }) { visible(it) }
+        val model = SdkComboBoxModel.createSdkComboBoxModel(project, projectSdksModel, { it === Type.instance }) { sdk ->
+            visible(sdk).also { if (!it) unlisted += sdk }
+        }
         return SdkComboBox(model).apply { showNoneSdkItem() }
     }
 
@@ -231,13 +245,34 @@ abstract class Configurable(val module: Module, private val umbrellaApps: List<M
         // The platform's list keeps an invalid row once it has shown one, though the module's entry has changed since. The
         // combo tells of no selection made while it tells of another, so what it shows is read after this one.
         if (sdkField.selectedItem is SdkListItem.InvalidSdkItem) show(opened)
-        shown = when (val item = sdkField.selectedItem) {
+        val picked = when (val item = sdkField.selectedItem) {
             is SdkListItem.SdkItem -> OwnSdk(item.sdk.name, projectSdksModel.findSdk(item.sdk))
             is SdkListItem.InvalidSdkItem -> opened
             else -> null
         }
+        if (!sameSdk(picked, shown)) previous = shown
+        shown = picked
         updateStatusLabel()
         updateUmbrellaPanel()
+    }
+
+    /**
+     * Opens the page of [added], the shared model's key of the SDK the field's pick made, over the field once that pick is
+     * done. The field holds the SDK its OK saves, and goes back to what it showed before the pick on its Cancel. When the
+     * pick was changed or this panel closed first, or the SDK is [unlisted], no page opens. An SDK not saved leaves the
+     * shared model.
+     */
+    private fun openAdded(added: Sdk) {
+        val before = previous
+        val edited = !sameSdk(before, opened)
+        val scope = scope
+        ApplicationManager.getApplication().invokeLater({
+            if (scope.isActive && shown?.sdk === added) {
+                if (SdkPageInDialog.getInstance().editInSdkDialog(project, added, sdkField, made = true)) return@invokeLater
+                show(if (edited) before else opened)
+            }
+            if (!sdksService.inTable(added)) sdksService.takeOut(listOfNotNull(projectSdksModel.projectSdks[added]))
+        }, ModalityState.stateForComponent(sdkField))
     }
 
     /**
@@ -329,8 +364,9 @@ abstract class Configurable(val module: Module, private val umbrellaApps: List<M
         }
     }
 
-    override fun isModified(): Boolean =
-        !module.isDisposed && ((shown == null) != (opened == null) || shown?.sdk !== opened?.sdk)
+    override fun isModified(): Boolean = !module.isDisposed && !sameSdk(shown, opened)
+
+    private fun sameSdk(one: OwnSdk?, other: OwnSdk?): Boolean = (one == null) == (other == null) && one?.sdk === other?.sdk
 
     /** Settings applies every panel shown, changed or not, so an unchanged one writes nothing. */
     override fun apply() {

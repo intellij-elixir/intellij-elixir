@@ -217,7 +217,7 @@ class SdksService : Disposable {
 
     /** [copies], which the table never held, leave the model, and the open pages are told. */
     @RequiresEdt
-    private fun takeOut(copies: Collection<Sdk>) {
+    internal fun takeOut(copies: Collection<Sdk>) {
         if (copies.isEmpty()) return
         val model = model ?: return
         copies.forEach { leave(model, it) }

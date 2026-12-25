@@ -7,6 +7,7 @@ import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
+import com.intellij.openapi.roots.ui.configuration.SdkListItem
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.common.runAll
@@ -16,17 +17,19 @@ import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.choice.NONE
 import org.elixir_lang.sdk.choice.PROJECT_SDK
+import org.elixir_lang.sdk.choice.isAdd
+import org.elixir_lang.sdk.choice.openPopup
 import org.elixir_lang.sdk.condition.deleteOnDisk
 import org.elixir_lang.sdk.condition.paired
 import org.elixir_lang.sdk.condition.restoreOnDisk
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.ModuleSdkStatus
 import org.elixir_lang.sdk.elixir.SdkRenames
+import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.elixir.summaryHtml
+import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import org.elixir_lang.sdk.erlang_dependent.pickInField
 import org.elixir_lang.sdk.erlang_dependent.shownInField
-import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
-import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import java.awt.Component
 import java.awt.Container
 import javax.swing.JLabel
@@ -106,6 +109,16 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
         assertEquals("None first", NONE, rows.first())
         assertContainsElements(rows, "Elixir Module Test Projects")
         assertDoesntContain(rows, erlang.name, PROJECT_SDK)
+    }
+
+    fun testTheFieldsPopupOffersAnElixirSdkFromDiskAndADetectedInstall() {
+        val home = SdkFixtures.elixirHome("1.18.4")
+        SdkFixtures.detectsElixir(home, testRootDisposable)
+
+        val items = moduleConfigurable().createComponent().sdkField().openPopup()
+
+        assertTrue("one add action, Elixir's", items.filterIsInstance<SdkListItem.ActionItem>().single().isAdd())
+        assertEquals(home, items.filterIsInstance<SdkListItem.SuggestedItem>().single().homePath)
     }
 
     fun testAModuleWithNoSdkShowsNoneAndIsUnmodified() {
