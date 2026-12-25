@@ -187,7 +187,7 @@ class Configuration(name: String, project: Project, configurationFactory: Config
 
     override fun getConfigurationEditor(): SettingsEditor<out RunConfiguration> =
         SettingsEditorGroup<Configuration>().apply {
-            this.addEditor("Configuration", org.elixir_lang.distillery.configuration.Editor())
+            this.addEditor("Configuration", org.elixir_lang.distillery.configuration.Editor(project))
             this.addEditor(
                 "Interpreted Modules",
                 org.elixir_lang.debugger.configuration.interpreted_modules.Editor<Configuration>()

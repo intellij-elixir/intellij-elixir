@@ -2,6 +2,7 @@ package org.elixir_lang.mix.configuration;
 
 import com.intellij.application.options.ModulesComboBox;
 import com.intellij.openapi.module.Module;
+import com.intellij.openapi.project.Project;
 import org.elixir_lang.configuration.EditorHelper;
 import org.elixir_lang.mix.Configuration;
 import org.elixir_lang.mix.configuration.editor.ParametersPanel;
@@ -17,9 +18,16 @@ public final class Editor extends com.intellij.openapi.options.SettingsEditor<Co
     private JCheckBox runInModuleCheckBox;
     private ModulesComboBox modulesComboBox;
     private ParametersPanel parametersPanel;
+    private final Project project;
 
-    public Editor() {
+    public Editor(@NotNull Project project) {
+        // First: the form's setup code runs before the first use of a bound field, and calls createUIComponents()
+        this.project = project;
         runInModuleCheckBox.addActionListener(e -> modulesComboBox.setEnabled(runInModuleCheckBox.isSelected()));
+    }
+
+    private void createUIComponents() {
+        parametersPanel = new ParametersPanel(project);
     }
 
     @Override

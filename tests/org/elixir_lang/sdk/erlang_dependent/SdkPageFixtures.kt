@@ -182,13 +182,19 @@ internal class Asked {
 internal class ScriptedFileChooserFactory(private val asked: Asked, vararg homes: String) : FileChooserFactory() {
     private val homes = ArrayDeque(homes.toList())
 
-    override fun createPathChooser(descriptor: FileChooserDescriptor, project: Project?, parent: Component?): PathChooserDialog =
-        PathChooserDialog { _, callback ->
+    /** The project each chooser was given, in order. */
+    val projects = mutableListOf<Project?>()
+
+    override fun createPathChooser(descriptor: FileChooserDescriptor, project: Project?, parent: Component?): PathChooserDialog {
+        projects += project
+
+        return PathChooserDialog { _, callback ->
             asked.events += "home"
             homes.removeFirstOrNull()?.let { home ->
                 callback.accept(listOf(LocalFileSystem.getInstance().refreshAndFindFileByPath(home)!!))
             }
         }
+    }
 
     override fun createFileChooser(descriptor: FileChooserDescriptor, project: Project?, parent: Component?): FileChooserDialog =
         throw UnsupportedOperationException()
@@ -202,8 +208,9 @@ internal class ScriptedFileChooserFactory(private val asked: Asked, vararg homes
     override fun createFileTextField(descriptor: FileChooserDescriptor, showHidden: Boolean, parent: Disposable?): FileTextField =
         throw UnsupportedOperationException()
 
+    /** `MacroComboBoxWithBrowseButton` installs completion as it is built. */
     override fun installFileCompletion(field: JTextField, descriptor: FileChooserDescriptor, showHidden: Boolean, parent: Disposable?) =
-        throw UnsupportedOperationException()
+        Unit
 
     fun install(disposable: Disposable): ScriptedFileChooserFactory =
         also { ApplicationManager.getApplication().replaceService(FileChooserFactory::class.java, it, disposable) }

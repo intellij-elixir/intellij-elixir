@@ -4,6 +4,7 @@ import com.intellij.execution.ui.CommonProgramParametersPanel;
 import com.intellij.execution.ui.MacroComboBoxWithBrowseButton;
 import com.intellij.openapi.fileChooser.FileChooserDescriptor;
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory;
+import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.ComboBox;
 import com.intellij.openapi.ui.LabeledComponent;
 import com.intellij.ui.CollectionComboBoxModel;
@@ -29,13 +30,21 @@ public class ParametersPanel extends CommonProgramParametersPanel {
     private LabeledComponent<MacroComboBoxWithBrowseButton> releaseConfigDirectoryComponent;
     private LabeledComponent<MacroComboBoxWithBrowseButton> pipeDirectoryComponent;
     private LabeledComponent<JCheckBox> wantsPTYComponent;
+    private final Project project;
     private static final java.util.List<CodeLoadingMode> CODE_LOADING_MODE_LIST = Arrays.asList(null, CodeLoadingMode.EMBEDDED, CodeLoadingMode.INTERACTIVE);
     private static final java.util.List<Boolean> REPLACE_OS_VARS_LIST = Arrays.asList(null, false, true);
 
-    // The replacement constructor, taking the project, first ships in 2026.1.1.
-    @SuppressWarnings("deprecation")
-    public ParametersPanel() {
-        super();
+    public ParametersPanel(@NotNull Project project) {
+        super(false, project);
+        // Before init(), which builds the path fields with getProject()
+        this.project = project;
+        init();
+    }
+
+    /** The superclass knows only the project of a module context, which this panel never has. */
+    @Override
+    protected @NotNull Project getProject() {
+        return project;
     }
 
     @NotNull

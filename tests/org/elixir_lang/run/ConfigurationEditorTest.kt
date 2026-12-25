@@ -1,11 +1,19 @@
 package org.elixir_lang.run
 
+import com.intellij.execution.ui.CommonProgramParametersPanel
+import com.intellij.execution.ui.MacroComboBoxWithBrowseButton
 import com.intellij.openapi.options.SettingsEditor
 import com.intellij.openapi.options.SettingsEditorGroup
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.ui.components.fields.ExtendableTextField
+import com.intellij.util.ui.UIUtil
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.distillery.configuration.editor.CodeLoadingMode
+import org.elixir_lang.sdk.erlang_dependent.Asked
+import org.elixir_lang.sdk.erlang_dependent.ScriptedFileChooserFactory
 import org.elixir_lang.distillery.Configuration as DistilleryConfiguration
 import org.elixir_lang.distillery.configuration.Factory as DistilleryFactory
 import org.elixir_lang.elixir.Configuration as ElixirConfiguration
@@ -80,6 +88,40 @@ class ConfigurationEditorTest : PlatformTestCase() {
             "pipe directory" to it.pipeDirectory?.let(FileUtil::toSystemIndependentName),
             "wants PTY" to it.wantsPTY,
         )
+    }
+
+    fun testEveryFolderChooserIsGivenTheProject() {
+        val chooserFactory = ScriptedFileChooserFactory(Asked()).install(testRootDisposable)
+        val configurations = mapOf(
+            "elixir" to elixir(),
+            "iex" to iex(),
+            "iex.mix" to iexMix(),
+            "mix" to mix(),
+            "exunit" to exUnit(),
+            "espec" to espec(),
+            "distillery" to distillery(),
+        )
+        val choosers = mutableMapOf<String, Project?>()
+
+        configurations.forEach { (name, configuration) ->
+            val component = editor(configuration).component
+            val panel = UIUtil.findComponentsOfType(component, CommonProgramParametersPanel::class.java).single()
+            val pathFields = UIUtil.findComponentsOfType(component, MacroComboBoxWithBrowseButton::class.java)
+            val textFields = listOf((panel.workingDirectoryAccessor as TextFieldWithBrowseButton).textField) +
+                pathFields.map { it.editor.editorComponent }
+
+            textFields.forEachIndexed { index, textField ->
+                val before = chooserFactory.projects.size
+                (textField as ExtendableTextField).extensions.forEach { it.actionOnClick?.run() }
+
+                assertEquals("$name field $index opened one chooser", before + 1, chooserFactory.projects.size)
+                choosers["$name field $index"] = chooserFactory.projects.last()
+            }
+        }
+
+        // Working directory in all seven, and distillery's five path fields.
+        assertEquals(12, choosers.size)
+        assertEquals(choosers.mapValues { project }, choosers)
     }
 
     private fun <C : Configuration> assertEditorKeepsEveryField(

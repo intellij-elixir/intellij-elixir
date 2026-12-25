@@ -103,7 +103,7 @@ open class Configuration(name: String, project: Project, configurationFactory: C
 
     override fun getConfigurationEditor(): SettingsEditor<out RunConfiguration> =
             SettingsEditorGroup<Configuration>().apply {
-                this.addEditor("Configuration", org.elixir_lang.mix.configuration.Editor())
+                this.addEditor("Configuration", org.elixir_lang.mix.configuration.Editor(project))
                 this.addEditor("Interpreted Modules", org.elixir_lang.debugger.configuration.interpreted_modules.Editor<Configuration>())
             }
 
