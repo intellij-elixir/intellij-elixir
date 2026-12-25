@@ -61,7 +61,7 @@ Chosen option: "Slow work never runs under a lock or on a gesture", because only
   * changes the model in one write action applying a plan built outside the lock.
 
   Only a synchronous platform callback that can't suspend keeps a blocking read action, with `ProgressManager.checkCanceled()` in each loop.
-* Threading contracts are declared with the `@Requires...` annotations, and the build turns each into a runtime check. The installed plugin carries the read-lock checks, which log an error and never throw; the classes tests, `testUI` and `runIde` run carry every check: the read-lock checks log there too, and the others throw. An `inline` function's check doesn't reach the callers it is inlined into. A hand-written check stays only where an annotation can't state its contract, such as a check made on some paths only.
+* Threading contracts are declared with the `@Requires...` annotations, and the build turns each into a runtime check. The installed plugin carries the read-lock checks, which log an error and never throw; the classes tests, `testUI` and `runIde` run carry every check: the read-lock checks log there too, and the others throw. A method generated from the grammar has no check of its own: it reaches a hand-written method that has one. An `inline` function's check doesn't reach the callers it is inlined into. A hand-written check stays only where an annotation can't state its contract, such as a check made on some paths only.
 
 ### Consequences
 

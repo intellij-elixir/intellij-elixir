@@ -1438,6 +1438,8 @@ tasks.withType<InstrumentThreadingTask>().configureEach {
 val instrumentReadLockChecks = tasks.register<InstrumentThreadingClasses>("instrumentReadLockChecks") {
     checks = ThreadingChecks.READ_LOCK
     classesDirs.from(sourceSets.main.map { it.output.classesDirs })
+    // A generated method's `@RequiresReadLock` repeats the check of the hand-written method it reaches.
+    uncheckedSourceDirs.from("gen")
     outputDirectory = layout.buildDirectory.dir("threading/read-lock-checks")
 }
 
