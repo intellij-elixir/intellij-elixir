@@ -947,14 +947,18 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * known, with a [Uncertain.MODULE] gap.
      */
     private fun behaviours(at: At): List<String> =
-        when (val value = at.ownResult?.attributes?.behaviours) {
+        at.ownResult?.let { behaviours(it) ?: at.gap(Uncertain.MODULE) }.orEmpty()
+
+    /** The modules [result]'s `@behaviour`s name when its body ends, as atoms, newest first; `null` where they aren't known. */
+    private fun behaviours(result: ExpansionResult): List<String>? =
+        when (val value = result.attributes.behaviours) {
             null -> emptyList()
             is AttributeValue.Known -> when (val term = value.term) {
                 is Term.Atom -> listOf(term.name)
                 is Term.List -> term.elements.filterIsInstance<Term.Atom>().map(Term.Atom::name)
                 else -> emptyList()
             }
-            is AttributeValue.Held, AttributeValue.Unknown -> at.gap(Uncertain.MODULE)
+            is AttributeValue.Held, AttributeValue.Unknown -> null
         }
 
     /**
@@ -2396,7 +2400,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         }
     }
 
-    /** [Implementation.processProtocols]'s protocols, the one reading of a `defimpl`'s protocol with "Run the expander" on. */
+    /** [Implementation.processProtocols]'s protocols. */
     @RequiresReadLock
     override fun protocols(defimpl: Call, consumer: Processor<in PsiElement>): Boolean =
         Implementation.processProtocols(defimpl, consumer)
@@ -2411,6 +2415,41 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             declared != protocol &&
                 (protocol !is BeamModule || declared !is Call ||
                     CanonicallyNamedImpl.identity(declared)?.let { it != indexName(protocol) } ?: true)
+        }
+
+    /** The `@behaviour`s of the module [definition] is in as it compiles, else those written around [definition]. */
+    @RequiresReadLock
+    override fun behaviours(definition: Call): Set<String> = compiledBehaviours(definition) ?: super.behaviours(definition)
+
+    /** [implementedBehaviours] of the module [definition] is in; `null` where the expansion can't say, as in a `quote`. */
+    @RequiresReadLock
+    private fun compiledBehaviours(definition: Call): Set<String>? {
+        if (enclosingQuote(definition) != null) return null
+        val at = at(definition)?.takeIf { it.uncertain == null } ?: return null
+
+        return at.ownResult?.let { implementedBehaviours(it, at.inputs.level) }?.toSet()
+    }
+
+    /**
+     * The index names of [result]'s `@behaviour`s when its body ends, in the order written, but for the protocol a
+     * `defimpl` names as one, which [protocols] gives; `null` where they aren't known, or the body didn't reach its end.
+     */
+    private fun implementedBehaviours(result: ExpansionResult, level: ElixirLanguageLevel): List<String>? {
+        if (!ranToItsEnd(result)) return null
+        val behaviours = behaviours(result) ?: return null
+        val implemented = result.attributes.final[implementationAttribute(level)]
+        val protocol = implemented?.let {
+            (it as? AttributeValue.Known)?.term?.keyfind("protocol") as? Term.Atom ?: return null
+        }?.name
+
+        return behaviours.filter { it != protocol }.map(Module::indexName).asReversed()
+    }
+
+    /** Whether [result]'s body ran to its end, so an attribute holds all the body gave it. */
+    private fun ranToItsEnd(result: ExpansionResult): Boolean =
+        when (result.ended) {
+            ExpansionResult.Ended.Compiled, ExpansionResult.Ended.Tainted -> true
+            is ExpansionResult.Ended.Raised, is ExpansionResult.Ended.Crashed, is ExpansionResult.Ended.Stopped -> false
         }
 
     @RequiresReadLock
@@ -2430,12 +2469,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         for (result in results) {
             ProgressManager.checkCanceled()
 
-            when (result.ended) {
-                ExpansionResult.Ended.Compiled, ExpansionResult.Ended.Tainted -> Unit
-                // The attribute holds only the tests registered before the body ended.
-                is ExpansionResult.Ended.Raised, is ExpansionResult.Ended.Crashed, is ExpansionResult.Ended.Stopped ->
-                    return null
-            }
+            if (!ranToItsEnd(result)) return null
         }
 
         val (registering, other) = results.partition { EX_UNIT_TESTS_ATTRIBUTE in it.attributes.final }

@@ -48,7 +48,6 @@ import org.elixir_lang.heex.xml.HeexComponentResolver
 import org.elixir_lang.injection.PsiLanguageInjectionHost
 import org.elixir_lang.model.psi.alias.AliasSymbol
 import org.elixir_lang.model.psi.atom.AtomReference
-import org.elixir_lang.model.psi.callback.BehaviourMembership
 import org.elixir_lang.model.psi.callback.Callback
 import org.elixir_lang.model.psi.callback.CallbackImplementation
 import org.elixir_lang.model.psi.function.FunctionArityKeywordPairReference
@@ -104,7 +103,7 @@ import java.util.concurrent.Callable as JCallable
  * - A [FunctionSymbol] additionally contributes each **call site** that dispatches to it.
  *
  * Candidates are found by a name-anchored text search (efficient, only visits files containing the
- * name); behaviour membership is resolved via [BehaviourMembership].
+ * name).
  */
 @Suppress("UnstableApiUsage")
 internal object ElixirUsageQueries {
