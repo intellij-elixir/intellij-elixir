@@ -52,9 +52,11 @@ object ElixirLanguageLevelResolver {
         // Before the read-access assertion below, and before touching the module model: an override
         // needs neither, which is what lets the parser tests - light fixtures with a mock project
         // that has no module, no SDK and no ProjectFileIndex - resolve a language level at all.
-        element.project.getUserData(OVERRIDE_KEY)?.let { return it }
+        // A file knows its project; any other element walks up to its file to find it.
+        val containingFile = element.containingFile
+        (containingFile ?: element).project.getUserData(OVERRIDE_KEY)?.let { return it }
 
-        val file = hostOf(element.containingFile ?: return ElixirLanguageLevel.FALLBACK)
+        val file = hostOf(containingFile ?: return ElixirLanguageLevel.FALLBACK)
 
         // Parsing for a stub build reads this, where the platform flags a plain cached value. The stub-build value is held
         // on the file itself: the platform's other overloads hold it on the file's node, which loads a stub-backed tree.
