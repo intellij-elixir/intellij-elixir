@@ -17,7 +17,6 @@ import org.elixir_lang.sdk.SdkHomeHolds
 import com.intellij.openapi.projectRoots.ui.PathEditor
 import com.intellij.openapi.projectRoots.ui.SdkPathEditor
 import com.intellij.openapi.roots.OrderRootType
-import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.openapi.util.ActionCallback
 import com.intellij.openapi.util.Disposer
@@ -29,6 +28,7 @@ import com.intellij.ui.navigation.History
 import com.intellij.ui.navigation.Place
 import com.intellij.util.ui.GridBag
 import com.intellij.util.ui.JBUI
+import com.intellij.util.ui.NamedColorUtil
 import com.intellij.util.ui.UIUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -84,6 +84,10 @@ class Editor(private val sdkModel: SdkModel, private val history: History, priva
     private lateinit var mainPanel: JPanel
     private lateinit var tabbedPane: TabbedPaneWrapper
     private lateinit var homeFieldLabel: JLabel
+    private val versionLine = JLabel().apply {
+        foreground = NamedColorUtil.getErrorForeground()
+        isVisible = false
+    }
 
     init {
         createMainPanel()
@@ -124,6 +128,7 @@ class Editor(private val sdkModel: SdkModel, private val history: History, priva
         homeComponent.textField.isEditable = false
         homeFieldLabel = JLabel(homeFieldLabelValue)
         addRow(homeFieldLabel, homeComponent)
+        mainPanel.add(versionLine, rows.nextLine().next().next().fillCellHorizontally().weightx(1.0).insets(JBUI.insets(0, 2, 2, 10)))
 
         additionalDataPanel = JPanel(BorderLayout())
         addWideRow(additionalDataPanel, 0.0, JBUI.insets(2, 10, 0, 10))
@@ -208,6 +213,7 @@ class Editor(private val sdkModel: SdkModel, private val history: History, priva
         sdkPathEditorByOrderRootType.values.forEach { pathEditor -> pathEditor.reset(sdkModificator) }
         setHomePathValue(FileUtil.toSystemDependentName(sdk.homePath ?: ""))
         _versionString = null
+        versionLine.isVisible = false
         homeFieldLabel.text = homeFieldLabelValue
         updateAdditionalDataComponent()
 
@@ -308,12 +314,8 @@ class Editor(private val sdkModel: SdkModel, private val history: History, priva
                 clearAllPaths()
                 _versionString = dummySdk.versionString
 
-                if (_versionString == null) {
-                    Messages.showMessageDialog(
-                        ProjectBundle.message("sdk.java.corrupt.error", homePath),
-                        ProjectBundle.message("sdk.java.corrupt.title"), Messages.getErrorIcon()
-                    )
-                }
+                versionLine.text = ProjectBundle.message("sdk.java.corrupt.error", homePath)
+                versionLine.isVisible = _versionString == null
 
                 val sdkModificator = dummySdk.sdkModificator
 

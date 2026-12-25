@@ -6,6 +6,7 @@ import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.UI
 import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.options.ex.ConfigurableCardPanel
+import com.intellij.openapi.project.ProjectBundle
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkType
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
@@ -28,6 +29,7 @@ import org.elixir_lang.facet.sdks.Configurable
 import org.elixir_lang.facet.sdks.SdksPage
 import org.elixir_lang.sdk.ProcessOutput
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.choice.shown
 import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.getErlangSdk
@@ -38,6 +40,7 @@ import org.elixir_lang.sdk.wsl.WslCompatService
 import java.io.File
 import org.elixir_lang.facet.sdks.elixir.Configurable as ElixirSdksConfigurable
 import org.elixir_lang.facet.sdks.erlang.Configurable as ErlangSdksConfigurable
+import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -152,6 +155,55 @@ class EditorTest : PlatformTestCase() {
         val sdk = onEdt { pairedElixirSdkCopy("Browsed Elixir", SdkFixtures.erlangHomeWithEbin("27", "27.3.4"), homeA) }
 
         assertBrowsingKeepsTheNewHome(sdk, homeA, homeB)
+    }
+
+    fun testAnErlangHomeWithNoReadableVersionIsSaidUnderTheHomeFieldAndApplyStoresIt() {
+        val home = erlangHomeWithNoVersion()
+        val sdk = onEdt { erlangSdkCopy("Unversioned Erlang", SdkFixtures.erlangHomeWithEbin("27", "27.3.4")) }
+        val editor = onEdt { editor(sdk).also { ConfigurableCardPanel.createConfigurableComponent(it) } }
+
+        onEdt { editor.doSetHomePath(home, sdk.sdkType as SdkType) }
+
+        assertTrue("the page says the version can't be read", versionLineShown(editor, home))
+        onEdt { editor.apply() }
+        assertEquals(FileUtil.toSystemIndependentName(home), FileUtil.toSystemIndependentName(sdk.homePath!!))
+    }
+
+    fun testAReadableHomeClearsTheLineOnAnUnreadableOne() {
+        val home = erlangHomeWithNoVersion()
+        val editor = editorBrowsedTo(home, "Then Readable Erlang")
+
+        val readable = SdkFixtures.erlangHomeWithEbin("26", "26.2.5")
+
+        onEdt { editor.doSetHomePath(readable, ErlangSdkType.instance) }
+
+        assertFalse("a readable home has nothing to say", listOf(home, readable).any { versionLineShown(editor, it) })
+    }
+
+    fun testResetClearsTheLineOnAnUnreadableHome() {
+        val home = erlangHomeWithNoVersion()
+        val editor = editorBrowsedTo(home, "Then Reset Erlang")
+
+        onEdt { editor.reset() }
+
+        assertFalse("the page is back on its SDK's own home", versionLineShown(editor, home))
+    }
+
+    /** An editor of an Erlang SDK [name] browsed to [home], which its version line must name. */
+    private fun editorBrowsedTo(home: String, name: String): Editor {
+        val sdk = onEdt { erlangSdkCopy(name, SdkFixtures.erlangHomeWithEbin("27", "27.3.4")) }
+        val editor = onEdt { editor(sdk).also { ConfigurableCardPanel.createConfigurableComponent(it) } }
+        onEdt { editor.doSetHomePath(home, sdk.sdkType as SdkType) }
+        assertTrue("the page says the version can't be read", versionLineShown(editor, home))
+        return editor
+    }
+
+    private fun erlangHomeWithNoVersion(): String = FileUtil.createTempDirectory("erlang_unversioned", null, true)
+        .also { check(File(it, "lib/stdlib-1.0/ebin").mkdirs()) }.path
+
+    /** Whether [editor] shows the line saying [home]'s version can't be read. */
+    private fun versionLineShown(editor: Editor, home: String): Boolean = onEdt {
+        editor.createComponent().shown { it == ProjectBundle.message("sdk.java.corrupt.error", home) } != null
     }
 
     fun testAMarkedSdksNameFollowsItsHomeField() {
