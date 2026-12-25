@@ -126,8 +126,8 @@ class FunctionArityKeywordPairReference(
         private fun injectedChildCalls(module: Call, entrance: Call): List<Call> {
             val injected = mutableListOf<Call>()
             val state = ResolveState.initial().put(ENTRANCE, entrance)
-            val keepProcessing = { element: PsiElement, walkState: ResolveState ->
-                if (element is Call && !Import.reachedThroughImport(walkState)) injected += element
+            val keepProcessing = { element: PsiElement, _: ResolveState ->
+                if (element is Call) injected += element
                 true
             }
 
