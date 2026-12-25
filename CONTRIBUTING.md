@@ -569,10 +569,10 @@ Tests always run against IntelliJ IDEA. The legs are every declared IDEA version
   `WINDOWS_PATHS` in `.github/scripts/compose-legs.js`. A leg that is left out is not in the matrix at
   all, so it shows no check.
 
-Choose the marked pairs so that between them they cover each behaviour that exists in a middle Elixir
-and is gone again by the newest, not only the oldest and newest. A failure that only the nightly run finds
-turns `main` red, and its fix goes through an ordinary pull request. A pull request that regenerates
-per-version golden files is checked only on the versions it runs.
+Each marked pair adds two jobs to every pull request, so mark only a pair that finds bugs the other legs
+miss. A behaviour that only an unmarked Elixir has is first tested by the nightly run. A failure that only
+the nightly run finds turns `main` red, and its fix goes through an ordinary pull request. A pull request
+that regenerates per-version golden files is checked only on the versions it runs.
 
 A run on `main` whose head is a merge commit leaves out each leg that passed on the merged pull request
 head, when the merge left the code equal to that head and to the merge commit those legs checked out
@@ -656,14 +656,14 @@ runner still fail the job.
 ##### Reading a leg in the checks list
 
 Each leg is named after the axis its group varies, so the part that distinguishes it survives the
-checks list's truncation: `test (IDEA 2026.2.2)`, `test (1.19.5+28.4)` (Elixir + OTP),
+checks list's truncation: `test (IDEA 2026.2.2)`, `test (1.15.8+26.2.5.21)` (Elixir + OTP),
 `test (Win25, IDEA 2026.1.5)`. The same name is used for the leg's `Test Results (...)` check, so a
 row in one list maps to the other without translating.
 
 A leg that stopped **before its tests ran** says so in the name:
 
 ```
-Test Results (1.19.5+28.4, INCOMPLETE - failed at compile)
+Test Results (1.15.8+26.2.5.21, INCOMPLETE - failed at compile)
 ```
 
 That matters because the check's own title only ever describes the result files it found - a leg that
