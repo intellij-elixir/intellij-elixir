@@ -5,6 +5,8 @@ import com.intellij.openapi.module.ModuleTypeManager
 import com.intellij.openapi.project.getProjectDataPath
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.testFramework.HeavyPlatformTestCase
+import com.intellij.testFramework.IndexingTestUtil
+import com.intellij.testFramework.common.runAll
 import com.intellij.util.ThrowableRunnable
 import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.logs.UnexpectedLogs
@@ -17,6 +19,12 @@ abstract class HeavyTestCase : HeavyPlatformTestCase() {
         // VFS lets tests read the sandbox's system folder through the user home, which on Windows CI it is outside.
         VfsRootAccess.allowRootAccess(testRootDisposable, project.getProjectDataPath("").parent.toString())
     }
+
+    /** Waits for the indexing the test's last change queued, which would otherwise outlive the project and fail a later test. */
+    override fun tearDown() = runAll(
+        { project?.takeUnless { it.isDisposed }?.let { IndexingTestUtil.waitUntilIndexesAreReady(it) } },
+        { super.tearDown() },
+    )
 
     @Throws(Throwable::class)
     override fun runBare(testRunnable: ThrowableRunnable<Throwable>) {
