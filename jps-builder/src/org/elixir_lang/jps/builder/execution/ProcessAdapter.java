@@ -1,6 +1,7 @@
 package org.elixir_lang.jps.builder.execution;
 
 import com.intellij.execution.process.ProcessEvent;
+import com.intellij.execution.process.ProcessListener;
 import com.intellij.openapi.util.Key;
 import org.elixir_lang.jps.shared.CompilerOptions;
 import org.jetbrains.annotations.Contract;
@@ -13,9 +14,8 @@ import org.jetbrains.jps.incremental.messages.CompilerMessage;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-// JPS ProcessAdapter/Key APIs are deprecated/raw; no stable replacement available yet.
-@SuppressWarnings({"deprecation", "rawtypes"})
-public class ProcessAdapter extends com.intellij.execution.process.ProcessAdapter {
+@SuppressWarnings("rawtypes")
+public class ProcessAdapter implements ProcessListener {
     private static final Pattern COMPILATION_ERROR_PATTERN =
             Pattern.compile("^== Compilation error in file (?<file>.+) ==\n");
     private static final String INDENT = "  ";
