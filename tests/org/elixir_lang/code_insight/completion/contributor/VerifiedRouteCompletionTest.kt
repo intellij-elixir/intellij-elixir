@@ -326,6 +326,22 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         assertEquals("$NAME: $SHAPES_ROUTES", rowHeld(row))
     }
 
+    /** A route only a router's last complete run wrote, the raise since stopping before it, is not offered. */
+    fun testARouteARaisedRouterNoLongerReachesIsNotOffered() {
+        demo(SHAPES_CALLER.replace(ROUTE_SHAPES_ROUTER, "DemoWeb.EditedRouter")) ?: return
+        val router = demoFile("lib/edited_router.ex", editedRouter(""))
+        val row = ROWS[1]
+        val complete = coldThenWarm(row)
+
+        replace(FileDocumentManager.getInstance().getDocument(router.virtualFile)!!, editedRouter("  defoverridable nope: 0\n"))
+
+        assertEquals(
+            "under a segment: none\nunder a segment: offers /users/first /users/last /users/second\n" +
+                "under a segment: none\nunder a segment: offers /users/first /users/second",
+            "$complete\n${coldThenWarm(row)}",
+        )
+    }
+
     /** With the expander off nothing is offered, as the route list is the expander's. */
     fun testWithTheExpanderOffNothingIsOffered() {
         demo(expander = false) ?: return
@@ -417,6 +433,12 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
     /** Module [name], naming [router] in `@router`, which embeds the templates [templates] matches. */
     private fun ownerText(name: String, router: String, templates: String): String =
         "defmodule $name do\n  use Phoenix.Component\n  use Phoenix.VerifiedRoutes, endpoint: DemoWeb.Endpoint, router: $router\n\n  embed_templates \"$templates\"\nend\n"
+
+    /** `DemoWeb.EditedRouter`, with [raise] before the last of its routes. */
+    private fun editedRouter(raise: String): String =
+        "defmodule DemoWeb.EditedRouter do\n  use Phoenix.Router, helpers: false\n\n" +
+            "  get \"/users/first\", DemoWeb.PageController, :first\n  get \"/users/second\", DemoWeb.PageController, :second\n" +
+            "$raise  get \"/users/last\", DemoWeb.PageController, :last\nend\n"
 
     /** `lib/owner_user.ex`'s `OwnerUser`, held, requiring each of [required], which its run evaluates as dependencies. */
     private fun heldUser(vararg required: String) {

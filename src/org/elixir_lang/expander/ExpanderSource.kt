@@ -1915,8 +1915,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         fromItself: Boolean,
     ): List<Defined> {
         // A module whose run ended loads nowhere, so it is read as it held itself where it ended.
-        val ended = source.result?.ended?.endsRun == true
-        val result = known(at, source.result, if (ended) ExpansionResult::ownDefinitionsKnown else ExpansionResult::definitionsKnown)
+        val result = known(at, source.result, if (source.ended) ExpansionResult::ownDefinitionsKnown else ExpansionResult::definitionsKnown)
             ?: return emptyList()
         val defined = defined(at, source.file, result, name)
         if (compilerAdds(result, name, arity)) at.gap(Uncertain.UNPLACED)
@@ -1932,12 +1931,13 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         }
 
     /**
-     * How code at [at] reads what [source]'s module held. A module whose run ended loads nowhere: its own code, read
+     * How code at [at] reads what [source]'s module held. A module whose run ended, as where its
+     * [last complete run][ProjectModules.Located.Source.lastComplete] is read, loads nowhere: its own code, read
      * [fromItself] or from its env's module in its file, sees all it held, and anything else waits on it compiling, which
      * may define more, as past a stop, which gaps [at] where read from elsewhere.
      */
     private fun endedRead(at: At, source: ProjectModules.Located.Source, fromItself: Boolean): EndedRead {
-        val result = source.result?.takeIf { it.ended.endsRun } ?: return EndedRead.LOADS
+        val result = source.result?.takeIf { source.ended } ?: return EndedRead.LOADS
         val own = isOwn(at, source, result, fromItself)
         if (own && result.ownDefinitionsKnown) return EndedRead.OWN
         if (!own) at.gap(Uncertain.STOP)

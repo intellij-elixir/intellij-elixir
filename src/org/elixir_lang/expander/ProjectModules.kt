@@ -222,8 +222,15 @@ internal class ProjectModules(private val project: Project) {
         /** @property source the source [beam]'s library or SDK attaches, which writes its definitions, `null` where none */
         class Compiled(val beam: VirtualFile, val exports: ModuleExports, val source: ElixirFile?) : Located
 
-        /** @property result the module as [file]'s expansion compiled it, `null` where it didn't */
-        class Source(val file: ElixirFile, val result: ExpansionResult?) : Located
+        /**
+         * @property result the module as [file]'s expansion compiled it, `null` where it didn't
+         * @property lastComplete whether that expansion ended before the module's definitions were known, so that
+         *   [result] holds those of the module's last complete run that [file] still writes ([LastComplete.foundIn])
+         */
+        class Source(val file: ElixirFile, val result: ExpansionResult?, val lastComplete: Boolean = false) : Located {
+            /** Whether the module's run ended ([ExpansionResult.Ended.endsRun]), so that it loads nowhere. */
+            val ended: Boolean get() = lastComplete || result?.ended?.endsRun == true
+        }
     }
 
     /** The copy of [atom] Elixir loads for [asker], as [exports] and [struct] choose it. */
@@ -288,6 +295,7 @@ internal class ProjectModules(private val project: Project) {
                     is Copy.Source -> {
                         val file = if (copy.virtualFile == fileOf(asker)) asker as? ElixirFile ?: copy.file else copy.file
                         val held = hold(file) ?: return null
+                        lastCompleteOf(held, file, copy.virtualFile, atom)?.let { return Located.Source(file, it, lastComplete = true) }
 
                         if (held.loaded.answer(atom, choice.parents) == null) {
                             if (held.expansion.assumed) {
@@ -307,6 +315,23 @@ internal class ProjectModules(private val project: Project) {
                     }
                 }
         }
+
+    /**
+     * [atom]'s module from its last complete run, as [file] writes it now, where [held], [file]'s expansion, doesn't know
+     * what the module defines because the module's run ended, or the file's before it reached the module; `null`
+     * where [held] knows, or no complete run is kept.
+     */
+    private fun lastCompleteOf(held: Held, file: ElixirFile, virtualFile: VirtualFile, atom: String): ExpansionResult? {
+        if (atom in held.results) return null
+        val current = ended(held.expansion, atom)
+        if (!(current?.cutShort ?: held.mayHaveLeftModules)) return null
+        val kept = lastComplete[virtualFile]?.get(atom)?.takeIf { it.isCurrent(held.loaded.inputs, virtualFile) } ?: return null
+        held.found[atom]?.takeIf { it.of === kept }?.let { return it.result }
+        val result = LastComplete.modular(file, atom)?.let { kept.run?.foundIn(it, current, held.loaded.inputs.level) }
+        held.found[atom] = Found(kept, result)
+
+        return result
+    }
 
     /** [atom]'s module as [expansion] held it where its run [ended][ExpansionResult.Ended.endsRun]; `null` where none did. */
     private fun ended(expansion: FileExpansion, atom: String): ExpansionResult? =
@@ -1746,7 +1771,13 @@ internal class ProjectModules(private val project: Project) {
     ) {
         /** Whether the file may write a module that its run never compiled. */
         val mayHaveLeftModules: Boolean get() = expansion.endsRun || loaded.uncompiled != null
+
+        /** What [lastCompleteOf] found of each module in this expansion's text. */
+        val found = ConcurrentHashMap<String, Found>()
     }
+
+    /** The module [of] a last complete run as a file writes it now, `null` where it doesn't write it once. */
+    private class Found(val of: Kept, val result: ExpansionResult?)
 
     /** The text of [file] as a run compiled it. */
     private class CompiledText(file: ElixirFile) {

@@ -2,6 +2,7 @@ package org.elixir_lang.code_insight.completion
 
 import com.intellij.codeInsight.lookup.LookupElementPresentation
 import org.elixir_lang.declaration.ExpanderSettingTestCase
+import org.elixir_lang.expander.edit
 
 /**
  * What basic completion offers as a struct's keys are typed, as IEx's `container_context` does: where the caret is the
@@ -157,6 +158,38 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
     }
 
     fun testAtAnAliasedStructTheWalkOffersNoField() = assertNoField("%Point{<caret>}", "alias Geo.Point\n\n  ")
+
+    fun testAStructsFieldsAreOfferedWhileAnEditRaisesBeforeItsDefstructWithTheExpanderOn() =
+        assertOfferedOnceEdited("  defstruct [:a, :b]\n", "  1.f()\n  defstruct [:a, :b]\n", "a", "b")
+
+    fun testAnEditedStructsNewFieldsAreOfferedWhileItsModuleRaisesAfterItWithTheExpanderOn() =
+        assertOfferedOnceEdited("  defstruct [:a, :b]\n", "  defstruct [:c, :d]\n  defoverridable nope: 0\n", "c", "d")
+
+    /** The fields it had may be ones the edit removed, which its first line alone doesn't show. */
+    fun testAStructEditedPastItsFirstLineOffersNoFieldWhileItsModuleRaisesBeforeItWithTheExpanderOn() =
+        assertOfferedOnceEdited("  defstruct [\n    :a,\n    :b\n  ]\n", "  1.f()\n  defstruct [\n    :c,\n    :b\n  ]\n")
+
+    fun testAStructOfAnAttributesFieldsOffersThemWhileItsModuleRaisesWithTheExpanderOn() =
+        assertOfferedOnceEdited("  @fields [:a, :b]\n  defstruct @fields\n", "  1.f()\n  @fields [:a, :b]\n  defstruct @fields\n", "a", "b")
+
+    fun testAStructOfAnEditedAttributesFieldsOffersNoFieldWhileItsModuleRaisesWithTheExpanderOn() =
+        assertOfferedOnceEdited("  @fields [:a, :b]\n  defstruct @fields\n", "  1.f()\n  @fields [:c, :b]\n  defstruct @fields\n")
+
+    fun testAStructOfAnAttributeWrittenAgainOffersNoFieldWhileItsModuleRaisesWithTheExpanderOn() =
+        assertOfferedOnceEdited(
+            "  @fields [:a, :b]\n  defstruct @fields\n",
+            "  1.f()\n  @fields [:a, :b]\n  @fields [:c, :d]\n  defstruct @fields\n",
+        )
+
+    /** Which fields are enforced is the struct's as well, though its `defstruct` doesn't write the attribute. */
+    fun testAStructWhoseEnforcedKeysAreEditedOffersNoFieldWhileItsModuleRaisesWithTheExpanderOn() =
+        assertOfferedOnceEdited("  @enforce_keys [:a]\n  defstruct [:a, :b]\n", "  1.f()\n  @enforce_keys [:b]\n  defstruct [:a, :b]\n")
+
+    fun testAStructAMacroWritesOffersItsFieldsWhileItsModuleRaisesWithTheExpanderOn() =
+        assertOfferedOnceEdited(schema(":a, :b"), "  1.f()\n${schema(":a, :b")}", "a", "b")
+
+    fun testAStructAMacroWritesOffersNoFieldOnceItsCallIsEditedWhileItsModuleRaisesWithTheExpanderOn() =
+        assertOfferedOnceEdited(schema(":a, :b"), "  1.f()\n${schema(":c, :b")}")
 
     fun testAnAliasedStructsFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
         assertOffered("%Point{<caret>}", "alpha", "beta", before = "alias Geo.Point\n\n  ")
@@ -542,6 +575,35 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
 
         assertSameElements(myFixture.shownLookupStrings(), *fields)
     }
+
+    fun testAStructABeforeCompileCallbackWritesOffersItsFieldsWhileItsModuleRaisesWithTheExpanderOn() =
+        assertOfferedOnceEdited("  @before_compile Fx.Schema\n", "  1.f()\n  @before_compile Fx.Schema\n", "a", "b")
+
+    fun testAStructABeforeCompileCallbackWritesOffersNoFieldOnceAnAttributeIsWrittenWhileItsModuleRaisesWithTheExpanderOn() =
+        assertOfferedOnceEdited("  @before_compile Fx.Schema\n", "  1.f()\n  @before_compile Fx.Schema\n  @fields [:c]\n")
+
+    /**
+     * At `%Fx.Struct{}`, `a` and `b` while the module's body is [before], and then [fields] once it is edited to be [after].
+     */
+    private fun assertOfferedOnceEdited(before: String, after: String, vararg fields: String) = withTheExpanderOn {
+        myFixture.addFileToProject(
+            "lib/schema.ex",
+            "defmodule Fx.Schema do\n  defmacro schema(do: fields) do\n    quote do\n      defstruct unquote(fields)\n    end\n  end\n\n" +
+                "  defmacro __before_compile__(_), do: quote(do: defstruct([:a, :b]))\nend\n",
+        )
+        val struct = myFixture.addFileToProject("lib/struct.ex", "defmodule Fx.Struct do\n${before}end\n")
+        assertSameElements(offeredOfStruct(), "a", "b")
+
+        edit(project, struct, "defmodule Fx.Struct do\n${after}end\n")
+
+        assertSameElements(offeredOfStruct(), *fields)
+    }
+
+    /** What is offered at `%Fx.Struct{}` of the names the tests give its fields. */
+    private fun offeredOfStruct(): List<String> =
+        myFixture.shownLookupStrings("user.ex", text("%Fx.Struct{<caret>}")).filter { it in listOf("a", "b", "c", "d") }
+
+    private fun schema(fields: String): String = "  require Fx.Schema\n\n  Fx.Schema.schema do\n    [$fields]\n  end\n"
 
     private fun assertNoField(body: String, before: String = "") {
         configure(body, before)
