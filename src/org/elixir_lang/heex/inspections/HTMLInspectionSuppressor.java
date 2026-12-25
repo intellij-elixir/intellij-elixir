@@ -27,9 +27,10 @@ public class HTMLInspectionSuppressor implements InspectionSuppressor {
                 TemplateOutputKt.elixirWritesAttributesOf(tag);
             // Only valid HEEx component or slot syntax is suppressed; a dotted or colon-prefixed
             // name that Phoenix.LiveView.HTMLEngine.classify_type/1 would reject is flagged like any typo.
-            // CheckEmptyTagInspection has no exported constant for its short name, CheckEmptyScriptTag.
-            case XmlEntitiesInspection.TAG_SHORT_NAME, "CheckEmptyScriptTag" ->
+            case XmlEntitiesInspection.TAG_SHORT_NAME ->
                 HeexPsiKt.isInHeex(tag) && ComponentTagName.parse(tag.getName()) != null;
+            // Phoenix writes `<div />` as `<div></div>`. CheckEmptyTagInspection exports no constant for this name.
+            case "CheckEmptyScriptTag" -> HeexPsiKt.isInHeex(tag);
             default -> false;
         };
     }

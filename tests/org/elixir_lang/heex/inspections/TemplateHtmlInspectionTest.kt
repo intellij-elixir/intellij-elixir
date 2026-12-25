@@ -87,6 +87,13 @@ class TemplateHtmlInspectionTest : PlatformTestCase() {
         assertReported(MISSING, expected = true, sigils("H", "<img src=\"a.png\">", "<optgroup></optgroup>") + sigils("L", "<img src=\"a.png\">"))
     }
 
+    fun testSelfClosedTagInHeex() = assertReported(
+        EMPTY_TAG, expected = false,
+        listOf("<div />", "<span class={@c} />", "<textarea />", "<div {@rest} />").map { "heex" to it }
+    )
+
+    fun testSelfClosedTagInEex() = assertReported(EMPTY_TAG, expected = true, listOf("eex" to "<div />", "leex" to "<div />"))
+
     private fun sigils(name: String, vararg tags: String) = tags.flatMap {
         listOf("ex" to "defmodule A do\n  def r(assigns), do: ~$name|$it|\nend\n", "ex" to "defmodule A do\n  def r(assigns) do\n    ~$name\"\"\"\n    $it\n    \"\"\"\n  end\nend\n")
     }
@@ -111,3 +118,4 @@ private const val LIVE_TITLE_TAG = "<%= live_title_tag @t %>"
 private const val IF_META = "<%= if @a do %><meta charset=\"utf-8\"><% end %>"
 private val TITLE = Regex("Missing required 'title' element")
 private val MISSING = Regex("Missing required '(alt|lang)' attribute|doesn't have required attribute")
+private val EMPTY_TAG = Regex("Empty tag doesn't work in some browsers")
