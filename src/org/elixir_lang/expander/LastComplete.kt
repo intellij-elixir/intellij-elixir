@@ -38,6 +38,7 @@ import org.elixir_lang.psi.call.name.Function.USE
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil
 import org.elixir_lang.psi.impl.call.finalArguments
+import org.elixir_lang.psi.impl.call.stabBodyChildExpressions
 import org.elixir_lang.psi.impl.siblingExpressions
 import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.operation.Match
@@ -52,6 +53,7 @@ import org.elixir_lang.structure_view.element.CallDefinitionHead
  * module as its file writes it now, whose run a raise ends, still answers what both texts hold ([foundIn]).
  */
 internal class LastComplete private constructor(private val file: VirtualFile, private val result: ExpansionResult, body: Body) {
+    private val definitions = body.definitions
     private val writes = HashMap<Pair<TextRange, NameArity>, NthWrite>()
     private val calls = HashMap<TextRange, WrittenCall>()
 
@@ -72,9 +74,13 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
     /** The heads of its `@callback`s and `@macrocallback`s. */
     private val typespecHeads: List<TypespecHead> get() = result.attributes.callbacks.orEmpty() + result.attributes.macrocallbacks.orEmpty()
 
+    /** What a `@before_compile` callback's output was made from, `null` where the module has none. */
+    private val outline: Outline? =
+        if ((result.table.entries.values.flatMap { it.heads }.map { it.injected } + typespecHeads.map { it.injected }).any(::isCallbacks)) body.outline else null
+
     init {
         for ((nameArity, entry) in result.table.entries) {
-            entry.heads.forEach { place(body, nameArity, it.at, it.injected) }
+            (entry.heads + overridden(nameArity).map { it.head }).forEach { place(body, nameArity, it.at, it.injected) }
         }
         for (head in typespecHeads) {
             place(body, head.nameArity, head.at, head.injected)
@@ -89,7 +95,7 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
         entry.heads.all { head ->
             // The doc of the one it replaced may be the one recorded.
             head.injected != null && !takesFromAbove(head.injected.call.meta.origin) &&
-                result.table.replaced(nameArity).isEmpty()
+                (isCallbacks(head.injected) || result.table.replaced(nameArity).isEmpty())
         }
     }.keys
 
@@ -103,6 +109,13 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
 
         return result.table.entries.values.none { entry -> entry.heads.any { it.at.meta.origin.startOffset in written.endOffset until call.startOffset } }
     }
+
+    /** The heads the module wrote for [nameArity] that another, as one a `@before_compile` callback injected, replaced. */
+    private fun overridden(nameArity: NameArity): List<DefinitionTable.Written> =
+        result.table.replaced(nameArity).filter { it.head.injected == null }
+
+    /** Whether a `@before_compile` callback's output is what [injected] a head: its call is the module. */
+    private fun isCallbacks(injected: DefinitionTable.Injected?): Boolean = injected?.call?.meta?.origin == result.origin
 
     private fun place(body: Body, nameArity: NameArity, at: ElixirAst, injected: DefinitionTable.Injected?) {
         ProgressManager.checkCanceled()
@@ -148,7 +161,8 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
         val finder = Finder(Body(modular), structHeld = held.struct != null)
         val entries = LinkedHashMap<NameArity, DefinitionTable.Entry>()
         for ((nameArity, entry) in result.table.entries) {
-            finder.entry(nameArity, entry)?.let { entries[nameArity] = finder.beside(nameArity, it, held.table) }
+            (finder.entry(nameArity, entry) ?: finder.overridden(nameArity, entry))
+                ?.let { entries[nameArity] = finder.beside(nameArity, it, held.table) }
         }
         val attributes = held.attributes
 
@@ -193,6 +207,14 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
      * @property structHeld whether the run a raise ended recorded a struct, which is then the module's
      */
     private inner class Finder(private val now: Body, private val structHeld: Boolean) {
+        /** Whether each `@before_compile` callback, which can read the whole module, would inject what it did. */
+        private val callbacksHold: Boolean by lazy(LazyThreadSafetyMode.NONE) {
+            outline != null && definitions == now.definitions && now.outline?.let(outline::holdsIn) == true &&
+                result.table.entries.all { (nameArity, entry) ->
+                    entry.heads.all { isCallbacks(it.injected) || range(nameArity, it.at, it.injected) != null }
+                }
+        }
+
         fun entry(nameArity: NameArity, entry: DefinitionTable.Entry): DefinitionTable.Entry? {
             // The module has since written its own, in place of one it hadn't.
             if (nameArity !in ownToo && now.writes(nameArity)) return null
@@ -204,6 +226,16 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
             val defaults = heads.maxOf { now.writeAt(it.at.meta.origin, nameArity)?.write?.defaults ?: entry.defaults }
 
             return entry.copy(heads = heads, defaults = minOf(entry.defaults, defaults))
+        }
+
+        /** [nameArity]'s [entry] as the module's own heads made it, before what replaced them, which wasn't found. */
+        fun overridden(nameArity: NameArity, entry: DefinitionTable.Entry): DefinitionTable.Entry? {
+            val written = overridden(nameArity).ifEmpty { return null }
+
+            return entry(
+                nameArity,
+                entry.copy(kind = written.last().kind, heads = written.map { it.head }, defaults = written.maxOf { it.defaults }, default = false),
+            )
         }
 
         /**
@@ -230,7 +262,7 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
         /** Whether the calls that injected [nameArity] are found by their whole text, which can give its doc on any line. */
         fun isWhole(nameArity: NameArity): Boolean =
             result.table.entries.getValue(nameArity).heads.mapNotNull { it.injected }
-                .all { found(it.call.meta.origin, whole = true) != null }
+                .all { if (isCallbacks(it)) callbacksHold else found(it.call.meta.origin, whole = true) != null }
 
         /** [kept]'s found, then those of [held] written elsewhere; `null` where neither is known. */
         fun callbacks(kept: List<TypespecHead>?, held: List<TypespecHead>?): List<TypespecHead>? {
@@ -252,6 +284,7 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
             ProgressManager.checkCanceled()
 
             val range = when {
+                isCallbacks(injected) -> now.modular.textRange.takeIf { callbacksHold }
                 structHeld && buildsStruct(nameArity) -> null
                 else -> range(nameArity, at, injected)
             } ?: return null
@@ -277,8 +310,13 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
         private fun found(origin: TextRange, whole: Boolean): TextRange? = calls[origin]?.let { now.find(it, whole) }
     }
 
+    private sealed interface Definition
+
+    /** The call, [text], that defines what its head doesn't say, as a `defdelegate`, a `defexception` or a `def unquote(name)()`. */
+    private data class Generated(val text: String) : Definition
+
     /** What a `def` or a callback is written as, whatever its arguments and body are. */
-    private data class Write(val name: String, val arity: ArityKnowledge, val capabilities: Capabilities, val form: Form) {
+    private data class Write(val name: String, val arity: ArityKnowledge, val capabilities: Capabilities, val form: Form) : Definition {
         val defaults: Int get() = (arity as? ArityKnowledge.Range)?.let { it.maximum - it.minimum } ?: 0
     }
 
@@ -325,6 +363,22 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
         fun attribute(name: String, at: Int): Boolean = after("@$name", at) || name !in DOCS && after(ATTRIBUTES, at)
     }
 
+    /**
+     * What a module is written as but for its definitions.
+     *
+     * @property statements the text of each of its body's statements that defines nothing
+     * @property attributes the text of each of those that writes an attribute
+     * @property given the texts of the statements above the module that give it what it reads
+     */
+    private class Outline(private val statements: List<String>, private val attributes: List<String>, private val given: List<String>) {
+        /** Whether [now] writes the statements this does, and beside them none that writes an attribute. */
+        fun holdsIn(now: Outline): Boolean {
+            val rest = now.statements.iterator()
+
+            return attributes == now.attributes && given == now.given && statements.all { it in Sequence { rest } }
+        }
+    }
+
     /** A module as its file writes it: what [modular]'s own body holds, and no nested module's. */
     private class Body(val modular: Call) {
         private val text = modular.containingFile.text
@@ -342,14 +396,19 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
                     emptyList()
                 }
             }
-        private val heads: List<Pair<Write, TextRange>> =
+        private val written: List<Pair<Definition, TextRange>> =
             declaring.flatMap { (call, writes) ->
                 // A `defdelegate`'s target, and the arity an `unquote_splicing` gives, are for the whole call to say.
-                writes.takeUnless { it.any { write -> write.form == Form.DELEGATION || write.arity is ArityKnowledge.Open } }.orEmpty()
-                    .map { it to call.textRange }
+                val spelled = writes.takeUnless { it.any { write -> write.form == Form.DELEGATION || write.arity is ArityKnowledge.Open } }.orEmpty()
+
+                spelled.ifEmpty { listOf(Generated(call.text)) }.map { it to call.textRange }
             }
+        private val heads = written.mapNotNull { (definition, range) -> (definition as? Write)?.let { it to range } }
         private val headsAt = heads.groupBy({ it.second }, { it.first })
         private val rangesOf = heads.groupBy({ it.first }, { it.second })
+
+        /** The definitions it writes, in order. */
+        val definitions: List<Definition> get() = written.map { it.first }
 
         /** What each statement gives and reads, and its text, read once: every test of a test file can read what each before it gives. */
         private val givesOf = HashMap<PsiElement, Set<String>>()
@@ -359,6 +418,21 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
 
         /** Each search's one range, or none: a call can depend on every one before it. */
         private val foundAs = HashMap<Pair<WrittenCall, Boolean>, List<TextRange>>()
+
+        /** `null` where it has no `do` block to read. */
+        val outline: Outline? by lazy(LazyThreadSafetyMode.NONE) {
+            modular.stabBodyChildExpressions()?.let { body ->
+                val statements = body
+                    .filterNot(::defines)
+                    .toList()
+
+                Outline(
+                    statements.map(::textOf),
+                    statements.filter { writesAttribute(it) }.map(::textOf),
+                    given(modular, emptySet()).texts,
+                )
+            }
+        }
 
         private val calls: List<Call> by lazy(LazyThreadSafetyMode.NONE) {
             SyntaxTraverser.psiTraverser(modular)
@@ -487,6 +561,9 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
         /** Whether [statement] only defines: a `@callback` writes an attribute too. */
         private fun defines(statement: PsiElement): Boolean =
             statement is Call && statement !is AtUnqualifiedNoParenthesesCall<*> && DeclaringForm.shapedForm(statement) != null
+
+        /** Whether [statement] may write an attribute. */
+        private fun writesAttribute(statement: PsiElement): Boolean = elements(statement).any { attributes(it).isNotEmpty() }
 
         /**
          * The last segment of each name of the module [modular] writes, and inside another every segment as written, whose
