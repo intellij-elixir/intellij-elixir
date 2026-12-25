@@ -358,7 +358,8 @@ class InjectedDefinitionTest : ExpanderSettingTestCase() {
 
     /**
      * A place record weighs a node for each entry, the nodes it holds counted once with the clauses that hold them: here
-     * two entries, `def h`'s and its head `h`'s, which `g`'s `quote` escaped from `use U`'s output.
+     * three entries for what `g`'s `quote` escaped from `use U`'s output: `def h`'s, for the node the escape built and for
+     * the one in the `quote`'s place, and its head `h`'s. Only the entries hold the first of those.
      * The clause cache's own weight tests can't hold this, as a `def` a macro's output writes needs the leg's `Kernel`.
      */
     fun testAPlaceRecordWeighsWhatItRetains() {
@@ -366,10 +367,10 @@ class InjectedDefinitionTest : ExpanderSettingTestCase() {
         addUsedMacro("          def h, do: 1\n")
         add("c.ex", "defmodule B do\n  use U\nend\n")
         val b = clauses(holder, a, "Elixir.B")!!
-        val unplaced = with(b) { ModuleClauses(module, definitions, source, quotes, dispatches, ModuleClauses.Places(), file) }
+        val unplaced = with(b) { ModuleClauses(module, definitions, source, ModuleClauses.Records(dispatches), file) }
 
-        assertEquals(2, b.places.nodes.size)
-        assertEquals(2 * ModuleClauses.BYTES_PER_NODE, b.weight() - unplaced.weight())
+        assertEquals(3, b.places.nodes.size)
+        assertEquals(4 * ModuleClauses.BYTES_PER_NODE, b.weight() - unplaced.weight())
     }
 
     /** A `def` a `use`-injected macro builds as a literal tuple is placed at that tuple. */

@@ -6,9 +6,13 @@ import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Meta
 import java.math.BigInteger
 
-/** The nodes Elixir builds, all at [at]'s position: a `quote`'s, or a macro call's for the macro's output. */
-internal class Synthetic(private val at: Meta) {
-    fun meta(keys: List<Meta.Key> = emptyList()) = Meta(at.origin, at.start, at.end, keys, built = true)
+/**
+ * The nodes Elixir builds, all at [at]'s position: a `quote`'s, or a macro call's for the macro's output, each with
+ * [saysWhereQuoted] ([Meta.saysWhereQuoted]).
+ */
+internal class Synthetic(private val at: Meta, private val saysWhereQuoted: Boolean = false) {
+    fun meta(keys: List<Meta.Key> = emptyList()) =
+        Meta(at.origin, at.start, at.end, keys, built = true, saysWhereQuoted = saysWhereQuoted)
 
     fun atom(name: String) = ElixirAst.Literal.Atom(meta(), name)
 

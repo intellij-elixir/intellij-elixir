@@ -20,6 +20,8 @@ import com.intellij.openapi.util.TextRange
  * @property end 1-based line and column just past the node's last character
  * @property keys the metadata Elixir emits for this node, in Elixir's order
  * @property built the expander built the node rather than lowering it; [origin] is the source node it was built for
+ * @property saysWhereQuoted a `quote`'s escape built the node only to say where a quoted node was written: the value of
+ *   a `context:` or import key in its metadata, or a variable's context
  */
 class Meta(
     val origin: TextRange,
@@ -27,6 +29,7 @@ class Meta(
     val end: Position,
     val keys: List<Key> = emptyList(),
     val built: Boolean = false,
+    val saysWhereQuoted: Boolean = false,
 ) {
     /** Lines from 1, and columns from 1 counted in code points, as Elixir counts them. */
     class Position(val line: Int, val column: Int)

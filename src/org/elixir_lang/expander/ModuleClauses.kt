@@ -13,22 +13,19 @@ import java.util.IdentityHashMap
  * A module's definitions' clauses, as the module loads with them.
  *
  * @property definitions each definition the module's table holds, in its order
- * @property quotes the escaped block of each `quote` a source clause holds, built when its definition expanded
- * @property dispatches what each call and bitstring segment of a source clause expanded as, recorded when its
- *   definition expanded
- * @property places where the code of each tuple a source clause, quote or dispatch record holds was written, where a
- *   macro's output or a quote of it built the tuple
+ * @property records what the evaluator reads of a source clause beside its tree
  * @property file the file the clauses are read from, as [ProjectModules] holds it: the source file, or the `.beam`
  */
 internal class ModuleClauses(
     val module: String,
     val definitions: Map<NameArity, Definition>,
     val source: Source,
-    val quotes: Quotes,
-    val dispatches: Dispatches,
-    val places: Places,
+    private val records: Records,
     val file: VirtualFile?,
 ) {
+    val dispatches get() = records.dispatches
+    val places get() = records.places
+
     /** What the clauses are read from: the source the run compiles, `elixir_erl` debug info, or an Erlang module's abstract code. */
     enum class Source { SOURCE, DBGI, ERL }
 
@@ -42,8 +39,8 @@ internal class ModuleClauses(
     }
 
     /**
-     * The bytes these clauses retain: each clause, each definition with none, each node its arguments, guards, body and
-     * quotes hold, each node and term its dispatch records hold, each variable's version, each place, and the bytes of
+     * The bytes these clauses retain: each clause, each definition with none, each node its arguments, guards and body
+     * hold, each node and term its dispatch records hold, each variable's version, each place, and the bytes of
      * each binary those hold, once for each array.
      */
     fun weight(): Long {
@@ -54,7 +51,6 @@ internal class ModuleClauses(
                 addAll(clause.guards)
                 clause.body?.let(::add)
             }
-            addAll(quotes.blocks)
             addAll(dispatches.nodes)
             addAll(places.nodes)
         }
@@ -67,21 +63,11 @@ internal class ModuleClauses(
             dispatches.terms.sumOf { weigh(it, arrays) }
     }
 
-    /** Each `quote` a module's definitions hold, as the escaped block its expansion built. */
-    class Quotes {
-        private val byNode = IdentityHashMap<ElixirAst, ElixirAst>()
-
-        fun put(call: ElixirAst, block: ElixirAst) {
-            byNode[call] = block
-        }
-
-        fun of(call: ElixirAst): ElixirAst? = byNode[call]
-
-        val blocks: Collection<ElixirAst> get() = byNode.values
-    }
+    /** What the evaluator reads beside an [ExpandedTree], by its nodes. */
+    class Records(val dispatches: Dispatches = Dispatches(), val places: Places = Places())
 
     /**
-     * Where each 3-tuple node of a module's clauses, quotes and dispatch records was written, by identity, as the run
+     * Where each 3-tuple node of a module's code, quotes and dispatch records was written, by identity, as the run
      * that recorded them placed it ([Run.placedAt]), so an evaluation of the node places what it builds there.
      */
     class Places {
@@ -104,8 +90,12 @@ internal class ModuleClauses(
     class Dispatches {
         private val byNode = IdentityHashMap<ElixirAst, Dispatched>()
 
+        /** Told of each node recorded. */
+        var recorded: (ElixirAst) -> Unit = {}
+
         fun put(node: ElixirAst, dispatched: Dispatched) {
             byNode[node] = dispatched
+            recorded(node)
         }
 
         fun of(node: ElixirAst): Dispatched? = byNode[node]
@@ -115,6 +105,7 @@ internal class ModuleClauses(
 
         fun putSegment(node: ElixirAst, segment: Segment) {
             segmentByNode[node] = segment
+            recorded(node)
         }
 
         fun segmentOf(node: ElixirAst): Segment? = segmentByNode[node]
@@ -140,6 +131,7 @@ internal class ModuleClauses(
 
         fun putVersion(node: ElixirAst, version: Int) {
             versionByNode[node] = version
+            recorded(node)
         }
 
         fun versionOf(node: ElixirAst): Int? = versionByNode[node]
@@ -209,7 +201,10 @@ internal class ModuleClauses(
         val endianness: String,
         val pinned: Boolean,
         val spliced: Boolean,
-    )
+    ) {
+        fun withSize(size: ElixirAst?) =
+            if (size === this.size) this else Segment(type, size, unit, signed, endianness, pinned, spliced)
+    }
 
     /** @property clauses `null` where they aren't known */
     class Definition(val kind: DefinitionTable.Kind, val clauses: List<Clause>?)
@@ -271,9 +266,7 @@ internal class ModuleClauses(
                     )
                 },
                 Source.SOURCE,
-                compiling.quotes,
-                compiling.dispatches,
-                compiling.places,
+                compiling.records,
                 file,
             )
 
@@ -292,9 +285,7 @@ internal class ModuleClauses(
                     )
                 }.also { compiled.unread.mapValuesTo(it) { (_, kind) -> Definition(kind, null) } },
                 compiled.source,
-                Quotes(),
-                Dispatches(),
-                Places(),
+                Records(),
                 beam,
             )
         }

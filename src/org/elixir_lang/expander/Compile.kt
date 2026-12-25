@@ -65,13 +65,19 @@ internal class Compiling(
     val clauses = LinkedHashMap<NameArity, MutableList<ModuleClauses.Clause>>()
 
     /** Each `quote` the definitions' bodies hold. */
-    val quotes = ModuleClauses.Quotes()
+    val quotes = Quotes()
 
     /** What each call and bitstring segment of the definitions' bodies expanded as. */
     val dispatches = ModuleClauses.Dispatches()
 
     /** Where each tuple of the definitions' clauses, quotes and dispatch records was written. */
     val places = ModuleClauses.Places()
+
+    /** What the evaluator reads beside [clauses]. */
+    val records = ModuleClauses.Records()
+
+    /** The tree of a definition's clauses, once they have expanded. */
+    fun expandedTree(run: Run) = ExpandedTree(dispatches, quotes, places, records, run)
 
     /**
      * The calls a hidden definition's body brought back under the name it was made overridable as, which stay when that

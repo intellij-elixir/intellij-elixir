@@ -151,7 +151,7 @@ internal object Interpreter {
         use: ValueUse = ValueUse.READ,
     ): Evaluated =
         evaluated(node, state, env, run, declinesTooDeep) { evaluation ->
-            evaluation.using(use) { evaluation.eval(node, Frame(run.bodyClauses(env.module), values)) }
+            evaluation.using(use) { evaluation.eval(run.bodyTree(node), Frame(run.bodyClauses(env.module), values)) }
         }
 
     /**
@@ -159,7 +159,7 @@ internal object Interpreter {
      * variable it binds, binding into [values], holds them too.
      */
     fun bindDeclined(pattern: ElixirAst, holds: List<OtpErlangObject>, values: HashMap<Binding, OtpErlangObject>, env: Env, run: Run) {
-        Frame(run.bodyClauses(env.module), values).bindEach(listOf(pattern), unknownOf(holds))
+        Frame(run.bodyClauses(env.module), values).bindEach(listOf(run.bodyTree(pattern)), unknownOf(holds))
     }
 
     /**
@@ -176,7 +176,7 @@ internal object Interpreter {
         run: Run,
     ): Evaluated =
         evaluated(node, state, env, run) { evaluation ->
-            evaluation.bind(pattern, value, Frame(run.bodyClauses(env.module), values))
+            evaluation.bind(run.bodyTree(pattern), value, Frame(run.bodyClauses(env.module), values))
         }
 
     /**
@@ -1113,18 +1113,45 @@ internal class Evaluation(
     internal fun eval(node: ElixirAst, frame: Frame, tail: Boolean = false): OtpErlangObject {
         ProgressManager.checkCanceled()
 
-        // A unit of the statement being run, which the walk runs where the evaluator reaches it.
-        run.reached[node]?.let { unit ->
-            run.reachedBy += Reaching(call, evaluating.lastOrNull(), ReachedAs(use, wentOnPastDecline))
+        val written = run.writtenOf(node)
 
-            return try {
-                unit(frame.vars)
-            } finally {
-                run.reachedBy.removeLast()
+        reached(written?.first() ?: node, frame)?.let { return it }
+        if (written == null || written.size == 1) return evaluatedNode(node, frame, tail)
+
+        // Each macro call [node] stands for is one it is evaluated in, as the walk may run its output.
+        val outer = evaluating.size
+
+        try {
+            for ((call, output) in written.zipWithNext()) {
+                (call as? ElixirAst.Call)?.let(evaluating::addLast)
+                bodyValues.ranGave(output, run)?.let { return taken(it) }
+                reached(output, frame)?.let { return it }
             }
-        }
 
-        return when (node) {
+            return evaluatedNode(node, frame, tail)
+        } finally {
+            while (evaluating.size > outer) evaluating.removeLast()
+        }
+    }
+
+    /**
+     * What [written], where it is a unit of the statement being run, gives: the walk runs it where the evaluator reaches
+     * it.
+     */
+    private fun reached(written: ElixirAst, frame: Frame): OtpErlangObject? {
+        val unit = run.reached[written] ?: return null
+
+        run.reachedBy += Reaching(call, evaluating.lastOrNull(), ReachedAs(use, wentOnPastDecline))
+
+        return try {
+            unit(frame.vars)
+        } finally {
+            run.reachedBy.removeLast()
+        }
+    }
+
+    private fun evaluatedNode(node: ElixirAst, frame: Frame, tail: Boolean): OtpErlangObject =
+        when (node) {
             is ElixirAst.Literal.Atom -> atom(node.name).also {
                 run.atoms += node.name
                 made(it, node, frame)
@@ -1140,9 +1167,8 @@ internal class Evaluation(
             is ElixirAst.Placeholder -> if (node.stopsExpansion) decline("a placeholder") else Unknown
             // A function's arguments are read wherever it is called ([operands]).
             is ElixirAst.Call -> using(use.ofPartsOf(node)) { evalCall(node, frame, tail) }
-            is ElixirAst.Value -> node.term
+            is ElixirAst.Value -> held(node.term)
         }
-    }
 
     /** [term], made from [node], marked only where [frame]'s code is in the run's file: another file's nodes have its offsets. */
     private fun made(term: OtpErlangObject, node: ElixirAst, frame: Frame) {
@@ -1190,7 +1216,7 @@ internal class Evaluation(
      */
     private fun block(expressions: List<ElixirAst>, frame: Frame, tail: Boolean): OtpErlangObject {
         val last = expressions.lastOrNull() ?: return NIL
-        val before = partsOf(expressions.dropLast(1).filterNot(bodyValues::ranWithoutValue), rest = listOf(last)) {
+        val before = partsOf(expressions.dropLast(1).filterNot { bodyValues.ranWithoutValue(outermost(it)) }, rest = listOf(last)) {
             using(use.ofExpression(it, last)) { part(it, frame) }
         }.valuesOrThrow()
 
@@ -1237,8 +1263,17 @@ internal class Evaluation(
      * ([ranGave][org.elixir_lang.expander.BodyValues.ranGave]), not a second run.
      */
     private fun once(node: ElixirAst, frame: Frame, tail: Boolean = false): OtpErlangObject =
-        when (val gave = bodyValues.ranGave(node, run)) {
-            null -> eval(node, frame, tail)
+        bodyValues.ranGave(outermost(node), run)?.let(::taken) ?: eval(node, frame, tail)
+
+    /** The written node [node] stands for that the walk knows a statement by, which may be a macro's call. */
+    private fun outermost(node: ElixirAst): ElixirAst = run.writtenOf(node)?.first() ?: node
+
+    /** The written node [node] was made from, past each macro call it stands for. */
+    private fun innermost(node: ElixirAst): ElixirAst = run.writtenOf(node)?.last() ?: node
+
+    /** What code the walk ran gives the code around it, as it [gave] it. */
+    private fun taken(gave: Evaluated): OtpErlangObject =
+        when (gave) {
             is Evaluated.Value -> gave.value
             is Evaluated.Declined -> throw Declined("code the walk ran")
                 .from(gave.declined?.origin)
@@ -1507,13 +1542,13 @@ internal class Evaluation(
     private fun dot(callee: ElixirAst.Call, node: ElixirAst.Call, args: List<ElixirAst>, frame: Frame, tail: Boolean): OtpErlangObject {
         val (left, right) = callee.arguments!!
         val name = (right as? ElixirAst.Literal.Atom)?.name ?: decline("a remote call whose name isn't an atom")
-        val marks = node !in run.effects
+        val marks = innermost(node) !in run.effects
 
         if (frame.source) {
             when (val dispatched = frame.module.dispatches.of(node)) {
                 is Dispatched.Remote ->
                     return remoteCall(atom(dispatched.module), dispatched.name, args, frame, marks, tail)
-                        .also { value -> module?.let(run.compiling::get)?.bodyRead(node, value) }
+                        .also { value -> module?.let(run.compiling::get)?.bodyRead(innermost(node), value) }
                 is Dispatched.Macro -> return once(dispatched.output, frame, tail)
                 is Dispatched.Value -> return otpOf(dispatched.value)
                 Dispatched.Apply -> {}
@@ -1749,11 +1784,7 @@ internal class Evaluation(
             "for" if args.isNotEmpty() -> evalFor(args, frame)
             "with" if args.isNotEmpty() -> evalWith(args, frame, tail)
             "quote" if args.size in 1..2 ->
-                if (frame.source) {
-                    eval(frame.module.quotes.of(node) ?: decline("a quote whose escaped block wasn't built"), frame)
-                } else {
-                    decline("a quote in debug info")
-                }
+                decline(if (frame.source) "a quote whose escaped block wasn't built" else "a quote in debug info")
             "receive" if args.size == 1 -> receive(args.single(), frame, tail)
             "super" -> superCall(node, args, frame, tail)
             // Outside a pattern, only in the size `expand_specs/7` infers for a pin: `byte_size(^x)`.
@@ -1811,7 +1842,7 @@ internal class Evaluation(
     /** An attribute's [value], as the escaped value `@` gives in a function evaluates to, its atoms seen. */
     fun otpOf(value: Term): OtpErlangObject = otpOf(value) { run.atoms += it }
 
-    /** An attribute's [value] that a [Term] can't hold, as the table keeps it, its atoms seen. */
+    /** [value], its atoms seen. */
     fun held(value: OtpErlangObject): OtpErlangObject =
         value.also {
             anyHeld(listOf(it)) { term ->
@@ -1971,10 +2002,12 @@ internal class Evaluation(
     private fun fn(node: ElixirAst, arrows: List<ElixirAst>, frame: Frame): OtpErlangObject {
         val closed = frame.copy()
         val arity = clauseHead(arrowParts(arrows.first()).first).first.size
+        // The walk finds a unit's `fn` by its written node.
+        val written = innermost(node)
 
-        return Closure(arity, { marks(arrows, closed) }, node, run) { values ->
-            run.entered += node
-            run.running.addLast(node)
+        return Closure(arity, { marks(arrows, closed) }, written, run) { values ->
+            run.entered += written
+            run.running.addLast(written)
 
             try {
                 clauses(arrows, values, closed, fresh = true, tail = true) ?: noClause(closed, values)
@@ -2061,11 +2094,11 @@ internal class Evaluation(
         while (pending.isNotEmpty()) {
             val node = closed.expanded(pending.removeLast())
 
-            if (!walked.add(node)) continue
+            if (!walked.add(node) || saysWhereQuoted(node)) continue
 
             when {
                 onlyRaises(node, closed) -> raiseWritten(node as ElixirAst.Call, closed)?.let { marks += it }
-                node is ElixirAst.Call && node in run.effects -> {
+                node is ElixirAst.Call && innermost(node) in run.effects -> {
                     effectWritten(node, closed)?.let { marks += it }
                     pending.addAll(children(node).filterNot { isModule(it, closed) })
                 }
@@ -2357,6 +2390,7 @@ internal class Evaluation(
         private fun holds(node: ElixirAst, frame: Frame, held: Map<String, Set<Binding?>>): Boolean {
             val expanded = frame.expanded(node)
 
+            if (saysWhereQuoted(expanded)) return false
             if (heldModule(expanded, frame, held)) return true
             if (isVariable(expanded) && frame.source && variableName(expanded) == "__ENV__") return true
             if (isVariable(expanded) && frame.binding(expanded)?.let(frame.vars::get)?.let(::valueHolds) == true) return true
@@ -2394,6 +2428,11 @@ internal class Evaluation(
         private fun variableName(variable: ElixirAst): String =
             ((variable as ElixirAst.Call).callee as ElixirAst.Literal.Atom).name
     }
+
+    /**
+     * Whether [node] says only where a quoted node was written, so a value that holds it doesn't give the module away.
+     */
+    private fun saysWhereQuoted(node: ElixirAst): Boolean = node.meta.saysWhereQuoted
 
     /** Whether [node] is the module [frame] runs in: `__MODULE__`, or its atom. */
     private fun isModule(node: ElixirAst, frame: Frame): Boolean =

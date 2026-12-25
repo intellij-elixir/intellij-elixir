@@ -249,6 +249,7 @@ internal object Quote {
             env = expandedOpts.env,
             level = level,
             synthetic = Synthetic(call.meta),
+            whereQuoted = Synthetic(call.meta, saysWhereQuoted = true),
             observer = run.observer,
             exports = run.exports,
         )
@@ -478,7 +479,7 @@ internal object Quote {
     private fun writtenPairValue(element: ElixirAst, env: Env, run: Run): ElixirAst? =
         (followed(element, env, run) as? ElixirAst.Tuple)?.elements?.takeIf { it.size == 2 }?.get(1)
 
-    /** [node] with each macro call [run] recorded for it replaced by its output, as the interpreter follows them. */
+    /** [node] with each macro call [run] recorded for it replaced by its output. */
     private fun followed(node: ElixirAst, env: Env, run: Run): ElixirAst {
         var current = expandedShape(node)
 
@@ -524,6 +525,7 @@ internal object Quote {
         val env: Env,
         val level: ElixirLanguageLevel,
         val synthetic: Synthetic,
+        private val whereQuoted: Synthetic,
         val observer: ExpansionObserver,
         val exports: Exports,
     ) : QuoteOp<AstTerm, ElixirAst> {
@@ -548,8 +550,8 @@ internal object Quote {
         /** `Q#elixir_quote.context`. */
         fun contextNode(): ElixirAst =
             when (context) {
-                is Option.Static -> s.atom(context.value)
-                is Option.Dynamic -> s.variable("context")
+                is Option.Static -> whereQuoted.atom(context.value)
+                is Option.Dynamic -> whereQuoted.variable("context")
             }
 
         /** [meta]'s keys as `Code.compile_string` parses them at [level]. */
@@ -602,7 +604,7 @@ internal object Quote {
 
             // Until `imports:` is the key checked, a node with `import:` has the check's `false` written as its imports.
             if (named && everyArity && !keepsImports) {
-                return keystore(keystore(meta, "context", contextNode()), "imports", s.atom("false"))
+                return keystore(keystore(meta, "context", contextNode()), "imports", whereQuoted.atom("false"))
             }
 
             val imports = when {
@@ -619,7 +621,7 @@ internal object Quote {
             if (imports.isNotEmpty()) {
                 val key = importKey(level, imports)
 
-                return keystore(keystore(meta, "context", contextNode()), key.name, ParsedMeta.LINES.code(s, key.value))
+                return keystore(keystore(meta, "context", contextNode()), key.name, ParsedMeta.LINES.code(whereQuoted, key.value))
             }
 
             val ambiguousOp = meta.firstOrNull { it.first == "ambiguous_op" }?.second
@@ -638,11 +640,11 @@ internal object Quote {
                 receiver == null -> meta
                 QUOTE_IMPORTS_EVERY_ARITY.isSufficient(level) ->
                     keystore(
-                        keystore(meta, "imports", s.list(s.tuple(s.integer(arity.toBigInteger()), s.atom(receiver)))),
+                        keystore(meta, "imports", with(whereQuoted) { list(tuple(integer(arity.toBigInteger()), atom(receiver))) }),
                         "context",
                         contextNode(),
                     )
-                else -> keystore(keystore(meta, "import", s.atom(receiver)), "context", contextNode())
+                else -> keystore(keystore(meta, "import", whereQuoted.atom(receiver)), "context", contextNode())
             }
         }
 

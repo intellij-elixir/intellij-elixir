@@ -173,14 +173,13 @@ class ClauseCacheTest : PlatformTestCase() {
         assertEquals(listOf("aa", "bbbb", "cccc"), listOf(cache["a"], cache["b"], cache["c"]))
     }
 
-    /** An entry is weighed by what it retains: each clause, and each node its arguments, guards, body and quotes hold. */
+    /** An entry is weighed by what it retains: each clause, and each node its arguments, guards and body hold. */
     fun testClausesWeighWhatTheyRetain() {
         val a = add("a.ex", "defmodule A do\nend\n")
         add("b.ex", "defmodule B do\n  def f(1) when true, do: 2\n  defmacro m, do: quote(do: 3)\nend\n")
 
-        // `f`: its clause, `1`, `true` and `2`. `m`: its clause; `quote(do: 3)`, its callee, `[do: 3]`, `{:do, 3}`, `:do`
-        // and `3`; and the escaped `3`.
-        assertEquals(ModuleClauses.BYTES_PER_NODE * (4 + 8), clauses(holder, a, "Elixir.B")!!.weight())
+        // `f`: its clause, `1`, `true` and `2`. `m`: its clause and the escaped `3`.
+        assertEquals(ModuleClauses.BYTES_PER_NODE * (4 + 2), clauses(holder, a, "Elixir.B")!!.weight())
     }
 
     /** A function whose clauses aren't known weighs its entry. */
@@ -189,9 +188,7 @@ class ClauseCacheTest : PlatformTestCase() {
             "m",
             mapOf(NameArity("f", 0) to ModuleClauses.Definition(DefinitionTable.Kind.DEF, null)),
             ModuleClauses.Source.DBGI,
-            ModuleClauses.Quotes(),
-            ModuleClauses.Dispatches(),
-            ModuleClauses.Places(),
+            ModuleClauses.Records(),
             null,
         )
 
@@ -215,7 +212,6 @@ class ClauseCacheTest : PlatformTestCase() {
         assertEquals(999L, clauses(holder, a, "Elixir.D")!!.weight() - clauses(holder, a, "Elixir.E")!!.weight())
     }
 
-    /** A dispatch record weighs what it retains: here, the value `@codes` injects. */
     fun testADispatchRecordWeighsWhatItRetains() {
         val a = add("a.ex", "defmodule A do\nend\n")
         add("b.ex", "defmodule B do\n  @codes [1, 2, 3]\n  def codes, do: @codes\nend\n")
@@ -240,7 +236,6 @@ class ClauseCacheTest : PlatformTestCase() {
         )
     }
 
-    /** A dispatch record's binary weighs its bytes: here, the value `@s` injects. */
     fun testADispatchRecordsBinaryWeighsItsBytes() {
         val a = add("a.ex", "defmodule A do\nend\n")
         add("b.ex", "defmodule B do\n  @s \"${"x".repeat(1000)}\"\n  def s, do: @s\nend\n")
@@ -264,7 +259,7 @@ class ClauseCacheTest : PlatformTestCase() {
     fun testWeighingTheNodesAMacroWroteIsCancelled() =
         assertWeighingCancelled("def f, do: G.big()")
 
-    /** Weighing the value a macro gave an attribute a function reads, which its record retains, is cancelled as it counts it. */
+    /** Weighing the value a macro gave an attribute a function reads is cancelled as it counts it. */
     fun testWeighingARecordedValueIsCancelled() =
         assertWeighingCancelled("@codes G.big()\n  def codes, do: @codes")
 
@@ -328,7 +323,7 @@ class ClauseCacheTest : PlatformTestCase() {
         }
     }
 
-    /** [clauses]' source and file, then each definition's kind, name and arity, and each clause's arity and quote. */
+    /** [clauses]' source and file, then each definition's kind, name and arity, and each clause's arity and, for a macro, its body. */
     private fun render(clauses: ModuleClauses?): String {
         clauses ?: return "none"
 
@@ -336,7 +331,7 @@ class ClauseCacheTest : PlatformTestCase() {
             val described = "  ${definition.kind.name.lowercase()} ${nameArity.name}/${nameArity.arity}"
 
             definition.clauses?.joinToString("; ", "$described: ") { clause ->
-                "${clause.args.size} arguments" + clause.body?.let(clauses.quotes::of)?.let { " quoted ${inspect(it.toOtp())}" }.orEmpty()
+                "${clause.args.size} arguments" + clause.body?.takeIf { definition.kind.macro }?.let { " quoted ${inspect(it.toOtp())}" }.orEmpty()
             } ?: "$described unknown"
         }
     }
