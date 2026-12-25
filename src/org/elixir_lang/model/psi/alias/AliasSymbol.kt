@@ -3,6 +3,7 @@ package org.elixir_lang.model.psi.alias
 import com.intellij.find.usages.api.SearchTarget
 import com.intellij.find.usages.api.UsageHandler
 import com.intellij.icons.AllIcons
+import com.intellij.injected.editor.VirtualFileWindow
 import com.intellij.model.Pointer
 import com.intellij.openapi.util.TextRange
 import com.intellij.platform.backend.navigation.NavigationRequest
@@ -12,6 +13,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.ResolveResult
 import com.intellij.psi.SmartPointerManager
+import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.search.LocalSearchScope
 import com.intellij.psi.search.SearchScope
 import com.intellij.psi.util.PsiTreeUtil
@@ -77,8 +79,22 @@ class AliasSymbol(
 
     override fun navigationRequest(): NavigationRequest? = NavigationRequest.sourceNavigationRequest(file, range)
 
-    /** An alias is lexical, so every use is in its file. */
-    override val maximalSearchScope: SearchScope get() = LocalSearchScope(file)
+    /**
+     * An alias is lexical, so every use is in its file or in a template file compiled in it, and one written in an injected
+     * fragment is used in that fragment alone.
+     */
+    override val maximalSearchScope: SearchScope
+        get() =
+            if (file.virtualFile is VirtualFileWindow) {
+                LocalSearchScope(file)
+            } else {
+                GlobalSearchScope
+                    .getScopeRestrictedByFileTypes(
+                        GlobalSearchScope.projectScope(file.project),
+                        *ElixirFile.TEMPLATE_TYPES.toTypedArray()
+                    )
+                    .uniteWith(GlobalSearchScope.fileScope(file))
+            }
 
     override val usageHandler: UsageHandler get() = UsageHandler.createEmptyUsageHandler(name)
 

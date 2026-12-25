@@ -91,12 +91,10 @@ class ElixirFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, Eli
      * fragment (e.g. the Elixir root inside a ~H sigil) is a light window file, compiled where its host is.
      */
     private fun walk(): (() -> ElixirFile?)? =
-        when (virtualFile?.takeUnless { it is com.intellij.injected.editor.VirtualFileWindow }?.fileType) {
-            org.elixir_lang.eex.file.Type.INSTANCE -> ::eexViewFile
-            org.elixir_lang.leex.file.Type.INSTANCE -> ::leexViewFile
-            org.elixir_lang.heex.file.Type.INSTANCE -> ::heexViewFile
-            else -> null
-        }
+        virtualFile?.takeUnless { it is com.intellij.injected.editor.VirtualFileWindow }
+            ?.fileType
+            ?.let { type -> VIEW_FILES.firstOrNull { it.first == type } }
+            ?.let { (_, find) -> { find(this) } }
 
     private fun eexViewFile(): ElixirFile? =
             containingFile.parent?.let { directory -> templatesViewFile(directory) ?: findUsesEExFile(directory.files) }
@@ -206,5 +204,16 @@ class ElixirFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, Eli
             }
         }
         return modularList.toTypedArray()
+    }
+
+    companion object {
+        private val VIEW_FILES: List<Pair<FileType, (ElixirFile) -> ElixirFile?>> = listOf(
+            org.elixir_lang.eex.file.Type.INSTANCE to ElixirFile::eexViewFile,
+            org.elixir_lang.leex.file.Type.INSTANCE to ElixirFile::leexViewFile,
+            org.elixir_lang.heex.file.Type.INSTANCE to ElixirFile::heexViewFile,
+        )
+
+        /** The file types of the files that are [isTemplate]. */
+        internal val TEMPLATE_TYPES: List<FileType> = VIEW_FILES.map { it.first }
     }
 }

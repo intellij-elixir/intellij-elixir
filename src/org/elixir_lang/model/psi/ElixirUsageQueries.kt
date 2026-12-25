@@ -1366,13 +1366,24 @@ internal object ElixirUsageQueries {
         }
     }
 
-    /** A use of the name [AliasSymbol] declares: the head of a name that [AliasSymbol.usedAt] says that `as:` binds. */
+    /**
+     * A use of the name [AliasSymbol] declares: the head of a name that [AliasSymbol.usedAt] says that `as:` binds, or of a
+     * component tag's that [AliasSymbol.usedInTag] does.
+     */
     private class AliasUsageMapper(
         private val symbolPointer: Pointer<out AliasSymbol>
     ) : WordOccurrenceMapper<PsiUsage> {
         @RequiresReadLock
         override fun map(leaf: PsiElement, offsetInLeaf: Int): Collection<PsiUsage> {
             val symbol = symbolPointer.dereference() ?: return emptyList()
+            componentTag(leaf, offsetInLeaf)?.let { tag ->
+                return if (tag.offsetInName < symbol.name.length && tag.boundHead() == symbol) {
+                    listOf(ElixirPsiUsage.create(tag.name, TextRange(0, symbol.name.length), usageType = MODULE_REFERENCE))
+                } else {
+                    emptyList()
+                }
+            }
+
             // A name bound in a fragment is searched for in the fragment's Elixir as well as its markup.
             val name = embeddedElixir(leaf, offsetInLeaf)?.takeIf { it.containingFile != symbol.file } ?: leaf
             val alias = outermostAlias(name) ?: return emptyList()
