@@ -76,7 +76,7 @@ class CallDefinitionSpecification(
         fun moduleAttributeNameArity(
                 atUnqualifiedNoParenthesesCall: AtUnqualifiedNoParenthesesCall<*>
         ): org.elixir_lang.NameArity? =
-                specification(atUnqualifiedNoParenthesesCall)?.let { specificationType(it) }?.let { typeNameArity(it) }
+                head(atUnqualifiedNoParenthesesCall)?.let { typeNameArity(it) }
 
         @RequiresReadLock
         @JvmStatic
@@ -124,9 +124,14 @@ class CallDefinitionSpecification(
         fun writtenName(spec: AtUnqualifiedNoParenthesesCall<*>): String? =
             head(spec)?.let(::headAtomValue)
 
-        /** The head [spec], a `@spec`, writes, whether or not its `::` is typed yet. */
+        /**
+         * The head [spec], a `@spec`, writes, whether or not its `::` is typed yet; `null` for `@spec unquote(spec)`,
+         * which computes the `::` too.
+         */
         private fun head(spec: AtUnqualifiedNoParenthesesCall<*>): Call? =
-            specification(spec)?.let { if (it is Type || it is When) specificationType(it) else it }
+            specification(spec)?.let {
+                if (it is Type || it is When) specificationType(it) else it.takeIf(CallDefinitionHead::writesArity)
+            }
 
         /**
          * Whether [spec], a `@spec`, specifies the function that [function] declares, which it names with one of its
