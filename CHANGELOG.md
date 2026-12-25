@@ -22,6 +22,8 @@
 
 ### Enhancements
 
+- [#5218](https://github.com/intellij-elixir/intellij-elixir/pull/5218) [@sh41](https://github.com/sh41)
+  - **Changing an umbrella's Elixir SDK in Project Structure changes it for all of its apps, and an app's own change, or a pick of a broken Elixir SDK for a module, is refused with the reason.** Fixes [#5088](https://github.com/intellij-elixir/intellij-elixir/issues/5088).
 - [#5161](https://github.com/intellij-elixir/intellij-elixir/pull/5161) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, Quick Documentation on a struct's name lists its fields, and both it and completion inside `%Name{}` show each field's default and whether `@enforce_keys` names it.** Refs [#5140](https://github.com/intellij-elixir/intellij-elixir/issues/5140).
 - [#5152](https://github.com/intellij-elixir/intellij-elixir/pull/5152) [@sh41](https://github.com/sh41)
@@ -422,6 +424,9 @@
 
 ### Bug Fixes
 
+- [#5218](https://github.com/intellij-elixir/intellij-elixir/pull/5218) [@sh41](https://github.com/sh41)
+  - **A Mix project below the opened folder has its compile output set to the `_build` Mix builds it in, and an umbrella itself is no longer given one.** Fixes [#5009](https://github.com/intellij-elixir/intellij-elixir/issues/5009).
+  - **In a module that keeps its JDK beside the project's Elixir SDK, calls to Elixir's own modules, such as `Enum.map`, resolve.** Refs [#5088](https://github.com/intellij-elixir/intellij-elixir/issues/5088).
 - [#5213](https://github.com/intellij-elixir/intellij-elixir/pull/5213) [@sh41](https://github.com/sh41)
   - **The New Project and New Module wizards keep the files already in the location you choose, such as a cloned repository's `.git` and README, where they deleted everything there before running `mix new`; a location that already has a `mix.exs` is refused, with nothing written.** Refs [#4904](https://github.com/intellij-elixir/intellij-elixir/issues/4904).
 - [#5210](https://github.com/intellij-elixir/intellij-elixir/pull/5210) [@sh41](https://github.com/sh41)
