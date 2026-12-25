@@ -7,6 +7,8 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.roots.ModuleJdkOrderEntry
+import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import com.intellij.util.concurrency.annotations.RequiresReadLock
@@ -71,7 +73,7 @@ internal sealed interface PinsTarget {
 /** A clicked [target], and the SDK each place it writes had at the click. */
 internal class ClickedTarget @RequiresReadLock constructor(private val project: Project, val target: PinsTarget) {
     /** By module, the project SDK under null. [reread] after a call's own write, which is no pick of the user's. */
-    private val atTheClick: MutableMap<Module?, ElixirSdkLookup.OwnSdk?> = places().associateWithTo(mutableMapOf(), ::read)
+    private val atTheClick: MutableMap<Module?, Held> = places().associateWithTo(mutableMapOf(), ::read)
 
     /** Whether [other] is a click for the same, with the same SDKs to replace. */
     fun sameAs(other: ClickedTarget): Boolean =
@@ -114,15 +116,24 @@ internal class ClickedTarget @RequiresReadLock constructor(private val project: 
         return (target.modules + apps).filterNot { it.isDisposed } + if (target.writesTheProjectSdk) listOf(null) else emptyList()
     }
 
-    private fun read(place: Module?): ElixirSdkLookup.OwnSdk? {
-        if (place != null) return ElixirSdkLookup.ownSdk(place)
-        val roots = ProjectRootManager.getInstance(project)
-        return roots.projectSdkName?.let { ElixirSdkLookup.OwnSdk(it, roots.projectSdk) }
+    /** The SDK a place names, if any, and whether an `ELIXIR_MODULE` inherits the project SDK instead. */
+    private class Held(val name: String?, val sdk: Sdk?, val inherits: Boolean = false)
+
+    /** What [place] holds; the SDK entry of an `ELIXIR_MODULE` may be of any type. */
+    private fun read(place: Module?): Held {
+        if (place == null) return ProjectRootManager.getInstance(project).let { Held(it.projectSdkName, it.projectSdk) }
+        if (ElixirSdkAssignment.target(place) != ElixirSdkAssignment.Target.MODULE_SDK) {
+            return ElixirSdkLookup.ownSdk(place).let { Held(it?.name, it?.sdk) }
+        }
+        val roots = ModuleRootManager.getInstance(place)
+        val entry = roots.orderEntries.firstNotNullOfOrNull { it as? ModuleJdkOrderEntry }
+        return Held(entry?.jdkName, entry?.jdk, roots.isSdkInherited)
     }
 
     /** By the table's SDKs when it has both, as one may have been renamed. */
-    private fun same(one: ElixirSdkLookup.OwnSdk?, other: ElixirSdkLookup.OwnSdk?): Boolean =
-        if (one?.sdk != null && other?.sdk != null) one.sdk === other.sdk else one?.name == other?.name
+    private fun same(one: Held, other: Held?): Boolean =
+        other != null && one.inherits == other.inherits &&
+            if (one.sdk != null && other.sdk != null) one.sdk === other.sdk else one.name == other.name
 }
 
 /**

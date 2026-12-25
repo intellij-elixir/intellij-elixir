@@ -411,6 +411,16 @@ class ConfigureFromPinsTest : HeavyTestCase() {
         assertEquals(picked, ProjectRootManager.getInstance(project).projectSdk)
     }
 
+    fun testAProjectSdkPickedWhileItIsConfiguredForItsInheritorsStaysAndTheyKeepTheirs() {
+        val alpha = elixirModule("alpha")
+        val reader = createModule("reader")
+
+        configureWhile(PinsTarget.ProjectSdk(pins(install("27", "27.3.4")), listOf(alpha))) { pick(reader) }
+
+        assertEquals(picked, ProjectRootManager.getInstance(project).projectSdk)
+        assertFalse(ModuleRootManager.getInstance(alpha).isSdkInherited)
+    }
+
     fun testAnAppPickedAnSdkWhileItsRootIsConfiguredKeepsIt() {
         val root = elixirModule("umbrella")
         val app = elixirModule("app").also { ModuleRootModificationUtil.setSdkInherited(it) }
@@ -428,6 +438,58 @@ class ConfigureFromPinsTest : HeavyTestCase() {
 
         assertEquals(elixirSdksAt(elixirHome).single(), ProjectRootManager.getInstance(project).projectSdk)
         assertEquals(picked, sdkOf(alpha))
+    }
+
+    fun testAModuleSetToInheritWhileItIsConfiguredKeepsInheriting() {
+        val alpha = elixirModule("alpha").also { ModuleRootModificationUtil.setModuleSdk(it, null) }
+
+        configureWhile(PinsTarget.OfModule(alpha, pins(install("27", "27.3.4")))) { ModuleRootModificationUtil.setSdkInherited(alpha) }
+
+        assertTrue(ModuleRootManager.getInstance(alpha).isSdkInherited)
+    }
+
+    fun testAModuleGivenAnErlangSdkWhileItIsConfiguredKeepsIt() {
+        val alpha = elixirModule("alpha").also { ModuleRootModificationUtil.setModuleSdk(it, null) }
+        val erlang = registeredErlang("Pins own Erlang", install("26", "26.2.5"))
+
+        configureWhile(PinsTarget.OfModule(alpha, pins(install("27", "27.3.4")))) {
+            ModuleRootModificationUtil.setModuleSdk(alpha, erlang)
+        }
+
+        assertEquals(erlang, ModuleRootManager.getInstance(alpha).sdk)
+    }
+
+    fun testAnAppSetToInheritWhileItsRootIsConfiguredKeepsInheriting() {
+        val root = elixirModule("umbrella")
+        val app = elixirModule("app").also { ModuleRootModificationUtil.setModuleSdk(it, null) }
+
+        configureWhile(PinsTarget.OfModule(root, pins(install("27", "27.3.4")), listOf(app))) {
+            ModuleRootModificationUtil.setSdkInherited(app)
+        }
+
+        assertEquals(elixirSdksAt(elixirHome).single(), sdkOf(root))
+        assertTrue(ModuleRootManager.getInstance(app).isSdkInherited)
+    }
+
+    fun testAModuleSetToNoSdkWhileTheProjectSdkItInheritsIsConfiguredKeepsNone() {
+        val alpha = elixirModule("alpha").also { ModuleRootModificationUtil.setSdkInherited(it) }
+
+        configureWhile(PinsTarget.ProjectSdk(pins(install("27", "27.3.4")), listOf(alpha))) {
+            ModuleRootModificationUtil.setModuleSdk(alpha, null)
+        }
+
+        assertEquals(elixirSdksAt(elixirHome).single(), ProjectRootManager.getInstance(project).projectSdk)
+        assertFalse(ModuleRootManager.getInstance(alpha).isSdkInherited)
+    }
+
+    fun testAnotherSdkOfAModuleThatReadsTheProjectSdkIsNoPick() {
+        val alpha = createModule("alpha").also { ModuleRootModificationUtil.setSdkInherited(it) }
+
+        configureWhile(PinsTarget.OfModule(alpha, pins(install("27", "27.3.4")))) {
+            ModuleRootModificationUtil.setModuleSdk(alpha, null)
+        }
+
+        assertEquals(elixirSdksAt(elixirHome).single(), ProjectRootManager.getInstance(project).projectSdk)
     }
 
     fun testAModulePickedAnSdkMeanwhileIsNotToldWhyItsPinsMadeNone() {
