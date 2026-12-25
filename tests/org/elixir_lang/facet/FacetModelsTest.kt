@@ -2,6 +2,7 @@ package org.elixir_lang.facet
 
 import com.intellij.navigation.ItemPresentation
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.stubs.StubIndex
@@ -12,7 +13,9 @@ import org.elixir_lang.facet.FacetModelFixtures.Companion.storedName
 import org.elixir_lang.junit.onPooledThread
 import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.stub.index.AllName
+import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.renameInTable
+import org.elixir_lang.sdk.elixir.SdkRenames
 import java.util.concurrent.Callable
 
 /**
@@ -100,6 +103,18 @@ class FacetModelsTest : SmallIdeFacetTestCase() {
         settle()
 
         assertTrue("a root added to the re-added SDK is not in the library classes", isInLibraryClasses(added.beam))
+    }
+
+    fun testAnSdkNamedByItsOldNameSuppliesItsRoots() {
+        val roots = models.roots("FacetModelsTestOldName", testRootDisposable)
+        val sdk = models.register("Facet Models Test New Name", roots)
+        Disposer.register(testRootDisposable, SdkFixtures::clearRenames)
+        SdkRenames.getInstance().record("Facet Models Test Old Name", sdk.name)
+
+        nameFacet(module, "Facet Models Test Old Name")
+        settle()
+
+        assertTrue("the renamed SDK's beam is not in the library classes", isInLibraryClasses(roots.beam))
     }
 
     fun testRenamingTheModelRenamesTheFacetsName() {
