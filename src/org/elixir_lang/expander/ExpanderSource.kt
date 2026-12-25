@@ -2109,7 +2109,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /** The names the module index keys [modular] under, where it is a `defmodule`, `defimpl` or `defprotocol`. */
-    private fun indexNames(modular: Call): Collection<String> {
+    internal fun indexNames(modular: Call): Collection<String> {
         val view = SyntacticCall.stubBuild(modular)
 
         return Named.modularNames(definition(view)) { view.canonicalNameSet() }
@@ -2627,7 +2627,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /** The calls covering [origin] in [file], innermost first. */
-    private fun enclosing(file: PsiFile, origin: TextRange): Sequence<Call> =
+    internal fun enclosing(file: PsiFile, origin: TextRange): Sequence<Call> =
         generateSequence(file.findElementAt(origin.startOffset)) { element -> element.parent.takeIf { element !is PsiFile } }
             .filterIsInstance<Call>()
             .filter { it.textRange.contains(origin) }

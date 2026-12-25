@@ -24,6 +24,7 @@ import com.intellij.openapi.vfs.VirtualFileSystem
 import com.intellij.psi.PsiCompiledFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.PsiManager
 import com.intellij.psi.search.FilenameIndex
 import com.intellij.psi.search.GlobalSearchScope
@@ -36,6 +37,7 @@ import com.intellij.util.containers.CollectionFactory
 import com.intellij.util.system.OS
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.beam.MacroNameArity
 import org.elixir_lang.beam.psi.BeamFileImpl
 import org.elixir_lang.expander.interpreter.Declined
@@ -72,6 +74,7 @@ import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.validContentRoots
 import org.jetbrains.annotations.TestOnly
 import java.io.IOException
+import java.lang.ref.SoftReference
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentMap
 
@@ -388,7 +391,7 @@ internal class ProjectModules(private val project: Project) {
     private fun keep(file: ElixirFile, virtualFile: VirtualFile, held: Held) {
         if (!ProjectFileIndex.getInstance(project).isInContent(virtualFile)) return
         val loaded = held.loaded
-        val text = file.text
+        val text = CompiledText(file)
         val complete = held.results.mapValues { (_, result) -> Kept(text, result, loaded) }
         val all = !held.mayHaveLeftModules && results(held.expansion).none { it.ended.endsRun }
 
@@ -1745,8 +1748,28 @@ internal class ProjectModules(private val project: Project) {
         val mayHaveLeftModules: Boolean get() = expansion.endsRun || loaded.uncompiled != null
     }
 
+    /** The text of [file] as a run compiled it. */
+    private class CompiledText(file: ElixirFile) {
+        val virtualFile: VirtualFile = file.virtualFile
+        private val project = file.project
+        private val text = file.text
+
+        /** Softly, for the file's other modules. */
+        @Volatile
+        private var parsed = SoftReference<ElixirFile>(null)
+
+        val file: ElixirFile
+            get() = parsed.get() ?: parse().also { parsed = SoftReference(it) }
+
+        private fun parse() =
+            PsiFileFactory.getInstance(project).createFileFromText(virtualFile.name, ElixirLanguage, text, false, false) as ElixirFile
+    }
+
     /** A module's last complete run, [result] in the expansion of [text] that [loaded] stamps. */
-    private class Kept(val text: String, val result: ExpansionResult, private val loaded: Loaded) {
+    private class Kept(text: CompiledText, result: ExpansionResult, private val loaded: Loaded) {
+        /** Read once a run has ended: most runs are followed by another complete one. */
+        val run: LastComplete? by lazy(LazyThreadSafetyMode.PUBLICATION) { LastComplete.of(text.file, text.virtualFile, result) }
+
         /** Whether what the run read is unchanged but for [file], the one that writes the module. */
         fun isCurrent(inputs: Inputs, file: VirtualFile): Boolean = inputs == loaded.inputs && loaded.stamps.isCurrentBut(file)
     }
