@@ -29,6 +29,7 @@ import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.panels.VerticalLayout
 import com.intellij.ui.dsl.builder.panel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -112,6 +113,9 @@ abstract class Configurable(val module: Module, private val umbrellaApps: List<M
 
     /** The shared model's Elixir SDKs that the field left out as on another machine than [project]'s. */
     private val unlisted = mutableSetOf<Sdk>()
+
+    /** The status line's latest read. */
+    private var statusRead: Job? = null
 
     /** The [selected] the status line last said can run. */
     private var runnable: Sdk? = null
@@ -300,7 +304,6 @@ abstract class Configurable(val module: Module, private val umbrellaApps: List<M
 
     /** Off the EDT: classifying takes a read action to resolve the paired Erlang SDK, which a writer can hold up. */
     private fun updateStatusLabel() {
-        val row = sdkField.selectedItem
         val entry = shown
         val elixir = selected
         // This dialog's model, so an Erlang SDK added on a sibling page and not yet applied is found.
@@ -309,15 +312,12 @@ abstract class Configurable(val module: Module, private val umbrellaApps: List<M
         // the label would only be set once the dialog showing it had closed.
         val modality = ModalityState.current().asContextElement()
 
-        scope.launch {
-            // A slower result for an earlier pick must not overwrite a later one.
-            fun stillPicked() = sdkField.selectedItem == row
-
+        // An earlier read that ends after this one would show its older answer.
+        statusRead?.cancel()
+        statusRead = scope.launch {
             val homes = elixir?.let { readAction { pairingHomes(it, sdkModel) } }.orEmpty()
             // Before the read they guard, so a home changed during it redraws again.
-            withContext(Dispatchers.UI + modality) {
-                if (stillPicked()) selectedHomes = homes
-            }
+            withContext(Dispatchers.UI + modality) { selectedHomes = homes }
             val status = readAction {
                 // The module's own entry, whose SDK the table may still have, such as one on another machine.
                 if (entry != null && elixir == null && !module.isDisposed) ModuleSdkStatus.of(SdkConditions.of(module))
@@ -327,7 +327,6 @@ abstract class Configurable(val module: Module, private val umbrellaApps: List<M
             // The umbrella's lines read the project model under a lock that `Dispatchers.UI` lacks.
             @Suppress("ObsoleteDispatchersEdt")
             withContext(Dispatchers.EDT + modality) {
-                if (!stillPicked()) return@withContext
                 statusLabel.text = "<html>${status.summaryHtml()}</html>"
                 runnable = selected.takeIf { status is ModuleSdkStatus.Ready }
                 updateUmbrellaPanel()

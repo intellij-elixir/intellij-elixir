@@ -3,6 +3,7 @@ package org.elixir_lang.facet
 import com.intellij.facet.FacetManager
 import com.intellij.facet.FacetType
 import com.intellij.facet.impl.FacetUtil
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
@@ -10,13 +11,16 @@ import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.roots.ui.configuration.SdkListItem
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.common.runAll
+import com.intellij.testFramework.replaceService
 import org.elixir_lang.Facet
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.choice.NONE
 import org.elixir_lang.sdk.choice.PROJECT_SDK
+import org.elixir_lang.sdk.choice.dispatchForAWhile
 import org.elixir_lang.sdk.choice.isAdd
 import org.elixir_lang.sdk.choice.openPopup
 import org.elixir_lang.sdk.condition.deleteOnDisk
@@ -30,6 +34,9 @@ import org.elixir_lang.sdk.elixir.summaryHtml
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import org.elixir_lang.sdk.erlang_dependent.pickInField
 import org.elixir_lang.sdk.erlang_dependent.shownInField
+import org.elixir_lang.sdk.wsl.MockWslCompatService
+import org.elixir_lang.sdk.wsl.RecordedReads
+import org.elixir_lang.sdk.wsl.WslCompatService
 import java.awt.Component
 import java.awt.Container
 import javax.swing.JLabel
@@ -413,6 +420,40 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
             "the status line reads the dialog's Erlang SDK",
             "<html>Elixir: <b>${elixir.name}</b><br>Erlang: <b>${erlang.name}</b></html>",
         )
+    }
+
+    fun testAStatusReadThatEndsAfterALaterOneLeavesTheLatersLine() {
+        val erlangHome = SdkFixtures.erlangHome("27", "27.3.4")
+        LocalFileSystem.getInstance().refreshAndFindFileByPath(erlangHome)
+        val erlang = SdkFixtures.erlangSdk("Elixir Module Test Taken Back Erlang", erlangHome)
+        val elixir = SdkFixtures.commitPairing(
+            SdkFixtures.register(homedElixirSdk("Elixir Module Test Slow Read"), testRootDisposable),
+            erlang.name,
+            erlangHome,
+        )
+        SdksService.getInstance()!!.resetForTests()
+        model().addSdk(erlang)
+        setFacetSdk(elixir)
+        val held = RecordedReads.Held(erlang.homePath!!, 1)
+        Disposer.register(testRootDisposable, held::release)
+        val slow = object : WslCompatService by MockWslCompatService() {
+            override fun findFileByPath(path: String, refresh: Boolean): VirtualFile? {
+                if (path == held.path && !ApplicationManager.getApplication().isDispatchThread) held.arrive()
+                return super.findFileByPath(path, refresh)
+            }
+        }
+        ApplicationManager.getApplication().replaceService(WslCompatService::class.java, slow, testRootDisposable)
+        val component = moduleConfigurable().createComponent()
+        SdkFixtures.waitUntil("the first status read is at the Erlang SDK's home") { held.isReached }
+
+        // As taking back its add on the Erlang SDKs page does.
+        model().removeSdk(model().findSdk(erlang.name)!!)
+        val missing = statusOf(elixir)
+        awaitStatus(component, "the status line shows the Erlang SDK missing", missing)
+        held.release()
+        dispatchForAWhile()
+
+        awaitStatus(component, "the status line still shows it missing", missing)
     }
 
     fun testThePickedSdksHomeDeletedAndRestoredWhileThePageIsOpenRedrawsItsStatusLine() {
