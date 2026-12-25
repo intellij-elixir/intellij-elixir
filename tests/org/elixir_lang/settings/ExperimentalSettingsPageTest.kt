@@ -1,6 +1,7 @@
 package org.elixir_lang.settings
 
 import com.intellij.openapi.options.Configurable
+import com.intellij.openapi.options.ConfigurableEP
 import com.intellij.util.ui.UIUtil
 import org.elixir_lang.facet.configurable.Project
 import org.elixir_lang.facet.configurable.RichPlatformTopLevelElixirConfigurableFactory
@@ -20,6 +21,18 @@ class ExperimentalSettingsPageTest : LightTestCase() {
         assertEquals(SettingsPageId.ELIXIR.id, page!!.parentId)
         assertEquals(ElixirExperimentalSettingsConfigurable::class.java.name, page.instanceClass)
         assertEquals("Experimental Settings", ElixirExperimentalSettingsConfigurable().displayName)
+    }
+
+    fun testTheExperimentalSettingsAreMarkedBeta() {
+        val page = Configurable.APPLICATION_CONFIGURABLE.extensionList.single { it.id == SettingsPageId.EXPERIMENTAL.id }
+        // 2026.3 takes the badge from this attribute, which earlier platforms don't have; they ask the page.
+        val beta = ConfigurableEP::class.java.fields.find { it.name == "beta" }
+
+        if (beta != null) {
+            assertTrue("plugin.xml doesn't declare the page beta", beta.getBoolean(page))
+        } else {
+            assertInstanceOf(page.createConfigurable(), Configurable.Beta::class.java)
+        }
     }
 
     fun testTheRichIdeElixirPageLeavesItsContentToItsChildPages() {
