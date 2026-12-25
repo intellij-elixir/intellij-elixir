@@ -21,8 +21,8 @@ import javax.swing.JComponent
 
 /**
  * The chooser of the Elixir SDKs of [project], asking with [SdkRows]: a row for each of its Elixir modules and each of
- * [modules], an umbrella's apps under its root's, [focus]'s first, the rest by name. OK makes the rows' entries, and
- * answers the rows that differ from what they opened on.
+ * [modules], an umbrella's apps under its root's, [focus]'s first, the rest by name. OK answers the
+ * rows that differ from what they opened on, a held entry's among them.
  */
 class SdkRowsDialog(
     private val project: Project,
@@ -52,7 +52,7 @@ class SdkRowsDialog(
         disposable,
     )
 
-    var answer: SdkRowsAnswer? = null
+    internal var answer: SdkRowsAnswer? = null
         private set
 
     init {
@@ -109,10 +109,9 @@ class SdkRowsDialog(
     internal fun clickOk() = okAction.actionPerformed(null)
 
     /** Shows the chooser and answers what OK picked, or null on Cancel. */
-    fun showAndAnswer(): SdkRowsAnswer? = if (showAndGet()) answer else null
+    internal fun showAndAnswer(): SdkRowsAnswer? = if (showAndGet()) answer else null
 
     override fun doOKAction() {
-        if (!sdkRows.makeEntries()) return
         answer = sdkRows.answer()
         super.doOKAction()
     }

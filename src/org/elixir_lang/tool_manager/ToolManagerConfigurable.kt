@@ -23,6 +23,9 @@ import java.awt.event.ItemListener
 import javax.swing.JComponent
 import javax.swing.JLabel
 
+/** Whom a project's tool manager settings are saved for. */
+internal const val SAVED_FOR_YOU = "Saved for you in this project, not shared with others who open it."
+
 /**
  * Settings > Languages & Frameworks > Elixir > Tool Managers: the project's tool manager, None or one of
  * [BuiltInToolManagers], and whether its environment applies.
@@ -50,7 +53,7 @@ internal class ToolManagerConfigurable(private val project: Project) : Configura
         val component = panel {
             group("Experimental Tool Manager Integrations") {
                 row {
-                    comment("Saved for you in this project, not shared with others who open it.")
+                    comment(SAVED_FOR_YOU)
                 }
                 if (ToolManagerUse.of(project) is ToolManagerUse.Untrusted) {
                     row {

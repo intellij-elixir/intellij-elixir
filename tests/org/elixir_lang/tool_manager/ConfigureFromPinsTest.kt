@@ -11,11 +11,14 @@ import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.util.text.StringUtil
+import com.intellij.platform.ide.progress.ModalTaskOwner
+import com.intellij.platform.ide.progress.runWithModalProgressBlocking
 import com.intellij.testFramework.common.runAll
 import kotlinx.coroutines.Job
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.capturedNotifications
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.RecordedChooser
 import org.elixir_lang.sdk.choice.ScriptedSdkDialog
 import org.elixir_lang.sdk.choice.writePick
@@ -45,6 +48,9 @@ internal fun configureAndWait(project: Project, pins: Map<Module, ToolManagerVer
 /** The "Can't run" notifications posted while [configure] runs. */
 internal fun cantRunNotices(project: Project, configure: () -> Unit): List<Notification> =
     capturedNotifications(project, configure).filter { textOf(it).startsWith("Can't run") }
+
+/** The Elixir SDK [module] names, which none does while it inherits. */
+internal fun sdkOf(module: Module): Sdk? = ReadAction.computeBlocking<Sdk?, Throwable> { ElixirSdkLookup.ownSdk(module)?.sdk }
 
 internal fun textOf(notification: Notification): String = StringUtil.unescapeXmlEntities(notification.content)
 
@@ -88,7 +94,7 @@ class ConfigureFromPinsTest : HeavyTestCase() {
         val alpha = elixirModule("alpha").also { ModuleRootModificationUtil.setSdkInherited(it) }
         val beta = elixirModule("beta").also { ModuleRootModificationUtil.setSdkInherited(it) }
 
-        configureAndWait(project, PinsTarget.ProjectSdk(pins(install("27", "27.3.4")), listOf(alpha, beta)))
+        configureAndWait(project, PinsTarget.ProjectSdk(pins(install("27", "27.3.4")), mapOf(alpha to emptyList(), beta to emptyList())))
 
         assertEquals(elixirSdksAt(elixirHome).single(), ProjectRootManager.getInstance(project).projectSdk)
         for (module in listOf(alpha, beta)) assertTrue(module.name, ModuleRootManager.getInstance(module).isSdkInherited)
@@ -118,8 +124,8 @@ class ConfigureFromPinsTest : HeavyTestCase() {
         val decidedHome = elixirInstall("1.17.3", "26")
 
         val told = toldWhileConfiguring(
-            PinsTarget.ProjectSdk(pins(install("27", "27.3.4")), listOf(alpha)),
-            PinsTarget.ProjectSdk(pins(install("26", "26.2.5")), listOf(beta)),
+            PinsTarget.ProjectSdk(pins(install("27", "27.3.4")), mapOf(alpha to emptyList())),
+            PinsTarget.ProjectSdk(pins(install("26", "26.2.5")), mapOf(beta to emptyList())),
             PinsTarget.OfModule(several, versions(elixir = ToolEntry("1.16.3", severalHome, true))),
             PinsTarget.OfModule(decided, versions(elixir = ToolEntry("1.17.3", decidedHome, true), erlang = ToolEntry("26.2.5", install("26", "26.2.5"), true))),
         ).single()
@@ -159,10 +165,23 @@ class ConfigureFromPinsTest : HeavyTestCase() {
     fun testAPinOfNoErlangLeavesTheProjectSdkItSharesAlone() = assertTheSharedProjectSdkIsLeftAlone(pins(null))
 
     fun testAProjectSdkNoModuleInheritsIsNamedInTheReport() {
-        val told = toldWhileConfiguring(PinsTarget.ProjectSdk(pins(SdkFixtures.fakeHome("erlang/pins-no-erl")), emptyList())).single()
+        val told = toldWhileConfiguring(PinsTarget.ProjectSdk(pins(SdkFixtures.fakeHome("erlang/pins-no-erl")), emptyMap())).single()
 
         assertEquals(
             "Can't run 'Configure from mise': the project SDK: no SDK could be made of mise's Elixir 1.18.4 and Erlang pinned.",
+            textOf(told),
+        )
+    }
+
+    fun testAnUmbrellaRootInheritingTheProjectSdkIsNamedInTheReportWithoutItsApps() {
+        val (root, app) = listOf("umbrella", "app").map { name -> elixirModule(name).also { ModuleRootModificationUtil.setSdkInherited(it) } }
+
+        val told = toldWhileConfiguring(
+            PinsTarget.ProjectSdk(pins(SdkFixtures.fakeHome("erlang/pins-no-erl")), mapOf(root to listOf(app))),
+        ).single()
+
+        assertEquals(
+            "Can't run 'Configure from mise': umbrella: no SDK could be made of mise's Elixir 1.18.4 and Erlang pinned.",
             textOf(told),
         )
     }
@@ -411,6 +430,16 @@ class ConfigureFromPinsTest : HeavyTestCase() {
         assertEquals(picked, ProjectRootManager.getInstance(project).projectSdk)
     }
 
+    fun testAProjectSdkPickedWhileItIsConfiguredForItsInheritorsStaysAndTheyKeepTheirs() {
+        val alpha = elixirModule("alpha")
+        val reader = createModule("reader")
+
+        configureWhile(PinsTarget.ProjectSdk(pins(install("27", "27.3.4")), mapOf(alpha to emptyList()))) { pick(reader) }
+
+        assertEquals(picked, ProjectRootManager.getInstance(project).projectSdk)
+        assertFalse(ModuleRootManager.getInstance(alpha).isSdkInherited)
+    }
+
     fun testAnAppPickedAnSdkWhileItsRootIsConfiguredKeepsIt() {
         val root = elixirModule("umbrella")
         val app = elixirModule("app").also { ModuleRootModificationUtil.setSdkInherited(it) }
@@ -424,10 +453,83 @@ class ConfigureFromPinsTest : HeavyTestCase() {
     fun testAModulePickedAnSdkWhileTheProjectSdkItInheritsIsConfiguredKeepsIt() {
         val alpha = elixirModule("alpha").also { ModuleRootModificationUtil.setSdkInherited(it) }
 
-        configureWhile(PinsTarget.ProjectSdk(pins(install("27", "27.3.4")), listOf(alpha))) { pick(alpha) }
+        configureWhile(PinsTarget.ProjectSdk(pins(install("27", "27.3.4")), mapOf(alpha to emptyList()))) { pick(alpha) }
 
         assertEquals(elixirSdksAt(elixirHome).single(), ProjectRootManager.getInstance(project).projectSdk)
         assertEquals(picked, sdkOf(alpha))
+    }
+
+    fun testAnUmbrellaRootPickedItsAppsSdkWhileTheProjectSdkItInheritsIsConfiguredKeepsItWithItsApp() {
+        val root = elixirModule("umbrella").also { ModuleRootModificationUtil.setSdkInherited(it) }
+        val app = elixirModule("app").also { ModuleRootModificationUtil.setModuleSdk(it, picked) }
+
+        configureWhile(PinsTarget.ProjectSdk(pins(install("27", "27.3.4")), mapOf(root to listOf(app)))) { pick(root) }
+
+        assertEquals(elixirSdksAt(elixirHome).single(), ProjectRootManager.getInstance(project).projectSdk)
+        assertEquals(listOf(picked, picked), listOf(root, app).map(::sdkOf))
+    }
+
+    fun testAnAppPickedAnSdkWhileTheProjectSdkItsRootInheritsIsConfiguredKeepsIt() {
+        val root = elixirModule("umbrella").also { ModuleRootModificationUtil.setSdkInherited(it) }
+        val app = elixirModule("app").also { ModuleRootModificationUtil.setSdkInherited(it) }
+        val other = elixirModule("other").also { ModuleRootModificationUtil.setModuleSdk(it, picked) }
+
+        configureWhile(PinsTarget.ProjectSdk(pins(install("27", "27.3.4")), mapOf(root to listOf(app, other)))) { pick(app) }
+
+        assertEquals(picked, sdkOf(app))
+        for (module in listOf(root, other)) assertTrue(module.name, ModuleRootManager.getInstance(module).isSdkInherited)
+    }
+
+    fun testAModuleSetToInheritWhileItIsConfiguredKeepsInheriting() {
+        val alpha = elixirModule("alpha").also { ModuleRootModificationUtil.setModuleSdk(it, null) }
+
+        configureWhile(PinsTarget.OfModule(alpha, pins(install("27", "27.3.4")))) { ModuleRootModificationUtil.setSdkInherited(alpha) }
+
+        assertTrue(ModuleRootManager.getInstance(alpha).isSdkInherited)
+    }
+
+    fun testAModuleGivenAnErlangSdkWhileItIsConfiguredKeepsIt() {
+        val alpha = elixirModule("alpha").also { ModuleRootModificationUtil.setModuleSdk(it, null) }
+        val erlang = registeredErlang("Pins own Erlang", install("26", "26.2.5"))
+
+        configureWhile(PinsTarget.OfModule(alpha, pins(install("27", "27.3.4")))) {
+            ModuleRootModificationUtil.setModuleSdk(alpha, erlang)
+        }
+
+        assertEquals(erlang, ModuleRootManager.getInstance(alpha).sdk)
+    }
+
+    fun testAnAppSetToInheritWhileItsRootIsConfiguredKeepsInheriting() {
+        val root = elixirModule("umbrella")
+        val app = elixirModule("app").also { ModuleRootModificationUtil.setModuleSdk(it, null) }
+
+        configureWhile(PinsTarget.OfModule(root, pins(install("27", "27.3.4")), listOf(app))) {
+            ModuleRootModificationUtil.setSdkInherited(app)
+        }
+
+        assertEquals(elixirSdksAt(elixirHome).single(), sdkOf(root))
+        assertTrue(ModuleRootManager.getInstance(app).isSdkInherited)
+    }
+
+    fun testAModuleSetToNoSdkWhileTheProjectSdkItInheritsIsConfiguredKeepsNone() {
+        val alpha = elixirModule("alpha").also { ModuleRootModificationUtil.setSdkInherited(it) }
+
+        configureWhile(PinsTarget.ProjectSdk(pins(install("27", "27.3.4")), mapOf(alpha to emptyList()))) {
+            ModuleRootModificationUtil.setModuleSdk(alpha, null)
+        }
+
+        assertEquals(elixirSdksAt(elixirHome).single(), ProjectRootManager.getInstance(project).projectSdk)
+        assertFalse(ModuleRootManager.getInstance(alpha).isSdkInherited)
+    }
+
+    fun testAnotherSdkOfAModuleThatReadsTheProjectSdkIsNoPick() {
+        val alpha = createModule("alpha").also { ModuleRootModificationUtil.setSdkInherited(it) }
+
+        configureWhile(PinsTarget.OfModule(alpha, pins(install("27", "27.3.4")))) {
+            ModuleRootModificationUtil.setModuleSdk(alpha, null)
+        }
+
+        assertEquals(elixirSdksAt(elixirHome).single(), ProjectRootManager.getInstance(project).projectSdk)
     }
 
     fun testAModulePickedAnSdkMeanwhileIsNotToldWhyItsPinsMadeNone() {
@@ -461,6 +563,23 @@ class ConfigureFromPinsTest : HeavyTestCase() {
         configureWhile(PinsTarget.OfModule(alpha, pins(null))) { pick(alpha) }
 
         assertEmpty(dialog.opened)
+    }
+
+    fun testNoPageOpensForAModulePickedAnSdkWhileItsNewSdkIsMade() {
+        val dialog = sdkDialog(erlang = null, testRootDisposable)
+        val alpha = elixirModule("alpha")
+        picked // Registered before the flow runs.
+        val clicked = ReadAction.computeBlocking<ClickedTarget, Throwable> { ClickedTarget(project, PinsTarget.OfModule(alpha, pins(null))) }
+        var asked = 0
+
+        runWithModalProgressBlocking(ModalTaskOwner.project(project), "Pins") {
+            // The first ask is before the SDK is made, so the pick lands at the next one.
+            ConfigureFromPins(project, JPanel()) { listOf(clicked).also { if (++asked == 2) pick(alpha) } }
+                .configure("mise", listOf(clicked), listOf(clicked))
+        }
+
+        assertEmpty(dialog.opened)
+        assertEquals(picked, sdkOf(alpha))
     }
 
     fun testAModulesSdkRenamedWhileItIsConfiguredIsNoPick() {
@@ -498,6 +617,50 @@ class ConfigureFromPinsTest : HeavyTestCase() {
         )
 
         assertNull(sdkOf(alpha))
+    }
+
+    fun testAModuleClickedWhileTheProjectSdkItAloneInheritsIsConfiguredLeavesThatToItsPins() {
+        val alpha = elixirModule("alpha").also { ModuleRootModificationUtil.setSdkInherited(it) }
+        val erlang27 = install("27", "27.3.4")
+        val erlang26 = install("26", "26.2.5")
+
+        clickTogether(
+            listOf(PinsTarget.ProjectSdk(pins(erlang27), mapOf(alpha to emptyList()))),
+            listOf(PinsTarget.OfModule(alpha, pins(erlang26))),
+        )
+
+        assertPairedWithErlangAt(ProjectRootManager.getInstance(project).projectSdk!!, erlang27)
+        assertPairedWithErlangAt(sdkOf(alpha)!!, erlang26)
+    }
+
+    fun testTheProjectSdkClickedAgainForMoreModulesGoesByTheNewerPins() {
+        val (alpha, beta) = listOf("alpha", "beta").map { name -> elixirModule(name).also { ModuleRootModificationUtil.setSdkInherited(it) } }
+        val erlang26 = install("26", "26.2.5")
+
+        val told = cantRunNotices(project) {
+            clickTogether(
+                listOf(PinsTarget.ProjectSdk(pins(install("27", "27.3.4")), mapOf(alpha to emptyList()))),
+                listOf(PinsTarget.ProjectSdk(pins(erlang26), mapOf(alpha to emptyList(), beta to emptyList()))),
+            )
+        }
+
+        assertEmpty(told.map(::textOf))
+        assertPairedWithErlangAt(ProjectRootManager.getInstance(project).projectSdk!!, erlang26)
+    }
+
+    fun testTheProjectSdkClickedAgainForFewerModulesKeepsTheEarlierPinsAsTheLaterDiffer() {
+        val (alpha, beta) = listOf("alpha", "beta").map { name -> elixirModule(name).also { ModuleRootModificationUtil.setSdkInherited(it) } }
+        val erlang27 = install("27", "27.3.4")
+
+        val told = cantRunNotices(project) {
+            clickTogether(
+                listOf(PinsTarget.ProjectSdk(pins(erlang27), mapOf(alpha to emptyList(), beta to emptyList()))),
+                listOf(PinsTarget.ProjectSdk(pins(install("26", "26.2.5")), mapOf(alpha to emptyList()))),
+            )
+        }
+
+        assertPairedWithErlangAt(ProjectRootManager.getInstance(project).projectSdk!!, erlang27)
+        assertEquals(listOf(PINS_DIFFER), told.map(::textOf))
     }
 
     fun testAModuleWhoseConfiguringHasEndedIsConfiguredAgainWhileAnothersRuns() {
@@ -587,6 +750,32 @@ class ConfigureFromPinsTest : HeavyTestCase() {
         assertPairedWithErlangAt(sdkOf(app)!!, erlang26)
     }
 
+    fun testAnUmbrellaRootClickedAgainWithoutItsAppGoesByTheNewerPinsAndTheAppKeepsItsEntry() {
+        val root = elixirModule("umbrella")
+        val app = elixirModule("app").also { ModuleRootModificationUtil.setSdkInherited(it) }
+        val erlang26 = install("26", "26.2.5")
+        fun appsEntry() = ReadAction.computeBlocking<ElixirSdkAssignment.Entry, Throwable> { ElixirSdkAssignment.entry(app) }
+        val before = appsEntry()
+
+        clickTogether(
+            listOf(PinsTarget.OfModule(root, pins(install("27", "27.3.4")), listOf(app))),
+            listOf(PinsTarget.OfModule(root, pins(erlang26))),
+        )
+
+        assertPairedWithErlangAt(sdkOf(root)!!, erlang26)
+        assertEquals(before, appsEntry())
+    }
+
+    fun testANoticeCallsTheToolManagerByItsDisplayName() {
+        FakeToolManager("a", "A").install(testRootDisposable)
+        twoSdksOnTheInstall(elixirHome, "Pins several")
+        val pins = versions(toolManagerName = "a", elixir = ToolEntry("1.18.4", elixirHome, true))
+
+        val told = toldWhileConfiguring(PinsTarget.OfModule(elixirModule("alpha"), pins))
+
+        assertEquals("Can't run 'Configure from A': alpha: A's Elixir 1.18.4 install has several SDKs.", textOf(told.single()))
+    }
+
     /** An SDK the user picks, on no pin's install. */
     private val picked: Sdk by lazy {
         pairedElixir("Pins picked", elixirInstall("1.17.3", "26"), registeredErlang("Pins picked Erlang", install("26", "26.2.5")))
@@ -627,8 +816,6 @@ class ConfigureFromPinsTest : HeavyTestCase() {
     /** Pins of the Elixir install, and of the Erlang at [erlangHome] unless it is null. */
     private fun pins(erlangHome: String?): ToolManagerVersions =
         versions(elixir = ToolEntry("1.18.4", elixirHome, true), erlang = erlangHome?.let { ToolEntry("pinned", it, true) })
-
-    private fun sdkOf(module: Module): Sdk? = ReadAction.computeBlocking<Sdk?, Throwable> { ElixirSdkLookup.ownSdk(module)?.sdk }
 
     private companion object {
         const val PINS_DIFFER = "Can't run 'Configure from mise': alpha and beta share the project SDK, but their pins differ."

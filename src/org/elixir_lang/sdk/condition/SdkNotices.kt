@@ -46,6 +46,7 @@ import org.elixir_lang.tool_manager.PinsTarget
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.tool_manager.ToolManagerVersions
+import org.elixir_lang.tool_manager.displayName
 import org.elixir_lang.util.WriteActions
 import org.elixir_lang.util.inSentence
 import java.awt.Component
@@ -404,7 +405,7 @@ private fun configureFrom(
     offer: Map<String, ToolManagerVersions>,
     offered: () -> Map<String, ToolManagerVersions>,
 ): SdkLink? {
-    val toolManager = offer.values.firstOrNull()?.toolManagerName ?: return null
+    val toolManager = offer.values.firstOrNull()?.displayName ?: return null
 
     return SdkLink("Configure from $toolManager") { event ->
         val pins = offered()
@@ -490,14 +491,15 @@ private fun openPage(label: String, project: Project?, elixirSdk: () -> String?)
         SdkPageInDialog.getInstance().editInSdkDialog(over, sdk, parent, made = false)
     }
 
+private fun actingWindow(project: Project, event: AnActionEvent): Component? =
+    actingWindow(project, event.getData(PlatformCoreDataKeys.CONTEXT_COMPONENT))
+
 /**
- * The window [event]'s link was clicked in, which outlives the balloon the click closes; else [project]'s window, else the
- * link's own component.
+ * The window [component], where the user clicked, is in, which outlives a balloon the click closes; else [project]'s
+ * window, else [component].
  */
-private fun actingWindow(project: Project, event: AnActionEvent): Component? {
-    val clicked = event.getData(PlatformCoreDataKeys.CONTEXT_COMPONENT)
-    return ComponentUtil.getWindow(clicked) ?: WindowManager.getInstance().suggestParentWindow(project) ?: clicked
-}
+internal fun actingWindow(project: Project, component: Component?): Component? =
+    ComponentUtil.getWindow(component) ?: WindowManager.getInstance().suggestParentWindow(project) ?: component
 
 private fun dontWarn(elixirSdk: String) =
     SdkLink("Don't warn for this SDK") {

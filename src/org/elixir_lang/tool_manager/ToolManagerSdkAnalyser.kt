@@ -21,7 +21,6 @@ import org.elixir_lang.sdk.SdkVersionsListener
 import org.elixir_lang.util.ElixirCoroutineService
 import org.elixir_lang.util.updateEditorBanners
 import com.intellij.util.messages.Topic
-import java.nio.file.Path
 import kotlin.time.Duration.Companion.milliseconds
 
 private val LOG = logger<ToolManagerSdkAnalyser>()
@@ -49,7 +48,7 @@ internal class ToolManagerSdkAnalyser(private val project: Project) : Disposable
     private val checker = ToolManagerSdkChecker(project)
 
     @Volatile
-    private var latestScanResults: Map<Path, ToolManagerResult?> = emptyMap()
+    private var latestScan: ToolManagerScan? = null
 
     @Volatile
     private var latestAnalysis: ToolManagerAnalysisResult? = null
@@ -77,9 +76,9 @@ internal class ToolManagerSdkAnalyser(private val project: Project) : Disposable
         // Trigger analysis when the scan service produces new results.
         connection.subscribe(
             ToolManagerSdkCheckerService.SCAN_TOPIC,
-            ToolManagerScanListener { results ->
+            ToolManagerScanListener { scan ->
                 LOG.debug("Received scan results for '${project.name}', scheduling analysis")
-                latestScanResults = results
+                latestScan = scan
                 analysisRequests.tryEmit(Unit)
             }
         )
@@ -107,26 +106,29 @@ internal class ToolManagerSdkAnalyser(private val project: Project) : Disposable
             analysisRequests
                 .debounce(200.milliseconds)
                 .collect {
-                    val scanResults = latestScanResults
-                    if (scanResults.isEmpty()) {
-                        LOG.trace("No scan results cached, skipping analysis for '${project.name}'")
+                    val scan = latestScan
+                    if (scan == null) {
+                        LOG.trace("No scan cached, skipping analysis for '${project.name}'")
                         return@collect
                     }
                     LOG.debug("Running tool manager analysis for '${project.name}'")
 
                     val moduleCheckData = readAction { checker.collectModuleCheckData() }
+                    val chosenAnswers = scan.chosenAnswers
                     val canonicalPathByPath =
-                        withContext(Dispatchers.IO) { checker.canonicalPaths(moduleCheckData, scanResults) }
+                        withContext(Dispatchers.IO) { checker.canonicalPaths(moduleCheckData, chosenAnswers) }
 
                     val (tmIssues, sdkVersionTables) = checker.detectMismatchIssues(
                         moduleCheckData = moduleCheckData,
-                        toolManagerResultsByRoot = scanResults,
+                        toolManagerResultsByRoot = chosenAnswers,
                         canonicalPathByPath = canonicalPathByPath,
                     )
-                    val tmAssignments = checker.buildAssignments(moduleCheckData, scanResults)
-                    val toolManagerErrors = checker.collectErrors(scanResults)
+                    val tmAssignments = checker.buildAssignments(moduleCheckData, chosenAnswers)
+                    val toolManagerErrors = checker.collectErrors(chosenAnswers)
 
                     val result = ToolManagerAnalysisResult(
+                        use = scan.use,
+                        pins = moduleCheckData.associate { it.moduleName to it.contentRoot?.let(scan.answers::get).orEmpty() },
                         tmIssues = tmIssues,
                         tmAssignments = tmAssignments,
                         sdkVersionTables = sdkVersionTables,

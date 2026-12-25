@@ -6,6 +6,7 @@ import java.awt.Component
 import java.util.concurrent.TimeUnit
 import javax.swing.AbstractButton
 import javax.swing.JComponent
+import javax.swing.JEditorPane
 import javax.swing.JLabel
 
 /** The button or box under this component whose text is [text], once it shows. */
@@ -34,6 +35,7 @@ internal fun JComponent.shown(matches: (String) -> Boolean): JComponent? {
         val text = when (component) {
             is AbstractButton -> component.text
             is JLabel -> component.text
+            is JEditorPane -> component.document.run { getText(0, length) }
             else -> null
         }
         text != null && matches(text) && generateSequence<Component>(component) { it.parent }.takeWhile { it !== root }.all { it.isVisible }

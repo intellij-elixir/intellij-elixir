@@ -38,7 +38,7 @@ private val LOG = logger<ToolManagerSdkCheckerService>()
  *
  * Responsibilities:
  * - Waits for the JPS project model to be fully loaded before the first scan.
- * - Triggers a (debounced) scan when [ToolManagerSettings], the project's trust or module roots change.
+ * - Triggers a (debounced) scan when [ToolManagerSettings], the project's trust or module roots change, and on [requestScan].
  * - Runs [ToolManagerSdkChecker.resolveVersions] on a background IO thread.
  * - Publishes raw scan results on [SCAN_TOPIC] for downstream consumers (e.g. [ToolManagerSdkAnalyser]).
  * - Runs [configure] for the links and buttons UI consumers create.
@@ -118,16 +118,16 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
                         LOG.trace("No Elixir content roots found, skipping scan")
                         return@collect
                     }
-                    val results = withContext(Dispatchers.IO) {
+                    val scan = withContext(Dispatchers.IO) {
                         checker.resolveVersions(contentRoots)
                     }
-                    LOG.debug("Scan complete for '${project.name}', publishing ${results.size} result(s)")
-                    project.messageBus.syncPublisher(SCAN_TOPIC).scanCompleted(results)
+                    LOG.debug("Scan complete for '${project.name}', publishing ${scan.answers.size} result(s)")
+                    project.messageBus.syncPublisher(SCAN_TOPIC).scanCompleted(scan)
 
                     // Reinstall refresh triggers after each scan so dynamically discovered
                     // file lists (e.g. from `mise config ls`) stay up to date.
                     withContext(Dispatchers.IO) {
-                        installRefreshTrigger(contentRoots, results)
+                        installRefreshTrigger(contentRoots, scan.chosenAnswers)
                     }
                 }
         }
@@ -184,7 +184,6 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
 
     /**
      * Requests an immediate (debounced) scan.  Safe to call from any thread.
-     * Exposed for [ToolManagerRefreshTrigger] implementations to call back into the service.
      */
     fun requestScan() {
         scanRequests.tryEmit(Unit)
@@ -205,7 +204,7 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
         val clicked = ReadAction.computeBlocking<List<ClickedTarget>, Throwable> { targets.map { ClickedTarget(project, it) } }
         val left = clicked.filterNot { held.any(it::sameAs) }
         if (last != null && left.isEmpty()) return last
-        val toolName = targets.firstOrNull()?.pins?.toolManagerName ?: "tool manager"
+        val toolName = targets.firstOrNull()?.pins?.displayName ?: "tool manager"
         val job = scope.launch(ModalityState.stateForComponent(acting).asContextElement()) {
             last?.join()
             withBackgroundProgress(project, "Configuring Elixir SDK from $toolName") {

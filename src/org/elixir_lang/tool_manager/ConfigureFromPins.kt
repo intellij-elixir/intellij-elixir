@@ -7,6 +7,8 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.roots.ModuleJdkOrderEntry
+import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import com.intellij.util.concurrency.annotations.RequiresReadLock
@@ -32,8 +34,11 @@ import java.awt.Component
 internal sealed interface PinsTarget {
     val pins: ToolManagerVersions
 
+    /** By each module [pins] give an SDK, the umbrella apps given its entry, if any. */
+    val appsByRoot: Map<Module, List<Module>>
+
     /** The modules [pins] give an SDK. */
-    val modules: List<Module>
+    val modules: List<Module> get() = appsByRoot.keys.toList()
 
     /** Whether the SDK they get is the Project SDK. */
     val writesTheProjectSdk: Boolean
@@ -46,7 +51,7 @@ internal sealed interface PinsTarget {
 
     /** [module], and the umbrella [apps] given its entry. */
     class OfModule(val module: Module, override val pins: ToolManagerVersions, val apps: List<Module> = emptyList()) : PinsTarget {
-        override val modules: List<Module> get() = listOf(module)
+        override val appsByRoot: Map<Module, List<Module>> get() = mapOf(module to apps)
 
         override val writesTheProjectSdk: Boolean
             get() = !module.isDisposed && ElixirSdkAssignment.target(module) == ElixirSdkAssignment.Target.PROJECT_SDK
@@ -55,40 +60,39 @@ internal sealed interface PinsTarget {
             other is OfModule && module == other.module && apps == other.apps && pins.samePins(other.pins)
     }
 
-    /** The Project SDK, which each of [inheriting] is set to inherit. */
-    class ProjectSdk(override val pins: ToolManagerVersions, val inheriting: List<Module>) : PinsTarget {
-        override val modules: List<Module> get() = inheriting
-
+    /** The Project SDK, which each of [modules] is set to inherit. */
+    class ProjectSdk(override val pins: ToolManagerVersions, override val appsByRoot: Map<Module, List<Module>>) : PinsTarget {
         override val writesTheProjectSdk: Boolean get() = true
 
         override val names: List<String> get() = super.names.ifEmpty { listOf("the project SDK") }
 
         override fun sameAs(other: PinsTarget): Boolean =
-            other is ProjectSdk && inheriting == other.inheriting && pins.samePins(other.pins)
+            other is ProjectSdk && appsByRoot == other.appsByRoot && pins.samePins(other.pins)
     }
 }
 
 /** A clicked [target], and the SDK each place it writes had at the click. */
 internal class ClickedTarget @RequiresReadLock constructor(private val project: Project, val target: PinsTarget) {
+    private val apps: Set<Module> = target.appsByRoot.values.flatten().toSet()
+
     /** By module, the project SDK under null. [reread] after a call's own write, which is no pick of the user's. */
-    private val atTheClick: MutableMap<Module?, ElixirSdkLookup.OwnSdk?> = places().associateWithTo(mutableMapOf(), ::read)
+    private val atTheClick: MutableMap<Module?, Held> = places().associateWithTo(mutableMapOf(), ::read)
 
     /** Whether [other] is a click for the same, with the same SDKs to replace. */
     fun sameAs(other: ClickedTarget): Boolean =
         target.sameAs(other.target) && atTheClick.all { (place, read) -> same(read, other.atTheClick[place]) }
 
-    /** Whether the user cancelled the page of the SDK its pins need. */
     var cancelled: Boolean = false
 
     /**
      * Whether the user still waits for its SDK: since the click they have cancelled no page for it and picked no other SDK,
-     * and none of [clicks] came later for the same modules, which then go by its pins.
+     * and none of [clicks] came later for all it writes but its [apps], which then goes by the later one's pins.
      */
     @RequiresEdt
     fun isWanted(clicks: List<ClickedTarget>): Boolean = !cancelled && isNewestOf(clicks) && isUnpicked()
 
     private fun isNewestOf(clicks: List<ClickedTarget>): Boolean =
-        clicks.lastOrNull { it.target.modules == target.modules }.let { it == null || it === this }
+        clicks.lastOrNull { it.atTheClick.keys.containsAll(atTheClick.keys - apps) }.let { it == null || it === this }
 
     /** Whether [target] is still there, and the user has picked no other SDK for it since the click. */
     private fun isUnpicked(): Boolean = when (target) {
@@ -109,20 +113,27 @@ internal class ClickedTarget @RequiresReadLock constructor(private val project: 
         places.associateWithTo(atTheClick, ::read)
     }
 
-    private fun places(): List<Module?> {
-        val apps = (target as? PinsTarget.OfModule)?.apps.orEmpty()
-        return (target.modules + apps).filterNot { it.isDisposed } + if (target.writesTheProjectSdk) listOf(null) else emptyList()
-    }
+    private fun places(): List<Module?> =
+        (target.modules + apps).filterNot { it.isDisposed } + if (target.writesTheProjectSdk) listOf(null) else emptyList()
 
-    private fun read(place: Module?): ElixirSdkLookup.OwnSdk? {
-        if (place != null) return ElixirSdkLookup.ownSdk(place)
-        val roots = ProjectRootManager.getInstance(project)
-        return roots.projectSdkName?.let { ElixirSdkLookup.OwnSdk(it, roots.projectSdk) }
+    /** The SDK a place names, if any, and whether an `ELIXIR_MODULE` inherits the project SDK instead. */
+    private class Held(val name: String?, val sdk: Sdk?, val inherits: Boolean = false)
+
+    /** What [place] holds; the SDK entry of an `ELIXIR_MODULE` may be of any type. */
+    private fun read(place: Module?): Held {
+        if (place == null) return ProjectRootManager.getInstance(project).let { Held(it.projectSdkName, it.projectSdk) }
+        if (ElixirSdkAssignment.target(place) != ElixirSdkAssignment.Target.MODULE_SDK) {
+            return ElixirSdkLookup.ownSdk(place).let { Held(it?.name, it?.sdk) }
+        }
+        val roots = ModuleRootManager.getInstance(place)
+        val entry = roots.orderEntries.firstNotNullOfOrNull { it as? ModuleJdkOrderEntry }
+        return Held(entry?.jdkName, entry?.jdk, roots.isSdkInherited)
     }
 
     /** By the table's SDKs when it has both, as one may have been renamed. */
-    private fun same(one: ElixirSdkLookup.OwnSdk?, other: ElixirSdkLookup.OwnSdk?): Boolean =
-        if (one?.sdk != null && other?.sdk != null) one.sdk === other.sdk else one?.name == other?.name
+    private fun same(one: Held, other: Held?): Boolean =
+        other != null && one.inherits == other.inherits &&
+            if (one.sdk != null && other.sdk != null) one.sdk === other.sdk else one.name == other.name
 }
 
 /**
@@ -145,7 +156,7 @@ internal class ConfigureFromPins(
         val groups = grouped(targets - disagreeing).mapNotNull { group ->
             // Asked once the EDT is free of any dialog, where the user may have picked an SDK.
             if (!onEdt { group.any(::isWanted) }) return@mapNotNull null
-            val model = ToolManagerPins.model(project, group.first().target.pins, acting)
+            val model = ToolManagerPins.model(project, group.first().target.pins, acting) { group.any(::isWanted) }
             if (model == PinsModel.Cancelled) onEdt { group.forEach { it.cancelled = true } }
             Group(group, model)
         }
@@ -203,14 +214,15 @@ internal class ConfigureFromPins(
         val apps = linkedMapOf<Module, List<Module>>()
         for (group in wanted) {
             val sdk = (group.model as? PinsModel.Found)?.sdk?.takeIf { it !in refused && !group.removed } ?: continue
-            for (clicked in group.targets) when (val target = clicked.target) {
-                is PinsTarget.OfModule -> {
-                    rows[target.module] = RowPick.Own(sdk)
-                    apps[target.module] = target.apps.filter(clicked::isUnpicked)
+            for (clicked in group.targets) {
+                val target = clicked.target
+                val pick = when (target) {
+                    is PinsTarget.OfModule -> RowPick.Own(sdk)
+                    is PinsTarget.ProjectSdk -> RowPick.Inherit.also { projectSdk = sdk }
                 }
-                is PinsTarget.ProjectSdk -> {
-                    projectSdk = sdk
-                    target.inheriting.filter(clicked::isUnpicked).associateWithTo(rows) { RowPick.Inherit }
+                for (module in target.modules.filter(clicked::isUnpicked)) {
+                    rows[module] = pick
+                    apps[module] = target.appsByRoot.getValue(module).filter(clicked::isUnpicked)
                 }
             }
         }
@@ -227,7 +239,7 @@ internal class ConfigureFromPins(
         val sentences = mutableListOf<String>()
         val toChoose = mutableListOf<Module>()
         fun tell(targets: Collection<ClickedTarget>, why: (names: String) -> String) {
-            if (targets.isNotEmpty()) sentences += why(targets.flatMap { it.target.names }.inSentence())
+            if (targets.isNotEmpty()) sentences += why(targets.flatMap { it.target.names }.distinct().inSentence())
         }
         fun tellToChoose(targets: Collection<ClickedTarget>, why: (names: String) -> String) {
             tell(targets, why)
@@ -238,8 +250,8 @@ internal class ConfigureFromPins(
             val targets = group.targets
             val pins = targets.first().target.pins
             when (val model = group.model) {
-                is PinsModel.Several -> tellToChoose(targets) { "$it: $toolName's Elixir ${pins.elixir?.version} install has several SDKs." }
-                PinsModel.Failed -> tellToChoose(targets) { "$it: no SDK could be made of ${pinsText(toolName, pins)}." }
+                is PinsModel.Several -> tellToChoose(targets) { "${severalSdks(it, pins)}." }
+                PinsModel.Failed -> tellToChoose(targets) { "${madeNoSdk(it, pins)}." }
                 is PinsModel.Found -> {
                     val refusal = refused[model.sdk]
                     if (group.removed) {

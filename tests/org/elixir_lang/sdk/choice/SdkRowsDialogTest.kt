@@ -48,60 +48,67 @@ import org.elixir_lang.sdk.erlang_dependent.Asked
 import org.elixir_lang.sdk.erlang_dependent.ScriptedFileChooserFactory
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
+import org.elixir_lang.tool_manager.PinsTarget
+import org.elixir_lang.tool_manager.SAVED_FOR_YOU
 import org.elixir_lang.tool_manager.ToolEntry
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.ToolManagerResult
 import org.elixir_lang.tool_manager.ToolManagerSettings
+import org.elixir_lang.tool_manager.ToolManagerVersions
 import org.elixir_lang.tool_manager.assertPairedWithErlangAt
+import org.elixir_lang.tool_manager.cantRunNotices
+import org.elixir_lang.tool_manager.configureAndWait
 import org.elixir_lang.tool_manager.elixirSdksAt
-import org.elixir_lang.tool_manager.mise.MiseToolManager
 import org.elixir_lang.tool_manager.pairedElixir
 import org.elixir_lang.tool_manager.registeredErlang
+import org.elixir_lang.tool_manager.sdkDialog
+import org.elixir_lang.tool_manager.sdkOf
+import org.elixir_lang.tool_manager.textOf
 import org.elixir_lang.tool_manager.twoSdksOnTheInstall
+import org.elixir_lang.tool_manager.versions
 import org.elixir_lang.trust.untrusted
 import java.io.File
 import java.nio.file.Path
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 import javax.swing.JComponent
 import javax.swing.JList
+import javax.swing.JPanel
 import kotlin.io.path.createDirectories
 
-/** What a row shows: an SDK by name, [PROJECT_SDK], an entry's name, or [NONE]. */
-private fun SdkListItem?.text(): String = when (this) {
+/** What a row shows as [item]: an SDK by name, [PROJECT_SDK], a tool manager's entry as it is drawn, or [NONE]. */
+private fun SdkComboBox.text(item: SdkListItem?): String = when (item) {
     is SdkListItem.ProjectSdkItem -> PROJECT_SDK
-    is SdkListItem.SdkItem -> sdk.name
-    is SdkListItem.SdkReferenceItem -> name
+    is SdkListItem.SdkItem -> item.sdk.name
+    is SdkListItem.SdkReferenceItem -> if (item.sdkType is Type) drawn(item).trim() else item.name
     is SdkListItem.NoneSdkItem, null -> NONE
-    is SdkListItem.InvalidSdkItem -> "invalid $sdkName"
-    else -> toString()
+    is SdkListItem.InvalidSdkItem -> "invalid ${item.sdkName}"
+    else -> item.toString()
+}
+
+private fun SdkComboBox.drawn(item: SdkListItem?): String {
+    val drawn = renderer.getListCellRendererComponent(JList(), item, -1, false, false)
+    return UIUtil.uiTraverser(drawn).filter(SimpleColoredComponent::class.java).first()!!.getCharSequence(false).toString()
 }
 
 private fun SdkComboBox.items(): List<SdkListItem> = model.listModel.items
 
-internal val SdkRows.Row.shown: String get() = combo.selectedItem.text()
+internal val SdkRows.Row.shown: String get() = combo.text(combo.selectedItem)
 
 /** The row's value as its field draws it, "Project SDK Elixir 1.18" or "<No Project SDK>". */
-private val SdkRows.Row.drawn: String
-    get() {
-        val drawn = combo.renderer.getListCellRendererComponent(JList(), combo.selectedItem, -1, false, false)
-        return UIUtil.uiTraverser(drawn).filter(SimpleColoredComponent::class.java).first()!!.getCharSequence(false).toString()
-    }
+internal val SdkRows.Row.drawn: String get() = combo.drawn(combo.selectedItem)
 
 /** The SDKs, entries and items "Project SDK" and none that [this] row lists, in its order. */
 internal val SdkRows.Row.listed: List<String>
     get() = combo.items().filter { it !is SdkListItem.ActionItem && it !is SdkListItem.GroupItem && it !is SdkListItem.SuggestedItem }
-        .map { it.text() }
+        .map(combo::text)
 
-internal fun waitForEntry(row: SdkRows.Row) = SdkFixtures.waitUntil("the mise entry is listed") { ENTRY in row.listed }
+internal fun waitForEntry(row: SdkRows.Row, entry: String = ENTRY) = SdkFixtures.waitUntil("'$entry' is listed") { entry in row.listed }
 
 /** Whether [this] row lists no tool manager's entry. */
-private val SdkRows.Row.listsNoEntry: Boolean get() = listed.none { it.startsWith("mise:") }
+internal val SdkRows.Row.listsNoEntry: Boolean get() = listed.none { it.startsWith("mise:") || it.startsWith("Use ") }
 
 /** Picks the item [text] in [this] row, as the user does. */
 internal fun SdkRows.Row.pick(text: String) {
-    combo.selectedItem = combo.items().single { it.text() == text }
+    combo.selectedItem = combo.items().single { combo.text(it) == text }
 }
 
 private val SdkRowsDialog.projectRow: SdkRows.Row? get() = sdkRows.projectRow
@@ -142,7 +149,7 @@ private fun scriptTheAdd(disposable: Disposable): Sdk {
 }
 
 /** The label [text] under this component, once it shows. */
-private fun JComponent.waitForLine(text: String) = waitFor(text) { it == text }
+internal fun JComponent.waitForLine(text: String) = waitFor(text) { it == text }
 
 /** IntelliJ IDEA: a Project SDK row and a row per Elixir module, built unshown and driven as the user does. */
 class SdkRowsDialogTest : HeavyTestCase() {
@@ -200,7 +207,19 @@ class SdkRowsDialogTest : HeavyTestCase() {
         modules: List<Module> = listOfNotNull(focus),
         ok: Boolean = true,
         gestures: SdkRowsDialog.() -> Unit = {},
-    ): SdkRowsAnswer? = askRows(project, testRootDisposable, modules, focus, ok, gestures)
+    ): SdkRowsAnswer? = askRows(project, testRootDisposable, modules, focus, ok, gestures).also {
+        // With no targets of its own, it ends once what OK started has.
+        if (it?.use != null) configureAndWait(project)
+    }
+
+    /** What is told while OK on the chooser, driven by [gestures], configures the entries its rows hold. */
+    private fun toldByOk(gestures: SdkRowsDialog.() -> Unit): List<String> = cantRunNotices(project) { ask(gestures = gestures) }.map(::textOf)
+
+    /** The chooser over the pins [toolManager] answers now. */
+    private fun rowsOnceScanned(): SdkRowsDialog {
+        analysed(project)
+        return rows()
+    }
 
     private val tableNames: List<String> get() = ProjectJdkTable.getInstance().allJdks.map { it.name }.sorted()
 
@@ -306,7 +325,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
 
         projectRow.pick(BROKEN)
 
-        assertFalse(PROJECT_SDK in projectRow.combo.openPopup().map { it.text() })
+        assertFalse(PROJECT_SDK in projectRow.combo.openPopup().map(projectRow.combo::text))
     }
 
     fun testAModuleRowListsProjectSdkOnceTheProjectSdkRowIsElixir() {
@@ -798,40 +817,164 @@ class SdkRowsDialogTest : HeavyTestCase() {
         assertTrue(ModuleRootManager.getInstance(module).isSdkInherited)
     }
 
-    fun testPinnedFolderRowOffersMiseEntry() {
-        val alpha = inheriting("alpha")
+    fun testBeforeAChoiceAPinnedModulesRowIsPreselectedOnUseMise() {
+        val alpha = inheriting("alpha").also(::folder)
         inheriting("beta")
-        folder(alpha)
         toolManager.pinsTheOffer()
+        val rows = rowsOnceScanned()
         val before = tableNames
-        val rows = rows()
-        val row = rows.row(alpha)
 
-        waitForEntry(row)
+        waitForEntry(rows.row(alpha))
 
-        assertEquals(ENTRY, row.shown)
+        assertEquals(ENTRY, rows.row(alpha).shown)
         assertEquals(before, tableNames)
     }
 
-    fun testAnUntrustedProjectOffersNoPins() {
-        val alpha = inheriting("alpha")
-        folder(alpha)
+    fun testOnceMiseIsChosenItsEntrySaysSo() {
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(toolManager.name, environment = false))
+        val alpha = inheriting("alpha").also(::folder)
+        toolManager.pinsTheOffer()
+        val rows = rowsOnceScanned()
+
+        waitForEntry(rows.row(alpha), CHOSEN_ENTRY)
+
+        assertEquals(CHOSEN_ENTRY, rows.row(alpha).shown)
+        assertFalse(ENTRY in rows.row(alpha).listed)
+    }
+
+    fun testOnceNoToolManagerIsChosenNoPinsAreOffered() {
+        val alpha = inheriting("alpha").also(::folder)
+        toolManager.pinsTheOffer()
+        val rows = rowsOnceScanned()
+        waitForEntry(rows.row(alpha))
+
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(toolManager.name, environment = false, enabled = false))
+
+        SdkFixtures.waitUntil("the entry goes") { rows.row(alpha).listsNoEntry }
+    }
+
+    fun testAConfigThatPinsNoElixirIsNotOffered() {
+        val alpha = inheriting("alpha").also(::folder)
+        val beta = inheriting("beta").also(::folder)
+        val offer = toolManager.offeredPins()
+        val pins = ToolManagerResult.Success(versions(erlang = offer.versions.erlang))
+        toolManager.answer = { if (it == folderOf(beta)) offer else pins }
+        val rows = rowsOnceScanned()
+
+        // Every row gets its pins of an analysis at once.
+        waitForEntry(rows.row(beta))
+
+        assertTrue(rows.row(alpha).listsNoEntry)
+    }
+
+    fun testOpeningTheChooserAsksTheToolManagerOnce() {
+        val alpha = inheriting("alpha").also(::folder)
+        toolManager.pinsTheOffer()
+        analysed(project)
+        toolManager.asked.clear()
+
+        scanAfter(project, testRootDisposable).invoke { rows() }
+        dispatchForAWhile(millis = 1500)
+
+        assertEquals(listOf(folderOf(alpha)), toolManager.asked)
+    }
+
+    fun testOpeningTheChooserReadsWhatWasInstalledSinceTheLastScan() {
+        val alpha = inheriting("alpha").also(::folder)
+        toolManager.pinsAnUninstalledErlang()
+        analysed(project)
         toolManager.pinsTheOffer()
 
-        untrusted(project) {
-            val rows = rows()
-            dispatchForAWhile()
+        val row = rows().row(alpha)
 
-            assertFalse("the mise entry is listed", ENTRY in rows.row(alpha).listed)
+        SdkFixtures.waitUntil("the installed pins are preselected") { row.shown == ENTRY }
+        assertFalse(ERLANG_NOT_INSTALLED in row.listed)
+    }
+
+    fun testOpeningTheChooserReadsAConfigTrustedSinceTheLastScan() {
+        val alpha = inheriting("alpha").also(::folder)
+        toolManager.answer = { toolManager.untrustedConfig() }
+        analysed(project)
+        toolManager.pinsTheOffer()
+
+        val rows = rows()
+
+        SdkFixtures.waitUntil("the trusted config's pins are preselected") { rows.row(alpha).shown == ENTRY }
+        assertNull(rows.rowsPanel.shown { "is not trusted." in it })
+    }
+
+    fun testEachToolManagerHasAnEntryAndOnlyTheFirstIsPreselected() {
+        val alpha = inheriting("alpha").also(::folder)
+        inheriting("beta").also(::folder)
+        val asdf = withAsdf()
+        for (manager in listOf(toolManager, asdf)) manager.pinsTheOffer(onlyIn = folderOf(alpha))
+        val rows = rowsOnceScanned()
+        val row = rows.row(alpha)
+
+        waitForEntry(row, ASDF_ENTRY)
+
+        assertEquals(listOf(ENTRY, ASDF_ENTRY), row.listed.filter { it.startsWith("Use ") })
+        assertEquals(ENTRY, row.shown)
+    }
+
+    fun testAFirstToolManagersLaterPinsArePreselectedInPlaceOfTheSeconds() {
+        for (name in listOf("alpha", "beta")) inheriting(name).also(::folder)
+        withAsdf().pinsTheOffer()
+        toolManager.answer = { toolManager.untrustedConfig() }
+        val rows = rowsOnceScanned()
+        fun shown() = (listOf(rows.projectRow!!) + rows.moduleRows).map { it.shown }
+        SdkFixtures.waitUntil("asdf's entry is preselected") { shown().all { it == ASDF_ENTRY } }
+
+        toolManager.pinsTheOffer()
+        analysed(project)
+
+        SdkFixtures.waitUntil("mise's entry is preselected in every row") { shown() == listOf(ENTRY, ENTRY, ENTRY) }
+    }
+
+    fun testWhileARowHoldsAToolManagersEntryTheOthersListNoOtherToolManagers() {
+        val alpha = inheriting("alpha").also(::folder)
+        val beta = inheriting("beta").also(::folder)
+        val asdf = withAsdf()
+        toolManager.pinsTheOffer(onlyIn = folderOf(alpha))
+        asdf.pinsTheOffer(onlyIn = folderOf(beta))
+        val rows = rowsOnceScanned()
+        waitForEntry(rows.row(alpha))
+        assertTrue("beta's while alpha holds mise's", rows.row(beta).listsNoEntry)
+
+        rows.row(alpha).pick(NONE)
+        rows.row(beta).pick(ASDF_ENTRY)
+
+        assertTrue("alpha's while beta holds asdf's", rows.row(alpha).listsNoEntry)
+        rows.row(beta).pick(NONE)
+        assertTrue("alpha's once beta let go", ENTRY in rows.row(alpha).listed)
+    }
+
+    /** asdf, the tool manager after [toolManager]. */
+    private fun withAsdf(): FakeToolManager =
+        FakeToolManager("asdf", "asdf").also { FakeToolManager.install(testRootDisposable, toolManager, it) }
+
+    fun testAnUntrustedProjectOffersNoPinsAndOpeningTheChooserRunsNoToolManager() {
+        val alpha = inheriting("alpha").also(::folder)
+        toolManager.pinsTheOffer()
+        analysed(project)
+        val scanned = scanAfter(project, testRootDisposable)
+        lateinit var rows: SdkRowsDialog
+        scanned { rows = rows() }
+        waitForEntry(rows.row(alpha))
+        toolManager.asked.clear()
+
+        untrusted(project) {
+            SdkFixtures.waitUntil("the entry goes") { rows.row(alpha).listsNoEntry }
+            scanned { rows() }
+            assertEquals(emptyList<Path>(), toolManager.asked)
         }
-        assertEquals(emptyList<Path>(), toolManager.asked)
     }
 
     fun testARowWithNoFolderLeavesTheProjectSdkRowTheOtherRowsPins() {
         elixirModule("alpha").also(::folder)
         elixirModule("beta")
         toolManager.pinsTheOffer()
-        val rows = rows()
+        val rows = rowsOnceScanned()
 
         waitForEntry(rows.projectRow!!)
 
@@ -842,6 +985,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         val alpha = elixirModule("alpha").also(::folder)
         val beta = elixirModule("beta").also(::folder)
         val offer = toolManager.pinsTheOffer()
+        analysed(project)
 
         val answer = ask {
             val projectRow = projectRow!!
@@ -849,25 +993,23 @@ class SdkRowsDialogTest : HeavyTestCase() {
             assertEquals(listOf(ENTRY, ENTRY, ENTRY), (listOf(projectRow) + moduleRows).map { it.shown })
         }
 
-        val made = elixirSdksAt(offer.elixir!!.installPath).single()
-        assertEquals(SdkRowsAnswer(made, mapOf(alpha to RowPick.Inherit, beta to RowPick.Inherit), null), answer?.copy(optIns = null))
-        assertSame(made, projectSdk)
+        assertEquals("the rows holding an entry are in nothing else", SdkRowsAnswer(null, emptyMap(), null, use = answer!!.use), answer)
+        assertSame(elixirSdksAt(offer.elixir!!.installPath).single(), projectSdk)
         assertTrue(listOf(alpha, beta).all { ModuleRootManager.getInstance(it).isSdkInherited })
     }
 
     fun testAModuleRowsProjectSdkPickOnTheProjectSdkRowsEntryInheritsWhatItMakes() {
         val alpha = owning("alpha", working("Rows own")).also(::folder)
         val offer = toolManager.pinsTheOffer()
+        analysed(project)
 
-        val answer = ask {
+        ask {
             waitForEntry(projectRow!!)
             projectRow!!.pick(ENTRY)
             row(alpha).pick(PROJECT_SDK)
         }
 
-        val made = elixirSdksAt(offer.elixir!!.installPath).single()
-        assertSame(made, answer!!.projectSdk)
-        assertEquals(RowPick.Inherit, answer.rows[alpha])
+        assertSame(elixirSdksAt(offer.elixir!!.installPath).single(), projectSdk)
         assertTrue(ModuleRootManager.getInstance(alpha).isSdkInherited)
     }
 
@@ -876,7 +1018,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         SdkFixtures.inheritingFacetModule(module)
         folder(module)
         toolManager.pinsTheOffer()
-        val rows = rows()
+        val rows = rowsOnceScanned()
 
         waitForEntry(rows.projectRow!!)
 
@@ -884,29 +1026,105 @@ class SdkRowsDialogTest : HeavyTestCase() {
         assertEquals("Project SDK $ENTRY", rows.row(module).drawn)
     }
 
+    fun testARowOfAModuleThatIsntElixirLeavesTheProjectSdkRowItsEntry() {
+        inheriting("alpha").also(::folder)
+        val plain = createModule("plain").also(::folder)
+        toolManager.pinsTheOffer()
+        analysed(project)
+        val rows = rows(focus = plain)
+
+        waitForEntry(rows.projectRow!!)
+
+        assertTrue(rows.row(plain).listsNoEntry)
+    }
+
     fun testAFacetOnlyModulesPinsOfferTheProjectSdkRowItsEntry() {
         SdkFixtures.inheritingFacetModule(module)
         folder(module)
         toolManager.pinsTheOffer()
-        val rows = rows()
+        val rows = rowsOnceScanned()
 
         waitForEntry(rows.projectRow!!)
 
         assertTrue(rows.row(module).listsNoEntry)
     }
 
-    fun testAFacetOnlyModulesUninstalledErlangPinIsSaid() {
+    fun testAFacetOnlyModulesPinThatIsntInstalledIsOfferedUnpickedInTheProjectSdkRow() {
         SdkFixtures.inheritingFacetModule(module)
         folder(module)
-        pinsAnUninstalledErlang()
-        val rows = rows()
+        toolManager.pinsAnUninstalledErlang()
+        val rows = rowsOnceScanned()
+        val projectRow = rows.projectRow!!
+        waitForEntry(projectRow, ERLANG_NOT_INSTALLED)
+        assertEquals(NO_PROJECT_SDK, projectRow.drawn)
 
-        rows.rowsPanel.waitForLine("${module.name}: mise pins Erlang 27.3, which isn't installed")
+        projectRow.pick(ERLANG_NOT_INSTALLED)
+
+        rows.assertAsksToInstallIn(module, projectRow)
+    }
+
+    /** [row] warns that a version its entry names isn't installed in [module]'s folder, OK allowed. */
+    private fun SdkRowsDialog.assertAsksToInstallIn(module: Module, row: SdkRows.Row) {
+        val warning = doValidateAll().single { it.component === row.combo }
+        assertEquals("Run `mise install` in ${folderOf(module).fileName}, then reopen.", warning.message)
+        assertTrue(warning.okEnabled)
+    }
+
+    fun testAPinWhoseErlangIsntInstalledIsLabelledAndOkLeavesTheRowsSdk() {
+        toolManager.pinsAnUninstalledErlang()
+        assertAnUninstalledPinIsLabelledAndLeavesTheRowsSdk(ERLANG_NOT_INSTALLED)
+    }
+
+    fun testAPinWhoseElixirIsntInstalledIsLabelledAndOkLeavesTheRowsSdk() {
+        toolManager.pinsAnUninstalledElixir()
+        assertAnUninstalledPinIsLabelledAndLeavesTheRowsSdk("Use mise: Elixir 1.20.4-rc.0-otp-29 (not installed), Erlang 27.3.4")
+    }
+
+    fun testPinsOfWhichNeitherIsInstalledAreBothLabelledAndOkLeavesTheRowsSdk() {
+        toolManager.pinsNeitherInstalled()
+        assertAnUninstalledPinIsLabelledAndLeavesTheRowsSdk("Use mise: Elixir 1.20.4 (not installed), Erlang 29.0.6 (not installed)")
+    }
+
+    private fun assertAnUninstalledPinIsLabelledAndLeavesTheRowsSdk(entry: String) {
+        val own = working("Rows own")
+        val alpha = owning("alpha", own).also(::folder)
+        inheriting("beta").also(::folder)
+        toolManager.answersOnlyIn(folderOf(alpha))
+        analysed(project)
+        val before = tableNames
+
+        val told = toldByOk {
+            waitForEntry(row(alpha), entry)
+            assertEquals("Rows own", row(alpha).shown)
+            row(alpha).pick(entry)
+            assertAsksToInstallIn(alpha, row(alpha))
+        }
+
+        assertEmpty(told)
+        assertTrue(ToolManagerSettings.getInstance(project).isChosen(toolManager))
+        assertSame(own, sdkOf(alpha))
+        assertEquals(before, tableNames)
+    }
+
+    fun testAPinThatIsntInstalledIsNotPreselectedNorIsAnSdkOnItsInstall() {
+        val alpha = inheriting("alpha").also(::folder)
+        inheriting("beta").also(::folder)
+        pairedElixir("Rows on the install", toolManager.pinsAnUninstalledErlang().elixir!!.installPath, registeredErlang("Rows on the install Erlang", install("27", "27.3.4")))
+        working("Rows newer", "1.19.0")
+        val rows = rows()
+        val before = rows.row(alpha).shown
+        analysed(project)
+
+        waitForEntry(rows.row(alpha), ERLANG_NOT_INSTALLED)
+
+        assertEquals(before, rows.row(alpha).shown)
+        assertEquals("Rows newer", rows.projectRow!!.shown)
     }
 
     fun testWithNoElixirSdkTheProjectSdkRowCanLeaveItsEntry() {
         elixirModule("alpha").also(::folder)
         toolManager.pinsTheOffer()
+        analysed(project)
 
         val answer = ask {
             val projectRow = projectRow!!
@@ -926,6 +1144,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         val rows = rows()
         val row = rows.row(beta)
         assertEquals(NONE, row.shown)
+        analysed(project)
         waitForEntry(rows.projectRow!!)
         assertEquals(PROJECT_SDK, row.shown)
 
@@ -935,453 +1154,364 @@ class SdkRowsDialogTest : HeavyTestCase() {
         assertFalse(row.changed)
     }
 
-    fun testLateMiseAnswerKeepsChangedRow() {
+    fun testALateAnalysisFillsOnlyTheRowsTheUserHasNotChanged() {
         working("Rows Elixir")
         val alpha = inheriting("alpha").also(::folder)
-        inheriting("beta")
+        val beta = inheriting("beta").also(::folder)
         val release = toolManager.holdsTheOffer()
+        startScanning(project)
         val rows = rows()
-        val row = rows.row(alpha)
 
-        row.pick("Rows Elixir")
+        rows.row(alpha).pick("Rows Elixir")
         release.countDown()
-        waitForEntry(row)
+        waitForEntry(rows.row(alpha))
+        waitForEntry(rows.row(beta))
 
-        assertEquals("Rows Elixir", row.shown)
+        assertEquals("Rows Elixir", rows.row(alpha).shown)
+        assertEquals(ENTRY, rows.row(beta).shown)
+    }
+
+    fun testALaterAnalysisReplacesTheEntryOfARowTheUserHasNotChanged() {
+        val alpha = inheriting("alpha").also(::folder)
+        toolManager.pinsTheOffer()
+        val rows = rowsOnceScanned()
+        waitForEntry(rows.row(alpha))
+        toolManager.answer = { null }
+
+        analysed(project)
+
+        SdkFixtures.waitUntil("the entry goes") { rows.row(alpha).listsNoEntry }
+        assertEquals(listOf(NONE, false), listOf(rows.row(alpha).shown, rows.projectRow!!.holdsEntry))
+    }
+
+    fun testAnUntouchedRowShowsItsPinsNewErlang() {
+        val alpha = inheriting("alpha").also(::folder)
+        val offer = toolManager.pinsTheOffer()
+        val rows = rowsOnceScanned()
+        SdkFixtures.waitUntil("the entry is held") { rows.row(alpha).shown == ENTRY }
+        val pins = toolManager.success(offer.elixir!!, ToolEntry("27.3.5", install("27", "27.3.5"), true))
+        toolManager.answer = { pins }
+
+        analysed(project)
+
+        SdkFixtures.waitUntil("the new Erlang is shown") { rows.row(alpha).shown == "Use mise: Elixir 1.18.4-otp-27, Erlang 27.3.5" }
+        assertEquals(1, rows.row(alpha).listed.count { it.startsWith("Use ") })
+    }
+
+    fun testAnUntouchedRowLeavesItsEntryOnceItsErlangIsntInstalled() {
+        val alpha = inheriting("alpha").also(::folder)
+        toolManager.pinsTheOffer()
+        val rows = rowsOnceScanned()
+        SdkFixtures.waitUntil("the entry is held") { rows.row(alpha).shown == ENTRY }
+        toolManager.pinsAnUninstalledErlang()
+
+        analysed(project)
+
+        waitForEntry(rows.row(alpha), ERLANG_NOT_INSTALLED)
+        assertEquals(NONE, rows.row(alpha).shown)
+    }
+
+    fun testAnEntryTheUserPickedTakesItsNewPins() {
+        val alpha = owning("alpha", working("Rows own")).also(::folder)
+        inheriting("beta").also(::folder)
+        toolManager.pinsAnUninstalledErlang()
+        toolManager.answersOnlyIn(folderOf(alpha))
+        analysed(project)
+        lateinit var offer: ToolManagerVersions
+
+        ask {
+            val row = row(alpha)
+            waitForEntry(row, ERLANG_NOT_INSTALLED)
+            row.pick(ERLANG_NOT_INSTALLED)
+            offer = toolManager.pinsTheOffer(onlyIn = folderOf(alpha))
+            analysed(project)
+            SdkFixtures.waitUntil("the entry has the new pins") { row.shown == ENTRY }
+            assertFalse(ERLANG_NOT_INSTALLED in row.listed)
+        }
+
+        assertSame(elixirSdksAt(offer.elixir!!.installPath).single(), sdkOf(alpha))
+    }
+
+    fun testAnEntryTheUserPickedInTheProjectSdkRowTakesItsNewPins() {
+        inheriting("alpha").also(::folder)
+        toolManager.pinsAnUninstalledErlang()
+        val rows = rowsOnceScanned()
+        val projectRow = rows.projectRow!!
+        waitForEntry(projectRow, ERLANG_NOT_INSTALLED)
+        projectRow.pick(ERLANG_NOT_INSTALLED)
+        toolManager.pinsTheOffer()
+
+        analysed(project)
+
+        SdkFixtures.waitUntil("the entry has the new pins") { projectRow.shown == ENTRY }
+        assertFalse(ERLANG_NOT_INSTALLED in projectRow.listed)
+    }
+
+    fun testAnEntryTheUserPickedStaysOnceNothingIsPinned() {
+        val alpha = owning("alpha", working("Rows own")).also(::folder)
+        val beta = owning("beta", working("Rows other")).also(::folder)
+        toolManager.pinsTheOffer()
+        val rows = rowsOnceScanned()
+        waitForEntry(rows.row(alpha))
+        rows.row(alpha).pick(ENTRY)
+        toolManager.answer = { null }
+
+        analysed(project)
+        SdkFixtures.waitUntil("beta's entry goes") { rows.row(beta).listsNoEntry }
+
+        assertEquals(ENTRY, rows.row(alpha).shown)
+    }
+
+    fun testAnEntryTheUserPickedLeavesTheOtherToolManagersToTheirNewPins() {
+        val alpha = owning("alpha", working("Rows own")).also(::folder)
+        inheriting("beta").also(::folder)
+        val asdf = withAsdf()
+        toolManager.pinsTheOffer(onlyIn = folderOf(alpha))
+        asdf.pinsAnUninstalledErlang()
+        asdf.answersOnlyIn(folderOf(alpha))
+        val row = rowsOnceScanned().row(alpha)
+        waitForEntry(row, ASDF_ERLANG_NOT_INSTALLED)
+        row.pick(ENTRY)
+        toolManager.answer = { null }
+        asdf.pinsTheOffer(onlyIn = folderOf(alpha))
+
+        analysed(project)
+
+        SdkFixtures.waitUntil("asdf's entry has its new pins") { ASDF_ENTRY in row.listed }
+        assertFalse(ASDF_ERLANG_NOT_INSTALLED in row.listed)
+        assertEquals(ENTRY, row.shown)
     }
 
     fun testSdksMadeAtOkOnly() {
         val alpha = inheriting("alpha").also(::folder)
         inheriting("beta").also(::folder)
         val offer = toolManager.pinsTheOffer(onlyIn = folderOf(alpha))
+        analysed(project)
         val before = tableNames
 
-        val answer = ask {
+        ask {
             waitForEntry(row(alpha))
             assertEquals(before, tableNames)
         }
 
         val made = elixirSdksAt(offer.elixir!!.installPath).single()
-        assertEquals(RowPick.Own(made), answer!!.rows[alpha])
+        assertSame(made, sdkOf(alpha))
         assertPairedWithErlangAt(made, offer.erlang!!.installPath)
     }
 
-    fun testANewerSdkMadeAtOkLeavesTheProjectSdkRowOnItsOffer() {
-        val offered = working("Rows offered", "1.17.3")
+    fun testDifferingPinsGiveEachRowItsOwnSdk() {
         val alpha = inheriting("alpha").also(::folder)
-        inheriting("beta").also(::folder)
-        toolManager.pinsTheOffer(onlyIn = folderOf(alpha))
+        val beta = inheriting("beta").also(::folder)
+        toolManager.pinsAnotherIn(folderOf(beta))
+        analysed(project)
+
+        ask {
+            waitForEntry(row(alpha))
+            waitForEntry(row(beta), FOLDER_ENTRY)
+            assertTrue("no pins are every row's", projectRow!!.listsNoEntry)
+        }
+
+        assertEquals(
+            listOf("Elixir 1.18.4-otp-27 (Erlang 27.3.4)", "Elixir 1.17.3-otp-27 (Erlang 27.3.4)"),
+            listOf(alpha, beta).map { sdkOf(it)?.name },
+        )
+    }
+
+    fun testOneOkWritesAPlainRowAndAnEntryRowAndChoosesTheToolManagerOnce() {
+        val plain = working("Rows plain")
+        val alpha = inheriting("alpha").also(::folder)
+        val beta = inheriting("beta").also(::folder)
+        val offer = toolManager.pinsTheOffer(onlyIn = folderOf(alpha))
+        analysed(project)
+        val changes = settingsChanges(project, testRootDisposable) {}
 
         val answer = ask {
             waitForEntry(row(alpha))
-            assertEquals("Rows offered", projectRow!!.shown)
+            row(beta).pick("Rows plain")
         }
 
-        assertEquals(offered, answer!!.projectSdk)
+        assertEquals(mapOf(beta to RowPick.Own(plain)), answer!!.rows)
+        assertSame(plain, sdkOf(beta))
+        assertSame(elixirSdksAt(offer.elixir!!.installPath).single(), sdkOf(alpha))
+        assertEquals("times the settings changed", 1, changes.size)
     }
 
-    fun testCancelMakesNoSdk() {
+    fun testWithNoErlangPinnedTheEntryIsPreselectedAndOkOpensTheNewSdksPage() {
+        val alpha = inheriting("alpha").also(::folder)
+        val elixirHome = elixirInstall("1.18.4", "27")
+        toolManager.pins(elixirHome, null)
+        val dialog = sdkDialog(registeredErlang("Rows page Erlang", install("27", "27.3.4")), testRootDisposable)
+        inheriting("beta").also(::folder)
+        toolManager.answersOnlyIn(folderOf(alpha))
+        analysed(project)
+
+        ask {
+            waitForEntry(row(alpha), ELIXIR_ONLY)
+            assertEquals(ELIXIR_ONLY, row(alpha).shown)
+            assertNull("no line is said", rowsPanel.shown { it.startsWith("alpha: ") })
+        }
+
+        assertEquals(listOf(true), dialog.opened.map { it.made })
+        assertSame(elixirSdksAt(elixirHome).single(), sdkOf(alpha))
+    }
+
+    fun testCancelMakesNoSdkAndChoosesNothing() {
         val alpha = inheriting("alpha").also(::folder)
         inheriting("beta")
         toolManager.pinsTheOffer()
+        analysed(project)
         val before = tableNames
 
         ask(ok = false) { waitForEntry(row(alpha)) }
 
         assertEquals(before, tableNames)
-    }
-
-    /** Pins of an installed Elixir and of an Erlang 27.3 that isn't installed; answers the Elixir install. */
-    private fun pinsAnUninstalledErlang(): String {
-        val elixirHome = elixirInstall("1.18.4", "27")
-        toolManager.answer = { toolManager.success(ToolEntry("1.18.4-otp-27", elixirHome, true), ToolEntry("27.3", fakeHome("erlang/27.3"), false)) }
-        return elixirHome
-    }
-
-    /** Pins whose Erlang registers nothing at OK, so their entry makes no SDK. */
-    private fun pinsWhoseErlangIsGone(): String = elixirInstall("1.18.4", "27").also { toolManager.pins(it, fakeHome("erlang/gone")) }
-
-    fun testAnEntryThatMakesNoSdkKeepsTheChooserOpen() {
-        val alpha = inheriting("alpha").also(::folder)
-        inheriting("beta")
-        pinsWhoseErlangIsGone()
-        val rows = rows()
-        val row = rows.row(alpha)
-        waitForEntry(row)
-
-        rows.clickOk()
-
-        assertNull(rows.answer)
-        assertFalse("the entry is still offered", row.listsNoEntry)
-        assertEquals(NONE, row.shown)
-        rows.rowsPanel.waitForLine("alpha: no SDK could be made of mise's Elixir 1.18.4-otp-27 and Erlang 27.3.4")
-        assertTrue(ModuleRootManager.getInstance(alpha).isSdkInherited)
-
-        row.pick(ENTRY)
-        rows.clickOk()
-
-        assertEmpty(asked.events)
-        assertNull(rows.answer)
-    }
-
-    fun testAnEntryWhoseErlangFailsToRegisterDoesntTakeTheInstallsSdk() {
-        val alpha = inheriting("alpha").also(::folder)
-        inheriting("beta")
-        pairedElixir("Rows on the install", pinsWhoseErlangIsGone(), registeredErlang("Rows on the install Erlang", install("27", "27.3.4")))
-        val rows = rows()
-        val row = rows.row(alpha)
-        waitForEntry(row)
-
-        rows.clickOk()
-
-        assertNull(rows.answer)
-        assertEquals(PROJECT_SDK, row.shown)
-        rows.rowsPanel.waitForLine("alpha: no SDK could be made of mise's Elixir 1.18.4-otp-27 and Erlang 27.3.4")
-        assertTrue(ModuleRootManager.getInstance(alpha).isSdkInherited)
-    }
-
-    fun testTheOfferStillFollowsTheNewestAfterAnOkThatMadeNoSdk() {
-        working("Rows older", "1.17.3")
-        val moved = working("Rows moved", "1.16.3")
-        val alpha = inheriting("alpha").also(::folder)
-        inheriting("beta").also(::folder)
-        pinsWhoseErlangIsGone()
-        val pins = toolManager.answer
-        val folder = folderOf(alpha)
-        toolManager.answer = { if (it == folder) pins(it) else null }
-        val rows = rows()
-        waitForEntry(rows.row(alpha))
-        SdkFixtures.waitUntil("the newer SDK is offered") { rows.projectRow!!.shown == "Rows older" }
-
-        rows.clickOk()
-        assertNull(rows.answer)
-        assertEquals("Rows older", rows.projectRow!!.shown)
-        SdkFixtures.commit(moved) { homePath = SdkFixtures.elixirHome("1.19.0") }
-
-        SdkFixtures.waitUntil("the newest is offered") { rows.projectRow!!.shown == "Rows moved" }
-    }
-
-    fun testAnEntryThatMakesARefusedSdkKeepsTheChooserOpenOnIt() {
-        val alpha = inheriting("alpha").also(::folder)
-        inheriting("beta")
-        val elixirHome = elixirInstall("1.18.4", "27")
-        // Its version was read before its files went, so it registers, and the SDK paired with it is refused.
-        val erlangHome = fakeHome("erlang/read-then-gone").also { SdkVersionsStore.getInstance().setOtpVersion(it, "27.3.4") }
-        toolManager.pins(elixirHome, erlangHome)
-        val dialog = sdkDialog()
-        val rows = rows()
-        val row = rows.row(alpha)
-        waitForEntry(row)
-
-        rows.clickOk()
-        SdkFixtures.settle()
-
-        assertNull(rows.answer)
-        assertEmpty("the table's SDK opens no SDK dialog", dialog.opened)
-        assertEquals(elixirSdksAt(elixirHome).single().name, row.shown)
-        val refusal = rows.doValidateAll().single { it.component === row.combo }
-        assertFalse(refusal.okEnabled)
-        assertTrue(ModuleRootManager.getInstance(alpha).isSdkInherited)
+        assertFalse(toolManagerState(project).decided)
     }
 
     fun testAModuleRowOnAProjectSdkEntryThatMakesNoSdkKeepsItsOwnSdk() {
         val own = working("Rows own")
         val alpha = owning("alpha", own).also(::folder)
-        pinsWhoseErlangIsGone()
-        val rows = rows()
-        waitForEntry(rows.projectRow!!)
-        assertEquals(ENTRY, rows.projectRow!!.shown)
+        toolManager.pinsWhoseErlangIsGone()
+        analysed(project)
 
-        rows.row(alpha).pick(PROJECT_SDK)
-        rows.clickOk()
+        val told = toldByOk {
+            waitForEntry(projectRow!!)
+            assertEquals(ENTRY, projectRow!!.shown)
+            row(alpha).pick(PROJECT_SDK)
+        }
 
-        assertNull(rows.answer)
-        rows.rowsPanel.waitForLine("Project SDK: no SDK could be made of mise's Elixir 1.18.4-otp-27 and Erlang 27.3.4")
-        assertSame(own, ModuleRootManager.getInstance(alpha).sdk)
+        assertEquals(listOf("Can't run 'Configure from mise': alpha: no SDK could be made of mise's Elixir 1.18.4-otp-27 and Erlang 27.3.4."), told)
+        assertSame(own, sdkOf(alpha))
         assertNull(projectSdk)
     }
 
-    fun testWithNoElixirSdkAProjectSdkRowEntryThatMakesNoSdkOpensAsItDid() {
+    fun testAToolManagersErrorIsSaidUntilALaterScanOffers() {
         val alpha = inheriting("alpha").also(::folder)
-        pinsWhoseErlangIsGone()
-        val rows = rows()
-        val projectRow = rows.projectRow!!
-        waitForEntry(projectRow)
-        assertEquals(ENTRY, projectRow.shown)
-
-        rows.clickOk()
-
-        assertNull(rows.answer)
-        assertEquals(NO_PROJECT_SDK, projectRow.drawn)
-        assertFalse(projectRow.changed)
-        assertEquals(NONE, rows.row(alpha).shown)
-    }
-
-    fun testAfterAFailedOkAModuleRowChangedBackToProjectSdkShowsNone() {
-        val alpha = inheriting("alpha").also(::folder)
-        pinsWhoseErlangIsGone()
-        val rows = rows()
-        val row = rows.row(alpha)
-        waitForEntry(row)
-        row.pick(ENTRY)
-        row.pick(PROJECT_SDK)
-
-        rows.clickOk()
-
-        assertNull(rows.answer)
-        assertEquals(NONE, row.shown)
-    }
-
-    fun testAProjectSdkRowEntryThatMakesNoSdkOpensOnTheSavedSdkAsTheTableNowHasIt() {
-        projectSdk(working("Rows saved"))
-        inheriting("alpha").also(::folder)
-        pinsWhoseErlangIsGone()
-        val rows = rows()
-        val projectRow = rows.projectRow!!
-        waitForEntry(projectRow)
-        projectRow.pick(ENTRY)
-        SdkFixtures.renameInTable("Rows saved", "Rows renamed")
-        SdkFixtures.settle()
-
-        rows.clickOk()
-
-        assertNull(rows.answer)
-        assertEquals("Rows renamed", projectRow.shown)
-        assertFalse(projectRow.changed)
-    }
-
-    fun testAnEntryThatMakesAnSdkOnlyItsErlangRepairsIsTaken() {
-        val alpha = inheriting("alpha").also(::folder)
-        inheriting("beta").also(::folder)
-        val offer = toolManager.pinsTheOffer(onlyIn = folderOf(alpha))
-        // Paired with the pinned Erlang's home, whose SDK the table has lost, so a pick refuses it until OK registers one.
-        val repaired = pairedElixir("Rows repaired", offer.elixir!!.installPath, SdkFixtures.erlangSdk("Rows lost Erlang", offer.erlang!!.installPath))
-        assertNotNull(pairingRefusal(repaired))
-        val rows = rows()
-        waitForEntry(rows.row(alpha))
-
-        rows.clickOk()
-
-        assertEquals(RowPick.Own(repaired), rows.answer!!.rows[alpha])
-    }
-
-    fun testUninstalledErlangPinNotOffered() {
-        val alpha = inheriting("alpha").also(::folder)
-        pinsAnUninstalledErlang()
-        val rows = rows()
-
-        rows.rowsPanel.waitForLine("alpha: mise pins Erlang 27.3, which isn't installed")
-
-        assertTrue(rows.row(alpha).listsNoEntry)
-    }
-
-    fun testAnUninstalledErlangPinListsTheInstallsOneSdkWithoutPickingIt() {
-        val alpha = inheriting("alpha").also(::folder)
-        inheriting("beta")
-        val onInstall = pairedElixir("Rows on the install", pinsAnUninstalledErlang(), registeredErlang("Rows on the install Erlang", install("27", "27.3.4")))
-        working("Rows newer", "1.19.0")
-        val rows = rows()
-        val row = rows.row(alpha)
-        val before = row.shown
-
-        rows.rowsPanel.waitForLine("alpha: mise pins Erlang 27.3, which isn't installed")
-
-        assertEquals(before, row.shown)
-        assertFalse("not picked", before == onInstall.name)
-        assertTrue("still listed", onInstall.name in row.listed)
-        assertTrue(row.listsNoEntry)
-    }
-
-    fun testAnUninstalledElixirPinSaysNothing() {
-        val alpha = inheriting("alpha").also(::folder)
-        inheriting("beta")
-        toolManager.answer = { toolManager.success(ToolEntry("1.18.4-otp-27", fakeHome("elixir/1.18.4"), false), ToolEntry("27.3", fakeHome("erlang/27.3"), false)) }
-        val rows = rows()
-        val row = rows.row(alpha)
-
-        SdkFixtures.waitUntil("the folder's check has ended") { row.check?.isCompleted == true }
-
-        assertTrue(row.listsNoEntry)
-        assertNull(rows.rowsPanel.shown { it.startsWith("alpha: mise pins") })
-    }
-
-    fun testElixirPinWithNoErlangNotOffered() {
-        val alpha = inheriting("alpha").also(::folder)
-        toolManager.pins(elixirInstall("1.18.4", "27"), null)
-        val rows = rows()
-
-        rows.rowsPanel.waitForLine("alpha: mise pins Elixir 1.18.4-otp-27 but no Erlang")
-
-        assertTrue(rows.row(alpha).listsNoEntry)
-    }
-
-    fun testMiseErrorIsSaidUntilCheckAgainOffers() {
-        val alpha = inheriting("alpha").also(::folder)
-        val pins = toolManager.offeredPins()
-        var trusted = false
-        toolManager.answer = { if (trusted) pins else ToolManagerResult.Error(toolManager.name, MiseToolManager.untrustedConfigDescription("/project/mise.toml")) }
-        val rows = rows()
-        val row = rows.row(alpha)
+        toolManager.answer = { toolManager.untrustedConfig() }
+        val rows = rowsOnceScanned()
 
         rows.rowsPanel.waitFor("alpha's error") { "alpha: " in it && "is not trusted." in it }
-        assertTrue(row.listsNoEntry)
+        assertTrue(rows.row(alpha).listsNoEntry)
+        assertNull("nothing here asks mise again", rows.rowsPanel.shown { it == "Check again" })
 
-        trusted = true
-        rows.rowsPanel.waitFor("Check again").doClick()
+        toolManager.pinsTheOffer()
+        analysed(project)
 
-        waitForEntry(row)
+        waitForEntry(rows.row(alpha))
         assertNull(rows.rowsPanel.shown { "is not trusted." in it })
     }
 
-    fun testCheckAgainKeepsOnlyTheLatestCheck() {
-        val alpha = inheriting("alpha").also(::folder)
-        val pins = toolManager.offeredPins()
-        val untrusted = ToolManagerResult.Error(toolManager.name, MiseToolManager.untrustedConfigDescription("/project/mise.toml"))
-        val release = CountDownLatch(1)
-        val calls = AtomicInteger()
-        toolManager.answer = {
-            when (calls.incrementAndGet()) {
-                1 -> untrusted
-                2 -> untrusted.also { release.await(10, TimeUnit.SECONDS) }
-                else -> pins
-            }
-        }
-        val rows = rows()
-        val row = rows.row(alpha)
-        rows.rowsPanel.waitFor("alpha's error") { "is not trusted." in it }
-
-        rows.rowsPanel.waitFor("Check again").doClick()
-        SdkFixtures.waitUntil("the second check is asking") { calls.get() == 2 }
-        val second = row.check!!
-        rows.rowsPanel.waitFor("Check again").doClick()
-        waitForEntry(row)
-        assertFalse("the second check must still be pending", second.isCompleted)
-        release.countDown()
-        SdkFixtures.waitUntil("the second check has ended") { second.isCompleted }
-        dispatchForAWhile()
-
-        assertNull(rows.rowsPanel.shown { "is not trusted." in it })
-        assertEquals(ENTRY, row.shown)
-    }
-
-    fun testOneSdkOnAnUnpairedPinsInstallIsOffered() {
+    fun testTheEntryIsPreselectedOverTheInstallsOneSdkWhichOkGives() {
         val alpha = inheriting("alpha").also(::folder)
         inheriting("beta")
         val elixirHome = elixirInstall("1.18.4", "27")
         val onInstall = pairedElixir("Rows on the install", elixirHome, registeredErlang("Rows on the install Erlang", install("27", "27.3.4")))
-        working("Rows newer", "1.19.0")
         toolManager.pins(elixirHome, null)
-        val rows = rows()
-        val row = rows.row(alpha)
+        analysed(project)
 
-        SdkFixtures.waitUntil("the install's SDK is offered") { row.shown == onInstall.name }
+        ask {
+            waitForEntry(row(alpha), ELIXIR_ONLY)
+            assertEquals(ELIXIR_ONLY, row(alpha).shown)
+            projectRow!!.pick(onInstall.name)
+        }
 
-        assertTrue(row.listsNoEntry)
+        assertSame(onInstall, sdkOf(alpha))
     }
 
-    fun testSeveralSdksOnPinnedInstallOffered() {
+    fun testAnEntryWhoseInstallHasSeveralSdksIsPreselectedAndOkTellsWhy() {
         val alpha = inheriting("alpha").also(::folder)
-        inheriting("beta")
+        inheriting("beta").also(::folder)
         val elixirHome = elixirInstall("1.18.4", "27")
-        val several = twoSdksOnTheInstall(elixirHome, "Rows several")
+        twoSdksOnTheInstall(elixirHome, "Rows several")
         toolManager.pins(elixirHome, null)
-        val rows = rows()
-        val row = rows.row(alpha)
-        val before = row.shown
+        toolManager.answersOnlyIn(folderOf(alpha))
+        analysed(project)
 
-        SdkFixtures.waitUntil("the folder's check has ended") { row.check?.isCompleted == true }
+        val told = toldByOk {
+            waitForEntry(row(alpha), ELIXIR_ONLY)
+            assertEquals(ELIXIR_ONLY, row(alpha).shown)
+        }
 
-        assertTrue(row.listed.containsAll(several.map { it.name }))
-        assertTrue(row.listsNoEntry)
-        assertEquals(before, row.shown)
-        assertNull(rows.rowsPanel.shown { it.startsWith("alpha: mise pins") })
+        assertEquals(listOf("Can't run 'Configure from mise': alpha: mise's Elixir 1.18.4-otp-27 install has several SDKs."), told)
+        assertTrue(ModuleRootManager.getInstance(alpha).isSdkInherited)
     }
 
-    fun testBoxesShowSettings() {
-        ToolManagerSettings.adopt(project, ToolManagerOptIns(toolManager.name, environment = false))
+    fun testTheEnvironmentBoxShowsTheSettingAndWhomItIsSavedFor() {
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(toolManager.name, environment = true))
         val alpha = inheriting("alpha").also(::folder)
         inheriting("beta")
         toolManager.pinsTheOffer()
         val rows = rows()
+        assertNull(rows.rowsPanel.shown { it == ENVIRONMENT || it == SAVED_FOR_YOU })
+        analysed(project)
+
+        waitForEntry(rows.row(alpha), CHOSEN_ENTRY)
+
+        assertTrue(rows.rowsPanel.waitFor(ENVIRONMENT).isSelected)
+        assertNotNull(rows.rowsPanel.shown { it.trim() == SAVED_FOR_YOU })
         assertNull(rows.rowsPanel.shown { it == IN_STEP })
-
-        waitForEntry(rows.row(alpha))
-
-        assertTrue(rows.rowsPanel.waitFor(IN_STEP).isSelected)
-        assertFalse(rows.rowsPanel.waitFor(ENVIRONMENT).isSelected)
     }
 
-    fun testWithMiseOffTheBoxIsUntickedAndAnUntouchedOkLeavesItOff() {
+    fun testOkOnAnEntryChoosesItsToolManagerWithTheBoxAsLeft() {
         val alpha = inheriting("alpha").also(::folder)
         inheriting("beta")
         toolManager.pinsTheOffer()
+        analysed(project)
+
+        ask {
+            waitForEntry(row(alpha))
+            val environment = rowsPanel.waitFor(ENVIRONMENT)
+            assertFalse(environment.isSelected)
+            environment.doClick()
+        }
+
+        assertEquals(listOf(true, toolManager.name, true), toolManagerState(project).choice())
+    }
+
+    fun testAPlainPickChoosesNoToolManager() {
+        val plain = working("Rows plain")
+        val alpha = inheriting("alpha").also(::folder)
+        inheriting("beta").also(::folder)
+        toolManager.pinsTheOffer(onlyIn = folderOf(alpha))
+        analysed(project)
+        val before = toolManagerState(project).choice()
 
         val answer = ask {
             waitForEntry(row(alpha))
-            assertFalse(rowsPanel.waitFor(IN_STEP).isSelected)
+            row(alpha).pick("Rows plain")
         }
 
-        assertNull(answer!!.optIns)
-        assertFalse(ToolManagerSettings.getInstance(project).isChosen(toolManager))
+        assertNull(answer!!.use)
+        assertSame(plain, sdkOf(alpha))
+        assertEquals(before, toolManagerState(project).choice())
     }
 
-    fun testTheBoxesHideOnceNoRowHoldsAnEntry() {
+    fun testTheEnvironmentBoxHidesOnceNoRowHoldsAnEntry() {
         working("Rows Elixir")
         val alpha = inheriting("alpha").also(::folder)
         inheriting("beta").also(::folder)
         toolManager.pinsTheOffer(onlyIn = folderOf(alpha))
-        val rows = rows()
+        val rows = rowsOnceScanned()
         waitForEntry(rows.row(alpha))
-        rows.rowsPanel.waitFor(IN_STEP)
+        rows.rowsPanel.waitFor(ENVIRONMENT)
 
         rows.row(alpha).pick("Rows Elixir")
 
-        assertNull(rows.rowsPanel.shown { it == IN_STEP })
+        assertNull(rows.rowsPanel.shown { it == ENVIRONMENT })
     }
 
-    fun testUntickingTheFirstBoxChoosesNone() {
+    fun testUntickingTheEnvironmentTurnsItOff() {
         ToolManagerSettings.adopt(project, ToolManagerOptIns(toolManager.name, environment = true))
         val alpha = inheriting("alpha").also(::folder)
         inheriting("beta")
         toolManager.pinsTheOffer()
+        analysed(project)
 
-        val answer = ask {
-            waitForEntry(row(alpha))
-            rowsPanel.waitFor(IN_STEP).doClick()
-        }
-
-        assertEquals(ToolManagerOptIns(toolManager.name, environment = true, enabled = false), answer!!.optIns)
-        assertEquals(listOf(true, null, false), toolManagerState(project).choice())
-    }
-
-    fun testTickingAndUntickingFromUndecidedLeavesItUndecided() {
-        val alpha = inheriting("alpha").also(::folder)
-        inheriting("beta")
-        toolManager.pinsTheOffer()
-
-        val answer = ask {
-            waitForEntry(row(alpha))
-            rowsPanel.waitFor(IN_STEP).doClick()
-            rowsPanel.waitFor(ENVIRONMENT).doClick()
-            rowsPanel.waitFor(IN_STEP).doClick()
-        }
-
-        assertNull(answer!!.optIns)
-        assertEquals(listOf(false, null), toolManagerState(project).choice().take(2))
-    }
-
-    fun testUntickingOnlyTheEnvironmentTurnsItOff() {
-        ToolManagerSettings.adopt(project, ToolManagerOptIns(toolManager.name, environment = true))
-        val alpha = inheriting("alpha").also(::folder)
-        inheriting("beta")
-        toolManager.pinsTheOffer()
-
-        val answer = ask {
-            waitForEntry(row(alpha))
+        ask {
+            waitForEntry(row(alpha), CHOSEN_ENTRY)
             rowsPanel.waitFor(ENVIRONMENT).doClick()
         }
 
-        assertEquals(ToolManagerOptIns(toolManager.name, environment = false), answer!!.optIns)
         assertEquals(listOf(true, toolManager.name, false), toolManagerState(project).choice())
     }
 
@@ -1522,11 +1652,12 @@ class SdkRowsDialogTest : HeavyTestCase() {
     }
 
     /** A pick the SDK dialog's Cancel gave back is no change of the user's: a late mise answer still picks in the row. */
-    fun testALateMiseAnswerPicksInARowWhoseDetectedPickWasCancelled() {
+    fun testALateAnalysisPicksInARowWhoseDetectedPickWasCancelled() {
         val alpha = inheriting("alpha").also(::folder)
         SdkFixtures.detectsElixir(elixirInstall("1.17.3", "27"), testRootDisposable)
         val dialog = sdkDialog(saves = false)
         val release = toolManager.holdsTheOffer()
+        startScanning(project)
         val rows = rows()
         val row = rows.row(alpha)
 
@@ -1628,32 +1759,6 @@ class SdkRowsDialogTest : HeavyTestCase() {
 
         assertEmpty(dialog.opened)
         assertEquals("Rows A", row.shown)
-    }
-
-    fun testAnEntryMadeAtOkOpensNoDialog() {
-        val alpha = inheriting("alpha").also(::folder)
-        val beta = inheriting("beta").also(::folder)
-        val betaFolder = ModuleRootManager.getInstance(beta).contentRoots.single().name
-        val made = toolManager.offeredPins()
-        val gone = toolManager.success(ToolEntry("1.19.0-otp-27", elixirInstall("1.19.0", "27"), true), ToolEntry("27.3.4", fakeHome("erlang/gone"), true))
-        toolManager.answer = { if (it.fileName.toString() == betaFolder) gone else made }
-        val dialog = sdkDialog()
-        val rows = rows()
-        waitForEntry(rows.row(alpha))
-        SdkFixtures.waitUntil("beta's entry is listed") { rows.row(beta).listed.any { it.startsWith("mise:") } }
-
-        rows.clickOk()
-        SdkFixtures.settle()
-
-        assertNull("beta's entry made no SDK, so the chooser stays open", rows.answer)
-        val sdk = elixirSdksAt((made as ToolManagerResult.Success).versions.elixir!!.installPath).single()
-        // beta now holds the SDK alpha's entry made, which the rows follow again once the table changes it.
-        rows.row(beta).pick(sdk.name)
-        SdkFixtures.commit(sdk) { versionString = "${sdk.versionString} again" }
-        SdkFixtures.settle()
-
-        assertEmpty(dialog.opened)
-        assertEquals(sdk.name, rows.row(beta).shown)
     }
 
     fun testEditSdkOpensTheBrokenRowsPage() {
@@ -1979,15 +2084,32 @@ class SdkRowsDialogTest : HeavyTestCase() {
         val (hub, alpha, beta) = umbrella()
         ModuleRootModificationUtil.setModuleSdk(alpha, own)
         val offer = toolManager.pinsTheOffer()
+        analysed(project)
 
         val answer = ask {
             waitForEntry(row(hub))
             assertNull(doValidateAll().find { it.component === row(hub).combo })
         }
 
+        val target = answer!!.use!!.targets.single() as PinsTarget.OfModule
+        assertEquals(listOf(hub, alpha, beta), listOf(target.module) + target.apps)
         val made = elixirSdksAt(offer.elixir!!.installPath).single()
-        assertEquals(RowPick.Own(made), answer!!.rows[hub])
-        for (module in listOf(hub, alpha, beta)) assertSame(module.name, made, ModuleRootManager.getInstance(module).sdk)
+        for (module in listOf(hub, alpha, beta)) assertSame(module.name, made, sdkOf(module))
+    }
+
+    fun testAnUmbrellaRootOnTheProjectSdkRowsPinsInheritsWithItsApps() {
+        val (hub, alpha, beta) = umbrella()
+        ModuleRootModificationUtil.setModuleSdk(alpha, working("Rows own"))
+        val offer = toolManager.pinsTheOffer()
+        analysed(project)
+
+        ask {
+            waitForEntry(projectRow!!)
+            assertEquals(listOf(ENTRY, ENTRY), listOf(projectRow!!, row(hub)).map { it.shown })
+        }
+
+        assertSame(elixirSdksAt(offer.elixir!!.installPath).single(), projectSdk)
+        for (module in listOf(hub, alpha, beta)) assertTrue(module.name, ModuleRootManager.getInstance(module).isSdkInherited)
     }
 
     /** A root naming an SDK the table lost gives its apps none, so OK refuses rather than copy that name over theirs. */
@@ -2134,14 +2256,20 @@ private fun askRows(
             if (ok) clickOk() else doCancelAction()
             answer.also { answered = it }
         }
-    }.ask(project, modules, focus = focus)
+    }.ask(project, modules, parent = JPanel(), focus = focus)
     return answered
 }
 
 internal const val PROJECT_SDK = "Project SDK"
 internal const val NONE = "<None>"
-private const val NO_PROJECT_SDK = "<No Project SDK>"
-internal const val ENTRY = "mise: Elixir 1.18.4-otp-27, Erlang 27.3.4"
+internal const val NO_PROJECT_SDK = "<No Project SDK>"
+internal const val CHOSEN_ENTRY = "mise: Elixir 1.18.4-otp-27, Erlang 27.3.4"
+internal const val ENTRY = "Use $CHOSEN_ENTRY"
+internal const val FOLDER_ENTRY = "Use mise: Elixir 1.17.3-otp-27, Erlang 27.3.4"
+private const val ELIXIR_ONLY = "Use mise: Elixir 1.18.4-otp-27"
+private const val ERLANG_NOT_INSTALLED = "Use mise: Elixir 1.18.4-otp-27, Erlang 27.3 (not installed)"
+internal const val ASDF_ENTRY = "Use asdf: Elixir 1.18.4-otp-27, Erlang 27.3.4"
+private const val ASDF_ERLANG_NOT_INSTALLED = "Use asdf: Elixir 1.18.4-otp-27, Erlang 27.3 (not installed)"
 private const val BROKEN = "Rows broken"
 private const val MISMATCHED = "Rows mismatched"
 private const val GONE = "Rows gone"

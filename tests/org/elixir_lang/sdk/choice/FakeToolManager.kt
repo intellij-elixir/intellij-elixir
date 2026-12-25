@@ -11,15 +11,20 @@ import junit.framework.TestCase.assertEquals
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironmentResolver
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerSettingsState
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.tool_manager.BuiltInToolManagers
 import org.elixir_lang.tool_manager.ElixirToolManager
 import org.elixir_lang.tool_manager.ToolEntry
+import org.elixir_lang.tool_manager.ToolManagerAnalysisListener
+import org.elixir_lang.tool_manager.ToolManagerAnalysisResult
 import org.elixir_lang.tool_manager.ToolManagerEnvironments
 import org.elixir_lang.tool_manager.ToolManagerRefreshTrigger
 import org.elixir_lang.tool_manager.ToolManagerResult
+import org.elixir_lang.tool_manager.ToolManagerScan
 import org.elixir_lang.tool_manager.ToolManagerScanListener
+import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.ToolManagerVersions
@@ -30,6 +35,7 @@ import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /** A tool manager whose answer per folder is [answer], recording what it was asked and where from. */
 internal class FakeToolManager(
@@ -69,21 +75,51 @@ internal class FakeToolManager(
         Disposable { triggers.add(DISPOSE) }
     }
 
-    /** Answers that this manager pins the Elixir at [elixirHome], and the Erlang at [erlangHome] unless it is null, in every folder. */
-    fun pins(elixirHome: String, erlangHome: String?) {
+    /** Answers that this manager pins the Elixir at [elixirHome], and the Erlang at [erlangHome] unless it is null, in every folder; returns those pins. */
+    fun pins(elixirHome: String, erlangHome: String?): ToolManagerVersions {
         val answer = success(elixirHome, erlangHome)
         this.answer = { answer }
+        return answer.versions
     }
 
     /** The pins [OFFER] names, at installs made for them. */
-    fun offeredPins(): ToolManagerResult = success(elixirInstall("1.18.4", "27"), install("27", "27.3.4"))
+    fun offeredPins(): ToolManagerResult.Success = success(elixirInstall("1.18.4", "27"), install("27", "27.3.4"))
 
     /** Answers [offeredPins] in every folder, or only in [onlyIn] when given; returns those pins. */
     fun pinsTheOffer(onlyIn: Path? = null): ToolManagerVersions {
-        val answer = offeredPins()
-        this.answer = { if (onlyIn == null || it == onlyIn) answer else null }
-        return (answer as ToolManagerResult.Success).versions
+        val offer = offeredPins()
+        answer = { offer }
+        onlyIn?.let(::answersOnlyIn)
+        return offer.versions
     }
+
+    /** Keeps what it answers in [folder], and answers nothing elsewhere. */
+    fun answersOnlyIn(folder: Path) {
+        val there = answer
+        answer = { if (it == folder) there(it) else null }
+    }
+
+    /** Answers pins of an installed Elixir and of an Erlang 27.3 that isn't installed; returns those pins. */
+    fun pinsAnUninstalledErlang(): ToolManagerVersions {
+        val pins = success(ToolEntry("1.18.4-otp-27", elixirInstall("1.18.4", "27"), true), ToolEntry("27.3", fakeHome("erlang/27.3"), false))
+        answer = { pins }
+        return pins.versions
+    }
+
+    /** Answers pins of which no Elixir is installed. */
+    fun pinsAnUninstalledElixir() {
+        val pins = success(ToolEntry("1.20.4-rc.0-otp-29", fakeHome("elixir/1.20.4-rc.0"), false), ToolEntry("27.3.4", install("27", "27.3.4"), true))
+        answer = { pins }
+    }
+
+    /** Answers pins of an Elixir and an Erlang, neither of them installed. */
+    fun pinsNeitherInstalled() {
+        val pins = success(ToolEntry("1.20.4", fakeHome("elixir/1.20.4"), false), ToolEntry("29.0.6", fakeHome("erlang/29.0.6"), false))
+        answer = { pins }
+    }
+
+    /** Answers pins whose Erlang registers nothing, so they make no SDK; returns their Elixir install. */
+    fun pinsWhoseErlangIsGone(): String = elixirInstall("1.18.4", "27").also { pins(it, fakeHome("erlang/gone")) }
 
     /** Answers [offeredPins] in every folder once the latch this returns is released. */
     fun holdsTheOffer(): CountDownLatch {
@@ -105,11 +141,15 @@ internal class FakeToolManager(
     }
 
     /** Pins of the Elixir at [elixirHome] as [OFFER] names it, and of the Erlang at [erlangHome] unless it is null. */
-    fun success(elixirHome: String, erlangHome: String?): ToolManagerResult =
+    fun success(elixirHome: String, erlangHome: String?): ToolManagerResult.Success =
         success(ToolEntry("1.18.4-otp-27", elixirHome, true), erlangHome?.let { ToolEntry("27.3.4", it, true) })
 
-    fun success(elixir: ToolEntry, erlang: ToolEntry?): ToolManagerResult =
+    fun success(elixir: ToolEntry, erlang: ToolEntry?): ToolManagerResult.Success =
         ToolManagerResult.Success(versions(toolManagerName = name, elixir = elixir, erlang = erlang))
+
+    /** The error of a config mise won't read until it is trusted. */
+    fun untrustedConfig(): ToolManagerResult.Error =
+        ToolManagerResult.Error(name, MiseToolManager.untrustedConfigDescription("/project/mise.toml"))
 
     /** Until [disposable] goes, the only built-in tool manager. */
     fun install(disposable: Disposable): FakeToolManager = also { install(disposable, it) }
@@ -175,6 +215,35 @@ internal fun scanAfter(project: Project, disposable: Disposable): (action: () ->
         SdkFixtures.waitUntil("a scan") { scans.get() > before }
     }
 }
+
+/** Starts [project]'s scan and analysis: tests run no startup activity, which is what starts them. */
+internal fun startScanning(project: Project) {
+    ToolManagerSdkAnalyser.getInstance(project)
+    ToolManagerSdkCheckerService.getInstance(project)
+}
+
+/** [project]'s analysis of a scan run now. */
+internal fun analysed(project: Project): ToolManagerAnalysisResult {
+    val connection = Disposer.newDisposable()
+    try {
+        val scan = AtomicReference<ToolManagerScan>()
+        val analysis = AtomicReference<ToolManagerAnalysisResult>()
+        startScanning(project)
+        project.messageBus.connect(connection).apply {
+            subscribe(ToolManagerSdkCheckerService.SCAN_TOPIC, ToolManagerScanListener { scan.set(it) })
+            subscribe(ToolManagerSdkAnalyser.ANALYSIS_TOPIC, ToolManagerAnalysisListener { if (it.isOf(scan.get())) analysis.set(it) })
+        }
+        ToolManagerSdkCheckerService.getInstance(project).requestScan()
+        SdkFixtures.waitUntil("an analysis of a new scan") { analysis.get() != null }
+        return analysis.get()
+    } finally {
+        Disposer.dispose(connection)
+    }
+}
+
+/** Whether this is [scan]'s analysis: one an older scan began can end after [scan]. */
+private fun ToolManagerAnalysisResult.isOf(scan: ToolManagerScan?): Boolean =
+    scan != null && use == scan.use && pins.values.flatten().toSet() == scan.answers.values.flatten().toSet()
 
 /** The variables a test's tool manager environment sets, and the line `env` prints for them. */
 internal val TOOL_MANAGER_PROBE = mapOf("TOOL_MANAGER_PROBE" to "from-tool-manager")
