@@ -205,7 +205,7 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
         val clicked = ReadAction.computeBlocking<List<ClickedTarget>, Throwable> { targets.map { ClickedTarget(project, it) } }
         val left = clicked.filterNot { held.any(it::sameAs) }
         if (last != null && left.isEmpty()) return last
-        val toolName = targets.firstOrNull()?.pins?.toolManagerName ?: "tool manager"
+        val toolName = targets.firstOrNull()?.pins?.displayName ?: "tool manager"
         val job = scope.launch(ModalityState.stateForComponent(acting).asContextElement()) {
             last?.join()
             withBackgroundProgress(project, "Configuring Elixir SDK from $toolName") {

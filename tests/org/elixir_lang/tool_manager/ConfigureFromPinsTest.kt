@@ -18,6 +18,7 @@ import kotlinx.coroutines.Job
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.capturedNotifications
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.RecordedChooser
 import org.elixir_lang.sdk.choice.ScriptedSdkDialog
 import org.elixir_lang.sdk.choice.writePick
@@ -726,6 +727,16 @@ class ConfigureFromPinsTest : HeavyTestCase() {
 
         assertPairedWithErlangAt(sdkOf(root)!!, erlang26)
         assertEquals(before, appsEntry())
+    }
+
+    fun testANoticeCallsTheToolManagerByItsDisplayName() {
+        FakeToolManager("a", "A").install(testRootDisposable)
+        twoSdksOnTheInstall(elixirHome, "Pins several")
+        val pins = versions(toolManagerName = "a", elixir = ToolEntry("1.18.4", elixirHome, true))
+
+        val told = toldWhileConfiguring(PinsTarget.OfModule(elixirModule("alpha"), pins))
+
+        assertEquals("Can't run 'Configure from A': alpha: A's Elixir 1.18.4 install has several SDKs.", textOf(told.single()))
     }
 
     /** An SDK the user picks, on no pin's install. */

@@ -46,6 +46,7 @@ import org.elixir_lang.tool_manager.PinsTarget
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.tool_manager.ToolManagerVersions
+import org.elixir_lang.tool_manager.displayName
 import org.elixir_lang.util.WriteActions
 import org.elixir_lang.util.inSentence
 import java.awt.Component
@@ -404,7 +405,7 @@ private fun configureFrom(
     offer: Map<String, ToolManagerVersions>,
     offered: () -> Map<String, ToolManagerVersions>,
 ): SdkLink? {
-    val toolManager = offer.values.firstOrNull()?.toolManagerName ?: return null
+    val toolManager = offer.values.firstOrNull()?.displayName ?: return null
 
     return SdkLink("Configure from $toolManager") { event ->
         val pins = offered()

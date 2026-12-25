@@ -307,6 +307,12 @@ class ProviderTest : HeavyTestCase() {
         assertEquals(listOf("Configure from mise", CHOOSE), banner(project, file).links)
     }
 
+    fun testTheOffersLinkCallsTheToolManagerByItsDisplayName() {
+        val file = fileMiseOffersToConfigure(FakeToolManager("a", "A")) { pinsTheOffer() }
+
+        assertEquals("Configure from A", banner(project, file).links.first())
+    }
+
     fun testConfigureFromOpensANewElixirSdksPageOverTheBanner() {
         val file = fileMiseOffersToConfigure { pins(elixirInstall("1.18.4", "27"), null) }
         val panel = banner(project, file)
@@ -318,8 +324,8 @@ class ProviderTest : HeavyTestCase() {
     }
 
     /** An Elixir file in a module with no SDK that mise, pinning what [pin] has it pin, has answered for. */
-    private fun fileMiseOffersToConfigure(pin: FakeToolManager.() -> Unit): VirtualFile {
-        val mise = FakeToolManager().install(testRootDisposable)
+    private fun fileMiseOffersToConfigure(mise: FakeToolManager = FakeToolManager(), pin: FakeToolManager.() -> Unit): VirtualFile {
+        mise.install(testRootDisposable)
         mise.pin()
         val hub = elixirModule("hub")
         val file = elixirFile(hub, tempDir.createVirtualDir())
