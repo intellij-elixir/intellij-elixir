@@ -64,7 +64,13 @@ internal class ExpandedTree(
 
                 made(value, listOf(node)).also { putSegment(node, it) }
             }
-            else -> quotes.of(node)?.let { replaced(node, it) } ?: kept(node, dispatched)
+            is Dispatched.Fn -> replaced(node, dispatched.fn)
+            is Dispatched.Clauses -> {
+                val case = node as ElixirAst.Call
+
+                kept(node, ElixirAst.Call(case.meta, case.callee, listOf(of(case.arguments!![0]), of(dispatched.options)), case.context))
+            }
+            else -> quotes.of(node)?.let { replaced(node, it) } ?: kept(node, withParts(node))
         }
 
     /** What stands in [node]'s place: [output], rebuilt. */
@@ -77,16 +83,9 @@ internal class ExpandedTree(
         }
     }
 
-    /** [node], which nothing replaces, with its parts rebuilt. */
-    private fun kept(node: ElixirAst, dispatched: Dispatched?): ElixirAst {
-        val result = withParts(node)
-
+    /** What stands in [node]'s place where nothing replaces it: [result], of its parts rebuilt. */
+    private fun kept(node: ElixirAst, result: ElixirAst): ElixirAst {
         move(node, result, dispatches, places)
-        when (dispatched) {
-            is Dispatched.Fn -> to.dispatches.put(result, Dispatched.Fn(of(dispatched.fn)))
-            is Dispatched.Clauses -> to.dispatches.put(result, Dispatched.Clauses(of(dispatched.options)))
-            else -> {}
-        }
         putSegment(node, result)
 
         return if (result === node) node else made(result, listOf(node))
@@ -96,7 +95,7 @@ internal class ExpandedTree(
 
     /** What [dispatches], but for a segment ([putSegment]), and [places] have for [node], put for [copy], which stands where it stands. */
     private fun move(node: ElixirAst, copy: ElixirAst, dispatches: ModuleClauses.Dispatches, places: ModuleClauses.Places) {
-        dispatches.of(node)?.let { to.dispatches.put(copy, it) }
+        dispatches.of(node)?.takeUnless { it is Dispatched.Clauses }?.let { to.dispatches.put(copy, it) }
         dispatches.versionOf(node)?.let { to.dispatches.putVersion(copy, it) }
         places.of(node)?.let { to.places.put(copy, it) }
         if (copy !== node) run.inherits(node, copy)

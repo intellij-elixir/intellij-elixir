@@ -6,6 +6,14 @@ package org.elixir_lang.expander
  * for `@c`, which nothing writes.
  */
 class CodeNotRunHeavyTest : ProjectFilesHeavyTestCase() {
+    fun testACapture() = assertRows(
+        Row("Enum.each([1], &Module.put_attribute(<mod>, :a, &1))", "?, ?", "?, ?", "?, 5", "?, 5"),
+        Row("Enum.each([1], &{PUT, &1})", "?, ?", "?, ?", "?, 5", "?, 5"),
+        Row("x = &Module.put_attribute(<mod>, :a, &1)\nis_function(x)", "?, 5"),
+    )
+
+    fun testACase() = assertRows(Row("if <mod> != nil, do: Module.put_attribute(<mod>, :a, 1)", "?, 5"))
+
     fun testAQuote() = assertRows(
         Row("Process.put(:q, quote(do: <mod>.x))", "0, 5", "0, 5", "0, 5", "?, ?"),
         Row("x = quote(context: <mod>, do: y)\nis_tuple(x)", "0, 5"),

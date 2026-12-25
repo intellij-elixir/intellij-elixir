@@ -1766,8 +1766,7 @@ internal class Evaluation(
             "<<>>" -> using(ValueUse.READ) { bits.build(args, frame) }
             "__block__" -> block(args, frame, tail)
             "case" if args.size == 2 -> {
-                val options = (frame.module.dispatches.of(node) as? Dispatched.Clauses)?.options ?: args[1]
-                val arrows = arrows(doOption(options))
+                val arrows = arrows(doOption(args[1]))
                 val value = try {
                     selecting(arrows, heads(arrows), emptyList(), frame) { once(args[0], frame) }
                 } catch (declined: Declined) {
@@ -2450,14 +2449,11 @@ internal class Evaluation(
     }
 
     /**
-     * `&` at [amp]: from source, as its expansion dispatched it, a capture of a function or the `fn` `capture_expr/6`
-     * rewrote it to; from `Dbgi`, `&name/arity` or `&Module.name/arity`, the captures `elixir_expand` leaves.
+     * `&` at [amp], a capture of a function: from source, as its expansion dispatched it; from `Dbgi`, `&name/arity` or
+     * `&Module.name/arity`, the captures `elixir_expand` leaves.
      */
     private fun capture(amp: ElixirAst.Call, frame: Frame): OtpErlangObject {
         val dispatched = if (frame.source) frame.module.dispatches.of(amp) else null
-
-        if (dispatched is Dispatched.Fn) return eval(dispatched.fn, frame)
-
         val captured = amp.arguments!!.single() as? ElixirAst.Call ?: decline("a capture's function")
         val (function, arity) = when {
             isCall(captured, "/", 2) -> {
