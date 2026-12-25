@@ -248,8 +248,8 @@ internal class ConfigureFromPins(
             val targets = group.targets
             val pins = targets.first().target.pins
             when (val model = group.model) {
-                is PinsModel.Several -> tellToChoose(targets) { "$it: $toolName's Elixir ${pins.elixir?.version} install has several SDKs." }
-                PinsModel.Failed -> tellToChoose(targets) { "$it: no SDK could be made of ${pinsText(toolName, pins)}." }
+                is PinsModel.Several -> tellToChoose(targets) { "${severalSdks(it, pins)}." }
+                PinsModel.Failed -> tellToChoose(targets) { "${madeNoSdk(it, pins)}." }
                 is PinsModel.Found -> {
                     val refusal = refused[model.sdk]
                     if (group.removed) {

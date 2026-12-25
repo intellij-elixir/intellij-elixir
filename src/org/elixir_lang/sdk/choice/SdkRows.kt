@@ -69,8 +69,10 @@ import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.ToolManagerUse
 import org.elixir_lang.tool_manager.ToolManagerVersions
 import org.elixir_lang.tool_manager.agreedPins
+import org.elixir_lang.tool_manager.madeNoSdk
 import org.elixir_lang.tool_manager.providesEnvironment
 import org.elixir_lang.tool_manager.resolveFirst
+import org.elixir_lang.tool_manager.severalSdks
 import org.elixir_lang.tool_manager.toolManagerFolder
 import org.elixir_lang.trust.ProcessStart
 import org.elixir_lang.util.ElixirAppCoroutineService
@@ -889,11 +891,11 @@ internal class SdkRows @RequiresEdt constructor(
                 if (sdk != null) continue
                 when (made) {
                     is PinsModel.Found -> row.dropEntry(found, null)
-                    is PinsModel.Several -> row.dropEntry(null, severalSdks(row, pins))
+                    is PinsModel.Several -> row.dropEntry(null, "${severalSdks(row.name, pins)}; pick one")
                     // The entry stays, so picking it again makes its pins again.
                     PinsModel.Cancelled, PinsModel.Failed, PinsModel.NotInstalled -> {
                         bySelf(row.reopen)
-                        row.say(madeNoSdk(row, pins))
+                        row.say(madeNoSdk(row.name, pins))
                     }
                 }
             }
@@ -901,12 +903,6 @@ internal class SdkRows @RequiresEdt constructor(
         }
         return held.all { it.made != null }
     }
-
-    private fun severalSdks(row: Row, pins: ToolManagerVersions): String =
-        "${row.name}: ${managerName(pins)}'s Elixir ${pins.elixir?.version} install has several SDKs; pick one"
-
-    private fun madeNoSdk(row: Row, pins: ToolManagerVersions): String =
-        "${row.name}: no SDK could be made of ${pinsText(managerName(pins), pins)}"
 
     override fun dispose() {
         scope.cancel()
