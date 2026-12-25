@@ -149,10 +149,6 @@ class FunctionSymbol(
     @RequiresReadLock
     private fun anchor(): DeclaringForm.Declaring? = declaringAt(file, range)
 
-    /** The clause this Symbol is declared by, `null` for any other declaring form. */
-    @RequiresReadLock
-    fun clause(): Call? = anchor()?.takeIf { it.form == Form.CLAUSE }?.call
-
     /** The `defdelegate` this Symbol is declared by, `null` for any other declaring form. */
     @RequiresReadLock
     fun delegation(): Call? = anchor()?.takeIf { it.form == Form.DELEGATION }?.call

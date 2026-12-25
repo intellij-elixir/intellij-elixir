@@ -140,6 +140,11 @@ class CallDefinitionHead(val callDefinition: CallDefinition, private val visibil
             }
         }
 
+        /** Whether [head] writes its arity, as `unquote(head)` doesn't: what it computes holds the parameters. */
+        @RequiresReadLock
+        fun writesArity(head: PsiElement): Boolean =
+            (strip(head) as? Call)?.let(::parameters) != null || headAtomValue(head) != null
+
         /**
          * Head without parentheses around the guard or guarded head
          *

@@ -4,7 +4,6 @@ import com.ericsson.otp.erlang.OtpErlangBinary
 import com.ericsson.otp.erlang.OtpErlangObject
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiElement
-import com.intellij.psi.ResolveState
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.Doc
@@ -13,7 +12,6 @@ import org.elixir_lang.code_insight.definition
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Form
-import org.elixir_lang.declaration.SameFunction
 import org.elixir_lang.declaration.StructField
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.lowering.AtomName
@@ -30,12 +28,9 @@ import org.elixir_lang.psi.ElixirStab
 import org.elixir_lang.psi.ModuleAttribute.isTypeName
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.QuotableKeywordList
-import org.elixir_lang.psi.arityKnowledge
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.impl.headAtomValue
 import org.elixir_lang.psi.impl.identifierName
 import org.elixir_lang.psi.impl.prevSiblingSequence
-import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 
 /**
@@ -226,7 +221,7 @@ internal class DeclarationAttributes private constructor(
         val deprecated = attributeListByName[DEPRECATED]?.firstOrNull()?.moduleAttributeValue()?.documentationMarkdownText()
             ?.let { OtpErlangBinary(it.toByteArray()) }
         val markdown = docText?.let { MarkdownByLanguage.english(it) }
-        val specs = attributeListByName[SPEC]?.filter { function.isEmpty() || specifies(it, function) }.moduleAttributeValueTextList()
+        val specs = attributeListByName[SPEC]?.filter { CallDefinitionSpecification.specifies(it, function) }.moduleAttributeValueTextList()
 
         return FetchedDocs.FunctionOrMacroDocumentation(module, deprecated, markdown, specs, listOfNotNull(head))
     }
@@ -246,21 +241,6 @@ internal class DeclarationAttributes private constructor(
             return DeclarationAttributes(attributeListByName, doc, doc?.moduleAttributeValue()?.let(AtomName::of) == "false")
         }
     }
-}
-
-/**
- * Whether [spec], a `@spec`, specifies the function that [function] declares, which it names with one of its arities
- * (`Kernel.Typespec`); `true` where the name it gives isn't an atom that can be read, as `unquote(name)` isn't.
- */
-@RequiresReadLock
-private fun specifies(spec: AtUnqualifiedNoParenthesesCall<*>, function: List<Declaration>): Boolean {
-    val (name, arities) = CallDefinitionSpecification.specification(spec)
-        ?.let(CallDefinitionSpecification::specificationType)
-        ?.takeIf { headAtomValue(it) != null }
-        ?.let { CallDefinitionHead.nameArityInterval(it, ResolveState.initial()) }
-        ?: return true
-
-    return function.any { it.sameFunction(name, arities.arityKnowledge()) != SameFunction.NO }
 }
 
 /** Whether [impl], the value of an `@impl`, is `true` or a module, an alias or an atom, not `false`; `null` for any other value. */

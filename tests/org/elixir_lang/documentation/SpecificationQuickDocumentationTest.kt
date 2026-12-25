@@ -56,14 +56,22 @@ class SpecificationQuickDocumentationTest : QuickDocumentationTestCase() {
     fun testASpecAtAnArityAnotherClausesDefaultsGiveIsShownWithTheExpanderOn() =
         withTheExpanderOn(::testASpecAtAnArityAnotherClausesDefaultsGiveIsShown)
 
-    /** A `@spec` whose name is computed may be the function's it is written above. */
-    fun testASpecWhoseNameIsComputedIsShown() {
-        val documentation = documentationOf("@spec unquote(name)(1) :: 1\n  def f<caret>(a), do: a")
+    /** A `@spec` whose name is computed may be the function's it is written above, but not one of another arity. */
+    fun testASpecWhoseNameIsComputedAtAnotherArityIsNotShown() {
+        val documentation = documentationOf("@spec unquote(name)(1, 2) :: 2\n  @spec unquote(name)(1) :: 1\n  def f<caret>(a), do: a")
 
         assertSpecs(documentation, "@spec unquote(name)(1) :: 1")
     }
 
-    fun testASpecWhoseNameIsComputedIsShownWithTheExpanderOn() = withTheExpanderOn(::testASpecWhoseNameIsComputedIsShown)
+    fun testASpecWhoseNameIsComputedAtAnotherArityIsNotShownWithTheExpanderOn() =
+        withTheExpanderOn(::testASpecWhoseNameIsComputedAtAnotherArityIsNotShown)
+
+    /** `unquote(head)` writes no arity, so the `@spec` may be the function's. */
+    fun testASpecWhoseHeadIsComputedIsShown() {
+        assertSpecs(documentationOf("@spec unquote(head) :: 1\n  def f<caret>(a), do: a"), "@spec unquote(head) :: 1")
+    }
+
+    fun testASpecWhoseHeadIsComputedIsShownWithTheExpanderOn() = withTheExpanderOn(::testASpecWhoseHeadIsComputedIsShown)
 
     /** Each function a list of heads delegates has the `@spec` that names it. */
     fun testASpecAboveAListOfDelegationHeadsIsTheHeadsItNamesWithTheExpanderOn() = withTheExpanderOn {

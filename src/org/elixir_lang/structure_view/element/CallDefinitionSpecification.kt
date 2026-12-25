@@ -7,10 +7,16 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
 import com.intellij.usageView.UsageViewTypeLocation
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.declaration.ArityKnowledge
+import org.elixir_lang.declaration.Declaration
+import org.elixir_lang.declaration.SameFunction
 import org.elixir_lang.navigation.item_presentation.Parent
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
+import org.elixir_lang.psi.arityInterval
+import org.elixir_lang.psi.arityKnowledge
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
+import org.elixir_lang.psi.impl.headAtomValue
 import org.elixir_lang.psi.operation.Type
 import org.elixir_lang.psi.operation.When
 import org.elixir_lang.structure_view.element.modular.Modular
@@ -111,6 +117,40 @@ class CallDefinitionSpecification(
             val arity = arityInterval.singleOrNull() ?: return null
 
             return org.elixir_lang.NameArity(name, arity)
+        }
+
+        /** The name [spec], a `@spec`, writes; `null` where it can't be read, as `unquote(name)`'s can't. */
+        @RequiresReadLock
+        fun writtenName(spec: AtUnqualifiedNoParenthesesCall<*>): String? =
+            head(spec)?.let(::headAtomValue)
+
+        /** The head [spec], a `@spec`, writes, whether or not its `::` is typed yet. */
+        private fun head(spec: AtUnqualifiedNoParenthesesCall<*>): Call? =
+            specification(spec)?.let { if (it is Type || it is When) specificationType(it) else it }
+
+        /**
+         * Whether [spec], a `@spec`, specifies the function that [function] declares, which it names with one of its
+         * arities (`Kernel.Typespec`). [unnamed] are the arities of its declarations whose names can't be read. Where
+         * either name can't be read, as `unquote(name)`'s can't, the arity alone decides; `true` where [spec] writes no
+         * arity, as `unquote(head)` doesn't, and where no declaration of the function is known.
+         */
+        @RequiresReadLock
+        fun specifies(
+            spec: AtUnqualifiedNoParenthesesCall<*>,
+            function: List<Declaration>,
+            unnamed: List<ArityKnowledge> = emptyList()
+        ): Boolean {
+            val head = head(spec) ?: return true
+            val named = writtenName(spec) != null
+            val (name, arities) = head
+                .takeIf(CallDefinitionHead::writesArity)
+                ?.let { CallDefinitionHead.nameArityInterval(it, ResolveState.initial()) }
+                ?: return true
+            val ofAnyName = if (named) unnamed else unnamed + function.map(Declaration::arity)
+
+            return (function.isEmpty() && unnamed.isEmpty()) ||
+                named && function.any { it.sameFunction(name, arities.arityKnowledge()) != SameFunction.NO } ||
+                ofAnyName.any { it.arityInterval()?.overlaps(arities) != false }
         }
 
         private fun typeNameIdentifier(type: Call): PsiElement? = type.functionNameElement()
