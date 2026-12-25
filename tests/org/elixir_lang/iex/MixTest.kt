@@ -74,14 +74,23 @@ class MixTest : PlatformTestCase() {
         )
     }
 
-    private fun commandLine(elixirHome: Path): GeneralCommandLine =
+    fun testIexArgumentsStandBetweenIexAndMix() {
+        val parameters = commandLine(createElixirHome(), listOf("--dot-iex", ".iexa.exs")).parametersList.parameters
+
+        val iex = parameters.indexOf("+iex")
+        val mix = parameters.indexOf("-S")
+        assertTrue("Expected +iex before -S in ${parameters.joinToString(" ")}", iex in 0 until mix)
+        assertEquals(listOf("--dot-iex", ".iexa.exs"), parameters.subList(iex + 1, mix))
+    }
+
+    private fun commandLine(elixirHome: Path, iexArgumentList: List<String> = emptyList()): GeneralCommandLine =
         runReadActionBlocking {
             Mix.commandLine(
                 environment = emptyMap(),
                 workingDirectory = null,
                 elixirSdk = mockSdk(ElixirSdkType.instance, "1.18.4-otp-27", elixirHome, erlangSdk),
                 erlArgumentList = emptyList(),
-                iexArgumentList = emptyList(),
+                iexArgumentList = iexArgumentList,
                 project = project,
             )
         }
