@@ -22,6 +22,8 @@
 
 ### Enhancements
 
+- [#5227](https://github.com/intellij-elixir/intellij-elixir/pull/5227) [@sh41](https://github.com/sh41)
+  - **"Choose Elixir SDK" lists what mise pins for each module as "Use mise: Elixir 1.20.4, Erlang 29.0.6", and OK turns mise on and sets the SDKs up.** Refs [#4933](https://github.com/intellij-elixir/intellij-elixir/issues/4933).
 - [#5218](https://github.com/intellij-elixir/intellij-elixir/pull/5218) [@sh41](https://github.com/sh41)
   - **Changing an umbrella's Elixir SDK in Project Structure changes it for all of its apps, and an app's own change, or a pick of a broken Elixir SDK for a module, is refused with the reason.** Fixes [#5088](https://github.com/intellij-elixir/intellij-elixir/issues/5088).
 - [#5161](https://github.com/intellij-elixir/intellij-elixir/pull/5161) [@sh41](https://github.com/sh41)
@@ -424,6 +426,8 @@
 
 ### Bug Fixes
 
+- [#5227](https://github.com/intellij-elixir/intellij-elixir/pull/5227) [@sh41](https://github.com/sh41)
+  - **"Configure from mise" no longer replaces an SDK choice made while it runs, such as setting a module to inherit the project SDK.** Fixes [#5184](https://github.com/intellij-elixir/intellij-elixir/issues/5184).
 - [#5231](https://github.com/intellij-elixir/intellij-elixir/pull/5231) [@sh41](https://github.com/sh41)
   - **Errors and completion come back sooner while you type in a module that `use`s others, such as a Phoenix component module.** Refs [#5168](https://github.com/intellij-elixir/intellij-elixir/issues/5168).
   - **A variable no longer resolves to, or completes as, a parameter of a function that a `use` imports or defines.** Refs [#5168](https://github.com/intellij-elixir/intellij-elixir/issues/5168).
