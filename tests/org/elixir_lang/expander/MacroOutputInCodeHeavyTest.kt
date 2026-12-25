@@ -1,5 +1,6 @@
 package org.elixir_lang.expander
 
+import org.elixir_lang.language_level.ElixirLanguageFeature.BITSTRING_SIZE_EXPANDED_AS_GUARD
 import org.elixir_lang.language_level.ElixirLanguageFeature.DEFSTRUCT_ESCAPES_STRUCT
 import org.elixir_lang.language_level.ElixirLanguageFeature.MAP_UPDATE_RAISES_WHERE_DISCARDED
 
@@ -22,6 +23,22 @@ class MacroOutputInCodeHeavyTest : ProjectFilesHeavyTestCase() {
             if (!MAP_UPDATE_RAISES_WHERE_DISCARDED.isSufficient(legLevel())) addAll(discardedUpdates(":went_on"))
         },
     )
+
+    /** Elixir refuses the code before 1.14. */
+    fun testASegmentsSizeByAnOperator() {
+        if (!BITSTRING_SIZE_EXPANDED_AS_GUARD.isSufficient(legLevel())) return
+
+        assertRows(
+            listOf("Bitwise.bsl(n, 1)", "Bitwise.bsl(Bitwise.bsl(n, 0), 1)", "Bitwise.bsl(n, 0) + 2", ":erlang.+(n, 2)").map { size ->
+                Row(
+                    "a size of $size",
+                    "n = 2\nr = for <<1::size($size), y::4 <- e>>, reduce: 0, do: (acc -> acc + y)\nr",
+                    "<<2::4, 5::4, 1::4, 7::4>>",
+                    "7",
+                )
+            },
+        )
+    }
 
     fun testWhatWasRight() = assertRows(
         buildList {

@@ -6,7 +6,6 @@ import com.ericsson.otp.erlang.OtpErlangLong
 import com.ericsson.otp.erlang.OtpErlangObject
 import com.intellij.openapi.progress.ProgressManager
 import org.elixir_lang.expander.GUARD_OPERATORS
-import org.elixir_lang.expander.ModuleClauses
 import org.elixir_lang.expander.decodeUtf8
 import org.elixir_lang.expander.expandedShape
 import org.elixir_lang.expander.isCall
@@ -279,18 +278,12 @@ internal class Bits(private val evaluation: Evaluation) {
 
     /**
      * The operands of [size] where `elixir_erl_pass` translates it to `{op, _, Op, Left, Right}`: a call of an `:erlang`
-     * operator `elixir_utils:guard_op/2` holds for, or from source a call its expansion dispatched to one.
+     * operator `elixir_utils:guard_op/2` holds for.
      */
     private fun operands(size: ElixirAst, frame: Frame): List<ElixirAst>? {
         val call = size as? ElixirAst.Call ?: return null
         val operands = call.arguments?.takeIf { it.size == 2 } ?: return null
-        val (module, name) = when (val callee = call.callee) {
-            is ElixirAst.Literal.Atom ->
-                (frame.module.dispatches.of(call) as? ModuleClauses.Dispatched.Remote)?.let { it.module to it.name }
-            else -> (callee as? ElixirAst.Call)?.takeIf { isCall(it, ".", 2) }?.arguments?.let { (module, name) ->
-                (module as? ElixirAst.Literal.Atom)?.name to (name as? ElixirAst.Literal.Atom)?.name
-            }
-        } ?: return null
+        val (module, name) = evaluation.remoteOf(call, frame) ?: return null
 
         return operands.takeIf { module == "erlang" && name in GUARD_OPERATORS }
     }

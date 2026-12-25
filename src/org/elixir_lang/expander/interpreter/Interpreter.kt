@@ -3869,7 +3869,7 @@ internal class Evaluation(
     private fun passable(declined: Declined) = !declined.stops && !declined.ended && declined.given.none
 
     /** The module and function [call] runs, where it is a remote call of a module its code names. */
-    private fun remoteOf(call: ElixirAst.Call, frame: Frame): Pair<String, String>? {
+    fun remoteOf(call: ElixirAst.Call, frame: Frame): Pair<String, String>? {
         if (frame.source) return (frame.module.dispatches.of(call) as? Dispatched.Remote)?.let { it.module to it.name }
 
         val callee = call.callee as? ElixirAst.Call ?: return null
