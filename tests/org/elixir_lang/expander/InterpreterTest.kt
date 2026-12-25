@@ -3290,6 +3290,20 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             tables = true,
         )
 
+    fun testADeclinedForWritingThroughAListReadOfAVariableBoundToAnotherModuleMarksTheWholeModule() =
+        assertFile(
+            "defmodule Callee do\n  def f(m) do\n    g = m\n    m = Outer\n    for n <- Module.get_attribute(m, :names), do: Module.put_attribute(g, n, :p)\n  end\nend\ndefmodule M do\n  @names [:written]\n  @other :o\n  @written :w\n  for _ <- String.to_charlist(inspect(self())) do\n    Callee.f(__MODULE__)\n  end\n  def unquote(@other)(), do: 1\n  def unquote(@written)(), do: 1\nend",
+            "top expanded\nmodule Elixir.Callee compiled [f/1 def]\nmodule Elixir.M stopped `unquote(@other)` []",
+            tables = true,
+        )
+
+    fun testADeclinedForWritingThroughAListReadOfAMacroBoundVariableBoundToAnotherModuleMarksTheWholeModule() =
+        assertFile(
+            "defmodule Callee do\n  defmacrop bind, do: quote(do: var!(n))\n  def f(m) do\n    for bind() <- [m] do\n      n = Outer\n      for a <- Module.get_attribute(n, :names), do: Module.put_attribute(m, a, :p)\n    end\n  end\nend\ndefmodule M do\n  @names [:written]\n  @other :o\n  @written :w\n  for _ <- String.to_charlist(inspect(self())) do\n    Callee.f(__MODULE__)\n  end\n  def unquote(@other)(), do: 1\n  def unquote(@written)(), do: 1\nend",
+            "top expanded\nmodule Elixir.Callee compiled [bind/0 defmacrop, f/1 def]\nmodule Elixir.M stopped `unquote(@other)` []",
+            tables = true,
+        )
+
     /** A known divergence: a call followed into an Elixir callee's clauses has its arguments unread, so Elixir's `:p` is read as `:w`. */
     fun testADeclinedForMissesAWriteInAnArgumentOfAFollowedCall() =
         assertFile(

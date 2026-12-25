@@ -2178,7 +2178,7 @@ internal class Evaluation(
             val frame = Frame(clauses)
 
             return bodies.all { clause ->
-                val held = HashSet<String>()
+                val held = HashMap<String, MutableSet<Binding?>>()
 
                 variables(positions.mapNotNull(clause.args::getOrNull), frame, held)
                 clause.body?.let { walk(it, frame, held, HashMap()) } == true
@@ -2186,10 +2186,10 @@ internal class Evaluation(
         }
 
         /** Adds what [call], in code of the module itself, writes to [names]; `false` where it can't. */
-        fun effect(call: ElixirAst.Call, frame: Frame): Boolean = walk(call, frame, HashSet(), HashMap())
+        fun effect(call: ElixirAst.Call, frame: Frame): Boolean = walk(call, frame, HashMap(), HashMap())
 
-        /** Adds what [node] writes to [names], [held] the variables that hold the module; `false` where it can't. */
-        private fun walk(node: ElixirAst, frame: Frame, held: MutableSet<String>, listed: MutableMap<Binding, List<String>>): Boolean {
+        /** Adds what [node] writes to [names], [held] the variables that hold the module, by name; `false` where it can't. */
+        private fun walk(node: ElixirAst, frame: Frame, held: MutableMap<String, MutableSet<Binding?>>, listed: MutableMap<Binding, List<String>>): Boolean {
             ProgressManager.checkCanceled()
 
             val expanded = frame.expanded(node)
@@ -2236,7 +2236,7 @@ internal class Evaluation(
         }
 
         /** The generator [pattern] `<-` [enumerable]: its elements hold the module where it does, or are named by it. */
-        private fun generator(pattern: ElixirAst, enumerable: ElixirAst, frame: Frame, held: MutableSet<String>, listed: MutableMap<Binding, List<String>>) {
+        private fun generator(pattern: ElixirAst, enumerable: ElixirAst, frame: Frame, held: MutableMap<String, MutableSet<Binding?>>, listed: MutableMap<Binding, List<String>>) {
             if (holds(enumerable, frame, held)) variables(listOf(pattern), frame, held)
 
             val attribute = attributeRead(enumerable, frame, held) ?: return
@@ -2250,13 +2250,17 @@ internal class Evaluation(
         }
 
         /** The attribute of the module that [node] reads by a literal name, where it is such a read. */
-        private fun attributeRead(node: ElixirAst, frame: Frame, held: Set<String>): String? {
+        private fun attributeRead(node: ElixirAst, frame: Frame, held: Map<String, Set<Binding?>>): String? {
             val call = frame.expanded(node) as? ElixirAst.Call ?: return null
             val args = call.arguments ?: return null
             val (module, function) = remoteOf(call, frame) ?: return null
 
             if (!natives.onlyReads(module, function, args.size) || args.size < 2) return null
-            if (!heldModule(args[0], frame, held)) return null
+            val receiver = frame.expanded(args[0])
+
+            if (!heldModule(receiver, frame, held)) return null
+            // A name is held once any variable of it is, but the attribute is of what this one is bound to.
+            if (isVariable(receiver) && held[variableName(receiver)]?.contains(frame.binding(receiver)) == false) return null
 
             return (frame.expanded(args[1]) as? ElixirAst.Literal.Atom)?.name
         }
@@ -2272,7 +2276,7 @@ internal class Evaluation(
             definition: () -> ModuleClauses.Definition? = { run.clausesOf(module)?.definitions[NameArity(function, arity)] },
         ): Boolean = nativeOnly(module, definition) && !natives.runsAFunction(module, function, arity)
 
-        private fun remote(module: String, function: String, args: List<ElixirAst>, frame: Frame, held: MutableSet<String>, listed: MutableMap<Binding, List<String>>): Boolean {
+        private fun remote(module: String, function: String, args: List<ElixirAst>, frame: Frame, held: MutableMap<String, MutableSet<Binding?>>, listed: MutableMap<Binding, List<String>>): Boolean {
             // A raise's arguments run before it and a `try` can catch it, so what they write is written. A message that
             // can't be read, as one interpolating the module, doesn't end the reading.
             if (natives.neverReturns(module, function, args.size)) {
@@ -2340,7 +2344,7 @@ internal class Evaluation(
         }
 
         /** Whether [node] is the module, by its atom or a variable that holds it. */
-        private fun heldModule(node: ElixirAst, frame: Frame, held: Set<String>): Boolean =
+        private fun heldModule(node: ElixirAst, frame: Frame, held: Map<String, Set<Binding?>>): Boolean =
             when (val expanded = frame.expanded(node)) {
                 is ElixirAst.Literal.Atom -> expanded.name == given
                 else -> isVariable(expanded) &&
@@ -2350,7 +2354,7 @@ internal class Evaluation(
             }
 
         /** Whether [node]'s value may hold the module: code that only raises doesn't. */
-        private fun holds(node: ElixirAst, frame: Frame, held: Set<String>): Boolean {
+        private fun holds(node: ElixirAst, frame: Frame, held: Map<String, Set<Binding?>>): Boolean {
             val expanded = frame.expanded(node)
 
             if (heldModule(expanded, frame, held)) return true
@@ -2373,7 +2377,7 @@ internal class Evaluation(
         }
 
         /** Whether what [call], a read of an attribute, gives may hold the module: its value there, or the rest of [returned]. */
-        private fun readHolds(call: ElixirAst.Call, returned: List<ElixirAst>, frame: Frame, held: Set<String>): Boolean {
+        private fun readHolds(call: ElixirAst.Call, returned: List<ElixirAst>, frame: Frame, held: Map<String, Set<Binding?>>): Boolean {
             val attribute = attributeRead(call, frame, held) ?: return true
             val value = natives.attributeAt(given, attribute) ?: return true
 
@@ -2384,8 +2388,8 @@ internal class Evaluation(
 
         private fun valueHolds(value: OtpErlangObject): Boolean = !Given().apply { add(listOf(value), setOf(given)) }.none
 
-        private fun variables(patterns: List<ElixirAst>, frame: Frame, into: MutableSet<String>) =
-            frame.eachVariable(patterns) { variable, _ -> into += variableName(variable) }
+        private fun variables(patterns: List<ElixirAst>, frame: Frame, into: MutableMap<String, MutableSet<Binding?>>) =
+            frame.eachVariable(patterns) { variable, _ -> into.getOrPut(variableName(variable), ::HashSet) += frame.binding(variable) }
 
         private fun variableName(variable: ElixirAst): String =
             ((variable as ElixirAst.Call).callee as ElixirAst.Literal.Atom).name
