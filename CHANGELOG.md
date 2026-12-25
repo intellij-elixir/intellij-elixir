@@ -424,6 +424,15 @@
 
 ### Bug Fixes
 
+- [#5219](https://github.com/intellij-elixir/intellij-elixir/pull/5219) [@sh41](https://github.com/sh41)
+  - **In HEEx, a `{` typed straight after an attribute's `=` replaces the quotes the editor added, instead of landing inside them.** Refs [#5174](https://github.com/intellij-elixir/intellij-elixir/issues/5174).
+  - **Enter after an unclosed `do` writes its `end` again.** Refs [#5175](https://github.com/intellij-elixir/intellij-elixir/issues/5175).
+  - **A space after `do` or `fn` no longer writes a second `end` when the block already has one.** Refs [#5175](https://github.com/intellij-elixir/intellij-elixir/issues/5175).
+  - **A name after a dot, such as `p.end`, is no longer matched as a block's `do` or `end`.** Refs [#5175](https://github.com/intellij-elixir/intellij-elixir/issues/5175).
+  - **Completion in an unclosed EEx tag no longer reports an internal error.** Refs [#5176](https://github.com/intellij-elixir/intellij-elixir/issues/5176).
+  - **An attribute that follows a `{...}` value in a `.heex` template, or an unquoted `<%= ... %>` value in a `.eex` template, is read and highlighted as an attribute.** Refs [#5189](https://github.com/intellij-elixir/intellij-elixir/issues/5189).
+  - **Enter between a tag and its closing tag in a `.heex` template indents the caret and the closing tag.** Refs [#5189](https://github.com/intellij-elixir/intellij-elixir/issues/5189).
+  - **HTML tags are offered inside HEEx component and slot tags.** Refs [#5186](https://github.com/intellij-elixir/intellij-elixir/issues/5186).
 - [#5220](https://github.com/intellij-elixir/intellij-elixir/pull/5220) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, a module keeps its functions, callbacks and struct fields in Go To Declaration, Quick Documentation and completion while an edit makes its body raise.** Refs [#5102](https://github.com/intellij-elixir/intellij-elixir/issues/5102).
   - **With "Run the expander" on, a file first read before its SDK could be found no longer goes without the expander's answers until the project's SDK or libraries change.** Refs [#5102](https://github.com/intellij-elixir/intellij-elixir/issues/5102).
