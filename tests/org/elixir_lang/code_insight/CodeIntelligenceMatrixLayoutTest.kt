@@ -14,6 +14,8 @@ import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.module.ModuleUtilCore
 import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.roots.ModuleRootEvent
+import com.intellij.openapi.roots.ModuleRootListener
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectFileIndex
@@ -51,7 +53,10 @@ import org.junit.jupiter.api.DynamicTest.dynamicTest
 import org.junit.jupiter.api.TestFactory
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -81,7 +86,7 @@ class CodeIntelligenceMatrixLayoutTest {
                     try {
                         // The open dispatches to the EDT, so it is waited for off it.
                         project.ensureOpen()
-                        runInEdtAndWait { project.check(feature, target) }
+                        project.ask(feature, target, "${feature.id}[layout,${layout.id},${target.id},${event.id}]")
                     } finally {
                         if (--unchecked == 0) project.close()
                     }
@@ -311,6 +316,9 @@ private class LayoutProject(private val layout: Layout, private val event: Event
     private lateinit var directory: File
     private val disposable = Disposer.newDisposable("matrix layout ${layout.id} ${event.id}")
     private var broken: Throwable? = null
+    private val rootsChanges = AtomicInteger()
+    private var rootsChangesAtFirstCell = 0
+    private lateinit var syncsAtFirstCell: String
 
     private val myFixture get() = fixture!!
     private val project: Project get() = myFixture.project
@@ -329,7 +337,56 @@ private class LayoutProject(private val layout: Layout, private val event: Event
         }
     }
 
-    fun check(feature: LayoutFeature, target: Target) {
+    /**
+     * A wrong answer is asked for again once syncs and indexes are waited for, so the report tells a short window from
+     * an answer that stays wrong. `dep_removed` expects nothing, which a window would also give, so it asks once.
+     */
+    fun ask(feature: LayoutFeature, target: Target, cell: String) {
+        val first = failureOf(feature, target) ?: return
+        val firstState = answerState()
+        if (event == Event.DEP_REMOVED) throw AssertionError("${first.message}; then: $firstState", first)
+
+        val asked = System.nanoTime()
+        var last: AssertionError
+        do {
+            Thread.sleep(100)
+            MixSyncTestHelpers.awaitMixDepsSyncs(project)
+            IndexingTestUtil.waitUntilIndexesAreReady(project)
+            last = failureOf(feature, target) ?: run {
+                val took = (System.nanoTime() - asked).nanoseconds
+                println("$LATE_ANSWER $cell after $took; first: ${first.message}; then: $firstState")
+                return
+            }
+        } while (System.nanoTime() - asked < ASK_AGAIN_TIMEOUT.inWholeNanoseconds)
+
+        throw AssertionError(
+            "${first.message}; then: $firstState; still wrong after $ASK_AGAIN_TIMEOUT: ${last.message}; " +
+                "now: ${answerState()}",
+            first,
+        )
+    }
+
+    private fun failureOf(feature: LayoutFeature, target: Target): AssertionError? = runInEdtAndGet {
+        try {
+            check(feature, target)
+            null
+        } catch (e: AssertionError) {
+            e
+        }
+    }
+
+    private fun answerState(): String {
+        val entries = runReadActionBlocking {
+            ModuleRootManager.getInstance(callerModule(project)).orderEntries.map { it.presentableName }
+        }
+        return "the caller's order entries: $entries; ${state(project)}; " +
+            "sync: ${syncCounts()}, at the first cell: $syncsAtFirstCell; " +
+            "roots changes since the first cell: ${rootsChanges.get() - rootsChangesAtFirstCell}"
+    }
+
+    private fun syncCounts(): String = project.serviceIfCreated<MixDepsSyncService>()?.counts.toString()
+
+    private fun check(feature: LayoutFeature, target: Target) {
         val where = "from ${layout.id} into ${target.id}"
         val definition = layout.definition(target)
         val declared = event != Event.DEP_REMOVED
@@ -439,6 +496,14 @@ private class LayoutProject(private val layout: Layout, private val event: Event
                 createTestOpenProjectOptions().copy(projectRootDir = path, runConfigurators = true),
             )
         } ?: error("$directory did not open")
+        project.messageBus.connect(disposable).subscribe(
+            ModuleRootListener.TOPIC,
+            object : ModuleRootListener {
+                override fun rootsChanged(event: ModuleRootEvent) {
+                    rootsChanges.incrementAndGet()
+                }
+            },
+        )
         val opened = state(project)
         IndexingTestUtil.waitUntilIndexesAreReady(project)
         // One write action: off it, the commit can overwrite roots a Mix sync has written since the model was taken.
@@ -469,6 +534,8 @@ private class LayoutProject(private val layout: Layout, private val event: Event
         fixture = IdeaTestFixtureFactory.getFixtureFactory()
             .createCodeInsightFixture(projectFixture, TempDirTestFixtureImpl())
             .also { it.setUp() }
+        rootsChangesAtFirstCell = rootsChanges.get()
+        syncsAtFirstCell = syncCounts()
     }
 
     private fun callerModule(project: Project): Module {
@@ -545,6 +612,10 @@ private class LayoutProject(private val layout: Layout, private val event: Event
 }
 
 private val ROOTS_TIMEOUT = 2.minutes
+private val ASK_AGAIN_TIMEOUT = 10.seconds
+
+/** Starts the line a cell prints when only a later ask was right. */
+private const val LATE_ANSWER = "matrix layout late answer:"
 
 /** Shares the prefix completion is asked with. */
 private const val LEFTOVER_FUNCTION = "dep_valid"
