@@ -20,3 +20,13 @@ internal fun mixExsReturning(keywords: String): String =
 
 /** The `mix.exs` of an umbrella whose apps are under `apps`, as `mix new --umbrella` writes it. */
 internal val UMBRELLA_MIX_EXS = mixExsReturning("[apps_path: \"apps\"]")
+
+/** A `mix.exs` whose `project/0` gives [keyword], calling the functions [clauses] define. */
+internal fun mixExsCalling(keyword: String, clauses: String): String =
+    "defmodule Project.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :a, $keyword]\n\n  $clauses\nend\n"
+
+/** A `mix.exs` whose `elixirc_paths:` are those `mix phx.new` writes, with [keywords] beside them. */
+internal fun phoenixMixExs(vararg keywords: String): String = mixExsCalling(
+    (listOf("elixirc_paths: elixirc_paths(Mix.env())") + keywords).joinToString(),
+    "defp elixirc_paths(:test), do: [\"lib\", \"test/support\"]\n  defp elixirc_paths(_), do: [\"lib\"]",
+)

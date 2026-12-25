@@ -359,6 +359,18 @@ class ProjectModuleSetupValidatorTest : PlatformTestCase() {
         assertEmpty(detectFolderMarkIssuesOnBackgroundThread().filter { it.folderRelativePath == "web" })
     }
 
+    fun testTestSupportInAMarkedTestIsNotReported() {
+        myFixture.tempDirFixture.findOrCreateDir("phoenix_app/lib")
+        myFixture.tempDirFixture.findOrCreateDir("phoenix_app/test/support")
+
+        addMixContentEntry("phoenix_app", phoenixMixExs()) { content, rootUrl ->
+            content.addSourceFolder("$rootUrl/lib", false)
+            content.addSourceFolder("$rootUrl/test", true)
+        }
+
+        assertEmpty(detectFolderMarkIssuesOnBackgroundThread())
+    }
+
     fun testAnUmbrellaSubAppsUnmarkedFolderItsMixExsNamesIsReported() {
         myFixture.tempDirFixture.findOrCreateDir("umbrella_dev/apps/a/lib")
         myFixture.tempDirFixture.findOrCreateDir("umbrella_dev/apps/a/dev")
