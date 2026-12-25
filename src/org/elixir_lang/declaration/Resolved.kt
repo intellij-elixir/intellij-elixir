@@ -156,6 +156,7 @@ object Resolved {
             Feature.HEEX_COMPONENTS,
             Feature.IMPLEMENTATIONS,
             Feature.EX_UNIT_TESTS,
+            Feature.BEHAVIOURS,
             Feature.INLAY_HINTS -> true
         }
 

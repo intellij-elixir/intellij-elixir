@@ -1,22 +1,20 @@
 package org.elixir_lang.model.psi.callback
 
 import com.intellij.openapi.progress.ProgressManager
-import com.intellij.psi.PsiFile
 import com.intellij.psi.ResolveState
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.declaration.Capabilities
+import org.elixir_lang.declaration.Feature
+import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.DefinitionDeclaration
-import org.elixir_lang.psi.Using
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.stub.type.call.Stub
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
 import org.elixir_lang.structure_view.element.Callback as CallbackElement
-import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 
 /**
  * Whether a definition clause implements a `@callback` or `@macrocallback`, decided here and nowhere else.
@@ -36,7 +34,7 @@ internal object CallbackImplementation {
         if (signatures.isEmpty()) return emptyList()
         val callbacks = mutableListOf<Callback>()
 
-        for (name in behaviourNames(within)) {
+        for (name in sourceFor(Feature.BEHAVIOURS).behaviours(within)) {
             for (behaviourModule in ModuleResolver.resolvePreferred(within, name, incompleteCode = false, inScope = false).map { it.element }) {
                 ProgressManager.checkCanceled()
                 if (behaviourModule !is Call) continue
@@ -59,43 +57,8 @@ internal object CallbackImplementation {
     fun implements(clause: Call, callback: Callback): Boolean {
         val signature = Signature.of(clause) ?: return false
 
-        return signature.matches(callback) && callback.moduleName in behaviourNames(clause)
+        return signature.matches(callback) && callback.moduleName in sourceFor(Feature.BEHAVIOURS).behaviours(clause)
     }
-
-    /**
-     * The behaviours whose callbacks [call], a definition, may implement: those the module or quote around it
-     * implements, and, inside a `__using__` quote, the behaviour that module defines and those the quote injects.
-     */
-    @RequiresReadLock
-    private fun behaviourNames(call: Call): Set<String> {
-        val names = linkedSetOf<String>()
-
-        val enclosing = CallDefinitionClause.enclosingModularMacroCall(call) ?: return names
-
-        names += BehaviourMembership.namesImplementedBy(enclosing)
-        enclosingUsingDefiner(call)
-            ?.takeIf { BehaviourMembership.injects(it, enclosing) }
-            ?.let { definer ->
-                CallDefinitionClause.enclosingModularMacroCall(definer)?.let { definingModule ->
-                    names += BehaviourMembership.namesInjectedByDefiner(definer, definingModule)
-                    CanonicallyNamedImpl.identityOrName(definingModule)?.let { names += it }
-                }
-            }
-
-        return names
-    }
-
-    /**
-     * Nearest `use` definer around [call] within its own module: a module nested in the quote implements only the
-     * behaviours it declares itself.
-     */
-    @RequiresReadLock
-    private fun enclosingUsingDefiner(call: Call): Call? =
-        generateSequence(call.parent) { it.parent }
-            .takeWhile { it !is PsiFile }
-            .filterIsInstance<Call>()
-            .takeWhile { !Stub.isModular(it) }
-            .firstOrNull { Using.isDefiner(it) }
 
     /** What of a public clause a callback is matched on. */
     private class Signature(private val name: String, private val arityInterval: ArityInterval, private val capabilities: Capabilities) {

@@ -22,10 +22,6 @@ import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
  * present in the module's *expanded* form - a literal `@behaviour B`, or an `@behaviour B` injected
  * by a `use` (via the used module's `__using__` quote), transitively. `use B` alone is NOT enough.
  *
- * Read through [CallbackImplementation] by both the forward search ([org.elixir_lang.model.psi.ElixirSymbolUsageSearcher]:
- * callback -> implementations) and the reverse reference ([CallbackImplReference]: implementing `def` ->
- * `@callback`), so both directions stay consistent.
- *
  * Injected `@behaviour` is found by scanning the used module's `__using__` definer quote directly -
  * `Use`/`Using.treeWalkUp` only surface injected call-definition clauses, not module attributes.
  */
