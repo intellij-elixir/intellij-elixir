@@ -82,7 +82,13 @@ internal fun sigilInjection(sigil: Sigil): SigilInjection? {
     // Interpolations like #{...} are excluded from a regex, or its parser treats `{` as a quantifier start and raises
     // false "Number expected" warnings.
     val ranges = when (language) {
-        RegExpLanguage.INSTANCE -> hostRanges.flatMap { partsOutsideInterpolations(sigil, it) }
+        RegExpLanguage.INSTANCE -> {
+            val escaper = PsiLanguageInjectionHost.createLiteralTextEscaper(sigil)
+
+            // The platform refuses the whole injection when a place decodes to nothing, as a line's indentation does
+            hostRanges.flatMap { partsOutsideInterpolations(sigil, it) }
+                .filter { range -> buildString { escaper.decode(range, this) }.isNotEmpty() }
+        }
         else -> hostRanges
     }
 
