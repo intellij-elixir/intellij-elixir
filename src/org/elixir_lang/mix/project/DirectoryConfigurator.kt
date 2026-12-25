@@ -74,7 +74,7 @@ class DirectoryConfigurator : DirectoryProjectConfigurator.AsyncDirectoryProject
 
         // The facet check shares the write action with the mutations it guards, so a second
         // configurator pass cannot add the facet twice.
-        val added = edtWriteAction { makeElixirModule(module, otpApp.root, importedRoots) }
+        val added = edtWriteAction { makeElixirModule(module, listOf(otpApp.root), importedRoots) }
 
         if (added) {
             syncDepsOnceAdded(project, listOf(module))

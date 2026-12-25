@@ -91,6 +91,8 @@ object ProjectModuleSetupValidator {
      * source path that is a file, as `elixirc_paths:` may name one. [decided] is given each path before that. A source
      * folder whose nearest marked folder above, by this or else by [actualMarks], has the same mark and isn't Resources is
      * left out too, as `test/support` is under `test`, unless [actualMarks] give it a mark of its own, which may be wrong.
+     * With [marksStay], as the caller changes no mark that is there, a folder [actualMarks] give one is left out, and they
+     * come first for the folder above.
      */
     @RequiresReadLock
     fun foldersToMark(
@@ -99,6 +101,7 @@ object ProjectModuleSetupValidator {
         contentRootUrls: List<String>,
         actualMarks: FolderMarks,
         umbrellaApps: Boolean = true,
+        marksStay: Boolean = false,
         decided: (String) -> Unit = {},
     ): List<MixFolder> {
         val rootUrl = root.url
@@ -129,13 +132,15 @@ object ProjectModuleSetupValidator {
                 val url = joined(rootUrl, above)
                 // Nothing below a folder marked Resources is compiled for its mark.
                 if (actualMarks.isResources(url)) return null
-                return marked[Umbrellas.folderKey(joined(root.path, above))]?.folderMark ?: actualMarks[url] ?: continue
+                val listed = marked[Umbrellas.folderKey(joined(root.path, above))]?.folderMark
+                val actual = actualMarks[url]
+                return (if (marksStay) actual ?: listed else listed ?: actual) ?: continue
             }
             return null
         }
 
         return marked.filterValues { (url, relativePath, folderMark) ->
-            folderMark == FolderMark.EXCLUDED || actualMarks[url] != null || markAbove(relativePath) != folderMark
+            if (actualMarks[url] != null) !marksStay else folderMark == FolderMark.EXCLUDED || markAbove(relativePath) != folderMark
         }.values.toList()
     }
 
