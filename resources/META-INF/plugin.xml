@@ -189,6 +189,13 @@
             implementationClass="org.elixir_lang.heex.inspections.HTMLInspectionSuppressor"
         />
 
+        <lang.parserDefinition language="ElixirExtendedRegExp" implementationClass="org.elixir_lang.injection.ExtendedRegExpParserDefinition"/>
+        <lang.syntaxHighlighterFactory language="ElixirExtendedRegExp" implementationClass="org.elixir_lang.injection.ExtendedRegExpSyntaxHighlighterFactory"/>
+        <regExpCapabilitiesProvider
+            language="Elixir"
+            implementationClass="org.elixir_lang.injection.ElixirRegExpCapabilitiesProvider"
+        />
+
         <!-- Mix related extensions -->
         <configurationType implementation="org.elixir_lang.mix.configuration.Type"/>
 

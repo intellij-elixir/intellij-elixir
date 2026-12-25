@@ -15,6 +15,7 @@ import com.intellij.psi.templateLanguages.TemplateLanguageFileViewProvider
 import com.intellij.testFramework.LightVirtualFile
 import org.elixir_lang.heex.HeexLanguage
 import org.elixir_lang.injection.markdown.heredocLinesRangeInHost
+import org.elixir_lang.psi.ElixirSigilModifiers
 import org.elixir_lang.psi.Sigil
 import org.elixir_lang.psi.SigilHeredocLiteral
 import org.elixir_lang.psi.SigilLine
@@ -37,7 +38,15 @@ internal fun languageForSigil(sigilName: String): Language? {
 }
 
 /** The language the injector fills [host] with, or `null` where it is no sigil the injector fills. */
-internal fun sigilLanguage(host: PsiElement): Language? = (host as? Sigil)?.let { languageForSigil(it.sigilName()) }
+internal fun sigilLanguage(host: PsiElement): Language? {
+    val sigil = host as? Sigil ?: return null
+    val language = languageForSigil(sigil.sigilName())
+
+    // The last child, not `sigilModifiers`, which walks a heredoc's lines: a sigil's escaper asks once per place
+    val modifiers = sigil.lastChild as? ElixirSigilModifiers
+
+    return if (language == RegExpLanguage.INSTANCE && modifiers?.textContains('x') == true) ExtendedRegExpLanguage else language
+}
 
 /**
  * Whether the platform gives a fragment of [language] a file with a single root, parsed from the text the escaper
@@ -72,7 +81,7 @@ internal class SigilInjection(val language: Language, val extension: String?, va
 /** What the injector fills [sigil] with, or `null` for a sigil it leaves alone. It does not ask whether [sigil] is a host. */
 internal fun sigilInjection(sigil: Sigil): SigilInjection? {
     val sigilName = sigil.sigilName()
-    val language = languageForSigil(sigilName) ?: return null
+    val language = sigilLanguage(sigil) ?: return null
     val hostRanges = when (sigil) {
         is SigilLine -> listOfNotNull(sigil.body?.textRangeInParent)
         // One range, not one per line: a character typed where two places meet would be in both
@@ -81,8 +90,8 @@ internal fun sigilInjection(sigil: Sigil): SigilInjection? {
     }
     // Interpolations like #{...} are excluded from a regex, or its parser treats `{` as a quantifier start and raises
     // false "Number expected" warnings.
-    val ranges = when (language) {
-        RegExpLanguage.INSTANCE -> {
+    val ranges = when {
+        language.isKindOf(RegExpLanguage.INSTANCE) -> {
             val escaper = PsiLanguageInjectionHost.createLiteralTextEscaper(sigil)
 
             // The platform refuses the whole injection when a place decodes to nothing, as a line's indentation does
