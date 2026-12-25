@@ -6,6 +6,7 @@ import com.intellij.openapi.diagnostic.trace
 import com.intellij.openapi.diagnostic.traceThrowable
 import com.intellij.openapi.util.SystemInfo
 import com.intellij.util.concurrency.AppExecutorUtil
+import org.elixir_lang.util.checkNoReadLock
 import java.util.concurrent.TimeUnit
 
 /**
@@ -48,6 +49,7 @@ class ElixirDoubleSignalTerminator(
     private var doubleSigintInProgress = false
 
     override fun performDoubleSignalTermination(process: Process, fallback: () -> Unit) {
+        checkNoReadLock("Stopping a process")
         logger.trace { "performDoubleSignalTermination called, doubleSigintInProgress=$doubleSigintInProgress" }
 
         // Prevent infinite recursion

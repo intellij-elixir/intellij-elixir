@@ -46,10 +46,15 @@ import javax.swing.tree.DefaultMutableTreeNode
 import javax.swing.tree.DefaultTreeModel
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import junit.framework.TestCase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.runBlocking
 import org.jdom.Element
 import java.io.File
 import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
+import org.elixir_lang.sdk.elixir.ElixirSdkPathFlow
 import org.elixir_lang.sdk.elixir.ElixirSdkValidation
 import org.elixir_lang.sdk.elixir.NoProjectStructureSdkPage
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
@@ -405,9 +410,24 @@ internal object SdkFixtures {
         ApplicationManager.getApplication().replaceService(SdkPageInDialog::class.java, NoProjectStructureSdkPage(), disposable)
     }
 
-    /** Runs the events queued on the EDT, as a closed dialog's `invokeLater`. */
+    /**
+     * Runs the events queued on the EDT, as a closed dialog's `invokeLater`, and waits for the set-ups of Elixir SDKs'
+     * paths, save those an open dialog holds back.
+     */
     @RequiresEdt
-    fun settle() = PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+    fun settle() {
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+        waitUntil("the Elixir SDKs' paths are set up") {
+            service<ElixirSdkPathFlow>().jobs().none { ModalityState.current().accepts(modalityOf(it)) }
+        }
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+    }
+
+    /** Read off the EDT, where the default modality is the coroutine's rather than the open dialog's. */
+    private fun modalityOf(job: Job): ModalityState {
+        val context = (job as CoroutineScope).coroutineContext.minusKey(Job) + Dispatchers.Default
+        return runBlocking(context) { ModalityState.defaultModalityState() }
+    }
 
     /**
      * As a dialog shows [page], a turn after building it. Its `JBTabs` are left unnotified: their `showNotify` needs a glass

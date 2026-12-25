@@ -33,6 +33,7 @@ import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.getErlangSdk
 import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.sdk.wsl.MockWslCompatService
+import org.elixir_lang.sdk.wsl.RecordedReads
 import org.elixir_lang.sdk.wsl.WslCompatService
 import java.io.File
 import org.elixir_lang.facet.sdks.elixir.Configurable as ElixirSdksConfigurable
@@ -102,6 +103,20 @@ class EditorTest : PlatformTestCase() {
         onEdt { ConfigurableCardPanel.createConfigurableComponent(editor) }
 
         assertFalse("an editor just shown must match its SDK", onEdt { editor.isModified })
+    }
+
+    fun testTheHomeFieldChecksTheHomeOffTheEdt() {
+        val reads = RecordedReads().install(testRootDisposable)
+        val home = SdkFixtures.elixirHome("1.18.4")
+        val editor = onEdt { editor(pairedElixirSdkCopy("Editor Home Checked", elixirHome = home)) }
+        reads.clear()
+
+        onEdt {
+            editor.reset()
+            SdkFixtures.waitUntil("the home is checked") { reads.of(home).isNotEmpty() }
+        }
+
+        assertEquals(RecordedReads.IN_THE_BACKGROUND, reads.of(home))
     }
 
     fun testBrowsingToANewErlangHomeKeepsIt() {

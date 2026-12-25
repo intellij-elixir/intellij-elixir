@@ -2,8 +2,8 @@ package org.elixir_lang.new_project_wizard
 
 import com.intellij.execution.ExecutionException
 import com.intellij.execution.configurations.GeneralCommandLine
+import com.intellij.execution.process.CapturingProcessHandler
 import com.intellij.execution.process.ProcessOutput
-import com.intellij.execution.util.ExecUtil
 import com.intellij.ide.highlighter.ModuleFileType
 import com.intellij.ide.util.projectWizard.WizardContext
 import com.intellij.ide.wizard.AbstractNewProjectWizardStep
@@ -28,6 +28,7 @@ import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.ui.dsl.builder.*
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import org.elixir_lang.Mix
+import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.module.ElixirModuleBuilder
 import org.elixir_lang.sdk.choice.SdkChoicePanel
 import org.elixir_lang.sdk.choice.follow
@@ -40,9 +41,12 @@ import org.elixir_lang.tool_manager.toolManagerEnvironment
 import org.elixir_lang.trust.ProcessStart
 import org.elixir_lang.trust.ProjectProcesses
 import java.io.IOException
+import java.nio.file.Path
 import java.nio.file.Paths
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import kotlin.io.path.createDirectories
+import kotlin.io.path.exists
 
 // Based on [NewPythonProjectStep](https://github.com/JetBrains/intellij-community/blob/7bb876b50c1601c8563c444d5f133dd19247e814/python/src/com/jetbrains/python/newProject/NewProjectWizardPythonData.kt#L74)
 class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
@@ -110,60 +114,46 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
     }
 
     override fun setupProject(project: Project) {
-        // Before anything is deleted, so that a decline leaves the location as it was.
         if (!ProjectProcesses.ask(project)) return
 
         try {
             val sdk = this.sdk!!
-            val projectDirectory = context.projectDirectory.toString()
+            val projectDirectory = context.projectDirectory
             val commandLine = mixNewCommandLine(project, sdk)
 
-            // delete the caller's created empty directory so that `mix new` can create it.
-            if (!context.projectDirectory.toFile().deleteRecursively()) {
-                throw IOException("Could not delete ${context.projectDirectory}")
-            }
-
+            // Modal: the wizard needs the project made by the time this returns.
             val processOutput = ProgressManager
                 .getInstance()
-                .run(object : Task.WithResult<ProcessOutput, ExecutionException>(
+                .run(object : Task.WithResult<ProcessOutput?, Exception>(
                     project,
                     "mix new $projectDirectory",
                     true
                 ) {
-                    @Throws(ExecutionException::class)
-                    override fun compute(indicator: ProgressIndicator): ProcessOutput {
+                    override fun compute(indicator: ProgressIndicator): ProcessOutput? {
                         indicator.isIndeterminate = true
 
-                        return ExecUtil.execAndGetOutput(commandLine, TimeUnit.SECONDS.toMillis(30).toInt())
+                        return if (projectDirectory.resolve(MIX_EXS).exists()) null else mixNew(projectDirectory, commandLine)
                     }
                 })
 
-            if (processOutput.isCancelled) {
-                return
-            } else if (processOutput.isTimeout) {
-                throw TimeoutException()
-            } else if (processOutput.exitCode != 0) {
-                val stderrWithoutColorCodes = processOutput.stderr.replace(Regex("\u001B\\[[;\\d]*m"), "")
-
+            val failure = when {
+                processOutput == null -> "$projectDirectory already has a Mix project"
+                processOutput.isCancelled -> return
+                processOutput.isTimeout -> throw TimeoutException()
+                processOutput.exitCode != 0 -> processOutput.stderr.replace(Regex("\u001B\\[[;\\d]*m"), "")
+                else -> null
+            }
+            if (failure != null) {
                 @Suppress("DialogTitleCapitalization")
                 NotificationGroupManager
                     .getInstance()
                     .getNotificationGroup("Elixir")
-                    .createNotification("mix new failed", stderrWithoutColorCodes, NotificationType.ERROR)
+                    .createNotification("mix new failed", failure, NotificationType.ERROR)
                     // project will fail to initialize and not have a window, so don't use `project`
                     .notify(null)
 
-                throw IOException("mix new failed: $stderrWithoutColorCodes")
+                throw IOException("mix new failed: $failure")
             }
-
-            // mix new wrote the whole project from an external process, so none of it is in VFS.
-            // Refresh before configuring the module: the folder-mark scans that run later use
-            // findChild, which answers from the cached child list rather than going to disk, and
-            // would otherwise never see this project's mix.exs.
-            LocalFileSystem
-                .getInstance()
-                .refreshAndFindFileByNioFile(context.projectDirectory)
-                ?.let { VfsUtil.markDirtyAndRefresh(false, true, true, it) }
 
             super.setupProject(project)
 
@@ -180,20 +170,41 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
         }
     }
 
+    /** Runs `mix new` in [projectDirectory], which may already exist, and loads what it made into the VFS. */
+    private fun mixNew(projectDirectory: Path, commandLine: GeneralCommandLine): ProcessOutput {
+        projectDirectory.createDirectories()
+        val handler = CapturingProcessHandler(commandLine)
+        // `mix new` asks before it overwrites a file, and keeps the file when there is no answer to read.
+        handler.processInput.close()
+        val output = handler.runProcess(TimeUnit.SECONDS.toMillis(30).toInt())
+
+        if (output.exitCode == 0) {
+            // mix new wrote the whole project from an external process, so none of it is in VFS.
+            // Refresh before configuring the module: the folder-mark scans that run later use
+            // findChild, which answers from the cached child list rather than going to disk, and
+            // would otherwise never see this project's mix.exs.
+            LocalFileSystem
+                .getInstance()
+                .refreshAndFindFileByNioFile(projectDirectory)
+                ?.let { VfsUtil.markDirtyAndRefresh(false, true, true, it) }
+        }
+
+        return output
+    }
+
     /**
      * `mix new` for this step's answers, with [sdk]. [project] adopts the tool manager opt-ins the chooser ticked only
      * once the module is made, so `mix new` takes their environment as pending. The tool manager is asked about the
      * location, as the offer was, not about `mix new`'s working directory.
      */
     internal fun mixNewCommandLine(project: Project, sdk: Sdk): GeneralCommandLine {
-        val workingDirectory = Paths.get(".").toAbsolutePath().normalize().toString()
         val environment = toolManagerEnvironment(project, optInsProperty.get(), Paths.get(path))
 
         val commandLine =
-            Mix.commandLine(emptyMap(), workingDirectory, sdk, project = project, toolManagerEnvironment = environment)
-        commandLine.addParameters(
-            MixNewOptions.parameters(context.projectDirectory.toString(), mixNewApp, mixNewModule, mixNewSup, mixNewUmbrella)
-        )
+            Mix.commandLine(
+                emptyMap(), context.projectDirectory.toString(), sdk, project = project, toolManagerEnvironment = environment
+            )
+        commandLine.addParameters(MixNewOptions.parameters(mixNewApp, mixNewModule, mixNewSup, mixNewUmbrella))
 
         return commandLine
     }

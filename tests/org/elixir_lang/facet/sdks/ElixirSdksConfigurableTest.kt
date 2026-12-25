@@ -51,8 +51,7 @@ import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
  *  - removing an SDK throws an NPE, and
  *  - a removed SDK "ghosts" in the chooser.
  *
- * Pages are opened as Settings tabs, so the pass that brings the shared model in line with the table runs when the EDT
- * is pumped ([settle]).
+ * Pages are opened as Settings tabs, so the pass that brings the shared model in line with the table runs in [settle].
  */
 class ElixirSdksConfigurableTest : PlatformTestCase() {
 

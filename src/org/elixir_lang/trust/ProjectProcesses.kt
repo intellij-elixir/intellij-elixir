@@ -2,7 +2,6 @@ package org.elixir_lang.trust
 
 import com.intellij.codeInspection.GlobalInspectionContext
 import com.intellij.execution.ExecutionException
-import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.externalSystem.model.ProjectSystemId
@@ -11,6 +10,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
 import kotlinx.coroutines.CoroutineScope
 import org.elixir_lang.jps.shared.BuildTrust
+import org.elixir_lang.util.checkNoReadLock
 
 /**
  * Whether a process the project's files can change may start: `mix`, `elixir`, `erl`, `iex` or a tool manager. Work
@@ -38,7 +38,7 @@ object ProjectProcesses {
      */
     fun ask(project: Project): Boolean {
         if (mayStart(project)) return true
-        check(!ApplicationManager.getApplication().holdsReadLock()) { "the trust question is asked under a read lock" }
+        checkNoReadLock("Asking whether to trust a project")
         return ExternalSystemTrustedProjectDialog.confirmLoadingUntrustedProject(project, MIX)
     }
 

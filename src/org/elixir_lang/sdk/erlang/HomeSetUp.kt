@@ -34,13 +34,7 @@ internal class HomeSetUp(private val sdkModificator: SdkModificator, private val
         val copy = copy ?: return
         val edited = rootsOf(copy)
         setUp(copy)
-        commitOntoCopy(copy) {
-            for ((type, roots) in edited) {
-                val (removed, added) = rootEdits(getRoots(type).toList(), rootsAsStored[type].orEmpty().toSet(), roots)
-                removed.forEach { removeRoot(it, type) }
-                added.forEach { addRoot(it, type) }
-            }
-        }
+        commitOntoCopy(copy) { keepRootEdits(rootsAsStored, edited) }
     }
 
     /** Whether a `sdkHomeSelected` for [sdk] is the page's own browse, which the small IDEs' editor fires once set up. */
@@ -77,7 +71,19 @@ internal fun commitOntoCopy(sdk: Sdk, change: SdkModificator.() -> Unit) {
     WriteActions.runWriteAction(modificator::commitChanges)
 }
 
-private fun rootsOf(sdk: Sdk): Map<OrderRootType, List<VirtualFile>> =
+/** Puts back what [edited] adds to and removes from [baseline], by [rootEdits]. */
+internal fun SdkModificator.keepRootEdits(
+    baseline: Map<OrderRootType, List<VirtualFile>>,
+    edited: Map<OrderRootType, List<VirtualFile>>,
+) {
+    for ((type, roots) in edited) {
+        val (removed, added) = rootEdits(getRoots(type).toList(), baseline[type].orEmpty().toSet(), roots)
+        removed.forEach { removeRoot(it, type) }
+        added.forEach { addRoot(it, type) }
+    }
+}
+
+internal fun rootsOf(sdk: Sdk): Map<OrderRootType, List<VirtualFile>> =
     OrderRootType.getAllTypes()
         .filter((sdk.sdkType as SdkType)::isRootTypeApplicable)
         .associateWith { sdk.rootProvider.getFiles(it).toList() }

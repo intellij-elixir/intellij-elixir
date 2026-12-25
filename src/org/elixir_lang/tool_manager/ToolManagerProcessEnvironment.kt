@@ -16,12 +16,14 @@ import org.elixir_lang.jps.shared.tool_manager.ToolManagerSettingsState
 import org.elixir_lang.jps.shared.tool_manager.builtInToolManagerEnvironments
 import org.elixir_lang.jps.shared.tool_manager.resolveToolManagerEnvironment
 import org.elixir_lang.sdk.wsl.wslCompat
+import org.elixir_lang.util.checkNoReadLock
 import java.io.IOException
 import java.nio.file.Path
 
 private const val TIMEOUT_MS = 10_000
 
 private val runner = ToolManagerCommandRunner { command, workDir, environment ->
+    checkNoReadLock("Asking a tool manager for its environment")
     val output = try {
         CapturingProcessHandler(
             GeneralCommandLine(command)

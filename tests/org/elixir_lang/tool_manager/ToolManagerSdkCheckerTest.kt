@@ -1,13 +1,22 @@
 package org.elixir_lang.tool_manager
 
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.testFramework.registerOrReplaceServiceInstance
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerSettingsState
+import org.elixir_lang.junit.onPooledThread
+import org.elixir_lang.sdk.SdkHomeHolds
+import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.keepToolManagerSettings
+import org.elixir_lang.sdk.installationKey
+import org.elixir_lang.sdk.wsl.MockWslCompatService
+import org.elixir_lang.sdk.wsl.WslCompatService
 import org.elixir_lang.trust.untrustUntil
 import org.elixir_lang.trust.untrusted
 import java.nio.file.Path
 import java.nio.file.Paths
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** Unit tests for [ToolManagerSdkChecker]. */
 class ToolManagerSdkCheckerTest : PlatformTestCase() {
@@ -73,6 +82,73 @@ class ToolManagerSdkCheckerTest : PlatformTestCase() {
         assertEquals(emptyList<Path>(), a.asked)
         assertEquals(listOf(null), results.values.toList())
     }
+
+    fun testAStoredCanonicalHomeIsNotReadFromDiskAgain() {
+        val stored = "/mise/installs/elixir/1.18.4"
+        val unread = "/mise/installs/elixir/1.20.5"
+        val canonicalized = canonicalizing { it }
+        store(stored, stored)
+        val contentRoot = Paths.get("/project")
+
+        val paths = onPooledThread {
+            checker.canonicalPaths(
+                listOf(moduleData("app", elixirHome = stored, contentRoot = contentRoot)),
+                mapOf(contentRoot to success(versions(elixir = elixirEntry("1.20.5", unread)))),
+            )
+        }
+
+        assertEquals(listOf(unread), canonicalized)
+        assertEquals(mapOf(stored to installationKey(stored), unread to unread), paths)
+    }
+
+    fun testAnInstallPathThatIsASymlinkMovedSinceItWasReadIsAMismatch() {
+        val paths = symlinkMovedFrom1183To1184()
+
+        assertEquals(listOf("app"), mismatched(sdkHome = paths.old, installPath = paths.symlink))
+    }
+
+    fun testAnSdkHomeThatIsASymlinkMovedSinceItWasReadIsNoMismatch() {
+        val paths = symlinkMovedFrom1183To1184()
+        SdkHomeHolds.getInstance().hold(testRootDisposable, listOf(paths.symlink))
+
+        assertEquals(emptyList<String>(), mismatched(sdkHome = paths.symlink, installPath = paths.new))
+    }
+
+    private class MovedSymlink(val symlink: String, val old: String, val new: String)
+
+    /** A symlink the store read as Elixir 1.18.3's install, and that leads to 1.18.4's now. */
+    private fun symlinkMovedFrom1183To1184(): MovedSymlink {
+        val paths = MovedSymlink("/mise/installs/elixir/1.18", "/mise/installs/elixir/1.18.3", "/mise/installs/elixir/1.18.4")
+        canonicalizing { if (it == paths.symlink) paths.new else it }
+        store(paths.symlink, paths.old)
+        return paths
+    }
+
+    /** The modules told their SDK, at [sdkHome], is not the tool manager's, at [installPath]. */
+    private fun mismatched(sdkHome: String, installPath: String): List<String> {
+        val contentRoot = Paths.get("/project")
+        val module = moduleData("app", elixirHome = sdkHome, elixirVersion = "1.18.4", contentRoot = contentRoot)
+        val results = mapOf(contentRoot to success(versions(elixir = elixirEntry("1.18.4", installPath))))
+        val paths = onPooledThread { checker.canonicalPaths(listOf(module), results) }
+        return checker.detectMismatchIssues(listOf(module), results, paths).first.map { it.moduleName }
+    }
+
+    /** Resolves each path as [canonical] says. @return the paths resolved. */
+    private fun canonicalizing(canonical: (String) -> String): List<String> {
+        val canonicalized = CopyOnWriteArrayList<String>()
+        ApplicationManager.getApplication().registerOrReplaceServiceInstance(
+            WslCompatService::class.java,
+            object : WslCompatService by MockWslCompatService() {
+                override fun canonicalizePath(path: String): String = canonical(path).also { canonicalized += path }
+            },
+            testRootDisposable,
+        )
+        return canonicalized
+    }
+
+    /** Stores that [configured] was read as [canonical]. */
+    private fun store(configured: String, canonical: String) =
+        SdkVersionsStore.getInstance().record(canonical, configured, null, null)
 
     // -------------------------------------------------------------------------
     // Test-local helpers

@@ -16,6 +16,7 @@ import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.knownOrNull
 import org.elixir_lang.sdk.elixir.sdk
 import org.elixir_lang.sdk.erlang_dependent.elixirAdditionalData
+import org.elixir_lang.sdk.installationKey
 import org.elixir_lang.sdk.wsl.wslCompat
 import java.nio.file.Path
 
@@ -115,7 +116,8 @@ internal class ToolManagerSdkChecker(private val project: Project) {
 
     /**
      * Resolves symlinks in the module SDK homes and the install paths the results name: an SDK home picked through a
-     * symlink, such as mise's `installs/elixir/1.18`, is still the install it points at.
+     * symlink, such as mise's `installs/elixir/1.18`, is still the install it points at. A home the store read
+     * as no symlink isn't resolved again; a symlink may lead elsewhere since it was read.
      *
      * Must be called on a background thread outside any read lock.
      */
@@ -129,7 +131,10 @@ internal class ToolManagerSdkChecker(private val project: Project) {
         val installPaths = toolManagerResultsByRoot.values
             .filterIsInstance<ToolManagerResult.Success>()
             .flatMap { listOfNotNull(it.versions.elixir?.installPath, it.versions.erlang?.installPath) }
-        return (sdkHomes + installPaths).distinct().associateWith { wslCompat.canonicalizePath(it) }
+        val store = SdkVersionsStore.getInstance()
+        return (sdkHomes + installPaths).distinct().associateWith { home ->
+            store.storedCanonicalHome(home)?.takeIf { it == installationKey(home) } ?: wslCompat.canonicalizePath(home)
+        }
     }
 
     /**

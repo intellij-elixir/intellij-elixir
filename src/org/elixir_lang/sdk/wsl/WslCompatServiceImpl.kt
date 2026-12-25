@@ -6,6 +6,7 @@ import com.intellij.execution.wsl.WslPath
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.progress.runBlockingMaybeCancellable
+import org.elixir_lang.util.checkNoReadLock
 import java.util.concurrent.CancellationException
 
 /**
@@ -84,6 +85,7 @@ internal class WslCompatServiceImpl : WslCompatService {
     }
 
     override fun getWslUserHome(distribution: WSLDistribution): String? {
+        checkNoReadLock("Reading a WSL user's home")
         return try {
             // Waiting on getUserHome() needs a job or an indicator, and the home scan's thread has neither.
             runBlockingMaybeCancellable { distribution.userHome }

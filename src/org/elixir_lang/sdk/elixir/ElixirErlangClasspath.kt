@@ -6,6 +6,7 @@ import com.intellij.openapi.projectRoots.SdkType
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.vfs.VirtualFile
 import org.elixir_lang.sdk.Type.eachEbinRoot
+import org.elixir_lang.sdk.erlang.rootsOf
 import java.nio.file.Paths
 
 object ElixirErlangClasspath {
@@ -13,57 +14,33 @@ object ElixirErlangClasspath {
         elixirSdk: Sdk,
         internalErlangSdk: Sdk,
         elixirSdkModificator: SdkModificator,
-    ) {
-        codePathsFromInternalErlangSdk(
-            elixirSdk,
-            internalErlangSdk,
-            elixirSdkModificator
-        ) { sdkModificator, configuredRoots, expandedInternalRoot, type ->
-            if (expandedInternalRoot !in configuredRoots) {
-                sdkModificator.addRoot(expandedInternalRoot, type)
-            }
-        }
-    }
+    ) = addNew(expand(rootsFor(elixirSdk, internalErlangSdk)), elixirSdkModificator)
 
     fun removeCodePathsFromInternalErlangSdk(
         elixirSdk: Sdk,
         internalErlangSdk: Sdk,
         elixirSdkModificator: SdkModificator,
     ) {
-        codePathsFromInternalErlangSdk(
-            elixirSdk,
-            internalErlangSdk,
-            elixirSdkModificator
-        ) { sdkModificator, _, expandedInternalRoot, type ->
-            sdkModificator.removeRoot(expandedInternalRoot, type)
+        for ((type, roots) in expand(rootsFor(elixirSdk, internalErlangSdk))) {
+            roots.forEach { elixirSdkModificator.removeRoot(it, type) }
         }
     }
 
-    private fun codePathsFromInternalErlangSdk(
-        elixirSdk: Sdk,
-        internalErlangSdk: Sdk,
-        elixirSdkModificator: SdkModificator,
-        sdkModificatorRootTypeConsumer: (SdkModificator, Array<VirtualFile>, VirtualFile, OrderRootType) -> Unit,
-    ) {
-        val internalSdkType = internalErlangSdk.sdkType as SdkType
-        val elixirSdkType = elixirSdk.sdkType as SdkType
-        for (type in OrderRootType.getAllTypes()) {
-            if (internalSdkType.isRootTypeApplicable(type) && elixirSdkType.isRootTypeApplicable(type)) {
-                val internalRoots = internalErlangSdk.sdkModificator.getRoots(type)
-                val configuredRoots = elixirSdkModificator.getRoots(type)
-                for (internalRoot in internalRoots) {
-                    for (expandedInternalRoot in expandInternalErlangSdkRoot(internalRoot, type)) {
-                        sdkModificatorRootTypeConsumer(
-                            elixirSdkModificator,
-                            configuredRoots,
-                            expandedInternalRoot,
-                            type
-                        )
-                    }
-                }
-            }
+    /** [erlangSdk]'s roots, as it holds them, of each type [elixirSdk] takes them for. */
+    internal fun rootsFor(elixirSdk: Sdk, erlangSdk: Sdk): Map<OrderRootType, List<VirtualFile>> =
+        rootsOf(erlangSdk).filterKeys((elixirSdk.sdkType as SdkType)::isRootTypeApplicable)
+
+    /** Adds each of [erlangRoots], as [expand] gives them, that [elixirSdkModificator] doesn't hold. */
+    internal fun addNew(erlangRoots: Map<OrderRootType, List<VirtualFile>>, elixirSdkModificator: SdkModificator) {
+        for ((type, roots) in erlangRoots) {
+            val configuredRoots = elixirSdkModificator.getRoots(type)
+            roots.filterNot(configuredRoots::contains).forEach { elixirSdkModificator.addRoot(it, type) }
         }
     }
+
+    /** The roots an Elixir SDK takes for [erlangRoots]. Reads the disk. */
+    internal fun expand(erlangRoots: Map<OrderRootType, List<VirtualFile>>): Map<OrderRootType, List<VirtualFile>> =
+        erlangRoots.mapValues { (type, roots) -> roots.flatMap { expandInternalErlangSdkRoot(it, type) } }
 
     private fun expandInternalErlangSdkRoot(
         internalRoot: VirtualFile,

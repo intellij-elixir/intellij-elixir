@@ -6,6 +6,7 @@ import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.ui.components.common.dialogs.NewProjectDialogUI
 import com.intellij.driver.sdk.ui.components.common.dialogs.newProjectDialog
 import com.intellij.driver.sdk.ui.components.common.welcomeScreen
+import com.intellij.driver.sdk.ui.components.elements.textField
 import org.elixir_lang.ui.sdk_proof.ExpectedSdk
 import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.elixir_lang.ui.sdk_settings.CONFIGURE_SDK
@@ -19,7 +20,9 @@ import org.elixir_lang.ui.sdk_settings.openInThisWindow
 import org.elixir_lang.ui.sdk_settings.stored
 import org.junit.jupiter.api.Test
 import java.nio.file.Path
+import javax.swing.JTextField
 import kotlin.io.path.exists
+import kotlin.io.path.readText
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -36,11 +39,14 @@ class WizardChooserTest {
         val rows = Rows()
         launchIdea("WizardChooserTest-project") { homes ->
             val (erlang, elixir) = addSdksOnWelcomeScreen(homes.erlang.a, homes.elixir.a)
+            val location = stageSources(PROJECT, mapOf(".git/HEAD" to "ref: refs/heads/main", "README.md" to "# Mine"))
+            val before = usersFiles(location)
             var made: String? = null
             welcomeScreen { createNewProjectButton.click() }
             newProjectDialog {
                 chooseProjectType("Elixir")
                 nameTextField.text = PROJECT
+                locationField.text = location.parent.toString()
                 runCatching { refusedUntilPicked(rows, NEW_PROJECT, elixir, erlang) { project(PROJECT) != null } }
                     .onFailure { failure -> failedKeepingWizard(rows, NEW_PROJECT, failure) }
                 made = runCatching { addSelectsWhatItMakes(rows, homes.elixir.b, erlang, homes.erlang.aVersion) }
@@ -52,6 +58,8 @@ class WizardChooserTest {
                     project(PROJECT)?.let { Path.of(it.getBasePath(), "mix.exs").exists() } == true
                 }
                 rows.check(NEW_PROJECT, "the created project opens with the mix.exs `mix new` wrote", created)
+                val after = usersFiles(location)
+                rows.check(NEW_PROJECT, "the files already in the location keep their text $before: $after", after == before)
                 val set = appears("the module's SDK", 30.seconds) { made != null && moduleSdk() == made }
                 rows.check(NEW_PROJECT, "the new module's SDK '${moduleSdk()}' is the SDK Add... made '$made'", set)
                 val paired = made?.let { stored(it).pairedErlang }
@@ -121,6 +129,13 @@ class WizardChooserTest {
     }
 
     private fun NewProjectDialogUI.pick(elixir: String) = chooserList().pickEntry(elixir)
+
+    private val NewProjectDialogUI.locationField
+        get() = textField { and(byType(JTextField::class.java), byAccessibleName("Location:")) }
+
+    /** The text of each file the user had in [location] before the wizard made a project there, or none for one gone. */
+    private fun usersFiles(location: Path): List<String?> =
+        listOf(".git/HEAD", "README.md").map { path -> location.resolve(path).takeIf { it.exists() }?.readText() }
 
     /** The content root and dependency lines of the module file [iml]. */
     private fun rootEntries(iml: Path): List<String> = imlLines(iml, "<content", "<orderEntry")

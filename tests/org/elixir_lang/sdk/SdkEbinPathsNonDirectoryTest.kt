@@ -14,11 +14,10 @@ import java.util.Comparator
  * because the walk recursed into every entry without asking whether it was a directory. Fixed by
  * 57d9624043e1a7b8831443d3ad7087a1368657bb ("Filter directories of homePath lib to find apps",
  * 2018-08-11), which shipped in v8.0.0 and put a directory filter on both walks. The class has since
- * moved from `org.elixir_lang.jps.HomePath` to [SdkEbinPaths], and the filter survived the move as
- * `wslSafeIsDirectory` - but nothing has ever asserted it, so a refactor that dropped it would have
- * been silent.
+ * moved from `org.elixir_lang.jps.HomePath` to [SdkEbinPaths], and the filter survived the move -
+ * but nothing has ever asserted it, so a refactor that dropped it would have been silent.
  *
- * Both walks now catch `IOException` and log it, so without the filter the plain file no longer
+ * The walk now catches `IOException` and logs it, so without the filter the plain file no longer
  * throws - it is reported as an error and the walk moves on. Silence is therefore the contract:
  * every case captures logged errors and asserts there were none, which is what turns the filter's
  * absence into a failure rather than a log line.
@@ -72,10 +71,6 @@ class SdkEbinPathsNonDirectoryTest : PlatformTestCase() {
         assertEquals("stdlib-3.5", ebinPaths[0].parent.fileName.toString())
     }
 
-    /**
-     * `hasEbinPath` carries its own copy of the same filter, so it needs its own assertion: a fix
-     * applied to one walk and not the other would otherwise pass.
-     */
     fun testHasEbinPathSkipsNonDirectoryUnderLib() {
         libWithNonDirectorySibling()
 

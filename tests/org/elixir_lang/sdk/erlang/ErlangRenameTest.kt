@@ -1,11 +1,14 @@
 package org.elixir_lang.sdk.erlang
 
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.testFramework.common.runAll
+import com.intellij.testFramework.registerOrReplaceServiceInstance
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.facet.SdksService
 import org.elixir_lang.sdk.SdkFixtures
@@ -17,7 +20,10 @@ import org.elixir_lang.sdk.SdkFixtures.storedErlangHome
 import org.elixir_lang.sdk.SdkFixtures.storedErlangName
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.erlang_dependent.getErlangSdk
+import org.elixir_lang.sdk.wsl.MockWslCompatService
+import org.elixir_lang.sdk.wsl.WslCompatService
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Renaming an Erlang SDK in an SDK editor pairs the Elixir SDKs that stored its old name with its new one, and moving its
@@ -187,6 +193,33 @@ class ErlangRenameTest : PlatformTestCase() {
         settle()
 
         assertFollowed(elixir, "Added later Erlang", oldHome)
+    }
+
+    fun testAMoveWhoseRepairEndsEarlyIsRepairedByTheQueuedPass() {
+        val elixir = pairedWithErlang("Ends early")
+        val erlang = ProjectJdkTable.getInstance().findJdk("Ends early Erlang")!!
+        val oldHome = erlang.homePath!!
+        settle()
+
+        SdkFixtures.moveHome(erlang, SdkFixtures.erlangHomeWithEbin("26", "26.2.5"))
+        flushCancelledReading(elixir.homePath!!)
+        settle()
+
+        assertFollowed(elixir, "Ends early Erlang", oldHome)
+    }
+
+    private fun flushCancelledReading(home: String) {
+        val cancelled = AtomicBoolean()
+        val cancelling = object : WslCompatService by MockWslCompatService() {
+            override fun isReachable(path: String): Boolean {
+                if (path == home && cancelled.compareAndSet(false, true)) throw ProcessCanceledException()
+                return true
+            }
+        }
+        ApplicationManager.getApplication()
+            .registerOrReplaceServiceInstance(WslCompatService::class.java, cancelling, testRootDisposable)
+
+        assertThrows(ProcessCanceledException::class.java) { PairingRepairs.getInstance().flush() }
     }
 
     /**

@@ -75,7 +75,7 @@ class FacetSdkCompletionTest : SmallIdeFacetTestCase() {
     companion object {
         /**
          * Stands in for an Elixir install's `lib/<app>/lib` sourcepath root - the shape
-         * `ElixirSdkPathConfigurator.addSourcePaths` builds, and where the standard library's
+         * `ElixirSdkPathConfigurator.sourceRoots` builds, and where the standard library's
          * `defmodule` declarations live.
          */
         private val SDK_SOURCEPATH_LIB =

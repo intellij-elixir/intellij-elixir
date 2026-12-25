@@ -9,6 +9,7 @@ import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import org.elixir_lang.sdk.wsl.wslCompat
+import org.elixir_lang.util.runWithEdtGuard
 import java.nio.file.Path
 import java.util.function.Consumer
 
@@ -16,18 +17,24 @@ object Type {
     private val LOG = Logger.getInstance(Type::class.java)
 
     @JvmStatic
-    fun addCodePaths(sdkModificator: SdkModificator) {
-        val homePath = sdkModificator.homePath
+    fun addCodePaths(sdkModificator: SdkModificator) = setCodeRoots(sdkModificator, readCodeRoots(sdkModificator.homePath))
 
+    /** The `ebin` folders under [homePath], read from disk, or `null` with no home, whose SDK keeps the roots it has. */
+    fun readCodeRoots(homePath: String?): List<VirtualFile>? {
         if (homePath == null) {
             LOG.warn("homePath is null, cannot add code paths")
-            return
+            return null
         }
+        return buildList { eachEbinRoot(homePath, ::add) }
+    }
+
+    /** Replaces the class roots with [codeRoots], as [readCodeRoots] answered them. */
+    fun setCodeRoots(sdkModificator: SdkModificator, codeRoots: List<VirtualFile>?) {
+        if (codeRoots == null) return
 
         // Clear existing CLASSES roots to prevent duplicates when refreshing SDK
         sdkModificator.removeRoots(OrderRootType.CLASSES)
-
-        eachEbinRoot(homePath) { root -> sdkModificator.addRoot(root, OrderRootType.CLASSES) }
+        codeRoots.forEach { sdkModificator.addRoot(it, OrderRootType.CLASSES) }
     }
 
     /** Each `ebin` under [homePath], as [SdkEbinPaths.eachEbinPath] finds them, that the file system has. */
@@ -97,7 +104,8 @@ object Type {
             object : FileChooserDescriptor(false, true, false, false, false, false) {
                 override fun validateSelectedFiles(files: Array<VirtualFile>) {
                     files.firstOrNull()?.let {
-                        validateSdkHomePath(it)
+                        // The chooser needs the answer before it closes, and calls this on the EDT.
+                        runWithEdtGuard("Checking SDK Home...") { validateSdkHomePath(it) }
                     }
                 }
             }

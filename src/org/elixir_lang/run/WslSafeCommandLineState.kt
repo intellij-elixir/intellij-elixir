@@ -21,17 +21,20 @@ abstract class WslSafeCommandLineState<T>(
     override fun startProcess(): ProcessHandler {
         ProjectProcesses.askOrThrow(configuration.project)
 
-        val commandLine =
-            try {
-                configuration.commandLine()
-            } catch (e: SdkRefused) {
-                SdkRefusals.report(configuration.project, configuration.name, listOf(e.refusal))
-                throw e
-            }
+        // In the background: finding the module reads the disk, and starting the process patches its command line for WSL.
+        // Modal: `CommandLineState.execute` needs the handler this returns.
+        val (process, commandLine) = runWithModalProgressBlocking(configuration.project, modalProgressMessage) {
+            configuration.refreshWorkingDirectory()
 
-        // Create process in background thread to avoid EDT violations with WSL command line patching
-        val process = runWithModalProgressBlocking(configuration.project, modalProgressMessage) {
-            commandLine.createProcess()
+            val commandLine =
+                try {
+                    configuration.commandLine()
+                } catch (e: SdkRefused) {
+                    SdkRefusals.report(configuration.project, configuration.name, listOf(e.refusal))
+                    throw e
+                }
+
+            commandLine.createProcess() to commandLine
         }
 
         return createProcessHandler(process, commandLine)

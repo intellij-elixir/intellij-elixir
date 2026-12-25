@@ -7,6 +7,7 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkModel
 import com.intellij.testFramework.registerOrReplaceServiceInstance
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.sdk.RecordedCommits
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.codePaths
 import org.elixir_lang.sdk.SdkFixtures.codePathsUnder
@@ -16,9 +17,9 @@ import org.elixir_lang.sdk.condition.intellijErlang
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.wsl.MockWslCompatService
+import org.elixir_lang.sdk.wsl.RecordedReads
 import org.elixir_lang.sdk.wsl.WslCompatService
 import java.util.concurrent.Callable
-import java.util.concurrent.atomic.AtomicInteger
 import com.intellij.util.concurrency.annotations.RequiresEdt
 
 /**
@@ -51,6 +52,23 @@ class ErlangSdkResolverHealTest : PlatformTestCase() {
         SdkFixtures.settle()
 
         assertEquals("/fake/erlang/heal-by-name", storedErlangHome(elixirSdk))
+    }
+
+    @RequiresEdt
+    fun testTheElixirSdksPathsAreSetOffTheEdtInOneWriteAction() {
+        val reads = RecordedReads().install(testRootDisposable)
+        val home = SdkFixtures.erlangHomeWithEbin("27", "27.3.4")
+        val erlangSdk = SdkFixtures.withCodePaths(register(SdkFixtures.erlangSdk("Heal paths Erlang", home)))
+        val elixirSdk = register(SdkFixtures.elixirSdk("Heal paths Elixir", SdkFixtures.elixirHome("1.18.4")))
+        SdkFixtures.commitPairing(elixirSdk, erlangSdk.name)
+        val commits = RecordedCommits(listOf(elixirSdk), testRootDisposable)
+        reads.clear()
+
+        assertSame(erlangSdk, resolve(elixirSdk))
+        SdkFixtures.waitUntil("the healed SDK is set up") { codePathsUnder(elixirSdk, home) == codePaths(erlangSdk) }
+
+        assertEquals(RecordedReads.IN_THE_BACKGROUND, reads.of(elixirSdk.homePath!!))
+        assertEquals("the stored home, then the paths", 2, commits.writeActions.size)
     }
 
     @RequiresEdt
@@ -171,12 +189,11 @@ class ErlangSdkResolverHealTest : PlatformTestCase() {
         assertSame(erlangSdk, resolve(elixirSdk))
         // The same repair, committed before the queued one runs.
         WriteAction.run<Throwable> { ElixirSdkMutation.applyDependencySelection(elixirSdk, erlangSdk) }
-        val commits = AtomicInteger()
-        elixirSdk.rootProvider.addRootSetChangedListener({ commits.incrementAndGet() }, testRootDisposable)
+        val commits = RecordedCommits(listOf(elixirSdk), testRootDisposable)
 
         SdkFixtures.settle()
 
-        assertEquals("a pairing that already names the SDK is not committed again", 0, commits.get())
+        assertEquals("a pairing that already names the SDK is not committed again", emptyList<Int>(), commits.writeActions)
     }
 
     @RequiresEdt
@@ -184,14 +201,13 @@ class ErlangSdkResolverHealTest : PlatformTestCase() {
         val erlangSdk = register(SdkFixtures.erlangSdk("Heal homeless Erlang", ""))
         val elixirSdk = register(SdkFixtures.elixirSdk("Heal homeless Elixir", "/fake/elixir/heal-homeless"))
         SdkFixtures.commitPairing(elixirSdk, erlangSdk.name)
-        val commits = AtomicInteger()
-        elixirSdk.rootProvider.addRootSetChangedListener({ commits.incrementAndGet() }, testRootDisposable)
+        val commits = RecordedCommits(listOf(elixirSdk), testRootDisposable)
 
         resolve(elixirSdk)
         SdkFixtures.settle()
 
         // A repair would store the same blank home, so the next resolution would repair it again, forever.
-        assertEquals("an Erlang SDK with no home has nothing to repair", 0, commits.get())
+        assertEquals("an Erlang SDK with no home has nothing to repair", emptyList<Int>(), commits.writeActions)
     }
 
     @RequiresEdt

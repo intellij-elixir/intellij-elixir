@@ -19,7 +19,7 @@ import org.elixir_lang.sdk.condition.SdkNotices
 import org.elixir_lang.sdk.erlang.PairingRepairs.Pairing
 
 /**
- * The rename at Apply: [PairingRepairs.flush] reads each move [before] its repair writes the pairings, while the Elixir
+ * The rename at Apply: [PairingRepairs] reads each move [before] its repair writes the pairings, while the Elixir
  * SDKs still store each Erlang SDK as it was, and [rename]s after.
  */
 internal object ErlangMoveRenames {

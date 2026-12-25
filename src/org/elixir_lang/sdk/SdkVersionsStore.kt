@@ -53,7 +53,10 @@ class SdkVersionsStore : ModificationTracker {
     fun otpRelease(homePath: String?): Release? = install(homePath)?.otpRelease
 
     /** What a symlinked home resolved to when it was read; [homePath] itself, normalised, when it has not been read. */
-    fun canonicalHome(homePath: String?): String? = install(homePath)?.canonicalHome ?: installationKey(homePath)
+    fun canonicalHome(homePath: String?): String? = storedCanonicalHome(homePath) ?: installationKey(homePath)
+
+    /** What a symlinked home resolved to when it was read, as an [installationKey]; `null` when it has not been read. */
+    fun storedCanonicalHome(homePath: String?): String? = install(homePath)?.canonicalHome
 
     /** Every home held, under every spelling it was read through. */
     // Not `toSet`: for one key it calls `next()` without `hasNext()`, which throws if the key is removed meanwhile.

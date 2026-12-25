@@ -1,6 +1,10 @@
 package org.elixir_lang.facet.sdk
 
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.application.UI
+import com.intellij.openapi.application.asContextElement
+import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.options.Configurable
 import com.intellij.openapi.observable.util.whenTextChanged
@@ -26,6 +30,10 @@ import com.intellij.ui.navigation.Place
 import com.intellij.util.ui.GridBag
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.awt.BorderLayout
 import java.awt.GridBagConstraints
 import java.awt.GridBagLayout
@@ -39,6 +47,7 @@ import javax.swing.JLabel
 import javax.swing.JPanel
 import org.elixir_lang.sdk.erlang_dependent.AdditionalDataConfigurable as ElixirAdditionalDataConfigurable
 import org.elixir_lang.sdk.wsl.wslCompat
+import org.elixir_lang.util.ElixirAppCoroutineService
 import org.jetbrains.annotations.VisibleForTesting
 
 class Editor(private val sdkModel: SdkModel, private val history: History, private var sdk: ProjectJdkImpl) :
@@ -48,6 +57,8 @@ class Editor(private val sdkModel: SdkModel, private val history: History, priva
     private val componentByAdditionalDataConfigurable = HashMap<AdditionalDataConfigurable, JComponent?>()
     private val editedSdkModificator = this.EditedSdkModificator()
     private val disposable = Disposer.newDisposable()
+    private val scope = service<ElixirAppCoroutineService>().supervisedChildScope(javaClass.simpleName)
+        .also { Disposer.register(disposable) { it.cancel() } }
     private val rows = GridBag()
     private var _versionString: String? = null
     private var initialName: String = sdk.name
@@ -236,22 +247,25 @@ class Editor(private val sdkModel: SdkModel, private val history: History, priva
 
     private fun clearAllPaths() = sdkPathEditorByOrderRootType.values.forEach(SdkPathEditor::clearList)
 
-    private fun setHomePathValue(absolutePath: String?) {
-        homeComponent.apply {
-            setText(absolutePath)
-            textField.foreground =
-                if (!absolutePath.isNullOrEmpty()) {
-                    val homeDir = File(absolutePath)
-                    val homeMustBeDirectory = (sdk.sdkType as SdkType).homeChooserDescriptor.isChooseFolders
+    /** Shows [absolutePath] at once, then marks it, once checked in the background, if it is no home. */
+    private fun setHomePathValue(absolutePath: String) {
+        homeComponent.text = absolutePath
+        if (absolutePath.isEmpty()) {
+            homeComponent.textField.foreground = UIUtil.getFieldForegroundColor()
+            return
+        }
 
-                    if (wslCompat.exists(homeDir) && homeDir.isDirectory == homeMustBeDirectory) {
-                        UIUtil.getFieldForegroundColor()
-                    } else {
-                        PathEditor.INVALID_COLOR
-                    }
-                } else {
-                    UIUtil.getFieldForegroundColor()
+        val homeMustBeDirectory = (sdk.sdkType as SdkType).homeChooserDescriptor.isChooseFolders
+        scope.launch(Dispatchers.IO) {
+            val homeDir = File(absolutePath)
+            val isHome = wslCompat.exists(homeDir) && homeDir.isDirectory == homeMustBeDirectory
+
+            withContext(Dispatchers.UI + ModalityState.any().asContextElement()) {
+                if (homeComponent.text == absolutePath) {
+                    homeComponent.textField.foreground =
+                        if (isHome) UIUtil.getFieldForegroundColor() else PathEditor.INVALID_COLOR
                 }
+            }
         }
     }
 

@@ -13,6 +13,7 @@ import org.elixir_lang.tool_manager.toolManagerEnvironment
 import org.elixir_lang.tool_manager.toolManagerVariables
 import org.elixir_lang.trust.ProcessStart
 import org.elixir_lang.trust.ProjectProcesses
+import org.elixir_lang.util.checkNoReadLock
 import java.io.IOException
 
 /** The environments the plugin's command lines add to the process they start. */
@@ -48,6 +49,7 @@ internal class ProcessPreparation(private val start: ProcessStart) : ProcessEnvi
         processBuilder: ProcessBuilder,
         setupEnvironment: (MutableMap<String, String>) -> Unit,
     ) {
+        checkNoReadLock("Starting a process")
         refuseUnlessAllowed()
         val resolved = toolManagerVariables(toolManagerEnvironment, commandLine.workingDirectory, commandLine.environment)
         if (resolved != resolvedToolManagerVariables) {

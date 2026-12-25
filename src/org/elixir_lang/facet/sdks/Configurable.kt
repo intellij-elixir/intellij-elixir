@@ -186,7 +186,6 @@ abstract class Configurable: SearchableConfigurable, com.intellij.openapi.option
         sdkModelListener?.let { projectSdksModel.removeListener(it) }
         sdkModelListener = null
         sdksService.removePage(page, isModified)
-        sdksService.takeOut(unappliedAdds())
         addedCopies.clear()
         erlangsMadeByClosedEditors.clear()
         removedCopies.clear()

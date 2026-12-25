@@ -15,6 +15,7 @@ import java.io.File
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.execution.ExecutionException
+import org.elixir_lang.util.checkNoReadLock
 
 private val envVarsToConvert = setOf("MIX_HOME", "MIX_ARCHIVES")
 /**
@@ -88,7 +89,11 @@ interface WslCompatService {
     fun knownInstalledDistributions(): List<WSLDistribution>? = getInstalledDistributions().takeIf { it.isNotEmpty() }
 
     /** [File.exists], but false without touching the file system for a path that is not [isReachable]. */
-    fun exists(file: File): Boolean = isReachable(file.path) && file.exists()
+    fun exists(file: File): Boolean {
+        checkNoReadLock("Checking whether a file exists")
+
+        return isReachable(file.path) && file.exists()
+    }
 
     /** Throws [ExecutionException] naming [what] for a path that is not [isReachable], before anything reads it. */
     @Throws(ExecutionException::class)
@@ -103,6 +108,7 @@ interface WslCompatService {
      * touching the file system for a path that is not [isReachable].
      */
     fun findFileByPath(path: String, refresh: Boolean = false): VirtualFile? {
+        if (refresh) checkNoReadLock("Refreshing a file")
         if (!isReachable(path)) return null
         val localFileSystem = LocalFileSystem.getInstance()
 
@@ -129,10 +135,7 @@ interface WslCompatService {
     fun canonicalizePath(path: String): String {
         // Must stay outside the try/catch below: moving it inside would let an unresolvable-path
         // fallback silently swallow a genuine read-lock violation.
-        check(!ApplicationManager.getApplication().holdsReadLock()) {
-            "canonicalizePath() resolves symlinks and must not be called under a read lock - " +
-                "filesystem I/O on a \\\\wsl.localhost path boots the WSL distro and can block indefinitely"
-        }
+        checkNoReadLock("Resolving symlinks")
         val maybeConvertedPath = path.canonicalizeWslPrefix()
         if (!isReachable(maybeConvertedPath)) return maybeConvertedPath
         // toRealPath can fail for reasons other than IOException - a dead IJent bridge can surface

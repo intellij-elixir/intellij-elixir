@@ -6,12 +6,12 @@ import com.google.gson.reflect.TypeToken
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.process.CapturingProcessHandler
 import com.intellij.execution.process.ProcessOutput
-import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import org.elixir_lang.jps.shared.tool_manager.mise.MiseEnvironment
 import org.elixir_lang.sdk.wsl.wslCompat
+import org.elixir_lang.util.checkNoReadLock
 import org.jetbrains.annotations.VisibleForTesting
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -109,10 +109,7 @@ object Mise {
     fun resolveVersions(workDir: Path): MiseResult? {
         // `assertBackgroundThread()` only checks EDT, NOT holdsReadLock - both guards are needed.
         ThreadingAssertions.assertBackgroundThread()
-        check(!ApplicationManager.getApplication().holdsReadLock()) {
-            "Mise.resolveVersions() must not be called under a read lock - " +
-                    "it spawns a subprocess that blocks for up to ${TIMEOUT_MS}ms"
-        }
+        checkNoReadLock("Mise.resolveVersions()")
         LOG.trace("resolveVersions: invoked for workDir=$workDir")
         return try {
             val commandLine = GeneralCommandLine("mise", "ls", "--current", "--json")
@@ -161,9 +158,7 @@ object Mise {
     @RequiresBackgroundThread
     fun configFiles(workDir: Path): List<Path>? {
         ThreadingAssertions.assertBackgroundThread()
-        check(!ApplicationManager.getApplication().holdsReadLock()) {
-            "Mise.configFiles() must not be called under a read lock"
-        }
+        checkNoReadLock("Mise.configFiles()")
         LOG.trace("configFiles: invoked for workDir=$workDir")
         return try {
             val commandLine = GeneralCommandLine("mise", "config", "ls", "--json")

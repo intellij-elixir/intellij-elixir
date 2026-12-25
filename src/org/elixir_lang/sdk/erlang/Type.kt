@@ -1,8 +1,8 @@
 package org.elixir_lang.sdk.erlang
 
-import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.fileChooser.FileChooserDescriptor
 import com.intellij.openapi.project.Project
+import org.elixir_lang.util.WriteActions
 import org.elixir_lang.util.runWithEdtGuard
 import com.intellij.openapi.projectRoots.AdditionalDataConfigurable
 import com.intellij.openapi.projectRoots.Sdk
@@ -134,14 +134,8 @@ internal class Type : SdkType(ErlangSdkTypeId.ERLANG_SDK_TYPE_ID) {
         }
     }
 
-    // If called from inside a write action the modal progress dialog would deadlock, so skip
-    // it in that case and call setupSdkPathsImpl directly (see ElixirSdkPathConfigurator for
-    // the same pattern).
-    override fun setupSdkPaths(sdk: Sdk) =
-            runWithEdtGuard(
-                "Setting Up Erlang SDK Paths...",
-                skipModalIf = { ApplicationManager.getApplication().isWriteAccessAllowed },
-            ) { setupSdkPathsImpl(sdk) }
+    // Modal: the platform's editors read the paths as soon as this returns.
+    override fun setupSdkPaths(sdk: Sdk) = runWithEdtGuard("Setting Up Erlang SDK Paths...") { setupSdkPathsImpl(sdk) }
 
     private fun setupSdkPathsImpl(sdk: Sdk) {
         val sdkModificator = sdk.sdkModificator
@@ -149,20 +143,7 @@ internal class Type : SdkType(ErlangSdkTypeId.ERLANG_SDK_TYPE_ID) {
             .addCodePaths(sdkModificator)
         addSourcePaths(sdkModificator)
 
-        // Check if we're already in a write action (called from Elixir SDK setup)
-        val app = ApplicationManager.getApplication()
-        if (app.isWriteAccessAllowed) {
-            // We're already in a write action, commit directly
-            sdkModificator.commitChanges()
-            return
-        }
-
-        val runnable = Runnable { app.runWriteAction { sdkModificator.commitChanges() } }
-        if (app.isDispatchThread) {
-            runnable.run()
-        } else {
-            app.invokeAndWait(runnable)
-        }
+        WriteActions.runWriteAction(sdkModificator::commitChanges)
     }
 
     /**
@@ -173,7 +154,7 @@ internal class Type : SdkType(ErlangSdkTypeId.ERLANG_SDK_TYPE_ID) {
      * frame in a stack trace names a file nothing indexed can find, and `gen_server.erl` is not
      * navigable.
      *
-     * Mirrors `ElixirSdkPathConfigurator.addSourcePaths`, which does the same for Elixir's
+     * Mirrors `ElixirSdkPathConfigurator.sourceRoots`, which does the same for Elixir's
      * `lib/<app>/lib`. Existing roots are removed first so a refresh does not accumulate
      * duplicates, matching that configurator.
      */

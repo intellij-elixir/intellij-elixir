@@ -20,6 +20,7 @@ import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.sdk
 import org.elixir_lang.sdk.wsl.wslCompat
 import org.elixir_lang.util.ReadActions
+import org.elixir_lang.util.checkNoReadLock
 import org.jdom.Element
 import com.intellij.openapi.util.io.FileUtil
 
@@ -215,6 +216,18 @@ abstract class Configuration(name: String, project: Project, configurationFactor
             ensureWorkingDirectory() to ensureMostSpecificSdk(ensureModule())
         }
 
+    /**
+     * Loads the working directory of a configuration with no module into the VFS, where [ensureModule] looks its module
+     * up. Each start calls it first, in the background.
+     */
+    fun refreshWorkingDirectory() {
+        checkNoReadLock("Refreshing the working directory")
+
+        if (configurationModule.module == null) {
+            wslCompat.findFileByPath(FileUtil.toSystemIndependentName(ensureWorkingDirectory()), refresh = true)
+        }
+    }
+
     fun ensureModule(): com.intellij.openapi.module.Module =
             configurationModule.module ?: ensureModule(ensureWorkingDirectory(), project)
 
@@ -272,7 +285,7 @@ abstract class Configuration(name: String, project: Project, configurationFactor
 private const val ARGUMENT = "argument"
 
 private fun ensureModule(workingDirectory: String, project: Project): com.intellij.openapi.module.Module {
-    val virtualFile = wslCompat.findFileByPath(FileUtil.toSystemIndependentName(workingDirectory), refresh = true)
+    val virtualFile = wslCompat.findFileByPath(FileUtil.toSystemIndependentName(workingDirectory))
             ?: error("Working directory ($workingDirectory) could not be mapped to a VirtualFile")
 
     return ModuleUtilCore.findModuleForFile(virtualFile, project)

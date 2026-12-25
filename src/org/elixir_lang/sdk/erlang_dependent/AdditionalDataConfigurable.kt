@@ -494,13 +494,14 @@ class AdditionalDataConfigurable(
             }
         }
         val rehomed = pairingPicked && (writeInternalErlangSdk(myElixirSdk) || homeMoved)
+        // Waits for the paths: the edits put back over them, and the caller's Apply of the model, follow at once.
         if (!homeSetUp.followHome(::followErlangHome) && rehomed) homeSetUp.keepingEdits(::followErlangHome)
 
         markStored()
     }
 
     /** The paired Erlang SDK's code paths onto [sdk]. */
-    private fun followErlangHome(sdk: Sdk) = ElixirSdkPathConfigurator.followErlangHome(listOf(sdk), sdkModel)
+    private fun followErlangHome(sdk: Sdk) = ElixirSdkPathConfigurator.configure(sdk, sdkModel)
 
     /** What the combo, the checkbox and the path lists show is now what the SDK stores. */
     private fun markStored() {
