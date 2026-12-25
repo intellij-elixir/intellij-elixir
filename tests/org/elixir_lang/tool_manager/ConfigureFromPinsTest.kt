@@ -11,6 +11,8 @@ import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.util.text.StringUtil
+import com.intellij.platform.ide.progress.ModalTaskOwner
+import com.intellij.platform.ide.progress.runWithModalProgressBlocking
 import com.intellij.testFramework.common.runAll
 import kotlinx.coroutines.Job
 import org.elixir_lang.junit.HeavyTestCase
@@ -523,6 +525,23 @@ class ConfigureFromPinsTest : HeavyTestCase() {
         configureWhile(PinsTarget.OfModule(alpha, pins(null))) { pick(alpha) }
 
         assertEmpty(dialog.opened)
+    }
+
+    fun testNoPageOpensForAModulePickedAnSdkWhileItsNewSdkIsMade() {
+        val dialog = sdkDialog(erlang = null, testRootDisposable)
+        val alpha = elixirModule("alpha")
+        picked // Registered before the flow runs.
+        val clicked = ReadAction.computeBlocking<ClickedTarget, Throwable> { ClickedTarget(project, PinsTarget.OfModule(alpha, pins(null))) }
+        var asked = 0
+
+        runWithModalProgressBlocking(ModalTaskOwner.project(project), "Pins") {
+            // The first ask is before the SDK is made, so the pick lands at the next one.
+            ConfigureFromPins(project, JPanel()) { listOf(clicked).also { if (++asked == 2) pick(alpha) } }
+                .configure("mise", listOf(clicked), listOf(clicked))
+        }
+
+        assertEmpty(dialog.opened)
+        assertEquals(picked, sdkOf(alpha))
     }
 
     fun testAModulesSdkRenamedWhileItIsConfiguredIsNoPick() {

@@ -76,6 +76,17 @@ class ToolManagerPinsTest : HeavyTestCase() {
         assertEmpty(elixirSdksAt(elixirHome))
     }
 
+    fun testAnSdkAddedToTheInstallWhileANewOneIsMadeIsFoundInstead() {
+        lateinit var existing: Sdk
+
+        val found = inBackground {
+            ToolManagerPins.model(project, pins(erlang = null), JPanel()) { true.also { existing = existingOnTheInstall() } }
+        }
+
+        assertEmpty(dialog.opened)
+        assertEquals(PinsModel.Found(existing), found)
+    }
+
     fun testAnUninstalledErlangPinMatchesNoSdkOnTheInstall() {
         existingOnTheInstall()
         val pins = pins(erlang = ToolEntry("27.3", SdkFixtures.fakeHome("erlang/27.3"), false))

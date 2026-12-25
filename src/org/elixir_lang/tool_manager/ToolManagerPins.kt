@@ -4,6 +4,7 @@ import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +23,7 @@ internal sealed interface PinsModel {
     /** The install has several Elixir SDKs, and no Erlang is pinned to tell them apart. */
     data class Several(val sdks: List<Sdk>) : PinsModel
 
-    /** The user cancelled the new Elixir SDK's page. */
+    /** The user cancelled the new Elixir SDK's page, or no longer wanted the SDK when it would have opened. */
     data object Cancelled : PinsModel
 
     /** The pinned Erlang or the Elixir SDK failed to register. */
@@ -56,11 +57,12 @@ internal object ToolManagerPins {
     /**
      * The Elixir SDK [pins] make, as [plan] decides. The SDK already on the Elixir install with the pinned Erlang's
      * pairing is reused, and no SDK is paired again. A new one with no Erlang pinned is paired on its own page, opened over
-     * [parent]. Every SDK it answers is in `jdk.table.xml` before it answers.
+     * [parent], unless [isWanted], asked on the EDT then, says no. Every SDK it answers is in `jdk.table.xml` before it
+     * answers.
      */
     @RequiresBackgroundThread
-    suspend fun model(project: Project, pins: ToolManagerVersions, parent: Component): PinsModel {
-        val model = find(project, pins, parent)
+    suspend fun model(project: Project, pins: ToolManagerVersions, parent: Component, isWanted: () -> Boolean = { true }): PinsModel {
+        val model = find(project, pins, parent, isWanted)
         if (model is PinsModel.Found || model is PinsModel.Several) withContext(Dispatchers.IO) { saveSdkTable() }
         return model
     }
@@ -83,30 +85,34 @@ internal object ToolManagerPins {
     }
 
     @RequiresBackgroundThread
-    private suspend fun find(project: Project, pins: ToolManagerVersions, parent: Component): PinsModel {
+    private suspend fun find(project: Project, pins: ToolManagerVersions, parent: Component, isWanted: () -> Boolean): PinsModel {
         val elixirHome = pins.elixir?.installPath ?: return PinsModel.NotInstalled
         val erlangSdk = when (val plan = plan(pins)) {
             null, is PinsPlan.NotInstalled -> return PinsModel.NotInstalled
             is PinsPlan.OnInstall -> return PinsModel.Found(plan.sdk)
             is PinsPlan.Several -> return PinsModel.Several(plan.sdks)
             is PinsPlan.Paired -> SdkRegistrar.registerOrUpdateErlangSdk(plan.erlang.installPath) ?: return PinsModel.Failed
-            PinsPlan.NeedsErlang -> return pairedOnItsPage(project, elixirHome, parent)
+            PinsPlan.NeedsErlang ->
+                return pairedOnItsPage(project, elixirHome, parent, isWanted) ?: find(project, pins, parent, isWanted)
         }
         val elixirSdk = SdkRegistrar.registerOrUpdateElixirSdk(homePath = elixirHome, erlangSdk = erlangSdk)
         LOG.debug("Elixir SDK for '$elixirHome' with '${erlangSdk.name}': ${elixirSdk?.name}")
         return elixirSdk?.let(PinsModel::Found) ?: PinsModel.Failed
     }
 
+    /** The new SDK its page saved, or null when the install at [elixirHome] was given one before the page could open. */
     @RequiresBackgroundThread
-    private suspend fun pairedOnItsPage(project: Project, elixirHome: String, parent: Component): PinsModel {
+    private suspend fun pairedOnItsPage(project: Project, elixirHome: String, parent: Component, isWanted: () -> Boolean): PinsModel? {
         val sdk = SdkRegistrar.unpairedElixirSdk(elixirHome) ?: return PinsModel.Failed
         // The page adds the SDK in a write action, which `Dispatchers.UI` refuses.
         @Suppress("ObsoleteDispatchersEdt")
-        val saved = withContext(Dispatchers.EDT) {
-            // Only now, as an SDK of its name may have been added while this waited for a dialog to close.
+        return withContext(Dispatchers.EDT) {
+            // Only now, as the user may have picked or added an SDK while this waited for a dialog to close.
+            if (!isWanted()) return@withContext PinsModel.Cancelled
+            if (ProjectJdkTable.getInstance().allJdks.any { SdkRegistrar.onInstall(it, sdk.homePath!!) }) return@withContext null
             WriteAction.run<Throwable> { SdkRegistrar.nameUnpaired(sdk) }
-            SdkPageInDialog.getInstance().editInSdkDialog(project, sdk, parent, made = true)
+            val saved = SdkPageInDialog.getInstance().editInSdkDialog(project, sdk, parent, made = true)
+            if (saved) PinsModel.Found(sdk) else PinsModel.Cancelled
         }
-        return if (saved) PinsModel.Found(sdk) else PinsModel.Cancelled
     }
 }

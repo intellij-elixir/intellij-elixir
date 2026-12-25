@@ -79,7 +79,6 @@ internal class ClickedTarget @RequiresReadLock constructor(private val project: 
     fun sameAs(other: ClickedTarget): Boolean =
         target.sameAs(other.target) && atTheClick.all { (place, read) -> same(read, other.atTheClick[place]) }
 
-    /** Whether the user cancelled the page of the SDK its pins need. */
     var cancelled: Boolean = false
 
     /**
@@ -156,7 +155,7 @@ internal class ConfigureFromPins(
         val groups = grouped(targets - disagreeing).mapNotNull { group ->
             // Asked once the EDT is free of any dialog, where the user may have picked an SDK.
             if (!onEdt { group.any(::isWanted) }) return@mapNotNull null
-            val model = ToolManagerPins.model(project, group.first().target.pins, acting)
+            val model = ToolManagerPins.model(project, group.first().target.pins, acting) { group.any(::isWanted) }
             if (model == PinsModel.Cancelled) onEdt { group.forEach { it.cancelled = true } }
             Group(group, model)
         }
