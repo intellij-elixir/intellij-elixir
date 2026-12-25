@@ -19,6 +19,7 @@ import org.elixir_lang.ui.sdk_proof.ExpectedSdk
 import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.elixir_lang.ui.sdk_settings.Homes
 import org.elixir_lang.ui.sdk_settings.Rows
+import org.elixir_lang.ui.sdk_settings.SdkPage
 import org.elixir_lang.ui.sdk_settings.appears
 import org.elixir_lang.ui.sdk_settings.cancelSettings
 import org.elixir_lang.ui.sdk_settings.closeInternalErrors
@@ -132,7 +133,7 @@ internal fun facetHubModules(): List<StagedModule> = hubModules(
 )
 
 /** A Python module whose Elixir facet names [sdk], or none. */
-private fun facetIml(sdk: String?): String = moduleIml("PYTHON_MODULE", "<configuration${sdk?.let { " sdkName=\"$it\"" }.orEmpty()} />")
+internal fun facetIml(sdk: String?): String = moduleIml("PYTHON_MODULE", "<configuration${sdk?.let { " sdkName=\"$it\"" }.orEmpty()} />")
 
 /** The staged [project] opened in this window; its frame. */
 internal fun Driver.openStaged(project: Path): IdeaFrameUI {
@@ -186,6 +187,7 @@ internal fun Driver.row(rows: Rows, row: String, body: () -> Unit) {
     runCatching(body).onFailure { failure ->
         runCatching { popupList().keyboard { key(KeyEvent.VK_ESCAPE) } }
         failedRow(rows, row, failure) {
+            runCatching { cancelDialogs(SdkPage.ELIXIR.label) }
             runCatching { cancelDialogs(CHOOSER_TITLE) }
             runCatching { cancelSettings() }
         }
