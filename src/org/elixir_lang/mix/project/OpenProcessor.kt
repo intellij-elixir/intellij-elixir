@@ -46,7 +46,7 @@ class OpenProcessor : ProjectOpenProcessor() {
         val project = ProjectManagerEx.getInstanceEx().openProjectAsync(path, options) ?: return null
 
         if (isNewProject) {
-            val otpApps = findOtpApps(dir)
+            val otpApps = findOtpApps(project, dir)
             withContext(Dispatchers.EDT) {
                 createModulesForOtpApps(project, otpApps, null, dir)
                 ModuleShape.getInstance().projectSettings(project)

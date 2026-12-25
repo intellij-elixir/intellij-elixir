@@ -23,7 +23,7 @@ class ProjectModuleNameForOtpAppsTest : PlatformTestCase() {
     /** Module names keyed by each app's path relative to the umbrella root, so `/` is the root app. */
     private fun moduleNamesByRelativePath(): Map<String, String> {
         val root = umbrellaRoot()
-        val otpApps = Project.findOtpApps(root, EmptyProgressIndicator())
+        val otpApps = Project.findOtpApps(null, root, EmptyProgressIndicator())
 
         return Project
             .moduleNameForOtpApps(otpApps, root)
@@ -60,7 +60,7 @@ class ProjectModuleNameForOtpAppsTest : PlatformTestCase() {
             """.trimIndent()
         )
         val root = myFixture.tempDirFixture.getFile("directory_name")!!
-        val otpApps = Project.findOtpApps(root, EmptyProgressIndicator())
+        val otpApps = Project.findOtpApps(null, root, EmptyProgressIndicator())
 
         assertEquals(listOf("keyword_do"), otpApps.map { it.name })
     }

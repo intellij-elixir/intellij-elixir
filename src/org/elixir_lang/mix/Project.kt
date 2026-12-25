@@ -4,10 +4,12 @@ import com.intellij.configurationStore.saveSettings
 import com.intellij.facet.FacetManager
 import com.intellij.facet.FacetType
 import com.intellij.facet.impl.FacetUtil
+import com.intellij.ide.projectView.impl.ProjectRootsUtil
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.Logger
+import com.intellij.openapi.fileTypes.FileTypeRegistry
 import com.intellij.openapi.module.ModifiableModuleModel
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
@@ -20,26 +22,30 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ModifiableRootModel
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
+import com.intellij.openapi.roots.ProjectFileIndex
 import com.intellij.openapi.roots.ProjectRootManager
+import com.intellij.openapi.vfs.VFileProperty
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
-import com.intellij.openapi.vfs.VirtualFileVisitor
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.concurrency.annotations.RequiresWriteLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.elixir_lang.Facet
+import org.elixir_lang.isElixirModule
 import org.elixir_lang.mix.project.FolderMark
 import org.elixir_lang.mix.project.ModuleShape
 import org.elixir_lang.mix.project.OtpApp
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator
+import org.elixir_lang.mix.project.canonicalFolderMarks
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.mix.sync.MixDepsSyncService
 import org.elixir_lang.mix.sync.SyncRequest
 import org.elixir_lang.sdk.condition.byName
 import org.elixir_lang.util.ElixirCoroutineService
+import org.elixir_lang.validContentRoots
 import org.elixir_lang.validRoots
 import java.io.EOFException
 import java.io.File
@@ -55,40 +61,50 @@ object Project {
      * [findOtpApps] off the EDT. The indicator `coroutineToIndicator` installs is backed by the calling coroutine's Job,
      * so cancelling it, as a cancelled project open does, cancels the scan.
      */
-    suspend fun findOtpApps(root: VirtualFile): List<OtpApp> =
-        withContext(Dispatchers.IO) { coroutineToIndicator { indicator -> findOtpApps(root, indicator) } }
+    suspend fun findOtpApps(project: Project, root: VirtualFile): List<OtpApp> =
+        withContext(Dispatchers.IO) { coroutineToIndicator { indicator -> findOtpApps(project, root, indicator) } }
 
-    fun findOtpApps(root: VirtualFile, indicator: ProgressIndicator): List<OtpApp> {
-        val foundOtpApps = mutableSetOf<OtpApp>()
+    /** The Mix projects at and under [root] that [ScanRule] lets through, in the open [project], or null before there is one. */
+    fun findOtpApps(project: Project?, root: VirtualFile, indicator: ProgressIndicator): List<OtpApp> {
         // synchronous and recursive
         root.refresh(false, true)
 
-        // The folders holding the root's own deps, which hold no app of it.
-        val rootDepsKeys = Umbrellas.ownDepsPathsOf(root).mapTo(HashSet(), Umbrellas::folderKey)
+        val elixirRoots = project?.let(::elixirContentRoots).orEmpty()
+        return otpAppsIn(walk(ScanRule(project, root, elixirRoots), indicator), elixirRoots)
+    }
 
-        VfsUtilCore.visitChildrenRecursively(root, object : VirtualFileVisitor<Any>() {
-            override fun visitFile(file: VirtualFile): Boolean {
-                LOG.debug("visiting $file")
+    /** The root of [rule] and the folders under it that it lets a scan into, a level at a time. */
+    private fun walk(rule: ScanRule, indicator: ProgressIndicator): List<VirtualFile> {
+        val entered = mutableListOf<VirtualFile>()
+        var level = listOf(rule.root)
+
+        while (level.isNotEmpty()) {
+            entered += level
+            level = level.flatMap { folder ->
+                LOG.debug("visiting $folder")
                 indicator.checkCanceled()
+                indicator.text2 = folder.path
 
-                if (file.isDirectory) {
-                    indicator.text2 = file.path
-
-                    // The scanned root is never skipped, whatever its name.
-                    if (file != root && (isHidden(file) || isAssetsOrBuildOrConfigOrDepsOrTestsDirectory(root, file) || Umbrellas.folderKey(file.path) in rootDepsKeys)) {
-                        return false
-                    }
-                }
-
-                createImportedOtpApp(file)?.let(foundOtpApps::add)
-
-                return true
+                rule.enter(folder)
+                folder.children.filter { it.isDirectory && !rule.skips(it) && !it.isRecursiveOrCircularSymlink }
             }
-        })
+        }
 
+        return entered
+    }
+
+    /**
+     * The Mix projects in [folders], without the fetched dependencies among them, by name. One that links lead to as well
+     * is given once: at the one of [elixirRoots] that is its module's, or else at its real path, or else at the first path found.
+     */
+    private fun otpAppsIn(folders: Collection<VirtualFile>, elixirRoots: Set<VirtualFile>): List<OtpApp> {
+        val foundOtpApps = folders.mapNotNull(::createImportedOtpApp)
         val kept = Umbrellas.keptProjects(foundOtpApps.associate { it.root to Umbrellas.ownDepsPathsOf(it.root) })
 
+        // The path is chosen before the fetched dependencies go: one dropped at its own path would come back at another.
         return foundOtpApps
+            .sortedWith(compareBy({ it.root !in elixirRoots }, { it.root.path != it.root.canonicalPath }))
+            .distinctBy { it.root.canonicalPath }
             .filter { it.root in kept }
             .sortedWith(byName<OtpApp> { it.name }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.root.path })
     }
@@ -351,20 +367,76 @@ object Project {
 
     internal fun isMixProject(directory: VirtualFile?): Boolean = directory?.let(::findMixExs) != null
 
-    /** A hidden directory holds tooling state, such as `.claude/worktrees/` checkouts, never an app of the scanned root. */
-    private fun isHidden(directory: VirtualFile): Boolean = directory.name.startsWith(".")
+    /** The content roots of [project]'s Elixir modules. */
+    private fun elixirContentRoots(project: Project): Set<VirtualFile> = ReadAction.nonBlocking(Callable {
+        ModuleManager.getInstance(project).modules.filter { it.isElixirModule() }.flatMapTo(HashSet()) { it.validContentRoots() }
+    }).executeSynchronously()
 
-    private fun isAssetsOrBuildOrConfigOrDepsOrTestsDirectory(root: VirtualFile, directory: VirtualFile): Boolean {
-        val parent = directory.parent
+    /**
+     * Which folders under [root] hold no Mix project of their own, so a scan stops at them. [root] itself is never asked
+     * about, whatever its name. Tell it each folder the scan goes into with [enter], from [root] down, before asking of
+     * the folders in it.
+     */
+    private class ScanRule(private val project: Project?, val root: VirtualFile, private val elixirRoots: Set<VirtualFile>) {
+        private val rootDepsKeys = HashSet<String>()
+        private val isRootExcluded: Boolean = project != null && inIndex(project) { it.isExcluded(root) }
+        private val toBeMarkedKeys = HashSet<String>()
+        private val coveredPaths = (elixirRoots + root).mapNotNullTo(HashSet(), VirtualFile::getCanonicalPath)
 
-        return when (directory.name) {
-            "assets" -> true
-            "config", "tests" -> parent == root
-            // The deps of a root that is no Mix project, and the deps and _build of root or of a Mix project below it, hold
-            // fetched dependencies and their builds.
-            Umbrellas.DEPS -> parent == root || isMixProject(parent)
-            "_build" -> parent == root || isMixProject(parent)
-            else -> false
+        /**
+         * Notes the folders the Mix project in [folder], if any, will mark once it has an Elixir module, and those holding
+         * [root]'s own deps, which hold no app of it.
+         */
+        fun enter(folder: VirtualFile) {
+            if (folder == root) Umbrellas.ownDepsPathsOf(root).mapTo(rootDepsKeys, Umbrellas::folderKey)
+            if (folder.`is`(VFileProperty.SYMLINK)) folder.canonicalPath?.let(coveredPaths::add)
+            if (folder in elixirRoots) return
+            val mixExs = findMixExs(folder) ?: return
+            canonicalFolderMarks(mixExs).mapTo(toBeMarkedKeys) { Umbrellas.folderKey("${folder.path}/${it.relativePath}") }
         }
+
+        fun skips(folder: VirtualFile): Boolean {
+            val key = Umbrellas.folderKey(folder.path)
+            return isHidden(folder) || isNamedAsHoldingNone(folder) ||
+                key in rootDepsKeys || key in toBeMarkedKeys || FileTypeRegistry.getInstance().isFileIgnored(folder) ||
+                (project != null && inIndex(project) { isMarked(project, it, folder) }) ||
+                // Last, as it may read a link's target from disk.
+                isLinkToNone(folder)
+        }
+
+        /** A hidden directory holds tooling state, such as `.claude/worktrees/` checkouts, never an app of the scanned root. */
+        private fun isHidden(directory: VirtualFile): Boolean = directory.name.startsWith(".")
+
+        /** Whether [directory] links into one of [coveredPaths], where the folder is judged by its own path, or to a fetched dependency. */
+        private fun isLinkToNone(directory: VirtualFile): Boolean = directory.`is`(VFileProperty.SYMLINK) &&
+            directory.canonicalPath?.let { target ->
+                coveredPaths.any { Umbrellas.isAtOrUnder(target, it) } ||
+                    directory.fileSystem.refreshAndFindFileByPath(target)?.let(::isInDepsOfProjectAbove) == true
+            } == true
+
+        private fun isInDepsOfProjectAbove(folder: VirtualFile): Boolean =
+            generateSequence(folder.parent, VirtualFile::getParent).filter(::isMixProject)
+                .any { above -> Umbrellas.ownDepsPathsOf(above).any { Umbrellas.isAtOrUnder(folder.path, it) } }
+
+        private fun isNamedAsHoldingNone(directory: VirtualFile): Boolean {
+            val parent = directory.parent
+
+            return when (directory.name) {
+                "assets" -> true
+                "config", "tests" -> parent == root
+                // The deps of a root that is no Mix project, and the deps and _build of root or of a Mix project below it, hold
+                // fetched dependencies and their builds.
+                Umbrellas.DEPS, "_build" -> parent == root || isMixProject(parent)
+                // Its `mix.exs` files are the templates of the project's generators.
+                "priv" -> isMixProject(parent)
+                else -> false
+            }
+        }
+
+        private fun isMarked(project: Project, index: ProjectFileIndex, folder: VirtualFile): Boolean =
+            ProjectRootsUtil.isModuleSourceRoot(folder, project) || !isRootExcluded && index.isExcluded(folder)
+
+        private fun inIndex(project: Project, answer: (ProjectFileIndex) -> Boolean): Boolean =
+            ReadAction.nonBlocking(Callable { answer(ProjectFileIndex.getInstance(project)) }).executeSynchronously()
     }
 }
