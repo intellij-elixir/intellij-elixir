@@ -491,14 +491,15 @@ private fun openPage(label: String, project: Project?, elixirSdk: () -> String?)
         SdkPageInDialog.getInstance().editInSdkDialog(over, sdk, parent, made = false)
     }
 
+private fun actingWindow(project: Project, event: AnActionEvent): Component? =
+    actingWindow(project, event.getData(PlatformCoreDataKeys.CONTEXT_COMPONENT))
+
 /**
- * The window [event]'s link was clicked in, which outlives the balloon the click closes; else [project]'s window, else the
- * link's own component.
+ * The window [component], where the user clicked, is in, which outlives a balloon the click closes; else [project]'s
+ * window, else [component].
  */
-private fun actingWindow(project: Project, event: AnActionEvent): Component? {
-    val clicked = event.getData(PlatformCoreDataKeys.CONTEXT_COMPONENT)
-    return ComponentUtil.getWindow(clicked) ?: WindowManager.getInstance().suggestParentWindow(project) ?: clicked
-}
+internal fun actingWindow(project: Project, component: Component?): Component? =
+    ComponentUtil.getWindow(component) ?: WindowManager.getInstance().suggestParentWindow(project) ?: component
 
 private fun dontWarn(elixirSdk: String) =
     SdkLink("Don't warn for this SDK") {

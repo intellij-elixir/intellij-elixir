@@ -47,16 +47,20 @@ import org.elixir_lang.sdk.wsl.LEGACY_WSL_PREFIX
 import org.elixir_lang.sdk.wsl.MODERN_WSL_PREFIX
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
+import org.elixir_lang.tool_manager.PinsTarget
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.ToolManagerResult
 import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.assertPairedWithErlangAt
+import org.elixir_lang.tool_manager.configureAndWait
 import org.elixir_lang.tool_manager.elixirSdksAt
-import org.elixir_lang.tool_manager.mise.MiseToolManager
 import org.elixir_lang.tool_manager.pairedElixir
 import org.elixir_lang.tool_manager.registeredErlang
 import org.elixir_lang.tool_manager.twoSdksOnTheInstall
+import org.mockito.Mockito
 import java.awt.Component
+import java.awt.Container
+import java.awt.Window
 import java.nio.file.Path
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
@@ -798,7 +802,7 @@ class SdkChoiceTest : HeavyTestCase() {
     }
 
     fun testAnErrorAnswerPutsTheChoiceBack() {
-        assertAnAnswerPutsTheChoiceBack(ToolManagerResult.Error(toolManager.name, MiseToolManager.untrustedConfigDescription("/project/mise.toml")))
+        assertAnAnswerPutsTheChoiceBack(toolManager.untrustedConfig())
     }
 
     /** With the offer taken after [EARLIER] or no row, [answer] at a new location offers nothing: no radio, and that row or none. */
@@ -1035,7 +1039,7 @@ class SdkChoiceTest : HeavyTestCase() {
     }
 
     fun testAnUntrustedConfigShowsItsMessageAndNoOffer() {
-        toolManager.answer = { ToolManagerResult.Error(toolManager.name, MiseToolManager.untrustedConfigDescription("/project/mise.toml")) }
+        toolManager.answer = { toolManager.untrustedConfig() }
 
         val panel = offerPanel()
 
@@ -1045,7 +1049,7 @@ class SdkChoiceTest : HeavyTestCase() {
     }
 
     fun testCheckAgainRunsTheCheckAgain() {
-        toolManager.answer = { ToolManagerResult.Error(toolManager.name, MiseToolManager.untrustedConfigDescription("/project/mise.toml")) }
+        toolManager.answer = { toolManager.untrustedConfig() }
         val panel = offerPanel()
         panel.waitFor("is not trusted") { "is not trusted" in it }
         toolManager.pinsTheOffer()
@@ -1232,6 +1236,26 @@ class SdkChoiceTest : HeavyTestCase() {
         assertSame(written, ModuleRootManager.getInstance(module).sdk)
         assertEquals(listOf(false, false), toolManagerSettings())
         assertEquals("settings changes", 0, changes.size)
+    }
+
+    fun testTheEntriesHeldAreConfiguredOverTheWindowTheChooserOpenedOver() {
+        val pins = toolManager.pins(elixirInstall("1.18.4", "27"), null)
+        // No Erlang is pinned, so the new SDK's page opens.
+        val page = ScriptedSdkDialog(save = null).install(testRootDisposable)
+        val window = Mockito.mock(Window::class.java)
+        var open = true
+        val parent = object : JPanel() {
+            override fun getParent(): Container? = if (open) window else null
+        }
+        val chooser = SdkChoice { _, _, _, _ ->
+            open = false
+            SdkRowsAnswer(null, emptyMap(), null, use = ToolManagerUseAnswer(toolManager, environment = false, listOf(PinsTarget.OfModule(module, pins))))
+        }
+
+        chooser.ask(project, listOf(module), parent)
+        configureAndWait(project)
+
+        assertEquals(listOf<Component>(window), page.parents)
     }
 
     /** The tool manager's settings in this project: whether it is on, and whether its environment is. */

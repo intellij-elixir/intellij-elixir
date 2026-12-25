@@ -38,7 +38,7 @@ private val LOG = logger<ToolManagerSdkCheckerService>()
  *
  * Responsibilities:
  * - Waits for the JPS project model to be fully loaded before the first scan.
- * - Triggers a (debounced) scan when [ToolManagerSettings], the project's trust or module roots change.
+ * - Triggers a (debounced) scan when [ToolManagerSettings], the project's trust or module roots change, and on [requestScan].
  * - Runs [ToolManagerSdkChecker.resolveVersions] on a background IO thread.
  * - Publishes raw scan results on [SCAN_TOPIC] for downstream consumers (e.g. [ToolManagerSdkAnalyser]).
  * - Runs [configure] for the links and buttons UI consumers create.
@@ -184,7 +184,6 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
 
     /**
      * Requests an immediate (debounced) scan.  Safe to call from any thread.
-     * Exposed for [ToolManagerRefreshTrigger] implementations to call back into the service.
      */
     fun requestScan() {
         scanRequests.tryEmit(Unit)

@@ -33,6 +33,7 @@ import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.condition.ProjectSdkConditions
+import org.elixir_lang.sdk.condition.actingWindow
 import org.elixir_lang.sdk.condition.byName
 import org.elixir_lang.sdk.condition.isElixirOrItsErlang
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
@@ -42,11 +43,13 @@ import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResolver
 import org.elixir_lang.sdk.erlang_dependent.elixirAdditionalData
 import org.elixir_lang.tool_manager.ElixirToolManager
 import org.elixir_lang.tool_manager.PinsModel
+import org.elixir_lang.tool_manager.PinsTarget
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.ToolManagerPins
 import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.ToolManagerUse
 import org.elixir_lang.tool_manager.ToolManagerVersions
+import org.elixir_lang.tool_manager.UseToolManager
 import org.elixir_lang.trust.ProcessStart
 import org.elixir_lang.util.ElixirAppCoroutineService
 import java.awt.Component
@@ -72,10 +75,10 @@ internal fun writePick(project: Project, modules: List<Module>, sdk: Sdk, optIns
 /**
  * Writes [answer] through [ElixirSdkAssignment] in one write action, the project SDK first, then each module's pick,
  * then each umbrella root's entry to each of its apps split from it; then its tool manager opt-ins, if any, through
- * [ToolManagerSettings.adopt].
+ * [ToolManagerSettings.adopt]; then hands the entries its rows held to [UseToolManager], over [acting].
  */
 @RequiresEdt
-internal fun writeAnswer(project: Project, answer: SdkRowsAnswer) {
+internal fun writeAnswer(project: Project, answer: SdkRowsAnswer, acting: Component? = null) {
     WriteAction.run<Throwable> {
         answer.projectSdk?.let { ElixirSdkAssignment.assignProjectSdk(project, it) }
         for ((module, pick) in answer.rows) {
@@ -90,6 +93,7 @@ internal fun writeAnswer(project: Project, answer: SdkRowsAnswer) {
         }
     }
     answer.optIns?.let { ToolManagerSettings.adopt(project, it) }
+    answer.use?.let { UseToolManager.use(project, it.manager, it.environment, it.targets, checkNotNull(acting)) }
 }
 
 /**
@@ -133,6 +137,7 @@ internal fun ProjectSdksModel.addTableSdksOn(machine: EelMachine) {
 }
 
 /** Makes [pins] into an Elixir SDK as the tool manager named [manager] does, under modal progress over [parent]. */
+// For `SdkRows.makeEntries`: a wizard needs the SDK before its step may be left.
 @RequiresEdt
 internal fun modelUnderProgress(project: Project, parent: JComponent, manager: String, pins: ToolManagerVersions): PinsModel =
     runWithModalProgressBlocking(ModalTaskOwner.component(parent), "Configuring Elixir SDK from $manager") {
@@ -420,15 +425,20 @@ class SdkChoiceState @RequiresEdt constructor(
 }
 
 /**
- * What the chooser's OK answers: the Project SDK row's SDK and each module row's pick, only where changed, the boxes, and
- * each changed umbrella root's apps, which take the root's entry.
+ * What the chooser's OK answers: the Project SDK row's SDK and each module row's pick, only where changed, a planned
+ * module's tool manager, each changed umbrella root's apps, which take the root's entry, and the entries the other rows
+ * hold, which are in none of these.
  */
-data class SdkRowsAnswer(
+internal data class SdkRowsAnswer(
     val projectSdk: Sdk?,
     val rows: Map<Module, RowPick>,
     val optIns: ToolManagerOptIns?,
     val apps: Map<Module, List<Module>> = emptyMap(),
+    val use: ToolManagerUseAnswer? = null,
 )
+
+/** The tool manager whose entries the rows hold, whether its environment applies, and what its pins give an SDK. */
+internal class ToolManagerUseAnswer(val manager: ElixirToolManager, val environment: Boolean, val targets: List<PinsTarget>)
 
 /** A module row's pick: an Elixir SDK of its own, or the project SDK. */
 sealed interface RowPick {
@@ -453,11 +463,13 @@ class SdkChoice internal constructor(
 
     /**
      * Asks for the Elixir SDK of every Elixir module, [modules] being those that asked, with [focus]'s row first and
-     * focused, and writes the rows changed: the Project SDK row first, then each module's, then the tool manager opt-ins.
+     * focused, and writes the rows changed: the Project SDK row first, then each module's.
      */
     @RequiresEdt
     fun ask(project: Project, modules: List<Module>, parent: Component? = null, focus: Module? = null) {
-        writeAnswer(project, dialog.show(project, modules, parent, focus) ?: return)
+        // Read first, as the parent can have left its window by OK.
+        val acting = actingWindow(project, parent)
+        writeAnswer(project, dialog.show(project, modules, parent, focus) ?: return, acting)
     }
 
     companion object {
