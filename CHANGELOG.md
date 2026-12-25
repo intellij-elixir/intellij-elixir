@@ -422,6 +422,8 @@
 
 ### Bug Fixes
 
+- [#5210](https://github.com/intellij-elixir/intellij-elixir/pull/5210) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, a regex, or a path from an environment variable or your home directory, in a project's config no longer leaves most component files of a Phoenix project unread.** Refs [#5183](https://github.com/intellij-elixir/intellij-elixir/issues/5183).
 - [#5214](https://github.com/intellij-elixir/intellij-elixir/pull/5214) [@sh41](https://github.com/sh41)
   - **Completion and errors come back sooner while you type where many variables are in scope.** Refs [#5168](https://github.com/intellij-elixir/intellij-elixir/issues/5168).
 - [#5208](https://github.com/intellij-elixir/intellij-elixir/pull/5208) [@sh41](https://github.com/sh41)
