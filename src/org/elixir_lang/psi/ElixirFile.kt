@@ -53,6 +53,10 @@ class ElixirFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, Eli
     @RequiresReadLock
     fun viewModular(): PsiElement? = walk()?.let { ownerModular() ?: it()?.modulars()?.singleOrNull() }
 
+    /** Whether this is a template file's Elixir, which [viewModular] names the module of. */
+    @RequiresReadLock
+    fun isTemplate(): Boolean = walk() != null
+
     /** The file of the module this template's Elixir is compiled in, as [viewModular] finds it, else the file [walk] names. */
     @RequiresReadLock
     fun viewFile(): ElixirFile? = walk()?.let { ownerModular()?.containingFile as? ElixirFile ?: it() }

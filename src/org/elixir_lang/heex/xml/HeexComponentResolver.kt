@@ -4,7 +4,6 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
-import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.xml.XmlTag
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ElixirLanguage
@@ -13,6 +12,7 @@ import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.declaration.Use
+import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver.languageLevelFor
 import org.elixir_lang.lowering.identifierAtomName
 import org.elixir_lang.psi.CallDefinitionClause
@@ -32,10 +32,13 @@ import org.elixir_lang.reference.resolver.Module as ModuleResolver
     /** Go To Declaration target: the def's name identifier, like a regular Elixir call site. */
     fun resolveDeclaration(tag: XmlTag): PsiElement? = resolveCall(tag)?.let(::declarationTarget)
 
-    /** The resolved `def`/`defp` clause, for Find Usages, Rename and Quick Docs. */
+    /**
+     * The resolved `def`/`defp` clause, for Find Usages, Rename and Quick Docs. The module the expander names for a
+     * template file may change with no PSI change, so it is kept until [ProjectModules.heldAnswers] moves.
+     */
     fun resolveCall(tag: XmlTag): Call? =
         CachedValuesManager.getCachedValue(tag) {
-            CachedValueProvider.Result.create(doResolveCall(tag), PsiModificationTracker.MODIFICATION_COUNT)
+            CachedValueProvider.Result.create(doResolveCall(tag), ProjectModules.getInstance(tag.project).heldAnswers)
         }
 
     /** The [FunctionSymbol]s of the resolved clause - one per arity a clause with defaults declares. */
