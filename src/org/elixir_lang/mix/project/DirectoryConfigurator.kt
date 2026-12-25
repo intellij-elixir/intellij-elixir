@@ -3,6 +3,7 @@ package org.elixir_lang.mix.project
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.edtWriteAction
 import com.intellij.openapi.application.readAction
+import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
@@ -18,6 +19,8 @@ import org.elixir_lang.mix.Project.findOtpApps
 import org.elixir_lang.mix.Project.makeElixirModule
 import org.elixir_lang.mix.Project.saveModules
 import org.elixir_lang.mix.Project.syncDepsOnceAdded
+import org.elixir_lang.mix.project.found.SeenMixProjects
+import org.elixir_lang.validContentRoots
 
 /**
  * Extends [DirectoryProjectConfigurator.AsyncDirectoryProjectConfigurator] because the scan for OTP
@@ -48,6 +51,9 @@ class DirectoryConfigurator : DirectoryProjectConfigurator.AsyncDirectoryProject
             configureOtpAppsBelow(project, appsBelow, baseDir)
             changed = changed || appsBelow.isNotEmpty()
         }
+
+        val contentRoots = readAction { project.validContentRoots() }
+        project.service<SeenMixProjects>().seed(importedRoots.filter { it in contentRoots })
 
         if (changed) {
             saveModules(project)
