@@ -6,6 +6,7 @@ import com.intellij.ide.impl.ProjectUtil
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.application.runReadActionBlocking
+import com.intellij.openapi.application.runWriteAction
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.components.serviceIfCreated
 import com.intellij.openapi.module.Module
@@ -440,7 +441,12 @@ private class LayoutProject(private val layout: Layout, private val event: Event
         } ?: error("$directory did not open")
         val opened = state(project)
         IndexingTestUtil.waitUntilIndexesAreReady(project)
-        ModuleManager.getInstance(project).modules.forEach { ModuleRootModificationUtil.setModuleSdk(it, sdk) }
+        // One write action: off it, the commit can overwrite roots a Mix sync has written since the model was taken.
+        runInEdtAndWait {
+            runWriteAction {
+                ModuleManager.getInstance(project).modules.forEach { ModuleRootModificationUtil.setModuleSdk(it, sdk) }
+            }
+        }
         MixSyncTestHelpers.awaitMixDepsSyncs(project)
         IndexingTestUtil.waitUntilIndexesAreReady(project)
         if (event == Event.AT_OPEN || event == Event.DEP_REMOVED) awaitRoots(project, opened)
