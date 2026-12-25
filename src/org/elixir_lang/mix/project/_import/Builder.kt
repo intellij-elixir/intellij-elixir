@@ -142,7 +142,7 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkPick {
                 if (!unitTestMode) {
                     Umbrellas.ownDepsPathsOf(projectRoot).forEach { projectRoot.fileSystem.refreshAndFindFileByPath(it) }
                 }
-                myFoundOtpApps = org.elixir_lang.mix.Project.findOtpApps(projectRoot, indicator)
+                myFoundOtpApps = org.elixir_lang.mix.Project.findOtpApps(null, projectRoot, indicator)
                 mySelectedOtpApps = myFoundOtpApps
             }
         }

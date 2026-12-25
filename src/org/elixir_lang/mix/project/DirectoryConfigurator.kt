@@ -37,7 +37,7 @@ class DirectoryConfigurator : DirectoryProjectConfigurator.AsyncDirectoryProject
     ) {
         LOG.debug("configuring $baseDir for project $project, created with wizard: $isProjectCreatedWithWizard")
 
-        val foundOtpApps = findOtpApps(baseDir)
+        val foundOtpApps = findOtpApps(project, baseDir)
 
         val (rootApps, appsBelow) = foundOtpApps.partition { it.root == baseDir }
         val importedRoots = (if (isProjectCreatedWithWizard) rootApps else foundOtpApps).map(OtpApp::root)
