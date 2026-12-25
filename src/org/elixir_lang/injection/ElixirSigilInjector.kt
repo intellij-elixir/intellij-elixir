@@ -14,6 +14,7 @@ import com.intellij.psi.PsiManager
 import com.intellij.psi.templateLanguages.TemplateLanguageFileViewProvider
 import com.intellij.testFramework.LightVirtualFile
 import org.elixir_lang.heex.HeexLanguage
+import org.elixir_lang.injection.markdown.heredocLinesRangeInHost
 import org.elixir_lang.psi.Sigil
 import org.elixir_lang.psi.SigilHeredocLiteral
 import org.elixir_lang.psi.SigilLine
@@ -47,7 +48,6 @@ internal fun sigilLanguage(host: PsiElement): Language? = (host as? Sigil)?.let 
 internal fun injectsSingleRoot(project: Project, language: Language): Boolean {
     val factory = LanguageFileViewProviders.INSTANCE.forLanguage(language) ?: return true
 
-    // Kept, as a template sigil's escaper asks once per line
     return SINGLE_ROOT_BY_LANGUAGE_ID.computeIfAbsent(language.id) {
         val provider = factory.createFileViewProvider(
             LightVirtualFile("injected", language, ""), language, PsiManager.getInstance(project), false
@@ -75,14 +75,8 @@ internal fun sigilInjection(sigil: Sigil): SigilInjection? {
     val language = languageForSigil(sigilName) ?: return null
     val hostRanges = when (sigil) {
         is SigilLine -> listOfNotNull(sigil.body?.textRangeInParent)
-        is SigilHeredocLiteral -> sigil.heredocLineList.mapNotNull { line ->
-            if (line.isValid) {
-                line.textRangeInParent
-            } else {
-                LOG.debug("handleSigilHeredoc: skipping invalid heredocLine")
-                null
-            }
-        }
+        // One range, not one per line: a character typed where two places meet would be in both
+        is SigilHeredocLiteral -> listOfNotNull(heredocLinesRangeInHost(sigil))
         else -> emptyList()
     }
     // Interpolations like #{...} are excluded from a regex, or its parser treats `{` as a quantifier start and raises

@@ -2,18 +2,19 @@ package org.elixir_lang.injection
 
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.util.TextRange
+import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.heex.reference.HeexHostTestCase
 import org.elixir_lang.injection.markdown.functionHeredocSource
+import org.elixir_lang.injection.markdown.topLevelEditorText
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.language_level.elixir
 import org.elixir_lang.psi.SigilHeredocLiteral
 
 /**
  * The text a sigil heredoc injects, for a language that parses the text the escaper decodes (`~r`), is the text Elixir
- * decodes: each line starts after the heredoc's indentation (`elixir_tokenizer:trim_space/2`). The places stay whole
- * lines, so the injected document keeps the host's indentation where the platform reads it: Enter in the fragment
- * indents the new line as the host does.
+ * decodes: each line starts after the heredoc's indentation (`elixir_tokenizer:trim_space/2`). The injected document
+ * keeps the host's indentation where the platform reads it: Enter in the fragment indents the new line as the host does.
  *
  * A template language (`~H`, `~E`, `~L`) is parsed from the window's text, which is the host's, and the platform fails to
  * reparse a fragment whose decoded chars differ from it, so a template is given the host's text as it is. That is a limit
@@ -154,6 +155,73 @@ class SigilHeredocIndentationInjectionTest : HeexHostTestCase() {
 
     private fun assertTypingKeepsTheInjectedDocumentWhole(sigil: String, lines: List<String>) =
         assertTypingWhitespaceKeepsInjectedDocumentsWhole(source(sigil, lines)) { enumeratedInjections() }
+
+    // ---- Text goes in where it is typed, whatever line the caret is on ----
+
+    fun testTypingAtTheStartOfALine() = assertTyped(
+        "    <p>a</p>\n<caret>    <b>b</b>\n",
+        "    <p>a</p>\n<caret>\n    <b>b</b>\n",
+        "    <p>a</p>\n<caret>\n",
+        "<p>a</p>\n<caret><b>b</b>\n",
+    )
+
+    fun testTypingElsewhereInALine() = assertTyped(
+        "<caret>    <p>a</p>\n    <b>b</b>\n",
+        "    <p>a</p>\n    <caret><b>b</b>\n",
+        "    <p>a</p>\n    <b>b</b><caret>\n",
+    )
+
+    fun testEnterAtTheStartOfALine() {
+        val problems = listOf("H", "r").flatMap { sigil ->
+            listOf("\n", "\n\n").mapNotNull { typed ->
+                problem(sigil, "\"\"\"", "    <p>a</p>\n<caret>    <b>b</b>\n", typed, "    <p>a</p>\n$typed<caret>    <b>b</b>\n")
+            }
+        }
+
+        assertEmpty(problems.joinToString("\n"), problems)
+    }
+
+    private fun assertTyped(vararg bodies: String) {
+        val problems = listOf("H", "L", "r").flatMap { sigil ->
+            listOf("\"\"\"", "'''").flatMap { quotes ->
+                val typings = if (sigil == "H" && quotes == "\"\"\"") {
+                    listOf("xyz", "<b>", "{@x}", "<%= @a %>", "  a")
+                } else {
+                    listOf("xyz", "<b>")
+                }
+
+                bodies.flatMap { body ->
+                    typings.mapNotNull { typed ->
+                        // The HTML editor closes the tag
+                        val closing = if (typed == "<b>" && sigil != "r") "</b>" else ""
+
+                        problem(sigil, quotes, body, typed, body.replace("<caret>", "$typed<caret>$closing"))
+                    }
+                }
+            }
+        }
+
+        assertEmpty(problems.joinToString("\n"), problems)
+    }
+
+    private fun problem(sigil: String, quotes: String, body: String, typed: String, expected: String): String? {
+        fun source(body: String) = "defmodule M do\n  def render(assigns) do\n    ~$sigil$quotes\n$body    $quotes\n  end\nend\n"
+
+        val actual = runCatching {
+            myFixture.configureByText("typed.ex", source(body))
+            myFixture.doHighlighting()
+            for (character in typed) {
+                myFixture.type(character)
+                PsiDocumentManager.getInstance(project).commitAllDocuments()
+                myFixture.doHighlighting()
+            }
+
+            myFixture.topLevelEditorText()
+        }.getOrElse { "${it.javaClass.simpleName}: ${it.message?.lineSequence()?.first()}" }
+
+        return if (actual == source(expected)) null
+        else "~$sigil$quotes, typed <${typed}>:\nexpected\n${source(expected)}\nbut was\n$actual"
+    }
 
     private fun source(sigil: String, lines: List<String>, closing: Int = 4): String =
         functionHeredocSource("~$sigil", lines, closing, "(assigns)")

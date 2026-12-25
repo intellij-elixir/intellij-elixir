@@ -55,15 +55,13 @@ internal object TemplateReads {
         PsiTreeUtil.processElements(template.elixir, Call::class.java) { call ->
             Read.of(call)?.let { read ->
                 val range = Keys.range(read.element).shiftRight(read.element.textRange.startOffset)
-                val start = template.parts.first { range.startOffset < it.end }
-                val end = template.parts.last { range.endOffset > it.start }
 
                 reads += TemplateRead(
                     read,
                     sigil,
                     TextRange(
-                        escaper.getOffsetInHost(range.startOffset - start.start, start.range),
-                        escaper.getOffsetInHost(range.endOffset - end.start, end.range),
+                        escaper.getOffsetInHost(range.startOffset, template.range),
+                        escaper.getOffsetInHost(range.endOffset, template.range),
                     ),
                     placeOf(read.element, sigil),
                 )

@@ -3,6 +3,7 @@ package org.elixir_lang.injection
 import com.intellij.codeInsight.lookup.LookupManager
 import com.intellij.lang.html.HTMLLanguage
 import com.intellij.lang.injection.InjectedLanguageManager
+import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.psi.PsiDocumentManager
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.code_insight.gtduNavigationInInjectionAtCaret
@@ -80,6 +81,30 @@ class SigilTemplateEditTest : HeexHostTestCase() {
         }
 
         assertEmpty(problems.joinToString("\n"), problems)
+    }
+
+    /** Completion's copy of the file has a fragment that points at the first one, so a new line must not make a new one. */
+    fun testATagIsOfferedOnALineAddedAgain() {
+        open("H", "<p>a</p>\n    <p>b</p><caret>")
+        val offered = (1..3).map {
+            val document = myFixture.editor.document
+            val start = myFixture.caretOffset
+            val length = document.textLength
+            type("\n<")
+            val strings = runCatching { myFixture.completeBasic(); myFixture.lookupElementStrings.orEmpty() }
+                .getOrElse { listOf(it.toString().lineSequence().first()) }
+            LookupManager.getInstance(project).hideActiveLookup()
+            WriteCommandAction.runWriteCommandAction(project) {
+                document.deleteString(start, start + document.textLength - length)
+            }
+            PsiDocumentManager.getInstance(project).commitAllDocuments()
+            myFixture.editor.caretModel.moveToOffset(start)
+            myFixture.doHighlighting()
+
+            if ("div" in strings) "div" else strings.take(3).toString()
+        }
+
+        assertEquals(listOf("div", "div", "div"), offered)
     }
 
     fun testTreesAndFilesComeInOneOrder() {
