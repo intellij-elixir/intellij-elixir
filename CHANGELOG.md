@@ -424,6 +424,9 @@
 
 ### Bug Fixes
 
+- [#5220](https://github.com/intellij-elixir/intellij-elixir/pull/5220) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, a module keeps its functions, callbacks and struct fields in Go To Declaration, Quick Documentation and completion while an edit makes its body raise.** Refs [#5102](https://github.com/intellij-elixir/intellij-elixir/issues/5102).
+  - **With "Run the expander" on, a file first read before its SDK could be found no longer goes without the expander's answers until the project's SDK or libraries change.** Refs [#5102](https://github.com/intellij-elixir/intellij-elixir/issues/5102).
 - [#5218](https://github.com/intellij-elixir/intellij-elixir/pull/5218) [@sh41](https://github.com/sh41)
   - **A Mix project below the opened folder has its compile output set to the `_build` Mix builds it in, and an umbrella itself is no longer given one.** Fixes [#5009](https://github.com/intellij-elixir/intellij-elixir/issues/5009).
   - **In a module that keeps its JDK beside the project's Elixir SDK, calls to Elixir's own modules, such as `Enum.map`, resolve.** Refs [#5088](https://github.com/intellij-elixir/intellij-elixir/issues/5088).
