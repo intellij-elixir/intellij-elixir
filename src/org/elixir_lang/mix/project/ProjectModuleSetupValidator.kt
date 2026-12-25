@@ -10,10 +10,12 @@ import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
+import com.intellij.util.PathUtil
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.mixContentRoots
+import org.jetbrains.jps.model.java.JavaResourceRootType
 
 /**
  * Validates each Elixir Mix module's folder marks.
@@ -58,7 +60,7 @@ object ProjectModuleSetupValidator {
                 ProgressManager.checkCanceled()
                 val actualMarks = actualMarks(contentEntry)
 
-                for ((url, relativePath, folderMark) in foldersToMark(project, root, contentRootUrls, decided = decided)) {
+                for ((url, relativePath, folderMark) in foldersToMark(project, root, contentRootUrls, actualMarks, decided = decided)) {
                     ProgressManager.checkCanceled()
                     val actualMark = actualMarks[url]
                     // A folder not on disk isn't told: Reconfigure marks by URL, so the mark is there when it appears.
@@ -86,13 +88,16 @@ object ProjectModuleSetupValidator {
      * [umbrellaApps], in each of its umbrella apps under it, and each folder under [root] holding deps
      * ([Umbrellas.depsFoldersOf]) of [root], of those apps or of any of [contentRootUrls], as the deps sync reads them. A
      * folder at or inside another of [contentRootUrls] under [root] is left out: that root's own entry marks it. So is a
-     * source path that is a file, as `elixirc_paths:` may name one. [decided] is given each path before that.
+     * source path that is a file, as `elixirc_paths:` may name one. [decided] is given each path before that. A source
+     * folder whose nearest marked folder above, by this or else by [actualMarks], has the same mark and isn't Resources is
+     * left out too, as `test/support` is under `test`, unless [actualMarks] give it a mark of its own, which may be wrong.
      */
     @RequiresReadLock
     fun foldersToMark(
         project: Project,
         root: VirtualFile,
         contentRootUrls: List<String>,
+        actualMarks: FolderMarks,
         umbrellaApps: Boolean = true,
         decided: (String) -> Unit = {},
     ): List<MixFolder> {
@@ -110,16 +115,28 @@ object ProjectModuleSetupValidator {
             .mapNotNull { depsPath -> FileUtil.getRelativePath(root.path, depsPath, '/') }
             .map { it to FolderMark.EXCLUDED }
 
-        return (canonical + depsFolders)
-            .groupBy { (relativePath, _) -> Umbrellas.folderKey(joined(root.path, relativePath)) }.values
-            .asSequence()
+        val marked = (canonical + depsFolders)
+            .groupBy { (relativePath, _) -> Umbrellas.folderKey(joined(root.path, relativePath)) }
             // Deps kept in a folder named as a canonical source folder are excluded all the same.
-            .map { marks -> marks.firstOrNull { (_, folderMark) -> folderMark == FolderMark.EXCLUDED } ?: marks.first() }
-            .map { (relativePath, folderMark) -> MixFolder(joined(rootUrl, relativePath), relativePath, folderMark) }
-            .filterNot { covered(it.url) }
-            .onEach { decided(joined(root.path, it.relativePath)) }
-            .filter { it.folderMark == FolderMark.EXCLUDED || root.findFileByRelativePath(it.relativePath)?.isDirectory != false }
-            .toList()
+            .mapValues { (_, marks) -> marks.firstOrNull { (_, folderMark) -> folderMark == FolderMark.EXCLUDED } ?: marks.first() }
+            .mapValues { (_, mark) -> MixFolder(joined(rootUrl, mark.first), mark.first, mark.second) }
+            .filterValues { !covered(it.url) }
+            .onEach { (_, folder) -> decided(joined(root.path, folder.relativePath)) }
+            .filterValues { it.folderMark == FolderMark.EXCLUDED || root.findFileByRelativePath(it.relativePath)?.isDirectory != false }
+
+        fun markAbove(relativePath: String): FolderMark? {
+            for (above in generateSequence(relativePath) { it.takeIf(String::isNotEmpty)?.let(PathUtil::getParentPath) }.drop(1)) {
+                val url = joined(rootUrl, above)
+                // Nothing below a folder marked Resources is compiled for its mark.
+                if (actualMarks.isResources(url)) return null
+                return marked[Umbrellas.folderKey(joined(root.path, above))]?.folderMark ?: actualMarks[url] ?: continue
+            }
+            return null
+        }
+
+        return marked.filterValues { (url, relativePath, folderMark) ->
+            folderMark == FolderMark.EXCLUDED || actualMarks[url] != null || markAbove(relativePath) != folderMark
+        }.values.toList()
     }
 
     private fun joined(folder: String, relativePath: String): String =
@@ -135,10 +152,16 @@ object ProjectModuleSetupValidator {
                 put(Umbrellas.folderUrlKey(excludeUrl), FolderMark.EXCLUDED)
             }
         },
+        contentEntry.sourceFolders.filter { it.rootType is JavaResourceRootType }.mapTo(HashSet()) { Umbrellas.folderUrlKey(it.url) },
     )
 
-    /** A content entry's marks, by folder: a folder's URL in any spelling of it ([Umbrellas.folderUrlKey]) gives its mark. */
-    class FolderMarks(private val byKey: Map<String, FolderMark>) {
+    /**
+     * A content entry's marks, by folder: a folder's URL in any spelling of it ([Umbrellas.folderUrlKey]) gives its mark,
+     * Resources as Sources and Test Resources as Test Sources, and [isResources] tells those apart.
+     */
+    class FolderMarks(private val byKey: Map<String, FolderMark>, private val resourceKeys: Set<String> = emptySet()) {
         operator fun get(url: String): FolderMark? = byKey[Umbrellas.folderUrlKey(url)]
+
+        fun isResources(url: String): Boolean = Umbrellas.folderUrlKey(url) in resourceKeys
     }
 }

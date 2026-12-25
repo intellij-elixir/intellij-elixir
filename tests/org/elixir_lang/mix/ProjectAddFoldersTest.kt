@@ -5,7 +5,9 @@ import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.mix.project.FolderMark
+import org.elixir_lang.mix.project.mixExsCalling
 import org.elixir_lang.mix.project.mixExsReturning
+import org.elixir_lang.mix.project.phoenixMixExs
 
 /**
  * Covers what [Project.addFolders] configures: the folder marks Mix's own paths give, and what it sets beyond them.
@@ -89,6 +91,37 @@ class ProjectAddFoldersTest : PlatformTestCase() {
 
         assertEquals(FolderMark.TEST_SOURCES, marks["lib/.support"])
         assertEquals(FolderMark.SOURCES, marks["lib"])
+    }
+
+    /** Everything under a Test Sources folder is test source already. */
+    fun testTestSupportInTestIsNotMarkedAgain() {
+        val marks = marks(phoenixMixExs(), "lib", "test/support")
+
+        assertNull(marks["test/support"])
+        assertEquals(FolderMark.TEST_SOURCES, marks["test"])
+        assertEquals(FolderMark.SOURCES, marks["lib"])
+    }
+
+    fun testTestSupportIsMarkedWhereTestIsNot() {
+        val marks = marks(phoenixMixExs("test_paths: [\"spec\"]"), "lib", "spec", "test/support")
+
+        assertEquals(FolderMark.TEST_SOURCES, marks["test/support"])
+        assertNull(marks["test"])
+        assertEquals(FolderMark.TEST_SOURCES, marks["spec"])
+    }
+
+    fun testTestSupportDevCompilesIsMarkedSources() {
+        val marks = marks(
+            mixExsCalling(
+                "elixirc_paths: elixirc_paths(Mix.env())",
+                "defp elixirc_paths(env) when env in [:dev, :test], do: [\"lib\", \"test/support\"]\n  defp elixirc_paths(_), do: [\"lib\"]",
+            ),
+            "lib",
+            "test/support",
+        )
+
+        assertEquals(FolderMark.SOURCES, marks["test/support"])
+        assertEquals(FolderMark.TEST_SOURCES, marks["test"])
     }
 
     fun testAFolderAHelperGivenTheEnvNamesOnlyForTestIsMarkedTestSources() {
@@ -207,8 +240,4 @@ class ProjectAddFoldersTest : PlatformTestCase() {
             model.dispose()
         }
     }
-
-    /** A `mix.exs` whose `project/0` gives [keyword], calling the functions [clauses] define. */
-    private fun mixExsCalling(keyword: String, clauses: String): String =
-        "defmodule Project.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :a, $keyword]\n\n  $clauses\nend\n"
 }

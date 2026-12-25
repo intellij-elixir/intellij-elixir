@@ -17,6 +17,9 @@ import org.elixir_lang.facet.Type
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.readOnPooledThread
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator.detectFolderMarkIssues
+import org.jetbrains.jps.model.java.JavaResourceRootType
+
+private val NO_MARKS = ProjectModuleSetupValidator.FolderMarks(emptyMap())
 
 class ProjectModuleSetupValidatorTest : PlatformTestCase() {
 
@@ -359,6 +362,86 @@ class ProjectModuleSetupValidatorTest : PlatformTestCase() {
         assertEmpty(detectFolderMarkIssuesOnBackgroundThread().filter { it.folderRelativePath == "web" })
     }
 
+    fun testTestSupportInAMarkedTestIsNotReported() {
+        myFixture.tempDirFixture.findOrCreateDir("phoenix_app/lib")
+        myFixture.tempDirFixture.findOrCreateDir("phoenix_app/test/support")
+
+        addMixContentEntry("phoenix_app", phoenixMixExs()) { content, rootUrl ->
+            content.addSourceFolder("$rootUrl/lib", false)
+            content.addSourceFolder("$rootUrl/test", true)
+        }
+
+        assertEmpty(detectFolderMarkIssuesOnBackgroundThread())
+    }
+
+    fun testTestSupportMarkedTestSourcesInAMarkedTestIsNotReported() {
+        myFixture.tempDirFixture.findOrCreateDir("phoenix_app/lib")
+        myFixture.tempDirFixture.findOrCreateDir("phoenix_app/test/support")
+
+        addMixContentEntry("phoenix_app", phoenixMixExs()) { content, rootUrl ->
+            content.addSourceFolder("$rootUrl/lib", false)
+            content.addSourceFolder("$rootUrl/test", true)
+            content.addSourceFolder("$rootUrl/test/support", true)
+        }
+
+        assertEmpty(detectFolderMarkIssuesOnBackgroundThread())
+    }
+
+    fun testTestSupportMarkedSourcesInAMarkedTestIsReported() {
+        myFixture.tempDirFixture.findOrCreateDir("phoenix_app/lib")
+        myFixture.tempDirFixture.findOrCreateDir("phoenix_app/test/support")
+
+        addMixContentEntry("phoenix_app", phoenixMixExs()) { content, rootUrl ->
+            content.addSourceFolder("$rootUrl/lib", false)
+            content.addSourceFolder("$rootUrl/test", true)
+            content.addSourceFolder("$rootUrl/test/support", false)
+        }
+
+        val issue = detectFolderMarkIssuesOnBackgroundThread().single()
+        assertEquals("test/support", issue.folderRelativePath)
+        assertEquals(FolderMark.TEST_SOURCES, issue.folderMark)
+        assertEquals("sources", issue.currentState)
+    }
+
+    fun testAnUnmarkedSourceFolderBelowOneTheUserMarkedTestSourcesIsReported() =
+        assertEquals(listOf("lib/parser/gen"), foldersReportedWithParserMarked(asTests = true))
+
+    fun testAnUnmarkedSourceFolderBelowOneTheUserMarkedSourcesIsNotReported() =
+        assertEquals(emptyList<String>(), foldersReportedWithParserMarked(asTests = false))
+
+    /** The folders reported of a project that compiles `lib` and `lib/parser/gen`, with `lib` and `lib/parser` marked. */
+    private fun foldersReportedWithParserMarked(asTests: Boolean): List<String> {
+        myFixture.tempDirFixture.findOrCreateDir("parsing/lib/parser/gen")
+        addMixContentEntry("parsing", mixExsReturning("[app: :parsing, elixirc_paths: [\"lib\", \"lib/parser/gen\"]]")) { content, rootUrl ->
+            content.addSourceFolder("$rootUrl/lib", false)
+            content.addSourceFolder("$rootUrl/lib/parser", asTests)
+        }
+
+        return detectFolderMarkIssuesOnBackgroundThread().map { it.folderRelativePath }
+    }
+
+    fun testAnUnmarkedSourceFolderBelowOneTheUserMarkedResourcesIsReported() {
+        myFixture.tempDirFixture.findOrCreateDir("generating/lib")
+        myFixture.tempDirFixture.findOrCreateDir("generating/priv/gen")
+        addMixContentEntry("generating", mixExsReturning("[app: :generating, elixirc_paths: [\"lib\", \"priv/gen\"]]")) { content, rootUrl ->
+            content.addSourceFolder("$rootUrl/lib", false)
+            content.addSourceFolder("$rootUrl/priv", JavaResourceRootType.RESOURCE)
+        }
+
+        assertEquals(listOf("priv/gen"), detectFolderMarkIssuesOnBackgroundThread().map { it.folderRelativePath })
+    }
+
+    fun testAnUnmarkedTestSupportInATestMarkedTestResourcesIsReported() {
+        myFixture.tempDirFixture.findOrCreateDir("phoenix_app/lib")
+        myFixture.tempDirFixture.findOrCreateDir("phoenix_app/test/support")
+        addMixContentEntry("phoenix_app", phoenixMixExs()) { content, rootUrl ->
+            content.addSourceFolder("$rootUrl/lib", false)
+            content.addSourceFolder("$rootUrl/test", JavaResourceRootType.TEST_RESOURCE)
+        }
+
+        assertEquals(listOf("test/support"), detectFolderMarkIssuesOnBackgroundThread().map { it.folderRelativePath })
+    }
+
     fun testAnUmbrellaSubAppsUnmarkedFolderItsMixExsNamesIsReported() {
         myFixture.tempDirFixture.findOrCreateDir("umbrella_dev/apps/a/lib")
         myFixture.tempDirFixture.findOrCreateDir("umbrella_dev/apps/a/dev")
@@ -626,7 +709,7 @@ class ProjectModuleSetupValidatorHeavyTest : HeavyTestCase() {
     fun testADepsPathNamingACanonicalSourceFolderIsExcluded() {
         val root = mixRoot("test", project = """[app: :hub, deps_path: "test", test_paths: ["checks"]]""")
 
-        val marked = readOnPooledThread { ProjectModuleSetupValidator.foldersToMark(project, root, listOf(root.url)) }
+        val marked = readOnPooledThread { ProjectModuleSetupValidator.foldersToMark(project, root, listOf(root.url), NO_MARKS) }
 
         assertEquals(listOf(FolderMark.EXCLUDED), marked.filter { it.relativePath == "test" }.map { it.folderMark })
     }
@@ -635,7 +718,7 @@ class ProjectModuleSetupValidatorHeavyTest : HeavyTestCase() {
     fun testADepsPathNamingACanonicalFolderInAnotherCaseIsOneFolderToMarkWhereCaseFolds() {
         val root = mixRoot("Logs", project = """[app: :hub, deps_path: "Logs"]""")
 
-        val marked = readOnPooledThread { ProjectModuleSetupValidator.foldersToMark(project, root, listOf(root.url)) }
+        val marked = readOnPooledThread { ProjectModuleSetupValidator.foldersToMark(project, root, listOf(root.url), NO_MARKS) }
 
         assertEquals(
             if (SystemInfoRt.isFileSystemCaseSensitive) listOf("logs", "Logs") else listOf("logs"),
@@ -652,7 +735,7 @@ class ProjectModuleSetupValidatorHeavyTest : HeavyTestCase() {
         VfsTestUtil.createFile(base, "\u0130/mix.exs", mixExsReturning("""[app: :hub, deps_path: "../i/vendor"]"""))
         val root = base.findChild("\u0130")!!.also { PsiTestUtil.addContentRoot(elixirModule("hub"), it) }
 
-        val marked = readOnPooledThread { ProjectModuleSetupValidator.foldersToMark(project, root, listOf(root.url)) }
+        val marked = readOnPooledThread { ProjectModuleSetupValidator.foldersToMark(project, root, listOf(root.url), NO_MARKS) }
 
         assertEmpty(marked.map { it.relativePath }.filter { it.endsWith("vendor") })
     }
@@ -666,7 +749,7 @@ class ProjectModuleSetupValidatorHeavyTest : HeavyTestCase() {
         PsiTestUtil.addContentRoot(elixirModule("x"), x)
 
         val marked = readOnPooledThread {
-            ProjectModuleSetupValidator.foldersToMark(project, x, ProjectRootManager.getInstance(project).contentRootUrls)
+            ProjectModuleSetupValidator.foldersToMark(project, x, ProjectRootManager.getInstance(project).contentRootUrls, NO_MARKS)
         }
 
         val outside = marked.map { FileUtil.toCanonicalPath(VfsUtilCore.urlToPath(it.url)) }.filterNot { FileUtil.isAncestor(x.path, it, false) }

@@ -284,11 +284,12 @@ object Project {
         ModuleShape.getInstance().includeOutput(modifiableRootModel)
 
         val content = modifiableRootModel.addContentEntry(root)
+        val actualMarks = ProjectModuleSetupValidator.actualMarks(content)
         val contentRootUrls = ProjectRootManager.getInstance(modifiableRootModel.project).contentRootUrls +
             importedRoots.map(VirtualFile::getUrl)
 
         // An umbrella's apps get their own modules, which aren't in the project yet to be left out.
-        for ((url, _, folderMark) in ProjectModuleSetupValidator.foldersToMark(modifiableRootModel.project, root, contentRootUrls, umbrellaApps = false)) {
+        for ((url, _, folderMark) in ProjectModuleSetupValidator.foldersToMark(modifiableRootModel.project, root, contentRootUrls, actualMarks, umbrellaApps = false)) {
             ProgressManager.checkCanceled()
             when (folderMark) {
                 FolderMark.SOURCES -> content.addSourceFolder(url, false)
