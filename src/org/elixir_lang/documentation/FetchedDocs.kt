@@ -2,7 +2,6 @@ package org.elixir_lang.documentation
 
 import com.ericsson.otp.erlang.OtpErlangBinary
 import com.ericsson.otp.erlang.OtpErlangObject
-import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
@@ -10,7 +9,6 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.Doc
 import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.MarkdownByLanguage
-import org.elixir_lang.beam.term.inspect
 import org.elixir_lang.code_insight.definition
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.Feature
@@ -80,10 +78,11 @@ sealed class FetchedDocs(open val module: String?) {
         fun replacing(earlier: FunctionOrMacroDocumentation?): FunctionOrMacroDocumentation =
             earlier?.let { copy(deprecated = deprecated ?: it.deprecated, doc = doc ?: it.doc) } ?: this
 
+        /** These docs with those of [other], a later declaration of the same function, whose deprecation stands (`Module.compile_doc/6`). */
         fun merge(other: FunctionOrMacroDocumentation): FunctionOrMacroDocumentation {
             assert(module == other.module)
 
-            val deprecated = mergeDeprecated(this.deprecated, other.deprecated)
+            val deprecated = other.deprecated ?: this.deprecated
             val doc = Doc.merge(this.doc, other.doc)
             val specs = this.specs + other.specs
             val heads = headsOf(listOf(this, other))
@@ -98,30 +97,9 @@ sealed class FetchedDocs(open val module: String?) {
         }
 
         companion object {
-            private val logger = Logger.getInstance(FunctionOrMacroDocumentation::class.java)
-
             /** The heads of declarations of one function, in order, each once: a bodiless head and a clause may be written alike. */
             fun headsOf(documentation: List<FunctionOrMacroDocumentation>): List<String> =
                 documentation.flatMap { it.heads }.distinct()
-
-            private fun mergeDeprecated(first: OtpErlangObject?, second: OtpErlangObject?): OtpErlangObject? =
-                if (first != null) {
-                    if (second != null) {
-                        logger.error(
-                            "Don't know how to merge deprecated metadata (${inspect(first)}) and ${
-                                inspect(
-                                    second
-                                )
-                            })"
-                        )
-
-                        null
-                    } else {
-                        first
-                    }
-                } else {
-                    second
-                }
         }
     }
 

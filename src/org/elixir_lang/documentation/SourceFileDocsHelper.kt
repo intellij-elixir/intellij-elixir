@@ -403,10 +403,10 @@ object SourceFileDocsHelper {
         // One function per definition, as Elixir keys them. A `def` replaces what `defexception` defines
         // rather than joining it, so that, like a declaration of no known identity, is one function alone. They are
         // ascending by the full arity that keys each, and each's clauses are in the order the module defines them.
-        val functions = written.sortedWith(compareBy<Written> { it.arities.minimum }.thenBy(Written::order))
+        val functions = written.sortedBy(Written::order)
             .groupBy { one -> if (one.generated) one else one.definition }
             .values
-            .sortedBy { function -> function.maxOf { it.arities.maximum ?: Int.MAX_VALUE } }
+            .sortedWith(compareBy({ function -> function.maxOf { it.arities.maximum ?: Int.MAX_VALUE } }, { function -> function.minOf { it.arities.minimum } }))
         val kept = kept(own, listed.name)
 
         return Listing(

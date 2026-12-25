@@ -165,6 +165,100 @@ class OverriddenFunctionQuickDocumentationTest : QuickDocumentationTestCase() {
             )
         }
 
+    fun testAnOverrideOfADeprecatedDefaultShowsItsOwnDeprecation() =
+        assertShowsInsteadOf(
+            """
+            defmodule Default do
+              defmacro __using__(_) do
+                quote do
+                  @deprecated "Use g/1."
+                  def f(x), do: x
+
+                  defoverridable f: 1
+                end
+              end
+            end
+
+            defmodule Overridden do
+              use Default
+
+              @deprecated "Use h/1."
+              def f(x), do: x
+            end
+            """,
+            "Use h/1.",
+            "Use g/1."
+        )
+
+    fun testAnOverrideOfADeprecatedDefaultShowsItsOwnDeprecationWithTheExpanderOn() =
+        withTheExpanderOn(::testAnOverrideOfADeprecatedDefaultShowsItsOwnDeprecation)
+
+    /** The last definition stands whatever arities its defaults add. */
+    fun testAnOverrideThatAddsADefaultShowsItsOwnDeprecation() =
+        assertShowsInsteadOf(
+            """
+            defmodule Default do
+              defmacro __using__(_) do
+                quote do
+                  @deprecated "Use g/2."
+                  def f(x, y), do: {x, y}
+
+                  defoverridable f: 2
+                end
+              end
+            end
+
+            defmodule Overridden do
+              use Default
+
+              @deprecated "Use h/2."
+              def f(x, y \\ 1), do: {x, y}
+            end
+            """,
+            "Use h/2.",
+            "Use g/2."
+        )
+
+    fun testAnOverrideThatAddsADefaultShowsItsOwnDeprecationWithTheExpanderOn() =
+        withTheExpanderOn(::testAnOverrideThatAddsADefaultShowsItsOwnDeprecation)
+
+    fun testAFunctionDeprecatedOnTwoClausesShowsTheLastWhereItAddsADefault() =
+        assertShowsInsteadOf(
+            """
+            defmodule Overridden do
+              @deprecated "Use g/2."
+              def f(x, :a), do: x
+
+              @deprecated "Use h/2."
+              def f(x, y \\ 1), do: {x, y}
+            end
+            """,
+            "Use h/2.",
+            "Use g/2."
+        )
+
+    fun testAFunctionDeprecatedOnTwoClausesShowsTheLastWhereItAddsADefaultWithTheExpanderOn() =
+        withTheExpanderOn(::testAFunctionDeprecatedOnTwoClausesShowsTheLastWhereItAddsADefault)
+
+    /** The clauses of one function keep the last `@deprecated`, as metadata merges over the earlier clause's. */
+    fun testAFunctionDeprecatedOnTwoClausesShowsTheLast() =
+        assertShowsInsteadOf(
+            """
+            defmodule Overridden do
+              @deprecated "Use g/1."
+              def f(:a), do: :a
+
+              @deprecated "Use h/1."
+              def f(x), do: x
+            end
+            """,
+            "Use h/1.",
+            "Use g/1."
+        )
+
+    fun testAFunctionDeprecatedOnTwoClausesShowsTheLastWithTheExpanderOn() =
+        withTheExpanderOn(::testAFunctionDeprecatedOnTwoClausesShowsTheLast)
+
     /** A `defdelegate` that is the override writes only its target, so the original's doc stays. */
     fun testADelegationOverridingAFunctionKeepsTheOriginalsDoc() {
         myFixture.addFileToProject("target.ex", "defmodule Target do\n  def f(x), do: x\nend\n")
