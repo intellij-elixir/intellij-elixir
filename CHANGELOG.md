@@ -424,6 +424,9 @@
 
 ### Bug Fixes
 
+- [#5231](https://github.com/intellij-elixir/intellij-elixir/pull/5231) [@sh41](https://github.com/sh41)
+  - **Errors and completion come back sooner while you type in a module that `use`s others, such as a Phoenix component module.** Refs [#5168](https://github.com/intellij-elixir/intellij-elixir/issues/5168).
+  - **A variable no longer resolves to, or completes as, a parameter of a function that a `use` imports or defines.** Refs [#5168](https://github.com/intellij-elixir/intellij-elixir/issues/5168).
 - [#5219](https://github.com/intellij-elixir/intellij-elixir/pull/5219) [@sh41](https://github.com/sh41)
   - **In HEEx, a `{` typed straight after an attribute's `=` replaces the quotes the editor added, instead of landing inside them.** Refs [#5174](https://github.com/intellij-elixir/intellij-elixir/issues/5174).
   - **Enter after an unclosed `do` writes its `end` again.** Refs [#5175](https://github.com/intellij-elixir/intellij-elixir/issues/5175).
