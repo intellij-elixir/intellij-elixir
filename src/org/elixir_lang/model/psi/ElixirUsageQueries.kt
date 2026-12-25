@@ -704,7 +704,8 @@ internal object ElixirUsageQueries {
             project,
             symbol.searchText,
             symbol.maximalSearchScope.intersectWith(searchScope),
-            AliasUsageMapper(symbol.createPointer())
+            AliasUsageMapper(symbol.createPointer()),
+            injections = true
         )
 
     private fun moduleAttributeReadUsageQuery(
@@ -738,12 +739,7 @@ internal object ElixirUsageQueries {
         searchScope: SearchScope
     ): Query<out PsiUsage> =
         bySpelling(symbol.searchText) { word ->
-            SearchService.getInstance()
-                .searchWord(project, word)
-                .caseSensitive(true)
-                .inContexts(SearchContext.inCode())
-                .inScope(searchScope)
-                .buildQueryFromLeaves(ModuleUsageMapper(symbol.createPointer()))
+            literalWordQuery(project, word, searchScope, ModuleUsageMapper(symbol.createPointer()), injections = true)
         }
 
     /**
@@ -790,6 +786,11 @@ internal object ElixirUsageQueries {
         }
     }
 
+    /** The outermost node of the alias [leaf] is in. */
+    @RequiresReadLock
+    private fun outermostAlias(leaf: PsiElement): QualifiableAlias? =
+        PsiTreeUtil.getParentOfType(leaf, QualifiableAlias::class.java, false)?.outerMostQualifiableAlias()
+
     private class ModuleUsageMapper(
         private val symbolPointer: Pointer<out ModuleSymbol>
     ) : WordOccurrenceMapper<PsiUsage> {
@@ -797,8 +798,7 @@ internal object ElixirUsageQueries {
         override fun map(leaf: PsiElement, offsetInLeaf: Int): Collection<PsiUsage> {
             val symbol = symbolPointer.dereference() ?: return emptyList()
 
-            val alias = PsiTreeUtil.getParentOfType(leaf, QualifiableAlias::class.java, false)?.outerMostQualifiableAlias()
-                ?: return emptyList()
+            val alias = outermostAlias(embeddedElixir(leaf, offsetInLeaf) ?: leaf) ?: return emptyList()
 
             if (alias.reference == null) return emptyList()
 
@@ -933,6 +933,20 @@ internal object ElixirUsageQueries {
             .inScope(scope)
             .let { if (injections) it.includeInjections() else it }
             .buildQueryFromLeaves(mapper)
+
+    /**
+     * The Elixir leaf at [offsetInLeaf] of [leaf], where [leaf] is in the markup of a template a sigil holds: the word
+     * search gives such a template's names as markup alone, except where its scope is that template, as it is for an
+     * `as:` name written there. `null` anywhere else, a template file included, whose Elixir the search gives as well as
+     * its markup.
+     */
+    @RequiresReadLock
+    private fun embeddedElixir(leaf: PsiElement, offsetInLeaf: Int): PsiElement? {
+        val file = leaf.containingFile?.takeIf { it.virtualFile is VirtualFileWindow } ?: return null
+        if (leaf.language.isKindOf(ElixirLanguage)) return null
+
+        return file.viewProvider.findElementAt(leaf.textRange.startOffset + offsetInLeaf, ElixirLanguage)
+    }
 
     /**
      * One query per spelling the quoter reads as [word]'s atom, so a use written decomposed, or with a micro sign for
@@ -1072,16 +1086,15 @@ internal object ElixirUsageQueries {
 
             heexComponentTagUsage(leaf, offsetInLeaf, symbol)?.let { return listOf(it) }
 
-            embeddedCallUsage(leaf, offsetInLeaf, symbol)?.let { return listOf(it) }
-
-            val call = leaf.enclosingCalls().firstOrNull() ?: return emptyList()
+            val name = embeddedElixir(leaf, offsetInLeaf) ?: leaf
+            val call = name.enclosingCalls().firstOrNull() ?: return emptyList()
             // A name a declaring form writes declares; the form's own keyword is a call of its macro.
             if (DeclaringForm.named(call) != null) return emptyList()
 
-            specUsage(call, leaf, symbol)?.let { return listOf(it) }
+            specUsage(call, name, symbol)?.let { return listOf(it) }
 
             val nameElement = call.functionNameElement() ?: return emptyList()
-            if (!PsiTreeUtil.isAncestor(nameElement, leaf, false)) return emptyList()
+            if (!PsiTreeUtil.isAncestor(nameElement, name, false)) return emptyList()
 
             if (!matchesCallSite(call, symbol)) return emptyList()
 
@@ -1107,41 +1120,6 @@ internal object ElixirUsageQueries {
         @RequiresReadLock
         private fun matchesCallSite(call: Call, symbol: FunctionSymbol): Boolean =
             definitions(Use.of(call), CallableResolver.bound(call, false)).any { FunctionSymbol.matches(it, symbol, call) }
-
-        /**
-         * A plain Elixir call (`{some_function()}`) embedded in an *injected* `~H` fragment that
-         * resolves to [symbol], else `null`. The word search hands back a leaf from the fragment's
-         * HEEx root, which has no [Call] structure, so the call is found by offset in the Elixir
-         * root instead. A top-level `.heex` file is excluded: its Elixir-root occurrence already
-         * reaches the ordinary walk in [map], and its other roots' occurrences would
-         * duplicate it.
-         */
-        @RequiresReadLock
-        private fun embeddedCallUsage(leaf: PsiElement, offsetInLeaf: Int, symbol: FunctionSymbol): PsiUsage? {
-            val leafFile = leaf.containingFile ?: return null
-            if (leafFile.virtualFile !is VirtualFileWindow || !leafFile.isInHeex()) return null
-            if (leaf.language.isKindOf(ElixirLanguage)) return null
-
-            val elixirRoot = leafFile.viewProvider.getPsi(ElixirLanguage) ?: return null
-            val absoluteOffset = leaf.textRange.startOffset + offsetInLeaf
-            // findChildrenOfType expands the lazily parsed Elixir root; a raw findElementAt can
-            // return the unexpanded chameleon node.
-            val call = PsiTreeUtil.findChildrenOfType(elixirRoot, Call::class.java)
-                .filterNot { DeclaringForm.named(it) != null }
-                .firstOrNull { candidate ->
-                    candidate.functionNameElement()?.textRange?.contains(absoluteOffset) == true
-                } ?: return null
-
-            val nameElement = call.functionNameElement() ?: return null
-            if (!matchesCallSite(call, symbol)) return null
-
-            return ElixirPsiUsage.create(
-                nameElement,
-                TextRange(0, nameElement.textLength),
-                declaration = false,
-                usageType = CALL
-            )
-        }
 
         /**
          * A HEEx component tag name (`<.button>`, `<MyAppWeb.CoreComponents.button>`) at
@@ -1331,11 +1309,12 @@ internal object ElixirUsageQueries {
         @RequiresReadLock
         override fun map(leaf: PsiElement, offsetInLeaf: Int): Collection<PsiUsage> {
             val symbol = symbolPointer.dereference() ?: return emptyList()
-            val alias = PsiTreeUtil.getParentOfType(leaf, QualifiableAlias::class.java, false)?.outerMostQualifiableAlias()
-                ?: return emptyList()
+            // A name bound in a fragment is searched for in the fragment's Elixir as well as its markup.
+            val name = embeddedElixir(leaf, offsetInLeaf)?.takeIf { it.containingFile != symbol.file } ?: leaf
+            val alias = outermostAlias(name) ?: return emptyList()
             val (head, bound) = AliasSymbol.usedAt(alias) ?: return emptyList()
 
-            return if (bound == symbol && PsiTreeUtil.isAncestor(head, leaf, false)) {
+            return if (bound == symbol && PsiTreeUtil.isAncestor(head, name, false)) {
                 listOf(ElixirPsiUsage.create(head, TextRange(0, head.textLength), usageType = MODULE_REFERENCE))
             } else {
                 emptyList()
