@@ -6,37 +6,32 @@ import com.intellij.codeInspection.htmlInspections.XmlEntitiesInspection;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.util.PsiTreeUtil;
 import com.intellij.psi.xml.XmlTag;
+import org.elixir_lang.file.TemplateOutputKt;
 import org.elixir_lang.heex.HeexPsiKt;
 import org.elixir_lang.heex.xml.ComponentTagName;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.List;
-
 public class HTMLInspectionSuppressor implements InspectionSuppressor {
-    // Both are InspectionProfileEntry#getSuppressId(), which defaults to getShortName() - reading
-    // it off a throwaway instance isn't needed, these are compile-time constants.
-    public static final List<String> SUPPRESSED_INSPECTIONS = List.of(
-        // com.intellij.xml.util.CheckEmptyTagInspection#getShortName() - no exported constant.
-        "CheckEmptyScriptTag",
-        XmlEntitiesInspection.TAG_SHORT_NAME
-    );
-
-
+    // Inspections are named by InspectionProfileEntry#getSuppressId(), which defaults to getShortName().
     public boolean isSuppressedFor(@NotNull PsiElement element, @NotNull String toolId) {
-        if (!SUPPRESSED_INSPECTIONS.contains(toolId)) {
+        XmlTag tag = PsiTreeUtil.getParentOfType(element, XmlTag.class, false);
+
+        if (tag == null) {
             return false;
         }
 
-        if (HeexPsiKt.isInHeex(element)) {
-            XmlTag xmlTag = PsiTreeUtil.getParentOfType(element, XmlTag.class, false);
-
+        return switch (toolId) {
+            case "HtmlRequiredTitleElement" -> TemplateOutputKt.elixirWritesInto(tag);
+            case "HtmlRequiredAltAttribute", "HtmlRequiredLangAttribute", XmlEntitiesInspection.REQUIRED_ATTRIBUTES_SHORT_NAME ->
+                TemplateOutputKt.elixirWritesAttributesOf(tag);
             // Only valid HEEx component or slot syntax is suppressed; a dotted or colon-prefixed
             // name that Phoenix.LiveView.HTMLEngine.classify_type/1 would reject is flagged like any typo.
-            return xmlTag != null && ComponentTagName.parse(xmlTag.getName()) != null;
-        }
-
-        return false;
+            // CheckEmptyTagInspection has no exported constant for its short name, CheckEmptyScriptTag.
+            case XmlEntitiesInspection.TAG_SHORT_NAME, "CheckEmptyScriptTag" ->
+                HeexPsiKt.isInHeex(tag) && ComponentTagName.parse(tag.getName()) != null;
+            default -> false;
+        };
     }
 
     @Override
