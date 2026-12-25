@@ -1,0 +1,554 @@
+package org.elixir_lang.mix.project.found
+
+import com.intellij.facet.FacetManager
+import com.intellij.openapi.module.ModuleType
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.project.ex.ProjectManagerEx
+import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.roots.ModuleRootModificationUtil
+import com.intellij.openapi.roots.ui.configuration.DefaultModulesProvider
+import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VfsUtil
+import com.intellij.openapi.vfs.newvfs.NewVirtualFile
+import com.intellij.platform.PlatformProjectOpenProcessor.Companion.runDirectoryProjectConfigurators
+import com.intellij.testFramework.createTestOpenProjectOptions
+import com.intellij.testFramework.runInEdtAndGet
+import com.intellij.testFramework.runInEdtAndWait
+import kotlinx.coroutines.runBlocking
+import org.elixir_lang.Facet
+import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
+import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.read
+import org.elixir_lang.junit.writtenFolder
+import org.elixir_lang.mix.project.MIX_EXS
+import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
+import org.elixir_lang.mix.project._import.Builder
+import org.elixir_lang.mix.project.mixExs
+import org.elixir_lang.mix.project.mixExsReturning
+import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.SdkFixtures.fakeHome
+import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
+import org.jetbrains.jps.model.java.JavaResourceRootType
+import java.nio.file.Files
+import java.nio.file.Path
+
+/** Which Mix projects an open gives modules, in a project opened before on IntelliJ IDEA. */
+class OpenScanHeavyTest : HeavyTestCase() {
+    /** The open dispatches to `Dispatchers.EDT`, which a [runBlocking] on the EDT would never reach. */
+    override fun runInDispatchThread(): Boolean = false
+
+    fun testAMixProjectAddedWhileClosedGetsItsModule() = assertAMixProjectAddedWhileClosedGetsItsModule(tempPath())
+
+    fun testAMixProjectAddedBesideAnEmptyModuleOfATestFixtureGetsItsModule() {
+        val testMark = $$"""<sourceFolder url="file://$MODULE_DIR$/test" isTestSource="true" />"""
+        val folder = openedOnceWith(
+            ".idea/modules.xml" to modulesXml("test_app.iml", "test/fixtures/x/x.iml"),
+            "test_app.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID, marks = testMark),
+            "test/fixtures/x/mix.exs" to mixExs("x"),
+        )
+
+        folder.write("extra/mix.exs" to mixExs("extra"))
+
+        assertEquals(
+            mapOf("test_app" to listOf("."), "x" to emptyList(), "extra" to listOf("extra")),
+            folder.modulesOnceOpened(),
+        )
+    }
+
+    fun testARemovedModuleStaysRemoved() {
+        val folder = ReopenedFolder(tempPath())
+        folder.write("mix.exs" to MIX_EXS, "backend/mix.exs" to mixExs("backend"))
+        folder.opened { project -> removeModule(project, "backend") }
+
+        folder.write("extra/mix.exs" to mixExs("extra"))
+
+        assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
+    }
+
+    fun testARemovedModuleStaysRemovedOnceTheProjectsFolderHasMoved() {
+        val parent = tempPath()
+        val folder = ReopenedFolder(parent)
+        folder.write("mix.exs" to MIX_EXS, "backend/mix.exs" to mixExs("backend"))
+        folder.opened { project -> removeModule(project, "backend") }
+
+        Files.move(folder.path, parent.resolve("moved"))
+        val moved = ReopenedFolder(parent, "moved")
+        moved.write("extra/mix.exs" to mixExs("extra"))
+
+        assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), moved.modulesOnceOpened())
+    }
+
+    fun testAnUntickedAppStaysOut() {
+        val folder = ReopenedFolder(tempPath())
+        folder.write("mix.exs" to MIX_EXS, "backend/mix.exs" to mixExs("backend"))
+        import(folder, "test_app")
+        assertEquals("on the first open", mapOf("test_app" to listOf(".")), folder.modulesOnceOpened())
+
+        folder.write("extra/mix.exs" to mixExs("extra"))
+
+        assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
+    }
+
+    fun testTheWizardsSkippedAppsGetTheirModules() {
+        val folder = umbrellaFolder(tempPath())
+        createdByTheWizard(folder)
+
+        assertEquals(mapOf("hub" to listOf("."), "alpha" to listOf("apps/alpha")), folder.modulesOnceOpened())
+    }
+
+    fun testTheWizardsSkippedAppsBelowAPlainFolderGetTheirModules() {
+        val folder = ReopenedFolder(tempPath())
+        folder.write("hub/mix.exs" to UMBRELLA_MIX_EXS, "hub/apps/alpha/mix.exs" to mixExs("alpha"))
+        createdByTheWizard(folder)
+
+        assertEquals(
+            mapOf("work" to listOf("."), "hub" to listOf("hub"), "alpha" to listOf("hub/apps/alpha")),
+            folder.modulesOnceOpened(),
+        )
+    }
+
+    fun testANewUmbrellaAppTakesItsUmbrellasSdk() {
+        val sdk = elixirSdk()
+
+        assertANewUmbrellaAppTakes(
+            tempPath(),
+            { modules -> modules.forEach { ElixirSdkAssignment.assign(it, sdk) } },
+        ) { beta -> assertEquals(ElixirSdkAssignment.Entry.Named(sdk.name), read { ElixirSdkAssignment.entry(beta) }) }
+    }
+
+    fun testANewUmbrellaAppInheritsTheProjectSdkItsUmbrellaInherits() {
+        val sdk = elixirSdk()
+
+        assertANewUmbrellaAppTakes(
+            tempPath(),
+            { modules ->
+                ElixirSdkAssignment.assignProjectSdk(modules.first().project, sdk)
+                modules.forEach(ElixirSdkAssignment::inherit)
+            },
+        ) { beta -> assertTrue("beta inherits the project SDK", read { ModuleRootManager.getInstance(beta).isSdkInherited }) }
+    }
+
+    fun testANewAppOfAnUmbrellaKeptAsOneModuleStaysAFolder() {
+        val folder = umbrellaFolder(tempPath())
+        folder.opened { project -> removeModule(project, "alpha") }
+
+        folder.write("apps/beta/mix.exs" to mixExs("beta"), "extra/mix.exs" to mixExs("extra"))
+
+        assertEquals(mapOf("hub" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
+    }
+
+    fun testALeftOutAppLeavesItsUmbrellasNewAppsTheirModules() {
+        val folder = umbrellaFolder(tempPath())
+        folder.write("apps/beta/mix.exs" to mixExs("beta"))
+        folder.opened { project -> removeModule(project, "beta") }
+
+        folder.write("apps/gamma/mix.exs" to mixExs("gamma"))
+
+        assertEquals(
+            mapOf("hub" to listOf("."), "alpha" to listOf("apps/alpha"), "gamma" to listOf("apps/gamma")),
+            folder.modulesOnceOpened(),
+        )
+    }
+
+    fun testAFolderTheUserMarkedHoldsNoNewProject() {
+        val folder = ReopenedFolder(tempPath())
+        folder.write("mix.exs" to MIX_EXS)
+        folder.opened { project ->
+            runInEdtAndWait {
+                ModuleRootModificationUtil.updateModel(moduleNamed(project, "test_app")) { model ->
+                    val entry = model.contentEntries.single()
+                    entry.addSourceFolder("${entry.url}/sources", false)
+                    entry.addSourceFolder("${entry.url}/tests_of_mine", true)
+                    entry.addSourceFolder("${entry.url}/resources", JavaResourceRootType.RESOURCE)
+                    entry.addExcludeFolder("${entry.url}/excluded")
+                }
+            }
+        }
+
+        for (marked in listOf("sources", "tests_of_mine", "resources", "excluded")) folder.write("$marked/x/mix.exs" to mixExs("in_$marked"))
+        folder.write("extra/mix.exs" to mixExs("extra"))
+
+        assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
+    }
+
+    /** As npm installs `"phoenix": "file:deps/phoenix"`. */
+    fun testAFetchedDependencyLinkedFromNodeModulesGetsNoModule() {
+        val folder = openedOnceWith()
+
+        folder.write("deps/phoenix/mix.exs" to mixExs("phoenix"), "extra/mix.exs" to mixExs("extra"))
+        folder.link("node_modules/phoenix", "../deps/phoenix")
+
+        assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
+    }
+
+    fun testAMixProjectLinkedFromAnotherFolderGetsOneModule() {
+        val folder = openedOnceWith()
+
+        folder.write("extra/mix.exs" to mixExs("extra"))
+        folder.link("links/another", "../extra")
+
+        assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
+    }
+
+    /** `web` and `api` are content roots of their own, so the scan of `web` doesn't reach `api`. */
+    fun testAMixProjectLinkedFromAnotherModuleGetsOneModule() {
+        val folder = ReopenedFolder(tempPath())
+        folder.write(
+            ".idea/modules.xml" to modulesXml("web/web.iml", "api/api.iml"),
+            "web/web.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
+            "web/mix.exs" to mixExs("web"),
+            "api/api.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
+            "api/mix.exs" to mixExs("api"),
+        )
+        val opened = mapOf("web" to listOf("web"), "api" to listOf("api"))
+        assertEquals("on the first open", opened, folder.modulesOnceOpened())
+
+        folder.link("web/links/api", "../../api")
+        folder.write("web/extra/mix.exs" to mixExs("extra"))
+
+        assertEquals(opened + ("extra" to listOf("web/extra")), folder.modulesOnceOpened())
+    }
+
+    fun testAMixProjectLinkedFromOutsideTheProjectGetsItsModule() {
+        val folder = openedOnceWith()
+
+        folder.write("../shared/mix.exs" to mixExs("shared"))
+        folder.link("links/shared", "../../shared")
+        folder.link("../shared/itself", "../shared")
+
+        val linked = mapOf("test_app" to listOf("."), "shared" to listOf("links/shared"))
+        assertEquals(linked, folder.modulesOnceOpened())
+        assertEquals("on the next open", linked, folder.modulesOnceOpened())
+    }
+
+    /** The link's target holds `api`, so no content root holds the target. */
+    fun testAMixProjectBelowALinkedFolderGetsOneModule() {
+        val folder = ReopenedFolder(tempPath())
+        folder.write(
+            ".idea/modules.xml" to modulesXml("web/web.iml", "apis/api/api.iml"),
+            "web/web.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
+            "web/mix.exs" to mixExs("web"),
+            "apis/api/api.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
+            "apis/api/mix.exs" to mixExs("api"),
+        )
+        val opened = mapOf("web" to listOf("web"), "api" to listOf("apis/api"))
+        assertEquals("on the first open", opened, folder.modulesOnceOpened())
+
+        folder.link("web/links/apis", "../../apis")
+        folder.write("web/extra/mix.exs" to mixExs("extra"))
+
+        assertEquals(opened + ("extra" to listOf("web/extra")), folder.modulesOnceOpened())
+    }
+
+    fun testAMixProjectOutsideTheProjectLinkedTwiceGetsOneModule() {
+        val folder = openedOnceWith()
+
+        folder.write("../shared/mix.exs" to mixExs("shared"))
+        folder.link("links/a", "../../shared")
+        folder.link("links/b", "../../shared")
+
+        val linked = mapOf("test_app" to listOf("."), "shared" to listOf("links/a"))
+        assertEquals(linked, folder.modulesOnceOpened())
+        assertEquals("on the next open", linked, folder.modulesOnceOpened())
+    }
+
+    fun testAFetchedDependencyBelowALinkedFolderGetsNoModule() {
+        val folder = ReopenedFolder(tempPath())
+        folder.write(
+            ".idea/modules.xml" to modulesXml("web/web.iml", "apis/api/api.iml"),
+            "web/web.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
+            "web/mix.exs" to mixExs("web"),
+            "apis/api/api.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
+            "apis/api/mix.exs" to mixExsReturning("[app: :api, deps_path: \"libs\"]"),
+        )
+        val opened = mapOf("web" to listOf("web"), "api" to listOf("apis/api"))
+        assertEquals("on the first open", opened, folder.modulesOnceOpened())
+
+        folder.write("apis/api/libs/phoenix/mix.exs" to mixExs("phoenix"), "web/extra/mix.exs" to mixExs("extra"))
+        folder.link("web/links/apis", "../../apis")
+
+        assertEquals(opened + ("extra" to listOf("web/extra")), folder.modulesOnceOpened())
+    }
+
+    fun testInAProjectOpenedThroughALinkAMixProjectBelowALinkedFolderGetsOneModule() {
+        val parent = tempPath()
+        Files.createSymbolicLink(parent.resolve("work"), Files.createDirectory(parent.resolve("real")))
+        val folder = ReopenedFolder(parent, "work")
+        folder.write(
+            ".idea/modules.xml" to modulesXml("web/web.iml", "apis/api/api.iml"),
+            "web/web.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
+            "web/mix.exs" to mixExs("web"),
+            "apis/api/api.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
+            "apis/api/mix.exs" to mixExs("api"),
+        )
+        val opened = mapOf("web" to listOf("web"), "api" to listOf("apis/api"))
+        assertEquals("on the first open", opened, folder.modulesOnceOpened())
+
+        folder.link("web/links/apis", "../../apis")
+        folder.write("web/extra/mix.exs" to mixExs("extra"))
+
+        assertEquals(opened + ("extra" to listOf("web/extra")), folder.modulesOnceOpened())
+    }
+
+    fun testAFetchedDependencyLinkedInAProjectLinkedFromOutsideGetsNoModule() {
+        val folder = openedOnceWith()
+
+        folder.write("../app/mix.exs" to mixExs("app"), "../app/deps/phoenix/mix.exs" to mixExs("phoenix"))
+        folder.link("../app/node_modules/phoenix", "../deps/phoenix")
+        folder.link("links/app", "../../app")
+
+        assertEquals(mapOf("test_app" to listOf("."), "app" to listOf("links/app")), folder.modulesOnceOpened())
+    }
+
+    /** No deps folder holds a fixture, so only what the scan covers stops these links. */
+    fun testAFixtureLinkedFromOutsideItsTestFolderGetsNoModule() {
+        val folder = openedOnceWith()
+
+        folder.write(
+            "test/fixtures/x/mix.exs" to mixExs("x"),
+            "../app/mix.exs" to mixExs("app"),
+            "../app/test/fixtures/y/mix.exs" to mixExs("y"),
+        )
+        folder.link("fixtures", "test/fixtures")
+        folder.link("../app/fixtures", "test/fixtures")
+        folder.link("links/app", "../../app")
+
+        assertEquals(mapOf("test_app" to listOf("."), "app" to listOf("links/app")), folder.modulesOnceOpened())
+    }
+
+    /** As npm installs `"phoenix": "file:../api/deps/phoenix"`. */
+    fun testADependencyFetchedByAProjectOutsideTheProjectGetsNoModule() {
+        val folder = openedOnceWith()
+
+        folder.write(
+            "../api/mix.exs" to mixExs("api"),
+            "../api/deps/phoenix/mix.exs" to mixExs("phoenix"),
+            "../web/mix.exs" to mixExsReturning("[app: :web, deps_path: \"libs\"]"),
+            "../web/libs/plug/mix.exs" to mixExs("plug"),
+            "extra/mix.exs" to mixExs("extra"),
+        )
+        folder.link("node_modules/phoenix", "../../api/deps/phoenix")
+        folder.link("node_modules/plug", "../../web/libs/plug")
+
+        assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
+    }
+
+    /** The IDE listed `api`'s deps folder before `phoenix` was fetched. */
+    fun testADependencyFetchedSinceItsFolderWasListedGetsNoModule() {
+        val folder = openedOnceWith()
+        folder.write("../api/mix.exs" to mixExs("api"), "../api/deps/plug/mix.exs" to mixExs("plug"))
+        val deps = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(folder.path.resolveSibling("api/deps"))!!
+        assertEquals(listOf("plug"), deps.children.map { it.name })
+
+        folder.write("../api/deps/phoenix/mix.exs" to mixExs("phoenix"), "extra/mix.exs" to mixExs("extra"))
+        folder.link("node_modules/phoenix", "../../api/deps/phoenix")
+
+        assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
+    }
+
+    fun testAFetchedDependencyLinkedBesideTheProjectThatFetchedItGetsNoModule() {
+        val folder = openedOnceWith()
+
+        folder.write("../app/mix.exs" to mixExs("app"), "../app/deps/phoenix/mix.exs" to mixExs("phoenix"))
+        folder.link("links/app", "../../app")
+        folder.link("node_modules/phoenix", "../../app/deps/phoenix")
+
+        assertEquals(mapOf("test_app" to listOf("."), "app" to listOf("links/app")), folder.modulesOnceOpened())
+    }
+
+    fun testInAProjectOpenedThroughALinkAFetchedDependencyLinkedFromNodeModulesGetsNoModule() {
+        val parent = tempPath()
+        Files.createSymbolicLink(parent.resolve("work"), Files.createDirectory(parent.resolve("real")))
+        val folder = ReopenedFolder(parent, "work")
+        folder.write("mix.exs" to MIX_EXS)
+        assertEquals("on the first open", mapOf("test_app" to listOf(".")), folder.modulesOnceOpened())
+
+        folder.write("deps/phoenix/mix.exs" to mixExs("phoenix"), "extra/mix.exs" to mixExs("extra"))
+        folder.link("node_modules/phoenix", "../deps/phoenix")
+
+        assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
+    }
+
+    /** Its module's file doesn't exclude the deps folder, as one the plugin makes does. */
+    fun testAProjectInWhatWasTheDepsFolderGetsItsModule() {
+        val folder = openedOnceWith(
+            "mix.exs" to mixExsReturning("[app: :test_app, deps_path: \"libs\"]"),
+            ".idea/modules.xml" to modulesXml("test_app.iml"),
+            "test_app.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
+        )
+
+        folder.write("mix.exs" to MIX_EXS, "libs/extra/mix.exs" to mixExs("extra"))
+
+        assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("libs/extra")), folder.modulesOnceOpened())
+    }
+
+    fun testAMixExsAtAJavaModulesRootGivesItTheFacet() {
+        val folder = ReopenedFolder(tempPath())
+        folder.write(".idea/modules.xml" to modulesXml("java/java.iml"), "java/java.iml" to moduleFile("JAVA_MODULE"))
+        folder.modulesOnceOpened()
+
+        folder.write("java/mix.exs" to mixExs("java"), "java/test/fixtures/x/mix.exs" to mixExs("x"))
+
+        folder.opened { project ->
+            assertEquals(mapOf("java" to listOf("java")), folder.modules(project))
+            val java = moduleNamed(project, "java")
+            assertNotNull("java's Elixir facet", read { FacetManager.getInstance(java).getFacetByType(Facet.ID) })
+            val entry = read { ModuleRootManager.getInstance(java).contentEntries.single() }
+            assertContainsElements(entry.sourceFolders.map { it.url.removePrefix("${entry.url}/") }, "lib", "test")
+        }
+    }
+
+    fun testAProjectWhoseModuleFilesWereNotCommittedGetsItsModules() =
+        assertUncommittedModuleFilesAreMadeAgain(tempPath()) { made ->
+            assertEquals("${made.name}'s module type", ELIXIR_MODULE_TYPE_ID, ModuleType.get(made).id)
+        }
+
+    fun testInASeededProjectWhoseModuleFilesAreGoneAnUntickedAppStaysOut() {
+        val folder = umbrellaFolder(tempPath())
+        folder.write("apps/beta/mix.exs" to mixExs("beta"))
+        import(folder, "hub", "alpha")
+        val imported = mapOf("hub" to listOf("."), "alpha" to listOf("apps/alpha"))
+        assertEquals("on the first open", imported, folder.modulesOnceOpened())
+
+        folder.delete("hub.iml", "apps/alpha/alpha.iml")
+
+        assertEquals(imported, folder.modulesOnceOpened())
+    }
+
+    fun testAnEmptyModuleBesideRootedOnesIsReplaced() {
+        val folder = umbrellaFolder(tempPath())
+        folder.write("apps/gamma/mix.exs" to mixExs("gamma"))
+        folder.modulesOnceOpened()
+        val files = folder.moduleFiles()
+
+        folder.delete("apps/gamma/gamma.iml")
+
+        assertEquals(
+            mapOf("hub" to listOf("."), "alpha" to listOf("apps/alpha"), "gamma" to listOf("apps/gamma")),
+            folder.modulesOnceOpened(),
+        )
+        assertEquals("the module files modules.xml names", files, folder.moduleFiles())
+    }
+
+    fun testAnEmptyModuleOfAProjectNotSeenBeforeIsReplaced() {
+        val folder = umbrellaFolder(tempPath())
+        folder.modulesOnceOpened()
+
+        folder.write(
+            "apps/gamma/mix.exs" to mixExs("gamma"),
+            ".idea/modules.xml" to modulesXml("hub.iml", "apps/alpha/alpha.iml", "apps/gamma/renamed.iml"),
+        )
+
+        assertEquals(
+            mapOf("hub" to listOf("."), "alpha" to listOf("apps/alpha"), "renamed" to listOf("apps/gamma")),
+            folder.modulesOnceOpened(),
+        )
+    }
+
+    fun testAnUnseededProjectLackingAModuleIsLeftAlone() {
+        val folder = openedOnceWith(
+            ".idea/modules.xml" to modulesXml("test_app.iml"),
+            "test_app.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
+            "backend/mix.exs" to mixExs("backend"),
+        )
+
+        folder.write("extra/mix.exs" to mixExs("extra"))
+
+        assertEquals(mapOf("test_app" to listOf(".")), folder.modulesOnceOpened())
+    }
+
+    fun testAnUnseededProjectWithAnEmptyModuleOutsideTheRootedOneIsLeftAlone() {
+        val folder = openedOnceWith(
+            ".idea/modules.xml" to modulesXml("test_app.iml", "../outside/outside.iml"),
+            "test_app.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
+            "../outside/mix.exs" to mixExs("outside"),
+        )
+
+        folder.write("extra/mix.exs" to mixExs("extra"))
+
+        assertEquals(mapOf("test_app" to listOf("."), "outside" to emptyList()), folder.modulesOnceOpened())
+    }
+
+    fun testAnOpenThatFindsNoModuleMakesAndSeedsNothing() {
+        val folder = ReopenedFolder(tempPath())
+        folder.write(".idea/misc.xml" to "<project version=\"4\" />\n", "mix.exs" to MIX_EXS, "backend/mix.exs" to mixExs("backend"))
+        assertEquals("with no module", emptyMap<String, List<String>>(), folder.opened(::openAsItIs, folder::modules))
+
+        folder.write(
+            ".idea/modules.xml" to modulesXml("test_app.iml"),
+            "test_app.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
+            "extra/mix.exs" to mixExs("extra"),
+        )
+
+        assertEquals("unseeded, lacking backend", mapOf("test_app" to listOf(".")), folder.modulesOnceOpened())
+    }
+
+    fun testAFirstOpenMakesOneModuleForEachProject() {
+        val folder = ReopenedFolder(tempPath())
+        folder.write("mix.exs" to MIX_EXS, "backend/mix.exs" to mixExs("backend"))
+
+        assertEquals(mapOf("test_app" to listOf("."), "backend" to listOf("backend")), folder.modulesOnceOpened())
+    }
+
+    fun testNothingUnderASkippedFolderIsRefreshed() {
+        val skipped = listOf("_build", "assets", "priv", "test/fixtures")
+        val folder = openedOnceWith(*skipped.map { "$it/early/a.txt" to "" }.toTypedArray())
+
+        for (each in skipped) folder.write("$each/late/a.txt" to "")
+        folder.write("extra/mix.exs" to mixExs("extra"))
+
+        folder.opened {
+            assertEquals(
+                "the folders the VFS holds, which extra's was read from disk into",
+                skipped.associateWith { listOf("early") } + ("extra" to listOf("mix.exs")),
+                (skipped + "extra").associateWith { each ->
+                    val file = VfsUtil.findFile(folder.path.resolve(each), false) as NewVirtualFile?
+                    file?.cachedChildren.orEmpty().map { it.name } - "extra.iml"
+                },
+            )
+        }
+    }
+
+    private fun tempPath(): Path = createTempDir("open_scan").toPath()
+
+    private fun elixirSdk(): Sdk = runInEdtAndGet {
+        SdkFixtures.register(SdkFixtures.elixirSdk("Umbrella Elixir", fakeHome("elixir/umbrella")), testRootDisposable)
+    }
+
+    /** A folder holding `:test_app`'s `mix.exs` and [files], opened once. */
+    private fun openedOnceWith(vararg files: Pair<String, String>): ReopenedFolder = ReopenedFolder(tempPath()).apply {
+        write("mix.exs" to MIX_EXS, *files)
+        modulesOnceOpened()
+    }
+
+    /** As File > Open on a project with its `.idea` ends where nothing configures it. */
+    private fun openAsItIs(dir: Path): Project = runBlocking {
+        ProjectManagerEx.getInstanceEx().openProjectAsync(dir, createTestOpenProjectOptions())
+    } ?: error("$dir opened no project")
+
+    /** Imports [folder] with only the apps [ticked], as New Project from Existing Sources does before it opens the project. */
+    private fun import(folder: ReopenedFolder, vararg ticked: String) = made(folder) { project ->
+        runInEdtAndWait {
+            val builder = Builder()
+            builder.setProjectRoot(writtenFolder(folder.path.toFile()))
+            builder.list = builder.list.filter { it.name in ticked }
+            assertEquals("the ticked apps", ticked.toSet(), builder.list.filter(builder::isMarked).map { it.name }.toSet())
+            builder.commit(project, null, DefaultModulesProvider.createForProject(project), null)
+        }
+    }
+
+    /** Makes [folder] a project as a small IDE's New Project wizard does over a folder with sources. */
+    private fun createdByTheWizard(folder: ReopenedFolder) = made(folder) { project ->
+        runBlocking { runDirectoryProjectConfigurators(folder.path, project, newProject = true) }
+    }
+
+    private fun made(folder: ReopenedFolder, make: (Project) -> Unit) {
+        val project = ProjectManagerEx.getInstanceEx().newProject(folder.path, createTestOpenProjectOptions())!!
+        try {
+            make(project)
+        } finally {
+            closeSaved(project)
+        }
+    }
+}

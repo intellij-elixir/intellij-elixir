@@ -14,6 +14,7 @@ import com.intellij.openapi.module.ModifiableModuleModel
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.module.ModuleType
+import com.intellij.openapi.module.ModuleUtilCore
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.coroutineToIndicator
@@ -41,6 +42,7 @@ import org.elixir_lang.mix.project.OtpApp
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator
 import org.elixir_lang.mix.project.canonicalFolderMarks
 import org.elixir_lang.mix.project.found.Umbrellas
+import org.elixir_lang.mix.project.found.folder
 import org.elixir_lang.mix.sync.MixDepsSyncService
 import org.elixir_lang.mix.sync.SyncRequest
 import org.elixir_lang.sdk.condition.byName
@@ -73,12 +75,54 @@ object Project {
         return otpAppsIn(walk(ScanRule(project, root, elixirRoots), indicator), elixirRoots)
     }
 
-    /** The root of [rule] and the folders under it that it lets a scan into, a level at a time. */
-    private fun walk(rule: ScanRule, indicator: ProgressIndicator): List<VirtualFile> {
+    /**
+     * The Mix projects at and under each of the open [project]'s [roots], outermost first, leaving out a root an earlier
+     * one's scan went into, and those in the folders [alsoIn] that a scan of the project's folder, or else of the folder
+     * holding each, would go into.
+     */
+    suspend fun findOtpApps(project: Project, roots: Collection<VirtualFile>, alsoIn: Collection<VirtualFile>): List<OtpApp> =
+        withContext(Dispatchers.IO) {
+            coroutineToIndicator { indicator ->
+                val elixirRoots = elixirContentRoots(project)
+                val entered = LinkedHashSet<VirtualFile>()
+                for (root in roots.sortedBy { it.path.length }) {
+                    if (root !in entered) entered += walk(ScanRule(project, root, elixirRoots), indicator, ::refreshThese)
+                }
+
+                val projectFolder = project.folder()
+                val alsoInByRoot = alsoIn.filter { it !in entered }.groupBy { folder ->
+                    projectFolder?.takeIf { VfsUtilCore.isAncestor(it, folder, false) } ?: folder.parent ?: folder
+                }
+                for ((root, folders) in alsoInByRoot) {
+                    val onTheWay = folders.flatMapTo(HashSet()) { generateSequence(it, VirtualFile::getParent).takeWhile { above -> above != root } }
+                    entered += walk(ScanRule(project, root, elixirRoots), indicator, ::refreshThese, onTheWay::contains).filter(folders::contains)
+                }
+
+                otpAppsIn(entered, elixirRoots)
+            }
+        }
+
+    /** Reads each of [folders] again from disk: which files it holds, and its `mix.exs`. */
+    private fun refreshThese(folders: List<VirtualFile>) {
+        // Refreshing a folder reads no file it already knew.
+        VfsUtil.markDirtyAndRefresh(false, false, true, *(folders + folders.mapNotNull(::findMixExs)).toTypedArray())
+    }
+
+    /**
+     * The root of [rule] and the folders under it that [rule] lets a scan into, only those that are [among], a level at a
+     * time, each given to [before] first.
+     */
+    private fun walk(
+        rule: ScanRule,
+        indicator: ProgressIndicator,
+        before: (List<VirtualFile>) -> Unit = {},
+        among: (VirtualFile) -> Boolean = { true },
+    ): List<VirtualFile> {
         val entered = mutableListOf<VirtualFile>()
         var level = listOf(rule.root)
 
         while (level.isNotEmpty()) {
+            before(level)
             entered += level
             level = level.flatMap { folder ->
                 LOG.debug("visiting $folder")
@@ -86,7 +130,7 @@ object Project {
                 indicator.text2 = folder.path
 
                 rule.enter(folder)
-                folder.children.filter { it.isDirectory && !rule.skips(it) && !it.isRecursiveOrCircularSymlink }
+                folder.children.filter { among(it) && it.isDirectory && !rule.skips(it) && !it.isRecursiveOrCircularSymlink }
             }
         }
 
@@ -146,21 +190,26 @@ object Project {
      * IDE. A handed model is left to its caller to commit, as Project Structure commits its own on OK;
      * the project's is committed here. Each module gets the Elixir facet where its type takes one, one new in a handed
      * model into that model, and a reused one that takes it gets its Mix folders marked too.
-     * The apps' Mix dependency libraries are synced once their model commits.
+     * The apps' Mix dependency libraries are synced once their model commits. An app of [replacing] is made in place of
+     * the module there, under its name and in its file.
      */
     @RequiresEdt
     fun createModulesForOtpApps(
         project: Project,
         otpApps: List<OtpApp>,
         handedModuleModel: ModifiableModuleModel?,
-        projectRoot: VirtualFile?
+        projectRoot: VirtualFile?,
+        replacing: Map<OtpApp, Module> = emptyMap(),
     ): List<Module> =
         if (otpApps.isNotEmpty()) {
             val moduleModel = handedModuleModel ?: ModuleManager.getInstance(project).getModifiableModel()
             val moduleNames = moduleNameForOtpApps(otpApps, projectRoot)
             val importedRoots = otpApps.map(OtpApp::root)
             val (modules, rootModels) = otpApps
-                .map { createModuleForOtpApp(it, moduleModel, moduleNames.getValue(it), projectRoot, importedRoots) }
+                .map { app ->
+                    replacing[app]?.let { replaceModule(app, it, moduleModel, importedRoots) }
+                        ?: createModuleForOtpApp(app, moduleModel, moduleNames.getValue(app), projectRoot, importedRoots)
+                }
                 .unzip()
 
             WriteAction.run<Throwable> {
@@ -257,27 +306,46 @@ object Project {
         return names.firstNotNullOf { name ->
             val named = moduleModel.findModuleByName(name)
             when {
-                named == null -> newModuleForOtpApp(otpApp, moduleModel, name, name == moduleName, importedRoots)
+                named == null -> newModuleForOtpApp(
+                    otpApp, moduleModel, "${otpApp.root.canonicalPath}${File.separator}/$name.iml",
+                    // The app's own module file is under its own name, so a path name's module has none.
+                    hasModuleFile = otpApp.ideaModuleFile != null && name == moduleName, importedRoots,
+                )
                 otpApp.root in ModuleRootManager.getInstance(named).contentRoots -> named to null
                 else -> null
             }
         }
     }
 
-    /** [otpApp]'s new module [name], imported beside the apps at [importedRoots]. */
+    /** [otpApp]'s new module, under [replaced]'s name and in its file. */
+    @RequiresEdt
+    private fun replaceModule(
+        otpApp: OtpApp,
+        replaced: Module,
+        moduleModel: ModifiableModuleModel,
+        importedRoots: Collection<VirtualFile>,
+    ): Pair<Module, ModifiableRootModel?> {
+        val file = moduleFilePath(replaced)
+        moduleModel.disposeModule(replaced)
+        return newModuleForOtpApp(otpApp, moduleModel, file, hasModuleFile = false, importedRoots)
+    }
+
+    /** The path of [module]'s file, whether or not it is on disk. */
+    internal fun moduleFilePath(module: Module): String = "${ModuleUtilCore.getModuleDirPath(module)}/${module.name}.iml"
+
+    /** [otpApp]'s new module in [file], which [hasModuleFile] says is there, imported beside the apps at [importedRoots]. */
     @RequiresEdt
     private fun newModuleForOtpApp(
         otpApp: OtpApp,
         moduleModel: ModifiableModuleModel,
-        name: String,
-        isOwnName: Boolean,
+        file: String,
+        hasModuleFile: Boolean,
         importedRoots: Collection<VirtualFile>,
     ): Pair<Module, ModifiableRootModel?> {
         val shape = ModuleShape.getInstance()
-        val module = moduleModel.newModule("${otpApp.root.canonicalPath}${File.separator}/$name.iml", shape.moduleTypeId())
+        val module = moduleModel.newModule(file, shape.moduleTypeId())
 
-        // The app's own module file is under its own name, so a path name's module has none.
-        return module to if (otpApp.ideaModuleFile == null || !isOwnName) {
+        return module to if (!hasModuleFile) {
             ReadAction.computeBlocking<ModifiableRootModel, Throwable> {
                 ModuleRootManager.getInstance(module).modifiableModel.also {
                     addFolders(it, otpApp.root, importedRoots)

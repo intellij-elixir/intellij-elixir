@@ -2,7 +2,6 @@ package org.elixir_lang.mix.project
 
 import com.intellij.compiler.CompilerWorkspaceConfiguration
 import com.intellij.configurationStore.saveSettings
-import com.intellij.ide.impl.ProjectUtil
 import com.intellij.notification.Notification
 import com.intellij.notification.NotificationsManager
 import com.intellij.openapi.components.PersistentStateComponent
@@ -38,12 +37,15 @@ import com.intellij.testFramework.createTestOpenProjectOptions
 import com.intellij.testFramework.runInEdtAndWait
 import kotlinx.coroutines.runBlocking
 import org.elixir_lang.configuration.ElixirCompilerSettings
+import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.read
 import org.elixir_lang.junit.settleSdkNotices
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.Project.saveModules
 import org.elixir_lang.mix.project._import.Builder
+import org.elixir_lang.mix.project.found.moduleFile
+import org.elixir_lang.mix.project.found.modulesXml
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.choice.RecordedChooser
@@ -205,8 +207,8 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
 
         opened(
             ::mixExsOpen,
-            ".idea/modules.xml" to MODULES_XML,
-            "test_app.iml" to TEST_APP_IML,
+            ".idea/modules.xml" to modulesXml("test_app.iml"),
+            "test_app.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
         ) { project ->
             assertEquals("the questions asked", emptyList<String>(), asked)
             assertEquals("the project's output", null, CompilerProjectExtension.getInstance(project)!!.compilerOutputUrl)
@@ -216,7 +218,7 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
     fun testAStaleModuleFileWithNoIdeaIsReplacedWithoutAQuestion() {
         val asked = askedAnsweringYes()
 
-        opened(::fileOpen, "test_app.iml" to TEST_APP_IML) { project ->
+        opened(::fileOpen, "test_app.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID)) { project ->
             assertEquals("the questions asked", emptyList<String>(), asked)
             assertEquals("test_app", module(project).name)
         }
@@ -270,19 +272,8 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
         assertTrue("${module.name}'s own output: ${extension.compilerOutputUrl}", extension.isCompilerOutputPathInherited)
     }
 
-    /** As File > Open on a folder ends. */
-    private fun fileOpen(dir: Path): Project = fileOpenOn(dir, dir)
-
     /** As File > Open on the folder's `mix.exs` ends. */
     private fun mixExsOpen(dir: Path): Project = fileOpenOn(dir.resolve("mix.exs"), dir)
-
-    /**
-     * As File > Open on [target], in the project folder [dir], ends. File > Open runs the directory configurators on a
-     * folder no other processor opens; the test options turn them off, and from 2026.3 the platform's processor keeps that.
-     */
-    private fun fileOpenOn(target: Path, dir: Path): Project = runBlocking {
-        ProjectUtil.openOrImportAsync(target, createTestOpenProjectOptions().copy(projectRootDir = dir, runConfigurators = true))
-    } ?: error("File > Open on $target opened no project")
 
     /**
      * Settings for New Projects' Use Mix compiler set to [use] and saved, as a new project takes it from the default
@@ -342,23 +333,3 @@ internal class CacheFileState : PersistentStateComponent<Element> {
 
     override fun loadState(state: Element) = Unit
 }
-
-/** An `.idea` whose one module is `test_app.iml`, beside the project's `mix.exs`. */
-private const val MODULES_XML = $$"""<?xml version="1.0" encoding="UTF-8"?>
-<project version="4">
-  <component name="ProjectModuleManager">
-    <modules>
-      <module fileurl="file://$PROJECT_DIR$/test_app.iml" filepath="$PROJECT_DIR$/test_app.iml" />
-    </modules>
-  </component>
-</project>
-"""
-
-private const val TEST_APP_IML = $$"""<?xml version="1.0" encoding="UTF-8"?>
-<module type="ELIXIR_MODULE" version="4">
-  <component name="NewModuleRootManager" inherit-compiler-output="true">
-    <content url="file://$MODULE_DIR$" />
-    <orderEntry type="sourceFolder" forTests="false" />
-  </component>
-</module>
-"""
