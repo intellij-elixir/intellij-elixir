@@ -581,6 +581,50 @@ class ConfigureFromPinsTest : HeavyTestCase() {
         assertNull(sdkOf(alpha))
     }
 
+    fun testAModuleClickedWhileTheProjectSdkItAloneInheritsIsConfiguredLeavesThatToItsPins() {
+        val alpha = elixirModule("alpha").also { ModuleRootModificationUtil.setSdkInherited(it) }
+        val erlang27 = install("27", "27.3.4")
+        val erlang26 = install("26", "26.2.5")
+
+        clickTogether(
+            listOf(PinsTarget.ProjectSdk(pins(erlang27), listOf(alpha))),
+            listOf(PinsTarget.OfModule(alpha, pins(erlang26))),
+        )
+
+        assertPairedWithErlangAt(ProjectRootManager.getInstance(project).projectSdk!!, erlang27)
+        assertPairedWithErlangAt(sdkOf(alpha)!!, erlang26)
+    }
+
+    fun testTheProjectSdkClickedAgainForMoreModulesGoesByTheNewerPins() {
+        val (alpha, beta) = listOf("alpha", "beta").map { name -> elixirModule(name).also { ModuleRootModificationUtil.setSdkInherited(it) } }
+        val erlang26 = install("26", "26.2.5")
+
+        val told = cantRunNotices(project) {
+            clickTogether(
+                listOf(PinsTarget.ProjectSdk(pins(install("27", "27.3.4")), listOf(alpha))),
+                listOf(PinsTarget.ProjectSdk(pins(erlang26), listOf(alpha, beta))),
+            )
+        }
+
+        assertEmpty(told.map(::textOf))
+        assertPairedWithErlangAt(ProjectRootManager.getInstance(project).projectSdk!!, erlang26)
+    }
+
+    fun testTheProjectSdkClickedAgainForFewerModulesKeepsTheEarlierPinsAsTheLaterDiffer() {
+        val (alpha, beta) = listOf("alpha", "beta").map { name -> elixirModule(name).also { ModuleRootModificationUtil.setSdkInherited(it) } }
+        val erlang27 = install("27", "27.3.4")
+
+        val told = cantRunNotices(project) {
+            clickTogether(
+                listOf(PinsTarget.ProjectSdk(pins(erlang27), listOf(alpha, beta))),
+                listOf(PinsTarget.ProjectSdk(pins(install("26", "26.2.5")), listOf(alpha))),
+            )
+        }
+
+        assertPairedWithErlangAt(ProjectRootManager.getInstance(project).projectSdk!!, erlang27)
+        assertEquals(listOf(PINS_DIFFER), told.map(::textOf))
+    }
+
     fun testAModuleWhoseConfiguringHasEndedIsConfiguredAgainWhileAnothersRuns() {
         val alpha = elixirModule("alpha")
         val beta = elixirModule("beta")
@@ -666,6 +710,22 @@ class ConfigureFromPinsTest : HeavyTestCase() {
         )
 
         assertPairedWithErlangAt(sdkOf(app)!!, erlang26)
+    }
+
+    fun testAnUmbrellaRootClickedAgainWithoutItsAppGoesByTheNewerPinsAndTheAppKeepsItsEntry() {
+        val root = elixirModule("umbrella")
+        val app = elixirModule("app").also { ModuleRootModificationUtil.setSdkInherited(it) }
+        val erlang26 = install("26", "26.2.5")
+        fun appsEntry() = ReadAction.computeBlocking<ElixirSdkAssignment.Entry, Throwable> { ElixirSdkAssignment.entry(app) }
+        val before = appsEntry()
+
+        clickTogether(
+            listOf(PinsTarget.OfModule(root, pins(install("27", "27.3.4")), listOf(app))),
+            listOf(PinsTarget.OfModule(root, pins(erlang26))),
+        )
+
+        assertPairedWithErlangAt(sdkOf(root)!!, erlang26)
+        assertEquals(before, appsEntry())
     }
 
     /** An SDK the user picks, on no pin's install. */

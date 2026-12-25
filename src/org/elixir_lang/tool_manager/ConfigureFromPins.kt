@@ -72,6 +72,8 @@ internal sealed interface PinsTarget {
 
 /** A clicked [target], and the SDK each place it writes had at the click. */
 internal class ClickedTarget @RequiresReadLock constructor(private val project: Project, val target: PinsTarget) {
+    private val apps: Set<Module> = (target as? PinsTarget.OfModule)?.apps.orEmpty().toSet()
+
     /** By module, the project SDK under null. [reread] after a call's own write, which is no pick of the user's. */
     private val atTheClick: MutableMap<Module?, Held> = places().associateWithTo(mutableMapOf(), ::read)
 
@@ -83,13 +85,13 @@ internal class ClickedTarget @RequiresReadLock constructor(private val project: 
 
     /**
      * Whether the user still waits for its SDK: since the click they have cancelled no page for it and picked no other SDK,
-     * and none of [clicks] came later for the same modules, which then go by its pins.
+     * and none of [clicks] came later for all it writes but its [apps], which then goes by the later one's pins.
      */
     @RequiresEdt
     fun isWanted(clicks: List<ClickedTarget>): Boolean = !cancelled && isNewestOf(clicks) && isUnpicked()
 
     private fun isNewestOf(clicks: List<ClickedTarget>): Boolean =
-        clicks.lastOrNull { it.target.modules == target.modules }.let { it == null || it === this }
+        clicks.lastOrNull { it.atTheClick.keys.containsAll(atTheClick.keys - apps) }.let { it == null || it === this }
 
     /** Whether [target] is still there, and the user has picked no other SDK for it since the click. */
     private fun isUnpicked(): Boolean = when (target) {
@@ -110,10 +112,8 @@ internal class ClickedTarget @RequiresReadLock constructor(private val project: 
         places.associateWithTo(atTheClick, ::read)
     }
 
-    private fun places(): List<Module?> {
-        val apps = (target as? PinsTarget.OfModule)?.apps.orEmpty()
-        return (target.modules + apps).filterNot { it.isDisposed } + if (target.writesTheProjectSdk) listOf(null) else emptyList()
-    }
+    private fun places(): List<Module?> =
+        (target.modules + apps).filterNot { it.isDisposed } + if (target.writesTheProjectSdk) listOf(null) else emptyList()
 
     /** The SDK a place names, if any, and whether an `ELIXIR_MODULE` inherits the project SDK instead. */
     private class Held(val name: String?, val sdk: Sdk?, val inherits: Boolean = false)
@@ -237,7 +237,7 @@ internal class ConfigureFromPins(
         val sentences = mutableListOf<String>()
         val toChoose = mutableListOf<Module>()
         fun tell(targets: Collection<ClickedTarget>, why: (names: String) -> String) {
-            if (targets.isNotEmpty()) sentences += why(targets.flatMap { it.target.names }.inSentence())
+            if (targets.isNotEmpty()) sentences += why(targets.flatMap { it.target.names }.distinct().inSentence())
         }
         fun tellToChoose(targets: Collection<ClickedTarget>, why: (names: String) -> String) {
             tell(targets, why)
