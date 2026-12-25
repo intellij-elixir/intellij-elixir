@@ -1169,15 +1169,26 @@ internal class Run(
 
     /**
      * What each call, bitstring segment and variable of a module body or the file's top level expanded as, which the
-     * walk evaluates as it reaches their statements. A definition's records are its module's, which load with it.
+     * walk evaluates as it reaches their statements. A definition's records are its module's.
      */
     val bodyDispatches = ModuleClauses.Dispatches()
 
     /** The escaped block of each `quote` of a module body or the file's top level. */
-    val bodyQuotes = ModuleClauses.Quotes()
+    val bodyQuotes = Quotes()
 
     /** Where each tuple of a module body's or the file's top level's quotes and dispatch records was written. */
     val bodyPlaces = ModuleClauses.Places()
+
+    private val bodyTrees = BodyTrees(bodyDispatches, bodyQuotes, bodyPlaces, this)
+
+    /** [node], a statement of a module body or the file's top level, as it expanded so far. */
+    fun bodyTree(node: ElixirAst): ElixirAst = bodyTrees.of(node)
+
+    /**
+     * The written nodes [node], which the evaluator is given, stands for, outermost first: what the walk knows its units
+     * by. `null` where it is itself a written node.
+     */
+    fun writtenOf(node: ElixirAst): List<ElixirAst>? = bodyTrees.writtenOf(node)
 
     /** The file's top-level statements. */
     val fileStatements = Statements(level)
@@ -1189,7 +1200,7 @@ internal class Run(
     fun dispatchesAt(env: Env): ModuleClauses.Dispatches? =
         if (inBody(env)) bodyDispatches else compiling[env.module]?.dispatches
 
-    fun quotesAt(env: Env): ModuleClauses.Quotes? =
+    fun quotesAt(env: Env): Quotes? =
         if (inBody(env)) bodyQuotes else compiling[env.module]?.quotes
 
     fun placesAt(env: Env): ModuleClauses.Places? =
@@ -1246,7 +1257,7 @@ internal class Run(
 
     /** A module body's code, or the file's where [module] is `null`, as the clauses the evaluator reads it through. */
     fun bodyClauses(module: String?): ModuleClauses =
-        ModuleClauses(module ?: "nil", emptyMap(), ModuleClauses.Source.SOURCE, bodyQuotes, bodyDispatches, bodyPlaces, virtualFile)
+        ModuleClauses(module ?: "nil", emptyMap(), ModuleClauses.Source.SOURCE, bodyTrees.records, virtualFile)
 
     /**
      * For each local call whose arguments are being expanded, or default argument, innermost last, the local calls in

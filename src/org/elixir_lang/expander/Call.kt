@@ -107,10 +107,7 @@ internal fun recordImport(nameArity: NameArity, receiver: String, env: Env, run:
     if (env.function != null && receiver != env.module) run.compiling[env.module]?.imports?.put(nameArity, receiver)
 }
 
-/**
- * [node] expanded as [dispatched], which the evaluator runs it as: when its function is called, or where the walk
- * runs the body it is in.
- */
+/** [node] expanded as [dispatched]. */
 internal fun recordDispatch(node: ElixirAst, dispatched: ModuleClauses.Dispatched, env: Env, run: Run) {
     run.dispatchesAt(env)?.put(node, dispatched)
     run.carryPlaces(run.placesAt(env), dispatched.evaluated)

@@ -23,8 +23,8 @@ internal fun expandWith(node: ElixirAst.Call, state: ExState, env: Env, run: Run
     return mapfold(clauses, state, env, run) { clause, s, e ->
         when {
             !isCall(clause, "<-", 2) -> Expander.expand(clause, s, e, run)
-            !GENERATOR_RIGHT_SIDE_SCOPED.isSufficient(run.level) && isVariable((clause as ElixirAst.Call).arguments!![0]) -> {
-                val callee = clause.callee as ElixirAst.Literal.Atom
+            isWithMatch(clause, run.level) -> {
+                val callee = (clause as ElixirAst.Call).callee as ElixirAst.Literal.Atom
 
                 Expander.expand(ElixirAst.Call(clause.meta, ElixirAst.Literal.Atom(callee.meta, "="), clause.arguments), s, e, run)
             }
@@ -56,6 +56,11 @@ internal fun expandWith(node: ElixirAst.Call, state: ExState, env: Env, run: Run
         }
     }.endConstruct(node, env, run) { (it as ElixirAst.ListNode).elements }
 }
+
+/** Whether `expand_with/2` rewrites [clause], a `with`'s, from `var <- e` to `var = e`, as it does before 1.13. */
+internal fun isWithMatch(clause: ElixirAst, level: ElixirLanguageLevel): Boolean =
+    !GENERATOR_RIGHT_SIDE_SCOPED.isSufficient(level) &&
+        isCall(clause, "<-", 2) && isVariable((clause as ElixirAst.Call).arguments!![0])
 
 /** `left <- right` in `with` or `for`: its left as a head. */
 internal fun leftArrow(node: ElixirAst.Call, state: ExState, env: Env, run: Run): Expansion {

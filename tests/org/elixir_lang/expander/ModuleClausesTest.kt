@@ -8,7 +8,7 @@ import org.elixir_lang.lowering.inspect
 
 /**
  * The clauses a source module loads with: each definition its table holds, with the arguments, guards and body of each
- * clause as `def_to_clauses/6` gives them, and the escaped block of each `quote` a body holds.
+ * clause as `def_to_clauses/6` gives them, a `quote` as its escaped block.
  */
 class ModuleClausesTest : ExpanderTestCase() {
     override val exports: Exports = AttributeFixtures.EXPORTS
@@ -90,7 +90,7 @@ class ModuleClausesTest : ExpanderTestCase() {
             """
             module Elixir.A from a.ex
               def f/0: () -> 1
-              defmacro n/0: () -> quote(location: :keep, do: v) quoted {:{}, [], [:v, [keep: {"/project/a.ex", 4}], A]}
+              defmacro n/0: () -> {:{}, [], [:v, [keep: {"/project/a.ex", 4}], A]}
             """,
         )
 
@@ -105,7 +105,7 @@ class ModuleClausesTest : ExpanderTestCase() {
             """,
             """
             module Elixir.A from a.ex
-              defmacro m/0: () -> quote(location: :keep, do: v) quoted {:{}, [], [:v, [keep: {"/project/a.ex", 3}], A]}
+              defmacro m/0: () -> {:{}, [], [:v, [keep: {"/project/a.ex", 3}], A]}
             """,
             os = OS.Linux,
         )
@@ -133,7 +133,7 @@ class ModuleClausesTest : ExpanderTestCase() {
             """,
             """
             module Elixir.A from a.ex
-              defmacro m/0: () -> quote(location: :keep, do: v) quoted {:{}, [], [:v, [keep: {"/project/a.ex", 3}], A]}
+              defmacro m/0: () -> {:{}, [], [:v, [keep: {"/project/a.ex", 3}], A]}
             """,
             directories = { "/project" },
             os = OS.Linux,
@@ -150,7 +150,7 @@ class ModuleClausesTest : ExpanderTestCase() {
             """,
             """
             module Elixir.A from a.ex
-              defmacro m/0: () -> quote(location: :keep, do: v) quoted {:{}, [], [:v, [keep: {"/project/a.ex", 3}], A]}
+              defmacro m/0: () -> {:{}, [], [:v, [keep: {"/project/a.ex", 3}], A]}
             """,
             os = OS.Linux,
         )
@@ -166,7 +166,7 @@ class ModuleClausesTest : ExpanderTestCase() {
             """,
             """
             module Elixir.A from a.ex
-              defmacro m/0: () -> quote(location: :keep, do: v) quoted {:{}, [], [:v, [keep: {"/project/b/../a.ex", 3}], A]}
+              defmacro m/0: () -> {:{}, [], [:v, [keep: {"/project/b/../a.ex", 3}], A]}
             """,
             os = OS.Linux,
         )
@@ -182,7 +182,7 @@ class ModuleClausesTest : ExpanderTestCase() {
             """,
             """
             module Elixir.A from a.ex
-              defmacro m/0: () -> quote(location: :keep, do: v) quoted {:{}, [], [:v, [keep: {"C:/project/a.ex", 3}], A]}
+              defmacro m/0: () -> {:{}, [], [:v, [keep: {"C:/project/a.ex", 3}], A]}
             """,
             file = "C:/project/a.ex",
             os = OS.Windows,
@@ -199,7 +199,7 @@ class ModuleClausesTest : ExpanderTestCase() {
             """,
             """
             module Elixir.A from a.ex
-              defmacro m/0: () -> quote(location: :keep, do: v) quoted {:{}, [], [:v, [keep: {"//server/share/a.ex", 3}], A]}
+              defmacro m/0: () -> {:{}, [], [:v, [keep: {"//server/share/a.ex", 3}], A]}
             """,
             file = "//server/share/a.ex",
             os = OS.Windows,
@@ -216,7 +216,7 @@ class ModuleClausesTest : ExpanderTestCase() {
             """,
             """
             module Elixir.A from a.ex
-              defmacro m/0: () -> quote(location: :keep, do: v) quoted {:{}, [], [:v, [keep: {"C:/project/a.ex", 3}], A]}
+              defmacro m/0: () -> {:{}, [], [:v, [keep: {"C:/project/a.ex", 3}], A]}
             """,
             file = "C:/project/a.ex",
             os = OS.Windows,
@@ -233,7 +233,7 @@ class ModuleClausesTest : ExpanderTestCase() {
             """,
             """
             module Elixir.A from a.ex
-              defmacro m/0: () -> quote(location: :keep, do: v) quoted {:{}, [], [:v, [keep: {"/project/a.ex/.", 3}], A]}
+              defmacro m/0: () -> {:{}, [], [:v, [keep: {"/project/a.ex/.", 3}], A]}
             """,
             os = OS.Linux,
         )
@@ -251,8 +251,8 @@ class ModuleClausesTest : ExpanderTestCase() {
             """,
             """
             module Elixir.A from a.ex
-              defmacro m/0: () -> quote(location: :keep, do: v) quoted {:{}, [], [:v, [keep: {"/project/x.ex", 3}], A]}
-              defmacro n/0: () -> quote(location: :keep, do: v) quoted {:{}, [], [:v, [keep: {"/elsewhere/y.ex", 5}], A]}
+              defmacro m/0: () -> {:{}, [], [:v, [keep: {"/project/x.ex", 3}], A]}
+              defmacro n/0: () -> {:{}, [], [:v, [keep: {"/elsewhere/y.ex", 5}], A]}
             """,
             directories = { "/project" },
             os = OS.Linux,
@@ -277,9 +277,9 @@ class ModuleClausesTest : ExpanderTestCase() {
             """,
             """
             module Elixir.A from a.ex
-              defmacro m/0: () -> quote(location: :keep, do: v) quoted {:{}, [], [:v, [keep: {"x.ex", 3}], A]}
-              defmacro n/0: () -> quote(location: :keep, do: v) quoted {:{}, [], [:v, [keep: {"/elsewhere/y.ex", 5}], A]}
-              defmacro o/0: () -> quote(location: :keep, do: v) quoted {:{}, [], [:v, [keep: {"a.ex", 7}], A]}
+              defmacro m/0: () -> {:{}, [], [:v, [keep: {"x.ex", 3}], A]}
+              defmacro n/0: () -> {:{}, [], [:v, [keep: {"/elsewhere/y.ex", 5}], A]}
+              defmacro o/0: () -> {:{}, [], [:v, [keep: {"a.ex", 7}], A]}
             """,
             version = "1.13.4",
             directories = { "/project" },
@@ -353,8 +353,8 @@ class ModuleClausesTest : ExpanderTestCase() {
             """,
             """
             module Elixir.A from a.ex
-              defmacro m/1: (a) -> quote(do: unquote(a)) quoted {{:., [line: 2], [:elixir_quote, :unquote]}, [line: 2], [{:a, [line: 2], nil}]}
-              defmacro v/0: () -> quote(do: x) quoted {:{}, [], [:x, [], A]}
+              defmacro m/1: (a) -> {{:., [line: 2], [:elixir_quote, :unquote]}, [line: 2], [{:a, [line: 2], nil}]}
+              defmacro v/0: () -> {:{}, [], [:x, [], A]}
             """,
         )
 
@@ -362,8 +362,7 @@ class ModuleClausesTest : ExpanderTestCase() {
     fun testAnEscapedCallIsAtTheCallItQuotes() {
         val source = "defmodule A do\n  defmacro c, do: quote(do: f(g(1)))\nend"
         val clauses = loaded(source).single()
-        val body = clauses.definitions.values.single().clauses!!.single().body
-        val block = clauses.quotes.of(body!!) as ElixirAst.Tuple
+        val block = clauses.definitions.values.single().clauses!!.single().body as ElixirAst.Tuple
         val (_, _, arguments) = block.elements
         val inner = (arguments as ElixirAst.ListNode).elements.single() as ElixirAst.Tuple
         val text = { node: ElixirAst -> node.meta.origin.substring(source) }
@@ -473,9 +472,9 @@ class ModuleClausesTest : ExpanderTestCase() {
             """,
             """
             module Elixir.A.B from a.ex
-              defmacro m/0: () -> quote(do: :b) quoted :b
+              defmacro m/0: () -> :b
             module Elixir.A from a.ex
-              defmacro m/0: () -> quote(do: :a) quoted :a
+              defmacro m/0: () -> :a
             """,
         )
 
@@ -535,17 +534,14 @@ class ModuleClausesTest : ExpanderTestCase() {
                 else -> inspect(node.toOtp())
             }
         }
-        val body = { node: ElixirAst ->
-            if (node is ElixirAst.Call && (node.callee as? ElixirAst.Literal.Atom)?.name == "try" && text(node).startsWith("def")) {
-                "try(${text(node.arguments!!.single())})"
-            } else {
-                text(node)
+        val body = { node: ElixirAst, kind: DefinitionTable.Kind ->
+            when {
+                // A `quote`'s escaped block.
+                kind.macro && node.meta.built -> inspect(node.toOtp())
+                node is ElixirAst.Call && (node.callee as? ElixirAst.Literal.Atom)?.name == "try" && text(node).startsWith("def") ->
+                    "try(${text(node.arguments!!.single())})"
+                else -> text(node)
             }
-        }
-        val quoted = { node: ElixirAst ->
-            quotes(node).mapNotNull { clauses.quotes.of(it) }.takeIf { it.isNotEmpty() }
-                ?.joinToString(", ", " quoted ") { inspect(it.toOtp()) }
-                .orEmpty()
         }
 
         return "module ${clauses.module} from ${clauses.file?.name}\n" +
@@ -556,26 +552,10 @@ class ModuleClausesTest : ExpanderTestCase() {
                     val guards = clause.guards.takeIf { it.isNotEmpty() }?.joinToString(", ", " when [", "]", transform = text)
                         .orEmpty()
 
-                    "(${clause.args.joinToString(", ", transform = text)})$guards -> ${clause.body?.let(body) ?: "stopped"}${clause.body?.let(quoted).orEmpty()}"
+                    "(${clause.args.joinToString(", ", transform = text)})$guards -> ${clause.body?.let { body(it, definition.kind) } ?: "stopped"}"
                 } ?: "$described unknown"
             }
     }
-
-    /** Each `quote` call in [node], in source order. */
-    private fun quotes(node: ElixirAst): List<ElixirAst> =
-        when (node) {
-            is ElixirAst.Call ->
-                buildList {
-                    if (isCall(node, "quote", 1)) add(node)
-                    addAll(quotes(node.callee))
-                    node.arguments?.forEach { addAll(quotes(it)) }
-                }
-            is ElixirAst.Alias -> node.segments.flatMap(::quotes)
-            is ElixirAst.ListNode -> node.elements.flatMap(::quotes)
-            is ElixirAst.Tuple -> node.elements.flatMap(::quotes)
-            is ElixirAst.Block -> node.expressions.flatMap(::quotes)
-            is ElixirAst.Literal, is ElixirAst.Placeholder, is ElixirAst.Value -> emptyList()
-        }
 
     private companion object {
         const val VERSION = "1.20.4"
