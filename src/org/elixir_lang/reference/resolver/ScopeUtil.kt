@@ -83,7 +83,7 @@ private fun recoverLocalFile(file: VirtualFile): VirtualFile? {
  *   - SDK source roots via [LibraryScopeCache.getScopeForSdk] per [JdkOrderEntry]
  *   - Non-SDK library source roots via [JdkScope] over each [LibraryOrderEntry]'s
  *     [OrderRootType.SOURCES] roots (e.g. `deps/ecto/lib`)
- *   - On a small IDE, the roots of the SDK the module's Elixir facet names ([FacetModels.scope])
+ *   - The roots of the Elixir SDK the module reads that none of its entries carries ([FacetModels.scope])
  *
  * Using the module's own root model (not
  * [com.intellij.openapi.roots.ProjectFileIndex.getOrderEntriesForFile]) keeps the
@@ -125,9 +125,9 @@ fun narrowedScope(element: PsiElement, project: Project): GlobalSearchScope {
             else acc.uniteWith(JdkScope(project, emptyArray(), sourceRoots, entry.libraryName))
         }
 
-    val facetSdkScope = FacetModels.getInstance(project).scope(module) ?: GlobalSearchScope.EMPTY_SCOPE
+    val elixirSdkScope = FacetModels.getInstance(project).scope(module) ?: GlobalSearchScope.EMPTY_SCOPE
 
-    val scope = moduleScope.uniteWith(sdkSourceScope).uniteWith(librarySourceScope).uniteWith(facetSdkScope)
+    val scope = moduleScope.uniteWith(sdkSourceScope).uniteWith(librarySourceScope).uniteWith(elixirSdkScope)
 
     if (virtualFile == null) return scope
 

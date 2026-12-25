@@ -977,8 +977,8 @@ internal fun umbrellaLines(
 }
 
 /** Why [splits], the apps split from their umbrella, can't be made whole, null when they can or there are none. */
-internal fun noSdkToGive(splits: Collection<Module>, given: Boolean): String? =
-    if (given || splits.isEmpty()) null else "No Elixir SDK to give ${splits.joinToString { it.name }}."
+internal fun noSdkToGive(splits: Collection<Module>, given: Boolean, name: (Module) -> String = Module::getName): String? =
+    if (given || splits.isEmpty()) null else "No Elixir SDK to give ${splits.joinToString(transform = name)}."
 
 /** [line], one of [umbrellaLines], as the field shows it. */
 internal fun umbrellaLabel(line: String): JBLabel = JBLabel(line, UIUtil.ComponentStyle.SMALL, UIUtil.FontColor.BRIGHTER)

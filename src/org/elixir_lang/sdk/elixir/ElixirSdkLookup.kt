@@ -11,6 +11,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleJdkOrderEntry
 import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.roots.ModuleRootModel
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
@@ -57,11 +58,16 @@ object ElixirSdkLookup {
 
     @RequiresReadLock
     fun resolve(module: Module): ElixirSdkResolution {
-        ownSdk(module)?.let { own ->
-            LOG.trace { "ElixirSdkLookup.resolve(module='${module.name}'): own SDK '${own.name}' -> '${own.sdk?.name}'" }
-            return own.sdk?.let(ElixirSdkResolution::Ready) ?: named(own.name)
-        }
-        if (isSmallIde) return ElixirSdkResolution.MissingElixirSdk("")
+        if (!isSmallIde) return resolve(ModuleRootManager.getInstance(module))
+
+        return ownSdk(module)?.let { resolve(module, it) } ?: ElixirSdkResolution.MissingElixirSdk("")
+    }
+
+    /** On IntelliJ IDEA, the Elixir SDK of [rootModel]'s module, over its saved roots or the ones a dialog would save. */
+    @RequiresReadLock
+    fun resolve(rootModel: ModuleRootModel): ElixirSdkResolution {
+        val module = rootModel.module
+        ownSdk(rootModel)?.let { return resolve(module, it) }
 
         val projResolution = resolve(module.project)
         LOG.trace {
@@ -69,6 +75,11 @@ object ElixirSdkLookup {
                 "'${projResolution.sdk?.name}'"
         }
         return projResolution
+    }
+
+    private fun resolve(module: Module, own: OwnSdk): ElixirSdkResolution {
+        LOG.trace { "ElixirSdkLookup.resolve(module='${module.name}'): own SDK '${own.name}' -> '${own.sdk?.name}'" }
+        return own.sdk?.let(ElixirSdkResolution::Ready) ?: named(own.name)
     }
 
     /**
@@ -84,8 +95,12 @@ object ElixirSdkLookup {
                 facet.configuration.sdkName?.takeIf { it.isNotEmpty() }?.let { OwnSdk(it, facet.sdk) }
             }
         } else {
-            ownElixirEntry(module)?.let { OwnSdk(it.jdkName.orEmpty(), it.jdk) }
+            ownSdk(ModuleRootManager.getInstance(module))
         }
+
+    /** The SDK of [rootModel]'s own Elixir entry, saved or pending in a dialog, null when it has none. */
+    @RequiresReadLock
+    fun ownSdk(rootModel: ModuleRootModel): OwnSdk? = ownElixirEntry(rootModel)?.let { OwnSdk(it.jdkName.orEmpty(), it.jdk) }
 
     /** The SDK name a module stores for itself, and the table's SDK of that name, or null when the table has none. */
     data class OwnSdk(val name: String, val sdk: Sdk?)
@@ -188,13 +203,15 @@ object ElixirSdkLookup {
         return sdks
     }
 
+    @RequiresReadLock
+    internal fun ownElixirEntry(module: Module): ModuleJdkOrderEntry? = ownElixirEntry(ModuleRootManager.getInstance(module))
+
     /**
-     * [module]'s own SDK entry when it is Elixir's: its SDK is Elixir-typed, or it has none and stores Elixir's type. The
+     * [rootModel]'s own SDK entry when it is Elixir's: its SDK is Elixir-typed, or it has none and stores Elixir's type. The
      * stored type alone won't do, because the entry's SDK is the table's first of that name, whatever its type.
      */
-    @RequiresReadLock
-    internal fun ownElixirEntry(module: Module): ModuleJdkOrderEntry? =
-        ModuleRootManager.getInstance(module).orderEntries.asSequence().filterIsInstance<ModuleJdkOrderEntry>().firstOrNull {
+    private fun ownElixirEntry(rootModel: ModuleRootModel): ModuleJdkOrderEntry? =
+        rootModel.orderEntries.asSequence().filterIsInstance<ModuleJdkOrderEntry>().firstOrNull {
             when (val sdk = it.jdk) {
                 null -> it.jdkTypeName == Type.instance.name
                 else -> sdk.sdkType === Type.instance

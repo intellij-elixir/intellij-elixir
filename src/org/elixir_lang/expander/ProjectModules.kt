@@ -1569,9 +1569,9 @@ internal class ProjectModules(private val project: Project) {
     ): AppDeclaration {
         stamps.track(names.appFiles)
         stamps.track(ProjectRootManager.getInstance(project))
-        val facetSdkRoots = FacetModels.getInstance(project).named()
+        val besideEntriesRoots = FacetModels.getInstance(project).besideEntries()
             .flatMap { it.rootProvider.getFiles(OrderRootType.CLASSES).asList() }
-        val anywhere = (OrderEnumerator.orderEntries(project).classes().roots.asList() + facetSdkRoots)
+        val anywhere = (OrderEnumerator.orderEntries(project).classes().roots.asList() + besideEntriesRoots)
             .mapNotNull { it.findChild("$app.app") }
             .distinct()
 

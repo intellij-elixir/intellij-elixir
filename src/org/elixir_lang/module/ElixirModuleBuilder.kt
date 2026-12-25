@@ -13,6 +13,7 @@ import com.intellij.util.concurrency.annotations.RequiresEdt
 import org.elixir_lang.Icons
 import org.elixir_lang.mix.Project
 import org.elixir_lang.mix.project.ModuleShape
+import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.sdk.choice.TakesSdkPick
 import org.elixir_lang.sdk.elixir.Type.Companion.instance
 import org.elixir_lang.tool_manager.ToolManagerOptIns
@@ -49,7 +50,8 @@ class ElixirModuleBuilder : JavaModuleBuilder(), ModuleBuilderListener, TakesSdk
 
         rootModel.removeContentEntry(contentEntry)
         Project.addFolders(rootModel, projectDirectory)
-        ModuleShape.getInstance().buildOutput(rootModel, projectDirectory, projectDirectory, otpAppName ?: name, ownsBeams)
+        val buildPath = Umbrellas.buildPathOf(rootModel.project, projectDirectory)
+        ModuleShape.getInstance().buildOutput(rootModel, buildPath, otpAppName ?: name, ownsBeams)
     }
 
     override fun getModuleType(): ModuleType<*> = ElixirModuleType.getInstance()

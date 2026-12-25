@@ -1,6 +1,7 @@
 package org.elixir_lang
 
 import com.intellij.facet.FacetManager
+import com.intellij.facet.FacetModel
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleType
 import com.intellij.openapi.project.Project
@@ -24,14 +25,12 @@ data class MixContentRoot(
 /** Whether this is an Elixir module by its type: the modules the build process compiles. */
 fun Module.isElixirModuleType(): Boolean = ModuleType.get(this).id == ELIXIR_MODULE_TYPE_ID
 
-fun Module.isElixirModule(): Boolean {
-    // Work queued before a module is removed or its project closes can still hold it, and a disposed module's
-    // FacetManager logs an error.
-    if (isDisposed) return false
+// Work queued before a module is removed or its project closes can still hold it, and a disposed module's FacetManager
+// logs an error.
+fun Module.isElixirModule(): Boolean = !isDisposed && isElixirModule(FacetManager.getInstance(this))
 
-    val hasElixirFacet = FacetManager.getInstance(this).getFacetByType(Facet.ID) != null
-    return isElixirModuleType() || hasElixirFacet
-}
+/** [isElixirModule] by [facets], this module's saved facets or the ones a dialog would save. */
+fun Module.isElixirModule(facets: FacetModel): Boolean = isElixirModuleType() || facets.getFacetByType(Facet.ID) != null
 
 /**
  * This content root, while its file is valid: the model can hand back an invalid file, even within one read action, and

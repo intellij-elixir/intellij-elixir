@@ -4,21 +4,21 @@ import com.intellij.compiler.CompilerWorkspaceConfiguration
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.CompilerModuleExtension
 import com.intellij.openapi.roots.ModifiableRootModel
-import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.openapi.vfs.VfsUtilCore
 import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 
 /** IntelliJ IDEA's: an Elixir module whose output is Mix's `_build`. */
 internal class IdeaModuleShape : ModuleShape {
     override fun moduleTypeId(): String = ELIXIR_MODULE_TYPE_ID
 
-    override fun buildOutput(rootModel: ModifiableRootModel, appRoot: VirtualFile, projectRoot: VirtualFile?, appName: String, ownsBeams: Boolean) {
+    override fun buildOutput(rootModel: ModifiableRootModel, buildPath: String, appName: String, ownsBeams: Boolean) {
         val extension = rootModel.getModuleExtension(CompilerModuleExtension::class.java)
         extension.inheritCompilerOutputPath(!ownsBeams)
         if (!ownsBeams) return
 
-        val build = if (appRoot == projectRoot) appRoot else appRoot.parent.parent
-        extension.setCompilerOutputPath("${build.url}/_build/dev/lib/$appName/ebin")
-        extension.setCompilerOutputPathForTests("${build.url}/_build/test/lib/$appName/ebin")
+        val build = VfsUtilCore.pathToUrl(buildPath)
+        extension.setCompilerOutputPath("$build/dev/lib/$appName/ebin")
+        extension.setCompilerOutputPathForTests("$build/test/lib/$appName/ebin")
     }
 
     /**
