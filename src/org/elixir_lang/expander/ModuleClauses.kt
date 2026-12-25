@@ -1,6 +1,5 @@
 package org.elixir_lang.expander
 
-import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.vfs.VirtualFile
 import org.elixir_lang.NameArity
 import org.elixir_lang.lowering.ElixirAst
@@ -39,9 +38,8 @@ internal class ModuleClauses(
     }
 
     /**
-     * The bytes these clauses retain: each clause, each definition with none, each node its arguments, guards and body
-     * hold, each node and term its dispatch records hold, each variable's version, each place, and the bytes of
-     * each binary those hold, once for each array.
+     * The bytes these clauses retain: each clause, each definition with none, each node its arguments, guards, body and
+     * records hold, each variable's version, each place, and the bytes of each binary those hold, once for each array.
      */
     fun weight(): Long {
         val clauses = definitions.values.flatMap { it.clauses.orEmpty() }
@@ -55,16 +53,13 @@ internal class ModuleClauses(
             addAll(places.nodes)
         }
 
-        val arrays = Collections.newSetFromMap(IdentityHashMap<ByteArray, Boolean>())
-
         val unread = definitions.values.count { it.clauses == null }
 
-        return BYTES_PER_NODE * (clauses.size + unread + dispatches.versions + places.nodes.size) + weigh(roots, arrays) +
-            dispatches.terms.sumOf { weigh(it, arrays) }
+        return BYTES_PER_NODE * (clauses.size + unread + dispatches.versions + places.nodes.size) + weigh(roots)
     }
 
     /** What the evaluator reads beside an [ExpandedTree], by its nodes. */
-    class Records(val dispatches: Dispatches = Dispatches(), val places: Places = Places())
+    class Records(val dispatches: Dispatches<Dispatched.Target> = Dispatches(), val places: Places = Places())
 
     /**
      * Where each 3-tuple node of a module's code, quotes and dispatch records was written, by identity, as the run
@@ -87,18 +82,18 @@ internal class ModuleClauses(
      * What each call and bitstring segment of a source clause expanded as, and the version of each variable, by its node,
      * as Elixir compiles the clause once, when its module compiles. A call with no record wasn't reached.
      */
-    class Dispatches {
-        private val byNode = IdentityHashMap<ElixirAst, Dispatched>()
+    class Dispatches<D : Dispatched> {
+        private val byNode = IdentityHashMap<ElixirAst, D>()
 
         /** Told of each node recorded. */
         var recorded: (ElixirAst) -> Unit = {}
 
-        fun put(node: ElixirAst, dispatched: Dispatched) {
+        fun put(node: ElixirAst, dispatched: D) {
             byNode[node] = dispatched
             recorded(node)
         }
 
-        fun of(node: ElixirAst): Dispatched? = byNode[node]
+        fun of(node: ElixirAst): D? = byNode[node]
 
         /** Each bitstring segment's spec, kept apart: a bare segment's node can be a call or an attribute. */
         private val segmentByNode = IdentityHashMap<ElixirAst, Segment>()
@@ -119,12 +114,8 @@ internal class ModuleClauses(
                 addAll(byNode.keys)
                 addAll(segmentByNode.keys)
                 addAll(versionByNode.keys)
-                byNode.values.mapNotNullTo(this, Dispatched::evaluated)
                 segmentByNode.values.mapNotNullTo(this, Segment::size)
             }
-
-        /** Each term the records hold. */
-        val terms: List<Term> get() = byNode.values.mapNotNull { (it as? Dispatched.Value)?.value }
 
         /** The version each variable was bound or read at, kept apart: a bitstring segment's node can be its variable. */
         private val versionByNode = IdentityHashMap<ElixirAst, Int>()
@@ -148,20 +139,23 @@ internal class ModuleClauses(
                 is Macro -> output
                 is Fn -> fn
                 is Clauses -> options
-                is Remote, Local, is Super, Apply, is Value -> null
+                is Target, is Value -> null
             }
 
+        /** What a call calls, all the evaluator reads of what it expanded as. */
+        sealed interface Target : Dispatched
+
         /** A call of [module]'s function [name], after `inline/3`. */
-        data class Remote(val module: String, val name: String) : Dispatched
+        data class Remote(val module: String, val name: String) : Target
 
         /** A call of a function of the clause's own module. */
-        data object Local : Dispatched
+        data object Local : Target
 
         /** `super`, a call of the definition stored as [name], of [kind], for the one being defined. */
-        data class Super(val kind: DefinitionTable.Kind, val name: String) : Dispatched
+        data class Super(val kind: DefinitionTable.Kind, val name: String) : Target
 
         /** A remote call whose receiver is known only at run time. */
-        data object Apply : Dispatched
+        data object Apply : Target
 
         /**
          * A call whose [output] was expanded in its place: a macro's, its output linified, `System.stacktrace()`, a
@@ -223,21 +217,9 @@ internal class ModuleClauses(
         /** As measured over the clauses of the Elixir 1.20.4 apps' `.beam`s, with their mirrors released. */
         const val BYTES_PER_NODE = 192L
 
-        /** The terms [term] is built of, itself included, and the bytes of each binary whose array isn't in [arrays]. */
-        private fun weigh(term: Term, arrays: MutableSet<ByteArray>): Long {
-            ProgressManager.checkCanceled()
-
-            return BYTES_PER_NODE + when (term) {
-                is Term.List -> term.elements.sumOf { weigh(it, arrays) } + (term.tail?.let { weigh(it, arrays) } ?: 0)
-                is Term.Pair -> weigh(term.first, arrays) + weigh(term.second, arrays)
-                is Term.Tuple -> term.elements.sumOf { weigh(it, arrays) }
-                is Term.Binary -> term.bytes?.takeIf(arrays::add)?.size?.toLong() ?: 0
-                is Term.Atom, is Term.Integer, is Term.Node, Term.NonTuple, Term.Unexpanded -> 0
-            }
-        }
-
-        /** The nodes under [roots], each once, and the bytes of each binary whose array isn't in [arrays]. */
-        private fun weigh(roots: List<ElixirAst>, arrays: MutableSet<ByteArray>): Long {
+        /** The nodes under [roots], each once, and the bytes of each binary, once for each array. */
+        private fun weigh(roots: List<ElixirAst>): Long {
+            val arrays = Collections.newSetFromMap(IdentityHashMap<ByteArray, Boolean>())
             var count = 0L
             var bytes = 0L
 

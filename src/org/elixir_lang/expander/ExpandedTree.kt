@@ -2,6 +2,7 @@ package org.elixir_lang.expander
 
 import com.intellij.openapi.progress.ProgressManager
 import org.elixir_lang.expander.ModuleClauses.Dispatched
+import org.elixir_lang.expander.ModuleClauses.Dispatches
 import org.elixir_lang.expander.interpreter.otpOf
 import org.elixir_lang.lowering.ElixirAst
 import java.util.Collections
@@ -29,7 +30,7 @@ internal class Quotes {
  * replaced node always gets one of its own.
  */
 internal class ExpandedTree(
-    private val dispatches: ModuleClauses.Dispatches,
+    private val dispatches: Dispatches<Dispatched>,
     private val quotes: Quotes,
     private val places: ModuleClauses.Places,
     private val to: ModuleClauses.Records,
@@ -94,8 +95,8 @@ internal class ExpandedTree(
     private fun made(node: ElixirAst, written: List<ElixirAst>): ElixirAst = node.also { this.written[it] = written }
 
     /** What [dispatches], but for a segment ([putSegment]), and [places] have for [node], put for [copy], which stands where it stands. */
-    private fun move(node: ElixirAst, copy: ElixirAst, dispatches: ModuleClauses.Dispatches, places: ModuleClauses.Places) {
-        dispatches.of(node)?.takeUnless { it is Dispatched.Clauses }?.let { to.dispatches.put(copy, it) }
+    private fun move(node: ElixirAst, copy: ElixirAst, dispatches: Dispatches<*>, places: ModuleClauses.Places) {
+        (dispatches.of(node) as? Dispatched.Target)?.let { to.dispatches.put(copy, it) }
         dispatches.versionOf(node)?.let { to.dispatches.putVersion(copy, it) }
         places.of(node)?.let { to.places.put(copy, it) }
         if (copy !== node) run.inherits(node, copy)

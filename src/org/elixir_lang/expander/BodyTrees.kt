@@ -9,7 +9,7 @@ import java.util.IdentityHashMap
  * knows its units by.
  */
 internal class BodyTrees(
-    private val dispatches: ModuleClauses.Dispatches,
+    private val dispatches: ModuleClauses.Dispatches<ModuleClauses.Dispatched>,
     private val quotes: Quotes,
     private val places: ModuleClauses.Places,
     private val run: Run,

@@ -63,8 +63,7 @@ internal class Bits(private val evaluation: Evaluation) {
             var value: OtpErlangObject? = null
 
             turn.take(evaluation.part {
-                val (written, spec) = segment(segment, frame)
-                val valueNode = frame.expanded(written)
+                val (valueNode, spec) = segment(segment, frame)
 
                 read = valueNode to spec
                 evaluation.eval(valueNode, frame).also { value = it }
@@ -244,25 +243,22 @@ internal class Bits(private val evaluation: Evaluation) {
                 size == null -> true
                 BIT_GENERATOR_SKIP_KEEPS_OUTER_SIZES.isSufficient(level) -> knownSize(size, frame, outer)
                 BIT_GENERATOR_SKIP_KEEPS_DEFAULT_SIZE_ONLY.isSufficient(level) -> false
-                else -> !isVariable(frame.expanded(size))
+                else -> !isVariable(size)
             }
         }
     }
 
     /**
      * Whether [size], of a segment in [frame], is one `no_unbound_var_size/2` keeps: an integer, a variable [outer] binds
-     * at the version the size reads, or an operator of them, as [operands] reads it. From source, a size its expansion
-     * dispatched is judged by what it expanded to: an attribute's value, or a macro's output.
+     * at the version the size reads, or an operator of them, as [operands] reads it.
      */
     private fun knownSize(size: ElixirAst, frame: Frame, outer: Frame): Boolean {
         ProgressManager.checkCanceled()
 
-        val expanded = frame.expanded(size)
+        if (size is ElixirAst.Literal.Integer) return true
+        if (isVariable(size)) return outer.binding(size)?.let { it in outer.vars } == true
 
-        if (expanded is ElixirAst.Literal.Integer) return true
-        if (isVariable(expanded)) return outer.binding(expanded)?.let { it in outer.vars } == true
-
-        return operands(expanded, frame)?.all { knownSize(it, frame, outer) } == true
+        return operands(size, frame)?.all { knownSize(it, frame, outer) } == true
     }
 
     /** [segments] as their expansion left them: from source, a nested bitstring it spliced in is its own segments. */
@@ -272,7 +268,7 @@ internal class Bits(private val evaluation: Evaluation) {
         } else {
             segments.flatMap { segment ->
                 if (frame.module.dispatches.segmentOf(segment)?.spliced == true) {
-                    val nested = expandedShape(frame.expanded(valueOf(segment))) as ElixirAst.Call
+                    val nested = expandedShape(valueOf(segment)) as ElixirAst.Call
 
                     spliced(nested.arguments.orEmpty(), frame)
                 } else {
@@ -313,8 +309,7 @@ internal class Bits(private val evaluation: Evaluation) {
         var offset = start
 
         for (segment in segments) {
-            val (written, spec) = segment(segment, frame)
-            val pattern = frame.expanded(written)
+            val (pattern, spec) = segment(segment, frame)
             val any = skip == Skip.ALL || skip == Skip.LITERALS && !isVariable(pattern)
 
             if (pattern is ElixirAst.Literal.Binary && spec.type.utf) {
