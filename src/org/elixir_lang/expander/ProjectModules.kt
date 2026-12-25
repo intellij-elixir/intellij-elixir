@@ -90,7 +90,7 @@ internal class ProjectModules(private val project: Project) {
 
     private val readers = ByFile<MutableSet<VirtualFile>>()
 
-    /** Held while [store] writes [files] and [readers]. */
+    /** Held while [store] writes [files] and [readers], and [keep] writes [lastComplete]. */
     private val storing = Any()
 
     private val stored = SimpleModificationTracker()
@@ -115,6 +115,9 @@ internal class ProjectModules(private val project: Project) {
      * again.
      */
     private val warmed = ByFile<Held>(CollectionFactory.createConcurrentSoftValueMap())
+
+    /** Each project file's modules' last complete runs, by the module's atom, held softly as [warmed] is. */
+    private val lastComplete = ByFile<Map<String, Kept>>(CollectionFactory.createConcurrentSoftValueMap())
 
     /** Module names' and paths' counts. */
     private val names: ModuleNamesTracker by lazy { ModuleNamesTracker.getInstance(project) }
@@ -368,6 +371,7 @@ internal class ProjectModules(private val project: Project) {
         val computed = compute(file, inputs, emptyMap(), Memo(), records = true)
         if (computed.transient.isNone) {
             file.virtualFile?.let {
+                keep(file, it, computed)
                 store(it, computed.loaded)
                 if (warmed[it] != null) warmed[it] = computed
             }
@@ -375,6 +379,24 @@ internal class ProjectModules(private val project: Project) {
         }
 
         return computed
+    }
+
+    /**
+     * Keeps the run of each module that [held], the expansion of [file] at [virtualFile], loads as the module's
+     * [lastComplete], in place of all [file] had where no run in it ended early.
+     */
+    private fun keep(file: ElixirFile, virtualFile: VirtualFile, held: Held) {
+        if (!ProjectFileIndex.getInstance(project).isInContent(virtualFile)) return
+        val loaded = held.loaded
+        val text = file.text
+        val complete = held.results.mapValues { (_, result) -> Kept(text, result, loaded) }
+        val all = !held.mayHaveLeftModules && results(held.expansion).none { it.ended.endsRun }
+
+        synchronized(storing) {
+            val before = if (all) emptyMap() else lastComplete[virtualFile].orEmpty()
+                .filter { (atom, kept) -> atom !in complete && kept.isCurrent(loaded.inputs, virtualFile) }
+            lastComplete[virtualFile] = before + complete
+        }
     }
 
     /** [loaded] as [file]'s, and [file] as a reader of each file its run read, and of no file only its last run read. */
@@ -1718,7 +1740,16 @@ internal class ProjectModules(private val project: Project) {
         val results: Map<String, ExpansionResult>,
         val transient: Transient,
         val indexed: Indexed?,
-    )
+    ) {
+        /** Whether the file may write a module that its run never compiled. */
+        val mayHaveLeftModules: Boolean get() = expansion.endsRun || loaded.uncompiled != null
+    }
+
+    /** A module's last complete run, [result] in the expansion of [text] that [loaded] stamps. */
+    private class Kept(val text: String, val result: ExpansionResult, private val loaded: Loaded) {
+        /** Whether what the run read is unchanged but for [file], the one that writes the module. */
+        fun isCurrent(inputs: Inputs, file: VirtualFile): Boolean = inputs == loaded.inputs && loaded.stamps.isCurrentBut(file)
+    }
 
     /**
      * The values one outermost call computed that read files in progress above them, by file. A value holds for
@@ -1902,6 +1933,9 @@ internal class ProjectModules(private val project: Project) {
         }
 
         fun isCurrent(): Boolean = read.values.all(Stamp::isCurrent)
+
+        /** [isCurrent], whatever [source] [virtualFile] now is. */
+        fun isCurrentBut(virtualFile: VirtualFile): Boolean = read.all { (key, stamp) -> key == virtualFile || stamp.isCurrent() }
 
         fun reads(virtualFile: VirtualFile): Boolean = virtualFile in read
     }
