@@ -3,11 +3,14 @@ package org.elixir_lang.expander
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.PsiManager
+import com.intellij.psi.impl.source.PsiFileImpl
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.util.system.OS
 import org.elixir_lang.beam.BeamLibraryFixture
+import org.elixir_lang.declaration.CompletionPosition
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.RecordedDoc
@@ -20,8 +23,10 @@ import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderSourceRows.rows
 import org.elixir_lang.expander.ExpanderSourceRows.use
 import org.elixir_lang.junit.writtenFolder
+import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.QualifiableAlias
+import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.WalkTestSupport
 import java.io.File
 
@@ -980,6 +985,92 @@ class LastCompleteHeavyTest : LegSdkHeavyTestCase() {
         assertEquals("f/1 OWN VALID line 2 null", replaced(overriding, "Fx.Overriding"))
     }
 
+    /** `defmodule` itself raises, given more than a `do` block, so no body was entered. */
+    fun testAModuleWhoseDefmoduleRaisesAnswersFromItsLastCompleteRunAlone() {
+        val otherwise = raised("defmodule Fx.Otherwise do\n  def own(a), do: a\n«else\n  :ok\n»end\n", "Fx.Otherwise")
+
+        assertEquals("own/1 OWN VALID line 2 STOP", own(otherwise, "Fx.Otherwise", "own/1"))
+    }
+
+    fun testALocalCallAfterTheRaiseIsFound() {
+        val calls = raised(CALLS, "Fx.Calls")
+
+        assertEquals("helper/1 OWN VALID line 4 STOP", found(calls, use(calls, "do: helper(1)", "helper(1)")))
+    }
+
+    fun testALocalCompletionAfterTheRaiseOffersTheModulesDefinitions() {
+        val calls = raised(CALLS, "Fx.Calls")
+        val position = CompletionPosition.OfCall(use(calls, "do: helper(1)", "helper(1)").entrance, "help")
+
+        assertEquals(
+            "helper/1 line 4 STOP",
+            ExpanderSourceRows.renderVisible(read { ExpanderSource.visible(position) }.filter { it.lookupName == "helper" }, marked = true),
+        )
+    }
+
+    /** Completion's copy of the file is no file of the project's, and its original's last complete run answers it. */
+    fun testACompletionCopyReadsItsOriginalsLastCompleteRun() {
+        val calls = raised(CALLS, "Fx.Calls")
+        val copy = copyOf(calls, CALLS.typed().replace("  def helper(", "  # moved\n  def helper("))
+
+        assertEquals("helper/1 OWN VALID line 5 STOP", found(copy, use(copy, "do: helper(1)", "helper(1)")))
+    }
+
+    fun testCodeAQuoteReturnsReachesTheModuleItIsInjectedInto() {
+        val (quoting, injected) = quoted()
+
+        assertEquals("helper/0 OWN VALID line 5 STOP", found(injected, use(quoting, "do: helper()", "helper()")))
+    }
+
+    fun testACompletionInAQuoteOffersTheDefinitionsOfTheModuleItIsInjectedInto() {
+        val (quoting, injected) = quoted()
+        val position = CompletionPosition.OfCall(use(quoting, "do: helper()", "helper()").entrance, "help")
+
+        assertEquals(
+            listOf("helper/0 true STOP"),
+            read { ExpanderSource.visible(position) }
+                .filter { it.lookupName == "helper" }
+                .map { "${it.lookupName}/${arity(it.declaration!!.arity)} ${it.element.containingFile == injected} ${it.uncertain}" },
+        )
+    }
+
+    fun testTheNameADelegationWritesAfterTheRaiseIsTheLastCompleteRuns() {
+        val delegating = raised("defmodule Fx.Delegating do\n«  1.f()\n»  defdelegate keys(m), to: Map\nend\n", "Fx.Delegating")
+        val written = "defdelegate keys(m), to: Map"
+
+        assertEquals(
+            listOf("keys STOP"),
+            read { ExpanderSource.writtenNames(ExpanderSourceRows.call(delegating, written, written)).map { "${it.element.text} ${it.uncertain}" } },
+        )
+    }
+
+    fun testASpecAfterTheRaiseReachesItsDefinition() {
+        val specified = raised(
+            "defmodule Fx.Specified do\n«  1.f()\n»  @spec init(term) :: term\n  def init(arg), do: arg\nend\n",
+            "Fx.Specified",
+        )
+        val use = read {
+            val attribute = PsiTreeUtil.findChildrenOfType(specified, AtUnqualifiedNoParenthesesCall::class.java).single()
+
+            Use.specification(PsiTreeUtil.findChildrenOfType(attribute, Call::class.java).first { it.text == "init(term)" }, attribute)!!
+        }
+
+        assertEquals("init/1 OWN VALID line 4 STOP", found(specified, use))
+    }
+
+    fun testADefinitionHeadAfterTheRaiseOffersTheModulesDefinitions() {
+        val server = raised(SERVER.replace("\nend\n", "\n«  def han\n»end\n"), "Fx.Server")
+        val position = CompletionPosition.DefinitionHead(ExpanderSourceRows.call(server, "def han\n", "def han"))
+
+        assertEquals(
+            listOf("handle_call false STOP", "handle_cast true STOP", "handle_info true STOP"),
+            read { ExpanderSource.visible(position) }
+                .filter { it.lookupName.startsWith("han") }
+                .map { "${it.lookupName} ${it.element.containingFile != server} ${it.uncertain}" }
+                .sorted(),
+        )
+    }
+
     /** A dependency's file is compiled once, so nothing is kept for one while it is edited. */
     fun testAFileOutsideTheProjectsContentKeepsNothing() {
         val directory = createTempDir("dependency")
@@ -993,6 +1084,19 @@ class LastCompleteHeavyTest : LegSdkHeavyTestCase() {
         raise(SERVER)
 
         assertEquals("", ExpanderSourceRows.candidates(asker, "Fx.Server.terminate(0, 0)"))
+    }
+
+    /** A file whose `quote` calls `helper/0`, and the file of the module it is injected into, compiled and then edited to raise. */
+    private fun quoted(): Pair<ElixirFile, ElixirFile> {
+        val injected = "defmodule Fx.Injected do\n  use Fx.Quoting\n«$RAISES_AS_IT_RUNS»  def go, do: helper()\n  def helper, do: 1\nend\n"
+        val files = write(
+            TARGET to injected,
+            "quoting.ex" to "defmodule Fx.Quoting do\n  defmacro __using__(_) do\n    quote do\n      def run, do: helper()\n    end\n  end\nend\n",
+        )
+        run(files.getValue(TARGET))
+        raise(injected)
+
+        return files.getValue("quoting.ex") to files.getValue(TARGET)
     }
 
     /**
@@ -1204,6 +1308,14 @@ class LastCompleteHeavyTest : LegSdkHeavyTestCase() {
 
     private fun edit(name: String, text: String) = edit(project, files.getValue(name), text)
 
+    /** A copy of [original] holding [text], as completion makes of the file being edited. */
+    private fun copyOf(original: PsiFile, text: String): PsiFile =
+        read {
+            PsiFileFactory.getInstance(project)
+                .createFileFromText(original.name, original.language, text, false, false)
+                .also { (it as PsiFileImpl).originalFile = original }
+        }
+
     private companion object {
         const val TARGET = "target.ex"
         const val ASKER = "asker.ex"
@@ -1213,6 +1325,7 @@ class LastCompleteHeavyTest : LegSdkHeavyTestCase() {
         val SERVER_HEADS =
             arrayOf("init/1", "handle_call/3", "child_spec/1", "code_change/3", "handle_cast/2", "handle_info/2", "terminate/2")
         const val LATER = "defmodule Fx.First do\n«  1.f()\n»  def first(a), do: a\nend\n\ndefmodule Fx.Later do\n  def later(a), do: a\nend\n"
+        const val CALLS = "defmodule Fx.Calls do\n«  1.f()\n»  def go, do: helper(1)\n  def helper(a), do: a\nend\n"
         /** `m/0` runs code the expander doesn't follow, so a module body that calls it stops there. */
         const val DECLINING = "defmodule Fx.Declines do\n  defmacro m, do: (:erlang.send(:erlang.self(), :decline); " +
             "receive(do: (:decline -> :ok; x -> x), after: (0 -> :ok)))\nend\n"
