@@ -422,6 +422,8 @@
 
 ### Bug Fixes
 
+- [#5213](https://github.com/intellij-elixir/intellij-elixir/pull/5213) [@sh41](https://github.com/sh41)
+  - **The New Project and New Module wizards keep the files already in the location you choose, such as a cloned repository's `.git` and README, where they deleted everything there before running `mix new`; a location that already has a `mix.exs` is refused, with nothing written.** Refs [#4904](https://github.com/intellij-elixir/intellij-elixir/issues/4904).
 - [#5210](https://github.com/intellij-elixir/intellij-elixir/pull/5210) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, a regex, or a path from an environment variable or your home directory, in a project's config no longer leaves most component files of a Phoenix project unread.** Refs [#5183](https://github.com/intellij-elixir/intellij-elixir/issues/5183).
 - [#5214](https://github.com/intellij-elixir/intellij-elixir/pull/5214) [@sh41](https://github.com/sh41)
@@ -1294,6 +1296,8 @@
 
 ### Threading / Platform Hygiene
 
+- [#5213](https://github.com/intellij-elixir/intellij-elixir/pull/5213) [@sh41](https://github.com/sh41)
+  - **Starting a process and reading an SDK's or WSL's files fail fast under a read lock, and checking an SDK's home, reading the paths an Elixir SDK is set up with, and refreshing a run's working directory or the wizard's new project are done off the EDT.** Refs [#4904](https://github.com/intellij-elixir/intellij-elixir/issues/4904).
 - [#5215](https://github.com/intellij-elixir/intellij-elixir/pull/5215) [@sh41](https://github.com/sh41)
   - **The rows that choose each module's Elixir SDK are a component of their own, for the New Project and import wizards to ask with.** Refs [#5040](https://github.com/intellij-elixir/intellij-elixir/issues/5040).
 - [#5112](https://github.com/intellij-elixir/intellij-elixir/pull/5112) [@sh41](https://github.com/sh41)
