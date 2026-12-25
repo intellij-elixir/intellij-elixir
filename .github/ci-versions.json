@@ -33,9 +33,8 @@
     "    Delete the flag once the leg is green - the version is then supported, and any later change",
     "    that breaks it fails the pipeline.",
     "  pull-request: true on a beam.additional pair makes pull requests test it; the nightly run on main",
-    "    tests every pair. beam.baseline needs no mark, since every IDEA leg runs it. Pick the marked",
-    "    pairs so that between them they cover each version-dependent behaviour that appears in a middle",
-    "    Elixir and is gone again by the newest, not just the oldest and the newest.",
+    "    tests every pair. beam.baseline needs no mark, since every IDEA leg runs it. Each marked pair adds",
+    "    two jobs to every pull request, so mark only a pair that finds bugs the other legs miss.",
     "  continue-on-error on an idea entry makes that version's test and verification legs informational the",
     "    same way.",
     "  Check OTP support against https://elixir.hexdocs.pm/compatibility-and-deprecations.html, which",
@@ -97,11 +96,11 @@
         "corpus": [ { "git": "https://github.com/elixir-lang/elixir", "sha": "78f63d08313677a680868685701ae79a2459dcc1" } ]
       },
       {
-        "elixir": "1.18.4", "otp": "27.3.4", "pull-request": true,
+        "elixir": "1.18.4", "otp": "27.3.4",
         "corpus": [ { "git": "https://github.com/elixir-lang/elixir", "sha": "7b20c281d521aa7aa2ad2baa1e9ae6c579d79d0c" } ]
       },
       {
-        "elixir": "1.19.5", "otp": "28.4", "pull-request": true,
+        "elixir": "1.19.5", "otp": "28.4",
         "corpus": [ { "git": "https://github.com/elixir-lang/elixir", "sha": "d33fd8e413fe98e0e54dde7ef94fadb272b1ef67" } ]
       }
     ]
