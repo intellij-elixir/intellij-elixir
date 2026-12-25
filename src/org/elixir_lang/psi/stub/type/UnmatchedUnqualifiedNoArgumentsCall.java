@@ -3,6 +3,7 @@ package org.elixir_lang.psi.stub.type;
 import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.psi.stubs.StubElement;
 import com.intellij.psi.stubs.StubInputStream;
+import org.elixir_lang.psi.CallDefinitionClause;
 import org.elixir_lang.psi.DefinitionKt;
 import org.elixir_lang.psi.ElixirUnmatchedUnqualifiedNoArgumentsCall;
 import org.elixir_lang.psi.impl.ElixirUnmatchedUnqualifiedNoArgumentsCallImpl;
@@ -47,6 +48,7 @@ public class UnmatchedUnqualifiedNoArgumentsCall extends Stub<org.elixir_lang.ps
                 call.functionName(),
                 call.resolvedFinalArity(),
                 call.hasDoBlockOrKeyword(),
+                CallDefinitionClause.isWrittenHead(call),
                 StringUtil.notNullize(call.name(), "?"),
                 canonicalNameSet(call, nameable),
                 DefinitionKt.variableDefinition(call),

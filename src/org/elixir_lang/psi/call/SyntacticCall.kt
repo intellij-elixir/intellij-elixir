@@ -27,6 +27,7 @@ import org.elixir_lang.psi.operation.Infix
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.Operation
 import org.elixir_lang.psi.operation.When
+import org.elixir_lang.psi.stub.call.Stubbic
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 import org.elixir_lang.structure_view.element.Callback
@@ -47,6 +48,9 @@ interface SyntacticCall {
     fun resolvedFinalArity(): Int
     fun finalArity(): Int?
     fun hasDoBlockOrKeyword(): Boolean
+
+    /** [CallDefinitionClause.isWrittenHead] as the call's stub keeps it; `null` without a stub, and while one is built. */
+    fun stubbedWrittenHead(): Boolean?
     fun isCalling(resolvedModuleName: String, functionName: String): Boolean
     fun isCalling(resolvedModuleName: String, functionName: String, resolvedFinalArity: Int): Boolean
     fun isCallingMacro(resolvedModuleName: String, functionName: String): Boolean
@@ -165,6 +169,7 @@ private open class PsiBacked(val call: Call) : SyntacticCall {
     override fun resolvedFinalArity(): Int = call.resolvedFinalArity()
     override fun finalArity(): Int? = call.finalArity()
     override fun hasDoBlockOrKeyword(): Boolean = call.hasDoBlockOrKeyword()
+    override fun stubbedWrittenHead(): Boolean? = ((call as? StubBased<*>)?.stub as? Stubbic)?.isWrittenHead
 
     override fun isCalling(resolvedModuleName: String, functionName: String): Boolean =
         call.isCalling(resolvedModuleName, functionName)
@@ -298,6 +303,8 @@ private open class PsiBacked(val call: Call) : SyntacticCall {
 
 private class StubBuildView(call: Call) : PsiBacked(call) {
     override fun wrap(found: Call): PsiBacked = StubBuildView(found)
+
+    override fun stubbedWrittenHead(): Boolean? = null
 
     override fun confirms(resolvedModuleName: String, functionName: String, resolvedFinalArity: Int?): Boolean = true
 }

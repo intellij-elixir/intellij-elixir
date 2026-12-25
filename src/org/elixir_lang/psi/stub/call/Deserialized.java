@@ -50,6 +50,7 @@ public class Deserialized {
     @NotNull
     public final Set<StringRef> canonicalNameSet;
     public final boolean hasDoBlockOrKeyword;
+    public final boolean isWrittenHead;
     @NotNull
     public final StringRef name;
     public final int resolvedFinalArity;
@@ -66,6 +67,7 @@ public class Deserialized {
                         @Nullable StringRef resolvedFunctionName,
                         int resolvedFinalArity,
                         boolean hasDoBlockOrKeyword,
+                        boolean isWrittenHead,
                         @NotNull StringRef name,
                         @NotNull Set<StringRef> canonicalNameSet,
                         @Nullable StringRef implementedProtocolName,
@@ -74,6 +76,7 @@ public class Deserialized {
         this.resolvedFunctionName = resolvedFunctionName;
         this.resolvedFinalArity = resolvedFinalArity;
         this.hasDoBlockOrKeyword = hasDoBlockOrKeyword;
+        this.isWrittenHead = isWrittenHead;
         this.name = name;
         this.canonicalNameSet = canonicalNameSet;
         this.implementedProtocolName = implementedProtocolName;
@@ -86,6 +89,7 @@ public class Deserialized {
                 StringRef.fromNullableString(stubbic.resolvedFunctionName()),
                 stubbic.resolvedFinalArity(),
                 stubbic.hasDoBlockOrKeyword(),
+                stubbic.isWrittenHead(),
                 StringRef.fromNullableString(stubbic.getName()),
                 stringRefSet(stubbic.canonicalNameSet()),
                 StringRef.fromNullableString(stubbic.getImplementedProtocolName()),
@@ -114,6 +118,7 @@ public class Deserialized {
         StringRef resolvedFunctionName = deserializeResolvedFunctionName(stubInputStream);
         int resolvedFinalArity = deserializeResolvedFinalArity(stubInputStream);
         boolean hasDoBlockOrKeyword = deserializeHasDoBlockOrKeyword(stubInputStream);
+        boolean isWrittenHead = readGuarded(stubInputStream, StubInputStream::readBoolean);
         StringRef name = deserializeName(stubInputStream);
         Set<StringRef> canonicalNameSet = deserializeNameSet(stubInputStream);
         StringRef iplementedProtocolName = deserializeName(stubInputStream);
@@ -126,6 +131,7 @@ public class Deserialized {
                 resolvedFunctionName,
                 resolvedFinalArity,
                 hasDoBlockOrKeyword,
+                isWrittenHead,
                 name,
                 canonicalNameSet,
                 iplementedProtocolName,
@@ -298,6 +304,7 @@ public class Deserialized {
                     serializeResolvedFunctionName(guardedStubOutputStream);
                     serializeResolvedFinalArity(guardedStubOutputStream);
                     serializeHasDoBlockOrKeyword(guardedStubOutputStream);
+                    writeGuarded(guardedStubOutputStream, stream -> stream.writeBoolean(isWrittenHead));
                     serializeName(guardedStubOutputStream);
                     serializeNameSet(guardedStubOutputStream, canonicalNameSet);
                     serializeImplementedProtocolName(guardedStubOutputStream);

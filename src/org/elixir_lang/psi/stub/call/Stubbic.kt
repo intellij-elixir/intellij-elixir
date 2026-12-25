@@ -32,6 +32,10 @@ interface Stubbic {
      */
     fun hasDoBlockOrKeyword(): Boolean
 
+    /** Whether the call is a head a clause or delegation writes; never one in a decompiled module. */
+    val isWrittenHead: Boolean
+        get() = false
+
     /**
      * The final arity that is non-`null`.
      *
