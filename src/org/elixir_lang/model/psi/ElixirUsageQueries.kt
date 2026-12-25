@@ -732,6 +732,7 @@ internal object ElixirUsageQueries {
      * - `alias MyApp.{Module, AnotherModule}` (multi-alias)
      * - Bare references in code: `Supervisor.init(\[MyApp.Module])`
      * - Aliased short-name references: `Module.function()` where `alias MyApp.Module` is in scope
+     * - Component tags: `<Module.component>` and `<MyApp.Module.component>`
      */
     private fun moduleUsageQuery(
         project: Project,
@@ -798,6 +799,8 @@ internal object ElixirUsageQueries {
         override fun map(leaf: PsiElement, offsetInLeaf: Int): Collection<PsiUsage> {
             val symbol = symbolPointer.dereference() ?: return emptyList()
 
+            componentTag(leaf, offsetInLeaf)?.let { return listOfNotNull(tagUsage(it, symbol)) }
+
             val alias = outermostAlias(embeddedElixir(leaf, offsetInLeaf) ?: leaf) ?: return emptyList()
 
             if (alias.reference == null) return emptyList()
@@ -814,7 +817,7 @@ internal object ElixirUsageQueries {
 
             // A name no alias in scope applies to is the module it says ([ModuleResolver.writtenName]).
             if (ModuleResolver.writtenName(alias).absolute) {
-                return if (fqn == symbol.moduleName) listOf(moduleNameUsage(alias, symbol)) else emptyList()
+                return if (fqn == symbol.moduleName) listOf(moduleNameUsage(alias, symbol, short = false)) else emptyList()
             }
 
             val named = LexicalAliases.named(alias)
@@ -822,54 +825,94 @@ internal object ElixirUsageQueries {
             // A name the aliases in lexical scope at it make the module, `Module` after `alias MyApp.Module`, or
             // `Inner.Sub` after `alias A.Inner`. A form before it that may store any alias still leaves the alias it
             // follows.
-            val namesIt = named?.module?.removePrefix(ELIXIR_PREFIX) == symbol.moduleName
+            val namesIt = isNamed(symbol, named)
 
-            return when {
-                // A name shorter than the module, `Module` after `alias MyApp.Module`.
-                namesIt && fqn == symbol.searchText && fqn != symbol.moduleName ->
-                    listOf(
-                        ElixirPsiUsage.create(
-                            alias,
-                            TextRange(0, alias.textLength),
-                            declaration = false,
-                            usageType = MODULE_REFERENCE,
-                            // A bare reference stays bare: the `alias` line it rides on is renamed in
-                            // the same pass, so only the new name's last segment belongs here.
-                            usageTextByName = { newName -> newName.substringAfterLast('.') }
-                        )
-                    )
-                // A partly qualified name they make the module, `Inner.Sub`. Where they name no module for it, or name
-                // another after a form that may store any alias, such as a `use` whose `__using__` aliases it, which
-                // module it names is the resolver's answer.
-                namesIt || named?.known != true && symbol in ModuleReference.resolve(alias, fqn) ->
-                    listOf(moduleNameUsage(alias, symbol))
-                else -> emptyList()
+            // Where they name no module for it, or name another after a form that may store any alias, such as a `use`
+            // whose `__using__` aliases it, which module it names is the resolver's answer.
+            return if (namesIt || named?.known != true && symbol in ModuleReference.resolve(alias, fqn)) {
+                listOf(moduleNameUsage(alias, symbol, short = isShort(fqn, named, symbol)))
+            } else {
+                emptyList()
             }
         }
 
+        /** Whether [named], what the aliases in lexical scope make a name, is [symbol]'s module. */
+        private fun isNamed(symbol: ModuleSymbol, named: LexicalAliases.Named?): Boolean =
+            named?.module?.removePrefix(ELIXIR_PREFIX) == symbol.moduleName
+
         /**
-         * [alias] naming [symbol].
+         * Whether [name] is only the last segment of [symbol]'s module, and the aliases in lexical scope at it make it
+         * that module, as [named] says: `Module` after `alias MyApp.Module`.
+         */
+        private fun isShort(name: String, named: LexicalAliases.Named?, symbol: ModuleSymbol): Boolean =
+            isNamed(symbol, named) && name == symbol.searchText && name != symbol.moduleName
+
+        /**
+         * The alias chain of [tag], a remote component tag whose chain names [symbol]'s module at the occurrence, its last
+         * segment, else `null`. A chain an `as:` binds whole is a use of that `as:` name.
+         */
+        @RequiresReadLock
+        private fun tagUsage(tag: ComponentTag, symbol: ModuleSymbol): PsiUsage? {
+            val chain = (tag.component as? ComponentTagName.Remote)?.aliasChain ?: return null
+            val lastSegment = chain.lastIndexOf('.') + 1
+            if (tag.offsetInName !in lastSegment..<chain.length) return null
+            val head = chain.substringBefore('.')
+            if (head == chain && tag.boundHead() != null) return null
+            if (HeexComponentResolver.resolveModules(tag.tag, chain).none { ModuleReference.symbol(it) == symbol }) return null
+            val named = HeexComponentResolver.elixirRoot(tag.tag)?.let { LexicalAliases.named(it, chain) }
+
+            return ElixirPsiUsage.create(
+                tag.name,
+                TextRange(0, chain.length),
+                usageType = MODULE_REFERENCE,
+                usageTextByName = newText(chain, head, symbol, isShort(chain, named, symbol))
+            )
+        }
+
+        /**
+         * [alias] naming [symbol], [short] as [newText] reads it. A member of a group, `Sub` in `Inner.{Sub}`, has no head
+         * of its own.
+         */
+        private fun moduleNameUsage(alias: QualifiableAlias, symbol: ModuleSymbol, short: Boolean): PsiUsage {
+            val head = if (alias.multipleAliasesMember() == null) chainNodes(alias).last() else alias
+
+            return ElixirPsiUsage.create(
+                alias,
+                TextRange(0, alias.textLength),
+                declaration = false,
+                usageType = MODULE_REFERENCE,
+                usageTextByName = newText(alias.text, head.text, symbol, short)
+            )
+        }
+
+        /**
+         * What a rename writes for its new name at [written], a name of [symbol]'s module whose first alias is [head], in
+         * code or in a component tag; `null` where the new name goes in as typed.
+         *
+         * A [short] name stays one: the `alias` line it rides on is renamed in the same pass, so only the new name's last
+         * segment belongs there.
          *
          * A rename's new name replaces the name as declared ([ModuleSymbol.targetName]), so the module's new name is
-         * the rest of the old one, `Outer.` for `Renamee` declared in `Outer`, then the new name. Where [alias]
+         * the rest of the old one, `Outer.` for `Renamee` declared in `Outer`, then the new name. Where [written]
          * spells only a suffix - `Renamee` in `alias Grouped.{Renamee, Sibling}`, or inside `Outer` - the qualifier
          * it leaves out is left out of the new text too, or the member would become `Grouped.Fresh`. A rename
          * that moves the module out of that qualifier cannot be written there, so the full name is.
          *
-         * Where [alias] has a qualifier of its own, not a group's, its head stands for the module less the rest of
-         * [alias], and stays written as the head: `Inner.Sub` after `alias A.Inner` becomes `Inner.Other` for `A.Inner.Other`, and `R.Sub` after
+         * Where [written] goes on after [head], [head] stands for the module less the rest of [written], and stays written
+         * as the head: `Inner.Sub` after `alias A.Inner` becomes `Inner.Other` for `A.Inner.Other`, and `R.Sub` after
          * `alias Foo.Bar, as: R` becomes `R.Other` for `Foo.Bar.Other`.
          */
-        private fun moduleNameUsage(alias: QualifiableAlias, symbol: ModuleSymbol): PsiUsage {
+        private fun newText(written: String, head: String, symbol: ModuleSymbol, short: Boolean): ((String) -> String)? {
+            if (short) return { newName -> newName.substringAfterLast('.') }
+
             val moduleName = symbol.shownName
             val declaredPrefix = symbol.declaredPrefix
-            val head = chainNodes(alias).last()
-            val tail = alias.text.removePrefix(head.text)
+            val tail = written.removePrefix(head)
             val (qualifierPrefix, writtenPrefix) =
-                if (tail.isNotEmpty() && moduleName.endsWith(tail) && alias.multipleAliasesMember() == null) {
-                    "${moduleName.removeSuffix(tail)}." to "${head.text}."
+                if (tail.isNotEmpty() && moduleName.endsWith(tail)) {
+                    "${moduleName.removeSuffix(tail)}." to "$head."
                 } else {
-                    (if (moduleName.endsWith(alias.text)) moduleName.removeSuffix(alias.text) else "") to ""
+                    (if (moduleName.endsWith(written)) moduleName.removeSuffix(written) else "") to ""
                 }
             val usageTextByName: ((String) -> String)? =
                 if (declaredPrefix == qualifierPrefix && writtenPrefix.isEmpty()) {
@@ -881,13 +924,7 @@ internal object ElixirUsageQueries {
                     }
                 }
 
-            return ElixirPsiUsage.create(
-                alias,
-                TextRange(0, alias.textLength),
-                declaration = false,
-                usageType = MODULE_REFERENCE,
-                usageTextByName = ModuleSymbol.textAt(alias.text, usageTextByName)
-            )
+            return ModuleSymbol.textAt(written, usageTextByName)
         }
     }
 
@@ -933,6 +970,48 @@ internal object ElixirUsageQueries {
             .inScope(scope)
             .let { if (injections) it.includeInjections() else it }
             .buildQueryFromLeaves(mapper)
+
+    /**
+     * A [tag] that names a [component] or slot, and an occurrence at [offsetInName] of [name], the name one of its ends
+     * writes.
+     */
+    private class ComponentTag(
+        val tag: XmlTag,
+        val component: ComponentTagName,
+        val name: XmlToken,
+        val offsetInName: Int,
+    ) {
+        /** The Symbol of the `as:` that binds the head of a remote component's alias chain. */
+        @RequiresReadLock
+        fun boundHead(): AliasSymbol? {
+            val head = (component as? ComponentTagName.Remote)?.aliasChain?.substringBefore('.') ?: return null
+
+            return HeexComponentResolver.elixirRoot(tag)?.let { AliasSymbol.usedInTag(it, head) }
+        }
+    }
+
+    /**
+     * The component tag whose name [offsetInLeaf] of [leaf] is in, else `null`.
+     *
+     * Only the HEEx root's occurrence is accepted: it is the one root every host delivers (an
+     * injected `~H` fragment yields nothing from its nested template data root), and accepting
+     * other roots' occurrences would report the same tag once per root. The tag itself is found
+     * by absolute offset in the HTML root.
+     */
+    @RequiresReadLock
+    private fun componentTag(leaf: PsiElement, offsetInLeaf: Int): ComponentTag? {
+        val leafFile = leaf.containingFile ?: return null
+        if (!leafFile.isInHeex()) return null
+        if (!leaf.language.isKindOf(HeexLanguage.INSTANCE)) return null
+
+        val absoluteOffset = leaf.textRange.startOffset + offsetInLeaf
+        val name = (leafFile.viewProvider.findElementAt(absoluteOffset, HTMLLanguage.INSTANCE) as? XmlToken)
+            ?.takeIf { it.node.elementType == XmlTokenType.XML_NAME }
+            ?: return null
+        val tag = name.parent as? XmlTag ?: return null
+
+        return ComponentTagName.parse(tag.name)?.let { ComponentTag(tag, it, name, absoluteOffset - name.textRange.startOffset) }
+    }
 
     /**
      * The Elixir leaf at [offsetInLeaf] of [leaf], where [leaf] is in the markup of a template a sigil holds: the word
@@ -1126,39 +1205,24 @@ internal object ElixirUsageQueries {
          * [offsetInLeaf] that resolves to [symbol], else `null`. A tag has no enclosing [Call], so
          * the ordinary walk never reaches it; resolution is [HeexComponentResolver]'s, the same as
          * Go To Declaration. A `<:slot>` tag is never a usage.
-         *
-         * Only the HEEx root's occurrence is accepted: it is the one root every host delivers (an
-         * injected `~H` fragment yields nothing from its nested template data root), and accepting
-         * other roots' occurrences would report the same tag once per root. The tag itself is found
-         * by absolute offset in the HTML root.
          */
         @RequiresReadLock
         private fun heexComponentTagUsage(leaf: PsiElement, offsetInLeaf: Int, symbol: FunctionSymbol): PsiUsage? {
-            val leafFile = leaf.containingFile ?: return null
-            if (!leafFile.isInHeex()) return null
-            if (!leaf.language.isKindOf(HeexLanguage.INSTANCE)) return null
+            val componentTag = componentTag(leaf, offsetInLeaf) ?: return null
+            val tag = componentTag.tag
 
-            val htmlRoot = leafFile.viewProvider.getPsi(HTMLLanguage.INSTANCE) ?: return null
-            val absoluteOffset = leaf.textRange.startOffset + offsetInLeaf
-            // findChildrenOfType expands the lazily parsed HTML root; a raw findElementAt can
-            // return the unexpanded chameleon node.
-            val htmlLeaf = PsiTreeUtil.findChildrenOfType(htmlRoot, XmlToken::class.java)
-                .firstOrNull { it.node.elementType == XmlTokenType.XML_NAME && it.textRange.contains(absoluteOffset) }
-                ?: return null
-            val tag = htmlLeaf.parent as? XmlTag ?: return null
-
-            val prefix = when (val component = ComponentTagName.parse(tag.name)) {
+            val prefix = when (val component = componentTag.component) {
                 is ComponentTagName.Local -> "."
                 is ComponentTagName.Remote -> "${component.aliasChain}."
-                is ComponentTagName.Slot, null -> return null
+                is ComponentTagName.Slot -> return null
             }
 
             val clause = HeexComponentResolver.resolveCall(tag)?.takeIf(CallDefinitionClause::`is`) ?: return null
             if (!FunctionSymbol.matches(clause, symbol, tag)) return null
 
             return ElixirPsiUsage.create(
-                htmlLeaf,
-                TextRange(0, htmlLeaf.textLength),
+                componentTag.name,
+                TextRange(0, componentTag.name.textLength),
                 declaration = false,
                 usageType = CALL,
                 // Keep the `.`/alias prefix on rename: `<.button>` becomes `<.newName>`.

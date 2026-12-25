@@ -44,6 +44,12 @@ import org.elixir_lang.reference.resolver.Module as ModuleResolver
     /** The [FunctionSymbol]s of the resolved clause - one per arity a clause with defaults declares. */
     fun resolveFunctionSymbols(tag: XmlTag): List<FunctionSymbol> =
         resolveCall(tag)?.takeIf(CallDefinitionClause::`is`)?.let(FunctionSymbol::fromClause).orEmpty()
+
+    /** The modules [aliasChain], the remote component tag [tag]'s, names, `MyApp.Badge` of `<MyApp.Badge.show>`. */
+    @RequiresReadLock
+    fun resolveModules(tag: XmlTag, aliasChain: String): List<PsiElement> =
+        elixirRoot(tag)?.let { modules(aliasChain, it) }.orEmpty()
+
     /** The module's arity-1 call definitions, local-component candidates for tag-name completion. */
     @RequiresReadLock
     fun localComponentDefinitions(tag: XmlTag): List<Call> {
@@ -72,7 +78,7 @@ import org.elixir_lang.reference.resolver.Module as ModuleResolver
     // `.originalFile` recovers the real, on-disk file (with a real parent directory to search) when
     // `tag` comes from completion's throwaway dummy-identifier copy of the file; it is a no-op
     // otherwise.
-    private fun elixirRoot(tag: XmlTag): ElixirFile? =
+    fun elixirRoot(tag: XmlTag): ElixirFile? =
         tag.containingFile.originalFile.viewProvider.getPsi(ElixirLanguage) as? ElixirFile
 
     private fun atomName(functionName: String, elixirRoot: ElixirFile): String =
@@ -82,13 +88,13 @@ import org.elixir_lang.reference.resolver.Module as ModuleResolver
         target(Use.tag(tag, entrance, functionName))?.let(::source)
 
     private fun resolveRemoteCall(tag: XmlTag, aliasChain: String, functionName: String, entrance: PsiElement): Call? =
-        ModuleResolver
-            .resolve(entrance, aliasChain, false)
-            .filter { it.isValidResult }
-            .mapNotNull { it.element }
+        modules(aliasChain, entrance)
             .filter { it is Call && Stub.isModular(it) }
             .firstNotNullOfOrNull { modular -> target(Use.tag(tag, modular, functionName)) }
             ?.let(::source)
+
+    private fun modules(aliasChain: String, entrance: PsiElement): List<PsiElement> =
+        ModuleResolver.resolve(entrance, aliasChain, false).filter { it.isValidResult }.mapNotNull { it.element }
 
     /** What [use] resolves to, as a call of one argument at the same place does. */
     private fun target(use: Use.Tag): Found? {

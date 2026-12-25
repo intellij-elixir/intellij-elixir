@@ -12,6 +12,7 @@ import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.ElementLowering
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.psi.Alias
+import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.Implementation
 import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.QualifiedMultipleAliases
@@ -131,13 +132,33 @@ internal object LexicalAliases {
 
     private val NAMED = LevelCache<Ref<Named?>>("org.elixir_lang.expander.LexicalAliases.named")
 
+    /**
+     * [named] of the alias spelled [name] in the markup of [template], which no element of its Elixir writes: it is read
+     * through the aliases in scope where [template] is compiled.
+     */
+    @RequiresReadLock
+    fun named(
+        template: ElixirFile,
+        name: String,
+        level: ElixirLanguageLevel = ElixirLanguageLevelResolver.languageLevelFor(template),
+    ): Named? {
+        val segments = name.split('.').map { ElixirAst.Literal.Atom(LIST_META, it) }
+
+        return named(start(template, level), ElixirAst.Alias(LIST_META, segments), null, level)
+    }
+
     /** [named], read anew. */
     @RequiresReadLock
     private fun read(name: PsiElement, level: ElixirLanguageLevel): Named? {
         val member = memberOf(name)
         // a member is read with its group
         val root = ElementLowering.lower(member?.multi ?: name)
-        val scope = at(name, level, quoted(name, baseOf(root), level))
+
+        return named(at(name, level, quoted(name, baseOf(root), level)), root, member, level)
+    }
+
+    /** [named] of [root], or [member] of it, in [scope]. */
+    private fun named(scope: Scope, root: ElixirAst, member: Member?, level: ElixirLanguageLevel): Named? {
         val through = { enclosing: String? -> moduleOf(root, member, scope.table, level, enclosing) }
 
         through(scope.module)?.let { module ->

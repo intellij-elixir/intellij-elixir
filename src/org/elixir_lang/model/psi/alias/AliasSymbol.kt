@@ -26,6 +26,7 @@ import org.elixir_lang.model.psi.module.chainNodes
 import org.elixir_lang.model.psi.fragmentPointer
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.ElixirAlias
+import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Module.ELIXIR_PREFIX
@@ -113,6 +114,11 @@ class AliasSymbol(
 
             return LexicalAliases.asValueBinding(head)?.stripAccessExpression()?.let(::declaredBy)?.let { head to it }
         }
+
+        /** The Symbol of the `as:` that binds [head], the head of a component tag's name in [template]. */
+        @RequiresReadLock
+        fun usedInTag(template: ElixirFile, head: String): AliasSymbol? =
+            LexicalAliases.named(template, head)?.asValue?.stripAccessExpression()?.let(::declaredBy)
 
         /**
          * The declarations of the module the `alias` or `require` names whose `as:` value holds [element], read through
