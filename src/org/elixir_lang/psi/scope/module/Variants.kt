@@ -26,6 +26,7 @@ import org.elixir_lang.psi.impl.QualifiableAliasImpl
 import org.elixir_lang.psi.impl.maybeModularNameToModulars
 import org.elixir_lang.psi.scope.LookupElementByLookupName
 import org.elixir_lang.psi.scope.Module
+import org.elixir_lang.psi.scope.VisitedElementSetResolveResult
 import org.elixir_lang.psi.stub.index.ModularName
 import org.elixir_lang.reference.resolver.cutFrom
 import org.elixir_lang.utils.ElixirModulesUtil
@@ -99,9 +100,11 @@ class Variants private constructor(
      * that name, else, for a namespace no module defines, where a module under it writes the segment.
      */
     private fun putProject(): Variants {
+        val resolve = ModuleResolver.resolvePreferredFrom(entrance)
+
         for ((segment, names) in modularNames(entrance).groupBy { it.substringBefore('.') }) {
             if (isAlias(segment) && !lookupElementByLookupName.contains(segment)) {
-                segmentElement(entrance, segment, names, excluded)?.let { lookupElementByLookupName.put(segment, it) }
+                segmentElement(resolve, segment, names, excluded)?.let { lookupElementByLookupName.put(segment, it) }
             }
         }
 
@@ -133,7 +136,8 @@ class Variants private constructor(
      */
     class OfferedModule(val name: String) {
         /** The module [name] names from [context]. */
-        fun element(context: PsiElement): PsiNamedElement? = preferredNamedElement(context, name) { false }
+        fun element(context: PsiElement): PsiNamedElement? =
+            preferredNamedElement(ModuleResolver.resolvePreferredFrom(context), name) { false }
     }
 
     /**
@@ -320,6 +324,7 @@ class Variants private constructor(
         ): Collection<LookupElement> {
             val splitNamespaces = namespaces.map { namespace -> org.elixir_lang.Module.split(namespace) }
             val lookupElementByLookupName = LookupElementByLookupName()
+            val resolve = ModuleResolver.resolvePreferredFrom(entrance)
 
             for (name in modularNames(entrance)) {
                 val splitName = org.elixir_lang.Module.split(name)
@@ -336,7 +341,7 @@ class Variants private constructor(
                         if (structs != null) {
                             structs.put(lookupElementByLookupName, aliasedNestedName, name)
                         } else if (isAlias(aliasedNestedName) && !lookupElementByLookupName.contains(aliasedNestedName)) {
-                            preferredNamedElement(entrance, name, excluded)?.let { lookupElementByLookupName.put(aliasedNestedName, it) }
+                            preferredNamedElement(resolve, name, excluded)?.let { lookupElementByLookupName.put(aliasedNestedName, it) }
                         }
                     }
                 }
@@ -352,13 +357,13 @@ class Variants private constructor(
         private fun modularNames(entrance: PsiElement): Collection<String> =
             StubIndex.getInstance().getAllKeys(ModularName.KEY, entrance.project)
 
-        /**
-         * The first of the modulars named `name` that [ModuleResolver.resolvePreferred] returns from `entrance`, but one
-         * [excluded].
-         */
-        private fun preferredNamedElement(entrance: PsiElement, name: String, excluded: (PsiElement) -> Boolean): PsiNamedElement? =
-            ModuleResolver
-                .resolvePreferred(entrance, name, incompleteCode = false, inScope = false)
+        /** The first of the modulars named `name` that [resolve] returns, but one [excluded]. */
+        private fun preferredNamedElement(
+            resolve: (String) -> List<VisitedElementSetResolveResult>,
+            name: String,
+            excluded: (PsiElement) -> Boolean
+        ): PsiNamedElement? =
+            resolve(name)
                 .firstNotNullOfOrNull { (it.element as? PsiNamedElement)?.takeUnless(excluded) }
 
         /**
@@ -367,16 +372,16 @@ class Variants private constructor(
          * it is decompiled; none [excluded].
          */
         private fun segmentElement(
-            entrance: PsiElement,
+            resolve: (String) -> List<VisitedElementSetResolveResult>,
             segment: String,
             names: List<String>,
             excluded: (PsiElement) -> Boolean
         ): PsiElement? =
-            segment.takeIf { it in names }?.let { preferredNamedElement(entrance, it, excluded) }
+            segment.takeIf { it in names }?.let { preferredNamedElement(resolve, it, excluded) }
                 ?: names
                     .asSequence()
                     .filter { it != segment }
-                    .firstNotNullOfOrNull { preferredNamedElement(entrance, it, excluded) }
+                    .firstNotNullOfOrNull { preferredNamedElement(resolve, it, excluded) }
                     ?.let { module -> if (module is Call) NamespaceSegment(segment, module) else module }
 
         /**
