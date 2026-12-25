@@ -25,13 +25,6 @@ public class SdkProperties extends JpsElementBase<SdkProperties> {
         return copy;
     }
 
-    @Override
-    // JPS element API still calls applyChanges despite removal deprecation.
-    @SuppressWarnings("removal")
-    public void applyChanges(@NotNull SdkProperties modified) {
-        // not supported
-    }
-
     @Nullable
     public String getErlangSdkName() {
         return erlangSdkName;
