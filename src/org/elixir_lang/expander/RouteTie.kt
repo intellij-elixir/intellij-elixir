@@ -177,9 +177,9 @@ internal object RouteReader {
     fun routes(result: ExpansionResult): List<Route>? {
         val routes = (result.attributes.final[ROUTES] as? AttributeValue.Held)?.value as? OtpErlangList ?: return null
         val ties = IdentityHashMap<OtpErlangObject, Tie>()
-        for (logged in result.attributes.effects) {
-            val held = (logged.effect as? Effect.Write)?.takeIf { it.name == ROUTES }?.held ?: continue
-            logged.tie?.let { ties[held] = it }
+        for ((effect, _, _, tie) in result.attributes.effects) {
+            val held = (effect as? Effect.Write)?.takeIf { it.name == ROUTES }?.held ?: continue
+            tie?.let { ties[held] = it }
         }
 
         return routes.elements().map { route ->

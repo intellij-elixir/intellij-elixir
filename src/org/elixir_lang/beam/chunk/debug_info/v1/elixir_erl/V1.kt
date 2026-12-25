@@ -62,7 +62,6 @@ class V1(val metadata: OtpErlangTuple): DebugInfo {
     val module by lazy { get("module") as? OtpErlangAtom }
     val struct by lazy { get("struct") }
     val inspectedModule by lazy { module?.let { inspect(it) }  }
-    val unreachable by lazy { get("unreachable") as OtpErlangList? }
     val typeSpecifications by lazy { TypeSpecifications.from(specs) }
     /** The specs' Erlang abstract forms, read as an Erlang beam's abstract code is. */
     val typeSpecificationAttributes by lazy { (specs as? OtpErlangList)?.let { Attributes.from(it) } }

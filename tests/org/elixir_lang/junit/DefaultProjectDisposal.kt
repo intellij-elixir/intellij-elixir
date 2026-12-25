@@ -32,7 +32,7 @@ import kotlin.time.Duration.Companion.seconds
 @Suppress("UnstableApiUsage") // The platform's own test-only disposal; nothing public disposes the default project.
 class DefaultProjectDisposal : TestExecutionListener {
     override fun executionStarted(testIdentifier: TestIdentifier) {
-        val testClass = (testIdentifier.source.orElse(null) as? ClassSource)?.getJavaClass() ?: return
+        val testClass = (testIdentifier.source.orElse(null) as? ClassSource)?.javaClass ?: return
         if (!testIdentifier.isContainer || !ParsingTestCase::class.java.isAssignableFrom(testClass)) return
 
         val application = ApplicationManager.getApplication() ?: return
