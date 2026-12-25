@@ -5,6 +5,8 @@ import com.intellij.execution.ui.MacroComboBoxWithBrowseButton
 import com.intellij.openapi.options.SettingsEditor
 import com.intellij.openapi.options.SettingsEditorGroup
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.ComboBox
+import com.intellij.openapi.ui.LabeledComponent
 import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
@@ -14,6 +16,8 @@ import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.distillery.configuration.editor.CodeLoadingMode
 import org.elixir_lang.sdk.erlang_dependent.Asked
 import org.elixir_lang.sdk.erlang_dependent.ScriptedFileChooserFactory
+import org.jdom.Element
+import javax.swing.JComponent
 import org.elixir_lang.distillery.Configuration as DistilleryConfiguration
 import org.elixir_lang.distillery.configuration.Factory as DistilleryFactory
 import org.elixir_lang.elixir.Configuration as ElixirConfiguration
@@ -122,6 +126,54 @@ class ConfigurationEditorTest : PlatformTestCase() {
         // Working directory in all seven, and distillery's five path fields.
         assertEquals(12, choosers.size)
         assertEquals(choosers.mapValues { project }, choosers)
+    }
+
+    fun testASavedNullForReplaceOsVarsIsLeftOut() {
+        assertEquals(mapOf("KEPT" to "kept"), loaded(mapOf("REPLACE_OS_VARS" to "null", "KEPT" to "kept")).envs)
+    }
+
+    fun testASavedFalseForReplaceOsVarsIsLeftOut() {
+        assertEquals(mapOf("KEPT" to "kept"), loaded(mapOf("REPLACE_OS_VARS" to "false", "KEPT" to "kept")).envs)
+    }
+
+    fun testAnyOtherSavedReplaceOsVarsIsKept() {
+        for (saved in listOf("true", "1")) {
+            assertEquals(mapOf("REPLACE_OS_VARS" to saved), loaded(mapOf("REPLACE_OS_VARS" to saved)).envs)
+        }
+    }
+
+    fun testReplaceOsVarsOffersFalseAndTrue() {
+        val offered = replaceOsVars(editor(distillery()).component)
+        assertEquals(listOf(false, true), (0 until offered.itemCount).map(offered::getItemAt))
+
+        for ((choice, environment) in listOf(false to emptyMap(), true to mapOf("REPLACE_OS_VARS" to "true"))) {
+            val holdingOtherChoice = { distillery().apply { replaceOSVars = !choice } }
+            val editor = editor(distillery())
+            editor.resetFrom(holdingOtherChoice())
+            replaceOsVars(editor.component).selectedItem = choice
+            val applied = holdingOtherChoice()
+            editor.applyTo(applied)
+
+            assertEquals(environment, applied.envs)
+
+            val reopened = editor(distillery())
+            reopened.resetFrom(holdingOtherChoice())
+            reopened.resetFrom(applied)
+            assertEquals(choice, replaceOsVars(reopened.component).selectedItem)
+        }
+    }
+
+    private fun replaceOsVars(component: JComponent): ComboBox<*> =
+        UIUtil.findComponentsOfType(component, LabeledComponent::class.java)
+            .single { it.text == "Replace OS vars" }
+            .component as ComboBox<*>
+
+    /** A distillery configuration as it loads when [environment] was saved with it. */
+    private fun loaded(environment: Map<String, String>): DistilleryConfiguration {
+        val saved = Element("configuration")
+        distillery().apply { envs = environment }.writeExternal(saved)
+
+        return distillery().apply { readExternal(saved) }
     }
 
     private fun <C : Configuration> assertEditorKeepsEveryField(
