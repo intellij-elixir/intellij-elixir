@@ -14,15 +14,21 @@ import org.elixir_lang.Facet
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkVersionsStore
+import org.elixir_lang.sdk.choice.NONE
+import org.elixir_lang.sdk.choice.PROJECT_SDK
 import org.elixir_lang.sdk.condition.deleteOnDisk
 import org.elixir_lang.sdk.condition.paired
 import org.elixir_lang.sdk.condition.restoreOnDisk
+import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.ModuleSdkStatus
+import org.elixir_lang.sdk.elixir.SdkRenames
 import org.elixir_lang.sdk.elixir.summaryHtml
+import org.elixir_lang.sdk.erlang_dependent.pickInField
+import org.elixir_lang.sdk.erlang_dependent.shownInField
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
+import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import java.awt.Component
 import java.awt.Container
-import javax.swing.JComboBox
 import javax.swing.JLabel
 
 /**
@@ -34,6 +40,7 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
 
     override fun setUp() {
         super.setUp()
+        FacetModelFixtures().onSmallIde(project, testRootDisposable)
         SdksService.getInstance()!!.resetForTests()
         ensureElixirFacet()
     }
@@ -58,6 +65,8 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
         }
     }
 
+    private fun model() = SdksService.getInstance()!!.getModel()
+
     private fun registerElixirSdk(name: String): Sdk {
         val sdk = SdkFixtures.register(ProjectJdkImpl(name, ElixirSdkType.instance), testRootDisposable)
         SdksService.getInstance()!!.resetForTests()
@@ -75,7 +84,6 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
      * Settings closes its pages.
      */
     private fun moduleConfigurable(): Configurable = object : Configurable(module) {
-        override fun initSdk(): Sdk? = Facet.sdk(module)
         override fun applySdk(sdk: Sdk?) = setFacetSdk(sdk)
     }.also { Disposer.register(testRootDisposable) { it.disposeUIResources() } }
 
@@ -89,14 +97,115 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
         return out
     }
 
-    fun testChooserIsPopulated() {
-        registerElixirSdk("Elixir Module Test A")
+    fun testTheFieldListsNoneAndTheElixirSdksOnly() {
+        val erlang = SdkFixtures.register(ProjectJdkImpl("Elixir Module Test Not Elixir", ErlangSdkType.instance), testRootDisposable)
+        projectSdkUntil(project, registerElixirSdk("Elixir Module Test Projects"), testRootDisposable)
 
-        val component = moduleConfigurable().createComponent()
+        val rows = moduleConfigurable().createComponent().sdkField().rows
 
-        val combo = descendants(component).filterIsInstance<JComboBox<*>>().single()
-        val names = (0 until combo.itemCount).mapNotNull { (combo.getItemAt(it) as? Sdk)?.name }
-        assertTrue("chooser should contain the registered SDK; got $names", "Elixir Module Test A" in names)
+        assertEquals("None first", NONE, rows.first())
+        assertContainsElements(rows, "Elixir Module Test Projects")
+        assertDoesntContain(rows, erlang.name, PROJECT_SDK)
+    }
+
+    fun testAModuleWithNoSdkShowsNoneAndIsUnmodified() {
+        val configurable = moduleConfigurable()
+
+        val field = configurable.createComponent().sdkField()
+
+        assertEquals(NONE, field.shown)
+        assertFalse(configurable.isModified)
+    }
+
+    fun testAFacetNamingADeletedSdkShowsThatNameAsInvalidAndIsUnmodified() {
+        FacetModelFixtures.nameFacet(module, "Elixir Module Test Deleted")
+        val configurable = moduleConfigurable()
+
+        val field = configurable.createComponent().sdkField()
+
+        assertEquals("invalid Elixir Module Test Deleted", field.shown)
+        assertFalse(configurable.isModified)
+    }
+
+    fun testAFacetNamingAnSdkByItsOldNameShowsThatSdkAndIsUnmodified() {
+        registerElixirSdk("Elixir Module Test New Name")
+        SdkRenames.getInstance().record("Elixir Module Test Old Name", "Elixir Module Test New Name")
+        FacetModelFixtures.nameFacet(module, "Elixir Module Test Old Name")
+        val configurable = moduleConfigurable()
+
+        val field = configurable.createComponent().sdkField()
+
+        assertEquals("Elixir Module Test New Name", field.shown)
+        assertFalse(configurable.isModified)
+    }
+
+    fun testAnSdkRenamedToADeletedOnesNameAndNotAppliedLeavesThatNameInvalid() {
+        val other = registerElixirSdk("Elixir Module Test Other")
+        FacetModelFixtures.nameFacet(module, "Elixir Module Test Deleted")
+        SdkFixtures.commit(model().projectSdks[other]!!) { name = "Elixir Module Test Deleted" }
+
+        val field = moduleConfigurable().createComponent().sdkField()
+
+        assertEquals("invalid Elixir Module Test Deleted", field.shown)
+    }
+
+    fun testAnSdkRenamedOnItsPageAndNotAppliedIsWrittenUnderTheTablesName() {
+        val sdk = registerElixirSdk("Elixir Module Test Renamed")
+        val copy = model().projectSdks[sdk]!!
+        val configurable = moduleConfigurable()
+        val field = configurable.createComponent().sdkField()
+        // As a refused Apply of the SDKs page leaves it.
+        SdkFixtures.commit(copy) { name = "Elixir Module Test Unapplied" }
+
+        pickInField(field, copy)
+        configurable.apply()
+
+        assertEquals(sdk.name, FacetModelFixtures.storedName(module))
+        assertFalse("nothing more to apply", configurable.isModified)
+    }
+
+    fun testAPickedSdkRemovedOnItsPagePutsTheFieldBackOnTheModulesOwn() {
+        val own = registerElixirSdk("Elixir Module Test Own")
+        val picked = registerElixirSdk("Elixir Module Test Picked")
+        setFacetSdk(own)
+        val configurable = moduleConfigurable()
+        val field = configurable.createComponent().sdkField()
+        val copy = model().projectSdks[picked]!!
+        pickInField(field, copy)
+        assertTrue("precondition: a pick is a change", configurable.isModified)
+
+        model().removeSdk(copy)
+
+        assertEquals(own.name, field.shown)
+        assertDoesntContain(field.rows, picked.name)
+        assertFalse(configurable.isModified)
+    }
+
+    fun testTheModulesOwnSdkRemovedOnItsPageShowsAsInvalidAndIsUnmodified() {
+        val own = registerElixirSdk("Elixir Module Test Own Removed")
+        setFacetSdk(own)
+        val configurable = moduleConfigurable()
+        val field = configurable.createComponent().sdkField()
+
+        model().removeSdk(model().projectSdks[own]!!)
+
+        assertEquals("invalid ${own.name}", field.shown)
+        assertFalse(configurable.isModified)
+    }
+
+    /** A pass can put a fresh copy in place of the one the field holds. */
+    fun testAPickSurvivesItsCopyBeingReplaced() {
+        val sdk = registerElixirSdk("Elixir Module Test Replaced")
+        val configurable = moduleConfigurable()
+        val field = configurable.createComponent().sdkField()
+        pickInField(field, model().projectSdks[sdk]!!)
+        val fresh = sdk.clone()
+
+        model().projectSdks[sdk] = fresh
+        model().addSdk(ProjectJdkImpl("Elixir Module Test Any Change", ElixirSdkType.instance))
+
+        assertSame("the field has the fresh copy", fresh, shownInField(field))
+        assertTrue("the pick is still to apply", configurable.isModified)
     }
 
     fun testStatusLabelRendersSharedText() {
@@ -116,27 +225,33 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
         }
     }
 
-    fun testDisposeUIResourcesDetachesSdkChooser() {
-        val configurable = moduleConfigurable()
-        val component = configurable.createComponent()
-        val combo = descendants(component).filterIsInstance<JComboBox<*>>().single()
+    fun testTheStatusLineUnderADeletedSdkSaysItDoesntExist() {
+        FacetModelFixtures.nameFacet(module, "Elixir Module Test Deleted")
+        val component = moduleConfigurable().createComponent()
 
-        // Sanity: while the panel is live, the chooser tracks additions to the shared model.
-        val before = combo.itemCount
-        SdksService.getInstance()!!.getModel().addSdk(ProjectJdkImpl("Elixir Detach A", ElixirSdkType.instance))
-        assertEquals(before + 1, combo.itemCount)
+        awaitStatus(
+            component,
+            "the status line names the deleted SDK",
+            "<html>${module.name}'s Elixir SDK 'Elixir Module Test Deleted' doesn't exist.</html>",
+        )
+
+        component.sdkField().run { selectedItem = model.listModel.findNoneSdkItem() }
+
+        awaitStatus(component, "the status line says none is picked", "<html>No Elixir SDK configured</html>")
+    }
+
+    fun testADisposedPanelsFieldStopsFollowingTheModel() {
+        val configurable = moduleConfigurable()
+        val field = configurable.createComponent().sdkField()
+
+        model().addSdk(ProjectJdkImpl("Elixir Detach A", ElixirSdkType.instance))
+        assertContainsElements(field.rows, "Elixir Detach A")
 
         configurable.disposeUIResources()
 
-        // After disposal the chooser's Model must be detached from the shared, app-lifetime
-        // ProjectSdksModel - otherwise one listener (pinning the combo) accumulates per module
-        // per Settings open.
-        SdksService.getInstance()!!.getModel().addSdk(ProjectJdkImpl("Elixir Detach B", ElixirSdkType.instance))
-        assertEquals(
-            "chooser must not receive updates after disposeUIResources",
-            before + 1,
-            combo.itemCount,
-        )
+        // One listener left on the shared, app-lifetime model would accumulate per module per Settings open.
+        model().addSdk(ProjectJdkImpl("Elixir Detach B", ElixirSdkType.instance))
+        assertDoesntContain(field.rows, "Elixir Detach B")
     }
 
     /**
@@ -172,7 +287,7 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
             erlangHome,
         )
         SdksService.getInstance()!!.resetForTests()
-        SdksService.getInstance()!!.getModel().addSdk(erlang)
+        model().addSdk(erlang)
         setFacetSdk(elixir)
 
         val configurable = moduleConfigurable()
@@ -234,39 +349,32 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
             descendants(component).filterIsInstance<JLabel>().any { it.text == expected }
         }
 
-    private fun listed(component: Component): List<String> {
-        val combo = descendants(component).filterIsInstance<JComboBox<*>>().single()
-        return (0 until combo.itemCount).mapNotNull { (combo.getItemAt(it) as? Sdk)?.name }
-    }
-
     private fun homedElixirSdk(name: String): Sdk = SdkFixtures.elixirSdk(name, SdkFixtures.elixirHome("1.18.4"))
 
     fun testListsAnSdkOnTheProjectsMachine() {
         val sdk = SdkFixtures.register(homedElixirSdk("Elixir Module Test Homed"), testRootDisposable)
         SdksService.getInstance()!!.resetForTests()
 
-        val names = listed(moduleConfigurable().createComponent())
-
-        assertContainsElements(names, sdk.name)
+        assertContainsElements(moduleConfigurable().createComponent().sdkField().rows, sdk.name)
     }
 
     fun testListsAnSdkOnTheProjectsMachineThatTheModelGains() {
         val component = moduleConfigurable().createComponent()
         val sdk = homedElixirSdk("Elixir Module Test Gained")
 
-        SdksService.getInstance()!!.getModel().addSdk(sdk)
+        model().addSdk(sdk)
 
-        assertContainsElements(listed(component), sdk.name)
+        assertContainsElements(component.sdkField().rows, sdk.name)
     }
 
     fun testListsAnSdkTheSharedModelHasNotTakenInYet() {
-        SdksService.getInstance()!!.getModel()
+        model()
         val sdk = homedElixirSdk("Elixir Module Test Not Yet Held")
         // The table's listener takes it into the shared model only on a later EDT pass, so nothing here waits.
         WriteAction.run<Throwable> { ProjectJdkTable.getInstance().addJdk(sdk, testRootDisposable) }
 
         try {
-            assertContainsElements(listed(moduleConfigurable().createComponent()), sdk.name)
+            assertContainsElements(moduleConfigurable().createComponent().sdkField().rows, sdk.name)
         } finally {
             SdkFixtures.waitForRegistrationFills()
         }
@@ -278,10 +386,9 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
         val configurable = moduleConfigurable()
         val component = configurable.createComponent()
 
-        val combo = descendants(component).filterIsInstance<JComboBox<*>>().single()
-        combo.selectedItem = SdksService.getInstance()!!.getModel().findSdk("Elixir Module Test C")
+        pickInField(component.sdkField(), model().findSdk("Elixir Module Test C")!!)
         configurable.apply()
 
-        assertEquals("Elixir Module Test C", Facet.sdk(module)?.name)
+        assertEquals("Elixir Module Test C", ElixirSdkLookup.facetSdk(module)?.name)
     }
 }

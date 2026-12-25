@@ -14,10 +14,15 @@ import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.options.UnnamedConfigurable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkModel
+import com.intellij.openapi.roots.ui.configuration.SdkComboBox
+import com.intellij.openapi.roots.ui.configuration.SdkComboBoxModel
+import com.intellij.openapi.roots.ui.configuration.SdkListItem
+import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.ui.DialogPanel
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
+import com.intellij.platform.eel.provider.getEelDescriptor
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.panels.VerticalLayout
 import com.intellij.ui.dsl.builder.panel
@@ -25,16 +30,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.elixir_lang.facet.sdk.ComboBox
-import org.elixir_lang.facet.sdk.Model
+import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.choice.noSdkToGive
 import org.elixir_lang.sdk.choice.pairingHomes
 import org.elixir_lang.sdk.choice.umbrellaLabel
 import org.elixir_lang.sdk.choice.umbrellaLines
+import org.elixir_lang.sdk.condition.SdkConditions
 import org.elixir_lang.sdk.condition.toolManagerOffers
 import org.elixir_lang.sdk.condition.touchesAHome
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
+import org.elixir_lang.sdk.elixir.ElixirSdkLookup
+import org.elixir_lang.sdk.elixir.ElixirSdkLookup.OwnSdk
 import org.elixir_lang.sdk.elixir.ModuleSdkStatus
+import org.elixir_lang.sdk.elixir.Type
+import org.elixir_lang.sdk.elixir.sdk
 import org.elixir_lang.sdk.elixir.summaryHtml
 import org.elixir_lang.tool_manager.PinsTarget
 import org.elixir_lang.util.ElixirCoroutineService
@@ -59,7 +68,6 @@ internal class CapturedSdkModel(private val live: SdkModel, private val captured
 
 /** [module]'s Elixir SDK, which its umbrella [apps] take too. */
 abstract class Configurable(val module: Module, private val apps: List<Module> = emptyList()) : UnnamedConfigurable {
-    abstract fun initSdk(): Sdk?
     abstract fun applySdk(sdk: Sdk?)
     private val project get() = module.project
 
@@ -68,10 +76,9 @@ abstract class Configurable(val module: Module, private val apps: List<Module> =
     private fun newScope() =
         module.project.service<ElixirCoroutineService>().supervisedChildScope("ElixirFacetSdk")
     private val sdksService by lazy { SdksService.getInstance()!! }
-    private val projectSdksModel by lazy { sdksService.modelFor(project) }
-    var sdk: Sdk? = null
+    private lateinit var projectSdksModel: ProjectSdksModel
     private var rootPanel: DialogPanel? = null
-    private lateinit var sdkComboBox: ComboBox
+    private lateinit var sdkField: SdkComboBox
 
     /** Live status line under the selector, mirroring the status-bar widget's per-module state. */
     private lateinit var statusLabel: JBLabel
@@ -80,10 +87,21 @@ abstract class Configurable(val module: Module, private val apps: List<Module> =
     private val umbrellaPanel = JPanel(VerticalLayout(0))
 
     /**
-     * The SDK [reset] or [apply] left selected; another selection is the user's change. The module's own SDK doesn't tell,
-     * because an SDKs page can remove it while this panel is open.
+     * [module]'s own entry and the one the field shows, each null for none. An SDK is held as the shared model's key, as the
+     * model can replace its copy while the field shows it; one the model doesn't have is null.
      */
-    private var unchanged: Sdk? = null
+    private var opened: OwnSdk? = null
+    private var shown: OwnSdk? = null
+
+    /** The shared model's copy of the SDK the field shows, null when it shows none or one the model doesn't have. */
+    private val selected: Sdk? get() = shown?.sdk?.let(projectSdksModel.projectSdks::get)
+
+    private val follow: () -> Unit = ::followModel
+    private val sdkModelListener = object : SdkModel.Listener {
+        override fun sdkAdded(sdk: Sdk) = followModel()
+
+        override fun beforeSdkRemove(sdk: Sdk) = followModel()
+    }
 
     /** The selected SDK's [pairingHomes] at the latest status read. Set on the EDT. */
     @Volatile
@@ -96,13 +114,14 @@ abstract class Configurable(val module: Module, private val apps: List<Module> =
         // because as a child of the project's scope it would otherwise outlive the dialog.
         scope.cancel()
         scope = newScope()
-        sdkComboBox = ComboBox(project)
+        projectSdksModel = sdksService.modelFor(project)
+        sdkField = elixirField()
         statusLabel = JBLabel()
         val toolManagerButton = createToolManagerButton()
 
         val dialogPanel = panel {
             row("Elixir SDK:") {
-                cell(sdkComboBox)
+                cell(sdkField)
                 toolManagerButton?.let { cell(it) }
             }
             if (apps.isNotEmpty()) row("") { cell(umbrellaPanel) }
@@ -110,12 +129,10 @@ abstract class Configurable(val module: Module, private val apps: List<Module> =
         }
         rootPanel = dialogPanel
 
-        sdkComboBox.addActionListener {
-            updateStatusLabel()
-            updateUmbrellaPanel()
-        }
-        updateStatusLabel()
-        updateUmbrellaPanel()
+        sdkField.addActionListener { selectionChanged() }
+        projectSdksModel.addListener(sdkModelListener)
+        sdksService.addModelListener(follow)
+        reset()
 
         // The status reads the selected SDK's homes on disk. `any()` because the label must change while the modal
         // dialog is open; setting it touches no model.
@@ -133,6 +150,62 @@ abstract class Configurable(val module: Module, private val apps: List<Module> =
         return dialogPanel
     }
 
+    /** The platform's field over the shared model's Elixir SDKs on [project]'s machine, with "None" always listed. */
+    @Suppress("UnstableApiUsage") // Project.getEelDescriptor is experimental.
+    private fun elixirField(): SdkComboBox {
+        val visible = SdkEnvironment.visibleFor(project.getEelDescriptor())
+        val model = SdkComboBoxModel.createSdkComboBoxModel(project, projectSdksModel, { it === Type.instance }, { false }) { visible(it) }
+        return SdkComboBox(model).apply { showNoneSdkItem() }
+    }
+
+    /**
+     * [module]'s own entry as saved, with the SDK its name means: one renamed since, or one added on a sibling page and not
+     * yet applied.
+     */
+    private fun savedEntry(): OwnSdk? {
+        val (own, sdk) = ReadAction.computeBlocking<Pair<OwnSdk, Sdk?>?, Throwable> {
+            ElixirSdkLookup.ownSdk(module)?.let { it to ElixirSdkLookup.resolve(module).sdk }
+        } ?: return null
+        val sdks = projectSdksModel.projectSdks
+        val key = if (sdk != null) sdk.takeIf(sdks::containsKey)
+        else sdks.entries.firstOrNull { (key, copy) ->
+            copy.sdkType === Type.instance && copy.name == own.name && !sdksService.inTable(key)
+        }?.key
+        return own.copy(sdk = key)
+    }
+
+    /** Selects [entry], or [opened] when the field no longer lists [entry]'s SDK. */
+    private fun show(entry: OwnSdk?) {
+        sdkField.reloadModel()
+        val row = sdkField.model.listModel.findSdkItem(entry?.sdk)
+        when {
+            entry == null -> sdkField.selectedItem = sdkField.showNoneSdkItem()
+            row != null -> sdkField.selectedItem = row
+            entry == opened -> sdkField.selectedItem = sdkField.showInvalidSdkItem(entry.name)
+            else -> show(opened)
+        }
+    }
+
+    private fun selectionChanged() {
+        val item = sdkField.selectedItem
+        // The platform's list keeps an invalid row once it has shown one, though the module's entry has changed since.
+        if (item is SdkListItem.InvalidSdkItem && item.sdkName != opened?.name) return show(opened)
+        shown = when (item) {
+            is SdkListItem.SdkItem -> OwnSdk(item.sdk.name, projectSdksModel.findSdk(item.sdk))
+            is SdkListItem.InvalidSdkItem -> opened
+            else -> null
+        }
+        updateStatusLabel()
+        updateUmbrellaPanel()
+    }
+
+    /** The shared model changed: the field lists its SDKs again and keeps the user's pick, while the model has it. */
+    private fun followModel() {
+        val edited = isModified
+        opened = savedEntry()
+        show(if (edited) shown else opened)
+    }
+
     /**
      * A "Configure from <tool manager>" button, present only when the tool manager (e.g. mise) has
      * an installed Elixir version assigned to **this** module.
@@ -144,7 +217,7 @@ abstract class Configurable(val module: Module, private val apps: List<Module> =
             addActionListener {
                 // The job writes the module's SDK, so no other pick is taken until it ends.
                 reset()
-                sdkComboBox.isEnabled = false
+                sdkField.isEnabled = false
                 isEnabled = false
                 val job = ToolManagerSdkCheckerService.getInstance(project).configure(listOf(PinsTarget.OfModule(module, versions, apps)), this)
                 val modality = ModalityState.stateForComponent(this)
@@ -154,7 +227,7 @@ abstract class Configurable(val module: Module, private val apps: List<Module> =
                     @Suppress("ObsoleteDispatchersEdt")
                     withContext(Dispatchers.EDT + modality.asContextElement()) {
                         isEnabled = true
-                        sdkComboBox.isEnabled = true
+                        sdkField.isEnabled = true
                         // The table's listener takes a new SDK into the model only on a later EDT pass.
                         sdksService.modelFor(project)
                         reset()
@@ -172,7 +245,7 @@ abstract class Configurable(val module: Module, private val apps: List<Module> =
 
     private fun updateUmbrellaPanel() {
         if (apps.isEmpty()) return
-        val button = "Apply".takeIf { isModified && sdkComboBox.selectedItem != null }
+        val button = "Apply".takeIf { isModified && selected != null }
         umbrellaPanel.removeAll()
         umbrellaLines(module, apps, splits(), button).forEach { umbrellaPanel.add(umbrellaLabel(it)) }
         umbrellaPanel.revalidate()
@@ -181,8 +254,9 @@ abstract class Configurable(val module: Module, private val apps: List<Module> =
 
     /** Off the EDT: classifying takes a read action to resolve the paired Erlang SDK, which a writer can hold up. */
     private fun updateStatusLabel() {
-        if (!::statusLabel.isInitialized) return
-        val selected = sdkComboBox.selectedItem as? Sdk
+        val row = sdkField.selectedItem
+        val entry = shown
+        val elixir = selected
         // This dialog's model, so an Erlang SDK added on a sibling page and not yet applied is found.
         val sdkModel = CapturedSdkModel(projectSdksModel, projectSdksModel.sdks)
         // Without this the UI dispatcher falls back to `NON_MODAL`, which queues behind the modal Settings dialog, so
@@ -191,14 +265,19 @@ abstract class Configurable(val module: Module, private val apps: List<Module> =
 
         scope.launch {
             // A slower result for an earlier pick must not overwrite a later one.
-            fun stillPicked() = sdkComboBox.selectedItem as? Sdk === selected
+            fun stillPicked() = sdkField.selectedItem == row
 
-            val homes = selected?.let { elixir -> readAction { pairingHomes(elixir, sdkModel) } }.orEmpty()
+            val homes = elixir?.let { readAction { pairingHomes(it, sdkModel) } }.orEmpty()
             // Before the read they guard, so a home changed during it redraws again.
             withContext(Dispatchers.UI + modality) {
                 if (stillPicked()) selectedHomes = homes
             }
-            val summary = "<html>${readAction { ModuleSdkStatus.of(selected, sdkModel) }.summaryHtml()}</html>"
+            val status = readAction {
+                // The module's own entry, whose SDK the table may still have, such as one on another machine.
+                if (entry != null && elixir == null && !module.isDisposed) ModuleSdkStatus.of(SdkConditions.of(module))
+                else ModuleSdkStatus.of(elixir, sdkModel)
+            }
+            val summary = "<html>${status.summaryHtml()}</html>"
 
             withContext(Dispatchers.UI + modality) {
                 if (stillPicked()) statusLabel.text = summary
@@ -206,39 +285,31 @@ abstract class Configurable(val module: Module, private val apps: List<Module> =
         }
     }
 
-    override fun isModified(): Boolean = ::sdkComboBox.isInitialized && sdkComboBox.selectedItem !== unchanged
+    override fun isModified(): Boolean = (shown == null) != (opened == null) || shown?.sdk !== opened?.sdk
 
     /** Settings applies every panel shown, changed or not, so an unchanged one writes nothing. */
     override fun apply() {
         if (!isModified) return
-        val selected = sdkComboBox.selectedItem as Sdk?
         noSdkToGive(splits().keys, given = selected != null)?.let { throw ConfigurationException(it) }
-        applySdk(selected)
-        unchanged = selected
+        // The table's own SDK: its copy may hold a name another page couldn't apply.
+        applySdk(shown?.sdk?.takeIf(sdksService::inTable) ?: selected)
+        opened = shown
         updateUmbrellaPanel()
     }
 
     override fun reset() {
-        if (::sdkComboBox.isInitialized) {
-            val name = initSdk()?.name
-            // One the combo lists, since it ignores any other and would keep its earlier selection.
-            unchanged = (0 until sdkComboBox.itemCount).map(sdkComboBox::getItemAt).firstOrNull { it?.name == name }
-            sdkComboBox.selectedItem = unchanged
-            updateStatusLabel()
-            updateUmbrellaPanel()
-        }
+        if (rootPanel == null) return
+        opened = savedEntry()
+        show(opened)
     }
 
     override fun disposeUIResources() {
         scope.cancel()
+        if (rootPanel == null) return
         // Otherwise a later [createComponent] hands back a panel whose scope is cancelled and never updates.
         rootPanel = null
-        // The combo's Model subscribes to the application-lifetime ProjectSdksModel; unsubscribe
-        // so listeners don't accumulate across Settings opens (one Model is created per module per
-        // Settings open). ModuleAwareProjectConfigurable.disposeUIResources() propagates here for
-        // every instantiated per-module configurable.
-        if (::sdkComboBox.isInitialized) {
-            (sdkComboBox.model as? Model)?.detach()
-        }
+        // The shared model outlives Settings, and would hold every panel ever opened.
+        projectSdksModel.removeListener(sdkModelListener)
+        sdksService.removeModelListener(follow)
     }
 }

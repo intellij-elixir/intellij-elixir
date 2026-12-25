@@ -446,6 +446,8 @@ class SdksService : Disposable {
     fun getModel(): ProjectSdksModel {
         return model ?: freshModel(firstOpenProject()).also {
             model = it
+            // `reset` gives it the first open project's, which every page's SDK field would offer as "Project SDK".
+            it.projectSdk = null
             // The pages build an Elixir SDK's editor only once they show it.
             PairingRepairs.getInstance().open(it)
         }

@@ -27,8 +27,6 @@ class Facet(
     companion object {
         val ID = FacetTypeId<Facet>("elixir")
 
-        fun sdk(module: Module): Sdk? = FacetManager.getInstance(module).getFacetByType(ID)?.sdk
-
         fun sdks(): List<Sdk> =
             ProjectJdkTable
                 .getInstance()

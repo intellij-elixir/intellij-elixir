@@ -92,8 +92,6 @@ class Project(project: Project) :
                     writeAnswer(project, SdkRowsAnswer(null, picks, null, mapOf(module to apps)))
                 }
             }
-
-            override fun initSdk(): Sdk? = Facet.sdk(module)
         }
     }
 }

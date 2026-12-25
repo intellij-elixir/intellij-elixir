@@ -166,9 +166,10 @@ internal object SdkFixtures {
     fun projectJdk(project: Project, name: String, parentDisposable: Disposable): Sdk =
         makeProjectSdk(project, jdk(name, parentDisposable))
 
-    fun makeProjectSdk(project: Project, sdk: Sdk): Sdk = sdk.also {
-        WriteAction.runAndWait<Throwable> { ProjectRootManager.getInstance(project).projectSdk = it }
-    }
+    fun makeProjectSdk(project: Project, sdk: Sdk): Sdk = sdk.also { setProjectSdk(project, it) }
+
+    fun setProjectSdk(project: Project, sdk: Sdk?) =
+        WriteAction.runAndWait<Throwable> { ProjectRootManager.getInstance(project).projectSdk = sdk }
 
     fun inheritingFacetModule(module: Module): Module = module.also {
         ModuleRootModificationUtil.setSdkInherited(it)

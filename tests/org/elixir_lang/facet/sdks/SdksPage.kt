@@ -149,7 +149,14 @@ internal class SdksPage(private val configurable: Configurable, private val open
     }
 
     companion object {
-        /** [sdk]'s copy in the shared model, found by the table SDK it is keyed by. */
-        fun copy(sdk: Sdk): ProjectJdkImpl = SdksService.getInstance()!!.getModel().projectSdks[sdk] as ProjectJdkImpl
+        /**
+         * [sdk]'s copy in the shared model, found by the table SDK it is keyed by. A model already built takes in an SDK
+         * added to the table since only on a later pass.
+         */
+        fun copy(sdk: Sdk): ProjectJdkImpl {
+            val model = SdksService.getInstance()!!.getModel()
+            SdkFixtures.waitUntil("the shared model has '${sdk.name}'") { model.projectSdks[sdk] != null }
+            return model.projectSdks[sdk] as ProjectJdkImpl
+        }
     }
 }

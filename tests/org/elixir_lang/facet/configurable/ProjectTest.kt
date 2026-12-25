@@ -6,6 +6,7 @@ import com.intellij.openapi.module.Module
 import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
+import com.intellij.openapi.roots.ui.configuration.SdkComboBox
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PsiTestUtil
@@ -17,12 +18,16 @@ import org.elixir_lang.Facet
 import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.facet.SdksService
 import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
-import org.elixir_lang.facet.sdk.ComboBox
+import org.elixir_lang.facet.sdkField
+import org.elixir_lang.facet.sdks.SdksPage
+import org.elixir_lang.facet.shown
 import org.elixir_lang.mix.project._import.mixExs
 import org.elixir_lang.mix.project.found.stageUmbrella
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.FakeToolManager
+import org.elixir_lang.sdk.choice.NONE
 import org.elixir_lang.sdk.condition.paired
+import org.elixir_lang.sdk.erlang_dependent.pickInField
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import org.elixir_lang.tool_manager.ToolManagerOptIns
@@ -38,11 +43,16 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
     private fun applyPick(pick: Sdk?) {
         val page = Project(project)
         Disposer.register(testRootDisposable) { page.disposeUIResources() }
-        val combo = UIUtil.findComponentsOfType(page.createComponent(), ComboBox::class.java).single()
+        val field = page.createComponent().sdkField()
         page.reset()
 
-        combo.selectedItem = pick?.let { SdksService.getInstance()!!.getModel().findSdk(it.name) }
+        field.pick(pick)
         page.apply()
+    }
+
+    /** Picks [sdk]'s copy, or the "None" row. */
+    private fun SdkComboBox.pick(sdk: Sdk?) {
+        if (sdk == null) selectedItem = model.listModel.findNoneSdkItem() else pickInField(this, SdksPage.copy(sdk))
     }
 
     private val facet: Facet? get() = FacetManager.getInstance(module).getFacetByType(Facet.ID)
@@ -83,14 +93,14 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
     /** The page of the one module, whose pins mise offers. */
     private inner class OfferedPage {
         val page = Project(project)
-        val combo: ComboBox
+        val field: SdkComboBox
         val button: JButton
 
         init {
             val mise = offeringMise()
             Disposer.register(testRootDisposable) { page.disposeUIResources() }
             val component = page.createComponent()
-            combo = UIUtil.findComponentsOfType(component, ComboBox::class.java).single()
+            field = component.sdkField()
             button = UIUtil.findComponentsOfType(component, JButton::class.java).single { it.text == "Configure from ${mise.name}" }
         }
 
@@ -117,21 +127,19 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
     fun testConfigureFromToolManagerListsAndSelectsTheSdk() {
         val other = models.register("Facet other")
         val offered = OfferedPage()
-        val combo = offered.combo
+        val field = offered.field
         val button = offered.button
-        combo.selectedItem = (0 until combo.itemCount).map(combo::getItemAt).single { it?.name == other.name }
+        field.pick(other)
         button.doClick()
 
-        assertNull("back on the SDK the module has, none", combo.selectedItem)
+        assertEquals("back on the SDK the module has, none", NONE, field.shown)
         assertFalse("disabled while it configures", button.isEnabled)
-        assertFalse("no SDK can be picked while it configures", combo.isEnabled)
+        assertFalse("no SDK can be picked while it configures", field.isEnabled)
         offered.waitForTheJob()
-        assertTrue("an SDK can be picked again", combo.isEnabled)
+        assertTrue("an SDK can be picked again", field.isEnabled)
 
         val configured = checkNotNull(facet?.sdk) { "the module was given no SDK" }
-        val listed = (0 until combo.itemCount).map(combo::getItemAt).singleOrNull { it?.name == configured.name }
-        assertNotNull("the combo lists the new SDK", listed)
-        assertSame("the combo selects it", listed, combo.selectedItem)
+        assertEquals("the field lists the new SDK and shows it", configured.name, field.shown)
     }
 
     fun testApplyWhileTheModuleIsConfiguredLeavesItsSdkToThat() {
@@ -171,10 +179,9 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
         fun lines(module: Module): List<String> =
             select(module).filterIsInstance<JBLabel>().mapNotNull { it.text }.filter { it.startsWith("umbrella: ") || Regex("\\w+ uses .*").matches(it) }
 
-        fun pick(module: Module, sdk: Sdk?) {
-            select(module).filterIsInstance<ComboBox>().single().selectedItem =
-                sdk?.let { SdksService.getInstance()!!.getModel().findSdk(it.name) }
-        }
+        fun field(module: Module): SdkComboBox = select(module).filterIsInstance<SdkComboBox>().single()
+
+        fun pick(module: Module, sdk: Sdk?) = field(module).pick(sdk)
     }
 
     /** The umbrella `hub` in [folder], with the apps `alpha` and `beta`; hub first. */
@@ -292,8 +299,13 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
         val shared = models.register("shared")
         modules.forEach { FacetModelFixtures.assign(it, shared) }
         val model = SdksService.getInstance()!!.getModel()
-        // The model finds either by the name, in no set order.
-        while (model.findSdk("shared")!!.sdkType === ElixirSdkType.instance) model.addSdk(ProjectJdkImpl("shared", ErlangSdkType.instance))
+        // The model finds an SDK by name in its map's order, which a hash of 0 comes first in.
+        val copy = model.projectSdks.remove(shared)
+        model.addSdk(object : ProjectJdkImpl("shared", ErlangSdkType.instance) {
+            override fun hashCode() = 0
+        })
+        model.projectSdks[shared] = copy
+        assertSame("precondition: the name finds the Erlang SDK", ErlangSdkType.instance, model.findSdk("shared")!!.sdkType)
         val page = ListedPage()
         page.select(modules.first())
 

@@ -20,7 +20,6 @@ import com.intellij.ui.HyperlinkLabel
 import com.intellij.util.ui.UIUtil
 import junit.framework.TestCase.assertEquals
 import junit.framework.TestCase.assertNotNull
-import org.elixir_lang.Facet
 import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
 import org.elixir_lang.junit.HeavyTestCase
@@ -46,6 +45,7 @@ import org.elixir_lang.sdk.condition.otpMismatched
 import org.elixir_lang.sdk.condition.paired
 import org.elixir_lang.sdk.condition.rescan
 import org.elixir_lang.sdk.condition.unpaired
+import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.ElixirVersions
 import org.elixir_lang.sdk.elixir.OtpMajor
 import org.elixir_lang.sdk.elixir.SettingsPage
@@ -525,7 +525,7 @@ class ProviderSmallIdeTest : SmallIdeFacetHeavyTestCase() {
 
         panel.click("Use ${working.name}")
 
-        assertSame(working, Facet.sdk(module))
+        assertSame(working, ElixirSdkLookup.facetSdk(module))
     }
 
     fun testAFacetWithNoSdkShowsTheBannerBesideAnElixirProjectSdk() {

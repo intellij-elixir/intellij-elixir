@@ -75,7 +75,7 @@ import javax.swing.JPanel
 import kotlin.io.path.createDirectories
 
 /** What a row shows as [item]: an SDK by name, [PROJECT_SDK], a tool manager's entry as it is drawn, or [NONE]. */
-private fun SdkComboBox.text(item: SdkListItem?): String = when (item) {
+internal fun SdkComboBox.text(item: SdkListItem?): String = when (item) {
     is SdkListItem.ProjectSdkItem -> PROJECT_SDK
     is SdkListItem.SdkItem -> item.sdk.name
     is SdkListItem.SdkReferenceItem -> if (item.sdkType is Type) drawn(item).trim() else item.name
@@ -89,7 +89,7 @@ private fun SdkComboBox.drawn(item: SdkListItem?): String {
     return UIUtil.uiTraverser(drawn).filter(SimpleColoredComponent::class.java).first()!!.getCharSequence(false).toString()
 }
 
-private fun SdkComboBox.items(): List<SdkListItem> = model.listModel.items
+internal fun SdkComboBox.items(): List<SdkListItem> = model.listModel.items
 
 internal val SdkRows.Row.shown: String get() = combo.text(combo.selectedItem)
 
