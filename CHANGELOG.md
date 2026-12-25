@@ -22,6 +22,8 @@
 
 ### Enhancements
 
+- [#5226](https://github.com/intellij-elixir/intellij-elixir/pull/5226) [@sh41](https://github.com/sh41)
+  - **Quick Documentation on a function that implements a callback links the callback, and shows the callback's documentation where the function has none of its own.** A callback shows only the `@doc` written for it, not one above another callback or function, and one with no `@doc` shows its `@callback` line. A `defdelegate` with no `@doc` shows the documentation of the function it calls, or the callback's where that has none, and now its own `@deprecated`. Refs [#5140](https://github.com/intellij-elixir/intellij-elixir/issues/5140).
 - [#5227](https://github.com/intellij-elixir/intellij-elixir/pull/5227) [@sh41](https://github.com/sh41)
   - **"Choose Elixir SDK" lists what mise pins for each module as "Use mise: Elixir 1.20.4, Erlang 29.0.6", and OK turns mise on and sets the SDKs up.** Refs [#4933](https://github.com/intellij-elixir/intellij-elixir/issues/4933).
 - [#5218](https://github.com/intellij-elixir/intellij-elixir/pull/5218) [@sh41](https://github.com/sh41)
@@ -426,6 +428,14 @@
 
 ### Bug Fixes
 
+- [#5226](https://github.com/intellij-elixir/intellij-elixir/pull/5226) [@sh41](https://github.com/sh41)
+  - **Completion where a field's value goes in a struct's braces, such as `%User{name: }`, offers functions and variables instead of modules.** Refs [#5140](https://github.com/intellij-elixir/intellij-elixir/issues/5140).
+  - **Quick Documentation on a type shows only the `@typedoc` written for it, not that of a type before it.** A `@typedoc since: "1.2.0"` after the text no longer hides the text. Refs [#5140](https://github.com/intellij-elixir/intellij-elixir/issues/5140).
+  - **Quick Documentation on a function shows the `@deprecated` and `@impl` written for it where a `@callback` comes between.** Where a function has several `@deprecated`, above one clause or on different ones, the last is shown. Its heads are listed in the order the module defines them. Refs [#5140](https://github.com/intellij-elixir/intellij-elixir/issues/5140).
+  - **Quick Documentation on a function shows only the `@spec`s that name it, not those written above it for another function or arity.** The method separators group a `@spec` with the function beneath it by the same rule, so one written for another function is separated from it. Refs [#5140](https://github.com/intellij-elixir/intellij-elixir/issues/5140).
+  - **Quick Documentation's link to what a `defdelegate` calls opens where the target's module is named by an atom such as `:"my module"`.** The link, the Rename preview and Find Usages write such modules, and functions and types whose names need them, in quotes, as Elixir does, and so does the error on a type that is not defined. Refs [#5140](https://github.com/intellij-elixir/intellij-elixir/issues/5140).
+  - **With "Run the expander" on, Quick Documentation on a function that a `use` adds as a `defdelegate` says what it delegates to in the module called.** Where several modules had the same `use`, it could name another module's function. Refs [#5140](https://github.com/intellij-elixir/intellij-elixir/issues/5140).
+  - **The structure view lists a `@spec` under its function before the `@spec`'s `::` is typed.** Refs [#5140](https://github.com/intellij-elixir/intellij-elixir/issues/5140).
 - [#5227](https://github.com/intellij-elixir/intellij-elixir/pull/5227) [@sh41](https://github.com/sh41)
   - **"Configure from mise" no longer replaces an SDK choice made while it runs, such as setting a module to inherit the project SDK.** Fixes [#5184](https://github.com/intellij-elixir/intellij-elixir/issues/5184).
 - [#5231](https://github.com/intellij-elixir/intellij-elixir/pull/5231) [@sh41](https://github.com/sh41)
