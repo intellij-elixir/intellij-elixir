@@ -50,6 +50,7 @@ import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.scope.call_definition_clause.LegacyWalkSource
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import java.io.File
+import java.lang.ref.Reference
 import org.elixir_lang.beam.psi.Module as BeamModule
 
 /**
@@ -530,6 +531,8 @@ class SourceOfCompiledHeavyTest : LegSdkFixtureTestCase() {
     /** A compiled module is looked up in its `.beam` once: a second name asked of it looks nothing up. */
     fun testASecondNameInACompiledModuleLooksItsModuleUpOnce() {
         dependency()
+        // The lookup is kept on the `.beam`'s PSI: were it collected between the two asks, the second would look it up again.
+        val beam = read { PsiManager.getInstance(project).findFile(dir(MIRRORED_BEAM)) }
         val file = caller(
             """
             defmodule Caller do
@@ -553,6 +556,7 @@ class SourceOfCompiledHeavyTest : LegSdkFixtureTestCase() {
         )
         assertTrue("the first ask looks the module up: $lookups", lookups.first() >= 1)
         assertEquals("the second ask looks nothing up", 0L, lookups.last())
+        Reference.reachabilityFence(beam)
     }
 
     // What the user sees, with the expander behind every feature.

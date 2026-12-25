@@ -218,7 +218,7 @@ listed above yourself.
 
 #### Building on Windows
 ```powershell
-# Everything: test + :jps-builder:test
+# Both suites: test + :jps-builder:test
 .\gradlew.bat check
 
 # Build the plugin zip only, no tests
@@ -336,10 +336,11 @@ release cycles, when no pre-release is newer than the latest release, the build 
 | `test` | `tests/` | the whole JUnit suite, parser tests included | **yes** (soft) | **yes** |
 | `:jps-builder:test` | `jps-builder/tests/` | the JPS build process | no | no |
 | `check` | - | both of the above | yes | yes |
+| `:buildSrc:test` | `buildSrc/src/test/` | the build's own code; `check` can't depend on it | no | no |
 | `testUI` | `testUI/kotlin` | IDE UI tests in a real IntelliJ IDEA ([UI tests](#ui-tests)); needs a built plugin | no | **yes**, the IDE |
 
 ```sh
-./gradlew check                                                        # everything
+./gradlew check                                                        # both suites
 ./gradlew test --tests "org.elixir_lang.psi.operation.PrefixTest"      # a single test
 ./gradlew test --tests "org.elixir_lang.parser_definition.*"           # just the parser suite
 ```
@@ -354,17 +355,22 @@ leave out. Each fork keeps its own index in the
 sandbox's `system-test-fork-<n>` between builds, so a stale index is reset by deleting `system-test*`, not
 just `system-test`.
 
-`gradle/test-class-times.tsv` lists each test class that takes a second or more on CI, with its seconds. The build deals
-those classes to the test JVMs longest first, each to the one with the least so far, and the others in turn after them.
-CI also splits each leg's suite into two jobs by it: `-PtestPart=heavy` runs the slowest classes, up to half of the
-listed time, and `-PtestPart=rest` everything else. An old file, or a class it doesn't list, costs time and nothing else.
-Record it again when the "Run tests" steps of a leg's two jobs differ by more than about 5 minutes, from the results of a
-run of the `Test` workflow:
+`gradle/test-class-times.tsv` lists each test class that takes a second or more on CI, with its seconds, after one line
+with the seconds of all the others together. The build deals the listed classes to the test JVMs longest first, each to
+the one with the least so far, and the others in turn after them. CI also splits each leg's suite into two jobs by it:
+`-PtestPart=heavy` runs the slowest classes, up to half of the file's time, and `-PtestPart=rest` everything else. An old
+file, or a class it doesn't list, costs time and nothing else. Record it again when the "Run tests" steps of a leg's two
+jobs differ by more than about 5 minutes, from all the Linux legs of a run of the `Test` workflow, as each class gets its
+longest time over them:
 
 ```sh
-gh run download <run> --dir results --name "Test Results (IDEA <version>)" --name "Test Results (heavy IDEA <version>)"
+gh run download <run> --dir results --pattern "Test Results (*"
+find results -maxdepth 1 \( -name "*Win25*" -o -name "*(matrix, *" \) -exec rm -r {} +
 ./gradlew recordTestClassTimes -PtestResults=results
 ```
+
+The Windows leg is left out because it is another, slower system, and the matrix legs because their classes never run in
+`test`.
 
 `-PtestVersionIndependent=false` leaves out the classes that cannot differ by Elixir/OTP, which run only on the
 baseline pair's legs. `-PtestExhaustive=false` leaves out the classes whose value is exhaustiveness over a case table,

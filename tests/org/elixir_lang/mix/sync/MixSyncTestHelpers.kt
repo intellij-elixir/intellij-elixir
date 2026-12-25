@@ -113,7 +113,13 @@ internal object MixSyncTestHelpers {
      */
     fun awaitMixDepsSyncs(project: Project) {
         val service = project.serviceIfCreated<MixDepsSyncService>()?.takeUnless { it.isIdle } ?: return
-        val awaitIdle: suspend () -> Boolean = { withTimeoutOrNull(SYNC_TIMEOUT) { service.awaitIdle() } != null }
+        val awaitIdle: suspend () -> Boolean = {
+            withTimeoutOrNull(SYNC_TIMEOUT) {
+                // Runs what is pending now, not once the quiet period ends.
+                service.drain()
+                service.awaitIdle()
+            } != null
+        }
         val idle = if (ApplicationManager.getApplication().isDispatchThread) {
             // A drain commits on the EDT, which this pumps while it waits.
             runSuspendOnPooledThread(timeoutMillis = 2 * SYNC_TIMEOUT.inWholeMilliseconds, awaitIdle)

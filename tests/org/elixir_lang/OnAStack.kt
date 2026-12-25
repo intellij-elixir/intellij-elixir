@@ -10,8 +10,8 @@ internal const val FIXED_STACK = 1L shl 20
 internal const val SMALL_STACK = 512L * 1024
 
 /**
- * What [block] gave or threw on a new thread of [stackSize] bytes, `0` being the platform's default. Where [boundMs] is
- * given and the thread runs past it, [cancel] runs and the thread is waited for, and the answer is `null`.
+ * What [block] gave or threw on a new thread of [stackSize] bytes. Where [boundMs] is given and the thread runs past it,
+ * [cancel] runs and the thread is waited for, and the answer is `null`.
  */
 internal fun <T> onAStack(stackSize: Long, boundMs: Long = 0, cancel: () -> Unit = {}, block: () -> T): Result<T>? {
     var result: Result<T>? = null

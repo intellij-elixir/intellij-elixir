@@ -8,6 +8,7 @@ import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiManager
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.TestApplicationManager
@@ -44,6 +45,9 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
     protected lateinit var myFixture: CodeInsightTestFixture
     protected lateinit var module: Module
     protected val project: Project get() = myFixture.project
+
+    /** The files [held] and [addPlaced] keep: an expansion, or a `.beam`'s mirror, goes with its file's PSI, which nothing else keeps. */
+    private val heldFiles = mutableSetOf<PsiFile>()
 
     /** The value [ask] and [answered] read unless named: the computing one. */
     protected open val source: CandidateSource get() = ExpanderSource
@@ -151,9 +155,17 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
         PlatformTestUtil.waitForFuture(warmUp.drained(), 30.seconds.inWholeMilliseconds)
     }
 
-    /** [file]'s expansion, held, so an ask in it reads it and runs nothing of its own. */
+    /** [file]'s expansion, held until the test ends or calls [letGo], so an ask in it reads it and runs nothing of its own. */
     protected fun held(file: PsiFile) {
+        heldFiles += file
         expansion(ProjectModules.getInstance(project), file, inputs(file))
+    }
+
+    /** Whether the PSI of [file], [held] before, is gone once the test holds it no longer. */
+    protected fun letGo(file: VirtualFile): Boolean {
+        heldFiles.removeIf { it.virtualFile == file }
+
+        return psiLetGo(project, file)
     }
 
     /** [file]'s inputs, which its SDK must give. */
@@ -170,7 +182,7 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
         )
         IndexingTestUtil.waitUntilIndexesAreReady(project)
 
-        return library.findChild("Elixir.Placed.beam")!!
+        return library.findChild("Elixir.Placed.beam")!!.also { heldFiles += read { PsiManager.getInstance(project).findFile(it)!! } }
     }
 
     /** [source]'s answer to [use]: its finds, one a line, then why it may be missing what [use] reaches. */
@@ -186,6 +198,7 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
 
     override fun tearDown() {
         try {
+            heldFiles.clear()
             LegSdk.tearDown(module)
             myFixture.tearDown()
         } finally {

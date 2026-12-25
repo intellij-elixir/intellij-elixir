@@ -20,6 +20,8 @@ object CompilerCorpus {
         "logger" to "lib/logger/test",
     )
 
+    const val TREE_COPY = "compiler-corpus-tree"
+
     /** Some of the tests define functions by OS as they compile, and Windows runs the Elixir of a Linux leg. */
     val measured: Boolean = OS.CURRENT != OS.Windows
 
@@ -37,7 +39,7 @@ object CompilerCorpus {
 
     /** Runs `generate.exs` over a copy of [tree], since the test helpers write into it, one process per application. */
     private fun generate(): Map<String, List<String>> {
-        val copy = FileUtil.createTempDirectory("compiler-corpus-tree", null)
+        val copy = FileUtil.createTempDirectory(TREE_COPY, null)
         val generated = FileUtil.createTempDirectory("compiler-corpus", null)
         val processes = mutableListOf<Process>()
 
@@ -67,7 +69,9 @@ object CompilerCorpus {
                     throw AssertionError("generate.exs over $application's tests $outcome:\n$output")
                 }
 
+                // `doctest_file` names a function after its file's absolute path.
                 application to File(generated, "${environment("ELIXIR_VERSION")}/$application.facts").readLines()
+                    .map { it.replace("${copy.path}/", "") }
             }
         } finally {
             processes.forEach(Process::destroyForcibly)

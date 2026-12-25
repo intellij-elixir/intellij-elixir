@@ -1256,6 +1256,9 @@ tasks.named<Test>("test") {
     // 2026.3 stopped warning about a service requested from a class initializer unless this is set; the warning is
     // what fails a plugin test that does so. Read once at class load, so it must be a JVM property.
     systemProperty("ide.assert.get.service.in.static.init", "true")
+    // From 2026.2 the platform writes a file saying which projects are open each time one opens or closes, and logs an
+    // error when a parsing test's mock application is in by then. The spelling is the platform's.
+    systemProperty("jetbrains.ide.builtin.descovery.enabled", "false")
     // With it, `assertSameLinesWithFile` rewrites each committed golden from the actual output before comparing. The
     // goldens are in `testData`, a declared input, so a repeat run would otherwise be up to date or from the cache and
     // rewrite nothing.

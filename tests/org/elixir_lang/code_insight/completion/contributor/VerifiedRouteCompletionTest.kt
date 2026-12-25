@@ -226,7 +226,7 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         warm(ROWS[1])
         held(owner("Owner", ROUTE_SHAPES_ROUTER, "owner"))
 
-        assertTrue("the owner's PSI is let go", psiLetGo(project, file("lib/owner.ex")))
+        assertTrue("the owner's PSI is let go", letGo(file("lib/owner.ex")))
 
         assertEquals("$NAME: none\n$NAME: $SHAPES_ROUTES", coldThenWarm(row))
     }

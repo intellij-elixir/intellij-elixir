@@ -21,4 +21,5 @@ dependencies {
     compileOnly(libs.threading.instrumenter.devkit.jps) { isTransitive = false }
     compileOnly(libs.threading.instrumenter.util) { isTransitive = false }
     compileOnly(libs.threading.instrumenter.asm) { isTransitive = false }
+    testImplementation(libs.junit)
 }

@@ -21,12 +21,15 @@ enum class TestPart {
 }
 
 object TestPartition {
-    /** The first of [times], longest first, up to the one that would take their sum past half of the total. */
-    fun heavy(times: List<TestClassTime>): List<TestClassTime> {
-        val total = times.sumOf { it.seconds }
+    /**
+     * The longest of the classes of [times], up to the one that would take their sum past half of all the seconds, those
+     * of the classes under a second included, as the rest part runs them.
+     */
+    fun heavy(times: TestClassTimes): List<TestClassTime> {
+        val total = times.classes.sumOf { it.seconds } + times.underASecond
         var sum = 0
 
-        return times.takeWhile { sum += it.seconds; sum * 2 <= total }
+        return times.classes.longestFirst().takeWhile { sum += it.seconds; sum * 2 <= total }
     }
 
     /** Whether [pattern] names the class [name], as `Test.filter` reads it: `*` stands for any characters. */
@@ -80,12 +83,12 @@ fun Test.partition(properties: ProviderFactory, recorded: Provider<String>): Lis
     }
     leftOut.forEach(filter::excludeTestsMatching)
 
-    val times = TestClassTimes.parse(recorded.getOrElse(""))
-        .filter { time -> leftOut.none { TestPartition.matches(it, time.name) } }
-        .sortedWith(compareByDescending(TestClassTime::seconds).thenBy(TestClassTime::name))
+    val all = TestClassTimes.parse(recorded.getOrElse(""))
+    val run = all.copy(classes = all.classes.filter { time -> leftOut.none { TestPartition.matches(it, time.name) } })
+    val times = run.classes.longestFirst()
     if (part == null) return times
 
-    val heavy = TestPartition.heavy(times)
+    val heavy = TestPartition.heavy(run)
     // With nothing to include, the heavy part would run every class.
     if (heavy.isEmpty()) throw GradleException("testPart needs the recorded test class times, which name too few classes to split")
 
@@ -94,6 +97,9 @@ fun Test.partition(properties: ProviderFactory, recorded: Provider<String>): Lis
         TestPart.REST -> times.drop(heavy.size).also { heavy.forEach { filter.excludeTestsMatching(it.name) } }
     }
 }
+
+private fun List<TestClassTime>.longestFirst(): List<TestClassTime> =
+    sortedWith(compareByDescending(TestClassTime::seconds).thenBy(TestClassTime::name))
 
 /** The Gradle property [name] as a boolean, true when it is not set. */
 private fun ProviderFactory.flag(name: String): Boolean = gradleProperty(name).orNull?.let {

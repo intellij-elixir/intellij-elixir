@@ -2,6 +2,7 @@ package org.elixir_lang.expander
 
 import com.intellij.openapi.application.WriteAction
 import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiManager
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.IdempotenceChecker
 import com.intellij.util.system.OS
@@ -17,6 +18,7 @@ import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.WalkTestSupport
 import java.io.File
+import java.lang.ref.Reference
 
 /**
  * The work [ExpanderSource.candidates] does for one use, at 10, 100 and 1,000 unrelated definitions. [USES] distinct
@@ -56,13 +58,21 @@ class ExpanderSourceSizeTest : PlatformTestCase() {
     fun testRouter() = withElixir { assertSizeIndependent(SIZES.associateWith(::router), Counter.entries) }
 
     /** [block] with the leg's Elixir as a library, whose `Kernel` a `use` and an evaluated macro read. */
-    private fun withElixir(block: () -> Unit) =
-        WalkTestSupport.withLibrary(project, myFixture.module, testRootDisposable, "elixir", LegManifest.ebin()) { block() }
+    private fun withElixir(block: () -> Unit) = withLibrary("elixir", LegManifest.ebin(), block)
 
     /** Qualified uses of an export of a growing `.beam` (`psi/scope/callable_table/beam_mirror/generate.exs`). */
     fun testBeam() =
-        WalkTestSupport.withLibrary(project, myFixture.module, testRootDisposable, "beam_mirror", BEAM_MIRROR) {
-            assertSizeIndependent(SIZES.associateWith(::beam), Counter.entries)
+        withLibrary("beam_mirror", BEAM_MIRROR) { assertSizeIndependent(SIZES.associateWith(::beam), Counter.entries) }
+
+    /**
+     * [block] with [directory]'s `.beam`s as the library [name], their PSI held meanwhile: what a use reads is kept on it,
+     * and were it collected between two uses, the later one would count reading it again.
+     */
+    private fun withLibrary(name: String, directory: File, block: () -> Unit) =
+        WalkTestSupport.withLibrary(project, myFixture.module, testRootDisposable, name, directory) { root ->
+            val held = root.children.mapNotNull(PsiManager.getInstance(project)::findFile)
+            block()
+            Reference.reachabilityFence(held)
         }
 
     private fun moduleBody(size: Int): List<Map<Counter, Long>> {
@@ -100,7 +110,7 @@ class ExpanderSourceSizeTest : PlatformTestCase() {
     }
 
     private fun import(size: Int): List<Map<Counter, Long>> {
-        myFixture.addFileToProject(
+        val big = myFixture.addFileToProject(
             "big_$size.ex",
             buildString {
                 appendLine("defmodule Big$size do")
@@ -119,7 +129,7 @@ class ExpanderSourceSizeTest : PlatformTestCase() {
             }
         )
 
-        return measure(file, USE, legInputs)
+        return measure(file, USE, legInputs).also { Reference.reachabilityFence(big) }
     }
 
     private fun kernel(size: Int): List<Map<Counter, Long>> {
