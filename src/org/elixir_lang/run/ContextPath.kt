@@ -2,6 +2,7 @@ package org.elixir_lang.run
 
 import com.intellij.openapi.module.ModuleUtilCore
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.util.io.OSAgnosticPathUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import java.io.File
@@ -64,7 +65,7 @@ internal object ContextPath {
     fun resolve(argument: String, workingDirectory: String?): String {
         val path = FileUtil.toSystemIndependentName(argument)
         val absolute =
-            if (workingDirectory.isNullOrEmpty() || FileUtil.isAbsolutePlatformIndependent(path)) {
+            if (workingDirectory.isNullOrEmpty() || OSAgnosticPathUtil.isAbsolute(path)) {
                 path
             } else {
                 "${FileUtil.toSystemIndependentName(workingDirectory)}/$path"

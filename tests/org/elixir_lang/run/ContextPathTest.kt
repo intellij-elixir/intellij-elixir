@@ -24,6 +24,12 @@ class ContextPathTest : PlatformTestCase() {
         assertEquals("C:/p/x.exs", ContextPath.resolve("C:\\p\\x.exs", "/work"))
     }
 
+    fun testAUncPathIsNotJoinedToTheWorkingDirectory() {
+        val unc = "\\\\server\\share\\x.exs"
+
+        assertEquals(ContextPath.resolve(unc, null), ContextPath.resolve(unc, "/work"))
+    }
+
     fun testARelativePathIsJoinedToTheWorkingDirectoryAndFolded() {
         assertEquals("/work/a/x.exs", ContextPath.resolve(".\\b\\..\\a/x.exs", "/work"))
     }
