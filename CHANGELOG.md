@@ -428,6 +428,9 @@
 
 ### Bug Fixes
 
+- [#5232](https://github.com/intellij-elixir/intellij-elixir/pull/5232) [@sh41](https://github.com/sh41)
+  - **Find Usages and Rename of a module, or of the name an `alias ... as:` gives it, now reach its uses in `~H`, `~L` and `~E`, in HEEx, LEEx and EEx templates, in component tags such as `<Badge.show>`, and by full name in `iex>` examples.** Refs [#5159](https://github.com/intellij-elixir/intellij-elixir/issues/5159).
+  - **In a template file, `__MODULE__` and an aliased name are now read as in the module that compiles it, so a top-level module of the same name no longer claims the use, and Go To Declaration goes to the right one.** Refs [#5159](https://github.com/intellij-elixir/intellij-elixir/issues/5159).
 - [#5226](https://github.com/intellij-elixir/intellij-elixir/pull/5226) [@sh41](https://github.com/sh41)
   - **Completion where a field's value goes in a struct's braces, such as `%User{name: }`, offers functions and variables instead of modules.** Refs [#5140](https://github.com/intellij-elixir/intellij-elixir/issues/5140).
   - **Quick Documentation on a type shows only the `@typedoc` written for it, not that of a type before it.** A `@typedoc since: "1.2.0"` after the text no longer hides the text. Refs [#5140](https://github.com/intellij-elixir/intellij-elixir/issues/5140).
