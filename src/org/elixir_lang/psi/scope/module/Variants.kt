@@ -7,6 +7,7 @@ import com.intellij.codeInsight.lookup.LookupElementWeigher
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.*
+import com.intellij.psi.impl.FakePsiElement
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.search.ProjectScope
 import com.intellij.psi.stubs.StubIndex
@@ -133,6 +134,19 @@ class Variants private constructor(
     class OfferedModule(val name: String) {
         /** The module [name] names from [context]. */
         fun element(context: PsiElement): PsiNamedElement? = preferredNamedElement(context, name) { false }
+    }
+
+    /**
+     * The element of an item for a namespace no module defines: [module], under it, writes the [segment] offered. Its
+     * navigation element is that alias, read only when asked for, as reading it parses the module's file.
+     */
+    class NamespaceSegment(private val segment: String, module: Call) : FakePsiElement() {
+        private val module = module.createSmartPointer()
+
+        override fun getName(): String = segment
+        override fun getParent(): PsiElement? = module.element?.containingFile
+        override fun isValid(): Boolean = module.element != null
+        override fun getNavigationElement(): PsiElement = module.element?.let(::writtenFirstSegment) ?: this
     }
 
     /**
@@ -349,8 +363,8 @@ class Variants private constructor(
 
         /**
          * The element of a name's first [segment], [names] being the project's modules whose names start with it: the
-         * module named [segment], else where the first of [names] that resolves writes [segment], else that module; none
-         * [excluded].
+         * module named [segment], else a [NamespaceSegment] of the first of [names] that resolves, or that module where
+         * it is decompiled; none [excluded].
          */
         private fun segmentElement(
             entrance: PsiElement,
@@ -363,7 +377,7 @@ class Variants private constructor(
                     .asSequence()
                     .filter { it != segment }
                     .firstNotNullOfOrNull { preferredNamedElement(entrance, it, excluded) }
-                    ?.let(::writtenFirstSegment)
+                    ?.let { module -> if (module is Call) NamespaceSegment(segment, module) else module }
 
         /**
          * The alias a module's definition writes its name's first segment with: `Hello` of `defmodule Hello.World`, else

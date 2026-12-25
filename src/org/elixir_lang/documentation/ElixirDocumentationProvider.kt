@@ -234,6 +234,7 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
         element: PsiElement?
     ): PsiElement? =
         (`object` as? ModuleVariants.OfferedModule)?.let { module -> element?.let(module::element) }
+            ?: ((`object` as? SmartPsiElementPointer<*>)?.element as? ModuleVariants.NamespaceSegment)?.navigationElement
             ?: super.getDocumentationElementForLookupItem(psiManager, `object`, element)
 
     @RequiresReadLock

@@ -131,6 +131,7 @@ fun kind(item: LookupElement, expanded: Kind?): Pair<Kind, String?> {
 fun kind(element: PsiElement?, expanded: Kind? = null): Pair<Kind, String?> =
     when {
         element == null -> (expanded ?: Kind.OTHER) to null
+        element is Variants.NamespaceSegment -> kind(element.navigationElement, expanded)
         element is Call && DefinitionDeclaration.`is`(element) || element is BeamCallDefinition ->
             Kind.CALL to definingModule(element)
         element is Named && Stub.isModular(element) -> Kind.MODULE to (element as? CanonicallyNamed)?.canonicalName()
