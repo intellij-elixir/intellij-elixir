@@ -24,6 +24,7 @@ import com.intellij.openapi.vfs.VirtualFileSystem
 import com.intellij.psi.PsiCompiledFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.PsiManager
 import com.intellij.psi.search.FilenameIndex
 import com.intellij.psi.search.GlobalSearchScope
@@ -36,6 +37,7 @@ import com.intellij.util.containers.CollectionFactory
 import com.intellij.util.system.OS
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.beam.MacroNameArity
 import org.elixir_lang.beam.psi.BeamFileImpl
 import org.elixir_lang.expander.interpreter.Declined
@@ -72,6 +74,7 @@ import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.validContentRoots
 import org.jetbrains.annotations.TestOnly
 import java.io.IOException
+import java.lang.ref.SoftReference
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentMap
 
@@ -90,7 +93,7 @@ internal class ProjectModules(private val project: Project) {
 
     private val readers = ByFile<MutableSet<VirtualFile>>()
 
-    /** Held while [store] writes [files] and [readers]. */
+    /** Held while [store] writes [files] and [readers], and [keep] writes [lastComplete]. */
     private val storing = Any()
 
     private val stored = SimpleModificationTracker()
@@ -115,6 +118,9 @@ internal class ProjectModules(private val project: Project) {
      * again.
      */
     private val warmed = ByFile<Held>(CollectionFactory.createConcurrentSoftValueMap())
+
+    /** Each project file's modules' last complete runs, by the module's atom, held softly as [warmed] is. */
+    private val lastComplete = ByFile<Map<String, Kept>>(CollectionFactory.createConcurrentSoftValueMap())
 
     /** Module names' and paths' counts. */
     private val names: ModuleNamesTracker by lazy { ModuleNamesTracker.getInstance(project) }
@@ -216,8 +222,15 @@ internal class ProjectModules(private val project: Project) {
         /** @property source the source [beam]'s library or SDK attaches, which writes its definitions, `null` where none */
         class Compiled(val beam: VirtualFile, val exports: ModuleExports, val source: ElixirFile?) : Located
 
-        /** @property result the module as [file]'s expansion compiled it, `null` where it didn't */
-        class Source(val file: ElixirFile, val result: ExpansionResult?) : Located
+        /**
+         * @property result the module as [file]'s expansion compiled it, `null` where it didn't
+         * @property lastComplete whether that expansion ended before the module's definitions were known, so that
+         *   [result] holds those of the module's last complete run that [file] still writes ([LastComplete.foundIn])
+         */
+        class Source(val file: ElixirFile, val result: ExpansionResult?, val lastComplete: Boolean = false) : Located {
+            /** Whether the module's run ended ([ExpansionResult.Ended.endsRun]), so that it loads nowhere. */
+            val ended: Boolean get() = lastComplete || result?.ended?.endsRun == true
+        }
     }
 
     /** The copy of [atom] Elixir loads for [asker], as [exports] and [struct] choose it. */
@@ -282,6 +295,7 @@ internal class ProjectModules(private val project: Project) {
                     is Copy.Source -> {
                         val file = if (copy.virtualFile == fileOf(asker)) asker as? ElixirFile ?: copy.file else copy.file
                         val held = hold(file) ?: return null
+                        lastCompleteOf(held, file, copy.virtualFile, atom)?.let { return Located.Source(file, it, lastComplete = true) }
 
                         if (held.loaded.answer(atom, choice.parents) == null) {
                             if (held.expansion.assumed) {
@@ -301,6 +315,23 @@ internal class ProjectModules(private val project: Project) {
                     }
                 }
         }
+
+    /**
+     * [atom]'s module from its last complete run, as [file] writes it now, where [held], [file]'s expansion, doesn't know
+     * what the module defines because the module's run ended, or the file's before it reached the module; `null`
+     * where [held] knows, or no complete run is kept.
+     */
+    private fun lastCompleteOf(held: Held, file: ElixirFile, virtualFile: VirtualFile, atom: String): ExpansionResult? {
+        if (atom in held.results) return null
+        val current = ended(held.expansion, atom)
+        if (!(current?.cutShort ?: held.mayHaveLeftModules)) return null
+        val kept = lastComplete[virtualFile]?.get(atom)?.takeIf { it.isCurrent(held.loaded.inputs, virtualFile) } ?: return null
+        held.found[atom]?.takeIf { it.of === kept }?.let { return it.result }
+        val result = LastComplete.modular(file, atom)?.let { kept.run?.foundIn(it, current, held.loaded.inputs.level) }
+        held.found[atom] = Found(kept, result)
+
+        return result
+    }
 
     /** [atom]'s module as [expansion] held it where its run [ended][ExpansionResult.Ended.endsRun]; `null` where none did. */
     private fun ended(expansion: FileExpansion, atom: String): ExpansionResult? =
@@ -368,6 +399,7 @@ internal class ProjectModules(private val project: Project) {
         val computed = compute(file, inputs, emptyMap(), Memo(), records = true)
         if (computed.transient.isNone) {
             file.virtualFile?.let {
+                keep(file, it, computed)
                 store(it, computed.loaded)
                 if (warmed[it] != null) warmed[it] = computed
             }
@@ -375,6 +407,24 @@ internal class ProjectModules(private val project: Project) {
         }
 
         return computed
+    }
+
+    /**
+     * Keeps the run of each module that [held], the expansion of [file] at [virtualFile], loads as the module's
+     * [lastComplete], in place of all [file] had where no run in it ended early.
+     */
+    private fun keep(file: ElixirFile, virtualFile: VirtualFile, held: Held) {
+        if (!ProjectFileIndex.getInstance(project).isInContent(virtualFile)) return
+        val loaded = held.loaded
+        val text = CompiledText(file)
+        val complete = held.results.mapValues { (_, result) -> Kept(text, result, loaded) }
+        val all = !held.mayHaveLeftModules && results(held.expansion).none { it.ended.endsRun }
+
+        synchronized(storing) {
+            val before = if (all) emptyMap() else lastComplete[virtualFile].orEmpty()
+                .filter { (atom, kept) -> atom !in complete && kept.isCurrent(loaded.inputs, virtualFile) }
+            lastComplete[virtualFile] = before + complete
+        }
     }
 
     /** [loaded] as [file]'s, and [file] as a reader of each file its run read, and of no file only its last run read. */
@@ -1718,7 +1768,42 @@ internal class ProjectModules(private val project: Project) {
         val results: Map<String, ExpansionResult>,
         val transient: Transient,
         val indexed: Indexed?,
-    )
+    ) {
+        /** Whether the file may write a module that its run never compiled. */
+        val mayHaveLeftModules: Boolean get() = expansion.endsRun || loaded.uncompiled != null
+
+        /** What [lastCompleteOf] found of each module in this expansion's text. */
+        val found = ConcurrentHashMap<String, Found>()
+    }
+
+    /** The module [of] a last complete run as a file writes it now, `null` where it doesn't write it once. */
+    private class Found(val of: Kept, val result: ExpansionResult?)
+
+    /** The text of [file] as a run compiled it. */
+    private class CompiledText(file: ElixirFile) {
+        val virtualFile: VirtualFile = file.virtualFile
+        private val project = file.project
+        private val text = file.text
+
+        /** Softly, for the file's other modules. */
+        @Volatile
+        private var parsed = SoftReference<ElixirFile>(null)
+
+        val file: ElixirFile
+            get() = parsed.get() ?: parse().also { parsed = SoftReference(it) }
+
+        private fun parse() =
+            PsiFileFactory.getInstance(project).createFileFromText(virtualFile.name, ElixirLanguage, text, false, false) as ElixirFile
+    }
+
+    /** A module's last complete run, [result] in the expansion of [text] that [loaded] stamps. */
+    private class Kept(text: CompiledText, result: ExpansionResult, private val loaded: Loaded) {
+        /** Read once a run has ended: most runs are followed by another complete one. */
+        val run: LastComplete? by lazy(LazyThreadSafetyMode.PUBLICATION) { LastComplete.of(text.file, text.virtualFile, result) }
+
+        /** Whether what the run read is unchanged but for [file], the one that writes the module. */
+        fun isCurrent(inputs: Inputs, file: VirtualFile): Boolean = inputs == loaded.inputs && loaded.stamps.isCurrentBut(file)
+    }
 
     /**
      * The values one outermost call computed that read files in progress above them, by file. A value holds for
@@ -1902,6 +1987,9 @@ internal class ProjectModules(private val project: Project) {
         }
 
         fun isCurrent(): Boolean = read.values.all(Stamp::isCurrent)
+
+        /** [isCurrent], whatever [source] [virtualFile] now is. */
+        fun isCurrentBut(virtualFile: VirtualFile): Boolean = read.all { (key, stamp) -> key == virtualFile || stamp.isCurrent() }
 
         fun reads(virtualFile: VirtualFile): Boolean = virtualFile in read
     }

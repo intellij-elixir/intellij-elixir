@@ -12,7 +12,11 @@ import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.PsiManager
+import com.intellij.psi.SmartPointerManager
+import com.intellij.psi.impl.source.PsiFileImpl
+import com.intellij.psi.impl.source.resolve.FileContextUtil
 import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PsiTestUtil
@@ -241,6 +245,28 @@ class SdkInputsHeavyTest : HeavyTestCase() {
         assertEquals(SdkInputs.Answer.KernelNotBeam(notBeam), read { inputs.inputsFor(file) })
     }
 
+    fun testACopyAskedBeforeItsOriginalIsSetGetsItsOriginalsSdk() {
+        ModuleRootModificationUtil.setModuleSdk(module, sdk("original", home("1.18.4", KERNEL)))
+        val original = file(module, "original")
+        val copy = copy()
+        assertEquals(SdkInputs.Answer.NoSdk, read { inputs.inputsFor(copy) })
+
+        (copy as PsiFileImpl).originalFile = original
+
+        assertEquals(ready(original), ready(copy))
+    }
+
+    fun testAFragmentAskedBeforeItsContextIsSetGetsItsContextsSdk() {
+        ModuleRootModificationUtil.setModuleSdk(module, sdk("context", home("1.18.4", KERNEL)))
+        val host = file(module, "context")
+        val fragment = copy()
+        assertEquals(SdkInputs.Answer.NoSdk, read { inputs.inputsFor(fragment) })
+
+        read { fragment.putUserData(FileContextUtil.INJECTED_IN_ELEMENT, SmartPointerManager.createPointer(host.firstChild)) }
+
+        assertEquals(ready(host), ready(fragment))
+    }
+
     fun testDumbMode() {
         val sdk = sdk("dumb", home("1.18.4", KERNEL))
         ModuleRootModificationUtil.setModuleSdk(module, sdk)
@@ -272,6 +298,10 @@ class SdkInputsHeavyTest : HeavyTestCase() {
         assertNull("a cancelled read answers nothing", cancelled)
         assertEquals(SdkInputs.Answer.Ready(sdk, ProjectModules.Inputs(level(sdk), kernel(KERNEL), OS.CURRENT)), read { inputs.inputsFor(file) })
     }
+
+    /** A file made in memory, in no module and pointing at no other file. */
+    private fun copy(): PsiFile =
+        read { PsiFileFactory.getInstance(project).createFileFromText("copy.ex", ElixirLanguage, "defmodule M do\nend\n", false, false) }
 
     private fun ready(file: PsiFile): ProjectModules.Inputs =
         when (val answer = read { inputs.inputsFor(file) }) {

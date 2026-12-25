@@ -267,6 +267,9 @@ internal fun takeFile(definition: Pending.Definition, compiling: Compiling): Att
     return taken
 }
 
+/** The attributes [takeDefinitionAttributes] takes. */
+internal val DEFINITION_ATTRIBUTES = setOf("impl", "deprecated", "doc")
+
 /**
  * `Module.compile_definition_attributes/6` (`Mod:1852–1977`), which Elixir runs once [definition] is stored with
  * [head], its fragments evaluated: its `@impl`, `@deprecated` and `@doc` taken and recorded against it. A definition
@@ -291,7 +294,7 @@ internal fun takeDefinitionAttributes(
         }
     val doc = docPart(attributes.take("doc"))
 
-    if (!definition.statement) attributes.markUnknown("impl", "deprecated", "doc")
+    if (!definition.statement) attributes.markUnknown(*DEFINITION_ATTRIBUTES.toTypedArray())
 
     val impls = listOfNotNull(impl?.let { AttributeLog.Impl(kind, line(definition.node.meta), it) })
     val truthy = when (impl) {

@@ -63,6 +63,24 @@ internal class DefinitionTable(private val level: ElixirLanguageLevel) {
         /** Whether each of its clauses was defined at a statement of the module body. */
         val ordered: Boolean get() = position == Position.STATEMENT
 
+        /**
+         * This and what a [later] store of the same definition adds: every head, the most defaults, and the last head's
+         * [checksClauses]. The position is its clauses': a bodiless head, which stores none, leaves it to them.
+         */
+        fun with(later: Entry): Entry =
+            copy(
+                heads = heads + later.heads,
+                clauses = clauses + later.clauses,
+                defaults = maxOf(defaults, later.defaults),
+                default = default && later.default,
+                position = when {
+                    later.clauses == 0 -> position
+                    clauses == 0 -> later.position
+                    else -> position.with(later.position)
+                },
+                checksClauses = later.checksClauses,
+            )
+
         /** Its first head. */
         val at: ElixirAst get() = heads.first().at
 
@@ -128,11 +146,26 @@ internal class DefinitionTable(private val level: ElixirLanguageLevel) {
      * keeps the docs row they wrote (`Module.compile_doc/6`).
      */
     fun replaced(name: String): Map<NameArity, List<Written>> =
-        written.filterKeys { it.name == name }
-            .mapValues { (nameArity, heads) ->
-                entries[nameArity]?.heads?.let { held -> heads.filter { one -> held.none { it === one.head } } }.orEmpty()
-            }
-            .filterValues(List<*>::isNotEmpty)
+        written.filterKeys { it.name == name }.mapValues { (nameArity) -> replaced(nameArity) }.filterValues(List<*>::isNotEmpty)
+
+    fun replaced(nameArity: NameArity): List<Written> =
+        entries[nameArity]?.heads?.let { held ->
+            written[nameArity].orEmpty().filter { one -> held.none { it === one.head } }
+        }.orEmpty()
+
+    /**
+     * [found], and past those this table's entries under each other name and arity, as a table that says of the heads
+     * [replaced] what this one does.
+     */
+    fun under(found: Map<NameArity, Entry>): DefinitionTable {
+        val merged = DefinitionTable(level)
+        merged.entries += found
+        entries.forEach(merged.entries::putIfAbsent)
+        merged.unnamed += unnamed
+        for (nameArity in written.keys) merged.written[nameArity] = replaced(nameArity).toMutableList()
+
+        return merged
+    }
 
     /**
      * The node of [head] whose metadata `elixir_def:store_definition/5` keeps: the head under a guard's `when`, as
@@ -229,9 +262,8 @@ internal class DefinitionTable(private val level: ElixirLanguageLevel) {
         }
 
     /**
-     * `elixir_def:store_definition/11`: every head is kept, the most defaults, and the last head's [checksClauses].
-     * A store of another kind raises `changed_kind`, and a second with defaults `duplicate_defaults`. The position is
-     * its clauses': a bodiless head, which stores none, leaves it to them.
+     * `elixir_def:store_definition/11`: a store of another kind raises `changed_kind`, and a second with defaults
+     * `duplicate_defaults`; any other goes [with][Entry.with] what is stored.
      */
     private fun store(
         nameArity: NameArity,
@@ -254,18 +286,7 @@ internal class DefinitionTable(private val level: ElixirLanguageLevel) {
                 if (stored.kind != kind) return "changed_kind"
                 if (defaults > 0 && stored.defaults > 0) return "duplicate_defaults"
 
-                stored.copy(
-                    heads = stored.heads + heads,
-                    clauses = stored.clauses + clauses,
-                    defaults = maxOf(stored.defaults, defaults),
-                    default = stored.default && default,
-                    position = when {
-                        clauses == 0 -> stored.position
-                        stored.clauses == 0 -> position
-                        else -> stored.position.with(position)
-                    },
-                    checksClauses = checksClauses,
-                )
+                stored.with(Entry(kind, heads, clauses, defaults, default, position, checksClauses))
             }
 
         return null

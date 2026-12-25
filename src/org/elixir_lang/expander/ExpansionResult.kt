@@ -57,6 +57,12 @@ internal data class ExpansionResult(
     val assumed: Boolean,
     val written: Written?,
 ) {
+    /**
+     * Whether the module's run ended before what it defines was known to its own code. One whose errors raised nothing
+     * ([Ended.Tainted]) ran to its end.
+     */
+    val cutShort: Boolean get() = ended.endsRun && ended != Ended.Tainted && !ownDefinitionsKnown
+
     /** The tests the module's [EX_UNIT_TESTS_ATTRIBUTE] holds, kept once read; `null` where it is absent or unreadable. */
     val exUnitTests: List<RegisteredTest>? by lazy(LazyThreadSafetyMode.PUBLICATION) {
         attributes.final[EX_UNIT_TESTS_ATTRIBUTE]?.let(::registeredTests)

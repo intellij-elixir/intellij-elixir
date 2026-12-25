@@ -214,14 +214,17 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      */
     private fun linked(at: At, use: Use.Link): List<Reached> {
         val remote = UseSymbols.remote(use)
-
-        return modules(use.entrance).flatMap { module ->
-            val located = at.locate(module)
+        val located = modules(use.entrance).associateWith(at::locate)
+        val read = located.flatMap { (module, located) ->
             val found = inModule(at, module, use.name, use.arity, imports = !remote, emptySet(), remote, located)
 
             withIndexed(at, module, found, use.name, use.arity, remote, located = located, ownModule = { !remote }, everyClause = true) +
                 callbacks(at, located, module, use.name).map { heldOnly(it, use.name, use.arity, remote) }
-        } + unfinishedBody(at, use, remote)
+        }
+        // A last complete run answers for a body this run never entered.
+        if (located.values.any { (it as? ProjectModules.Located.Source)?.lastComplete == true }) return read
+
+        return read + unfinishedBody(at, use, remote)
     }
 
     /**
@@ -661,12 +664,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         name?.let { inlinedFrom(dispatch.receiver, dispatch.name, it, dispatch.arity, level) }.orEmpty().ifEmpty { listOf(dispatch.receiver) }
 
     /** The definitions of [name] in [module]'s body as [at]'s file's expansion holds it at [at]. */
-    private fun injectedIn(at: At, module: String, name: String?): List<Defined> {
+    private fun injectedIn(at: At, module: String, name: String?): List<Defined> =
         // `@before_compile`'s output is placed at no node of the module's body.
-        val body = at.expansion.resultAt(module, at.range) ?: ProjectModules.results(at.expansion).singleOrNull { it.module == module }
-
-        return definedInBody(at, body, name)
-    }
+        definedIn(at, module, at.expansion.resultAt(module, at.range) ?: ProjectModules.results(at.expansion).singleOrNull { it.module == module }, name)
 
     /**
      * Whether [element], a local call or one on a module [isOpenQuoted] says, a `@spec`'s head, or a completion
@@ -1695,8 +1695,27 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /** The definitions of [name], or of every name when it is `null`, in the module body [at] is in. */
-    private fun ownDefined(at: At, name: String?): List<Defined> =
-        if (at.env.module == null) emptyList() else definedInBody(at, at.ownResult, name)
+    private fun ownDefined(at: At, name: String?): List<Defined> {
+        val module = at.env.module ?: return emptyList()
+
+        return definedIn(at, module, at.ownResult, name)
+    }
+
+    /**
+     * The definitions of [name], or of every name when it is `null`, that the code of [module], which [at]'s file writes,
+     * reaches in it: [current]'s, its run's, but where a raise left them unknown, its last complete run's, where one is kept.
+     */
+    private fun definedIn(at: At, module: String, current: ExpansionResult?, name: String?): List<Defined> {
+        if (current == null || current.cutShort) {
+            lastComplete(at, module)?.let { return definedInSource(at, it, name, arity = null, fromItself = true) }
+        }
+
+        return definedInBody(at, current, name)
+    }
+
+    /** [module] as [at]'s file writes it, where what is read of it is its last complete run. */
+    private fun lastComplete(at: At, module: String): ProjectModules.Located.Source? =
+        (at.locate(module) as? ProjectModules.Located.Source)?.takeIf { it.lastComplete }
 
     /**
      * The definitions written in [element]'s own body, the innermost `quote` or modular holding it, of each name [named]
@@ -1915,8 +1934,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         fromItself: Boolean,
     ): List<Defined> {
         // A module whose run ended loads nowhere, so it is read as it held itself where it ended.
-        val ended = source.result?.ended?.endsRun == true
-        val result = known(at, source.result, if (ended) ExpansionResult::ownDefinitionsKnown else ExpansionResult::definitionsKnown)
+        val result = known(at, source.result, if (source.ended) ExpansionResult::ownDefinitionsKnown else ExpansionResult::definitionsKnown)
             ?: return emptyList()
         val defined = defined(at, source.file, result, name)
         if (compilerAdds(result, name, arity)) at.gap(Uncertain.UNPLACED)
@@ -1932,12 +1950,13 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         }
 
     /**
-     * How code at [at] reads what [source]'s module held. A module whose run ended loads nowhere: its own code, read
+     * How code at [at] reads what [source]'s module held. A module whose run ended, as where its
+     * [last complete run][ProjectModules.Located.Source.lastComplete] is read, loads nowhere: its own code, read
      * [fromItself] or from its env's module in its file, sees all it held, and anything else waits on it compiling, which
      * may define more, as past a stop, which gaps [at] where read from elsewhere.
      */
     private fun endedRead(at: At, source: ProjectModules.Located.Source, fromItself: Boolean): EndedRead {
-        val result = source.result?.takeIf { it.ended.endsRun } ?: return EndedRead.LOADS
+        val result = source.result?.takeIf { source.ended } ?: return EndedRead.LOADS
         val own = isOwn(at, source, result, fromItself)
         if (own && result.ownDefinitionsKnown) return EndedRead.OWN
         if (!own) at.gap(Uncertain.STOP)
@@ -2109,7 +2128,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /** The names the module index keys [modular] under, where it is a `defmodule`, `defimpl` or `defprotocol`. */
-    private fun indexNames(modular: Call): Collection<String> {
+    internal fun indexNames(modular: Call): Collection<String> {
         val view = SyntacticCall.stubBuild(modular)
 
         return Named.modularNames(definition(view)) { view.canonicalNameSet() }
@@ -2627,7 +2646,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /** The calls covering [origin] in [file], innermost first. */
-    private fun enclosing(file: PsiFile, origin: TextRange): Sequence<Call> =
+    internal fun enclosing(file: PsiFile, origin: TextRange): Sequence<Call> =
         generateSequence(file.findElementAt(origin.startOffset)) { element -> element.parent.takeIf { element !is PsiFile } }
             .filterIsInstance<Call>()
             .filter { it.textRange.contains(origin) }

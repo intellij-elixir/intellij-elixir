@@ -153,13 +153,19 @@ internal class NameIndex<T> private constructor(byName: Map<String, List<T>>) {
 
         /** The heads [modular]'s body writes, in the order it writes them, as the walk declares them. */
         private fun writtenHeads(modular: Call): List<WrittenHead> =
-            CallDefinitionClause.modularChildCalls(modular).flatMap { call ->
-                ProgressManager.checkCanceled()
-                val form = DeclaringForm.shapedForm(call) ?: return@flatMap emptyList()
-
+            declaring(modular).flatMap { (call, form) ->
                 Declarations.of(form, call, ResolveState.initial()).mapNotNull { spelled ->
                     spelled.declaration?.let { WrittenHead(it, call, DeclaringForm.head(call, form, it.name, it.arity)) }
                 }
+            }
+
+        /** The calls [modular]'s body declares with, in order, each with its [DeclaringForm.shapedForm]. */
+        @RequiresReadLock
+        fun declaring(modular: Call): List<DeclaringForm.Declaring> =
+            CallDefinitionClause.modularChildCalls(modular).mapNotNull { call ->
+                ProgressManager.checkCanceled()
+
+                DeclaringForm.shapedForm(call)?.let { DeclaringForm.Declaring(call, it) }
             }
 
         private fun <T> of(items: Collection<T>, name: (T) -> String): NameIndex<T> {
