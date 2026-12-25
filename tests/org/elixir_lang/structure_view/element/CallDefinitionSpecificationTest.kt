@@ -88,4 +88,34 @@ class CallDefinitionSpecificationTest : PlatformTestCase() {
             module.children.filterIsInstance<CallDefinition>().map { it.presentation.presentableText },
         )
     }
+
+    /** A `@spec` is listed with the function its head names while its `::` isn't typed yet. */
+    fun testAnUnfinishedSpecIsListedWithTheClausesItSpecifies() {
+        myFixture.configureByText(
+            "unfinished_spec.ex",
+            "defmodule A do\n  @spec f(integer)\n  def f(x), do: x\nend\n"
+        )
+        val module = Model(myFixture.file as ElixirFile, null).root.children.single()
+        val function = module.children.filterIsInstance<CallDefinition>().single()
+
+        assertEquals("f/1", function.presentation.presentableText)
+        assertEquals(
+            listOf("f(integer)"),
+            function.children.filterIsInstance<CallDefinitionSpecification>().map { it.presentation.presentableText },
+        )
+    }
+
+    /** `@spec unquote(spec)` computes its `::` too, so it names no function to list it under. */
+    fun testAWhollyComputedSpecIsListedUnderNoFunction() {
+        myFixture.configureByText(
+            "computed_spec.ex",
+            "defmodule A do\n  @spec unquote(spec)\n  def f(x), do: x\nend\n"
+        )
+        val module = Model(myFixture.file as ElixirFile, null).root.children.single()
+
+        assertEquals(
+            listOf("f/1"),
+            module.children.filterIsInstance<CallDefinition>().map { it.presentation.presentableText },
+        )
+    }
 }

@@ -129,6 +129,13 @@ object InspectAtom {
         }
 
     /**
+     * The function or type [name]/[arity] of [module] as `Exception.format_mfa/3` writes it, `Module.name/arity`. [module]
+     * is the text it is shown as, `null` where it is not known.
+     */
+    fun functionName(module: String?, name: String, arity: Int): String =
+        "${module?.let { "$it." }.orEmpty()}${remoteCall(name)}/$arity"
+
+    /**
      * [remoteCall] as [level] writes [atom], in the undefined-function hint and in `inspect/1`'s capture. Before
      * `Macro.inspect_atom/2`, `Code.Identifier.inspect_as_function/1` quoted `**` until it was an operator and `//` until
      * it was `not_atomable`; non-ASCII names are written by Elixir 1.20.4's tables.

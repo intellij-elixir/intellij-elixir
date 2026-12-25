@@ -33,9 +33,10 @@ import org.elixir_lang.structure_view.element.Delegation
 object Declarations {
     /**
      * A declaration beside [text], the walk's spelling of its name, which it matches the use and keys completion by.
-     * [declaration] is `null` when the name has no atom value; otherwise [text] is that atom.
+     * [declaration] is `null` when the name has no atom value; otherwise [text] is that atom. [arity] is
+     * given either way, unknown where the head doesn't write it.
      */
-    data class Spelled(val text: String, val declaration: Declaration?)
+    data class Spelled(val text: String, val declaration: Declaration?, val arity: ArityKnowledge)
 
     private val PUBLIC_RUNTIME = runtime(Visibility.PUBLIC)
     private val PRIVATE_RUNTIME = runtime(Visibility.PRIVATE)
@@ -78,9 +79,8 @@ object Declarations {
 
     private fun clause(call: Call, state: ResolveState): List<Spelled> {
         val declaration = CallDefinitionClause.declaration(call, state) ?: return emptyList()
-        val atom = CallDefinitionClause.head(call)?.let(::headAtomValue)
 
-        return listOf(Spelled(declaration.name, declaration.takeIf { atom != null }))
+        return listOf(written(declaration, CallDefinitionClause.head(call)))
     }
 
     private fun callback(call: Call, state: ResolveState): List<Spelled> {
@@ -103,8 +103,16 @@ object Declarations {
     /** One declaration for each head, a list of heads included. */
     private fun delegation(call: Call, state: ResolveState): List<Spelled> =
         DeclaringForm.heads(call, Form.DELEGATION).mapNotNull { head ->
-            Delegation.declaration(call, head, state)?.let { Spelled(it.name, it.takeIf { headAtomValue(head) != null }) }
+            Delegation.declaration(call, head, state)?.let { written(it, head) }
         }
+
+    /** [declaration], which [head] writes. */
+    private fun written(declaration: Declaration, head: PsiElement?): Spelled =
+        Spelled(
+            declaration.name,
+            declaration.takeIf { head?.let(::headAtomValue) != null },
+            if (head == null || CallDefinitionHead.writesArity(head)) declaration.arity else ArityKnowledge.Unknown
+        )
 
     private fun exception(call: Call): List<Spelled> =
         Exception.NAME_ARITY_LIST.map { (name, arity) ->
@@ -231,6 +239,7 @@ object Declarations {
         Spelled(
             text,
             Declaration(text, arity, capabilities, Declared.Source(form, CallDefinitionClause.sourceOrigin(call)))
-                .takeIf { atom }
+                .takeIf { atom },
+            arity
         )
 }

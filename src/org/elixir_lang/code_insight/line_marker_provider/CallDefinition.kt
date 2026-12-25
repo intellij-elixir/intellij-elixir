@@ -6,11 +6,13 @@ import com.intellij.codeInsight.daemon.LineMarkerProvider
 import com.intellij.openapi.editor.colors.CodeInsightColors
 import com.intellij.openapi.editor.colors.EditorColorsManager
 import com.intellij.openapi.editor.markup.SeparatorPlacement
-import com.intellij.model.psi.PsiSymbolReferenceService
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.ResolveState
 import com.intellij.psi.impl.source.tree.LeafPsiElement
+import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.documentation.Comment
+import org.elixir_lang.documentation.SourceFileDocsHelper
 import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
@@ -19,6 +21,9 @@ import org.elixir_lang.psi.ElixirTypes
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.*
 import org.elixir_lang.psi.impl.siblingExpression
+import org.elixir_lang.psi.impl.siblingExpressions
+import org.elixir_lang.psi.scope.call_definition_clause.Declarations
+import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification.Companion.moduleAttributeNameArity
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification.Companion.specification
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification.Companion.specificationType
@@ -106,26 +111,8 @@ internal class CallDefinition : LineMarkerProvider {
                         val previousModuleAttributeName = moduleAttributeName(previousModuleAttribute)
 
                         if (previousModuleAttributeName == "@spec") {
-                            moduleAttributeNameArity(previousModuleAttribute)?.let { moduleAttributeNameArity ->
-                                siblingCallDefinitionClause(
-                                    atUnqualifiedNoParenthesesCall,
-                                    NEXT_SIBLING
-                                )?.let { nextSiblingCallDefinitionClause ->
-                                    writtenNameArityInterval(
-                                        nextSiblingCallDefinitionClause,
-                                        ResolveState.initial()
-                                    )?.let { nameArityInterval ->
-                                        val arityInterval = nameArityInterval.arityInterval
-
-                                        if (moduleAttributeNameArity.arity in arityInterval) {
-                                            // the previous spec is part of the group
-                                            false
-                                        } else {
-                                            null
-                                        }
-                                    }
-                                }
-                            }
+                            // the previous spec is part of the group where it is that of the function the doc is for
+                            !areOfOneFunction(atUnqualifiedNoParenthesesCall, previousModuleAttribute)
                         } else {
                             null
                         }
@@ -144,43 +131,9 @@ internal class CallDefinition : LineMarkerProvider {
                 val previousModuleAttributeName = moduleAttributeName(previousModuleAttribute!!)
 
                 if (previousModuleAttributeName == "@doc") {
-                    firstInGroup = false
+                    firstInGroup = !areOfOneFunction(previousModuleAttribute, atUnqualifiedNoParenthesesCall)
                 } else if (previousModuleAttributeName == "@spec") {
-                    val moduleAttributeNameArity = moduleAttributeNameArity(atUnqualifiedNoParenthesesCall)
-
-                    if (moduleAttributeNameArity != null) {
-                        moduleAttributeNameArity(previousModuleAttribute)?.let { previousModuleAttributeNameArity ->
-                            // name match, now check if the arities match.
-                            if (moduleAttributeNameArity.name == previousModuleAttributeNameArity.name) {
-                                val moduleAttributeArity = moduleAttributeNameArity.arity
-                                val previousModuleAttributeArity = previousModuleAttributeNameArity.arity
-
-                                if (moduleAttributeArity == previousModuleAttributeArity) {
-                                    /* same arity with different pattern is same function, so the previous @spec should
-                                       check if it is first because this one isn't */
-                                    firstInGroup = false
-                                } else {
-                                    /* same name, but different arity needs to determine if the call definition has an
-                                       arity range. */
-                                    specification(atUnqualifiedNoParenthesesCall)?.let { specificationType(it) }?.let { type ->
-                                        val resolvedCalls = resolvedSpecificationCallDefinitionClauses(type)
-
-                                        if (resolvedCalls.isNotEmpty()) {
-                                            firstInGroup = resolvedCalls.none { resolved ->
-                                                writtenNameArityInterval(
-                                                    resolved,
-                                                    ResolveState.initial()
-                                                )?.let { (_, resolvedArityRange) ->
-                                                    // the current @spec and the previous @spec apply to the same call definition clause
-                                                    moduleAttributeArity in resolvedArityRange && previousModuleAttributeArity in resolvedArityRange
-                                                } ?: false
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    firstInGroup = !specifyOneFunction(previousModuleAttribute, atUnqualifiedNoParenthesesCall)
                 }
             } else {
                 val type = specification(atUnqualifiedNoParenthesesCall)?.let { specificationType(it) }
@@ -207,7 +160,7 @@ internal class CallDefinition : LineMarkerProvider {
         var lineMarkerInfo: LineMarkerInfo<*>? = null
 
         if (CallDefinitionClause.`is`(call)) {
-            val previousCallDefinitionClause = siblingCallDefinitionClause(call, PREVIOUS_SIBLING)
+            val previousCallDefinitionClause = previousCallDefinitionClause(call)
             val state = ResolveState.initial()
             var firstClause = previousCallDefinitionClause == null ||
                 writtenNameArityInterval(call, state).let {
@@ -224,18 +177,7 @@ internal class CallDefinition : LineMarkerProvider {
                     if (moduleAttributeName == "@doc") {
                         firstClause = false
                     } else if (moduleAttributeName == "@spec") {
-                        val callNameArityRange = writtenNameArityInterval(call, state)
-
-                        if (callNameArityRange != null) {
-                            val specNameArity = moduleAttributeNameArity(previousModuleAttributeDefinition)
-
-                            if (specNameArity != null) {
-                                val specArity = specNameArity.arity
-                                val callArityInterval = callNameArityRange.arityInterval
-
-                                firstClause = specArity !in callArityInterval
-                            }
-                        }
+                        firstClause = !specifies(previousModuleAttributeDefinition, call)
                     }
                 }
             }
@@ -248,41 +190,63 @@ internal class CallDefinition : LineMarkerProvider {
         return lineMarkerInfo
     }
 
-    private fun siblingCallDefinitionClause(
-        element: PsiElement,
-        function: Function1<PsiElement, PsiElement>
-    ): Call? {
-        var expression: PsiElement? = element
-        var siblingCallDefinitionClause: Call? = null
+    /**
+     * Whether [spec], a `@spec`, specifies the function that [doc], a `@doc`, is for; `true` where that isn't known, as
+     * nothing beneath takes the doc, or a call that may define the function specified, as an unknown macro's, comes first.
+     */
+    @RequiresReadLock
+    private fun areOfOneFunction(doc: AtUnqualifiedNoParenthesesCall<*>, spec: AtUnqualifiedNoParenthesesCall<*>): Boolean {
+        val owner = Comment(doc).owner as? Call ?: return true
+        val between = doc.siblingExpressions(forward = true, withSelf = false).takeWhile { it != owner }
 
-        while (expression != null) {
-            expression = expression.siblingExpression(function)
-
-            if (expression is Call && CallDefinitionClause.`is`(expression)) {
-                siblingCallDefinitionClause = expression
-                break
-            }
-        }
-
-        return siblingCallDefinitionClause
+        return specifies(spec, owner) || between.any { it !is AtUnqualifiedNoParenthesesCall<*> }
     }
 
-    @Suppress("UnstableApiUsage")
-    private fun resolvedSpecificationCallDefinitionClauses(type: Call): List<Call> {
-        val bySymbol = PsiSymbolReferenceService.getService()
-            .getReferences(type)
-            .flatMap { it.resolveReference() }
-            .filterIsInstance<FunctionSymbol>()
-            .mapNotNull(FunctionSymbol::clause)
+    /**
+     * Whether [first] and [second], each a `@spec`, specify one function: they write one name and arity, or both specify
+     * one declaration of the nearest definition that either specifies, below them before above. Where neither specifies
+     * one, whether they write one name. Two names that can be read are of one function only where they are one name, and
+     * then a declaration whose name can't be read says nothing of it.
+     */
+    @RequiresReadLock
+    private fun specifyOneFunction(first: AtUnqualifiedNoParenthesesCall<*>, second: AtUnqualifiedNoParenthesesCall<*>): Boolean {
+        val firstWritten = moduleAttributeNameArity(first)
+        val secondWritten = moduleAttributeNameArity(second)
+        if (firstWritten != null && firstWritten == secondWritten) return true
 
-        if (bySymbol.isNotEmpty()) return bySymbol.distinct()
+        val names = listOfNotNull(CallDefinitionSpecification.writtenName(first), CallDefinitionSpecification.writtenName(second))
+        if (names.distinct().size == 2) return false
 
-        // Keep legacy fallback while line-marker grouping remains partially legacy.
-        val reference = type.reference ?: return emptyList()
-        return if (reference is PsiPolyVariantReference) {
-            reference.multiResolve(false).mapNotNull { it.element as? Call }
-        } else {
-            listOfNotNull(reference.resolve() as? Call)
-        }
+        val named = names.size == 2
+        val specified = (second.siblingExpressions(forward = true, withSelf = false) + first.siblingExpressions(forward = false, withSelf = false))
+            .filterIsInstance<Call>()
+            .map { definition -> declared(definition).orEmpty().filter { !named || it.declaration != null } }
+            .firstOrNull { declared -> declared.any { specifies(first, it) || specifies(second, it) } }
+
+        return specified?.any { specifies(first, it) && specifies(second, it) }
+            ?: (named || firstWritten != null && firstWritten.name == secondWritten?.name)
     }
+
+    /** Whether [spec], a `@spec`, specifies the function [definition] defines; `false` where it defines none, as a callback. */
+    @RequiresReadLock
+    private fun specifies(spec: AtUnqualifiedNoParenthesesCall<*>, definition: Call): Boolean =
+        declared(definition)?.let { declared -> declared.isEmpty() || declared.any { specifies(spec, it) } } ?: false
+
+    @RequiresReadLock
+    private fun specifies(spec: AtUnqualifiedNoParenthesesCall<*>, declared: Declarations.Spelled): Boolean =
+        declared.declaration
+            ?.let { CallDefinitionSpecification.specifies(spec, listOf(it)) }
+            ?: CallDefinitionSpecification.specifies(spec, emptyList(), listOf(declared.arity))
+
+    /** What [definition] declares, at the arities its function's defaults give; `null` where it defines no function, as a callback. */
+    @RequiresReadLock
+    private fun declared(definition: Call): List<Declarations.Spelled>? =
+        SourceFileDocsHelper.functionForm(definition)?.let { form ->
+            FunctionSymbol.arityClauses(definition).flatMap { Declarations.of(form, it, ResolveState.initial()) }
+        }
+
+    private fun previousCallDefinitionClause(call: Call): Call? =
+        call.siblingExpressions(forward = false, withSelf = false)
+            .filterIsInstance<Call>()
+            .firstOrNull(CallDefinitionClause::`is`)
 }

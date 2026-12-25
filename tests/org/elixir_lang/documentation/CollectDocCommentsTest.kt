@@ -182,6 +182,39 @@ class CollectDocCommentsTest : PlatformTestCase() {
         assertTrue("Expected Outer's defmodule, got: ${owner?.text}", owner?.text?.startsWith("defmodule Outer") == true)
     }
 
+    /** Elixir attaches a `@doc` to the callback declared after it, so the function below has none. */
+    fun testDocumentationAboveACallbackIsOwnedByIt() {
+        for (kind in listOf("@callback", "@macrocallback")) {
+            assertOwner("$kind a() :: term", "@doc \"A.\"\n  $kind a() :: term\n\n  def f, do: 1")
+        }
+    }
+
+    /** A later clause of a callback takes no `@doc`, so one written above it is the next function's. */
+    fun testDocumentationAboveALaterClauseOfACallbackIsOwnedByTheFunctionAfterIt() {
+        assertOwner(
+            "def f, do: 1",
+            "@callback a(:x) :: term\n  @doc \"F.\"\n  @callback a(:y) :: term\n\n  def f, do: 1"
+        )
+    }
+
+    fun testDocumentationAboveADelegationIsOwnedByIt() {
+        assertOwner("defdelegate d(), to: Other", "@doc \"D.\"\n  defdelegate d(), to: Other\n\n  def f, do: 1")
+    }
+
+    fun testTypeDocumentationIsOwnedByTheNextTypeDeclared() {
+        assertOwner(
+            "@typep p :: 1",
+            "@typedoc \"P.\"\n  @typedoc since: \"1.0\"\n  def f, do: 1\n\n  @typep p :: 1\n  @type t :: 2"
+        )
+    }
+
+    /** The first documentation comment in a module of [body] is owned by the declaration written [owner]. */
+    private fun assertOwner(owner: String, body: String) {
+        myFixture.configureByText("owned.ex", "defmodule Owned do\n  $body\nend\n")
+
+        assertEquals(owner, collectDocComments().first().owner?.text)
+    }
+
     fun testFunctionDocumentationIsCollectedInsideAnAnonymousFunctionInAModuleBody() {
         myFixture.configureByText(
             "generated.ex",

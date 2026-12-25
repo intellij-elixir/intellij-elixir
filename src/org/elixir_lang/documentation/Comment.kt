@@ -8,8 +8,6 @@ import com.intellij.psi.tree.IElementType
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirTypes
-import org.elixir_lang.psi.ModuleAttribute.isTypeName
-import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.identifierName
 import org.elixir_lang.psi.impl.siblingExpressions
 import org.elixir_lang.psi.stub.type.call.Stub.isModular
@@ -22,17 +20,8 @@ class Comment(val moduleAttribute: AtUnqualifiedNoParenthesesCall<*>) : FakePsiE
     override fun getOwner(): PsiElement? =
         when (moduleAttribute.atIdentifier.identifierName()) {
             "moduledoc" -> CallDefinitionClause.enclosingModularMacroCall(moduleAttribute)?.takeIf(::isModular)
-            "doc" -> {
-                moduleAttribute.siblingExpressions(forward = true, withSelf = false).firstOrNull { expression ->
-                    expression is Call && CallDefinitionClause.`is`(expression)
-                }
-            }
-            "typedoc" -> {
-                moduleAttribute.siblingExpressions(forward = true, withSelf = false).firstOrNull { expression ->
-                    expression is AtUnqualifiedNoParenthesesCall<*> &&
-                            isTypeName(expression.atIdentifier.identifierName())
-                }
-            }
+            "doc" -> moduleAttribute.siblingExpressions(forward = true, withSelf = false).firstOrNull(::takesDoc)
+            "typedoc" -> moduleAttribute.siblingExpressions(forward = true, withSelf = false).firstOrNull(::takesTypedoc)
             // Any other attribute documents nothing, and `findDocComment` wraps every attribute
             else -> null
         }

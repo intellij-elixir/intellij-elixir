@@ -56,6 +56,25 @@ class UndocumentedDelegationQuickDocumentationTest : QuickDocumentationTestCase(
         assertTheLinkToATargetNamedReachesIt("Quoted", """:"say \"hi\""""", """"say \"hi\""""")
     }
 
+    /** A module named by an atom that is no alias is written as Elixir writes it, quoted. */
+    fun testTheLinkToATargetInAModuleNamedByAQuotedAtomReachesIt() {
+        myFixture.addFileToProject(
+            "quoted_module_target.ex",
+            "defmodule :\"two words\" do\n  @doc \"Quoted module docs.\"\n  def f(x), do: x\nend\n"
+        )
+        val shown = quickDocumentationIn("quoted_module.ex", "defmodule QuotedModule do\n  defdelegate <caret>f(x), to: :\"two words\"\nend\n")
+        val target = StringUtil.escapeXmlEntities(":\"two words\".f/1")
+
+        assertTrue(
+            "Expected a link to the target, got: $shown",
+            "Delegates to <a href=\"psi_element://$target\"><code>$target</code></a>." in shown
+        )
+
+        val followed = myFixture.followedLinkAtCaret(project, "psi_element://:\"two words\".f/1").orEmpty()
+
+        assertTrue("Expected the link to reach the target, got: $followed", "Quoted module docs." in followed)
+    }
+
     private fun assertTheLinkToATargetNamedReachesIt(module: String, atom: String, written: String) {
         myFixture.addFileToProject(
             "${module.lowercase()}_target.ex",

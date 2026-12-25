@@ -7,7 +7,8 @@ import com.intellij.openapi.editor.markup.RangeHighlighter
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElement
 import com.intellij.psi.impl.source.tree.LeafPsiElement
-import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.declaration.ExpanderSettingTestCase
+import org.elixir_lang.model.psi.function.addEExSource
 
 /**
  * Verifies that Elixir `CallDefinition` line markers are anchored to **leaf** elements and
@@ -20,7 +21,7 @@ import org.elixir_lang.PlatformTestCase
  *
  * These tests verify that the leaf-element dispatch inversion is correctly implemented.
  */
-class CallDefinitionLeafElementTest : PlatformTestCase() {
+class CallDefinitionLeafElementTest : ExpanderSettingTestCase() {
 
     override fun getTestDataPath(): String =
         "testData/org/elixir_lang/code_insight/line_marker_provider/call_definition"
@@ -207,8 +208,335 @@ class CallDefinitionLeafElementTest : PlatformTestCase() {
         assertEquals(listOf(4, 9), lines)
     }
 
+    /** A `@spec` is the function's it names, so one of another function's isn't grouped with the clause beneath it. */
+    fun testASpecOfAnotherFunctionIsNotGroupedWithTheClauseBeneathIt() {
+        assertEquals(listOf(1, 2), markerLines("@spec g(integer) :: integer\ndef f(x), do: x\n"))
+    }
+
+    fun testASpecOfAnotherFunctionIsNotGroupedWithTheDocBeneathIt() {
+        assertEquals(listOf(1, 2), markerLines("@spec g(integer) :: integer\n@doc \"F.\"\ndef f(x), do: x\n"))
+    }
+
+    /** `f/1` is an arity the bodiless head's default gives, which the clause beneath the `@spec` doesn't write. */
+    fun testASpecAtAnArityAnotherClausesDefaultsGiveIsGroupedWithTheClauseBeneathIt() {
+        assertEquals(listOf(1), markerLines("def f(a, b \\\\ 1)\n\n@spec f(integer) :: integer\ndef f(a, b), do: a + b\n"))
+    }
+
+    fun testASpecAtAnArityAnotherClausesDefaultsGiveIsGroupedWithTheDocBeneathIt() {
+        assertEquals(listOf(1), markerLines("def f(a, b \\\\ 1)\n\n@spec f(integer) :: integer\n@doc \"F.\"\ndef f(a, b), do: a + b\n"))
+    }
+
+    /** Nothing says which function a computed name is, so a `@spec` directly above one is taken for its. */
+    fun testASpecAboveAComputedNameIsGroupedWithIt() {
+        assertEquals(listOf(2), markerLines("for name <- [:g] do\n  @spec g(integer) :: integer\n  def unquote(name)(x), do: x\nend\n"))
+    }
+
+    /** Whatever function a computed name is, a `@spec` at an arity it doesn't take isn't its. */
+    fun testASpecAtAnotherArityAboveAComputedNameIsNotGroupedWithIt() {
+        assertEquals(
+            listOf(2, 3),
+            markerLines("for name <- [:f] do\n  @spec f(integer, integer) :: integer\n  def unquote(name)(x), do: x\nend\n")
+        )
+    }
+
+    fun testASpecAtAnotherArityAndADocAboveAComputedNameAreNotGrouped() {
+        assertEquals(
+            listOf(2, 3),
+            markerLines("for name <- [:f] do\n  @spec f(integer, integer) :: integer\n  @doc \"F.\"\n  def unquote(name)(x), do: x\nend\n")
+        )
+    }
+
+    fun testASpecAtAnotherArityAndADocAboveADelegationOfAComputedNameAreNotGrouped() {
+        assertEquals(
+            listOf(2, 3),
+            markerLines("for name <- [:f] do\n  @spec f(integer, integer) :: integer\n  @doc \"F.\"\n  defdelegate unquote(name)(x), to: Other\nend\n")
+        )
+    }
+
+    fun testASpecAboveAComputedNameWithDefaultsOrSplicedArgumentsIsGroupedWithIt() {
+        assertEquals(listOf(2), markerLines("for name <- [:f] do\n  @spec f(integer, integer) :: integer\n  def unquote(name)(x, y \\\\ 1, z \\\\ 2), do: x + y + z\nend\n"))
+        assertEquals(listOf(2), markerLines("for name <- [:f] do\n  @spec f(integer, integer) :: integer\n  def unquote(name)(unquote_splicing(args)), do: 1\nend\n"))
+    }
+
+    /** Whatever function a `@spec`'s computed name is, a definition that doesn't take its arity isn't it. */
+    fun testASpecOfAComputedNameAtAnotherArityIsNotGroupedWithTheClauseBeneathIt() {
+        val spec = "for name <- [:f] do\n  @spec unquote(name)(integer, integer) :: integer\n"
+
+        assertEquals(listOf(2, 3), markerLines("$spec  def unquote(name)(x), do: x\nend\n"))
+        assertEquals(listOf(2, 3), markerLines("$spec  def f(x), do: x\nend\n"))
+    }
+
+    fun testASpecOfAComputedNameAtAnotherArityIsNotGroupedWithTheDocBeneathIt() {
+        assertEquals(
+            listOf(2, 3),
+            markerLines("for name <- [:f] do\n  @spec unquote(name)(integer, integer) :: integer\n  @doc \"F.\"\n  def unquote(name)(x), do: x\nend\n")
+        )
+    }
+
+    fun testASpecOfAComputedNameIsGroupedWithADefinitionThatTakesItsArity() {
+        val spec = "for name <- [:f] do\n  @spec unquote(name)(integer, integer) :: integer\n"
+
+        assertEquals(listOf(2), markerLines("$spec  def f(x, y), do: x + y\nend\n"))
+        assertEquals(listOf(2), markerLines("$spec  def unquote(name)(x, y \\\\ 1), do: x + y\nend\n"))
+        assertEquals(listOf(2), markerLines("$spec  def unquote(name)(unquote_splicing(args)), do: 1\nend\n"))
+    }
+
+    /** `unquote(head)` holds the parameters too, so the arity isn't known: Elixir takes no `def unquote(:f)`. */
+    fun testASpecIsGroupedWithADefinitionWhoseWholeHeadIsComputed() {
+        val definition = "def unquote(head), do: 1\n"
+
+        assertEquals(listOf(1), markerLines("@spec f(integer) :: integer\n$definition"))
+        assertEquals(listOf(1), markerLines("@doc \"F.\"\n@spec f(integer) :: integer\n$definition"))
+        assertEquals(listOf(1), markerLines("@spec f(integer) :: integer\n@doc \"F.\"\n$definition"))
+        assertEquals(listOf(1), markerLines("@doc \"F.\"\n@spec f(integer) :: integer\ndefdelegate unquote(head), to: T\n"))
+    }
+
+    /** As it is before its `::` is typed. */
+    fun testASpecWithNoReturnTypeIsNotGroupedWithAnotherFunction() {
+        assertEquals(listOf(1, 2), markerLines("@spec f(integer)\ndef g(x), do: x\n"))
+        assertEquals(listOf(1), markerLines("@spec g(integer)\ndef g(x), do: x\n"))
+        assertEquals(listOf(1, 2), markerLines("@spec f(integer)\n@spec g(integer) :: integer\ndef g(x), do: x\n"))
+    }
+
+    /** Whichever function a computed name is, both `@spec`s specify the one beneath them that takes their arity. */
+    fun testTwoSpecsOneOfAComputedNameAreGroupedAboveTheFunctionBothSpecify() {
+        val computed = "  @spec unquote(name)(integer) :: integer\n"
+        val named = "  @spec f(atom) :: atom\n"
+
+        for (specs in listOf(computed + named, named + computed, computed + computed)) {
+            assertEquals(specs, listOf(2), markerLines("for name <- [:f] do\n$specs  def f(x), do: x\nend\n"))
+        }
+    }
+
+    fun testTwoSpecsAreNotGroupedWhereOneIsOfAnotherFunction() {
+        assertEquals(listOf(1, 2), markerLines("@spec f(integer) :: integer\n@spec g(integer) :: integer\ndef g(x), do: x\n"))
+        assertEquals(
+            listOf(2, 3),
+            markerLines("for name <- [:f] do\n  @spec unquote(name)(atom, atom) :: atom\n  @spec f(atom) :: atom\n  def f(x), do: x\nend\n")
+        )
+    }
+
+    fun testTwoSpecsAtAritiesTheDefinitionsDefaultsGiveAreGrouped() {
+        assertEquals(listOf(1), markerLines("@spec f(integer) :: integer\n@spec f(integer, integer) :: integer\ndef f(a, b \\\\ 1), do: a + b\n"))
+    }
+
+    /** `f`'s defaults give both arities, whatever is defined between them, and wherever `f` is. */
+    fun testTwoSpecsAtAritiesAFunctionsDefaultsGiveAreGroupedAwayFromIt() {
+        val specs = "@spec f(integer) :: integer\n@spec f(integer, integer) :: integer\n"
+
+        assertEquals(listOf(1, 3, 5), markerLines("${specs}def g(x), do: x\n\ndef f(a, b \\\\ 1), do: a + b\n"))
+        assertEquals(listOf(1, 5), markerLines("def f(a, b \\\\ 1), do: a + b\n\n${specs}def g(x), do: x\n"))
+    }
+
+    fun testTwoSpecsOfDifferentNamesAreNotGroupedAboveAComputedName() {
+        val specs = "@spec f(integer) :: integer\n@spec g(integer) :: integer\n"
+
+        assertEquals(listOf(1, 2), markerLines("${specs}def unquote(name)(x), do: x\n"))
+        assertEquals(listOf(1, 2, 4), markerLines("${specs}def unquote(name)(x), do: x\ndef g(x), do: x\n"))
+    }
+
+    /** Which function `unquote(name)` defines isn't known, so `f`'s own definition decides, wherever it is. */
+    fun testAComputedNameDoesNotSeparateTwoSpecsOfOneName() {
+        val specs = "@spec f(integer) :: integer\n@spec f(integer, integer) :: integer\n"
+        val computed = "def unquote(name)(x), do: x\n"
+        val both = "def f(a, b \\\\ 1), do: a + b\n"
+
+        assertEquals(listOf(1, 3, 4), markerLines(specs + computed + both))
+        assertEquals(listOf(1, 4), markerLines(both + specs + computed))
+        assertEquals(listOf(1, 3), markerLines(specs + computed))
+        assertEquals(listOf(1, 2, 3, 4, 5), markerLines("$specs${computed}def f(a), do: f(a, 1)\ndef f(a, b), do: a + b\n"))
+    }
+
+    fun testTwoSpecsOfOneNameAreNotGroupedWhereEachIsOfItsOwnFunction() {
+        val specs = "@spec f(integer) :: integer\n@spec f(integer, integer) :: integer\n"
+
+        assertEquals(listOf(1, 2, 3, 5), markerLines("${specs}def f(a), do: f(a, 1)\n\ndef f(a, b), do: a + b\n"))
+        assertEquals(listOf(1, 2, 3, 5, 7), markerLines("${specs}def g(x), do: x\n\ndef f(a), do: f(a, 1)\n\ndef f(a, b), do: a + b\n"))
+    }
+
+    /** A `defdelegate` may write a list of heads, each a function of its own. */
+    fun testTwoSpecsOfOneNameAreGroupedWhereOneHeadOfADelegationTakesBothArities() {
+        val specs = "@spec f(integer) :: integer\n@spec f(integer, integer) :: integer\n"
+
+        for (beneath in listOf("", "def g(), do: :ok\n")) {
+            val definition = if (beneath.isEmpty()) emptyList() else listOf(3)
+
+            assertEquals(listOf(1, 2) + definition, markerLines("$specs${beneath}defdelegate [f(x), f(x, y)], to: T\n"))
+            assertEquals(listOf(1) + definition, markerLines("$specs${beneath}defdelegate [f(x, y \\\\ 1), g(x)], to: T\n"))
+        }
+    }
+
+    /** An `if` may define the function, with defaults that give both arities. */
+    fun testTwoSpecsOfOneNameAboveAnIfAreGrouped() {
+        assertEquals(
+            listOf(1, 4),
+            markerLines("@spec f(integer) :: integer\n@spec f(integer, integer) :: integer\nif true do\n  def f(x, y \\\\ nil), do: x + y\nend\n")
+        )
+    }
+
+    fun testTwoSpecsOfOneNameAboveAnIfAreGroupedWithTheExpanderOn() = withTheExpanderOn(::testTwoSpecsOfOneNameAboveAnIfAreGrouped)
+
+    fun testTwoSpecsOfDifferentNamesAboveAnIfAreNotGrouped() {
+        assertEquals(
+            listOf(1, 2, 4),
+            markerLines("@spec f(integer) :: integer\n@spec g(integer) :: integer\nif true do\n  def f(x), do: x\nend\n")
+        )
+    }
+
+    fun testTwoSpecsOfOneFunctionWithNoDefinitionBeneathThemAreGrouped() {
+        assertEquals(listOf(1), markerLines("@spec f(integer) :: integer\n@spec f(atom) :: atom\n"))
+        assertEquals(listOf(1), markerLines("@spec f(unquote_splicing(a)) :: integer\n@spec f(unquote_splicing(b)) :: atom\n"))
+    }
+
+    fun testASpecAndDocAboveAComputedNameAreGroupedWithIt() {
+        assertEquals(
+            listOf(2),
+            markerLines("for name <- [:g] do\n  @spec g(integer) :: integer\n  @doc \"G.\"\n  def unquote(name)(x), do: x\nend\n")
+        )
+    }
+
+    /** The definition beneath the `@doc` is the delegation, not the `def` after it. */
+    fun testASpecAndDocAboveADelegationAreGrouped() {
+        assertEquals(listOf(1, 5), markerLines("@spec f(integer) :: integer\n@doc \"F.\"\ndefdelegate f(x), to: N\n\ndef g(x), do: x\n"))
+    }
+
+    /** The definition beneath the `@doc` is the function EEx defines, not the `def` after it. */
+    fun testASpecAndDocAboveAnEExFunctionAreGrouped() {
+        myFixture.addEExSource()
+
+        assertTheSpecAndDocOfAnEExFunctionAreGrouped()
+    }
+
+    /** With the SDK's EEx, whose macro defines the function. */
+    fun testASpecAndDocAboveAnEExFunctionAreGroupedWithTheExpanderOn() =
+        withTheExpanderOn(::assertTheSpecAndDocOfAnEExFunctionAreGrouped)
+
+    private fun assertTheSpecAndDocOfAnEExFunctionAreGrouped() =
+        assertEquals(listOf(3, 7), markerLines(aboveAnEExFunction("@spec render(map) :: binary", "@doc \"Renders.\"")))
+
+    /** The `@doc` is the callback's, so the `@spec` of the function after it isn't grouped with it. */
+    fun testASpecIsNotGroupedWithTheDocOfACallback() {
+        assertEquals(
+            listOf(1, 2, 4),
+            markerLines("@spec f(integer) :: integer\n@doc \"C.\"\n@callback c() :: term\ndef f(x), do: x\n")
+        )
+    }
+
+    fun testASpecIsNotGroupedWithTheDocOfACallbackWithTheExpanderOn() =
+        withTheExpanderOn(::testASpecIsNotGroupedWithTheDocOfACallback)
+
+    // The same pairs with the `@doc` written first
+
+    fun testADocIsNotGroupedWithTheSpecOfAnotherFunctionBeneathIt() {
+        assertEquals(listOf(1, 2, 3), markerLines("@doc \"F.\"\n@spec g(integer) :: integer\ndef f(x), do: x\n"))
+    }
+
+    fun testADocIsNotGroupedWithTheSpecOfAnotherFunctionBeneathItWithTheExpanderOn() =
+        withTheExpanderOn(::testADocIsNotGroupedWithTheSpecOfAnotherFunctionBeneathIt)
+
+    fun testTheDocOfACallbackIsNotGroupedWithASpec() {
+        assertEquals(
+            listOf(1, 2, 4),
+            markerLines("@doc \"C.\"\n@spec f(integer) :: integer\n@callback c() :: term\ndef f(x), do: x\n")
+        )
+    }
+
+    fun testTheDocOfACallbackIsNotGroupedWithASpecWithTheExpanderOn() =
+        withTheExpanderOn(::testTheDocOfACallbackIsNotGroupedWithASpec)
+
+    fun testADocAndSpecAtAnArityAnotherClausesDefaultsGiveAreGrouped() {
+        assertEquals(listOf(1, 3), markerLines("def f(a, b \\\\ 1)\n\n@doc \"F.\"\n@spec f(integer) :: integer\ndef f(a, b), do: a + b\n"))
+    }
+
+    fun testADocAndSpecAboveAComputedNameAreGroupedWithIt() {
+        assertEquals(
+            listOf(2),
+            markerLines("for name <- [:g] do\n  @doc \"G.\"\n  @spec g(integer) :: integer\n  def unquote(name)(x), do: x\nend\n")
+        )
+    }
+
+    fun testADocAndSpecAboveADelegationAreGrouped() {
+        assertEquals(listOf(1, 5), markerLines("@doc \"F.\"\n@spec f(integer) :: integer\ndefdelegate f(x), to: N\n\ndef g(x), do: x\n"))
+    }
+
+    fun testADocAndSpecAboveAnEExFunctionAreGrouped() {
+        myFixture.addEExSource()
+
+        assertEquals(listOf(3, 7), markerLines(aboveAnEExFunction("@doc \"Renders.\"", "@spec render(map) :: binary")))
+    }
+
+    fun testADocAndSpecAboveAnEExFunctionAreGroupedWithTheExpanderOn() = withTheExpanderOn {
+        assertEquals(listOf(3, 7), markerLines(aboveAnEExFunction("@doc \"Renders.\"", "@spec render(map) :: binary")))
+    }
+
+    /** As while the function is still to be typed. */
+    fun testADocAndSpecWithNoDefinitionBeneathThemAreGrouped() {
+        assertEquals(listOf(1), markerLines("@doc \"F.\"\n@spec f(integer) :: integer\n"))
+    }
+
+    /** What `defparser` defines isn't known, as in `combine`'s `parsers/base.ex`, so the `@doc` isn't taken for the next `def`'s. */
+    fun testADocAndSpecAboveAnUnknownDefinerAreGrouped() {
+        assertEquals(
+            listOf(1, 5),
+            markerLines("@doc \"Parses.\"\n@spec letter(parser) :: parser\ndefparser letter(state), do: state\n\ndefp letter_impl(state), do: state\n")
+        )
+    }
+
+    fun testADocAndSpecAboveAnUnknownDefinerAreGroupedWithTheExpanderOn() =
+        withTheExpanderOn(::testADocAndSpecAboveAnUnknownDefinerAreGrouped)
+
+    fun testADocAndSpecAboveAnIfAreGrouped() {
+        assertEquals(
+            listOf(1, 4, 7),
+            markerLines("@doc \"F.\"\n@spec f(integer) :: integer\nif true do\n  def f(x), do: x\nend\n\ndef g(x), do: x\n")
+        )
+    }
+
+    fun testADocAndSpecAboveAnIfAreGroupedWithTheExpanderOn() = withTheExpanderOn(::testADocAndSpecAboveAnIfAreGrouped)
+
+    fun testASpecAndDocWithNoDefinitionBeneathThemAreGrouped() {
+        assertEquals(listOf(1), markerLines("@spec f(integer) :: integer\n@doc \"F.\"\n"))
+    }
+
+    fun testASpecAndDocAboveAnUnknownDefinerAreGrouped() {
+        assertEquals(
+            listOf(1, 5),
+            markerLines("@spec letter(parser) :: parser\n@doc \"Parses.\"\ndefparser letter(state), do: state\n\ndefp letter_impl(state), do: state\n")
+        )
+    }
+
+    fun testASpecAndDocAboveAnUnknownDefinerAreGroupedWithTheExpanderOn() =
+        withTheExpanderOn(::testASpecAndDocAboveAnUnknownDefinerAreGrouped)
+
+    fun testASpecAndDocAboveAnIfAreGrouped() {
+        assertEquals(
+            listOf(1, 4, 7),
+            markerLines("@spec f(integer) :: integer\n@doc \"F.\"\nif true do\n  def f(x), do: x\nend\n\ndef g(x), do: x\n")
+        )
+    }
+
+    fun testASpecAndDocAboveAnIfAreGroupedWithTheExpanderOn() = withTheExpanderOn(::testASpecAndDocAboveAnIfAreGrouped)
+
+    fun testASpecAndDocWithACallBeforeTheirFunctionAreGrouped() {
+        assertEquals(
+            listOf(1, 4),
+            markerLines("@spec f(integer) :: integer\n@doc \"F.\"\nrequire Logger\ndef f(x), do: x\n")
+        )
+    }
+
+    fun testASpecAndDocWithACallBeforeTheirFunctionAreGroupedWithTheExpanderOn() =
+        withTheExpanderOn(::testASpecAndDocWithACallBeforeTheirFunctionAreGrouped)
+
+    private fun aboveAnEExFunction(vararg attributes: String): String =
+        "require EEx\n\n" + attributes.joinToString("") { "$it\n" } +
+            "EEx.function_from_string(:def, :render, \"<%= @a %>\", [:assigns])\n\ndef other(x), do: x\n"
+
+    /** The number of bodies [markerLines] has shown. */
+    private var bodies = 0
+
+    /** Each body has its own file: the platform moves quick fixes from one text of a file to the next, at stale offsets. */
     private fun markerLines(body: String): List<Int> {
-        myFixture.configureByText("grouped.ex", "defmodule M do\n" + body.prependIndent("  ") + "end\n")
+        myFixture.configureByText("grouped${bodies++}.ex", "defmodule M do\n" + body.prependIndent("  ") + "end\n")
 
         val document = myFixture.editor.document
 

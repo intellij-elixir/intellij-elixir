@@ -8,11 +8,11 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module
 import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.declaration.Form
+import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.Preferred
 import org.elixir_lang.declaration.declaringModuleName
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.structure_view.element.Delegation
 
 /**
@@ -23,51 +23,53 @@ import org.elixir_lang.structure_view.element.Delegation
 internal object DelegationBlock {
     /**
      * A function's [module] and [heading], with a head for each of its declarations, and the `Target.name/arity` of each
-     * function it delegates to; a delegation that writes an `@doc` of its own, as [writesDoc] says, shows that ([own])
-     * and no target.
+     * function it delegates to; a delegation that writes an `@doc` of its own, as [writesDoc] says, shows no target.
+     * [own] is what its module says of it: that doc, its deprecation and the callbacks it implements.
      */
     class Entry(val module: String?, val heading: FetchedDocs.Heading, val targets: List<String>, val own: FetchedDocs.FunctionOrMacroDocumentation?)
 
     /**
-     * The [head] of [delegation] a use reached, and what the step prefers at it, read once for the block and the arity;
-     * [index] is the index name of the module that holds it when it is known, and [inside] whether the use is in that
-     * module.
+     * The [head] of [delegation] a use reached, and [preferred], what it delegates to, read once for the block and the
+     * arity; [index] is the index name of the module that holds it when it is known, [inside] whether the use is in that
+     * module, and [found] the use's find of it, where a use reached it.
      */
-    class Reached(val delegation: Call, val head: PsiElement?, val index: String?, val inside: Boolean) {
-        val preferred: Preferred? by lazy(LazyThreadSafetyMode.NONE) { Documented.headed(head) }
+    class Reached(val delegation: Call, val head: PsiElement?, val index: String?, val inside: Boolean, val found: Found?) {
+        val preferred: Preferred? by lazy(LazyThreadSafetyMode.NONE) { if (found != null) Documented.delegating(found) else Documented.headed(head) }
 
-        /** What the step prefers at [other], a head of a function the block lists. */
-        @RequiresReadLock
-        fun preferredAt(other: PsiElement?): Preferred? = if (other == head) preferred else Documented.headed(other)
+        /** [other], a delegation the block lists, as reached with this one. */
+        fun with(other: SourceFileDocsHelper.Written): Reached =
+            if (other.head == head) this else Reached(other.call, other.head, index, inside, other.found)
     }
 
     /**
      * The delegation [reached] and the other functions of its name in its module, ascending by arity,
      * as many as the arities card lists, each as the card groups its declarations: from outside the module (not
      * [Reached.inside]) not one marked `@doc false`. [Reached.index] names the module that holds them,
-     * which a delegation a `use` injects does not write in its `quote`.
+     * which a delegation a `use` injects does not write in its `quote`. [hasDocs] is whether a find has docs at an arity:
+     * where what a delegation delegates to does, no callback's docs stand in for its own.
      */
     @RequiresReadLock
-    fun of(reached: Reached): List<Entry> {
+    fun of(reached: Reached, hasDocs: (Found, Int?) -> Boolean): List<Entry> {
         val module = reached.index?.let(Module::inspect)
         val delegation = reached.delegation
 
-        val listing = SourceFileDocsHelper.listedGroups(delegation, remote = !reached.inside)
+        val listing = SourceFileDocsHelper.listedGroups(delegation, remote = !reached.inside, reached.found)
 
         return listing.functions
             .map { function ->
-                // A `defdelegate` that writes no docs links its targets.
-                val (written, linked) = function.partition { it.form != Form.DELEGATION || writesDoc(it.call) }
-                val documentation = if (written.isEmpty()) listing.replacedDocs(function) else listing.documentation(function, written)
+                val linked = function.filter(SourceFileDocsHelper.Written::linksTargets).map(reached::with)
+                val documentation = listing.linkedDocs(function) { linked.any { targetHasDocs(it, hasDocs) } }
 
-                entry(reached, module, function.map { it.documentation }, linked.map { it.head }, listing.titles(function), documentation)
+                Entry(module, documentation.copy(titles = listing.titles(function)).heading, linked.flatMap(::targets).distinct(), documentation)
             }
             .ifEmpty {
                 val attributes = DeclarationAttributes.of(delegation)
-                val documentation = attributes.documentation(module, headOf(delegation, reached.head))
+                val declaration = reached.found?.candidate?.declaration
+                    ?: SourceFileDocsHelper.declaredFunction(delegation, Form.DELEGATION)?.declaration
+                val documentation = attributes.documentation(module, headOf(delegation, reached.head), listOfNotNull(declaration))
                 val writes = attributes.writesDoc
 
-                listOf(entry(reached, module, listOf(documentation), if (writes) emptyList() else listOf(reached.head), titles = emptyList(), documentation.takeIf { writes }))
+                listOf(Entry(module, documentation.heading, if (writes) emptyList() else targets(reached).distinct(), documentation.takeIf { writes }))
             }
     }
 
@@ -81,65 +83,51 @@ internal object DelegationBlock {
     }
 
     /**
-     * What a function of the block shows: the heading of its [declared] docs, its [documentation], and for each head in
-     * [linked], a delegation's that writes no docs, the functions it delegates to.
-     */
-    @RequiresReadLock
-    private fun entry(
-        reached: Reached,
-        module: String?,
-        declared: List<FetchedDocs.FunctionOrMacroDocumentation>,
-        linked: List<PsiElement?>,
-        titles: List<String>,
-        documentation: FetchedDocs.FunctionOrMacroDocumentation?,
-    ): Entry =
-        Entry(
-            module,
-            FetchedDocs.Heading(titles, declared.flatMap { it.specs }, FetchedDocs.FunctionOrMacroDocumentation.headsOf(declared)),
-            linked.flatMap { targets(it, reached.preferredAt(it)) }.distinct(),
-            documentation
-        )
-
-    /**
      * The arity [element], which [reached] reaches, is called at: the arity the delegation nearest it on the way passes
      * on, at its head that reaches [element], which fills in the defaults of a call written at a lower one.
      */
     @RequiresReadLock
     fun passedTo(reached: Reached, element: PsiElement): Int? {
-        val delegation = reached.delegation
-        val head = reached.head
         val preferred = reached.preferred ?: return null
         val nearest = preferred.admittedDelegatedTo
             .firstOrNull { it.element == element }
             ?.via
             ?.lastOrNull { Delegation.`is`(it) }
-            ?.takeUnless { it == delegation }
-            ?: return passed(head, preferred)
+            ?.takeUnless { it == reached.delegation }
+            ?: return passed(preferred)
 
-        return DeclaringForm.heads(nearest, Form.DELEGATION).firstNotNullOfOrNull { nearestHead ->
-            Documented.headed(nearestHead)
-                ?.takeIf { Documented.reaches(it, element) }
-                ?.let { passed(nearestHead, it) }
-        }
+        return preferred.admittedDelegatedTo
+            .filter { it.element == nearest }
+            .firstNotNullOfOrNull { found -> Documented.delegating(found)?.takeIf { Documented.reaches(it, element) }?.let(::passed) }
     }
 
-    /** The arity a delegation's [head] calls its targets at, [preferred] being what the step prefers at that head. */
+    /** The arity [preferred], a delegation, calls its targets at. */
     @RequiresReadLock
-    private fun passed(head: PsiElement?, preferred: Preferred): Int? =
-        UseSymbols.headUse(head)?.let { (_, use) -> UseSymbols.passed(preferred, use) }
+    private fun passed(preferred: Preferred): Int? =
+        UseSymbols.headUse(preferred.found.head.written)?.let { (_, use) -> UseSymbols.passed(preferred, use) }
 
-    /** The `Target.name/arity` of each function a delegation's [head] delegates to, [preferred] being what the step prefers at it. */
+    /** Whether what documents the function [reached] delegates to, past any delegation on the way, has docs, as [hasDocs] says. */
     @RequiresReadLock
-    private fun targets(head: PsiElement?, preferred: Preferred?): List<String> {
-        preferred ?: return emptyList()
-        val passed = passed(head, preferred) ?: return emptyList()
+    private fun targetHasDocs(reached: Reached, hasDocs: (Found, Int?) -> Boolean): Boolean {
+        val targets = reached.preferred?.admittedDelegatedTo.orEmpty()
+        val documented = Documented.documented(targets) ?: return false
+        val target = targets.first { it.element == documented }
+
+        return hasDocs(target, passedTo(reached, documented))
+    }
+
+    /** The `Target.name/arity` of each function [reached] delegates to. */
+    @RequiresReadLock
+    private fun targets(reached: Reached): List<String> {
+        val preferred = reached.preferred ?: return emptyList()
+        val passed = passed(preferred) ?: return emptyList()
 
         return preferred.directlyDelegatedTo.mapNotNull { target ->
-            target.declaringModuleName()?.let { "$it.${InspectAtom.remoteCall(target.candidate.declaration.name)}/$passed" }
+            target.declaringModuleName()?.let { InspectAtom.functionName(Module.inspect(it), target.candidate.declaration.name, passed) }
         }
     }
 
-    /** Appends each of [entries], with [appendOwn] writing the docs of one that has its own, as written in its module. */
+    /** Appends each of [entries], with [appendOwn] writing its own docs, as written in its module. */
     fun appendTo(documentationHtml: StringBuilder, entries: List<Entry>, appendOwn: (FetchedDocs.FunctionOrMacroDocumentation, String?) -> Unit) {
         for (entry in entries) {
             documentationHtml.append(DocumentationMarkup.DEFINITION_START)

@@ -588,8 +588,8 @@ class SignatureHeaderQuickDocumentationTest : QuickDocumentationTestCase() {
             "<i>module</i> <b>CompiledHeaderDocsOnly</b>",
             """split(string, pattern \\ " ", options \\ [])""",
             "  def split(string)",
-            """  def split(string, pattern \\ " ", options \\ [])""",
-            "  def split(string, pattern)"
+            "  def split(string, pattern)",
+            """  def split(string, pattern \\ " ", options \\ [])"""
         )
 
     /**

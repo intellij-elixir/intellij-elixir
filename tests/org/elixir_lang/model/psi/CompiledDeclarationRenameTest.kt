@@ -89,6 +89,29 @@ class CompiledDeclarationRenameTest : ExpanderSettingTestCase() {
         )
     }
 
+    /** A function and its module are written as Elixir writes them, quoted where they are no identifier and no alias. */
+    fun testPreviewWritesAQuotedFunctionAndModuleAsElixirDoes() {
+        assertAsHeading(
+            "`as: :\"=:=\"` added to `:\"two words\".\"=:=\"/2`, so it still calls its target, which isn't found",
+            "defmodule :\"two words\" do\n  defdelegate unquote(:\"<caret>=:=\")(a, b), to: Missing\nend\n"
+        )
+    }
+
+    /** A module whose name isn't known is named by what it is written as. */
+    fun testPreviewWritesAModuleNamedByUnquoteAsWritten() {
+        assertAsHeading(
+            "`as: :new` added to `unquote(name).new/0`, so it still calls `:queue.new/0`, which keeps its name: " +
+                "it is declared in compiled code",
+            "for name <- [C1, C2] do\n  defmodule unquote(name) do\n    defdelegate n<caret>ew(), to: :queue\n  end\nend\n"
+        )
+    }
+
+    private fun assertAsHeading(heading: String, text: String) {
+        myFixture.configureByText("facade.ex", text)
+
+        assertEquals(listOf(heading), myFixture.renamePreviewAsHeadingsAtCaret().map { it.second })
+    }
+
     /** From a compiled function, a delegation without `as:` whose head has defaults is a use at the arity it passes on. */
     fun testFindUsagesFromACompiledFunctionListsADelegationWithDefaults() {
         myFixture.configureByText(

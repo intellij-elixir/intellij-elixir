@@ -102,6 +102,36 @@ class CaretDummyCompletionTest : ExpanderSettingTestCase() {
 
     fun testAtAMapsValueNamesAreOfferedWithTheExpanderOn() = withTheExpanderOn(::assertAtAMapsValueNamesAreOffered)
 
+    fun testAtAStructsValueNamesAreOffered() = assertAtAStructsValueNamesAreOffered()
+
+    fun testAtAStructsValueNamesAreOfferedWithTheExpanderOn() =
+        withTheExpanderOn(::assertAtAStructsValueNamesAreOffered)
+
+    fun testAtAStructsValueAfterAnArrowNamesAreOffered() = assertAtAStructsValueAfterAnArrowNamesAreOffered()
+
+    fun testAtAStructsValueAfterAnArrowNamesAreOfferedWithTheExpanderOn() =
+        withTheExpanderOn(::assertAtAStructsValueAfterAnArrowNamesAreOffered)
+
+    fun testAtAStructsValueInAnUpdateNamesAreOffered() = assertAtAStructsValueInAnUpdateNamesAreOffered()
+
+    fun testAtAStructsValueInAnUpdateNamesAreOfferedWithTheExpanderOn() =
+        withTheExpanderOn(::assertAtAStructsValueInAnUpdateNamesAreOffered)
+
+    fun testBeforeAStructsValueNamesAreOffered() = assertBeforeAStructsValueNamesAreOffered()
+
+    fun testBeforeAStructsValueNamesAreOfferedWithTheExpanderOn() =
+        withTheExpanderOn(::assertBeforeAStructsValueNamesAreOffered)
+
+    fun testAfterAPipeInAStructsValueOnTheNextLineNamesAreOffered() = assertAfterAPipeInAStructsValueOnTheNextLineNamesAreOffered()
+
+    fun testAfterAPipeInAStructsValueOnTheNextLineNamesAreOfferedWithTheExpanderOn() =
+        withTheExpanderOn(::assertAfterAPipeInAStructsValueOnTheNextLineNamesAreOffered)
+
+    fun testAtAStructsValueATypedModulesNameIsOffered() = assertAtAStructsValueATypedModulesNameIsOffered()
+
+    fun testAtAStructsValueATypedModulesNameIsOfferedWithTheExpanderOn() =
+        withTheExpanderOn(::assertAtAStructsValueATypedModulesNameIsOffered)
+
     fun testAfterAliasOnlyModuleNamesAreOffered() = assertAfterAliasOnlyModuleNamesAreOffered()
 
     fun testAfterAliasOnlyModuleNamesAreOfferedWithTheExpanderOn() =
@@ -228,6 +258,23 @@ class CaretDummyCompletionTest : ExpanderSettingTestCase() {
     private fun assertAtAMapsValueNamesAreOffered() =
         assertOffered("  def abc1(x), do: x\n  def f, do: %{a: <caret>1}", "abc1")
 
+    private fun assertAtAStructsValueNamesAreOffered() = assertOffered(atAStructsValue("a: <caret>"), "abc1", "s")
+
+    private fun assertAtAStructsValueAfterAnArrowNamesAreOffered() =
+        assertOffered(atAStructsValue("\"a\" => <caret>"), "abc1", "s")
+
+    private fun assertAtAStructsValueInAnUpdateNamesAreOffered() =
+        assertOffered(atAStructsValue("s | a: <caret>"), "abc1", "s")
+
+    // The copy reads a call taking `1`, so no variable is offered.
+    private fun assertBeforeAStructsValueNamesAreOffered() = assertOffered(atAStructsValue("a: <caret>1"), "abc1")
+
+    private fun assertAfterAPipeInAStructsValueOnTheNextLineNamesAreOffered() =
+        assertOffered(atAStructsValue("a: s |\n    <caret>1"), "abc1")
+
+    private fun assertAtAStructsValueATypedModulesNameIsOffered() =
+        assertOffered(atAStructsValue("a: Uniq<caret>"), "UniqueStruct", "UniqueOther")
+
     private fun assertAfterAliasOnlyModuleNamesAreOffered() =
         assertOnlyModuleNamesOffered("  alias <caret>UniqueStruct\n  def abc1(x), do: x")
 
@@ -250,6 +297,10 @@ class CaretDummyCompletionTest : ExpanderSettingTestCase() {
 
         assertContainsElements(offered(), *names)
     }
+
+    /** A module whose `f/1` takes `s` and is a `%UniqueStruct{}` holding [written], beside an `abc1/1`. */
+    private fun atAStructsValue(written: String): String =
+        "  def abc1(x), do: x\n  def f(s), do: %UniqueStruct{$written}"
 
     /** At [body]'s caret, in `%UniqueStruct{}`, [fields] are offered, and neither another field nor a module name. */
     private fun assertFieldsOffered(body: String, vararg fields: String) {

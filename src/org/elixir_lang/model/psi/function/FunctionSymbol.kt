@@ -21,6 +21,7 @@ import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.Module
 import org.elixir_lang.NameArityInterval
 import org.elixir_lang.beam.CompiledIdentity
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
@@ -148,10 +149,6 @@ class FunctionSymbol(
     @RequiresReadLock
     private fun anchor(): DeclaringForm.Declaring? = declaringAt(file, range)
 
-    /** The clause this Symbol is declared by, `null` for any other declaring form. */
-    @RequiresReadLock
-    fun clause(): Call? = anchor()?.takeIf { it.form == Form.CLAUSE }?.call
-
     /** The `defdelegate` this Symbol is declared by, `null` for any other declaring form. */
     @RequiresReadLock
     fun delegation(): Call? = anchor()?.takeIf { it.form == Form.DELEGATION }?.call
@@ -242,8 +239,9 @@ class FunctionSymbol(
 
         override fun hashCode(): Int = Objects.hash(moduleName, injected)
 
-        /** The function [name]/[arity] of this module as `Module.name/arity`, with the module as it is shown. */
-        fun functionName(name: String, arity: Int): String = "$shownName.$name/$arity"
+        /** The function [name]/[arity] of this module as `Module.name/arity`, with a module shown as written left as it is. */
+        fun functionName(name: String, arity: Int): String =
+            InspectAtom.functionName(if (shownName == moduleName) Module.inspect(moduleName) else shownName, name, arity)
     }
 
     companion object {

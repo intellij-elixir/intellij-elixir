@@ -140,6 +140,31 @@ class EExFunctionQuickDocumentationTest : QuickDocumentationTestCase() {
         assertTrue("Expected the name, got: $documentation", "render" in documentation)
     }
 
+    /** With no known arity, the function's name still tells its `@spec` from another's. */
+    fun testAnEExFunctionOfNoKnownArityShowsOnlyTheSpecThatNamesIt() {
+        myFixture.copyFileToProject("eex.ex")
+        val documentation = quickDocumentationIn(
+            "render.ex",
+            """
+            defmodule Views do
+              require EEx
+
+              args = [:assigns]
+
+              @doc "Renders the page."
+              @spec page(map) :: binary
+              @spec render(map) :: binary
+              EEx.function_from_string(:def, :render, "<%= @a %>", args)
+
+              def page(assigns), do: ren<caret>der(assigns)
+            end
+            """.trimIndent()
+        )
+
+        assertTrue("Expected the function's spec, got: $documentation", "@spec render(map) :: binary" in documentation)
+        assertFalse("Expected no spec of another function, got: $documentation", "@spec page(" in documentation)
+    }
+
     fun testAnEmbeddedTemplateShowsTheDocWrittenAboveIt() {
         myFixture.copyFileToProject("mix_generator.ex")
         myFixture.configureByText(
