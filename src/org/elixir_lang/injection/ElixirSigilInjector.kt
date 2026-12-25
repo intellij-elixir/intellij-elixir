@@ -106,53 +106,15 @@ internal fun sigilInjection(sigil: Sigil): SigilInjection? {
 
 internal class ElixirSigilInjector : MultiHostInjector {
     override fun getLanguagesToInject(registrar: MultiHostRegistrar, context: PsiElement) {
-        when (context) {
-            is SigilLine -> handleSigilLine(registrar, context)
-            is SigilHeredocLiteral -> handleSigilHeredoc(registrar, context)
-            else -> return
-        }
-    }
+        val sigil = context as? Sigil ?: return
+        if (!sigil.isValid || !sigil.isValidHost) return
+        val injection = sigilInjection(sigil) ?: return
 
-    private fun handleSigilLine(registrar: MultiHostRegistrar, sigilLine: SigilLine) {
-        if (!sigilLine.isValidHost) return
-        val injection = sigilInjection(sigilLine) ?: return
+        LOG.debug { "injecting ${injection.language.displayName} into ${injection.ranges}" }
 
         registrar.startInjecting(injection.language, injection.extension)
         for (range in injection.ranges) {
-            registrar.addPlace(null, null, sigilLine, range)
-        }
-        registrar.doneInjecting()
-    }
-
-    private fun handleSigilHeredoc(registrar: MultiHostRegistrar, sigilHeredoc: SigilHeredocLiteral) {
-        if (!sigilHeredoc.isValidHost || sigilHeredoc.heredocLineList.isEmpty() || !sigilHeredoc.isValid) {
-            if (LOG.isDebugEnabled) {
-                LOG.debug(
-                    "handleSigilHeredoc: returning early: " +
-                            "isValidHost=${sigilHeredoc.isValidHost}, " +
-                            "heredocLineList.isEmpty=${sigilHeredoc.heredocLineList.isEmpty()}, " +
-                            "isValid=${sigilHeredoc.isValid}"
-                )
-            }
-            return
-        }
-
-        val injection = sigilInjection(sigilHeredoc) ?: return
-        val heredocLineList = sigilHeredoc.heredocLineList
-
-        if (LOG.isDebugEnabled) {
-            LOG.debug("handleSigilHeredoc: injecting ${injection.language.displayName} into ${heredocLineList.size} lines")
-        }
-
-        registrar.startInjecting(injection.language, injection.extension)
-        for (range in injection.ranges) {
-            if (LOG.isDebugEnabled) {
-                LOG.debug("handleSigilHeredoc: injecting range $range")
-            }
-            registrar.addPlace(null, null, sigilHeredoc, range)
-        }
-        if (LOG.isDebugEnabled) {
-            LOG.debug("handleSigilHeredoc: done injecting into ${heredocLineList.size} lines")
+            registrar.addPlace(null, null, sigil, range)
         }
         registrar.doneInjecting()
     }
