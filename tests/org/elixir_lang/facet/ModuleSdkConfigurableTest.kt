@@ -446,6 +446,18 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
         awaitStatus(component, "the status line shows the Erlang SDK missing", gone)
     }
 
+    fun testTheStatusLineIsOfTheSdkInTheTableWhileItsEditIsRefused() {
+        val (elixir, _) = paired("Elixir Module Test Refused Edit")
+        SdksService.getInstance()!!.resetForTests()
+        setFacetSdk(elixir)
+        // As a refused Apply of the SDKs page leaves it.
+        SdkFixtures.commit(model().projectSdks[elixir]!!) { homePath = SdkFixtures.fakeHome("refused") }
+
+        val component = moduleConfigurable().createComponent()
+
+        awaitStatus(component, "the status line is the table SDK's", statusOf(elixir))
+    }
+
     /** A page showing the module's Facet SDK, set to [sdk]. */
     private fun openOn(sdk: Sdk): Component {
         SdksService.getInstance()!!.resetForTests()

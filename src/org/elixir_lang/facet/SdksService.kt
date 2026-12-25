@@ -126,6 +126,11 @@ class SdksService : Disposable {
         followTable(all)
     }
 
+    /** Runs a pending [pass] now, before a page judges its copies: a modal Settings dialog holds a queued one back. */
+    @Suppress("UnstableApiUsage")
+    @RequiresEdt
+    internal fun followNow() = WriteIntentReadAction.run { pass() }
+
     /**
      * Brings the model in line with the table: an SDK the table lost leaves it, even when edited; one it gained enters
      * it; and a touched copy no open page has edited, or with [all] every such copy, is refreshed from the table.

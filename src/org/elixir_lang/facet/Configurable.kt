@@ -13,7 +13,6 @@ import com.intellij.openapi.application.asContextElement
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
-import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.options.UnnamedConfigurable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkModel
@@ -34,8 +33,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.Facet as ElixirFacet
+import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.choice.invokeLaterAtModalityOf
 import org.elixir_lang.sdk.choice.noSdkToGive
 import org.elixir_lang.sdk.choice.pairingHomes
@@ -53,8 +52,8 @@ import org.elixir_lang.sdk.elixir.Type
 import org.elixir_lang.sdk.elixir.sdk
 import org.elixir_lang.sdk.elixir.summaryHtml
 import org.elixir_lang.tool_manager.PinsTarget
-import org.elixir_lang.util.ElixirCoroutineService
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
+import org.elixir_lang.util.ElixirCoroutineService
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.swing.JButton
 import javax.swing.JComponent
@@ -108,11 +107,18 @@ abstract class Configurable(val module: Module, private val umbrellaApps: List<M
     /** What the field showed before [shown]. */
     private var previous: OwnSdk? = null
 
-    /** The shared model's copy of the SDK the field shows, null when it shows none or one the model doesn't have. */
-    private val selected: Sdk? get() = shown?.sdk?.let(projectSdksModel.projectSdks::get)
+    /**
+     * The SDK the field shows, as Apply writes it: the table's own, whose copy may hold an edit another page couldn't
+     * apply, else the shared model's copy. Null when the field shows none or one the model doesn't have.
+     */
+    internal val selected: Sdk?
+        get() = shown?.sdk?.let { key -> projectSdksModel.projectSdks[key]?.let { copy -> key.takeIf(sdksService::inTable) ?: copy } }
 
     /** The shared model's Elixir SDKs that the field left out as on another machine than [project]'s. */
     private val unlisted = mutableSetOf<Sdk>()
+
+    /** The [selected] the status line last said can run. */
+    private var runnable: Sdk? = null
 
     private val follow: () -> Unit = ::followModel
     private val sdkModelListener = object : SdkModel.Listener {
@@ -324,7 +330,7 @@ abstract class Configurable(val module: Module, private val umbrellaApps: List<M
 
     private fun updateUmbrellaPanel() {
         if (umbrellaApps.isEmpty() || module.isDisposed) return
-        val button = "Apply".takeIf { isModified && selected != null }
+        val button = "Apply".takeIf { isModified && selected?.let { it === runnable } == true }
         umbrellaPanel.removeAll()
         umbrellaLines(module, apps, splits(), button).forEach { umbrellaPanel.add(umbrellaLabel(it)) }
         umbrellaPanel.revalidate()
@@ -356,10 +362,14 @@ abstract class Configurable(val module: Module, private val umbrellaApps: List<M
                 if (entry != null && elixir == null && !module.isDisposed) ModuleSdkStatus.of(SdkConditions.of(module))
                 else ModuleSdkStatus.of(elixir, sdkModel)
             }
-            val summary = "<html>${status.summaryHtml()}</html>"
 
-            withContext(Dispatchers.UI + modality) {
-                if (stillPicked()) statusLabel.text = summary
+            // The umbrella's lines read the project model under a lock that `Dispatchers.UI` lacks.
+            @Suppress("ObsoleteDispatchersEdt")
+            withContext(Dispatchers.EDT + modality) {
+                if (!stillPicked()) return@withContext
+                statusLabel.text = "<html>${status.summaryHtml()}</html>"
+                runnable = selected.takeIf { status is ModuleSdkStatus.Ready }
+                updateUmbrellaPanel()
             }
         }
     }
@@ -368,12 +378,16 @@ abstract class Configurable(val module: Module, private val umbrellaApps: List<M
 
     private fun sameSdk(one: OwnSdk?, other: OwnSdk?): Boolean = (one == null) == (other == null) && one?.sdk === other?.sdk
 
+    /** Why the SDK of an umbrella can't be cleared: an app split from it has one of its own to lose. Null when it can. */
+    internal fun clearingRefusal(): String? {
+        val losing = ReadAction.computeBlocking<List<Module>, Throwable> { splits().keys.filter { ElixirSdkLookup.resolve(it).sdk != null } }
+        return noSdkToGive(losing, given = selected != null)
+    }
+
     /** Settings applies every panel shown, changed or not, so an unchanged one writes nothing. */
     override fun apply() {
         if (!isModified) return
-        noSdkToGive(splits().keys, given = selected != null)?.let { throw ConfigurationException(it) }
-        // The table's own SDK: its copy may hold a name another page couldn't apply.
-        applySdk(shown?.sdk?.takeIf(sdksService::inTable) ?: selected)
+        applySdk(selected)
         opened = shown
         updateUmbrellaPanel()
     }

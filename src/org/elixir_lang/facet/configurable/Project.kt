@@ -5,22 +5,30 @@ import com.intellij.facet.FacetManager
 import com.intellij.ide.DataManager
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.application.readAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
+import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.options.ex.Settings
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.platform.ide.progress.ModalTaskOwner
+import com.intellij.platform.ide.progress.TaskCancellation
+import com.intellij.platform.ide.progress.runWithModalProgressBlocking
 import com.intellij.ui.HyperlinkLabel
 import com.intellij.ui.components.JBLabel
 import com.intellij.util.ui.JBUI
 import org.elixir_lang.Facet
+import org.elixir_lang.facet.CapturedSdkModel
 import org.elixir_lang.facet.Configurable
+import org.elixir_lang.facet.SdksService
 import org.elixir_lang.help.HelpTopic
 import org.elixir_lang.sdk.choice.RowPick
 import org.elixir_lang.sdk.choice.SdkRowsAnswer
 import org.elixir_lang.sdk.choice.writeAnswer
 import org.elixir_lang.sdk.condition.byName
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
+import org.elixir_lang.sdk.elixir.SdkPickRefusal
 import org.elixir_lang.settings.SettingsPageId
 import java.awt.BorderLayout
 import java.awt.Component
@@ -33,6 +41,9 @@ class Project(project: Project) :
     ModuleAwareProjectConfigurable<Configurable>(project, "Elixir", HelpTopic.SMALL_IDES.id) {
     /** Each umbrella app, to its root, which has the entry the app's SDK is picked in; read as the page is made. */
     private var roots: Map<Module, Module> = emptyMap()
+
+    /** The panels Settings has shown, each made as its module is selected. */
+    private val panels = mutableListOf<Configurable>()
 
     override fun isSuitableForModule(module: Module): Boolean =
         ElixirSdkAssignment.target(module) == ElixirSdkAssignment.Target.FACET && module !in roots
@@ -83,7 +94,7 @@ class Project(project: Project) :
         }
 
     override fun createModuleConfigurable(module: Module): Configurable {
-        return object : Configurable(module, roots.filterValues(module::equals).keys.sortedWith(byName { it.name })) {
+        val panel = object : Configurable(module, roots.filterValues(module::equals).keys.sortedWith(byName { it.name })) {
             override fun applySdk(sdk: Sdk?) {
                 WriteAction.run<Throwable> {
                     if (sdk == null) FacetManager.getInstance(module).getFacetByType(Facet.ID)?.sdk = null
@@ -92,5 +103,32 @@ class Project(project: Project) :
                 }
             }
         }
+        panels += panel
+        return panel
+    }
+
+    /** Each panel writes as it is applied, so a refused one stops the page before the first. */
+    override fun apply() {
+        SdksService.getInstance()!!.followNow()
+        refusal()?.let { throw ConfigurationException(it) }
+        super.apply()
+    }
+
+    /** Why a panel's change can't be applied, null when each can. */
+    private fun refusal(): String? {
+        val changed = panels.filter(Configurable::isModified)
+        changed.firstNotNullOfOrNull(Configurable::clearingRefusal)?.let { return it }
+        val picks = changed.mapNotNull(Configurable::selected)
+        if (picks.isEmpty()) return null
+        val sdksModel = SdksService.getInstance()!!.modelFor(project)
+        val sdkModel = CapturedSdkModel(sdksModel, sdksModel.sdks)
+        return runWithModalProgressBlocking(ModalTaskOwner.project(project), "Checking Elixir SDKs...", TaskCancellation.nonCancellable()) {
+            readAction { picks.firstNotNullOfOrNull { SdkPickRefusal.ofBroken(it, sdkModel) } }
+        }
+    }
+
+    override fun disposeUIResources() {
+        super.disposeUIResources()
+        panels.clear()
     }
 }

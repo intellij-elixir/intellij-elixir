@@ -24,6 +24,7 @@ import org.elixir_lang.facet.SdksService
 import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
 import org.elixir_lang.facet.sdkField
 import org.elixir_lang.facet.sdks.SdksPage
+import org.elixir_lang.facet.sdks.elixir.Configurable as ElixirSdksConfigurable
 import org.elixir_lang.facet.sdks.settingsScripted
 import org.elixir_lang.facet.shown
 import org.elixir_lang.mix.project._import.mixExs
@@ -34,7 +35,11 @@ import org.elixir_lang.sdk.choice.NONE
 import org.elixir_lang.sdk.choice.ScriptedSdkDialog
 import org.elixir_lang.sdk.choice.isAdd
 import org.elixir_lang.sdk.choice.openPopup
+import org.elixir_lang.sdk.condition.deleteOnDisk
+import org.elixir_lang.sdk.condition.elixirPairedBy
+import org.elixir_lang.sdk.condition.erlang
 import org.elixir_lang.sdk.condition.paired
+import org.elixir_lang.sdk.condition.unpaired
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import org.elixir_lang.sdk.erlang_dependent.Asked
@@ -69,18 +74,19 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
     private val facet: Facet? get() = FacetManager.getInstance(module).getFacetByType(Facet.ID)
 
     fun testAPickAddsTheFacetAndNamesIt() {
-        val pick = models.register("pick")
+        val pick = working("pick")
 
         applyPick(pick)
 
         assertEquals("Elixir facet", facet?.name)
-        assertEquals("pick", FacetModelFixtures.storedName(module))
+        assertEquals(pick.name, FacetModelFixtures.storedName(module))
     }
 
     fun testAnSdkAddedOnItsPageAndNotYetAppliedOpensNothingAndIsNamed() {
         val dialog = ScriptedSdkDialog(save = null).install(testRootDisposable)
         val page = OnePage()
-        val added = ProjectJdkImpl("not yet applied", ElixirSdkType.instance)
+        val erlang = erlang("its Erlang", SdkFixtures.erlangHomeWithEbin("27", "27.3.4"))
+        val added = SdkFixtures.commitPairing(SdkFixtures.elixirSdk("not yet applied", SdkFixtures.elixirHome("1.18.4")), erlang)
 
         SdksService.getInstance()!!.getModel().addSdk(added)
         page.field.pick(added)
@@ -90,6 +96,120 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
         assertEmpty("no page opens", dialog.opened)
         assertEquals("not yet applied", FacetModelFixtures.storedName(module))
     }
+
+    /**
+     * [pick], which can't run whatever [edit] writes to the shared model, is refused saying [why], and the module
+     * keeps its SDK.
+     */
+    private fun assertRefused(pick: Sdk, why: String, edit: () -> Unit = {}) {
+        FacetModelFixtures.assign(module, models.register("own"))
+        edit()
+        val page = OnePage()
+        page.field.pick(pick)
+
+        assertThrows(ConfigurationException::class.java, "SDK '${pick.name}' is invalid. $why") { page.page.apply() }
+
+        assertEquals("own", FacetModelFixtures.storedName(module))
+        assertTrue("the pick is still to apply", page.page.isModified)
+    }
+
+    fun testAPickWithNoErlangSdkIsRefused() = assertRefused(unpaired("pick"), "An Erlang SDK must be chosen.")
+
+    fun testAPickNamingAnErlangSdkThatIsGoneIsRefused() =
+        assertRefused(elixirPairedBy("pick") { SdkFixtures.commitPairing(it, "gone Erlang") }, "An Erlang SDK must be chosen.")
+
+    fun testAPickWhoseErlangSdkHasNoFilesIsRefused() {
+        val (pick, erlang) = paired("pick")
+        deleteOnDisk(erlang.homePath!!)
+
+        assertRefused(pick, "Its Erlang SDK '${erlang.name}' has no files.")
+    }
+
+    fun testAPickWhoseHomeIsGoneIsRefused() {
+        val pick = working("pick")
+        deleteOnDisk(pick.homePath!!)
+
+        assertRefused(pick, "Its home doesn't exist.")
+    }
+
+    fun testAPickPairedElsewhereWhileThePageIsOpenIsTaken() {
+        val page = OnePage()
+        val pick = unpaired("pick")
+        SdkFixtures.settle()
+        page.field.pick(pick)
+        SdkFixtures.commitPairing(pick, erlang("its Erlang", SdkFixtures.erlangHomeWithEbin("27", "27.3.4")))
+
+        page.page.apply()
+
+        assertEquals("pick", FacetModelFixtures.storedName(module))
+    }
+
+    fun testAPickWhoseErlangSdkIsDeletedWhileThePageIsOpenIsRefused() {
+        val page = OnePage()
+        val (pick, erlang) = paired("pick")
+        SdkFixtures.settle()
+        page.field.pick(pick)
+        WriteAction.run<Throwable> { ProjectJdkTable.getInstance().removeJdk(erlang) }
+
+        assertThrows(ConfigurationException::class.java, "An Erlang SDK must be chosen.") { page.page.apply() }
+
+        assertNull(FacetModelFixtures.storedName(module))
+    }
+
+    /** The Elixir SDKs page after [edit], its Apply refused for another SDK: Settings goes on to apply its other pages. */
+    private fun refusedSdksPage(edit: (SdksPage) -> Unit) {
+        val other = unpaired("other")
+        val sdks = SdksPage(ElixirSdksConfigurable(), mutableListOf())
+        Disposer.register(testRootDisposable, sdks::cancel)
+        edit(sdks)
+        sdks.rename(other, "renamed")
+        assertThrows(ConfigurationException::class.java, "An Erlang SDK must be chosen.") { sdks.apply() }
+    }
+
+    fun testAPickWhoseRepairWasRefusedIsRefused() {
+        val pick = unpaired("pick")
+        val erlang = erlang("its Erlang", SdkFixtures.erlangHomeWithEbin("27", "27.3.4"))
+
+        assertRefused(pick, "An Erlang SDK must be chosen.") { refusedSdksPage { it.pickErlang(pick, erlang) } }
+    }
+
+    fun testAWorkingPickWithARefusedBrokenEditIsTaken() {
+        val pick = working("pick")
+        val gone = erlang("gone Erlang", SdkFixtures.erlangHomeWithEbin("27", "27.3.4"))
+        deleteOnDisk(gone.homePath!!)
+        refusedSdksPage { it.pickErlang(pick, gone) }
+
+        applyPick(pick)
+
+        assertEquals(pick.name, FacetModelFixtures.storedName(module))
+    }
+
+    fun testARefusedPickKeepsEveryOtherPickFromBeingWritten() {
+        val web = elixirModule("web")
+        val page = ListedPage()
+        page.pick(module, working("pick"))
+        page.pick(web, unpaired("broken"))
+
+        assertThrows(ConfigurationException::class.java, "SDK 'broken' is invalid.") { page.page.apply() }
+
+        assertEquals(listOf(null, null), listOf(module, web).map(FacetModelFixtures::storedName))
+    }
+
+    fun testAnEntryAlreadyOnABrokenSdkDoesntStopAnothersPick() {
+        val web = elixirModule("web")
+        FacetModelFixtures.assign(web, unpaired("broken"))
+        val pick = working("pick")
+        val page = ListedPage()
+        page.select(web)
+
+        page.pick(module, pick)
+        page.page.apply()
+
+        assertEquals(listOf(pick.name, "broken"), listOf(module, web).map(FacetModelFixtures::storedName))
+    }
+
+    /** An Elixir SDK that can run, "[name] Elixir". */
+    private fun working(name: String): Sdk = paired(name).first
 
     /** The page of the one module. */
     private inner class OnePage {
@@ -426,17 +546,19 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
     fun testTheUmbrellasApplyWritesEachAppsFacet() {
         val modules = splitUmbrella(models.register("hub's"))
         val hub = modules.first()
-        val pick = models.register("pick")
+        val pick = working("pick")
         val page = ListedPage()
 
         page.pick(hub, pick)
 
-        assertEquals(listOf("umbrella: alpha, beta use hub's SDK", "alpha uses own; Apply gives it hub's"), page.lines(hub))
+        SdkFixtures.waitUntil("Apply is said to give alpha hub's, which can run") {
+            page.lines(hub) == listOf("umbrella: alpha, beta use hub's SDK", "alpha uses own; Apply gives it hub's")
+        }
         assertTrue("there is a change to apply", page.page.isModified)
 
         page.page.apply()
 
-        assertEquals(listOf("pick", "pick", "pick"), modules.map(FacetModelFixtures::storedName))
+        assertEquals(List(3) { pick.name }, modules.map(FacetModelFixtures::storedName))
         assertNull("no other module's", FacetModelFixtures.storedName(module))
         assertFalse("nothing more to apply", page.page.isModified)
         assertEquals(listOf("umbrella: alpha, beta use hub's SDK"), page.lines(hub))
@@ -444,10 +566,10 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
 
     /** Settings applies every panel shown, and the user may have come to set another project's SDK. */
     fun testAnUnchangedSplitUmbrellaIsLeftAsItIs() {
-        val hubs = paired("Hub").first
+        val hubs = working("Hub")
         val modules = splitUmbrella(hubs)
         val hub = modules.first()
-        val pick = models.register("pick")
+        val pick = working("pick")
         val page = ListedPage()
 
         SdkFixtures.waitUntil("the status line says hub's SDK runs") {
@@ -457,11 +579,46 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
         page.pick(module, pick)
         page.page.apply()
 
-        assertEquals("pick", FacetModelFixtures.storedName(module))
+        assertEquals(pick.name, FacetModelFixtures.storedName(module))
         assertEquals(listOf(hubs.name, "own", hubs.name), modules.map(FacetModelFixtures::storedName))
         assertFalse("nothing to apply", page.page.isModified)
         assertEquals(listOf("umbrella: alpha, beta use hub's SDK", "alpha uses own"), page.lines(hub))
     }
+
+    fun testAnUmbrellasBrokenPickIsRefusedAndSaidToGiveNothing() {
+        val modules = splitUmbrella(models.register("hub's"))
+        val hub = modules.first()
+        val page = ListedPage()
+
+        page.pick(hub, unpaired("broken"))
+
+        SdkFixtures.waitUntil("the status line says it can't run") {
+            page.select(hub).filterIsInstance<JBLabel>().any { "Missing Erlang SDK" in it.text.orEmpty() }
+        }
+        assertEquals(listOf("umbrella: alpha, beta use hub's SDK", "alpha uses own"), page.lines(hub))
+        assertThrows(ConfigurationException::class.java, "SDK 'broken' is invalid. An Erlang SDK must be chosen.") { page.page.apply() }
+        assertEquals(listOf("hub's", "own", "hub's"), modules.map(FacetModelFixtures::storedName))
+    }
+
+    /** `hub` and `beta` on an SDK and `alpha` split from them on none it could lose, as [alphas] leaves it. */
+    private fun assertClearingTheUmbrellaClearsAlpha(alphas: (Module) -> Unit) {
+        val modules = umbrella()
+        val (hub, alpha, beta) = modules
+        val hubs = models.register("hub's")
+        listOf(hub, beta).forEach { FacetModelFixtures.assign(it, hubs) }
+        alphas(alpha)
+        val page = ListedPage()
+
+        page.pick(hub, null)
+        page.page.apply()
+
+        assertEquals(listOf(null, null, null), modules.map(FacetModelFixtures::storedName))
+    }
+
+    fun testClearingAnUmbrellaWithAnAppOnNoSdkIsTaken() = assertClearingTheUmbrellaClearsAlpha {}
+
+    fun testClearingAnUmbrellaWithAnAppNamingADeletedSdkClearsTheName() =
+        assertClearingTheUmbrellaClearsAlpha { FacetModelFixtures.nameFacet(it, "deleted") }
 
     fun testAnAppGivenAnSdkElsewhereIsNamedUnderItsUmbrellasField() {
         val modules = umbrella()
@@ -589,7 +746,7 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
         val modules = umbrella()
         val (hub, alpha) = modules
         FacetModelFixtures.assign(alpha, models.register("own"))
-        val pick = models.register("pick")
+        val pick = working("pick")
         val page = ListedPage()
 
         assertEquals(listOf("umbrella: alpha, beta use hub's SDK", "alpha uses own"), page.lines(hub))
@@ -598,14 +755,14 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
         page.pick(module, pick)
         page.page.apply()
 
-        assertEquals("pick", FacetModelFixtures.storedName(module))
+        assertEquals(pick.name, FacetModelFixtures.storedName(module))
         assertEquals(listOf(null, "own", null), modules.map(FacetModelFixtures::storedName))
     }
 
     fun testAnUnchangedUmbrellaNamingADeletedSdkKeepsTheName() {
         val modules = umbrella()
         modules.forEach { FacetModelFixtures.nameFacet(it, "deleted") }
-        val pick = models.register("pick")
+        val pick = working("pick")
         val page = ListedPage()
         page.select(modules[0])
 
