@@ -41,7 +41,6 @@ import org.elixir_lang.sdk.choice.pairingHomes
 import org.elixir_lang.sdk.choice.umbrellaLabel
 import org.elixir_lang.sdk.choice.umbrellaLines
 import org.elixir_lang.sdk.condition.SdkConditions
-import org.elixir_lang.sdk.condition.toolManagerOffers
 import org.elixir_lang.sdk.condition.touchesAHome
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
@@ -51,11 +50,8 @@ import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.Type
 import org.elixir_lang.sdk.elixir.sdk
 import org.elixir_lang.sdk.elixir.summaryHtml
-import org.elixir_lang.tool_manager.PinsTarget
-import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.util.ElixirCoroutineService
 import java.util.concurrent.atomic.AtomicBoolean
-import javax.swing.JButton
 import javax.swing.JComponent
 import javax.swing.JPanel
 
@@ -146,13 +142,9 @@ abstract class Configurable(val module: Module, private val umbrellaApps: List<M
         projectSdksModel = sdksService.modelFor(project)
         sdkField = elixirField()
         statusLabel = JBLabel()
-        val toolManagerButton = createToolManagerButton()
 
         val dialogPanel = panel {
-            row("Elixir SDK:") {
-                cell(sdkField)
-                toolManagerButton?.let { cell(it) }
-            }
+            row("Elixir SDK:") { cell(sdkField) }
             if (apps.isNotEmpty()) row("") { cell(umbrellaPanel) }
             row { cell(statusLabel) }
         }
@@ -289,37 +281,6 @@ abstract class Configurable(val module: Module, private val umbrellaApps: List<M
         val edited = isModified
         opened = savedEntry()
         show(if (edited) shown else opened)
-    }
-
-    /**
-     * A "Configure from <tool manager>" button, present only when the tool manager (e.g. mise) has
-     * an installed Elixir version assigned to **this** module.
-     */
-    private fun createToolManagerButton(): JButton? {
-        val versions = toolManagerOffers(project)[module.name] ?: return null
-
-        return JButton("Configure from ${versions.toolManagerName}").apply {
-            addActionListener {
-                // The job writes the module's SDK, so no other pick is taken until it ends.
-                reset()
-                sdkField.isEnabled = false
-                isEnabled = false
-                val job = ToolManagerSdkCheckerService.getInstance(project).configure(listOf(PinsTarget.OfModule(module, versions, apps)), this)
-                val modality = ModalityState.stateForComponent(this)
-                scope.launch {
-                    job.join()
-                    // Selecting in the combo reads the SDK model under a lock that `Dispatchers.UI` lacks.
-                    @Suppress("ObsoleteDispatchersEdt")
-                    withContext(Dispatchers.EDT + modality.asContextElement()) {
-                        isEnabled = true
-                        sdkField.isEnabled = true
-                        // The table's listener takes a new SDK into the model only on a later EDT pass.
-                        sdksService.modelFor(project)
-                        reset()
-                    }
-                }
-            }
-        }
     }
 
     /** Each of [apps] split from [module]. */

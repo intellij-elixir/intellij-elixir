@@ -61,13 +61,13 @@ class Project(project: Project) :
     }
 
     /**
-     * Guidance shown at the top of the Elixir settings page: SDKs are added and edited on the child
-     * pages, and this page assigns one to each Mix project. The links navigate to those child pages.
+     * Guidance shown at the top of the Elixir settings page: each Mix project's SDK is picked or added here, and SDKs
+     * are edited on the child pages. The links navigate to those child pages.
      */
     private fun createHeaderPanel(): JComponent {
         val intro = JBLabel(
-            "<html>Elixir and Erlang SDKs are added and edited on the pages below. " +
-                "Add or edit them there, then assign an Elixir SDK to each Mix project on this page.</html>"
+            "<html>Pick an Elixir SDK for each Mix project, or add one from disk or from the installs found on this machine. " +
+                "Elixir and Erlang SDKs are edited on the pages below.</html>"
         ).apply { alignmentX = Component.LEFT_ALIGNMENT }
 
         val linksRow = JPanel(FlowLayout(FlowLayout.LEFT, 12, 0)).apply {

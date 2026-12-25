@@ -31,8 +31,8 @@ import org.elixir_lang.mix.project._import.mixExs
 import org.elixir_lang.mix.project.found.stageUmbrella
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.FakeToolManager
-import org.elixir_lang.sdk.choice.NONE
 import org.elixir_lang.sdk.choice.ScriptedSdkDialog
+import org.elixir_lang.sdk.choice.analysed
 import org.elixir_lang.sdk.choice.isAdd
 import org.elixir_lang.sdk.choice.openPopup
 import org.elixir_lang.sdk.condition.deleteOnDisk
@@ -50,8 +50,6 @@ import org.elixir_lang.sdk.erlang_dependent.registeredErlang
 import org.elixir_lang.sdk.erlang_dependent.tableSdksAt
 import org.elixir_lang.sdk.wsl.wslCompat
 import org.elixir_lang.tool_manager.ToolManagerOptIns
-import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
-import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.tool_manager.ToolManagerSettings
 import java.awt.Component
 import javax.swing.JButton
@@ -395,24 +393,7 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
         assertNull(facet)
     }
 
-    /** The page of the one module, whose pins mise offers. */
-    private inner class OfferedPage {
-        val page = Project(project)
-        val field: SdkComboBox
-        val button: JButton
-
-        init {
-            val mise = offeringMise()
-            Disposer.register(testRootDisposable) { page.disposeUIResources() }
-            val component = page.createComponent()
-            field = component.sdkField()
-            button = UIUtil.findComponentsOfType(component, JButton::class.java).single { it.text == "Configure from ${mise.name}" }
-        }
-
-        fun waitForTheJob() = SdkFixtures.waitUntil("the button is enabled again") { button.isEnabled }
-    }
-
-    private fun offeringMise(module: Module = this.module): FakeToolManager {
+    private fun offeringMise() {
         val table = SdkFixtures.TableSnapshot()
         Disposer.register(testRootDisposable) { table.restore() }
         val mise = FakeToolManager().install(testRootDisposable)
@@ -420,42 +401,18 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
         PsiTestUtil.addContentRoot(module, tempDir.createVirtualDir())
         FacetModelFixtures.facet(module)
         ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
-        // The analyser hears every scan only once it exists; tests run no startup activity, which starts the service.
-        val analyser = ToolManagerSdkAnalyser.getInstance(project)
-        ToolManagerSdkCheckerService.getInstance(project)
-        SdkFixtures.waitUntil("mise's offer") {
-            analyser.latestAnalysisResult?.tmAssignments?.get(module.name)?.elixir?.installed == true
-        }
-        return mise
+        val offered = analysed(project).tmAssignments[module.name]?.elixir?.installed
+        assertEquals("precondition: mise offers the module's pins", true, offered)
     }
 
-    fun testConfigureFromToolManagerListsAndSelectsTheSdk() {
-        val other = models.register("Facet other")
-        val offered = OfferedPage()
-        val field = offered.field
-        val button = offered.button
-        field.pick(other)
-        button.doClick()
+    fun testAToolManagersOfferPutsNoButtonOnThePage() {
+        offeringMise()
+        val page = Project(project)
+        Disposer.register(testRootDisposable) { page.disposeUIResources() }
 
-        assertEquals("back on the SDK the module has, none", NONE, field.shown)
-        assertFalse("disabled while it configures", button.isEnabled)
-        assertFalse("no SDK can be picked while it configures", field.isEnabled)
-        offered.waitForTheJob()
-        assertTrue("an SDK can be picked again", field.isEnabled)
+        val buttons = UIUtil.findComponentsOfType(page.createComponent(), JButton::class.java).mapNotNull { it.text }
 
-        val configured = checkNotNull(facet?.sdk) { "the module was given no SDK" }
-        assertEquals("the field lists the new SDK and shows it", configured.name, field.shown)
-    }
-
-    fun testApplyWhileTheModuleIsConfiguredLeavesItsSdkToThat() {
-        FacetModelFixtures.facet(module).configuration.sdkName = "Facet removed"
-        val offered = OfferedPage()
-
-        offered.button.doClick()
-        offered.page.apply()
-        offered.waitForTheJob()
-
-        assertNotNull("the module was given its pins' SDK", facet?.sdk)
+        assertEmpty(buttons.filter { it.startsWith("Configure from") })
     }
 
     /** The page of a project with more than one module, which lists them. */
@@ -783,16 +740,5 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
         assertTrue("there is a change to refuse", page.page.isModified)
         assertThrows(ConfigurationException::class.java, "No Elixir SDK to give alpha.") { page.page.apply() }
         assertEquals(listOf("hub's", "own", "hub's"), modules.map(FacetModelFixtures::storedName))
-    }
-
-    fun testConfigureFromToolManagerGivesTheUmbrellasAppsTheSdk() {
-        val modules = umbrella()
-        offeringMise(modules.first())
-        val page = ListedPage()
-
-        page.select(modules.first()).filterIsInstance<JButton>().single { it.text.startsWith("Configure from") }.doClick()
-
-        SdkFixtures.waitUntil("hub is configured") { FacetModelFixtures.storedName(modules.first()) != null }
-        assertEquals("one SDK for hub and its apps", 1, modules.map(FacetModelFixtures::storedName).distinct().size)
     }
 }
