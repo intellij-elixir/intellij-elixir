@@ -21,7 +21,7 @@ import org.junit.platform.launcher.TestIdentifier
 class PlatformWarmUp : TestExecutionListener {
     override fun executionStarted(testIdentifier: TestIdentifier) {
         if (warmed || !testIdentifier.isContainer) return
-        val testClass = (testIdentifier.source.orElse(null) as? ClassSource)?.getJavaClass() ?: return
+        val testClass = (testIdentifier.source.orElse(null) as? ClassSource)?.javaClass ?: return
         if (PLATFORM_BASES.none { it.isAssignableFrom(testClass) }) return
         warmed = true
 

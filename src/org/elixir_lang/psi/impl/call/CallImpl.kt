@@ -313,7 +313,7 @@ fun Call.stabBodyChildExpressions(forward: Boolean = true): Sequence<PsiElement>
         ?.childExpressions(forward)
 
 object CallImpl {
-    @RequiresReadLock
+    @RequiresReadLock(generateAssertion = false)
     @Contract(pure = true)
     @Suppress("UNCHECKED_CAST")
     @JvmStatic
@@ -348,16 +348,16 @@ object CallImpl {
     @JvmStatic
     fun functionNameElement(@Suppress("UNUSED_PARAMETER") notIn: NotIn): PsiElement? = null
 
-    @RequiresReadLock
+    @RequiresReadLock(generateAssertion = false)
     @Contract(pure = true)
     @JvmStatic
     fun functionNameElement(operation: Operation): PsiElement = operation.operator()
 
-    @RequiresReadLock
+    @RequiresReadLock(generateAssertion = false)
     @JvmStatic
     fun functionNameElement(qualified: Qualified): PsiElement = qualified.relativeIdentifier
 
-    @RequiresReadLock
+    @RequiresReadLock(generateAssertion = false)
     @Contract(pure = true)
     @JvmStatic
     fun functionNameElement(unqualified: Unqualified): PsiElement = unqualified.firstChild

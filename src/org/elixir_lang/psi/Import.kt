@@ -638,9 +638,6 @@ object Import {
             ?.let { keepProcessing(importedCall, resolveState) }
             ?: true
 
-    /** Whether the walk that produced [state] reached its element through an `import`, so it is not defined where it is read. */
-    fun reachedThroughImport(state: ResolveState): Boolean = state.get(FILTER) != null
-
     /**
      * The arities of [definition] that the `import` the walk reached it through brings in, as
      * [org.elixir_lang.declaration.Visible.importedArities] gives them.

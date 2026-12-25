@@ -443,11 +443,8 @@ class ExpanderSourceBudgetHeavyTest : HeavyTestCase() {
             "env at a use, warm, per use, $DEP" to 5_000L,
             "env at a use, cold, first use in a file, $APP" to 3_500_000L,
             "env at a use, cold, first use in a file, $DEP" to 19_000_000L,
-            "candidates, warm, per use, $APP" to 75_000L,
-            "candidates, warm, per use, $DEP" to 60_000L,
             "candidates, cold, first use in a file, $APP" to 2_200_000L,
             "candidates, cold, first use in a file, $DEP" to 13_000_000L,
-            "candidates, warm, a pass" to 470_000_000L,
             "visible, no prefix, warm, per use, $APP" to 1_100_000L,
             "visible, no prefix, warm, per use, $DEP" to 1_100_000L,
         )

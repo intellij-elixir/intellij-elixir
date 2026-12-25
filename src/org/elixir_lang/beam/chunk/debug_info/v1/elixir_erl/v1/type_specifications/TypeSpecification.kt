@@ -1472,4 +1472,3 @@ data class Type(val name: String, val inputs: OtpErlangList, val output: OtpErla
 operator fun OtpErlangTuple.component1(): OtpErlangObject = this.elementAt(0)
 operator fun OtpErlangTuple.component2(): OtpErlangObject = this.elementAt(1)
 operator fun OtpErlangTuple.component3(): OtpErlangObject = this.elementAt(2)
-private operator fun OtpErlangTuple.component4(): OtpErlangObject = this.elementAt(3)

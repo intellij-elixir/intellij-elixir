@@ -81,7 +81,6 @@ object QuoteMacro {
                     primaryKeepProcessing && alternativeKeepProcessing
                 }
 
-                Import.`is`(childCall) -> Import.treeWalkUp(childCall, resolveState, keepProcessing)
                 Unquote.`is`(childCall) -> Unquote.treeWalkUp(childCall, resolveState, keepProcessing)
                 Use.`is`(childCall) -> Use.treeWalkUp(childCall, resolveState, keepProcessing)
                 childCall.isCalling(KERNEL, TRY) -> {

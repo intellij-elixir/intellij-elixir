@@ -29,7 +29,6 @@ import org.elixir_lang.psi.scope.WhileIn.whileIn
 import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.resolvesToMacro
 import org.elixir_lang.structure_view.element.CallDefinitionHead.Companion.strip
-import org.elixir_lang.structure_view.element.Delegation
 import org.elixir_lang.structure_view.element.Delegation.Companion.callDefinitionHeadCallList
 
 abstract class Variable : PsiScopeProcessor {
@@ -109,22 +108,26 @@ abstract class Variable : PsiScopeProcessor {
 
     private fun execute(match: Call, state: ResolveState): Boolean =
             when {
-                CallDefinitionClause.`is`(match) -> {
-                    head(match)?.let { head ->
-                        when (val stripped = strip(head)) {
-                            is AtOperation -> {
-                                stripped
-                                        .operand()
-                                        .let { it as? ElixirAccessExpression }
-                                        ?.let { execute(it, state) }
+                DefinitionDeclaration.`is`(match) -> when {
+                    // a definition's parameters are bound inside it only
+                    isEnteredFromOutside(match, state) -> true
+                    CallDefinitionClause.`is`(match) -> {
+                        head(match)?.let { head ->
+                            when (val stripped = strip(head)) {
+                                is AtOperation -> {
+                                    stripped
+                                            .operand()
+                                            .let { it as? ElixirAccessExpression }
+                                            ?.let { execute(it, state) }
+                                }
+                                is Call -> executeStrippedCallDefinitionHead(stripped, state)
+                                else -> null
                             }
-                            is Call -> executeStrippedCallDefinitionHead(stripped, state)
-                            else -> null
                         }
                     }
-                }
-                Delegation.`is`(match) -> whileIn(callDefinitionHeadCallList(match)) {
-                    executeStrippedCallDefinitionHead(it, state)
+                    else -> whileIn(callDefinitionHeadCallList(match)) {
+                        executeStrippedCallDefinitionHead(it, state)
+                    }
                 }
                 match.isCalling(Module.KERNEL, Function.DESTRUCTURE, 2) &&
                         confirms(match, Module.KERNEL, Function.DESTRUCTURE, 2) -> {

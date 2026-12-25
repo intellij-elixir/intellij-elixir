@@ -17,7 +17,10 @@ import org.gradle.work.InputChanges
 import org.gradle.workers.WorkAction
 import java.io.File
 
-/** Copies every file of [classesDirs] to [outputDirectory], with the [checks] inserted into each class that needs them. */
+/**
+ * Copies every file of [classesDirs] to [outputDirectory], with the [checks] inserted into each class that needs them,
+ * except a class compiled from a `.java` source in [uncheckedSourceDirs].
+ */
 @CacheableTask
 abstract class InstrumentThreadingClasses : InstrumentThreadingTask() {
     @get:Incremental
@@ -25,6 +28,10 @@ abstract class InstrumentThreadingClasses : InstrumentThreadingTask() {
     @get:IgnoreEmptyDirectories
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val classesDirs: ConfigurableFileCollection
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val uncheckedSourceDirs: ConfigurableFileCollection
 
     @get:OutputDirectory
     abstract val outputDirectory: DirectoryProperty
@@ -43,6 +50,7 @@ abstract class InstrumentThreadingClasses : InstrumentThreadingTask() {
 
         submit(InstrumentAction::class.java) {
             classesDirs.from(this@InstrumentThreadingClasses.classesDirs)
+            uncheckedSourceDirs.from(this@InstrumentThreadingClasses.uncheckedSourceDirs)
             outputDirectory.set(this@InstrumentThreadingClasses.outputDirectory)
             changedFiles.set(changed)
         }
@@ -51,6 +59,7 @@ abstract class InstrumentThreadingClasses : InstrumentThreadingTask() {
     abstract class InstrumentAction : WorkAction<InstrumentAction.Parameters> {
         interface Parameters : InstrumentThreadingTask.Parameters {
             val classesDirs: ConfigurableFileCollection
+            val uncheckedSourceDirs: ConfigurableFileCollection
             val outputDirectory: DirectoryProperty
 
             /** Each changed file, by its path relative to the class directory holding it. */
@@ -61,11 +70,17 @@ abstract class InstrumentThreadingClasses : InstrumentThreadingTask() {
             val roots = parameters.classesDirs.files.toList()
             val output = parameters.outputDirectory.get().asFile
             val classpath = roots + parameters.compileClasspath.files
+            val uncheckedSourceDirs = parameters.uncheckedSourceDirs.files
 
             ThreadingInstrumenter(parameters.checks.get(), parameters.jdkHome.get(), classpath).use { instrumenter ->
                 for ((relativePath, file) in parameters.changedFiles.get()) {
                     val target = File(output, relativePath).apply { parentFile.mkdirs() }
-                    target.writeBytes(instrumenter.instrument(relativePath, file.readBytes()))
+                    val source = relativePath.removeSuffix(".class").substringBefore('$') + ".java"
+                    if (uncheckedSourceDirs.any { File(it, source).isFile }) {
+                        file.copyTo(target, overwrite = true)
+                    } else {
+                        target.writeBytes(instrumenter.instrument(relativePath, file.readBytes()))
+                    }
                 }
             }
         }
