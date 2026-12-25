@@ -749,6 +749,64 @@ class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase(
     fun testADelegationShowsItsDeprecationWithTheExpanderOn() =
         withTheExpanderOn(::testADelegationShowsItsDeprecation)
 
+    /** One `quote` writes the delegation in two modules, so what it delegates to is asked of the module used. */
+    fun testAnInjectedDelegationShowsTheCallbacksDocsOnlyWhereItsOwnModulesTargetHasNoneWithTheExpanderOn() = withTheExpanderOn {
+        for (documented in listOf("A", "B")) {
+            for (used in listOf("A", "B")) {
+                val documentation = documentationOf(
+                    injectedInTwoModules(listOf("fetch(k)"), "$used.f<caret>etch(1)") { module ->
+                        (if (module == documented) "@doc \"The target's.\"\n  " else "") + "def fetch(k), do: k"
+                    }
+                )
+
+                assertTrue("Expected $used's own target, got: $documentation", "Delegates to <a href=\"psi_element://$used.Impl.fetch/1\">" in documentation)
+                if (used == documented) {
+                    assertNoStandIn(documentation, "@callback fetch(term)")
+                } else {
+                    assertStandsIn(documentation, "$used.fetch/1", "Worker", "@callback fetch(term) :: term", "Fetches.")
+                }
+            }
+        }
+    }
+
+    /** Also for the function beside the one called, and where the call is at an arity neither has. */
+    fun testAnInjectedDelegationDelegatesToWhatItsOwnModuleSaysWithTheExpanderOn() = withTheExpanderOn {
+        for ((used, other) in listOf("A" to "B", "B" to "A")) {
+            for (arguments in listOf("1", "1, 2", "1, 2, 3")) {
+                val documentation = documentationOf(
+                    injectedInTwoModules(listOf("fetch(k)", "fetch(k, l)"), "$used.f<caret>etch($arguments)") { "def fetch(k), do: k\n  def fetch(k, l), do: {k, l}" }
+                )
+
+                for (arity in 1..2) {
+                    assertTrue("Expected fetch/$arity's target, got: $documentation", "psi_element://$used.Impl.fetch/$arity" in documentation)
+                }
+                assertFalse("Expected nothing of the other module's, got: $documentation", "$other.Impl" in documentation)
+            }
+        }
+    }
+
+    /** The target is itself injected and delegates on at `fetch/1`, so docs of its target's `fetch/2` are not its. */
+    fun testAnInjectedDelegationToAnInjectedOneShowsTheCallbacksDocsWithTheExpanderOn() = withTheExpanderOn {
+        for (used in listOf("A", "B")) {
+            val documentation = documentationOf(
+                "defmodule Mid do\n  defmacro __using__(_) do\n    quote do\n      defdelegate fetch(k), to: __MODULE__.Deep\n    end\n  end\nend\n\n" +
+                    listOf("A", "B").joinToString("") {
+                        "defmodule $it.Impl.Deep do\n  def fetch(k), do: k\n\n  @doc \"The other arity's.\"\n  def fetch(k, l), do: {k, l}\nend\n\n"
+                    } +
+                    injectedInTwoModules(listOf("fetch(k)"), "$used.f<caret>etch(1)") { "use Mid" }
+            )
+
+            assertStandsIn(documentation, "$used.fetch/1", "Worker", "@callback fetch(term) :: term", "Fetches.")
+        }
+    }
+
+    /** `A` and `B` each use a `quote` that delegates each of [heads] to their own `Impl`, whose body is [target]; then [call]. */
+    private fun injectedInTwoModules(heads: List<String>, call: String, target: (String) -> String): String =
+        "defmodule Worker do\n  @doc \"Fetches.\"\n  @callback fetch(term) :: term\nend\n\n" +
+            "defmodule Gen do\n  defmacro __using__(_) do\n    quote do\n      @behaviour Worker\n${heads.joinToString("") { "      defdelegate $it, to: __MODULE__.Impl\n" }}    end\n  end\nend\n\n" +
+            listOf("A", "B").joinToString("") { "defmodule $it.Impl do\n  ${target(it)}\nend\n\ndefmodule $it do\n  use Gen\nend\n\n" } +
+            "defmodule User do\n  def u, do: $call\nend\n"
+
     private fun documentationOf(code: String): String = quickDocumentationIn("callback_implementation.ex", code)
 
     /** The documentation of the module attribute whose text starts with [start], in the file configured. */

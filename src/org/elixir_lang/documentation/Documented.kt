@@ -17,6 +17,7 @@ import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.atItsHead
 import org.elixir_lang.declaration.declaringModuleName
 import org.elixir_lang.declaration.isDelegation
+import org.elixir_lang.declaration.passed
 import org.elixir_lang.declaration.placedIn
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.call.Call
@@ -160,10 +161,31 @@ internal object Documented {
             .orEmpty()
     }
 
-    /** The delegation [preferred] is, with what it delegates to at its own head; any other as it is. */
+    /** The delegation [preferred] is, with what it delegates to; any other as it is. */
     @RequiresReadLock
     private fun withTargets(preferred: Preferred): Preferred =
-        preferred.found.head.written?.takeIf { preferred.found.isDelegation() }?.let(::headed) ?: preferred
+        preferred.found.takeIf(Found::isDelegation)?.let(::delegating) ?: preferred
+
+    /**
+     * The delegation [found] is, with what it delegates to in the module that [found] is in: a `quote` writes one head for
+     * every module that uses it. Where that module isn't found to hold it, as at a stop, it is asked at its head.
+     */
+    @RequiresReadLock
+    fun delegating(found: Found): Preferred? {
+        val written = found.head.written ?: return null
+
+        return inItsModule(found)?.firstOrNull { it.found.head.written == written } ?: headed(written)
+    }
+
+    /** The step at a use of [found]'s name, at the arity it passes on, from inside its module. */
+    @RequiresReadLock
+    private fun inItsModule(found: Found): List<Preferred>? {
+        val modular = copy(found) ?: return null
+        val declaration = found.candidate.declaration
+        val arity = declaration.arity.passed() ?: return null
+
+        return Resolved.step(Use.link(modular, modular, declaration.name, arity), incompleteCode = false, feature = Feature.DOCUMENTATION)
+    }
 
     /** The delegation [written] heads, as the step prefers it at the use [written] is, for documentation. */
     @RequiresReadLock

@@ -13,7 +13,6 @@ import org.elixir_lang.declaration.Preferred
 import org.elixir_lang.declaration.declaringModuleName
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.structure_view.element.Delegation
 
 /**
@@ -30,12 +29,12 @@ internal object DelegationBlock {
     class Entry(val module: String?, val heading: FetchedDocs.Heading, val targets: List<String>, val own: FetchedDocs.FunctionOrMacroDocumentation?)
 
     /**
-     * The [head] of [delegation] a use reached, and what the step prefers at it, read once for the block and the arity;
-     * [index] is the index name of the module that holds it when it is known, [inside] whether the use is in that
+     * The [head] of [delegation] a use reached, and [preferred], what it delegates to, read once for the block and the
+     * arity; [index] is the index name of the module that holds it when it is known, [inside] whether the use is in that
      * module, and [found] the use's find of it, where a use reached it.
      */
     class Reached(val delegation: Call, val head: PsiElement?, val index: String?, val inside: Boolean, val found: Found?) {
-        val preferred: Preferred? by lazy(LazyThreadSafetyMode.NONE) { Documented.headed(head) }
+        val preferred: Preferred? by lazy(LazyThreadSafetyMode.NONE) { if (found != null) Documented.delegating(found) else Documented.headed(head) }
 
         /** [other], a delegation the block lists, as reached with this one. */
         fun with(other: SourceFileDocsHelper.Written): Reached =
@@ -89,27 +88,23 @@ internal object DelegationBlock {
      */
     @RequiresReadLock
     fun passedTo(reached: Reached, element: PsiElement): Int? {
-        val delegation = reached.delegation
-        val head = reached.head
         val preferred = reached.preferred ?: return null
         val nearest = preferred.admittedDelegatedTo
             .firstOrNull { it.element == element }
             ?.via
             ?.lastOrNull { Delegation.`is`(it) }
-            ?.takeUnless { it == delegation }
-            ?: return passed(head, preferred)
+            ?.takeUnless { it == reached.delegation }
+            ?: return passed(preferred)
 
-        return DeclaringForm.heads(nearest, Form.DELEGATION).firstNotNullOfOrNull { nearestHead ->
-            Documented.headed(nearestHead)
-                ?.takeIf { Documented.reaches(it, element) }
-                ?.let { passed(nearestHead, it) }
-        }
+        return preferred.admittedDelegatedTo
+            .filter { it.element == nearest }
+            .firstNotNullOfOrNull { found -> Documented.delegating(found)?.takeIf { Documented.reaches(it, element) }?.let(::passed) }
     }
 
-    /** The arity a delegation's [head] calls its targets at, [preferred] being what the step prefers at that head. */
+    /** The arity [preferred], a delegation, calls its targets at. */
     @RequiresReadLock
-    private fun passed(head: PsiElement?, preferred: Preferred): Int? =
-        UseSymbols.headUse(head)?.let { (_, use) -> UseSymbols.passed(preferred, use) }
+    private fun passed(preferred: Preferred): Int? =
+        UseSymbols.headUse(preferred.found.head.written)?.let { (_, use) -> UseSymbols.passed(preferred, use) }
 
     /** Whether what documents the function [reached] delegates to, past any delegation on the way, has docs, as [hasDocs] says. */
     @RequiresReadLock
@@ -125,7 +120,7 @@ internal object DelegationBlock {
     @RequiresReadLock
     private fun targets(reached: Reached): List<String> {
         val preferred = reached.preferred ?: return emptyList()
-        val passed = passed(reached.head, preferred) ?: return emptyList()
+        val passed = passed(preferred) ?: return emptyList()
 
         return preferred.directlyDelegatedTo.mapNotNull { target ->
             target.declaringModuleName()?.let { InspectAtom.functionName(Module.inspect(it), target.candidate.declaration.name, passed) }
