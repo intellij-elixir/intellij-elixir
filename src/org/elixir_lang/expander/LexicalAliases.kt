@@ -34,14 +34,16 @@ import org.elixir_lang.psi.impl.stripAccessExpression
 internal object LexicalAliases {
     /**
      * The [module] a name names, whether every form before it was [known], for a one-segment alias the [asValue] of the
-     * `alias` or `require` whose `as:` bound it, and whether it reads only the module a `defimpl` around it defines
-     * ([implementing]).
+     * `alias` or `require` whose `as:` bound it, whether it reads only the module a `defimpl` around it defines
+     * ([implementing]), and whether a written alias in scope binds its head ([aliased]), which one before a form that may
+     * store any alias still does.
      */
     class Named(
         val module: String,
         val known: Boolean,
         val asValue: PsiElement? = null,
         val implementing: Boolean = false,
+        val aliased: Boolean = false,
     )
 
     /**
@@ -167,7 +169,13 @@ internal object LexicalAliases {
 
             val implementing = scope.implementing && readsOnlyTheModule(root, member, scope.table, level)
 
-            return Named(module, knows(scope, root, member, level), asValue, implementing)
+            return Named(
+                module,
+                knows(scope, root, member, level),
+                asValue,
+                implementing,
+                aliased = bindsHead(baseOf(root), scope.table, level),
+            )
         }
 
         return scope.injected?.let(through)?.let { Named(it, false) }
@@ -236,8 +244,12 @@ internal object LexicalAliases {
          * Whether the aliases of [scope], the scope at [quote], bind [base]'s head, as [aliasExpansion] reads them, so
          * the name is read there.
          */
-        fun binds(scope: Scope): Boolean = aliasExpansion(base, scope.table, level) is AliasExpansion.Aliased
+        fun binds(scope: Scope): Boolean = bindsHead(base, scope.table, level)
     }
+
+    /** Whether an alias of [table] binds the head of the name [base]. */
+    private fun bindsHead(base: ElixirAst, table: AliasTable, level: ElixirLanguageLevel): Boolean =
+        base is ElixirAst.Alias && aliasExpansion(base, table, level) is AliasExpansion.Aliased
 
     /** Whether [name] is the argument of the call nearest around it, and that call is `alias!/1`. */
     private fun isGivenToAliasBang(name: PsiElement): Boolean =
