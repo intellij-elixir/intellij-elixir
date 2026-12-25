@@ -48,7 +48,7 @@ import java.nio.charset.CodingErrorAction
  */
 object AtomName {
     /** [element]'s atom name at its own language level. */
-    @RequiresReadLock
+    @RequiresReadLock(generateAssertion = false)
     @JvmStatic
     fun of(element: PsiElement): String? = of(element, ElixirLanguageLevelResolver.languageLevelFor(element))
 

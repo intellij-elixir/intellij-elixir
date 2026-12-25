@@ -4,7 +4,6 @@ import com.ericsson.otp.erlang.OtpErlangAtom
 import com.ericsson.otp.erlang.OtpErlangObject
 import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.psi.PsiElement
-import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Macro
 import org.elixir_lang.Module.NO_VALUE
@@ -30,8 +29,6 @@ import org.elixir_lang.structure_view.element.CallDefinitionHead
  */
 @RequiresReadLock
 fun quotedAtomValue(quotable: Quotable): String? {
-    ThreadingAssertions.assertReadAccess()
-
     return AtomName.of(quotable)
 }
 
@@ -53,8 +50,6 @@ fun writtenAtom(atom: ElixirAtom): PsiElement = atom.node.lastChildNode.psi
  */
 @RequiresReadLock
 fun moduleName(element: PsiElement): ModuleName? {
-    ThreadingAssertions.assertReadAccess()
-
     val member = when (element) {
         is QualifiableAlias -> element.multipleAliasesMember()
         is ElixirAtom -> element.multipleAliasesMember()
@@ -83,8 +78,6 @@ private fun ElixirAtom.multipleAliasesMember(): MultipleAliasesMember? =
 /** The module [element] names as written, read from its own quote alone: a member of `Foo.{A, B}` under no qualifier. */
 @RequiresReadLock
 internal fun writtenModuleName(element: PsiElement): ModuleName? {
-    ThreadingAssertions.assertReadAccess()
-
     return when (val quoted = (element as? Quotable)?.quote()) {
         is OtpErlangAtom -> ModuleName(org.elixir_lang.Module.indexName(quoted.atomValue()), absolute = true)
         is OtpErlangTuple ->
@@ -130,16 +123,12 @@ private fun isModuleVariable(quoted: OtpErlangObject): Boolean =
  */
 @RequiresReadLock
 fun moduleAttributeAtom(atOperation: AtOperation): String? {
-    ThreadingAssertions.assertReadAccess()
-
     return moduleAttributeCall(atOperation)?.functionNameElement()?.let { AtomName.of(it) }
 }
 
 /** The attribute name [atIdentifier] declares, without its `@`. */
 @RequiresReadLock
 fun moduleAttributeAtom(atIdentifier: ElixirAtIdentifier): String? {
-    ThreadingAssertions.assertReadAccess()
-
     return AtomName.of(atIdentifier)
 }
 
@@ -152,8 +141,6 @@ fun moduleAttributeCall(atOperation: AtOperation): Call? =
 /** The atom value of the name [call] uses. */
 @RequiresReadLock
 fun functionNameAtomValue(call: Call): String? {
-    ThreadingAssertions.assertReadAccess()
-
     return (call.functionNameElement() as? Quotable)?.let(::quotedAtomValue)
 }
 
@@ -163,8 +150,6 @@ fun functionNameAtomValue(call: Call): String? {
  */
 @RequiresReadLock
 fun headAtomValue(head: PsiElement): String? {
-    ThreadingAssertions.assertReadAccess()
-
     return headAtomQuotable(head)?.let(::quotedAtomValue)
         ?: (CallDefinitionHead.strip(head) as? ElixirNullaryRangeOperation)?.text
 }
