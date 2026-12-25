@@ -30,8 +30,8 @@ import kotlin.time.Duration.Companion.seconds
  * Project SDK row offers the project's Elixir SDK, else the newest working one, and the module rows' "Project SDK"
  * follows it before OK. A JDK project SDK is kept by "Keep <JDK>", and a module that isn't an Elixir module has a row
  * offering only "Project SDK". OK writes only the changed rows, and refuses a changed row holding a broken SDK; Cancel
- * writes nothing. A folder mise pins has its row offer mise's entry, made into an SDK at OK only, with mise's boxes
- * showing the project's settings and written as shown. File > Open asks nothing; its notice asks the chooser.
+ * writes nothing. A folder mise pins has its row offer mise's entry, made into an SDK at OK only, which chooses mise, its
+ * environment as the box shows. File > Open asks nothing; its notice asks the chooser.
  *
  * The mise tests stub mise with a shell script first on the IDE's PATH, so they run on Linux.
  */
@@ -204,6 +204,7 @@ class RowsChooserTest {
 
             row(rows, LATE) {
                 stubMiseByFolder(mapOf(project.resolve("apps/alpha") to pin, project.resolve("apps/beta") to newPins()), delaySeconds = DELAY)
+                scanThePins()
                 cancelChooser(frame) {
                     rows.check(LATE, "alpha shows no entry while mise is asked: '${rowText("alpha")}'", !isMiseEntry(rowText("alpha")))
                     rows.check(LATE, "beta is changed before mise answers its folder", !miseAnswered(project.resolve("apps/beta")))
@@ -216,12 +217,13 @@ class RowsChooserTest {
                 }
             }
 
-            stubMiseByFolder(mapOf(project.resolve("apps/alpha") to pin))
             row(rows, PINNED) {
+                pinOnly(mapOf(project.resolve("apps/alpha") to pin))
                 cancelChooser(frame) {
                     val entry = miseEntry(pin.elixirVersion, pin.erlangVersion)
                     rows.check(PINNED, "alpha's row holds '$entry': '${rowText("alpha")}'", appears("alpha's entry", 30.seconds) { holds("alpha", entry) })
-                    rows.check(PINNED, "beta has no entry", !isMiseEntry(rowText("beta")) && rowItems("beta").none(::isMiseEntry))
+                    // alpha's entry is the one it had in the row above; beta's goes once the new pins are analysed.
+                    rows.check(PINNED, "beta has no entry", appears("beta without its entry", 30.seconds) { !isMiseEntry(rowText("beta")) && rowItems("beta").none(::isMiseEntry) })
                     rows.check(PINNED, "the Project SDK row has no entry", rowItems(PROJECT_ROW).none(::isMiseEntry))
                 }
             }
@@ -234,8 +236,8 @@ class RowsChooserTest {
                 rows.check(AT_OK, "Cancel makes none: ${sdksAt(install)}", sdksAt(install).isEmpty())
 
                 okChooser(frame, AT_OK) { appears("alpha's entry", 30.seconds) { isMiseEntry(rowText("alpha")) } }
-                val made = checkOneSdkAt(rows, AT_OK, install)
-                rows.check(AT_OK, "alpha has it as its own: '${moduleSdk("alpha")}'", hasOwnSdk("alpha", made))
+                val made = oneSdkMade(AT_OK, install)
+                rows.check(AT_OK, "alpha has it as its own: '${moduleSdk("alpha")}'", appears("alpha's SDK", 10.seconds) { hasOwnSdk("alpha", made) })
                 proveAtMise(rows, AT_OK, "alpha", "apps/alpha/", made, install, RowsTable.erlangHome)
             }
         }
@@ -254,7 +256,7 @@ class RowsChooserTest {
 
             row(rows, DIFFERENT) {
                 val betaPin = newPins().run { copy(elixirVersion = "$elixirVersion-otp-${erlangVersion.substringBefore('.')}") }
-                stubMiseByFolder(mapOf(project.resolve("apps/alpha") to pin, project.resolve("apps/beta") to betaPin))
+                pinOnly(mapOf(project.resolve("apps/alpha") to pin, project.resolve("apps/beta") to betaPin))
                 val alphaEntry = miseEntry(pin.elixirVersion, pin.erlangVersion)
                 val betaEntry = miseEntry(betaPin.elixirVersion, betaPin.erlangVersion)
                 cancelChooser(frame) {
@@ -266,14 +268,14 @@ class RowsChooserTest {
             }
 
             row(rows, SAME) {
-                stubMiseByFolder(listOf("", "apps/alpha", "apps/beta").associate { project.resolve(it).normalize() to pin })
+                pinOnly(listOf("", "apps/alpha", "apps/beta").associate { project.resolve(it).normalize() to pin })
                 val entry = miseEntry(pin.elixirVersion, pin.erlangVersion)
                 okChooser(frame, SAME) {
                     rows.check(SAME, "the Project SDK row holds '$entry': '${rowText(PROJECT_ROW)}'", appears("the Project SDK row's entry", 60.seconds) { holds(PROJECT_ROW, entry) })
                     for (module in MODULES) rows.check(SAME, "$module's row holds its own folder's entry: '${rowText(module)}'", holds(module, entry))
                 }
-                val made = checkOneSdkAt(rows, SAME, install)
-                rows.check(SAME, "the project SDK is it: '${projectSdk()}'", projectSdk() == made)
+                val made = oneSdkMade(SAME, install)
+                rows.check(SAME, "the project SDK is it: '${projectSdk()}'", appears("the project SDK", 10.seconds) { projectSdk() == made })
                 for (module in MODULES) rows.check(SAME, "$module inherits", moduleInheritsSdk(module))
                 for (module in hubModules()) proveAtMise(rows, SAME, module.name, module.folder, made, install, RowsTable.erlangHome)
             }
@@ -283,7 +285,7 @@ class RowsChooserTest {
 
     @Test
     @EnabledOnOs(OS.LINUX)
-    fun `an Erlang pin that isn't installed is said, an install with SDKs on it offers no entry, and the boxes are written as shown`() {
+    fun `an Erlang pin that isn't installed is labelled, an install with SDKs on it is offered, and OK chooses mise with the box as shown`() {
         launchIdea("RowsChooserTest-11", { withEnv("PATH", stubbedPath()) }, configure = { RowsTable.seed(it) }) { _ ->
             val install = stageElixirInstall()
             val project = stageModules(HUB, hubModules())
@@ -292,54 +294,55 @@ class RowsChooserTest {
             val frame = openStaged(project)
 
             row(rows, UNINSTALLED) {
-                stubMiseByFolder(mapOf(alpha to pinsAt(install).withMissingErlang()))
+                val pin = pinsAt(install).withMissingErlang()
+                pinOnly(mapOf(alpha to pin))
                 cancelChooser(frame) {
-                    val said = "alpha: mise pins Erlang $MISSING_ERLANG, which isn't installed"
-                    rows.check(UNINSTALLED, "the chooser says '$said'", appears("the line", 30.seconds) { line(said).present() })
-                    rows.check(UNINSTALLED, "alpha's row has no entry", rowItems("alpha").none(::isMiseEntry))
+                    val entry = miseEntry(pin.elixirVersion, MISSING_ERLANG) + " (not installed)"
+                    rows.check(UNINSTALLED, "alpha's row lists '$entry'", appears("the entry", 30.seconds) { rowItems("alpha").any { entry in it } })
+                    rows.check(UNINSTALLED, "and doesn't hold it: '${rowText("alpha")}'", !isMiseEntry(rowText("alpha")))
+                    pickInRow("alpha", ::isMiseEntry)
+                    rows.check(UNINSTALLED, "picked, the row warns", appears("alpha's outline", 10.seconds) { rowOutline("alpha") == "warning" })
+                    rows.check(UNINSTALLED, "and OK is allowed", okButton.isEnabled())
                 }
             }
 
             row(rows, SEVERAL) {
                 // NEW's install has NEW and BROKEN on it, and no Erlang is pinned to tell them apart.
-                stubMiseByFolder(mapOf(alpha to newPins().copy(erlangPinned = false)))
+                val pin = newPins().copy(erlangPinned = false)
+                pinOnly(mapOf(alpha to pin))
                 cancelChooser(frame) {
-                    val before = rowText("alpha")
-                    // The answer comes with no sign in the row: wait for the stub to give it, then for the chooser to take it.
-                    rows.check(SEVERAL, "mise answers alpha's folder", appears("mise's answer for alpha", 30.seconds) { miseAnswered(alpha) })
-                    Thread.sleep(1_000)
-                    val items = rowItems("alpha")
-                    rows.check(SEVERAL, "alpha's row lists no entry: $items", items.none(::isMiseEntry))
-                    rows.check(SEVERAL, "alpha's row is as it opened: '${rowText("alpha")}'", rowText("alpha") == before)
-                    // The row's own label reads "alpha:", so the line is looked for by what it says.
-                    rows.check(SEVERAL, "nothing is said under the rows", !line("mise pins").present())
+                    val entry = miseEntry(pin.elixirVersion, erlang = null)
+                    rows.check(SEVERAL, "alpha's row holds '$entry': '${rowText("alpha")}'", appears("alpha's entry", 30.seconds) { holds("alpha", entry) })
+                    rows.check(SEVERAL, "with no label", "not installed" !in rowText("alpha"))
+                    rows.check(SEVERAL, "and no warning: '${rowOutline("alpha")}'", rowOutline("alpha") == null)
                 }
             }
 
             row(rows, BOXES) {
-                stubMiseByFolder(mapOf(alpha to pinsAt(install)))
+                val pin = pinsAt(install)
+                pinOnly(mapOf(alpha to pin))
                 cancelChooser(frame) {
-                    appears("alpha's entry", 30.seconds) { isMiseEntry(rowText("alpha")) }
-                    rows.check(BOXES, "the boxes show with mise's entry held, each as Tool Managers has it, off", boxes() == Triple(true, false, false))
+                    appears("alpha's entry", 30.seconds) { holds("alpha", miseEntry(pin.elixirVersion, pin.erlangVersion)) }
+                    rows.check(BOXES, "mise's environment box shows with its entry held", appears("the box", 10.seconds) { environmentBox().shows() })
+                    rows.check(BOXES, "off, as Tool Managers has it", !environmentBox().isSelected())
+                    rows.check(BOXES, "with whom it is saved for", line("Saved for you in this project").present())
                     pickInRow("alpha", isSdk(OLD))
-                    rows.check(BOXES, "with no entry held the boxes hide", appears("the boxes hidden", 10.seconds) { !inStepBox().shows() })
+                    rows.check(BOXES, "with no entry held the box hides", appears("the box hidden", 10.seconds) { !environmentBox().shows() })
                     pickInRow("alpha", ::isMiseEntry)
-                    inStepBox().check()
                     environmentBox().check()
                 }
-                rows.check(BOXES, "Cancel adopts nothing", toolManagersShowMise() == (false to false))
+                rows.check(BOXES, "Cancel chooses nothing", toolManagersShowMise() == (false to false))
 
-                okWithTheBoxes(frame) {
-                    inStepBox().check()
-                    environmentBox().check()
-                }
-                rows.check(BOXES, "OK with both ticked adopts both", toolManagersShowMise() == (true to true))
+                okOnTheEntry(frame) { environmentBox().check() }
+                rows.check(BOXES, "OK with the box ticked chooses mise with its environment", toolManagersShowMise() == (true to true))
 
-                okWithTheBoxes(frame) {
-                    rows.check(BOXES, "with mise on, both boxes show ticked", boxes() == Triple(true, true, true))
-                    inStepBox().uncheck()
+                okOnTheEntry(frame) {
+                    rows.check(BOXES, "the box then shows ticked", environmentBox().isSelected())
+                    environmentBox().uncheck()
                 }
-                rows.check(BOXES, "OK with the first unticked turns mise off", !toolManagersShowMise().first)
+                rows.check(BOXES, "OK with it unticked keeps mise without its environment", toolManagersShowMise() == (true to false))
+                val given = appears("alpha's SDK", 30.seconds) { moduleSdk("alpha") in sdksAt(install) }
+                rows.check(BOXES, "alpha has the SDK mise's pins make: '${moduleSdk("alpha")}'", given)
                 proveAtMise(rows, BOXES, "alpha", "apps/alpha/", moduleSdk("alpha"), install, RowsTable.erlangHome)
             }
         }
@@ -373,17 +376,26 @@ class RowsChooserTest {
         rows.check(row, "OK closes the chooser", chooserCloses(60.seconds))
     }
 
-    /** The chooser over [frame] with mise's entry picked in alpha's row, [boxes] done with the boxes, and OK. */
-    private fun Driver.okWithTheBoxes(frame: IdeaFrameUI, boxes: UiComponent.() -> Unit) = okChooser(frame, BOXES) {
-        // OK gave alpha the SDK mise's pins made, so the row opens on it and lists the entry beside it.
+    /** The chooser over [frame] with mise's entry picked in alpha's row, [box] done with its environment box, and OK. */
+    private fun Driver.okOnTheEntry(frame: IdeaFrameUI, box: UiComponent.() -> Unit) = okChooser(frame, BOXES) {
+        // The row may open on the SDK an earlier OK gave alpha, and then lists the entry beside it.
+        appears("alpha's entry", 30.seconds) { rowItems("alpha").any(::isMiseEntry) }
         pickInRow("alpha", ::isMiseEntry)
-        boxes()
+        appears("the box", 10.seconds) { environmentBox().shows() }
+        box()
     }
 
-    /** Whether the boxes show, and whether each is ticked. */
-    private fun UiComponent.boxes(): Triple<Boolean, Boolean, Boolean> {
-        appears("the boxes", 10.seconds) { inStepBox().shows() }
-        return Triple(inStepBox().shows(), inStepBox().isSelected(), environmentBox().isSelected())
+    /** mise pins [pins] alone from now on, read by a scan that has asked about each of their folders. */
+    private fun Driver.pinOnly(pins: Map<Path, Pins>) {
+        stubMiseByFolder(pins)
+        scanThePins()
+        appears("mise's answers", 60.seconds) { pins.keys.all(::miseAnswered) }
+    }
+
+    /** Under [row], the one SDK on [install] that OK has the pins made into, once it is there. */
+    private fun Driver.oneSdkMade(row: String, install: String): String {
+        appears("the SDK", 60.seconds) { sdksAt(install).isNotEmpty() }
+        return checkOneSdkAt(rows, row, install)
     }
 
     /** A folder's pins: the Elixir at [home], as [version], and the Erlang the table's [RowsTable.ERLANG] is at, installed. */
@@ -418,7 +430,7 @@ class RowsChooserTest {
         const val SAME = "one pin in every folder"
         const val UNINSTALLED = "an Erlang pin that isn't installed"
         const val SEVERAL = "an install with several SDKs"
-        const val BOXES = "mise's boxes"
+        const val BOXES = "mise's environment box"
         const val MISSING_ERLANG = "28.0"
     }
 }

@@ -1,8 +1,11 @@
 package org.elixir_lang.ui.sdk_choice
 
 import com.intellij.driver.client.Driver
+import com.intellij.driver.client.Remote
+import com.intellij.driver.client.service
 import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.openFile
+import com.intellij.driver.sdk.singleProject
 import com.intellij.driver.sdk.ui.components.UiComponent
 import com.intellij.driver.sdk.ui.components.common.ideFrame
 import com.intellij.driver.sdk.ui.components.common.welcomeScreen
@@ -386,6 +389,14 @@ internal data class Pins(
     val erlangInstalled: Boolean = true,
     val erlangPinned: Boolean = true,
 )
+
+@Remote("org.elixir_lang.tool_manager.ToolManagerSdkCheckerService", plugin = "org.elixir_lang")
+private interface ToolManagerScans {
+    fun requestScan()
+}
+
+/** Has the open project's pins read again, as reopening it does: nothing watches them before a tool manager is chosen. */
+internal fun Driver.scanThePins() = service<ToolManagerScans>(singleProject()).requestScan()
 
 /** The folders [stubMiseByFolder]'s `mise` has answered `ls --current` in since it was stubbed, one a line. */
 private val miseAnswersLog: Path get() = NoScreen.privateHome.resolve("mise-answered")

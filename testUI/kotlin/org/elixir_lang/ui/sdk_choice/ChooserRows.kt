@@ -77,7 +77,7 @@ internal fun UiComponent.hasRow(row: String): Boolean = rowField(row).present()
 internal fun UiComponent.rowText(row: String): String = rowField(row).getAllTexts().asString(" ")
 
 /** Whether [row]'s field shows [text], drawn with whatever the platform draws after it. */
-internal fun UiComponent.holds(row: String, text: String): Boolean = text in rowText(row)
+internal fun UiComponent.holds(row: String, text: String): Boolean = text in rowText(row).replace("  ", " ")
 
 /** Which of [rows] has the focus, once one has it. */
 internal fun UiComponent.focusedRow(rows: List<String>): String? {
@@ -214,16 +214,17 @@ internal fun UiComponent.shows(): Boolean = present() && component.isShowing()
 /** The line under the rows holding [text], as a row's mise answer says it. */
 internal fun UiComponent.line(text: String): UiComponent = x("//div[contains(@visible_text, \"$text\") or contains(@accessiblename, \"$text\")]")
 
-/** The tool manager's boxes under the rows. */
+/** The wizard chooser's box that chooses mise. */
 internal fun UiComponent.inStepBox(): JCheckBoxUi = checkBoxWithName("Keep the SDKs in step with mise")
 
+/** The box under the rows, and on Tool Managers, that applies mise's environment. */
 internal fun UiComponent.environmentBox(): JCheckBoxUi = checkBoxWithName("Use mise's environment for Mix and the build")
 
-/** The chooser's mise entry for an Elixir [elixir] and Erlang [erlang], as a row names it. */
-internal fun miseEntry(elixir: String, erlang: String) = "mise: Elixir $elixir, Erlang $erlang"
+/** The chooser's mise entry for an Elixir [elixir] and Erlang [erlang], if any, as a row names it before a tool manager is chosen. */
+internal fun miseEntry(elixir: String, erlang: String?) = "Use mise: Elixir $elixir" + erlang?.let { ", Erlang $it" }.orEmpty()
 
-/** Whether a row's item or text is a mise entry. */
-internal fun isMiseEntry(text: String): Boolean = text.startsWith("mise:")
+/** Whether a row's item or text is a mise entry, before mise is chosen or after. */
+internal fun isMiseEntry(text: String): Boolean = text.removePrefix("Use ").startsWith("mise:")
 
 /** Whether a row's item or text is "<No SDK>". */
 internal fun isNoSdk(text: String): Boolean = "No SDK" in text
