@@ -17,6 +17,7 @@ import org.elixir_lang.code_insight.renameTargetsAtCaret
 import org.elixir_lang.declaration.CandidateSource
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.declaration.underTheAssertionKey
 import org.elixir_lang.expander.ExpanderSourceRows.locationOf
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderSourceRows.rows
@@ -24,6 +25,7 @@ import org.elixir_lang.expander.ExpanderSourceRows.use
 import org.elixir_lang.intellij_elixir.Quoter
 import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.model.psi.config.caret
+import org.elixir_lang.model.psi.highlightUsagesInFileByAction
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import kotlin.time.Duration.Companion.seconds
 
@@ -363,6 +365,15 @@ class NavigationHeldTest : LegSdkFixtureTestCase() {
         assertTheEdtBuildsNoMirror(TYPE_OF_PLACED, "Placed.<caret>t()") { myFixture.testAction(HighlightUsagesAction()) }
 
     /**
+     * Highlight Usages in File, on the EDT at a definition in a `quote`, reads the behaviours of the module that `use`s it
+     * only where they are held, so it runs no expansion of that module.
+     */
+    fun testHighlightUsagesInFileOnTheEdtAtADefinitionInAQuoteRunsNoExpansionOfTheUsingModule() =
+        assertTheEdtBuildsNoMirror(QUOTES_X_DEFINITION, "def <caret>x(a)", USES_U_AND_B) {
+            myFixture.highlightUsagesInFileByAction()
+        }
+
+    /**
      * The rename dialog's validator, on the EDT, at a function an EEx call declares in a module whose `use` also injects
      * a head of its name, builds no mirror, though a delegation in another module renames with it.
      */
@@ -380,7 +391,8 @@ class NavigationHeldTest : LegSdkFixtureTestCase() {
 
     /**
      * [gesture] at the caret in [marked] in `a.ex`, [text], beside [others] (each a `lib/` path and its text), on the EDT
-     * with each warm-up left to the background, as in the IDE: it reads no mirror and runs no expansion.
+     * as the IDE has it, which may not expand and leaves each warm-up to the background: it reads no mirror and runs no
+     * expansion.
      */
     private fun assertTheEdtBuildsNoMirror(text: String, marked: String, vararg others: Pair<String, String>, gesture: () -> Unit) {
         addPlaced()
@@ -389,7 +401,7 @@ class NavigationHeldTest : LegSdkFixtureTestCase() {
         myFixture.caret("lib/a.ex", marked)
         held(myFixture.file)
 
-        assertEquals("", inTheBackground(gesture).second)
+        assertEquals("", inTheBackground { underTheAssertionKey(myFixture.testRootDisposable, gesture) }.second)
     }
 
     /** The rename targets at the caret, at least one. */
@@ -481,6 +493,12 @@ class NavigationHeldTest : LegSdkFixtureTestCase() {
 
         /** `U`, whose `__using__` quotes a call of `x/1`. */
         val QUOTES_X = using("U", "def run, do: x(1)")
+
+        /** `U`, whose `__using__` quotes a definition of `x/1`. */
+        val QUOTES_X_DEFINITION = using("U", "def x(a), do: a")
+
+        /** `c.ex`, whose `C` uses `U` and implements the `x/1` callback of `B`, beside it. */
+        val USES_U_AND_B = "c.ex" to "defmodule B do\n  @callback x(term) :: term\nend\n\ndefmodule C do\n  @behaviour B\n  use U\nend\n"
 
         /** `A`, which uses `U` and defines `x/1`. */
         const val USES_U = "defmodule A do\n  use U\n  def x(a), do: {:a, a}\nend\n"

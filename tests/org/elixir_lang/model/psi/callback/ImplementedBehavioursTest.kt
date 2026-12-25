@@ -1,7 +1,16 @@
 package org.elixir_lang.model.psi.callback
 
+import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.module.ModuleManager
+import com.intellij.openapi.module.ModuleTypeManager
+import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.util.TextRange
+import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
+import com.intellij.testFramework.IndexingTestUtil
+import com.intellij.testFramework.PsiTestUtil
 import org.elixir_lang.code_insight.gotoDeclarationLinesAtCaret
 import org.elixir_lang.code_insight.lineAt
 import org.elixir_lang.code_insight.renameUsageRangesAtCaret
@@ -11,7 +20,9 @@ import org.elixir_lang.declaration.eachExpanderSetting
 import org.elixir_lang.documentation.quickDocumentationAtCaret
 import org.elixir_lang.expander.LegSdkFixtureTestCase
 import org.elixir_lang.expander.attachSdkSources
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.model.psi.config.caret
+import java.io.File
 
 /**
  * Which behaviours a definition implements the callbacks of, by where Go to Declaration from its head lands: with "Run
@@ -67,6 +78,93 @@ class ImplementedBehavioursTest : LegSdkFixtureTestCase() {
         assertGoesTo(off = listOf(FIRST_GO), on = listOf(FIRST_GO))
     }
 
+    // A definition in a `quote`.
+
+    fun testAQuoteUsedByAModuleWithAnotherBehaviour() {
+        caller("$FIRST\n${base()}\ndefmodule User do\n  @behaviour First\n  use Base\nend")
+
+        assertGoesTo(off = listOf(BASE_GO), on = listOf(FIRST_GO))
+        assertUsages(FIRST_NAME, off = emptyList(), on = listOf(GO))
+        assertUsages("@callback <caret>go(base", off = listOf(GO), on = emptyList())
+        assertRenames(off = listOf(BASE_GO, GO), on = listOf(FIRST_GO, GO))
+    }
+
+    fun testAQuoteUsedOnlyByAModuleWithNoBehaviour() {
+        caller("${base()}\ndefmodule User do\n  use Base\nend")
+
+        assertGoesTo(off = listOf(BASE_GO), on = listOf(GO))
+    }
+
+    fun testAQuoteNothingUses() {
+        caller(base())
+
+        assertGoesTo(off = listOf(BASE_GO), on = listOf(BASE_GO))
+    }
+
+    /** Two modules, in a file each, that name one behaviour give its callback once, each clause of it. */
+    fun testAQuoteUsedByTwoModulesWithOneBehaviour() {
+        val clauses = listOf("@callback go(atom) :: atom", "@callback go(integer) :: integer")
+        caller(
+            "defmodule Several do\n${clauses.joinToString("\n") { "  $it" }}\nend\n${base()}\n" +
+                "defmodule One do\n  @behaviour Several\n  use Base\nend"
+        )
+        caller("defmodule Two do\n  @behaviour Several\n  use Base\nend", "lib/two.ex")
+
+        assertGoesTo(off = listOf(BASE_GO), on = clauses)
+    }
+
+    fun testAQuoteUsedByTwoModulesWithDifferentBehaviours() {
+        caller(
+            "$FIRST\n$SECOND\n${base()}\n" +
+                "defmodule One do\n  @behaviour First\n  use Base\nend\ndefmodule Two do\n  @behaviour Second\n  use Base\nend"
+        )
+
+        assertGoesTo(off = listOf(BASE_GO), on = listOf(FIRST_GO, SECOND_GO))
+    }
+
+    fun testAModuleTheQuoteWrites() {
+        caller(
+            "$FIRST\n$SECOND\n" +
+                quoting("defmodule Inner do\n  @behaviour First\n\n  $GO\nend") +
+                "\ndefmodule User do\n  @behaviour Second\n  use Base\nend"
+        )
+
+        assertGoesTo(off = listOf(FIRST_GO), on = listOf(FIRST_GO))
+    }
+
+    fun testABeforeCompileQuote() {
+        caller(
+            "$FIRST\n${quoting(GO, macro = "__before_compile__")}\n" +
+                "defmodule User do\n  @behaviour First\n  @before_compile Base\nend"
+        )
+
+        assertGoesTo(off = listOf(GO), on = listOf(FIRST_GO))
+    }
+
+    /** What a raise cut short may have named more, so no part of the union is given. */
+    fun testAQuoteUsedByTwoModulesOneOfWhichRaises() {
+        caller("$FIRST\n$SECOND\n${base()}")
+        caller("defmodule One do\n  @behaviour First\n  use Base\nend", "lib/one.ex")
+        caller("defmodule Two do\n  @behaviour Second\n  use Base\n  raise \"stopped\"\nend", "lib/two.ex")
+
+        assertGoesTo(off = listOf(BASE_GO), on = listOf(BASE_GO))
+    }
+
+    /** `First` is in the IDE module of the module that `use`s the quote, which the quote's own can't see. */
+    fun testAQuoteUsedFromAnotherIdeModule() {
+        caller(quoting(GO))
+
+        usedFromAnotherIdeModule { root ->
+            assertGoesTo(off = listOf(GO), on = listOf(FIRST_GO))
+
+            val first = root.findFileByRelativePath("lib/first.ex")!!
+            assertEach(off = emptyList(), on = listOf(GO)) {
+                myFixture.caret(first, FIRST_NAME)
+                usages()
+            }
+        }
+    }
+
     // A `defimpl`, whose protocol is reached as a protocol. `Proto` writes a `@callback`, which would be a second target
     // were the protocol read as a behaviour too.
 
@@ -88,6 +186,48 @@ class ImplementedBehavioursTest : LegSdkFixtureTestCase() {
         caller("$FIRST\n$PROTOCOL\ndefimpl Proto, for: Atom do\n  @behaviour First\n\n  $GO\nend")
 
         assertSearchTargets("Callback(First.go/1, macro=false)", PROTOCOL_TARGET)
+    }
+
+    fun testAQuoteUsedInADefimpl() {
+        caller("$PROTOCOL\n${quoting(GO)}\ndefimpl Proto, for: Atom do\n  use Base\nend")
+
+        assertGoesTo(off = listOf(GO), on = listOf(GO))
+    }
+
+    fun testADefimplTheQuoteWrites() {
+        caller("$PROTOCOL\n${quoting("defimpl Proto, for: Atom do\n  $GO\nend")}\ndefmodule User do\n  use Base\nend")
+
+        assertSearchTargets(PROTOCOL_TARGET)
+    }
+
+    /** `Base`, which writes a callback of its own and quotes [GO]. */
+    private fun base(): String = quoting(GO, callback = "$BASE_GO\n\n")
+
+    /** `Base`, whose [macro] quotes [quoted], after the [callback] it writes. */
+    private fun quoting(quoted: String, macro: String = "__using__", callback: String = ""): String {
+        val definer = "defmacro $macro(_) do\n  quote do\n${quoted.prependIndent("    ")}\n  end\nend"
+
+        return "defmodule Base do\n${(callback + definer).prependIndent("  ")}\nend"
+    }
+
+    /** [test], told the content root of a second IDE module that depends on [module] and holds `First` and a `use Base`. */
+    private fun usedFromAnotherIdeModule(test: (root: VirtualFile) -> Unit) {
+        val directory = FileUtil.createTempDirectory("user", null)
+        FileUtil.writeToFile(File(directory, "lib/first.ex"), "$FIRST\n")
+        FileUtil.writeToFile(File(directory, "lib/user.ex"), "defmodule User do\n  @behaviour First\n  use Base\nend\n")
+        val root = writtenFolder(directory)
+        val user = PsiTestUtil.addModule(project, ModuleTypeManager.getInstance().defaultModuleType, "user", root)
+
+        try {
+            ModuleRootModificationUtil.addDependency(user, module)
+            ModuleRootModificationUtil.setModuleSdk(user, ModuleRootManager.getInstance(module).sdk)
+            IndexingTestUtil.waitUntilIndexesAreReady(project)
+
+            test(root)
+        } finally {
+            WriteAction.runAndWait<Throwable> { ModuleManager.getInstance(project).disposeModule(user) }
+            FileUtil.delete(directory)
+        }
     }
 
     /** The lines Go to Declaration from the head of [GO] in the [CALLER] lands on. */
@@ -148,6 +288,7 @@ class ImplementedBehavioursTest : LegSdkFixtureTestCase() {
         const val FIRST_GO = "@callback go(first :: term) :: term"
         const val FIRST_NAME = "@callback <caret>go(first"
         const val SECOND_GO = "@callback go(second :: term) :: term"
+        const val BASE_GO = "@callback go(base :: term) :: term"
         const val FIRST = "defmodule First do\n  $FIRST_GO\nend"
         const val SECOND = "defmodule Second do\n  $SECOND_GO\nend"
         const val PROTOCOL = "defprotocol Proto do\n  @callback go(proto :: term) :: term\n  def go(proto)\nend"

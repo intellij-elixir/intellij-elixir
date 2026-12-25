@@ -195,15 +195,14 @@ interface CandidateSource {
         }
 
     /**
-     * The index names of the behaviours whose callbacks [definition] may implement: by default, those the module or
-     * quote around it implements, and, inside a `__using__` quote, the behaviour that module defines and those the quote
-     * injects.
+     * The behaviours whose callbacks [definition] may implement: by default, those the module or quote around it
+     * implements, and, inside a `__using__` quote, the behaviour that module defines and those the quote injects.
      */
     @RequiresReadLock
-    fun behaviours(definition: Call): Set<String> {
+    fun behaviours(definition: Call): List<Behaviour> {
         val names = linkedSetOf<String>()
 
-        val enclosing = CallDefinitionClause.enclosingModularMacroCall(definition) ?: return names
+        val enclosing = CallDefinitionClause.enclosingModularMacroCall(definition) ?: return emptyList()
 
         names += BehaviourMembership.namesImplementedBy(enclosing)
         enclosingUsingDefiner(definition)
@@ -215,9 +214,18 @@ interface CandidateSource {
                 }
             }
 
-        return names
+        return names.map { Behaviour(it, definition) }
     }
 }
+
+/**
+ * A behaviour a definition may implement callbacks of.
+ *
+ * @property name its index name
+ * @property from where [name] is looked up from: the definition, or the file of a module a `quote` injects it into, which
+ *   may see modules the definition's own file doesn't
+ */
+data class Behaviour(val name: String, val from: PsiElement)
 
 /**
  * Nearest `use` definer around [call] within its own module: a module nested in the quote implements only the

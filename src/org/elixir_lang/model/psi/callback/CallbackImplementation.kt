@@ -3,6 +3,7 @@ package org.elixir_lang.model.psi.callback
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.ResolveState
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.declaration.CandidateSource
 import org.elixir_lang.declaration.Capabilities
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.sourceFor
@@ -20,8 +21,8 @@ import org.elixir_lang.structure_view.element.Callback as CallbackElement
  * Whether a definition clause implements a `@callback` or `@macrocallback`, decided here and nowhere else.
  *
  * Elixir's rule: a public clause whose name and arity match, a `@callback` implemented by a function (`def`) and a
- * `@macrocallback` by a macro (`defmacro`, `defguard`), in a module that implements the behaviour, or in the
- * behaviour's `__using__` quote.
+ * `@macrocallback` by a macro (`defmacro`, `defguard`), in a module that implements the behaviour, as
+ * [CandidateSource.behaviours] says.
  */
 internal object CallbackImplementation {
     /**
@@ -34,19 +35,22 @@ internal object CallbackImplementation {
         if (signatures.isEmpty()) return emptyList()
         val callbacks = mutableListOf<Callback>()
 
-        for (name in sourceFor(Feature.BEHAVIOURS).behaviours(within)) {
-            for (behaviourModule in ModuleResolver.resolvePreferred(within, name, incompleteCode = false, inScope = false).map { it.element }) {
-                ProgressManager.checkCanceled()
-                if (behaviourModule !is Call) continue
-                CallDefinitionClause.modularChildCalls(behaviourModule)
-                    .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
-                    .filter { CallbackElement.`is`(it) }
-                    .forEach { attribute ->
-                        ProgressManager.checkCanceled()
-                        Callback.fromModuleAttribute(attribute)
-                            .filterTo(callbacks) { callback -> signatures.any { it.matches(callback) } }
-                    }
-            }
+        val behaviourModules = sourceFor(Feature.BEHAVIOURS).behaviours(within)
+            .flatMap { ModuleResolver.resolvePreferred(it.from, it.name, incompleteCode = false, inScope = false) }
+            .map { it.element }
+            .distinct()
+
+        for (behaviourModule in behaviourModules) {
+            ProgressManager.checkCanceled()
+            if (behaviourModule !is Call) continue
+            CallDefinitionClause.modularChildCalls(behaviourModule)
+                .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
+                .filter { CallbackElement.`is`(it) }
+                .forEach { attribute ->
+                    ProgressManager.checkCanceled()
+                    Callback.fromModuleAttribute(attribute)
+                        .filterTo(callbacks) { callback -> signatures.any { it.matches(callback) } }
+                }
         }
 
         return callbacks
@@ -57,7 +61,8 @@ internal object CallbackImplementation {
     fun implements(clause: Call, callback: Callback): Boolean {
         val signature = Signature.of(clause) ?: return false
 
-        return signature.matches(callback) && callback.moduleName in sourceFor(Feature.BEHAVIOURS).behaviours(clause)
+        return signature.matches(callback) &&
+            sourceFor(Feature.BEHAVIOURS).behaviours(clause).any { it.name == callback.moduleName }
     }
 
     /** What of a public clause a callback is matched on. */

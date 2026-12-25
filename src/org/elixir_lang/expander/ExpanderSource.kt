@@ -32,6 +32,7 @@ import org.elixir_lang.code_insight.eachNameOnce
 import org.elixir_lang.declaration.Answer
 import org.elixir_lang.declaration.Applicability
 import org.elixir_lang.declaration.ArityKnowledge
+import org.elixir_lang.declaration.Behaviour
 import org.elixir_lang.declaration.Candidate
 import org.elixir_lang.declaration.CandidateSource
 import org.elixir_lang.declaration.CompiledOrigin
@@ -665,8 +666,12 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /** The definitions of [name] in [module]'s body as [at]'s file's expansion holds it at [at]. */
     private fun injectedIn(at: At, module: String, name: String?): List<Defined> =
+        definedIn(at, module, resultIn(at, module), name)
+
+    /** The result of [module], which [at] places injected code in, as [at]'s file's expansion holds it. */
+    private fun resultIn(at: At, module: String): ExpansionResult? =
         // `@before_compile`'s output is placed at no node of the module's body.
-        definedIn(at, module, at.expansion.resultAt(module, at.range) ?: ProjectModules.results(at.expansion).singleOrNull { it.module == module }, name)
+        at.expansion.resultAt(module, at.range) ?: ProjectModules.results(at.expansion).singleOrNull { it.module == module }
 
     /**
      * Whether [element], a local call or one on a module [isOpenQuoted] says, a `@spec`'s head, or a completion
@@ -2417,24 +2422,40 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                     CanonicallyNamedImpl.identity(declared)?.let { it != indexName(protocol) } ?: true)
         }
 
-    /** The `@behaviour`s of the module [definition] is in as it compiles, else those written around [definition]. */
+    /** The `@behaviour`s of each module [definition] is compiled into, else those written around [definition]. */
     @RequiresReadLock
-    override fun behaviours(definition: Call): Set<String> = compiledBehaviours(definition) ?: super.behaviours(definition)
+    override fun behaviours(definition: Call): List<Behaviour> = compiledBehaviours(definition) ?: super.behaviours(definition)
 
-    /** [implementedBehaviours] of the module [definition] is in; `null` where the expansion can't say, as in a `quote`. */
+    /**
+     * [implementedBehaviours] of the module [definition] is in, or, where a `quote` returns [definition], of each module
+     * it is expanded in, each looked up from the file that module is in. `null` where the expansion can't say for one of
+     * them, or places [definition] in none.
+     */
     @RequiresReadLock
-    private fun compiledBehaviours(definition: Call): Set<String>? {
-        if (enclosingQuote(definition) != null) return null
-        val at = at(definition)?.takeIf { it.uncertain == null } ?: return null
+    private fun compiledBehaviours(definition: Call): List<Behaviour>? {
+        if (enclosingQuote(definition) == null) {
+            val at = at(definition)?.takeIf { it.uncertain == null } ?: return null
 
-        return at.ownResult?.let { implementedBehaviours(it, at.inputs.level) }?.toSet()
+            return at.ownResult?.let { implementedBehaviours(it, at.inputs.level, from = definition) }
+        }
+
+        val at = at(definition, readsEnv = false) ?: return null
+        val placements = placements(at, definition.textRange)
+        if (at.gaps.isNotEmpty()) return null
+
+        return placements.flatMap { placement ->
+            ProgressManager.checkCanceled()
+            val result = placement.entry.module?.let { resultIn(placement.injector, it) }
+
+            result?.let { implementedBehaviours(it, at.inputs.level, from = placement.file) } ?: return null
+        }
     }
 
     /**
-     * The index names of [result]'s `@behaviour`s when its body ends, in the order written, but for the protocol a
+     * [result]'s `@behaviour`s when its body ends, in the order written, each looked up [from], but for the protocol a
      * `defimpl` names as one, which [protocols] gives; `null` where they aren't known, or the body didn't reach its end.
      */
-    private fun implementedBehaviours(result: ExpansionResult, level: ElixirLanguageLevel): List<String>? {
+    private fun implementedBehaviours(result: ExpansionResult, level: ElixirLanguageLevel, from: PsiElement): List<Behaviour>? {
         if (!ranToItsEnd(result)) return null
         val behaviours = behaviours(result) ?: return null
         val implemented = result.attributes.final[implementationAttribute(level)]
@@ -2442,7 +2463,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             (it as? AttributeValue.Known)?.term?.keyfind("protocol") as? Term.Atom ?: return null
         }?.name
 
-        return behaviours.filter { it != protocol }.map(Module::indexName).asReversed()
+        return behaviours.filter { it != protocol }.map { Behaviour(Module.indexName(it), from) }.asReversed()
     }
 
     /** Whether [result]'s body ran to its end, so an attribute holds all the body gave it. */
