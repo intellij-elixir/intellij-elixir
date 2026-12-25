@@ -1250,7 +1250,7 @@ private fun defaultClauses(
     name: String,
     defaultsArgs: List<ElixirAst>,
     counter: Int,
-    dispatches: ModuleClauses.Dispatches,
+    dispatches: ModuleClauses.Dispatches<ModuleClauses.Dispatched>,
 ): List<ModuleClauses.Clause> =
     defaultsArgs.indices.filter { isDefault(defaultsArgs[it]) }.map { index ->
         ProgressManager.checkCanceled()

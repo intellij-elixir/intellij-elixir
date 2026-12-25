@@ -1171,7 +1171,7 @@ internal class Run(
      * What each call, bitstring segment and variable of a module body or the file's top level expanded as, which the
      * walk evaluates as it reaches their statements. A definition's records are its module's.
      */
-    val bodyDispatches = ModuleClauses.Dispatches()
+    val bodyDispatches = ModuleClauses.Dispatches<ModuleClauses.Dispatched>()
 
     /** The escaped block of each `quote` of a module body or the file's top level. */
     val bodyQuotes = Quotes()
@@ -1197,7 +1197,7 @@ internal class Run(
     val fileValues = BodyValues(fileStatements, module = null)
 
     /** Where [env]'s code records what it expanded as: a definition's module, or the run for a body. */
-    fun dispatchesAt(env: Env): ModuleClauses.Dispatches? =
+    fun dispatchesAt(env: Env): ModuleClauses.Dispatches<ModuleClauses.Dispatched>? =
         if (inBody(env)) bodyDispatches else compiling[env.module]?.dispatches
 
     fun quotesAt(env: Env): Quotes? =

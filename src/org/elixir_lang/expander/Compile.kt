@@ -68,7 +68,7 @@ internal class Compiling(
     val quotes = Quotes()
 
     /** What each call and bitstring segment of the definitions' bodies expanded as. */
-    val dispatches = ModuleClauses.Dispatches()
+    val dispatches = ModuleClauses.Dispatches<ModuleClauses.Dispatched>()
 
     /** Where each tuple of the definitions' clauses, quotes and dispatch records was written. */
     val places = ModuleClauses.Places()
