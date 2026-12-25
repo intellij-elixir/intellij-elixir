@@ -17,6 +17,7 @@ import org.elixir_lang.code_insight.renameTargetsAtCaret
 import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaret
 import org.elixir_lang.heex.HeexLanguage
 import org.elixir_lang.injection.ElixirSigilInjector
+import org.elixir_lang.injection.markdown.functionHeredocSource
 import org.elixir_lang.psi.Sigil
 import org.elixir_lang.settings.ElixirExperimentalSettings
 import java.io.File
@@ -79,6 +80,10 @@ abstract class HeexHostTestCase : PlatformTestCase() {
  */
 fun CodeInsightTestFixture.fixtureText(relativePath: String): String =
     File(testDataPath, relativePath).readText().trimEnd('\n')
+
+/** A module whose `~H"""..."""` heredoc holds [body]. */
+fun heexHeredocModuleText(body: String): String =
+    functionHeredocSource("~H", body.lines().map { "    $it" }, closeIndent = 4, parameters = "(assigns)")
 
 /**
  * Splices [heexBody] (a `.heex` fixture's raw text, `<caret>` and all) into a `~H'''...'''` heredoc

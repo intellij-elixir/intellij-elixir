@@ -60,7 +60,7 @@ public class ViewProvider extends TemplateViewProvider {
                     if (language == ElixirLanguage.INSTANCE) {
                         return new HTMLEmbeddedElixir();
                     } else {
-                        return TemplateData.INSTANCE;
+                        return new TemplateData(language);
                     }
                 }
         );

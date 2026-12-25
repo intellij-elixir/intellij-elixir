@@ -1,9 +1,12 @@
 package org.elixir_lang.eex.file
 
 import com.intellij.lang.html.HTMLLanguage
+import com.intellij.psi.PsiErrorElement
 import com.intellij.psi.templateLanguages.OuterLanguageElement
+import com.intellij.psi.templateLanguages.TemplateLanguageFileViewProvider
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.PsiUtilBase
+import com.intellij.psi.xml.XmlTag
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.psi.EexDataAstFactory
@@ -58,6 +61,41 @@ class EexDataOuterLanguageElementTest : PlatformTestCase() {
             "Expected the caret to resolve to the HTML root, got language: ${resolvedFile!!.language}",
             resolvedFile.viewProvider.getPsi(HTMLLanguage.INSTANCE) === resolvedFile
         )
+    }
+
+    fun testAnAttributeAfterAnOutputTagIsItsOwnAttribute() {
+        assertEquals(listOf("id", "class"), attributeNames("<div id=<%= @id %> class=\"a b\">\n</div>\n"))
+    }
+
+    fun testATagThatWritesNothingAddsNoAttribute() {
+        for (tag in listOf("<% @id %>", "<%# <%= @id %>", "<% x = \"<%=\" %>")) {
+            assertEquals(tag, emptyList<String>(), attributeNames("<div $tag>\n</div>\n"))
+        }
+    }
+
+    fun testTagsThatTouchWriteOneValue() {
+        assertEquals(1, attributeNames("<div <% x = 1 %><%= @id %>>\n</div>\n").size)
+    }
+
+    fun testNothingStandsForAValueInOtherData() {
+        myFixture.configureByText("page.json.eex", "{\"a\": \"x\"<%= if @b do %>,\n \"b\": \"y\"<% end %>}\n")
+
+        val language = (myFixture.file.viewProvider as TemplateLanguageFileViewProvider).templateDataLanguage
+        assertEquals("JSON", language.id)
+        val json = checkNotNull(myFixture.file.viewProvider.getPsi(language))
+        val errors = PsiTreeUtil.findChildrenOfType(json, PsiErrorElement::class.java)
+
+        assertEquals(emptyList<String>(), errors.map { it.errorDescription })
+    }
+
+    /** The attributes of the first tag in the HTML tree of [text]. */
+    private fun attributeNames(text: String): List<String> {
+        myFixture.configureByText("page.html.eex", text)
+
+        val html = checkNotNull(myFixture.file.viewProvider.getPsi(HTMLLanguage.INSTANCE))
+        val tag = checkNotNull(PsiTreeUtil.findChildOfType(html, XmlTag::class.java)) { html.text }
+
+        return tag.attributes.map { it.name }
     }
 
     private fun configureHtmlEex() {

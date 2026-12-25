@@ -1,6 +1,7 @@
 package org.elixir_lang.heex.xml
 
 import com.intellij.psi.PsiElement
+import com.intellij.psi.impl.source.xml.XmlDescriptorUtil
 import com.intellij.psi.xml.XmlAttribute
 import com.intellij.psi.xml.XmlTag
 import com.intellij.xml.XmlAttributeDescriptor
@@ -28,7 +29,9 @@ abstract class HeexTagDescriptor(protected val tag: XmlTag) : XmlElementDescript
     override fun getQualifiedName(): String = tag.name
     override fun getDefaultName(): String = tag.name
 
-    override fun getElementsDescriptors(context: XmlTag): Array<XmlElementDescriptor> = XmlElementDescriptor.EMPTY_ARRAY
+    /** The page's own HTML tags, which the tag name list inside this tag offers. */
+    override fun getElementsDescriptors(context: XmlTag): Array<XmlElementDescriptor> =
+        XmlDescriptorUtil.getElementsDescriptors(context)
     override fun getElementDescriptor(childTag: XmlTag, contextTag: XmlTag): XmlElementDescriptor? = null
 
     override fun getAttributesDescriptors(context: XmlTag?): Array<XmlAttributeDescriptor> =

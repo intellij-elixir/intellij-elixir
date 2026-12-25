@@ -63,4 +63,39 @@ class HeexHighlighterTest : PlatformTestCase() {
             printTokens("<.button>Click</.button>")
         )
     }
+
+    fun testAttributeAfterBraces() {
+        val rows = listOf(
+            "<div id={@id} class=\"flex gap-2\">",
+            "<div :if={@a} class=\"flex gap-2\">",
+            "<div id={@id} class='flex gap-2'>",
+            "<div id=<%= @id %> class=\"flex gap-2\">",
+        )
+
+        val failures = rows.mapNotNull { row ->
+            val tokens = printTokens(row)
+            val missing = listOf("XML_NAME ('class')", "XML_ATTRIBUTE_VALUE_TOKEN ('flex gap-2')")
+                .filterNot { it in tokens }
+            if (missing.isEmpty() && tokens.trimEnd().endsWith("XML_TAG_END ('>')")) null else "$row:\n$tokens"
+        } + listOfNotNull(
+            printTokens("<input id={@id} disabled>").takeUnless { "XML_NAME ('disabled')" in it }
+        )
+
+        assertEmpty(failures.joinToString("\n"), failures)
+    }
+
+    fun testTagEndAfterBraces() {
+        val rows = listOf(
+            "<div class={@x}/>" to "XML_EMPTY_ELEMENT_END ('/>')",
+            "<.icon name={@x} />" to "XML_EMPTY_ELEMENT_END ('/>')",
+            "<div class={@x}>" to "XML_TAG_END ('>')",
+        )
+
+        val failures = rows.mapNotNull { (row, last) ->
+            val tokens = printTokens(row)
+            if (tokens.trimEnd().endsWith(last)) null else "$row:\n$tokens"
+        }
+
+        assertEmpty(failures.joinToString("\n"), failures)
+    }
 }

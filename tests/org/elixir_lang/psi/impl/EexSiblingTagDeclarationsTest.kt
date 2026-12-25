@@ -27,6 +27,22 @@ class EexSiblingTagDeclarationsTest : PlatformTestCase() {
 
         val lastTag = tags.last()
         val place = PsiTreeUtil.findChildrenOfType(lastTag, Call::class.java).lastOrNull() ?: lastTag
+
+        assertAliasOffered(eex!!, lastTag, place)
+    }
+
+    /** An unclosed tag's tokens follow the `ElixirEex`, so a walk up from them asks it with an earlier sibling. */
+    fun testAWalkFromAfterTheTagsReadsThem() {
+        myFixture.configureByText("page.html.eex", "<% alias Foo.Bar %>\n<%= if g(@x) d")
+
+        val elixirRoot = checkNotNull(myFixture.file.viewProvider.getPsi(ElixirLanguage)) { "no Elixir root" }
+        val eex = checkNotNull(PsiTreeUtil.findChildOfType(elixirRoot, ElixirEex::class.java)) { "no ElixirEex" }
+        val after = checkNotNull(eex.nextSibling) { "nothing follows the ElixirEex:\n" + elixirRoot.text }
+
+        assertAliasOffered(eex, after, after)
+    }
+
+    private fun assertAliasOffered(eex: ElixirEex, lastParent: PsiElement, place: PsiElement) {
         val seen = mutableListOf<PsiElement>()
         val recorder = object : PsiScopeProcessor {
             override fun execute(element: PsiElement, state: ResolveState): Boolean {
@@ -38,7 +54,7 @@ class EexSiblingTagDeclarationsTest : PlatformTestCase() {
             override fun handleEvent(event: PsiScopeProcessor.Event, associated: Any?) {}
         }
 
-        eex!!.processDeclarations(recorder, ResolveState.initial(), lastTag, place)
+        eex.processDeclarations(recorder, ResolveState.initial(), lastParent, place)
 
         val descriptions = seen.joinToString("\n") { "  " + it::class.java.simpleName + " :: " + it.text.trim() }
         assertTrue(

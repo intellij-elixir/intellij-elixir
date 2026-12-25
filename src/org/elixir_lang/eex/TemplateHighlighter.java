@@ -29,7 +29,8 @@ public class TemplateHighlighter extends LayeredLexerEditorHighlighter {
                 ViewProvider.templateDataLanguage(project, virtualFile);
         SyntaxHighlighter dataHighlighter = TemplateDataHighlighter.of(dataLanguage, project, virtualFile);
 
-        registerLayer(Types.DATA, new LayerDescriptor(dataHighlighter, ""));
+        String separator = TemplateDataHighlighter.separator(dataLanguage, Language.INSTANCE);
+        registerLayer(Types.DATA, new LayerDescriptor(dataHighlighter, separator));
 
         SyntaxHighlighter elixirHighligher =
                 SyntaxHighlighterFactory.getSyntaxHighlighter(ElixirLanguage.INSTANCE, project, virtualFile);
