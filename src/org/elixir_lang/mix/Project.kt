@@ -261,7 +261,7 @@ object Project {
                 otpApp.root in ModuleRootManager.getInstance(named).contentRoots -> named to null
                 else -> null
             }
-        }.also { (module, _) -> otpApp.module = module }
+        }
     }
 
     /** [otpApp]'s new module [name], imported beside the apps at [importedRoots]. */
