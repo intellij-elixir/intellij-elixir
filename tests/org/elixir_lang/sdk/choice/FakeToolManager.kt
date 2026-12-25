@@ -16,10 +16,14 @@ import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.tool_manager.BuiltInToolManagers
 import org.elixir_lang.tool_manager.ElixirToolManager
 import org.elixir_lang.tool_manager.ToolEntry
+import org.elixir_lang.tool_manager.ToolManagerAnalysisListener
+import org.elixir_lang.tool_manager.ToolManagerAnalysisResult
 import org.elixir_lang.tool_manager.ToolManagerEnvironments
 import org.elixir_lang.tool_manager.ToolManagerRefreshTrigger
 import org.elixir_lang.tool_manager.ToolManagerResult
+import org.elixir_lang.tool_manager.ToolManagerScan
 import org.elixir_lang.tool_manager.ToolManagerScanListener
+import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.ToolManagerVersions
@@ -30,6 +34,7 @@ import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /** A tool manager whose answer per folder is [answer], recording what it was asked and where from. */
 internal class FakeToolManager(
@@ -175,6 +180,35 @@ internal fun scanAfter(project: Project, disposable: Disposable): (action: () ->
         SdkFixtures.waitUntil("a scan") { scans.get() > before }
     }
 }
+
+/** Starts [project]'s scan and analysis: tests run no startup activity, which is what starts them. */
+internal fun startScanning(project: Project) {
+    ToolManagerSdkAnalyser.getInstance(project)
+    ToolManagerSdkCheckerService.getInstance(project)
+}
+
+/** [project]'s analysis of a scan run now. */
+internal fun analysed(project: Project): ToolManagerAnalysisResult {
+    val connection = Disposer.newDisposable()
+    try {
+        val scan = AtomicReference<ToolManagerScan>()
+        val analysis = AtomicReference<ToolManagerAnalysisResult>()
+        startScanning(project)
+        project.messageBus.connect(connection).apply {
+            subscribe(ToolManagerSdkCheckerService.SCAN_TOPIC, ToolManagerScanListener { scan.set(it) })
+            subscribe(ToolManagerSdkAnalyser.ANALYSIS_TOPIC, ToolManagerAnalysisListener { if (it.isOf(scan.get())) analysis.set(it) })
+        }
+        ToolManagerSdkCheckerService.getInstance(project).requestScan()
+        SdkFixtures.waitUntil("an analysis of a new scan") { analysis.get() != null }
+        return analysis.get()
+    } finally {
+        Disposer.dispose(connection)
+    }
+}
+
+/** Whether this is [scan]'s analysis: one an older scan began can end after [scan]. */
+private fun ToolManagerAnalysisResult.isOf(scan: ToolManagerScan?): Boolean =
+    scan != null && use == scan.use && pins.values.flatten().toSet() == scan.answers.values.flatten().toSet()
 
 /** The variables a test's tool manager environment sets, and the line `env` prints for them. */
 internal val TOOL_MANAGER_PROBE = mapOf("TOOL_MANAGER_PROBE" to "from-tool-manager")

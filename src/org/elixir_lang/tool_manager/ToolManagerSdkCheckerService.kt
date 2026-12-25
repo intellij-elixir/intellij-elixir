@@ -118,16 +118,16 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
                         LOG.trace("No Elixir content roots found, skipping scan")
                         return@collect
                     }
-                    val results = withContext(Dispatchers.IO) {
+                    val scan = withContext(Dispatchers.IO) {
                         checker.resolveVersions(contentRoots)
                     }
-                    LOG.debug("Scan complete for '${project.name}', publishing ${results.size} result(s)")
-                    project.messageBus.syncPublisher(SCAN_TOPIC).scanCompleted(results)
+                    LOG.debug("Scan complete for '${project.name}', publishing ${scan.answers.size} result(s)")
+                    project.messageBus.syncPublisher(SCAN_TOPIC).scanCompleted(scan)
 
                     // Reinstall refresh triggers after each scan so dynamically discovered
                     // file lists (e.g. from `mise config ls`) stay up to date.
                     withContext(Dispatchers.IO) {
-                        installRefreshTrigger(contentRoots, results)
+                        installRefreshTrigger(contentRoots, scan.chosenAnswers)
                     }
                 }
         }

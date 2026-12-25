@@ -39,7 +39,7 @@ class ToolManagerSdkCheckerTest : PlatformTestCase() {
         ToolManagerSettings.adopt(project, ToolManagerOptIns(b.name, environment = false))
         ToolManagerSettings.adopt(project, ToolManagerOptIns(a.name, environment = false))
 
-        val results = checker.resolveVersions(listOf(contentRoot))
+        val results = checker.resolveVersions(listOf(contentRoot)).chosenAnswers
         val (issues, _) = detect(
             moduleData("app", elixirHome = "/a/installs/elixir/1.18.4", elixirVersion = "1.18.4", contentRoot = contentRoot),
             results = results,
@@ -55,10 +55,12 @@ class ToolManagerSdkCheckerTest : PlatformTestCase() {
         a.pins("/a/installs/elixir/1.18.4", null)
         ToolManagerSettings.adopt(project, ToolManagerOptIns(a.name, environment = false))
 
-        val results = untrusted(project) { checker.resolveVersions(listOf(Paths.get("/project"))) }
+        val root = Paths.get("/project")
+
+        val scan = untrusted(project) { checker.resolveVersions(listOf(root)) }
 
         assertEquals(emptyList<Path>(), a.asked)
-        assertEquals(listOf(null), results.values.toList())
+        assertEquals(ToolManagerScan(ToolManagerUse.Untrusted, mapOf(root to emptyList())), scan)
     }
 
     fun testUntrustingTheProjectDuringAScanAsksNothingAboutTheNextRoot() {
@@ -72,15 +74,21 @@ class ToolManagerSdkCheckerTest : PlatformTestCase() {
         assertEquals(listOf(first), a.asked)
     }
 
-    fun testNothingIsConfiguredBeforeAChoice() {
-        val a = FakeToolManager("a").install(testRootDisposable)
-        a.pins("/a/installs/elixir/1.18.4", null)
+    fun testAnUndecidedScanAsksEachToolManagerAndConfiguresNothing() {
+        val a = FakeToolManager("a")
+        val b = FakeToolManager("b")
+        FakeToolManager.install(testRootDisposable, a, b)
+        val pinsOfA = a.success(elixirEntry("1.18.4", "/a/installs/elixir/1.18.4"), null)
+        val pinsOfB = b.success(elixirEntry("1.17.3", "/b/installs/elixir/1.17.3"), null)
+        a.answer = { pinsOfA }
+        b.answer = { pinsOfB }
         ToolManagerSettings.getInstance(project).loadState(ToolManagerSettingsState())
+        val root = Paths.get("/project")
 
-        val results = checker.resolveVersions(listOf(Paths.get("/project")))
+        val scan = checker.resolveVersions(listOf(root))
 
-        assertEquals(emptyList<Path>(), a.asked)
-        assertEquals(listOf(null), results.values.toList())
+        assertEquals(ToolManagerScan(ToolManagerUse.Undecided, mapOf(root to listOf(pinsOfA, pinsOfB))), scan)
+        assertEquals(emptyMap<Path, ToolManagerResult?>(), scan.chosenAnswers)
     }
 
     fun testAStoredCanonicalHomeIsNotReadFromDiskAgain() {

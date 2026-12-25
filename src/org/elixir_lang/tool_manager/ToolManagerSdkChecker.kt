@@ -24,7 +24,7 @@ private val LOG = logger<ToolManagerSdkChecker>()
 
 /**
  * Handles the tool-manager side of the SDK notification scan:
- * collecting module data, resolving versions from the project's tool manager, detecting
+ * collecting module data, resolving versions from the project's tool managers, detecting
  * SDKs that are not the tool manager's installs, and building comparison tables.
  *
  * @param project       The project this checker operates on.
@@ -103,7 +103,7 @@ internal class ToolManagerSdkChecker(private val project: Project) {
     // -------------------------------------------------------------------------
 
     /**
-     * Queries the project's tool manager for each path in [contentRoots].
+     * Queries the project's tool managers for each path in [contentRoots]: the chosen one, or, before a choice, each.
      *
      * A [ToolManagerResult.Error] result is returned as-is (not skipped) so that
      * callers can surface the error to the user rather than silently treating the manager
@@ -111,8 +111,10 @@ internal class ToolManagerSdkChecker(private val project: Project) {
      *
      * Must NOT be called on the EDT or under a read lock - tool managers may spawn subprocesses.
      */
-    fun resolveVersions(contentRoots: List<Path>): Map<Path, ToolManagerResult?> =
-        resolveFirst({ listOfNotNull(ToolManagerUse.of(project).chosen) }, contentRoots)
+    fun resolveVersions(contentRoots: List<Path>): ToolManagerScan {
+        val use = ToolManagerUse.of(project)
+        return ToolManagerScan(use, resolveEach({ ToolManagerUse.of(project).pinReaders }, contentRoots))
+    }
 
     /**
      * Resolves symlinks in the module SDK homes and the install paths the results name: an SDK home picked through a
@@ -326,11 +328,13 @@ internal val Module.toolManagerFolder: Path?
  * Must NOT be called on the EDT or under a read lock - tool managers may spawn subprocesses.
  */
 internal fun resolveFirst(toolManagers: () -> List<ElixirToolManager>, contentRoots: List<Path>): Map<Path, ToolManagerResult?> =
-    contentRoots.associateWith { contentRoot ->
-        toolManagers().firstNotNullOfOrNull { manager ->
-            LOG.trace("resolveVersions: trying '${manager.name}' for $contentRoot")
-            manager.resolveVersions(contentRoot).also { result ->
-                LOG.trace("resolveVersions: '${manager.name}' returned $result for $contentRoot")
-            }
-        }
-    }
+    contentRoots.associateWith { contentRoot -> toolManagers().firstNotNullOfOrNull { it.pinsOf(contentRoot) } }
+
+/** As [resolveFirst], but every non-null answer: a root with none has an empty list. */
+internal fun resolveEach(toolManagers: () -> List<ElixirToolManager>, contentRoots: List<Path>): Map<Path, List<ToolManagerResult>> =
+    contentRoots.associateWith { contentRoot -> toolManagers().mapNotNull { it.pinsOf(contentRoot) } }
+
+private fun ElixirToolManager.pinsOf(contentRoot: Path): ToolManagerResult? {
+    LOG.trace("resolveVersions: trying '$name' for $contentRoot")
+    return resolveVersions(contentRoot).also { LOG.trace("resolveVersions: '$name' returned $it for $contentRoot") }
+}
