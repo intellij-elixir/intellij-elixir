@@ -3,6 +3,7 @@ package org.elixir_lang.mix.project._import
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.application.ex.ApplicationInfoEx
+import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.module.ModifiableModuleModel
 import com.intellij.openapi.module.Module
@@ -21,6 +22,7 @@ import org.elixir_lang.mix.Icons
 import org.elixir_lang.mix.Project.createModulesForOtpApps
 import org.elixir_lang.mix.project.ModuleShape
 import org.elixir_lang.mix.project.OtpApp
+import org.elixir_lang.mix.project.found.SeenMixProjects
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.sdk.choice.TakesSdkPick
 import org.elixir_lang.sdk.elixir.Type
@@ -116,6 +118,8 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkPick {
         artifactModel: ModifiableArtifactModel?
     ): List<Module> {
         val modules = createModulesForOtpApps(project, mySelectedOtpApps, moduleModel, myProjectRoot)
+        // The unticked apps too, so no later open makes them modules.
+        project.service<SeenMixProjects>().record(myFoundOtpApps.map(OtpApp::root))
 
         writePickTo(project, modules)
 
