@@ -8,6 +8,7 @@ import com.intellij.openapi.roots.ex.ProjectRootManagerEx
 import com.intellij.openapi.util.EmptyRunnable
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiManager
+import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.xml.XmlTag
 import org.elixir_lang.ElixirLanguage
@@ -114,6 +115,52 @@ class TemplateOwnerResolutionTest : LegSdkFixtureTestCase() {
         }.second
 
         assertEquals(emptyList<String>(), runs)
+    }
+
+    /**
+     * `lib/a/page.html.heex`, beside `A` but embedded by `B`, each aliasing `Repo` and `Badge` to modules of its own: read
+     * before `B` is held, the names are `A`'s, and once it is, with nothing edited, `B`'s.
+     */
+    fun testATemplatesAliasesAreItsOwners() {
+        demo() ?: return
+        addTemplate("lib/a/page.html.heex", "<Badge.show />{Repo.all()}")
+        for (name in listOf("One", "Two")) {
+            caller("defmodule $name.Repo do\n  def all, do: 1\nend\n", "lib/repo_$name.ex")
+            caller("defmodule $name.Badge do\n  def show(assigns), do: assigns\nend\n", "lib/badge_$name.ex")
+        }
+        caller("defmodule A do\n  alias One.{Badge, Repo}\nend\n", "lib/a.ex")
+        caller(
+            """
+            defmodule B do
+              use Phoenix.Component
+
+              alias Two.{Badge, Repo}
+
+              embed_templates "a/*"
+            end
+            """,
+            "lib/b.ex",
+        )
+        myFixture.configureFromExistingVirtualFile(myFixture.findFileInTempDir("lib/a/page.html.heex"))
+        val landings = {
+            listOf("all()", "show").map { called ->
+                myFixture.editor.caretModel.moveToOffset(myFixture.editor.document.text.indexOf(called) + 1)
+                destinationsAtCaret(this::place)
+            }
+        }
+        val changes = { PsiModificationTracker.getInstance(project).modificationCount }
+
+        val unheld = ExpanderWarmUp.getInstance(project).asynchronous(landings)
+        val before = changes()
+        warmed()
+        held(myFixture.psiManager.findFile(myFixture.findFileInTempDir("lib/b.ex"))!!)
+        val held = landings()
+
+        assertEquals(before, changes())
+        assertEquals(
+            listOf(listOf("lib/repo_One.ex:2", "lib/badge_One.ex:2"), listOf("lib/repo_Two.ex:2", "lib/badge_Two.ex:2")),
+            listOf(unheld, held)
+        )
     }
 
     /** The demo's dependencies as the module's, and the expander on; `null` on a leg other than its lock's. */

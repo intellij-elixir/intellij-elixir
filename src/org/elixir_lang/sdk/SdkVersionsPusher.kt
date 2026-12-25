@@ -14,6 +14,7 @@ import org.elixir_lang.ElixirFileType
 import org.elixir_lang.ElixirScriptFileType
 import org.elixir_lang.isElixirModule
 import org.elixir_lang.language_level.ElixirLanguageLevel
+import org.elixir_lang.psi.ElixirFile
 
 /**
  * Pushes the Elixir and Erlang/OTP versions of each Elixir module's SDK onto the module's directories, where they are
@@ -84,9 +85,7 @@ internal class SdkVersionsPusher : FilePropertyPusher<String> {
 internal val PARSED_AS_ELIXIR: Array<FileType> = arrayOf(
     ElixirFileType.INSTANCE,
     ElixirScriptFileType.INSTANCE,
-    org.elixir_lang.eex.file.Type.INSTANCE,
-    org.elixir_lang.leex.file.Type.INSTANCE,
-    org.elixir_lang.heex.file.Type.INSTANCE
+    *ElixirFile.TEMPLATE_TYPES.toTypedArray()
 )
 
 internal fun isParsedAsElixir(file: VirtualFile): Boolean = file.fileType in PARSED_AS_ELIXIR

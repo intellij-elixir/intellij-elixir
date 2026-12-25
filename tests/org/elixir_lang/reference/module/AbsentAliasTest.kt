@@ -1,7 +1,10 @@
 package org.elixir_lang.reference.module
 
+import com.intellij.lang.injection.InjectedLanguageManager
 import org.elixir_lang.code_insight.gotoDeclarationLinesAtCaret
 import org.elixir_lang.declaration.ExpanderSettingTestCase
+import org.elixir_lang.declaration.enableHtmlInjection
+import org.elixir_lang.injection.ElixirSigilInjector
 
 /**
  * Under `alias Src.Absent.Target, as: Short`, where no module `Src.Absent.Target` exists, `Short` is `Src.Absent.Target`
@@ -107,6 +110,34 @@ class AbsentAliasTest : ExpanderSettingTestCase() {
 
     fun testAGroupedAliasLandsAtItsLaterMembersModuleThoughTheEarliersExistsWithTheExpanderOn() =
         withTheExpanderOn { assertLandsAtTheLaterMember(earlierExists = true) }
+
+    fun testNameUnderAnAsNameOfAnAbsentModule() = assertLandsUnderAnAbsentModule()
+
+    fun testNameUnderAnAsNameOfAnAbsentModuleWithTheExpanderOn() = withTheExpanderOn { assertLandsUnderAnAbsentModule() }
+
+    /**
+     * Under `alias Long.Namespace, as: Short`, where `Long.Namespace.Sub` exists and `Long.Namespace` doesn't, Go To
+     * Declaration at `Sub` in `Short.Sub` lands at `Long.Namespace.Sub`, not at the project's `Short.Sub`, in the `.ex`,
+     * in a `~H` in it and in its template.
+     */
+    private fun assertLandsUnderAnAbsentModule() {
+        enableHtmlInjection(testRootDisposable)
+        InjectedLanguageManager.getInstance(project).registerMultiHostInjector(ElixirSigilInjector(), testRootDisposable)
+        myFixture.addFileToProject("short.ex", DECOY)
+        myFixture.addFileToProject("sub.ex", "defmodule Long.Namespace.Sub do\n  def w, do: 1\nend")
+        val reader = { body: String -> "defmodule Reader do\n  alias Long.Namespace, as: Short\n\n  def run(assigns), do: $body\nend" }
+        val landings = { file: String, text: String ->
+            myFixture.configureByText(file, text)
+            myFixture.gotoDeclarationLinesAtCaret()
+        }
+
+        val inSource = landings("reader.ex", reader("Short.S<caret>ub.w()"))
+        val inSigil = landings("reader.ex", reader("~H\"{Short.S<caret>ub.w()}\""))
+        val inTemplate = landings("reader.html.heex", "{Short.S<caret>ub.w()}")
+
+        val expected = listOf("defmodule Long.Namespace.Sub do")
+        assertEquals(listOf(expected, expected, expected), listOf(inSource, inSigil, inTemplate))
+    }
 
     /**
      * Go To Declaration at the use in `Outer` of a name a nested module aliases, which is under `Outer`, defined nowhere,

@@ -3,7 +3,7 @@ package org.elixir_lang.heex.reference
 /**
  * Find Usages on a plain Elixir function finds a `{some_function()}` call embedded in a `.heex` file
  * or a `~H` sigil. In a `.heex` file the ordinary `FunctionCallSiteMapper` call walk handles it; in a
- * `~H` sigil the word search lands on the HEEx root, which has no `Call`, so `embeddedCallUsage`
+ * `~H` sigil the word search lands on the HEEx root, which has no `Call`, so `embeddedElixir`
  * re-anchors it in the Elixir root.
  */
 class HeexEmbeddedCallFindUsagesTest : HeexHostTestCase() {

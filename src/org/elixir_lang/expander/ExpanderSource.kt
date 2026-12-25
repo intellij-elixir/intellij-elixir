@@ -822,13 +822,20 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         qualifier.takeUnless { isOpenQuoted(at, it) }?.let { receiver(at, it) }
 
     /**
-     * Whether a module is the one [qualifier] names as written: an atom's, or an alias's ([aliasNames]); `null` for any
-     * other qualifier.
+     * Whether a module is the one [qualifier] names as written: an atom's; the one [LexicalAliases] reads an alias or
+     * `__MODULE__` as, where the forms before it are known or a written `alias` binds its head; else any an alias may name
+     * ([aliasNames]); `null` for any other qualifier.
      */
     private fun writtenModule(qualifier: PsiElement): ((String) -> Boolean)? =
         when (val written = qualifier.stripAccessExpressionAndParentheses()) {
             is ElixirAtom -> written.indexName()?.let { atom -> { module -> module == atom } }
-            else -> aliasNames(qualifier)
+            // Asked first: reading the aliases in scope folds every form before the qualifier.
+            else -> written.takeIf { it is QualifiableAlias || isModuleItself(it) }
+                ?.let(LexicalAliases::named)
+                ?.takeIf { it.known || it.aliased }
+                ?.let { Module.indexName(it.module) }
+                ?.let { named -> { module -> module == named } }
+                ?: aliasNames(qualifier)
         }
 
     /**

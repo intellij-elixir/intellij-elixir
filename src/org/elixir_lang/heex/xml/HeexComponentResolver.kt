@@ -4,7 +4,6 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
-import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.xml.XmlTag
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ElixirLanguage
@@ -13,6 +12,7 @@ import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.declaration.Use
+import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver.languageLevelFor
 import org.elixir_lang.lowering.identifierAtomName
 import org.elixir_lang.psi.CallDefinitionClause
@@ -32,15 +32,24 @@ import org.elixir_lang.reference.resolver.Module as ModuleResolver
     /** Go To Declaration target: the def's name identifier, like a regular Elixir call site. */
     fun resolveDeclaration(tag: XmlTag): PsiElement? = resolveCall(tag)?.let(::declarationTarget)
 
-    /** The resolved `def`/`defp` clause, for Find Usages, Rename and Quick Docs. */
+    /**
+     * The resolved `def`/`defp` clause, for Find Usages, Rename and Quick Docs. The module the expander names for a
+     * template file may change with no PSI change, so it is kept until [ProjectModules.heldAnswers] moves.
+     */
     fun resolveCall(tag: XmlTag): Call? =
         CachedValuesManager.getCachedValue(tag) {
-            CachedValueProvider.Result.create(doResolveCall(tag), PsiModificationTracker.MODIFICATION_COUNT)
+            CachedValueProvider.Result.create(doResolveCall(tag), ProjectModules.getInstance(tag.project).heldAnswers)
         }
 
     /** The [FunctionSymbol]s of the resolved clause - one per arity a clause with defaults declares. */
     fun resolveFunctionSymbols(tag: XmlTag): List<FunctionSymbol> =
         resolveCall(tag)?.takeIf(CallDefinitionClause::`is`)?.let(FunctionSymbol::fromClause).orEmpty()
+
+    /** The modules [aliasChain], the remote component tag [tag]'s, names, `MyApp.Badge` of `<MyApp.Badge.show>`. */
+    @RequiresReadLock
+    fun resolveModules(tag: XmlTag, aliasChain: String): List<PsiElement> =
+        elixirRoot(tag)?.let { modules(aliasChain, it) }.orEmpty()
+
     /** The module's arity-1 call definitions, local-component candidates for tag-name completion. */
     @RequiresReadLock
     fun localComponentDefinitions(tag: XmlTag): List<Call> {
@@ -69,7 +78,7 @@ import org.elixir_lang.reference.resolver.Module as ModuleResolver
     // `.originalFile` recovers the real, on-disk file (with a real parent directory to search) when
     // `tag` comes from completion's throwaway dummy-identifier copy of the file; it is a no-op
     // otherwise.
-    private fun elixirRoot(tag: XmlTag): ElixirFile? =
+    fun elixirRoot(tag: XmlTag): ElixirFile? =
         tag.containingFile.originalFile.viewProvider.getPsi(ElixirLanguage) as? ElixirFile
 
     private fun atomName(functionName: String, elixirRoot: ElixirFile): String =
@@ -79,13 +88,13 @@ import org.elixir_lang.reference.resolver.Module as ModuleResolver
         target(Use.tag(tag, entrance, functionName))?.let(::source)
 
     private fun resolveRemoteCall(tag: XmlTag, aliasChain: String, functionName: String, entrance: PsiElement): Call? =
-        ModuleResolver
-            .resolve(entrance, aliasChain, false)
-            .filter { it.isValidResult }
-            .mapNotNull { it.element }
+        modules(aliasChain, entrance)
             .filter { it is Call && Stub.isModular(it) }
             .firstNotNullOfOrNull { modular -> target(Use.tag(tag, modular, functionName)) }
             ?.let(::source)
+
+    private fun modules(aliasChain: String, entrance: PsiElement): List<PsiElement> =
+        ModuleResolver.resolve(entrance, aliasChain, false).filter { it.isValidResult }.mapNotNull { it.element }
 
     /** What [use] resolves to, as a call of one argument at the same place does. */
     private fun target(use: Use.Tag): Found? {

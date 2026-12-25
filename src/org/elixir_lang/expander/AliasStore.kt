@@ -22,7 +22,10 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.TAP_AND_THEN_MACROS
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElementLowering
 import org.elixir_lang.lowering.ElixirAst
+import org.elixir_lang.psi.Branches
 import org.elixir_lang.psi.CallDefinitionClause
+import org.elixir_lang.psi.ElixirEex
+import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.ElixirStabBody
 import org.elixir_lang.psi.Module as DefModule
 import org.elixir_lang.psi.QuoteMacro
@@ -84,7 +87,7 @@ enum class AliasStore {
  * - A call these say stores none may store one where a call in its arguments that Elixir expands where it is written,
  *   as [argumentsStore] reads them, reaches a macro that stores one.
  *
- * Each call's answer is kept until the PSI changes, so a call is read once however many calls after it read it.
+ * Each call's answer is kept as [cached] says, so a call is read once however many calls after it read it.
  */
 @RequiresReadLock
 fun aliasStore(call: Call, level: ElixirLanguageLevel): AliasStore =
@@ -100,15 +103,19 @@ fun aliasStore(call: Call, level: ElixirLanguageLevel): AliasStore =
 
 private val ALIAS_STORES = LevelCache<AliasStore>("org.elixir_lang.expander.aliasStore")
 
-/** The keys an answer for each language level is kept with an element under: [held] until the PSI changes, [building] while stubs build. */
+/**
+ * The keys an answer for each language level is [cached] with an element under: [building] while stubs build, else
+ * [held].
+ */
 internal class LevelCache<T : Any>(name: String) {
     val held = Key.create<CachedValue<ConcurrentHashMap<ElixirLanguageLevel, T>>>(name)
     val building = Key.create<StubBuildCachedValue<ConcurrentHashMap<ElixirLanguageLevel, T>>>("$name.stub.building")
 }
 
 /**
- * What [compute] gives for [element] at [level], kept with [element] under [cache] until the PSI changes, or, while
- * stubs build, which reads a stub-building file's aliases, for that build.
+ * What [compute] gives for [element] at [level], kept with [element] under [cache] until the PSI changes, or in a
+ * template file until the module that compiles it may have, or, while stubs build, which reads a stub-building file's
+ * aliases, for that build.
  */
 @RequiresReadLock
 internal fun <T : Any> cached(
@@ -121,7 +128,13 @@ internal fun <T : Any> cached(
         StubBuildCachedValuesManager.getCachedValueIfBuildingStubs(element, cache.building, Unit) { ConcurrentHashMap() }
     } else {
         CachedValuesManager.getCachedValue(element, cache.held) {
-            CachedValueProvider.Result.create(ConcurrentHashMap<ElixirLanguageLevel, T>(), PsiModificationTracker.MODIFICATION_COUNT)
+            val tracker = if ((element.containingFile as? ElixirFile)?.isTemplate() == true) {
+                ProjectModules.getInstance(element.project).heldAnswers
+            } else {
+                PsiModificationTracker.MODIFICATION_COUNT
+            }
+
+            CachedValueProvider.Result.create(ConcurrentHashMap<ElixirLanguageLevel, T>(), tracker)
         }
     }.getOrPut(level, compute)
 
@@ -208,8 +221,8 @@ private fun macroCode(call: Call, level: ElixirLanguageLevel): List<PsiElement> 
  * Whether [call], reaching a macro of the modules [macroModules] gives it at [level] where it reaches one, is known to
  * call a function: it has a qualifier, and reaches none, to a module that isn't [Env.defaultRequires]'s only where no
  * `require`, `import` or `use` written before it names that module; `false` where [macroModules] gives none. A call
- * with no qualifier may reach a macro its own module defines, or one an `import` brings. Each call's is kept until the
- * PSI changes, as [aliasStore]'s is.
+ * with no qualifier may reach a macro its own module defines, or one an `import` brings. Each call's is kept as
+ * [cached] says.
  */
 @RequiresReadLock
 internal fun callsAFunction(call: Call, level: ElixirLanguageLevel): Boolean =
@@ -401,19 +414,22 @@ private fun mayName(directive: Call, module: String, level: ElixirLanguageLevel)
 /**
  * The calls written before [element] in the scopes that hold it, below [until] or else its file, the nearest first:
  * each one that is a call, and the [exposedCalls] of a statement that isn't, such as a list, whose elements Elixir
- * expands where it is written. Another branch of an `if` or `case`, or a function's head, is no statement.
+ * expands where it is written, or a template's tag. Another branch of an `if` or `case`, or a function's head, is no
+ * statement.
  */
 private fun earlierInScope(element: PsiElement, until: PsiElement? = null): Sequence<Call> =
     scopes(element, withSelf = true, until)
         .flatMap { it.siblingExpressions(forward = false, withSelf = false) }
-        .flatMap { earlier ->
-            when {
-                earlier is Call && CallDefinitionClause.isWrittenHead(SyntacticCall.of(earlier)) -> emptySequence()
-                earlier is Call -> sequenceOf(earlier)
-                earlier.parent is PsiFile || earlier.parent is ElixirStabBody -> exposedCalls(earlier, emptyList())
-                else -> emptySequence()
-            }
-        }
+        .flatMap(::callsOf)
+
+/** [written], where it is a call, or the [exposedCalls] of a statement that isn't, as [earlierInScope] reads them. */
+private fun callsOf(written: PsiElement): Sequence<Call> =
+    when {
+        written is Call && CallDefinitionClause.isWrittenHead(SyntacticCall.of(written)) -> emptySequence()
+        written is Call -> sequenceOf(written)
+        written.parent.let { it is PsiFile || it is ElixirStabBody || it is ElixirEex } -> exposedCalls(written, emptyList())
+        else -> emptySequence()
+    }
 
 /**
  * The calls that [reachesDirective] among those [earlierInScope] than [call] and their [expandedArguments]: they reach
@@ -432,6 +448,11 @@ private fun directivesBefore(call: Call, level: ElixirLanguageLevel): Sequence<C
 @RequiresReadLock
 internal fun aliasingForms(element: PsiElement, level: ElixirLanguageLevel, until: PsiElement? = null): Sequence<Call> =
     enclosingDefinitions(element, level, until) + earlierInScope(element, until)
+
+/** The calls, in their file, whose aliases reach code written after the last statement of [modular]'s [body]. */
+@RequiresReadLock
+internal fun aliasingFormsAtEnd(modular: Call, body: PsiElement, level: ElixirLanguageLevel): Sequence<Call> =
+    aliasingForms(body, level) + Branches(modular).primaryChildExpressions.flatMap(::callsOf)
 
 /**
  * The calls whose body holds [element], below [until] or else its file, that store an alias where they are written, as

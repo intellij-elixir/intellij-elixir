@@ -858,7 +858,7 @@ calls.ex@0027	{:local_call, ~c"local"}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/
 calls.ex@0028	{:local_or_var, ~c"x"}	{:local_or_var, ~c"x"} 27-28	-	-	[defmodule/2@1 []@0 {}/2@1 def/1@0 local/1@0]	7 call:7 ~c"x"	27-28	[defmodule/2@1 []@0 {}/2@1 def/2@0 local/1@0]	agree	agree	agree	agree	-
 calls.ex@0029	:none	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/1@0]	none	_-29	[defmodule/2@1 []@0 {}/2@1 def/2@1]	-	-	-	-	-
 calls.ex@0030	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1]	179 call:179 ~c""	30-30	[defmodule/2@1 []@0 {}/2@1 def/2@1]	agree	agree	-	agree	-
-calls.ex@0031	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1]	179 call:179 ~c""	31-33	[defmodule/2@1 []@0 {}/2@1 def/2@1]	agree	agree	-	agree	-
+calls.ex@0031	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1]	180 call:180 ~c""	31-33	[defmodule/2@1 []@0 {}/2@1 def/2@1]	agree	agree	-	agree	-
 calls.ex@0032	{:local_or_var, ~c"d"}	{:key, ~c"do"} 31-33	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1]	32 call:32 ~c"d"	31-33	[defmodule/2@1 []@0 {}/2@1 def/2@1]	agree	agree	agree	agree	-
 calls.ex@0033	{:local_or_var, ~c"do"}	{:key, ~c"do"} 31-33	-	-	{:error, _}	none	_-33	[defmodule/2@1 []@0 {}/2@1 def/2@1]	-	empty	agree	-	-
 calls.ex@0034	{:unquoted_atom, ~c""}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1]	none	_-34	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1]	-	-	-	agree	-
@@ -2351,8 +2351,8 @@ remote.ex@0035	{:local_call, ~c"wor"}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/1
 remote.ex@0036	{:local_or_var, ~c"x"}	{:local_or_var, ~c"x"} 35-36	-	-	[defmodule/2@1 []@0 {}/2@1 def/1@0 wor/1@0]	7 call:7 ~c"x"	35-36	[defmodule/2@1 []@0 {}/2@1 def/2@0 wor/1@0]	agree	agree	agree	agree	-
 remote.ex@0037	:none	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/1@0]	none	_-37	[defmodule/2@1 []@0 {}/2@1 def/2@1]	-	-	-	-	-
 remote.ex@0038	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1]	179 call:179 ~c""	38-38	[defmodule/2@1 []@0 {}/2@1 def/2@1]	agree	agree	-	agree	-
-remote.ex@0039	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1]	179 call:179 ~c""	39-41	[defmodule/2@1 []@0 {}/2@1 def/2@1]	agree	agree	-	agree	-
-remote.ex@0040	{:local_or_var, ~c"d"}	{:key, ~c"do"} 39-41	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1]	32 call:32 ~c"d"	39-41	[defmodule/2@1 []@0 {}/2@1 def/2@1]	agree	agree	agree	agree	-
+remote.ex@0039	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1]	181 call:181 ~c""	39-41	[defmodule/2@1 []@0 {}/2@1 def/2@1]	agree	agree	-	agree	-
+remote.ex@0040	{:local_or_var, ~c"d"}	{:key, ~c"do"} 39-41	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1]	33 call:33 ~c"d"	39-41	[defmodule/2@1 []@0 {}/2@1 def/2@1]	agree	agree	agree	agree	-
 remote.ex@0041	{:local_or_var, ~c"do"}	{:key, ~c"do"} 39-41	-	-	{:error, _}	none	_-41	[defmodule/2@1 []@0 {}/2@1 def/2@1]	-	empty	agree	-	-
 remote.ex@0042	{:unquoted_atom, ~c""}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1]	none	_-42	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1]	-	-	-	agree	-
 remote.ex@0043	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1]	182 call:182 ~c""	43-44	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1]	agree	agree	-	agree	-
@@ -2374,7 +2374,7 @@ remote.ex@0058	{:local_call, ~c"valid?"}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 de
 remote.ex@0059	{:local_or_var, ~c"x"}	{:local_or_var, ~c"x"} 58-59	-	-	[defmodule/2@1 []@0 {}/2@1 def/1@0 valid?/1@0]	7 call:7 ~c"x"	58-59	[defmodule/2@1 []@0 {}/2@1 def/2@0 valid?/1@0]	agree	agree	agree	agree	-
 remote.ex@0060	:none	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/1@0]	none	_-60	[defmodule/2@1 []@0 {}/2@1 def/2@1]	-	-	-	-	-
 remote.ex@0061	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1]	180 call:180 ~c""	61-61	[defmodule/2@1 []@0 {}/2@1 def/2@1]	agree	agree	-	agree	-
-remote.ex@0062	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1]	180 call:180 ~c""	62-64	[defmodule/2@1 []@0 {}/2@1 def/2@1]	agree	agree	-	agree	-
+remote.ex@0062	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1]	181 call:181 ~c""	62-64	[defmodule/2@1 []@0 {}/2@1 def/2@1]	agree	agree	-	agree	-
 remote.ex@0063	{:local_or_var, ~c"d"}	{:key, ~c"do"} 62-64	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1]	32 call:32 ~c"d"	62-64	[defmodule/2@1 []@0 {}/2@1 def/2@1]	agree	agree	agree	agree	-
 remote.ex@0064	{:local_or_var, ~c"do"}	{:key, ~c"do"} 62-64	-	-	{:error, _}	none	_-64	[defmodule/2@1 []@0 {}/2@1 def/2@1]	-	empty	agree	-	-
 remote.ex@0065	{:unquoted_atom, ~c""}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1]	none	_-65	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1]	-	-	-	agree	-
