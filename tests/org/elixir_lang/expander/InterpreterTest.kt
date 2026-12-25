@@ -3183,6 +3183,127 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             tables = true,
         )
 
+    /** A variable a pattern's macro binds holds the module, as one written there does. */
+    fun testADeclinedForWritingThroughAVariableAMacroInAHeadBindsMarksWhatItWrites() =
+        assertFile(
+            "defmodule Callee do\n  defmacrop bind, do: quote(do: var!(n))\n  def w(x), do: Module.put_attribute(x, :written, :p)\n  def f(bind()), do: w(n)\nend\n$GIVEN_TO_CALLEE_F",
+            "top expanded\nmodule Elixir.Callee compiled [bind/0 defmacrop, f/1 def, w/1 def]\nmodule Elixir.M stopped `unquote(@written)` [o/0 def]",
+            tables = true,
+        )
+
+    fun testADeclinedForWritingThroughAVariableAMacroInAMatchBindsMarksWhatItWrites() =
+        assertFile(
+            "defmodule Callee do\n  defmacrop bind, do: quote(do: var!(n))\n  def w(x), do: Module.put_attribute(x, :written, :p)\n  def f(m) do\n    bind() = m\n    w(n)\n  end\nend\n$GIVEN_TO_CALLEE_F",
+            "top expanded\nmodule Elixir.Callee compiled [bind/0 defmacrop, f/1 def, w/1 def]\nmodule Elixir.M stopped `unquote(@written)` [o/0 def]",
+            tables = true,
+        )
+
+    fun testADeclinedForWritingThroughAVariableAMacroInACaseBindsMarksWhatItWrites() =
+        assertFile(
+            "defmodule Callee do\n  defmacrop bind, do: quote(do: var!(n))\n  defmacrop read, do: quote(do: var!(n))\n  def w(x), do: Module.put_attribute(x, :written, :p)\n  def f(m) do\n    case m do\n      bind() -> w(read())\n    end\n  end\nend\n$GIVEN_TO_CALLEE_F",
+            "top expanded\nmodule Elixir.Callee compiled [bind/0 defmacrop, f/1 def, read/0 defmacrop, w/1 def]\nmodule Elixir.M stopped `unquote(@written)` [o/0 def]",
+            tables = true,
+        )
+
+    fun testADeclinedForWritingThroughAVariableAMacroInAGeneratorBindsMarksWhatItWrites() =
+        assertFile(
+            "defmodule Callee do\n  defmacrop bind, do: quote(do: var!(n))\n  def w(x), do: Module.put_attribute(x, :written, :p)\n  def f(m) do\n    for bind() <- [m], do: w(n)\n  end\nend\n$GIVEN_TO_CALLEE_F",
+            "top expanded\nmodule Elixir.Callee compiled [bind/0 defmacrop, f/1 def, w/1 def]\nmodule Elixir.M stopped `unquote(@written)` [o/0 def]",
+            tables = true,
+        )
+
+    /** After `^n = m`, `n` holds the module too. */
+    fun testADeclinedForWritingThroughAPinnedVariableMarksWhatItWrites() =
+        assertFile(
+            "defmodule Callee do\n  def w(x), do: Module.put_attribute(x, :written, :p)\n  def f(m) do\n    n = String.to_atom(\"Elixir.M\")\n    ^n = m\n    w(n)\n  end\nend\n$GIVEN_TO_CALLEE_F",
+            "top expanded\nmodule Elixir.Callee compiled [f/1 def, w/1 def]\nmodule Elixir.M stopped `unquote(@written)` [o/0 def]",
+            tables = true,
+        )
+
+    fun testADeclinedForWritingThroughAListAMacroInAGeneratorNamesMarksWhatItWrites() =
+        assertFile(
+            "defmodule Callee do\n  defmacrop bind, do: quote(do: var!(n))\n  def f(m) do\n    for bind() <- Module.get_attribute(m, :names), do: Module.put_attribute(m, n, :p)\n  end\nend\ndefmodule M do\n  @names [:written]\n  @others [:other]\n  @other :o\n  @written :w\n  for _ <- String.to_charlist(inspect(self())) do\n    Callee.f(__MODULE__)\n  end\n  def unquote(@other)(), do: 1\n  def unquote(@written)(), do: 1\nend",
+            "top expanded\nmodule Elixir.Callee compiled [bind/0 defmacrop, f/1 def]\nmodule Elixir.M stopped `unquote(@written)` [o/0 def]",
+            tables = true,
+        )
+
+    fun testADeclinedForWritingThroughAListAGeneratorNamesWhoseVariableIsMatchedAgainMarksTheWholeModule() =
+        assertFile(
+            "defmodule Callee do\n  def f(m) do\n    for n <- Module.get_attribute(m, :names) do\n      n = :other\n      Module.put_attribute(m, n, :p)\n    end\n  end\nend\ndefmodule M do\n  @names [:written]\n  @others [:other]\n  @other :o\n  @written :w\n  for _ <- String.to_charlist(inspect(self())) do\n    Callee.f(__MODULE__)\n  end\n  def unquote(@other)(), do: 1\n  def unquote(@written)(), do: 1\nend",
+            "top expanded\nmodule Elixir.Callee compiled [f/1 def]\nmodule Elixir.M stopped `unquote(@other)` []",
+            tables = true,
+        )
+
+    fun testADeclinedForWritingThroughAListAGeneratorNamesWhoseVariableAClauseBindsMarksTheWholeModule() =
+        assertFile(
+            "defmodule Callee do\n  def f(m) do\n    for n <- Module.get_attribute(m, :names) do\n      case :other do\n        n -> Module.put_attribute(m, n, :p)\n      end\n    end\n  end\nend\ndefmodule M do\n  @names [:written]\n  @others [:other]\n  @other :o\n  @written :w\n  for _ <- String.to_charlist(inspect(self())) do\n    Callee.f(__MODULE__)\n  end\n  def unquote(@other)(), do: 1\n  def unquote(@written)(), do: 1\nend",
+            "top expanded\nmodule Elixir.Callee compiled [f/1 def]\nmodule Elixir.M stopped `unquote(@other)` []",
+            tables = true,
+        )
+
+    fun testADeclinedForWritingThroughAListAGeneratorInAGeneratorNamesByTheSameVariableMarksWhatItWrites() =
+        assertFile(
+            "defmodule Callee do\n  defmacrop bind, do: quote(do: var!(n))\n  def f(m) do\n    for n <- Module.get_attribute(m, :others) do\n      for bind() <- Module.get_attribute(m, :names), do: Module.put_attribute(m, n, :p)\n    end\n  end\nend\ndefmodule M do\n  @names [:written]\n  @others [:other]\n  @other :o\n  @written :w\n  for _ <- String.to_charlist(inspect(self())) do\n    Callee.f(__MODULE__)\n  end\n  def unquote(@other)(), do: 1\n  def unquote(@written)(), do: 1\nend",
+            "top expanded\nmodule Elixir.Callee compiled [bind/0 defmacrop, f/1 def]\nmodule Elixir.M stopped `unquote(@written)` [o/0 def]",
+            tables = true,
+        )
+
+    fun testADeclinedForWritingThroughAListAfterAnInnerGeneratorOfTheSameVariableMarksWhatTheOuterOneNames() =
+        assertFile(
+            "defmodule Callee do\n  def f(m) do\n    for n <- Module.get_attribute(m, :others) do\n      for n <- Module.get_attribute(m, :names), do: n\n      Module.put_attribute(m, n, :p)\n    end\n  end\nend\ndefmodule M do\n  @names [:written]\n  @others [:other]\n  @other :o\n  @written :w\n  for _ <- String.to_charlist(inspect(self())) do\n    Callee.f(__MODULE__)\n  end\n  def unquote(@other)(), do: 1\n  def unquote(@written)(), do: 1\nend",
+            "top expanded\nmodule Elixir.Callee compiled [f/1 def]\nmodule Elixir.M stopped `unquote(@other)` []",
+            tables = true,
+        )
+
+    fun testADeclinedForWritingThroughAListByAnotherVariableThanTheMacrosOwnMarksTheWholeModule() =
+        assertFile(
+            "defmodule Callee do\n  defmacrop bind, do: quote(do: n)\n  def f(m, n) do\n    for bind() <- Module.get_attribute(m, :names), do: Module.put_attribute(m, n, :p)\n  end\nend\ndefmodule M do\n  @names [:written]\n  @other :o\n  @written :w\n  for _ <- String.to_charlist(inspect(self())) do\n    Callee.f(__MODULE__, :other)\n  end\n  def unquote(@other)(), do: 1\n  def unquote(@written)(), do: 1\nend",
+            "top expanded\nmodule Elixir.Callee compiled [bind/0 defmacrop, f/2 def]\nmodule Elixir.M stopped `unquote(@other)` []",
+            tables = true,
+        )
+
+    fun testADeclinedForWritingThroughAListAWithElseReadingTheVariableFromBeforeItMarksTheWholeModule() =
+        assertFile(
+            "defmodule Callee do\n  def f(m) do\n    n = :other\n    with n <- Module.get_attribute(m, :names), true <- is_nil(n) do\n      n\n    else\n      _ -> Module.put_attribute(m, n, :p)\n    end\n  end\nend\ndefmodule M do\n  @names [:written]\n  @other :o\n  @written :w\n  for _ <- String.to_charlist(inspect(self())) do\n    Callee.f(__MODULE__)\n  end\n  def unquote(@other)(), do: 1\n  def unquote(@written)(), do: 1\nend",
+            "top expanded\nmodule Elixir.Callee compiled [f/1 def]\nmodule Elixir.M stopped `unquote(@other)` []",
+            tables = true,
+        )
+
+    fun testADeclinedForWritingThroughAListAForsIntoReadingTheVariableFromBeforeItMarksTheWholeModule() =
+        assertFile(
+            "defmodule Callee do\n  def f(m) do\n    n = :other\n    for n <- Module.get_attribute(m, :names), into: (Module.put_attribute(m, n, :p); []), do: n\n  end\nend\ndefmodule M do\n  @names [:written]\n  @other :o\n  @written :w\n  for _ <- String.to_charlist(inspect(self())) do\n    Callee.f(__MODULE__)\n  end\n  def unquote(@other)(), do: 1\n  def unquote(@written)(), do: 1\nend",
+            "top expanded\nmodule Elixir.Callee compiled [f/1 def]\nmodule Elixir.M stopped `unquote(@other)` []",
+            tables = true,
+        )
+
+    fun testADeclinedForWritingThroughAListAForsReduceReadingTheVariableFromBeforeItMarksTheWholeModule() =
+        assertFile(
+            "defmodule Callee do\n  def f(m) do\n    n = :other\n    for n <- Module.get_attribute(m, :names), reduce: (Module.put_attribute(m, n, :p); 0) do\n      acc -> acc\n    end\n  end\nend\ndefmodule M do\n  @names [:written]\n  @other :o\n  @written :w\n  for _ <- String.to_charlist(inspect(self())) do\n    Callee.f(__MODULE__)\n  end\n  def unquote(@other)(), do: 1\n  def unquote(@written)(), do: 1\nend",
+            "top expanded\nmodule Elixir.Callee compiled [f/1 def]\nmodule Elixir.M stopped `unquote(@other)` []",
+            tables = true,
+        )
+
+    fun testADeclinedForWritingThroughAListAWithElseInAForReadingTheForsVariableMarksWhatTheForNames() =
+        assertFile(
+            "defmodule Callee do\n  def f(m) do\n    for n <- Module.get_attribute(m, :others) do\n      with n <- Module.get_attribute(m, :names), true <- is_atom(n) do\n        n\n      else\n        _ -> Module.put_attribute(m, n, :p)\n      end\n    end\n  end\nend\ndefmodule M do\n  @names [:written]\n  @others [:other]\n  @other :o\n  @written :w\n  for _ <- String.to_charlist(inspect(self())) do\n    Callee.f(__MODULE__)\n  end\n  def unquote(@other)(), do: 1\n  def unquote(@written)(), do: 1\nend",
+            "top expanded\nmodule Elixir.Callee compiled [f/1 def]\nmodule Elixir.M stopped `unquote(@other)` []",
+            tables = true,
+        )
+
+    fun testADeclinedForWritingThroughAListReadOfAVariableBoundToAnotherModuleMarksTheWholeModule() =
+        assertFile(
+            "defmodule Callee do\n  def f(m) do\n    g = m\n    m = Outer\n    for n <- Module.get_attribute(m, :names), do: Module.put_attribute(g, n, :p)\n  end\nend\ndefmodule M do\n  @names [:written]\n  @other :o\n  @written :w\n  for _ <- String.to_charlist(inspect(self())) do\n    Callee.f(__MODULE__)\n  end\n  def unquote(@other)(), do: 1\n  def unquote(@written)(), do: 1\nend",
+            "top expanded\nmodule Elixir.Callee compiled [f/1 def]\nmodule Elixir.M stopped `unquote(@other)` []",
+            tables = true,
+        )
+
+    fun testADeclinedForWritingThroughAListReadOfAMacroBoundVariableBoundToAnotherModuleMarksTheWholeModule() =
+        assertFile(
+            "defmodule Callee do\n  defmacrop bind, do: quote(do: var!(n))\n  def f(m) do\n    for bind() <- [m] do\n      n = Outer\n      for a <- Module.get_attribute(n, :names), do: Module.put_attribute(m, a, :p)\n    end\n  end\nend\ndefmodule M do\n  @names [:written]\n  @other :o\n  @written :w\n  for _ <- String.to_charlist(inspect(self())) do\n    Callee.f(__MODULE__)\n  end\n  def unquote(@other)(), do: 1\n  def unquote(@written)(), do: 1\nend",
+            "top expanded\nmodule Elixir.Callee compiled [bind/0 defmacrop, f/1 def]\nmodule Elixir.M stopped `unquote(@other)` []",
+            tables = true,
+        )
+
     /** A known divergence: a call followed into an Elixir callee's clauses has its arguments unread, so Elixir's `:p` is read as `:w`. */
     fun testADeclinedForMissesAWriteInAnArgumentOfAFollowedCall() =
         assertFile(

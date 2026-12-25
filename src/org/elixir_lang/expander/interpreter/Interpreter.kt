@@ -380,17 +380,28 @@ internal class Frame(
     fun unbind(patterns: List<ElixirAst>) = eachBinding(patterns) { vars.remove(it) }
 
     /** [action] on the binding of each variable [patterns] bind. */
-    private inline fun eachBinding(patterns: List<ElixirAst>, action: (Binding) -> Unit) {
+    private inline fun eachBinding(patterns: List<ElixirAst>, action: (Binding) -> Unit) =
+        eachVariable(patterns) { variable, pinned -> if (!pinned) binding(variable)?.let(action) }
+
+    /**
+     * [action] on each variable [patterns] bind or `^` pins, but `_`, read from what each pattern expands to
+     * ([expanded]).
+     */
+    inline fun eachVariable(patterns: List<ElixirAst>, action: (variable: ElixirAst, pinned: Boolean) -> Unit) {
         val pending = ArrayDeque(patterns)
 
         while (pending.isNotEmpty()) {
             ProgressManager.checkCanceled()
 
-            val node = pending.removeLast()
+            val node = expanded(pending.removeLast())
 
             when {
-                isVariable(node) -> if (!isUnderscore(node)) binding(node)?.let(action)
-                isCall(node, "^", 1) -> {}
+                isVariable(node) -> if (!isUnderscore(node)) action(node, false)
+                isCall(node, "^", 1) -> {
+                    val pinned = expanded((node as ElixirAst.Call).arguments!!.single())
+
+                    if (isVariable(pinned)) action(pinned, true)
+                }
                 // A segment's type and size bind nothing.
                 isCall(node, "::", 2) -> pending.add((node as ElixirAst.Call).arguments!!.first())
                 else -> pending.addAll(children(node))
@@ -1126,7 +1137,7 @@ internal class Evaluation(
                 using(use.ofPartsOf(node)) { placed(OtpErlangTuple(parts(node.elements, frame).toTypedArray()), node, frame) }
             is ElixirAst.Block -> block(node.expressions, frame, tail)
             is ElixirAst.Alias -> if (frame.source) value(node, frame).also { made(it, node, frame) } else decline("an alias in debug info")
-            is ElixirAst.Placeholder -> decline("a placeholder")
+            is ElixirAst.Placeholder -> if (node.stopsExpansion) decline("a placeholder") else Unknown
             // A function's arguments are read wherever it is called ([operands]).
             is ElixirAst.Call -> using(use.ofPartsOf(node)) { evalCall(node, frame, tail) }
             is ElixirAst.Value -> node.term
@@ -2167,18 +2178,18 @@ internal class Evaluation(
             val frame = Frame(clauses)
 
             return bodies.all { clause ->
-                val held = HashSet<String>()
+                val held = HashMap<String, MutableSet<Binding?>>()
 
-                for (position in positions) clause.args.getOrNull(position)?.let { variables(it, held) }
+                variables(positions.mapNotNull(clause.args::getOrNull), frame, held)
                 clause.body?.let { walk(it, frame, held, HashMap()) } == true
             }
         }
 
         /** Adds what [call], in code of the module itself, writes to [names]; `false` where it can't. */
-        fun effect(call: ElixirAst.Call, frame: Frame): Boolean = walk(call, frame, HashSet(), HashMap())
+        fun effect(call: ElixirAst.Call, frame: Frame): Boolean = walk(call, frame, HashMap(), HashMap())
 
-        /** Adds what [node] writes to [names], [held] the variables that hold the module; `false` where it can't. */
-        private fun walk(node: ElixirAst, frame: Frame, held: MutableSet<String>, listed: MutableMap<String, List<String>>): Boolean {
+        /** Adds what [node] writes to [names], [held] the variables that hold the module, by name; `false` where it can't. */
+        private fun walk(node: ElixirAst, frame: Frame, held: MutableMap<String, MutableSet<Binding?>>, listed: MutableMap<Binding, List<String>>): Boolean {
             ProgressManager.checkCanceled()
 
             val expanded = frame.expanded(node)
@@ -2197,10 +2208,10 @@ internal class Evaluation(
                 isCall(expanded, "=", 2) -> {
                     val right = walk(args[1], frame, held, listed)
 
-                    if (holds(args[1], frame, held)) variables(args[0], held)
+                    if (holds(args[1], frame, held)) variables(listOf(args[0]), frame, held)
                     return right
                 }
-                isCall(expanded, "case", 2) && holds(args[0], frame, held) -> variables(args[1], held)
+                isCall(expanded, "case", 2) && holds(args[0], frame, held) -> variables(listOf(args[1]), frame, held)
                 isCall(expanded, "<-", 2) -> generator(args[0], args[1], frame, held, listed)
             }
 
@@ -2225,8 +2236,8 @@ internal class Evaluation(
         }
 
         /** The generator [pattern] `<-` [enumerable]: its elements hold the module where it does, or are named by it. */
-        private fun generator(pattern: ElixirAst, enumerable: ElixirAst, frame: Frame, held: MutableSet<String>, listed: MutableMap<String, List<String>>) {
-            if (holds(enumerable, frame, held)) variables(pattern, held)
+        private fun generator(pattern: ElixirAst, enumerable: ElixirAst, frame: Frame, held: MutableMap<String, MutableSet<Binding?>>, listed: MutableMap<Binding, List<String>>) {
+            if (holds(enumerable, frame, held)) variables(listOf(pattern), frame, held)
 
             val attribute = attributeRead(enumerable, frame, held) ?: return
 
@@ -2235,17 +2246,21 @@ internal class Evaluation(
             val value = natives.attributeAt(given, attribute) as? OtpErlangList ?: return
             val elements = value.elements().map { (it as? OtpErlangAtom)?.atomValue() ?: return }
 
-            if (isVariable(pattern)) listed[variableName(pattern)] = elements
+            frame.binding(frame.expanded(pattern))?.let { listed[it] = elements }
         }
 
         /** The attribute of the module that [node] reads by a literal name, where it is such a read. */
-        private fun attributeRead(node: ElixirAst, frame: Frame, held: Set<String>): String? {
+        private fun attributeRead(node: ElixirAst, frame: Frame, held: Map<String, Set<Binding?>>): String? {
             val call = frame.expanded(node) as? ElixirAst.Call ?: return null
             val args = call.arguments ?: return null
             val (module, function) = remoteOf(call, frame) ?: return null
 
             if (!natives.onlyReads(module, function, args.size) || args.size < 2) return null
-            if (!heldModule(args[0], frame, held)) return null
+            val receiver = frame.expanded(args[0])
+
+            if (!heldModule(receiver, frame, held)) return null
+            // A name is held once any variable of it is, but the attribute is of what this one is bound to.
+            if (isVariable(receiver) && held[variableName(receiver)]?.contains(frame.binding(receiver)) == false) return null
 
             return (frame.expanded(args[1]) as? ElixirAst.Literal.Atom)?.name
         }
@@ -2261,7 +2276,7 @@ internal class Evaluation(
             definition: () -> ModuleClauses.Definition? = { run.clausesOf(module)?.definitions[NameArity(function, arity)] },
         ): Boolean = nativeOnly(module, definition) && !natives.runsAFunction(module, function, arity)
 
-        private fun remote(module: String, function: String, args: List<ElixirAst>, frame: Frame, held: MutableSet<String>, listed: MutableMap<String, List<String>>): Boolean {
+        private fun remote(module: String, function: String, args: List<ElixirAst>, frame: Frame, held: MutableMap<String, MutableSet<Binding?>>, listed: MutableMap<Binding, List<String>>): Boolean {
             // A raise's arguments run before it and a `try` can catch it, so what they write is written. A message that
             // can't be read, as one interpolating the module, doesn't end the reading.
             if (natives.neverReturns(module, function, args.size)) {
@@ -2306,12 +2321,11 @@ internal class Evaluation(
          * Adds what `Module`'s writer [function] writes, its attribute named by a literal or by a variable [listed], as
          * its row in [ModuleEffects] has it. A delete known to change nothing writes nothing.
          */
-        private fun wrote(module: String, function: String, args: List<ElixirAst>, frame: Frame, listed: Map<String, List<String>>): Boolean {
+        private fun wrote(module: String, function: String, args: List<ElixirAst>, frame: Frame, listed: Map<Binding, List<String>>): Boolean {
             val attribute = args.getOrNull(1)?.let(frame::expanded) ?: return false
             val attributes = when {
                 attribute is ElixirAst.Literal.Atom -> listOf(attribute.name)
-                isVariable(attribute) -> listed[variableName(attribute)] ?: return false
-                else -> return false
+                else -> frame.binding(attribute)?.let(listed::get) ?: return false
             }
 
             return attributes.all { name ->
@@ -2330,7 +2344,7 @@ internal class Evaluation(
         }
 
         /** Whether [node] is the module, by its atom or a variable that holds it. */
-        private fun heldModule(node: ElixirAst, frame: Frame, held: Set<String>): Boolean =
+        private fun heldModule(node: ElixirAst, frame: Frame, held: Map<String, Set<Binding?>>): Boolean =
             when (val expanded = frame.expanded(node)) {
                 is ElixirAst.Literal.Atom -> expanded.name == given
                 else -> isVariable(expanded) &&
@@ -2340,7 +2354,7 @@ internal class Evaluation(
             }
 
         /** Whether [node]'s value may hold the module: code that only raises doesn't. */
-        private fun holds(node: ElixirAst, frame: Frame, held: Set<String>): Boolean {
+        private fun holds(node: ElixirAst, frame: Frame, held: Map<String, Set<Binding?>>): Boolean {
             val expanded = frame.expanded(node)
 
             if (heldModule(expanded, frame, held)) return true
@@ -2363,7 +2377,7 @@ internal class Evaluation(
         }
 
         /** Whether what [call], a read of an attribute, gives may hold the module: its value there, or the rest of [returned]. */
-        private fun readHolds(call: ElixirAst.Call, returned: List<ElixirAst>, frame: Frame, held: Set<String>): Boolean {
+        private fun readHolds(call: ElixirAst.Call, returned: List<ElixirAst>, frame: Frame, held: Map<String, Set<Binding?>>): Boolean {
             val attribute = attributeRead(call, frame, held) ?: return true
             val value = natives.attributeAt(given, attribute) ?: return true
 
@@ -2374,9 +2388,8 @@ internal class Evaluation(
 
         private fun valueHolds(value: OtpErlangObject): Boolean = !Given().apply { add(listOf(value), setOf(given)) }.none
 
-        private fun variables(pattern: ElixirAst, into: MutableSet<String>) {
-            if (isVariable(pattern)) into += variableName(pattern) else children(pattern).forEach { variables(it, into) }
-        }
+        private fun variables(patterns: List<ElixirAst>, frame: Frame, into: MutableMap<String, MutableSet<Binding?>>) =
+            frame.eachVariable(patterns) { variable, _ -> into.getOrPut(variableName(variable), ::HashSet) += frame.binding(variable) }
 
         private fun variableName(variable: ElixirAst): String =
             ((variable as ElixirAst.Call).callee as ElixirAst.Literal.Atom).name
@@ -3987,11 +4000,7 @@ internal class Evaluation(
         val args = pattern.arguments ?: decline("a pattern call")
 
         return when ((pattern.callee as? ElixirAst.Literal.Atom)?.name) {
-            "^" -> {
-                val pinned = args.single() as? ElixirAst.Call ?: decline("a pin of a non-variable")
-
-                equal(frame.binding(pinned)?.let(frame.vars::get) ?: decline("a pin of an unbound variable"), value, true, run.level)
-            }
+            "^" -> equal(pinnedValue(pattern, frame), value, true, run.level)
             "=" -> allMatch(args.size) { match(args[it], value, frame, pending) }
             "{}" -> matchTuple(args, value, frame, pending)
             "%{}" -> matchMap(args, value, frame, pending)
@@ -4003,7 +4012,7 @@ internal class Evaluation(
                     if (it == 0) {
                         val module = seen(struct)
 
-                        !(isVariable(name) && module !is OtpErlangAtom) && match(name, module, frame, pending)
+                        module is OtpErlangAtom && match(name, module, frame, pending)
                     } else {
                         matchMap((fields as? ElixirAst.Call)?.arguments ?: decline("a struct pattern's fields"), value, frame, pending)
                     }
@@ -4020,6 +4029,10 @@ internal class Evaluation(
         }
     }
 
+    /** The value of the variable [pin], a `^`, pins, read from what its operand expands to. */
+    private fun pinnedValue(pin: ElixirAst.Call, frame: Frame): OtpErlangObject =
+        frame.binding(frame.expanded(pin.arguments!!.single()))?.let(frame.vars::get) ?: decline("a pin of an unbound variable")
+
     private fun matchMap(
         args: List<ElixirAst>,
         value: OtpErlangObject,
@@ -4032,12 +4045,7 @@ internal class Evaluation(
 
         return allMatch(pairs.size) { index ->
             val (key, valuePattern) = (pairs[index] as? ElixirAst.Tuple)?.elements?.takeIf { it.size == 2 } ?: decline("a map pattern pair")
-            val keyValue = if (isCall(key, "^", 1)) {
-                frame.binding((key as ElixirAst.Call).arguments!!.single())?.let(frame.vars::get)
-                    ?: decline("a pin of an unbound variable")
-            } else {
-                eval(key, frame)
-            }
+            val keyValue = if (isCall(key, "^", 1)) pinnedValue(key as ElixirAst.Call, frame) else eval(key, frame)
             val found = valueAt(map, keyValue, run.level)
 
             found != null && match(valuePattern, found, frame, pending)

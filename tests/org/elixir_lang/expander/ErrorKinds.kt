@@ -191,7 +191,7 @@ object ErrorKinds {
         // The sigils: a call whose argument is not the binary a sigil is written with, and their modifiers
         "sigil_function_clause" to """^no function clause matching in Kernel\.sigil_[A-Za-z]/2""",
         "sigil_w_modifier" to """^modifier must be one of: s, a, c$""",
-        "regex_invalid_option" to """^invalid_option at position .$""",
+        "regex_invalid_option" to """^invalid_option at position .+$""",
         // The escapes a sigil unescapes, in each release's wording
         "hex_escape_invalid" to """^invalid hex escape character, expected \\xHH where H is a hexadecimal digit$""",
         // Before 1.12 it is `throw({error, Charlist})`, which the compile reports inspected.

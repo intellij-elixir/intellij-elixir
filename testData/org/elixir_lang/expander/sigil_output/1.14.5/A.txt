@@ -214,6 +214,17 @@ meta: []
 meta: []
 ## sigil_r_bad_modifier: ~r/a/k
 RAISE :"Elixir.Regex.CompileError" "invalid_option at position k"
+## sigil_r_export: ~r/a/E
+RAISE :"Elixir.Regex.CompileError" "invalid_option at position E"
+## sigil_r_export_opts: ~r/a/iE
+RAISE :"Elixir.Regex.CompileError" "invalid_option at position E"
+## sigil_r_export_first: ~r/a/Ei
+RAISE :"Elixir.Regex.CompileError" "invalid_option at position Ei"
+## sigil_r_export_bad_modifier: ~r/a/Ek
+RAISE :"Elixir.Regex.CompileError" "invalid_option at position Ek"
+## sigil_r_export_interp: ~r/a#{x}/E
+{{:".", [], [{:__aliases__, [{:counter, :N}, {:alias, :false}], [:Regex]}, :compile!]}, [], [{:"<<>>", [], ["a", {:"::", [], [{{:".", [], [:"Elixir.Kernel", :to_string]}, [], [{:x, [], :nil}]}, {:binary, [], :nil}]}]}, "E"]}
+meta: [{:alias, :false}, {:counter, :N}]
 ## sigil_r_interp: ~r/a#{x}/
 {{:".", [], [{:__aliases__, [{:counter, :N}, {:alias, :false}], [:Regex]}, :compile!]}, [], [{:"<<>>", [], ["a", {:"::", [], [{{:".", [], [:"Elixir.Kernel", :to_string]}, [], [{:x, [], :nil}]}, {:binary, [], :nil}]}]}, ""]}
 meta: [{:alias, :false}, {:counter, :N}]
@@ -272,6 +283,8 @@ meta: []
 meta: []
 ## sigil_R_bad_modifier: ~R/a/k
 RAISE :"Elixir.Regex.CompileError" "invalid_option at position k"
+## sigil_R_export: ~R/a/E
+RAISE :"Elixir.Regex.CompileError" "invalid_option at position E"
 ## sigil_R_match (match): ~R/a/
 {:"%{}", [], REGEX{source: "a", opts: "", pattern: :escaped, keys: [:re_pattern, :opts, :source, :__struct__, :re_version]}}
 meta: []

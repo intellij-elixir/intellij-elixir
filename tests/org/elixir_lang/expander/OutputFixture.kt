@@ -98,9 +98,9 @@ internal object OutputFixture {
     }
 
     /**
-     * A compiled pattern as the generator's `pattern/1` prints it: the five-element `re_pattern` tuple, or the call of
-     * `Regex.__import_pattern__/1` on a five-element `re_exported_pattern` tuple. A placeholder standing for the whole
-     * of either prints as itself, so it does not match.
+     * A compiled pattern as the generator's `pattern/1` prints it: the five-element `re_pattern` or
+     * `re_exported_pattern` tuple, or the call of `Regex.__import_pattern__/1` on the latter. A placeholder standing for
+     * the whole of any of them prints as itself, so it does not match.
      */
     private fun pattern(term: OtpErlangObject): String {
         val tuple = term as? OtpErlangTuple ?: return render(term)
@@ -111,6 +111,8 @@ internal object OutputFixture {
 
         return when {
             (tuple.elementAt(0) as? OtpErlangAtom)?.atomValue() == "{}" && first == "re_pattern" && arguments.size == 5 -> ":escaped"
+            (tuple.elementAt(0) as? OtpErlangAtom)?.atomValue() == "{}" && first == "re_exported_pattern" && arguments.size == 5 ->
+                "{:exported, ${render(arguments[2])}, ${render(arguments[3])}}"
             isImportPattern(callee) && exported?.size == 5 && exported[0] == OtpErlangAtom("re_exported_pattern") ->
                 "{:import, ${render(kept(tuple.elementAt(1) as OtpErlangList))}, ${render(exported[2])}, ${render(exported[3])}}"
             else -> render(term)

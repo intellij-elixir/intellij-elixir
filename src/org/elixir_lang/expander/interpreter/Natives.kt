@@ -461,6 +461,9 @@ internal class Natives(private val evaluation: Evaluation) {
          */
         val ROW_MODULES = setOf("erlang", "lists", "maps", "elixir_quote")
 
+        /** `Path`'s functions whose clauses read a path a character at a time ([Natives.path]). */
+        private val PATHS_BY_CHARACTER = setOf("absname/1", "absname/2", "expand/1", "expand/2")
+
         /** The [Row.writes] of a row none of whose functions writes what later code reads. */
         private val READS: Natives.(function: String, arity: Int) -> Boolean = { _, _ -> false }
 
@@ -546,6 +549,7 @@ internal class Natives(private val evaluation: Evaluation) {
                 if (key == "__import__!/2") Answered(mixConfigImport(args[0], args[1])) else RunsClauses
             },
             "Elixir.File" to reading { key, args -> if (key == "exists?/1" || key == "exists?/2") Answered(fileExists(args[0])) else RunsClauses },
+            "Elixir.Path" to reading(Natives::path),
             "elixir_import" to reading { key, args ->
                 if (key == "special_form/2") Answered(isSpecialForm(args[0], args[1])) else RunsClauses
             },
@@ -3576,6 +3580,37 @@ internal class Natives(private val evaluation: Evaluation) {
         })
 
     /**
+     * `Path.absname/1,2` and `Path.expand/1,2` of a path that isn't known whole, whose clauses read it a character at a
+     * time: a binary, unless a path is none or a `~` in it has no home. The clauses run where each path is known once
+     * `expand` has read a `~` in it, and where one can't be chardata.
+     */
+    private fun path(key: String, args: List<OtpErlangObject>): RowResult {
+        if (key !in PATHS_BY_CHARACTER || !args.all(::mayBeChardata)) return RunsClauses
+
+        // `expand` reads a `~` in each path first, and the user's home isn't known.
+        val paths = if (key.startsWith("expand")) args.map { if (holdsUnknown(it)) it else expandedHome(it) } else args
+
+        if (paths.none(::holdsUnknown)) return RunsClauses
+
+        if (!holdsUnknown(paths[0])) {
+            // As `absname/2` does: `Path.type/1` reads a binary or a charlist, not every chardata.
+            val first = evaluation.remote(atom("Elixir.IO"), "chardata_to_string", listOf(paths[0]))
+
+            if (evaluation.remote(atom("Elixir.Path"), "type", listOf(first)) == atom("absolute")) return RunsClauses
+        }
+
+        return Answered(evaluation.unlessRaised(UnknownBinary))
+    }
+
+    /** `Path.expand_home/1` of [path], from its clauses. */
+    private fun expandedHome(path: OtpErlangObject): OtpErlangObject {
+        val clauses = evaluation.run.clausesOf("Elixir.Path") ?: decline("no clauses of Elixir.Path")
+        val definition = clauses.definitions[NameArity("expand_home", 1)] ?: decline("no clauses of Path.expand_home/1")
+
+        return evaluation.invoke(clauses, definition, "expand_home", listOf(path))
+    }
+
+    /**
      * `Mix.env/0` and `Mix.target/0`: the build the run's file is compiled in. Each answer is an assumption, as an app env
      * read's is: it is the default build's. In a config read it is no assumption: the read is of that env.
      */
@@ -4909,13 +4944,15 @@ internal class Natives(private val evaluation: Evaluation) {
     /**
      * Gives [binary] each binary and [integer] each integer of the iodata or chardata [term], in order, and answers whether
      * [term] is such: a binary, or a list of integers, binaries and such lists whose tail is `[]` or a binary. It stops at
-     * the first term that isn't, or at the first integer [integer] refuses. Past [COPY_NODES] elements, nested lists'
-     * included, it declines, as their parts may be shared many times over.
+     * the first term that isn't, or at the first integer [integer] refuses. A part not known may be such where
+     * [unknownPart]. Past [COPY_NODES] elements, nested lists' included, it declines, as their parts may be shared many
+     * times over.
      */
     private fun leaves(
         term: OtpErlangObject,
         binary: (OtpErlangBitstr) -> Unit,
         unknownBinary: (() -> Unit)?,
+        unknownPart: Boolean = false,
         integer: (OtpErlangLong) -> Boolean,
     ): Boolean {
         var met = 0
@@ -4928,6 +4965,7 @@ internal class Natives(private val evaluation: Evaluation) {
 
                 return true
             }
+            if (unknownPart && isUnknown(term)) return possibleValues(term) == null
 
             val known = seen(term)
 
@@ -4948,6 +4986,10 @@ internal class Natives(private val evaluation: Evaluation) {
 
         return walk(term)
     }
+
+    /** Whether [term] is chardata, or may be, as a value not known or one that holds such a part may. */
+    private fun mayBeChardata(term: OtpErlangObject): Boolean =
+        term !== UnknownInteger && leaves(term, binary = {}, unknownBinary = null, unknownPart = true) { codePoint(it) != null }
 
     /** `iolist_to_binary/1`: a binary whose bytes aren't known where a part of the iodata [term] is one. */
     private fun iolistToBinary(term: OtpErlangObject, badarg: () -> Nothing): OtpErlangObject {

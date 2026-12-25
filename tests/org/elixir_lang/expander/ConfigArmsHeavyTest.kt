@@ -1,12 +1,18 @@
 package org.elixir_lang.expander
 
+import com.intellij.util.system.OS
 import org.elixir_lang.language_level.ElixirLanguageFeature.BITSTRING_SIZE_EXPANDED_AS_GUARD
 import org.elixir_lang.language_level.ElixirLanguageFeature.COMPILE_ENV_TAKES_ENV_FIRST
 import org.elixir_lang.language_level.ElixirLanguageFeature.ESCAPED_MAP_ENTRIES_QUOTED_APART
+import org.elixir_lang.language_level.ElixirLanguageFeature.ESCAPED_REGEX_RECOMPILES_ON_OTP_28
 import org.elixir_lang.language_level.ElixirLanguageFeature.IO_WARN_OPTIONS_TAKE_A_COLUMN
 import org.elixir_lang.language_level.ElixirLanguageFeature.IO_WARN_READS_THE_MESSAGE_FIRST
 import org.elixir_lang.language_level.ElixirLanguageFeature.IO_WARN_TAKES_AN_ENV_OR_OPTIONS
+import org.elixir_lang.language_level.ElixirLanguageFeature.REGEX_COMPILED_AT_RUN_TIME_ON_OTP_28
 import org.elixir_lang.language_level.ElixirLanguageFeature.REGEX_ESCAPED_IN_FIXED_FIELD_ORDER
+import org.elixir_lang.language_level.ElixirLanguageFeature.REGEX_EXPORT_MODIFIER
+import org.elixir_lang.language_level.ElixirLanguageFeature.REGEX_OPTIONS_AS_LIST
+import org.elixir_lang.language_level.ElixirLanguageFeature.RE_IMPORTS_EXPORTED_PATTERNS
 
 /**
  * A value from the environment, unknown to the plugin, passing through code that tests it. Each arm that may be taken runs
@@ -1518,6 +1524,144 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
+    fun testARegex() = assertEachBeside("k=Configured k1=1", "~r/a/", "~r/a/i", "~R/a/")
+
+    /** The shape `mix phx.new` writes under `live_reload:`. */
+    fun testRegexesInAList() = assertEachBeside("k=Configured k1=1", "[patterns: [~r\"a$\", ~r/b/i]]")
+
+    fun testAnExportedRegex() =
+        assertEachBeside(exported("k=Configured k1=1"), "~r/a/E", "[patterns: [~r\"a$\"E]]")
+
+    fun testAPathFromTheEnvironment() =
+        assertEachBeside(
+            "k=Configured k1=1",
+            "Path.expand($ENV)",
+            "Path.expand(\"a\", $ENV)",
+            "Path.expand($ENV, \"/a\")",
+            "Path.absname($ENV)",
+            "Path.absname($ENV, \"/a\")",
+            "Path.absname(\"a\", $ENV)",
+            "((System.get_env(\"X\") || \"y\") |> Path.expand())",
+            "Path.expand([$ENV, \"/a\"])",
+            "Path.absname([$ENV, \"/a\"])",
+            "Path.expand(\"~/a\")",
+            "Path.expand(\"~\")",
+            "Path.expand(\"a\", \"~/b\")",
+        )
+
+    fun testARegexKeepsWhatIsKnown() {
+        val asList = REGEX_OPTIONS_AS_LIST.isSufficient(legLevel())
+        // Where `~r` is a `Regex.compile!` call for run time, nothing of its value is known.
+        val compiledAtRunTime = REGEX_COMPILED_AT_RUN_TIME_ON_OTP_28.isSufficient(legLevel())
+
+        assertEachBeside(if (compiledAtRunTime) "declined" else "k=\"a\" k1=1", "~r/a/i.source")
+        assertEachBeside(
+            if (compiledAtRunTime) "declined" else if (asList) "k=[:caseless] k1=1" else "k=\"i\" k1=1",
+            "~r/a/i.opts",
+        )
+        assertEachBeside(if (compiledAtRunTime) "k=Configured k1=1" else "k=true k1=1", "is_struct(~r/a/, Regex)")
+        assertEachBeside(exported("k=[:export] k1=1", "k=[] k1=1"), "~r/a/E.opts")
+        assertEachBeside(exported("k=[:export, :caseless] k1=1", "k=[:caseless] k1=1"), "~r/a/iE.opts")
+        assertEachBeside(exported("k=[:caseless, :export] k1=1", "k=[:caseless] k1=1"), "~r/a/Ei.opts")
+        assertEachBeside(
+            if (compiledAtRunTime) "declined" else "k=Configured k1=1",
+            "~r/a/.re_pattern",
+            "Regex.match?(~r/a/, \"b\")",
+        )
+        assertEachBeside("k=Configured k1=1", "(~r/a/ == ~r/a/)")
+    }
+
+    fun testWhatElixirRefuses() {
+        val windows = OS.CURRENT == OS.Windows
+        val root = if (windows) "c:/" else "/"
+
+        // Elixir raises for these matches. Where `~r` is a struct the raise is known. Where it is a call that builds the
+        // pattern it isn't, and where that call is `Regex.compile!` for run time it is taken not to happen.
+        val level = legLevel()
+        val mismatch = when {
+            REGEX_COMPILED_AT_RUN_TIME_ON_OTP_28.isSufficient(level) -> "k=1 k1=1"
+            ESCAPED_REGEX_RECOMPILES_ON_OTP_28.isSufficient(level) -> "declined"
+            else -> "raised"
+        }
+
+        assertEachBeside("raised", "~r/a/z", "Path.expand(nil)")
+        assertEachBeside(mismatch, "({:ok, _} = ~r/a/; 1)", "(%Regex{source: \"b\"} = ~r/a/; 1)")
+        assertEachBeside(
+            "declined",
+            "Path.expand($ENV, 1)",
+            "Path.expand(byte_size($ENV))",
+            "Path.expand([$ENV, :a])",
+            "import_config($ENV)",
+        )
+        assertEachBeside("k=\"${root}b\" k1=1", "Path.expand(\"${root}a/../b\")")
+        assertEachBeside(
+            "k=\"${root}a\" k1=1",
+            "Path.expand(\"${root}a\", $ENV)",
+            "Path.absname(\"${root}a\", $ENV)",
+            "Path.expand([\"$root\", \"a\"], $ENV)",
+        )
+        // On Windows `/a` is relative to a drive, so the second path is read.
+        if (windows) assertEachBeside("k=Configured k1=1", "Path.expand(\"/a\", $ENV)")
+    }
+
+    /** A macro in a pattern, such as `<>`, binds its variables from a value not known. */
+    fun testAMacroInAPattern() {
+        assertEachBeside(
+            "k=Configured k1=1",
+            "(case $ENV do\n  \"~\" <> t -> t\n  _ -> \"z\"\nend)",
+            "(with \"~\" <> t <- $ENV, do: t)",
+            "(fn \"~\" <> t -> t end).($ENV)",
+            "(\"~\" <> t = $ENV; t)",
+            "(for \"~\" <> t <- String.split($ENV, \",\"), do: t)",
+        )
+        assertEachBeside("declined", "(for \"~\" <> t <- [$ENV], do: t)")
+    }
+
+    fun testAProjectsMacroInAPattern() =
+        assertEquals(
+            "k=Configured k1=1",
+            keys(
+                "defmodule Tilde do\n  defmacro tail(t), do: quote(do: \"~\" <> unquote(t))\nend\n\n" +
+                    "defmodule Cut do\n  require Tilde\n\n  def cut(e) do\n    case e do\n      Tilde.tail(t) -> t\n" +
+                    "      _ -> \"z\"\n    end\n  end\nend\n\n" +
+                    "config :app, k: Cut.cut($ENV), k1: 1\n",
+                "k",
+                "k1",
+            ),
+        )
+
+    fun testAPinThroughAMacro() =
+        assertEquals(
+            "k=2 k1=1 | k=2 k1=1",
+            listOf(
+                "defmodule Pin do\n  defmacro bind, do: quote(do: var!(n))\nend\n\ndefmodule Cut do\n  require Pin\n\n  def cut(n) do\n    case 1 do\n      ^Pin.bind() -> 2\n      _ -> 3\n    end\n  end\nend\n\nconfig :app, k: Cut.cut(1), k1: 1\n",
+                "defmodule Pin do\n  defmacro bind, do: quote(do: var!(n))\nend\n\ndefmodule Cut do\n  require Pin\n\n  def cut(n) do\n    case %{1 => 2} do\n      %{^Pin.bind() => v} -> v\n      _ -> 3\n    end\n  end\nend\n\nconfig :app, k: Cut.cut(1), k1: 1\n",
+            ).joinToString(" | ") { keysInOwnRoot(it, listOf("k", "k1")) },
+        )
+
+    fun testAStructNameAMacroGivesInAPattern() =
+        assertEquals("k=2 k1=1", keysInOwnRoot("defmodule Pin do\n  defmacro bind, do: quote(do: var!(n))\nend\n\ndefmodule Cut do\n  require Pin\n\n  def cut(s) do\n    case s do\n      %Pin.bind(){} -> n\n      _ -> 2\n    end\n  end\nend\n\nconfig :app, k: Cut.cut(%{__struct__: 1}), k1: 1\n", listOf("k", "k1")))
+
+    fun testAPinnedStructNameInAPattern() =
+        assertEquals("k=2 k1=1", keysInOwnRoot("defmodule Cut do\n  def cut(s) do\n    n = 1\n\n    case s do\n      %^n{} -> 1\n      _ -> 2\n    end\n  end\nend\n\nconfig :app, k: Cut.cut(%{__struct__: 1}), k1: 1\n", listOf("k", "k1")))
+
+    /** What `k` and `k1` answer for each of [values], [expected] of each, in one comparison. */
+    private fun assertEachBeside(expected: String, vararg values: String) =
+        assertEquals(
+            values.joinToString("\n") { "$it: $expected" },
+            values.joinToString("\n") { "$it: ${keysInOwnRoot("config :app, k: $it, k1: 1\n", listOf("k", "k1"))}" },
+        )
+
+    /**
+     * [expected], or on a leg where `~r` takes no `E`, `raised`, and on one whose OTP imports no exported pattern, where
+     * the letter does nothing, [unexported].
+     */
+    private fun exported(expected: String, unexported: String = expected) = when {
+        !REGEX_EXPORT_MODIFIER.isSufficient(legLevel()) -> "raised"
+        !RE_IMPORTS_EXPORTED_PATTERNS.isSufficient(legLevel()) -> unexported
+        else -> expected
+    }
+
     /**
      * `IO.warn/2` of a tuple, which `String.Chars` doesn't take, at [location]: it raises `Protocol.UndefinedError`, and
      * `FunctionClauseError` before `IO.warn/2` takes an env or options.
@@ -1563,6 +1707,9 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
     }
 
     private companion object {
+        /** A read of an environment variable, which the plugin doesn't know. */
+        const val ENV = "System.get_env(\"X\", \"y\")"
+
         /** An `:inspect_fun` that configures `k` 2. */
         const val INSPECT_FUN = "fn _, _ -> Config.config(:app, k: 2)\n  \"x\" end"
 
