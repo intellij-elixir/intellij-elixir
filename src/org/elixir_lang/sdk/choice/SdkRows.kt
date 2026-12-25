@@ -64,6 +64,7 @@ import org.elixir_lang.tool_manager.PinnedTool
 import org.elixir_lang.tool_manager.PinsModel
 import org.elixir_lang.tool_manager.PinsPlan
 import org.elixir_lang.tool_manager.PinsTarget
+import org.elixir_lang.tool_manager.SAVED_FOR_YOU
 import org.elixir_lang.tool_manager.ToolManagerAnalysisResult
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.ToolManagerPins
@@ -407,7 +408,7 @@ internal class SdkRows @RequiresEdt constructor(
     private val environmentBox = JBCheckBox().apply { isEnabled = handsOverOptIns }
 
     /** The environment box, shown while a row holds the entry of a tool manager that provides one. */
-    private val environment = panel { row { cell(environmentBox) } }.apply { isVisible = false }
+    private val environment = panel { row { cell(environmentBox).comment(SAVED_FOR_YOU) } }.apply { isVisible = false }
 
     /** The tool manager the environment box names. */
     private var environmentManager: ElixirToolManager? = null

@@ -49,6 +49,7 @@ import org.elixir_lang.sdk.erlang_dependent.ScriptedFileChooserFactory
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.tool_manager.PinsTarget
+import org.elixir_lang.tool_manager.SAVED_FOR_YOU
 import org.elixir_lang.tool_manager.ToolEntry
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.ToolManagerResult
@@ -1435,18 +1436,19 @@ class SdkRowsDialogTest : HeavyTestCase() {
         assertTrue(ModuleRootManager.getInstance(alpha).isSdkInherited)
     }
 
-    fun testTheEnvironmentBoxShowsTheSetting() {
+    fun testTheEnvironmentBoxShowsTheSettingAndWhomItIsSavedFor() {
         ToolManagerSettings.adopt(project, ToolManagerOptIns(toolManager.name, environment = true))
         val alpha = inheriting("alpha").also(::folder)
         inheriting("beta")
         toolManager.pinsTheOffer()
         val rows = rows()
-        assertNull(rows.rowsPanel.shown { it == ENVIRONMENT })
+        assertNull(rows.rowsPanel.shown { it == ENVIRONMENT || it == SAVED_FOR_YOU })
         analysed(project)
 
         waitForEntry(rows.row(alpha), CHOSEN_ENTRY)
 
         assertTrue(rows.rowsPanel.waitFor(ENVIRONMENT).isSelected)
+        assertNotNull(rows.rowsPanel.shown { it.trim() == SAVED_FOR_YOU })
         assertNull(rows.rowsPanel.shown { it == IN_STEP })
     }
 
