@@ -83,8 +83,7 @@ class Project(project: Project) :
         }
 
     override fun createModuleConfigurable(module: Module): Configurable {
-        val apps = roots.filterValues(module::equals).keys.sortedWith(byName { it.name })
-        return object : Configurable(module, apps) {
+        return object : Configurable(module, roots.filterValues(module::equals).keys.sortedWith(byName { it.name })) {
             override fun applySdk(sdk: Sdk?) {
                 WriteAction.run<Throwable> {
                     if (sdk == null) FacetManager.getInstance(module).getFacetByType(Facet.ID)?.sdk = null

@@ -193,6 +193,95 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
         assertFalse(configurable.isModified)
     }
 
+    fun testAnSdkGivenElsewhereShowsInAnUneditedFieldAndTheOldOneIsThenAChange() {
+        val old = registerElixirSdk("Elixir Module Test Old")
+        val new = registerElixirSdk("Elixir Module Test New")
+        setFacetSdk(old)
+        val configurable = moduleConfigurable()
+        val field = configurable.createComponent().sdkField()
+
+        setFacetSdk(new)
+
+        SdkFixtures.waitUntil("the field shows the SDK the module was given") { field.shown == new.name }
+        assertFalse("nothing to apply", configurable.isModified)
+
+        pickInField(field, model().projectSdks[old]!!)
+        assertTrue("the old SDK is a change", configurable.isModified)
+        configurable.apply()
+
+        assertEquals(old.name, FacetModelFixtures.storedName(module))
+    }
+
+    fun testAnSdkGivenElsewhereLeavesAnEditedFieldItsPick() {
+        val old = registerElixirSdk("Elixir Module Test Old")
+        val new = registerElixirSdk("Elixir Module Test New")
+        val picked = registerElixirSdk("Elixir Module Test Picked")
+        setFacetSdk(old)
+        val configurable = moduleConfigurable()
+        val field = configurable.createComponent().sdkField()
+        pickInField(field, model().projectSdks[picked]!!)
+
+        setFacetSdk(new)
+        SdkFixtures.settle()
+
+        assertEquals(picked.name, field.shown)
+        assertTrue("the pick is still to apply", configurable.isModified)
+        pickInField(field, model().projectSdks[new]!!)
+        assertFalse("the SDK the module was given is no change", configurable.isModified)
+
+        pickInField(field, model().projectSdks[picked]!!)
+        configurable.apply()
+
+        assertEquals(picked.name, FacetModelFixtures.storedName(module))
+    }
+
+    /** The platform keeps an invalid row listed once it has shown one. */
+    fun testTheInvalidRowOfAnEntryReplacedElsewherePicksNothing() {
+        FacetModelFixtures.nameFacet(module, "Elixir Module Test Deleted")
+        val new = registerElixirSdk("Elixir Module Test New")
+        val configurable = moduleConfigurable()
+        val field = configurable.createComponent().sdkField()
+        val invalid = field.selectedItem
+        setFacetSdk(new)
+        SdkFixtures.waitUntil("the field shows the SDK the module was given") { field.shown == new.name }
+
+        field.selectedItem = invalid
+
+        assertEquals(new.name, field.shown)
+        assertFalse(configurable.isModified)
+    }
+
+    fun testTheInvalidRowOfAnEntryReplacedByApplyUndoesALaterPick() {
+        FacetModelFixtures.nameFacet(module, "Elixir Module Test Deleted")
+        val applied = registerElixirSdk("Elixir Module Test Applied")
+        val later = registerElixirSdk("Elixir Module Test Later")
+        val configurable = moduleConfigurable()
+        val field = configurable.createComponent().sdkField()
+        val invalid = field.selectedItem
+        pickInField(field, model().projectSdks[applied]!!)
+        configurable.apply()
+        pickInField(field, model().projectSdks[later]!!)
+
+        field.selectedItem = invalid
+
+        assertEquals(applied.name, field.shown)
+        assertFalse("nothing to apply", configurable.isModified)
+    }
+
+    fun testTheInvalidRowOfAnSdkTheTableHasAgainPicksThatSdk() {
+        FacetModelFixtures.nameFacet(module, "Elixir Module Test Again")
+        val configurable = moduleConfigurable()
+        val field = configurable.createComponent().sdkField()
+        val invalid = field.selectedItem
+        SdkFixtures.register(ProjectJdkImpl("Elixir Module Test Again", ElixirSdkType.instance), testRootDisposable)
+        SdkFixtures.waitUntil("the field shows the SDK the table has again") { field.shown == "Elixir Module Test Again" }
+
+        field.selectedItem = invalid
+
+        assertEquals("Elixir Module Test Again", field.shown)
+        assertFalse("nothing to apply", configurable.isModified)
+    }
+
     /** A pass can put a fresh copy in place of the one the field holds. */
     fun testAPickSurvivesItsCopyBeingReplaced() {
         val sdk = registerElixirSdk("Elixir Module Test Replaced")
@@ -252,6 +341,18 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
         // One listener left on the shared, app-lifetime model would accumulate per module per Settings open.
         model().addSdk(ProjectJdkImpl("Elixir Detach B", ElixirSdkType.instance))
         assertDoesntContain(field.rows, "Elixir Detach B")
+    }
+
+    fun testADisposedPanelsFieldStopsFollowingTheModulesFacet() {
+        val new = registerElixirSdk("Elixir Module Test New")
+        val configurable = moduleConfigurable()
+        val field = configurable.createComponent().sdkField()
+
+        configurable.disposeUIResources()
+        setFacetSdk(new)
+        SdkFixtures.settle()
+
+        assertEquals(NONE, field.shown)
     }
 
     /**

@@ -2,7 +2,9 @@ package org.elixir_lang.facet.configurable
 
 import com.intellij.facet.FacetManager
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.Module
+import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
@@ -276,6 +278,91 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
         assertEquals(listOf(hubs.name, "own", hubs.name), modules.map(FacetModelFixtures::storedName))
         assertFalse("nothing to apply", page.page.isModified)
         assertEquals(listOf("umbrella: alpha, beta use hub's SDK", "alpha uses own"), page.lines(hub))
+    }
+
+    fun testAnAppGivenAnSdkElsewhereIsNamedUnderItsUmbrellasField() {
+        val modules = umbrella()
+        val (hub, alpha) = modules
+        val hubs = models.register("hub's")
+        val own = models.register("own")
+        modules.forEach { FacetModelFixtures.assign(it, hubs) }
+        val page = ListedPage()
+        assertEquals(listOf("umbrella: alpha, beta use hub's SDK"), page.lines(hub))
+
+        FacetModelFixtures.assign(alpha, own)
+
+        SdkFixtures.waitUntil("the lines name alpha") {
+            page.lines(hub) == listOf("umbrella: alpha, beta use hub's SDK", "alpha uses own")
+        }
+        assertFalse("nothing to apply", page.page.isModified)
+    }
+
+    /** Settings can be open in an editor tab, with the project behind it changing. */
+    fun testAModuleRemovedWhileThePageIsOpenLeavesItsFieldAsItIs() {
+        val web = elixirModule("web")
+        FacetModelFixtures.assign(web, models.register("web's"))
+        val page = ListedPage()
+        val field = page.field(web)
+
+        WriteAction.run<Throwable> { ModuleManager.getInstance(project).disposeModule(web) }
+        SdksService.getInstance()!!.getModel().addSdk(ProjectJdkImpl("added", ElixirSdkType.instance))
+        SdkFixtures.settle()
+
+        assertEquals("web's", field.shown)
+    }
+
+    fun testAnUmbrellasRootRemovedWhileThePageIsOpenLeavesItsFieldAndLinesAsTheyAre() {
+        val (hub) = splitUmbrella(models.register("hub's"))
+        val page = ListedPage()
+        val field = page.field(hub)
+        val lines = page.lines(hub)
+
+        WriteAction.run<Throwable> { ModuleManager.getInstance(project).disposeModule(hub) }
+        SdksService.getInstance()!!.getModel().addSdk(ProjectJdkImpl("added", ElixirSdkType.instance))
+        SdkFixtures.settle()
+
+        assertEquals("hub's", field.shown)
+        assertEquals(lines, page.lines(hub))
+    }
+
+    fun testAPickForAnUmbrellasRootSinceRemovedIsNotWritten() {
+        val (hub, alpha, beta) = splitUmbrella(models.register("hub's"))
+        val pick = paired("pick").first
+        val page = ListedPage()
+        val field = page.field(hub)
+
+        WriteAction.run<Throwable> { ModuleManager.getInstance(project).disposeModule(hub) }
+        field.pick(pick)
+        page.page.apply()
+
+        assertEquals(listOf("own", "hub's"), listOf(alpha, beta).map(FacetModelFixtures::storedName))
+    }
+
+    fun testAPickForAModuleSinceRemovedIsNotWritten() {
+        val web = elixirModule("web")
+        val page = ListedPage()
+        page.pick(web, paired("pick").first)
+
+        WriteAction.run<Throwable> { ModuleManager.getInstance(project).disposeModule(web) }
+        page.page.apply()
+
+        assertFalse("nothing to apply", page.page.isModified)
+    }
+
+    fun testAnAppRemovedWhileItsUmbrellasPageIsOpenLeavesTheUmbrellasLinesAndPicks() {
+        val (hub, alpha, beta) = splitUmbrella(models.register("hub's"))
+        val pick = paired("pick").first
+        val page = ListedPage()
+        page.select(hub)
+
+        WriteAction.run<Throwable> { ModuleManager.getInstance(project).disposeModule(alpha) }
+        SdksService.getInstance()!!.getModel().addSdk(ProjectJdkImpl("added", ElixirSdkType.instance))
+        SdkFixtures.settle()
+
+        assertEquals(listOf("umbrella: beta uses hub's SDK"), page.lines(hub))
+        page.pick(hub, pick)
+        page.page.apply()
+        assertEquals(List(2) { pick.name }, listOf(hub, beta).map(FacetModelFixtures::storedName))
     }
 
     /** The field still shows the SDK removed, which nobody picked. */

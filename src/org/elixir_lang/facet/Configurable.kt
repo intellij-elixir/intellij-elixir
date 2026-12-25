@@ -1,5 +1,8 @@
 package org.elixir_lang.facet
 
+import com.intellij.facet.Facet
+import com.intellij.facet.FacetManager
+import com.intellij.facet.FacetManagerListener
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.EDT
@@ -28,9 +31,12 @@ import com.intellij.ui.components.panels.VerticalLayout
 import com.intellij.ui.dsl.builder.panel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.elixir_lang.sdk.SdkEnvironment
+import org.elixir_lang.Facet as ElixirFacet
+import org.elixir_lang.sdk.choice.invokeLaterAtModalityOf
 import org.elixir_lang.sdk.choice.noSdkToGive
 import org.elixir_lang.sdk.choice.pairingHomes
 import org.elixir_lang.sdk.choice.umbrellaLabel
@@ -48,6 +54,7 @@ import org.elixir_lang.sdk.elixir.summaryHtml
 import org.elixir_lang.tool_manager.PinsTarget
 import org.elixir_lang.util.ElixirCoroutineService
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.swing.JButton
 import javax.swing.JComponent
 import javax.swing.JPanel
@@ -66,9 +73,13 @@ internal class CapturedSdkModel(private val live: SdkModel, private val captured
         live.addListener(listener, parentDisposable)
 }
 
-/** [module]'s Elixir SDK, which its umbrella [apps] take too. */
-abstract class Configurable(val module: Module, private val apps: List<Module> = emptyList()) : UnnamedConfigurable {
+/** [module]'s Elixir SDK, which its umbrella's apps, [umbrellaApps], take too. */
+abstract class Configurable(val module: Module, private val umbrellaApps: List<Module> = emptyList()) : UnnamedConfigurable {
     abstract fun applySdk(sdk: Sdk?)
+
+    /** [umbrellaApps] without those removed from the project while the page is open. */
+    protected val apps: List<Module> get() = umbrellaApps.filterNot(Module::isDisposed)
+
     private val project get() = module.project
 
     private var scope = newScope()
@@ -147,7 +158,36 @@ abstract class Configurable(val module: Module, private val apps: List<Module> =
             },
         )
 
+        followFacets(dialogPanel)
+
         return dialogPanel
+    }
+
+    /**
+     * Follows the facets of [module] and its [apps] until this panel is disposed, at [panel]'s modality: the platform
+     * publishes a change inside its write action, maybe off the EDT.
+     */
+    private fun followFacets(panel: JComponent) {
+        val scope = scope
+        val queued = AtomicBoolean()
+        fun follow(facet: Facet<*>) {
+            if (facet.typeId != ElixirFacet.ID || facet.module != module && facet.module !in apps) return
+            // One pass for a burst, as Apply writes each of an umbrella's apps.
+            if (!queued.compareAndSet(false, true)) return
+            invokeLaterAtModalityOf(panel, { !scope.isActive }) {
+                queued.set(false)
+                // The table's listener takes a new SDK into the model only on a later EDT pass.
+                sdksService.modelFor(project)
+                followModel()
+            }
+        }
+        project.messageBus.connect(scope).subscribe(FacetManager.FACETS_TOPIC, object : FacetManagerListener {
+            override fun facetAdded(facet: Facet<*>) = follow(facet)
+
+            override fun facetRemoved(facet: Facet<*>) = follow(facet)
+
+            override fun facetConfigurationChanged(facet: Facet<*>) = follow(facet)
+        })
     }
 
     /** The platform's field over the shared model's Elixir SDKs on [project]'s machine, with "None" always listed. */
@@ -163,6 +203,7 @@ abstract class Configurable(val module: Module, private val apps: List<Module> =
      * yet applied.
      */
     private fun savedEntry(): OwnSdk? {
+        if (module.isDisposed) return opened
         val (own, sdk) = ReadAction.computeBlocking<Pair<OwnSdk, Sdk?>?, Throwable> {
             ElixirSdkLookup.ownSdk(module)?.let { it to ElixirSdkLookup.resolve(module).sdk }
         } ?: return null
@@ -187,10 +228,10 @@ abstract class Configurable(val module: Module, private val apps: List<Module> =
     }
 
     private fun selectionChanged() {
-        val item = sdkField.selectedItem
-        // The platform's list keeps an invalid row once it has shown one, though the module's entry has changed since.
-        if (item is SdkListItem.InvalidSdkItem && item.sdkName != opened?.name) return show(opened)
-        shown = when (item) {
+        // The platform's list keeps an invalid row once it has shown one, though the module's entry has changed since. The
+        // combo tells of no selection made while it tells of another, so what it shows is read after this one.
+        if (sdkField.selectedItem is SdkListItem.InvalidSdkItem) show(opened)
+        shown = when (val item = sdkField.selectedItem) {
             is SdkListItem.SdkItem -> OwnSdk(item.sdk.name, projectSdksModel.findSdk(item.sdk))
             is SdkListItem.InvalidSdkItem -> opened
             else -> null
@@ -199,7 +240,10 @@ abstract class Configurable(val module: Module, private val apps: List<Module> =
         updateUmbrellaPanel()
     }
 
-    /** The shared model changed: the field lists its SDKs again and keeps the user's pick, while the model has it. */
+    /**
+     * The shared model or the module's entry changed: the field lists the model's SDKs again and keeps the user's pick,
+     * while the model has it.
+     */
     private fun followModel() {
         val edited = isModified
         opened = savedEntry()
@@ -244,7 +288,7 @@ abstract class Configurable(val module: Module, private val apps: List<Module> =
         }
 
     private fun updateUmbrellaPanel() {
-        if (apps.isEmpty()) return
+        if (umbrellaApps.isEmpty() || module.isDisposed) return
         val button = "Apply".takeIf { isModified && selected != null }
         umbrellaPanel.removeAll()
         umbrellaLines(module, apps, splits(), button).forEach { umbrellaPanel.add(umbrellaLabel(it)) }
@@ -285,7 +329,8 @@ abstract class Configurable(val module: Module, private val apps: List<Module> =
         }
     }
 
-    override fun isModified(): Boolean = (shown == null) != (opened == null) || shown?.sdk !== opened?.sdk
+    override fun isModified(): Boolean =
+        !module.isDisposed && ((shown == null) != (opened == null) || shown?.sdk !== opened?.sdk)
 
     /** Settings applies every panel shown, changed or not, so an unchanged one writes nothing. */
     override fun apply() {
