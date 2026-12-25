@@ -38,7 +38,6 @@ import org.elixir_lang.psi.operation.*;
 import org.elixir_lang.psi.operation.capture.NonNumeric;
 import org.elixir_lang.psi.qualification.Qualified;
 import org.elixir_lang.psi.qualification.Unqualified;
-import org.elixir_lang.psi.stub.call.Stub;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -1073,7 +1072,7 @@ public class ElixirPsiImplUtil {
     }
 
     @RequiresReadLock
-    public static boolean hasDoBlockOrKeyword(@NotNull final StubBased<Stub> stubBased) {
+    public static boolean hasDoBlockOrKeyword(@NotNull final StubBased<?> stubBased) {
         return CallImpl.hasDoBlockOrKeyword(stubBased);
     }
 
@@ -1111,7 +1110,7 @@ public class ElixirPsiImplUtil {
 
     @RequiresReadLock
     @Contract(pure = true)
-    public static int resolvedFinalArity(@NotNull org.elixir_lang.psi.call.StubBased<Stub> stubBased) {
+    public static int resolvedFinalArity(@NotNull StubBased<?> stubBased) {
         return CallImpl.resolvedFinalArity(stubBased);
     }
 
