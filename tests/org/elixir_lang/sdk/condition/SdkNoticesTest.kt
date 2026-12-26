@@ -1938,6 +1938,37 @@ class SdkNoticesTest : HeavyTestCase() {
         assertEquals("notices posted", 1, posted().size)
     }
 
+    /** The text and links of the report that "mix test" can't run for [refusals]. */
+    private fun cantRun(vararg refusals: SdkRefusal): Pair<String, List<String>> {
+        val told = cantRunNotices(project.messageBus, testRootDisposable)
+        SdkRefusals.report(project, "mix test", refusals.toList())
+        return told().single()
+    }
+
+    fun testARefusedRunSaysWhichConfigItsLinksTrust() {
+        mise.refusesUntilTrusted()
+        val folder = folderOf(elixirModule("hub"))
+        rescanOnceTheToolManagerAnswers()
+
+        assertEquals(
+            "Can't run 'mix test': hub has no Elixir SDK. mise won't use ${folder.name}/mise.toml until you trust its folder, so the plugin can't tell which versions it needs." to
+                listOf(TRUST, openConfig(folder), CHOOSE_ELIXIR_SDK),
+            cantRun(NoElixirSdk("hub")),
+        )
+    }
+
+    fun testARefusedRunSaysWhichPinIsNotInstalled() {
+        val folder = pinNotInstalledIn(elixirModule("hub"))
+        elixirModule("alpha")
+        rescanOnceTheToolManagerAnswers()
+
+        assertEquals(
+            "Can't run 'mix test': alpha has no Elixir SDK. hub has no Elixir SDK: mise specifies Elixir 1.18.4-otp-27, which isn't installed. " +
+                "Run `${mise.executable} install` in ${folder.name}." to listOf(CHOOSE_ELIXIR_SDK),
+            cantRun(NoElixirSdk("alpha"), NoElixirSdk("hub")),
+        )
+    }
+
     /** The link that opens the `mise.toml` in [folder], which isn't the project's main folder. */
     private fun openConfig(folder: VirtualFile) = "Open ${folder.name}/mise.toml"
 

@@ -228,6 +228,12 @@ internal val SdkCondition.isElixirSdkNotValid: Boolean
 internal val SdkCondition.elixirSdkNotValidOf: String?
     get() = (this as? Refused)?.refusal?.let(ElixirMember::of)?.module
 
+/** This refusal's one sentence, then why its module's pins can't be used, if [notices], its own among them, say. */
+internal fun SdkRefusal.sentenceIn(notices: List<Notice>): String {
+    val module = ElixirMember.of(this)?.module
+    return notices.firstNotNullOfOrNull { it.toolManager.clauses[module] }?.after(sentence) ?: sentence
+}
+
 private fun elixirLine(reason: ElixirReason, modules: List<String>): String {
     val subject = modules.inSentence()
     val uses = if (modules.size == 1) "uses" else "use"
