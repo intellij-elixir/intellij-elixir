@@ -438,6 +438,28 @@ class RegexSigilInjectionTest : InPlaceSymbolRenameTestCase() {
         )
     )
 
+    fun testASigilThatIsOnlyAnInterpolationIsNotInjected() {
+        enableRegExpInspections()
+        val wrong = listOf("~r/#{Regex.escape(\"(\")}/", "~r/#{y}/x").mapIndexedNotNull { index, sigil ->
+            myFixture.configureByText("n$index.ex", "x = $sigil\n")
+            val injected = injectedTexts()
+            val shown = problems()
+            if (injected.isEmpty() && shown.isEmpty()) null else "$sigil is filled with $injected and shows $shown"
+        }
+
+        assertTrue("Expected nothing injected:\n${wrong.joinToString("\n")}", wrong.isEmpty())
+    }
+
+    fun testASigilWithTextIsInjected() {
+        val wrong = listOf("~r/a#{y}/" to "a", "~L\"<p></p>\"" to "<p></p>").mapIndexedNotNull { index, (sigil, text) ->
+            myFixture.configureByText("w$index.ex", "x = $sigil\n")
+            val injected = injectedTexts()
+            if (injected == listOf(text)) null else "$sigil is filled with $injected"
+        }
+
+        assertTrue("Expected the sigil's text:\n${wrong.joinToString("\n")}", wrong.isEmpty())
+    }
+
     fun testWhatPcreRefusesIsReported() = assertProblems(
         expected = true,
         listOf(
@@ -506,6 +528,13 @@ class RegexSigilInjectionTest : InPlaceSymbolRenameTestCase() {
     }
 
     private fun problems(): List<String> = problemHighlights().mapNotNull { it.description }
+
+    private fun injectedTexts(): List<String> =
+        InjectedLanguageManager.getInstance(project)
+            .getInjectedPsiFiles(sigilHost(myFixture.file))
+            .orEmpty()
+            .map { it.first.text }
+            .distinct()
 
     private fun injectedRegExpText(): String {
         return InjectedLanguageManager.getInstance(project)
