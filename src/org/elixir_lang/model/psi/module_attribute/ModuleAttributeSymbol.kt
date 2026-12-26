@@ -10,6 +10,7 @@ import com.intellij.platform.backend.navigation.NavigationTarget
 import com.intellij.platform.backend.presentation.TargetPresentation
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
+import com.intellij.psi.search.LocalSearchScope
 import com.intellij.psi.search.SearchScope
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
@@ -20,8 +21,11 @@ import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAtIdentifier
 import org.elixir_lang.psi.ModuleAttribute
+import org.elixir_lang.psi.QuoteMacro
+import org.elixir_lang.psi.__module__.enclosingInFile
+import org.elixir_lang.psi.__module__.innermostQuoteOrModular
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.impl.declarations.UseScopeImpl
+import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil
 import org.elixir_lang.psi.impl.identifierTextRange
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
@@ -66,7 +70,11 @@ class ModuleAttributeSymbol(
         NavigationRequest.sourceNavigationRequest(file, range)
 
     override val maximalSearchScope: SearchScope?
-        @RequiresReadLock get() = declaration(file, range)?.let { UseScopeImpl.get(it) }
+        @RequiresReadLock get() = body()?.let { LocalSearchScope(it) }
+
+    /** [Companion.body] of its declaration. */
+    @RequiresReadLock
+    internal fun body(): Call? = declaration(file, range)?.let { body(it, name) }
 
     override val usageHandler: UsageHandler
         get() = UsageHandler.createEmptyUsageHandler("@$name")
@@ -91,18 +99,49 @@ class ModuleAttributeSymbol(
     companion object {
         @RequiresReadLock
         fun fromDeclaration(call: AtUnqualifiedNoParenthesesCall<*>): ModuleAttributeSymbol? {
-            if (!ModuleAttribute.isDeclaration(call)) return null
-            val atIdentifier = call.atIdentifier
-            if (ModuleAttribute.isNonReferencing(atIdentifier)) return null
-            val name = ElixirPsiImplUtil.moduleAttributeName(atIdentifier).removePrefix("@")
+            val name = writtenName(call) ?: return null
             // An attribute declared inside a `quote` block is enclosed by the `quote` call, which is
             // not a modular and has no name, so walk outward until one that does name a module is
             // found. Without this the declaration resolves but no symbol is ever built for it.
             val (module, moduleName) = namingModule(call) ?: return null
             val shownModuleName = CanonicallyNamedImpl.shownName(module, moduleName)
 
-            return ModuleAttributeSymbol(call.containingFile, atIdentifier.identifierTextRange(), moduleName, shownModuleName, name)
+            return ModuleAttributeSymbol(call.containingFile, call.atIdentifier.identifierTextRange(), moduleName, shownModuleName, name)
         }
+
+        /** The name of the attribute [call] writes, `null` where it writes none a Symbol names, such as `@doc`. */
+        @RequiresReadLock
+        private fun writtenName(call: AtUnqualifiedNoParenthesesCall<*>): String? =
+            call.atIdentifier
+                .takeIf { ModuleAttribute.isDeclaration(call) && !ModuleAttribute.isNonReferencing(it) }
+                ?.let { ElixirPsiImplUtil.moduleAttributeName(it).removePrefix("@") }
+
+        /** The last of [bodies]: every use of one attribute has one body. */
+        @RequiresReadLock
+        internal fun body(at: PsiElement, name: String, write: PsiElement? = null): Call? = bodies(at, name, write).lastOrNull()
+
+        /**
+         * Each `quote` and module from [at], a write or a read of the attribute [name], out to the one that attribute
+         * belongs to: the innermost that writes it, no further out than the body of [write], the
+         * write that reaches a read, or than the innermost module where that body is not around [at]. None for an
+         * assign, `@name` in a template.
+         */
+        @RequiresReadLock
+        internal fun bodies(at: PsiElement, name: String, write: PsiElement?): List<Call> {
+            val around = generateSequence(enclosingInFile(at, SyntacticCall::of)) { innermostQuoteOrModular(it, SyntacticCall::of) }.toList()
+            val written = write?.let { body(it, name) }
+            val outermost = around.firstOrNull { it == written } ?: around.firstOrNull { !QuoteMacro.`is`(it) }
+
+            return around.take(around.indexOfFirst { it == outermost || writes(it, name).any() } + 1)
+        }
+
+        /** The writes of the attribute [name] in [body], a `quote` or a module, and in no `quote` or module inside it. */
+        @RequiresReadLock
+        internal fun writes(body: Call, name: String): Sequence<AtUnqualifiedNoParenthesesCall<*>> =
+            CallDefinitionClause.modularChildCalls(body)
+                .asSequence()
+                .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
+                .filter { writtenName(it) == name }
 
         /** The innermost module around [call] that has a [CanonicallyNamedImpl.identityOrName], and that name. */
         @RequiresReadLock

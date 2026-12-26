@@ -33,17 +33,26 @@ class ModuleAttributeReference(
 
         /**
          * The nearest write of the attribute [call] reads that does not hold [call], as a write's value is evaluated
-         * before the attribute is set; else the write holding it.
+         * before the attribute is set; else the write holding it. A write of an attribute of a module or `quote`
+         * around the one [call] reads is neither.
          */
         @RequiresReadLock
         fun resolveDeclaration(call: Call): AtUnqualifiedNoParenthesesCall<*>? {
             ThreadingAssertions.assertReadAccess()
 
             val name = call.functionName() ?: return null
-            val writes = MultiResolve.resolveResultOrderedSet("@$name", call).toList().filter { it.isValidResult }
+            val writes = MultiResolve.resolveResultOrderedSet("@$name", call).toList().asSequence()
+                .filter { it.isValidResult }
+                .takeWhile { !isOfOuterBody(it.element, call, name) }
 
             return (writes.firstOrNull { !holds(it.element, call) } ?: writes.firstOrNull())
                 ?.element as? AtUnqualifiedNoParenthesesCall<*>
+        }
+
+        private fun isOfOuterBody(write: PsiElement, read: PsiElement, name: String): Boolean {
+            val body = ModuleAttributeSymbol.body(read, name, write) ?: return false
+
+            return PsiTreeUtil.isAncestor(ModuleAttributeSymbol.body(write, name), body, true)
         }
 
         /** Whether [read] is inside [write], the attribute's write, so reads the value set before it. */

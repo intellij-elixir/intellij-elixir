@@ -1467,6 +1467,7 @@ internal object ElixirUsageQueries {
         @RequiresReadLock
         override fun map(leaf: PsiElement, offsetInLeaf: Int): Collection<PsiUsage> {
             val symbol = symbolPointer.dereference() ?: return emptyList()
+            val body = symbol.body() ?: return emptyList()
 
             for (candidate in generateSequence(leaf) { it.parent }.takeWhile { it !is PsiFile }) {
                 ProgressManager.checkCanceled()
@@ -1475,15 +1476,10 @@ internal object ElixirUsageQueries {
                 if (candidate.functionName() != symbol.name) continue
                 val nameElement = candidate.functionNameElement() ?: continue
                 if (!PsiTreeUtil.isAncestor(nameElement, leaf, false)) continue
-                // Same name + same module means the same logical attribute: a re-declared
-                // (accumulated/overridden) attribute has several declaration sites, and a read
-                // resolves only to the nearest preceding one - identity comparison would make a
-                // read invisible when the rename starts from any of the other declarations.
-                if (ModuleAttributeReference.resolveSymbols(candidate)
-                        .none { it.name == symbol.name && it.moduleName == symbol.moduleName }
-                ) {
-                    continue
-                }
+                val write = ModuleAttributeReference.resolveDeclaration(candidate)
+                if (ModuleAttributeSymbol.body(candidate, symbol.name, write) != body) continue
+                // A `use` can give the read its value, from a `quote` that a rename from here does not write.
+                if (write != null && ModuleAttributeSymbol.body(write, symbol.name) != body) continue
                 return listOf(
                     ElixirPsiUsage.create(
                         nameElement,
@@ -1505,20 +1501,15 @@ internal object ElixirUsageQueries {
             ReadAction.nonBlocking(JCallable {
                 val symbol = symbolPointer.dereference() ?: return@JCallable true
                 val declaration = ModuleAttributeSymbol.declaration(symbol.file, symbol.range) ?: return@JCallable true
-                val modular = CallDefinitionClause.enclosingModularMacroCall(declaration) ?: return@JCallable true
-                val seen = mutableSetOf<TextRange>(declaration.atIdentifier.textRange)
+                val body = ModuleAttributeSymbol.body(declaration, symbol.name) ?: return@JCallable true
 
-                // Every declaration in the module, not just the following ones: the rename can start from any of a
+                // Every declaration in the body, not just the following ones: the rename can start from any of a
                 // re-declared attribute's declaration sites, or from a read, which resolves to only one of them.
-                for (candidate in CallDefinitionClause.modularChildCalls(modular)) {
+                for (write in ModuleAttributeSymbol.writes(body, symbol.name)) {
                     ProgressManager.checkCanceled()
-                    val declarationCandidate = candidate as? AtUnqualifiedNoParenthesesCall<*> ?: continue
-                    val candidateSymbol = ModuleAttributeSymbol.fromDeclaration(declarationCandidate) ?: continue
+                    if (write == declaration) continue
 
-                    if (candidateSymbol.name != symbol.name || candidateSymbol.moduleName != symbol.moduleName) continue
-                    if (!seen.add(declarationCandidate.atIdentifier.textRange)) continue
-
-                    val atIdentifier = declarationCandidate.atIdentifier
+                    val atIdentifier = write.atIdentifier
                     val usage = ElixirPsiUsage.create(
                         atIdentifier,
                         atIdentifier.identifierTextRange().shiftLeft(atIdentifier.textRange.startOffset),

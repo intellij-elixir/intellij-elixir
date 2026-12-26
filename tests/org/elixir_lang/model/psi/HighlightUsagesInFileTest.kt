@@ -148,7 +148,7 @@ class HighlightUsagesInFileTest : ExpanderSettingTestCase() {
         assertEquals(listOf("a.ex:5:attr"), usageViewAtCaret(LocalSearchScope(defG)))
     }
 
-    fun testFindUsagesFromALaterAttributeWriteListsNoEarlierWrite() {
+    fun testFindUsagesFromALaterAttributeWriteListsEveryWriteAndRead() {
         myFixture.configureByText(
             "usages_module_attribute_declaration.ex",
             File("testData/org/elixir_lang/model/psi/module_attribute/usages_module_attribute_declaration.ex")
@@ -161,13 +161,19 @@ class HighlightUsagesInFileTest : ExpanderSettingTestCase() {
 
         assertEquals(
             listOf(
+                "usages_module_attribute_declaration.ex:2:module_attribute",
+                "usages_module_attribute_declaration.ex:3:module_attribute",
                 "usages_module_attribute_declaration.ex:4:module_attribute (declaration)",
                 "usages_module_attribute_declaration.ex:6:module_attribute"
             ),
             usages.sorted()
         )
         assertEquals(
-            listOf("usages_module_attribute_declaration.ex:6:module_attribute"),
+            listOf(
+                "usages_module_attribute_declaration.ex:2:module_attribute",
+                "usages_module_attribute_declaration.ex:3:module_attribute",
+                "usages_module_attribute_declaration.ex:6:module_attribute"
+            ),
             usageViewAtCaret(myFixture.platformFindUsagesScope())
         )
     }
