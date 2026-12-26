@@ -12,6 +12,7 @@ import com.intellij.util.indexing.FileBasedIndex
 import org.elixir_lang.Macro.KEYWORD_BLOCK_KEYWORDS
 import org.elixir_lang.errorreport.Logger
 import org.elixir_lang.expander.isBuiltInSpec
+import org.elixir_lang.model.psi.enclosingSpecAttributeIfHead
 import org.elixir_lang.navigation.isDecompiled
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
@@ -25,7 +26,6 @@ import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.*
 import org.elixir_lang.psi.impl.moduleName as quotedModuleName
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ARROW_OPERATOR_TOKEN_SET
-import org.elixir_lang.psi.impl.ElixirPsiImplUtil.moduleAttributeName
 import org.elixir_lang.psi.operation.*
 import org.elixir_lang.psi.operation.capture.arityCapture
 import org.elixir_lang.psi.qualification.Qualified
@@ -51,15 +51,10 @@ fun Call.computeReference(): PsiReference? =
         else -> specHeadReference() ?: computeCallableReference()
     }
 
-/** The reference of [this] as the head of a `@spec`, from the `::`'s left operand, through a `when`. */
-private fun Call.specHeadReference(): PsiReference? {
-    val type = (parent as? Type)?.takeIf { it.leftOperand()?.isEquivalentTo(this) == true } ?: return null
-    val specification = type.parent as? When ?: type
-
-    return PsiTreeUtil.getParentOfType(specification, AtUnqualifiedNoParenthesesCall::class.java)
-        ?.takeIf { it.argument == specification && moduleAttributeName(it) == "@spec" }
-        ?.let { org.elixir_lang.reference.CallDefinitionClause(this, it) }
-}
+/** The reference of [this] as the head of a `@spec`. */
+private fun Call.specHeadReference(): PsiReference? =
+    // Every call asks, and only a `::`'s operand can be a head.
+    if (parent is Type) enclosingSpecAttributeIfHead()?.let { org.elixir_lang.reference.CallDefinitionClause(this, it) } else null
 
 /** Whether [this] calls a function or macro: it is no [isPseudoCall], and no type in a typespec. */
 @RequiresReadLock

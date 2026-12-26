@@ -1586,7 +1586,7 @@ private fun PsiElement.enclosingCalls(): Sequence<Call> =
         generateSequence(parent) { it.parent }.takeWhile { it !is PsiFile }.filterIsInstance<Call>()
 
 @RequiresReadLock
-private fun Call.enclosingSpecAttributeIfHead(): AtUnqualifiedNoParenthesesCall<*>? {
+internal fun Call.enclosingSpecAttributeIfHead(): AtUnqualifiedNoParenthesesCall<*>? {
     val moduleAttribute = generateSequence(parent) { it.parent }
         .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
         .firstOrNull()
@@ -1598,7 +1598,7 @@ private fun Call.enclosingSpecAttributeIfHead(): AtUnqualifiedNoParenthesesCall<
 }
 
 @RequiresReadLock
-private fun Call.enclosingTypeDeclarationIfHead(): AtUnqualifiedNoParenthesesCall<*>? {
+internal fun Call.enclosingTypeDeclarationIfHead(): AtUnqualifiedNoParenthesesCall<*>? {
     val moduleAttribute = generateSequence(parent) { it.parent }
         .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
         .firstOrNull { org.elixir_lang.structure_view.element.Type.`is`(it) }
