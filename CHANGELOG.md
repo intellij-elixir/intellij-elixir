@@ -428,6 +428,8 @@
 
 ### Bug Fixes
 
+- [#5238](https://github.com/intellij-elixir/intellij-elixir/pull/5238) [@sh41](https://github.com/sh41)
+  - **`~H`, `~L` and `~E` templates edit quickly and correctly, and Phoenix templates and `~r` regular expressions show fewer false warnings and errors.** Fixes [#4547](https://github.com/intellij-elixir/intellij-elixir/issues/4547), [#5185](https://github.com/intellij-elixir/intellij-elixir/issues/5185), [#5187](https://github.com/intellij-elixir/intellij-elixir/issues/5187), [#5190](https://github.com/intellij-elixir/intellij-elixir/issues/5190), [#5191](https://github.com/intellij-elixir/intellij-elixir/issues/5191), [#5192](https://github.com/intellij-elixir/intellij-elixir/issues/5192).
 - [#5237](https://github.com/intellij-elixir/intellij-elixir/pull/5237) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, Go to Declaration, Find Usages, Rename and Quick Documentation connect a callback's implementation to its `@callback` where a function that `__using__` calls writes the `@behaviour`, and Go to Declaration, Find Usages and Rename connect a `def` in a `quote` to the callbacks of the modules the `quote` is compiled into.** Refs [#5194](https://github.com/intellij-elixir/intellij-elixir/issues/5194).
 - [#5235](https://github.com/intellij-elixir/intellij-elixir/pull/5235) [@sh41](https://github.com/sh41)
