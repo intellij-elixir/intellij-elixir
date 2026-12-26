@@ -22,7 +22,6 @@ import org.elixir_lang.utils.ElixirModulesUtil.erlangModuleNameToElixir
 import com.intellij.xdebugger.frame.presentation.XValuePresentation
 import org.elixir_lang.code.InspectAtom
 import java.nio.ByteBuffer
-import java.nio.charset.Charset
 import java.nio.charset.CharacterCodingException
 import kotlin.String
 
@@ -187,7 +186,7 @@ class Presentation(private val myValue: Any) : XValuePresentation() {
 
         @JvmStatic
         fun toUtf8String(bitstr: OtpErlangBitstr): String? = if (bitstr.pad_bits() > 0) null else try {
-            Charset.availableCharsets()["UTF-8"]!!.newDecoder().decode(ByteBuffer.wrap(bitstr.binaryValue())).toString()
+            Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bitstr.binaryValue())).toString()
         } catch (_: CharacterCodingException) {
             null
         }
