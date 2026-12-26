@@ -9,8 +9,10 @@ import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ProjectRootManager
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.IndexingTestUtil
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.VfsTestUtil
 import com.intellij.ui.EditorNotificationPanel
@@ -54,7 +56,10 @@ import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.ToolManagerSettings
+import java.awt.BorderLayout
 import javax.swing.JComponent
+import javax.swing.JLabel
+import javax.swing.JPanel
 import javax.swing.SwingUtilities
 
 private const val CHOOSE = "Choose Elixir SDK..."
@@ -458,6 +463,35 @@ class ProviderTest : HeavyTestCase() {
         assertNull("hub's own entry left naming the missing SDK", ModuleRootManager.getInstance(hub).sdk)
         assertNull("no project SDK", ProjectRootManager.getInstance(project).projectSdk)
         assertEquals("no ask", emptyList<List<Module>>(), recorded.chooserAsked)
+    }
+
+    fun testTheLinksStandUnderTheSentenceWhileTheEditorHasNoRoomForBoth() {
+        val panel = banner(project, elixirModule("hub"), tempDir.createVirtualDir())
+        val sentence = UIUtil.findComponentsOfType(panel, JLabel::class.java).single { it.text == panel.text }
+        val link = UIUtil.findComponentsOfType(panel, HyperlinkLabel::class.java).single()
+        val room = panel.preferredSize.width
+        val editor = JPanel(BorderLayout()).apply { add(panel, BorderLayout.NORTH) }
+
+        fun settle() {
+            UIUtil.layoutRecursively(editor)
+            PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+        }
+
+        /** Where the link is, and whether the whole sentence shows, in an editor [width] wide. */
+        fun at(width: Int): Pair<String, Boolean> {
+            editor.setSize(width, 400)
+            repeat(3) { settle() }
+            val linkTop = SwingUtilities.convertPoint(link, 0, 0, panel).y
+            val sentenceBottom = SwingUtilities.convertPoint(sentence, 0, sentence.height, panel).y
+            return (if (linkTop < sentenceBottom) "beside" else "under") to (sentence.width >= sentence.preferredSize.width)
+        }
+
+        assertEquals("room for both", "beside" to true, at(room))
+        assertEquals("a pixel short", "under" to true, at(room - 1))
+        assertEquals("Alt+Enter still offers the link", CHOOSE, panel.intentionAction?.text)
+        assertEquals("room again", "beside" to true, at(room))
+        assertEquals("no room for the sentence alone", "under" to false, at(sentence.preferredSize.width / 2))
+        assertEquals("the tooltip has all of it", panel.text, StringUtil.unescapeXmlEntities(sentence.toolTipText))
     }
 
     fun testAFixedConditionShowsNoBannerOnceRescanned() {
