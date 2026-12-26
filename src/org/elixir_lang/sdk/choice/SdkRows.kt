@@ -83,7 +83,6 @@ import org.elixir_lang.tool_manager.notInstalled
 import org.elixir_lang.tool_manager.providesEnvironment
 import org.elixir_lang.tool_manager.resolveFirst
 import org.elixir_lang.tool_manager.severalSdks
-import org.elixir_lang.tool_manager.toolManager
 import org.elixir_lang.tool_manager.toolManagerFolder
 import org.elixir_lang.trust.ProcessStart
 import org.elixir_lang.util.ElixirAppCoroutineService
@@ -343,7 +342,7 @@ internal class SdkRows @RequiresEdt constructor(
 
         /** Lists the entries of [offers], less another tool manager's while another row holds one's. */
         fun listEntries() {
-            val elsewhere = rows.filter { it !== this }.firstNotNullOfOrNull { it.heldPins }?.toolManagerName
+            val elsewhere = managerHeldBy(rows.filter { it !== this })
             val listed = offers.filter { elsewhere == null || it.pins.toolManagerName == elsewhere }
             for (gone in entries.keys - listed.toSet()) combo.model.modelBuilder.removeSdkReferenceItem(entries.remove(gone)!!)
             for (offer in listed) entries.getOrPut(offer) { combo.addEntry(offer.entryName) }
@@ -688,17 +687,18 @@ internal class SdkRows @RequiresEdt constructor(
     }
 
     /**
-     * Picks the entry of the first tool manager to pin any row in the Project SDK row and [answering], in place of one
-     * that answered before it. Once every row asked has answered, the Project SDK row offers each tool manager's pins
-     * that all of them have.
+     * Picks one tool manager's entry in the Project SDK row and [answering], in place of any other's: the one whose entry
+     * the user picked, else the first to pin any row. Once every row asked has answered, the Project SDK row offers each
+     * tool manager's pins that all of them have.
      */
     private fun preselect(answering: Collection<Row>) {
         val pinning = answered.values.flatten().mapTo(mutableSetOf()) { it.pins.toolManagerName }
-        val first = BuiltInToolManagers.getInstance().all.firstOrNull { it.name in pinning }?.name
-        for (row in rows) row.letGoOfOthers(first)
+        val manager = managerHeldBy(rows.filter { it.touched })
+            ?: BuiltInToolManagers.getInstance().all.firstOrNull { it.name in pinning }?.name
+        for (row in rows) row.letGoOfOthers(manager)
         if (answered.size == askedRows.size) projectRow?.offer(agreed())
         entriesFollow()
-        if (first != null) for (row in listOfNotNull(projectRow) + answering) row.preselectEntry(first)
+        if (manager != null) for (row in listOfNotNull(projectRow) + answering) row.preselectEntry(manager)
     }
 
     /** The pins of each tool manager that every row asked has the same. */
@@ -708,8 +708,11 @@ internal class SdkRows @RequiresEdt constructor(
 
     private fun needsErlang(row: Row, pins: ToolManagerVersions, why: String): String = "${row.name}: ${pins.displayName} specifies $why"
 
-    /** The tool manager whose entry the rows hold: one, as [Row.listEntries] lists no other's beside it. */
-    private val heldManager: ElixirToolManager? get() = rows.firstNotNullOfOrNull { it.heldPins }?.toolManager
+    /** The name of the tool manager whose entry [rows] hold: one, as [Row.listEntries] lists no other's beside it. */
+    private fun managerHeldBy(rows: List<Row>): String? = rows.firstNotNullOfOrNull { it.heldPins }?.toolManagerName
+
+    /** The tool manager whose entry any row holds. */
+    private val heldManager: ElixirToolManager? get() = BuiltInToolManagers.getInstance().named(managerHeldBy(rows))
 
     /**
      * The rows list the held tool manager's entries alone, and its environment box shows, ticked as the project's choice

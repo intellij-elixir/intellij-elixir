@@ -931,6 +931,30 @@ class SdkRowsDialogTest : HeavyTestCase() {
         SdkFixtures.waitUntil("mise's entry is preselected in every row") { shown() == listOf(ENTRY, ENTRY, ENTRY) }
     }
 
+    fun testTheToolManagerTheUserPickedKeepsTheOtherRowsOnceAFirstOnePinsToo() {
+        val alpha = owning("alpha", working("Rows own")).also(::folder)
+        val beta = inheriting("beta").also(::folder)
+        val asdf = withAsdf()
+        val offer = asdf.pinsTheOffer()
+        toolManager.answer = { toolManager.untrustedConfig() }
+        toolManager.answersOnlyIn(folderOf(alpha))
+        analysed(project)
+
+        ask {
+            waitForEntry(row(beta), ASDF_ENTRY)
+            row(alpha).pick(ASDF_ENTRY)
+            toolManager.pinsTheOffer(onlyIn = folderOf(alpha))
+            analysed(project)
+            SdkFixtures.waitUntil("mise's pins reach the chooser") { rowsPanel.shown { "is not trusted." in it } == null }
+
+            assertEquals(ASDF_ENTRY, row(alpha).shown)
+            assertEquals(ASDF_ENTRY, row(beta).shown)
+        }
+
+        assertSame(elixirSdksAt(offer.elixir!!.installPath).single(), projectSdk)
+        assertTrue(listOf(alpha, beta).all { ModuleRootManager.getInstance(it).isSdkInherited })
+    }
+
     fun testWhileARowHoldsAToolManagersEntryTheOthersListNoOtherToolManagers() {
         val alpha = inheriting("alpha").also(::folder)
         val beta = inheriting("beta").also(::folder)
