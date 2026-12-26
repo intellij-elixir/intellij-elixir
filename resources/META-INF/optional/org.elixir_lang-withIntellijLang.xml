@@ -1,7 +1,6 @@
 <idea-plugin>
     <extensions defaultExtensionNs="org.intellij.intelliLang">
         <languageSupport implementation="org.elixir_lang.injection.ElixirSigilInjectionSupport"/>
-        <injectionConfig config="injection/elixirInjections.xml"/>
     </extensions>
 
     <extensions defaultExtensionNs="com.intellij">

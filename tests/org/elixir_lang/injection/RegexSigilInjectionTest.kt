@@ -1,11 +1,16 @@
 package org.elixir_lang.injection
 
 import com.intellij.codeInsight.daemon.impl.HighlightInfo
+import com.intellij.codeInspection.LocalInspectionEP
 import com.intellij.ide.impl.HeadlessDataManager
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.lang.injection.InjectedLanguageManager
+import com.intellij.lang.injection.MultiHostInjector
+import com.intellij.lang.injection.MultiHostRegistrar
+import com.intellij.openapi.actionSystem.IdeActions
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiLanguageInjectionHost
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.code_insight.assertGotoDeclarationChosenAtCaret
 import org.elixir_lang.code_insight.assertNoNavigationAtCaret
@@ -422,6 +427,114 @@ class RegexSigilInjectionTest : InPlaceSymbolRenameTestCase() {
 
         assertEquals("aaaad\n", injectedRegExpText())
     }
+
+    fun testPcreIsNotReported() = assertProblems(
+        expected = false,
+        listOf(
+            """~r"%{(\w+)}"""" , "~r/a{/", "~r/a{,3}/", "~r/expected {name, value}/", """~r"invalid quoted expression: {1, 2, 3}"""",
+            "~r/should be an atom or an {atom, 0} tuple/", "~r/\\101/", "~r/\\0/", "~r/[[:space:]]/u", "~r/[[:^space:]]/", "~r/[[:word:]]/",
+            "~r/\\p{^L}/u", "~r/\\x9/", "~r/(a)\\g{1}/", "~r/(a)\\g{-1}/", "~r/(a)\\g1/", "~r/(a)(?1)/", "~r/(a)(?-1)/",
+            "~r/(?(DEFINE)(?<d>a))(?&d)/", "~r/[a[b]/", "~r/\\12/", "~r/[\\1\\2]/", "~r/(a)\\1/",
+        )
+    )
+
+    fun testASigilThatIsOnlyAnInterpolationIsNotInjected() {
+        enableRegExpInspections()
+        val wrong = listOf("~r/#{Regex.escape(\"(\")}/", "~r/#{y}/x").mapIndexedNotNull { index, sigil ->
+            myFixture.configureByText("n$index.ex", "x = $sigil\n")
+            val injected = injectedTexts()
+            val shown = problems()
+            if (injected.isEmpty() && shown.isEmpty()) null else "$sigil is filled with $injected and shows $shown"
+        }
+
+        assertTrue("Expected nothing injected:\n${wrong.joinToString("\n")}", wrong.isEmpty())
+    }
+
+    fun testASigilWithTextIsInjected() {
+        val wrong = listOf("~r/a#{y}/" to "a", "~L\"<p></p>\"" to "<p></p>").mapIndexedNotNull { index, (sigil, text) ->
+            myFixture.configureByText("w$index.ex", "x = $sigil\n")
+            val injected = injectedTexts()
+            if (injected == listOf(text)) null else "$sigil is filled with $injected"
+        }
+
+        assertTrue("Expected the sigil's text:\n${wrong.joinToString("\n")}", wrong.isEmpty())
+    }
+
+    fun testWhatPcreRefusesIsReported() = assertProblems(
+        expected = true,
+        listOf(
+            "~r/a(/", "~r/[a-\\d]/", "~r/a{3,2}/", "~r/[]/", "~r/\\p{Foo}/u", "~r/[[:foo:]]/", "~r/a\\1/", "~r/(?:a)\\1/",
+        )
+    )
+
+    fun testExtendedModifier() = assertProblems(
+        expected = false,
+        listOf("~r/a  b # c (/x", "~r/a  b/ix", "~r/a[ ]b/x", "~r\"\"\"\na  b # c (\nd\n\"\"\"x", "~r/%{(\\w+)}  a/x", "~r/#{y}  a # (/x")
+    )
+
+    fun testWhatPcreRefusesIsReportedWithTheExtendedModifier() =
+        assertProblems(expected = true, listOf("~r/a(/x", "~r/a # b\n (/x", "~r/a\\1/x"))
+
+    fun testWithoutTheExtendedModifier() = assertProblems(expected = true, listOf("~r/a  b/", "~r/a  b/i", "~r\"\"\"\na  b # c (\nd\n\"\"\""))
+
+    fun testTypingAndDeletingTheExtendedModifier() {
+        enableRegExpInspections()
+        val wrong = listOf("~r/a  b # c (/", "~r/a  b # c (/i", "~r/#{y}  a # (/", "~r\"\"\"\na  b # c (\nd\n\"\"\"").mapIndexedNotNull { index, sigil ->
+            myFixture.configureByText("t$index.ex", "y = 1\nx = $sigil<caret>\n")
+            val shown = mutableListOf(problems())
+            repeat(2) {
+                myFixture.type('x')
+                shown += problems()
+                myFixture.performEditorAction(IdeActions.ACTION_EDITOR_BACKSPACE)
+                shown += problems()
+            }
+            if (shown.map { it.isNotEmpty() } == listOf(true, false, true, false, true)) null else "$sigil shows $shown"
+        }
+
+        assertTrue("Opened, then `x` typed and deleted twice:\n${wrong.joinToString("\n")}", wrong.isEmpty())
+    }
+
+    fun testRegExpInjectedByHand() {
+        InjectedLanguageManager.getInstance(project).registerMultiHostInjector(object : MultiHostInjector {
+            override fun getLanguagesToInject(registrar: MultiHostRegistrar, context: PsiElement) {
+                val body = (context as? SigilLine)?.takeIf { it.sigilName() == "s" }?.body ?: return
+                registrar.startInjecting(RegExpLanguage.INSTANCE)
+                    .addPlace(null, null, context as PsiLanguageInjectionHost, body.textRangeInParent).doneInjecting()
+            }
+
+            override fun elementsToInjectIn() = listOf(SigilLine::class.java)
+        }, testRootDisposable)
+
+        assertProblems(expected = false, listOf("~s/%{(a+)}/"))
+        assertProblems(expected = true, listOf("~s/a(/"))
+    }
+
+    private fun assertProblems(expected: Boolean, sigils: List<String>) {
+        enableRegExpInspections()
+        val wrong = sigils.mapIndexedNotNull { index, sigil ->
+            myFixture.configureByText("s$index.ex", "x = $sigil\n")
+            val shown = problems()
+            if (shown.isNotEmpty() == expected) null else "$sigil shows $shown"
+        }
+
+        assertTrue("Expected ${if (expected) "a" else "no"} problem:\n${wrong.joinToString("\n")}", wrong.isEmpty())
+    }
+
+    private fun enableRegExpInspections() {
+        val tools = LocalInspectionEP.LOCAL_INSPECTION.extensionList
+            .filter { it.enabledByDefault && it.language == "RegExp" }
+            .map { it.instantiateTool() }
+        myFixture.enableInspections(*tools.toTypedArray())
+    }
+
+    private fun problems(): List<String> = problemHighlights().mapNotNull { it.description }
+
+    private fun injectedTexts(): List<String> =
+        InjectedLanguageManager.getInstance(project)
+            .getInjectedPsiFiles(sigilHost(myFixture.file))
+            .orEmpty()
+            .map { it.first.text }
+            .distinct()
 
     private fun injectedRegExpText(): String {
         return InjectedLanguageManager.getInstance(project)

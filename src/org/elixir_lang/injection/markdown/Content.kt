@@ -46,11 +46,11 @@ internal class MarkdownPlace(val rangeInHost: TextRange, val suffix: String)
 internal class MarkdownInjection(val places: List<MarkdownPlace>, val contentRanges: List<TextRange>)
 
 /**
- * The range, relative to [documentation], covering every heredoc line.
+ * The range, relative to [heredoc], covering every heredoc line.
  */
-internal fun markdownRangeInHost(documentation: HeredocLiteral): TextRange? =
-    documentation.heredocLineList.takeIf { it.isNotEmpty() }?.let { heredocLineList ->
-        val hostStartOffset = documentation.textRange.startOffset
+internal fun heredocLinesRangeInHost(heredoc: HeredocLiteral): TextRange? =
+    heredoc.heredocLineList.takeIf { it.isNotEmpty() }?.let { heredocLineList ->
+        val hostStartOffset = heredoc.textRange.startOffset
 
         TextRange(
             heredocLineList.first().textRange.startOffset - hostStartOffset,
@@ -410,7 +410,7 @@ private fun computeMarkdownInjection(documentation: HeredocLiteral): MarkdownInj
         if (pending.isEmpty()) return
 
         val last = places.removeLastOrNull()
-            ?: markdownRangeInHost(documentation)?.startOffset?.let { MarkdownPlace(TextRange(it, it), "") }
+            ?: heredocLinesRangeInHost(documentation)?.startOffset?.let { MarkdownPlace(TextRange(it, it), "") }
             ?: return
 
         places.add(MarkdownPlace(last.rangeInHost, last.suffix + pending))

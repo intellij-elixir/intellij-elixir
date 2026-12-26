@@ -3,6 +3,7 @@ package org.elixir_lang.eex;
 import com.intellij.openapi.fileTypes.FileTypes;
 import com.intellij.openapi.fileTypes.LanguageFileType;
 import com.intellij.psi.templateLanguages.TemplateLanguage;
+import org.elixir_lang.injection.FragmentLanguageHashCode;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -24,5 +25,10 @@ public class Language extends com.intellij.lang.Language implements TemplateLang
     @Contract(pure = true)
     public static LanguageFileType defaultTemplateLanguageFileType() {
         return FileTypes.PLAIN_TEXT;
+    }
+
+    @Override
+    public int hashCode() {
+        return FragmentLanguageHashCode.fragmentLanguageHashCode(3);
     }
 }

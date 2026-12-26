@@ -14,6 +14,8 @@ import com.intellij.psi.PsiManager
 import com.intellij.psi.templateLanguages.TemplateLanguageFileViewProvider
 import com.intellij.testFramework.LightVirtualFile
 import org.elixir_lang.heex.HeexLanguage
+import org.elixir_lang.injection.markdown.heredocLinesRangeInHost
+import org.elixir_lang.psi.ElixirSigilModifiers
 import org.elixir_lang.psi.Sigil
 import org.elixir_lang.psi.SigilHeredocLiteral
 import org.elixir_lang.psi.SigilLine
@@ -36,7 +38,15 @@ internal fun languageForSigil(sigilName: String): Language? {
 }
 
 /** The language the injector fills [host] with, or `null` where it is no sigil the injector fills. */
-internal fun sigilLanguage(host: PsiElement): Language? = (host as? Sigil)?.let { languageForSigil(it.sigilName()) }
+internal fun sigilLanguage(host: PsiElement): Language? {
+    val sigil = host as? Sigil ?: return null
+    val language = languageForSigil(sigil.sigilName())
+
+    // The last child, not `sigilModifiers`, which walks a heredoc's lines: a sigil's escaper asks once per place
+    val modifiers = sigil.lastChild as? ElixirSigilModifiers
+
+    return if (language == RegExpLanguage.INSTANCE && modifiers?.textContains('x') == true) ExtendedRegExpLanguage else language
+}
 
 /**
  * Whether the platform gives a fragment of [language] a file with a single root, parsed from the text the escaper
@@ -47,7 +57,6 @@ internal fun sigilLanguage(host: PsiElement): Language? = (host as? Sigil)?.let 
 internal fun injectsSingleRoot(project: Project, language: Language): Boolean {
     val factory = LanguageFileViewProviders.INSTANCE.forLanguage(language) ?: return true
 
-    // Kept, as a template sigil's escaper asks once per line
     return SINGLE_ROOT_BY_LANGUAGE_ID.computeIfAbsent(language.id) {
         val provider = factory.createFileViewProvider(
             LightVirtualFile("injected", language, ""), language, PsiManager.getInstance(project), false
@@ -72,23 +81,23 @@ internal class SigilInjection(val language: Language, val extension: String?, va
 /** What the injector fills [sigil] with, or `null` for a sigil it leaves alone. It does not ask whether [sigil] is a host. */
 internal fun sigilInjection(sigil: Sigil): SigilInjection? {
     val sigilName = sigil.sigilName()
-    val language = languageForSigil(sigilName) ?: return null
+    val language = sigilLanguage(sigil) ?: return null
     val hostRanges = when (sigil) {
         is SigilLine -> listOfNotNull(sigil.body?.textRangeInParent)
-        is SigilHeredocLiteral -> sigil.heredocLineList.mapNotNull { line ->
-            if (line.isValid) {
-                line.textRangeInParent
-            } else {
-                LOG.debug("handleSigilHeredoc: skipping invalid heredocLine")
-                null
-            }
-        }
+        // One range, not one per line: a character typed where two places meet would be in both
+        is SigilHeredocLiteral -> listOfNotNull(heredocLinesRangeInHost(sigil))
         else -> emptyList()
     }
     // Interpolations like #{...} are excluded from a regex, or its parser treats `{` as a quantifier start and raises
     // false "Number expected" warnings.
-    val ranges = when (language) {
-        RegExpLanguage.INSTANCE -> hostRanges.flatMap { partsOutsideInterpolations(sigil, it) }
+    val ranges = when {
+        language.isKindOf(RegExpLanguage.INSTANCE) -> {
+            val escaper = PsiLanguageInjectionHost.createLiteralTextEscaper(sigil)
+
+            // The platform refuses the whole injection when a place decodes to nothing, as a line's indentation does
+            hostRanges.flatMap { partsOutsideInterpolations(sigil, it) }
+                .filter { range -> buildString { escaper.decode(range, this) }.isNotEmpty() }
+        }
         else -> hostRanges
     }
 
@@ -97,53 +106,15 @@ internal fun sigilInjection(sigil: Sigil): SigilInjection? {
 
 internal class ElixirSigilInjector : MultiHostInjector {
     override fun getLanguagesToInject(registrar: MultiHostRegistrar, context: PsiElement) {
-        when (context) {
-            is SigilLine -> handleSigilLine(registrar, context)
-            is SigilHeredocLiteral -> handleSigilHeredoc(registrar, context)
-            else -> return
-        }
-    }
+        val sigil = context as? Sigil ?: return
+        if (!sigil.isValid || !sigil.isValidHost) return
+        val injection = sigilInjection(sigil) ?: return
 
-    private fun handleSigilLine(registrar: MultiHostRegistrar, sigilLine: SigilLine) {
-        if (!sigilLine.isValidHost) return
-        val injection = sigilInjection(sigilLine) ?: return
+        LOG.debug { "injecting ${injection.language.displayName} into ${injection.ranges}" }
 
         registrar.startInjecting(injection.language, injection.extension)
         for (range in injection.ranges) {
-            registrar.addPlace(null, null, sigilLine, range)
-        }
-        registrar.doneInjecting()
-    }
-
-    private fun handleSigilHeredoc(registrar: MultiHostRegistrar, sigilHeredoc: SigilHeredocLiteral) {
-        if (!sigilHeredoc.isValidHost || sigilHeredoc.heredocLineList.isEmpty() || !sigilHeredoc.isValid) {
-            if (LOG.isDebugEnabled) {
-                LOG.debug(
-                    "handleSigilHeredoc: returning early: " +
-                            "isValidHost=${sigilHeredoc.isValidHost}, " +
-                            "heredocLineList.isEmpty=${sigilHeredoc.heredocLineList.isEmpty()}, " +
-                            "isValid=${sigilHeredoc.isValid}"
-                )
-            }
-            return
-        }
-
-        val injection = sigilInjection(sigilHeredoc) ?: return
-        val heredocLineList = sigilHeredoc.heredocLineList
-
-        if (LOG.isDebugEnabled) {
-            LOG.debug("handleSigilHeredoc: injecting ${injection.language.displayName} into ${heredocLineList.size} lines")
-        }
-
-        registrar.startInjecting(injection.language, injection.extension)
-        for (range in injection.ranges) {
-            if (LOG.isDebugEnabled) {
-                LOG.debug("handleSigilHeredoc: injecting range $range")
-            }
-            registrar.addPlace(null, null, sigilHeredoc, range)
-        }
-        if (LOG.isDebugEnabled) {
-            LOG.debug("handleSigilHeredoc: done injecting into ${heredocLineList.size} lines")
+            registrar.addPlace(null, null, sigil, range)
         }
         registrar.doneInjecting()
     }
