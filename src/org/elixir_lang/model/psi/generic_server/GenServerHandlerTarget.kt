@@ -14,7 +14,7 @@ import java.util.Objects
 
 /**
  * Navigation-only symbol representing a single GenServer message-handler clause
- * (`handle_call/3`, `handle_cast/2` or `handle_info/2`) whose first-parameter pattern matches the
+ * (`handle_call/3`, `handle_cast/2` or `handle_info/2`) whose pattern matches the
  * message atom at a send site (`GenServer.call/2`, `GenServer.cast/2`, `Process.send/3`,
  * `Process.send_after/3`).
  *

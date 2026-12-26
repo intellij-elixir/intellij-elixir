@@ -611,6 +611,13 @@ class FunctionSymbol(
         @RequiresReadLock
         fun arityClauses(definition: Call): List<Call> = defaultsClauses(definition).ifEmpty { listOf(definition) }
 
+        /** Whether [definition]'s function takes [arity] arguments, at one of the arities its [arityClauses] give it. */
+        @RequiresReadLock
+        fun takes(definition: Call, arity: Int): Boolean =
+            arityClauses(definition).any {
+                CallDefinitionClause.nameArityInterval(it, ResolveState.initial())?.arityInterval?.contains(arity) == true
+            }
+
         /** Each clause of [modular] that declares defaults, in source order. */
         @RequiresReadLock
         private fun declaringDefaults(modular: Call): List<Pair<Call, NameArityInterval>> =
