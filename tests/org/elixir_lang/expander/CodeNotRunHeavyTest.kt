@@ -42,7 +42,7 @@ class CodeNotRunHeavyTest : ProjectFilesHeavyTestCase() {
         val code = "S.run(quote(do: Module.put_attribute(Me, :a, 2)))"
         val aliased = Place.entries.map { place ->
             val sources = if (place.inAFunction) {
-                sources(place, code, calleeAlias = "alias M, as: Me")
+                sources(place, code, calleeBefore = "alias M, as: Me")
             } else {
                 sources(place, code, alias = "alias __MODULE__, as: Me")
             }
@@ -59,6 +59,23 @@ class CodeNotRunHeavyTest : ProjectFilesHeavyTestCase() {
             "aliased, in a function: ?, ?\naliased, after a value not known: ?, ?\naliased, in an arm: ?, ?\n" +
                 "aliased, in a closure: ?, ?\nnested, in an arm: ?, ?\nnested, in a closure: ?, ?",
             (aliased + nested).joinToString("\n"),
+        )
+    }
+
+    /** What the callee's module gives a call beside its code: an alias its env holds, and an attribute's value. */
+    fun testAValueThatHoldsTheModule() {
+        val rows = listOf(
+            Triple("alias M, as: Me", "S.eval(\"Module.put_attribute(Me, :a, 2)\", __ENV__)", "?, ?"),
+            Triple("@t {1, 2, M}", "S.third(@t)", "?, 5"),
+            Triple("@t {1, 2, N}", "S.third(@t)", "0, 5"),
+        )
+        val places = Place.entries.filter(Place::inAFunction)
+
+        assertEquals(
+            rows.joinToString("\n") { (before, code, expected) -> places.joinToString("\n") { "$before, $code, ${it.text}: $expected" } },
+            rows.joinToString("\n") { (before, code) ->
+                places.joinToString("\n") { "$before, $code, ${it.text}: ${read(sources(it, code, calleeBefore = before), "Elixir.M")}" }
+            },
         )
     }
 
@@ -79,10 +96,10 @@ class CodeNotRunHeavyTest : ProjectFilesHeavyTestCase() {
 
     /**
      * [code] in [place]: `<mod>` is the module being compiled, as the place names it, and `PUT` a macro that writes its
-     * `@a`. The callee's function follows [calleeAlias], and `M`'s attributes and code [alias], in a module `Inner` of it
+     * `@a`. The callee's function follows [calleeBefore], and `M`'s attributes and code [alias], in a module `Inner` of it
      * where [nested].
      */
-    private fun sources(place: Place, code: String, calleeAlias: String = "", alias: String = "", nested: Boolean = false): List<Pair<String, String>> {
+    private fun sources(place: Place, code: String, calleeBefore: String = "", alias: String = "", nested: Boolean = false): List<Pair<String, String>> {
         val here = code
             .replace("PUT", if (place.inAFunction) "Pats.put_var()" else "Pats.put_here()")
             .replace("<mod>", if (place.inAFunction) "mod" else "__MODULE__")
@@ -102,7 +119,7 @@ class CodeNotRunHeavyTest : ProjectFilesHeavyTestCase() {
         return listOf(
             "lib/pats.ex" to PATS,
             "lib/s.ex" to S,
-            "lib/callee.ex" to "defmodule Callee do\n  require Pats\n  $calleeAlias\n$callee\nend\n",
+            "lib/callee.ex" to "defmodule Callee do\n  require Pats\n  $calleeBefore\n$callee\nend\n",
             "lib/m.ex" to "defmodule M do\n${if (nested) "defmodule Inner do\n$attributes\nend" else attributes}\nend\n",
         )
     }
@@ -136,6 +153,7 @@ class CodeNotRunHeavyTest : ProjectFilesHeavyTestCase() {
         /** `kept/1` can't be followed, and `run/1` runs quoted code. */
         val S = """
             defmodule S do
+              def eval(code, env), do: Code.eval_string(code, [], env)
               def f(x), do: x
               def kept(x), do: apply(:erlang, String.to_atom("hd"), [[x]])
               def run(code), do: Code.eval_quoted(code, [], [])
