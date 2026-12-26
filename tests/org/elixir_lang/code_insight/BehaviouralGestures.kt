@@ -4,11 +4,18 @@ package org.elixir_lang.code_insight
 
 import com.intellij.codeInsight.CodeInsightSettings
 import com.intellij.codeInsight.completion.CompletionType
+import com.intellij.codeInsight.lookup.AutoCompletionPolicy
+import com.intellij.codeInsight.lookup.LookupElement
+import com.intellij.codeInsight.lookup.LookupEvent
+import com.intellij.codeInsight.lookup.LookupListener
+import com.intellij.codeInsight.lookup.LookupManager
+import com.intellij.codeInsight.lookup.LookupManagerListener
 import com.intellij.codeInsight.lookup.impl.LookupImpl
 import com.intellij.codeInsight.hint.ParameterInfoControllerBase
 import com.intellij.codeInsight.hint.ParameterInfoListener
 import com.intellij.codeInsight.highlighting.actions.HighlightUsagesAction
 import com.intellij.find.usages.api.PsiUsage
+import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.find.usages.api.SearchTarget
 import com.intellij.find.usages.api.UsageOptions
 import com.intellij.find.usages.impl.AllSearchOptions
@@ -17,6 +24,7 @@ import com.intellij.find.usages.impl.buildUsageViewQuery
 import com.intellij.find.usages.impl.searchTargets
 import com.intellij.model.Symbol
 import com.intellij.model.psi.impl.targetSymbols
+import com.intellij.platform.backend.presentation.TargetPresentation
 import com.intellij.openapi.util.TextRange
 import com.intellij.refactoring.rename.api.PsiRenameUsage
 import com.intellij.refactoring.rename.api.RenameTarget
@@ -39,6 +47,7 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
 import com.intellij.psi.impl.source.tree.injected.InjectedLanguageEditorUtil
 import com.intellij.psi.search.GlobalSearchScope
+import com.intellij.psi.search.LocalSearchScope
 import com.intellij.psi.search.SearchScope
 import com.intellij.psi.util.PsiUtilBase
 import com.intellij.testFramework.AutoPopupParameterInfoTestUtil
@@ -98,13 +107,13 @@ fun GtduTarget.destinationLine(): FileLine = destination!!.let { lineAt(it.conta
  *  - [None] - the gesture resolves to nothing. Ctrl+Click / Ctrl+B does nothing, the caret stays put.
  *  - [GotoDeclaration] - the gesture navigates to one or more [GtduTarget]s (each carrying the [GtduTarget.destination]
  *    leaf the navigation lands on, so "navigated to the real declaration" is distinguishable from "navigated nowhere").
- *  - [ShowUsages] - the gesture opens Show Usages (the caret is on a declaration); `variantCount` is the
- *    number of target variants offered.
+ *  - [ShowUsages] - the gesture opens Show Usages (the caret is on a declaration); `variants` is the
+ *    presentable text of each target variant offered.
  */
 sealed interface GtduNavigation {
     object None : GtduNavigation
     data class GotoDeclaration(val targets: List<GtduTarget>) : GtduNavigation
-    data class ShowUsages(val variantCount: Int) : GtduNavigation
+    data class ShowUsages(val variants: List<String>) : GtduNavigation
 }
 
 /**
@@ -148,10 +157,8 @@ sealed interface GtduNavigation {
  */
 fun CodeInsightTestFixture.gtduNavigationAtCaret(): GtduNavigation {
     PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
-    val targetFile = file
-    val offset = caretOffset
     val project = project
-    val editor = editor
+    val (editor, targetFile, offset) = atCaret(project)
     return onPooledThread {
         ReadAction.nonBlocking(Callable { resolveGtduNavigation(project, editor, targetFile, offset) }).executeSynchronously()
     }
@@ -190,7 +197,11 @@ private fun resolveGtduNavigation(project: Project, editor: Editor, targetFile: 
             GtduNavigation.GotoDeclaration(navigationActionResult.toGtduTargets(project))
         }
         // GTDUActionResult.SU - the Show Usages branch; carries the offered target variants.
-        "SU" -> GtduNavigation.ShowUsages((result.call("getTargetVariants") as List<*>).size)
+        "SU" -> GtduNavigation.ShowUsages(
+            (result.call("getTargetVariants") as List<*>).map { variant ->
+                (variant!!.call("getPresentation") as TargetPresentation).presentableText
+            }
+        )
         else -> GtduNavigation.None
     }
 }
@@ -245,10 +256,8 @@ fun CodeInsightTestFixture.gotoDeclarationLinesAtCaret(): List<String> = gotoDec
 /** [gotoDeclarationTargetsAtCaret], with [onTheResolvingThread] wrapped around the resolve on the pooled thread it runs on. */
 fun <T> CodeInsightTestFixture.gotoDeclarationTargetsAtCaret(onTheResolvingThread: (resolve: () -> List<GtduTarget>?) -> T): T {
     PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
-    val targetFile = file
-    val offset = caretOffset
     val project = project
-    val editor = editor
+    val (editor, targetFile, offset) = atCaret(project)
     return onPooledThread {
         onTheResolvingThread {
             ReadAction.nonBlocking(Callable { resolveGotoDeclarationTargets(project, editor, targetFile, offset) }).executeSynchronously()
@@ -362,12 +371,31 @@ private fun CodeInsightTestFixture.gotoDeclarationSingleTargetAtCaret(): GtduTar
 }
 
 /**
- * The completion candidates offered at the caret (`null` when the popup wasn't shown - e.g. a single
- * match was auto-inserted, or nothing was offered).
+ * The completion candidates offered at the caret: empty when nothing was offered, `null` when a single
+ * match was auto-inserted.
  */
 fun CodeInsightTestFixture.completionStringsAtCaret(): List<String>? {
     complete(CompletionType.BASIC)
     return lookupElementStrings
+}
+
+/**
+ * The completion candidates offered at the caret, with a lone match listed rather than auto-inserted, so
+ * one matching candidate and several are asked the same question.
+ */
+fun CodeInsightTestFixture.completionCandidatesAtCaret(): List<String> {
+    val settings = CodeInsightSettings.getInstance()
+    val autocompleteWas = settings.AUTOCOMPLETE_ON_CODE_COMPLETION
+    settings.AUTOCOMPLETE_ON_CODE_COMPLETION = false
+
+    try {
+        complete(CompletionType.BASIC)
+
+        return lookupElementStrings
+            ?: throw AssertionError("Expected the completion lookup to open, but a candidate was auto-inserted")
+    } finally {
+        settings.AUTOCOMPLETE_ON_CODE_COMPLETION = autocompleteWas
+    }
 }
 
 /**
@@ -388,18 +416,15 @@ fun CodeInsightTestFixture.completeSoleCandidateAtCaret(): String {
 }
 
 /**
- * What one completion gesture did: the candidates offered ([candidates], `null` when no popup opened)
- * and the document [text] afterwards.
- *
- * Both halves are needed to tell the three outcomes apart. [completionStringsAtCaret] alone cannot:
- * it returns `null` both when nothing was offered *and* when a lone candidate auto-inserted, and a
- * test that flattens those passes when the editor silently rewrote the user's code.
+ * What one completion gesture did: the candidates offered ([candidates]; empty when nothing was
+ * offered, `null` when a lone candidate auto-inserted) and the document [text] afterwards, which says
+ * what that lone candidate inserted.
  */
 data class CompletionAttempt(val candidates: List<String>?, val text: String)
 
 /**
  * Drives completion at the caret and reports both what was offered and what the document became, for
- * callers that must distinguish "the popup offered nothing" from "a lone candidate auto-inserted".
+ * callers that must know what a lone auto-inserted candidate wrote.
  * Assertions that only care about one half want [completionStringsAtCaret] or
  * [completeSoleCandidateAtCaret] instead.
  */
@@ -427,6 +452,78 @@ fun CodeInsightTestFixture.completeCandidateAtCaret(
 }
 
 /**
+ * [completeCandidateAtCaret] for a fixture that may offer only one candidate. When a lone match
+ * auto-inserts, the document is returned as it stands and the caller must assert on the text to know
+ * which match that was. When nothing is offered it throws, as [completeCandidateAtCaret] does.
+ */
+fun CodeInsightTestFixture.completeCandidateOrSoleMatchAtCaret(
+    lookupString: String,
+    completionChar: Char = '\t',
+    matches: (String) -> Boolean = { it == lookupString }
+): String {
+    completeBasic()?.let { candidates ->
+        val candidate = candidates.firstOrNull { matches(it.lookupString) }?.lookupString ?: lookupString
+        acceptCompletionCandidate(candidates, candidate, completionChar)
+    }
+
+    return file.text
+}
+
+/**
+ * One completion at the caret, read as [completionCandidatesAtCaret] would read it and then finished as
+ * [completeCandidateOrSoleMatchAtCaret] would finish it.
+ *
+ * It completes with auto-insertion on, as [completeCandidateOrSoleMatchAtCaret] does, so a lone match may insert
+ * itself; the items are taken from the lookup just before that, which is what the lookup would have shown with
+ * auto-insertion off.
+ */
+fun CodeInsightTestFixture.completionAtCaret(): CompletionAtCaret {
+    var autoInserted: List<LookupElement>? = null
+    val listener = object : LookupListener {
+        override fun beforeItemSelected(event: LookupEvent): Boolean {
+            if (autoInserted == null) autoInserted = event.lookup.items.toList()
+            return true
+        }
+    }
+    val connection = project.messageBus.connect()
+    try {
+        LookupManager.getInstance(project).activeLookup?.addLookupListener(listener)
+        connection.subscribe(LookupManagerListener.TOPIC, LookupManagerListener { _, lookup -> lookup?.addLookupListener(listener) })
+        val opened = completeBasic()
+        return CompletionAtCaret(this, opened, if (opened == null) autoInserted else null)
+    } finally {
+        connection.disconnect()
+    }
+}
+
+class CompletionAtCaret internal constructor(
+    private val fixture: CodeInsightTestFixture,
+    private val opened: Array<LookupElement>?,
+    private val autoInserted: List<LookupElement>?
+) {
+    /** What [completionCandidatesAtCaret] returns at the same caret. */
+    fun candidates(): List<String> {
+        opened?.let { return it.map(LookupElement::getLookupString) }
+        val items = checkNotNull(autoInserted) { "Completion inserted a candidate without a lookup item being selected" }
+        // With auto-insertion off, only a lone ALWAYS_AUTOCOMPLETE item still inserts itself.
+        if (items.singleOrNull()?.autoCompletionPolicy == AutoCompletionPolicy.ALWAYS_AUTOCOMPLETE) {
+            throw AssertionError("Expected the completion lookup to open, but a candidate was auto-inserted")
+        }
+        return items.map(LookupElement::getLookupString)
+    }
+
+    /** What [completeCandidateOrSoleMatchAtCaret] returns at the same caret. */
+    fun complete(lookupString: String, completionChar: Char, matches: (String) -> Boolean): String {
+        opened?.let { candidates ->
+            val candidate = candidates.firstOrNull { matches(it.lookupString) }?.lookupString ?: lookupString
+            fixture.acceptCompletionCandidate(candidates, candidate, completionChar)
+        }
+
+        return fixture.file.text
+    }
+}
+
+/**
  * Selects the candidate named [lookupString] from an open lookup and finishes it with [completionChar].
  *
  * The lookup is finished directly rather than by typing the character, because that is what the editor
@@ -438,9 +535,17 @@ fun CodeInsightTestFixture.completeCandidateAtCaret(
 private fun CodeInsightTestFixture.acceptCompletionCandidate(lookupString: String, completionChar: Char) {
     val candidates = completeBasic()
         ?: throw AssertionError("Expected a completion lookup to open, but a single candidate was auto-inserted")
+    acceptCompletionCandidate(candidates, lookupString, completionChar)
+}
+
+private fun CodeInsightTestFixture.acceptCompletionCandidate(
+    candidates: Array<LookupElement>,
+    lookupString: String,
+    completionChar: Char
+) {
     val candidate = candidates.firstOrNull { it.lookupString == lookupString }
         ?: throw AssertionError(
-            "Expected a '$lookupString' completion candidate, got ${candidates.map { it.lookupString }}"
+            "Expected a '$lookupString' completion candidate, got ${candidates.map { it.lookupString }.sorted()}"
         )
 
     (lookup as LookupImpl).currentItem = candidate
@@ -478,8 +583,7 @@ fun CodeInsightTestFixture.singleTargetPsiUsagesAtCaretInScope(project: Project,
 @Suppress("UnstableApiUsage")
 fun CodeInsightTestFixture.searchTargetsAtCaret(project: Project): List<SearchTarget> {
     PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
-    val targetFile = symbolResolutionFile(project)
-    val offset = caretOffset
+    val (_, targetFile, offset) = atCaret(project)
 
     return ReadAction.nonBlocking(Callable { searchTargets(targetFile, offset) }).executeSynchronously()
 }
@@ -525,8 +629,7 @@ private fun <T> CodeInsightTestFixture.searchAtCaret(
     search: (SearchTarget, AllSearchOptions) -> List<T>,
 ): List<T> {
     PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
-    val targetFile = symbolResolutionFile(project)
-    val offset = caretOffset
+    val (_, targetFile, offset) = atCaret(project)
     val allOptions = AllSearchOptions(
         UsageOptions.createOptions(scope),
         textSearch = false
@@ -539,6 +642,50 @@ private fun <T> CodeInsightTestFixture.searchAtCaret(
     }
 }
 
+/**
+ * Find Usages from every search target at the caret, together: where the IDE offers a chooser of several targets, what
+ * a user can reach is each target's usages in turn, so these are all of them, each position once.
+ */
+@Suppress("UnstableApiUsage")
+fun CodeInsightTestFixture.everyTargetPsiUsagesAtCaret(project: Project): List<PsiUsage> {
+    PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+    val (_, targetFile, offset) = atCaret(project)
+    val allOptions = AllSearchOptions(
+        UsageOptions.createOptions(GlobalSearchScope.allScope(project)),
+        textSearch = false
+    )
+    return onPooledThread {
+        ReadAction.nonBlocking(Callable {
+            searchTargets(targetFile, offset)
+                .flatMap { target -> buildQuery(project, target, allOptions).findAll().filterIsInstance<PsiUsage>() }
+                .distinctBy { Triple(it.file, it.range, it.declaration) }
+        }).executeSynchronously()
+    }
+}
+
+/**
+ * Highlight Usages in File from every search target at the caret: the same query as Find Usages, over the caret file
+ * alone. Returns the file as well, so a usage in another file, or past the end of this one, can be told from the rest.
+ */
+@Suppress("UnstableApiUsage")
+fun CodeInsightTestFixture.everyTargetPsiUsagesInFileAtCaret(project: Project): Pair<PsiFile, List<PsiUsage>> {
+    PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+    val (_, targetFile, offset) = atCaret(project)
+    val allOptions = AllSearchOptions(
+        UsageOptions.createOptions(LocalSearchScope(targetFile)),
+        textSearch = false
+    )
+    val usages = onPooledThread {
+        ReadAction.nonBlocking(Callable {
+            searchTargets(targetFile, offset)
+                .flatMap { target -> buildQuery(project, target, allOptions).findAll().filterIsInstance<PsiUsage>() }
+                .distinctBy { Triple(it.file, it.range, it.declaration) }
+        }).executeSynchronously()
+    }
+
+    return targetFile to usages
+}
+
 /** Number of Find Usages results at the caret that are *not* the declaration itself. */
 fun CodeInsightTestFixture.nonDeclarationUsageCountAtCaret(project: Project): Int =
     psiUsagesAtCaret(project).filterNot { it.declaration }.size
@@ -546,7 +693,12 @@ fun CodeInsightTestFixture.nonDeclarationUsageCountAtCaret(project: Project): In
 /** Number of Find Usages search targets resolved at the caret. */
 @Suppress("UnstableApiUsage")
 fun CodeInsightTestFixture.searchTargetCountAtCaret(): Int =
-    searchTargets(symbolResolutionFile(project), caretOffset).size
+    atCaret(project).let { (_, file, offset) -> searchTargets(file, offset) }.size
+
+/** The text each Find Usages search target at the caret presents, as the usages view and target chooser show it. */
+@Suppress("UnstableApiUsage")
+fun CodeInsightTestFixture.searchTargetPresentableTextsAtCaret(): List<String> =
+    atCaret(project).let { (_, file, offset) -> searchTargets(file, offset) }.map { it.presentation().presentableText }
 
 /**
  * Renames the symbol at the caret the way the user-facing Rename refactoring (Shift+F6) does.
@@ -656,7 +808,7 @@ fun CodeInsightTestFixture.renamePreviewAsHeadingsAtCaret(): List<Pair<Int, Stri
  */
 @Suppress("UnstableApiUsage")
 fun CodeInsightTestFixture.renameTargetsAtCaret(): List<RenameTarget> =
-    targetSymbols(symbolResolutionFile(project), caretOffset).mapNotNull { renameTarget(it) }.distinct()
+    atCaret(project).let { (_, file, offset) -> targetSymbols(file, offset) }.mapNotNull { renameTarget(it) }.distinct()
 
 /**
  * The [RenameTarget] the platform's `SymbolRenameTargetRenamerFactory` renames [symbol] through: a
@@ -679,6 +831,15 @@ fun renameTarget(symbol: Symbol): RenameTarget? =
 @Suppress("UnstableApiUsage")
 private fun CodeInsightTestFixture.symbolResolutionFile(project: Project): PsiFile =
     PsiUtilBase.getPsiFileInEditor(editor, project) ?: file
+
+/** Where the platform's actions resolve from: the injected editor when the caret is in an injected fragment. */
+@Suppress("UnstableApiUsage")
+private fun CodeInsightTestFixture.atCaret(project: Project): Triple<Editor, PsiFile, Int> {
+    val hostFile = symbolResolutionFile(project)
+    val injected = InjectedLanguageEditorUtil.getEditorForInjectedLanguageNoCommit(editor, hostFile)
+    val file = if (injected === editor) null else PsiDocumentManager.getInstance(project).getPsiFile(injected.document)
+    return if (file == null) Triple(editor, hostFile, caretOffset) else Triple(injected, file, injected.caretModel.offset)
+}
 
 
 
@@ -840,4 +1001,27 @@ fun CodeInsightTestFixture.parameterInfoPopupAfterLeavingAndReturning(): Paramet
         PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
         editor.caretModel.moveToOffset(argumentOffset)
     }
+}
+
+/**
+ * What the editor is telling the developer about the thing under the caret: the descriptions of the inspection
+ * problems whose squiggle they would be pointing at.
+ *
+ * Bounded twice, and both bounds were measured rather than guessed. A problem must *cover the caret*, because a
+ * complaint about the qualifier of `M.f(a)` is about `M` and answers a different question than one about the
+ * call. And it must not reach beyond the caret's own line, because a complaint can be registered on an element
+ * that contains everything: `defmodule Foo do ... end` is itself a call, and an inspection that finds its
+ * reference unresolved marks the whole file, which would otherwise be reported at every caret in it.
+ */
+fun CodeInsightTestFixture.inspectionDescriptionsAtCaret(): List<String> {
+    val document = editor.document
+    val line = document.getLineNumber(caretOffset)
+    val start = document.getLineStartOffset(line)
+    val end = document.getLineEndOffset(line)
+
+    return doHighlighting(HighlightSeverity.WARNING)
+        .filter { it.startOffset >= start && it.endOffset <= end && caretOffset in it.startOffset..it.endOffset }
+        .mapNotNull { it.description }
+        .distinct()
+        .sorted()
 }
