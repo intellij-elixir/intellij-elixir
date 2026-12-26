@@ -321,7 +321,7 @@ internal object ElixirUsageQueries {
 
             is ModuleAttributeSymbol -> {
                 queries += moduleAttributeReadUsageQuery(project, target, searchScope)
-                queries += moduleAttributeWriteUsageQuery(target, searchScope)
+                queries += moduleAttributeWriteUsageQuery(target)
             }
 
             is VariableSymbol -> {
@@ -724,10 +724,8 @@ internal object ElixirUsageQueries {
             ModuleAttributeReadUsageMapper(symbol.createPointer())
         )
 
-    private fun moduleAttributeWriteUsageQuery(
-        symbol: ModuleAttributeSymbol,
-        @Suppress("UNUSED_PARAMETER") searchScope: SearchScope
-    ): Query<out PsiUsage> = ModuleAttributeWriteUsageQuery(symbol.createPointer())
+    private fun moduleAttributeWriteUsageQuery(symbol: ModuleAttributeSymbol): Query<out PsiUsage> =
+        ModuleAttributeWriteUsageQuery(symbol.createPointer())
 
     /**
      * Finds every reference to this module using the word index (efficient) and then resolves
