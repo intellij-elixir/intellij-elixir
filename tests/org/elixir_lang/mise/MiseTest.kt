@@ -1,16 +1,27 @@
 package org.elixir_lang.mise
 
 import com.intellij.execution.process.ProcessOutput
+import com.intellij.execution.wsl.WSLDistribution
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.util.io.FileUtil
+import com.intellij.testFramework.PlatformTestUtil
+import com.intellij.testFramework.replaceService
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.junit.logs.expectWarnings
+import org.elixir_lang.sdk.wsl.MockWslCompatService
+import org.elixir_lang.sdk.wsl.WslCompatService
+import org.elixir_lang.tool_manager.UntrustedConfig
+import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * Tests for [Mise.parseOutput] (internal).
- *
- * Pure with no IDE dependencies, so no sandbox setup is needed.
+ * Tests for how [Mise] reads what mise prints, and trusts a config.
  */
 class MiseTest : PlatformTestCase() {
     private val workDir: Path = Path.of(".")
+
+    /** [Mise] runs off the EDT. */
+    override fun runInDispatchThread(): Boolean = false
 
     // -------------------------------------------------------------------------
     // parseOutput
@@ -276,7 +287,7 @@ class MiseTest : PlatformTestCase() {
 
         assertEquals(
             "/home/user/.local/state/mise",
-            com.intellij.openapi.util.io.FileUtil.toSystemIndependentName(result!!.toString()),
+            FileUtil.toSystemIndependentName(result!!.toString()),
         )
     }
 
@@ -289,7 +300,7 @@ class MiseTest : PlatformTestCase() {
         val result = Mise.parseDoctorStateDir(json, "/home/user/project")
         assertNotNull(result)
         // Normalise to forward slashes so the assertion holds on both Windows and Linux.
-        assertEquals("/home/user/.local/state/mise", com.intellij.openapi.util.io.FileUtil.toSystemIndependentName(result!!.toString()))
+        assertEquals("/home/user/.local/state/mise", FileUtil.toSystemIndependentName(result!!.toString()))
     }
 
     fun testParseDoctorStateDir_missingDirs_returnsNull() {
@@ -307,4 +318,107 @@ class MiseTest : PlatformTestCase() {
     fun testParseDoctorStateDir_malformedJson_returnsNull() {
         assertNull(Mise.parseDoctorStateDir("not json at all {{{", "/home/user/project"))
     }
+
+    // -------------------------------------------------------------------------
+    // untrustedConfig, trust
+    // -------------------------------------------------------------------------
+
+    /** The user's home, holding the project's folder `dev/umbrella/hub`. */
+    private lateinit var home: Path
+    private val hub: Path get() = home.resolve("dev/umbrella/hub")
+
+    private fun withHome(test: () -> Unit) {
+        home = FileUtil.createTempDirectory("home", null).toPath().toRealPath()
+        Files.createDirectories(hub)
+        PlatformTestUtil.withSystemProperty<Throwable>("user.home", home.toString()) { test() }
+    }
+
+    /** No shell expands the `~` mise prints, and `mise trust '~/...'` finds nothing. */
+    fun testUntrustedConfig_printedUnderTheHome() = withHome {
+        val config = hub.resolve("mise.toml")
+        val printed = config.toString().replace(home.toString(), "~")
+
+        assertEquals(UntrustedConfig(config.toString(), config), Mise.untrustedConfig(printed, hub))
+    }
+
+    fun testUntrustedConfig_printedAbsolute() = withHome {
+        val config = hub.resolve(".mise.toml")
+
+        assertEquals(UntrustedConfig(config.toString(), config), Mise.untrustedConfig(config.toString(), hub))
+    }
+
+    fun testUntrustedConfig_aFolderOpensItsMiseTomlIfAny() = withHome {
+        assertEquals(UntrustedConfig(hub.toString(), null), Mise.untrustedConfig(hub.toString(), hub))
+
+        val config = Files.createFile(hub.resolve("mise.toml"))
+        assertEquals(UntrustedConfig(hub.toString(), config), Mise.untrustedConfig(hub.toString(), hub))
+    }
+
+    /** mise there gets its own path, the IDE the one it opens. The mock distribution's home is `/home/testuser`. */
+    fun testUntrustedConfig_underWsl() {
+        installWsl()
+        val hub = Path.of("""\\wsl.localhost\Ubuntu\home\testuser\dev\hub""")
+        val config = UntrustedConfig("/home/testuser/dev/hub/mise.toml", Path.of("""\\wsl.localhost\Ubuntu\home\testuser\dev\hub\mise.toml"""))
+
+        assertEquals(config, Mise.untrustedConfig("~/dev/hub/mise.toml", hub))
+        assertEquals(config, Mise.untrustedConfig("/home/testuser/dev/hub/mise.toml", hub))
+    }
+
+    fun testUntrustedConfig_underAWslHomeThatIsNotKnown() {
+        installWsl(object : WslCompatService by MockWslCompatService() {
+            override fun getWslUserHome(distribution: WSLDistribution): String? = null
+        })
+        val hub = Path.of("""\\wsl.localhost\Ubuntu\srv\hub""")
+
+        assertNull(Mise.untrustedConfig("~/dev/hub/mise.toml", hub))
+        assertEquals("/srv/hub/mise.toml", Mise.untrustedConfig("/srv/hub/mise.toml", hub)?.path)
+    }
+
+    /** The folder picks the machine whose mise runs, as it does for the refusal. */
+    fun testTrustCommand_runsInTheFolderWhoseConfigWasRefused() = withHome {
+        val command = Mise.trustCommand(hub, "/srv/umbrella/mise.toml")
+
+        assertEquals("mise trust /srv/umbrella/mise.toml", command.commandLineString)
+        assertEquals(hub, command.workDirectory.toPath())
+    }
+
+    /** Before its error, mise can warn, as it does of a new version; after it, it says which mise this is. */
+    fun testTrustFailure_isMisesErrorAlone() {
+        val stderr = """
+            mise WARN  mise version 2026.12.17 available
+            mise ERROR Path does not exist: /srv/hub/mise.toml
+            mise resolves this to a trust root before recording anything.
+            mise ERROR Version: 2026.10.22 linux-x64 (2026-10-28)
+        """.trimIndent()
+
+        assertEquals("Path does not exist: /srv/hub/mise.toml", Mise.trustFailure(ProcessOutput("", stderr, 1, false, false)))
+        assertEquals(
+            "no line says it is the error",
+            "error: unrecognized subcommand 'trust'",
+            Mise.trustFailure(ProcessOutput("", "mise WARN  old\nerror: unrecognized subcommand 'trust'\n", 2, false, false)),
+        )
+        assertEquals("mise says nothing", "mise exited with code 3.", Mise.trustFailure(ProcessOutput("", "", 3, false, false)))
+    }
+
+    fun testTrustFailure_aMiseThatDoesNotAnswer() {
+        assertEquals("mise didn't answer in time.", Mise.trustFailure(ProcessOutput("", "", -1, true, false)))
+    }
+
+    fun testTrustFailure_noneOnceTrustedWhateverMiseWarnsOf() {
+        assertNull(Mise.trustFailure(ProcessOutput("", "mise WARN  mise version 2026.12.17 available\n", 0, false, false)))
+    }
+
+    /** The IDE says why it can't start mise: here, its folder is gone. */
+    fun testTrust_aMiseThatCannotStart() = withHome {
+        val gone = hub.resolve("gone")
+
+        expectWarnings(Mise::class.java, Regex("mise trust failed in .*")) {
+            val failure = Mise.trust(gone, "/srv/umbrella/mise.toml")
+
+            assertTrue("$failure", failure.orEmpty().contains("$gone"))
+        }
+    }
+
+    private fun installWsl(service: WslCompatService = MockWslCompatService()) =
+        ApplicationManager.getApplication().replaceService(WslCompatService::class.java, service, testRootDisposable)
 }

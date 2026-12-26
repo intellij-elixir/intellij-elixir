@@ -1,5 +1,7 @@
 package org.elixir_lang.tool_manager
 
+import java.nio.file.Path
+
 /**
  * The result of querying a single tool manager for one content root.
  *
@@ -29,9 +31,19 @@ sealed interface ToolManagerResult {
      * @param toolManagerName  The [ElixirToolManager.name] of the manager that reported this.
      * @param description      Human-readable explanation and fix hint as HTML, already formatted by the
      *                         concrete manager, which escapes anything it interpolates.
+     * @param untrustedConfig  The config the manager won't read until the user trusts it, when that is the error.
      */
     data class Error(
         val toolManagerName: String,
         val description: String,
+        val untrustedConfig: UntrustedConfig? = null,
     ) : ToolManagerResult
 }
+
+/**
+ * A config a tool manager won't read until the user trusts it.
+ *
+ * @param path  Its absolute path on the machine the tool manager runs on, for [ElixirToolManager.trust].
+ * @param file  The file to open to read it, on this machine; null when there is none.
+ */
+data class UntrustedConfig(val path: String, val file: Path?)

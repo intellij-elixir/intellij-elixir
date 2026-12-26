@@ -28,6 +28,7 @@ import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.ToolManagerVersions
+import org.elixir_lang.tool_manager.UntrustedConfig
 import org.elixir_lang.tool_manager.mise.MiseToolManager
 import org.elixir_lang.tool_manager.versions
 import java.nio.file.Path
@@ -55,11 +56,28 @@ internal class FakeToolManager(
     private val badThreads = mutableListOf<String>()
 
     override fun resolveVersions(contentRoot: Path): ToolManagerResult? {
+        noteThread()
+        asked.add(contentRoot)
+        return answer(contentRoot)
+    }
+
+    /** Each config [trust] was run on, with the folder it ran in. */
+    val trusted: MutableList<Pair<Path, String>> = Collections.synchronizedList(mutableListOf())
+
+    /** Why [trust] fails, if it does. */
+    @Volatile
+    var trustFailure: String? = null
+
+    override fun trust(contentRoot: Path, configFile: String): String? {
+        noteThread()
+        if (trustFailure == null) trusted.add(contentRoot to configFile)
+        return trustFailure
+    }
+
+    private fun noteThread() {
         if (EDT.isCurrentThreadEdt() || ApplicationManager.getApplication().holdsReadLock()) {
             synchronized(badThreads) { badThreads.add(Thread.currentThread().name) }
         }
-        asked.add(contentRoot)
-        return answer(contentRoot)
     }
 
     /** Its refresh trigger's installs and disposals, as [INSTALL] and [DISPOSE], in order. */
@@ -147,9 +165,9 @@ internal class FakeToolManager(
     fun success(elixir: ToolEntry, erlang: ToolEntry?): ToolManagerResult.Success =
         ToolManagerResult.Success(versions(toolManagerName = name, elixir = elixir, erlang = erlang))
 
-    /** The error of a config mise won't read until it is trusted. */
-    fun untrustedConfig(): ToolManagerResult.Error =
-        ToolManagerResult.Error(name, MiseToolManager.untrustedConfigDescription("/project/mise.toml"))
+    /** The error of [config], which mise won't read until it is trusted. */
+    fun untrustedConfig(config: Path = Path.of("/project/mise.toml")): ToolManagerResult.Error =
+        ToolManagerResult.Error(name, MiseToolManager.untrustedConfigDescription("$config"), UntrustedConfig("$config", config))
 
     /** Until [disposable] goes, the only built-in tool manager. */
     fun install(disposable: Disposable): FakeToolManager = also { install(disposable, it) }
