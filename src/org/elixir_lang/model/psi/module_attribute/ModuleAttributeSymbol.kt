@@ -16,12 +16,17 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.model.psi.anchoredPlace
+import org.elixir_lang.model.psi.config.Keys
 import org.elixir_lang.model.psi.placePointer
+import org.elixir_lang.module.PutAttribute
+import org.elixir_lang.module.RegisterAttribute
+import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAtIdentifier
 import org.elixir_lang.psi.ModuleAttribute
 import org.elixir_lang.psi.QuoteMacro
+import org.elixir_lang.psi.__MODULE__
 import org.elixir_lang.psi.__module__.enclosingInFile
 import org.elixir_lang.psi.__module__.innermostQuoteOrModular
 import org.elixir_lang.psi.call.Call
@@ -122,7 +127,7 @@ class ModuleAttributeSymbol(
 
         /**
          * Each `quote` and module from [at], a write or a read of the attribute [name], out to the one that attribute
-         * belongs to: the innermost that writes it, no further out than the body of [write], the
+         * belongs to: the innermost that writes it or [sets] it by a call, no further out than the body of [write], the
          * write that reaches a read, or than the innermost module where that body is not around [at]. None for an
          * assign, `@name` in a template.
          */
@@ -132,8 +137,13 @@ class ModuleAttributeSymbol(
             val written = write?.let { body(it, name) }
             val outermost = around.firstOrNull { it == written } ?: around.firstOrNull { !QuoteMacro.`is`(it) }
 
-            return around.take(around.indexOfFirst { it == outermost || writes(it, name).any() } + 1)
+            return around.take(around.indexOfFirst { it == outermost || hasOwn(it, name) } + 1)
         }
+
+        /** Whether [body], a `quote` or a module, writes the attribute [name] or [sets] it by a call. */
+        @RequiresReadLock
+        private fun hasOwn(body: Call, name: String): Boolean =
+            writes(body, name).any() || CallDefinitionClause.modularChildCalls(body).any { sets(Keys.pipedInto(it) ?: it, name) }
 
         /** The writes of the attribute [name] in [body], a `quote` or a module, and in no `quote` or module inside it. */
         @RequiresReadLock
@@ -142,6 +152,13 @@ class ModuleAttributeSymbol(
                 .asSequence()
                 .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
                 .filter { writtenName(it) == name }
+
+        /** Whether [call] is a `Module.register_attribute/3` or `Module.put_attribute/3` of its own module's attribute [name]. */
+        @RequiresReadLock
+        internal fun sets(call: Call, name: String): Boolean =
+            (RegisterAttribute.`is`(call) || PutAttribute.`is`(call)) &&
+                RegisterAttribute.name(call) == "@$name" &&
+                Alias.firstArgument(call)?.let(__MODULE__::isUse) == true
 
         /** The innermost module around [call] that has a [CanonicallyNamedImpl.identityOrName], and that name. */
         @RequiresReadLock

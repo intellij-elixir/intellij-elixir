@@ -68,8 +68,10 @@ import org.elixir_lang.model.psi.variable.VariableSymbol
 import org.elixir_lang.model.psi.words.DecodedWordQuery
 import org.elixir_lang.model.psi.words.WordOccurrenceMapper
 import org.elixir_lang.model.psi.words.buildQueryFromLeaves
+import org.elixir_lang.module.RegisterAttribute
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.__module__.compiledBy
+import org.elixir_lang.psi.__module__.enclosingQuoteOrModular
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module.ELIXIR_PREFIX
@@ -1467,7 +1469,8 @@ internal object ElixirUsageQueries {
         @RequiresReadLock
         override fun map(leaf: PsiElement, offsetInLeaf: Int): Collection<PsiUsage> {
             val symbol = symbolPointer.dereference() ?: return emptyList()
-            val body = symbol.body() ?: return emptyList()
+
+            setAtom(leaf, symbol)?.let { return listOf(it) }
 
             for (candidate in generateSequence(leaf) { it.parent }.takeWhile { it !is PsiFile }) {
                 ProgressManager.checkCanceled()
@@ -1476,6 +1479,7 @@ internal object ElixirUsageQueries {
                 if (candidate.functionName() != symbol.name) continue
                 val nameElement = candidate.functionNameElement() ?: continue
                 if (!PsiTreeUtil.isAncestor(nameElement, leaf, false)) continue
+                val body = symbol.body() ?: return emptyList()
                 val write = ModuleAttributeReference.resolveDeclaration(candidate)
                 if (ModuleAttributeSymbol.body(candidate, symbol.name, write) != body) continue
                 // A `use` can give the read its value, from a `quote` that a rename from here does not write.
@@ -1491,6 +1495,25 @@ internal object ElixirUsageQueries {
             }
 
             return emptyList()
+        }
+    }
+
+    /**
+     * The atom [leaf] is in, where a `Module.register_attribute/3` or `Module.put_attribute/3` names [symbol]'s
+     * attribute by it, for the module or `quote` that is its body.
+     */
+    @RequiresReadLock
+    private fun setAtom(leaf: PsiElement, symbol: ModuleAttributeSymbol): PsiUsage? {
+        val atom = PsiTreeUtil.getParentOfType(leaf, ElixirAtom::class.java) ?: return null
+        val call = PsiTreeUtil.getParentOfType(atom, Call::class.java) ?: return null
+        val sets = ModuleAttributeSymbol.sets(call, symbol.name) &&
+            RegisterAttribute.nameIdentifier(call) == atom &&
+            symbol.body()?.let { it == enclosingQuoteOrModular(call) } == true
+
+        return if (sets) {
+            ElixirPsiUsage.create(atom, contentTextRange(atom), declaration = false, usageType = MODULE_ATTRIBUTE_WRITE)
+        } else {
+            null
         }
     }
 
