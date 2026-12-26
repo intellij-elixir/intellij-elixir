@@ -118,6 +118,16 @@ class TemplateVariableTest : TemplateVariableTestCase() {
         """<A.b :let={1!}><A.b :let={2!}>{2}</A.b>{1}</A.b>""",
     )
 
+    fun testPinnedNameReadsPastItsOwnPattern() = assertTemplates(
+        """<% 1! = @x %><.t :let={{2!, ^1}}>{2}</.t>""",
+        """<% 1! = @x %><.t :let={{^1, 2!} when is_atom(2)}>{2}</.t>""",
+        """<% 1! = @x %><li :for={{2!, ^1} <- @a}>{2}</li>{1}""",
+        """<li :for={2! <- @a}><.t :let={{3!, ^2}}>{3}</.t>{2}</li>""",
+        """<% 1! = @x %><%= for {2!, ^1} <- @a do %>{2}<% end %>{1}""",
+        """<% 1! = @x %><%= case @y do %><% {2!, ^1} -> %>{2}<% end %>""",
+        """<% 1! = @x %><% {1b!, ^1} = @y %>{1b}""",
+    )
+
     fun testIfTag() = assertTemplates(
         """<p class={1} :if={1! = @x}>{1}</p>{0}""",
         """<p :for={1! <- @a} :if={1}>{1}</p>""",

@@ -43,6 +43,8 @@ abstract class Variable : PsiScopeProcessor {
             // compiled elements don't have variables
             if (element is PsiCompiledElement) {
                 false
+            } else if (state.get(PINNED_IN)?.let { PsiTreeUtil.isAncestor(it, element, false) } == true) {
+                true
             } else {
                 when (VariableDescent.classify(element)) {
                     VariableDescent.Bucket.NON_DECLARING_INFIX -> executeNonDeclaringScopeInfix(element as Infix, state)
@@ -93,7 +95,8 @@ abstract class Variable : PsiScopeProcessor {
      */
     @RequiresReadLock
     protected fun walkUp(entrance: PsiElement, state: ResolveState, unbound: () -> Boolean = { true }) {
-        PsiTreeUtil.treeWalkUp(this, entrance, entrance.containingFile, state)
+        val pinnedIn = state.get(ElixirPsiImplUtil.ENTRANCE)?.let(BindingPattern::pinnedIn)
+        PsiTreeUtil.treeWalkUp(this, entrance, entrance.containingFile, state.put(PINNED_IN, pinnedIn))
 
         if (unbound()) {
             (compiledBy(entrance) as? CompiledBy.Sigil)?.let { walkUp(it.sigil, state.put(ElixirPsiImplUtil.ENTRANCE, it.sigil), unbound) }
@@ -203,15 +206,14 @@ abstract class Variable : PsiScopeProcessor {
                     val arguments = match.finalArguments()
                     val piped = CallImpl.isPipedInto(match)
                     val value = arguments?.getOrNull(if (piped) 0 else 1)
-                    val pattern = if (piped) null else arguments?.firstOrNull()
 
-                    executeMatchQuestionPattern(pattern, state) &&
+                    executeMatchQuestionPattern(matchQuestionPattern(match), state) &&
                             (value?.takeIf { isEnteredFromOutside(it, state) }?.let { execute(it, state.put(DECLARING_SCOPE, false)) } ?: true)
                 }
                 matchQuestionPipedInto(match) != null -> {
                     val pipe = match as Infix
 
-                    executeMatchQuestionPattern(pipe.leftOperand(), state) &&
+                    executeMatchQuestionPattern(matchQuestionPattern(match), state) &&
                             (pipe.rightOperand()?.let { execute(it, state) } ?: true)
                 }
                 // What it runs where it is written binds after it; its `bind_quoted:` keys bind in the code it quotes only.
@@ -510,10 +512,21 @@ abstract class Variable : PsiScopeProcessor {
                     resolvesToMacro(call)
 
     companion object {
+        /** What binds nothing yet for the read the walk started from, as [BindingPattern.pinnedIn] gives it. */
+        private val PINNED_IN = Key<PsiElement>("PINNED_IN")
+
         /** The `match?/2` call [call] pipes its left operand into, as that call's pattern; `null` for any other call. */
         @RequiresReadLock
         fun matchQuestionPipedInto(call: Call): Call? =
                 ((call as? Infix)?.rightOperand() as? Call)?.takeIf { CallImpl.isPipedInto(it) && isMatchQuestion(it) }
+
+        /** The pattern of the `match?/2` that [call] is, or that it pipes its left operand into. */
+        @RequiresReadLock
+        internal fun matchQuestionPattern(call: Call): PsiElement? = when {
+            isMatchQuestion(call) -> if (CallImpl.isPipedInto(call)) null else call.finalArguments()?.firstOrNull()
+            matchQuestionPipedInto(call) != null -> (call as Infix).leftOperand()
+            else -> null
+        }
 
         /** Whether [call] is a `case`, `if` or `unless` with its blocks: its first argument is its condition. */
         @RequiresReadLock

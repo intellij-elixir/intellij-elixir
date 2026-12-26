@@ -75,5 +75,14 @@ class VariantsTest : PlatformTestCase() {
         assertEquals(names, strings.filter { it in names }.sorted())
     }
 
+    fun testANameItsOwnPatternBindsIsNotOfferedUnderAPin() {
+        val strings = myFixture.shownLookupStrings(
+            "pin.ex",
+            "defmodule Pin do\n  def run(total, tally) do\n    fn {tax, ^t<caret>} -> tax end\n  end\nend\n"
+        )
+
+        assertEquals(listOf("tally", "total"), strings.filter { it in listOf("tally", "tax", "total") }.sorted())
+    }
+
     override fun getTestDataPath(): String = "testData/org/elixir_lang/psi/scope/variable/variants"
 }

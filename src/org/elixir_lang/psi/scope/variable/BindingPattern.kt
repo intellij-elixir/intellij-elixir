@@ -29,6 +29,7 @@ import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.When
+import org.elixir_lang.psi.scope.Variable
 
 /**
  * A pattern binds every name written in it afresh: a clause signature, a definition head, the left of `<-` and `\\`, or
@@ -45,8 +46,7 @@ object BindingPattern {
             when (ancestor) {
                 is ElixirEexTag -> return TemplateBindings.letPattern(ancestor)
                 is When -> if (ancestor.rightOperand().holds(element)) return null
-                is UnaryOperation ->
-                    if (ancestor.operator().text == "^" && ancestor.operand().holds(element)) return null
+                is UnaryOperation -> if (isPin(ancestor)) return null
                 is ElixirStabNoParenthesesSignature, is ElixirStabParenthesesSignature ->
                     return ancestor.takeUnless { isReadClauseHead(it) }
                 is ElixirAnonymousFunction -> return ancestor
@@ -80,8 +80,7 @@ object BindingPattern {
             when (ancestor) {
                 is ElixirEexTag -> return TemplateBindings.letPattern(ancestor) != null
                 is When -> if (ancestor.rightOperand().holds(child)) return false
-                is UnaryOperation ->
-                    if (ancestor.operator().text == "^" && ancestor.operand().holds(child)) return false
+                is UnaryOperation -> if (isPin(ancestor)) return false
                 // on the right of a match, an enclosing pattern still binds: `%{a: t = {x, x}} = map`
                 is Match -> if (ancestor.leftOperand().holds(child)) return true
                 is InMatch -> return ancestor.leftOperand().holds(child)
@@ -98,6 +97,33 @@ object BindingPattern {
 
         return false
     }
+
+    /**
+     * What binds nothing yet for [read], where a `^` pins it: the whole pattern, or the whole match, around the pin. In
+     * `{x, ^x} = value` the pinned `x` is the one bound before. A walk from `%^x{}` starts at the pin itself.
+     */
+    @RequiresReadLock
+    fun pinnedIn(read: PsiElement): PsiElement? {
+        val pin = pinOf(read) ?: return null
+
+        val around = generateSequence(pin.parent) { it.parent }.takeWhile { !isBody(it) }
+        val matches = around.filterIsInstance<Match>()
+
+        return of(pin)
+            ?: around.filterIsInstance<Call>().mapNotNull(Variable::matchQuestionPattern).firstOrNull { it.holds(pin) }
+            ?: matches.lastOrNull { it.leftOperand().holds(pin) }?.let { match ->
+                generateSequence(match) { inner ->
+                    matches.firstOrNull { it.rightOperand()?.stripAccessExpressionAndParentheses() === inner }
+                }.last()
+            }
+    }
+
+    /** The `^` that reads [element], or [element] itself where it is that `^`; a body under a `^` binds its own names. */
+    @RequiresReadLock
+    fun pinOf(element: PsiElement): PsiElement? =
+        generateSequence(element) { it.parent }.takeWhile { !isBody(it) }.firstOrNull(::isPin)
+
+    private fun isPin(element: PsiElement): Boolean = element is UnaryOperation && element.operator().text == "^"
 
     private fun isBody(element: PsiElement): Boolean =
         element is PsiFile || element is ElixirDoBlock || element is ElixirStabBody && !isGrouping(element)

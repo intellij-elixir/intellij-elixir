@@ -67,6 +67,46 @@ class VariableFindUsagesTest : PlatformTestCase() {
         "a = 2! = 1\n{1, 2}",
     )
 
+    fun testPinnedNameReadsPastItsOwnPattern() = eachExpander(module, testRootDisposable) {
+        assertInAFunctionOfTask(
+            "fn {2!, ^1} -> 2 end",
+            "fn {^1, 2!} -> 2 end",
+            "fn {2!, ^(1)} -> 2 end",
+            "fn {2!, ^((1))} -> 2 end",
+            "fn {2!, (^1)} -> 2 end",
+            "fn {5, ({2!, ^1})} -> 2 end",
+            "for ({2!, ^1}) <- [], do: 2",
+            "case 5 do\n  ({2!, ^1}) -> 2\nend",
+            "fn 2!, ^1 -> 2 end",
+            "fn %{^1 => 2!} -> 2 end",
+            "fn {2!, ^1} when is_atom(2) -> 2 end",
+            "fn 2! -> case 5 do\n    {3!, ^2} -> 3\n  end end",
+            "case 5 do\n  {2!, ^1} -> 2\nend",
+            "receive do\n  {2!, ^1} -> 2\nend",
+            "try do\n  5\ncatch\n  2!, ^1 -> 2\nend",
+            "for {2!, ^1} <- [], do: 2",
+            "for 2! <- [], ^2 <- [], do: 2",
+            "with {2!, ^1} <- 5, {3!, ^2} <- 6, do: 3",
+            "{1b!, ^1} = 5\n1b",
+            "{^1, 1b!} = 5\n1b",
+            "<<1b!::8, ^1::8>> = 5\n1b",
+            "{1b!, _ = ^1} = 5\n1b",
+            "{{_, ^1} = _, 1b!} = 5\n1b",
+            "{_, ^1} = {1b!, _} = 5\n1b",
+            "{1b!, _} = {_, ^1} = 5\n1b",
+            "1b! = with 2! <- 5, {^2, 2b!} = 5, do: 2b\n1b",
+            "1b! = 5\n^1b = 5\n1b",
+            "if (1b! = 5), do: ^1b = 5",
+            "{1b!, ^(1)} = 5\n1b",
+            "({1b!, ^1}) = 5\n1b",
+            "^(1) = 5\n1",
+            "if {1b!, 5} = ({_, ^1} = 5), do: 1b",
+            "if {1b!, 5} = {_, ^1} = 5, do: 1b",
+            "from(u in User, where: u.id == ^1)",
+            "1b! = from(u in User, where: u.id == ^1)\n1b",
+        ) { "task" }
+    }
+
     fun testNameInParenthesesInAPatternIsBound() = eachExpander(module, testRootDisposable) {
         assertInAFunctionOfTask(
             "fn {(2!), 5} -> 2 end",
@@ -82,6 +122,53 @@ class VariableFindUsagesTest : PlatformTestCase() {
             "f = fn 2! when (is_atom(2)) or ((is_list(2))) -> 2 end",
             "f = case 5 do\n  2! when (is_atom(2)) -> 2\nend",
         ) { "task" }
+    }
+
+    fun testPinInAMatchQuestionReadsPastItsPattern() = eachExpander(module, testRootDisposable) {
+        val questions = listOf(
+            "match?({task, ^task}, 5)",
+            "match?({^task, task}, 5)",
+            "match?({task, ^(task)}, 5)",
+            "match?({task, ^task} when is_atom(task), 5)",
+            "match?({task, ^task} = _, 5)",
+            "ok = match?({task, ^task}, 5)",
+            "{task, ^task} |> match?(5)",
+            "Enum.filter([], &match?({task, ^task}, &1))",
+        )
+        val sources = questions.flatMap { question ->
+            listOf(
+                "bound.exs" to "task = 5\n$question\n",
+                "bound.ex" to "defmodule Bound do\n  def run(task) do\n    task = 5\n    $question\n  end\nend\n",
+            )
+        }
+
+        for ((fileName, source) in sources) {
+            val pin = Regex("""\^\(?""").find(source)!!.range.last + 1
+
+            myFixture.configureAfresh(fileName, StringBuilder(source).insert(pin + 1, "<caret>").toString())
+
+            assertEquals(source, source.indexOf("task = 5"), myFixture.gotoDeclarationDestinationAtCaret()?.textRange?.startOffset)
+        }
+    }
+
+    fun testRenameWithAPinInAMatchQuestionKeepsThePinOnItsBinding() = eachExpander(module, testRootDisposable) {
+        val renamed = Regex("""renamed = 5\n {4}match\?\(\{(task|renamed), \^renamed}, 5\)""")
+
+        for (body in listOf("ta<caret>sk = 5\n    match?({task, ^task}, 5)", "task = 5\n    match?({task, ^ta<caret>sk}, 5)", "task = 5\n    match?({ta<caret>sk, ^task}, 5)")) {
+            myFixture.configureAfresh("bound.ex", "defmodule Bound do\n  def run do\n    $body\n  end\nend\n")
+
+            myFixture.renameTargetAtCaret("renamed")
+
+            assertTrue("$body\n${myFixture.file.text}", renamed.containsMatchIn(myFixture.file.text))
+        }
+    }
+
+    fun testRenameOfAParameterReachesAPinnedStructNameInAPatternThatBindsTheName() {
+        myFixture.configureByText("bound.ex", "defmodule Bound do\n  def run(ta<caret>sk), do: fn {task, %^task{}} -> task end\nend\n")
+
+        myFixture.renameTargetAtCaret("renamed")
+
+        myFixture.checkResult("defmodule Bound do\n  def run(renamed), do: fn {task, %^renamed{}} -> task end\nend\n")
     }
 
     /** Checks each of [bodies] in a function whose parameter `task` is `1`. */
