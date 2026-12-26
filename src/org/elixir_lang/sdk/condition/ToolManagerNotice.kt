@@ -1,5 +1,6 @@
 package org.elixir_lang.sdk.condition
 
+import com.intellij.notification.NotificationType
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.ui.ColorUtil
 import com.intellij.ui.JBColor
@@ -9,7 +10,15 @@ import org.elixir_lang.tool_manager.SdkVersionTable
 import org.elixir_lang.tool_manager.ToolManagerActions
 import org.elixir_lang.tool_manager.ToolManagerAnalysisResult
 import org.elixir_lang.tool_manager.ToolManagerResult
+import org.elixir_lang.tool_manager.ToolManagerUse
+import org.elixir_lang.tool_manager.agreedOnVersions
+import org.elixir_lang.tool_manager.installCommand
+import org.elixir_lang.tool_manager.notInstalled
+import org.elixir_lang.tool_manager.offersOf
+import org.elixir_lang.tool_manager.pinned
 import org.elixir_lang.tool_manager.toolManagerDisplayName
+import org.elixir_lang.tool_manager.versions
+import org.elixir_lang.util.inSentence
 
 /**
  * The tool manager's notice for [analysis]: its pin rows, with its errors appended; or, with no pin rows, its errors
@@ -36,6 +45,32 @@ internal fun toolManagerNotice(answer: ProjectSdkAnswer, analysis: ToolManagerAn
         ToolManagerActions.of(analysis, modules),
         title = title,
         body = body,
+    )
+}
+
+/**
+ * The notice offering each tool manager that pins an Elixir in [analysis], before the user has chosen one; none while a
+ * module of [answer] is told as having no valid Elixir SDK. An umbrella's app that isn't split from it takes the umbrella's
+ * SDK, so its own pins offer nothing.
+ */
+internal fun toolManagerOffer(answer: ProjectSdkAnswer, analysis: ToolManagerAnalysisResult): Notice? {
+    if (analysis.use != ToolManagerUse.Undecided) return null
+    if (answer.modules.values.any(SdkCondition::isElixirSdkNotValid)) return null
+    val offers = offersOf(analysis.pins.filterKeys { answer.subjects[it] == it }.mapValues { (_, answers) -> answers.pinned }).ifEmpty { return null }
+    val pins = offers.values.flatMap { it.values }
+    val specify = "${offers.keys.map { it.displayName }.inSentence()} ${if (offers.size == 1) "specifies" else "specify"}"
+    val offer = pins.agreedOnVersions?.let { "$specify ${it.versions.inSentence()} for this project." }
+        ?: "$specify different ${if (pins.any { it.erlang != null }) "Elixir and Erlang" else "Elixir"} versions for this project's Mix projects."
+    val missing = pins.mapNotNull { pin ->
+        pin.notInstalled?.let { "${it.tool.label} ${it.version} isn't installed: run `${pin.installCommand}` in the project directory." }
+    }
+
+    return Notice(
+        NoticeCause.ToolManagerOffer,
+        setOf(NoticeCause.ToolManagerOffer),
+        listOf((listOf(offer) + missing.distinct()).joinToString(" ")),
+        offers = offers,
+        type = NotificationType.INFORMATION,
     )
 }
 

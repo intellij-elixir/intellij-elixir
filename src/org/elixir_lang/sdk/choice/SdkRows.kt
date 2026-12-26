@@ -85,8 +85,10 @@ import org.elixir_lang.tool_manager.providesEnvironment
 import org.elixir_lang.tool_manager.resolveFirst
 import org.elixir_lang.tool_manager.severalSdks
 import org.elixir_lang.tool_manager.toolManagerFolder
+import org.elixir_lang.tool_manager.versions
 import org.elixir_lang.trust.ProcessStart
 import org.elixir_lang.util.ElixirAppCoroutineService
+import org.elixir_lang.util.inSentence
 import java.awt.BorderLayout
 import java.awt.Dimension
 import java.awt.event.ItemEvent
@@ -1095,4 +1097,4 @@ internal fun environmentText(manager: String) = "Use $manager's environment for 
 
 /** "mise's Elixir 1.20.4 and Erlang 29.0.6": the tool manager [manager] and the versions [pins] names. */
 internal fun pinsText(manager: String, pins: ToolManagerVersions) =
-    "$manager's Elixir ${pins.elixir?.version}" + (pins.erlang?.let { " and Erlang ${it.version}" } ?: "")
+    "$manager's ${pins.versions.inSentence()}"

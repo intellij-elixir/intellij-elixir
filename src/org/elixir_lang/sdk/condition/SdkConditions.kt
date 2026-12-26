@@ -63,6 +63,11 @@ object SdkConditions {
     private fun subject(module: Module, roots: Map<Module, Module>): String =
         (roots[module]?.takeIf { ElixirSdkAssignment.splitFrom(module, it) == null } ?: module).name
 
+    /** The [subject] in [roots] of each of [project]'s modules that [covers] holds for, by its name. */
+    @RequiresReadLock
+    fun subjects(project: Project, roots: Map<Module, Module>): Map<String, String> =
+        ModuleManager.getInstance(project).modules.filter(::covers).associate { it.name to subject(it, roots) }
+
     /**
      * [elixirSdk]'s condition, its Erlang SDK looked up in [sdkModel] first when there is one: a settings dialog's,
      * where an SDK added is not in the SDK table until applied.

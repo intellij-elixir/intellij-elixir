@@ -33,6 +33,14 @@ internal val ToolManagerVersions.entries: List<Pair<PinnedTool, ToolEntry>>
 internal val ToolManagerVersions.versionsText: String
     get() = entries.joinToString { (tool, entry) -> "${tool.label} ${entry.version}" + if (entry.installed) "" else " (not installed)" }
 
+/** "Elixir 1.20.4" and "Erlang 29.0.6". */
+internal val ToolManagerVersions.versions: List<String>
+    get() = entries.map { (tool, entry) -> "${tool.label} ${entry.version}" }
+
+/** One of these pins, where they all name the same versions; null where they differ or there are none. */
+internal val Collection<ToolManagerVersions>.agreedOnVersions: ToolManagerVersions?
+    get() = distinctBy { it.versions }.singleOrNull()
+
 /**
  * What the chooser calls the entry of [pins], read under [use]: "Use mise: Elixir 1.20.4, Erlang 29.0.6", or
  * "mise: ..." once mise is chosen.

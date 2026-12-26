@@ -84,6 +84,7 @@ import org.elixir_lang.tool_manager.ToolManagerResult
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.tool_manager.ToolManagerSettings
+import org.elixir_lang.trust.untrusted
 import java.io.File
 import java.nio.file.Path
 import java.util.Collections
@@ -1464,6 +1465,193 @@ class SdkNoticesTest : HeavyTestCase() {
         assertEquals(listOf(listOf("alpha and hub have no Elixir SDK.")), shown().map(Shown::lines))
     }
 
+    fun testAPinnedProjectIsOfferedItsToolManagerOnce() {
+        mise.pinsTheOffer()
+        val hub = elixirModule("hub")
+        folderOf(hub)
+        val working = paired("Working").first
+        on(hub, working)
+        rescanOnceTheToolManagerAnswers()
+
+        val offer = toolManagerOffers().single()
+        assertEquals(
+            Shown(
+                "",
+                OFFERED,
+                listOf(USE_WITH_ENVIRONMENT, USE_MISE, DONT_ASK_AGAIN),
+            ),
+            Shown(offer).copy(title = ""),
+        )
+        assertEquals(NotificationType.INFORMATION, offer.type)
+
+        click(offer, DONT_ASK_AGAIN, project)
+
+        assertTrue("it closes", offer.isExpired)
+        assertEquals("still to choose", listOf(false, null), toolManagerState(project).choice().take(2))
+        assertNoSecondOffer(hub, working)
+    }
+
+    /** Its own notice says nothing of mise. */
+    fun testAPinnedProjectIsOfferedItsToolManagerBesideErlangSdkMissing() {
+        mise.pinsTheOffer()
+        val hub = elixirModule("hub")
+        folderOf(hub)
+        on(hub, unpaired("Unpaired"))
+        rescanOnceTheToolManagerAnswers()
+
+        assertEquals(listOf(ERLANG_SDK_MISSING), shown().map(Shown::title))
+        assertEquals("offers made", 1, toolManagerOffers().size)
+    }
+
+    fun testAnOfferClosedWithItsXIsNotMadeAgain() {
+        mise.pinsTheOffer()
+        val hub = elixirModule("hub")
+        folderOf(hub)
+        val working = paired("Working").first
+        on(hub, working)
+        rescanOnceTheToolManagerAnswers()
+        runInEdtAndWait { onScreen(toolManagerOffers().single()).hide() }
+
+        assertNoSecondOffer(hub, working)
+    }
+
+    /** Pins of an Elixir 1.16.2 and no Erlang. */
+    private fun only1162(installed: Boolean = true) =
+        mise.success(ToolEntry("1.16.2-otp-27", elixirInstall("1.16.2", "27"), installed), null)
+
+    /** An umbrella on a working SDK and its app web on [webOn], if given, mise answering [hubs] and [webs] for their folders, before a choice. */
+    private fun undecidedUmbrella(
+        hubs: ToolManagerResult?,
+        webs: ToolManagerResult?,
+        webOn: Sdk? = null,
+    ): List<Module> {
+        val working = paired("Working").first
+        val (hub, web) = umbrella("web")
+        on(hub, working)
+        on(web, webOn ?: working)
+        val webFolder = ModuleRootManager.getInstance(web).contentRoots.single().toNioPath()
+        mise.answer = { if (it == webFolder) webs else hubs }
+        rescanOnceTheToolManagerAnswers()
+        return listOf(hub, web)
+    }
+
+    fun testAnUmbrellaWhoseAppAloneIsPinnedIsOfferedNothing() {
+        undecidedUmbrella(hubs = null, webs = mise.offeredPins())
+
+        assertEquals(emptyList<Shown>(), toolManagerOffers().map(::Shown))
+    }
+
+    fun testAnAppsPinNotInstalledIsNotInItsUmbrellasOffer() {
+        undecidedUmbrella(mise.offeredPins(), only1162(installed = false))
+
+        assertEquals(listOf(OFFERED), toolManagerOffers().map { Shown(it).lines })
+    }
+
+    fun testUseMiseOnAnUmbrellaWhoseAppIsPinnedToAnotherVersionKeepsItWhole() {
+        val hubs = mise.offeredPins()
+        val modules = undecidedUmbrella(hubs, only1162())
+        assertEquals(listOf(OFFERED), toolManagerOffers().map { Shown(it).lines })
+        val table = SdkFixtures.TableSnapshot()
+
+        try {
+            click(toolManagerOffers().single(), USE_MISE, project)
+
+            val pinned = FileUtil.toSystemIndependentName(hubs.versions.elixir!!.installPath)
+            SdkFixtures.waitUntil("the umbrella is on its own pins") {
+                modules.all { ModuleRootManager.getInstance(it).sdk?.homePath == pinned }
+            }
+            rescan()
+            assertEquals("nothing is split", emptyList<Shown>(), shown())
+        } finally {
+            runInEdtAndWait { table.restore() }
+        }
+    }
+
+    /** Asserts that [hub] losing its SDK, which its own notice then offers mise for, and being put back on [working] brings no offer. */
+    private fun assertNoSecondOffer(hub: Module, working: Sdk) {
+        ModuleRootModificationUtil.setSdkInherited(hub)
+        rescan()
+        assertEquals("the notice for hub offers mise", listOf(USE_WITH_ENVIRONMENT_NAMING_PINS, USE_MISE), shown().single().links.take(2))
+        on(hub, working)
+        rescan()
+        assertEquals("hub's notice is gone", emptyList<Shown>(), shown())
+
+        assertEquals("offers made", 1, toolManagerOffers().size)
+    }
+
+    fun testUseMiseInTheOfferChoosesItAndEndsTheOffer() {
+        val pins = mise.pinsTheOffer()
+        val hub = elixirModule("hub")
+        folderOf(hub)
+        on(hub, paired("Working").first)
+        val table = SdkFixtures.TableSnapshot()
+
+        try {
+            rescanOnceTheToolManagerAnswers()
+            val offer = toolManagerOffers().single()
+
+            click(offer, USE_WITH_ENVIRONMENT, project)
+
+            assertEquals(listOf(true, mise.name, true), toolManagerState(project).choice())
+            SdkFixtures.waitUntil("the offer ends") { offer.isExpired }
+            assertEquals("offers made", 1, toolManagerOffers().size)
+            // The offer ends at the choice, before the click registers its SDK.
+            val pinned = FileUtil.toSystemIndependentName(pins.elixir!!.installPath)
+            SdkFixtures.waitUntil("hub is configured from mise's pin") { ModuleRootManager.getInstance(hub).sdk?.homePath == pinned }
+        } finally {
+            runInEdtAndWait { table.restore() }
+        }
+    }
+
+    fun testAFailedUseMiseInTheOfferNamesItsLink() =
+        assertAFailedUseNamesItsLink(USE_MISE, paired("Working").first) { toolManagerOffers().single() }
+
+    fun testAFailedUseMiseWithItsEnvironmentInTheOfferNamesItsLink() =
+        assertAFailedUseNamesItsLink(USE_WITH_ENVIRONMENT, paired("Working").first) { toolManagerOffers().single() }
+
+    fun testAnUntrustedProjectIsOfferedNoToolManager() {
+        mise.pinsTheOffer()
+        val hub = elixirModule("hub")
+        folderOf(hub)
+        on(hub, paired("Working").first)
+
+        untrusted(project) {
+            analysed(project)
+            rescan()
+
+            assertEquals(emptyList<Notification>(), toolManagerOffers())
+            assertEquals(emptyList<Path>(), mise.asked)
+        }
+    }
+
+    fun testAReopenedProjectIsOfferedItsToolManagerAgainUntilDontAskAgain() {
+        mise.pinsTheOffer()
+        val root = createTempDir("pinned").toPath()
+        val working = paired("Working").first
+        var opened = openProject(root)
+        newElixirModule(opened, root, "hub", working)
+        PsiTestUtil.addContentRoot(ModuleManager.getInstance(opened).findModuleByName("hub")!!, tempDir.createVirtualDir())
+        analysed(opened)
+        SdkFixtures.waitUntil("the offer") { toolManagerOffers(openedNotices).size == 1 }
+        runInEdtAndWait { toolManagerOffers(openedNotices).single().expire() }
+        PlatformTestUtil.saveProject(opened)
+        close(opened)
+
+        opened = openProject(root)
+        analysed(opened)
+
+        SdkFixtures.waitUntil("the offer again") { toolManagerOffers(openedNotices).size == 1 }
+        click(toolManagerOffers(openedNotices).single(), DONT_ASK_AGAIN, opened)
+        PlatformTestUtil.saveProject(opened, true)
+        close(opened)
+
+        opened = openProject(root)
+        analysed(opened)
+        rescan(opened)
+
+        assertEquals(emptyList<Notification>(), toolManagerOffers(openedNotices))
+    }
+
     fun testAPinNotInstalledIsToldWhileTheWidgetIsOnAndNotOff() {
         val content = pinNotInstalledIn(elixirModule("hub"))
 
@@ -2076,6 +2264,10 @@ class SdkNoticesTest : HeavyTestCase() {
     /** Gives [module] a content root; returns it. */
     private fun folderOf(module: Module): VirtualFile = tempDir.createVirtualDir().also { PsiTestUtil.addContentRoot(module, it) }
 
+    /** Every offer of a tool manager made on open, live or not. */
+    private fun toolManagerOffers(from: List<Notification> = notices): List<Notification> =
+        synchronized(from) { from.filter { it.content.startsWith("mise specifies") } }
+
     /** Scans the tool manager's pins, then the conditions. */
     private fun rescanPins() {
         analysed(project)
@@ -2182,6 +2374,7 @@ class SdkNoticesTest : HeavyTestCase() {
         const val ELIXIR_SDK_WARNING = "Elixir SDK Warning"
         const val PROJECT_STRUCTURE_SUBOPTIMAL = "Elixir: Project Structure Suboptimal"
         const val UMBRELLA_SDKS_DIFFER = "Umbrella SDKs differ"
+        val OFFERED = listOf("mise specifies Elixir 1.18.4-otp-27 and Erlang 27.3.4 for this project.")
         val TITLES = setOf(
             ELIXIR_SDK_NOT_VALID,
             ERLANG_SDK_MISSING,

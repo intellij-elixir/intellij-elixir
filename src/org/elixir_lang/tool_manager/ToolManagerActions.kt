@@ -16,7 +16,7 @@ internal data class ToolManagerActions(
     val clauses: Map<String, PinsClause>,
 ) {
     /** The versions every module of [pins] pins, or null where they differ or none pins any. */
-    val agreedVersions: String? get() = pins.values.map { it.versionsText }.distinct().singleOrNull()
+    val agreedVersions: String? get() = pins.values.agreedOnVersions?.versionsText
 
     /** What each module pins, when a tool manager is still to be chosen and the modules' pins differ. */
     val difference: String?

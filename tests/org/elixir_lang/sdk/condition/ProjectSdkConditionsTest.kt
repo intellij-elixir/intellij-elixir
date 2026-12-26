@@ -584,7 +584,7 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
         val marked = listOf(UNMARKED_LIB, UNMARKED_TEST, FolderMarkIssue("hub", "deps", FolderMark.EXCLUDED, "unmarked"))
         hubOn(root, marked)
         // Only a scan reads this: its answer then holds no folder marks.
-        SdkNotices(project).dontAskAgain()
+        SdkNotices(project).dontAskAgain(NoticeCause.ProjectStructureSuboptimal)
 
         WriteAction.run<Throwable> {
             // A marked folder's name, deeper in a folder no mark reaches, as `mix compile`, `mix deps.get` and `npm install`
@@ -669,7 +669,7 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
         val hub = writtenFolder(dir)
         hubOn(hub, expected)
         // Only a scan reads this: its answer then holds no folder marks.
-        SdkNotices(project).dontAskAgain()
+        SdkNotices(project).dontAskAgain(NoticeCause.ProjectStructureSuboptimal)
 
         WriteAction.run<Throwable> { VfsUtil.createDirectoryIfMissing(hub, made) }
         dispatchForAWhile(millis = 2_000)

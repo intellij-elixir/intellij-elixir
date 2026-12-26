@@ -40,17 +40,42 @@ class ToolManagerConfigurableTest : HeavyTestCase() {
         }
     }
 
-    fun testUndecidedShowsNoneAndApplyWritesNothing() {
+    fun testUndecidedSelectsNothingAndApplyWritesNothing() {
         val changes = settingsChanges(project, testRootDisposable) {}
         val page = page()
 
-        assertTrue(page.waitFor(NONE).isSelected)
+        assertEquals(emptyList<String>(), page.selected())
         assertFalse(configurable.isModified)
         configurable.apply()
 
         assertEquals(listOf(false, null), toolManagerState(project).choice().take(2))
         assertEquals("settings changes", 0, changes.size)
     }
+
+    fun testSelectingNoneWhileUndecidedChoosesIt() {
+        val page = page()
+
+        page.waitFor(NONE).doClick()
+        assertTrue(configurable.isModified)
+        configurable.apply()
+
+        assertEquals(listOf(true, null, false), toolManagerState(project).choice())
+        configurable.reset()
+        assertEquals(listOf(NONE), page.selected())
+    }
+
+    fun testResetWhileUndecidedSelectsNothingAgain() {
+        val page = page()
+
+        page.waitFor("A").doClick()
+        configurable.reset()
+
+        assertEquals(emptyList<String>(), page.selected())
+        assertFalse(configurable.isModified)
+    }
+
+    /** The tool managers' buttons, None included, that are selected. */
+    private fun JComponent.selected(): List<String> = listOf(NONE, "A", "B").filter { waitFor(it).isSelected }
 
     fun testSelectingNoneAfterAnotherChoosesNone() {
         val page = page()
@@ -106,7 +131,7 @@ class ToolManagerConfigurableTest : HeavyTestCase() {
     fun testTheEnvironmentIsEnabledOnlyWhileItsToolManagerIsSelected() {
         val page = page()
         val environment = page.waitFor(ENVIRONMENT_A)
-        assertFalse("with None", environment.isEnabled)
+        assertFalse("with nothing chosen", environment.isEnabled)
 
         page.waitFor("A").doClick()
         assertTrue("with A", environment.isEnabled)

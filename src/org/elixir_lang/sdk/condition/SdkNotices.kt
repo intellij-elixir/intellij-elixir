@@ -46,6 +46,7 @@ import org.elixir_lang.tool_manager.ElixirToolManager
 import org.elixir_lang.tool_manager.PinsTarget
 import org.elixir_lang.tool_manager.ToolManagerActions
 import org.elixir_lang.tool_manager.ToolManagerAnalysisResult
+import org.elixir_lang.tool_manager.ToolManagerOffers
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.tool_manager.ToolManagerUse
@@ -61,9 +62,10 @@ import java.awt.Component
 
 /**
  * What one notice is about: a condition, and for an OTP mismatch, its Elixir SDK. Its [title] names its notification
- * group too.
+ * group too. "Don't ask again", and the platform's "Don't show again", silence every notice with its [doNotAskId], which
+ * Settings > Notifications also lists it by.
  */
-internal sealed class NoticeCause(val title: String) {
+internal sealed class NoticeCause(val title: String, val doNotAskId: String = title) {
     data object ElixirSdkNotValid : NoticeCause("Elixir SDK not valid")
 
     data object ErlangSdkMissing : NoticeCause("Erlang SDK missing")
@@ -77,14 +79,18 @@ internal sealed class NoticeCause(val title: String) {
     data object ProjectStructureSuboptimal : NoticeCause("Elixir: Project Structure Suboptimal")
 
     data object ToolManager : NoticeCause("Elixir SDK tool manager")
+
+    /** Told once per project session, even after it clears. */
+    data object ToolManagerOffer : NoticeCause("Elixir", "Elixir tool manager offer")
 }
 
 /**
  * One cause's notice: its [members] (a module with its reason for [NoticeCause.ElixirSdkNotValid], an Elixir SDK with
  * its reason for [NoticeCause.ErlangSdkMissing], a module for [NoticeCause.OtpVersionMismatch], an [UmbrellaSplit] for
  * [NoticeCause.UmbrellaSdksDiffer], an Elixir SDK for [NoticeCause.ElixirSdkWarning], a folder for
- * [NoticeCause.ProjectStructureSuboptimal], a pin row or an error for [NoticeCause.ToolManager]), its [lines], the
- * [modules] its links act on, what the [toolManager] offers them, the Elixir SDK whose [page] its links open, if any.
+ * [NoticeCause.ProjectStructureSuboptimal], a pin row or an error for [NoticeCause.ToolManager], itself for
+ * [NoticeCause.ToolManagerOffer]), its [lines], the [modules] its links act on, what the [toolManager] offers them, the
+ * tool managers the open notice [offers], the Elixir SDK whose [page] its links open, if any.
  * An Elixir SDK warning's links refresh its [members]. An OTP mismatch's links open its cause's Elixir SDK, so it has
  * no [page]. A [title] and an HTML [body], already escaped, replace its cause's title and its [lines]. An Elixir SDK
  * not valid offers [use], the one working Elixir SDK, if there is one.
@@ -95,10 +101,12 @@ internal data class Notice(
     val lines: List<String>,
     val modules: List<String> = emptyList(),
     val toolManager: ToolManagerActions = ToolManagerActions.NONE,
+    val offers: ToolManagerOffers = emptyMap(),
     val page: String? = null,
     val title: String? = null,
     val body: String? = null,
     val use: String? = null,
+    val type: NotificationType = NotificationType.WARNING,
 )
 
 /** A link a notice offers: its label, and what a click does. */
@@ -135,14 +143,11 @@ internal fun noticesOf(
 internal val Notice.tellsADeletion: Boolean
     get() = members.any { (it as? ElixirMember)?.reason is ElixirReason.Deleted || (it as? ErlangMember)?.reason is ErlangReason.Deleted }
 
-/** Whether [refusals] give the Elixir SDK not valid notice, the one notice that offers "Use <name>". */
-internal fun offersUse(refusals: List<SdkRefusal>): Boolean = elixirSdkNotValid(refusals, null, null) != null
-
 private fun elixirSdkNotValid(
     refusals: List<SdkRefusal>,
     analysis: ToolManagerAnalysisResult?,
     use: String?,
-    deletions: Deletions = Deletions(),
+    deletions: Deletions,
 ): Notice? {
     val members = refusals
         .mapNotNull { ElixirMember.of(it, deletions) }
@@ -166,7 +171,7 @@ private fun elixirSdkNotValid(
         lines,
         modules,
         toolManager,
-        page,
+        page = page,
         use = use,
     )
 }
@@ -201,6 +206,10 @@ private data class ElixirMember(val reason: ElixirReason, val module: String) {
             }
     }
 }
+
+/** Whether the "Elixir SDK not valid" notice tells this condition, so says there what a tool manager offers its module. */
+internal val SdkCondition.isElixirSdkNotValid: Boolean
+    get() = (this as? Refused)?.refusal?.let(ElixirMember::of) != null
 
 private fun elixirLine(reason: ElixirReason, modules: List<String>): String {
     val subject = modules.inSentence()
@@ -371,8 +380,9 @@ internal fun linksOf(
             listOfNotNull(choose, chooseErlang(project) { cause.elixirSdk }, dontWarn(cause.elixirSdk))
         NoticeCause.UmbrellaSdksDiffer -> listOfNotNull(choose)
         NoticeCause.ElixirSdkWarning -> listOfNotNull(project?.let { refresh(it) { now().members.filterIsInstance<String>() } })
-        NoticeCause.ProjectStructureSuboptimal -> project?.let { listOf(reconfigureNow(it), dontAskAgain(it)) }.orEmpty()
+        NoticeCause.ProjectStructureSuboptimal -> project?.let { listOf(reconfigureNow(it), dontAskAgain(it, cause)) }.orEmpty()
         NoticeCause.ToolManager -> toolManager + openModuleSdks()
+        NoticeCause.ToolManagerOffer -> project?.let { offerLinks(it, notice.offers) { now().offers } + dontAskAgain(it, cause) }.orEmpty()
     }
 }
 
@@ -396,8 +406,9 @@ private fun reconfigureNow(project: Project) =
         project.service<ProjectSdkConditions>().request()
     }
 
-/** A link telling the unmarked folders no more in [project] for this user when clicked. */
-private fun dontAskAgain(project: Project) = SdkLink("Don't ask again") { project.service<ProjectSdkConditions>().dontAskAgain() }
+/** A link telling [cause] no more in [project] for this user when clicked. */
+private fun dontAskAgain(project: Project, cause: NoticeCause) =
+    SdkLink("Don't ask again") { project.service<ProjectSdkConditions>().dontAskAgain(cause) }
 
 /** A link setting [sdks]' paths up again from their homes when clicked, then scanning again. */
 private fun refresh(project: Project, sdks: () -> List<String>) =
@@ -420,6 +431,17 @@ private fun toolManagerLinks(
 
     return useLinks(project, manager, actions.agreedVersions?.let { " ($it)" }.orEmpty(), now)
 }
+
+/** The links that use each of [offers]' tool managers, in order, the first with its environment too. */
+private fun offerLinks(
+    project: Project,
+    offers: ToolManagerOffers,
+    now: () -> ToolManagerOffers,
+): List<SdkLink> =
+    offers.keys.flatMapIndexed { index, manager ->
+        val pins = { now()[manager].orEmpty() }
+        if (index == 0) useLinks(project, manager, "", pins) else listOf(use(project, manager, environment = false, pins))
+    }
 
 /** A link configuring the modules [now] gives when clicked, from their pins there of [pins]' tool manager. */
 private fun configureFrom(project: Project, pins: ToolManagerVersions, now: () -> Map<String, ToolManagerVersions>): SdkLink {
@@ -532,7 +554,7 @@ private fun useAnswer(project: Project, name: String, named: List<String>): SdkR
     // The notice can be older than a change the scan hasn't answered yet, as a facet removed.
     val found = named
         .mapNotNull(ModuleManager.getInstance(project)::findModuleByName)
-        .filter { SdkConditions.covers(it) && ((SdkConditions.of(it, roots) as? Refused)?.refusal?.let(ElixirMember::of) != null) }
+        .filter { SdkConditions.covers(it) && SdkConditions.of(it, roots).isElixirSdkNotValid }
         .ifEmpty { return null }
     val targets = withApps(roots, found)
     val (own, inheriting) = targets.keys.partition { ElixirSdkAssignment.entry(it) != ElixirSdkAssignment.Entry.Inherited }
@@ -577,7 +599,8 @@ private fun dontWarn(elixirSdk: String) =
 
 /**
  * Tells each cause once per project session: a cause gaining a member is told again, dismissed or not; one that clears
- * is expired and forgotten; one whose notice otherwise changes replaces it only while its balloon is on screen.
+ * is expired and forgotten, but for the tool managers' offer, which is told once; one whose notice otherwise changes
+ * replaces it only while its balloon is on screen.
  */
 internal class SdkNotices(private val project: Project) {
     private class Told(val notice: Notice, val notification: Notification)
@@ -591,7 +614,10 @@ internal class SdkNotices(private val project: Project) {
     fun post(notices: List<Notice>, held: Set<NoticeCause> = emptySet()) {
         ThreadingAssertions.assertEventDispatchThread()
         val now = notices.associateBy(Notice::cause) - held
-        (told.keys - now.keys - held).forEach { cause -> told.remove(cause)!!.notification.expire() }
+        for (cause in told.keys.filter { it !in now && it !in held }) {
+            told.getValue(cause).notification.expire()
+            if (cause != NoticeCause.ToolManagerOffer) told -= cause
+        }
         for ((cause, notice) in now) {
             val old = told[cause]
             when {
@@ -604,17 +630,17 @@ internal class SdkNotices(private val project: Project) {
         }
     }
 
-    /**
-     * Holds the unmarked folders back in this project for this user, under the id the scan reads, and expires their
-     * notice. Called on the EDT.
-     */
+    /** Whether the user asked not to be told [cause], in this project or in any. */
+    @Suppress("UnstableApiUsage") // `Notification.isDoNotAskFor` is `@Experimental`
+    fun isSilenced(cause: NoticeCause): Boolean = Notification.isDoNotAskFor(project, cause.doNotAskId)
+
+    /** Silences [cause] in this project for this user, and expires its notice. Called on the EDT. */
     @Suppress("UnstableApiUsage") // `Notification.setDoNotAskFor` is `@Experimental`
-    fun dontAskAgain() {
+    fun dontAskAgain(cause: NoticeCause) {
         ThreadingAssertions.assertEventDispatchThread()
-        val cause = NoticeCause.ProjectStructureSuboptimal
         // A notification writes the flag under its own id, which only showing it would otherwise set.
         Notification(cause.title, cause.title, "", NotificationType.WARNING)
-            .apply { configureDoNotAskOption(cause.title, cause.title) }
+            .apply { configureDoNotAskOption(cause.doNotAskId, cause.doNotAskId) }
             .setDoNotAskFor(project)
         told[cause]?.notification?.expire()
     }
@@ -644,11 +670,12 @@ internal class SdkNotices(private val project: Project) {
         val title = notice.title?.let(StringUtil::escapeXmlEntities) ?: group
         val notification =
             if (notice.body == null) {
-                Notification(group, title, notice.lines.joinToString("<br>", transform = StringUtil::escapeXmlEntities), NotificationType.WARNING)
+                Notification(group, title, notice.lines.joinToString("<br>", transform = StringUtil::escapeXmlEntities), notice.type)
             } else {
                 // Shown whole: a version table cut short loses its rows.
-                object : Notification(group, title, notice.body, NotificationType.WARNING), NotificationFullContent {}
+                object : Notification(group, title, notice.body, notice.type), NotificationFullContent {}
             }
+        notification.configureDoNotAskOption(notice.cause.doNotAskId, notice.cause.doNotAskId)
         notification.setRemoveWhenExpired(true).addLinks(linksOf(project, notice, now = { told[notice.cause]?.notice ?: notice }))
         told[notice.cause] = Told(notice, notification)
         notification.notify(project)
