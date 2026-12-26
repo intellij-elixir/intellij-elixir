@@ -1066,7 +1066,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
     /** [row] warns that a version its entry names isn't installed in [module]'s folder, OK allowed. */
     private fun SdkRowsDialog.assertAsksToInstallIn(module: Module, row: SdkRows.Row) {
         val warning = doValidateAll().single { it.component === row.combo }
-        assertEquals("Run `mise install` in ${folderOf(module).fileName}, then reopen.", warning.message)
+        assertEquals("Run `${toolManager.executable} install` in ${folderOf(module).fileName}, then reopen.", warning.message)
         assertTrue(warning.okEnabled)
     }
 

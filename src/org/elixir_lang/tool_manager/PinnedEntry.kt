@@ -16,6 +16,9 @@ internal fun toolManagerDisplayName(name: String): String = BuiltInToolManagers.
 /** What the user knows that tool manager as. */
 internal val ToolManagerVersions.displayName: String get() = toolManagerDisplayName(toolManagerName)
 
+/** What the user runs in a folder to install what these pins name there: "mise install". */
+internal val ToolManagerVersions.installCommand: String get() = "${toolManager?.executable ?: toolManagerName} install"
+
 /**
  * What the chooser calls the entry of [pins], read under [use]: "Use mise: Elixir 1.20.4, Erlang 29.0.6", or
  * "mise: ..." once mise is chosen.

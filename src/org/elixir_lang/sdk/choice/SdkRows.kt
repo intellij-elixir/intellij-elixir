@@ -76,6 +76,7 @@ import org.elixir_lang.tool_manager.ToolManagerUse
 import org.elixir_lang.tool_manager.ToolManagerVersions
 import org.elixir_lang.tool_manager.agreedPins
 import org.elixir_lang.tool_manager.displayName
+import org.elixir_lang.tool_manager.installCommand
 import org.elixir_lang.tool_manager.isPinned
 import org.elixir_lang.tool_manager.madeNoSdk
 import org.elixir_lang.tool_manager.notInstalled
@@ -705,7 +706,7 @@ internal class SdkRows @RequiresEdt constructor(
         agreedPins(answered.values.map { row -> row.find { it.pins.toolManagerName == offer.pins.toolManagerName }?.pins }) != null
     }
 
-    private fun needsErlang(row: Row, pins: ToolManagerVersions, why: String): String = "${row.name}: ${pins.displayName} pins $why"
+    private fun needsErlang(row: Row, pins: ToolManagerVersions, why: String): String = "${row.name}: ${pins.displayName} specifies $why"
 
     /** The tool manager whose entry the rows hold: one, as [Row.listEntries] lists no other's beside it. */
     private val heldManager: ElixirToolManager? get() = rows.firstNotNullOfOrNull { it.heldPins }?.toolManager
@@ -839,7 +840,7 @@ internal class SdkRows @RequiresEdt constructor(
     private fun notInstalled(row: Row): String? {
         val pins = row.heldPins?.takeIf { it.notInstalled != null } ?: return null
         val folder = (row.folder ?: askedRows.firstOrNull()?.folder)?.fileName ?: return null
-        return "Run `${pins.toolManagerName} install` in $folder, then reopen."
+        return "Run `${pins.installCommand}` in $folder, then reopen."
     }
 
     /** Opens the SDK dialog at the SDK [row] gives, and once that saves it the rows follow it. */

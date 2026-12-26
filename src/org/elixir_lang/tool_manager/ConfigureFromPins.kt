@@ -245,7 +245,7 @@ internal class ConfigureFromPins(
             tell(targets, why)
             targets.flatMapTo(toChoose) { it.target.modules }
         }
-        tellToChoose(disagreeing) { "$it share the project SDK, but their pins differ." }
+        tellToChoose(disagreeing) { "$it share the project SDK, but $toolName specifies different versions for them." }
         for (group in groups) {
             val targets = group.targets
             val pins = targets.first().target.pins

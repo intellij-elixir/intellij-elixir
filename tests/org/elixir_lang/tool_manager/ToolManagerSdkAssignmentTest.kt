@@ -148,7 +148,7 @@ class ToolManagerSdkAssignmentTest : HeavyTestCase() {
 
         val told = cantRunWhenConfiguring(*pins.toList().toTypedArray())
 
-        assertEquals(listOf(cantRun("${module.name} and ${other.name} share the project SDK, but their pins differ.")), told)
+        assertEquals(listOf(cantRun("${module.name} and ${other.name} share the project SDK, but mise specifies different versions for them.")), told)
         assertEmpty(recorded.chooserAsked)
         assertNull(ProjectRootManager.getInstance(project).projectSdk)
         homes.forEach { home -> assertEmpty("nothing is made for them", elixirSdksAt(home)) }
@@ -229,7 +229,7 @@ class ToolManagerSdkAssignmentTest : HeavyTestCase() {
         val told = cantRunWhenConfiguring(module to elixirPin(refusedHome), other to elixirPin(workingHome))
 
         assertEquals(
-            listOf(cantRun("${module.name} and ${other.name} share the project SDK, but their pins differ.")),
+            listOf(cantRun("${module.name} and ${other.name} share the project SDK, but mise specifies different versions for them.")),
             told,
         )
         assertNull(ProjectRootManager.getInstance(project).projectSdk)

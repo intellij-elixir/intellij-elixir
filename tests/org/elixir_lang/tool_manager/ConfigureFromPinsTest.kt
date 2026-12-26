@@ -131,7 +131,7 @@ class ConfigureFromPinsTest : HeavyTestCase() {
         ).single()
 
         assertEquals(
-            "Can't run 'Configure from mise': alpha and beta share the project SDK, but their pins differ. " +
+            "Can't run 'Configure from mise': alpha and beta share the project SDK, but mise specifies different versions for them. " +
                 "several: mise's Elixir 1.16.3 install has several SDKs.",
             textOf(told),
         )
@@ -818,6 +818,6 @@ class ConfigureFromPinsTest : HeavyTestCase() {
         versions(elixir = ToolEntry("1.18.4", elixirHome, true), erlang = erlangHome?.let { ToolEntry("pinned", it, true) })
 
     private companion object {
-        const val PINS_DIFFER = "Can't run 'Configure from mise': alpha and beta share the project SDK, but their pins differ."
+        const val PINS_DIFFER = "Can't run 'Configure from mise': alpha and beta share the project SDK, but mise specifies different versions for them."
     }
 }
