@@ -115,9 +115,11 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
         MixSyncTestHelpers.awaitMixDepsSyncs(project)
     }
 
-    /** The Phoenix project [PhoenixRouterFixture.demo]'s dependencies as the module's; `null` on a leg other than its lock's. */
-    internal fun phoenixDemo(): PhoenixRouterFixture.Compiled? =
-        PhoenixRouterFixture.demo.getOrThrow()?.also { PhoenixCorpus(project, myFixture.testRootDisposable, it.project).setUp(module) }
+    /** The Phoenix project [compiled]'s files and dependencies as the module's; `null` on a leg other than its lock's. */
+    internal fun phoenixDemo(
+        compiled: Result<PhoenixRouterFixture.Compiled?> = PhoenixRouterFixture.demo,
+    ): PhoenixRouterFixture.Compiled? =
+        compiled.getOrThrow()?.also { PhoenixCorpus(project, myFixture.testRootDisposable, it.project).setUp(module) }
 
     /** Where Go to Declaration at [marked] in the [CALLER] lands: each target as [render] writes it, sorted. */
     protected fun destinations(marked: String, render: (PsiElement) -> String = this::place): String {

@@ -124,6 +124,13 @@ interface CandidateSource {
     fun module(alias: QualifiableAlias): QualifiedModule
 
     /**
+     * What [node] is to each Phoenix route made of it, which routes made in a loop may differ in; empty where it made
+     * none, and where this source can't say, as the default can't.
+     */
+    @RequiresReadLock
+    fun routeArguments(node: PsiElement): Set<RouteArgument> = emptySet()
+
+    /**
      * The PSI of the module [held], this source's answer from [qualifiedModule] or [module], found: each `defmodule`
      * or `.beam` module. A [QualifiedModule.Held] from another source is an error.
      */

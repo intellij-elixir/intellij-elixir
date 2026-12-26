@@ -51,6 +51,7 @@ import org.elixir_lang.declaration.Head
 import org.elixir_lang.declaration.IndexOnly
 import org.elixir_lang.declaration.Reach
 import org.elixir_lang.declaration.RecordedDoc
+import org.elixir_lang.declaration.RouteArgument
 import org.elixir_lang.declaration.SameFunction
 import org.elixir_lang.declaration.StructField
 import org.elixir_lang.declaration.Uncertain
@@ -1523,6 +1524,17 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             present.hasInfo && ModuleExports.adds(ModuleExports.BEHAVIOUR_INFO) { present.behaviour },
         )
     }
+
+    @RequiresReadLock
+    override fun routeArguments(node: PsiElement): Set<RouteArgument> {
+        ThreadingAssertions.assertReadAccess()
+
+        return at(node, readsEnv = false)?.let { routeArguments(it, node) }.orEmpty()
+    }
+
+    /** What [node], in [at]'s file, is to each route made of it, in every module the file's expansion compiled. */
+    private fun routeArguments(at: At, node: PsiElement): Set<RouteArgument> =
+        ProjectModules.results(at.expansion).flatMapTo(HashSet()) { it.routeArguments[node.textRange].orEmpty() }
 
     /**
      * The value [read] takes where its file's expansion logged it: the reads whose `@` has [read]'s range as its origin,
