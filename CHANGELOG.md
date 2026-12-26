@@ -428,6 +428,8 @@
 
 ### Bug Fixes
 
+- [#5228](https://github.com/intellij-elixir/intellij-elixir/pull/5228) [@sh41](https://github.com/sh41)
+  - **PyCharm and RubyMine: Settings > Languages & Frameworks > Elixir picks a project's Elixir SDK in the platform's own SDK field, which also adds one from disk or from a detected install, and changes it only when you click Apply or OK.** Refs [#5195](https://github.com/intellij-elixir/intellij-elixir/issues/5195).
 - [#5232](https://github.com/intellij-elixir/intellij-elixir/pull/5232) [@sh41](https://github.com/sh41)
   - **Find Usages and Rename of a module, or of the name an `alias ... as:` gives it, now reach its uses in `~H`, `~L` and `~E`, in HEEx, LEEx and EEx templates, in component tags such as `<Badge.show>`, and by full name in `iex>` examples.** Refs [#5159](https://github.com/intellij-elixir/intellij-elixir/issues/5159).
   - **In a template file, `__MODULE__` and an aliased name are now read as in the module that compiles it, so a top-level module of the same name no longer claims the use, and Go To Declaration goes to the right one.** Refs [#5159](https://github.com/intellij-elixir/intellij-elixir/issues/5159).
