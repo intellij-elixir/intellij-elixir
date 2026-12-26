@@ -150,17 +150,9 @@ private constructor(private val name: String,
                     }
                 }
                 is ElixirMapArguments -> {
-                    parameter.mapConstructionArguments?.let { executeOnParameter(it, state) } ?: true
-                }
-                is ElixirMapConstructionArguments -> {
-                    whileIn(parameter.children) { child ->
-                        executeOnParameter(child, state)
-                    }
-                }
-                is ElixirAssociations -> {
-                    whileIn(parameter.associationsBase.children) { child ->
-                        executeOnParameter(child, state)
-                    }
+                    val entries = MapEntries(parameter)
+
+                    entries.isUpdate || whileIn(entries.values) { executeOnParameter(it, state) }
                 }
                 is ElixirVariable -> executeOnParameter(parameter, parameter.name, state)
                 // Anything else names no type variable; keep walking.

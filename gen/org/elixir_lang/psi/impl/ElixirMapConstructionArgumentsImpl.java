@@ -45,9 +45,4 @@ public class ElixirMapConstructionArgumentsImpl extends ASTWrapperPsiElement imp
     return PsiTreeUtil.getChildOfType(this, ElixirKeywords.class);
   }
 
-  @Override
-  public @NotNull PsiElement[] arguments() {
-    return ElixirPsiImplUtil.arguments(this);
-  }
-
 }

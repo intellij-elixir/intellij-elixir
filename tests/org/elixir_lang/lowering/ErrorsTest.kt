@@ -28,6 +28,30 @@ class ErrorsTest : LoweringTestCase() {
         assertEquals("{:__cursor__, [line: 1, column: 1], []}", inspect(lowered.toOtp(COLUMNS_AND_TOKEN_METADATA)))
     }
 
+    fun testAFieldWithNoValueYetIsAnErrorInItsMap() =
+        assertStructHolds("[{:a, 1}, {:__cursor__, [], []}]", "%S{a: 1, b: }")
+
+    fun testAKeyWithNoValueYetIsAnErrorInItsMap() =
+        assertLowersTo("{:%{}, [], [{:a, 1}, {:__cursor__, [], []}]}", "%{a: 1, b: }")
+
+    fun testAnOnlyFieldWithNoValueYetIsAnErrorAlone() =
+        assertStructHolds("[{:__cursor__, [], []}]", "%S{a: }")
+
+    fun testEntriesOnBothSidesOfAGapAreTheMaps() =
+        assertStructHolds("[{:a, 1}, {:c, 3}, {:__cursor__, [], []}]", "%S{a: 1, b: , c: 3}")
+
+    fun testAnUpdatesOnlyFieldWithNoValueYetLeavesItsBase() =
+        assertStructHolds("[{:s, [], nil}, {:__cursor__, [], []}]", "%S{s | b: }")
+
+    fun testEntriesOnBothSidesOfAGapAreTheUpdates() =
+        assertStructHolds("[{:|, [], [{:s, [], nil}, [{:a, 1}, {:c, 3}, {:__cursor__, [], []}]]}]", "%S{s | a: 1, b: , c: 3}")
+
+    fun testAMissingCommaIsAnErrorAfterTheEntryBeforeIt() =
+        assertStructHolds("[{:a, 1}, {:__cursor__, [], []}]", "%S{a: 1 b: %T{x: 1}}")
+
+    fun testANameTypedBeforeAnEntryStaysInItsMap() =
+        assertStructHolds("[{:b, [], nil}, {:__cursor__, [], []}]", "%S{b a: %T{x: 1}}")
+
     fun testAnOperatorMissingAnOperandIsBroken() {
         assertBroken("1 +")
         assertBroken("1 in")
@@ -94,6 +118,18 @@ class ErrorsTest : LoweringTestCase() {
 
     // `sigil_` and 250 letters
     fun testASigilNameTooLongForAnAtomIsBroken() = assertBroken("~${"A".repeat(250)}\"x\"")
+
+    /** [code] lowers to the struct `S` whose map holds [entries], with one error. */
+    private fun assertStructHolds(entries: String, code: String) =
+        assertLowersTo("{:%, [], [{:__aliases__, [], [:S]}, {:%{}, [], $entries}]}", code)
+
+    /** [code] lowers to [expected], written without its lines, with one error. */
+    private fun assertLowersTo(expected: String, code: String) {
+        val lowered = lower(code)
+
+        assertEquals(expected, inspect(lowered.toOtp(ParserOptions.DEFAULT)).replace("[line: 1]", "[]"))
+        assertEquals(ERROR, placeholderReasons(lowered))
+    }
 }
 
 /** One code point more than an atom may have. */

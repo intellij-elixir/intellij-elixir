@@ -113,6 +113,9 @@ class UnquoteDestructuredBindingTest : ExpanderSettingTestCase() {
     /** The same on the atom side: `:"a"` is `:a`. */
     fun testQuotedAtomKeyResolves() = assertResolves("%{:\"a\" => x} = %{a: $QUOTE}")
 
+    /** `(:a) =>` is `:a =>`. */
+    fun testAtomKeyInParenthesesResolves() = assertResolves("%{(:a) => x} = %{a: $QUOTE}")
+
     /**
      * An interpolated key names an atom only known once the code runs, so it pairs with nothing. Elixir does bind
      * here - `"#{:a}":` is the atom `a:` - so this records a deliberate under-approximation, not the language.

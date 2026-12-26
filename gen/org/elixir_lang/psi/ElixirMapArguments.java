@@ -9,12 +9,6 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock;
 
 public interface ElixirMapArguments extends Quotable {
 
-  @Nullable
-  ElixirMapConstructionArguments getMapConstructionArguments();
-
-  @Nullable
-  ElixirMapUpdateArguments getMapUpdateArguments();
-
   @RequiresReadLock
   @NotNull OtpErlangObject quote();
 

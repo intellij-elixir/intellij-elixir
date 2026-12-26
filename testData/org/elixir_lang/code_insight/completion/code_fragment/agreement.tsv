@@ -1348,7 +1348,7 @@ containers.ex@0036	{:operator, ~c"="}	:none	-	-	{:error, _}	4 call:4 ~c"="	35-36
 containers.ex@0037	:expr	:none	-	-	[max/2@1 []@3 %{}/1@0 {}/2@1]	179 call:179 ~c""	37-37	[max/2@1 []@3 %{}/1@0 {}/2@1]	agree	agree	-	agree	-
 containers.ex@0038	:expr	:none	-	-	[max/2@1 []@3 %{}/1@0 {}/2@1]	179 call:179 ~c""	38-39	[max/2@1 []@3 %{}/1@0 {}/2@1]	agree	agree	-	agree	-
 containers.ex@0039	:none	:none	-	-	[max/2@1 []@3 %{}/1@0 {}/2@1]	none	_-39	[max/2@1 []@3 %{}/2@0 {}/2@1]	-	-	-	-	-
-containers.ex@0040	:expr	:none	-	-	[max/2@1 []@3 %{}/2@1]	none	_-40	[]	-	empty	-	differ	container
+containers.ex@0040	:expr	:none	-	-	[max/2@1 []@3 %{}/2@1]	none	_-40	[max/2@1 []@3 %{}/3@1]	-	empty	-	agree	-
 containers.ex@0041	:expr	:none	-	-	[max/2@1 []@3 %{}/2@1]	none	_-42	[max/2@1 []@3 %{}/2@1]	-	empty	-	agree	-
 containers.ex@0042	{:local_or_var, ~c"a"}	{:key, ~c"a"} 41-42	-	-	[max/2@1 []@3 %{}/2@1]	none	_-42	[max/2@1 []@3 %{}/2@1 {}/2@0]	-	empty	agree	agree	-
 containers.ex@0043	{:unquoted_atom, ~c""}	:none	-	-	[max/2@1 []@3 %{}/2@1]	none	_-43	[max/2@1 []@3 %{}/2@1 {}/2@1]	-	-	-	agree	-

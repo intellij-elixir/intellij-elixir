@@ -6,8 +6,6 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.lowering.TermKind
 import org.elixir_lang.psi.impl.childExpressions
-import org.elixir_lang.psi.impl.keywordAtom
-import org.elixir_lang.psi.impl.quotedAtomValue
 import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.Pipe
@@ -107,13 +105,13 @@ object Destructure {
         val patternPair = pattern as? ElixirKeywordPair ?: return true
         val valuePair = value as? ElixirKeywordPair ?: return true
 
-        return keysCanAgree(key(patternPair), key(valuePair)) &&
+        return keysCanAgree(entryKey(patternPair), entryKey(valuePair)) &&
                 matches(patternPair.keywordValue, valuePair.keywordValue)
     }
 
     /** Whether two keys may be one when judging a whole match: a key that isn't written as an atom rules nothing out. */
-    private fun keysCanAgree(pattern: String?, value: String?): Boolean =
-        !isAtom(pattern) || !isAtom(value) || pattern == value
+    private fun keysCanAgree(pattern: EntryKey?, value: EntryKey?): Boolean =
+        pattern !is EntryKey.Atom || value !is EntryKey.Atom || pattern == value
 
     private fun linesUp(pattern: PsiElement, value: PsiElement): Boolean {
         val (heads, tail) = positions(pattern) ?: return true
@@ -132,13 +130,14 @@ object Destructure {
     /** Whether the map [value] may hold each atom key of the map [pattern], with a value that matches. */
     private fun holdsKeys(pattern: PsiElement, value: PsiElement): Boolean {
         val valueEntries = entries(value)
-        val updates = (value as? ElixirMapOperation)?.mapArguments?.mapUpdateArguments != null
+        // an update, or a map still being typed, may hold more keys than are written
+        val open = mapEntries(value)?.let { it.isUpdate || it.errors.isNotEmpty() } == true
 
-        return entries(pattern).filter { (key, _) -> isAtom(key) }.all { (key, element) ->
+        return entries(pattern).filter { (key, _) -> key is EntryKey.Atom }.all { (key, element) ->
             // the last value written is the key's
             val last = valueEntries.lastOrNull { (valueKey, _) -> keysCanAgree(key, valueKey) }
 
-            if (last == null) updates else !isAtom(last.first) || matches(element, last.second)
+            if (last == null) open else last.key !is EntryKey.Atom || matches(element, last.value)
         }
     }
 
@@ -304,7 +303,7 @@ object Destructure {
 
         // a duplicate key takes its last value - `%{a: 1, a: 2}` is `%{a: 2}` - so the last entry is the binding one
         val valueElement =
-            entries(value).lastOrNull { (valueKey, _) -> valueKey == key }?.second ?: return emptyList()
+            entries(value).lastOrNull { (valueKey, _) -> valueKey == key }?.value ?: return emptyList()
 
         return listOf(patternElement to valueElement)
     }
@@ -321,9 +320,9 @@ object Destructure {
         val patternPair = pattern as? ElixirKeywordPair ?: return emptyList()
         val valuePair = value as? ElixirKeywordPair ?: return emptyList()
 
-        val patternKey = key(patternPair) ?: return emptyList()
+        val patternKey = entryKey(patternPair) ?: return emptyList()
 
-        if (patternKey != key(valuePair)) {
+        if (patternKey != entryKey(valuePair)) {
             return emptyList()
         }
 
@@ -337,56 +336,12 @@ object Destructure {
     }
 
     /**
-     * Every key of [element], with the expression it maps to, and none at all when it is not a map. An update,
-     * `%{base | a: value}`, carries its associations and keywords the same way a construction does, and only the keys
-     * it names are known here - the ones it inherits from `base` are not, so they pair with nothing, as an absent key
-     * does.
+     * The pairs of [element], and none at all when it is not a map. An update, `%{base | a: value}`, carries its
+     * associations and keywords the same way a construction does, and only the keys it names are known here - the ones it
+     * inherits from `base` are not, so they pair with nothing, as an absent key does.
      */
-    private fun entries(element: PsiElement): List<Pair<String?, PsiElement>> {
-        // the only shape in the `MAP` bucket; a wider one would answer no keys rather than throw
-        val mapArguments = (element as? ElixirMapOperation)?.mapArguments ?: return emptyList()
-        val constructionArguments = mapArguments.mapConstructionArguments
-        val updateArguments = mapArguments.mapUpdateArguments
-        val associationsBase =
-            constructionArguments?.let { it.associations?.associationsBase ?: it.associationsBase }
-                ?: updateArguments?.let { it.associations?.associationsBase ?: it.associationsBase }
-        val associationEntries = associationsBase
-            ?.containerAssociationOperationList
-            ?.mapNotNull { association ->
-                // `associationInfixOperator` is a private rule, so `=>` is a leaf and the operands are what is left
-                val children = association.childExpressions().toList()
-                val keyElement = children.firstOrNull()
-                val valueElement = children.lastOrNull()
+    private fun entries(element: PsiElement): List<MapPair> = mapEntries(element)?.pairs.orEmpty()
 
-                if (keyElement != null && valueElement != null && keyElement !== valueElement) {
-                    key(keyElement) to valueElement
-                } else {
-                    null
-                }
-            }
-            .orEmpty()
-        val keywordEntries = (constructionArguments?.keywords ?: updateArguments?.keywords)
-            ?.keywordPairList
-            ?.map { keywordPair -> key(keywordPair) to keywordPair.keywordValue as PsiElement }
-            .orEmpty()
-
-        return associationEntries + keywordEntries
-    }
-
-    private const val ATOM_KEY = "atom "
-
-    private fun isAtom(key: String?): Boolean = key?.startsWith(ATOM_KEY) == true
-
-    /** A keyword key's identity for pairing, or `null` when it quotes to no atom, as `"#{x}":` does. */
-    private fun key(keywordPair: QuotableKeywordPair): String? = keywordPair.keywordAtom()?.let { ATOM_KEY + it }
-
-    /**
-     * An association key's identity for pairing, or `null` when it cannot be read. `:a` and `:"a"` are the atom `a:`
-     * is; `"a" =>` is a binary and distinct.
-     */
-    private fun key(element: PsiElement): String? =
-        when (val stripped = element.stripAccessExpression()) {
-            is ElixirAtom, is ElixirAtomKeyword -> quotedAtomValue(stripped)?.let { ATOM_KEY + it }
-            else -> "term ${stripped.text}"
-        }
+    /** The entries of the map [element], the only shape in the `MAP` bucket; `null` for any other. */
+    private fun mapEntries(element: PsiElement): MapEntries? = (element as? ElixirMapOperation)?.mapArguments?.let(::MapEntries)
 }

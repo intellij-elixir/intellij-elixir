@@ -240,6 +240,26 @@ class AttributeValueAtTest : LegSdkFixtureTestCase() {
         )
     }
 
+    fun testAnUpdateWithAKeyStillWithoutItsValueHasNone() = assertValues(
+        """
+        defmodule Whole do
+          @map %{a: 0, b: 0}
+          @updated %{@map | a: 1}
+          def updated, do: @updated
+        end
+
+        defmodule Gapped do
+          @map %{a: 0, b: 0}
+          @updated %{@map | a: 1, b: }
+          def updated, do: @updated
+        end
+        """,
+        "3 `@map` #{a => 0,b => 0}",
+        "4 `@updated` #{a => 1,b => 0}",
+        "9 `@map` none",
+        "10 `@updated` none",
+    )
+
     /** Each read in [code], as its line, its text and the value [ExpanderSource.attributeValue] gives it. */
     private fun assertValues(code: String, vararg expected: String) {
         val file = myFixture.configureByText("a.ex", code.trimIndent()) as ElixirFile

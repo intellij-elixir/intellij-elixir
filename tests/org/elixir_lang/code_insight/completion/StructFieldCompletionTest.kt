@@ -75,7 +75,6 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
 
     fun testAtANameTypedAfterAGivenKeyTheWalkOffersNoField() = assertNoField("%Geo.Point{alpha: 1, b<caret>}")
 
-    /** The braces don't parse while a bare name follows a pair, yet IEx offers the fields starting with it. */
     fun testANameTypedAfterAGivenKeyOffersTheFieldsStartingWithItWithTheExpanderOn() = withTheExpanderOn {
         assertOffered("%Geo.Point{alpha: 1, b<caret>}", "beta")
     }
@@ -217,6 +216,21 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
 
     fun testAtAFieldsValueNoFieldIsOfferedWithTheExpanderOn() = withTheExpanderOn {
         assertNoField("%Geo.Point{alpha: <caret>}")
+    }
+
+    fun testAtAFieldWithNoValueYetFunctionsAndVariablesAreOffered() = assertValuesOffered()
+
+    fun testAtAFieldWithNoValueYetFunctionsAndVariablesAreOfferedWithTheExpanderOn() =
+        withTheExpanderOn { assertValuesOffered() }
+
+    private fun assertValuesOffered() {
+        addStructs()
+        myFixture.configureByText(
+            "user.ex",
+            "defmodule User do\n  def f(given), do: %Geo.Point{alpha: 1, beta: <caret>}\n\n  def helper, do: 1\nend\n"
+        )
+
+        assertContainsElements(myFixture.shownLookupStrings(), "given", "helper")
     }
 
     /** The `|` is the value's operator, not an update's, which comes before any `=>`. */

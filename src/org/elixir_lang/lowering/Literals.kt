@@ -39,6 +39,7 @@ import org.elixir_lang.psi.ElixirTuple
 import org.elixir_lang.psi.ElixirTypes
 import org.elixir_lang.psi.EscapeSequence
 import org.elixir_lang.psi.HeredocLiteral
+import org.elixir_lang.psi.MapEntries
 import org.elixir_lang.psi.Operator
 import org.elixir_lang.psi.decodedTextStart
 import org.elixir_lang.psi.QualifiedAlias
@@ -79,7 +80,7 @@ internal fun Lowering.literal(element: PsiElement): ElixirAst =
         is ElixirMapOperation -> map(element)
         is ElixirStructOperation -> struct(element)
         is ElixirMapArguments -> mapArguments(element, element.parent as? ElixirMapOperation)
-        is ElixirMapUpdateArguments -> mapUpdate(element)
+        is ElixirMapUpdateArguments -> mapUpdate(element, emptyList(), emptyList())
         is ElixirAssociations -> associations(element.associationsBase)
         is ElixirAssociationsBase -> associations(element)
         is ElixirContainerAssociationOperation -> association(element)
@@ -414,18 +415,23 @@ private fun Lowering.bitString(bitString: ElixirBitString): ElixirAst {
 
 private fun Lowering.map(map: ElixirMapOperation): ElixirAst = mapArguments(map.mapArguments, map)
 
-/** `%{...}`, at its `%` from 1.17 unless a struct's, and at its `{` before. */
+/**
+ * `%{...}`, at its `%` from 1.17 unless a struct's, and at its `{` before. Each error in the braces is after the entries,
+ * so that a half-typed map is never read as a whole one.
+ */
 private fun Lowering.mapArguments(mapArguments: ElixirMapArguments, map: ElixirMapOperation?): ElixirAst {
     val node = mapArguments.node
     val opening = node.findChildByType(ElixirTypes.OPENING_CURLY) ?: return broken(mapArguments)
     val closing = node.findChildByType(ElixirTypes.CLOSING_CURLY) ?: return broken(mapArguments)
     val at = if (map != null && isAvailable(MAP_COLUMN_AT_PERCENT)) location(map) else location(opening)
-    val update = mapArguments.mapUpdateArguments
+    val entries = MapEntries(mapArguments)
+    val update = entries.runs.firstOrNull() as? ElixirMapUpdateArguments
+    val errors = entries.errors.map { broken(it) }
     val arguments =
         if (update != null) {
-            listOf(mapUpdate(update))
+            listOf(mapUpdate(update, entries.runs.drop(1), errors))
         } else {
-            mapArguments.mapConstructionArguments?.children.orEmpty().flatMap { elements(lower(it)) }
+            entries.runs.flatMap { run -> run.children.flatMap { elements(lower(it)) } } + errors
         }
 
     return ElixirAst.Call(
@@ -448,8 +454,8 @@ private fun Lowering.struct(struct: ElixirStructOperation): ElixirAst {
     )
 }
 
-/** `%{map | updates}`'s one argument, `{:|, meta, [map, updates]}`. */
-private fun Lowering.mapUpdate(mapUpdate: ElixirMapUpdateArguments): ElixirAst {
+/** `%{map | updates}`'s one argument, `{:|, meta, [map, updates]}`, the entries of the runs [after] it and then [errors] among the updates. */
+private fun Lowering.mapUpdate(mapUpdate: ElixirMapUpdateArguments, after: List<PsiElement>, errors: List<ElixirAst>): ElixirAst {
     val children = mapUpdate.children
     val pipe = children.getOrNull(1) as? Operator ?: return broken(mapUpdate)
     val pipeToken = pipe.operatorTokenNode()
@@ -460,7 +466,10 @@ private fun Lowering.mapUpdate(mapUpdate: ElixirMapUpdateArguments): ElixirAst {
         atom(mapUpdate, "|"),
         listOf(
             lower(children[0]),
-            ElixirAst.ListNode(meta(mapUpdate), children.drop(2).flatMap { elements(lower(it)) })
+            ElixirAst.ListNode(
+                meta(mapUpdate),
+                (children.drop(2) + after.flatMap { it.children.toList() }).flatMap { elements(lower(it)) } + errors
+            )
         )
     )
 }

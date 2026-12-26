@@ -345,14 +345,8 @@ object Query : ModuleWalker(
             }
 
             is ElixirMapOperation -> executeOnSelectExpression(element.mapArguments, state, keepProcessing)
-            is ElixirMapArguments -> {
-                val arguments = element.mapUpdateArguments ?: element.mapConstructionArguments
-
-                if (arguments != null) {
-                    executeOnSelectExpression(arguments, state, keepProcessing)
-                } else {
-                    true
-                }
+            is ElixirMapArguments -> whileIn(MapEntries(element).runs) {
+                executeOnSelectExpression(it, state, keepProcessing)
             }
 
             is ElixirMapConstructionArguments, is ElixirMapUpdateArguments -> element.whileInChildExpressions {

@@ -2,6 +2,7 @@ package org.elixir_lang.model.psi.variable
 
 import com.intellij.ide.impl.HeadlessDataManager
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiPolyVariantReference
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirVariable
@@ -85,6 +86,38 @@ class VariableDeclarationTest : PlatformTestCase() {
             "`x = var!(foo)` reads `foo`, so it must not be a declaration",
             VariableSymbol.isDeclaration(subject)
         )
+    }
+
+    fun testAMapsEntryAfterAGapDeclaresItsVariable() = assertDeclares("%{\"a\" => , \"b\" => v}", "v")
+
+    fun testEntriesOnBothSidesOfAGapDeclareTheirVariables() = assertDeclares("%S{a: v, b: , c: w}", "v", "w")
+
+    fun testAPipeAfterAValueLeavesTheEntriesDeclaring() = assertDeclares("%S{a: v, b: w | }", "v", "w")
+
+    fun testAPipeAfterANameAloneLeavesTheEntryBeforeItDeclaring() = assertDeclares("%S{a: v, b | c: w}", "v")
+
+    fun testAnUpdateWithAGapDeclaresNothing() = assertDeclares("%S{s | b: }")
+
+    fun testEntriesOnBothSidesOfAGapInAnUpdateDeclareNothing() = assertDeclares("%S{s | a: v, b: , c: w}")
+
+    fun testAValueAfterAMissingCommaDeclaresItsVariables() = assertDeclares("%S{a: [v] b: %T{x: w}}", "v", "w")
+
+    /** `b` is a key still being typed. */
+    fun testANameAloneBeforeAnEntryDeclaresNothing() = assertDeclares("%S{b a: %T{x: v}}", "v")
+
+    /** The names, of `s`, `b`, `v` and `w`, that a read in the body finds declared in [parameter]. */
+    private fun assertDeclares(parameter: String, vararg expected: String) {
+        val head = "defmodule M do\n  def f($parameter), do: "
+        val names = listOf("s", "b", "v", "w")
+        val file = myFixture.configureByText("m.ex", "$head{${names.joinToString()}}\nend\n")
+
+        val declared = names.filterIndexed { index, _ ->
+            val read = file.findReferenceAt(head.length + 1 + index * 3) as? PsiPolyVariantReference
+
+            read?.multiResolve(false).orEmpty().any { it.isValidResult && it.element!!.textOffset < head.length }
+        }
+
+        assertEquals(expected.toList(), declared)
     }
 
     /**

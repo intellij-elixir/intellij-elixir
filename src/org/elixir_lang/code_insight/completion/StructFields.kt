@@ -40,24 +40,24 @@ import org.elixir_lang.psi.Quote
 import org.elixir_lang.psi.Sigil
 import org.elixir_lang.psi.__MODULE__
 import org.elixir_lang.psi.structName
+import org.elixir_lang.psi.updatePipe
 import org.elixir_lang.psi.scope.module.firstSegment
 
 /**
  * The struct whose `{` is the nearest bracket open before the caret, and what is written in its braces before the caret.
  *
- * @property struct the struct; `null` where its braces don't parse, as with a name after a pair, and only the `%`, the
- *   alias and the `{` before them name it
+ * @property struct the struct; `null` where its braces don't parse, and only the `%`, the alias and the `{` before them
+ *   name it
  * @property written the code outside any bracket in the braces, last first: each leaf, a string, a sigil or a call with a
  *   `do` block whole
  */
 internal class StructBraces(val struct: ElixirStructOperation?, private val written: List<PsiElement>) {
     /**
-     * What of [written] is the braces' pairs: all of it, or in an update what follows its `|`, which is the first of the
-     * braces' operators, before any `,`, key or `=>`.
+     * What of [written] is the braces' pairs: all of it, or in an update what follows its `|`.
      */
     val pairs: List<PsiElement>
         get() {
-            val update = written.lastOrNull { it.elementType in UPDATE_OR_PAIR }?.takeIf { it.elementType == ElixirTypes.PIPE_OPERATOR }
+            val update = updatePipe(written.asReversed().asSequence())
 
             return written.takeWhile { it !== update }
         }
@@ -214,14 +214,6 @@ private object KeywordKeyInsertHandler : InsertHandler<LookupElement> {
 }
 
 private const val KEYWORD_KEY_TAIL = ": "
-
-/** The first of these in a struct's braces is an update's `|`, else a `,`, a key's `:` or a `=>` showing they hold no update. */
-private val UPDATE_OR_PAIR = TokenSet.create(
-    ElixirTypes.PIPE_OPERATOR,
-    ElixirTypes.COMMA,
-    ElixirTypes.KEYWORD_PAIR_COLON,
-    ElixirTypes.ASSOCIATION_OPERATOR
-)
 
 /**
  * Whether Elixir reads on past [newline], past what the lexer reads as white space and comments: the line before it

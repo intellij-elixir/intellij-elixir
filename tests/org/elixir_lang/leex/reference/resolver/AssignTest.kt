@@ -107,6 +107,12 @@ class AssignTest : ExpanderSettingTestCase() {
         resolveSilently("myself")
     }
 
+    fun testMyselfInAMapAfterAGapResolves() = assertMyself("%{a: 1, b: , myself: 2}", "myself")
+    fun testMyselfGivenWithAnArrowResolves() = assertMyself("%{:myself => 2}", ":myself")
+    fun testMyselfGivenWithAnArrowAsAQuotedAtomResolves() = assertMyself("%{:\"myself\" => 2}", ":\"myself\"")
+    fun testMyselfGivenInParenthesesResolves() = assertMyself("%{(:myself) => 2}", ":myself")
+    fun testMyselfAsAStringKeyAssignsNothing() = assertMyself("%{\"myself\" => 2}")
+
     fun testInnerContentPutIntoAssigns() = assertInnerContentPut("assigns[:inner_content]")
     fun testInnerContentPutIntoAssignsAsAQuotedAtom() = assertInnerContentPut("assigns[:\"inner_content\"]")
     fun testInnerContentPutIntoAssignsAsAnEscapedAtom() = assertInnerContentPut("assigns[:\"inner_cont\\x65nt\"]")
@@ -127,6 +133,7 @@ class AssignTest : ExpanderSettingTestCase() {
     fun testKeywordKeyResolves() = assertAssigns("assign(socket, count: 1)", "count")
     fun testKeywordKeyInBracketsResolves() = assertAssigns("assign(socket, [count: 1])", "count")
     fun testMapKeyResolves() = assertAssigns("assign(socket, %{count: 1})", "count")
+    fun testMapKeyAfterAGapResolves() = assertAssigns("assign(socket, %{a: 1, b: , count: 1})", "count")
     fun testQuotedKeywordKeyIsTheAssignedName() = assertAssigns("assign(socket, \"count\": 1)", "count")
     fun testQuotedAtomIsTheAssignedName() = assertAssigns("assign(socket, :\"count\", 1)", "count")
     fun testEscapedQuotedAtomIsTheAssignedName() = assertAssigns("assign(socket, :\"cou\\x6et\", 1)", "count")
@@ -148,6 +155,13 @@ class AssignTest : ExpanderSettingTestCase() {
 
     fun testAKeyReadResolvesAsTheAssign() =
         assertAssigns("assign(socket, :form, %{x: 1})", "form", read = "@form[:x]")
+
+    /** The keys that `@myself` resolves to when LiveView's `render_pending_components` holds [map]. */
+    private fun assertMyself(map: String, vararg keys: String) {
+        addPhoenixFunction("def render_pending_components(socket) do\n  $map\nend")
+
+        assertEquals(keys.toList(), resolveSilently("myself").filter { it.isValidResult }.map { it.element?.text })
+    }
 
     private fun assertAssigns(
         assignment: String,
