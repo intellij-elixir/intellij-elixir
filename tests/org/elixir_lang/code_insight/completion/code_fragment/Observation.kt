@@ -25,6 +25,7 @@ import org.elixir_lang.psi.scope.module.Variants
 import org.elixir_lang.psi.stub.type.call.Stub
 import org.elixir_lang.reference.Callable
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
+import org.elixir_lang.code_insight.completion.SeveralModules
 import org.elixir_lang.code_insight.completion.insert_handler.CallDefinitionClause as CallDefinitionClauseInsertHandler
 import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.psi.ModuleAttribute as PsiModuleAttribute
@@ -104,7 +105,8 @@ class CompletionRecorder : CompletionContributor() {
 
 /**
  * What [item] is: a call, defined where its element is, when it carries the signature completion offered it with; a
- * module, by its name, when it is offered as a module with no element; else what its element is.
+ * module, by its name, when it is offered as a module with no element; a call of no one module when it stands for
+ * several modules' functions; else what its element is.
  */
 @RequiresReadLock
 fun kind(item: LookupElement, expanded: Kind?): Pair<Kind, String?> {
@@ -115,6 +117,7 @@ fun kind(item: LookupElement, expanded: Kind?): Pair<Kind, String?> {
         builder?.getUserData(CallDefinitionClauseInsertHandler.SIGNATURE) != null ->
             Kind.CALL to item.psiElement?.let(::definingModule)
         module != null -> Kind.MODULE to module.name
+        item.`object` is SeveralModules -> Kind.CALL to null
         else -> kind(item.psiElement, expanded)
     }
 }

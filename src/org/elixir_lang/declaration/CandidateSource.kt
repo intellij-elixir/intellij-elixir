@@ -616,6 +616,8 @@ fun Found.definition(): Found.Definition =
  * through brings in, `null` when no `import` reached it, that `import` brings in every arity of the interval, or the
  * interval is not closed; [declaration]'s arity stays the whole interval. [head] is the head that declares it, where the
  * source gives one. [uncertain] is why it may not be what Elixir defines, `null` where it is: the walk marks nothing.
+ * [indexOnly] is set where only the name index gives the name, from a module other than the use's own; where it is
+ * [IndexOnly.SEVERAL_MODULES], [declaration] and [element] are one of those modules'.
  */
 data class Visible(
     val lookupName: String,
@@ -625,7 +627,11 @@ data class Visible(
     val importedArities: Set<Int>?,
     val head: Head? = null,
     val uncertain: Uncertain? = null,
+    val indexOnly: IndexOnly? = null,
 )
+
+/** How many modules, other than the use's own, define a name that only the name index gives. */
+enum class IndexOnly { ONE_MODULE, SEVERAL_MODULES }
 
 /** A use of a callable. */
 sealed class Use {

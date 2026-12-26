@@ -338,6 +338,10 @@
         <lang.syntaxHighlighterFactory implementationClass="org.elixir_lang.beam.assembly.syntax_highlighter.Factory"
                                        language="BEAM.ASSEMBLY"/>
 
+        <!-- Before `priority`, so a name accepted before doesn't rank above what is known to be in scope. -->
+        <weigher key="completion" id="elixirIndexOnlyLast" order="first, before priority"
+                 implementationClass="org.elixir_lang.code_insight.completion.IndexOnlyLast"/>
+
         <completion.contributor
                 id="elixirDummyIdentifier"
                 implementationClass="org.elixir_lang.code_insight.completion.contributor.DummyIdentifier"

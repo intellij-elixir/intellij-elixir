@@ -307,7 +307,7 @@ private fun macroModules(call: Call, level: ElixirLanguageLevel): List<String>? 
 
         listOfNotNull(module.takeIf { it in Env.defaultRequires(level) })
     } else {
-        UNQUALIFIED_MACRO_MODULES
+        UNQUALIFIED_MODULES
     }
 
 /**
@@ -495,8 +495,8 @@ internal enum class MacroStore {
 
 internal const val SPECIAL_FORMS = "Elixir.Kernel.SpecialForms"
 
-/** The modules a call with no qualifier reaches a macro of without an `import`. */
-private val UNQUALIFIED_MACRO_MODULES = listOf(SPECIAL_FORMS, KERNEL)
+/** The modules a call with no qualifier reaches a function or macro of without an `import`. */
+internal val UNQUALIFIED_MODULES = listOf(SPECIAL_FORMS, KERNEL)
 
 /**
  * What a call of [module]'s macro [name]/[arity] does, the one place a macro is classified as storing an alias or not;

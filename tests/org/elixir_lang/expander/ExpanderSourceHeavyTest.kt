@@ -2431,7 +2431,10 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
      * compilers add, which Elixir's `import` leaves out; a qualified call still finds it in the module it names.
      */
     fun testWithNoSdkALocalUseReadsNoneOfWhatTheCompilersAdd() {
-        val caller = file("defmodule Caller do\n  def l, do: module_info()\n  def q, do: :lists.module_info()\n  def c, do: module_i\nend\n")
+        val caller = file(
+            "defmodule Caller do\n  import :lists\n  def l, do: module_info()\n  def q, do: :lists.module_info()\n" +
+                "  def c, do: module_i\nend\n",
+        )
         ModuleRootModificationUtil.setModuleSdk(module, null)
 
         val (found, offered) = withBeamLibrary(project, module, testRootDisposable, "stdlib", legBeam("lists")!!) {
