@@ -6,6 +6,7 @@ import com.intellij.codeInsight.daemon.LineMarkerProvider
 import com.intellij.codeInsight.navigation.ImplementationSearcher
 import com.intellij.ide.impl.HeadlessDataManager
 import com.intellij.ide.structureView.StructureViewTreeElement
+import com.intellij.ide.util.treeView.smartTree.TreeElement
 import com.intellij.openapi.actionSystem.IdeActions
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiManager
@@ -23,6 +24,7 @@ import org.elixir_lang.model.psi.protocol.gutterTargets
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil
 import org.elixir_lang.structure_view.Model
+import org.elixir_lang.structure_view.element.CallDefinition
 import org.elixir_lang.structure_view.node_provider.Used
 
 /**
@@ -725,11 +727,33 @@ class ModuleBodyReadersTest : ExpanderSettingTestCase() {
             "defmodule IfUsed do\n  if true do\n    defmacro __using__(_o) do\n      quote do\n        def injected_by_use, do: :ok\n      end\n    end\n  end\nend\n\ndefmodule IfUser do\n  use IfUsed\nend\n"
         )
         val root = Model(myFixture.file as ElixirFile, null).root
-        val user = root.children[1] as com.intellij.ide.util.treeView.smartTree.TreeElement
+        val user = root.children[1] as TreeElement
 
         val used = Used().provideNodes(user)
 
         assertFalse("nothing shown for the `use` of a module whose __using__ is in an if", used.isEmpty())
+    }
+
+    fun testStructureViewUsedListsWhatAUsingBelowAHeadBringsIn() {
+        assertEquals(listOf("helper/1"), used("defmacro __using__(opts, extra \\\\ nil)\n", "defmacro __using__(opts, _extra)"))
+        assertEquals(listOf("helper/1"), used("defmacro __using__(opts)\n", "defmacro __using__(_opts)"))
+    }
+
+    fun testStructureViewUsedListsWhatAPlainUsingBringsIn() =
+        assertEquals(listOf("helper/1"), used("", "defmacro __using__(_opts)"))
+
+    fun testStructureViewUsedListsNothingOfAUseWithOptions() =
+        assertEquals(emptyList<String>(), used("defmacro __using__(opts, extra \\\\ nil)\n", "defmacro __using__(opts, _extra)", ", []"))
+
+    private fun used(head: String, clause: String, options: String = ""): List<String> {
+        myFixture.configureByText(
+            "x.ex",
+            "defmodule Used do\n  $head\n  $clause do\n    quote do\n      def helper(x), do: x\n    end\n  end\nend\n\n" +
+                "defmodule User do\n  use Used$options\nend\n"
+        )
+        val user = Model(myFixture.file as ElixirFile, null).root.children[1] as TreeElement
+
+        return Used().provideNodes(user).map { (it as CallDefinition).run { "${name()}/$arity" } }
     }
 
     fun testStructureViewNestsDefInIf() = assertStructureViewNestsDef("if true do\n    def f, do: 1\n  end")
@@ -800,7 +824,7 @@ class ModuleBodyReadersTest : ExpanderSettingTestCase() {
         assertContainsElements(descendantTexts(blockNode), definition)
     }
 
-    private fun descendantTexts(node: com.intellij.ide.util.treeView.smartTree.TreeElement): List<String> =
+    private fun descendantTexts(node: TreeElement): List<String> =
         node.children.flatMap { child ->
             listOfNotNull(((child as? StructureViewTreeElement)?.value as? PsiElement)?.text) + descendantTexts(child)
         }

@@ -1167,6 +1167,83 @@ class ProjectKeywordsTest : PlatformTestCase() {
         )
     }
 
+    fun testAHeadsMixEnvDefaultIsTheEnvTheCallRunsIn() =
+        assertPaths(paths(compiled("lib"), testOnly("support")), "paths()", "defp paths(env \\\\ Mix.env())\n$ENV_PATHS")
+
+    fun testAMixEnvDefaultIsPassedOnToAnotherFunction() =
+        assertPaths(paths(compiled("lib"), testOnly("support")), "outer()", "defp outer(env \\\\ Mix.env()), do: paths(env)\n$ENV_PATHS")
+
+    /** `paths/0` runs in the test env alone, so its `other` clause never does. */
+    fun testAMixEnvDefaultIsTheEnvAlreadyKnown() =
+        assertPaths(
+            paths(compiled("lib"), testOnly("support")),
+            "outer(Mix.env())",
+            "defp outer(:test), do: paths()\ndefp outer(_), do: [\"lib\"]\n" +
+                "defp paths(env \\\\ Mix.env())\ndefp paths(:test), do: [\"lib\", \"support\"]\ndefp paths(_), do: [\"other\"]"
+        )
+
+    fun testADefaultFillsTheParameterTheCallLeavesOut() {
+        val kindFirst = "defp paths(kind, env \\\\ :dev)\ndefp paths(:mix, :test), do: [\"tools\"]\ndefp paths(:mix, _), do: [\"lib\"]"
+
+        assertPaths(paths(compiled("lib")), "paths(:mix)", kindFirst)
+        assertPaths(paths(compiled("tools")), "paths(:mix, :test)", kindFirst)
+    }
+
+    /** A parameter without a default always takes an argument, so `:mix` is `kind`. */
+    fun testADefaultBeforeAParameterWithoutOneIsLeftOut() =
+        assertPaths(
+            paths(compiled("lib")),
+            "paths(:mix)",
+            "defp paths(env \\\\ :dev, kind)\ndefp paths(:dev, :mix), do: [\"lib\"]\ndefp paths(_, _), do: [\"tools\"]"
+        )
+
+    fun testAProjectBelowAHeadWithDefaultsIsRead() =
+        assertEquals(
+            ProjectKeywords.Reading.Written("my_app"),
+            ProjectKeywords.app(mixExs(projectModule("use Mix.Project\n\ndef project(opts \\\\ [])", "def project(_opts), do: [app: :my_app]")))
+        )
+
+    fun testAProjectWithADefaultIsRead() =
+        assertEquals(
+            ProjectKeywords.Reading.Written("my_app"),
+            ProjectKeywords.app(mixExs(projectModule("use Mix.Project", "def project(opts \\\\ []), do: [app: :my_app]")))
+        )
+
+    fun testADefaultOfProjectIsPassedOnToAnotherFunction() {
+        val given = "do: [app: :my_app, elixirc_paths: paths(env)]"
+        val expected = listOf(":dev" to paths(compiled("lib")), "Mix.env()" to paths(compiled("lib"), testOnly("support")))
+            .flatMap { (default, paths) ->
+                val head = "def project(env \\\\ $default)"
+
+                listOf("$head, $given" to paths, "$head\ndef project(env), $given" to paths)
+            }
+
+        assertEquals(
+            expected.joinToString("\n"),
+            expected.joinToString("\n") { (clauses, _) ->
+                (clauses to ProjectKeywords.elixircPaths(mixExs(projectModule("use Mix.Project\n\n$ENV_PATHS", clauses)))).toString()
+            }
+        )
+    }
+
+    /** Whichever clause of `project/0` runs, the project's paths in each env are the same. */
+    fun testClausesOfProjectForAnEnvWithTheSamePathsAreOneReading() {
+        val expected = listOf("[\"lib\"]" to paths(compiled("lib")), "paths(Mix.env())" to paths(compiled("lib"), testOnly("support")))
+
+        assertEquals(
+            expected.joinToString("\n"),
+            expected.joinToString("\n") { (value, _) ->
+                val clauses = "def project(env \\\\ Mix.env())\n" +
+                    "def project(:test), do: [elixirc_paths: $value]\ndef project(_), do: [elixirc_paths: $value]"
+
+                (value to ProjectKeywords.elixircPaths(mixExs(projectModule("use Mix.Project\n\n$ENV_PATHS", clauses)))).toString()
+            }
+        )
+    }
+
+    private fun assertPaths(expected: ProjectKeywords.Reading<List<ProjectKeywords.ElixircPath>>, call: String, clauses: String) =
+        assertEquals(expected, ProjectKeywords.elixircPaths(projectCalling(call, clauses)))
+
     /** A project whose [keyword] is [call], one of the functions [clauses] define. */
     private fun projectCalling(call: String, clauses: String, keyword: String = "elixirc_paths"): ElixirFile =
         mixExs(

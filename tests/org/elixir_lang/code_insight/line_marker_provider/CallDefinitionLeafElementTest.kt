@@ -208,6 +208,13 @@ class CallDefinitionLeafElementTest : ExpanderSettingTestCase() {
         assertEquals(listOf(4, 9), lines)
     }
 
+    /** Which function a `@spec` is of can't be told from its arity alone, as below `IO.ANSI.enabled?/0`. */
+    fun testASpecWhoseNameIsUnquotedHasASeparatorBelowAnotherDefinition() =
+        assertMarkerLines(
+            "def enabled?, do: true\n\n@spec unquote(name)() :: String.t()\ndef unquote(name)(), do: \"\"\n" to listOf(1, 3),
+            "def enabled?, do: true\n\n@spec unquote(spec)\ndef unquote(name)(), do: \"\"\n" to listOf(1, 3)
+        )
+
     /** A `@spec` is the function's it names, so one of another function's isn't grouped with the clause beneath it. */
     fun testASpecOfAnotherFunctionIsNotGroupedWithTheClauseBeneathIt() {
         assertEquals(listOf(1, 2), markerLines("@spec g(integer) :: integer\ndef f(x), do: x\n"))
@@ -526,6 +533,103 @@ class CallDefinitionLeafElementTest : ExpanderSettingTestCase() {
 
     fun testASpecAndDocWithACallBeforeTheirFunctionAreGroupedWithTheExpanderOn() =
         withTheExpanderOn(::testASpecAndDocWithACallBeforeTheirFunctionAreGrouped)
+
+    fun testAHeadWithDefaultsAndItsClausesShareOneSeparator() {
+        val clauses = "def foo(x, nil), do: x\n\ndef foo(x, y), do: {x, y}\n"
+
+        assertMarkerLines(
+            "def foo(x, y \\\\ nil)\n\n$clauses" to listOf(1),
+            "@doc \"Foo.\"\n@spec foo(term, term) :: term\ndef foo(x, y \\\\ nil)\n\n$clauses" to listOf(1),
+            "def foo(x, y \\\\ nil) when is_atom(x), do: y\n\n$clauses" to listOf(1),
+            "for name <- [:c, :d] do\n  def unquote(name)(x, y \\\\ nil)\n\n  def unquote(name)(x, y), do: {x, y}\nend\n" to listOf(2),
+            "def foo(x, y \\\\ nil)\n\n@spec foo(term, term) :: term\ndef foo(x, y), do: {x, y}\n" to listOf(1)
+        )
+    }
+
+    fun testTwoAritiesOfOneNameHaveASeparatorEach() =
+        assertMarkerLines(
+            "def foo(x), do: x\n\ndef foo(x, y), do: {x, y}\n" to listOf(1, 3),
+            "def foo(x, y \\\\ nil)\ndef foo(x, y), do: {x, y}\n\ndef foo(x, y, z), do: {x, y, z}\n" to listOf(1, 4)
+        )
+
+    fun testAnOverrideHasASeparatorOfItsOwn() =
+        assertMarkerLines(
+            "def f(x, y \\\\ nil), do: {x, y}\ndefoverridable f: 2\n\ndef f(x, y), do: super(x, y)\n" to listOf(1, 4),
+            "def f(x), do: x\ndefoverridable f: 1\n\n@spec f(integer) :: integer\ndef f(x), do: super(x)\n" to listOf(1, 4),
+            "if true do\n  def f(x), do: x\nend\ndefoverridable f: 1\n\n@spec f(integer) :: integer\ndef f(x), do: super(x)\n" to listOf(2, 6),
+            "def f(x), do: x\ndefoverridable f: 1\n\n@impl true\ndef f(x), do: super(x)\n" to listOf(1, 4),
+            "def f(x, y \\\\ nil)\ndefoverridable f: 1\n\ndef f(x, y), do: {x, y}\n" to listOf(1)
+        )
+
+    fun testAnAttributeInsideADefinitionsGroupHasNoSeparator() {
+        val doc = "@doc \"F.\"\n"
+        val spec = "@spec f(integer) :: integer\n"
+        val definition = "def f(x), do: x\n"
+
+        assertMarkerLines(
+            *listOf("@impl true\n", "@deprecated \"Use g/1.\"\n", "@since \"1.2.0\"\n", "@compile {:inline, f: 1}\n")
+                .flatMap { listOf(doc + it + definition, doc + it + spec + definition, spec + it + definition) }
+                .map { it to listOf(1) }
+                .toTypedArray(),
+            "$doc@doc since: \"1.2.0\"\n$spec$definition" to listOf(1),
+            "$doc@callback g(integer) :: integer\n$definition" to listOf(1, 3)
+        )
+    }
+
+    fun testTheTopmostAttributeOfADefinitionHasItsSeparator() {
+        val doc = "@doc \"F.\"\n"
+        val definition = "def f(x), do: x\n"
+        val impl = "@impl true\n"
+        val deprecated = "@deprecated \"Use g/1.\"\n"
+
+        assertMarkerLines(
+            *listOf(impl + doc, deprecated + doc, impl + deprecated + doc, deprecated + impl + doc, impl)
+                .map { it + definition to listOf(1) }
+                .toTypedArray(),
+            "def f(1), do: 1\n\n$impl$definition" to listOf(1),
+            "@since \"1.2.0\"\n$doc$definition" to listOf(2),
+            "@limit 1\n$doc$definition" to listOf(2)
+        )
+    }
+
+    fun testAnAttributeAboveWhatHasNoSeparatorHasNone() {
+        val impl = "@impl true\n"
+
+        assertMarkerLines(
+            "${impl}defdelegate f(x), to: G\n\n${impl}defdelegate g(x), to: G\n" to emptyList(),
+            "${impl}if true do\n  def f(x), do: x\nend\n" to listOf(3)
+        )
+    }
+
+    fun testASpecBelowACallbackOfItsNameHasASeparator() =
+        assertMarkerLines(
+            "@callback f(integer) :: integer\n\ndef g(x), do: x\n\n@spec f(integer) :: integer\ndef f(x), do: x\n" to listOf(3, 5)
+        )
+
+    fun testTheSpecsOfTwoFunctionsWhoseDefinitionsAreNotBesideThemShareOneSeparator() {
+        val specs = "@spec f(integer) :: integer\n@spec f(integer, integer) :: integer\n"
+        val definitions = "def f(x), do: x\ndef f(x, y), do: x + y\n"
+        myFixture.addFileToProject(
+            "p.ex",
+            "defmodule P do\n  defmacro __using__(_) do\n    quote do\n" +
+                definitions.prependIndent("      ") + "\n    end\n  end\nend\n"
+        )
+
+        assertMarkerLines(
+            "${specs}if true do\n${definitions.prependIndent("  ")}\nend\n" to listOf(1, 4, 5),
+            "if true do\n${specs.prependIndent("  ")}\nend\n$definitions" to listOf(2, 6, 7),
+            "${specs}use P\n" to listOf(1)
+        )
+    }
+
+    fun testTheSpecsOfTwoUnquotedNamesShareOneSeparator() =
+        assertMarkerLines(
+            "a = :f\nb = :g\n@spec unquote(a)(integer) :: integer\n@spec unquote(b)(integer) :: integer\n" +
+                "def unquote(a)(x), do: x\ndef unquote(b)(x), do: x\n" to listOf(3, 6)
+        )
+
+    private fun assertMarkerLines(vararg lines: Pair<String, List<Int>>) =
+        assertEquals(lines.joinToString("\n") { (body, at) -> "$body$at" }, lines.joinToString("\n") { (body) -> body + markerLines(body) })
 
     private fun aboveAnEExFunction(vararg attributes: String): String =
         "require EEx\n\n" + attributes.joinToString("") { "$it\n" } +

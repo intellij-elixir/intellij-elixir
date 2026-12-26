@@ -11,14 +11,21 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiNamedElement
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.util.PsiTreeUtil
+import org.elixir_lang.code_insight.GtduNavigation
 import org.elixir_lang.code_insight.destinationLine
 import org.elixir_lang.code_insight.gotoDeclarationDestinationAtCaret
 import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
+import org.elixir_lang.code_insight.gtduNavigationAtCaret
 import org.elixir_lang.code_insight.lineAt
 import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaret
 import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.junit.readOnPooledThread
+import org.elixir_lang.model.psi.MarkedSource
+import org.elixir_lang.model.psi.assertAtEach
+import org.elixir_lang.model.psi.assertGoesTo
+import org.elixir_lang.model.psi.assertRenames
+import org.elixir_lang.model.psi.assertUsageView
 import org.elixir_lang.model.psi.atom.AtomReference
 import org.elixir_lang.model.psi.atom.GeneralAtomReference
 import org.elixir_lang.psi.CallDefinitionClause
@@ -562,6 +569,80 @@ class MfaTupleReferenceTest : ExpanderSettingTestCase() {
         )
     }
 
+    // --- `__MODULE__` as the module ---
+    fun testRenameChildSpec() = myFixture.assertRenames(CHILD_SPEC)
+
+    fun testUsageViewChildSpec() = myFixture.assertUsageView(CHILD_SPEC)
+
+    fun testGoToDeclarationChildSpec() =
+        myFixture.assertGoesTo(listOf("def start_link(arg), do: arg"), CHILD_SPEC.text, "{__MODULE__, :st<caret>art_link")
+
+    fun testRenameATupleOverADefault() = myFixture.assertRenames(DEFAULT)
+
+    fun testUsageViewATupleOverADefault() = myFixture.assertUsageView(DEFAULT)
+
+    fun testGoToDeclarationATupleOverADefault() =
+        myFixture.assertGoesTo(listOf("def start_link(arg \\\\ []), do: arg"), DEFAULT.text, "{__MODULE__, :st<caret>art_link")
+
+    fun testRenameATupleOfAnArity() = myFixture.assertRenames(ARITY, "", "1")
+
+    fun testUsageViewATupleOfAnArity() = myFixture.assertUsageView(ARITY, "", "1")
+
+    fun testGoToDeclarationATupleOfAnArity() =
+        myFixture.assertGoesTo(listOf("def f(x, y), do: {x, y}"), ARITY.text, "{__MODULE__, :<caret>f")
+
+    fun testRenameATupleWithAVariable() = myFixture.assertRenames(VARIABLE)
+
+    fun testUsageViewATupleWithAVariable() = myFixture.assertUsageView(VARIABLE)
+
+    fun testGoToDeclarationATupleWithAVariable() =
+        myFixture.assertGoesTo(listOf("def f(x), do: x"), VARIABLE.text, "{__MODULE__, :<caret>f")
+
+    fun testRenameAnApply() = myFixture.assertRenames(APPLY)
+
+    fun testUsageViewAnApply() = myFixture.assertUsageView(APPLY)
+
+    fun testGoToDeclarationAnApply() {
+        myFixture.assertGoesTo(listOf("def f(x), do: x"), APPLY.text, "apply(__MODULE__, :<caret>f, [1])")
+        myFixture.assertGoesTo(listOf("def f(x), do: x"), APPLY.text, "apply(__MODULE__, :<caret>f, args)")
+    }
+
+    fun testRenameEveryClause() = myFixture.assertRenames(CLAUSES)
+
+    fun testUsageViewEveryClause() = myFixture.assertUsageView(CLAUSES)
+
+    fun testRenameTheInnermostModule() = myFixture.assertRenames(NESTED, "", "1", "2")
+
+    fun testUsageViewTheInnermostModule() = myFixture.assertUsageView(NESTED, "", "1", "2")
+
+    fun testGoToDeclarationTheInnermostModule() {
+        myFixture.assertGoesTo(listOf("def f(x), do: [x]"), NESTED.text, ":<caret>f, [1]")
+        myFixture.assertGoesTo(listOf("def f(x), do: {x}"), NESTED.text, ":<caret>f, [2]")
+    }
+
+    fun testRenameInAnImplementation() = myFixture.assertRenames(IMPLEMENTATION)
+
+    fun testUsageViewInAnImplementation() = myFixture.assertUsageView(IMPLEMENTATION)
+
+    fun testGoToDeclarationInAnImplementation() =
+        myFixture.assertGoesTo(listOf("def size(data), do: data"), IMPLEMENTATION.text, "apply(__MODULE__, :si<caret>ze")
+
+    fun testAnAtomThatNamesNoFunctionOfTheEnclosingModuleIsNoUse() {
+        val atoms = (1..5).map { ":r<caret>un, [$it]" }.toTypedArray()
+
+        myFixture.assertAtEach(false, UNANSWERED.text, *atoms, ":hid<caret>den, [6]", ":mis<caret>sing, [7]") {
+            myFixture.gtduNavigationAtCaret() is GtduNavigation.GotoDeclaration
+        }
+        myFixture.assertRenames(UNANSWERED, "", "1")
+        myFixture.assertUsageView(UNANSWERED, "", "1")
+    }
+
+    /** Whether a tuple is an MFA or only data isn't told apart. */
+    fun testAnAtomOfATupleOfDataIsAUse() {
+        myFixture.assertRenames(DATA)
+        myFixture.assertUsageView(DATA)
+    }
+
     private fun assertResolvesValidlyTo(fileName: String, name: String) {
         val resolveResults = atomReferenceAtCaret(fileName).multiResolve(false)
 
@@ -597,5 +678,133 @@ class MfaTupleReferenceTest : ExpanderSettingTestCase() {
                 .flatMap { buildQuery(project, it, allOptions).findAll() }
                 .filterIsInstance<PsiUsage>()
         }
+    }
+
+    private companion object {
+        val CHILD_SPEC = MarkedSource(
+            """
+            defmodule Worker do
+              def child_spec(arg), do: %{id: __MODULE__, start: {__MODULE__, :«start_link», [arg]}}
+              def «=start_link»(arg), do: arg
+            end
+            """.trimIndent()
+        )
+
+        val DEFAULT = MarkedSource(
+            """
+            defmodule Worker do
+              def child_spec(_), do: %{id: __MODULE__, start: {__MODULE__, :«start_link», []}}
+              def «=start_link»(arg \\ []), do: arg
+            end
+            """.trimIndent()
+        )
+
+        val ARITY = MarkedSource(
+            """
+            defmodule Worker do
+              def «1=f»(x), do: x
+              def «=f»(x, y), do: {x, y}
+              def two, do: {__MODULE__, :«f», 2}
+            end
+            """.trimIndent()
+        )
+
+        val VARIABLE = MarkedSource(
+            """
+            defmodule Worker do
+              def «=f»(x), do: x
+              def given(args), do: {__MODULE__, :«f», args}
+            end
+            """.trimIndent()
+        )
+
+        val APPLY = MarkedSource(
+            """
+            defmodule Worker do
+              def «=f»(x), do: x
+              def listed, do: apply(__MODULE__, :«f», [1])
+              def given(args), do: apply(__MODULE__, :«f», args)
+            end
+            """.trimIndent()
+        )
+
+        val CLAUSES = MarkedSource(
+            """
+            defmodule Worker do
+              def «=f»(0), do: 0
+              def «=f»(x), do: x
+              def applied, do: apply(__MODULE__, :«f», [1])
+            end
+            """.trimIndent()
+        )
+
+        val NESTED = MarkedSource(
+            """
+            defmodule Outer do
+              def «=f»(x), do: {x}
+
+              defmodule Inner do
+                def «1=f»(x), do: [x]
+                def inner, do: apply(__MODULE__, :«1:f», [1])
+              end
+
+              def outer, do: apply(__MODULE__, :«f», [2])
+            end
+
+            defmodule Other do
+              def «2=f»(x), do: x
+            end
+            """.trimIndent()
+        )
+
+        val IMPLEMENTATION = MarkedSource(
+            """
+            defprotocol Size do
+              def «=size»(data)
+            end
+
+            defimpl Size, for: Integer do
+              def «size»(data), do: data
+              def applied, do: apply(__MODULE__, :«size», [1])
+            end
+            """.trimIndent()
+        )
+
+        val UNANSWERED = MarkedSource(
+            """
+            defmodule Unanswered do
+              def «=run»(x), do: x
+              defp «1=hidden»(x), do: x
+
+              defmacro quoted do
+                quote do
+                  {{__MODULE__, :run, [1]}, apply(__MODULE__, :run, [2])}
+                end
+              end
+
+              defmacro made do
+                quote do
+                  defmodule Made do
+                    def all, do: {{__MODULE__, :run, [3]}, apply(__MODULE__, :run, [4])}
+                  end
+                end
+              end
+
+              def four, do: {__MODULE__, :run, [5], 1}
+              def private, do: {__MODULE__, :hidden, [6]}
+              def undefined, do: {__MODULE__, :missing, [7]}
+            end
+            """.trimIndent()
+        )
+
+        val DATA = MarkedSource(
+            """
+            defmodule Data do
+              def «=done»(x), do: x
+              def current(ref), do: {__MODULE__, :«done», ref}
+              def named(ref), do: {Data, :«done», ref}
+            end
+            """.trimIndent()
+        )
     }
 }

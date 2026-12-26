@@ -236,6 +236,21 @@ class ParameterNameHintsProviderTest : InlayHintsTestCase() {
         """
     )
 
+    /** A macro as a segment's option is called, unlike a built-in option. */
+    fun testASegmentMacroIsNamed() = assertHints(
+        """
+        defmodule Units do
+          defmacro int(bits), do: quote(do: signed-size(unquote(/*<# expr: #>*/bits)))
+        end
+
+        defmodule Wire do
+          import Units
+
+          def encode(n), do: <<n::int(/*<# bits: #>*/8)>>
+        end
+        """
+    )
+
     /** An `unquote` in a typespec is a call, not a type. */
     fun testAnUnquoteInATypespecIsNamed() = assertHints(
         """

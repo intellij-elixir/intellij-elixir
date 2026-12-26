@@ -555,6 +555,24 @@ class ConfigIndexTest : PlatformTestCase() {
             fileName = "mix.exs"
         )
 
+    fun testMixExsWhoseProjectAndDepsTakeADefaultRecordsWhatTheirClausesGive() =
+        assertEntries(
+            """
+            defmodule MyApp.MixProject do
+              use Mix.Project
+
+              def project(opts \\ [])
+              def project(_opts), do: [app: :my_app, deps: deps()]
+
+              defp deps(env \\ :prod)
+              defp deps(:prod), do: [{:foo, "~> 1.0"}]
+              defp deps(_), do: [{:bar, "~> 1.0"}]
+            end
+            """.trimIndent(),
+            "Project app=Written(my_app) configPath=Written(config/config.exs) deps=Written(foo)",
+            fileName = "mix.exs"
+        )
+
     fun testMixExsWithARescueRecordsEachReading() =
         assertEntries(
             """

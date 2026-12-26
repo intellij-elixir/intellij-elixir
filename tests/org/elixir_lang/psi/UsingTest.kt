@@ -1,9 +1,12 @@
 package org.elixir_lang.psi
 
+import com.intellij.ide.impl.HeadlessDataManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
 import org.elixir_lang.NameArityInterval
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.code_insight.gotoDeclarationLinesAtCaret
+import org.elixir_lang.declaration.legSdkWhenTheExpanderIsOn
 import org.elixir_lang.expander.psiLetGo
 import org.elixir_lang.expander.quoteInjectorFileNames
 import org.elixir_lang.psi.CallDefinitionClause.nameArityInterval
@@ -61,6 +64,32 @@ class UsingTest : PlatformTestCase() {
         assertTrue("cyclic_use.ex has no PSI", psiLetGo(project, using))
 
         assertEquals(listOf("cyclic_use.ex"), quoteInjectorFileNames(project, "CyclicWeb"))
+    }
+
+    fun testAUseBringsInWhatTheClauseBelowAHeadWithDefaultsQuotes() =
+        assertGoesToHelper("defmacro __using__(opts, extra \\\\ nil)\n", "defmacro __using__(opts, _extra)")
+
+    fun testAUseBringsInWhatAClauseWithADefaultQuotes() = assertGoesToHelper("", "defmacro __using__(opts, _extra \\\\ nil)")
+
+    fun testAUseBringsInWhatAPlainClauseQuotes() = assertGoesToHelper("", "defmacro __using__(_opts)")
+
+    /** `use` calls `__using__/1`. */
+    fun testAUseBringsInNothingOfAnotherArity() =
+        assertEquals(emptyList<String>(), destinationsOfHelper("", "defmacro __using__(_opts, _extra)"))
+
+    private fun assertGoesToHelper(head: String, clause: String) =
+        assertEquals(listOf("def helper(x), do: x"), destinationsOfHelper(head, clause))
+
+    private fun destinationsOfHelper(head: String, clause: String): List<String> {
+        HeadlessDataManager.fallbackToProductionDataManager(myFixture.testRootDisposable)
+        legSdkWhenTheExpanderIsOn(module, testRootDisposable)
+        myFixture.addFileToProject(
+            "used.ex",
+            "defmodule Used do\n  $head\n  $clause do\n    quote do\n      def helper(x), do: x\n    end\n  end\nend\n"
+        )
+        myFixture.configureByText("user.ex", "defmodule User do\n  use Used\n\n  def run(x), do: hel<caret>per(x)\nend\n")
+
+        return myFixture.gotoDeclarationLinesAtCaret()
     }
 
     /*
