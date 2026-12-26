@@ -15,7 +15,6 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
-import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
 import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl.SelectionAndCaretMarkupApplyPolicy.UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY
@@ -468,31 +467,6 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         demoTemplate(path, text)
 
         return Row(NAME, marked, path = path)
-    }
-
-    /** The test's file at [path], else the demo's. */
-    private fun file(path: String): VirtualFile = myFixture.tempDirFixture.getFile(path) ?: demoRoot().findFileByRelativePath(path)!!
-
-    private fun demoRoot(): VirtualFile = LocalFileSystem.getInstance().findFileByIoFile(PhoenixRouterFixture.demo.getOrThrow()!!.project)!!
-
-    /**
-     * [text], its indent trimmed, as the demo's file at [path] until the test ends, indexed. A template's owners are the
-     * demo's, as an app's are its router's project's: a project reaches only the modules of the projects it depends on.
-     */
-    private fun demoFile(path: String, text: String): PsiFile {
-        val root = demoRoot()
-        val created = generateSequence(File(root.path, path)) { it.parentFile }.takeWhile { !it.exists() }.lastOrNull()
-            ?: error("the demo already has $path")
-        val file = WriteAction.computeAndWait<VirtualFile, Throwable> {
-            val directory = VfsUtil.createDirectoryIfMissing(root, path.substringBeforeLast('/'))!!
-            directory.createChildData(this, path.substringAfterLast('/')).also { VfsUtil.saveText(it, text.trimIndent() + "\n") }
-        }
-        Disposer.register(myFixture.testRootDisposable) {
-            WriteAction.runAndWait<Throwable> { LocalFileSystem.getInstance().findFileByIoFile(created)?.delete(this) }
-        }
-        IndexingTestUtil.waitUntilIndexesAreReady(project)
-
-        return PsiManager.getInstance(project).findFile(file)!!
     }
 
     /** A template at the demo's [path] holding [text], opened at a caret as it is on disk, where its owner's run read it. */
