@@ -1842,6 +1842,7 @@ private associationsExpression ::= containerAssociationOperation | // @see https
                                    mapExpression // @see https://github.com/elixir-lang/elixir/blob/de39bbaca277002797e52ffbde617ace06233a2b/lib/elixir/src/elixir_parser.yrl#L506
 associationsBase ::= associationsExpression (infixComma associationsExpression)*
                      { implements = "org.elixir_lang.psi.Quotable" methods = [quote] }
+// No rule reads this: it declares the PSI class whose element type `associationsAlone` gives.
 associations ::= associationsBase infixCommaMaybe
                  { implements = "org.elixir_lang.psi.Quotable" methods = [quote] }
 
@@ -1852,8 +1853,12 @@ associations ::= associationsBase infixCommaMaybe
  */
 private mapTailArguments ::= // Must be before associations so identifiers as keyword keys match before maxExpression in associations
                              keywords | // @see https://github.com/elixir-lang/elixir/blob/de39bbaca277002797e52ffbde617ace06233a2b/lib/elixir/src/elixir_parser.yrl#L524
-                             associationsBase infixComma keywords | // @see https://github.com/elixir-lang/elixir/blob/de39bbaca277002797e52ffbde617ace06233a2b/lib/elixir/src/elixir_parser.yrl#L526
-                             associations // @see https://github.com/elixir-lang/elixir/blob/de39bbaca277002797e52ffbde617ace06233a2b/lib/elixir/src/elixir_parser.yrl#L525
+                             associationsBase associationsTail
+// Reads `associationsBase` once whichever follows it: read again, a map nested in `=>` pairs is parsed twice per level.
+private associationsTail ::= infixComma keywords | // @see https://github.com/elixir-lang/elixir/blob/de39bbaca277002797e52ffbde617ace06233a2b/lib/elixir/src/elixir_parser.yrl#L526
+                             associationsAlone // @see https://github.com/elixir-lang/elixir/blob/de39bbaca277002797e52ffbde617ace06233a2b/lib/elixir/src/elixir_parser.yrl#L525
+// `associations` around the `associationsBase` just read
+left associationsAlone ::= infixCommaMaybe { elementType = associations }
 
 // @see https://github.com/elixir-lang/elixir/blob/de39bbaca277002797e52ffbde617ace06233a2b/lib/elixir/src/elixir_parser.yrl#L530-L533
 mapUpdateArguments ::= matchedMatchOperation pipeInfixOperator mapTailArguments

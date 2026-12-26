@@ -299,6 +299,17 @@ public class ElixirParser implements PsiParser, LightPsiParser {
   }
 
   /* ********************************************************** */
+  // infixCommaMaybe
+  public static boolean associationsAlone(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "associationsAlone")) return false;
+    boolean r;
+    Marker m = enter_section_(b, l, _LEFT_, ASSOCIATIONS, "<associations alone>");
+    r = infixCommaMaybe(b, l + 1);
+    exit_section_(b, l, m, r, false, null);
+    return r;
+  }
+
+  /* ********************************************************** */
   // associationsExpression (infixComma associationsExpression)*
   public static boolean associationsBase(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "associationsBase")) return false;
@@ -340,6 +351,30 @@ public class ElixirParser implements PsiParser, LightPsiParser {
     boolean r;
     r = containerAssociationOperation(b, l + 1);
     if (!r) r = mapExpression(b, l + 1);
+    return r;
+  }
+
+  /* ********************************************************** */
+  // infixComma keywords | // @see https://github.com/elixir-lang/elixir/blob/de39bbaca277002797e52ffbde617ace06233a2b/lib/elixir/src/elixir_parser.yrl#L526
+  //                              associationsAlone
+  static boolean associationsTail(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "associationsTail")) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = associationsTail_0(b, l + 1);
+    if (!r) r = associationsAlone(b, l + 1);
+    exit_section_(b, m, null, r);
+    return r;
+  }
+
+  // infixComma keywords
+  private static boolean associationsTail_0(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "associationsTail_0")) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = infixComma(b, l + 1);
+    r = r && keywords(b, l + 1);
+    exit_section_(b, m, null, r);
     return r;
   }
 
@@ -2813,27 +2848,24 @@ public class ElixirParser implements PsiParser, LightPsiParser {
 
   /* ********************************************************** */
   // keywords | // @see https://github.com/elixir-lang/elixir/blob/de39bbaca277002797e52ffbde617ace06233a2b/lib/elixir/src/elixir_parser.yrl#L524
-  //                              associationsBase infixComma keywords | // @see https://github.com/elixir-lang/elixir/blob/de39bbaca277002797e52ffbde617ace06233a2b/lib/elixir/src/elixir_parser.yrl#L526
-  //                              associations
+  //                              associationsBase associationsTail
   static boolean mapTailArguments(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "mapTailArguments")) return false;
     boolean r;
     Marker m = enter_section_(b);
     r = keywords(b, l + 1);
     if (!r) r = mapTailArguments_1(b, l + 1);
-    if (!r) r = associations(b, l + 1);
     exit_section_(b, m, null, r);
     return r;
   }
 
-  // associationsBase infixComma keywords
+  // associationsBase associationsTail
   private static boolean mapTailArguments_1(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "mapTailArguments_1")) return false;
     boolean r;
     Marker m = enter_section_(b);
     r = associationsBase(b, l + 1);
-    r = r && infixComma(b, l + 1);
-    r = r && keywords(b, l + 1);
+    r = r && associationsTail(b, l + 1);
     exit_section_(b, m, null, r);
     return r;
   }

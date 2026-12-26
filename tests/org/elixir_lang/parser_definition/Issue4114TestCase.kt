@@ -394,6 +394,7 @@ class Issue4114TestCase : SharedFixtureParsingTestCase<Issue4114TestCase> {
             "maps" to WorkShape("%{a: ", "}"),
             "structs" to WorkShape("%S{a: ", "}"),
             "map update" to WorkShape("%{m | a: ", "}"),
+            "map associations" to WorkShape("%{\"a\" => ", "}"),
             "keyword lists" to WorkShape("[a: ", "]"),
             "keyword args" to WorkShape("f(a: ", ")"),
             "no-parens keyword args" to WorkShape("f a: (", ")"),
