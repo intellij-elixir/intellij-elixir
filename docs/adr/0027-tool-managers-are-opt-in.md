@@ -1,10 +1,12 @@
 ---
-status: accepted
+status: superseded by 0030
 date: 2026-11-29
 decision-makers: the plugin's maintainers
 ---
 
 # A project uses at most one tool manager, chosen by the user, and adopting its environment is a second opt-in
+
+> **Superseded by [ADR 0030](0030-tool-managers-are-opt-in.md).** Kept as a record of the earlier decision.
 
 ## Context and Problem Statement
 
