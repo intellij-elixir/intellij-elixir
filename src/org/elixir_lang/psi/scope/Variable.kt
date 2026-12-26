@@ -171,10 +171,7 @@ abstract class Variable : PsiScopeProcessor {
                         keepProcessing
                     }
                 }
-                match.isCallingMacro(Module.KERNEL, Function.CASE) ||
-                        match.isCallingMacro(Module.KERNEL, Function.COND) ||
-                        (match.isCallingMacro(Module.KERNEL, Function.IF) && confirms(match, Module.KERNEL, Function.IF)) ||
-                        (match.isCallingMacro(Module.KERNEL, Function.UNLESS) && confirms(match, Module.KERNEL, Function.UNLESS)) -> {
+                hasCondition(match) || match.isCallingMacro(Module.KERNEL, Function.COND) -> {
                     match.finalArguments()?.firstOrNull()?.let {
                         execute(
                                 it,
@@ -502,6 +499,13 @@ abstract class Variable : PsiScopeProcessor {
         @RequiresReadLock
         fun matchQuestionPipedInto(call: Call): Call? =
                 ((call as? Infix)?.rightOperand() as? Call)?.takeIf { CallImpl.isPipedInto(it) && isMatchQuestion(it) }
+
+        /** Whether [call] is a `case`, `if` or `unless` with its blocks: its first argument is its condition. */
+        @RequiresReadLock
+        internal fun hasCondition(call: Call): Boolean =
+            call.isCallingMacro(Module.KERNEL, Function.CASE) ||
+                (call.isCallingMacro(Module.KERNEL, Function.IF) && confirms(call, Module.KERNEL, Function.IF)) ||
+                (call.isCallingMacro(Module.KERNEL, Function.UNLESS) && confirms(call, Module.KERNEL, Function.UNLESS))
 
         @RequiresReadLock
         private fun isMatchQuestion(call: Call): Boolean =

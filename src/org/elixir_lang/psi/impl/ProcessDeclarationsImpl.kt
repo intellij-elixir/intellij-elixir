@@ -159,12 +159,8 @@ object ProcessDeclarationsImpl {
                         Protocol.`is`(call) ||
                         Use.`is`(call) ||
                         (call.isCalling(KERNEL, DESTRUCTURE) && confirms(call, KERNEL, DESTRUCTURE)) || // left operand
-                        (call.isCallingMacro(KERNEL, IF) && confirms(call, KERNEL, IF)) || // match in condition
-                        call.isCallingMacro(KERNEL, FOR) || // comprehension match variable
                         (call.isCalling(KERNEL, MATCH_QUESTION_MARK) && confirms(call, KERNEL, MATCH_QUESTION_MARK)) ||
                         call.isCalling(KERNEL, REQUIRE) ||
-                        (call.isCallingMacro(KERNEL, UNLESS) && confirms(call, KERNEL, UNLESS)) || // match in condition
-                        call.isCallingMacro(KERNEL, "with") || // <- or = variable
                         QuoteMacro.`is`(call) || // quote :bind_quoted keys for Variable resolver OR call definitions for Callable resolver
                         Generator.isEmbed(call, state) ||
                         Assertions.isChild(call, state)
@@ -173,7 +169,7 @@ object ProcessDeclarationsImpl {
                     processor.execute(call, state)
                 }
                 hasDoBlockOrKeyword(call) ->
-                    // unknown macros that take do blocks often allow variables to be declared in their arguments
+                    // macros that take do blocks often allow variables to be declared in their arguments
                     processor.execute(call, state)
                 Query.isChild(call, state) -> {
                     processor.execute(call, state)
