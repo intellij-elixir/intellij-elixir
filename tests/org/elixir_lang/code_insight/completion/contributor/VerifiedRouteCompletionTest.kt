@@ -40,17 +40,46 @@ import java.io.File
  */
 class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
     /** Every route of the generated router is offered at a `~p` of only `/`, each path once, as Elixir compiled them. */
-    fun testTheGeneratedRoutersRoutesAreOffered() {
-        val compiled = demo("defmodule Caret do\n  use DemoWeb, :verified_routes\n\n  def root, do: ~p\"/\"\nend\n") ?: return
-        val root = ROWS.first()
-        warm(root)
+    fun testTheGeneratedRoutersRoutesAreOffered() = assertTheGeneratedRoutersRoutesAreOfferedTo(":verified_routes")
 
-        val expected = PhoenixRouterFixture.routesOf(compiled.routers, "DemoWeb.Router")
-            .map { utf8((it as OtpErlangTuple).elementAt(1)) }
-            .distinct()
-            .sorted()
+    /** A LiveView reaches `Phoenix.VerifiedRoutes` through `html_helpers/0`, and is offered the router's routes as one that uses it directly is. */
+    fun testALiveViewIsOfferedTheGeneratedRoutersRoutes() = assertTheGeneratedRoutersRoutesAreOfferedTo(":live_view")
 
-        assertEquals("root: offers ${expected.joinToString(" ")}", row(root))
+    /** A LiveComponent is offered the generated router's routes. */
+    fun testALiveComponentIsOfferedTheGeneratedRoutersRoutes() = assertTheGeneratedRoutersRoutesAreOfferedTo(":live_component")
+
+    /** A controller is offered the generated router's routes. */
+    fun testAControllerIsOfferedTheGeneratedRoutersRoutes() = assertTheGeneratedRoutersRoutesAreOfferedTo(":controller")
+
+    /** The `~p` of a generated LiveView, in the demo's own file, is offered the router's routes under what precedes the caret. */
+    fun testTheGeneratedLiveViewIsOfferedItsRoutes() {
+        val compiled = demo() ?: return
+        val row = Row("settings", "push_navigate(socket, to: ~p\"/users/<caret>settings\")", path = "$LIVE/settings.ex")
+
+        assertEquals("settings: none\nsettings: offers ${userRoutes(compiled)}", coldThenWarm(row))
+    }
+
+    /** With HEEx injection on, a `~p` in the `~H` of a generated LiveView is offered the router's routes under what precedes the caret. */
+    fun testTheTildeHOfTheGeneratedLiveViewIsOfferedItsRoutes() {
+        val compiled = demo() ?: return
+        enableHtmlInjection(myFixture.testRootDisposable)
+        val row = Row("registration", "<.link navigate={~p\"/users/<caret>log-in\"}", path = "$LIVE/registration.ex")
+        warm(row)
+
+        assertEquals("registration: offers ${userRoutes(compiled)}", row(row))
+    }
+
+    /** With HEEx injection on, a `~p` of only `/` in the `~H` of a written LiveView is offered every route of the generated router. */
+    fun testATildePOfOnlyASlashInALiveViewsTildeHIsOfferedTheGeneratedRoutersRoutes() {
+        val compiled = demo(
+            "defmodule Caret do\n  use DemoWeb, :live_view\n  @debug_heex_annotations false\n\n  def render(assigns) do\n    ~H\"\"\"\n" +
+                "    <.link navigate={~p\"/\"}>x</.link>\n    \"\"\"\n  end\nend\n",
+        ) ?: return
+        enableHtmlInjection(myFixture.testRootDisposable)
+        val row = Row("in ~H", "navigate={~p\"/<caret>\"}")
+        warm(row)
+
+        assertEquals("in ~H: offers ${routePaths(compiled).joinToString(" ")}", row(row))
     }
 
     /** What each place in and around a `~p` offers, and what accepting an offer leaves. */
@@ -356,6 +385,25 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         return withWarmUpsInTheBackground { row(row) }.also { assertNotSame("no completion started a warm-up", before, warmUp.pending) }
     }
 
+    /** The caller, a module with `use DemoWeb, [use]`, is offered every route of the generated router at a `~p` of only `/`. */
+    private fun assertTheGeneratedRoutersRoutesAreOfferedTo(use: String) {
+        val compiled = demo("defmodule Caret do\n  use DemoWeb, $use\n\n  def root, do: ~p\"/\"\nend\n") ?: return
+        val root = ROWS.first()
+        warm(root)
+
+        assertEquals("root: offers ${routePaths(compiled).joinToString(" ")}", row(root))
+    }
+
+    /** The paths of the generated router's routes, each once, sorted, as Elixir compiled them. */
+    private fun routePaths(compiled: PhoenixRouterFixture.Compiled): List<String> =
+        PhoenixRouterFixture.routesOf(compiled.routers, "DemoWeb.Router")
+            .map { utf8((it as OtpErlangTuple).elementAt(1)) }
+            .distinct()
+            .sorted()
+
+    private fun userRoutes(compiled: PhoenixRouterFixture.Compiled): String =
+        routePaths(compiled).filter { it.startsWith("/users/") }.joinToString(" ")
+
     /**
      * The demo's files as the module's, with `routers/` a source root too and named in its `mix.exs`'s `elixirc_paths`
      * until the test ends, as the oracle compiles it, so its routers are found from source, [text] as the [CALLER], and
@@ -524,6 +572,7 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         const val LINK = "<.link href={~p\"/users/\"}>x</.link>"
         const val IN_LINK = "{~p\"/users/<caret>\"}"
         const val LOOSE = "lib/loose.ex"
+        const val LIVE = "lib/demo_web/live/user_live"
         const val NAME = "in .heex"
         const val ROUTE_SHAPES_ROUTER = "DemoWeb.RouteShapesRouter"
         const val SHAPES_ROUTES = "offers /users/:id /users/:id/edit /users/:id/posts/:post_id /users/register"
