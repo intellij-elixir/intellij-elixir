@@ -12,6 +12,8 @@ import org.elixir_lang.psi.ElixirTuple
 import org.elixir_lang.psi.ElixirUnmatchedExpression
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.WholeNumber
+import org.elixir_lang.psi.__MODULE__
+import org.elixir_lang.psi.__module__.enclosingQuote
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module.KERNEL
@@ -113,12 +115,13 @@ private fun ElixirAtom.applyContext(): MfaReferenceContext? {
     return MfaReferenceContext(moduleElement, extractArity(finalArguments[2].stripAccessExpression()))
 }
 
-/** An atom with no value would resolve as a pattern over module names. */
+/** An atom with no value would resolve as a pattern over module names. A `__MODULE__` in a `quote` is its caller's module. */
 @RequiresReadLock
 private fun moduleElement(element: PsiElement): PsiElement? =
     when (element) {
         is QualifiableAlias -> element
         is ElixirAtom -> element.takeIf { quotedAtomValue(it) != null }
+        is Call -> element.takeIf { __MODULE__.`is`(it) && enclosingQuote(it) == null }
         else -> null
     }
 
