@@ -207,6 +207,9 @@ internal fun Driver.addSdksOnPage(erlangHome: String, elixirHome: String): Pair<
 /** The editor banner's label that asks the chooser for the Elixir SDK. */
 internal const val CHOOSE_LABEL = "Choose Elixir SDK..."
 
+/** The link, in a banner or a notice, that chooses mise without its environment. */
+internal const val USE_MISE = "Use mise"
+
 /** The editor banner. */
 internal val BANNER = xQuery { byType("com.intellij.ui.EditorNotificationPanel") }
 
@@ -294,22 +297,46 @@ internal fun misePin(tool: String, version: Any, installPath: Any, project: Path
 
 private fun toolVersions(project: Path): Path = project.resolve(".tool-versions")
 
-/** The `.tool-versions` pinning the Elixir at [install] and the Erlang at [erlang]'s B. */
-private fun miseToolVersions(install: String, erlang: Home): String = "elixir ${Path.of(install).fileName}\nerlang ${erlang.bVersion}"
+/** The version of the Elixir at [install], where mise keeps installs: its folder's name. */
+private fun installedVersion(install: String): String = Path.of(install).fileName.toString()
+
+/** The `.tool-versions` pinning Elixir [version] and the Erlang at [erlang]'s B. */
+private fun miseToolVersions(version: String, erlang: Home): String = "elixir $version\nerlang ${erlang.bVersion}"
 
 /**
- * `ls --current --json` as mise answers it in [project] with the Elixir at [install] and the Erlang at [erlang]'s B
- * pinned and installed.
+ * `ls --current --json` as mise answers it in [project] with the Elixir [version] at [install] and the Erlang at
+ * [erlang]'s B pinned and installed.
  */
-private fun misePins(project: Path, install: String, erlang: Home): String {
-    val elixir = misePin("elixir", Path.of(install).fileName, install, project)
+private fun misePins(project: Path, install: String, version: String, erlang: Home): String {
+    val elixir = misePin("elixir", version, install, project)
     return "echo '{$elixir,${misePin("erlang", erlang.bVersion, erlang.b, project)}}'"
 }
 
-/** [project]'s `.tool-versions` pins the Elixir at [install] and the Erlang at [erlang]'s B, and [stubMise] answers so. */
-internal fun pinWithMise(project: Path, install: String, erlang: Home) {
-    toolVersions(project).writeText(miseToolVersions(install, erlang))
-    stubMise(project, misePins(project, install, erlang), listOf("elixir", "erlang"))
+/** [project]'s `.tool-versions` pins the Elixir [version] at [install] and the Erlang at [erlang]'s B, and [stubMise] answers so. */
+internal fun pinWithMise(project: Path, install: String, erlang: Home, version: String = installedVersion(install)) {
+    toolVersions(project).writeText(miseToolVersions(version, erlang))
+    stubMise(project, misePins(project, install, version, erlang), listOf("elixir", "erlang"))
+}
+
+/** The config [pinWithRefusedMise]'s `mise` refuses, from the project's folder. */
+internal const val REFUSED_CONFIG = "mise.toml"
+
+/**
+ * [pinWithMise], but [project]'s [REFUSED_CONFIG] sets the environment, so `mise` answers only once `mise trust` has been
+ * given that file. As mise 2026.10.22 does, it names the file under `~`, and trusts no path that doesn't exist.
+ */
+internal fun pinWithRefusedMise(project: Path, install: String, erlang: Home) {
+    val config = project.resolve(REFUSED_CONFIG).apply { writeText("[env]\nMIX_ENV = \"dev\"\n") }
+    val printed = "~/${NoScreen.privateHome.relativize(config)}"
+    val trusted = NoScreen.privateHome.resolve("mise-trusted").apply { deleteIfExists() }
+    val version = installedVersion(install)
+    toolVersions(project).writeText(miseToolVersions(version, erlang))
+    writeMiseStub(
+        ls = "if [ -e '$trusted' ]; then ${misePins(project, install, version, erlang)}; " +
+            "else echo 'mise ERROR Config files in $printed are not trusted.' >&2; exit 1; fi",
+        config = "'${configLs(project, listOf("elixir", "erlang"))}'",
+        trust = $$"""if [ "$2" = '$$config' ]; then : > '$$trusted'; else echo "mise ERROR no such file: $2" >&2; exit 1; fi""",
+    )
 }
 
 /** The chooser here offers mise's Elixir at [install] and its [erlang], and the offer is taken; the box keeping the SDKs in step. */
@@ -428,16 +455,19 @@ internal fun stubMiseByFolder(pins: Map<Path, Pins>, delaySeconds: Int = 0) {
 
 /**
  * The `mise` first on [stubbedPath], running [prelude], then answering `ls --current --json` with [ls], a shell command,
- * `config ls --json` with [config], a shell word, and `doctor --json` with its `dirs`. Anything else fails, as the plugin
- * would see a broken mise.
+ * `config ls --json` with [config], a shell word, `doctor --json` with its `dirs`, and `trust <path>` with [trust], a
+ * shell command, when given. Anything else fails, as the plugin would see a broken mise.
  */
-private fun writeMiseStub(ls: String, config: String, prelude: List<String> = emptyList()) {
+private fun writeMiseStub(ls: String, config: String, prelude: List<String> = emptyList(), trust: String? = null) {
     // Lines joined, not a trimmed template: a multi-line prelude would defeat `trimIndent`.
-    val script = listOf("#!/bin/sh") + prelude + listOf(
+    val script = listOfNotNull(
+        "#!/bin/sh",
+        *prelude.toTypedArray(),
         $$"""case "$1 $2" in""",
         """  "ls --current") $ls ;;""",
         """  "config ls") echo $config ;;""",
         """  "doctor --json") echo '${doctor()}' ;;""",
+        trust?.let { """  "trust "*) $it ;;""" },
         """  *) echo "mise stub: $* is not answered" >&2; exit 1 ;;""",
         "esac",
     )
