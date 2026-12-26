@@ -349,7 +349,7 @@ object ShapeTable {
         // a template is one expression, so a tag is a statement in it
         Row(
             ElixirEexTag::class.java,
-            variable = VariableWalk.Bucket.TRANSPARENT,
+            variable = VariableWalk.Bucket.STATEMENT,
             useScope = VariableUseScopeWalk.Bucket.STATEMENT,
             parameter = ParameterWalk.Bucket.RECURSE,
             unquote = UnquotedVariableWalk.Bucket.UNFOLLOWED,

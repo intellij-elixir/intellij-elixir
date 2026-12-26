@@ -41,6 +41,7 @@ import org.elixir_lang.psi.operation.Addition
 import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.Type
+import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.psi.scope.variable.Variants
 import org.elixir_lang.resolvesToMacro
 import org.elixir_lang.structure_view.element.Delegation
@@ -292,15 +293,22 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
         fun isVariable(element: PsiElement): Boolean =
             /* The key of `quote bind_quoted: [name: value] do ... end` is the bound variable itself, so it answers
                before the walk; met as an ancestor, a quoted key `["#{name}": 1]` is looked through like a string. */
-            QuoteMacro.isBindQuotedKey(element) || isVariableFrom(element)
+            QuoteMacro.isBindQuotedKey(element) || isVariableFrom(element, element)
 
+        /** Whether [ancestor], or what is above it, declares [element]. */
         @Contract(pure = true)
-        private tailrec fun isVariableFrom(ancestor: PsiElement): Boolean =
+        private tailrec fun isVariableFrom(ancestor: PsiElement, element: PsiElement): Boolean =
             when (VariableWalk.classify(ancestor)) {
                 VariableWalk.Bucket.DECLARES -> true
                 // a detached element has nothing above it to declare a variable
-                VariableWalk.Bucket.TRANSPARENT -> isVariableFrom(ancestor.parent ?: return false)
-                VariableWalk.Bucket.CALL -> isVariable(ancestor as Call)
+                VariableWalk.Bucket.TRANSPARENT -> isVariableFrom(ancestor.parent ?: return false, element)
+                VariableWalk.Bucket.STATEMENT ->
+                    if (BindingPattern.of(element)?.parent === ancestor) {
+                        true
+                    } else {
+                        isVariableFrom(ancestor.parent ?: return false, element)
+                    }
+                VariableWalk.Bucket.CALL -> isVariable(ancestor as Call, element)
                 VariableWalk.Bucket.STOP, VariableWalk.Bucket.LEAF -> false
             }
 
@@ -432,14 +440,14 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
             }
 
         @Contract(pure = true)
-        private fun isVariable(call: Call): Boolean =
+        private fun isVariable(call: Call, element: PsiElement): Boolean =
             when {
                 call is UnqualifiedNoArgumentsCall<*> -> {
                     val name = call.name
 
                     // _ is an "ignored" not a variable
                     if (name == null || name != IGNORED) {
-                        call.parent?.let { isVariableFrom(it) } ?: false
+                        call.parent?.let { isVariableFrom(it, element) } ?: false
                     } else {
                         false
                     }
@@ -454,7 +462,7 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
                    cases of exactly that. Which kind this is cannot be told from the syntax, so
                    resolve it. */
                 call is UnqualifiedParenthesesCall<*> -> resolvesToMacro(call)
-                else -> call.parent?.let { isVariableFrom(it) } ?: false
+                else -> call.parent?.let { isVariableFrom(it, element) } ?: false
             }
 
         private fun variableUseScope(call: Call): LocalSearchScope =

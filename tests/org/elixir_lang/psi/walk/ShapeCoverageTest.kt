@@ -148,9 +148,7 @@ class ShapeCoverageTest : UnitTestCase() {
     fun testIsVariableLooksThroughWhatTheDescentEnters() {
         val disagreeing = GrammarShapes.CONCRETE.filter {
             VariableDescent.classifier.classify(it) !in passedOver &&
-                VariableWalk.classifier.classify(it) !in setOf(
-                    VariableWalk.Bucket.TRANSPARENT, VariableWalk.Bucket.DECLARES, VariableWalk.Bucket.CALL
-                )
+                VariableWalk.classifier.classify(it) !in lookedThrough + VariableWalk.Bucket.CALL
         }.map { GrammarShapes.name(it) }
 
         assertTrue(
@@ -182,7 +180,7 @@ class ShapeCoverageTest : UnitTestCase() {
             ElixirNoParenthesesStrict::class.java
         )
         val shapes = GrammarShapes.CONCRETE.filter {
-            VariableWalk.classifier.classify(it) == VariableWalk.Bucket.TRANSPARENT
+            VariableWalk.classifier.classify(it) in lookedThrough - VariableWalk.Bucket.DECLARES
         }
         val (excepted, checked) = shapes.partition { shape -> exceptions.any { it.isAssignableFrom(shape) } }
 
@@ -201,11 +199,18 @@ class ShapeCoverageTest : UnitTestCase() {
     /** A shape `isVariable` looks through must carry the use scope walk too, or Find Usages loses the variable. */
     fun testUseScopeWalksThroughWhatIsVariableLooksThrough() = assertAgree(
         VariableWalk.Bucket.TRANSPARENT,
-        setOf(VariableUseScopeWalk.Bucket.PARENT, VariableUseScopeWalk.Bucket.STATEMENT),
+        setOf(VariableUseScopeWalk.Bucket.PARENT),
         listOf(
             // an element `isVariable` starts from, never an ancestor
             ElixirVariable::class.java
         )
+    )
+
+    /** What a statement of a template binds is seen where the template lets it be. */
+    fun testUseScopeScopesAStatementOfATemplate() = assertAgree(
+        VariableWalk.Bucket.STATEMENT,
+        setOf(VariableUseScopeWalk.Bucket.STATEMENT),
+        emptyList()
     )
 
     /** A shape that makes an identifier a variable must give it a scope. */
@@ -247,7 +252,8 @@ class ShapeCoverageTest : UnitTestCase() {
         assertTrue("no longer exceptions:\n  ${stale.joinToString("\n  ")}", stale.isEmpty())
     }
 
-    private val lookedThrough = setOf(VariableWalk.Bucket.TRANSPARENT, VariableWalk.Bucket.DECLARES)
+    private val lookedThrough =
+        setOf(VariableWalk.Bucket.TRANSPARENT, VariableWalk.Bucket.STATEMENT, VariableWalk.Bucket.DECLARES)
 
     private val passedOver =
         setOf(VariableDescent.Bucket.STOP, VariableDescent.Bucket.LEAF, VariableDescent.Bucket.FILE)

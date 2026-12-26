@@ -282,8 +282,8 @@ object ProcessDeclarationsImpl {
         place: PsiElement
     ): Boolean {
         // a `:for`'s value is the only `<-` that is a statement
-        val generator = statement.childExpressions().singleOrNull() as? InMatch
-        if (generator != null) return processor.execute(generator, state.put(DECLARING_SCOPE, true))
+        val pattern = TemplateBindings.letPattern(statement) ?: statement.childExpressions().singleOrNull() as? InMatch
+        if (pattern != null) return processor.execute(pattern, state.put(DECLARING_SCOPE, true))
 
         return processDeclarations(
             entered?.siblingExpressions(forward = false, withSelf = false) ?: statement.childExpressions(forward = false),

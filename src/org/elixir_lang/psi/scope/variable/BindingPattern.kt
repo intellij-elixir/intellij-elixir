@@ -5,11 +5,13 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.heex.TemplateBindings
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAccessExpression
 import org.elixir_lang.psi.ElixirAnonymousFunction
 import org.elixir_lang.psi.ElixirBlockItem
 import org.elixir_lang.psi.ElixirDoBlock
+import org.elixir_lang.psi.ElixirEexTag
 import org.elixir_lang.psi.ElixirParentheticalStab
 import org.elixir_lang.psi.ElixirStab
 import org.elixir_lang.psi.ElixirStabBody
@@ -28,8 +30,8 @@ import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.When
 
 /**
- * A pattern binds every name written in it afresh: a clause signature, a definition head, or the left of `<-` and
- * `\\`. What a pattern's `when` guard writes, what it pins with `^` and what an `unquote` in it unquotes is read, not
+ * A pattern binds every name written in it afresh: a clause signature, a definition head, the left of `<-` and `\\`, or
+ * a tag's `:let`. What a pattern's `when` guard writes, what it pins with `^` and what an `unquote` in it unquotes is read, not
  * bound.
  */
 object BindingPattern {
@@ -40,6 +42,7 @@ object BindingPattern {
             ProgressManager.checkCanceled()
             when (ancestor) {
                 is PsiFile, is ElixirDoBlock -> return null
+                is ElixirEexTag -> return TemplateBindings.letPattern(ancestor)
                 // an `fn` still missing its `->` parses its parameters as a body with no signature
                 is ElixirStabBody -> return headlessFunction(ancestor)
                 is When -> if (ancestor.rightOperand().holds(element)) return null
@@ -76,6 +79,7 @@ object BindingPattern {
             ProgressManager.checkCanceled()
             when (ancestor) {
                 is PsiFile, is ElixirDoBlock -> return false
+                is ElixirEexTag -> return TemplateBindings.letPattern(ancestor) != null
                 is ElixirStabBody -> return headlessFunction(ancestor) != null
                 is When -> if (ancestor.rightOperand().holds(child)) return false
                 is UnaryOperation ->
@@ -110,6 +114,7 @@ object BindingPattern {
             ProgressManager.checkCanceled()
             when (ancestor) {
                 is PsiFile -> return onRight
+                is ElixirEexTag -> if (TemplateBindings.letPattern(ancestor) != null) return false
                 // a body inside a match's value reads: `f = fn -> x end`
                 is Match -> if (ancestor.leftOperand().holds(child)) return false else onRight = true
                 is InMatch -> return !ancestor.leftOperand().holds(child)

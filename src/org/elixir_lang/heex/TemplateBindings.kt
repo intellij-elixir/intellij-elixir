@@ -68,6 +68,11 @@ object TemplateBindings {
             ?.let { statementHolding(section, reader)?.let(statements::of)?.sees(it) } == true
     }
 
+    /** What [tag] matches a component's or slot's content with, where it is a `:let`. */
+    @RequiresReadLock
+    fun letPattern(tag: ElixirEexTag): PsiElement? =
+        (tag.parent as? ElixirEex)?.let(::statements)?.of(tag)?.takeIf { it.isLet }?.let { tag.childExpressions().singleOrNull() }
+
     /** The statement of [section] that [element] is in. */
     fun statementHolding(section: ElixirEex, element: PsiElement): ElixirEexTag? =
         generateSequence(element) { it.parent }.takeWhile { it !is PsiFile }.firstOrNull { it.parent == section } as? ElixirEexTag
@@ -130,6 +135,7 @@ object TemplateBindings {
         val turn: Int,
         private val scope: Scope,
         private val reaches: List<Reach> = listOf(Reach(scope, turn + 1)),
+        val isLet: Boolean = false,
     ) {
         fun sees(binding: Statement): Boolean = binding.reaches.any { it.from <= turn && scope.isIn(it.scope) }
     }
@@ -171,6 +177,8 @@ object TemplateBindings {
 
                     Statement(tag, turn, scope, listOfNotNull(Reach(scope, turn + 1), afterwards(around).takeIf { leaves }))
                 }
+                LET_ATTRIBUTE if hasContentScope ->
+                    Statement(tag, written, scope, listOf(Reach(contentScope, written + 1)), isLet = true)
                 else -> asWritten(tag, scope, if (hasContentScope) afterwards(scope) else Reach(scope, written + 1))
             }
         }
@@ -181,6 +189,7 @@ object TemplateBindings {
 
     private const val FOR_ATTRIBUTE = ":for"
     private const val IF_ATTRIBUTE = ":if"
+    private const val LET_ATTRIBUTE = ":let"
 
     /** The tags of a template's markup, in the order they are written. */
     private class Markup(private val tags: List<MarkupTag>) {
