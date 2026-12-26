@@ -10,8 +10,11 @@ internal val ToolManagerResult.isPinned: Boolean
 internal val ToolManagerVersions.toolManager: ElixirToolManager?
     get() = BuiltInToolManagers.getInstance().named(toolManagerName)
 
+/** What the user knows the tool manager [name] as: its stored name once it is no longer registered. */
+internal fun toolManagerDisplayName(name: String): String = BuiltInToolManagers.getInstance().named(name)?.displayName ?: name
+
 /** What the user knows that tool manager as. */
-internal val ToolManagerVersions.displayName: String get() = toolManager?.displayName ?: toolManagerName
+internal val ToolManagerVersions.displayName: String get() = toolManagerDisplayName(toolManagerName)
 
 /**
  * What the chooser calls the entry of [pins], read under [use]: "Use mise: Elixir 1.20.4, Erlang 29.0.6", or

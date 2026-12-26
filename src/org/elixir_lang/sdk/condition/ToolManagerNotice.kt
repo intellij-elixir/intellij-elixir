@@ -8,6 +8,7 @@ import org.elixir_lang.tool_manager.ModuleSdkIssue
 import org.elixir_lang.tool_manager.SdkVersionTable
 import org.elixir_lang.tool_manager.ToolManagerAnalysisResult
 import org.elixir_lang.tool_manager.ToolManagerResult
+import org.elixir_lang.tool_manager.toolManagerDisplayName
 
 /**
  * The tool manager's notice for [analysis]: its pin rows, with its errors appended; or, with no pin rows, its errors
@@ -64,7 +65,7 @@ private fun mismatchTitle(module: String) = "Elixir SDK: '$module' Version Misma
 
 /** A description is its tool manager's own HTML; see [ToolManagerResult.Error]. */
 internal fun toolManagerErrorLines(errors: List<ToolManagerResult.Error>): String =
-    errors.joinToString("<br>") { "&#8226; [${StringUtil.escapeXmlEntities(it.toolManagerName)}] ${it.description}" }
+    errors.joinToString("<br>") { "&#8226; [${StringUtil.escapeXmlEntities(toolManagerDisplayName(it.toolManagerName))}] ${it.description}" }
 
 internal fun sdkVersionTableHtml(table: SdkVersionTable): String {
     val okColor = ColorUtil.toHtmlColor(JBColor(0x388A34, 0x499C54))

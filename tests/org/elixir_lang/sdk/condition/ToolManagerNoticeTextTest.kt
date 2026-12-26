@@ -1,6 +1,7 @@
 package org.elixir_lang.sdk.condition
 
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.tool_manager.SdkVersionRow
 import org.elixir_lang.tool_manager.SdkVersionTable
 import org.elixir_lang.tool_manager.ToolManagerResult
@@ -15,6 +16,14 @@ class ToolManagerNoticeTextTest : BasePlatformTestCase() {
 
         assertTrue(lines, lines.contains("Run <code>mise trust</code>"))
         assertTrue(lines, lines.contains("[a&lt;b]"))
+    }
+
+    fun testAToolManagerErrorNamesItsToolManagerAsTheUserKnowsIt() {
+        FakeToolManager("fake", "Fake <Tool>").install(testRootDisposable)
+
+        val lines = toolManagerErrorLines(listOf(ToolManagerResult.Error("fake", "Its config is broken.")))
+
+        assertTrue(lines, lines.contains("[Fake &lt;Tool&gt;]"))
     }
 
     fun testTheVersionTableEscapesWhatItNames() {

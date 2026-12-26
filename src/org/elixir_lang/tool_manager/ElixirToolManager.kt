@@ -26,7 +26,7 @@ interface ElixirToolManager {
     /** Stable persistence key. Used by [ToolManagerSettings] and as a fallback display label. */
     val name: String
 
-    /** Human-readable label shown in the Settings UI (may be localised in the future). */
+    /** Human-readable label. */
     val displayName: String
 
     /**
