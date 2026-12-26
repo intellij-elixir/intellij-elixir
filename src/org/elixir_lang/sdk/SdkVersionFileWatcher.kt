@@ -5,25 +5,30 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.io.toNioPathOrNull
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
-import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.util.concurrency.ThreadingAssertions
 import org.elixir_lang.sdk.elixir.ElixirApp
 import org.elixir_lang.sdk.elixir.ElixirBuildInfo
+import org.elixir_lang.sdk.wsl.wslCompat
 import org.elixir_lang.util.WslFlatWatchRefresh
 import org.elixir_lang.util.loadForEvents
 import org.jetbrains.annotations.VisibleForTesting
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.Path
 
 private val LOG = logger<SdkVersionFileWatcher>()
 
 /**
  * Re-reads an installation replaced at the same path, which the SDK model does not report because the home and the SDK
  * are unchanged. Every version file is watched here: the platform watches an Elixir home's `ebin` only while a module
- * uses the SDK, and `<N>/OTP_VERSION` in each of [SdkHomePaths.erlangReleasesDirs] is under no root at all.
+ * uses the SDK, and `<N>/OTP_VERSION` in each of [SdkHomePaths.erlangReleasesDirs] is under no root at all. So is each
+ * symlink a home goes through, such as mise's `installs/elixir/1.18`, which a newer patch moves.
  */
 internal object SdkVersionFileWatcher {
     fun elixirVersionFiles(homePath: String): List<String> {
@@ -37,6 +42,24 @@ internal object SdkVersionFileWatcher {
         SdkHomePaths.erlangReleasesDirs(homePath)
             .flatMap(SdkHomePaths::otpReleaseDirs)
             .map { "${normalize(it.path)}/OTP_VERSION" }
+
+    /**
+     * Every symlink [homePath] goes through, by its folder's real path and its name: itself, a folder above it, or one
+     * another leads through. Reads the filesystem, so never call it under a lock.
+     */
+    private fun symlinksOn(homePath: Path, found: MutableSet<Path> = linkedSetOf()): Set<Path> {
+        for (path in generateSequence(homePath, Path::getParent).filter(Files::isSymbolicLink)) {
+            try {
+                if (found.add(Path.of(wslCompat.canonicalizePath(path.parent.toString())).resolve(path.fileName))) {
+                    // As text: Windows can't resolve the `Path` of a WSL symlink's target against its own.
+                    symlinksOn(path.resolveSibling(Files.readSymbolicLink(path).toString()), found)
+                }
+            } catch (e: IOException) {
+                LOG.debug("Could not follow the symlink '$path': ${e.message}")
+            }
+        }
+        return found
+    }
 
     /**
      * @param homesByWatchedPath a set per path: an install prefix and the home nested in it, such as `/usr` and
@@ -79,13 +102,21 @@ internal object SdkVersionFileWatcher {
             "Watching version files reads the filesystem and must not run under a write lock"
         }
         val homesByWatchedPath = mutableMapOf<String, MutableSet<String>>()
+        val symlinks = mutableSetOf<String>()
+        // The platform watches what a symlink leads to, so one that moves is seen only by a watch on its folder.
+        val symlinkFolders = mutableSetOf<String>()
         for (homePath in homePaths) {
+            val onHome = homePath.toNioPathOrNull()?.let { symlinksOn(it) }.orEmpty()
+            // A file system's root keeps the slash `normalize` cuts: without it, the platform watches nothing.
+            onHome.mapTo(symlinkFolders) { with(it.parent) { if (parent == null) toString() else normalize(toString()) } }
+            onHome.mapTo(symlinks) { normalize(it.toString()) }
             // An upgrade adding `releases/28` beside `releases/27` rewrites no watched file; only the releases
             // directory sees it.
             val watchedForHome = buildList {
                 addAll(elixirVersionFiles(homePath))
                 addAll(otpVersionFiles(homePath))
                 SdkHomePaths.erlangReleasesDirs(homePath).mapTo(this) { normalize(it.path) }
+                onHome.mapTo(this) { normalize(it.toString()) }
             }
             val home = normalize(homePath)
             for (path in watchedForHome) {
@@ -114,7 +145,7 @@ internal object SdkVersionFileWatcher {
                             if (underHomes.isEmpty()) null else "VFS events under watched homes $underHomes matched $homes"
                         }
                         for (homePath in homes) {
-                            LOG.debug("A version file under '$homePath' changed")
+                            LOG.debug("A version file or symlink of '$homePath' changed")
                             revalidate(homePath)
                         }
                     }
@@ -122,12 +153,17 @@ internal object SdkVersionFileWatcher {
             )
 
         val localFileSystem = LocalFileSystem.getInstance()
-        val watched = mutableSetOf<String>()
-        val loaded = mutableListOf<VirtualFile>()
-        val watchRequests = homesByWatchedPath.keys.mapNotNull { path ->
-            localFileSystem.loadForEvents(path)?.let(loaded::add)
-            localFileSystem.addRootToWatch(path, false)?.also { watched.add(path) }
+        // Of a symlink only its target matters, not what is in the folder it leads to, which can be the user's whole home.
+        val loaded = homesByWatchedPath.keys.mapNotNull { path ->
+            if (path in symlinks) localFileSystem.refreshAndFindFileByPath(path) else localFileSystem.loadForEvents(path)
         }
+        // In one call, as each can have the platform's watcher set up every root it has again.
+        val roots = buildSet {
+            addAll(homesByWatchedPath.keys)
+            removeAll(symlinks)
+            addAll(symlinkFolders)
+        }
+        val watchRequests = localFileSystem.addRootsToWatch(roots, false)
         val unwatch = Disposable { localFileSystem.removeWatchedRoots(watchRequests) }
         if (!Disposer.tryRegister(parentDisposable, unwatch)) Disposer.dispose(unwatch)
         service<WslFlatWatchRefresh>().follow(homesByWatchedPath.keys, parentDisposable)
@@ -136,7 +172,7 @@ internal object SdkVersionFileWatcher {
         // nothing was watching goes unnoticed unless it is marked dirty first.
         if (loaded.isNotEmpty()) VfsUtil.markDirtyAndRefresh(false, false, false, *loaded.toTypedArray())
 
-        return watched
+        return watchRequests.mapTo(mutableSetOf()) { it.rootPath }
     }
 
     /** Declared non-null, but an event that cannot report a path must be skipped rather than throw. */
