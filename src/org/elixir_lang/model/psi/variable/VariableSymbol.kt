@@ -239,11 +239,14 @@ class VariableSymbol(
 
         /**
          * Whether [element] can be a variable: a bare name, a variable or the receiver of `m[k]`. A bare name piped into,
-         * given a `do` block or captured is a call, `x(v)` or `&x/1`, whatever variable shares its name.
+         * given a `do` block or captured is a call, `x(v)` or `&x/1`, whatever variable shares its name. So is an option
+         * of a bitstring's segment, `<<x::x>>`.
          */
         @RequiresReadLock
         fun isOccurrence(element: PsiElement): Boolean =
-            (element is UnqualifiedNoArgumentsCall<*> && element.resolvedFinalArity() == 0 && CaptureNameArity.of(element) == null) ||
+            (element is UnqualifiedNoArgumentsCall<*> && element.resolvedFinalArity() == 0 &&
+                CaptureNameArity.of(element) == null &&
+                !org.elixir_lang.reference.Callable.isBitStreamSegmentOption(element)) ||
                 element is ElixirVariable ||
                 element is UnqualifiedBracketOperation
 
