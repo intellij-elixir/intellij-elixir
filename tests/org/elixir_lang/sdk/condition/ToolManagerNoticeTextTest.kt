@@ -49,14 +49,10 @@ class ToolManagerNoticeTextTest : BasePlatformTestCase() {
     private fun allWorking(answers: Map<String, *>) = answerOf(answers.mapValues { working })
 
     /** The analysis of modules answering [answers], each in the folder of its name in `/project`. */
-    private fun analysis(
-        use: ToolManagerUse,
-        answers: Map<String, List<ToolManagerResult>>,
-        errors: List<ToolManagerResult.Error> = emptyList(),
-    ): ToolManagerAnalysisResult {
+    private fun analysis(use: ToolManagerUse, answers: Map<String, List<ToolManagerResult>>): ToolManagerAnalysisResult {
         FakeToolManager.install(testRootDisposable, mise, asdf)
         val folders = answers.keys.associateWith { Path.of("/project", it) }
-        return ToolManagerAnalysisResult(use, answers, folders, emptyMap(), emptyMap(), errors)
+        return ToolManagerAnalysisResult(use, answers, folders, emptyMap())
     }
 
     private fun answerOf(modules: Map<String, SdkCondition>, drift: Map<String, PinDrift> = emptyMap()) =
@@ -192,7 +188,7 @@ class ToolManagerNoticeTextTest : BasePlatformTestCase() {
         val refusal = refusal("/project/hub/mise.toml")
         val none = answerOf(mapOf("hub" to SdkCondition.Refused(NoElixirSdk("hub"))))
         fun notice(vararg errors: ToolManagerResult.Error) =
-            toolManagerNotice(none, analysis(ToolManagerUse.Chosen(mise), mapOf("hub" to errors.toList()), errors.toList()))
+            toolManagerNotice(none, analysis(ToolManagerUse.Chosen(mise), mapOf("hub" to errors.toList())))
 
         assertNull(notice(refusal))
         val broken = ToolManagerResult.Error(mise.name, "Broken.")
@@ -203,7 +199,17 @@ class ToolManagerNoticeTextTest : BasePlatformTestCase() {
     fun testNoErrorNoticeBeforeTheProjectsModulesLoad() {
         val errors = listOf(ToolManagerResult.Error(mise.name, "Broken."))
 
-        assertNull(toolManagerNotice(answerOf(emptyMap()), analysis(ToolManagerUse.Undecided, mapOf("hub" to errors), errors)))
+        assertNull(toolManagerNotice(answerOf(emptyMap()), analysis(ToolManagerUse.Chosen(mise), mapOf("hub" to errors))))
+    }
+
+    fun testAnErrorOfSeveralFoldersIsToldOnceAndOnlyOfAChosenToolManager() {
+        val errors = listOf(ToolManagerResult.Error(mise.name, "Broken."))
+        val none = answerOf(listOf("alpha", "hub").associateWith { SdkCondition.Refused(NoElixirSdk(it)) })
+        fun notice(use: ToolManagerUse) = toolManagerNotice(none, analysis(use, mapOf("alpha" to errors, "hub" to errors)))
+
+        val told = notice(ToolManagerUse.Chosen(mise))!!
+        assertTrue(told.body, told.body!!.endsWith("</b><br>${toolManagerErrorLines(errors)}"))
+        assertNull(notice(ToolManagerUse.Undecided))
     }
 
     fun testNoOpenNoticeOnceAToolManagerIsChosenOrRefusedOrWhileAModuleHasNoWorkingSdk() {

@@ -162,11 +162,7 @@ class ToolManagerSdkCheckerTest : PlatformTestCase() {
     // Test-local helpers
     // -------------------------------------------------------------------------
 
-    private fun elixirEntry(
-        version: String,
-        installPath: String,
-        installed: Boolean = true,
-    ) = ToolEntry(version, installPath, installed)
+    private fun elixirEntry(version: String, installPath: String) = ToolEntry(version, installPath, installed = true)
 
     private fun erlangEntry(
         version: String,
@@ -195,167 +191,11 @@ class ToolManagerSdkCheckerTest : PlatformTestCase() {
     private fun success(versions: ToolManagerVersions): ToolManagerResult.Success =
         ToolManagerResult.Success(versions)
 
-    private fun error(
-        description: String = "an error",
-        toolManagerName: String = "mise",
-    ): ToolManagerResult.Error = ToolManagerResult.Error(toolManagerName, description)
-
     private fun detect(
         vararg moduleCheckData: ToolManagerSdkChecker.ModuleCheckData,
         results: Map<Path, ToolManagerResult?>,
         canonicalPathByPath: Map<String, String> = emptyMap(),
     ) = checker.detectDrift(moduleCheckData.toList(), results, canonicalPathByPath)
-
-    // -------------------------------------------------------------------------
-    // collectErrors
-    // -------------------------------------------------------------------------
-
-    fun testCollectErrors_emptyInput_returnsEmpty() {
-        assertTrue(checker.collectErrors(emptyMap()).isEmpty())
-    }
-
-    fun testCollectErrors_onlySuccessAndNull_returnsEmpty() {
-        val roots = mapOf<Path, ToolManagerResult?>(
-            Paths.get("/a") to success(versions()),
-            Paths.get("/b") to null,
-        )
-        assertTrue(checker.collectErrors(roots).isEmpty())
-    }
-
-    fun testCollectErrors_mixedResults_returnsOnlyErrors() {
-        val roots = mapOf<Path, ToolManagerResult?>(
-            Paths.get("/a") to error("err1"),
-            Paths.get("/b") to success(versions()),
-            Paths.get("/c") to null,
-            Paths.get("/d") to error("err2"),
-        )
-        val errors = checker.collectErrors(roots)
-        assertEquals(2, errors.size)
-        assertTrue(errors.any { it.description == "err1" })
-        assertTrue(errors.any { it.description == "err2" })
-    }
-
-    fun testCollectErrors_deduplicatesByDescription() {
-        val roots = mapOf<Path, ToolManagerResult?>(
-            Paths.get("/a") to error("same error"),
-            Paths.get("/b") to error("same error"),  // duplicate
-            Paths.get("/c") to error("different error"),
-        )
-        val errors = checker.collectErrors(roots)
-        assertEquals(2, errors.size)
-        assertEquals(1, errors.count { it.description == "same error" })
-        assertEquals(1, errors.count { it.description == "different error" })
-    }
-
-    // -------------------------------------------------------------------------
-    // buildAssignments
-    // -------------------------------------------------------------------------
-
-    fun testBuildAssignments_elixirInstalled_included() {
-        val path = Paths.get("/project")
-        val v = versions(elixir = elixirEntry("1.17.3", "/elixir-1.17", installed = true))
-        val assignments = checker.buildAssignments(
-            listOf(moduleData("mod", contentRoot = path)),
-            mapOf(path to success(v)),
-        )
-        assertEquals(1, assignments.size)
-        assertNotNull(assignments["mod"])
-    }
-
-    fun testBuildAssignments_elixirNotInstalled_excluded() {
-        val path = Paths.get("/project")
-        val v = versions(elixir = elixirEntry("1.17.3", "/elixir-1.17", installed = false))
-        assertTrue(
-            checker.buildAssignments(
-                listOf(moduleData("mod", contentRoot = path)),
-                mapOf(path to success(v)),
-            ).isEmpty()
-        )
-    }
-
-    fun testBuildAssignments_pinnedErlangNotInstalled_excluded() {
-        val path = Paths.get("/project")
-        val v = versions(
-            elixir = elixirEntry("1.19.5-otp-28", "/elixir-1.19.5-otp-28"),
-            erlang = erlangEntry("28.1.2", installed = false),
-        )
-        assertTrue(
-            "configuring now would register the Elixir SDK with no Erlang; mise install comes first",
-            checker.buildAssignments(listOf(moduleData("mod", contentRoot = path)), mapOf(path to success(v))).isEmpty(),
-        )
-    }
-
-    fun testBuildAssignments_pinnedErlangInstalled_included() {
-        val path = Paths.get("/project")
-        val v = versions(
-            elixir = elixirEntry("1.19.5-otp-28", "/elixir-1.19.5-otp-28"),
-            erlang = erlangEntry("28.1.2"),
-        )
-        assertEquals(
-            setOf("mod"),
-            checker.buildAssignments(listOf(moduleData("mod", contentRoot = path)), mapOf(path to success(v))).keys,
-        )
-    }
-
-    fun testBuildAssignments_noElixirEntry_excluded() {
-        val path = Paths.get("/project")
-        val v = versions(elixir = null, erlang = erlangEntry("27.3"))
-        assertTrue(
-            checker.buildAssignments(
-                listOf(moduleData("mod", contentRoot = path)),
-                mapOf(path to success(v)),
-            ).isEmpty()
-        )
-    }
-
-    fun testBuildAssignments_errorResult_excluded() {
-        val path = Paths.get("/project")
-        assertTrue(
-            checker.buildAssignments(
-                listOf(moduleData("mod", contentRoot = path)),
-                mapOf(path to error()),
-            ).isEmpty()
-        )
-    }
-
-    fun testBuildAssignments_nullResult_excluded() {
-        val path = Paths.get("/project")
-        assertTrue(
-            checker.buildAssignments(
-                listOf(moduleData("mod", contentRoot = path)),
-                mapOf(path to null),
-            ).isEmpty()
-        )
-    }
-
-    fun testBuildAssignments_nullContentRoot_excluded() {
-        assertTrue(
-            checker.buildAssignments(
-                listOf(moduleData("mod", contentRoot = null)),
-                emptyMap(),
-            ).isEmpty()
-        )
-    }
-
-    fun testBuildAssignments_preservesInsertionOrder() {
-        val pathA = Paths.get("/a")
-        val pathB = Paths.get("/b")
-        val pathC = Paths.get("/c")
-        val installed = { versions(elixir = elixirEntry("1.17", "/elixir", installed = true)) }
-        val assignments = checker.buildAssignments(
-            listOf(
-                moduleData("alpha", contentRoot = pathA),
-                moduleData("beta",  contentRoot = pathB),
-                moduleData("gamma", contentRoot = pathC),
-            ),
-            mapOf(
-                pathA to success(installed()),
-                pathB to success(installed()),
-                pathC to success(installed()),
-            ),
-        )
-        assertEquals(listOf("alpha", "beta", "gamma"), assignments.keys.toList())
-    }
 
     // -------------------------------------------------------------------------
     // detectDrift, matched by install path
@@ -454,7 +294,7 @@ class ToolManagerSdkCheckerTest : PlatformTestCase() {
         val app = moduleData("app", "/usr/local/elixir")
 
         assertEquals("no folder", none, detect(app.copy(contentRoot = null), results = emptyMap()))
-        assertEquals("an error", none, detect(app, results = mapOf(root to error("config not trusted"))))
+        assertEquals("an error", none, detect(app, results = mapOf(root to ToolManagerResult.Error("mise", "config not trusted"))))
         assertEquals("no answer", none, detect(app, results = mapOf(root to null)))
     }
 

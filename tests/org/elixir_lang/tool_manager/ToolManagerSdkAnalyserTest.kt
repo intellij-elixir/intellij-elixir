@@ -105,9 +105,9 @@ class ToolManagerSdkAnalyserTest : HeavyTestCase() {
         ModuleRootModificationUtil.setModuleSdk(module, SdkFixtures.register(sdk, testRootDisposable))
     }
 
-    /** The analysis of "app" that lists [pins] under [use], and compares and offers nothing. */
+    /** The analysis of "app" that lists [pins] under [use], and compares nothing. */
     private fun onlyPins(use: ToolManagerUse, pins: List<ToolManagerResult>) =
-        ToolManagerAnalysisResult(use, mapOf("app" to pins), emptyMap(), emptyMap(), emptyMap(), emptyList())
+        ToolManagerAnalysisResult(use, mapOf("app" to pins), emptyMap(), emptyMap())
 
     private fun configured(analyser: ToolManagerSdkAnalyser): String? =
         analyser.latestAnalysisResult?.drift?.get("app")?.elixir?.version

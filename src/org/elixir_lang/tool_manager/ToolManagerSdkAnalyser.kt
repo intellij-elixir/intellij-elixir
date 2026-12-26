@@ -123,26 +123,21 @@ internal class ToolManagerSdkAnalyser(private val project: Project) : Disposable
                         toolManagerResultsByRoot = chosenAnswers,
                         canonicalPathByPath = canonicalPathByPath,
                     )
-                    val tmAssignments = checker.buildAssignments(moduleCheckData, chosenAnswers)
-                    val toolManagerErrors = checker.collectErrors(chosenAnswers)
 
                     val result = ToolManagerAnalysisResult(
                         use = scan.use,
                         pins = moduleCheckData.associate { it.moduleName to it.contentRoot?.let(scan.answers::get).orEmpty() },
                         folders = moduleCheckData.mapNotNull { data -> data.contentRoot?.let { data.moduleName to it } }.toMap(),
                         drift = drift,
-                        tmAssignments = tmAssignments,
-                        toolManagerErrors = toolManagerErrors,
                     )
                     latestAnalysis = result
                     LOG.debug(
-                        "Analysis complete for '${project.name}': " +
-                            "${drift.size} drifting module(s), ${tmAssignments.size} assignment(s)"
+                        "Analysis complete for '${project.name}': ${drift.size} drifting module(s)"
                     )
                     project.messageBus.syncPublisher(ANALYSIS_TOPIC).analysisCompleted(result)
 
                     // Refresh editor banners so the setup-SDK notification (Provider) can offer a
-                    // "Configure from <tool manager>" action once assignments become available.
+                    // "Configure from <tool manager>" action once the pins become available.
                     // The banner is first built before this async scan completes, so it must be
                     // re-rendered here.
                     updateEditorBanners(project)

@@ -51,6 +51,7 @@ import org.elixir_lang.sdk.erlang_dependent.tableSdksAt
 import org.elixir_lang.sdk.wsl.wslCompat
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.ToolManagerSettings
+import org.elixir_lang.tool_manager.pinned
 import java.awt.Component
 import javax.swing.JButton
 import javax.swing.JComponent
@@ -401,7 +402,7 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
         PsiTestUtil.addContentRoot(module, tempDir.createVirtualDir())
         FacetModelFixtures.facet(module)
         ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
-        val offered = analysed(project).tmAssignments[module.name]?.elixir?.installed
+        val offered = analysed(project).pins[module.name].orEmpty().pinned.singleOrNull()?.elixir?.installed
         assertEquals("precondition: mise offers the module's pins", true, offered)
     }
 

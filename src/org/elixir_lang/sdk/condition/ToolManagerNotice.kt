@@ -102,11 +102,12 @@ private fun installLine(drifts: List<PinDrift>): String {
 }
 
 /**
- * The notice of the errors of the tool manager in [analysis], but for a config to trust, while no module of [answer]
- * names an Elixir SDK. Its members are the errors, so a changed one tells it again.
+ * The notice of the errors of the chosen tool manager in [analysis], but for a config to trust, while no module of
+ * [answer] names an Elixir SDK. Its members are the errors, so a changed one tells it again.
  */
 internal fun toolManagerNotice(answer: ProjectSdkAnswer, analysis: ToolManagerAnalysisResult): Notice? {
-    val errors = analysis.toolManagerErrors.filter { it.untrustedConfig == null }
+    if (analysis.use.chosen == null) return null
+    val errors = analysis.pins.values.flatten().filterIsInstance<ToolManagerResult.Error>().filter { it.untrustedConfig == null }.distinct()
     // The first scan of a project being opened can end before its modules load.
     if (errors.isEmpty() || answer.modules.isEmpty() || answer.modules.values.any(SdkCondition::namesAnElixirSdk)) return null
 

@@ -32,24 +32,16 @@ fun interface ToolManagerScanListener {
  *
  * @param use                        The scan's.
  * @param pins                       Module name -> the tool managers' answers for its folder, for every
- *                                   Elixir module. The fields after [folders] are filled only from the chosen
- *                                   tool manager's.
+ *                                   Elixir module. [drift] is filled only from the chosen tool manager's.
  * @param folders                    Module name -> the folder its tool managers were asked about.
  * @param drift                      Module name -> how its SDKs differ from its pins, or which of its pins
  *                                   isn't installed, for every module where either is so.
- * @param tmAssignments              Module name -> [ToolManagerVersions] for every module that
- *                                   has an *installed* Elixir entry; used to populate the
- *                                   "Configure from <tool manager>" action.
- * @param toolManagerErrors          Actionable tool-manager errors (e.g. untrusted mise config)
- *                                   that prevented version resolution.
  */
 data class ToolManagerAnalysisResult(
     val use: ToolManagerUse,
     val pins: Map<String, List<ToolManagerResult>>,
     val folders: Map<String, Path>,
     val drift: Map<String, PinDrift>,
-    val tmAssignments: Map<String, ToolManagerVersions>,
-    val toolManagerErrors: List<ToolManagerResult.Error>,
 )
 
 /**

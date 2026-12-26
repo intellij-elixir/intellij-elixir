@@ -59,10 +59,13 @@ class ToolManagerActionsTest : BasePlatformTestCase() {
 
     fun testAModuleThatPinsNoElixirIsOfferedNothing() {
         val erlangAlone = ToolManagerResult.Success(versions(mise.name, erlang = ToolEntry("29.0.6", "/erlang", true)))
-        val actions = undecided("hub" to listOf(pins(mise)), "web" to emptyList(), "api" to listOf(erlangAlone), named = listOf("api", "hub", "web"))
+        val pins = arrayOf("hub" to listOf(pins(mise)), "web" to emptyList<ToolManagerResult>(), "api" to listOf(erlangAlone))
+        val named = listOf("api", "hub", "web")
 
-        assertEquals(setOf("hub"), actions.pins.keys)
-        assertNull(actions.difference)
+        for (actions in listOf(undecided(*pins, named = named), chosen(*pins, named = named))) {
+            assertEquals(setOf("hub"), actions.pins.keys)
+            assertNull(actions.difference)
+        }
     }
 
     fun testOnceChosenEachStateGivesItsOwnModulesLinksAndClause() {
@@ -183,9 +186,5 @@ class ToolManagerActionsTest : BasePlatformTestCase() {
         pins = pins,
         folders = pins.keys.associateWith { Path.of("/project", it) },
         drift = emptyMap(),
-        tmAssignments = if (use.chosen == null) emptyMap() else pins.mapNotNull { (module, answers) ->
-            answers.filterIsInstance<ToolManagerResult.Success>().firstOrNull { it.versions.isConfigurable }?.let { module to it.versions }
-        }.toMap(),
-        toolManagerErrors = emptyList(),
     )
 }

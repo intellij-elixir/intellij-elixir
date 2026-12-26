@@ -146,16 +146,6 @@ internal class ToolManagerSdkChecker(private val project: Project) {
         }
     }
 
-    /**
-     * Extracts all [ToolManagerResult.Error] entries from [toolManagerResultsByRoot].
-     */
-    fun collectErrors(
-        toolManagerResultsByRoot: Map<Path, ToolManagerResult?>,
-    ): List<ToolManagerResult.Error> =
-        toolManagerResultsByRoot.values
-            .filterIsInstance<ToolManagerResult.Error>()
-            .distinctBy { it.description }
-
     // -------------------------------------------------------------------------
     // Phase 3 - pure analysis (no I/O)
     // -------------------------------------------------------------------------
@@ -201,30 +191,6 @@ internal class ToolManagerSdkChecker(private val project: Project) {
             drift.takeIf { pins.notInstalled != null || it.elixir?.isPinned == false || it.erlang?.isPinned == false }
                 ?.also { LOG.info("'${it.module}' isn't on what its tool manager pins: $it") }
         }.associateBy(PinDrift::module)
-    }
-
-    /**
-     * Builds the map of module name -> [ToolManagerVersions] for every Elixir module whose
-     * content root has an *installed* tool-manager Elixir version, and its Erlang installed too if one is pinned.
-     *
-     * Only [ToolManagerResult.Success] entries are considered; [ToolManagerResult.Error] entries
-     * are ignored here.
-     *
-     * Used to populate the "Configure from <tool manager>" action in notifications.
-     */
-    fun buildAssignments(
-        moduleCheckData: List<ModuleCheckData>,
-        toolManagerResultsByRoot: Map<Path, ToolManagerResult?>,
-    ): Map<String, ToolManagerVersions> {
-        val result = LinkedHashMap<String, ToolManagerVersions>()
-        for (data in moduleCheckData) {
-            val contentRoot = data.contentRoot ?: continue
-            val versions = (toolManagerResultsByRoot[contentRoot] as? ToolManagerResult.Success)?.versions ?: continue
-            if (versions.isConfigurable) {
-                result[data.moduleName] = versions
-            }
-        }
-        return result
     }
 }
 

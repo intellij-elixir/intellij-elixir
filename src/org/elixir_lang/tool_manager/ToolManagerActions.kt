@@ -52,7 +52,7 @@ internal data class ToolManagerActions(
                     ToolManagerActions(use, offersOf(pinned).values.firstOrNull().orEmpty(), untrusted, refusedConfigs)
                 is ToolManagerUse.Chosen -> ToolManagerActions(
                     use,
-                    modules.mapNotNull { module -> analysis.tmAssignments[module]?.let { module to it } }.toMap(),
+                    pinned.mapNotNull { (module, pins) -> pins.firstOrNull { it.isConfigurable }?.let { module to it } }.toMap(),
                     pinned.mapNotNull { (module, pins) ->
                         pins.firstNotNullOfOrNull { notInstalledClause(it, analysis.folders.getValue(module)) }?.let { module to it }
                     }.toMap() + untrusted,
