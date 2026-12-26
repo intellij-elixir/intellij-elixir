@@ -18,6 +18,7 @@ import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.heex.TemplateBindings
 import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.model.psi.placeInAncestor
 import org.elixir_lang.model.psi.placePointer
@@ -172,7 +173,7 @@ class VariableSymbol(
                 .filterIsInstance<UnqualifiedNoArgumentsCall<*>>()
                 .filter {
                     it.containingFile == root.containingFile &&
-                        it.textRange.startOffset < root.textRange.startOffset &&
+                        TemplateBindings.isBefore(it, root) &&
                         isDeclaration(it)
                 }
                 .minByOrNull { it.textRange.startOffset } ?: return root

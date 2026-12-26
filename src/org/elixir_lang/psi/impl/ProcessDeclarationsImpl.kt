@@ -14,12 +14,14 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ecto.Query
 import org.elixir_lang.ecto.Schema
 import org.elixir_lang.errorreport.Logger
+import org.elixir_lang.heex.TemplateBindings
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function.*
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.ex_unit.Assertions
 import org.elixir_lang.psi.ex_unit.Case
+import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.impl.call.CallImpl.hasDoBlockOrKeyword
 import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl
@@ -236,6 +238,7 @@ object ProcessDeclarationsImpl {
     }
 
     @JvmStatic
+    @RequiresReadLock
     fun processDeclarations(
         scope: ElixirEex,
         processor: PsiScopeProcessor,
@@ -243,7 +246,13 @@ object ProcessDeclarationsImpl {
         lastParent: PsiElement,
         place: PsiElement
     ): Boolean =
-        processDeclarationsInTemplate(scope, processor, state, lastParent, place)
+        if (processor is Variable) {
+            val reader = state.get(ENTRANCE)?.let { TemplateBindings.statementHolding(scope, it) }
+
+            TemplateBindings.seenBy(scope, reader).all { processStatement(it, null, processor, state, lastParent, place) }
+        } else {
+            processDeclarationsInTemplate(scope, processor, state, lastParent, place)
+        }
 
     @JvmStatic
     fun processDeclarations(
@@ -253,7 +262,37 @@ object ProcessDeclarationsImpl {
         lastParent: PsiElement,
         place: PsiElement
     ): Boolean =
-        processDeclarationsInTemplate(scope, processor, state, lastParent, place)
+        if (processor is Variable) {
+            // what the other statements see of it, its section reads
+            state.get(ENTRANCE)
+                ?.let { entrance -> scope.childExpressions().firstOrNull { PsiTreeUtil.isAncestor(it, entrance, false) } }
+                ?.let { entered -> processStatement(scope, entered, processor, state, lastParent, place) }
+                ?: true
+        } else {
+            processDeclarationsInTemplate(scope, processor, state, lastParent, place)
+        }
+
+    /** Reads what [statement] of a template binds, before [entered] where the walk comes from that expression of it. */
+    private fun processStatement(
+        statement: ElixirEexTag,
+        entered: PsiElement?,
+        processor: PsiScopeProcessor,
+        state: ResolveState,
+        lastParent: PsiElement,
+        place: PsiElement
+    ): Boolean {
+        // a `:for`'s value is the only `<-` that is a statement
+        val generator = statement.childExpressions().singleOrNull() as? InMatch
+        if (generator != null) return processor.execute(generator, state.put(DECLARING_SCOPE, true))
+
+        return processDeclarations(
+            entered?.siblingExpressions(forward = false, withSelf = false) ?: statement.childExpressions(forward = false),
+            processor,
+            state,
+            lastParent,
+            place
+        )
+    }
 
     /** A walk from a child of [scope] reads the children before it; one from after [scope] reads them all. */
     private fun processDeclarationsInTemplate(
@@ -497,10 +536,10 @@ object ProcessDeclarationsImpl {
         place: PsiElement
     ): Boolean =
         kept.all {
-            /* A call decides what it declares through its own `processDeclarations`, and so do a template's
-               tags and the alias shapes. A container that is a statement on its own, `[x = 1]` or
-               `"#{x = 1}"`, has none, so the variable resolver reads its children instead, as a value: only a match
-               inside binds, and `f` in `{f, 1}` calls `f`. Every other walk keeps the shape's own answer. */
+            /* A call decides what it declares through its own `processDeclarations`, and so do a template and the alias
+               shapes. A container that is a statement on its own, `[x = 1]` or `"#{x = 1}"`, has none, so the variable
+               resolver reads its children instead, as a value: only a match inside binds, and `f` in `{f, 1}` calls `f`.
+               Every other walk keeps the shape's own answer. */
             if (answersForItself(it) || processor !is Variable) {
                 it.processDeclarations(processor, state, lastParent, place)
             } else {
@@ -510,9 +549,8 @@ object ProcessDeclarationsImpl {
 
     /** The shapes with a `processDeclarations` of their own, the overloads above. */
     private fun answersForItself(element: PsiElement): Boolean =
-        element is Call || element is ElixirEex || element is ElixirEexTag || element is ElixirStabBody ||
-            element is ElixirStabOperation || element is ElixirAlias || element is QualifiedAlias ||
-            element is ElixirMultipleAliases
+        element is Call || element is ElixirEex || element is ElixirStabBody || element is ElixirStabOperation ||
+            element is ElixirAlias || element is QualifiedAlias || element is ElixirMultipleAliases
 
     private fun processDeclarationsRecursively(
         psiElement: PsiElement,

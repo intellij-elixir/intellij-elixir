@@ -201,7 +201,7 @@ class ShapeCoverageTest : UnitTestCase() {
     /** A shape `isVariable` looks through must carry the use scope walk too, or Find Usages loses the variable. */
     fun testUseScopeWalksThroughWhatIsVariableLooksThrough() = assertAgree(
         VariableWalk.Bucket.TRANSPARENT,
-        setOf(VariableUseScopeWalk.Bucket.PARENT),
+        setOf(VariableUseScopeWalk.Bucket.PARENT, VariableUseScopeWalk.Bucket.STATEMENT),
         listOf(
             // an element `isVariable` starts from, never an ancestor
             ElixirVariable::class.java

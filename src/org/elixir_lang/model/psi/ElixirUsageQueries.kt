@@ -69,6 +69,7 @@ import org.elixir_lang.model.psi.words.DecodedWordQuery
 import org.elixir_lang.model.psi.words.WordOccurrenceMapper
 import org.elixir_lang.model.psi.words.buildQueryFromLeaves
 import org.elixir_lang.psi.*
+import org.elixir_lang.psi.__module__.compiledBy
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module.ELIXIR_PREFIX
@@ -1441,7 +1442,8 @@ internal object ElixirUsageQueries {
          * belongs to whichever binding resolution reaches from where it stands. A read that
          * resolution cannot place at all falls back to the search scope, so that a gap in
          * resolution over-reports a usage rather than dropping one - Rename shares this search,
-         * and a dropped usage leaves a dangling reference behind.
+         * and a dropped usage leaves a dangling reference behind. A read in a template is another
+         * name where it resolves to nothing.
          */
         @RequiresReadLock
         private fun isOccurrenceOf(candidate: PsiElement, symbolChainRoot: VariableSymbol): Boolean {
@@ -1449,7 +1451,8 @@ internal object ElixirUsageQueries {
                 return VariableSymbol.fromDeclaration(candidate)?.chainRootSymbol() == symbolChainRoot
             }
             val resolved = VariableReference.resolveSymbols(candidate)
-            return resolved.isEmpty() || resolved.any { it.chainRootSymbol() == symbolChainRoot }
+            return resolved.any { it.chainRootSymbol() == symbolChainRoot } ||
+                resolved.isEmpty() && compiledBy(candidate) == null
         }
     }
 

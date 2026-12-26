@@ -22,6 +22,7 @@ import com.intellij.util.IncorrectOperationException
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.annotator.Parameter
 import org.elixir_lang.declaration.Resolved
+import org.elixir_lang.heex.TemplateBindings
 import org.elixir_lang.model.psi.variable.VariableReference
 import org.elixir_lang.model.psi.variable.VariableSymbol
 import org.elixir_lang.psi.*
@@ -460,6 +461,8 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
             when (selector(call)) {
                 UseScopeImpl.UseScopeSelector.PARENT -> scopeAbove(call)
                 UseScopeImpl.UseScopeSelector.SELF -> LocalSearchScope(call)
+                // what follows a statement of a template is not its sibling
+                UseScopeImpl.UseScopeSelector.SELF_AND_FOLLOWING_SIBLINGS if call.parent is ElixirEexTag -> scopeAbove(call)
                 UseScopeImpl.UseScopeSelector.SELF_AND_FOLLOWING_SIBLINGS -> {
                     val selfAndFollowingSiblingList = ArrayList<PsiElement>()
                     var sibling: PsiElement? = call
@@ -478,8 +481,6 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
             // a detached match has nothing above it to scope the variable
             (match.parent ?: return LocalSearchScope.EMPTY).let { parent ->
                 when (parent) {
-                    // a template is one expression, so a tag's block continues in the tags after it
-                    is ElixirEexTag -> parent.selfAndFollowingSiblingsSearchScope()
                     is ElixirStabBody -> {
                         val ancestor = PsiTreeUtil.getContextOfType(
                             parent,
@@ -520,6 +521,7 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
                     variableUseScope(ancestor, ancestor.parent ?: return LocalSearchScope.EMPTY)
                 VariableUseScopeWalk.Bucket.SELF -> LocalSearchScope(ancestor)
                 VariableUseScopeWalk.Bucket.FOLLOWING -> child.selfAndFollowingSiblingsSearchScope()
+                VariableUseScopeWalk.Bucket.STATEMENT -> TemplateBindings.useScope(ancestor as ElixirEexTag)
                 VariableUseScopeWalk.Bucket.MATCH -> variableUseScope(ancestor as Match)
                 VariableUseScopeWalk.Bucket.CALL -> variableUseScope(ancestor as Call)
                 VariableUseScopeWalk.Bucket.EMPTY, VariableUseScopeWalk.Bucket.LEAF -> LocalSearchScope.EMPTY

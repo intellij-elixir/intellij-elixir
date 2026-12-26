@@ -346,11 +346,11 @@ object ShapeTable {
             destructure = Destructure.Bucket.OPAQUE,
             lowering = Lowering.Bucket.NOT_ALONE,
         ),
-        // a template is one expression, so a tag is a statement in it and its variables are searched above the tag
+        // a template is one expression, so a tag is a statement in it
         Row(
             ElixirEexTag::class.java,
             variable = VariableWalk.Bucket.TRANSPARENT,
-            useScope = VariableUseScopeWalk.Bucket.PARENT,
+            useScope = VariableUseScopeWalk.Bucket.STATEMENT,
             parameter = ParameterWalk.Bucket.RECURSE,
             unquote = UnquotedVariableWalk.Bucket.UNFOLLOWED,
             descent = VariableDescent.Bucket.CHILDREN,
