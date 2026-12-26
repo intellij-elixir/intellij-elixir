@@ -51,7 +51,7 @@ internal sealed interface PinsPlan {
     data object NeedsErlang : PinsPlan
 }
 
-internal enum class PinnedTool { ELIXIR, ERLANG }
+internal enum class PinnedTool(val label: String) { ELIXIR("Elixir"), ERLANG("Erlang") }
 
 internal object ToolManagerPins {
     /**

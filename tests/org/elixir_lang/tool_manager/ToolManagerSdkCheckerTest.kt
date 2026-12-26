@@ -787,8 +787,10 @@ internal fun versions(
     toolManagerName: String = "mise",
     elixir: ToolEntry? = null,
     erlang: ToolEntry? = null,
-): ToolManagerVersions = object : ToolManagerVersions {
-    override val toolManagerName = toolManagerName
-    override val elixir = elixir
-    override val erlang = erlang
-}
+): ToolManagerVersions = PlainVersions(toolManagerName, elixir, erlang)
+
+private data class PlainVersions(
+    override val toolManagerName: String,
+    override val elixir: ToolEntry?,
+    override val erlang: ToolEntry?,
+) : ToolManagerVersions

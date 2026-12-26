@@ -23,7 +23,7 @@ import org.elixir_lang.sdk.condition.SdkConditions
 import org.elixir_lang.sdk.condition.eventIn
 import org.elixir_lang.sdk.condition.linksOf
 import org.elixir_lang.sdk.condition.noticesOf
-import org.elixir_lang.sdk.condition.toolManagerOffers
+import org.elixir_lang.sdk.condition.toolManagerAnalysis
 import java.util.function.Function
 import javax.swing.JComponent
 
@@ -59,7 +59,7 @@ internal class Provider : EditorNotificationProvider {
             splits = splits,
         )
         // The first notice decides whether there is a banner; its condition's sentence, else its lines, what it says.
-        val notice = noticesOf(answer, toolManagerOffers(project)).firstOrNull() ?: return null
+        val notice = noticesOf(answer, toolManagerAnalysis(project)).firstOrNull() ?: return null
         val sentence = when (condition) {
             is Refused -> condition.refusal.sentence
             is Runs if condition.warnings.isNotEmpty() -> condition.warnings.first().sentence

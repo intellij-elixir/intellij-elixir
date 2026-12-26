@@ -437,10 +437,10 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
 
     /** The notices [answer] calls for, with what the tool managers say now. */
     private fun noticesNow(answer: ProjectSdkAnswer): List<Notice> {
-        val analysis = ToolManagerSdkAnalyser.getInstanceIfRegistered(project)?.latestAnalysisResult
+        val analysis = toolManagerAnalysis(project)
         // The tool manager's notice is told only while the SDK status widget's setting is on.
         val toolManager = analysis?.takeIf { statusBarWidgetOn() }?.let { toolManagerNotice(answer, it) }
-        return noticesOf(answer, analysis?.tmAssignments.orEmpty()) + listOfNotNull(toolManager)
+        return noticesOf(answer, analysis) + listOfNotNull(toolManager)
     }
 
     /**

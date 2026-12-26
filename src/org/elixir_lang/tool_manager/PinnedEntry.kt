@@ -2,9 +2,15 @@ package org.elixir_lang.tool_manager
 
 import org.elixir_lang.sdk.choice.pinsText
 
-/** Whether this answer pins an Elixir: a tool manager also answers for a config that pins only other tools. */
-internal val ToolManagerResult.isPinned: Boolean
-    get() = this is ToolManagerResult.Success && versions.elixir != null
+/** The pins of an Elixir among these answers: a tool manager also answers for a config that pins only other tools. */
+internal val List<ToolManagerResult>.pinned: List<ToolManagerVersions>
+    get() = filterIsInstance<ToolManagerResult.Success>().map { it.versions }.filter { it.elixir != null }
+
+/** The registered tool managers [pins] are of, in the registry's order. */
+internal fun pinningManagers(pins: Collection<ToolManagerVersions>): List<ElixirToolManager> {
+    val names = pins.mapTo(mutableSetOf()) { it.toolManagerName }
+    return BuiltInToolManagers.getInstance().all.filter { it.name in names }
+}
 
 /** The tool manager these pins are of, or null once it is no longer registered. */
 internal val ToolManagerVersions.toolManager: ElixirToolManager?
@@ -19,6 +25,14 @@ internal val ToolManagerVersions.displayName: String get() = toolManagerDisplayN
 /** What the user runs in a folder to install what these pins name there: "mise install". */
 internal val ToolManagerVersions.installCommand: String get() = "${toolManager?.executable ?: toolManagerName} install"
 
+/** What these pins name, Elixir first. */
+internal val ToolManagerVersions.entries: List<Pair<PinnedTool, ToolEntry>>
+    get() = listOfNotNull(elixir?.let { PinnedTool.ELIXIR to it }, erlang?.let { PinnedTool.ERLANG to it })
+
+/** "Elixir 1.20.4, Erlang 29.0.6", with "(not installed)" after each version that isn't. */
+internal val ToolManagerVersions.versionsText: String
+    get() = entries.joinToString { (tool, entry) -> "${tool.label} ${entry.version}" + if (entry.installed) "" else " (not installed)" }
+
 /**
  * What the chooser calls the entry of [pins], read under [use]: "Use mise: Elixir 1.20.4, Erlang 29.0.6", or
  * "mise: ..." once mise is chosen.
@@ -27,9 +41,7 @@ internal class PinnedEntryName(pins: ToolManagerVersions, use: ToolManagerUse) {
     /** "Use mise:". */
     val toolManager: String = (if (use is ToolManagerUse.Chosen) "" else "Use ") + "${pins.displayName}:"
 
-    /** "Elixir 1.20.4, Erlang 29.0.6", with "(not installed)" after each version that isn't. */
-    val versions: String = listOfNotNull(pins.elixir?.let { "Elixir" to it }, pins.erlang?.let { "Erlang" to it })
-        .joinToString { (name, entry) -> "$name ${entry.version}" + if (entry.installed) "" else " (not installed)" }
+    val versions: String = pins.versionsText
 
     override fun toString(): String = "$toolManager $versions"
 }

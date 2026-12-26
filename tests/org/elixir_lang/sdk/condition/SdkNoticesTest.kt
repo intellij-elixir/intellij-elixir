@@ -65,8 +65,11 @@ import org.elixir_lang.sdk.erlang_dependent.Asked
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.RecordedChooser
 import org.elixir_lang.sdk.choice.ScriptedSdkDialog
+import org.elixir_lang.sdk.choice.analysed
+import org.elixir_lang.sdk.choice.choice
 import org.elixir_lang.sdk.choice.dispatchForAWhile
 import org.elixir_lang.sdk.choice.takenInFor
+import org.elixir_lang.sdk.choice.toolManagerState
 import org.elixir_lang.sdk.condition.rescan
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.condition.rescan as scanAndTell
@@ -1005,6 +1008,33 @@ class SdkNoticesTest : HeavyTestCase() {
         }
     }
 
+    /** A dismissed notice kept in the Notifications tool window configures from the tool manager its link names alone. */
+    fun testADismissedElixirSdkNotValidsConfigureFromLeavesAnotherToolManagersPinsAlone() {
+        val asdf = FakeToolManager("asdf", "asdf")
+        FakeToolManager.install(testRootDisposable, mise, asdf)
+        mise.pinsTheOffer()
+        asdf.pinsTheOffer()
+        val hub = elixirModule("hub")
+        toolManagerRoot(hub)
+        rescanPins()
+        val notice = posted().single()
+        assertEquals("precondition: its links", listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK), Shown(notice).links)
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(asdf.name, environment = false))
+        rescanPins()
+        assertSame("precondition: the notice kept", notice, posted().single())
+        // The SDKs a click that configures registers.
+        val table = SdkFixtures.TableSnapshot()
+
+        try {
+            click(notice, CONFIGURE_FROM_MISE, project)
+            dispatchForAWhile(2_000)
+
+            assertNothingWritten(hub)
+        } finally {
+            runInEdtAndWait { table.restore() }
+        }
+    }
+
     /** As a kept Erlang SDK missing does, a kept Elixir SDK not valid opens the gone home its cause names now. */
     fun testADismissedElixirSdkNotValidsEditSdkOpensTheGoneHomeItNamesNowOnceTheFirstIsFixed() {
         val (a, _) = paired("A gone")
@@ -1332,6 +1362,85 @@ class SdkNoticesTest : HeavyTestCase() {
         assertNull("the run starts", started.exceptionOrNull())
         assertEquals("nothing said it can't run", emptyList<Pair<String, List<String>>>(), refusals())
         assertEquals("the deps check queried its root", listOf(root.url), queried.distinct())
+    }
+
+    fun testBeforeAChoiceElixirSdkNotValidOffersToUseTheToolManagerThatPinsIt() {
+        val pins = mise.pinsTheOffer()
+        val hub = elixirModule("hub")
+        folderOf(hub)
+        // The SDKs the click registers.
+        val table = SdkFixtures.TableSnapshot()
+
+        try {
+            rescanOnceTheToolManagerAnswers()
+            assertEquals(
+                listOf(Shown(ELIXIR_SDK_NOT_VALID, listOf("hub has no Elixir SDK."), listOf(USE_WITH_ENVIRONMENT_NAMING_PINS, USE_MISE, CHOOSE_ELIXIR_SDK))),
+                shown(),
+            )
+
+            click(posted().single(), USE_WITH_ENVIRONMENT_NAMING_PINS, project)
+
+            assertEquals(listOf(true, mise.name, true), toolManagerState(project).choice())
+            val pinned = FileUtil.toSystemIndependentName(pins.elixir!!.installPath)
+            SdkFixtures.waitUntil("hub is configured from mise's pin") { ModuleRootManager.getInstance(hub).sdk?.homePath == pinned }
+        } finally {
+            runInEdtAndWait { table.restore() }
+        }
+    }
+
+    fun testBeforeAChoiceUseMiseLeavesItsEnvironmentOff() {
+        mise.pinsAnUninstalledElixir()
+        folderOf(elixirModule("hub"))
+        rescanOnceTheToolManagerAnswers()
+
+        click(posted().single(), USE_MISE, project)
+
+        assertEquals(listOf(true, mise.name, false), toolManagerState(project).choice())
+    }
+
+    fun testAFailedUseMiseNamesItsLink() = assertAFailedUseNamesItsLink(USE_MISE) { posted().single() }
+
+    fun testAFailedUseMiseWithItsEnvironmentNamesItsLink() =
+        assertAFailedUseNamesItsLink(USE_WITH_ENVIRONMENT_NAMING_PINS) { posted().single() }
+
+    /** Asserts what is told when hub's pins make no SDK, after a click on [link] in [notice]. */
+    private fun assertAFailedUseNamesItsLink(link: String, sdk: Sdk? = null, notice: () -> Notification) {
+        mise.pinsWhoseErlangIsGone()
+        val hub = elixirModule("hub")
+        folderOf(hub)
+        sdk?.let { on(hub, it) }
+        rescanOnceTheToolManagerAnswers()
+        val failures = cantRunNotices(project.messageBus, testRootDisposable)
+
+        click(notice(), link, project)
+
+        SdkFixtures.waitUntil("the failure is told") { failures().isNotEmpty() }
+        assertEquals(
+            listOf("Can't run '$link': hub: no SDK could be made of mise's Elixir 1.18.4-otp-27 and Erlang 27.3.4."),
+            failures().map { (text, _) -> text },
+        )
+    }
+
+    fun testBeforeAChoiceElixirSdkNotValidTellsThePinsThatDiffer() {
+        val hub = elixirModule("hub")
+        mise.pinsAnotherIn(folderOf(hub).toNioPath())
+        folderOf(elixirModule("web"))
+
+        rescanOnceTheToolManagerAnswers()
+
+        assertEquals(
+            listOf(
+                Shown(
+                    ELIXIR_SDK_NOT_VALID,
+                    listOf(
+                        "hub and web have no Elixir SDK.",
+                        "mise specifies different versions for them: hub Elixir 1.17.3-otp-27, Erlang 27.3.4; web Elixir 1.18.4-otp-27, Erlang 27.3.4.",
+                    ),
+                    listOf(USE_WITH_ENVIRONMENT, USE_MISE, CHOOSE_ELIXIR_SDK),
+                ),
+            ),
+            shown(),
+        )
     }
 
     fun testAPinNotInstalledIsToldWhileTheWidgetIsOnAndNotOff() {
@@ -1939,11 +2048,18 @@ class SdkNoticesTest : HeavyTestCase() {
         toolManagerRoot(module)
     }
 
+    /** Gives [module] a content root, the user having chosen mise. */
     private fun toolManagerRoot(module: Module): VirtualFile =
-        tempDir.createVirtualDir().also {
-            PsiTestUtil.addContentRoot(module, it)
-            ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
-        }
+        folderOf(module).also { ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false)) }
+
+    /** Gives [module] a content root; returns it. */
+    private fun folderOf(module: Module): VirtualFile = tempDir.createVirtualDir().also { PsiTestUtil.addContentRoot(module, it) }
+
+    /** Scans the tool manager's pins, then the conditions. */
+    private fun rescanPins() {
+        analysed(project)
+        rescan()
+    }
 
     /** Starts the tool manager's scan, as the project's startup does, and scans once its analysis has every root. */
     private fun rescanOnceTheToolManagerAnswers() {
@@ -2058,6 +2174,11 @@ class SdkNoticesTest : HeavyTestCase() {
         const val CHOOSE_ERLANG_SDK = "Choose Erlang SDK..."
         const val EDIT_SDK = "Edit SDK..."
         const val CONFIGURE_FROM_MISE = "Configure from mise"
+        const val USE_MISE = "Use mise"
+        const val USE_WITH_ENVIRONMENT = "Use mise with its environment"
+
+        /** [USE_WITH_ENVIRONMENT] where every module pins what [FakeToolManager.pinsTheOffer] does. */
+        const val USE_WITH_ENVIRONMENT_NAMING_PINS = "$USE_WITH_ENVIRONMENT (Elixir 1.18.4-otp-27, Erlang 27.3.4)"
         const val DONT_WARN = "Don't warn for this SDK"
         const val REFRESH_ELIXIR_SDK = "Refresh Elixir SDK"
         const val RECONFIGURE_NOW = "Reconfigure Now"

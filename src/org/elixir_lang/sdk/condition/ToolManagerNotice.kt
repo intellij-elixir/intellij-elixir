@@ -6,6 +6,7 @@ import com.intellij.ui.JBColor
 import com.intellij.util.ui.UIUtil
 import org.elixir_lang.tool_manager.ModuleSdkIssue
 import org.elixir_lang.tool_manager.SdkVersionTable
+import org.elixir_lang.tool_manager.ToolManagerActions
 import org.elixir_lang.tool_manager.ToolManagerAnalysisResult
 import org.elixir_lang.tool_manager.ToolManagerResult
 import org.elixir_lang.tool_manager.toolManagerDisplayName
@@ -32,7 +33,7 @@ internal fun toolManagerNotice(answer: ProjectSdkAnswer, analysis: ToolManagerAn
         (issues + errors).toSet(),
         emptyList(),
         modules,
-        analysis.tmAssignments.filterKeys(modules::contains),
+        ToolManagerActions.of(analysis, modules),
         title = title,
         body = body,
     )

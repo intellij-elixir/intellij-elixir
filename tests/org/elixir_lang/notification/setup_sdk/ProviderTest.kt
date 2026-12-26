@@ -312,6 +312,15 @@ class ProviderTest : HeavyTestCase() {
         assertEquals("Configure from A", banner(project, file).links.first())
     }
 
+    fun testBeforeAChoiceUsingTheToolManagerThatPinsItLeadsTheLinks() {
+        val file = filePinnedBy(FakeToolManager()) { pinsTheOffer() }
+
+        assertEquals(
+            listOf("Use mise with its environment (Elixir 1.18.4-otp-27, Erlang 27.3.4)", "Use mise", CHOOSE),
+            banner(project, file).links,
+        )
+    }
+
     fun testConfigureFromOpensANewElixirSdksPageOverTheBanner() {
         val file = fileMiseOffersToConfigure { pins(elixirInstall("1.18.4", "27"), null) }
         val panel = banner(project, file)
@@ -322,13 +331,18 @@ class ProviderTest : HeavyTestCase() {
         assertTrue(SwingUtilities.isDescendingFrom(dialog.parents.single(), panel))
     }
 
-    /** An Elixir file in a module with no SDK that mise, pinning what [pin] has it pin, has answered for. */
+    /** An Elixir file in a module with no SDK that mise, which the user chose, pinning what [pin] has it pin, has answered for. */
     private fun fileMiseOffersToConfigure(mise: FakeToolManager = FakeToolManager(), pin: FakeToolManager.() -> Unit): VirtualFile {
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        return filePinnedBy(mise, pin)
+    }
+
+    /** As [fileMiseOffersToConfigure], with no tool manager chosen. */
+    private fun filePinnedBy(mise: FakeToolManager, pin: FakeToolManager.() -> Unit): VirtualFile {
         mise.install(testRootDisposable)
         mise.pin()
         val hub = elixirModule("hub")
         val file = elixirFile(hub, tempDir.createVirtualDir())
-        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
         analysed(project)
         return file
     }

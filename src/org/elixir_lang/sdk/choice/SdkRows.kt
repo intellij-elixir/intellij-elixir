@@ -77,9 +77,10 @@ import org.elixir_lang.tool_manager.ToolManagerVersions
 import org.elixir_lang.tool_manager.agreedPins
 import org.elixir_lang.tool_manager.displayName
 import org.elixir_lang.tool_manager.installCommand
-import org.elixir_lang.tool_manager.isPinned
 import org.elixir_lang.tool_manager.madeNoSdk
 import org.elixir_lang.tool_manager.notInstalled
+import org.elixir_lang.tool_manager.pinned
+import org.elixir_lang.tool_manager.pinningManagers
 import org.elixir_lang.tool_manager.providesEnvironment
 import org.elixir_lang.tool_manager.resolveFirst
 import org.elixir_lang.tool_manager.severalSdks
@@ -627,7 +628,7 @@ internal class SdkRows @RequiresEdt constructor(
     private fun offer(analysis: ToolManagerAnalysisResult) {
         val answers = moduleRows.filter { it.module != null }.associateWith { analysis.pins[it.name].orEmpty() }
         val offers = answers.mapValues { (_, results) ->
-            results.filterIsInstance<ToolManagerResult.Success>().filter { it.isPinned }.map { OfferedPins(it.versions, analysis.use) }
+            results.pinned.map { OfferedPins(it, analysis.use) }
         }
         for ((row, results) in answers) {
             val errors = results.filterIsInstance<ToolManagerResult.Error>()
@@ -692,9 +693,8 @@ internal class SdkRows @RequiresEdt constructor(
      * tool manager's pins that all of them have.
      */
     private fun preselect(answering: Collection<Row>) {
-        val pinning = answered.values.flatten().mapTo(mutableSetOf()) { it.pins.toolManagerName }
         val manager = managerHeldBy(rows.filter { it.touched })
-            ?: BuiltInToolManagers.getInstance().all.firstOrNull { it.name in pinning }?.name
+            ?: pinningManagers(answered.values.flatten().map { it.pins }).firstOrNull()?.name
         for (row in rows) row.letGoOfOthers(manager)
         if (answered.size == askedRows.size) projectRow?.offer(agreed())
         entriesFollow()

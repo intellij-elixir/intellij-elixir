@@ -193,22 +193,22 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
      * Starts giving each of [targets] the Elixir SDK its pins name, in the background, and returns at once. A dialog it
      * needs opens over [acting], where the user clicked. A target a call still running holds, with no SDK picked for it
      * or page cancelled since, is left out, and the rest follow the last of those calls; with none left, that last call's
-     * job is returned.
+     * job is returned. What can't be done is told as [clicked]'s, the link's name.
      */
     @RequiresEdt
-    fun configure(targets: List<PinsTarget>, acting: Component): Job {
+    fun configure(targets: List<PinsTarget>, acting: Component, clicked: String): Job {
         configuring = configuring.filter { it.job.isActive }
         val last = configuring.lastOrNull()?.job
         val running = clicks()
         val held = ReadAction.computeBlocking<List<ClickedTarget>, Throwable> { running.filter { it.isWanted(running) } }
-        val clicked = ReadAction.computeBlocking<List<ClickedTarget>, Throwable> { targets.map { ClickedTarget(project, it) } }
-        val left = clicked.filterNot { held.any(it::sameAs) }
+        val left = ReadAction.computeBlocking<List<ClickedTarget>, Throwable> { targets.map { ClickedTarget(project, it) } }
+            .filterNot { held.any(it::sameAs) }
         if (last != null && left.isEmpty()) return last
         val toolName = targets.firstOrNull()?.pins?.displayName ?: "tool manager"
         val job = scope.launch(ModalityState.stateForComponent(acting).asContextElement()) {
             last?.join()
             withBackgroundProgress(project, "Configuring Elixir SDK from $toolName") {
-                ConfigureFromPins(project, acting, ::clicks).configure(toolName, left, held + left)
+                ConfigureFromPins(project, acting, ::clicks).configure(clicked, toolName, left, held + left)
             }
         }
         configuring += Configuring(job, left)

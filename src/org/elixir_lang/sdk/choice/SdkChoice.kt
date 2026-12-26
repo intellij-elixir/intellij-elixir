@@ -50,6 +50,7 @@ import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.ToolManagerUse
 import org.elixir_lang.tool_manager.ToolManagerVersions
 import org.elixir_lang.tool_manager.UseToolManager
+import org.elixir_lang.tool_manager.configureFromLink
 import org.elixir_lang.trust.ProcessStart
 import org.elixir_lang.util.ElixirAppCoroutineService
 import java.awt.Component
@@ -93,7 +94,9 @@ internal fun writeAnswer(project: Project, answer: SdkRowsAnswer, acting: Compon
         }
     }
     answer.optIns?.let { ToolManagerSettings.adopt(project, it) }
-    answer.use?.let { UseToolManager.use(project, it.manager, it.environment, it.targets, checkNotNull(acting)) }
+    answer.use?.let {
+        UseToolManager.use(project, it.manager, it.environment, it.targets, checkNotNull(acting), configureFromLink(it.manager.displayName))
+    }
 }
 
 /**

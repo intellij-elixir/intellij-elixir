@@ -9,11 +9,19 @@ import java.awt.Component
 internal object UseToolManager {
     /**
      * Makes [manager] [project]'s tool manager, its environment applied when [environment], then starts giving each of
-     * [targets] the SDK its pins name, as [ToolManagerSdkCheckerService.configure] does over [acting], and returns its job.
+     * [targets] the SDK its pins name, as [ToolManagerSdkCheckerService.configure] does over [acting] for the link [clicked],
+     * and returns its job.
      */
     @RequiresEdt
-    fun use(project: Project, manager: ElixirToolManager, environment: Boolean, targets: List<PinsTarget>, acting: Component): Job {
+    fun use(
+        project: Project,
+        manager: ElixirToolManager,
+        environment: Boolean,
+        targets: List<PinsTarget>,
+        acting: Component,
+        clicked: String,
+    ): Job {
         ToolManagerSettings.adopt(project, ToolManagerOptIns(manager.name, environment))
-        return ToolManagerSdkCheckerService.getInstance(project).configure(targets, acting)
+        return ToolManagerSdkCheckerService.getInstance(project).configure(targets, acting, clicked)
     }
 }

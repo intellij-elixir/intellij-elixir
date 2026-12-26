@@ -56,7 +56,7 @@ object SdkRefusals {
         val text = "Can't run '$name': " + sentences.joinToString(" ")
         val names = toChoose.map(Module::getName)
         val choose = project?.let { choose(it, names, { names }) }
-        val notices = noticesOf(refusals, project?.let(::toolManagerOffers).orEmpty())
+        val notices = noticesOf(refusals, project?.let(::toolManagerAnalysis))
         Notification(GROUP, "", StringUtil.escapeXmlEntities(text), NotificationType.ERROR)
             .addLinks(listOfNotNull(choose) + notices.flatMap { linksOf(project, it) })
             .notify(project)

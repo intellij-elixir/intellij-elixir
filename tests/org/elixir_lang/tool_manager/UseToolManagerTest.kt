@@ -24,7 +24,7 @@ class UseToolManagerTest : HeavyTestCase() {
     override fun tearDown() = runAll({ table.restore() }, { super.tearDown() })
 
     private fun use(environment: Boolean, target: PinsTarget) {
-        val job = UseToolManager.use(project, toolManager, environment, listOf(target), JPanel())
+        val job = UseToolManager.use(project, toolManager, environment, listOf(target), JPanel(), "Use mise")
         SdkFixtures.waitUntil("the flow ends", timeoutMillis = 30_000) { job.isCompleted }
     }
 

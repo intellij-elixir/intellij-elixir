@@ -9,10 +9,13 @@ import org.elixir_lang.tool_manager.ToolManagerVersions
  * Adapts a [MiseVersions] result (the internal mise wire type) to the generic
  * [ToolManagerVersions] interface consumed by [ToolManagerSdkChecker][org.elixir_lang.tool_manager.ToolManagerSdkChecker].
  */
-class MiseToolManagerVersions(miseVersions: MiseVersions) : ToolManagerVersions {
-    override val toolManagerName: String = "mise"
-    override val elixir: ToolEntry? = miseVersions.elixir?.toToolEntry()
-    override val erlang: ToolEntry? = miseVersions.erlang?.toToolEntry()
+data class MiseToolManagerVersions(
+    override val elixir: ToolEntry?,
+    override val erlang: ToolEntry?,
+) : ToolManagerVersions {
+    constructor(miseVersions: MiseVersions) : this(miseVersions.elixir?.toToolEntry(), miseVersions.erlang?.toToolEntry())
+
+    override val toolManagerName: String get() = MiseToolManager.NAME
 }
 
 private fun MiseToolEntry.toToolEntry() = ToolEntry(
