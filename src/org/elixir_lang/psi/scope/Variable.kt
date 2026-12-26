@@ -8,6 +8,8 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.CallDefinitionClause.head
+import org.elixir_lang.psi.__module__.CompiledBy
+import org.elixir_lang.psi.__module__.compiledBy
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module
@@ -84,6 +86,19 @@ abstract class Variable : PsiScopeProcessor {
                     VariableDescent.Bucket.STOP, VariableDescent.Bucket.LEAF -> true
                 }
             }
+
+    /**
+     * Reads what is above [entrance], and, while the template it is in has left it [unbound], what is above the sigil that
+     * holds the template.
+     */
+    @RequiresReadLock
+    protected fun walkUp(entrance: PsiElement, state: ResolveState, unbound: () -> Boolean = { true }) {
+        PsiTreeUtil.treeWalkUp(this, entrance, entrance.containingFile, state)
+
+        if (unbound()) {
+            (compiledBy(entrance) as? CompiledBy.Sigil)?.let { walkUp(it.sigil, state.put(ElixirPsiImplUtil.ENTRANCE, it.sigil), unbound) }
+        }
+    }
 
     override fun <T> getHint(hintKey: Key<T>): T? = null
     override fun handleEvent(event: PsiScopeProcessor.Event, associated: Any?) {}

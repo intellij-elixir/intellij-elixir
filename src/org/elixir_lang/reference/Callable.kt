@@ -77,6 +77,7 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
      * are offered by [org.elixir_lang.code_insight.completion.contributor.CallableItems], and at a qualified one by
      * [org.elixir_lang.code_insight.completion.provider.CallDefinitionClause.addCompletions].
      */
+    @RequiresReadLock
     override fun getVariants(): Array<Any> =
         if (myElement is UnqualifiedNoArgumentsCall<*>) {
             Variants.lookupElementList(myElement).toTypedArray()
@@ -385,8 +386,11 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
                 declarationsRead(call)
             }
 
-            return belongsWith.fold(variableUseScope(call, call) as SearchScope) { scope, declaration ->
-                val theirs = UseScopeImpl.get(declaration)
+            // the scope of a variable around a sigil holds the sigil, and so every use in its template
+            val around = belongsWith.filter { VariableSymbol.isAroundTemplateOf(it, call) }
+            val scopes = around.ifEmpty { belongsWith }.map(UseScopeImpl::get)
+
+            return (if (around.isEmpty()) listOf(variableUseScope(call, call)) + scopes else scopes).reduce { scope, theirs ->
                 // the platform's union of two local scopes replaces overlapping elements with their common parent
                 if (scope is LocalSearchScope && theirs is LocalSearchScope) {
                     scope.including(theirs)

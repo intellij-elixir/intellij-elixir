@@ -28,6 +28,8 @@ import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.UnaryOperation
 import org.elixir_lang.psi.UnqualifiedBracketOperation
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
+import org.elixir_lang.psi.__module__.CompiledBy
+import org.elixir_lang.psi.__module__.compiledBy
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.PsiNamedElementImpl
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl
@@ -171,16 +173,26 @@ class VariableSymbol(
 
             val earlier = MultiResolve.earlierBindings(name, root)
                 .filterIsInstance<UnqualifiedNoArgumentsCall<*>>()
-                .filter {
-                    it.containingFile == root.containingFile &&
-                        TemplateBindings.isBefore(it, root) &&
-                        isDeclaration(it)
-                }
+                .filter { isBefore(it, root) && isDeclaration(it) }
                 .minByOrNull { it.textRange.startOffset } ?: return root
 
             // each link's own root is cached, so a chain of k links costs k lookups over the whole chain
             return chainRootOf(earlier)
         }
+
+        /** Whether [earlier] is bound before [later]: in its file, or in the code around the sigil whose template it is in. */
+        @RequiresReadLock
+        private fun isBefore(earlier: PsiElement, later: PsiElement): Boolean =
+            if (earlier.containingFile == later.containingFile) {
+                TemplateBindings.isBefore(earlier, later)
+            } else {
+                isAroundTemplateOf(earlier, later)
+            }
+
+        /** Whether [declaration] is in the file of the sigil whose template [use] is in. */
+        @RequiresReadLock
+        internal fun isAroundTemplateOf(declaration: PsiElement, use: PsiElement): Boolean =
+            (compiledBy(use) as? CompiledBy.Sigil)?.sigil?.containingFile == declaration.containingFile
 
         @RequiresReadLock
         private fun firstWritingIn(pattern: PsiElement, name: String): UnqualifiedNoArgumentsCall<*>? =
