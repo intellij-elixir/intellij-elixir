@@ -96,14 +96,14 @@ internal object LexicalAliases {
         LevelCache<Ref<List<String?>?>>("org.elixir_lang.expander.LexicalAliases.implementations")
 
     /**
-     * Whether [directive] names a module [isModule] holds for, each member of its group included, each read as
-     * [moduleNamedBy] reads it: `true` where one does, else `null` where a name, or the directive's names, can't be
+     * Whether [directive] names a module [isModule] holds for, each member of its group included, each as [read] reads
+     * it: `true` where one does, else `null` where a name isn't [known][Named.known], or the directive's names can't be
      * read, else `false`.
      */
     @RequiresReadLock
     fun namesModule(
         directive: Call,
-        level: ElixirLanguageLevel = ElixirLanguageLevelResolver.languageLevelFor(directive),
+        read: (PsiElement) -> Named? = { named(it) },
         isModule: (String) -> Boolean,
     ): Boolean? {
         var unknown = false
@@ -111,7 +111,7 @@ internal object LexicalAliases {
         for (name in Alias.moduleNamesIn(directive) ?: return null) {
             ProgressManager.checkCanceled()
 
-            when (val module = moduleNamedBy(name, level)) {
+            when (val module = read(name)?.takeIf(Named::known)?.module) {
                 null -> unknown = true
                 else -> if (isModule(module)) return true
             }
@@ -147,6 +147,15 @@ internal object LexicalAliases {
         val segments = name.split('.').map { ElixirAst.Literal.Atom(LIST_META, it) }
 
         return named(start(template, level), ElixirAst.Alias(LIST_META, segments), null, level)
+    }
+
+    /** [named] of [name] through the aliases and module of [env], in place of those in scope at it. */
+    @RequiresReadLock
+    fun named(name: PsiElement, env: Env, level: ElixirLanguageLevel): Named? {
+        val member = memberOf(name)
+
+        return moduleOf(ElementLowering.lower(member?.multi ?: name), member, env.aliasTable, level, env.module)
+            ?.let { Named(it, known = true) }
     }
 
     /** [named], read anew. */

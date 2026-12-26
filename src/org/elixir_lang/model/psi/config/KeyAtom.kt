@@ -105,13 +105,13 @@ internal object KeyAtom {
      * How a file's elements are named: through its [Expanded] expansion, or, for a file nothing expands ([Unexpanded]) and
      * while the expander's path is closed ([Closed]), from its text alone.
      */
-    private sealed interface Expansion
+    sealed interface Expansion
 
     private data object Unexpanded : Expansion
 
     private data object Closed : Expansion
 
-    private class Expanded(
+    class Expanded(
         val file: ElixirFile,
         val indexed: ProjectModules.Indexed,
         val inputs: ProjectModules.Inputs,
@@ -127,8 +127,9 @@ internal object KeyAtom {
             }
     }
 
+    /** The expansion of [at]'s file, where [expansion] gives one. */
     @RequiresReadLock
-    private fun expanded(at: PsiElement): Expanded? = at.containingFile?.let(::expansion) as? Expanded
+    fun expanded(at: PsiElement): Expanded? = at.containingFile?.let(::expansion) as? Expanded
 
     /**
      * [file]'s expansion; `null` in dumb mode, where its SDK gives no inputs, and where the expander may not run on this

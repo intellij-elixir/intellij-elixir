@@ -39,7 +39,8 @@ import java.util.IdentityHashMap
 object Expander {
     /**
      * [ast] expanded from [state] and [env] as Elixir at [level] expands it, with [exports] standing for the modules
-     * Elixir would load, [structs] for their structs and [appEnv] for the application environment, up to the first
+     * Elixir would load, [structs] for their structs, [appEnv] for the application environment and [clauses] for the
+     * clauses their macros run, without which each stops as an [Expansion.Opaque], up to the first
      * error Elixir raises or the first node that isn't ported. [observer] is told of each node reached, and
      * [counters] gives each macro expansion its hygiene counter. An error Elixir reports and carries on after isn't
      * returned, and a definition or module [ast] defines is never compiled; [expandFile] does both.
@@ -54,7 +55,8 @@ object Expander {
         appEnv: AppEnv,
         observer: ExpansionObserver = ExpansionObserver.NONE,
         counters: Counters = Counters(),
-    ): Expansion = expand(ast, state, env, Run(level, observer, exports, structs, appEnv, counters))
+        clauses: ModuleClauses.Lookup = ModuleClauses.Lookup.NONE,
+    ): Expansion = expand(ast, state, env, Run(level, observer, exports, structs, appEnv, counters, clauses = clauses))
 
     internal fun expand(ast: ElixirAst, state: ExState, env: Env, run: Run): Expansion {
         val from = run.pending.size

@@ -163,9 +163,12 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
         return destinationsAtCaret(render)
     }
 
-    /** Where Go to Declaration at the caret lands: each target as [render] writes it, sorted. */
-    protected fun destinationsAtCaret(render: (PsiElement) -> String): String =
-        when (val navigation = myFixture.gtduNavigationAtCaret()) {
+    /** Where [navigation], Go to Declaration at the caret, lands: each target as [render] writes it, sorted. */
+    protected fun destinationsAtCaret(
+        render: (PsiElement) -> String,
+        navigation: GtduNavigation = myFixture.gtduNavigationAtCaret(),
+    ): String =
+        when (navigation) {
             is GtduNavigation.GotoDeclaration ->
                 navigation.targets.map { target -> read { render(target.destination!!) } }.sorted().joinToString("\n")
             GtduNavigation.None -> "none"

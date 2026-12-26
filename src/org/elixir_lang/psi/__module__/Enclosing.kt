@@ -61,8 +61,9 @@ fun outermostQuote(element: PsiElement): Call? = generateSequence(enclosingQuote
 @RequiresReadLock
 fun isInBody(enclosing: Call, element: PsiElement): Boolean = PsiTreeUtil.isAncestor(enclosing.body(), element, false)
 
+/** [enclosingQuoteOrModular] within [element]'s file, so `null` in a template outside any it writes. */
 @RequiresReadLock
-private fun enclosingInFile(element: PsiElement, view: (Call) -> SyntacticCall): Call? =
+internal fun enclosingInFile(element: PsiElement, view: (Call) -> SyntacticCall): Call? =
     innermostQuoteOrModular(Unquote.escaped(element, view) ?: element, view)
 
 /** The innermost `quote` or modular in [element]'s file whose body holds [element], where it is written. */

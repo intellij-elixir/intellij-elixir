@@ -14,6 +14,12 @@ import java.util.IdentityHashMap
 internal class EnvIndex(private val top: Env) {
     /** @property body where the call's `do` body ([doBody]) is written, `null` where it has none */
     private class Entry(val start: Int, val end: Int, val env: Env, val body: TextRange?) {
+        /** Whether a node entered at this origin after the first was in an env with other aliases or imports. */
+        var renames = false
+
+        /** The modules an env a node entered at this origin was in requires. */
+        var alsoRequired: MutableSet<String>? = null
+
         /** How the node entered first dispatched, `null` where it didn't. */
         var dispatch: Dispatch? = null
 
@@ -64,9 +70,13 @@ internal class EnvIndex(private val top: Env) {
 
     fun entering(node: ElixirAst, env: Env) {
         val origin = node.meta.origin
-        byRange.computeIfAbsent(key(origin.startOffset, origin.endOffset)) {
+        val entry = byRange.computeIfAbsent(key(origin.startOffset, origin.endOffset)) {
             Entry(origin.startOffset, origin.endOffset, env, (node as? ElixirAst.Call)?.let(::doBody)?.meta?.origin)
                 .also { byNode?.put(node, it) }
+        }
+        if (!entry.env.namesAs(env)) entry.renames = true
+        if (entry.env.requires != env.requires) {
+            (entry.alsoRequired ?: HashSet<String>().also { entry.alsoRequired = it }) += env.requires
         }
         sorted = null
     }
@@ -115,6 +125,26 @@ internal class EnvIndex(private val top: Env) {
             Dispatch.Kind.IMPORTED_MACRO, Dispatch.Kind.REMOTE_MACRO, Dispatch.Kind.LOCAL_MACRO -> true
             Dispatch.Kind.IMPORTED_FUNCTION, Dispatch.Kind.REMOTE_FUNCTION, Dispatch.Kind.LOCAL_FUNCTION, null -> false
         }
+
+    /**
+     * Whether the expansion of the node whose origin is [range], a macro's output included, entered a node there in an env
+     * of other aliases or imports than the first's.
+     */
+    fun renames(range: TextRange): Boolean = byRange[key(range.startOffset, range.endOffset)]?.renames == true
+
+    /**
+     * Whether [module] may be required somewhere in the expansion of the node whose origin is [range], a macro's output
+     * included: an env a node there was entered in requires it, or the expansion didn't finish.
+     */
+    fun mayRequire(range: TextRange, module: String): Boolean {
+        val entry = byRange[key(range.startOffset, range.endOffset)] ?: return true
+
+        return !finished(range) || module in entry.env.requires || entry.alsoRequired?.contains(module) == true
+    }
+
+    /** Whether this env and [other] hold the same aliases and imports. */
+    private fun Env.namesAs(other: Env): Boolean =
+        this === other || aliases == other.aliases && functions == other.functions && macros == other.macros
 
     /** [range]'s env as [placed] reads it. */
     fun at(range: TextRange): Env = placed(range).env

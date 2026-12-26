@@ -80,6 +80,7 @@ import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Lowering
 import org.elixir_lang.mix.TestFinder
+import org.elixir_lang.model.psi.config.KeyAtom
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.AtOperation
@@ -182,20 +183,22 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         withoutInputs: () -> List<Found>,
         reach: (At) -> List<Reached>,
     ): Answer =
-        inputs(element)?.let { answerAt(use, element, it, readsEnv, reach) } ?: Answer(withoutInputs(), Uncertain.NO_EXPANSION)
+        basis(element, if (use is Use.Remote) use.module else element)
+            ?.let { answerAt(use, element, it, readsEnv, reach) }
+            ?: Answer(withoutInputs(), Uncertain.NO_EXPANSION)
 
     /**
-     * [use]'s answer: what [reach] reaches where [element] is, its file expanded with [inputs]; marked by the env there
-     * only where the use [readsEnv].
+     * [use]'s answer: what [reach] reaches where [element] is, read on [basis]; marked by the env there only where the use
+     * [readsEnv].
      */
     private fun answerAt(
         use: Use,
         element: PsiElement,
-        inputs: ProjectModules.Inputs,
+        basis: Basis,
         readsEnv: Boolean = true,
         reach: (At) -> List<Reached>,
     ): Answer {
-        val at = at(element, inputs, readsEnv) ?: return Answer(emptyList(), Uncertain.NO_EXPANSION)
+        val at = at(element, basis, readsEnv) ?: return Answer(emptyList(), Uncertain.NO_EXPANSION)
         val found = reach(at).mapNotNull { found(it, use, at.uncertain) }
 
         return Answer(found, at.gaps.firstOrNull())
@@ -422,7 +425,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     internal fun answer(use: Use.OfCall, inputs: ProjectModules.Inputs): Answer {
         ThreadingAssertions.assertReadAccess()
 
-        return answerAt(use, use.entrance, inputs) { at -> called(at, use) }
+        return answerAt(use, use.entrance, Basis(inputs)) { at -> called(at, use) }
     }
 
     /**
@@ -758,7 +761,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val aliased = if (at.uncertain == null) null else aliasNames(qualifier)
         val reached = withIndexed(at, module, found, name, arity, remote = true, located = located, aliased = aliased)
 
-        val required by lazy { use == null || requires(at, qualifier, use) }
+        val required by lazy { use == null || requires(at, module, qualifier, use) }
 
         return reached.map {
             val macro = Applicability.needsRequire(it.defined.declaration.capabilities)
@@ -772,13 +775,15 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * to its kind ([requiresIn]), in the env its dispatch read, the one [qualifier] left in the file's expansion, so a
      * `require` written in [qualifier] counts too. Past where the env is known a `require` may be missing from it, code a
      * `quote` returns is decided where it is injected, and where the expansion didn't dispatch the use that env isn't
-     * known, so it may.
+     * known, so it may. In a template, whose nodes the expansion doesn't tell apart, it may call [module]'s where the
+     * expansion of the template [may require][EnvIndex.mayRequire] it anywhere.
      */
-    private fun requires(at: At, qualifier: PsiElement, use: Use.OfCall): Boolean =
-        at.uncertain != null ||
-            QuoteMacro.encloses(use.entrance) ||
-            (at.entered?.receivers?.at(qualifier) as? ReceiverIndex.Receiver.Module)
-                ?.let { requiresIn(it.name, use, it.env) } ?: true
+    private fun requires(at: At, module: String, qualifier: PsiElement, use: Use.OfCall): Boolean {
+        if (at.uncertain != null || QuoteMacro.encloses(use.entrance)) return true
+        val entered = at.entered ?: return at.indexed.envs.mayRequire(at.range, module) || requiresIn(module, use, at.env)
+
+        return (entered.receivers.at(qualifier) as? ReceiverIndex.Receiver.Module)?.let { requiresIn(it.name, use, it.env) } ?: true
+    }
 
     /** Whether [use] may call [module]'s macros in [env], by the rule the expansion applies to its kind. */
     private fun requiresIn(module: String, use: Use.OfCall, env: Env): Boolean =
@@ -893,7 +898,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     override fun visible(position: CompletionPosition): List<Visible> {
         ThreadingAssertions.assertReadAccess()
 
-        return inputs(position.element)?.let { visibleWith(position, it) } ?: visibleWithoutInputs(position)
+        return basis(position.element, name = position.module)
+            ?.let { visibleWith(position, it) }
+            ?: visibleWithoutInputs(position)
     }
 
     /**
@@ -918,21 +925,21 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     internal fun visible(position: Call, inputs: ProjectModules.Inputs): List<Visible> {
         ThreadingAssertions.assertReadAccess()
 
-        return visibleWith(CompletionPosition.OfCall(position), inputs)
+        return visibleWith(CompletionPosition.OfCall(position), Basis(inputs))
     }
 
-    private fun visibleWith(position: CompletionPosition, inputs: ProjectModules.Inputs): List<Visible> =
+    private fun visibleWith(position: CompletionPosition, basis: Basis): List<Visible> =
         when (position) {
             is CompletionPosition.OfCall ->
                 if (position.call is Qualified) {
-                    visibleAfterQualifier(position, inputs)
+                    visibleAfterQualifier(position, basis)
                 } else {
-                    visibleAt(position.call, inputs, position.prefix)
+                    visibleAt(position.call, basis, position.prefix)
                 }
-            is CompletionPosition.At -> visibleAt(position.element, inputs)
+            is CompletionPosition.At -> visibleAt(position.element, basis)
             is CompletionPosition.AfterDot, is CompletionPosition.Capture, is CompletionPosition.Mfa ->
-                visibleAfterQualifier(position, inputs)
-            is CompletionPosition.DefinitionHead -> visibleAtDefinitionHead(position.call, inputs)
+                visibleAfterQualifier(position, basis)
+            is CompletionPosition.DefinitionHead -> visibleAtDefinitionHead(position.call, basis)
         }
 
     /**
@@ -941,9 +948,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * clause written in the module defines, an injected default not counting; [call]'s own name left out; each name once
      * ([eachNameOnce]), as written, else an injected default, else a callback.
      */
-    private fun visibleAtDefinitionHead(call: Call, inputs: ProjectModules.Inputs): List<Visible> {
+    private fun visibleAtDefinitionHead(call: Call, basis: Basis): List<Visible> {
         val capabilities = CallDefinitionClause.capabilities(call) ?: return emptyList()
-        val at = at(call, inputs, readsEnv = true) ?: return emptyList()
+        val at = at(call, basis, readsEnv = true) ?: return emptyList()
         val ofForm = { defined: Defined -> defined.declaration.capabilities == capabilities }
         val (injected, written) = ownDefined(at, null).filter { it.element != call }.partition(Defined::injected)
         val callbacks = behaviours(at).flatMap { behaviour -> callbacks(at, at.locate(behaviour), behaviour, null) }
@@ -980,8 +987,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * The public definitions of the module [position]'s qualifier names: in quoted code that names a module the env here
      * can't, the module each module the code is injected into dispatches the call to.
      */
-    private fun visibleAfterQualifier(position: CompletionPosition, inputs: ProjectModules.Inputs): List<Visible> {
-        val at = at(position.element, inputs, readsEnv = true) ?: return emptyList()
+    private fun visibleAfterQualifier(position: CompletionPosition, basis: Basis): List<Visible> {
+        val at = at(position.element, basis, readsEnv = true) ?: return emptyList()
         val qualifier = position.module ?: return emptyList()
         val defined = when {
             isOpenQuoted(at, qualifier) -> remoteWhereQuoted(at, qualifier)
@@ -1002,8 +1009,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * reads the index, its definitions of each name starting with [prefix], as [called] reads one name, each
      * [offeredOnce].
      */
-    private fun visibleAt(position: PsiElement, inputs: ProjectModules.Inputs, prefix: String = ""): List<Visible> {
-        val at = at(position, inputs, readsEnv = true) ?: return emptyList()
+    private fun visibleAt(position: PsiElement, basis: Basis, prefix: String = ""): List<Visible> {
+        val at = at(position, basis, readsEnv = true) ?: return emptyList()
         // Quoted code sees what each module it is injected into defines, as [called] reads it, and no index.
         val quoted = isQuoted(at, position)
         val placed = if (quoted) placementsAt(at, position) else emptyList()
@@ -1405,7 +1412,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     override fun qualifiedModule(call: Qualified): QualifiedModule {
         ThreadingAssertions.assertReadAccess()
 
-        return at(call)?.let { module(it, call.qualifier(), member = null) } ?: QualifiedModule.Unknown
+        return at(call, name = call.qualifier())?.let { module(it, call.qualifier(), member = null) } ?: QualifiedModule.Unknown
     }
 
     /**
@@ -1422,7 +1429,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         ThreadingAssertions.assertReadAccess()
 
         val member = alias.multipleAliasesMember()
-        val at = at(qualifiedCallOf(alias) ?: member?.qualifier ?: alias) ?: return QualifiedModule.Unknown
+        val at = at(qualifiedCallOf(alias) ?: member?.qualifier ?: alias, name = alias) ?: return QualifiedModule.Unknown
         val routed = routeArguments(at, alias).routedModules()
 
         return when (routed.size) {
@@ -1532,9 +1539,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         return at(node, readsEnv = false)?.let { routeArguments(it, node) }.orEmpty()
     }
 
-    /** What [node], in [at]'s file, is to each route made of it, in every module the file's expansion compiled. */
+    /** What [node] is to each route made of it, in every module the file's expansion compiled. */
     private fun routeArguments(at: At, node: PsiElement): Set<RouteArgument> =
-        ProjectModules.results(at.expansion).flatMapTo(HashSet()) { it.routeArguments[node.textRange].orEmpty() }
+        if (at.entered == null) emptySet()
+        else ProjectModules.results(at.expansion).flatMapTo(HashSet()) { it.routeArguments[node.textRange].orEmpty() }
 
     /**
      * The value [read] takes where its file's expansion logged it: the reads whose `@` has [read]'s range as its origin,
@@ -1619,7 +1627,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * or the use doesn't read it ([readsEnv]). The file is expanded ([expansion]) only once one of these is read.
      *
      * A use in a template is where [file] compiles the template: [range] is there, and [template] is the lowering of the
-     * template's own file, which no expansion enters.
+     * template's own file, which no expansion enters, and [templatePlaced] the env the use is read in.
      *
      * @property reads how it reads other modules' copies and `.beam`s' mirrors
      * @property gaps why a lookup from here could not say a name is missing, [uncertain] first, then in the order met
@@ -1633,12 +1641,13 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         readsEnv: Boolean,
         val reads: Reads,
         private val template: Lazy<Lowering>? = null,
+        private val templatePlaced: EnvIndex.Placed? = null,
     ) {
         val indexed: ProjectModules.Indexed by index
 
         /** What the expansion recorded of the nodes of the use's file; `null` in a template. */
         val entered: ProjectModules.Indexed? get() = if (template == null) indexed else null
-        private val placed by lazy(LazyThreadSafetyMode.NONE) { indexed.envs.placed(range) }
+        private val placed by lazy(LazyThreadSafetyMode.NONE) { templatePlaced ?: indexed.envs.placed(range) }
         val expansion: FileExpansion get() = indexed.expansion
         val env: Env get() = placed.env
         val lowering: Lowering get() = template?.value ?: indexed.lowering
@@ -1676,17 +1685,39 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             reads.locateEach(file, several, module, inputs).also { if (null in it) gap(Uncertain.MODULE) }.filterNotNull()
     }
 
-    /** `null` where the file's SDK gives no inputs. */
-    private fun inputs(element: PsiElement): ProjectModules.Inputs? {
+    /** What an element is read on: its file expanded with [inputs], or, in a template, how [template] reads it. */
+    private class Basis(val inputs: ProjectModules.Inputs, val template: TemplateRun.Reading.In? = null)
+
+    /**
+     * What [element] is read on, where [name] is what is read there, as [TemplateRun.reading] takes it; `null` where its
+     * file's SDK gives no inputs, and in a template no run compiles, or whose own Elixir may change what [name] names.
+     */
+    private fun basis(element: PsiElement, name: PsiElement?): Basis? {
         val file = element.containingFile as? ElixirFile ?: return null
 
-        return (SdkInputs.getInstance(file.project).inputsFor(file) as? SdkInputs.Answer.Ready)?.inputs
+        return when (val answer = SdkInputs.getInstance(file.project).inputsFor(file)) {
+            is SdkInputs.Answer.Ready -> Basis(answer.inputs)
+            SdkInputs.Answer.Template ->
+                KeyAtom.injectedSigil(element)
+                    ?.let { TemplateRun.reading(element, it, name) as? TemplateRun.Reading.In }
+                    ?.let { Basis(it.run.inputs, it) }
+            else -> null
+        }
     }
 
-    private fun at(element: PsiElement, inputs: ProjectModules.Inputs, readsEnv: Boolean): At? {
+    private fun at(element: PsiElement, basis: Basis, readsEnv: Boolean): At? {
         val file = element.containingFile as? ElixirFile ?: return null
         if (DumbService.isDumb(file.project)) return null
         val holder = ProjectModules.getInstance(file.project)
+        val inputs = basis.inputs
+
+        basis.template?.let { reading ->
+            val run = reading.run
+            val lowering = lazy(LazyThreadSafetyMode.NONE) { Lowering.of(file, inputs.level) }
+            val through = if (ExpanderThreads.mayExpand()) reads else HeldOnly
+
+            return At(run.file, run.sigil, inputs, holder, lazyOf(run.indexed), readsEnv, through, lowering, reading.placed)
+        }
 
         val (index, through) =
             if (ExpanderThreads.mayExpand()) lazy(LazyThreadSafetyMode.NONE) { Computing.indexed(file, inputs) } to reads
@@ -1695,8 +1726,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         return At(file, element.textRange, inputs, holder, index, readsEnv, through)
     }
 
-    /** [element]'s [At] over its file's [inputs]; `null` where there are no inputs or no [At]. */
-    private fun at(element: PsiElement, readsEnv: Boolean = true): At? = inputs(element)?.let { at(element, it, readsEnv) }
+    /** [element]'s [At] on its [basis], where [name] is what is read there; `null` where there is none or no [At]. */
+    private fun at(element: PsiElement, readsEnv: Boolean = true, name: PsiElement = element): At? =
+        basis(element, name)?.let { at(element, it, readsEnv) }
 
     /** [at], for what the expansion recorded of [element]'s own node; `null` also in a template. */
     private fun atOwnNode(element: PsiElement, readsEnv: Boolean = false): At? =
@@ -2740,7 +2772,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      */
     private fun callsItsFormsMacro(call: Call, node: ElixirAst.Call, inputs: ProjectModules.Inputs): Boolean {
         val module = DeclaringForm.shapedForm(call)?.let(DeclaringForm::macroModule) ?: return false
-        val at = at(call, inputs, readsEnv = true) ?: return false
+        val at = at(call, Basis(inputs), readsEnv = true) ?: return false
         val receiver = if (call is Qualified) {
             receiver(at, call.qualifier())
         } else {

@@ -1066,6 +1066,31 @@ internal class ProjectModules(private val project: Project) {
         return loaded.filterKeys { it !in own }.map { (name, answer) -> FollowedModule(name, answer.exports, answer.struct) }
     }
 
+    /**
+     * [ast], a node expanded on its own in [env], with the modules [asker] loads. Without [clauses] each macro of theirs
+     * stops it as an [Expansion.Opaque].
+     */
+    @RequiresReadLock
+    fun expand(
+        ast: ElixirAst,
+        env: Env,
+        inputs: Inputs,
+        asker: PsiFile,
+        clauses: ModuleClauses.Lookup = ModuleClauses.Lookup.NONE,
+    ): Expansion =
+        hop {
+            Expander.expand(
+                ast,
+                ExState.empty(inputs.level),
+                env,
+                inputs.level,
+                { exports(asker, it, inputs) },
+                { struct(asker, it, inputs) },
+                appEnv(inputs, asker),
+                clauses = clauses,
+            )
+        }
+
     /** The app env a default build of the project sees, for an expansion that keeps no stamps, of the `.app` files [asker] loads. */
     @RequiresReadLock
     fun appEnv(inputs: Inputs, asker: PsiFile): AppEnv = appEnv(inputs, Stamps(), null, asker, { null }, null, emptyMap(), null) {}
