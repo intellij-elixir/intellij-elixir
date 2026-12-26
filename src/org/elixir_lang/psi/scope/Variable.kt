@@ -410,13 +410,9 @@ abstract class Variable : PsiScopeProcessor {
     private fun execute(match: Type, state: ResolveState): Boolean =
             executeLeftOperand(match, state)
 
-    private fun execute(match: UnaryOperation, state: ResolveState): Boolean {
-        val operator = match.operator()
-        val operatorText = operator.text
-
-        // pinned expressions cannot be declared at pin site
-        return operatorText == "^" || execute(match as Call, state)
-    }
+    private fun execute(match: UnaryOperation, state: ResolveState): Boolean =
+            // pinned expressions cannot be declared at pin site
+            BindingPattern.isPin(match) || execute(match as Call, state)
 
     private fun executeLeftOperand(match: Infix, state: ResolveState): Boolean =
             match.leftOperand()?.let { execute(it, state) } ?: true

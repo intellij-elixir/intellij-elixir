@@ -123,7 +123,7 @@ object BindingPattern {
     fun pinOf(element: PsiElement): PsiElement? =
         generateSequence(element) { it.parent }.takeWhile { !isBody(it) }.firstOrNull(::isPin)
 
-    private fun isPin(element: PsiElement): Boolean = element is UnaryOperation && element.operator().text == "^"
+    internal fun isPin(element: PsiElement): Boolean = element is UnaryOperation && element.operator().text == "^"
 
     private fun isBody(element: PsiElement): Boolean =
         element is PsiFile || element is ElixirDoBlock || element is ElixirStabBody && !isGrouping(element)
