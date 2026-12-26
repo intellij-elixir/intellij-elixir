@@ -108,27 +108,45 @@ internal class StructBraces(val struct: ElixirStructOperation?, private val writ
     }
 }
 
+/** The fields of the struct [struct] writes, where its name is a module's and the source [feature] reads knows them. */
+@RequiresReadLock
+internal fun structFields(struct: ElixirStructOperation, feature: Feature): List<StructField>? =
+    moduleNamed(struct)?.let { name ->
+        val source = sourceFor(feature)
+
+        if (name is QualifiableAlias) source.structFields(name) else source.definedStruct(name).fields
+    }
+
+/**
+ * [struct]'s name where it names a module: `__MODULE__`, or an alias whose head is an alias or `__MODULE__`, not a
+ * variable or an attribute.
+ */
+private fun moduleNamed(struct: ElixirStructOperation): PsiElement? =
+    structName(struct)?.takeIf { name ->
+        val head = if (name is QualifiableAlias) firstSegment(name) else name
+
+        head is ElixirAlias || __MODULE__.isUse(head)
+    }
+
 /**
  * Where IEx offers a struct's fields: the caret is the last pair of `%Alias{...}`, or of `%Alias{s | ...}`, the pairs before
  * it keywords.
  *
- * @property struct the struct's name: an alias whose head is an alias or `__MODULE__`, as Elixir's `__aliases__`, or
- *   `__MODULE__` itself
+ * @property struct the struct, whose name is a module's: an alias whose head is an alias or `__MODULE__`, as Elixir's
+ *   `__aliases__`, or `__MODULE__` itself
  * @property given the keys the pairs before the caret give
  */
-internal class FieldPoint private constructor(val struct: PsiElement, val given: Set<String>) {
+internal class FieldPoint private constructor(private val struct: ElixirStructOperation, val given: Set<String>) {
     /** The fields of [struct], where the source completion reads knows them. */
     @RequiresReadLock
-    fun fields(): List<StructField>? = sourceFor(Feature.COMPLETION).let { source ->
-        if (struct is QualifiableAlias) source.structFields(struct) else source.definedStruct(struct).fields
-    }
+    fun fields(): List<StructField>? = structFields(struct, Feature.COMPLETION)
 
     companion object {
         /** The [FieldPoint] at [start], where the name being typed starts; `null` where IEx offers no fields there. */
         @RequiresReadLock
         fun at(file: PsiFile, start: Int): FieldPoint? {
             val braces = StructBraces.at(CaretContext.leafBefore(file, start)) ?: return null
-            val struct = braces.struct?.let(::moduleNamed) ?: return null
+            val struct = braces.struct?.takeIf { moduleNamed(it) != null } ?: return null
             if (!braces.startsKey) return null
             val written = braces.pairs
             val pairs = if (written.isEmpty()) emptyList() else written.drop(1).split { it.elementType == ElixirTypes.COMMA }
@@ -138,17 +156,6 @@ internal class FieldPoint private constructor(val struct: PsiElement, val given:
 
             return FieldPoint(struct, given.toSet())
         }
-
-        /**
-         * [struct]'s name where it names a module: `__MODULE__`, or an alias whose head is an alias or `__MODULE__`, not a
-         * variable or an attribute.
-         */
-        private fun moduleNamed(struct: ElixirStructOperation): PsiElement? =
-            structName(struct)?.takeIf { name ->
-                val head = if (name is QualifiableAlias) firstSegment(name) else name
-
-                head is ElixirAlias || __MODULE__.isUse(head)
-            }
 
         /** The name of the keyword key [first], a pair's first code, starts; `null` where it starts none. */
         private fun keywordKey(first: PsiElement): String? =
