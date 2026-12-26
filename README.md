@@ -377,7 +377,7 @@ If you've already created a `mix` project, you can load it as an Elixir project 
 9. (Optional) Uncheck "Fetch deps with mix" if you don't want to run `mix deps.get` when importing the project
     * If "Fetch deps with mix" is checked, `mix local.hex --force`, `mix local.rebar --force` and `mix deps.get` run with the Elixir SDK you picked, and with mise's environment if you ticked "Use mise's environment for Mix and the build" when you picked it.
 10. Click Next
-11. All directories with `mix.exs` files will be selected as "Mix projects to import".  To import just the main project and not its dependencies, click Unselect All.
+11. The Mix projects found in the directory will be selected as "Mix projects to import".  Fetched dependencies, test fixtures and `priv` templates aren't listed.  To import just the main project, click Unselect All.
 12. Check the box next to the project root to use only its `mix.exs`.  (It will likely be the first checkbox at the top.)
 13. Click Finish. Every module the import makes gets the Elixir SDK you picked.
 

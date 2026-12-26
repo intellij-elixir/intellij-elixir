@@ -10,6 +10,7 @@ import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
+import com.intellij.util.PathUtil
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.mix.project.found.Umbrellas
@@ -86,7 +87,8 @@ object ProjectModuleSetupValidator {
      * [umbrellaApps], in each of its umbrella apps under it, and each folder under [root] holding deps
      * ([Umbrellas.depsFoldersOf]) of [root], of those apps or of any of [contentRootUrls], as the deps sync reads them. A
      * folder at or inside another of [contentRootUrls] under [root] is left out: that root's own entry marks it. So is a
-     * source path that is a file, as `elixirc_paths:` may name one. [decided] is given each path before that.
+     * source path that is a file, as `elixirc_paths:` may name one. [decided] is given each path before that. A source
+     * folder whose nearest folder above it here has the same mark is left out too, as `test/support` is under `test`.
      */
     @RequiresReadLock
     fun foldersToMark(
@@ -110,16 +112,20 @@ object ProjectModuleSetupValidator {
             .mapNotNull { depsPath -> FileUtil.getRelativePath(root.path, depsPath, '/') }
             .map { it to FolderMark.EXCLUDED }
 
-        return (canonical + depsFolders)
-            .groupBy { (relativePath, _) -> Umbrellas.folderKey(joined(root.path, relativePath)) }.values
-            .asSequence()
+        val marked = (canonical + depsFolders)
+            .groupBy { (relativePath, _) -> Umbrellas.folderKey(joined(root.path, relativePath)) }
             // Deps kept in a folder named as a canonical source folder are excluded all the same.
-            .map { marks -> marks.firstOrNull { (_, folderMark) -> folderMark == FolderMark.EXCLUDED } ?: marks.first() }
-            .map { (relativePath, folderMark) -> MixFolder(joined(rootUrl, relativePath), relativePath, folderMark) }
-            .filterNot { covered(it.url) }
-            .onEach { decided(joined(root.path, it.relativePath)) }
-            .filter { it.folderMark == FolderMark.EXCLUDED || root.findFileByRelativePath(it.relativePath)?.isDirectory != false }
-            .toList()
+            .mapValues { (_, marks) -> marks.firstOrNull { (_, folderMark) -> folderMark == FolderMark.EXCLUDED } ?: marks.first() }
+            .mapValues { (_, mark) -> MixFolder(joined(rootUrl, mark.first), mark.first, mark.second) }
+            .filterValues { !covered(it.url) }
+            .onEach { (_, folder) -> decided(joined(root.path, folder.relativePath)) }
+            .filterValues { it.folderMark == FolderMark.EXCLUDED || root.findFileByRelativePath(it.relativePath)?.isDirectory != false }
+
+        return marked.filterNot { (key, folder) ->
+            val nearestAbove = generateSequence(PathUtil.getParentPath(key)) { PathUtil.getParentPath(it).takeIf(String::isNotEmpty) }
+                .firstNotNullOfOrNull(marked::get)
+            folder.folderMark != FolderMark.EXCLUDED && nearestAbove?.folderMark == folder.folderMark
+        }.values.toList()
     }
 
     private fun joined(folder: String, relativePath: String): String =

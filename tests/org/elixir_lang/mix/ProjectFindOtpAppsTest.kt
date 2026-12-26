@@ -1,9 +1,11 @@
 package org.elixir_lang.mix
 
 import com.intellij.openapi.progress.EmptyProgressIndicator
+import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.vfs.VirtualFile
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.mix.project.OtpApp
+import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
 import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.mix.project.mixExsReturning
 
@@ -171,6 +173,76 @@ class ProjectFindOtpAppsTest : PlatformTestCase() {
         assertEquals(listOf("/backend"), appPaths("folder"))
     }
 
+    fun testATestFixturesMixExsIsNotAnApp() {
+        addMixExs("proj", "proj")
+        addMixExs("proj/test/fixtures/x", "x")
+
+        assertEquals(listOf("/"), appPaths("proj"))
+    }
+
+    fun testAPrivTemplatesMixExsIsNotAnApp() {
+        addMixExs("proj", "proj")
+        addMixExs("proj/priv/templates/gen", "gen")
+
+        assertEquals(listOf("/"), appPaths("proj"))
+    }
+
+    fun testNoCanonicallyMarkedFolderOfAMixProjectHoldsAnApp() {
+        val unknownPaths = "[app: :proj, elixirc_paths: Paths.all()]"
+        val rows = listOf(
+            "lib", "web", "spec", "test", ".elixir_ls", "assets/node_modules/phoenix", "assets/node_modules/phoenix_html",
+            "cover", "doc", "logs",
+        ).map { it to unknownPaths } + ("dev" to """[app: :proj, elixirc_paths: ["lib", "dev"]]""")
+
+        val held = rows.withIndex().filter { (index, row) ->
+            val (folder, keywords) = row
+            addMixExsReturning("proj$index", keywords)
+            addMixExs("proj$index/$folder/x", "x")
+            appPaths("proj$index") != listOf("/")
+        }.map { (_, row) -> row.first }
+
+        assertEquals("the marked folders an app is found in", emptyList<String>(), held)
+    }
+
+    /** The fixture's folder is its module's source root. */
+    fun testAScannedRootInsideASourceFolderIsWalked() {
+        addMixExs("folder/backend", "backend")
+
+        val sourceRoot = rootOf("")
+        assertTrue("$sourceRoot is a source root", sourceRoot in ModuleRootManager.getInstance(module).sourceRoots)
+        assertEquals(listOf("/folder/backend"), appPaths(""))
+        assertEquals(listOf("/backend"), appPaths("folder"))
+    }
+
+    fun testAppsUnderLibOfARootThatIsNoMixProjectAreFound() {
+        addMixExs("folder/lib/a", "a")
+        addMixExs("folder/lib/b", "b")
+
+        assertEquals(listOf("/lib/a", "/lib/b"), appPaths("folder"))
+    }
+
+    fun testAnUmbrellaAppNamedWebIsAnApp() {
+        addMixExsReturning("umbrella", "[apps_path: Paths.apps()]")
+        addMixExs("umbrella/apps/web", "web")
+
+        assertEquals(listOf("/", "/apps/web"), appPaths("umbrella"))
+    }
+
+    /** An umbrella compiles and tests nothing of its own, so its `test` is a folder like any other. */
+    fun testAMixProjectInAnUmbrellasOwnTestIsAnApp() {
+        myFixture.addFileToProject("umbrella/mix.exs", UMBRELLA_MIX_EXS)
+        addMixExs("umbrella/test/x", "x")
+
+        assertEquals(listOf("/", "/test/x"), appPaths("umbrella"))
+    }
+
+    fun testAProjectThatCompilesItsOwnFolderStillHoldsApps() {
+        addMixExsReturning("proj", """[app: :proj, elixirc_paths: ["."]]""")
+        addMixExs("proj/inner", "inner")
+
+        assertEquals(listOf("/", "/inner"), appPaths("proj"))
+    }
+
     fun testAppsComeInNameOrderIgnoringCase() {
         addMixExs("folder/x", "gamma")
         addMixExs("folder/y", "beta")
@@ -196,8 +268,12 @@ class ProjectFindOtpAppsTest : PlatformTestCase() {
 
     private fun rootOf(rootDirectory: String): VirtualFile = myFixture.tempDirFixture.getFile(rootDirectory)!!
 
-    /** The apps the scan finds under [rootDirectory], in its order. */
-    private fun appsUnder(rootDirectory: String): List<OtpApp> = Project.findOtpApps(rootOf(rootDirectory), EmptyProgressIndicator())
+    /** The apps the scan finds under [rootDirectory], in its order: the same in an open project as in an import, before there is one. */
+    private fun appsUnder(rootDirectory: String): List<OtpApp> {
+        val imported = Project.findOtpApps(null, rootOf(rootDirectory), EmptyProgressIndicator())
+        assertEquals("in the open project", imported, Project.findOtpApps(project, rootOf(rootDirectory), EmptyProgressIndicator()))
+        return imported
+    }
 
     /** Each app's path relative to [rootDirectory], so `/` is the app at the root, in the scan's order. */
     private fun appPathsInScanOrder(rootDirectory: String): List<String> {

@@ -37,6 +37,7 @@
         <postStartupActivity implementation="org.elixir_lang.sdk.SdkVersionsStartupActivity"/>
         <postStartupActivity implementation="org.elixir_lang.mix.DepsCheckerStartupActivity"/>
         <postStartupActivity implementation="org.elixir_lang.mix.sync.MixLibraryReconcileStartupActivity"/>
+        <postStartupActivity implementation="org.elixir_lang.mix.project.found.OpenScan"/>
         <postStartupActivity implementation="org.elixir_lang.facet.StandInMigration"/>
         <postStartupActivity implementation="org.elixir_lang.sdk.elixir.SdkRenamesRepairAtOpen"/>
         <postStartupActivity implementation="org.elixir_lang.sdk.erlang.PairingRepairsStartup"/>
