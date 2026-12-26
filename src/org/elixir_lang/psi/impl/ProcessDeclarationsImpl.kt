@@ -367,6 +367,8 @@ object ProcessDeclarationsImpl {
     ): Boolean =
         type
             .leftOperand()
+            // the value of a typed segment is read, but in a pattern
+            ?.takeIf { processor !is Variable || BindingPattern.binds(type) }
             ?.let { processor.execute(it, state) }
             ?: true
 
