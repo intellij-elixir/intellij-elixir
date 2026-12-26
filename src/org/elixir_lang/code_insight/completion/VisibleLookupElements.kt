@@ -83,7 +83,9 @@ fun unqualifiedLookupElements(
     return visible
         .filter { callableUnqualified(it.lookupName, level) }
         .distinctBy(::offeredAs)
-        .mapNotNull { lookupElement(it, appendParentheses) }
+        .mapNotNull { entry ->
+            lookupElement(entry, appendParentheses)?.apply { putUserData(INDEX_ONLY, entry.indexOnly) }
+        }
 }
 
 /**
