@@ -25,7 +25,6 @@ import org.elixir_lang.model.psi.placePointer
 import org.elixir_lang.psi.ElixirVariable
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.operation.Match
-import org.elixir_lang.psi.UnaryOperation
 import org.elixir_lang.psi.UnqualifiedBracketOperation
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 import org.elixir_lang.psi.__module__.CompiledBy
@@ -288,19 +287,10 @@ class VariableSymbol(
         /** A read of the match is already ruled out, so a match enclosing [element] within its definition binds it. */
         @RequiresReadLock
         private fun isVariableDeclaration(element: PsiElement): Boolean =
-            !isPinnedSite(element) &&
+            BindingPattern.pinOf(element) == null &&
                 generateSequence(element) { it.parent }
                     .takeWhile { it !is PsiFile && !(it is Call && CallDefinitionClause.`is`(it)) }
                     .any { it is Match }
-
-        @RequiresReadLock
-        private fun isPinnedSite(element: PsiElement): Boolean =
-            generateSequence(element) { it.parent }
-                .filterIsInstance<UnaryOperation>()
-                .any { unary ->
-                    unary.operator().text == "^" &&
-                        unary.operand()?.let { operand -> PsiTreeUtil.isAncestor(operand, element, false) } == true
-                }
 
         @RequiresReadLock
         fun isHead(element: PsiElement): Boolean {

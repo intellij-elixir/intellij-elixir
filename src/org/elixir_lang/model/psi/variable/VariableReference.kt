@@ -11,6 +11,7 @@ import org.elixir_lang.psi.UnqualifiedBracketOperation
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.operation.Match
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.psi.scope.variable.MultiResolve
 
 @Suppress("UnstableApiUsage")
@@ -93,13 +94,7 @@ class VariableReference(
                     PsiTreeUtil.findChildrenOfType(left, Call::class.java).asSequence()
                 }
                 .firstOrNull { leftCall ->
-                    VariableSymbol.variableName(leftCall) == name &&
-                        generateSequence(leftCall as PsiElement) { it.parent }
-                            .filterIsInstance<org.elixir_lang.psi.UnaryOperation>()
-                            .any { unary ->
-                                unary.operator().text == "^" &&
-                                    unary.operand()?.let { operand -> PsiTreeUtil.isAncestor(operand, leftCall, false) } == true
-                            }
+                    VariableSymbol.variableName(leftCall) == name && BindingPattern.pinOf(leftCall) != null
                 }
                 ?: return emptyList()
 

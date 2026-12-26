@@ -107,6 +107,13 @@ class VariableFindUsagesTest : PlatformTestCase() {
         ) { "task" }
     }
 
+    fun testMatchInAFunctionUnderAPinBindsItsName() = eachExpander(module, testRootDisposable) {
+        assertInAFunctionOfTask(
+            "from(u in User, where: u.id in ^Enum.map([], fn id ->\n  1b! = id\n  1b\nend))",
+            "from(u in User, where: u.id in ^Enum.map([], fn id -> 1b! = id end))",
+        ) { "task" }
+    }
+
     fun testNameInParenthesesInAPatternIsBound() = eachExpander(module, testRootDisposable) {
         assertInAFunctionOfTask(
             "fn {(2!), 5} -> 2 end",
