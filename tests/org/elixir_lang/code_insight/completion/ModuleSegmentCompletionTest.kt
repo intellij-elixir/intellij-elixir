@@ -1,8 +1,15 @@
 package org.elixir_lang.code_insight.completion
 
+import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.openapi.application.ReadAction
+import com.intellij.psi.PsiManager
 import com.intellij.psi.PsiPolyVariantReference
 import org.elixir_lang.declaration.ExpanderSettingTestCase
+import org.elixir_lang.documentation.quickDocumentationOf
+import org.elixir_lang.expander.dropPsi
+import org.elixir_lang.psi.ElixirAlias
+import org.elixir_lang.psi.isLoaded
+import org.elixir_lang.psi.loads
 
 /**
  * What basic completion offers at a module name, as IEx's `expand_aliases` does: with no qualifier, the aliases in
@@ -20,6 +27,28 @@ class ModuleSegmentCompletionTest : ExpanderSettingTestCase() {
 
     fun testWithNoQualifierANamespaceNoModuleDefinesIsOfferedWithTheExpanderOn() =
         withTheExpanderOn(::assertWithNoQualifierANamespaceNoModuleDefinesIsOffered)
+
+    fun testANamespaceNoModuleDefinesOpensWhereItsSegmentIsWritten() = assertANamespaceNoModuleDefinesOpensWhereItsSegmentIsWritten()
+
+    fun testANamespaceNoModuleDefinesOpensWhereItsSegmentIsWrittenWithTheExpanderOn() =
+        withTheExpanderOn(::assertANamespaceNoModuleDefinesOpensWhereItsSegmentIsWritten)
+
+    fun testANamespaceAModuleWritesAsAnAtomShowsThatModulesDocumentation() =
+        assertANamespaceAModuleWritesAsAnAtomShowsThatModulesDocumentation()
+
+    fun testANamespaceAModuleWritesAsAnAtomShowsThatModulesDocumentationWithTheExpanderOn() =
+        withTheExpanderOn(::assertANamespaceAModuleWritesAsAnAtomShowsThatModulesDocumentation)
+
+    fun testANamespaceNoModuleDefinesTakesItsPlaceFromItsModulesFile() = assertANamespaceNoModuleDefinesTakesItsPlaceFromItsModulesFile()
+
+    fun testANamespaceNoModuleDefinesTakesItsPlaceFromItsModulesFileWithTheExpanderOn() =
+        withTheExpanderOn(::assertANamespaceNoModuleDefinesTakesItsPlaceFromItsModulesFile)
+
+    fun testOfferingANamespaceNoModuleDefinesParsesNoFileUntilItIsNavigatedTo() =
+        assertOfferingANamespaceNoModuleDefinesParsesNoFileUntilItIsNavigatedTo()
+
+    fun testOfferingANamespaceNoModuleDefinesParsesNoFileUntilItIsNavigatedToWithTheExpanderOn() =
+        withTheExpanderOn(::assertOfferingANamespaceNoModuleDefinesParsesNoFileUntilItIsNavigatedTo)
 
     fun testWithNoQualifierAnAliasIsOfferedWithoutTheModulesUnderIt() =
         assertWithNoQualifierAnAliasIsOfferedWithoutTheModulesUnderIt()
@@ -402,6 +431,68 @@ class ModuleSegmentCompletionTest : ExpanderSettingTestCase() {
 
         assertOnlyFirstSegments(myFixture.shownLookupStrings(), "Hello")
     }
+
+    private fun assertANamespaceNoModuleDefinesOpensWhereItsSegmentIsWritten() {
+        val definition = "defmodule Hello.World do\n  @moduledoc \"The world module\"\nend\n"
+        val item = namespaceItem(definition)
+
+        assertNull(shownPresentation(item).icon)
+        val element = item.psiElement!!
+        assertEquals("world.ex", element.containingFile.name)
+        val navigation = element.navigationElement
+        assertInstanceOf(navigation, ElixirAlias::class.java)
+        assertEquals("Hello", navigation.text)
+        assertEquals("world.ex", navigation.containingFile.name)
+        assertEquals(definition.indexOf("Hello"), navigation.textOffset)
+        assertNull(myFixture.quickDocumentationOf(project, item))
+
+        myFixture.chooseItem(null, "Hello")
+
+        myFixture.checkResult("defmodule User do\n  def f, do: Hello<caret>\nend\n")
+    }
+
+    private fun assertANamespaceAModuleWritesAsAnAtomShowsThatModulesDocumentation() {
+        val item = namespaceItem("defmodule :\"Elixir.Hello.World\" do\n  @moduledoc \"The world module\"\nend\n")
+
+        val documentation = myFixture.quickDocumentationOf(project, item)
+
+        assertTrue("$documentation", documentation.orEmpty().contains("The world module"))
+    }
+
+    private fun assertOfferingANamespaceNoModuleDefinesParsesNoFileUntilItIsNavigatedTo() {
+        val world = myFixture.addFileToProject("lib/hello/world.ex", "defmodule Hello.World do\nend\n").virtualFile
+        myFixture.configureByText("user.ex", "defmodule User do\n  def f, do: Hel<caret>\nend\n")
+        dropPsi(project)
+        PsiManager.getInstance(project).findFile(myFixture.file.virtualFile)!!.node
+        assertFalse("world.ex is let go", isLoaded(project, world))
+
+        val (item, offering) = loads(project) { offeredHello() }
+
+        assertDoesntContain(offering, world)
+        val (_, navigating) = loads(project) { item.psiElement!!.navigationElement }
+        assertContainsElements(navigating, world)
+    }
+
+    /** `Hello`'s module is next to the file edited, so it comes before `Hella`, whose module is further off. */
+    private fun assertANamespaceNoModuleDefinesTakesItsPlaceFromItsModulesFile() {
+        myFixture.addFileToProject("world.ex", "defmodule Hello.World do\nend\n")
+        myFixture.addFileToProject("lib/other/deep/hella.ex", "defmodule Hella do\nend\n")
+
+        val offered = myFixture.shownLookupStrings("user.ex", "defmodule User do\n  def f, do: Hel<caret>\nend\n")
+
+        assertEquals(listOf("Hello", "Hella"), offered.filter { it == "Hello" || it == "Hella" })
+    }
+
+    /** The item for the namespace `Hello`, which only the module [definition] writes. */
+    private fun namespaceItem(definition: String): LookupElement {
+        myFixture.addFileToProject("lib/hello/world.ex", definition)
+        myFixture.configureByText("user.ex", "defmodule User do\n  def f, do: Hel<caret>\nend\n")
+
+        return offeredHello()
+    }
+
+    private fun offeredHello(): LookupElement =
+        myFixture.shownLookup().items.single { it.lookupString == "Hello" }.also { shownPresentation(it) }
 
     private fun assertWithNoQualifierAnAliasIsOfferedWithoutTheModulesUnderIt() {
         myFixture.addFileToProject("lib/hello/world.ex", "defmodule Hello.World do\nend\n\ndefmodule Hello.World.Sub do\nend\n")

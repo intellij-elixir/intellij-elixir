@@ -15,6 +15,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiElementResolveResult
 import com.intellij.psi.ResolveResult
 import com.intellij.psi.impl.source.resolve.ResolveCache
+import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.stubs.StubIndex
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.errorreport.Logger
@@ -119,8 +120,31 @@ object Module : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Modul
         name: String,
         incompleteCode: Boolean,
         inScope: Boolean,
+    ): List<VisitedElementSetResolveResult> =
+        preferred(element, resolveAll(element, name, incompleteCode, inScope), incompleteCode)
+
+    /**
+     * [resolvePreferred] from [element] for each name a list offers, none of which an alias applies to, the scope of
+     * [element] worked out once for them all.
+     */
+    @RequiresReadLock
+    fun resolvePreferredFrom(element: PsiElement): (String) -> List<VisitedElementSetResolveResult> {
+        val scope = searchScope(element)
+
+        return { name ->
+            preferred(
+                element,
+                resolveAll(element, name, incompleteCode = false, inScope = false, scope),
+                incompleteCode = false
+            )
+        }
+    }
+
+    private fun preferred(
+        element: PsiElement,
+        all: List<VisitedElementSetResolveResult>,
+        incompleteCode: Boolean
     ): List<VisitedElementSetResolveResult> {
-        val all = resolveAll(element, name, incompleteCode, inScope)
         val candidates = if (incompleteCode) all else Resolver.preferIsValidResult(all)
         val declarations = Resolver.preferred(element, incompleteCode, candidates.filter { Modular.`is`(it.element) }).toSet()
 
@@ -276,7 +300,22 @@ object Module : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Modul
      * is valid, else the project's. [inScope] is false for a name no alias applies to. The one place that order is written.
      */
     @RequiresReadLock
-    internal fun resolveAll(element: PsiElement, name: String, incompleteCode: Boolean, inScope: Boolean) =
+    internal fun resolveAll(
+        element: PsiElement,
+        name: String,
+        incompleteCode: Boolean,
+        inScope: Boolean
+    ): List<VisitedElementSetResolveResult> =
+        resolveAll(element, name, incompleteCode, inScope, searchScope(element))
+
+    @RequiresReadLock
+    private fun resolveAll(
+        element: PsiElement,
+        name: String,
+        incompleteCode: Boolean,
+        inScope: Boolean,
+        scope: Lazy<GlobalSearchScope>
+    ): List<VisitedElementSetResolveResult> =
         try {
             if (inScope) {
                 val resolved = MultiResolve.inScope(name, incompleteCode, element)
@@ -284,9 +323,9 @@ object Module : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Modul
                 // An alias gives the name its module even where that module is defined nowhere, as Elixir reads it.
                 resolved.resolveResults()
                     .takeIf { set -> resolved.aliased || set.any(ResolveResult::isValidResult) }
-                    ?: multiResolveProject(element, name)
+                    ?: multiResolveProject(element, name, scope)
             } else {
-                multiResolveProject(element, name)
+                multiResolveProject(element, name, scope)
             }
         } catch (stackOverflowError: StackOverflowError) {
             Logger.error(Module::class.java, "StackOverflowError when resolving Alias", element, stackOverflowError)
@@ -313,24 +352,27 @@ object Module : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Modul
             emptyList()
         }
 
+    /** Where the project's modulars are looked for from [element]. */
+    private fun searchScope(element: PsiElement): Lazy<GlobalSearchScope> =
+        lazy(LazyThreadSafetyMode.NONE) { narrowedScope(element, element.project) }
+
     @RequiresReadLock
     private fun multiResolveProject(
         entrance: PsiElement,
-        name: String
+        name: String,
+        scope: Lazy<GlobalSearchScope>
     ): List<VisitedElementSetResolveResult> {
         val resolveResultList = mutableListOf<VisitedElementSetResolveResult>()
         val project = entrance.project
 
         if (!DumbService.isDumb(project)) {
-            val searchScope = narrowedScope(entrance, project)
-
             StubIndex
                 .getInstance()
                 .processElements(
                     ModularName.KEY,
                     name,
                     project,
-                    searchScope,
+                    scope.value,
                     null,
                     NamedElement::class.java
                 ) { namedElement ->

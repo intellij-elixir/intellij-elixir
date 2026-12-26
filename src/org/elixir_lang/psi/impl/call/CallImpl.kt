@@ -388,7 +388,7 @@ object CallImpl {
 
     @RequiresReadLock
     @JvmStatic
-    fun hasDoBlockOrKeyword(stubBased: StubBased<Stub<*>>): Boolean =
+    fun hasDoBlockOrKeyword(stubBased: StubBased<*>): Boolean =
         stubBased.stub?.hasDoBlockOrKeyword() ?: hasDoBlockOrKeyword(stubBased as Call)
 
     /**
@@ -781,7 +781,7 @@ object CallImpl {
     @RequiresReadLock
     @Contract(pure = true)
     @JvmStatic
-    fun resolvedFinalArity(stubBased: StubBased<Stub<*>>): Int =
+    fun resolvedFinalArity(stubBased: StubBased<*>): Int =
         stubBased.stub?.resolvedFinalArity() ?: resolvedFinalArity(stubBased as Call)
 
     @RequiresReadLock

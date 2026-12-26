@@ -229,7 +229,7 @@ object CallDefinitionClause {
     @RequiresReadLock
     @JvmStatic
     fun isWrittenHead(call: SyntacticCall): Boolean =
-        listOfNotNull(call, call.guardOf()).any { head ->
+        call.stubbedWrittenHead() ?: listOfNotNull(call, call.guardOf()).any { head ->
             head.argumentOf()?.let(::`is`) == true || DeclaringForm.delegationOf(head) != null
         }
 

@@ -3,6 +3,7 @@ package org.elixir_lang.psi.stub.type;
 import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.psi.stubs.StubElement;
 import com.intellij.psi.stubs.StubInputStream;
+import org.elixir_lang.psi.CallDefinitionClause;
 import org.elixir_lang.psi.ElixirUnmatchedUnqualifiedNoParenthesesCall;
 import org.elixir_lang.psi.impl.ElixirUnmatchedUnqualifiedNoParenthesesCallImpl;
 import org.elixir_lang.psi.call.SyntacticCall;
@@ -46,6 +47,7 @@ public class UnmatchedUnqualifiedNoParenthesesCall extends Stub<org.elixir_lang.
                 call.functionName(),
                 call.resolvedFinalArity(),
                 call.hasDoBlockOrKeyword(),
+                CallDefinitionClause.isWrittenHead(call),
                 StringUtil.notNullize(call.name(), "?"),
                 canonicalNameSet(call, nameable),
                 call.implementedProtocolName(),

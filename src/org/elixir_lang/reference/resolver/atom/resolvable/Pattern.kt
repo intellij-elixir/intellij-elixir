@@ -24,7 +24,7 @@ class Pattern(private val predicate: Predicate<String>) : Resolvable() {
         }
 
         return names
-            .flatMap { name -> ModuleResolver.resolvePreferred(element, name, incompleteCode = false, inScope = false) }
+            .flatMap(ModuleResolver.resolvePreferredFrom(element))
             .map { PsiElementResolveResult(it.element, false) }
             .toTypedArray()
     }

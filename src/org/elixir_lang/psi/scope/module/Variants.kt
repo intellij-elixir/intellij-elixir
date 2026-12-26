@@ -7,6 +7,7 @@ import com.intellij.codeInsight.lookup.LookupElementWeigher
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.*
+import com.intellij.psi.impl.FakePsiElement
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.search.ProjectScope
 import com.intellij.psi.stubs.StubIndex
@@ -25,6 +26,7 @@ import org.elixir_lang.psi.impl.QualifiableAliasImpl
 import org.elixir_lang.psi.impl.maybeModularNameToModulars
 import org.elixir_lang.psi.scope.LookupElementByLookupName
 import org.elixir_lang.psi.scope.Module
+import org.elixir_lang.psi.scope.VisitedElementSetResolveResult
 import org.elixir_lang.psi.stub.index.ModularName
 import org.elixir_lang.reference.resolver.cutFrom
 import org.elixir_lang.utils.ElixirModulesUtil
@@ -98,9 +100,11 @@ class Variants private constructor(
      * that name, else, for a namespace no module defines, where a module under it writes the segment.
      */
     private fun putProject(): Variants {
+        val resolve = ModuleResolver.resolvePreferredFrom(entrance)
+
         for ((segment, names) in modularNames(entrance).groupBy { it.substringBefore('.') }) {
             if (isAlias(segment) && !lookupElementByLookupName.contains(segment)) {
-                segmentElement(entrance, segment, names, excluded)?.let { lookupElementByLookupName.put(segment, it) }
+                segmentElement(resolve, segment, names, excluded)?.let { lookupElementByLookupName.put(segment, it) }
             }
         }
 
@@ -132,7 +136,21 @@ class Variants private constructor(
      */
     class OfferedModule(val name: String) {
         /** The module [name] names from [context]. */
-        fun element(context: PsiElement): PsiNamedElement? = preferredNamedElement(context, name) { false }
+        fun element(context: PsiElement): PsiNamedElement? =
+            preferredNamedElement(ModuleResolver.resolvePreferredFrom(context), name) { false }
+    }
+
+    /**
+     * The element of an item for a namespace no module defines: [module], under it, writes the [segment] offered. Its
+     * navigation element is that alias, read only when asked for, as reading it parses the module's file.
+     */
+    class NamespaceSegment(private val segment: String, module: Call) : FakePsiElement() {
+        private val module = module.createSmartPointer()
+
+        override fun getName(): String = segment
+        override fun getParent(): PsiElement? = module.element?.containingFile
+        override fun isValid(): Boolean = module.element != null
+        override fun getNavigationElement(): PsiElement = module.element?.let(::writtenFirstSegment) ?: this
     }
 
     /**
@@ -306,6 +324,7 @@ class Variants private constructor(
         ): Collection<LookupElement> {
             val splitNamespaces = namespaces.map { namespace -> org.elixir_lang.Module.split(namespace) }
             val lookupElementByLookupName = LookupElementByLookupName()
+            val resolve = ModuleResolver.resolvePreferredFrom(entrance)
 
             for (name in modularNames(entrance)) {
                 val splitName = org.elixir_lang.Module.split(name)
@@ -322,7 +341,7 @@ class Variants private constructor(
                         if (structs != null) {
                             structs.put(lookupElementByLookupName, aliasedNestedName, name)
                         } else if (isAlias(aliasedNestedName) && !lookupElementByLookupName.contains(aliasedNestedName)) {
-                            preferredNamedElement(entrance, name, excluded)?.let { lookupElementByLookupName.put(aliasedNestedName, it) }
+                            preferredNamedElement(resolve, name, excluded)?.let { lookupElementByLookupName.put(aliasedNestedName, it) }
                         }
                     }
                 }
@@ -338,32 +357,32 @@ class Variants private constructor(
         private fun modularNames(entrance: PsiElement): Collection<String> =
             StubIndex.getInstance().getAllKeys(ModularName.KEY, entrance.project)
 
-        /**
-         * The first of the modulars named `name` that [ModuleResolver.resolvePreferred] returns from `entrance`, but one
-         * [excluded].
-         */
-        private fun preferredNamedElement(entrance: PsiElement, name: String, excluded: (PsiElement) -> Boolean): PsiNamedElement? =
-            ModuleResolver
-                .resolvePreferred(entrance, name, incompleteCode = false, inScope = false)
+        /** The first of the modulars named `name` that [resolve] returns, but one [excluded]. */
+        private fun preferredNamedElement(
+            resolve: (String) -> List<VisitedElementSetResolveResult>,
+            name: String,
+            excluded: (PsiElement) -> Boolean
+        ): PsiNamedElement? =
+            resolve(name)
                 .firstNotNullOfOrNull { (it.element as? PsiNamedElement)?.takeUnless(excluded) }
 
         /**
          * The element of a name's first [segment], [names] being the project's modules whose names start with it: the
-         * module named [segment], else where the first of [names] that resolves writes [segment], else that module; none
-         * [excluded].
+         * module named [segment], else a [NamespaceSegment] of the first of [names] that resolves, or that module where
+         * it is decompiled; none [excluded].
          */
         private fun segmentElement(
-            entrance: PsiElement,
+            resolve: (String) -> List<VisitedElementSetResolveResult>,
             segment: String,
             names: List<String>,
             excluded: (PsiElement) -> Boolean
         ): PsiElement? =
-            segment.takeIf { it in names }?.let { preferredNamedElement(entrance, it, excluded) }
+            segment.takeIf { it in names }?.let { preferredNamedElement(resolve, it, excluded) }
                 ?: names
                     .asSequence()
                     .filter { it != segment }
-                    .firstNotNullOfOrNull { preferredNamedElement(entrance, it, excluded) }
-                    ?.let(::writtenFirstSegment)
+                    .firstNotNullOfOrNull { preferredNamedElement(resolve, it, excluded) }
+                    ?.let { module -> if (module is Call) NamespaceSegment(segment, module) else module }
 
         /**
          * The alias a module's definition writes its name's first segment with: `Hello` of `defmodule Hello.World`, else

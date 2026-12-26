@@ -16,6 +16,7 @@ import org.elixir_lang.psi.scope.VisitedElementSetResolveResult;
 import org.elixir_lang.psi.stub.index.ModularName;
 import org.jetbrains.annotations.NotNull;
 
+import kotlin.jvm.functions.Function1;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -40,6 +41,9 @@ public class Variants extends Atom {
         InsertHandler<LookupElement> insertHandler = QualifiedName.Companion.forAtom(entrance, offset);
         List<LookupElement> lookupElementList = new ArrayList<>();
 
+        Function1<String, List<VisitedElementSetResolveResult>> resolve =
+                org.elixir_lang.reference.resolver.Module.INSTANCE.resolvePreferredFrom(entrance);
+
         for (String atomName : indexedNameCollection) {
             String atom = Module.atom(atomName);
 
@@ -49,8 +53,7 @@ public class Variants extends Atom {
 
             String literal = InspectAtom.INSTANCE.spelling(atom, InspectAtom.Form.LITERAL, level);
 
-            for (VisitedElementSetResolveResult resolveResult :
-                    org.elixir_lang.reference.resolver.Module.INSTANCE.resolvePreferred(entrance, atomName, false, false)) {
+            for (VisitedElementSetResolveResult resolveResult : resolve.invoke(atomName)) {
                 lookupElementList.add(
                         LookupElementBuilder
                                 .createWithSmartPointer(atom, resolveResult.getElement())
