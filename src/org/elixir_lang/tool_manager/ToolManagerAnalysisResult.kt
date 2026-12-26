@@ -32,8 +32,9 @@ fun interface ToolManagerScanListener {
  *
  * @param use                        The scan's.
  * @param pins                       Module name -> the tool managers' answers for its folder, for every
- *                                   Elixir module. The other fields are filled only from the chosen
+ *                                   Elixir module. The fields after [folders] are filled only from the chosen
  *                                   tool manager's.
+ * @param folders                    Module name -> the folder its tool managers were asked about.
  * @param tmIssues                   Per-module version-mismatch issues for inclusion in
  *                                   notification messages.
  * @param tmAssignments              Module name -> [ToolManagerVersions] for every module that
@@ -47,6 +48,7 @@ fun interface ToolManagerScanListener {
 data class ToolManagerAnalysisResult(
     val use: ToolManagerUse,
     val pins: Map<String, List<ToolManagerResult>>,
+    val folders: Map<String, Path>,
     val tmIssues: List<ModuleSdkIssue>,
     val tmAssignments: Map<String, ToolManagerVersions>,
     val sdkVersionTables: Map<String, SdkVersionTable>,

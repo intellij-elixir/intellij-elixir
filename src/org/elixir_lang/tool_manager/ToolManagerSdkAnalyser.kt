@@ -129,6 +129,7 @@ internal class ToolManagerSdkAnalyser(private val project: Project) : Disposable
                     val result = ToolManagerAnalysisResult(
                         use = scan.use,
                         pins = moduleCheckData.associate { it.moduleName to it.contentRoot?.let(scan.answers::get).orEmpty() },
+                        folders = moduleCheckData.mapNotNull { data -> data.contentRoot?.let { data.moduleName to it } }.toMap(),
                         tmIssues = tmIssues,
                         tmAssignments = tmAssignments,
                         sdkVersionTables = sdkVersionTables,

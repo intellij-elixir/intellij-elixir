@@ -156,8 +156,8 @@ private fun elixirSdkNotValid(
     val modules = members.map(ElixirMember::module)
     val toolManager = ToolManagerActions.of(analysis, modules)
     val lines = members
-        .groupBy(ElixirMember::reason, ElixirMember::module)
-        .map { (reason, names) -> elixirLine(reason, names) } +
+        .groupBy({ it.reason to toolManager.clauses[it.module] }, ElixirMember::module)
+        .map { (why, names) -> elixirLine(why.first, names).let { line -> why.second?.after(line) ?: line } } +
         listOfNotNull(toolManager.difference)
 
     return Notice(

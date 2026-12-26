@@ -1443,6 +1443,27 @@ class SdkNoticesTest : HeavyTestCase() {
         )
     }
 
+    fun testElixirSdkNotValidSaysThePinIsNotInstalledUntilItIs() {
+        widgetSetting(on = false)
+        val hub = elixirModule("hub")
+        val folder = pinNotInstalledIn(hub)
+        elixirModule("alpha")
+        rescanOnceTheToolManagerAnswers()
+        val notInstalled = "hub has no Elixir SDK: mise specifies Elixir 1.18.4-otp-27, which isn't installed. " +
+            "Run `${mise.executable} install` in ${folder.name}."
+        assertEquals(
+            listOf(Shown(ELIXIR_SDK_NOT_VALID, listOf("alpha has no Elixir SDK.", notInstalled), listOf(CHOOSE_ELIXIR_SDK))),
+            shown(),
+        )
+        onScreen(posted().single())
+
+        mise.pinsTheOffer()
+        ToolManagerSdkCheckerService.getInstance(project).requestScan()
+
+        SdkFixtures.waitUntil("the installed pin's link leads") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
+        assertEquals(listOf(listOf("alpha and hub have no Elixir SDK.")), shown().map(Shown::lines))
+    }
+
     fun testAPinNotInstalledIsToldWhileTheWidgetIsOnAndNotOff() {
         val content = pinNotInstalledIn(elixirModule("hub"))
 

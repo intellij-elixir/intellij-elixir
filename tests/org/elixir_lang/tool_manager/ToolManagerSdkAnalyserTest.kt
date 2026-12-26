@@ -44,7 +44,7 @@ class ToolManagerSdkAnalyserTest : HeavyTestCase() {
         first.answer = { pins[0] }
         second.answer = { pins[1] }
 
-        assertEquals(onlyPins(ToolManagerUse.Undecided, pins), analysed(project))
+        assertEquals(onlyPins(ToolManagerUse.Undecided, pins), analysed(project).copy(folders = emptyMap()))
     }
 
     fun testAFirstManagersRefusalKeepsTheSecondsPins() {
@@ -55,7 +55,7 @@ class ToolManagerSdkAnalyserTest : HeavyTestCase() {
         first.answer = { refusal }
         second.answer = { pins }
 
-        assertEquals(onlyPins(ToolManagerUse.Undecided, listOf(refusal, pins)), analysed(project))
+        assertEquals(onlyPins(ToolManagerUse.Undecided, listOf(refusal, pins)), analysed(project).copy(folders = emptyMap()))
     }
 
     fun testChoosingNoToolManagerPublishesAnEmptyAnalysis() {
@@ -63,7 +63,7 @@ class ToolManagerSdkAnalyserTest : HeavyTestCase() {
         appOnAnotherElixir()
         ToolManagerSettings.adopt(project, ToolManagerOptIns(first.name, environment = false, enabled = false))
 
-        assertEquals(onlyPins(ToolManagerUse.None, emptyList()), analysed(project))
+        assertEquals(onlyPins(ToolManagerUse.None, emptyList()), analysed(project).copy(folders = emptyMap()))
         assertEquals(emptyList<Path>(), first.asked + second.asked)
     }
 
@@ -71,7 +71,7 @@ class ToolManagerSdkAnalyserTest : HeavyTestCase() {
         val (first, second) = twoManagers()
         appOnAnotherElixir()
 
-        untrusted(project) { assertEquals(onlyPins(ToolManagerUse.Untrusted, emptyList()), analysed(project)) }
+        untrusted(project) { assertEquals(onlyPins(ToolManagerUse.Untrusted, emptyList()), analysed(project).copy(folders = emptyMap())) }
         assertEquals(emptyList<Path>(), first.asked + second.asked)
     }
 
@@ -107,7 +107,7 @@ class ToolManagerSdkAnalyserTest : HeavyTestCase() {
 
     /** The analysis of "app" that lists [pins] under [use], and compares and offers nothing. */
     private fun onlyPins(use: ToolManagerUse, pins: List<ToolManagerResult>) =
-        ToolManagerAnalysisResult(use, mapOf("app" to pins), emptyList(), emptyMap(), emptyMap(), emptyList())
+        ToolManagerAnalysisResult(use, mapOf("app" to pins), emptyMap(), emptyList(), emptyMap(), emptyMap(), emptyList())
 
     private fun configured(analyser: ToolManagerSdkAnalyser): List<String?>? =
         analyser.latestAnalysisResult?.sdkVersionTables?.get("app")?.rows?.filter { it.label == "Elixir" }?.map { it.configuredVersion }

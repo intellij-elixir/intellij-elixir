@@ -61,7 +61,7 @@ internal class Provider : EditorNotificationProvider {
         // The first notice decides whether there is a banner; its condition's sentence, else its lines, what it says.
         val notice = noticesOf(answer, toolManagerAnalysis(project)).firstOrNull() ?: return null
         val sentence = when (condition) {
-            is Refused -> condition.refusal.sentence
+            is Refused -> condition.refusal.sentence.let { notice.toolManager.clauses.values.firstOrNull()?.after(it) ?: it }
             is Runs if condition.warnings.isNotEmpty() -> condition.warnings.first().sentence
             else -> notice.lines.joinToString(" ")
         }

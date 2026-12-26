@@ -321,6 +321,20 @@ class ProviderTest : HeavyTestCase() {
         )
     }
 
+    fun testAPinNotInstalledIsWhyTheModuleHasNoElixirSdk() {
+        val mise = FakeToolManager()
+        val file = fileMiseOffersToConfigure(mise) { pinsAnUninstalledElixir() }
+
+        val panel = banner(project, file)
+
+        assertEquals(
+            "hub has no Elixir SDK: mise specifies Elixir 1.20.4-rc.0-otp-29, which isn't installed. " +
+                "Run `${mise.executable} install` in ${file.parent.name}.",
+            panel.text,
+        )
+        assertEquals(listOf(CHOOSE), panel.links)
+    }
+
     fun testConfigureFromOpensANewElixirSdksPageOverTheBanner() {
         val file = fileMiseOffersToConfigure { pins(elixirInstall("1.18.4", "27"), null) }
         val panel = banner(project, file)
