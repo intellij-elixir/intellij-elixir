@@ -247,6 +247,16 @@ tailrec fun PsiElement.stripAccessExpressionAndParentheses(): PsiElement {
     return expression.stripAccessExpressionAndParentheses()
 }
 
+/** The outermost expression that [stripAccessExpressionAndParentheses] reads as this one: `((x))` for its `x`. */
+@Contract(pure = true)
+tailrec fun PsiElement.withAccessExpressionAndParentheses(): PsiElement {
+    val around = parent.let { if (it is ElixirStabBody) it.parent?.parent else it }
+    if (around !is ElixirAccessExpression && around !is ElixirParentheticalStab) return this
+    if (around.stripAccessExpressionAndParentheses() !== stripAccessExpressionAndParentheses()) return this
+
+    return around.withAccessExpressionAndParentheses()
+}
+
 /** `first..last//step`, which Elixir parses as one `..//` call of three arguments rather than `//` of a range. */
 @Contract(pure = true)
 fun Ternary.isRangeStep(): Boolean = steppedRange() != null

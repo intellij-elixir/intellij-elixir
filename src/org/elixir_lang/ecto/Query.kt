@@ -15,6 +15,7 @@ import org.elixir_lang.psi.impl.KeywordEntry
 import org.elixir_lang.psi.impl.childExpressions
 import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.impl.whileInChildExpressions
+import org.elixir_lang.psi.impl.withAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Arrow
 import org.elixir_lang.psi.operation.In
 import org.elixir_lang.psi.operation.Normalized.operator
@@ -391,13 +392,14 @@ object Query : ModuleWalker(
         }
 
     /**
-     * Whether `call` is an `assoc/2` call inside of a `join` statement
+     * Whether `call` is an `assoc/2` call inside of a `join` statement, with `in` or without
      */
     fun isAssoc(call: Call): Boolean =
         call is UnqualifiedParenthesesCall<*> && call.functionName() == "assoc" && call.resolvedFinalArity() == 2 &&
-                call.parent?.let { it as? In }
-                    ?.let { isJoin(it.parent, ResolveState().put(ENTRANCE, call).putInitialVisitedElement(call)) }
-                ?: true
+                call.withAccessExpressionAndParentheses()
+                    .let { source -> (source.parent as? In)?.withAccessExpressionAndParentheses() ?: source }
+                    .parent
+                    ?.let { isJoin(it, ResolveState().put(ENTRANCE, call).putInitialVisitedElement(call)) } == true
 
     /**
      * Whether the `parent` is a `join(...)` macro call or `join: ...` keyword in a from
@@ -412,7 +414,8 @@ object Query : ModuleWalker(
                     ?.name in From.JOIN_KEYS
 
             is ElixirParenthesesArguments,
-            is ElixirMatchedParenthesesArguments -> isJoin(ancestor.parent, state)
+            is ElixirMatchedParenthesesArguments,
+            is ElixirNoParenthesesOneArgument -> isJoin(ancestor.parent, state)
 
             is Call -> isJoin(ancestor, state)
             else -> false
