@@ -163,7 +163,7 @@ internal class ModuleClauses(
 
         /**
          * A call whose [output] was expanded in its place: a macro's, its output linified, `System.stacktrace()`, a
-         * signed float's literal, or `__ENV__.key`'s value where a [Term] can't hold it.
+         * signed float's literal, `__ENV__`'s value, or `__ENV__.key`'s where a [Term] can't hold it.
          */
         class Macro(val output: ElixirAst) : Dispatched
 
@@ -175,7 +175,7 @@ internal class ModuleClauses(
 
         /**
          * A form that expands to [value], which `translate/3` receives in its place: `@name` in a function, `alias`,
-         * `import` and `require`, an alias, `__DIR__`, `__ENV__`, `__ENV__.key` and a signed integer.
+         * `import` and `require`, an alias, `__MODULE__`, `__DIR__`, `__ENV__.key` and a signed integer.
          */
         class Value(val value: Term) : Dispatched
     }

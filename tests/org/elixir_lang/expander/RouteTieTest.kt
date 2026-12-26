@@ -65,12 +65,12 @@ class RouteTieTest : HeavyTestCase() {
     }
 
     /**
-     * A term a native answers that it didn't make keeps its own mark: `hd/1`'s answer, `__MODULE__`, has none, beside a
-     * marked `:x`; and `Module.get_attribute/2`'s answer keeps the mark of the node `Module.put_attribute/3` stored.
+     * A term a native answers that it didn't make keeps its own mark: `hd/1`'s answer that of `__MODULE__`, beside a
+     * marked `:x`; and `Module.get_attribute/2`'s answer that of the node `Module.put_attribute/3` stored.
      */
     fun testATermANativePassesOnKeepsItsOwnMark() = assertCarry("/p3", "/p4") {
         """
-            get /p3: call 8:3, module RouteTie.CarryController@8:14, action RouteTie.CarryRouter@none; ties outside the call: none
+            get /p3: call 8:3, module RouteTie.CarryController@8:14, action RouteTie.CarryRouter@8:44; ties outside the call: none
             get /p4: call 10:3, module RouteTie.CarryController@10:14, action :p4@9:49; ties outside the call: 9:49
         """
     }

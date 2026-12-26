@@ -24,6 +24,28 @@ class MacroOutputInCodeHeavyTest : ProjectFilesHeavyTestCase() {
         },
     )
 
+    fun testAPatternThatNamesItsModule() {
+        val rows = listOf(
+            "case e do\n  __MODULE__ -> :matched\n  _ -> :other\nend" to "MODULE",
+            "%{__struct__: __MODULE__} = e\n:matched" to "%{__struct__: MODULE, a: 1}",
+            // Elixir refuses it in the body of the module whose struct it is.
+            "%__MODULE__{a: a} = e\na" to "%{__struct__: MODULE, a: :matched}",
+        )
+
+        assertCases(
+            rows.map { (code, given) ->
+                Case(
+                    "$code, in a function",
+                    "defstruct [:a]\ndef f(e) do\n${code.prependIndent("  ")}\nend",
+                    ":matched",
+                    "@got Callee.f(${given.replace("MODULE", "Callee")})",
+                )
+            } + rows.dropLast(1).map { (code, given) ->
+                Case("$code, in a body", "", ":matched", "e = ${given.replace("MODULE", "M")}\n@got (\n${code.prependIndent("  ")}\n)")
+            },
+        )
+    }
+
     /** Elixir refuses the code before 1.14. */
     fun testASegmentsSizeByAnOperator() {
         if (!BITSTRING_SIZE_EXPANDED_AS_GUARD.isSufficient(legLevel())) return
@@ -95,6 +117,11 @@ class MacroOutputInCodeHeavyTest : ProjectFilesHeavyTestCase() {
 
             assertTrue("$code: $declined", declined.any { "its expansion didn't reach" in it })
         }
+
+        val module = "defmacro f(e) do\n  case e do\n    0 -> Pats.strange()\n    _ -> __MODULE__\n  end\nend\ndef used(), do: f(3)\n@got 1"
+        val declined = expanded(Case("__MODULE__", "", "1", module)).opaque.mapNotNull { it.declined }
+
+        assertTrue("$declined", declined.none { "__MODULE__" in it })
     }
 
     fun testADefaultArity() = assertCases(

@@ -1336,7 +1336,7 @@ internal class Evaluation(
         return when (name) {
             "__CALLER__" -> caller
             "__STACKTRACE__" -> frame.stacktrace ?: decline("__STACKTRACE__ outside a rescue or catch")
-            "__MODULE__" if frame.source -> atom(frame.module.module)
+            else if isUnreachedModule(node, frame) -> atom(frame.module.module)
             "__DIR__" if frame.source -> unreached()
             // The escaped env, whose fields may name any module being compiled where it isn't known.
             "__ENV__" if frame.source -> givingAll { dispatched(name, emptyList(), node, frame, tail) }
@@ -1535,7 +1535,7 @@ internal class Evaluation(
             }
         }
 
-        if (args.isEmpty() && isFieldReceiver(left, frame)) {
+        if (args.isEmpty() && isFieldReceiver(left)) {
             // A field read reads its receiver, whatever reads its value.
             return field(using(ValueUse.READ) { eval(left, frame) }, name, node.meta, frame, marks, tail)
         }
@@ -1661,10 +1661,9 @@ internal class Evaluation(
         }
 
     /** Whether `left.key` reads a field: where [left] is a tuple in the expanded AST, or, from 1.14, a boolean or `nil`. */
-    private fun isFieldReceiver(left: ElixirAst, frame: Frame): Boolean =
+    private fun isFieldReceiver(left: ElixirAst): Boolean =
         when (left) {
-            is ElixirAst.Call -> !(frame.source && isVariableNamed(left, "__MODULE__"))
-            is ElixirAst.Tuple, is ElixirAst.Block -> true
+            is ElixirAst.Call, is ElixirAst.Tuple, is ElixirAst.Block -> true
             is ElixirAst.Literal.Atom ->
                 FIELD_OF_NON_MAP_RAISES_BADKEY.isSufficient(run.level) && left.name in BOOLEANS_AND_NIL
             else -> false
@@ -2088,7 +2087,7 @@ internal class Evaluation(
 
                     when {
                         bound != null -> marks += bound
-                        name == "__MODULE__" && closed.source -> marks += OtpErlangAtom(closed.module.module)
+                        isUnreachedModule(node, closed) -> marks += OtpErlangAtom(closed.module.module)
                         name == "__ENV__" && closed.source -> marks += ModuleUnknown
                         name == "__CALLER__" -> marks += caller
                     }
@@ -2356,7 +2355,7 @@ internal class Evaluation(
                 is ElixirAst.Literal.Atom -> node.name == given
                 else -> isVariable(node) &&
                     (variableName(node) in held ||
-                        frame.source && variableName(node) == "__MODULE__" && frame.module.module == given ||
+                        isUnreachedModule(node, frame) && frame.module.module == given ||
                         frame.binding(node)?.let(frame.vars::get) == OtpErlangAtom(given))
             }
 
@@ -2412,8 +2411,14 @@ internal class Evaluation(
     private fun isModule(node: ElixirAst, frame: Frame): Boolean =
         when (node) {
             is ElixirAst.Literal.Atom -> node.name == frame.module.module
-            else -> frame.source && isVariableNamed(node, "__MODULE__")
+            else -> isUnreachedModule(node, frame)
         }
+
+    /**
+     * Whether [node] is a `__MODULE__` that the expansion of [frame]'s code never reached, as it stopped before it: one
+     * it reached is the module's atom.
+     */
+    private fun isUnreachedModule(node: ElixirAst, frame: Frame): Boolean = frame.source && isVariableNamed(node, "__MODULE__")
 
     /** What an `fn` of [closed] raises where none of its clauses matches [values]. */
     private fun noClause(closed: Frame, values: List<OtpErlangObject>): Nothing {
