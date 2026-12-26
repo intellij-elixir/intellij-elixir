@@ -116,6 +116,36 @@ class NoInputsCompletionTest : ExpanderSettingTestCase() {
         )
     }
 
+    fun testInASigilAnAtomNamedModulesNamesAreOfferedWhereTheModuleAroundItImportsIt() = withTheExpanderOn {
+        enableHtmlInjection(testRootDisposable)
+        myFixture.addFileToProject("atom.ex", "defmodule :zorb_atom do\n  def zorb_it(a), do: a\nend\n")
+        fun sigil(module: String, import: String) =
+            "defmodule $module do\n  $import\n\n  def render(assigns) do\n    ~H\"\"\"\n    <p><%= zorb<caret> %></p>\n" +
+                "    \"\"\"\n  end\nend\n"
+
+        assertDoesntContain(myFixture.shownLookupStrings("plain.ex", sigil("Plain", "")), "zorb_it")
+        assertEquals(
+            listOf("zorb_it(a)"),
+            rows("imports.ex", sigil("Imports", "import :zorb_atom"), "zorb_it"),
+        )
+    }
+
+    fun testInATemplateFileAnAtomNamedModulesNamesAreOfferedWhereItsModuleImportsIt() = withTheExpanderOn {
+        myFixture.addFileToProject("atom.ex", "defmodule :zorb_atom do\n  def zorb_it(a), do: a\nend\n")
+        myFixture.addFileToProject("zorb_live.ex", "defmodule ZorbLive do\n  import :zorb_atom\nend\n")
+
+        assertEquals(listOf("zorb_it(a)"), rows("zorb_live.html.heex", "<p><%= zorb<caret> %></p>\n", "zorb_it"))
+    }
+
+    /** A documentation example isn't compiled in the module around it, so that module's `import` doesn't reach it. */
+    fun testInADocumentationExampleTheModuleAroundItsImportsOfferNothing() = withTheExpanderOn {
+        myFixture.addFileToProject("atom.ex", "defmodule :zorb_atom do\n  def zorb_it(a), do: a\nend\n")
+        val text = "defmodule Docs do\n  import :zorb_atom\n\n  @doc \"\"\"\n      iex> zorb<caret>\n  \"\"\"\n" +
+            "  def go, do: :ok\nend\n"
+
+        assertDoesntContain(myFixture.shownLookupStrings("docs.ex", text), "zorb_it")
+    }
+
     fun testInAHeexFileItsModulesOwnFunctionsKeepTheirRowsWithTheExpanderOn() = withTheExpanderOn {
         ownAndOthers()
         myFixture.addFileToProject("zorb_live.ex", OWN.format("ZorbLive"))

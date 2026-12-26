@@ -11,6 +11,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
 import com.intellij.psi.ResolveState
+import com.intellij.psi.SyntaxTraverser
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.stubs.StubIndex
 import com.intellij.psi.util.CachedValue
@@ -84,12 +85,15 @@ import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.Implementation
+import org.elixir_lang.psi.Import
 import org.elixir_lang.psi.Import.Term
 import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.__MODULE__
+import org.elixir_lang.psi.__module__.CompiledBy
+import org.elixir_lang.psi.__module__.compiledBy
 import org.elixir_lang.psi.__module__.currentModularAt
 import org.elixir_lang.psi.__module__.enclosingQuote
 import org.elixir_lang.psi.__module__.enclosingQuoteOrModular
@@ -1033,7 +1037,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * The name index's definitions of each name starting with [prefix] in [file]'s scope that [wanted] and [own] take,
-     * as [indexed] reads one name, each function once beside [known].
+     * as [indexed] reads one name, each function once beside [known]; of another module's, only one an `import` may
+     * bring in ([importableIn]).
      */
     private fun indexedByPrefix(
         file: PsiFile,
@@ -1056,8 +1061,38 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             file.resolveScope,
         )
 
+        val importable = importableIn(file)
+        val offers = { module: String -> wanted(module) && (own(module) || importable(module)) }
+
         // A key may name nothing in scope, so each is read for what it defines.
-        return unknown(known, names.flatMap { name -> ProgressManager.checkCanceled(); indexed(file, name, remote = false, own, wanted) })
+        return unknown(known, names.flatMap { name -> ProgressManager.checkCanceled(); indexed(file, name, remote = false, own, offers) })
+    }
+
+    /**
+     * Whether an `import` the expansion of [file] didn't reach may bring in a module's functions, by its index name: an
+     * alias-named module's, as a `use` can import it; an atom-named one's only where [file], or the file that compiles
+     * it ([compiledBy]), writes an `import` of it.
+     */
+    private fun importableIn(file: PsiFile): (String) -> Boolean {
+        val imported by lazy {
+            val compiledIn = when (val compiledBy = compiledBy(file)) {
+                is CompiledBy.Sigil -> compiledBy.sigil.containingFile
+                is CompiledBy.Modular -> compiledBy.modular.containingFile
+                CompiledBy.Unfound, null -> null
+            }
+
+            setOfNotNull(file, compiledIn)
+                .asSequence()
+                .flatMap { SyntaxTraverser.psiTraverser(it).asSequence() }
+                .onEach { ProgressManager.checkCanceled() }
+                .filterIsInstance<Call>()
+                .filter { Import.`is`(SyntacticCall.of(it)) }
+                .flatMap { Alias.moduleNamesIn(it).orEmpty() }
+                .mapNotNull(::writtenModule)
+                .toList()
+        }
+
+        return { module -> Module.nonElixirAtom(module) == null || imported.any { names -> names(module) } }
     }
 
     private fun visible(defined: Defined, importedArities: Set<Int>?, envUncertain: Uncertain? = null): Visible =

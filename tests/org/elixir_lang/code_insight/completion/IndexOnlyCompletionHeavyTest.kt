@@ -71,6 +71,18 @@ class IndexOnlyCompletionHeavyTest : LegSdkFixtureTestCase() {
     fun testAnErlangModulesNamesAreOfferedWhereTheFileImportsItBeforeTheStop() =
         assertContainsElements(names("aco", before = "import :math"), "acos", "acosh")
 
+    fun testAnErlangModulesNamesAreOfferedWhereTheFileImportsItByAnAliasFromBeforeTheStop() = assertContainsElements(
+        names("aco", "import Maths", before = "alias :math, as: Maths"),
+        "acos",
+        "acosh",
+    )
+
+    fun testAnErlangModulesNamesAreOfferedWhereTheFileImportsItByAnAliasFromPastTheStop() =
+        assertContainsElements(names("aco", "alias :math, as: Maths\n  import Maths"), "acos", "acosh")
+
+    fun testAnImportOfAnElixirModuleOffersNoErlangModulesNames() =
+        assertDoesntContain(names("aco", "import Maths"), "acos", "acosh")
+
     fun testAnImportOfOneErlangModuleOffersNoOthers() =
         assertDoesntContain(names("aco", "import :lists"), "acos", "acosh")
 
