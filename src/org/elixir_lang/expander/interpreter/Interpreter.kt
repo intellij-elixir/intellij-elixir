@@ -1812,9 +1812,6 @@ internal class Evaluation(
         return DefinitionTable.Kind.entries.find { it.name.lowercase() == kind }?.let { Dispatched.Super(it, name) }
     }
 
-    /** An attribute's [value], as the escaped value `@` gives in a function evaluates to, its atoms seen. */
-    fun otpOf(value: Term): OtpErlangObject = otpOf(value) { run.atoms += it }
-
     /** [value], its atoms seen. */
     fun held(value: OtpErlangObject): OtpErlangObject =
         value.also {

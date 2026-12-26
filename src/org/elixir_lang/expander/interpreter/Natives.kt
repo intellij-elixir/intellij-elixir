@@ -55,6 +55,7 @@ import org.elixir_lang.expander.defines
 import org.elixir_lang.expander.interpreter.RowResult.Answered
 import org.elixir_lang.expander.interpreter.RowResult.RunsClauses
 import org.elixir_lang.expander.keystore
+import org.elixir_lang.expander.otp
 import org.elixir_lang.expander.specialFormArity
 import org.elixir_lang.expander.write
 import org.elixir_lang.language_level.ElixirLanguageFeature
@@ -2923,11 +2924,7 @@ internal class Natives(private val evaluation: Evaluation) {
 
     /** The evaluated term, where kept, so the read answers the term written, with its marks. */
     private fun valueOf(row: AttributeTable.Lookup.Holds): OtpErlangObject =
-        row.evaluated?.let(evaluation::held) ?: when (val value = row.value) {
-            is AttributeValue.Known -> evaluation.otpOf(value.term)
-            is AttributeValue.Held -> evaluation.held(value.value)
-            AttributeValue.Unknown -> ModuleUnknown
-        }
+        evaluation.held(row.evaluated ?: row.value.otp() ?: ModuleUnknown)
 
     /**
      * `Module.defines?/2,3` (`Mod:949–987` at v1.11.4, `:1253–1290` at v1.20.4): its guards, then the table of the
