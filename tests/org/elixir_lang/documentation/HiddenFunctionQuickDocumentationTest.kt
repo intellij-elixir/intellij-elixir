@@ -221,8 +221,12 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
     fun testAnUnderscoreFunctionOfAModuleWhoseNestedModuleCallsUseIsHiddenWithTheExpanderOn() =
         withTheExpanderOn(::testAnUnderscoreFunctionOfAModuleWhoseNestedModuleCallsUseIsHidden)
 
-    /** The `@impl true` clause is written in a compiled quote, so the walk has no head for it. */
-    fun testAGenServerCallbackShowsNoLine() {
+    /** The walk has no head for the default a compiled `use` writes, so it can't tell that `@impl true` hides the function. */
+    fun testAGenServerCallbackShowsNoLine() = assertGenServerCallbackShown(hidden = false)
+
+    fun testAGenServerCallbackShowsTheLineWithTheExpanderOn() = withTheExpanderOn { assertGenServerCallbackShown(hidden = true) }
+
+    private fun assertGenServerCallbackShown(hidden: Boolean) {
         val documentation = documentationOf(
             """
             defmodule G do
@@ -239,10 +243,8 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
         )
 
         assertTrue("Expected the head, got: $documentation", "handle_call(" in documentation)
-        assertFalse("Expected no line, got: $documentation", NOT_PUBLIC in documentation)
+        assertEquals("Expected the line exactly where hidden, got: $documentation", hidden, NOT_PUBLIC in documentation)
     }
-
-    fun testAGenServerCallbackShowsNoLineWithTheExpanderOn() = withTheExpanderOn(::testAGenServerCallbackShowsNoLine)
 
     // What a macro defines
 
@@ -302,10 +304,37 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
     }
 
     /** A function that writes no doc keeps the `@doc false` of the default it replaces, as `Code.fetch_docs` says. */
+    fun testAFunctionOverACompiledUsesHiddenDefaultIsHiddenWithTheExpanderOn() = withTheExpanderOn {
+        assertDefaultOverridden("@doc false", "HiddenDefault", hidden = true)
+    }
+
     fun testAFunctionOverACompiledUsesHiddenDefaultIsHiddenByItsSourceWithTheExpanderOn() = withTheExpanderOn {
         addDefault("@doc false", "HiddenDefaultSource", sources = true)
 
         assertHiddenBy("@doc false", "Over.<caret>helper(1)", "helper(x)", overrides("HiddenDefaultSource"))
+    }
+
+    fun testAFunctionOverACompiledUsesDefaultWithNoDocIsNotHiddenWithTheExpanderOn() = withTheExpanderOn {
+        assertDefaultOverridden("", "PlainDefault", hidden = false)
+    }
+
+    fun testAFunctionOverACompiledUsesDefaultWithADocIsNotHiddenWithTheExpanderOn() = withTheExpanderOn {
+        assertDefaultOverridden("@doc \"Orig.\"", "DocumentedDefault", hidden = false)
+    }
+
+    /** With the setting off nothing records what the compiled `use` writes. */
+    fun testAFunctionOverACompiledUsesHiddenDefaultShowsNoLine() = assertDefaultOverridden("@doc false", "HiddenDefaultOff", hidden = false)
+
+    fun testAFunctionOverACompiledUsesDefaultWithNoDocIsNotHidden() = assertDefaultOverridden("", "PlainDefaultOff", hidden = false)
+
+    fun testAFunctionOverACompiledUsesDefaultWithADocIsNotHidden() =
+        assertDefaultOverridden("@doc \"Orig.\"", "DocumentedDefaultOff", hidden = false)
+
+    /** `Over.helper/1`, written with no doc over the default the compiled [module]'s `use` writes under [doc], with no source. */
+    private fun assertDefaultOverridden(doc: String, module: String, hidden: Boolean) {
+        addDefault(doc, module, sources = false)
+
+        assertShown("Over.<caret>helper(1)", overrides(module), "helper(x)", hidden)
     }
 
     /** [module] compiled, whose `use` writes an overridable `helper/1` under [doc]. */

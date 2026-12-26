@@ -151,6 +151,16 @@ class CompiledUseSourceTest : LegSdkFixtureTestCase() {
         assertEquals(SERVER_NAMES, parameters("Server.handle_call(<caret>:get"))
     }
 
+    /** Elixir hides a function that writes no doc over a default under `@doc false`. */
+    fun testAFunctionOverAHiddenDefaultSaysItIsNotPublicWithNoSource() {
+        server()
+
+        assertEquals(
+            "module Server handle_call(msg, from, state) def handle_call(:get, _from, state) Not part of the public API.",
+            documentation("Server.<caret>handle_call(:get"),
+        )
+    }
+
     fun testAFunctionAUseWritesIsAtTheDecompiledMacroWithNoSource() = assertDecompiled(emptyList())
 
     fun testAFunctionAUseWritesIsAtTheDecompiledMacroWithTwoSources() = assertDecompiled(listOf(STOCK, STOCK))
