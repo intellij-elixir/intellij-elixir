@@ -428,6 +428,8 @@
 
 ### Bug Fixes
 
+- [#5237](https://github.com/intellij-elixir/intellij-elixir/pull/5237) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, Go to Declaration, Find Usages, Rename and Quick Documentation connect a callback's implementation to its `@callback` where a function that `__using__` calls writes the `@behaviour`, and Go to Declaration, Find Usages and Rename connect a `def` in a `quote` to the callbacks of the modules the `quote` is compiled into.** Refs [#5194](https://github.com/intellij-elixir/intellij-elixir/issues/5194).
 - [#5235](https://github.com/intellij-elixir/intellij-elixir/pull/5235) [@sh41](https://github.com/sh41)
   - **The file and folder choosers in run configurations now start from the project, and on 2026.3 a project in WSL or a container can browse to its own folders for Working directory.** Refs [#5225](https://github.com/intellij-elixir/intellij-elixir/issues/5225).
   - A Distillery configuration saved with "Use default" for Replace OS vars no longer replaces variables: that choice turned replacement on by accident, and it has been removed.
