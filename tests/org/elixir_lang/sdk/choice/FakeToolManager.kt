@@ -169,6 +169,15 @@ internal class FakeToolManager(
     fun untrustedConfig(config: Path = Path.of("/project/mise.toml")): ToolManagerResult.Error =
         ToolManagerResult.Error(name, MiseToolManager.untrustedConfigDescription("$config"), UntrustedConfig("$config", config))
 
+    /** In each folder, refuses its `mise.toml` until it is trusted, then answers [offeredPins]. */
+    fun refusesUntilTrusted() {
+        val pins = offeredPins()
+        answer = { folder ->
+            val config = folder.resolve("mise.toml")
+            if (trusted.any { it.second == "$config" }) pins else untrustedConfig(config)
+        }
+    }
+
     /** Until [disposable] goes, the only built-in tool manager. */
     fun install(disposable: Disposable): FakeToolManager = also { install(disposable, it) }
 

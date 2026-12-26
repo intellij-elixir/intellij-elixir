@@ -441,7 +441,11 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         val analysis = toolManagerAnalysis(project)
         // The tool manager's notice is told only while the SDK status widget's setting is on.
         val toolManager = analysis?.takeIf { statusBarWidgetOn() }?.let { toolManagerNotice(answer, it) }
-        val toolManagers = listOfNotNull(toolManager, analysis?.let { toolManagerOffer(answer, it) })
+        val toolManagers = listOfNotNull(
+            toolManager,
+            analysis?.let { toolManagerOffer(answer, it) },
+            analysis?.let { refusedConfigNotice(project, answer, it) },
+        )
         return (noticesOf(answer, analysis) + toolManagers).filterNot { notices.isSilenced(it.cause) }
     }
 

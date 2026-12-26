@@ -335,6 +335,15 @@ class ProviderTest : HeavyTestCase() {
         assertEquals(listOf(CHOOSE), panel.links)
     }
 
+    fun testAConfigMiseDoesNotTrustIsToldAndTrustedFromTheBanner() {
+        val file = filePinnedBy(FakeToolManager()) { refusesUntilTrusted() }
+
+        val panel = banner(project, file)
+
+        assertEquals("hub has no Elixir SDK. mise won't use ${file.parent.name}/mise.toml until you trust its folder, so the plugin can't tell which versions it needs.", panel.text)
+        assertEquals(listOf("Trust folder in mise", "Open ${file.parent.name}/mise.toml", CHOOSE), panel.links)
+    }
+
     fun testConfigureFromOpensANewElixirSdksPageOverTheBanner() {
         val file = fileMiseOffersToConfigure { pins(elixirInstall("1.18.4", "27"), null) }
         val panel = banner(project, file)

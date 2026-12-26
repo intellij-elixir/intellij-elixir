@@ -1,6 +1,7 @@
 package org.elixir_lang.sdk.condition
 
 import com.intellij.notification.NotificationType
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.ui.ColorUtil
 import com.intellij.ui.JBColor
@@ -22,12 +23,12 @@ import org.elixir_lang.util.inSentence
 
 /**
  * The tool manager's notice for [analysis]: its pin rows, with its errors appended; or, with no pin rows, its errors
- * alone while no module of [answer] names an Elixir SDK; else none. Its members are the pin rows and the errors, so a
- * changed error tells it again.
+ * alone while no module of [answer] names an Elixir SDK; else none. A config to trust isn't among the errors. Its
+ * members are the pin rows and the errors, so a changed error tells it again.
  */
 internal fun toolManagerNotice(answer: ProjectSdkAnswer, analysis: ToolManagerAnalysisResult): Notice? {
     val issues = analysis.tmIssues.sortedWith(byName(ModuleSdkIssue::moduleName))
-    val errors = analysis.toolManagerErrors
+    val errors = analysis.toolManagerErrors.filter { it.untrustedConfig == null }
     val modules = issues.map(ModuleSdkIssue::moduleName).distinct()
     val (title, message) = when {
         issues.isNotEmpty() -> pinTitleAndBody(issues, modules, analysis.sdkVersionTables)
@@ -71,6 +72,27 @@ internal fun toolManagerOffer(answer: ProjectSdkAnswer, analysis: ToolManagerAna
         listOf((listOf(offer) + missing.distinct()).joinToString(" ")),
         offers = offers,
         type = NotificationType.INFORMATION,
+    )
+}
+
+/**
+ * The notice of the first config a tool manager refuses to read in [analysis] for the modules of [answer], but for one the
+ * "Elixir SDK not valid" notice tells; once that one is trusted, a next one is told.
+ */
+internal fun refusedConfigNotice(project: Project, answer: ProjectSdkAnswer, analysis: ToolManagerAnalysisResult): Notice? {
+    val told = ToolManagerActions.of(analysis, answer.modules.values.mapNotNull(SdkCondition::elixirSdkNotValidOf).toSet())
+        .refused.map { it.config.path }
+    val refused = ToolManagerActions.of(analysis, answer.modules.keys).refused.firstOrNull { it.config.path !in told } ?: return null
+
+    return Notice(
+        NoticeCause.ToolManagerConfigRefused,
+        setOf(refused.config.path),
+        listOf(
+            "This file can run code or change your environment, so ${refused.displayName} won't use it until you trust its folder. " +
+                "Until then, the plugin can't tell which Elixir and Erlang versions the project needs.",
+        ),
+        toolManager = ToolManagerActions(analysis.use, emptyMap(), emptyMap(), listOf(refused)),
+        title = "${refused.displayName} needs your permission to read ${refused.nameIn(project)}",
     )
 }
 

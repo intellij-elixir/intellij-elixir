@@ -104,6 +104,61 @@ class ToolManagerActionsTest : BasePlatformTestCase() {
         )
     }
 
+    fun testARefusedConfigIsToldForItsModuleBesideTheOtherStates() {
+        val installed = pins(mise)
+        val hub = refusal("/project/hub/mise.toml")
+        val pins = arrayOf("api" to listOf(installed), "hub" to listOf(hub), "web" to listOf(pins(mise, installed = false)))
+        val refused = listOf(RefusedConfig(mise.name, hub.untrustedConfig!!, Path.of("/project/hub")))
+        val clause = "mise won't use hub/mise.toml until you trust its folder, so the plugin can't tell which versions it needs."
+
+        val before = undecided(*pins, named = listOf("api", "hub", "web"))
+        assertEquals(setOf("api", "web"), before.pins.keys)
+        assertEquals(mapOf("hub" to clause), before.clauses.mapValues { it.value.text })
+        assertEquals(refused, before.refused)
+
+        val after = chosen(*pins, named = listOf("api", "hub", "web"))
+        assertEquals(mapOf("api" to installed.versions), after.pins)
+        assertEquals(
+            mapOf("web" to "mise specifies Elixir 1.20.4, which isn't installed. Run `${mise.executable} install` in web.", "hub" to clause),
+            after.clauses.mapValues { it.value.text },
+        )
+        assertEquals(refused, after.refused)
+        assertEquals("hub has no Elixir SDK. $clause", after.clauses.getValue("hub").after("hub has no Elixir SDK."))
+    }
+
+    fun testAConfigRefusedForSeveralModulesIsRefusedOnce() {
+        val shared = listOf(refusal("/project/mise.toml"))
+        val actions = undecided("hub" to shared, "web" to shared, named = listOf("hub", "web"))
+
+        assertEquals(listOf(Path.of("/project/hub")), actions.refused.map { it.folder })
+        assertEquals(
+            List(2) { "mise won't use project/mise.toml until you trust its folder, so the plugin can't tell which versions it needs." },
+            actions.clauses.values.map { it.text },
+        )
+        assertEquals(
+            "hub and web have no Elixir SDK. mise won't use project/mise.toml until you trust its folder, " +
+                "so the plugin can't tell which versions they need.",
+            actions.clauses.getValue("hub").after("hub and web have no Elixir SDK.", modules = 2),
+        )
+    }
+
+    /** Such as a WSL folder's, with a character Windows allows in no name. */
+    fun testARefusedConfigThisMachineHasNoPathForIsToldByItsOwn() {
+        val path = "/srv/hub\u0000/mise.toml"
+
+        assertEquals(
+            "mise won't use $path until you trust its folder, so the plugin can't tell which versions it needs.",
+            RefusedConfig(mise.name, UntrustedConfig(path, null), Path.of("/project/hub")).clause.text,
+        )
+    }
+
+    /** An error with nothing to trust. */
+    fun testAnotherErrorOffersNothing() {
+        val actions = undecided("hub" to listOf(ToolManagerResult.Error(mise.name, "Broken.")), named = listOf("hub"))
+
+        assertEquals(ToolManagerActions(ToolManagerUse.Undecided, emptyMap(), emptyMap()), actions)
+    }
+
     /** A notice on screen is replaced only by one that says or offers something else. */
     fun testTheSamePinsReadAgainGiveEqualActions() {
         fun read() = undecided("hub" to listOf(pins(mise)), "web" to listOf(pins(mise, installed = false)), named = listOf("hub", "web"))
@@ -113,6 +168,8 @@ class ToolManagerActionsTest : BasePlatformTestCase() {
 
     private fun pins(manager: FakeToolManager, elixir: String = "1.20.4", erlang: String = "29.0.6", installed: Boolean = true) =
         manager.success(ToolEntry(elixir, "/elixir/$elixir", installed), ToolEntry(erlang, "/erlang/$erlang", true))
+
+    private fun refusal(config: String) = mise.untrustedConfig(Path.of(config))
 
     private fun undecided(vararg pins: Pair<String, List<ToolManagerResult>>, named: List<String>) =
         ToolManagerActions.of(analysis(ToolManagerUse.Undecided, pins.toMap()), named)

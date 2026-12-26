@@ -9,6 +9,8 @@ import org.elixir_lang.tool_manager.ToolEntry
 import org.elixir_lang.tool_manager.ToolManagerAnalysisResult
 import org.elixir_lang.tool_manager.ToolManagerResult
 import org.elixir_lang.tool_manager.ToolManagerUse
+import org.elixir_lang.tool_manager.UntrustedConfig
+import java.nio.file.Path
 
 /** The tool manager's notices' texts: the version table, which is all one module's notice shows, errors, and the open notice. */
 class ToolManagerNoticeTextTest : BasePlatformTestCase() {
@@ -74,17 +76,28 @@ class ToolManagerNoticeTextTest : BasePlatformTestCase() {
 
     private val mise = FakeToolManager()
     private val asdf = FakeToolManager("asdf", "asdf")
+    private val working: SdkCondition by lazy {
+        SdkCondition.Runs(SdkFixtures.elixirSdk("Working", "/working"), SdkFixtures.erlangSdk("Erlang", "/erlang"), emptyList())
+    }
 
     /** The open notice for modules answering [answers], each module on a working SDK unless [answer] is given. */
     private fun offer(
         vararg answers: Pair<String, List<ToolManagerResult>>,
         use: ToolManagerUse = ToolManagerUse.Undecided,
         answer: ProjectSdkAnswer? = null,
-    ): Notice? {
+    ): Notice? = toolManagerOffer(answer ?: allWorking(answers.toMap()), analysis(use, answers.toMap()))
+
+    private fun allWorking(answers: Map<String, *>) = answerOf(answers.mapValues { working })
+
+    /** The analysis of modules answering [answers], each in the folder of its name in `/project`. */
+    private fun analysis(
+        use: ToolManagerUse,
+        answers: Map<String, List<ToolManagerResult>>,
+        errors: List<ToolManagerResult.Error> = emptyList(),
+    ): ToolManagerAnalysisResult {
         FakeToolManager.install(testRootDisposable, mise, asdf)
-        val working = SdkCondition.Runs(SdkFixtures.elixirSdk("Working", "/working"), SdkFixtures.erlangSdk("Erlang", "/erlang"), emptyList())
-        val analysis = ToolManagerAnalysisResult(use, answers.toMap(), emptyMap(), emptyList(), emptyMap(), emptyMap(), emptyList())
-        return toolManagerOffer(answer ?: answerOf(answers.associate { (module) -> module to working }), analysis)
+        val folders = answers.keys.associateWith { Path.of("/project", it) }
+        return ToolManagerAnalysisResult(use, answers, folders, emptyList(), emptyMap(), emptyMap(), errors)
     }
 
     private fun answerOf(modules: Map<String, SdkCondition>) = ProjectSdkAnswer(modules, emptyMap(), emptyList(), null, subjects = modules.keys.associateWith { it }, splits = emptyList())
@@ -132,6 +145,100 @@ class ToolManagerNoticeTextTest : BasePlatformTestCase() {
         )
     }
 
+    private fun refusal(config: String) = mise.untrustedConfig(Path.of(config))
+
+    /** The notice's title and lines. */
+    private fun Notice.told() = title to lines
+
+    fun testARefusedConfigOfAWorkingModuleIsToldOneAtATime() {
+        val answers = mapOf("hub" to listOf(refusal("/project/hub/mise.local.toml")), "web" to listOf(refusal("/project/web/.mise.toml")))
+
+        for (use in listOf(ToolManagerUse.Undecided, ToolManagerUse.Chosen(mise))) {
+            val notice = refusedConfigNotice(project, allWorking(answers), analysis(use, answers))!!
+            assertEquals("mise needs your permission to read hub/mise.local.toml" to listOf(WHY_TRUST), notice.told())
+            assertEquals(
+                listOf("Trust folder in mise", "Open hub/mise.local.toml", "Don't ask again"),
+                linksOf(project, notice).map(SdkLink::label),
+            )
+
+            val next = refusedConfigNotice(project, allWorking(answers), analysis(use, answers + ("hub" to pins())))!!
+            assertEquals("mise needs your permission to read web/.mise.toml" to listOf(WHY_TRUST), next.told())
+            assertFalse("a notice dismissed for hub's is told again", notice.members.containsAll(next.members))
+        }
+    }
+
+    /** The project's main folder is the one it was opened at. */
+    fun testARefusedConfigHasItsFolderButInTheProjectsMainFolder() {
+        val main = Path.of(project.basePath!!)
+        for ((config, name) in mapOf(
+            main.resolve("mise.local.toml") to "mise.local.toml",
+            main.resolve("web/mise.toml") to "web/mise.toml",
+            main.resolveSibling(".tool-versions") to "${main.parent.fileName}/.tool-versions",
+            Path.of("/home/user/.config/mise/config.toml") to "mise/config.toml",
+        )) {
+            val answers = mapOf("web" to listOf(mise.untrustedConfig(config)))
+            val folders = mapOf("web" to main.resolve("web"))
+            val notice = refusedConfigNotice(project, allWorking(answers), analysis(ToolManagerUse.Undecided, answers).copy(folders = folders))!!
+
+            assertEquals("mise needs your permission to read $name", notice.title)
+            assertEquals("Open $name", linksOf(project, notice)[1].label)
+        }
+    }
+
+    fun testARefusedConfigWithNoFileToOpenHasNoOpenLink() {
+        val answers = mapOf("hub" to listOf(ToolManagerResult.Error(mise.name, "", UntrustedConfig("/project/hub", null))))
+        val notice = refusedConfigNotice(project, allWorking(answers), analysis(ToolManagerUse.Undecided, answers))!!
+
+        assertEquals("mise needs your permission to read hub" to listOf(WHY_TRUST), notice.told())
+        assertEquals(listOf("Trust folder in mise", "Don't ask again"), linksOf(project, notice).map(SdkLink::label))
+    }
+
+    fun testNoRefusedConfigNoticeForAModuleWhoseOwnNoticeSaysItOrInAnUntrustedProject() {
+        val answers = mapOf("hub" to listOf(refusal("/project/hub/mise.toml")))
+        val refused = answerOf(mapOf("hub" to SdkCondition.Refused(NoElixirSdk("hub"))))
+
+        assertNull(refusedConfigNotice(project, refused, analysis(ToolManagerUse.Undecided, answers)))
+        assertNull("before the project's modules load", refusedConfigNotice(project, answerOf(emptyMap()), analysis(ToolManagerUse.Undecided, answers)))
+        assertNull(refusedConfigNotice(project, allWorking(answers), analysis(ToolManagerUse.Untrusted, answers)))
+        assertNull(refusedConfigNotice(project, allWorking(answers), analysis(ToolManagerUse.None, answers)))
+    }
+
+    fun testAConfigElixirSdkNotValidOffersToTrustHasNoNoticeOfItsOwn() {
+        fun notice(ofHub: String): Notice? {
+            val answers = mapOf("alpha" to listOf(refusal("/project/mise.toml")), "hub" to listOf(refusal(ofHub)))
+            val modules = mapOf("alpha" to SdkCondition.Refused(NoElixirSdk("alpha")), "hub" to working)
+            return refusedConfigNotice(project, answerOf(modules), analysis(ToolManagerUse.Undecided, answers))
+        }
+
+        assertNull("the one alpha's notice tells", notice("/project/mise.toml"))
+        assertEquals("another", setOf<Any>("${Path.of("/project/hub/mise.toml")}"), notice("/project/hub/mise.toml")?.members)
+    }
+
+    /** "Elixir SDK not valid" names the umbrella for its apps, so it offers to trust the umbrella's config alone. */
+    fun testARefusedConfigOfAnUmbrellaAppIsToldWhileItsUmbrellaHasNoSdk() {
+        val hubHasNone = SdkCondition.Refused(NoElixirSdk("hub"))
+        val answer = answerOf(mapOf("hub" to hubHasNone, "alpha" to hubHasNone))
+        fun notice(ofHub: List<ToolManagerResult>, ofAlpha: String) =
+            refusedConfigNotice(project, answer, analysis(ToolManagerUse.Undecided, mapOf("hub" to ofHub, "alpha" to listOf(refusal(ofAlpha)))))
+
+        val own = "${Path.of("/project/hub/apps/alpha/mise.toml")}"
+        assertEquals("the umbrella pins its Elixir", setOf<Any>(own), notice(pins(), own)?.members)
+        assertEquals("the umbrella's is refused too", setOf<Any>(own), notice(listOf(refusal("/project/hub/mise.toml")), own)?.members)
+        assertNull("the umbrella's config", notice(listOf(refusal("/project/hub/mise.toml")), "/project/hub/mise.toml"))
+    }
+
+    /** Only an error that trusting a config won't mend. */
+    fun testAConfigToTrustIsNotAmongTheToolManagersErrors() {
+        val refusal = refusal("/project/hub/mise.toml")
+        val none = answerOf(mapOf("hub" to SdkCondition.Refused(NoElixirSdk("hub"))))
+        fun notice(vararg errors: ToolManagerResult.Error) =
+            toolManagerNotice(none, analysis(ToolManagerUse.Chosen(mise), mapOf("hub" to errors.toList()), errors.toList()))
+
+        assertNull(notice(refusal))
+        val broken = ToolManagerResult.Error(mise.name, "Broken.")
+        assertEquals(setOf(broken), notice(refusal, broken)?.members)
+    }
+
     fun testNoOpenNoticeOnceAToolManagerIsChosenOrRefusedOrWhileAModuleHasNoWorkingSdk() {
         assertNull(offer("hub" to pins(), use = ToolManagerUse.Chosen(mise)))
         assertNull(offer("hub" to pins(), use = ToolManagerUse.None))
@@ -140,3 +247,7 @@ class ToolManagerNoticeTextTest : BasePlatformTestCase() {
         assertNull("before the project's modules load", offer("hub" to pins(), answer = answerOf(emptyMap())))
     }
 }
+
+private const val WHY_TRUST =
+    "This file can run code or change your environment, so mise won't use it until you trust its folder. " +
+        "Until then, the plugin can't tell which Elixir and Erlang versions the project needs."

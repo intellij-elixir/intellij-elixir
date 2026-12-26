@@ -1,6 +1,11 @@
 package org.elixir_lang.tool_manager
 
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.util.io.toNioPathOrNull
+import com.intellij.openapi.vfs.LocalFileSystem
 import java.nio.file.Path
+import kotlin.io.path.invariantSeparatorsPathString
 
 /**
  * What an analysis offers a notice naming some modules, and why their pins can't be used.
@@ -9,12 +14,17 @@ import java.nio.file.Path
  * @param pins     By module, the pins the links act on, all of one tool manager: before a choice, the first registered one
  *                 to pin any of the modules; after it, the chosen one's, where they are installed.
  * @param clauses  By module, why its pins can't be used.
+ * @param refused  The configs that have to be trusted before their modules' pins can be read, in the modules' order.
  */
 internal data class ToolManagerActions(
     val use: ToolManagerUse,
     val pins: Map<String, ToolManagerVersions>,
     val clauses: Map<String, PinsClause>,
+    val refused: List<RefusedConfig> = emptyList(),
 ) {
+    /** The one of [refused] the links trust. */
+    val toTrust: RefusedConfig? get() = refused.firstOrNull()
+
     /** The versions every module of [pins] pins, or null where they differ or none pins any. */
     val agreedVersions: String? get() = pins.values.agreedOnVersions?.versionsText
 
@@ -32,18 +42,29 @@ internal data class ToolManagerActions(
         fun of(analysis: ToolManagerAnalysisResult?, modules: Collection<String>): ToolManagerActions {
             if (analysis == null) return NONE
             val pinned = modules.associateWith { analysis.pins[it].orEmpty().pinned }
+            val refused = modules.mapNotNull { module -> refusedConfig(analysis, module)?.let { module to it } }.toMap()
+            val untrusted = refused.mapValues { (_, config) -> config.clause }
+            val refusedConfigs = refused.values.distinctBy { it.config.path }
 
             return when (val use = analysis.use) {
                 ToolManagerUse.None, ToolManagerUse.Untrusted -> NONE
-                ToolManagerUse.Undecided -> ToolManagerActions(use, offersOf(pinned).values.firstOrNull().orEmpty(), emptyMap())
+                ToolManagerUse.Undecided ->
+                    ToolManagerActions(use, offersOf(pinned).values.firstOrNull().orEmpty(), untrusted, refusedConfigs)
                 is ToolManagerUse.Chosen -> ToolManagerActions(
                     use,
                     modules.mapNotNull { module -> analysis.tmAssignments[module]?.let { module to it } }.toMap(),
                     pinned.mapNotNull { (module, pins) ->
                         pins.firstNotNullOfOrNull { notInstalledClause(it, analysis.folders.getValue(module)) }?.let { module to it }
-                    }.toMap(),
+                    }.toMap() + untrusted,
+                    refusedConfigs,
                 )
             }
+        }
+
+        private fun refusedConfig(analysis: ToolManagerAnalysisResult, module: String): RefusedConfig? {
+            val folder = analysis.folders[module] ?: return null
+            return analysis.pins[module].orEmpty().filterIsInstance<ToolManagerResult.Error>()
+                .firstNotNullOfOrNull { error -> error.untrustedConfig?.let { RefusedConfig(error.toolManagerName, it, folder) } }
         }
 
         private fun notInstalledClause(pins: ToolManagerVersions, folder: Path): PinsClause? {
@@ -57,11 +78,61 @@ internal data class ToolManagerActions(
     }
 }
 
-/** Why a module's pins can't be used; [explains] when that is also why the module has no Elixir SDK. */
-internal data class PinsClause(val text: String, val explains: Boolean) {
-    /** [sentence], which says what is wrong with the module's SDK, then this. */
-    fun after(sentence: String): String =
-        if (explains && sentence.endsWith(NO_ELIXIR_SDK)) "${sentence.removeSuffix(".")}: $text" else "$sentence $text"
+/** A [config] of the tool manager stored as [toolManagerName], refused in a module's [folder]. */
+internal data class RefusedConfig(val toolManagerName: String, val config: UntrustedConfig, val folder: Path) {
+    private val path: Path? get() = file ?: config.path.toNioPathOrNull()?.let(::asOpened)
+
+    /** [UntrustedConfig.file], under the project's folder as it was opened: the tool manager prints the config's real path. */
+    val file: Path? get() = config.file?.let(::asOpened)
+
+    /** [file] under the nearest folder above [folder], itself included, that a symlink leads from to a folder above [file]. */
+    private fun asOpened(file: Path): Path =
+        generateSequence(folder, Path::getParent).firstNotNullOfOrNull { above ->
+            realPath(above).takeIf { it != above && file.startsWith(it) }?.let { above.resolve(it.relativize(file)) }
+        } ?: file
+
+    /** "hub/mise.toml", under the module's folder; else the config's name and its folder's. */
+    private val shortPath: String
+        get() {
+            val path = path ?: return config.path
+            val short = when {
+                path.startsWith(folder) -> folder.parent?.relativize(path) ?: path
+                else -> path.subpath(maxOf(0, path.nameCount - 2), path.nameCount)
+            }
+            return FileUtil.toSystemIndependentName(short.toString())
+        }
+
+    /** What a notice's title and link in [project] call the config: its name alone in the project's main folder, else with its folder. */
+    fun nameIn(project: Project): String {
+        val mainFolder = project.basePath?.toNioPathOrNull()?.let(::realPath) ?: return shortPath
+        return path?.takeIf { it.parent?.let(::realPath) == mainFolder }?.fileName?.toString() ?: shortPath
+    }
+
+    /** [folder] with its symlinks followed, or as it is where the VFS doesn't hold it: this runs under locks. */
+    private fun realPath(folder: Path): Path =
+        LocalFileSystem.getInstance().findFileByPathIfCached(folder.invariantSeparatorsPathString)
+            ?.canonicalPath?.toNioPathOrNull() ?: folder
+
+    /** What the user knows its tool manager as. */
+    val displayName: String get() = toolManagerDisplayName(toolManagerName)
+
+    val clause: PinsClause
+        get() {
+            val unread = "$displayName won't use $shortPath until you trust its folder, so the plugin can't tell which versions"
+            return PinsClause("$unread it needs.", explains = false, ofSeveral = "$unread they need.")
+        }
+}
+
+/**
+ * Why a module's pins can't be used, and those [ofSeveral] modules; [explains] when that is also why the module has no
+ * Elixir SDK.
+ */
+internal data class PinsClause(val text: String, val explains: Boolean, val ofSeveral: String = text) {
+    /** [sentence], which says what is wrong with the SDK of [modules] modules, then this. */
+    fun after(sentence: String, modules: Int = 1): String {
+        val why = if (modules == 1) text else ofSeveral
+        return if (explains && sentence.endsWith(NO_ELIXIR_SDK)) "${sentence.removeSuffix(".")}: $why" else "$sentence $why"
+    }
 
     private companion object {
         const val NO_ELIXIR_SDK = " no Elixir SDK."

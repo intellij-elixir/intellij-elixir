@@ -7,6 +7,7 @@ import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
+import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.DumbService
@@ -86,6 +87,7 @@ import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.trust.untrusted
 import java.io.File
+import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -1652,6 +1654,303 @@ class SdkNoticesTest : HeavyTestCase() {
         assertEquals(emptyList<Notification>(), toolManagerOffers(openedNotices))
     }
 
+    fun testTrustInMiseTrustsTheConfigOnItsClickAloneAndTheOfferFollows() {
+        mise.refusesUntilTrusted()
+        val hub = elixirModule("hub")
+        val folder = folderOf(hub)
+        on(hub, paired("Working").first)
+        rescanOnceTheToolManagerAnswers()
+
+        val refused = pins().single()
+        assertEquals(refusedConfig(folder), Shown(refused))
+        assertEquals("trusted before the click", emptyList<Pair<Path, String>>(), mise.trusted)
+        assertEquals("offers made of pins not read", emptyList<Notification>(), toolManagerOffers())
+        val failures = cantRunNotices(project.messageBus, testRootDisposable)
+
+        click(refused, TRUST, project)
+
+        SdkFixtures.waitUntil("the offer follows") { toolManagerOffers().size == 1 }
+        assertEquals(listOf(folder.toNioPath() to folder.toNioPath().resolve("mise.toml").toString()), mise.trusted)
+        assertTrue("the config is trusted", refused.isExpired)
+        assertEquals(emptyList<Any>(), failures())
+        mise.assertNeverOnTheEdtOrUnderAReadLock()
+    }
+
+    fun testATrustInMiseThatFailsSaysWhyAndItsNoticeStays() {
+        mise.refusesUntilTrusted()
+        mise.trustFailure = "Path does not exist: /srv/<hub>/mise.toml"
+        val hub = elixirModule("hub")
+        folderOf(hub)
+        on(hub, paired("Working").first)
+        rescanOnceTheToolManagerAnswers()
+        val refused = pins().single()
+        val failures = cantRunNotices(project.messageBus, testRootDisposable)
+
+        click(refused, TRUST, project)
+
+        SdkFixtures.waitUntil("the failure is told") { failures().isNotEmpty() }
+        rescanOnceTheToolManagerAnswers()
+        assertEquals(listOf("Can't run 'Trust folder in mise': Path does not exist: /srv/<hub>/mise.toml" to emptyList<String>()), failures())
+        assertFalse("the user can try again", refused.isExpired)
+    }
+
+    fun testARefusedConfigIsToldOnceBesideErlangSdkMissing() {
+        mise.refusesUntilTrusted()
+        val hub = elixirModule("hub")
+        val folder = folderOf(hub)
+        on(hub, unpaired("Unpaired"))
+        rescanOnceTheToolManagerAnswers()
+        rescan()
+
+        assertEquals(listOf(ERLANG_SDK_MISSING), shown().map(Shown::title))
+        assertEquals(listOf(refusedConfig(folder)), pins().map(::Shown))
+    }
+
+    fun testOpenMiseTomlOpensTheRefusedConfig() {
+        mise.refusesUntilTrusted()
+        val hub = elixirModule("hub")
+        val folder = folderOf(hub)
+        val config = WriteAction.computeAndWait<VirtualFile, Throwable> { folder.createChildData(this, "mise.toml") }
+        on(hub, paired("Working").first)
+        rescanOnceTheToolManagerAnswers()
+
+        click(pins().single(), openConfig(folder), project)
+
+        SdkFixtures.waitUntil("mise.toml opens") { FileEditorManager.getInstance(project).isFileOpen(config) }
+        assertEquals(emptyList<Pair<Path, String>>(), mise.trusted)
+        runInEdtAndWait { FileEditorManager.getInstance(project).closeFile(config) }
+    }
+
+    /** mise prints the config's real path. */
+    fun testARefusedConfigInTheMainFolderOfAProjectOpenedThroughASymlinkIsNamedAlone() {
+        val (opened, folder) = openedThroughASymlink()
+        mise.answer = { mise.untrustedConfig(folder.resolve("mise.toml")) }
+
+        val told = trustNotice(opened)
+
+        assertEquals("mise needs your permission to read mise.toml", told.title)
+        assertEquals(listOf(TRUST, "Open mise.toml", DONT_ASK_AGAIN), Shown(told).links)
+    }
+
+    fun testARefusedConfigOfAModuleInAProjectOpenedThroughASymlinkIsNamedAndOpenedUnderTheModule() {
+        val (opened, folder, link) = openedThroughASymlink("hub")
+        val config = Files.createDirectories(folder.resolve("hub/.mise")).resolve("config.toml")
+        Files.writeString(config, "")
+        mise.answer = { mise.untrustedConfig(config) }
+
+        val told = trustNotice(opened)
+        assertEquals("mise needs your permission to read hub/.mise/config.toml", told.title)
+        click(told, "Open hub/.mise/config.toml", opened)
+
+        fun openFiles() = FileEditorManager.getInstance(opened).openFiles.map { it.toNioPath() }
+        SdkFixtures.waitUntil("the config opens") { openFiles().isNotEmpty() }
+        assertEquals(listOf(link.resolve("hub/.mise/config.toml")), openFiles())
+    }
+
+    /** A project opened through a symlink, whose module "hub" is in its folder [module]; with its real folder and the symlink. */
+    private fun openedThroughASymlink(module: String = ""): Triple<Project, Path, Path> {
+        val folder = createTempDir("real").toPath().toRealPath()
+        VfsRootAccess.allowRootAccess(testRootDisposable, folder.toString())
+        val link = Files.createSymbolicLink(createTempDir("links").toPath().toRealPath().resolve("link"), folder)
+        Files.createDirectories(folder.resolve(module))
+        val opened = openProject(link)
+        assertEquals("precondition", FileUtil.toSystemIndependentName(link.toString()), opened.basePath)
+        newElixirModule(opened, link, "hub", paired("Working").first)
+        val content = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(link.resolve(module))!!
+        PsiTestUtil.addContentRoot(ModuleManager.getInstance(opened).findModuleByName("hub")!!, content)
+        return Triple(opened, folder, link)
+    }
+
+    private fun trustNotice(opened: Project): Notification {
+        analysed(opened)
+        rescan(opened)
+        return fresh.after(openedNotices).single { TRUST in Shown(it).links }
+    }
+
+    /** One notice, with mise's reason inside. */
+    fun testAModuleWithNoSdkWhoseConfigMiseRefusesIsToldOnce() {
+        mise.refusesUntilTrusted()
+        val folder = folderOf(elixirModule("hub"))
+        rescanOnceTheToolManagerAnswers()
+
+        assertEquals(
+            listOf(
+                Shown(
+                    ELIXIR_SDK_NOT_VALID,
+                    listOf("hub has no Elixir SDK. mise won't use ${folder.name}/mise.toml until you trust its folder, so the plugin can't tell which versions it needs."),
+                    listOf(TRUST, openConfig(folder), CHOOSE_ELIXIR_SDK),
+                ),
+            ),
+            shown(),
+        )
+        assertEquals(emptyList<Notification>(), pins())
+        onScreen(posted().single())
+
+        click(posted().single(), TRUST, project)
+
+        SdkFixtures.waitUntil("the pins' links follow") {
+            shown().singleOrNull()?.links == listOf(USE_WITH_ENVIRONMENT_NAMING_PINS, USE_MISE, CHOOSE_ELIXIR_SDK)
+        }
+    }
+
+    fun testADismissedNoticeIsToldAgainWithTheNextConfigToTrust() {
+        mise.refusesUntilTrusted()
+        val alphas = folderOf(elixirModule("alpha"))
+        val betas = folderOf(elixirModule("beta"))
+        rescanPins()
+        val first = posted().single()
+        assertEquals("the first config", listOf(TRUST, openConfig(alphas), CHOOSE_ELIXIR_SDK), Shown(first).links)
+
+        click(first, TRUST, project)
+        SdkFixtures.waitUntil("alpha's config is trusted") { mise.trusted.isNotEmpty() }
+        rescanPins()
+        rescanPins()
+
+        assertEquals(
+            listOf(listOf(USE_WITH_ENVIRONMENT_NAMING_PINS, USE_MISE, TRUST, openConfig(betas), CHOOSE_ELIXIR_SDK)),
+            shown().map(Shown::links),
+        )
+        assertEquals("told once for each config", 2, posted().size)
+    }
+
+    fun testADismissedNoticeIsToldAgainWithThePinsOfAConfigTrustedInATerminal() {
+        mise.refusesUntilTrusted()
+        val folder = folderOf(elixirModule("hub"))
+        rescanPins()
+        posted().single().expire()
+
+        mise.trusted += folder.toNioPath() to folder.toNioPath().resolve("mise.toml").toString()
+        rescanPins()
+        rescanPins()
+
+        assertEquals(listOf(listOf(USE_WITH_ENVIRONMENT_NAMING_PINS, USE_MISE, CHOOSE_ELIXIR_SDK)), shown().map(Shown::links))
+        assertEquals("told again once", 2, posted().size)
+    }
+
+    fun testADismissedNoticeIsToldAgainOnceWhenTheConfigTrustedSpecifiesAVersionNotInstalled() {
+        mise.refusesUntilTrusted()
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        val folder = folderOf(elixirModule("hub"))
+        rescanPins()
+        posted().single().expire()
+
+        mise.answer = { only1162(installed = false) }
+        rescanPins()
+        rescanPins()
+
+        val notInstalled = "hub has no Elixir SDK: mise specifies Elixir 1.16.2-otp-27, which isn't installed. " +
+            "Run `${mise.executable} install` in ${folder.name}."
+        assertEquals(listOf(Shown(ELIXIR_SDK_NOT_VALID, listOf(notInstalled), listOf(CHOOSE_ELIXIR_SDK))), shown())
+        assertEquals("told again once", 2, posted().size)
+
+        posted().last().expire()
+        mise.answer = { only1162() }
+        rescanPins()
+
+        assertEquals("once installed", emptyList<Shown>(), shown())
+        assertEquals("notices posted", 2, posted().size)
+    }
+
+    fun testADismissedNoticeThatSaysAVersionIsNotInstalledStaysAwayOnceTheConfigToTrustsModuleIsFixed() {
+        mise.refusesUntilTrusted()
+        val refuses = mise.answer
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        val hubs = folderOf(elixirModule("hub")).toNioPath()
+        val web = elixirModule("web")
+        val webs = folderOf(web)
+        mise.answer = { if (it == hubs) only1162(installed = false) else refuses(it) }
+        rescanPins()
+        val first = posted().single()
+        assertEquals("precondition: web's config", listOf(TRUST, openConfig(webs), CHOOSE_ELIXIR_SDK), Shown(first).links)
+        first.expire()
+
+        on(web, paired("Working").first)
+        rescanPins()
+
+        assertEquals(emptyList<Shown>(), shown())
+        assertEquals("notices posted", 1, posted().size)
+    }
+
+    fun testANoticeDismissedBeforeMiseRefusesAConfigIsToldAgainWithIt() {
+        mise.answer = { null }
+        val folder = folderOf(elixirModule("hub"))
+        rescanPins()
+        val first = posted().single()
+        assertEquals("before mise answers", listOf(CHOOSE_ELIXIR_SDK), Shown(first).links)
+        first.expire()
+
+        mise.refusesUntilTrusted()
+        rescanPins()
+        rescanPins()
+
+        assertEquals(listOf(listOf(TRUST, openConfig(folder), CHOOSE_ELIXIR_SDK)), shown().map(Shown::links))
+        assertEquals("told again once", 2, posted().size)
+    }
+
+    fun testADismissedNoticeWithAConfigToTrustStaysAwayOnceThatConfigsModuleIsFixed() {
+        mise.refusesUntilTrusted()
+        val hubs = folderOf(elixirModule("hub")).toNioPath()
+        mise.trusted += hubs to hubs.resolve("mise.toml").toString()
+        val web = elixirModule("web")
+        val webs = folderOf(web)
+        rescanPins()
+        val first = posted().single()
+        assertEquals(
+            "precondition: hub's pins and web's config",
+            listOf(USE_WITH_ENVIRONMENT_NAMING_PINS, USE_MISE, TRUST, openConfig(webs), CHOOSE_ELIXIR_SDK),
+            Shown(first).links,
+        )
+        first.expire()
+
+        on(web, paired("Working").first)
+        rescanPins()
+
+        assertEquals(emptyList<Shown>(), shown())
+        assertEquals("notices posted", 1, posted().size)
+    }
+
+    fun testADismissedNoticeWithAConfigToTrustStaysAwayOnceNoToolManagerIsUsed() {
+        mise.refusesUntilTrusted()
+        folderOf(elixirModule("hub"))
+        rescanPins()
+        posted().single().expire()
+
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false, enabled = false))
+        rescanPins()
+
+        assertEquals(emptyList<Shown>(), shown())
+        assertEquals("notices posted", 1, posted().size)
+    }
+
+    fun testADismissedNoticeWithAConfigToTrustStaysAwayWhenMiseGivesNoAnswerInBetween() {
+        mise.refusesUntilTrusted()
+        val refuses = mise.answer
+        folderOf(elixirModule("hub"))
+        rescanPins()
+        posted().single().expire()
+
+        mise.answer = { null }
+        rescanPins()
+        mise.answer = refuses
+        rescanPins()
+
+        assertEquals(emptyList<Shown>(), shown())
+        assertEquals("notices posted", 1, posted().size)
+    }
+
+    /** The link that opens the `mise.toml` in [folder], which isn't the project's main folder. */
+    private fun openConfig(folder: VirtualFile) = "Open ${folder.name}/mise.toml"
+
+    /** The notice of a refused `mise.toml` in the [folder] of a working module. */
+    private fun refusedConfig(folder: VirtualFile) = Shown(
+        "mise needs your permission to read ${folder.name}/mise.toml",
+        listOf(
+            "This file can run code or change your environment, so mise won't use it until you trust its folder. " +
+                "Until then, the plugin can't tell which Elixir and Erlang versions the project needs.",
+        ),
+        listOf(TRUST, openConfig(folder), DONT_ASK_AGAIN),
+    )
+
     fun testAPinNotInstalledIsToldWhileTheWidgetIsOnAndNotOff() {
         val content = pinNotInstalledIn(elixirModule("hub"))
 
@@ -2393,6 +2692,7 @@ class SdkNoticesTest : HeavyTestCase() {
 
         /** [USE_WITH_ENVIRONMENT] where every module pins what [FakeToolManager.pinsTheOffer] does. */
         const val USE_WITH_ENVIRONMENT_NAMING_PINS = "$USE_WITH_ENVIRONMENT (Elixir 1.18.4-otp-27, Erlang 27.3.4)"
+        const val TRUST = "Trust folder in mise"
         const val DONT_WARN = "Don't warn for this SDK"
         const val REFRESH_ELIXIR_SDK = "Refresh Elixir SDK"
         const val RECONFIGURE_NOW = "Reconfigure Now"

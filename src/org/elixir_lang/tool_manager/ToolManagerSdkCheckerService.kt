@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.elixir_lang.sdk.condition.SdkRefusals
 import org.elixir_lang.trust.onTrustChange
 import org.elixir_lang.util.ElixirCoroutineService
 import org.elixir_lang.util.awaitJpsProjectLoaded
@@ -187,6 +188,17 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
      */
     fun requestScan() {
         scanRequests.tryEmit(Unit)
+    }
+
+    /**
+     * Has [manager] trust [config], refused in [folder], says why the link [clicked] can't run if that fails, and scans
+     * again; does none of it where the project, no longer trusted or now on another tool manager, doesn't ask [manager]
+     * for its pins.
+     */
+    fun trust(manager: ElixirToolManager, folder: Path, config: UntrustedConfig, clicked: String): Job = scope.launch(Dispatchers.IO) {
+        if (manager !in ToolManagerUse.of(project).pinReaders) return@launch
+        manager.trust(folder, config.path)?.let { SdkRefusals.report(project, clicked, emptyList(), listOf(it)) }
+        requestScan()
     }
 
     /**
