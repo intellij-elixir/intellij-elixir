@@ -221,7 +221,7 @@ val OPTIONALITIES = arrayOf("optional", "required")
 fun Call.isTypeSpecPseudoFunction(): Boolean =
     hasMapFieldOptionalityName() || hasListRepetitionName() || isNoTypeRestriction()
 
-fun Call.hasMapFieldOptionalityName(): Boolean =
+private fun Call.hasMapFieldOptionalityName(): Boolean =
     parent is ElixirContainerAssociationOperation && functionName() in OPTIONALITIES && resolvedFinalArity() == 1
 
 fun Call.hasListRepetitionName(): Boolean =

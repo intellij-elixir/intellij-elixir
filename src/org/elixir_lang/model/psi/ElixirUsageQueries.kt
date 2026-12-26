@@ -74,6 +74,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module.ELIXIR_PREFIX
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.moduleAttributeName
+import org.elixir_lang.psi.impl.call.isCallSite
 import org.elixir_lang.psi.impl.identifierTextRange
 import org.elixir_lang.psi.impl.multipleAliasesMember
 import org.elixir_lang.psi.scope.ancestorTypeSpec
@@ -522,7 +523,8 @@ internal object ElixirUsageQueries {
             captureUsage(leaf) { definition, _ -> protocolFunction.matches(definition) }?.let { return listOf(it) }
 
             val call = leaf.enclosingCalls().firstOrNull() ?: return emptyList()
-            if (DeclaringForm.named(call) != null) return emptyList()
+            // The head of a `@spec` names the function, and is in a typespec.
+            if (call.enclosingSpecAttributeIfHead() == null && !call.isCallSite()) return emptyList()
 
             // The occurrence must be the call's own function name, not one of its arguments.
             val nameElement = call.functionNameElement() ?: return emptyList()
@@ -1164,10 +1166,10 @@ internal object ElixirUsageQueries {
 
             val name = embeddedElixir(leaf, offsetInLeaf) ?: leaf
             val call = name.enclosingCalls().firstOrNull() ?: return emptyList()
-            // A name a declaring form writes declares; the form's own keyword is a call of its macro.
-            if (DeclaringForm.named(call) != null) return emptyList()
 
             specUsage(call, name, symbol)?.let { return listOf(it) }
+
+            if (!call.isCallSite()) return emptyList()
 
             val nameElement = call.functionNameElement() ?: return emptyList()
             if (!PsiTreeUtil.isAncestor(nameElement, name, false)) return emptyList()
