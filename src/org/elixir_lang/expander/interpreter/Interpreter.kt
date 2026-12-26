@@ -2079,20 +2079,14 @@ internal class Evaluation(
                 }
                 node is ElixirAst.Call && attributesWritten(node, closed)?.also { marks += it } != null ->
                     pending.addAll(children(node).filterNot { isModule(it, closed) })
-                node is ElixirAst.Literal.Atom -> marks += OtpErlangAtom(node.name)
-                node is ElixirAst.Value -> marks += node.term
-                isVariable(node) -> {
-                    val name = ((node as ElixirAst.Call).callee as ElixirAst.Literal.Atom).name
-                    val bound = closed.binding(node)?.let(closed.vars::get)
+                else -> {
+                    val value = leafValue(node, closed)
 
                     when {
-                        bound != null -> marks += bound
-                        isUnreachedModule(node, closed) -> marks += OtpErlangAtom(closed.module.module)
-                        name == "__ENV__" && closed.source -> marks += ModuleUnknown
-                        name == "__CALLER__" -> marks += caller
+                        value != null -> marks += value
+                        !isVariable(node) -> pending.addAll(children(node))
                     }
                 }
-                else -> pending.addAll(children(node))
             }
         }
 
@@ -2351,13 +2345,7 @@ internal class Evaluation(
 
         /** Whether [node] is the module, by its atom or a variable that holds it. */
         private fun heldModule(node: ElixirAst, frame: Frame, held: Map<String, Set<Binding?>>): Boolean =
-            when (node) {
-                is ElixirAst.Literal.Atom -> node.name == given
-                else -> isVariable(node) &&
-                    (variableName(node) in held ||
-                        isUnreachedModule(node, frame) && frame.module.module == given ||
-                        frame.binding(node)?.let(frame.vars::get) == OtpErlangAtom(given))
-            }
+            isVariable(node) && variableName(node) in held || leafValue(node, frame) == OtpErlangAtom(given)
 
         /** Whether [node]'s value may hold the module: code that only raises doesn't. */
         private fun holds(node: ElixirAst, frame: Frame, held: Map<String, Set<Binding?>>): Boolean {
@@ -2365,8 +2353,8 @@ internal class Evaluation(
 
             if (saysWhereQuoted(node)) return false
             if (heldModule(node, frame, held)) return true
-            if (isVariable(node) && frame.source && variableName(node) == "__ENV__") return true
-            if (isVariable(node) && frame.binding(node)?.let(frame.vars::get)?.let(::valueHolds) == true) return true
+            // `heldModule` has answered for an atom.
+            if (leafValue(node, frame)?.let { it !is OtpErlangAtom && valueHolds(it) } == true) return true
             if (onlyRaises(node, frame)) return false
             if (node is ElixirAst.Call) {
                 val args = node.arguments.orEmpty()
@@ -2412,6 +2400,21 @@ internal class Evaluation(
         when (node) {
             is ElixirAst.Literal.Atom -> node.name == frame.module.module
             else -> isUnreachedModule(node, frame)
+        }
+
+    /**
+     * What [node], in code of [frame] that isn't run, gives where it is an atom, a value or a variable; `null` for any
+     * other node, and for a variable nothing is known of.
+     */
+    private fun leafValue(node: ElixirAst, frame: Frame): OtpErlangObject? =
+        when {
+            node is ElixirAst.Literal.Atom -> atom(node.name)
+            node is ElixirAst.Value -> node.term
+            !isVariable(node) -> null
+            isUnreachedModule(node, frame) -> atom(frame.module.module)
+            frame.source && isVariableNamed(node, "__ENV__") -> ModuleUnknown
+            isVariableNamed(node, "__CALLER__") -> caller
+            else -> frame.binding(node)?.let(frame.vars::get)
         }
 
     /**
