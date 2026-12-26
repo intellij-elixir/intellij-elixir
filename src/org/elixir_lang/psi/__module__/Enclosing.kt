@@ -94,7 +94,8 @@ internal sealed interface CompiledBy {
 internal fun compiledBy(element: PsiElement): CompiledBy? {
     if (StubBuildCachedValuesManager.isBuildingStubs) return null
     KeyAtom.injectedSigil(element)?.let { return CompiledBy.Sigil(it) }
-    val template = (element.containingFile as? ElixirFile)?.takeIf(ElixirFile::isTemplate) ?: return null
+    // Completion's copy of a file has no virtual file, so only the original reads as a template.
+    val template = (element.containingFile.originalFile as? ElixirFile)?.takeIf(ElixirFile::isTemplate) ?: return null
 
     return CachedValuesManager.getCachedValue(template) {
         CachedValueProvider.Result.create(

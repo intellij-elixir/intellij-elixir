@@ -128,7 +128,7 @@ internal fun <T : Any> cached(
         StubBuildCachedValuesManager.getCachedValueIfBuildingStubs(element, cache.building, Unit) { ConcurrentHashMap() }
     } else {
         CachedValuesManager.getCachedValue(element, cache.held) {
-            val tracker = if ((element.containingFile as? ElixirFile)?.isTemplate() == true) {
+            val tracker = if ((element.containingFile.originalFile as? ElixirFile)?.isTemplate() == true) {
                 ProjectModules.getInstance(element.project).heldAnswers
             } else {
                 PsiModificationTracker.MODIFICATION_COUNT
