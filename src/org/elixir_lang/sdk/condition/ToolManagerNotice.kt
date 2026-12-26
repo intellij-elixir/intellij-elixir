@@ -107,7 +107,8 @@ private fun installLine(drifts: List<PinDrift>): String {
  */
 internal fun toolManagerNotice(answer: ProjectSdkAnswer, analysis: ToolManagerAnalysisResult): Notice? {
     val errors = analysis.toolManagerErrors.filter { it.untrustedConfig == null }
-    if (errors.isEmpty() || answer.modules.values.any(SdkCondition::namesAnElixirSdk)) return null
+    // The first scan of a project being opened can end before its modules load.
+    if (errors.isEmpty() || answer.modules.isEmpty() || answer.modules.values.any(SdkCondition::namesAnElixirSdk)) return null
 
     return Notice(
         NoticeCause.ToolManager,

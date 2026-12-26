@@ -658,9 +658,8 @@ class SdkNoticesTest : HeavyTestCase() {
         )
     }
 
-    /** With the SDK status widget on, a deletion is told by its notice alone. */
+    /** A deletion is told by its notice alone. */
     fun testEachConditionIsToldOnce() {
-        widgetSetting(on = true)
         val appTitles = notifiedOn(ApplicationManager.getApplication().messageBus, testRootDisposable) { it.title }
         val (deleted, _) = paired("Deleted")
         on(elixirModule("hub"), deleted)
@@ -1449,7 +1448,6 @@ class SdkNoticesTest : HeavyTestCase() {
     }
 
     fun testElixirSdkNotValidSaysThePinIsNotInstalledUntilItIs() {
-        widgetSetting(on = false)
         val hub = elixirModule("hub")
         val folder = pinNotInstalledIn(hub)
         elixirModule("alpha")
@@ -2367,8 +2365,7 @@ class SdkNoticesTest : HeavyTestCase() {
         assertEquals(listOf(refusedConfig(folder)), drifts())
     }
 
-    fun testToolManagerErrorsAloneAreToldWithNoElixirSdkWhileTheWidgetIsOnAndOpenTheModuleSdksPage() {
-        widgetSetting(on = true)
+    fun testToolManagerErrorsAloneAreToldWithNoElixirSdkAndOpenTheModuleSdksPage() {
         errorsIn(elixirModule("hub"))
 
         rescanOnceTheToolManagerAnswers()
@@ -2393,17 +2390,7 @@ class SdkNoticesTest : HeavyTestCase() {
         assertEquals(listOf(project to SettingsPage.MODULE_SDKS), chooser.settingsOpened)
     }
 
-    fun testToolManagerErrorsAloneAreNotToldWithTheWidgetOff() {
-        widgetSetting(on = false)
-        errorsIn(elixirModule("hub"))
-
-        rescanOnceTheToolManagerAnswers()
-
-        assertEquals(emptyList<PinShown>(), pinNotices())
-    }
-
     fun testToolManagerErrorsAloneAreNotToldWhileAModulesElixirSdkHomeIsGone() {
-        widgetSetting(on = true)
         val gone = paired("Gone").first
         errorsIn(elixirModule("hub").also { on(it, gone) })
         deleteOnDisk(gone.homePath!!)
@@ -2414,7 +2401,6 @@ class SdkNoticesTest : HeavyTestCase() {
     }
 
     fun testToolManagerErrorsAloneAreNotToldWhileAModulesElixirSdkHasNoErlangSdk() {
-        widgetSetting(on = true)
         errorsIn(elixirModule("hub").also { on(it, unpaired("Unpaired")) })
 
         rescanOnceTheToolManagerAnswers()
@@ -2423,7 +2409,6 @@ class SdkNoticesTest : HeavyTestCase() {
     }
 
     fun testToolManagerErrorsAloneAreToldWhileTheOnlyElixirSdkNamedIsMissing() {
-        widgetSetting(on = true)
         errorsIn(elixirModule("hub").also { namingMissing(it, "Missing") })
 
         rescanOnceTheToolManagerAnswers()
@@ -2432,7 +2417,6 @@ class SdkNoticesTest : HeavyTestCase() {
     }
 
     fun testToolManagerErrorsAloneAreNotToldWhileAModuleHasAnElixirSdk() {
-        widgetSetting(on = true)
         errorsIn(elixirModule("hub"))
         errorsIn(elixirModule("alpha").also { on(it, paired("Working").first) })
 
@@ -2443,10 +2427,9 @@ class SdkNoticesTest : HeavyTestCase() {
 
     /**
      * A faceted module of another type whose own Elixir SDK differs from the Elixir project SDK, both working, gets no
-     * notice, and the widget, on, tells nothing of it.
+     * notice, and the widget tells nothing of it.
      */
     fun testAModulesOwnElixirSdkDifferingFromTheProjectsIsToldByNothing() {
-        widgetSetting(on = true)
         val projectSdk = SdkFixtures.makeProjectSdk(project, paired("Project").first)
         Disposer.register(testRootDisposable) {
             WriteAction.runAndWait<Throwable> { ProjectRootManager.getInstance(project).projectSdk = null }

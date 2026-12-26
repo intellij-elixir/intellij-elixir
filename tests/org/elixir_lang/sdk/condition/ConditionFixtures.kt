@@ -164,12 +164,11 @@ internal fun UsefulTestCase.paired(
     return elixir to erlang
 }
 
-/** Turns the SDK status widget's setting [on] or off until the test ends, and returns it to toggle as a user does. */
-internal fun UsefulTestCase.widgetSetting(on: Boolean): ToggledSetting {
+/** Turns the SDK status widget's setting [on] or off until the test ends. */
+internal fun UsefulTestCase.widgetSetting(on: Boolean) {
     val setting = ToggledSetting(ElixirExperimentalSettings.State::enableStatusBarWidget)
     Disposer.register(testRootDisposable) { setting.restore() }
     ElixirExperimentalSettings.instance.state.enableStatusBarWidget = on
-    return setting
 }
 
 /** A scope for a widget, which outlives it as the project's does, cancelled when the test ends. */

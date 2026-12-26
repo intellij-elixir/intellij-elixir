@@ -67,9 +67,6 @@ import org.elixir_lang.sdk.installationKey
 import org.elixir_lang.sdk.elixir.SdkRenamesRepair
 import org.elixir_lang.sdk.erlang_dependent.Type.Companion.staticIsValidDependency
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
-import org.elixir_lang.settings.ElixirExperimentalSettings
-import org.elixir_lang.settings.ElixirExperimentalSettingsListener
-import org.elixir_lang.status_bar_widget.statusBarWidgetOn
 import org.elixir_lang.tool_manager.PinDrift
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.util.awaitJpsProjectLoaded
@@ -228,12 +225,6 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             }
         })
 
-        // Turning the SDK status widget's setting on or off tells or expires the tool manager's notice.
-        connection.subscribe(ElixirExperimentalSettings.SETTINGS_CHANGED_TOPIC, object : ElixirExperimentalSettingsListener {
-            override fun settingsChanged(oldState: ElixirExperimentalSettings.State, newState: ElixirExperimentalSettings.State) {
-                if (oldState.enableStatusBarWidget != newState.enableStatusBarWidget) request()
-            }
-        })
         // A tool manager's analysis changes the "Elixir SDK not valid" notice's links and what the tool manager's notices tell.
         ToolManagerSdkAnalyser.getInstanceIfRegistered(project)?.subscribeWithLatest(this) { request() }
 
@@ -443,14 +434,8 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
     /** The notices [answer] calls for, with what the tool managers say now, but for those the user silenced. */
     private fun noticesNow(answer: ProjectSdkAnswer): List<Notice> {
         val analysis = toolManagerAnalysis(project)
-        // The tool manager's notice is told only while the SDK status widget's setting is on.
-        val toolManager = analysis?.takeIf { statusBarWidgetOn() }?.let { toolManagerNotice(answer, it) }
-        val toolManagers = listOfNotNull(
-            toolManager,
-            analysis?.let { toolManagerOffer(answer, it) },
-            analysis?.let { refusedConfigNotice(project, answer, it) },
-        )
-        return (noticesOf(answer, analysis) + toolManagers).filterNot { notices.isSilenced(it.cause) }
+        val toolManagers = analysis?.let { listOfNotNull(toolManagerNotice(answer, it), toolManagerOffer(answer, it), refusedConfigNotice(project, answer, it)) }
+        return (noticesOf(answer, analysis) + toolManagers.orEmpty()).filterNot { notices.isSilenced(it.cause) }
     }
 
     /**

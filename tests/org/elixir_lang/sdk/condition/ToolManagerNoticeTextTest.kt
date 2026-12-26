@@ -199,6 +199,13 @@ class ToolManagerNoticeTextTest : BasePlatformTestCase() {
         assertEquals(setOf(broken), notice(refusal, broken)?.members)
     }
 
+    /** The project may have an Elixir SDK. */
+    fun testNoErrorNoticeBeforeTheProjectsModulesLoad() {
+        val errors = listOf(ToolManagerResult.Error(mise.name, "Broken."))
+
+        assertNull(toolManagerNotice(answerOf(emptyMap()), analysis(ToolManagerUse.Undecided, mapOf("hub" to errors), errors)))
+    }
+
     fun testNoOpenNoticeOnceAToolManagerIsChosenOrRefusedOrWhileAModuleHasNoWorkingSdk() {
         assertNull(offer("hub" to pins(), use = ToolManagerUse.Chosen(mise)))
         assertNull(offer("hub" to pins(), use = ToolManagerUse.None))
