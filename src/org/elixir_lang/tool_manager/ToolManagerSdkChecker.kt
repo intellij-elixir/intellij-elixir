@@ -110,7 +110,8 @@ internal class ToolManagerSdkChecker(private val project: Project) {
     // -------------------------------------------------------------------------
 
     /**
-     * Queries the project's tool managers for each path in [contentRoots]: the chosen one, or, before a choice, each.
+     * Queries the project's tool managers for each path in [contentRoots], and for [ToolManagerScan.mainFolder]: the chosen
+     * one, or, before a choice, each.
      *
      * A [ToolManagerResult.Error] result is returned as-is (not skipped) so that
      * callers can surface the error to the user rather than silently treating the manager
@@ -120,7 +121,13 @@ internal class ToolManagerSdkChecker(private val project: Project) {
      */
     fun resolveVersions(contentRoots: List<Path>): ToolManagerScan {
         val use = ToolManagerUse.of(project)
-        return ToolManagerScan(use, resolveEach({ ToolManagerUse.of(project).pinReaders }, contentRoots))
+        val pinReaders = { ToolManagerUse.of(project).pinReaders }
+        val answers = resolveEach(pinReaders, contentRoots)
+        val mainFolder = contentRoots.firstOrNull(project::isMainFolder)?.let(answers::getValue)
+            ?: project.mainFolder
+                ?.takeIf { use == ToolManagerUse.Undecided && answers.values.flatten().pinned.any { pins -> pins.notInstalled != null } }
+                ?.let { resolveEach(pinReaders, listOf(it)).getValue(it) }
+        return ToolManagerScan(use, answers, mainFolder.orEmpty())
     }
 
     /**

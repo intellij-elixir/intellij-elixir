@@ -104,14 +104,9 @@ internal data class RefusedConfig(val toolManagerName: String, val config: Untru
 
     /** What a notice's title and link in [project] call the config: its name alone in the project's main folder, else with its folder. */
     fun nameIn(project: Project): String {
-        val mainFolder = project.basePath?.toNioPathOrNull()?.let(::realPath) ?: return shortPath
-        return path?.takeIf { it.parent?.let(::realPath) == mainFolder }?.fileName?.toString() ?: shortPath
+        val inMainFolder = path?.takeIf { it.parent?.let(project::isMainFolder) == true }
+        return inMainFolder?.fileName?.toString() ?: shortPath
     }
-
-    /** [folder] with its symlinks followed, or as it is where the VFS doesn't hold it: this runs under locks. */
-    private fun realPath(folder: Path): Path =
-        LocalFileSystem.getInstance().findFileByPathIfCached(folder.invariantSeparatorsPathString)
-            ?.canonicalPath?.toNioPathOrNull() ?: folder
 
     /** What the user knows its tool manager as. */
     val displayName: String get() = toolManagerDisplayName(toolManagerName)
@@ -122,6 +117,17 @@ internal data class RefusedConfig(val toolManagerName: String, val config: Untru
             return PinsClause("$unread it needs.", explains = false, ofSeveral = "$unread they need.")
         }
 }
+
+/** The folder this project was opened at. */
+internal val Project.mainFolder: Path? get() = basePath?.toNioPathOrNull()
+
+/** Whether [folder] is this project's [mainFolder], whichever symlinks lead to them. */
+internal fun Project.isMainFolder(folder: Path): Boolean = mainFolder?.let(::realPath) == realPath(folder)
+
+/** [folder] with its symlinks followed, or as it is where the VFS doesn't hold it: this runs under locks. */
+private fun realPath(folder: Path): Path =
+    LocalFileSystem.getInstance().findFileByPathIfCached(folder.invariantSeparatorsPathString)
+        ?.canonicalPath?.toNioPathOrNull() ?: folder
 
 /**
  * Why a module's pins can't be used, and those [ofSeveral] modules; [explains] when that is also why the module has no

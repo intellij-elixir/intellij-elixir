@@ -2,6 +2,7 @@ package org.elixir_lang.sdk.condition
 
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.util.xmlb.annotations.Attribute
 import org.elixir_lang.tool_manager.ModuleSdk
@@ -11,6 +12,7 @@ import org.elixir_lang.tool_manager.ToolManagerActions
 import org.elixir_lang.tool_manager.ToolManagerAnalysisResult
 import org.elixir_lang.tool_manager.ToolManagerResult
 import org.elixir_lang.tool_manager.ToolManagerUse
+import org.elixir_lang.tool_manager.ToolManagerVersions
 import org.elixir_lang.tool_manager.agreedOnVersions
 import org.elixir_lang.tool_manager.allNotInstalled
 import org.elixir_lang.tool_manager.displayName
@@ -22,6 +24,8 @@ import org.elixir_lang.tool_manager.pinned
 import org.elixir_lang.tool_manager.toolManagerDisplayName
 import org.elixir_lang.tool_manager.versions
 import org.elixir_lang.util.inSentence
+import java.nio.file.Path
+import kotlin.io.path.invariantSeparatorsPathString
 
 /**
  * The notice of the modules [ProjectSdkAnswer.drift] names: how their SDKs differ from what their tool manager pins, or
@@ -126,7 +130,7 @@ internal fun toolManagerNotice(answer: ProjectSdkAnswer, analysis: ToolManagerAn
  * module of [answer] is told as having no valid Elixir SDK. An umbrella's app that isn't split from it takes the umbrella's
  * SDK, so its own pins offer nothing.
  */
-internal fun toolManagerOffer(answer: ProjectSdkAnswer, analysis: ToolManagerAnalysisResult): Notice? {
+internal fun toolManagerOffer(project: Project, answer: ProjectSdkAnswer, analysis: ToolManagerAnalysisResult): Notice? {
     if (analysis.use != ToolManagerUse.Undecided) return null
     if (answer.modules.values.any(SdkCondition::isElixirSdkNotValid)) return null
     val offers = offersOf(analysis.pins.filterKeys { answer.subjects[it] == it }.mapValues { (_, answers) -> answers.pinned }).ifEmpty { return null }
@@ -134,17 +138,37 @@ internal fun toolManagerOffer(answer: ProjectSdkAnswer, analysis: ToolManagerAna
     val specify = "${offers.keys.map { it.displayName }.inSentence()} ${if (offers.size == 1) "specifies" else "specify"}"
     val offer = pins.agreedOnVersions?.let { "$specify ${it.versions.inSentence()} for this project." }
         ?: "$specify different ${if (pins.any { it.erlang != null }) "Elixir and Erlang" else "Elixir"} versions for this project's Mix projects."
-    val missing = pins.mapNotNull { pin ->
-        pin.notInstalled?.let { "${it.tool.label} ${it.version} isn't installed: run `${pin.installCommand}` in the project directory." }
-    }
+    val missing = offers.values.flatMap { installLines(project, analysis, it) }
 
     return Notice(
         NoticeCause.ToolManagerOffer,
         setOf(NoticeCause.ToolManagerOffer),
-        listOf((listOf(offer) + missing.distinct()).joinToString(" ")),
+        listOf((listOf(offer) + missing).joinToString(" ")),
         offers = offers,
         type = NotificationType.INFORMATION,
     )
+}
+
+/**
+ * What to install and where, for the modules of [pins], a tool manager's by module: in the project's main folder where its
+ * answer for that folder has the version too, else in each module's folder, from the main one.
+ */
+private fun installLines(project: Project, analysis: ToolManagerAnalysisResult, pins: Map<String, ToolManagerVersions>): List<String> {
+    val command = pins.values.first().installCommand
+    val inMainFolder = analysis.mainFolder.filterIsInstance<ToolManagerResult.Success>()
+        .map { it.versions }.filter { it.toolManagerName == pins.values.first().toolManagerName }.flatMap { it.versions }
+    val notInstalled = pins.values.flatMap { it.allNotInstalled }.sortedBy { (tool) -> tool }
+    return notInstalled.map { (tool, version) -> "${tool.label} $version" }.distinct().map { missing ->
+        val folders = pins.filterValues { missing in it.versions }.keys.map { project.fromMainFolder(analysis.folders.getValue(it)) }
+        val where = if (missing in inMainFolder) "the project directory" else folders.distinct().sortedWith(byName { it }).inSentence()
+        "$missing isn't installed: run `$command` in $where."
+    }
+}
+
+/** "apps/web", or "../web" for a folder beside this project's main one. */
+private fun Project.fromMainFolder(folder: Path): String {
+    val path = folder.invariantSeparatorsPathString
+    return basePath?.let { FileUtil.getRelativePath(it, path, '/') } ?: path
 }
 
 /**

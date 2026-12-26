@@ -434,7 +434,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
     /** The notices [answer] calls for, with what the tool managers say now, but for those the user silenced. */
     private fun noticesNow(answer: ProjectSdkAnswer): List<Notice> {
         val analysis = toolManagerAnalysis(project)
-        val toolManagers = analysis?.let { listOfNotNull(toolManagerNotice(answer, it), toolManagerOffer(answer, it), refusedConfigNotice(project, answer, it)) }
+        val toolManagers = analysis?.let { listOfNotNull(toolManagerNotice(answer, it), toolManagerOffer(project, answer, it), refusedConfigNotice(project, answer, it)) }
         return (noticesOf(answer, analysis) + toolManagers.orEmpty()).filterNot { notices.isSilenced(it.cause) }
     }
 

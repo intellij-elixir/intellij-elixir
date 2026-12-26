@@ -91,6 +91,51 @@ class ToolManagerSdkCheckerTest : PlatformTestCase() {
         assertEquals(emptyMap<Path, ToolManagerResult?>(), scan.chosenAnswers)
     }
 
+    fun testTheMainFolderIsAskedAboutToSayWhereToInstallAVersion() {
+        val mise = FakeToolManager().install(testRootDisposable)
+        val installed = mise.success(ToolEntry("1.18.4", "/mise/installs/elixir/1.18.4", true), null)
+        val missing = mise.success(ToolEntry("1.20.4", "/mise/installs/elixir/1.20.4", false), null)
+        val main = Paths.get(project.basePath!!)
+        val hub = main.resolve("hub")
+        val web = main.resolve("web")
+        fun scan(vararg roots: Path): ToolManagerScan {
+            mise.asked.clear()
+            return checker.resolveVersions(roots.toList())
+        }
+        ToolManagerSettings.getInstance(project).loadState(ToolManagerSettingsState())
+
+        mise.answer = { missing }
+        assertEquals(ToolManagerScan(ToolManagerUse.Undecided, mapOf(hub to listOf(missing), web to listOf(missing)), listOf(missing)), scan(hub, web))
+        assertEquals(listOf(hub, web, main), mise.asked)
+
+        assertEquals("with a module on it", listOf(missing), scan(main, web).mainFolder)
+        assertEquals("with a module on it", listOf(main, web), mise.asked)
+
+        mise.answer = { root -> missing.takeIf { root != main } }
+        assertEquals("no answer for it", emptyList<ToolManagerResult>(), scan(hub).mainFolder)
+
+        mise.answer = { installed }
+        assertEquals(emptyList<ToolManagerResult>(), scan(hub, web).mainFolder)
+        assertEquals("every version is installed", listOf(hub, web), mise.asked)
+
+        mise.answer = { missing }
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        assertEquals(emptyList<ToolManagerResult>(), scan(hub).mainFolder)
+        assertEquals("nothing is offered once mise is chosen", listOf(hub), mise.asked)
+    }
+
+    fun testUntrustingTheProjectDuringAScanAsksNothingAboutTheMainFolder() {
+        val mise = FakeToolManager().install(testRootDisposable)
+        ToolManagerSettings.getInstance(project).loadState(ToolManagerSettingsState())
+        val missing = mise.success(ToolEntry("1.20.4", "/mise/installs/elixir/1.20.4", false), null)
+        val hub = Paths.get(project.basePath!!, "hub")
+        mise.answer = { missing.also { untrustUntil(project, testRootDisposable) } }
+
+        checker.resolveVersions(listOf(hub))
+
+        assertEquals(listOf(hub), mise.asked)
+    }
+
     fun testAStoredCanonicalHomeIsNotReadFromDiskAgain() {
         val stored = "/mise/installs/elixir/1.18.4"
         val unread = "/mise/installs/elixir/1.20.5"

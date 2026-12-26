@@ -129,6 +129,7 @@ internal class ToolManagerSdkAnalyser(private val project: Project) : Disposable
                         pins = moduleCheckData.associate { it.moduleName to it.contentRoot?.let(scan.answers::get).orEmpty() },
                         folders = moduleCheckData.mapNotNull { data -> data.contentRoot?.let { data.moduleName to it } }.toMap(),
                         drift = drift,
+                        mainFolder = scan.mainFolder,
                     )
                     latestAnalysis = result
                     LOG.debug(

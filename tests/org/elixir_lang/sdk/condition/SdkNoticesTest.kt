@@ -1493,6 +1493,25 @@ class SdkNoticesTest : HeavyTestCase() {
         assertNoSecondOffer(hub, working)
     }
 
+    /** The main folder has the config and no module. */
+    fun testTheOfferSaysToInstallInTheProjectDirectoryWhatItsModulesInherit() {
+        mise.pinsAnUninstalledErlang()
+        val working = paired("Working").first
+        for (name in listOf("hub", "web")) elixirModule(name).let { module ->
+            folderOf(module)
+            on(module, working)
+        }
+        rescanOnceTheToolManagerAnswers()
+
+        assertEquals(
+            listOf(
+                "mise specifies Elixir 1.18.4-otp-27 and Erlang 27.3 for this project. " +
+                    "Erlang 27.3 isn't installed: run `${mise.executable} install` in the project directory.",
+            ),
+            Shown(toolManagerOffers().single()).lines,
+        )
+    }
+
     /** Its own notice says nothing of mise. */
     fun testAPinnedProjectIsOfferedItsToolManagerBesideErlangSdkMissing() {
         mise.pinsTheOffer()
@@ -1567,6 +1586,22 @@ class SdkNoticesTest : HeavyTestCase() {
         } finally {
             runInEdtAndWait { table.restore() }
         }
+    }
+
+    fun testAnAppSplitFromItsUmbrellaIsOfferedItsOwnPins() {
+        val (_, web) = undecidedUmbrella(mise.offeredPins(), only1162(installed = false), webOn = unpinned("Own"))
+
+        val folder = FileUtil.getRelativePath(project.basePath!!, ModuleRootManager.getInstance(web).contentRoots.single().path, '/')!!
+        assertTrue(folder, folder.endsWith("/apps/web"))
+        assertEquals(
+            listOf(
+                listOf(
+                    "mise specifies different Elixir and Erlang versions for this project's Mix projects. " +
+                        "Elixir 1.16.2-otp-27 isn't installed: run `${mise.executable} install` in $folder.",
+                ),
+            ),
+            toolManagerOffers().map { Shown(it).lines },
+        )
     }
 
     /** Asserts that [hub] losing its SDK, which its own notice then offers mise for, and being put back on [working] brings no offer. */

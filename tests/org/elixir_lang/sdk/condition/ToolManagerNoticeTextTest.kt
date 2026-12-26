@@ -44,14 +44,17 @@ class ToolManagerNoticeTextTest : BasePlatformTestCase() {
         vararg answers: Pair<String, List<ToolManagerResult>>,
         use: ToolManagerUse = ToolManagerUse.Undecided,
         answer: ProjectSdkAnswer? = null,
-    ): Notice? = toolManagerOffer(answer ?: allWorking(answers.toMap()), analysis(use, answers.toMap()))
+    ): Notice? = toolManagerOffer(project, answer ?: allWorking(answers.toMap()), analysis(use, answers.toMap()))
 
     private fun allWorking(answers: Map<String, *>) = answerOf(answers.mapValues { working })
 
-    /** The analysis of modules answering [answers], each in the folder of its name in `/project`. */
-    private fun analysis(use: ToolManagerUse, answers: Map<String, List<ToolManagerResult>>): ToolManagerAnalysisResult {
+    /** The analysis of modules answering [answers], each in its folder of [folders], by default that of its name in `/project`. */
+    private fun analysis(
+        use: ToolManagerUse,
+        answers: Map<String, List<ToolManagerResult>>,
+        folders: Map<String, Path> = answers.keys.associateWith { Path.of("/project", it) },
+    ): ToolManagerAnalysisResult {
         FakeToolManager.install(testRootDisposable, mise, asdf)
-        val folders = answers.keys.associateWith { Path.of("/project", it) }
         return ToolManagerAnalysisResult(use, answers, folders, emptyMap())
     }
 
@@ -63,7 +66,8 @@ class ToolManagerNoticeTextTest : BasePlatformTestCase() {
         elixir: String = "1.20.4",
         erlang: String? = "29.0.6",
         installed: Boolean = true,
-    ) = listOf(manager.success(ToolEntry(elixir, "/elixir/$elixir", installed), erlang?.let { ToolEntry(it, "/erlang/$it", true) }))
+        erlangInstalled: Boolean = true,
+    ) = listOf(manager.success(ToolEntry(elixir, "/elixir/$elixir", installed), erlang?.let { ToolEntry(it, "/erlang/$it", erlangInstalled) }))
 
     fun testTheOpenNoticeNamesTheOnePairSpecified() {
         assertEquals(listOf("mise specifies Elixir 1.20.4 and Erlang 29.0.6 for this project."), offer("hub" to pins(), "web" to pins())?.lines)
@@ -91,14 +95,76 @@ class ToolManagerNoticeTextTest : BasePlatformTestCase() {
         )
     }
 
-    fun testTheOpenNoticeSaysWhichPinIsNotInstalled() {
+    /**
+     * What the open notice says to install for modules in the folders of [answers], the project's main folder answering
+     * [mainFolder].
+     */
+    private fun installs(
+        vararg answers: Pair<Path, List<ToolManagerResult>>,
+        mainFolder: List<ToolManagerResult> = answers.toMap()[main].orEmpty(),
+    ): String? {
+        val byModule = answers.toMap().mapKeys { (folder, _) -> folder.toString() }
+        val analysis = analysis(ToolManagerUse.Undecided, byModule, byModule.keys.associateWith(Path::of)).copy(mainFolder = mainFolder)
+        return toolManagerOffer(project, allWorking(byModule), analysis)?.lines?.single()?.substringAfter(". ")
+    }
+
+    private val main: Path get() = Path.of(project.basePath!!)
+
+    private fun install(version: String, folder: String) = "$version isn't installed: run `${mise.executable} install` in $folder."
+
+    fun testTheOpenNoticeSaysWhichPinIsNotInstalledAndWhereToInstallIt() {
+        val missing = pins(installed = false)
+        fun inFolder(folder: String) = install("Elixir 1.20.4", folder)
+
+        assertEquals(inFolder("the project directory"), installs(main to missing))
+        assertEquals("the main folder's too", inFolder("the project directory"), installs(main.resolve("web") to missing, main to missing))
+        assertEquals("another version in the main folder", inFolder("web"), installs(main to pins(elixir = "1.19.5"), main.resolve("web") to missing))
+        assertEquals(inFolder("apps/web"), installs(main.resolve("apps/web") to missing))
+        assertEquals(inFolder("admin and web"), installs(main.resolve("web") to missing, main.resolve("admin") to missing))
+        assertEquals("beside the main folder", inFolder("../web"), installs(main.resolveSibling("web") to missing))
+    }
+
+    fun testEachVersionThatIsNotInstalledHasASentenceElixirsFirst() {
+        val neither = pins(installed = false, erlangInstalled = false)
+        val both = "${install("Elixir 1.20.4", "the project directory")} ${install("Erlang 29.0.6", "the project directory")}"
+
+        assertEquals(both, installs(main to neither))
+        assertEquals("admin misses the Erlang alone", both, installs(main.resolve("admin") to pins(erlangInstalled = false), main to neither))
+    }
+
+    fun testAVersionTheMainFolderSpecifiesIsInstalledThereWithNoModuleOnIt() {
+        val missing = pins(installed = false)
+        val hub = main.resolve("hub") to missing
+        val web = main.resolve("web") to missing
+        val inherited = install("Elixir 1.20.4", "the project directory")
+
+        assertEquals(inherited, installs(hub, web, mainFolder = missing))
         assertEquals(
-            listOf(
-                "mise specifies Elixir 1.20.4 and Erlang 29.0.6 for this project. " +
-                    "Elixir 1.20.4 isn't installed: run `${mise.executable} install` in the project directory.",
-            ),
-            offer("hub" to pins(installed = false), "web" to pins(installed = false))?.lines,
+            "web specifies another",
+            "$inherited ${install("Elixir 1.21.0", "web")}",
+            installs(hub, main.resolve("web") to pins(elixir = "1.21.0", installed = false), mainFolder = missing),
         )
+        val broken = ToolManagerResult.Error(mise.name, "Broken.")
+        assertEquals("mise can't answer for the main folder", install("Elixir 1.20.4", "hub and web"), installs(hub, web, mainFolder = listOf(broken)))
+        assertEquals("another tool manager's", install("Elixir 1.20.4", "web"), installs(web, mainFolder = pins(asdf, installed = false)))
+    }
+
+    fun testAnErlangTheMainFolderSpecifiesIsInstalledThereWhicheverElixirIsMissing() {
+        val neither = pins(installed = false, erlangInstalled = false)
+        val web = main.resolve("web") to pins(elixir = "1.19.5", erlangInstalled = false)
+        val erlang = install("Erlang 29.0.6", "the project directory")
+        val erlangAlone = listOf(ToolManagerResult.Success(versions(mise.name, erlang = ToolEntry("29.0.6", "/erlang/29.0.6", false))))
+
+        assertEquals("${install("Elixir 1.20.4", "the project directory")} $erlang", installs(main to neither, web))
+        assertEquals("the main folder specifies no Elixir", erlang, installs(main to erlangAlone, web))
+        assertEquals("nor has a module", erlang, installs(web, mainFolder = erlangAlone))
+    }
+
+    fun testAnErlangMissingInAFolderThatMissesAnElixirTooNamesThatFolder() {
+        val web = main.resolve("web") to pins(installed = false, erlangInstalled = false)
+        val admin = main.resolve("admin") to pins(elixir = "1.19.5", erlangInstalled = false)
+
+        assertEquals("${install("Elixir 1.20.4", "web")} ${install("Erlang 29.0.6", "admin and web")}", installs(web, admin))
     }
 
     private fun refusal(config: String) = mise.untrustedConfig(Path.of(config))
@@ -125,7 +191,6 @@ class ToolManagerNoticeTextTest : BasePlatformTestCase() {
 
     /** The project's main folder is the one it was opened at. */
     fun testARefusedConfigHasItsFolderButInTheProjectsMainFolder() {
-        val main = Path.of(project.basePath!!)
         for ((config, name) in mapOf(
             main.resolve("mise.local.toml") to "mise.local.toml",
             main.resolve("web/mise.toml") to "web/mise.toml",
@@ -134,7 +199,7 @@ class ToolManagerNoticeTextTest : BasePlatformTestCase() {
         )) {
             val answers = mapOf("web" to listOf(mise.untrustedConfig(config)))
             val folders = mapOf("web" to main.resolve("web"))
-            val notice = refusedConfigNotice(project, allWorking(answers), analysis(ToolManagerUse.Undecided, answers).copy(folders = folders))!!
+            val notice = refusedConfigNotice(project, allWorking(answers), analysis(ToolManagerUse.Undecided, answers, folders))!!
 
             assertEquals("mise needs your permission to read $name", notice.title)
             assertEquals("Open $name", linksOf(project, notice)[1].label)

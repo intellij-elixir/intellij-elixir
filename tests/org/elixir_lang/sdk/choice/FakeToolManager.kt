@@ -270,7 +270,7 @@ internal fun analysed(project: Project): ToolManagerAnalysisResult {
 
 /** Whether this is [scan]'s analysis: one an older scan began can end after [scan]. */
 private fun ToolManagerAnalysisResult.isOf(scan: ToolManagerScan?): Boolean =
-    scan != null && use == scan.use && pins.values.flatten().toSet() == scan.answers.values.flatten().toSet()
+    scan != null && use == scan.use && mainFolder == scan.mainFolder && pins.values.flatten().toSet() == scan.answers.values.flatten().toSet()
 
 /** The variables a test's tool manager environment sets, and the line `env` prints for them. */
 internal val TOOL_MANAGER_PROBE = mapOf("TOOL_MANAGER_PROBE" to "from-tool-manager")
