@@ -428,6 +428,8 @@
 
 ### Bug Fixes
 
+- [#5239](https://github.com/intellij-elixir/intellij-elixir/pull/5239) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, completion lists the names in scope first, no longer repeats a name for every module that defines it, and offers an Erlang module's functions only where the file imports it.** Refs [#5177](https://github.com/intellij-elixir/intellij-elixir/issues/5177).
 - [#5238](https://github.com/intellij-elixir/intellij-elixir/pull/5238) [@sh41](https://github.com/sh41)
   - **`~H`, `~L` and `~E` templates edit quickly and correctly, and Phoenix templates and `~r` regular expressions show fewer false warnings and errors.** Fixes [#4547](https://github.com/intellij-elixir/intellij-elixir/issues/4547), [#5185](https://github.com/intellij-elixir/intellij-elixir/issues/5185), [#5187](https://github.com/intellij-elixir/intellij-elixir/issues/5187), [#5190](https://github.com/intellij-elixir/intellij-elixir/issues/5190), [#5191](https://github.com/intellij-elixir/intellij-elixir/issues/5191), [#5192](https://github.com/intellij-elixir/intellij-elixir/issues/5192).
 - [#5237](https://github.com/intellij-elixir/intellij-elixir/pull/5237) [@sh41](https://github.com/sh41)
