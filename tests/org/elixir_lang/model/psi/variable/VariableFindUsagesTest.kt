@@ -17,6 +17,36 @@ class VariableFindUsagesTest : PlatformTestCase() {
         HeadlessDataManager.fallbackToProductionDataManager(myFixture.testRootDisposable)
     }
 
+    fun testTypedSegment() {
+        val bodies = listOf(
+            "for 1! <- [], do: <<1::binary>>",
+            "1! = 8\n<<1::size(1)>>",
+            "fn <<1!::binary>> -> 1 end",
+            "<<0::binary>>\n0",
+        )
+        val sources = bodies.flatMap { body ->
+            listOf(
+                "typed.exs" to body,
+                "typed.ex" to "defmodule Typed do\n${body.prependIndent("  ")}\nend",
+                "typed.ex" to "defmodule Typed do\n  def run do\n${body.prependIndent("    ")}\n  end\nend",
+            )
+        }
+
+        assertEquals(
+            "",
+            sources.flatMap { (fileName, marked) -> MarkedVariables("$marked\n") { "task" }.mismatches(myFixture, fileName) }.joinToString("\n")
+        )
+    }
+
+    fun testGotoDeclarationFromATestParametersSegmentSize() {
+        myFixture.configureByText(
+            "typed_test.exs",
+            "defmodule TypedTest do\n  use ExUnit.Case\n\n  test \"a\", <<task::8, d::binary-size(ta<caret>sk)>> do\n    d\n  end\nend\n"
+        )
+
+        assertEquals(myFixture.file.text.indexOf("task"), myFixture.gotoDeclarationDestinationAtCaret()?.textRange?.startOffset)
+    }
+
     fun testCtrlClickOnParameterDeclarationChoosesShowUsages() {
         myFixture.configureByFiles("usages_parameter_declaration.ex")
         myFixture.assertShowUsagesChosenAtCaret()
