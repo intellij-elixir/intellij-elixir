@@ -2908,15 +2908,7 @@ class ProjectModulesTest : PlatformTestCase() {
     /** An Elixir code block injected into another file has no path of its own. */
     fun testAnInjectedFragmentHasNoPath() {
         addLegElixir()
-        val code = named("I", "Path.basename(__ENV__.file, \".ex\")").lines().filter(String::isNotEmpty)
-        val host = add(
-            "host.ex",
-            "defmodule Host do\n  @moduledoc \"\"\"\n  Text.\n\n" + code.joinToString("\n") { "      $it" } + "\n  \"\"\"\nend\n",
-        )
-        val injected = InjectedLanguageManager.getInstance(project)
-            .findInjectedElementAt(host, host.text.indexOf("defmodule I") + 1)!!.containingFile
-
-        assertEquals("stopped []", defines(injected))
+        assertEquals("stopped []", defines(injectedFragment()))
     }
 
     /** A completion copy has no virtual file, but is written where the file it copies is, so it has that file's path. */
@@ -2925,6 +2917,42 @@ class ProjectModulesTest : PlatformTestCase() {
         val a = add("copy_file.ex", named("CopyFile", "Path.basename(__ENV__.file, \".ex\")"))
 
         assertEquals("compiled [copy_file/0]", defines(completionCopy(a)))
+    }
+
+    /** A completion copy is placed where the file it copies is. */
+    fun testACompletionCopysRunPathIsItsOriginals() {
+        val a = add("copy_path.ex", "defmodule CopyPath do\nend\n")
+        val own = ProjectModules.runPath(a.virtualFile, OS.Linux, OS.Linux)
+
+        assertNotNull("the file is on the host's disk", own)
+        assertEquals(own, ProjectModules.runPath(ProjectModules.writtenIn(completionCopy(a)), OS.Linux, OS.Linux))
+    }
+
+    /** What an injected fragment's copy is written in is the fragment's window, which has no path. */
+    fun testAnInjectedFragmentsCopyHasNoPath() {
+        addLegElixir()
+        val injected = injectedFragment()
+
+        assertEquals("stopped []", defines(ReadAction.computeBlocking<PsiFile, Throwable> { injected.copy() as PsiFile }))
+    }
+
+    /** An Elixir code block injected into a `@moduledoc`, whose module's function is named by its file's path. */
+    private fun injectedFragment(): PsiFile {
+        val code = named("I", "Path.basename(__ENV__.file, \".ex\")").lines().filter(String::isNotEmpty)
+        val host = add(
+            "host.ex",
+            "defmodule Host do\n  @moduledoc \"\"\"\n  Text.\n\n" + code.joinToString("\n") { "      $it" } + "\n  \"\"\"\nend\n",
+        )
+
+        return InjectedLanguageManager.getInstance(project)
+            .findInjectedElementAt(host, host.text.indexOf("defmodule I") + 1)!!.containingFile
+    }
+
+    /** A `.beam`'s decompiled mirror, built as a `BeamFileImpl` builds it, is written nowhere: Elixir compiled it where its source was. */
+    fun testADecompiledMirrorOfABeamOnDiskHasNoPath() {
+        val mirror = mirrorOf(project, File("testData/org/elixir_lang/beam/decompiler/Elixir.RabbitMq.Handler.beam"))!!
+
+        assertNull(ProjectModules.writtenIn(mirror))
     }
 
     /**

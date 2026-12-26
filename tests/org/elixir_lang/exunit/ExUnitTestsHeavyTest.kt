@@ -10,13 +10,16 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.IndexingTestUtil
+import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.eachExpanderSetting
 import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.expander.ExpanderSourceRows.lineOf
 import org.elixir_lang.expander.LegSdkHeavyTestCase
 import org.elixir_lang.expander.MixProcess
 import org.elixir_lang.expander.attachSdkSources
+import org.elixir_lang.expander.completionCopy
 import org.elixir_lang.exunit.configuration.MixExUnitRunConfigurationProducer
 import org.elixir_lang.mix.TestFinder
 import org.elixir_lang.psi.call.Call
@@ -143,6 +146,18 @@ class ExUnitTestsHeavyTest : LegSdkHeavyTestCase() {
         enableExpander(testRootDisposable)
 
         assertEquals("test/qualified_test.exs [1, 5, 9, 13, 14]", markers(fixture(), "test/qualified_test.exs"))
+    }
+
+    /** A completion copy is written where its file is, so it registers its tests under that file's path as the file does. */
+    fun testWithTheSettingOnACompletionCopyOfATestFileHasItsParts() {
+        enableExpander(testRootDisposable)
+        val file = psi(fixture(), "test/qualified_test.exs")
+        val copy = completionCopy(file)
+        val wrapped = "Wrap.check \"wrapped\""
+        val parts = { of: PsiFile -> read { sourceFor(Feature.EX_UNIT_TESTS).exUnitPart(call(of, wrapped)).toString() } }
+
+        assertEquals(parts(file), parts(copy))
+        assertEquals("Test(line=5)", parts(copy))
     }
 
     fun testWithTheSettingOffAQualifiedCallHasNoRunMarker() {
