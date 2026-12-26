@@ -4,12 +4,11 @@ package org.elixir_lang.documentation
 class OverriddenTitleQuickDocumentationTest : QuickDocumentationTestCase() {
     /**
      * `GenServer.__using__` defines `handle_call/3` first and makes it overridable, so Elixir names its parameters from
-     * that clause: `msg, from, state`. A compiled `__using__` quote writes no head the plugin can read, so the title
-     * stays what the module's own clause gives.
+     * that clause: `msg, from, state`.
      */
-    fun testAGenServerCallbackIsTitledByTheModulesOwnClauseWithTheExpanderOn() = withTheExpanderOn {
+    fun testAGenServerCallbackIsTitledByTheDefaultItOverridesWithTheExpanderOn() = withTheExpanderOn {
         assertTitle(
-            "handle_call(atom, from, state)",
+            "handle_call(msg, from, state)",
             """
             defmodule Server do
               use GenServer

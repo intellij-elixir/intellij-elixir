@@ -296,8 +296,9 @@ class EExFunctionQuickDocumentationTest : QuickDocumentationTestCase() {
     fun testAnAttributeAUseRegistersAsAccumulatingShowsNoParameters() =
         assertUsedRegistrationShows(false, "accumulate: true", ACCUMULATED, null)
 
-    fun testAnAttributeAUseRegistersAsAccumulatingShowsNoParametersWithTheExpanderOn() =
-        assertUsedRegistrationShows(true, "accumulate: true", ACCUMULATED, null)
+    /** The expansion holds the attribute's value, whose last write comes first. */
+    fun testAnAttributeAUseRegistersAsAccumulatingShowsItsParametersWithTheExpanderOn() =
+        assertUsedRegistrationShows(true, "accumulate: true", ACCUMULATED, "render(x, q)")
 
     private fun assertUsedRegistrationShows(expander: Boolean, options: String, writes: String, expected: String?) {
         val documentation = usedRegistrationDocumentation(expander, options, writes)
@@ -597,11 +598,11 @@ class EExFunctionQuickDocumentationTest : QuickDocumentationTestCase() {
         assertFalse("Expected no stub, got: $documentation", "hello(arg1)" in documentation)
     }
 
-    /** A `def` a macro's quote writes with an `unquote` among its parameters has no head known, so it is titled by the stub. */
-    fun testADefAQuoteWritesWithAnUnquotedParameterIsTitledByTheStubWithTheExpanderOn() {
+    /** A `def` a macro's quote writes with an `unquote` among its parameters is titled by the names Elixir stored for it. */
+    fun testADefAQuoteWritesWithAnUnquotedParameterIsTitledByItsNamesWithTheExpanderOn() {
         val documentation = documentationWithTheExpanderOn("named.ex", named("def unquote(name)(unquote(Macro.var(:x, nil))), do: :ok"))
 
-        assertTrue("Expected the stub, got: $documentation", "hello(arg1)" in documentation)
+        assertTrue("Expected its names, got: $documentation", "hello(x)" in documentation)
     }
 
     /** With the expander, a call of the SDK's `EEx.function_from_string` whose name is computed documents the function it defines. */

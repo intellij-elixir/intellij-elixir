@@ -1166,6 +1166,7 @@ private fun store(
         definition.checksClauses,
         definition.delegatesTo,
         definition.injectedBy?.let { Injected(it, run.placedAt[definition.node]) },
+        definition.env.aliasTable,
     )
 
 /** `assert_valid_name/5`: the error a definition of [name] and [arity] raises, as one the compiler defines. */

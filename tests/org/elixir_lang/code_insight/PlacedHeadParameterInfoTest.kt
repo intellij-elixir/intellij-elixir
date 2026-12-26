@@ -8,12 +8,12 @@ import org.elixir_lang.documentation.UNQUOTED_NAME_MACRO_LIB
 import org.elixir_lang.documentation.addCompiledLibrary
 import org.elixir_lang.documentation.unquotedNameMacroCaller
 
-/** A head a macro's output placed, with nothing written declaring it, borrows nothing from the macro that wrote it. */
+/** A head a macro's output placed, with nothing written declaring it, has the names Elixir stored for it, none of the macro's. */
 class PlacedHeadParameterInfoTest : ExpanderSettingTestCase() {
-    /** `use Application` defines `stop/1`, whose head its debug info places at the macro's clause, so it gets the stub. */
-    fun testAHeadAMacroPlacedShowsTheStubWithTheExpanderOn() = withTheExpanderOn {
+    /** `use Application` defines `stop/1` at `def stop(_state)`, which names its parameter `state`. */
+    fun testAHeadAMacroPlacedShowsItsOwnNamesWithTheExpanderOn() = withTheExpanderOn {
         assertEquals(
-            listOf("arg1"),
+            listOf("state"),
             shown(
                 """
                 defmodule Placed do
@@ -26,12 +26,12 @@ class PlacedHeadParameterInfoTest : ExpanderSettingTestCase() {
         )
     }
 
-    /** A head a compiled macro places at its own clause, of the function's name, shows the stub, not the macro's parameters. */
-    fun testAHeadPlacedAtACompiledMacroOfItsNameShowsTheStubWithTheExpanderOn() = withTheExpanderOn {
+    /** A head a compiled macro places at its own clause, of the function's name, shows its own names, not the macro's. */
+    fun testAHeadPlacedAtACompiledMacroOfItsNameShowsItsOwnNamesWithTheExpanderOn() = withTheExpanderOn {
         myFixture.addCompiledLibrary(SAME_NAME_MACRO_LIB, CompiledBuild("CompiledSameNameParameterInfo"))
 
         assertEquals(
-            listOf("arg1"),
+            listOf("x"),
             shown(
                 """
                 defmodule Placed do
@@ -49,16 +49,16 @@ class PlacedHeadParameterInfoTest : ExpanderSettingTestCase() {
      * A head a compiled macro places at its own clause, whose name the decompiler unquotes, is not that clause's: `f/1`
      * keeps its own arity, though the macro's module defines `f/2` with a default.
      */
-    fun testAHeadPlacedAtACompiledMacroWhoseNameIsUnquotedShowsTheStubAtItsOwnArityWithTheExpanderOn() =
-        withTheExpanderOn { assertEquals(listOf("arg1"), shownWithUnquotedNameMacro("build f", "f(y<caret>)")) }
+    fun testAHeadPlacedAtACompiledMacroWhoseNameIsUnquotedIsShownAtItsOwnArityWithTheExpanderOn() =
+        withTheExpanderOn { assertEquals(listOf("x"), shownWithUnquotedNameMacro("build f", "f(y<caret>)")) }
 
-    /** As above: `g/1` shows the stub, not the parameter of the macro's clause, `n`. */
-    fun testAHeadPlacedAtACompiledMacroWhoseNameIsUnquotedShowsTheStubNotTheMacrosParametersWithTheExpanderOn() =
-        withTheExpanderOn { assertEquals(listOf("arg1"), shownWithUnquotedNameMacro("build g", "g(y<caret>)", "1")) }
+    /** As above: `g/1` shows its own `x`, not the parameter of the macro's clause, `n`. */
+    fun testAHeadPlacedAtACompiledMacroWhoseNameIsUnquotedShowsItsOwnNamesWithTheExpanderOn() =
+        withTheExpanderOn { assertEquals(listOf("x"), shownWithUnquotedNameMacro("build g", "g(y<caret>)", "1")) }
 
     /** As above, for a macro the macro's quote writes, which its clause's own arity and kind do not tell apart. */
-    fun testAMacroPlacedAtACompiledMacroWhoseNameIsUnquotedShowsTheStubNotTheMacrosParametersWithTheExpanderOn() =
-        withTheExpanderOn { assertEquals(listOf("arg1"), shownWithUnquotedNameMacro("build m", "m(y<caret>)", "1")) }
+    fun testAMacroPlacedAtACompiledMacroWhoseNameIsUnquotedShowsItsOwnNamesWithTheExpanderOn() =
+        withTheExpanderOn { assertEquals(listOf("x"), shownWithUnquotedNameMacro("build m", "m(y<caret>)", "1")) }
 
     /** A source macro of the function's name writes its quote's `def f(x)`, whose parameters the function shows. */
     fun testADefASourceMacroOfItsNameQuotesShowsItsParametersWithTheExpanderOn() = withTheExpanderOn {

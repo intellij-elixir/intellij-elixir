@@ -11,18 +11,18 @@ import org.elixir_lang.documentation.addCompiledLibrary
 import org.elixir_lang.documentation.unquotedNameMacroCaller
 
 /**
- * A head a macro's output placed, with nothing written declaring it, borrows nothing from the macro that wrote it.
- * `use Application` defines `stop/1`, whose head its debug info places at the macro's clause, so it gets the stub.
+ * A head a macro's output placed, with nothing written declaring it, has the names Elixir stored for it, none of the macro's.
+ * `use Application` defines `stop/1` at `def stop(_state)`, which names its parameter `state`.
  */
 class PlacedHeadCompletionTest : ExpanderSettingTestCase() {
-    fun testAHeadAMacroPlacedRendersTheStubWithTheExpanderOn() = withTheExpanderOn {
-        assertEquals("(arg1)", shownPresentation(completed(STOP, "stop")).tailText)
+    fun testAHeadAMacroPlacedRendersItsOwnNamesWithTheExpanderOn() = withTheExpanderOn {
+        assertEquals("(state)", shownPresentation(completed(STOP, "stop")).tailText)
     }
 
-    fun testAHeadAMacroPlacedIsInsertedWithTheStubsParametersWithTheExpanderOn() = withTheExpanderOn {
+    fun testAHeadAMacroPlacedIsInsertedWithItsOwnNamesWithTheExpanderOn() = withTheExpanderOn {
         val document = inserted(STOP, "stop")
 
-        assertTrue("Expected `stop(arg1)`, got: $document", "stop(arg1)" in document)
+        assertTrue("Expected `stop(state)`, got: $document", "stop(state)" in document)
     }
 
     /**
@@ -33,19 +33,19 @@ class PlacedHeadCompletionTest : ExpanderSettingTestCase() {
         myFixture.addCompiledLibrary(PLACED_LIB, CompiledBuild("CompiledPlacedCompletion"))
         val f = completed("defmodule Placed do\n  use CompiledPlacedCompletion\n\n  def calls(y), do: f<caret>\nend\n", "f")
 
-        assertEquals("(arg1)", shownPresentation(f).tailText)
+        assertEquals("(x)", shownPresentation(f).tailText)
     }
 
     /**
      * A head a compiled macro places at its own clause, whose name the decompiler unquotes, is not that clause's: `g/1`
-     * renders the stub, not the parameter of the macro's clause, `n`.
+     * renders its own `x`, not the parameter of the macro's clause, `n`.
      */
-    fun testAHeadPlacedAtACompiledMacroWhoseNameIsUnquotedRendersTheStubWithTheExpanderOn() =
+    fun testAHeadPlacedAtACompiledMacroWhoseNameIsUnquotedRendersItsOwnNamesWithTheExpanderOn() =
         withTheExpanderOn {
             myFixture.addCompiledLibrary(UNQUOTED_NAME_MACRO_LIB, CompiledBuild("CompiledUnquotedNameCompletion"))
             val g = completed(unquotedNameMacroCaller("CompiledUnquotedNameCompletion", "build g", "g<caret>", "1"), "g")
 
-            assertEquals("(arg1)", shownPresentation(g).tailText)
+            assertEquals("(x)", shownPresentation(g).tailText)
         }
 
     /** A `def unquote(name)(x)` a macro's quote writes is shown with the parameters its quote writes. */

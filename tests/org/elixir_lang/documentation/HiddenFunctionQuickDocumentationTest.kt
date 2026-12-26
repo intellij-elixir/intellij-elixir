@@ -298,7 +298,7 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
     fun testACompiledMacrosDefinitionWithNoDocKeepsWhatItReplacedHiddenWithTheExpanderOn() = withTheExpanderOn {
         myFixture.addCompiledLibrary(UNQUOTED_NAME_MACRO_LIB, CompiledBuild("CompiledOverride"))
 
-        assertShown("Over.<caret>f(1)", OVERRIDES_HIDDEN, "f/1", hidden = true)
+        assertShown("Over.<caret>f(1)", OVERRIDES_HIDDEN, "f(x)", hidden = true)
     }
 
     /** A function that writes no doc keeps the `@doc false` of the default it replaces, as `Code.fetch_docs` says. */

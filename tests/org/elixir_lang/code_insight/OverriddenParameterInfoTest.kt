@@ -6,12 +6,11 @@ import org.elixir_lang.declaration.ExpanderSettingTestCase
 class OverriddenParameterInfoTest : ExpanderSettingTestCase() {
     /**
      * `GenServer.__using__` defines `handle_call/3` first and makes it overridable, so Elixir names its parameters from
-     * that clause: `msg, from, state`. A compiled `__using__` quote writes no head the plugin can read, so the names
-     * stay what the module's own clause gives.
+     * that clause: `msg, from, state`.
      */
-    fun testAGenServerCallbackIsNamedByTheModulesOwnClauseWithTheExpanderOn() = withTheExpanderOn {
+    fun testAGenServerCallbackIsNamedByTheDefaultItOverridesWithTheExpanderOn() = withTheExpanderOn {
         assertEquals(
-            listOf("atom, from, state"),
+            listOf("msg, from, state"),
             shown(
                 """
                 defmodule Server do

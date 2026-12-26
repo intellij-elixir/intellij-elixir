@@ -23,6 +23,7 @@ import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
 import org.elixir_lang.beam.psi.stubs.ModuleStub
 import org.elixir_lang.expander.NameIndex
 import org.elixir_lang.expander.WrittenHead
+import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.mix.TestFinder
 import org.elixir_lang.model.psi.atom.mfaReferenceDecision
 import org.elixir_lang.model.psi.callback.BehaviourMembership
@@ -460,7 +461,8 @@ sealed class CompletionPosition {
  * delegation the use reached it through, [delegatedThrough], as that delegation's own [head] is, why it may not be
  * what Elixir reaches, [uncertain], `null` where it is, and the arities of it the `import` it was reached through
  * brings in, [imported], where its source records them; `null` where it records none, and the `import` calls in [via]
- * say, and the doc Elixir keeps for it, [recordedDoc], where an expansion defined it and recorded one.
+ * say, the doc Elixir keeps for it, [recordedDoc], where an expansion defined it and recorded one, and, where a macro's
+ * output injected it, each head Elixir stored for a clause of it at [element], [stored].
  */
 data class Found(
     val candidate: Candidate,
@@ -471,6 +473,7 @@ data class Found(
     val uncertain: Uncertain? = null,
     val imported: Set<Int>? = null,
     val recordedDoc: RecordedDoc? = null,
+    val stored: List<StoredHead> = emptyList(),
 ) {
     val certain: Boolean get() = uncertain == null
 
@@ -494,6 +497,9 @@ sealed interface RecordedDoc {
     data object Hidden : RecordedDoc
 }
 
+/** The [head] Elixir stored for a clause a macro's output injected, and the call that injected it, as [Head.placedBy] is. */
+data class StoredHead(val head: ElixirAst.Call, val placedBy: Call?)
+
 /**
  * One head of a definition: the PSI [written] that writes it, the [module] that declares it, as the source that found
  * it knows it, the call [placedBy] that places it in [module], and its [name] and [arity]. [written] is a clause's or a
@@ -501,8 +507,16 @@ sealed interface RecordedDoc {
  * definition; it is `null` where nothing written declares the head, as where debug info places it at the macro clause
  * that injected it. [placedBy] is the clause itself where it is written in [module]'s own body, else the call in
  * [module]'s file whose output injected it; it is `null` for a compiled definition, or where no such call is found.
+ * [storedArity] is the parameters of the head Elixir stored for one a macro's output injected, each default counted.
  */
-data class Head(val written: PsiElement?, val module: String?, val placedBy: Call?, val name: String, val arity: ArityKnowledge) {
+data class Head(
+    val written: PsiElement?,
+    val module: String?,
+    val placedBy: Call?,
+    val name: String,
+    val arity: ArityKnowledge,
+    val storedArity: Int? = null,
+) {
     /**
      * Whether nothing written names it, as where a macro's output places it: its element is the macro's clause, the
      * call that injected it, or a clause written with its name unquoted, none of which writes its head.
@@ -560,11 +574,11 @@ data class ClauseOrder(val offset: Int, val within: Int) : Comparable<ClauseOrde
 }
 
 /**
- * Where [this]'s clause is defined in the module that declares it: at the call [Head.placedBy] that places its head
- * there, then at its head, or at its element where nothing writes the head. `null` where no call places it.
+ * Where [this]'s clause is defined in the module that declares it: at [placedBy], the call that places its head there, then
+ * at its head, or at its element where nothing writes the head. `null` where no call places it.
  */
 @RequiresReadLock
-fun Found.clauseOrder(): ClauseOrder? = head.placedBy?.let {
+fun Found.clauseOrder(placedBy: Call? = head.placedBy): ClauseOrder? = placedBy?.let {
     // `@before_compile` callbacks run once the module's body has.
     val offset = if (it !== element && Stub.isModular(it)) it.textRange.endOffset else it.textOffset
 
@@ -582,7 +596,8 @@ fun Found.identity(): NameArity? = head.identity(candidate.declaration, element)
 /**
  * The function [this], a head of [declaration] found at [element], is one definition of, as Elixir keys it:
  * [Declaration.identity], unless the head written for it declares a larger full arity, as a head with defaults does
- * where its find is one of the arities they add. A head written in a `.beam`'s decompiled mirror is its
+ * where its find is one of the arities they add. One a macro's output injected is at its [Head.storedArity]. A head
+ * written in a `.beam`'s decompiled mirror is its
  * [keyedIdentity]. A placed head is read from [element] where that is a clause whose name is unquoted
  * ([nameUnquotedHead]); another placed head, or a compiled find, keeps [Declaration.identity].
  */
@@ -590,11 +605,13 @@ fun Found.identity(): NameArity? = head.identity(candidate.declaration, element)
 fun Head.identity(declaration: Declaration, element: PsiElement): NameArity? {
     val identity = declaration.identity()
     val declared = declaration.declared as? Declared.Source ?: return identity
-    val written = written ?: nameUnquotedHead(element) ?: return identity
-    if (declaration.mirroredIn() != null) return declaration.keyedIdentity()
-    // Only these forms write a head of their own; another's written element is the call of its form.
-    if (declared.form != Form.CLAUSE && declared.form != Form.DELEGATION) return identity
-    val full = fullArity(written) ?: return identity
+    val full = storedArity ?: run {
+        val written = written ?: nameUnquotedHead(element) ?: return identity
+        if (declaration.mirroredIn() != null) return declaration.keyedIdentity()
+        // Only these forms write a head of their own; another's written element is the call of its form.
+        if (declared.form != Form.CLAUSE && declared.form != Form.DELEGATION) return identity
+        fullArity(written) ?: return identity
+    }
 
     return if (identity != null && full > identity.arity) NameArity(declaration.name, full) else identity
 }

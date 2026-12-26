@@ -196,7 +196,7 @@ class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase(
             """.trimIndent()
         )
 
-        assertTrue("Expected the function's head, got: $documentation", "f(arg1)" in documentation)
+        assertTrue("Expected the function's head, got: $documentation", "f(x)" in documentation)
         assertListed(documentation)
         assertNoStandIn(documentation, "Macro docs.")
     }

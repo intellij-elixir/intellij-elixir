@@ -53,6 +53,7 @@ import org.elixir_lang.declaration.Reach
 import org.elixir_lang.declaration.RecordedDoc
 import org.elixir_lang.declaration.RouteArgument
 import org.elixir_lang.declaration.SameFunction
+import org.elixir_lang.declaration.StoredHead
 import org.elixir_lang.declaration.StructField
 import org.elixir_lang.declaration.Uncertain
 import org.elixir_lang.declaration.Use
@@ -1753,6 +1754,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * @property injected whether a macro's output injected it, rather than its module's own body writing it, though
      *   [injectedBy] may not be found
      * @property recordedDoc the doc its expansion recorded for it, `null` where none is known
+     * @property stored each head Elixir stored for it at [element], where a macro's output injected it
      */
     private data class Defined(
         val declaration: Declaration,
@@ -1764,12 +1766,14 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val uncertain: Uncertain? = null,
         val injected: Boolean = false,
         val recordedDoc: RecordedDoc? = null,
+        val stored: List<StoredHead> = emptyList(),
     ) {
         /** The call that places it in [module], as [Head.placedBy] is: itself where its module's own body writes it. */
         val placedBy: Call? get() = if (injected) injectedBy else element as? Call
 
         /** Its head, which tells apart the heads of a list of `defdelegate` heads, and the modules one macro's output declares it in. */
-        val head: Head get() = Head(written, module, placedBy, declaration.name, declaration.arity)
+        val head: Head
+            get() = Head(written, module, placedBy, declaration.name, declaration.arity, stored.maxOfOrNull { it.head.arguments.orEmpty().size })
 
         fun marked(uncertain: Uncertain): Defined = copy(uncertain = this.uncertain ?: uncertain)
 
@@ -2347,10 +2351,17 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             val recordedDoc = recordedDoc(result, nameArity)
             val heads = entry.heads.mapNotNull { head ->
                 defined(at, file, result, nameArity, entry.kind, entry.defaults, head, entry.heads, recordedDoc) ?: unplaced(at)
-            }
+            }.withAllStored()
 
             if (entry.position == DefinitionTable.Position.UNCHOSEN) heads.map { it.marked(Uncertain.UNCHOSEN) } else heads
         }
+
+    /** [this], each with what is stored at its place, since one of them stands for every head there. */
+    private fun List<Defined>.withAllStored(): List<Defined> {
+        val stored = groupBy { it.declaredAt }.mapValues { (_, there) -> there.flatMap { it.stored } }
+
+        return map { it.copy(stored = stored.getValue(it.declaredAt)) }
+    }
 
     /**
      * The doc [result]'s expansion recorded for [nameArity], as Elixir's `compile_doc` took it, `null` where none is
@@ -2413,6 +2424,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             ?.let { DeclaringForm.head(it, form, nameArity.name, arity) }
 
         return placement.defined(Declaration(nameArity.name, arity, capabilities, declared), written, Module.indexName(result.module), head.delegation, recordedDoc)
+            .copy(stored = listOfNotNull(head.call?.let { StoredHead(it, placement.injectedBy) }))
     }
 
     /**
@@ -2780,6 +2792,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                 (envUncertain?.let(reached.defined::marked) ?: reached.defined).uncertain,
                 reached.arities,
                 reached.defined.recordedDoc,
+                reached.defined.stored,
             )
         }
 

@@ -95,11 +95,15 @@ internal class DefinitionTable(private val level: ElixirLanguageLevel) {
      * @property stored the head as `store_definition/5` keeps it ([DefinitionTable.stored]), a default arity's with its `context`
      * @property delegation what the head calls, when a `defdelegate` defined it
      * @property injected how a macro's output injected it, when one did
+     * @property call the name and parameters of [stored], as [named] gives them, when a macro's output injected it
      */
-    data class Head(val at: ElixirAst, val stored: ElixirAst, val delegation: Delegation?, val injected: Injected?) {
-        /** [stored] without its guards: its name and parameters. */
-        val call: ElixirAst.Call? get() = extractGuards(stored).first as? ElixirAst.Call
-    }
+    data class Head(
+        val at: ElixirAst,
+        val stored: ElixirAst,
+        val delegation: Delegation?,
+        val injected: Injected?,
+        val call: ElixirAst.Call? = null,
+    )
 
     /**
      * A head a macro's output injected.
@@ -189,11 +193,30 @@ internal class DefinitionTable(private val level: ElixirLanguageLevel) {
     }
 
     /**
+     * The name and parameters of [stored], with an alias that says which struct a parameter is as the module it names
+     * through [aliases]: `Module.simplify_arg/3` expands it, to name the parameter by.
+     */
+    private fun named(stored: ElixirAst, aliases: AliasTable): ElixirAst.Call? {
+        fun named(parameter: ElixirAst): ElixirAst {
+            val struct = isCall(parameter, "%", 2)
+            if (!struct && !isCall(parameter, "\\\\", 2)) return parameter
+            val call = parameter as ElixirAst.Call
+            val (first, last) = call.arguments!!
+            val named = if (struct) moduleOf(first, aliases, level)?.let { ElixirAst.Literal.Atom(first.meta, it) } ?: first else named(first)
+
+            return ElixirAst.Call(call.meta, call.callee, listOf(named, last), call.context)
+        }
+        val call = extractGuards(stored).first as? ElixirAst.Call ?: return null
+
+        return ElixirAst.Call(call.meta, call.callee, call.arguments?.map(::named), call.context)
+    }
+
+    /**
      * `elixir_def:store_definition/10`: a head of [name] and [arity], or of no known name when [name] is `null`, with
      * [clauses] clauses and [defaults] defaults, then a clause for each default arity: the kind of the error the store
      * raises, if it raises, in which case nothing more is stored. [at] is the `def*` call and [head] the head it stores.
      * [delegation] is the head's, not its default arities'. [injected] is how a macro's output injected the head and its
-     * default arities.
+     * default arities, and [aliases] those they are defined under.
      */
     fun define(
         name: String?,
@@ -207,6 +230,7 @@ internal class DefinitionTable(private val level: ElixirLanguageLevel) {
         checksClauses: Boolean,
         delegation: Delegation? = null,
         injected: Injected? = null,
+        aliases: AliasTable = AliasTable.EMPTY,
     ): String? {
         if (name == null) {
             unnamed += Unnamed(kind, lineOf(at.meta), position == Position.STATEMENT)
@@ -219,7 +243,7 @@ internal class DefinitionTable(private val level: ElixirLanguageLevel) {
         val stored = stored(head)
 
         val nameArity = NameArity(name, arity)
-        val defined = Head(at, stored, delegation, injected)
+        val defined = Head(at, stored, delegation, injected, injected?.let { named(stored, aliases) })
 
         store(nameArity, kind, listOf(defined), clauses, defaults, default = false, position, checksClauses)?.let { return it }
         written.getOrPut(nameArity) { mutableListOf() } += Written(kind, defaults, defined)
@@ -227,7 +251,7 @@ internal class DefinitionTable(private val level: ElixirLanguageLevel) {
         val storedDefault = storedDefault(stored)
 
         for (defaultArity in defaultArities(arity, defaults)) {
-            store(NameArity(name, defaultArity), kind, listOf(Head(at, storedDefault, null, injected)), 1, 0, default = true, position, checksClauses = false)
+            store(NameArity(name, defaultArity), kind, listOf(Head(at, storedDefault, null, injected, defined.call)), 1, 0, default = true, position, checksClauses = false)
                 ?.let { return it }
         }
 

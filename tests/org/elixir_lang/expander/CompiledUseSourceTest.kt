@@ -25,7 +25,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * With "Run the expander" on, a function a compiled library's `use` writes is found at the `def` its macro's `quote`
- * writes, in the source the library attaches.
+ * writes, in the source the library attaches, and has the argument names Elixir gives it, with that source or without.
  */
 class CompiledUseSourceTest : LegSdkFixtureTestCase() {
     override fun setUp() {
@@ -72,11 +72,13 @@ class CompiledUseSourceTest : LegSdkFixtureTestCase() {
                 "kept" to source("def speed(kept_fast), do: {:fast, kept_fast}"),
                 "kept parameters" to "kept_fast",
                 "not kept" to "$MIRROR defmacro __using__(opts) do",
+                "not kept parameters" to "slow",
             ),
             rows(
                 "kept" to goTo("ShopKept.<caret>speed(1)"),
                 "kept parameters" to parameters("ShopKept.speed(<caret>1)"),
                 "not kept" to goTo("Shop.<caret>speed(1)"),
+                "not kept parameters" to parameters("Shop.speed(<caret>1)"),
             ),
         )
     }
@@ -104,7 +106,10 @@ class CompiledUseSourceTest : LegSdkFixtureTestCase() {
         caller("defmodule Armed do\n  use Arms\nend", "lib/armed.ex")
         call("Armed.armed(1)")
 
-        assertFound("Armed.<caret>armed(1)" to "Elixir.Arms.beam.decompiled.ex defmacro __using__(_) do")
+        assertEquals(
+            rows("go to" to "Elixir.Arms.beam.decompiled.ex defmacro __using__(_) do", "parameters" to "ran"),
+            rows("go to" to goTo("Armed.<caret>armed(1)"), "parameters" to parameters("Armed.armed(<caret>1)")),
+        )
     }
 
     fun testAFunctionANestedUseOrBeforeCompileWritesIsFoundAtItsDef() {
@@ -140,6 +145,12 @@ class CompiledUseSourceTest : LegSdkFixtureTestCase() {
         assertTrue("Expected the callback's docs, got: $documentation", "Invoked to handle synchronous" in documentation)
     }
 
+    fun testAFunctionOverADefaultTakesTheDefaultsNamesWithNoSource() {
+        server()
+
+        assertEquals(SERVER_NAMES, parameters("Server.handle_call(<caret>:get"))
+    }
+
     fun testAFunctionAUseWritesIsAtTheDecompiledMacroWithNoSource() = assertDecompiled(emptyList())
 
     fun testAFunctionAUseWritesIsAtTheDecompiledMacroWithTwoSources() = assertDecompiled(listOf(STOCK, STOCK))
@@ -151,16 +162,29 @@ class CompiledUseSourceTest : LegSdkFixtureTestCase() {
     private fun assertDecompiled(sources: List<String>) {
         shop("Shop.insert(1)", sources = sources)
 
-        assertFound("Shop.<caret>insert(1)" to "$MIRROR defmacro __using__(opts) do")
+        assertEquals(
+            rows("go to" to "$MIRROR defmacro __using__(opts) do", "parameters" to "struct, opts \\\\ []"),
+            rows("go to" to goTo("Shop.<caret>insert(1)"), "parameters" to parameters("Shop.insert(<caret>1)")),
+        )
     }
 
     /** Which function a `def unquote(name)` defines isn't written, not even at the line a kept location gives. */
-    fun testAFunctionWhoseNameIsUnquotedIsAtTheDecompiledMacro() {
+    fun testAFunctionWhoseNameIsUnquotedIsAtTheDecompiledMacroWithItsOwnNames() {
         shop("Shop.named(1)", "Shop.kept_named(1)")
 
-        assertFound(
-            "Shop.<caret>named(1)" to "$MIRROR defmacro written(name) do",
-            "Shop.<caret>kept_named(1)" to "$MIRROR defmacro kept(name) do",
+        assertEquals(
+            rows(
+                "named" to "$MIRROR defmacro written(name) do",
+                "named parameters" to "spliced",
+                "kept" to "$MIRROR defmacro kept(name) do",
+                "kept parameters" to "kept_spliced",
+            ),
+            rows(
+                "named" to goTo("Shop.<caret>named(1)"),
+                "named parameters" to parameters("Shop.named(<caret>1)"),
+                "kept" to goTo("Shop.<caret>kept_named(1)"),
+                "kept parameters" to parameters("Shop.kept_named(<caret>1)"),
+            ),
         )
     }
 
@@ -198,6 +222,15 @@ class CompiledUseSourceTest : LegSdkFixtureTestCase() {
         )
     }
 
+    /** One arity of a head with a default, overridable on its own, is offered with the names of the whole head. */
+    fun testCompletionShowsTheParametersOfAFunctionAUseWritesWithNoSource() {
+        myFixture.addCompiledSource(MAIL, sources = emptyList())
+        caller("defmodule Mailer do\n  use Mail\n  def go, do: deliv\nend")
+        myFixture.caret(CALLER, "do: deliv<caret>")
+
+        assertEquals("(email, config \\\\ [])", tails("deliver"))
+    }
+
     /** While the text being typed raises, the module's last complete run says what its `use` wrote. */
     fun testAFunctionAUseWritesIsFoundAtItsDefsWhileTheModuleIsEdited() {
         myFixture.addCompiledSource(STOCK)
@@ -220,6 +253,19 @@ class CompiledUseSourceTest : LegSdkFixtureTestCase() {
     private fun raise(file: PsiFile, text: String) {
         held(file)
         edit(project, file, file.text.replaceFirst(text, "  1.f()\n$text"))
+    }
+
+    /** Elixir names a parameter written with an `unquote` by what it stored. */
+    fun testAnUnquotedParameterIsNamed() {
+        shop("Shop.greeted(1)")
+
+        assertEquals("who", parameters("Shop.greeted(<caret>1)"))
+    }
+
+    fun testAnUnquotedParameterIsNamedWithNoSource() {
+        shop("Shop.greeted(1)", sources = emptyList())
+
+        assertEquals("who", parameters("Shop.greeted(<caret>1)"))
     }
 
     fun testAFunctionOfAModuleAUseWritesIsFoundAtItsDef() {
@@ -283,6 +329,97 @@ class CompiledUseSourceTest : LegSdkFixtureTestCase() {
         call("Outer.Made.made(1)")
 
         assertFound("Outer.Made.<caret>made(1)" to source("def made(top), do: top", GENERATED))
+    }
+
+    /** The default is the one the `use` writes, not a function of its name the library has for itself. */
+    fun testAFunctionOverADefaultTakesNothingFromTheLibrarysOwnFunctionOfItsNameWithNoSource() {
+        myFixture.addCompiledSource(GENERATED, sources = emptyList())
+        caller("defmodule Over do\n  use Generated\n  def own(mine, mine2), do: super(mine, mine2)\nend", "lib/over.ex")
+        call("Over.own(1, 2)")
+
+        assertEquals("struct, opts", parameters("Over.own(<caret>1, 2)"))
+    }
+
+    /** Elixir names a struct parameter by its module, not by the alias the library has for it. */
+    fun testAStructParameterIsNamedByItsModuleWithNoSource() {
+        myFixture.addCompiledSource(GENERATED, sources = emptyList())
+        caller("defmodule Putter do\n  use Generated\nend", "lib/putter.ex")
+        call("Putter.put(1)")
+
+        assertEquals("item", parameters("Putter.put(<caret>1)"))
+    }
+
+    /** An `alias` in the `quote` itself, and one in the caller's module, name the struct as well. */
+    fun testAStructParameterIsNamedByTheModuleAnAliasNearItGives() = assertStructsNamed(listOf(GENERATED))
+
+    fun testAStructParameterIsNamedByTheModuleAnAliasNearItGivesWithNoSource() = assertStructsNamed(emptyList())
+
+    private fun assertStructsNamed(sources: List<String>) {
+        myFixture.addCompiledSource(GENERATED, sources)
+        caller(
+            "defmodule Putter do\n  use Generated\n  alias Generated.Item, as: Mine\n  Generated.given(Mine)\nend",
+            "lib/putter.ex",
+        )
+        call("Putter.kept(1)", "Putter.given(1)")
+
+        assertEquals(
+            rows("in the quote" to "item", "in the caller" to "item"),
+            rows("in the quote" to parameters("Putter.kept(<caret>1)"), "in the caller" to parameters("Putter.given(<caret>1)")),
+        )
+    }
+
+    fun testAStructsNameInADefaultIsShownAsWrittenWithNoSource() {
+        shop("Shop.show(1)", sources = emptyList())
+
+        assertEquals("js \\\\ %JS{}, selector", parameters("Shop.show(<caret>1)"))
+    }
+
+    /** The user's `def` and the default it replaces are one function, named by the default, as Elixir names it. */
+    fun testAFunctionOverADefaultWithADefaultArgumentHasOneSignatureWithNoSource() {
+        myFixture.addCompiledSource(STOCK, sources = emptyList())
+        caller("defmodule ShopOver do\n  use Stock\n  defoverridable insert: 2\n  def insert(mine, mine2), do: super(mine, mine2)\nend", "lib/shop.ex")
+        call("ShopOver.insert(1)")
+
+        assertEquals("struct, opts \\\\ []", parameters("ShopOver.insert(<caret>1)"))
+    }
+
+    fun testADefaultIsShownAsWrittenWithNoSource() {
+        val defaults = listOf(
+            "~s(sample)", "~r/a\\/b/i", "~w(a b)a", "__MODULE__.Name", "&Map.get/2", "&</2", "\"a#{1}\\n\"", "(1 + 2) * 3", "-1",
+            "1..9", "@conf.timeout", "[1, 2]", "{1, 2, 3}", "<<1, 2>>", "Map.get(%{}, 1)",
+        )
+        val definitions = defaults.withIndex().joinToString("\n") { (index, default) -> "      def f$index(value \\\\ $default), do: value" }
+        myFixture.addCompiledSource("defmodule Defaults do\n  defmacro __using__(_) do\n    quote do\n$definitions\n    end\n  end\nend", sources = emptyList())
+        caller("defmodule Defaulted do\n  use Defaults\nend", "lib/defaulted.ex")
+        call(*Array(defaults.size) { "Defaulted.f$it(1)" })
+
+        assertEquals(
+            defaults.joinToString("\n") { "value \\\\ $it" },
+            defaults.indices.joinToString("\n") { parameters("Defaulted.f$it(<caret>1)") },
+        )
+    }
+
+    fun testAClauseBetweenTwoCallsOfAMacroNamesTheFunctionBeforeTheSecond() = assertNamedInOrder(sources = 1)
+
+    fun testAClauseBetweenTwoCallsOfAMacroNamesTheFunctionBeforeTheSecondWithNoSource() = assertNamedInOrder(sources = 0)
+
+    /** Elixir names a parameter by the first clause that names it without an underscore. */
+    private fun assertNamedInOrder(sources: Int) {
+        val source = "defmodule Clauses do\n  defmacro clause(parameter) do\n    quote do\n      def f(unquote(parameter)), do: :ok\n    end\n  end\nend"
+        myFixture.addCompiledSource(source, sources = List(sources) { source })
+        caller("defmodule Ordered do\n  import Clauses\n  clause(_early)\n  def f(middle), do: middle\n  clause(late)\nend", "lib/ordered.ex")
+        call("Ordered.f(1)")
+
+        assertEquals("middle", parameters("Ordered.f(<caret>1)"))
+    }
+
+    fun testAnEExFunctionAUseDefinesIsTitledByItsArguments() {
+        myFixture.addCompiledSource(PAGES)
+        caller("defmodule Page do\n  use Pages\nend", "lib/page.ex")
+        call("Page.render(1, 2)")
+
+        val documentation = documentation("Page.<caret>render(1, 2)")
+        assertTrue("Expected `render(q, x)`, got: $documentation", "render(q, x)" in documentation)
     }
 
     /** [STOCK] compiled, with [sources] attached, the modules that use it, and [calls] in the caller. */
@@ -402,6 +539,8 @@ class CompiledUseSourceTest : LegSdkFixtureTestCase() {
                   end
 
                   def show(js \\ %JS{}, selector), do: {js, selector}
+
+                  def greeted(unquote(Macro.var(:who, nil))), do: :ok
 
                   unquote(helper())
                   unquote(Stock.Deeper.quoted())
@@ -618,6 +757,17 @@ class CompiledUseSourceTest : LegSdkFixtureTestCase() {
               end
 
               def own(own, own_opts \\ []), do: {own, own_opts}
+            end
+        """.trimIndent()
+
+        val PAGES = """
+            defmodule Pages do
+              defmacro __using__(_) do
+                quote do
+                  require EEx
+                  EEx.function_from_string(:def, :render, "<%= q %>", [:q, :x])
+                end
+              end
             end
         """.trimIndent()
     }
