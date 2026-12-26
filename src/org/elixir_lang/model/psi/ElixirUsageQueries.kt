@@ -429,7 +429,7 @@ internal object ElixirUsageQueries {
         searchScope: SearchScope
     ): Query<out PsiUsage> =
         MergeQuery(
-            wordQuery(project, pf.name, searchScope, ProtocolCallSiteMapper(pf.createPointer())),
+            wordQuery(project, pf.name, searchScope, ProtocolCallSiteMapper(pf.createPointer()), injections = true),
             wordQuery(project, pf.name, searchScope, DelegationHeadMapper(pf.createPointer()))
         )
 
@@ -441,13 +441,15 @@ internal object ElixirUsageQueries {
     ): Query<out PsiUsage> {
         val pointer = pf.createPointer()
 
-        return wordQuery(project, pf.name, searchScope, { leaf, _ ->
+        return wordQuery(project, pf.name, searchScope, { leaf, offsetInLeaf ->
             listOfNotNull(
                 pointer.dereference()?.let { protocolFunction ->
-                    atomUsage(leaf) { definition, _ -> protocolFunction.matches(definition) }
+                    atomUsage(embeddedElixir(leaf, offsetInLeaf) ?: leaf) { definition, _ ->
+                        protocolFunction.matches(definition)
+                    }
                 }
             )
-        })
+        }, injections = true)
     }
 
     private fun protocolImplementationQuery(
@@ -455,7 +457,7 @@ internal object ElixirUsageQueries {
         pf: ProtocolFunction,
         searchScope: SearchScope
     ): Query<out PsiUsage> =
-        wordQuery(project, pf.name, searchScope, ProtocolImplementationMapper(pf.createPointer()))
+        wordQuery(project, pf.name, searchScope, ProtocolImplementationMapper(pf.createPointer()), injections = true)
 
     /**
      * Maps each occurrence of the callback name to an implementing definition clause, if any.
@@ -516,19 +518,20 @@ internal object ElixirUsageQueries {
         @RequiresReadLock
         override fun map(leaf: PsiElement, offsetInLeaf: Int): Collection<PsiUsage> {
             val protocolFunction = protocolFunctionPointer.dereference() ?: return emptyList()
+            val name = embeddedElixir(leaf, offsetInLeaf) ?: leaf
 
-            keywordKeyUsage(leaf) { definition, _ -> protocolFunction.matches(definition) }
+            keywordKeyUsage(name) { definition, _ -> protocolFunction.matches(definition) }
                 ?.let { return listOf(it) }
 
-            captureUsage(leaf) { definition, _ -> protocolFunction.matches(definition) }?.let { return listOf(it) }
+            captureUsage(name) { definition, _ -> protocolFunction.matches(definition) }?.let { return listOf(it) }
 
-            val call = leaf.enclosingCalls().firstOrNull() ?: return emptyList()
+            val call = name.enclosingCalls().firstOrNull() ?: return emptyList()
             // The head of a `@spec` names the function, and is in a typespec.
             if (call.enclosingSpecAttributeIfHead() == null && !call.isCallSite()) return emptyList()
 
             // The occurrence must be the call's own function name, not one of its arguments.
             val nameElement = call.functionNameElement() ?: return emptyList()
-            if (!PsiTreeUtil.isAncestor(nameElement, leaf, false)) return emptyList()
+            if (!PsiTreeUtil.isAncestor(nameElement, name, false)) return emptyList()
 
             if (definitions(Use.of(call), CallableResolver.bound(call, false)).none(protocolFunction::matches)) return emptyList()
 
@@ -1154,17 +1157,18 @@ internal object ElixirUsageQueries {
                 return heexComponentTagUsage(leaf, offsetInLeaf, symbol)?.let { listOf(it) }.orEmpty()
             }
 
-            atomUsage(leaf) { definition, atom -> FunctionSymbol.matches(definition, symbol, atom) }?.let { return listOf(it) }
+            val name = embeddedElixir(leaf, offsetInLeaf) ?: leaf
 
-            keywordKeyUsage(leaf) { definition, key -> FunctionSymbol.matches(definition, symbol, key) }
+            atomUsage(name) { definition, atom -> FunctionSymbol.matches(definition, symbol, atom) }?.let { return listOf(it) }
+
+            keywordKeyUsage(name) { definition, key -> FunctionSymbol.matches(definition, symbol, key) }
                 ?.let { return listOf(it) }
 
-            captureUsage(leaf) { definition, capture -> FunctionSymbol.matches(definition, symbol, capture) }
+            captureUsage(name) { definition, capture -> FunctionSymbol.matches(definition, symbol, capture) }
                 ?.let { return listOf(it) }
 
             heexComponentTagUsage(leaf, offsetInLeaf, symbol)?.let { return listOf(it) }
 
-            val name = embeddedElixir(leaf, offsetInLeaf) ?: leaf
             val call = name.enclosingCalls().firstOrNull() ?: return emptyList()
 
             specUsage(call, name, symbol)?.let { return listOf(it) }
