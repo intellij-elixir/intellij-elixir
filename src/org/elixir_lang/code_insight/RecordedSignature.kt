@@ -39,6 +39,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.model.psi.module_attribute.ModuleAttributeReference
+import org.elixir_lang.model.psi.module_attribute.ModuleAttributeSymbol
 import org.elixir_lang.model.psi.module_attribute.accumulates
 import org.elixir_lang.module.RegisterAttribute
 import org.elixir_lang.psi.AtOperation
@@ -46,7 +47,6 @@ import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirStructOperation
-import org.elixir_lang.psi.__module__.enclosingQuoteOrModular
 import org.elixir_lang.psi.isDefaultArgument
 import org.elixir_lang.psi.Exception as ElixirException
 import org.elixir_lang.psi.QualifiableAlias
@@ -429,24 +429,23 @@ internal fun attributeDeclaration(use: PsiElement): AtUnqualifiedNoParenthesesCa
     val call = moduleAttributeCall(at) ?: return null
     val name = moduleAttributeAtom(at) ?: return null
 
-    return if (accumulates(name, ElixirLanguageLevelResolver.languageLevelFor(at)) || registeredToAccumulate(name, at)) {
-        null
-    } else {
-        ModuleAttributeReference.resolveDeclaration(call)?.takeUnless { ModuleAttributeReference.holds(it, use) }
-    }
+    if (accumulates(name, ElixirLanguageLevelResolver.languageLevelFor(at))) return null
+
+    return ModuleAttributeReference.resolveDeclaration(call)
+        ?.takeUnless { ModuleAttributeReference.holds(it, use) || registeredToAccumulate(name, it, at) }
 }
 
 /**
- * Whether a `Module.register_attribute/3` call for the attribute [name] before [use], written in its module or injected
- * by a `use` written there, may accumulate it: once one does, a later one that does not leaves it accumulating.
+ * Whether a `Module.register_attribute/3` call for the attribute [name] before [use], or one a `use` before it injects,
+ * may accumulate it: once one does, a later one that does not leaves it accumulating.
  */
-private fun registeredToAccumulate(name: String, use: PsiElement): Boolean {
+private fun registeredToAccumulate(name: String, write: PsiElement, use: PsiElement): Boolean {
     val attribute = "@$name"
     val offset = use.textOffset
 
-    return enclosingQuoteOrModular(use)
-        ?.let(CallDefinitionClause::modularChildCalls)
-        ?.any { call -> call.textOffset < offset && registers(call, use, attribute) } == true
+    return ModuleAttributeSymbol.bodies(use, name, write)
+        .flatMap(CallDefinitionClause::modularChildCalls)
+        .any { call -> call.textOffset < offset && registers(call, use, attribute) }
 }
 
 /**
