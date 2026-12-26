@@ -2765,7 +2765,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * writes no head of [definition].
      */
     @RequiresReadLock
-    fun attachedHeads(asker: PsiFile, definition: CallDefinition, declaration: Declaration): List<WrittenHead>? {
+    private fun attachedHeads(asker: PsiFile, definition: CallDefinition, declaration: Declaration): List<WrittenHead>? {
         val origin = (declaration.declared as? Declared.Compiled)?.origin ?: return null
         val indexName = indexName(definition.parent) ?: return null
         val atom = Module.atom(indexName) ?: return null
