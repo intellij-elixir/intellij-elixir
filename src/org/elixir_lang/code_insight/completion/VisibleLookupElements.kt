@@ -83,7 +83,9 @@ fun unqualifiedLookupElements(
     return visible
         .filter { callableUnqualified(it.lookupName, level) }
         .distinctBy(::offeredAs)
-        .mapNotNull { lookupElement(it, appendParentheses) }
+        .mapNotNull { entry ->
+            lookupElement(entry, appendParentheses)?.apply { putUserData(INDEX_ONLY, entry.indexOnly) }
+        }
 }
 
 /**
@@ -146,16 +148,11 @@ fun qualifiedLookupElements(
     }
 }
 
-/**
- * What the one item of a name several modules define stands for: not PSI, so no module's definition is read as the
- * name's.
- */
-internal data class SeveralModules(val name: String)
-
 private fun builder(visible: Visible, element: PsiElement): LookupElementBuilder? {
     val name = visible.lookupName
     if (visible.indexOnly == IndexOnly.SEVERAL_MODULES) {
-        return LookupElementBuilder.create(SeveralModules(name), name)
+        // No PSI, so no module's definition is read as the name's.
+        return LookupElementBuilder.create(name)
             .withIcon(Icons.CALL_DEFINITION)
             .bold()
             .withLookupStrings(ElixirUsageQueries.lookupStrings(name, element))
