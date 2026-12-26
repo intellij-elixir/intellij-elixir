@@ -7,6 +7,7 @@ import org.elixir_lang.code_insight.assertShowUsagesChosenAtCaret
 import org.elixir_lang.code_insight.gtduNavigationAtCaret
 import org.elixir_lang.code_insight.gtduNavigationInInjectionAtCaret
 import org.elixir_lang.code_insight.searchTargetsAtCaret
+import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.expander.LegSdk
 import org.elixir_lang.language_level.atLanguageLevel
@@ -283,14 +284,30 @@ class ConfigKeyNavigationTest : PlatformTestCase() {
         assertEquals(listOf("lib/my_app/repo.ex:1"), myFixture.destinations())
     }
 
-    fun testModuleKeySettingOffersTheModuleAndTheKeysOtherSettings() {
+    /** The key's other settings are found at a read of it. */
+    fun testModuleKeySettingWithOtherSettingsGoesToTheModule() {
         myFixture.addFileToProject(RUNTIME, "import Config\n\nconfig :my_app, MyApp.Repo, pool_size: 20\n")
 
         myFixture.caret(CONFIG, "MyApp.Re<caret>po, pool_size")
-        assertEquals(listOf("config/runtime.exs:3", "lib/my_app/repo.ex:1"), myFixture.destinations())
+        assertEquals(listOf("lib/my_app/repo.ex:1"), myFixture.destinations())
 
         myFixture.caret(RUNTIME, "MyApp.Re<caret>po, pool_size")
-        assertEquals(listOf("config/config.exs:4", "lib/my_app/repo.ex:1"), myFixture.destinations())
+        assertEquals(listOf("lib/my_app/repo.ex:1"), myFixture.destinations())
+    }
+
+    fun testModuleKeySettingWithOtherSettingsGoesToTheModuleWithTheExpanderOff() {
+        disableExpander(testRootDisposable)
+
+        testModuleKeySettingWithOtherSettingsGoesToTheModule()
+    }
+
+    fun testModuleKeySettingOfNoModuleShowsReads() {
+        myFixture.addFileToProject("config/test.exs", "import Config\n\nconfig :my_app, MyApp.Missing, size: 1\n")
+        myFixture.addFileToProject(RUNTIME, "import Config\n\nconfig :my_app, MyApp.Missing, size: 2\n")
+
+        myFixture.caret(RUNTIME, "MyApp.Miss<caret>ing")
+
+        assertShowsReadsOf(ConfigKeySymbol("my_app", "Elixir.MyApp.Missing"))
     }
 
     fun testModuleKeyReadOffersNoSetting() {

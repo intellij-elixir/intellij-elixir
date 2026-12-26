@@ -22,30 +22,17 @@ data class ConfigKeySymbol(val app: String, val key: String) : NavigatableSymbol
     override fun createPointer(): Pointer<ConfigKeySymbol> = Pointer.hardPointer(this)
 
     @RequiresReadLock
-    override fun getNavigationTargets(project: Project): Collection<NavigationTarget> = navigationTargets(project, origin = null)
-
-    /** Each config line that sets the key, but [origin]. */
-    @RequiresReadLock
-    private fun navigationTargets(project: Project, origin: Setting?): Collection<NavigationTarget> =
-        ConfigSettings.of(project, app, key).map { Setting(it.containingFile, it.textRange) }.filter { it != origin }
+    override fun getNavigationTargets(project: Project): Collection<NavigationTarget> =
+        ConfigSettings.of(project, app, key).map { Setting(it.containingFile, it.textRange) }
 
     override val usageHandler: UsageHandler get() = UsageHandler.createEmptyUsageHandler(InspectAtom.literal(key))
 
     override fun presentation(): TargetPresentation =
         TargetPresentation.builder(InspectAtom.literal(key)).containerText(InspectAtom.literal(app)).presentation()
 
-    /** [symbol] as Go To offers it from the setting at [range] in [file]: the key's other settings. */
-    data class FromSetting(private val symbol: ConfigKeySymbol, private val file: PsiFile, private val range: TextRange) :
-        NavigatableSymbol, SearchTargetSymbol {
-        override fun createPointer(): Pointer<out FromSetting> {
-            val symbol = this.symbol
-
-            return placePointer(file, range) { restoredFile, restoredRange -> FromSetting(symbol, restoredFile, restoredRange) }
-        }
-
-        @RequiresReadLock
-        override fun getNavigationTargets(project: Project): Collection<NavigationTarget> =
-            symbol.navigationTargets(project, Setting(file, range))
+    /** [symbol] at a setting of it, where Go To offers none of its settings. */
+    data class FromSetting(private val symbol: ConfigKeySymbol) : SearchTargetSymbol {
+        override fun createPointer(): Pointer<FromSetting> = Pointer.hardPointer(this)
 
         override val searchTarget: SearchTarget get() = symbol
     }
