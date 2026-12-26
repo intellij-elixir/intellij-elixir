@@ -205,7 +205,6 @@ object SourceFileDocsHelper {
             ?: enclosingModularMacroCall(declaring)?.let(::moduleName)
 
         val entries = functions.map { function ->
-            val maxima = function.map { it.arities.maximum }
             val documentation = listing.documentation(function)
             // A form that writes no head, with no signature known, is named by its name and the arities it may have.
             val titles = listing.titles(function).ifEmpty {
@@ -215,10 +214,7 @@ object SourceFileDocsHelper {
             }
 
             FetchedDocs.Arities.Entry(
-                ArityInterval(
-                    function.minOf { it.arities.minimum },
-                    if (null in maxima) null else maxima.filterNotNull().max()
-                ),
+                function.map { it.arities }.distinct(),
                 documentation.copy(titles = titles)
             )
         }

@@ -103,17 +103,26 @@ sealed class FetchedDocs(open val module: String?) {
 
     /** Every function of one name in a module, ascending by arity: an [Entry] each, as default arguments cover several arities of one. */
     data class Arities(override val module: String?, val entries: List<Entry>) : FetchedDocs(module) {
-        /** One function's documentation, from the module's [otherCopy]th other copy where the module has several. */
-        data class Entry(val arities: ArityInterval, val documentation: FunctionOrMacroDocumentation, val otherCopy: Int = 0) {
+        /**
+         * One function's documentation, from the module's [otherCopy]th other copy where the module has several. Another
+         * function's arity can lie between two of its [arities].
+         */
+        data class Entry(val arities: List<ArityInterval>, val documentation: FunctionOrMacroDocumentation, val otherCopy: Int = 0) {
+            /** The arity that keys the function. */
+            val full: Int get() = arities.maxOf { it.definition().first }
+
             /** Names this entry in a link to it. */
-            val id: String get() = "arity-${arities.definition().first}" + if (otherCopy == 0) "" else "-copy-$otherCopy"
+            val id: String get() = "arity-$full" + if (otherCopy == 0) "" else "-copy-$otherCopy"
+
+            /** Whether the function can be called with [arity] arguments. */
+            fun covers(arity: Int): Boolean = arities.any { arity in it }
         }
 
         /** Whether there are several entries, so each is linked to its own anchor. */
         val linked: Boolean get() = entries.size > 1
 
         /** The entry for the function used at [arity], if there is one. */
-        fun entryAt(arity: Int): Entry? = entries.firstOrNull { arity in it.arities }
+        fun entryAt(arity: Int): Entry? = entries.firstOrNull { it.covers(arity) }
 
         companion object {
             /**

@@ -47,7 +47,7 @@ class CompiledEveryArityQuickDocumentationTest : BeamLibraryTestCase() {
         }
         val docs = BeamDocsHelper.fetchDocs(definition) as FetchedDocs.Arities
 
-        return docs.entries.map { it.arities.minimum }
+        return docs.entries.map { it.arities.first().minimum }
     }
 
     private fun assertOnlyVisibleArities(documentation: String) {

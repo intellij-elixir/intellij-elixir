@@ -162,6 +162,17 @@ class ParameterNameHintsProviderTest : InlayHintsTestCase() {
 
     fun testAFunctionBetweenTheAritiesOfAnotherIsNamedByItsOwnNamesWithNoSource() = assertGapHints(source = false)
 
+    fun testACompiledFunctionBetweenTheAritiesOfAnotherIsNamedByItsOwnNames() {
+        myFixture.addCompiledSource(
+            "defmodule Gaps do\n  def f(a, b \\\\ 1, c \\\\ 2), do: {a, b, c}\n  defoverridable f: 2, f: 3\n" +
+                "  def f(x, y), do: {x, y}\n  def f(x, y, z), do: {x, y, z}\nend",
+            emptyList(),
+        )
+        myFixture.configureByText("test.ex", "defmodule Calling do\n  def calls(p, q, r), do: {Gaps.f(p), Gaps.f(p, q), Gaps.f(p, q, r)}\nend")
+
+        assertEquals(listOf("a:", "x:", "y:", "a:", "b:", "c:"), textNodes().map { hint -> hint.joinToString("") { it.text } })
+    }
+
     private fun assertGapHints(source: Boolean = true) = assertEquals(
         listOf("a:", "x:", "y:", "a:", "b:", "c:"),
         injectedHints(

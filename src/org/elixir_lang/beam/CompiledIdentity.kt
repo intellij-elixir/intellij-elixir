@@ -7,6 +7,7 @@ import org.elixir_lang.beam.chunk.beam_documentation.Docs
 import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.V1
 import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.v1.definitions.Definition
 import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.v1.definitions.definition.DefaultArgumentClause
+import org.elixir_lang.psi.ArityInterval
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentMap
 
@@ -38,6 +39,22 @@ internal object CompiledIdentity {
 
         return docs?.let { fromDocs(it, name, arity) } ?: fromDebugInfo(reader, name, arity) ?: NameArity(name, arity)
     }
+
+    /**
+     * Of [arities], those of the definition of [name] in the `.beam` [reader] reads that [full] keys: another's can be
+     * among the ones its defaults cover.
+     */
+    fun own(reader: BeamReader, name: String, full: Int, arities: List<ArityInterval>): List<ArityInterval> =
+        own(full, arities) { of(reader, name, it) }
+
+    /** [own] in the `.beam` [file]. */
+    fun own(file: VirtualFile, name: String, full: Int, arities: List<ArityInterval>): List<ArityInterval> =
+        own(full, arities) { of(file, name, it) }
+
+    private inline fun own(full: Int, arities: List<ArityInterval>, of: (Int) -> NameArity): List<ArityInterval> =
+        arities.flatMap(ArityInterval::closed).distinct()
+            .filter { it == full || of(it).arity == full }
+            .map { ArityInterval(it, it) }
 
     /** The export's own `Docs` entry, else the entry whose defaults cover its arity. */
     private fun fromDocs(docs: Docs, name: String, arity: Int): NameArity? =

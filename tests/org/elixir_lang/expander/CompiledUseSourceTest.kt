@@ -2,6 +2,7 @@ package org.elixir_lang.expander
 
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiFile
+import org.elixir_lang.beam.psi.impl.ModuleImpl
 import org.elixir_lang.code_insight.FileLine
 import org.elixir_lang.code_insight.completion.parameterTail
 import org.elixir_lang.code_insight.completion.shownLookup
@@ -14,7 +15,11 @@ import org.elixir_lang.code_insight.parameterInfoSignaturesAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.code_insight.usageViewUsagesAtCaret
 import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.documentation.BeamDocsHelper
+import org.elixir_lang.documentation.CompiledBuild
+import org.elixir_lang.documentation.FetchedDocs
 import org.elixir_lang.documentation.LIBRARY_SOURCE
+import org.elixir_lang.documentation.addCompiledLibrary
 import org.elixir_lang.documentation.addCompiledSource
 import org.elixir_lang.documentation.quickDocumentationAtCaret
 import org.elixir_lang.expander.ExpanderSourceRows.read
@@ -423,6 +428,30 @@ class CompiledUseSourceTest : LegSdkFixtureTestCase() {
         assertEquals("middle", parameters("Ordered.f(<caret>1)"))
     }
 
+    /** The compiled `Gaps.f/3` keeps the arity 1 its defaults add, and the undocumented `Gaps.f/2` is between the two. */
+    fun testADelegationToACompiledFunctionWithNoDebugInfoBetweenTheAritiesOfADocumentedOneShowsItsCallbacksDocs() {
+        myFixture.addCompiledLibrary(GAPS, CompiledBuild("Gaps", debugInfo = false))
+        caller(
+            "defmodule Contract do\n  @doc \"Contracted.\"\n  @callback f(term, term) :: term\nend\n\n" +
+                "defmodule Delegating do\n  @behaviour Contract\n\n  @impl true\n  defdelegate f(x, y), to: Gaps\nend",
+            "lib/delegating.ex",
+        )
+        call("Delegating.f(1, 2)")
+
+        val documentation = documentation("Delegating.<caret>f(1, 2)")
+
+        assertTrue("Expected the callback's docs, got: $documentation", "Contracted." in documentation)
+    }
+
+    /** The `Docs` chunk's own answer, which Quick Documentation reads after the decompiled source. */
+    fun testTheDocsChunkGivesAFunctionNoArityOfAnother() {
+        val root = myFixture.addCompiledLibrary(GAPS, CompiledBuild("Gaps", debugInfo = false))
+        val module = myFixture.psiManager.findFile(root.findChild("Elixir.Gaps.beam")!!)!!.children.single() as ModuleImpl<*>
+        val docs = BeamDocsHelper.fetchDocs(module.callDefinitions().first { it.nameArityInterval.name == "f" }) as FetchedDocs.Arities
+
+        assertEquals(listOf(listOf(2), listOf(1, 3)), docs.entries.map { entry -> (0..3).filter(entry::covers) })
+    }
+
     fun testAnEExFunctionAUseDefinesIsTitledByItsArguments() {
         myFixture.addCompiledSource(PAGES)
         caller("defmodule Page do\n  use Pages\nend", "lib/page.ex")
@@ -513,6 +542,18 @@ class CompiledUseSourceTest : LegSdkFixtureTestCase() {
     }
 
     private companion object {
+        val GAPS = """
+            defmodule Compiled do
+              @doc "Of three."
+              def f(a, b \\ 1, c \\ 2), do: {a, b, c}
+
+              defoverridable f: 2, f: 3
+
+              def f(x, y), do: {x, y}
+              def f(x, y, z), do: {x, y, z}
+            end
+        """.trimIndent()
+
         const val MIRROR = "Elixir.Stock.beam.decompiled.ex"
 
         const val SERVER_NAMES = "msg, from, state"
