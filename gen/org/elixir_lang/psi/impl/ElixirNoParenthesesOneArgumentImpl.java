@@ -29,27 +29,15 @@ public class ElixirNoParenthesesOneArgumentImpl extends ASTWrapperPsiElement imp
   }
 
   @Override
-  @NotNull
-  public List<ElixirEmptyParentheses> getEmptyParenthesesList() {
-    return PsiTreeUtil.getChildrenOfTypeAsList(this, ElixirEmptyParentheses.class);
-  }
-
-  @Override
-  @NotNull
-  public List<ElixirMatchedExpression> getMatchedExpressionList() {
-    return PsiTreeUtil.getChildrenOfTypeAsList(this, ElixirMatchedExpression.class);
+  @Nullable
+  public ElixirMatchedExpression getMatchedExpression() {
+    return PsiTreeUtil.getChildOfType(this, ElixirMatchedExpression.class);
   }
 
   @Override
   @Nullable
   public ElixirNoParenthesesKeywords getNoParenthesesKeywords() {
     return PsiTreeUtil.getChildOfType(this, ElixirNoParenthesesKeywords.class);
-  }
-
-  @Override
-  @NotNull
-  public List<ElixirNoParenthesesManyStrictNoParenthesesExpression> getNoParenthesesManyStrictNoParenthesesExpressionList() {
-    return PsiTreeUtil.getChildrenOfTypeAsList(this, ElixirNoParenthesesManyStrictNoParenthesesExpression.class);
   }
 
   @Override

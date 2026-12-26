@@ -336,6 +336,31 @@ public class ElixirParserUtil extends GeneratedParserUtilBase {
         return -1;
     }
 
+    /** The memo's index for {@link #once}'s rule, after those of {@link #GROUP_RULES}. */
+    private static final int ONCE = GROUP_RULES.length;
+
+    /**
+     * {@code rule}, failing at once where it has already failed, as {@link #recursion_guard_} fails a nesting group.
+     * For one rule of the grammar only: the memo keys a failure by its token, not by the rule.
+     */
+    public static boolean once(@NotNull PsiBuilder builder, int level, @NotNull Parser rule) {
+        GroupFailures failures = failures(builder);
+        // skips the whitespace the rule's first token would, so every route to the rule has the same index
+        builder.getTokenType();
+        long key = GroupFailures.key(ONCE, builder.rawTokenIndex());
+
+        if (failures.failed(key, level)) {
+            return false;
+        }
+
+        failures.enter(ONCE, key, level);
+        // the level of the rule that calls this one, so that remembering takes no room from the recursion limit
+        boolean result = rule.parse(builder, level - 1);
+        failures.exit(ONCE, result);
+
+        return result;
+    }
+
     /** The groups being parsed, innermost last, and where each group failed. */
     private static final class GroupFailures {
         /** The shallowest level each failure holds at: zero where the failure never reached the recursion limit. */

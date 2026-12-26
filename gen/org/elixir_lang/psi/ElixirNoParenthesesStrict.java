@@ -7,17 +7,11 @@ import com.intellij.psi.PsiElement;
 
 public interface ElixirNoParenthesesStrict extends Arguments, QuotableArguments {
 
-  @NotNull
-  List<ElixirEmptyParentheses> getEmptyParenthesesList();
-
-  @NotNull
-  List<ElixirMatchedExpression> getMatchedExpressionList();
+  @Nullable
+  ElixirEmptyParentheses getEmptyParentheses();
 
   @Nullable
   ElixirNoParenthesesKeywords getNoParenthesesKeywords();
-
-  @NotNull
-  List<ElixirNoParenthesesManyStrictNoParenthesesExpression> getNoParenthesesManyStrictNoParenthesesExpressionList();
 
   @NotNull PsiElement[] arguments();
 

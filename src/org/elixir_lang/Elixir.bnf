@@ -581,7 +581,8 @@ noParenthesesStrict ::= emptyParentheses |
 /* 1. (positional, keywords)
    2. (positional, positional)
    3. (positional, positional, keywords) */
-private noParenthesesManyArguments ::= <<commaAhead>> matchedExpression infixComma noParenthesesManyArgumentsTail
+private noParenthesesManyArguments ::= <<commaAhead>> <<once noParenthesesManyArgumentsBody>>
+private noParenthesesManyArgumentsBody ::= matchedExpression infixComma noParenthesesManyArgumentsTail
 private noParenthesesManyArgumentsTail ::= noParenthesesKeywords |
                                            noParenthesesExpression (infixComma noParenthesesExpression)* (infixComma noParenthesesKeywords)?
 private noParenthesesManyArgumentsStrict ::= noParenthesesManyArguments |

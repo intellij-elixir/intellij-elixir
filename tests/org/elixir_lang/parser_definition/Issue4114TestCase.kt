@@ -224,6 +224,19 @@ class Issue4114TestCase : SharedFixtureParsingTestCase<Issue4114TestCase> {
         )
     }
 
+    /** The line after the calls holds the comma that makes each of them look like one of several arguments. */
+    fun testWorkOfNestedNoParenthesesCallsBeforeALineWithAComma() =
+        assertWorkPerCharacterIsBounded { depth -> "foo ".repeat(depth) + "1\nbar a, b\n" }
+
+    /** [source]'s work per character is not high at depths where each level read again would make it so. */
+    private fun assertWorkPerCharacterIsBounded(source: (Int) -> String) {
+        for (depth in listOf(BELOW_RECURSION_LIMIT, NEAR_RECURSION_LIMIT)) {
+            val work = work(source(depth))
+
+            assertTrue("$work calls per character at depth $depth", work <= MAX_WORK_PER_CHARACTER)
+        }
+    }
+
     /** A statement nested past the recursion limit leaves the statements before it as they parse on their own. */
     fun testStatementsBeforeOnePastTheRecursionLimitParse() {
         val before = "def a, do: 1\n"

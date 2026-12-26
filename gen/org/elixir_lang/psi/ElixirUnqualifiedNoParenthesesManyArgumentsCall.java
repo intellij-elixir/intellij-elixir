@@ -20,19 +20,7 @@ import java.util.Set;
 public interface ElixirUnqualifiedNoParenthesesManyArgumentsCall extends PsiElement, StubBased<UnqualifiedNoParenthesesManyArgumentsCall>, NoParentheses, Unqualified, Quotable, StubBasedPsiElement<UnqualifiedNoParenthesesManyArgumentsCall> {
 
   @NotNull
-  List<ElixirEmptyParentheses> getEmptyParenthesesList();
-
-  @NotNull
   ElixirIdentifier getIdentifier();
-
-  @NotNull
-  List<ElixirMatchedExpression> getMatchedExpressionList();
-
-  @Nullable
-  ElixirNoParenthesesKeywords getNoParenthesesKeywords();
-
-  @NotNull
-  List<ElixirNoParenthesesManyStrictNoParenthesesExpression> getNoParenthesesManyStrictNoParenthesesExpressionList();
 
   @Nullable
   ElixirNoParenthesesStrict getNoParenthesesStrict();

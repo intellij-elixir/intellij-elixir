@@ -3316,13 +3316,30 @@ public class ElixirParser implements PsiParser, LightPsiParser {
   }
 
   /* ********************************************************** */
-  // <<commaAhead>> matchedExpression infixComma noParenthesesManyArgumentsTail
+  // <<commaAhead>> <<once noParenthesesManyArgumentsBody>>
   static boolean noParenthesesManyArguments(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "noParenthesesManyArguments")) return false;
     boolean r;
     Marker m = enter_section_(b);
     r = commaAhead(b, l + 1);
-    r = r && matchedExpression(b, l + 1, -1);
+    r = r && once(b, l + 1, ElixirParser::noParenthesesManyArgumentsBody);
+    exit_section_(b, m, null, r);
+    return r;
+  }
+
+  /* ********************************************************** */
+  // matchedExpression infixComma noParenthesesManyArgumentsTail
+  static boolean noParenthesesManyArgumentsBody(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "noParenthesesManyArgumentsBody")) return false;
+    if (!nextTokenIs(b, "", ADDITION_OPERATOR, ALIAS_TOKEN,
+      AT_OPERATOR, BASE_WHOLE_NUMBER_PREFIX, CAPTURE_OPERATOR, CHAR_TOKENIZER, COLON, FALSE,
+      FN, HEREDOC_PROMOTER, IDENTIFIER_TOKEN, INVALID_DECIMAL_DIGITS, LINE_PROMOTER, NEGATE_OPERATOR,
+      NIL, NOT_OPERATOR, NUMBER_OR_BADARITH_OPERATOR, OPENING_BIT, OPENING_BRACKET, OPENING_CURLY,
+      OPENING_PARENTHESIS, RANGE_OPERATOR, STRUCT_OPERATOR, SUBTRACTION_OPERATOR, TERNARY_OPERATOR, TILDE,
+      TRUE, UNARY_OPERATOR, VALID_DECIMAL_DIGITS)) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = matchedExpression(b, l + 1, -1);
     r = r && infixComma(b, l + 1);
     r = r && noParenthesesManyArgumentsTail(b, l + 1);
     exit_section_(b, m, null, r);

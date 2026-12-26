@@ -128,6 +128,28 @@ class GroupFailuresTest : ParsingTestCase() {
         assertTrue(guard(builder, LEVEL))
     }
 
+    fun testARuleReadOnceIsNotTriedAgainWhereItFailed() {
+        val builder = builder()
+        assertFalse(once(builder, LEVEL) { false })
+
+        for (level in listOf(LEVEL - 1, LEVEL, LEVEL + 1)) {
+            assertFalse(once(builder, level) { error("tried again at level $level") })
+        }
+    }
+
+    /** A shallower route has more room before the recursion limit, so the rule may parse there. */
+    fun testARuleReadOnceThatReachedTheRecursionLimitIsTriedAgainAtAShallowerLevelOnly() {
+        val builder = builder()
+        assertFalse(once(builder, LEVEL) { ElixirParserUtil.recursion_guard_(it, PAST_RECURSION_LIMIT, "expression") })
+
+        assertFalse(once(builder, LEVEL) { error("tried again at its level") })
+        assertFalse(once(builder, LEVEL + 1) { error("tried again deeper") })
+        assertTrue(once(builder, LEVEL - 1) { true })
+    }
+
+    private fun once(builder: PsiBuilder, level: Int, rule: (PsiBuilder) -> Boolean): Boolean =
+        ElixirParserUtil.once(builder, level) { ruleBuilder, _ -> rule(ruleBuilder) }
+
     private fun builder(text: String = "(1)"): PsiBuilder =
         ElixirParserUtil.adapt_builder_(
             ElixirTypes.PARENTHETICAL_STAB,
