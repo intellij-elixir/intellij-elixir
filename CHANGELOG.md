@@ -428,6 +428,8 @@
 
 ### Bug Fixes
 
+- [#5246](https://github.com/intellij-elixir/intellij-elixir/pull/5246) [@sh41](https://github.com/sh41)
+  - **Completing a module name shows the list sooner, as it no longer parses the files of the modules it offers.** Refs [#5234](https://github.com/intellij-elixir/intellij-elixir/issues/5234).
 - [#5239](https://github.com/intellij-elixir/intellij-elixir/pull/5239) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, completion lists the names in scope first, no longer repeats a name for every module that defines it, and offers an Erlang module's functions only where the file imports it.** Refs [#5177](https://github.com/intellij-elixir/intellij-elixir/issues/5177).
 - [#5238](https://github.com/intellij-elixir/intellij-elixir/pull/5238) [@sh41](https://github.com/sh41)
