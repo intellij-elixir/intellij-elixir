@@ -8,6 +8,7 @@ import org.elixir_lang.code_insight.gotoDeclarationDestinationAtCaret
 import org.elixir_lang.code_insight.nonDeclarationUsageCountAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.code_insight.searchTargetCountAtCaret
+import org.elixir_lang.declaration.eachExpander
 
 class VariableFindUsagesTest : PlatformTestCase() {
     override fun getTestDataPath(): String = "testData/org/elixir_lang/model/psi/variable"
@@ -66,12 +67,32 @@ class VariableFindUsagesTest : PlatformTestCase() {
         "a = 2! = 1\n{1, 2}",
     )
 
+    fun testNameInParenthesesInAPatternIsBound() = eachExpander(module, testRootDisposable) {
+        assertInAFunctionOfTask(
+            "fn {(2!), 5} -> 2 end",
+            "fn {5, ({2!, 5})} -> 2 end",
+            "fn (2!) -> 2 end",
+            "(1b! = 5)\n1b",
+        ) { "task" }
+    }
+
+    fun testParenthesisedGuardReadsWhatItsPatternBinds() = eachExpander(module, testRootDisposable) {
+        assertInAFunctionOfTask(
+            "f = fn 2! when (is_atom(2)) -> 2 end",
+            "f = fn 2! when (is_atom(2)) or ((is_list(2))) -> 2 end",
+            "f = case 5 do\n  2! when (is_atom(2)) -> 2\nend",
+        ) { "task" }
+    }
+
     /** Checks each of [bodies] in a function whose parameter `task` is `1`. */
-    private fun assertInAFunctionOfTask(vararg bodies: String) = assertEquals(
+    private fun assertInAFunctionOfTask(
+        vararg bodies: String,
+        nameOf: (Char) -> String = { digit -> if (digit == '1') "task" else "other" }
+    ) = assertEquals(
         "",
         bodies.flatMap { body ->
             val source = "defmodule Bound do\n  def run(1!) do\n${body.prependIndent("    ")}\n  end\nend\n"
-            MarkedVariables(source) { digit -> if (digit == '1') "task" else "other" }.mismatches(myFixture, "bound.ex")
+            MarkedVariables(source, nameOf).mismatches(myFixture, "bound.ex")
         }.joinToString("\n")
     )
 

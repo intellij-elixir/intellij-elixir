@@ -25,6 +25,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module
 import org.elixir_lang.psi.impl.hasKeywordKey
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.When
@@ -40,11 +41,9 @@ object BindingPattern {
     fun of(element: PsiElement): PsiElement? {
         for (ancestor in generateSequence(element.parent) { it.parent }) {
             ProgressManager.checkCanceled()
+            if (isBody(ancestor)) return headlessFunction(ancestor)
             when (ancestor) {
-                is PsiFile, is ElixirDoBlock -> return null
                 is ElixirEexTag -> return TemplateBindings.letPattern(ancestor)
-                // an `fn` still missing its `->` parses its parameters as a body with no signature
-                is ElixirStabBody -> return headlessFunction(ancestor)
                 is When -> if (ancestor.rightOperand().holds(element)) return null
                 is UnaryOperation ->
                     if (ancestor.operator().text == "^" && ancestor.operand().holds(element)) return null
@@ -77,10 +76,9 @@ object BindingPattern {
 
         for (ancestor in generateSequence(element.parent) { it.parent }) {
             ProgressManager.checkCanceled()
+            if (isBody(ancestor)) return headlessFunction(ancestor) != null
             when (ancestor) {
-                is PsiFile, is ElixirDoBlock -> return false
                 is ElixirEexTag -> return TemplateBindings.letPattern(ancestor) != null
-                is ElixirStabBody -> return headlessFunction(ancestor) != null
                 is When -> if (ancestor.rightOperand().holds(child)) return false
                 is UnaryOperation ->
                     if (ancestor.operator().text == "^" && ancestor.operand().holds(child)) return false
@@ -100,6 +98,13 @@ object BindingPattern {
 
         return false
     }
+
+    private fun isBody(element: PsiElement): Boolean =
+        element is PsiFile || element is ElixirDoBlock || element is ElixirStabBody && !isGrouping(element)
+
+    /** Whether [body] is all that a pair of parentheses holds, as in `^(x)`, which Elixir reads as `^x`. */
+    private fun isGrouping(body: ElixirStabBody): Boolean =
+        body.parent?.parent.let { it is ElixirParentheticalStab && it.stripAccessExpressionAndParentheses() !== it }
 
     /**
      * Whether [element] is a value, and so a read: it is in what an `unquote` unquotes, or on the right of the nearest
@@ -136,14 +141,15 @@ object BindingPattern {
     /** Whether [element] sits in a pattern's `when` guard, where a name is read. */
     fun isGuardRead(element: PsiElement): Boolean =
         generateSequence(element.parent) { it.parent }
-            .takeWhile { it !is PsiFile && it !is ElixirStabBody && it !is ElixirDoBlock }
+            .takeWhile { !isBody(it) }
             .filterIsInstance<When>()
             .any { it.rightOperand().holds(element) }
 
     private fun PsiElement?.holds(element: PsiElement): Boolean =
         this != null && PsiTreeUtil.isAncestor(this, element, false)
 
-    private fun headlessFunction(body: ElixirStabBody): ElixirAnonymousFunction? =
+    /** The `fn` whose parameters [body] is: one still missing its `->` parses them as a body with no signature. */
+    private fun headlessFunction(body: PsiElement): ElixirAnonymousFunction? =
         (body.parent as? ElixirStab)?.parent as? ElixirAnonymousFunction
 
     /**
