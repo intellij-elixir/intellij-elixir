@@ -61,7 +61,7 @@ internal data class CompiledModule(
     }
 }
 
-/** Each definition's clauses in [modular], a mirror's module, by the kind each stores, name and arity, in source order. */
+/** Each definition's clauses in [modular], by the kind each stores, name and arity, in source order. */
 @RequiresReadLock
 internal fun mirroredClauses(modular: Call): Map<MacroNameArity, List<Call>> =
     Modular.callDefinitionClauseCallSequence(modular).mapNotNull { call ->
@@ -83,7 +83,7 @@ internal fun mirroredRanges(modular: Call): Map<MacroNameArity, List<TextRange>>
 internal fun mirroredRange(clause: CompiledClause, modular: Call, ranges: Map<MacroNameArity, List<TextRange>>): TextRange =
     ranges[clause.key]?.getOrNull(clause.index) ?: modular.textRange
 
-/** The definition a mirror's clause [call] is one of: the kind it stores, its name and arity; `null` for no clause. */
+/** The definition clause [call] is one of: the kind it stores, its name and arity; `null` for no clause. */
 @RequiresReadLock
 private fun mirroredKey(call: Call): MacroNameArity? {
     val kind = CallDefinitionClause.definer(call)?.let { storedKind(it.keyword) } ?: return null

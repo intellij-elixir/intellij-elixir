@@ -979,7 +979,7 @@ internal class MovedTo(val file: String?)
  */
 private fun movedTo(file: AttributeValue?, head: ElixirAst, env: Env, run: Run): MovedTo? {
     val path = when (file) {
-        null -> keptFile(extractGuards(head).first.meta) ?: return null
+        null -> kept(extractGuards(head).first.meta)?.first ?: return null
         is AttributeValue.Held, AttributeValue.Unknown -> return MovedTo(null)
         is AttributeValue.Known -> fileOf(file.term) ?: return MovedTo(null)
     }
@@ -999,12 +999,11 @@ private fun movedTo(file: AttributeValue?, head: ElixirAst, env: Env, run: Run):
     return MovedTo(relative).takeIf { relative != envFile(run, env) }
 }
 
-/** `meta_keep/1`: the file of [meta]'s first `keep:`, where that is `{File, Line}` with a binary and an integer. */
-private fun keptFile(meta: Meta): String? {
-    val keep = meta.keys.firstNotNullOfOrNull { key -> (key as? Meta.Key.Entry)?.takeIf { it.name == "keep" } } ?: return null
-    val (file, line) = (keep.value as? Meta.Value.Tuple)?.elements?.takeIf { it.size == 2 } ?: return null
+/** `meta_keep/1`: [meta]'s first `keep:`, where that is `{File, Line}` with a binary and an integer. */
+internal fun kept(meta: Meta): Pair<String, Long>? {
+    val (file, line) = (metaValue(meta, "keep") as? Meta.Value.Tuple)?.elements?.takeIf { it.size == 2 } ?: return null
 
-    return (file as? Meta.Value.Binary)?.text?.takeIf { line is Meta.Value.Integer }
+    return (file as? Meta.Value.Binary)?.let { path -> (line as? Meta.Value.Integer)?.let { path.text to it.value } }
 }
 
 /**

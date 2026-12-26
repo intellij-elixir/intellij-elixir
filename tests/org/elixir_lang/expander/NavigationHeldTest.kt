@@ -18,6 +18,8 @@ import org.elixir_lang.declaration.CandidateSource
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.declaration.underTheAssertionKey
+import org.elixir_lang.documentation.LIBRARY_SOURCE
+import org.elixir_lang.documentation.addCompiledSource
 import org.elixir_lang.expander.ExpanderSourceRows.locationOf
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderSourceRows.rows
@@ -330,6 +332,79 @@ class NavigationHeldTest : LegSdkFixtureTestCase() {
         assertEquals(listOf("Elixir.Placed.beam.decompiled.ex:${usingLine(beam)}"), goTo())
     }
 
+    /**
+     * The first Go to Declaration at a call of a function a compiled `use` writes, its module's expansion held, lands on the
+     * `def` in the attached source, building no mirror.
+     */
+    fun testTheFirstGoToAtAFunctionACompiledUseWritesLandsOnItsDefInTheAttachedSource() {
+        myFixture.addCompiledSource(DEPOT)
+        held(add("shop.ex", USES_DEPOT))
+        myFixture.caret(add("a.ex", CALLS_SHOP).virtualFile, "Shop.<caret>insert(1)")
+        held(myFixture.file)
+
+        val (landed, runs, _) = firstGoTo()
+
+        assertEquals(rows("landed" to INSERT, "runs" to ""), rows("landed" to landed, "runs" to runs))
+    }
+
+    /**
+     * An ask on the EDT that finds the module's expansion held, but nothing of the library's source, finds nothing and
+     * parses nothing. The next, once the warm-up it started has run, finds the `def`.
+     */
+    fun testAnAskOnTheEdtFindsAFunctionACompiledUseWritesOnceItsSourceIsWarmed() {
+        val use = askerOfShop(shopHeld = true)
+
+        assertEquals(
+            rows("cold" to "absence UNPLACED", "runs" to "", "warm" to INSERT),
+            onTheEdt(use).let { (cold, runs) -> rows("cold" to cold, "runs" to runs, "warm" to foundOnTheEdt(use).first) },
+        )
+    }
+
+    /** With no expansion held either, each ask on the EDT finds nothing until it finds the `def`, never the mirror. */
+    fun testAnAskOnTheEdtFindsAFunctionACompiledUseWritesOnceItsModuleAndItsSourceAreWarmed() {
+        val use = askerOfShop(shopHeld = false)
+
+        val asks = generateSequence { foundOnTheEdt(use) }.take(MOST_WAITS + 1).toList()
+
+        assertEquals(rows("runs" to "", "last" to INSERT), rows("runs" to asks.joinToString("") { it.second }, "last" to asks.last().first))
+        assertEmpty(asks.map { it.first }.filterNot { it == INSERT || it.isEmpty() })
+    }
+
+    /** Highlight Usages in File on the EDT at the same call marks it once the warm-ups have run, and expands nothing there. */
+    fun testHighlightUsagesInFileOnTheEdtAtAFunctionACompiledUseWritesMarksItOnceWarmed() {
+        askerOfShop(shopHeld = false)
+        myFixture.caret("lib/a.ex", "Shop.<caret>insert(1)")
+
+        val asks = generateSequence {
+            inTheBackground { underTheAssertionKey(myFixture.testRootDisposable) { myFixture.highlightUsagesInFileByAction() } }
+        }.take(MOST_WAITS + 1).toList()
+
+        assertEquals(
+            rows("runs" to "", "marked" to "insert"),
+            rows("runs" to asks.joinToString("") { it.second }, "marked" to asks.flatMap { it.first }.distinct().joinToString()),
+        )
+    }
+
+    /** The use of `Shop.insert/1`, which the compiled `use Depot` writes, in `a.ex`, whose own expansion is held. */
+    private fun askerOfShop(shopHeld: Boolean): Use.OfCall {
+        myFixture.addCompiledSource(DEPOT)
+        val shop = add("shop.ex", USES_DEPOT)
+        if (shopHeld) held(shop)
+
+        return heldUse(CALLS_SHOP, "Shop.insert(1)", "Shop.insert(1)")
+    }
+
+    /** [cold], on the EDT as the IDE has it, which may not expand. */
+    private fun onTheEdt(use: Use): Pair<String, String> =
+        inTheBackground { underTheAssertionKey(myFixture.testRootDisposable) { ask(use) } }
+
+    /** Where [use]'s finds are as [onTheEdt] asks, `, `-separated, and the runs the ask made there. */
+    private fun foundOnTheEdt(use: Use): Pair<String, String> = inTheBackground {
+        underTheAssertionKey(myFixture.testRootDisposable) {
+            read { source.candidates(use, false).joinToString { locationOf(it.element) } }
+        }
+    }
+
     /** Go to Declaration at a `defdelegate` to a head a compiled macro injected lands, once warmed, on its placed clause. */
     fun testGoToAtADelegationToAHeadACompiledMacroInjectedLandsOnItsPlacedClause() {
         val beam = addPlaced()
@@ -486,6 +561,20 @@ class NavigationHeldTest : LegSdkFixtureTestCase() {
 
         /** `c.ex`, delegating `f/1` to `A`. */
         val DELEGATES_TO_A = "c.ex" to "defmodule C do\n  defdelegate f(a), to: A\nend\n"
+
+        /** `Depot`, whose `__using__` quotes a definition of `insert/2`, on line 4, with a default. */
+        const val DEPOT = "defmodule Depot do\n  defmacro __using__(_) do\n    quote do\n      def insert(struct, opts \\\\ []), do: {struct, opts}\n" +
+            "    end\n  end\nend\n"
+
+        /** Where [DEPOT] writes `insert/2`. */
+        const val INSERT = "$LIBRARY_SOURCE:4"
+
+        const val USES_DEPOT = "defmodule Shop do\n  use Depot\nend\n"
+
+        const val CALLS_SHOP = "defmodule A do\n  def go, do: Shop.insert(1)\nend\n"
+
+        /** The expansion, then the source's forms: what an ask in [CALLS_SHOP] waits for, one ask after another. */
+        const val MOST_WAITS = 2
 
         const val TYPE_OF_PLACED = "defmodule A do\n  @type p :: Placed.t()\nend\n"
 

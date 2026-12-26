@@ -203,14 +203,15 @@ interface CandidateSource {
         }
 
     /**
-     * The behaviours whose callbacks [definition] may implement: by default, those the module or quote around it
-     * implements, and, inside a `__using__` quote, the behaviour that module defines and those the quote injects.
+     * The behaviours whose callbacks [definition] may implement: by default, those the module or quote its code goes into
+     * ([modularPlacedIn]) implements, and, inside a `__using__` quote, the behaviour that module defines and those the
+     * quote injects.
      */
     @RequiresReadLock
     fun behaviours(definition: Call): List<Behaviour> {
         val names = linkedSetOf<String>()
 
-        val enclosing = CallDefinitionClause.enclosingModularMacroCall(definition) ?: return emptyList()
+        val enclosing = modularPlacedIn(definition) ?: return emptyList()
 
         names += BehaviourMembership.namesImplementedBy(enclosing)
         enclosingUsingDefiner(definition)
@@ -509,19 +510,31 @@ data class Head(val written: PsiElement?, val module: String?, val placedBy: Cal
     val placed: Boolean get() = written == null
 }
 
+/** The modular holding the call that places [element] in its module, [placedBy] being its [Head.placedBy]. */
+@RequiresReadLock
+fun placedIn(placedBy: Call?, element: PsiElement): Call? =
+    (if (element is Call) placingCall(placedBy, element) else placedBy)?.let(::modularPlacedIn)
+
 /**
- * The modular holding the call that places [element] in its module, [placedBy] (a [Head.placedBy]): the one holding
- * the `use` for what a `use` injects, else the one [element] is written in. A module that quoted code writes holds what
- * its own body writes, wherever the call that injects the code is.
+ * The call that places [definition] in its module, [placedBy] being its [Head.placedBy]: the `use` for what a `use`
+ * injects, else [definition] itself. A module that quoted code writes holds what its own body writes, wherever the call
+ * that injects the code is.
  */
 @RequiresReadLock
-fun placedIn(placedBy: Call?, element: PsiElement): Call? {
-    val written = (element as? Call)?.let { CallDefinitionClause.enclosingModularMacroCall(it) }
-    if (placedBy == null || placedBy === element) return written
-    if (written != null && !QuoteMacro.`is`(written) && QuoteMacro.encloses(written)) return written
+internal fun placingCall(placedBy: Call?, definition: Call): Call {
+    if (placedBy == null || placedBy === definition) return definition
+    val written = CallDefinitionClause.enclosingModularMacroCall(definition)
 
-    return CallDefinitionClause.enclosingModularMacroCall(placedBy)
+    return if (written != null && !QuoteMacro.`is`(written) && QuoteMacro.encloses(written)) definition else placedBy
 }
+
+/**
+ * The modular whose code [placedBy]'s output is: the one it is written in, or itself where it is a module's own call,
+ * which injects what the module's `@before_compile` callbacks write.
+ */
+@RequiresReadLock
+internal fun modularPlacedIn(placedBy: Call): Call? =
+    placedBy.takeIf { Stub.isModular(it) } ?: CallDefinitionClause.enclosingModularMacroCall(placedBy)
 
 /**
  * A use's [found], and why their holding nothing Elixir reaches may not prove the use reaches nothing, [absence],
@@ -551,7 +564,12 @@ data class ClauseOrder(val offset: Int, val within: Int) : Comparable<ClauseOrde
  * there, then at its head, or at its element where nothing writes the head. `null` where no call places it.
  */
 @RequiresReadLock
-fun Found.clauseOrder(): ClauseOrder? = head.placedBy?.let { ClauseOrder(it.textOffset, (head.written ?: element).textOffset) }
+fun Found.clauseOrder(): ClauseOrder? = head.placedBy?.let {
+    // `@before_compile` callbacks run once the module's body has.
+    val offset = if (it !== element && Stub.isModular(it)) it.textRange.endOffset else it.textOffset
+
+    ClauseOrder(offset, (head.written ?: element).textOffset)
+}
 
 /** The `.beam` whose decompiled mirror [this] is written in; `null` for a declaration written in source, or compiled. */
 internal fun Declaration.mirroredIn(): VirtualFile? =

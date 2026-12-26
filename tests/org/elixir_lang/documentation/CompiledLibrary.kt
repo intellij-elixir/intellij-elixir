@@ -3,6 +3,8 @@ package org.elixir_lang.documentation
 import com.ericsson.otp.erlang.OtpErlangAtom
 import com.ericsson.otp.erlang.OtpErlangBinary
 import com.ericsson.otp.erlang.OtpErlangList
+import com.ericsson.otp.erlang.OtpErlangObject
+import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
@@ -36,7 +38,7 @@ internal class CompiledBuild(
  * [sources].
  */
 internal fun CodeInsightTestFixture.addCompiledLibrary(source: String, vararg builds: CompiledBuild, sources: Boolean = false): VirtualFile {
-    val compiled = Quoter.compile(
+    val binaries = compiledList(
         """
         compile = fn name, debug_info, docs, docs_language ->
           [{module, binary} | _] =
@@ -71,30 +73,66 @@ internal fun CodeInsightTestFixture.addCompiledLibrary(source: String, vararg bu
 
         IntellijElixir.Quoter.Probe.send(__ENV__, [${builds.joinToString { "compile.(\"${it.name}\", ${it.debugInfo}, ${it.docs}, :${it.docsLanguage})" }}])
         """.trimIndent(),
-        60.seconds,
-    )
+    ).map { (it as OtpErlangBinary).binaryValue() }
+    val beams = builds.zip(binaries).associate { (build, bytes) -> Module.atom(build.name)!! to bytes }
+    val renamed = builds.associate { "${Module.atom(it.name)!!}.ex" to source.replace("Compiled", it.name) }
+
+    return attachLibrary(beams, if (sources) listOf(renamed) else emptyList())
+}
+
+/**
+ * Compiles [source] with the leg's Elixir as a file named [LIBRARY_SOURCE], and adds every module's `.beam` to the project
+ * as one library, whose directory it returns. Each of [sources] is a file of that name in a source folder of its own.
+ */
+internal fun CodeInsightTestFixture.addCompiledSource(source: String, sources: List<String> = listOf(source)): VirtualFile {
+    val beams = compiledList(
+        """
+        modules = Code.compile_string(${elixirString(source)}, "$LIBRARY_SOURCE")
+
+        for {module, _} <- modules do
+          :code.delete(module)
+          :code.purge(module)
+        end
+
+        IntellijElixir.Quoter.Probe.send(__ENV__, modules)
+        """.trimIndent(),
+    ).associate { module ->
+        val (atom, binary) = (module as OtpErlangTuple).elements()
+
+        (atom as OtpErlangAtom).atomValue() to (binary as OtpErlangBinary).binaryValue()
+    }
+
+    return attachLibrary(beams, sources.map { mapOf(LIBRARY_SOURCE to it) })
+}
+
+/** The one file [addCompiledSource] compiles. */
+internal const val LIBRARY_SOURCE = "lib_source.ex"
+
+/** The list [code], compiled by the leg's Elixir, sends the probe. */
+private fun compiledList(code: String): List<OtpErlangObject> {
+    val compiled = Quoter.compile(code, 60.seconds)
 
     assertEquals("compile ${compiled.diagnostics}", OtpErlangAtom("ok"), compiled.status)
 
-    val directory = FileUtil.createTempDirectory("compiled_library", null)
-    val binaries = (compiled.messages.single() as OtpErlangList).elements().map { (it as OtpErlangBinary).binaryValue() }
+    return (compiled.messages.single() as OtpErlangList).toList()
+}
 
-    builds.zip(binaries).forEach { (build, bytes) -> File(directory, "${Module.atom(build.name)!!}.beam").writeBytes(bytes) }
-
+/** Adds [beams], by module, to the project as one library, each of [sources], its files by name, a source folder of it. */
+private fun CodeInsightTestFixture.attachLibrary(beams: Map<String, ByteArray>, sources: List<Map<String, String>>): VirtualFile {
     fun vfsRoot(ioDirectory: File): VirtualFile {
         VfsRootAccess.allowRootAccess(testRootDisposable, ioDirectory.path)
 
         return writtenFolder(ioDirectory)
     }
 
+    val directory = FileUtil.createTempDirectory("compiled_library", null)
+    beams.forEach { (module, bytes) -> File(directory, "$module.beam").writeBytes(bytes) }
     val root = vfsRoot(directory)
-    val sourceRoots = if (sources) {
+    val sourceRoots = sources.map { files ->
         val sourceDirectory = FileUtil.createTempDirectory("compiled_library_source", null)
-        builds.forEach { File(sourceDirectory, "${Module.atom(it.name)!!}.ex").writeText(source.replace("Compiled", it.name)) }
+        files.forEach { (name, text) -> File(sourceDirectory, name).writeText(text) }
 
-        listOf(vfsRoot(sourceDirectory))
-    } else {
-        emptyList()
+        vfsRoot(sourceDirectory)
     }
     BeamLibraryFixture.addLibrary(project, module, "compiled-library", listOf(root), sourceRoots)
     // Let the library's roots change and refresh finish before a gesture's background read waits on them.

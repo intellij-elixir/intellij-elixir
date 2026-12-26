@@ -126,9 +126,23 @@ internal class ExpanderWarmUp(private val project: Project) {
      */
     @RequiresReadLock
     fun builtMirror(clause: CompiledClause): ElixirFile? =
-        heldOrWarm(clause.beam, { holder.builtMirror(clause.beam) }) {
-            holder.mirror(clause.beam)
-            holder.placed(clause)
+        heldOrWarm(clause.beam, { holder.builtMirror(clause.beam) }) { warmMirror(clause) }
+
+    private fun warmMirror(clause: CompiledClause) {
+        holder.mirror(clause.beam)
+        holder.placed(clause)
+    }
+
+    /**
+     * What [NameIndex.quoted] gives for [module] in [source], the source attached for [sought]'s `.beam`: computed where
+     * [ExpanderThreads.mayExpand] holds, else `null` where it isn't held yet. The warm-up builds the mirror as well where
+     * [source] doesn't write [sought], so that one wait covers both.
+     */
+    @RequiresReadLock
+    fun quoted(source: ElixirFile, module: String, sought: SoughtHead): NameIndex<QuotedHead>? =
+        if (ExpanderThreads.mayExpand()) NameIndex.quoted(source, module)
+        else heldOrWarm(sought, { NameIndex.quotedHeld(source, module) }) {
+            if (source.isValid && sought.writtenIn(NameIndex.quoted(source, module)) == null) warmMirror(sought.clause)
         }
 
     /**

@@ -26,6 +26,7 @@ import org.elixir_lang.declaration.clauseOrder
 import org.elixir_lang.declaration.declaringModuleName
 import org.elixir_lang.declaration.definition
 import org.elixir_lang.declaration.indexName as beamIndexName
+import org.elixir_lang.declaration.placingCall
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.model.psi.callback.Callback
@@ -288,7 +289,7 @@ object SourceFileDocsHelper {
             // A placed head's call isn't its clause: it may be the macro that defines it, with a callback of its own.
             .filterNot { it.found.head.placed }
             .distinctBy { FunctionSymbol.defaultsClauses(it.call) }
-            .flatMap { CallbackImplementation.implementedCallbacks(it.call, within = it.found.head.placedBy ?: it.call) }
+            .flatMap { CallbackImplementation.implementedCallbacks(it.call, within = placingCall(it.found.head.placedBy, it.call)) }
 
     /** The `@callback` that declares [callback]. */
     @RequiresReadLock

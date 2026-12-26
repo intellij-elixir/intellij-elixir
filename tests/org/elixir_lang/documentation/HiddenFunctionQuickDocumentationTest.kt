@@ -301,6 +301,25 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
         assertShown("Over.<caret>f(1)", OVERRIDES_HIDDEN, "f/1", hidden = true)
     }
 
+    /** A function that writes no doc keeps the `@doc false` of the default it replaces, as `Code.fetch_docs` says. */
+    fun testAFunctionOverACompiledUsesHiddenDefaultIsHiddenByItsSourceWithTheExpanderOn() = withTheExpanderOn {
+        addDefault("@doc false", "HiddenDefaultSource", sources = true)
+
+        assertHiddenBy("@doc false", "Over.<caret>helper(1)", "helper(x)", overrides("HiddenDefaultSource"))
+    }
+
+    /** [module] compiled, whose `use` writes an overridable `helper/1` under [doc]. */
+    private fun addDefault(doc: String, module: String, sources: Boolean) {
+        myFixture.addCompiledLibrary(
+            "defmodule Compiled do\n  defmacro __using__(_) do\n    quote do\n      $doc\n      def helper(_x), do: :ok\n" +
+                "      defoverridable helper: 1\n    end\n  end\nend\n",
+            CompiledBuild(module),
+            sources = sources,
+        )
+    }
+
+    private fun overrides(module: String): String = "defmodule Over do\n  use $module\n  def helper(x), do: x\nend\n"
+
     // A compiled module's
 
     fun testACompiledHiddenArityIsShownWithTheLineWithDebugInfo() = assertCompiledHidden("EveryArityHidden")

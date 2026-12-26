@@ -66,24 +66,23 @@ class ExpanderSourceUseTest : PlatformTestCase() {
         )
     }
 
-    /**
-     * A `.beam`'s macro, read from its `Dbgi`, injects a definition answered at the macro's clause in the mirror: debug
-     * info places nothing more finely than a clause.
-     */
-    fun testADebugInfoMacrosDefinitionIsAnsweredInTheBeam() {
+    /** A definition a `.beam`'s macro injects is answered at the `def` its `quote` writes in the source the library attaches. */
+    fun testADebugInfoMacrosDefinitionIsAnsweredInItsSource() {
         val file = add("a.ex", "defmodule A do\n  use Application\n  def g, do: stop(1)\nend\n")
 
         assertEquals(
-            "A.stop/1 USE VALID via [use Application] Elixir.Application.beam.decompiled.ex line N `defmacro __using__(_) do`",
+            "A.stop/1 USE VALID via [use Application] application.ex line N `def stop(_state) do`",
             candidates(file, "stop(1)").replace(Regex(" line \\d+ "), " line N "),
         )
     }
 
     /** The function a `.beam`'s macro injects is a function, though it is answered at the macro's clause. */
     fun testADebugInfoMacrosFunctionIsAFunction() {
-        val file = add("a.ex", "defmodule A do\n  use Application\n  def g, do: stop(1)\nend\n")
+        val file = add("a.ex", "defmodule A do\n  use InjectingUse\n  def g, do: foo()\nend\n")
 
-        assertEquals(Definer.DEF.capabilities, found(file, "stop(1)").single().candidate.declaration.capabilities)
+        withInjectingUse {
+            assertEquals(Definer.DEF.capabilities, found(file, "foo()").single().candidate.declaration.capabilities)
+        }
     }
 
     /** Each name a `.beam`'s macro injects is offered after the module's name, though all are at one macro clause. */
@@ -172,16 +171,28 @@ class ExpanderSourceUseTest : PlatformTestCase() {
         )
     }
 
-    /**
-     * A head debug info places at its macro's clause borrows nothing from that clause: not the Symbol of the function
-     * the clause's module would define there, nor the clause's parameters, so its signature is the stub.
-     */
-    fun testADebugInfoMacrosDefinitionBorrowsNothingFromItsMacrosClause() {
+    /** A definition answered in the source its library attaches has the Symbol and the parameters of the `def` there. */
+    fun testADebugInfoMacrosDefinitionHasTheSymbolAndParametersOfItsSource() {
         val file = add("a.ex", "defmodule A do\n  use Application\n  def g, do: stop(1)\nend\n")
         val found = found(file, "stop(1)").single()
 
-        assertEmpty(UseSymbols.symbols(found, 1))
-        assertEquals(listOf("arg1"), Signature.of(found)?.parameters)
+        assertEquals("FunctionSymbol(Application.stop/1, macro=false, injected)", UseSymbols.symbols(found, 1).joinToString())
+        assertEquals(listOf("_state"), Signature.of(found)?.parameters)
+    }
+
+    /**
+     * A head debug info places at its macro's clause, with no source attached, borrows nothing from that clause: not the
+     * Symbol of the function the clause's module would define there, nor the clause's parameters.
+     */
+    fun testADebugInfoMacrosDefinitionBorrowsNothingFromItsMacrosClause() {
+        val file = add("a.ex", "defmodule A do\n  use InjectingUse\n  def g, do: foo()\nend\n")
+
+        withInjectingUse {
+            val found = found(file, "foo()").single()
+
+            assertEmpty(UseSymbols.symbols(found, 0))
+            assertEquals(emptyList<String>(), Signature.of(found)?.parameters)
+        }
     }
 
     /**

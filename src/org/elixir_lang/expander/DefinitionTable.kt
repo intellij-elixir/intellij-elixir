@@ -96,7 +96,10 @@ internal class DefinitionTable(private val level: ElixirLanguageLevel) {
      * @property delegation what the head calls, when a `defdelegate` defined it
      * @property injected how a macro's output injected it, when one did
      */
-    data class Head(val at: ElixirAst, val stored: ElixirAst, val delegation: Delegation?, val injected: Injected?)
+    data class Head(val at: ElixirAst, val stored: ElixirAst, val delegation: Delegation?, val injected: Injected?) {
+        /** [stored] without its guards: its name and parameters. */
+        val call: ElixirAst.Call? get() = extractGuards(stored).first as? ElixirAst.Call
+    }
 
     /**
      * A head a macro's output injected.

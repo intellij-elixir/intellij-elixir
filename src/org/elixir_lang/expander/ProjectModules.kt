@@ -785,19 +785,34 @@ internal class ProjectModules(private val project: Project) {
      */
     @RequiresBackgroundThread(generateAssertion = false)
     @RequiresReadLock
-    fun placed(clause: CompiledClause): Pair<ElixirFile, TextRange>? = placed(clause, ::mirror)
+    fun placed(clause: CompiledClause): Pair<ElixirFile, TextRange>? = placed(clause, { null }, ::mirror, ::Pair)
 
-    /** [placed], in the mirror [mirror] gives for the `.beam`; `null` also where it gives none. */
+    /**
+     * [inSource]'s answer, else [inMirror]'s at the place [placed] gives in the mirror [mirror] gives for the `.beam`;
+     * `null` where neither answers, and, with none of them asked, where the `.beam` has changed since [clause] was read.
+     */
     @RequiresReadLock
-    fun placed(clause: CompiledClause, mirror: (VirtualFile) -> ElixirFile?): Pair<ElixirFile, TextRange>? {
-        val beam = clause.beam
-        if (beam.modificationStamp != clause.stamp) return null
-        val mirror = mirror(beam) ?: return null
+    inline fun <T : Any> placed(
+        clause: CompiledClause,
+        inSource: () -> T?,
+        mirror: (VirtualFile) -> ElixirFile?,
+        inMirror: (ElixirFile, TextRange) -> T?,
+    ): T? {
+        if (clause.beam.modificationStamp != clause.stamp) return null
+        inSource()?.let { return it }
+        val built = mirror(clause.beam) ?: return null
+
+        return rangeIn(built, clause)?.let { inMirror(built, it) }
+    }
+
+    /** [clause]'s range in [mirror], its `.beam`'s; `null` where [mirror] has no single module. */
+    @RequiresReadLock
+    private fun rangeIn(mirror: ElixirFile, clause: CompiledClause): TextRange? {
         val modular = mirror.modulars().singleOrNull() ?: return null
-        val held = (clauseCache[beam] as? Clauses.Compiled)?.takeIf { it.stamp == clause.stamp }
+        val held = (clauseCache[clause.beam] as? Clauses.Compiled)?.takeIf { it.stamp == clause.stamp }
         val ranges = held?.ranges ?: mirroredRanges(modular).also { held?.ranges = it }
 
-        return mirror to mirroredRange(clause, modular, ranges)
+        return mirroredRange(clause, modular, ranges)
     }
 
     /** The clauses of each module [copy] loads, with the expansion that compiled them. */
