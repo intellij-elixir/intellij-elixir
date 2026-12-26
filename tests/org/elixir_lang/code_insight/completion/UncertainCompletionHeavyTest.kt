@@ -119,14 +119,14 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
     }
 
     /**
-     * Past a stop, the index's definitions of the names typed so far are marked `INDEX`, each function once beside what
-     * the env at the stop sees, Kernel's `struct!`s, which are marked as the env is, `OPAQUE` past `M.m()`.
+     * Past a stop, the index's definitions of the names typed so far are marked `INDEX`, none of a name the env at the
+     * stop sees, such as Kernel's `struct!`s, which are marked as the env is, `OPAQUE` past `M.m()`.
      */
     fun testPastAStopTheIndexsFindsAreMarkedIndexAndTheEnvsAsTheEnvIs() {
         pastAStop("def go, do: stru")
 
         assertEquals(
-            "marks [INDEX, OPAQUE]\nstruct!/1 Elixir.Kernel.beam OPAQUE\nstruct!/1 other.ex INDEX\nstruct!/2 Elixir.Kernel.beam OPAQUE\nstruct!/2 Elixir.Macro.beam INDEX",
+            "marks [INDEX, OPAQUE]\nstruct!/1 Elixir.Kernel.beam OPAQUE\nstruct!/2 Elixir.Kernel.beam OPAQUE\nstrut/1 other.ex INDEX",
             marks(read { ExpanderSource.visible(CompletionPosition.OfCall(callIn("stru"), "stru")) }),
         )
     }
@@ -140,6 +140,7 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
             listOf("Elixir.Kernel.beam", "Elixir.Kernel.beam"),
             offeredFiles("go do\n    <caret>\n", "struct!"),
         )
+        assertDoesntContain(myFixture.lookupElementStrings!!, "run!")
     }
 
     /** With no prefix, the caret's place in the call isn't known, so no index is read. */
@@ -161,27 +162,24 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
         assertContainsElements(offered("do: hel<caret>"), "helper")
     }
 
-    /**
-     * `stru|` past a stop offers each `struct!`: the env's, Kernel's, and, as an `import` may bring them in, `Macro`'s and
-     * `Other`'s.
-     */
-    fun testPastAStopAPrefixOffersTheEnvsAndTheIndexsDefinitionsOfAName() {
+    /** `stru|` past a stop offers the env's `struct!`s, Kernel's, alone, though `Macro` and `Other` define others. */
+    fun testPastAStopAPrefixOffersTheEnvsDefinitionsAloneOfANameItHas() {
         enableExpander(testRootDisposable)
         pastAStop("def go, do: stru")
 
         assertEquals(
-            listOf("Elixir.Kernel.beam", "Elixir.Kernel.beam", "Elixir.Macro.beam", "other.ex"),
+            listOf("Elixir.Kernel.beam", "Elixir.Kernel.beam"),
             offeredFiles("do: stru<caret>", "struct!"),
         )
     }
 
-    /** `struct!|(x)` past a stop, the whole name typed, offers each `struct!` as `stru|` does. */
-    fun testPastAStopAWholeNameOffersTheEnvsAndTheIndexsDefinitionsOfIt() {
+    /** `struct!|(x)` past a stop, the whole name typed, offers the `struct!`s `stru|` does. */
+    fun testPastAStopAWholeNameOffersTheEnvsDefinitionsAloneOfIt() {
         enableExpander(testRootDisposable)
         pastAStop("def go(x), do: struct!(x)")
 
         assertEquals(
-            listOf("Elixir.Kernel.beam", "Elixir.Kernel.beam", "Elixir.Macro.beam", "other.ex"),
+            listOf("Elixir.Kernel.beam", "Elixir.Kernel.beam"),
             offeredFiles("do: struct!<caret>(x)", "struct!"),
         )
     }
@@ -267,7 +265,8 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
         myFixture.addFileToProject("lib/m.ex", STOPS)
         myFixture.addFileToProject(
             "lib/other.ex",
-            "defmodule Other do\n  def other_fun(a), do: a\n  def struct!(a), do: a\n  def run!(a), do: a\nend\n",
+            "defmodule Other do\n  def other_fun(a), do: a\n  def struct!(a), do: a\n  def strut(a), do: a\n" +
+                "  def run!(a), do: a\nend\n",
         )
     }
 
@@ -327,11 +326,14 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
         return myFixture.shownLookupStrings()
     }
 
-    /** Each mark [visible] holds, then its `struct!`s, each with its arity, the file that declares it and its mark. */
+    /**
+     * Each mark [visible] holds, then its `struct!`s and `strut`s, each with its arity, the file that declares it and its
+     * mark.
+     */
     private fun marks(visible: List<Visible>): String =
         read {
-            val structs = visible.filter { it.lookupName == "struct!" }
-                .map { "struct!/${arity(it.declaration!!.arity)} ${it.element.containingFile.name} ${it.uncertain}" }
+            val structs = visible.filter { it.lookupName == "struct!" || it.lookupName == "strut" }
+                .map { "${it.lookupName}/${arity(it.declaration!!.arity)} ${it.element.containingFile.name} ${it.uncertain}" }
                 .sorted()
 
             "marks ${visible.map { it.uncertain.toString() }.toSortedSet()}\n${structs.joinToString("\n")}"

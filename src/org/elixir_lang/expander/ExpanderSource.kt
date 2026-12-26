@@ -11,6 +11,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
 import com.intellij.psi.ResolveState
+import com.intellij.psi.SyntaxTraverser
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.stubs.StubIndex
 import com.intellij.psi.util.CachedValue
@@ -47,6 +48,7 @@ import org.elixir_lang.declaration.QualifiedExports
 import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.Head
+import org.elixir_lang.declaration.IndexOnly
 import org.elixir_lang.declaration.Reach
 import org.elixir_lang.declaration.RecordedDoc
 import org.elixir_lang.declaration.SameFunction
@@ -83,12 +85,15 @@ import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.Implementation
+import org.elixir_lang.psi.Import
 import org.elixir_lang.psi.Import.Term
 import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.__MODULE__
+import org.elixir_lang.psi.__module__.CompiledBy
+import org.elixir_lang.psi.__module__.compiledBy
 import org.elixir_lang.psi.__module__.currentModularAt
 import org.elixir_lang.psi.__module__.enclosingQuote
 import org.elixir_lang.psi.__module__.enclosingQuoteOrModular
@@ -891,15 +896,18 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * With no SDK inputs no env is reached, so at an unqualified call with a prefix typed, what the name index defines
-     * under it, a private one only in the module the call is in, as [indexFound] reads a call's name; elsewhere, and in
-     * dumb mode, nothing.
+     * under it, a private one only in the module the call is in, as [indexFound] reads a call's name, each
+     * [offeredOnce] beside what every module has in scope; elsewhere, and in dumb mode, nothing.
      */
     private fun visibleWithoutInputs(position: CompletionPosition): List<Visible> {
         val call = (position as? CompletionPosition.OfCall)?.call?.takeUnless { it is Qualified } ?: return emptyList()
         val file = indexReadIn(call) ?: return emptyList()
+        val isOwn = inModuleOf(call)
+        val unqualified = UNQUALIFIED_MODULES.map(Module::indexName)
+        val (inScope, others) = indexedByPrefix(file, position.prefix, isOwn, { true }, emptyList())
+            .partition { it.module in unqualified }
 
-        return indexedByPrefix(file, position.prefix, inModuleOf(call), { true }, emptyList())
-            .map { visible(it, null) }
+        return inScope.map { visible(it, null) } + offeredOnce(others, inScope, isOwn)
     }
 
     /** What is visible at the call [position], its file expanded with [inputs] in place of its SDK's. */
@@ -989,8 +997,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * What the env at [position] sees, each marked as the env is, the module's own definitions being, in quoted code,
      * those of each module it is injected into, and its imports those there as well as the `quote`'s; where nothing
      * places [position]'s body, what that body writes ([ownBodyDefined]); and, where [prefix] is typed and [indexWanted]
-     * reads the index, its definitions of each name starting with [prefix], as [called] reads one name, each function
-     * once.
+     * reads the index, its definitions of each name starting with [prefix], as [called] reads one name, each
+     * [offeredOnce].
      */
     private fun visibleAt(position: PsiElement, inputs: ProjectModules.Inputs, prefix: String = ""): List<Visible> {
         val at = at(position, inputs, readsEnv = true) ?: return emptyList()
@@ -1012,7 +1020,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                 imported.mapTo(this, Imported::defined)
                 addAll(specialForms)
             }
-            indexedByPrefix(at.file, prefix, isOwn, wanted, known)
+            offeredOnce(indexedByPrefix(at.file, prefix, isOwn, wanted, known), known, isOwn)
         } else {
             emptyList()
         }
@@ -1023,13 +1031,14 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                 visible(defined, importedArities(defined.declaration.arity) { it in arities }, at.uncertain)
             }
             specialForms.mapTo(this) { visible(it, null, at.uncertain) }
-            indexed.mapTo(this) { visible(it, null) }
+            addAll(indexed)
         }
     }
 
     /**
      * The name index's definitions of each name starting with [prefix] in [file]'s scope that [wanted] and [own] take,
-     * as [indexed] reads one name, each function once beside [known].
+     * as [indexed] reads one name, each function once beside [known]; of another module's, only one an `import` may
+     * bring in ([importableIn]).
      */
     private fun indexedByPrefix(
         file: PsiFile,
@@ -1052,8 +1061,38 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             file.resolveScope,
         )
 
+        val importable = importableIn(file)
+        val offers = { module: String -> wanted(module) && (own(module) || importable(module)) }
+
         // A key may name nothing in scope, so each is read for what it defines.
-        return unknown(known, names.flatMap { name -> ProgressManager.checkCanceled(); indexed(file, name, remote = false, own, wanted) })
+        return unknown(known, names.flatMap { name -> ProgressManager.checkCanceled(); indexed(file, name, remote = false, own, offers) })
+    }
+
+    /**
+     * Whether an `import` the expansion of [file] didn't reach may bring in a module's functions, by its index name: an
+     * alias-named module's, as a `use` can import it; an atom-named one's only where [file], or the file that compiles
+     * it ([compiledBy]), writes an `import` of it.
+     */
+    private fun importableIn(file: PsiFile): (String) -> Boolean {
+        val imported by lazy {
+            val compiledIn = when (val compiledBy = compiledBy(file)) {
+                is CompiledBy.Sigil -> compiledBy.sigil.containingFile
+                is CompiledBy.Modular -> compiledBy.modular.containingFile
+                CompiledBy.Unfound, null -> null
+            }
+
+            setOfNotNull(file, compiledIn)
+                .asSequence()
+                .flatMap { SyntaxTraverser.psiTraverser(it).asSequence() }
+                .onEach { ProgressManager.checkCanceled() }
+                .filterIsInstance<Call>()
+                .filter { Import.`is`(SyntacticCall.of(it)) }
+                .flatMap { Alias.moduleNamesIn(it).orEmpty() }
+                .mapNotNull(::writtenModule)
+                .toList()
+        }
+
+        return { module -> Module.nonElixirAtom(module) == null || imported.any { names -> names(module) } }
     }
 
     private fun visible(defined: Defined, importedArities: Set<Int>?, envUncertain: Uncertain? = null): Visible =
@@ -1066,6 +1105,28 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             defined.head,
             (envUncertain?.let(defined::marked) ?: defined).uncertain,
         )
+
+    /**
+     * [indexed], definitions only the name index gives, as completion offers them: each of the module's own ([isOwn]);
+     * of other modules', none of a name [known] or the module's own offers, one for a name several of them define, and
+     * each of a name one of them defines.
+     */
+    private fun offeredOnce(indexed: List<Defined>, known: List<Defined>, isOwn: (String) -> Boolean): List<Visible> {
+        val (own, others) = indexed.partition { defined -> defined.module?.let(isOwn) == true }
+        val offered = (known + own).mapTo(HashSet()) { it.declaration.name }
+        val otherModules = others.filterNot { it.declaration.name in offered }
+            .groupBy { it.declaration.name }
+            .values
+            .flatMap { named ->
+                if (named.distinctBy(Defined::module).size > 1) {
+                    listOf(visible(named.first(), null).copy(indexOnly = IndexOnly.SEVERAL_MODULES))
+                } else {
+                    named.map { visible(it, null).copy(indexOnly = IndexOnly.ONE_MODULE) }
+                }
+            }
+
+        return own.map { visible(it, null) } + otherModules
+    }
 
     /**
      * [defined] as completion offers a module's functions: of a source module's, the preferred head of each name its
