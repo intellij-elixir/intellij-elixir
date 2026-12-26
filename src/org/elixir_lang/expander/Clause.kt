@@ -593,7 +593,7 @@ internal enum class Clause(vararg val heads: Head) {
                     val call = zeroArityCall(node, run)
 
                     Expander.expand(call, state, env, run).also {
-                        run.compiling[env.module]?.dispatches?.of(call)?.let { recordDispatch(node, it, env, run) }
+                        run.dispatchesAt(env)?.of(call)?.let { recordDispatch(node, it, env, run) }
                     }
                 }
                 is VariableOutcome.Reported ->

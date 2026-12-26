@@ -5,6 +5,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.DEFSTRUCT_ESCAPES_ST
 import org.elixir_lang.language_level.ElixirLanguageFeature.FIELD_OF_NON_MAP_RAISES_BADKEY
 import org.elixir_lang.language_level.ElixirLanguageFeature.FIELD_OF_NON_MAP_RAISES_BADMAP
 import org.elixir_lang.language_level.ElixirLanguageFeature.MAP_UPDATE_RAISES_WHERE_DISCARDED
+import org.elixir_lang.language_level.ElixirLanguageFeature.UNDEFINED_VARIABLE_RAISES
 
 /**
  * A macro called where the code's shape is read: a generator's pattern, a map's pairs, a segment. Each row's code runs in
@@ -85,6 +86,20 @@ class MacroOutputInCodeHeavyTest : ProjectFilesHeavyTestCase() {
                 "{1, 2, :attribute_key} matched",
                 "@m {1, 2, :attribute_key}\ndef f(e) do\n  try do\n    @m = {1, 2, e}\n  rescue\n    MatchError -> :badmatch\n  end\n\n  $read\nend",
                 ":attribute_key",
+            ),
+        )
+    }
+
+    /** Elixir refuses the code from 1.15. */
+    fun testAMacroCalledWithoutParentheses() {
+        if (UNDEFINED_VARIABLE_RAISES.isSufficient(legLevel())) return
+
+        assertRows(
+            listOf(
+                Row("alone", "_ = e\nimport Pats\none", "1", "1"),
+                Row("as a map's pair", "_ = e\nimport Pats\nm = %{pair}\nMap.get(m, :a)", "1", "1"),
+                Row("in a call", "import Pats\nx = [one, e]\nhd(x)", "2", "1"),
+                Row("a function", "_ = e\nimport S, only: [given: 0]\nx = {given, 1}\nelem(x, 0)", "1", "5"),
             ),
         )
     }
@@ -190,7 +205,7 @@ class MacroOutputInCodeHeavyTest : ProjectFilesHeavyTestCase() {
     private fun expanded(case: Case): ExpansionResult {
         val root = project(
             "lib/pats.ex" to PATS,
-            "lib/s.ex" to "defmodule S do\n  defstruct [:a]\nend\n",
+            "lib/s.ex" to "defmodule S do\n  defstruct [:a]\n  def given(), do: 5\nend\n",
             "lib/callee.ex" to "defmodule Callee do\n  require Pats\n${case.callee.prependIndent("  ")}\nend\n",
             "lib/m.ex" to "defmodule M do\n  require Pats\n  require Callee\n${case.body.prependIndent("  ")}\n  def got, do: @got\nend\n",
         )
