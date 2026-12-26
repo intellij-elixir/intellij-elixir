@@ -71,6 +71,7 @@ import org.elixir_lang.declaration.implementationsNamed
 import org.elixir_lang.declaration.indexName
 import org.elixir_lang.declaration.canHaveRunMarker
 import org.elixir_lang.declaration.modularPlacedIn
+import org.elixir_lang.declaration.passed
 import org.elixir_lang.declaration.startLine
 import org.elixir_lang.declaration.testModule
 import org.elixir_lang.declaration.InvalidImport
@@ -2021,7 +2022,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         if (head in crossed) return emptyList()
         val within = crossed + head
         val headArity = delegation.defined.declaration.arity
-        val arity = headArity.arityInterval()?.maximum
+        val arity = headArity.passed()
 
         return inModule(at, target.module, target.function, arity, imports = true, within)
             .filter { it.defined.head !in within }
