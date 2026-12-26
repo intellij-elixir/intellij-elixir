@@ -5,7 +5,6 @@ import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ModuleRootManager
-import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.toNioPathOrNull
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
@@ -13,6 +12,8 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.isElixirModule
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
+import org.elixir_lang.sdk.elixir.ElixirSdkValidation
+import org.elixir_lang.sdk.elixir.OtpMatch
 import org.elixir_lang.sdk.elixir.knownOrNull
 import org.elixir_lang.sdk.elixir.sdk
 import org.elixir_lang.sdk.erlang_dependent.elixirAdditionalData
@@ -24,8 +25,8 @@ private val LOG = logger<ToolManagerSdkChecker>()
 
 /**
  * Handles the tool-manager side of the SDK notification scan:
- * collecting module data, resolving versions from the project's tool managers, detecting
- * SDKs that are not the tool manager's installs, and building comparison tables.
+ * collecting module data, resolving versions from the project's tool managers, and detecting
+ * SDKs that are not the tool manager's installs.
  *
  * @param project       The project this checker operates on.
  */
@@ -48,6 +49,8 @@ internal class ToolManagerSdkChecker(private val project: Project) {
         val erlangSdkHomePath: String?,
         /** The recorded OTP version, compared with and shown beside the tool manager's; null until it has been recorded. */
         val erlangSdkVersion: String?,
+        /** Whether the Elixir SDK is known to be built for the OTP release of the paired Erlang SDK. */
+        val otpMatches: Boolean,
         /** First content root of the module; used as the working directory for tool-manager queries. */
         val contentRoot: Path?,
     )
@@ -84,15 +87,19 @@ internal class ToolManagerSdkChecker(private val project: Project) {
                 val elixirSdk = ElixirSdkLookup.resolve(module).sdk
                 val elixirData = elixirSdk?.elixirAdditionalData
                 val erlangSdk = elixirData?.getErlangSdk()
+                val elixirHome = elixirSdk?.homePath
+                val erlangHome = erlangSdk?.homePath
                 val contentRoot = module.toolManagerFolder
                 LOG.trace("collectModuleCheckData: module='${module.name}' elixirSdk='${elixirSdk?.name}' contentRoot=$contentRoot")
                 ModuleCheckData(
                     moduleName = module.name,
-                    elixirSdkHomePath = elixirSdk?.homePath,
-                    elixirSdkVersion = store.elixirVersions(elixirSdk?.homePath)
+                    elixirSdkHomePath = elixirHome,
+                    elixirSdkVersion = store.elixirVersions(elixirHome)
                         ?.let { versions -> versions.elixirOtpMajor.knownOrNull?.let { "${versions.elixirVersion}-otp-$it" } ?: versions.elixirVersion },
-                    erlangSdkHomePath = erlangSdk?.homePath,
-                    erlangSdkVersion = store.otpVersion(erlangSdk?.homePath),
+                    erlangSdkHomePath = erlangHome,
+                    erlangSdkVersion = store.otpVersion(erlangHome),
+                    otpMatches = elixirHome != null && erlangHome != null &&
+                        ElixirSdkValidation.otpMatch(elixirHome, erlangHome) == OtpMatch.Match,
                     contentRoot = contentRoot,
                 )
             }
@@ -154,7 +161,7 @@ internal class ToolManagerSdkChecker(private val project: Project) {
     // -------------------------------------------------------------------------
 
     /**
-     * Detects module SDKs that are not the tool manager's installs.
+     * The modules whose SDKs are not the tool manager's installs, or whose pins aren't installed, by name.
      *
      * Compares install paths: two builds of one Elixir version for different OTP releases share an
      * `elixir.app` version but not an install path.
@@ -165,131 +172,35 @@ internal class ToolManagerSdkChecker(private val project: Project) {
      * @param moduleCheckData                    Collected in Phase 1.
      * @param toolManagerResultsByRoot           Collected in Phase 2.
      * @param canonicalPathByPath                From [canonicalPaths]; an absent path is compared as is.
-     *
-     * @return Pair of (issues list, module-name -> SdkVersionTable map).
      */
-    fun detectMismatchIssues(
+    fun detectDrift(
         moduleCheckData: List<ModuleCheckData>,
         toolManagerResultsByRoot: Map<Path, ToolManagerResult?>,
         canonicalPathByPath: Map<String, String>,
-    ): Pair<List<ModuleSdkIssue>, Map<String, SdkVersionTable>> {
-        val issues = mutableListOf<ModuleSdkIssue>()
-        val tables = mutableMapOf<String, SdkVersionTable>()
-
+    ): Map<String, PinDrift> {
         fun isInstalledAt(sdkHomePath: String, entry: ToolEntry): Boolean =
             wslCompat.pathsEqualWslAware(
                 canonicalPathByPath[sdkHomePath] ?: sdkHomePath,
                 canonicalPathByPath[entry.installPath] ?: entry.installPath,
             )
 
-        for ((moduleName, elixirHome, elixirSdkVersion, erlangHome, erlangSdkVersion, moduleContentRoot) in moduleCheckData) {
-            val contentRoot = moduleContentRoot ?: run {
-                LOG.trace("detectMismatchIssues: '$moduleName' skipped - no content root")
-                continue
-            }
-            val tmVersions = (toolManagerResultsByRoot[contentRoot] as? ToolManagerResult.Success)?.versions ?: run {
-                LOG.trace("detectMismatchIssues: '$moduleName' skipped - no successful tool manager result")
-                continue
-            }
+        fun moduleSdk(home: String?, version: String?, pin: ToolEntry?): ModuleSdk? =
+            home?.let { ModuleSdk(it, version, isPinned = pin == null || isInstalledAt(it, pin)) }
 
-            val toolName = tmVersions.toolManagerName
-            val rows = mutableListOf<SdkVersionRow>()
-            val runInstall = "run `$toolName install` in " + FileUtil.toSystemIndependentName(contentRoot.toString())
-
-            // --- Elixir ---
-            val tmElixir = tmVersions.elixir
-            if (tmElixir != null) {
-                // A pinned version that is not installed is reported even when the module has no SDK.
-                val isMismatch = elixirHome != null && !isInstalledAt(elixirHome, tmElixir)
-                LOG.trace(
-                    "detectMismatchIssues: '$moduleName' Elixir home=$elixirHome installPath=${tmElixir.installPath}"
-                )
-                if (!tmElixir.installed) {
-                    LOG.info("'$moduleName': $toolName's Elixir ${tmElixir.version} is not installed")
-                    issues.add(
-                        ModuleSdkIssue(
-                            moduleName = moduleName,
-                            issue = (elixirSdkVersion ?: elixirHome)?.let { configured ->
-                                "Elixir SDK is $configured but $toolName's ${tmElixir.version} is not installed - " +
-                                    runInstall
-                            } ?: "$toolName resolves Elixir ${tmElixir.version}, which is not installed - $runInstall",
-                        )
-                    )
-                } else if (isMismatch) {
-                    LOG.info("'$moduleName': Elixir SDK at $elixirHome is not $toolName's ${tmElixir.version}")
-                    issues.add(
-                        ModuleSdkIssue(
-                            moduleName = moduleName,
-                            issue =
-                                if (elixirSdkVersion == null || elixirSdkVersion == tmElixir.version) {
-                                    "Elixir SDK at $elixirHome is not $toolName's ${tmElixir.version} at ${tmElixir.installPath}"
-                                } else {
-                                    "Elixir SDK is $elixirSdkVersion but $toolName resolves ${tmElixir.version}"
-                                },
-                        )
-                    )
-                }
-                if (elixirHome != null) {
-                    rows.add(
-                        SdkVersionRow(
-                            "Elixir",
-                            elixirSdkVersion,
-                            tmElixir.version,
-                            isMismatch,
-                            tmElixir.installed,
-                        )
-                    )
-                }
-            }
-
-            // --- Erlang ---
-            val tmErlang = tmVersions.erlang
-            if (tmErlang != null) {
-                val isMismatch = erlangHome != null && !isInstalledAt(erlangHome, tmErlang)
-                if (!tmErlang.installed) {
-                    LOG.info("'$moduleName': $toolName's Erlang ${tmErlang.version} is not installed")
-                    issues.add(
-                        ModuleSdkIssue(
-                            moduleName = moduleName,
-                            issue = (erlangSdkVersion ?: erlangHome)?.let { configured ->
-                                "Internal Erlang SDK is $configured but $toolName's ${tmErlang.version} is not " +
-                                    "installed - $runInstall"
-                            } ?: "$toolName resolves Erlang ${tmErlang.version}, which is not installed - $runInstall",
-                        )
-                    )
-                } else if (isMismatch) {
-                    LOG.info("'$moduleName': Erlang SDK at $erlangHome is not $toolName's ${tmErlang.version}")
-                    issues.add(
-                        ModuleSdkIssue(
-                            moduleName = moduleName,
-                            issue =
-                                if (erlangSdkVersion == null || erlangSdkVersion == tmErlang.version) {
-                                    "Internal Erlang SDK at $erlangHome is not $toolName's ${tmErlang.version} at ${tmErlang.installPath}"
-                                } else {
-                                    "Internal Erlang SDK $erlangSdkVersion does not match $toolName (${tmErlang.version})"
-                                },
-                        )
-                    )
-                }
-                if (erlangHome != null) {
-                    rows.add(
-                        SdkVersionRow(
-                            "Erlang",
-                            erlangSdkVersion,
-                            tmErlang.version,
-                            isMismatch,
-                            tmErlang.installed,
-                        )
-                    )
-                }
-            }
-
-            if (rows.any { it.isMismatch }) {
-                tables[moduleName] = SdkVersionTable(moduleName, toolName, rows)
-            }
-        }
-
-        return Pair(issues, tables)
+        return moduleCheckData.mapNotNull { data ->
+            val folder = data.contentRoot ?: return@mapNotNull null
+            val pins = (toolManagerResultsByRoot[folder] as? ToolManagerResult.Success)?.versions ?: return@mapNotNull null
+            val drift = PinDrift(
+                data.moduleName,
+                pins,
+                folder,
+                moduleSdk(data.elixirSdkHomePath, data.elixirSdkVersion, pins.elixir),
+                moduleSdk(data.erlangSdkHomePath, data.erlangSdkVersion, pins.erlang),
+                data.otpMatches,
+            )
+            drift.takeIf { pins.notInstalled != null || it.elixir?.isPinned == false || it.erlang?.isPinned == false }
+                ?.also { LOG.info("'${it.module}' isn't on what its tool manager pins: $it") }
+        }.associateBy(PinDrift::module)
     }
 
     /**

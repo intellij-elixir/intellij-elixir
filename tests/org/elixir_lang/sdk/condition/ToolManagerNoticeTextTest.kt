@@ -3,16 +3,17 @@ package org.elixir_lang.sdk.condition
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.FakeToolManager
-import org.elixir_lang.tool_manager.SdkVersionRow
-import org.elixir_lang.tool_manager.SdkVersionTable
+import org.elixir_lang.tool_manager.ModuleSdk
+import org.elixir_lang.tool_manager.PinDrift
 import org.elixir_lang.tool_manager.ToolEntry
 import org.elixir_lang.tool_manager.ToolManagerAnalysisResult
 import org.elixir_lang.tool_manager.ToolManagerResult
 import org.elixir_lang.tool_manager.ToolManagerUse
 import org.elixir_lang.tool_manager.UntrustedConfig
+import org.elixir_lang.tool_manager.versions
 import java.nio.file.Path
 
-/** The tool manager's notices' texts: the version table, which is all one module's notice shows, errors, and the open notice. */
+/** The tool manager's notices' texts: how SDKs differ from its pins, errors, and the open notice. */
 class ToolManagerNoticeTextTest : BasePlatformTestCase() {
     /** A tool manager's description is its own HTML, such as mise's `<code>mise trust</code>`; only its name is text. */
     fun testAToolManagerErrorKeepsItsMarkupAndEscapesItsName() {
@@ -31,48 +32,6 @@ class ToolManagerNoticeTextTest : BasePlatformTestCase() {
 
         assertTrue(lines, lines.contains("[Fake &lt;Tool&gt;]"))
     }
-
-    fun testTheVersionTableEscapesWhatItNames() {
-        val html = sdkVersionTableHtml(
-            SdkVersionTable(
-                moduleName = "a<b",
-                toolManagerName = "mise",
-                rows = listOf(SdkVersionRow("Elixir", "Elixir <local>", "1.21 <rc>", isMismatch = true, isInstalled = false)),
-            )
-        )
-
-        assertTrue(html, html.contains("a&lt;b"))
-        assertTrue(html, html.contains("Elixir &lt;local&gt;"))
-        assertTrue(html, html.contains("1.21 &lt;rc&gt;"))
-    }
-
-    fun testAnUninstalledRowSaysSoAndNamesTheCommandThatInstallsIt() {
-        val html = sdkVersionTableHtml(table(isInstalled = false))
-
-        assertTrue("one module renders this table and never the issue text; got: $html", html.contains("not installed"))
-        assertTrue("got: $html", html.contains("mise install"))
-    }
-
-    fun testTheTitleSaysAVersionIsNotInstalled() {
-        assertEquals("Elixir SDK: 'hub' - mise version not installed", versionTableTitle(table(isInstalled = false)))
-    }
-
-    fun testTheTitleOfAMismatchAtAnotherPathSaysMismatch() {
-        assertEquals("Elixir SDK: 'hub' Version Mismatch", versionTableTitle(table(isInstalled = true)))
-    }
-
-    fun testAMismatchAtAnotherPathOffersNoInstall() {
-        val html = sdkVersionTableHtml(table(isInstalled = true))
-
-        assertFalse("the version is installed, just not the one configured; got: $html", html.contains("not installed"))
-        assertFalse("got: $html", html.contains("mise install"))
-    }
-
-    private fun table(isInstalled: Boolean) = SdkVersionTable(
-        moduleName = "hub",
-        toolManagerName = "mise",
-        rows = listOf(SdkVersionRow("Elixir", "1.20.5", "1.21.0", isMismatch = true, isInstalled = isInstalled)),
-    )
 
     private val mise = FakeToolManager()
     private val asdf = FakeToolManager("asdf", "asdf")
@@ -97,10 +56,11 @@ class ToolManagerNoticeTextTest : BasePlatformTestCase() {
     ): ToolManagerAnalysisResult {
         FakeToolManager.install(testRootDisposable, mise, asdf)
         val folders = answers.keys.associateWith { Path.of("/project", it) }
-        return ToolManagerAnalysisResult(use, answers, folders, emptyList(), emptyMap(), emptyMap(), errors)
+        return ToolManagerAnalysisResult(use, answers, folders, emptyMap(), emptyMap(), errors)
     }
 
-    private fun answerOf(modules: Map<String, SdkCondition>) = ProjectSdkAnswer(modules, emptyMap(), emptyList(), null, subjects = modules.keys.associateWith { it }, splits = emptyList())
+    private fun answerOf(modules: Map<String, SdkCondition>, drift: Map<String, PinDrift> = emptyMap()) =
+        ProjectSdkAnswer(modules, emptyMap(), emptyList(), null, subjects = modules.keys.associateWith { it }, splits = emptyList(), drift = drift)
 
     private fun pins(
         manager: FakeToolManager = mise,
@@ -245,6 +205,143 @@ class ToolManagerNoticeTextTest : BasePlatformTestCase() {
         assertNull(offer("hub" to pins(), use = ToolManagerUse.Untrusted))
         assertNull(offer("hub" to pins(), answer = answerOf(mapOf("hub" to SdkCondition.Refused(NoElixirSdk("hub"))))))
         assertNull("before the project's modules load", offer("hub" to pins(), answer = answerOf(emptyMap())))
+    }
+
+    /** What [module] has, against pins of [elixir] and [erlang], by default the Elixir 1.20.4 and Erlang 29.0.6 of [pins]. */
+    private fun drift(
+        module: String = "hub",
+        has: ModuleSdk? = ModuleSdk("/sdk/elixir", "1.19.5-otp-28", isPinned = false),
+        hasErlang: ModuleSdk? = ModuleSdk("/sdk/erlang", "28.3", isPinned = false),
+        elixir: ToolEntry? = ToolEntry("1.20.4", "/elixir/1.20.4", true),
+        erlang: ToolEntry? = ToolEntry("29.0.6", "/erlang/29.0.6", true),
+        manager: FakeToolManager = mise,
+        otpMatches: Boolean = true,
+    ) = PinDrift(module, versions(manager.name, elixir, erlang), Path.of("/project", module), has, hasErlang, otpMatches)
+
+    /** The notice of [drifts]. */
+    private fun driftNotice(vararg drifts: PinDrift): Notice {
+        FakeToolManager.install(testRootDisposable, mise, asdf)
+        val drift = drifts.associateBy(PinDrift::module)
+        return pinDriftNotice(answerOf(drift.mapValues { working }, drift), analysis = null)!!
+    }
+
+    fun testDriftSaysBothSides() {
+        assertEquals(
+            listOf("hub's Elixir SDK is 1.19.5 (Erlang 28.3), but mise specifies Elixir 1.20.4 and Erlang 29.0.6."),
+            driftNotice(drift()).lines,
+        )
+        assertEquals(
+            "no Erlang pinned",
+            listOf("hub's Elixir SDK is 1.19.5 (Erlang 28.3), but mise specifies Elixir 1.20.4."),
+            driftNotice(drift(erlang = null)).lines,
+        )
+        assertEquals(
+            "no Erlang SDK",
+            listOf("hub's Elixir SDK is 1.19.5-otp-28, but mise specifies Elixir 1.20.4 and Erlang 29.0.6."),
+            driftNotice(drift(hasErlang = null)).lines,
+        )
+        assertEquals(
+            "the Erlang alone",
+            listOf("hub's Elixir SDK is 1.20.4 (Erlang 28.3), but mise specifies Elixir 1.20.4 and Erlang 29.0.6."),
+            driftNotice(drift(has = ModuleSdk("/elixir/1.20.4", "1.20.4-otp-28", isPinned = true))).lines,
+        )
+    }
+
+    fun testDriftFromAnErlangSpecifiedAloneNamesNoElixir() {
+        assertEquals(
+            listOf("hub's Elixir SDK is 1.19.5 (Erlang 28.3), but mise specifies Erlang 29.0.6."),
+            driftNotice(drift(has = ModuleSdk("/sdk/elixir", "1.19.5-otp-28", isPinned = true), elixir = null)).lines,
+        )
+    }
+
+    fun testDriftOfTheOtpReleaseAloneNamesIt() {
+        assertEquals(
+            listOf("hub's Elixir SDK is 1.20.4-otp-27 (Erlang 28.3), but mise specifies Elixir 1.20.4-otp-28 and Erlang 28.3."),
+            driftNotice(
+                drift(
+                    has = ModuleSdk("/sdk/elixir", "1.20.4-otp-27", isPinned = false),
+                    hasErlang = ModuleSdk("/erlang/28.3", "28.3", isPinned = true),
+                    elixir = ToolEntry("1.20.4-otp-28", "/elixir/1.20.4-otp-28", true),
+                    erlang = ToolEntry("28.3", "/erlang/28.3", true),
+                    otpMatches = false,
+                ),
+            ).lines,
+        )
+    }
+
+    fun testDriftOfModulesNamesThemInNameOrder() {
+        val notice = driftNotice(drift("hub"), drift("alpha"))
+
+        assertEquals(listOf("alpha and hub's Elixir SDKs differ from the versions mise specifies."), notice.lines)
+        assertEquals(listOf("alpha", "hub"), notice.modules)
+    }
+
+    /** Two builds of one version, or a home not read yet: no version tells them apart. */
+    fun testDriftBetweenTwoInstallsOfOneVersionNamesTheirHomes() {
+        val elixir = "hub's Elixir SDK at /sdk/elixir is not mise's 1.20.4 at /elixir/1.20.4."
+        val pinned = ModuleSdk("/erlang/29.0.6", "29.0.6", isPinned = true)
+
+        assertEquals(
+            listOf(elixir),
+            driftNotice(drift(has = ModuleSdk("/sdk/elixir", "1.20.4-otp-29", isPinned = false), hasErlang = pinned)).lines,
+        )
+        assertEquals("not read yet", listOf(elixir), driftNotice(drift(has = ModuleSdk("/sdk/elixir", null, isPinned = false), hasErlang = pinned)).lines)
+        assertEquals(
+            "both",
+            listOf("$elixir hub's Internal Erlang SDK at /sdk/erlang is not mise's 29.0.6 at /erlang/29.0.6."),
+            driftNotice(
+                drift(
+                    has = ModuleSdk("/sdk/elixir", "1.20.4-otp-29", isPinned = false),
+                    hasErlang = ModuleSdk("/sdk/erlang", "29.0.6", isPinned = false),
+                ),
+            ).lines,
+        )
+    }
+
+    fun testAPinNotInstalledSaysWhatToRunWhereAndOffersNothing() {
+        val missing = ToolEntry("1.20.4", "/elixir/1.20.4", false)
+        val notice = driftNotice(drift("hub", elixir = missing))
+
+        assertEquals(listOf("mise specifies Elixir 1.20.4 for hub, which isn't installed: run `${mise.executable} install` in hub."), notice.lines)
+        assertEquals(emptyList<SdkLink>(), linksOf(project, notice))
+        assertEquals(
+            "the modules that miss it together, and those that differ first",
+            listOf(
+                "web's Elixir SDK is 1.19.5 (Erlang 28.3), but mise specifies Elixir 1.20.4 and Erlang 29.0.6.",
+                "mise specifies Elixir 1.20.4 for alpha and hub, which isn't installed: run `${mise.executable} install` in alpha.",
+                "mise specifies Erlang 29.0.6 for beta, which isn't installed: run `${mise.executable} install` in beta.",
+            ),
+            driftNotice(
+                drift("hub", elixir = missing),
+                drift("alpha", elixir = missing),
+                drift("beta", erlang = ToolEntry("29.0.6", "/erlang/29.0.6", false)),
+                drift("web"),
+            ).lines,
+        )
+    }
+
+    fun testModulesThatMissDifferentVersionsAreEachToldWhereToInstallThem() {
+        val elixir = ToolEntry("1.20.4", "/elixir/1.20.4", false)
+        fun missing(module: String, erlang: String) = drift(module, elixir = elixir, erlang = ToolEntry(erlang, "/erlang/$erlang", false))
+
+        assertEquals(
+            listOf(
+                "mise specifies Elixir 1.20.4 for alpha and web, which isn't installed: run `${mise.executable} install` in alpha.",
+                "mise specifies Elixir 1.20.4 for hub, which isn't installed: run `${mise.executable} install` in hub.",
+            ),
+            driftNotice(missing("alpha", "28.3"), missing("hub", "29.0.6"), missing("web", "28.3")).lines,
+        )
+    }
+
+    fun testDriftNamesItsToolManagerAsTheUserKnowsIt() {
+        val fake = FakeToolManager("fake", "Fake Tool")
+        val difference = drift(manager = fake)
+        val missing = drift(manager = fake, elixir = ToolEntry("1.20.4", "/elixir/1.20.4", false))
+        FakeToolManager.install(testRootDisposable, fake)
+        fun lines(drift: PinDrift) = pinDriftNotice(answerOf(mapOf("hub" to working), mapOf("hub" to drift)), analysis = null)!!.lines
+
+        assertEquals(listOf("hub's Elixir SDK is 1.19.5 (Erlang 28.3), but Fake Tool specifies Elixir 1.20.4 and Erlang 29.0.6."), lines(difference))
+        assertEquals(listOf("Fake Tool specifies Elixir 1.20.4 for hub, which isn't installed: run `${fake.executable} install` in hub."), lines(missing))
     }
 }
 

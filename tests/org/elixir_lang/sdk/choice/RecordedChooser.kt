@@ -19,22 +19,24 @@ import org.elixir_lang.sdk.elixir.SettingsPage
 import java.awt.Component
 
 /**
- * What the chooser was asked for, over what, and the row it focused, answered by [answer] for every module asked, Cancel unless
- * given, and the settings pages opened, until [disposable] goes. [answer] picks from the table's Elixir SDKs as a
- * chooser's state lists them.
+ * What the chooser was asked for, over what, the row it focused and whether it opened on the pins, answered by [answer]
+ * for every module asked, Cancel unless given, and the settings pages opened, until [disposable] goes. [answer] picks from
+ * the table's Elixir SDKs as a chooser's state lists them.
  */
 internal class RecordedChooser(disposable: Disposable, answer: (SdkChoiceState) -> SdkChoiceEntry? = { null }) {
     val chooserAsked = mutableListOf<List<Module>>()
     val chooserParents = mutableListOf<Component?>()
     val chooserFocused = mutableListOf<Module?>()
+    val chooserPinsFirst = mutableListOf<Boolean>()
     val settingsOpened = mutableListOf<Pair<Project?, SettingsPage>>()
 
     init {
         val application = ApplicationManager.getApplication()
-        val chooser = SdkChoice { project, modules, parent, focus ->
+        val chooser = SdkChoice { project, modules, parent, focus, pinsFirst ->
             chooserAsked += modules
             chooserParents += parent
             chooserFocused += focus
+            chooserPinsFirst += pinsFirst
             val state = inProjectState(project, project.getEelDescriptor(), emptyList())
             try {
                 answer(state)?.let { entry -> SdkRowsAnswer(null, modules.associateWith { RowPick.Own(entry.sdk) }, null) }

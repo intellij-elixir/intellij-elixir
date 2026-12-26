@@ -457,22 +457,25 @@ sealed interface RowPick {
  */
 @Service
 class SdkChoice internal constructor(
-    private val dialog: Dialog = Dialog { project, modules, parent, focus -> SdkRowsDialog(project, parent, modules, focus).showAndAnswer() },
+    private val dialog: Dialog = Dialog { project, modules, parent, focus, pinsFirst ->
+        SdkRowsDialog(project, parent, modules, focus, pinsFirst).showAndAnswer()
+    },
 ) {
     internal fun interface Dialog {
         /** Shows the rows asked for [modules], focused by [focus], and answers what OK picked, or null on Cancel. */
-        fun show(project: Project, modules: List<Module>, parent: Component?, focus: Module?): SdkRowsAnswer?
+        fun show(project: Project, modules: List<Module>, parent: Component?, focus: Module?, pinsFirst: Boolean): SdkRowsAnswer?
     }
 
     /**
      * Asks for the Elixir SDK of every Elixir module, [modules] being those that asked, with [focus]'s row first and
-     * focused, and writes the rows changed: the Project SDK row first, then each module's.
+     * focused, and writes the rows changed: the Project SDK row first, then each module's. With [pinsFirst], the rows
+     * [modules]' picks are made in open on their tool manager's entry, also over an SDK of their own.
      */
     @RequiresEdt
-    fun ask(project: Project, modules: List<Module>, parent: Component? = null, focus: Module? = null) {
+    fun ask(project: Project, modules: List<Module>, parent: Component? = null, focus: Module? = null, pinsFirst: Boolean = false) {
         // Read first, as the parent can have left its window by OK.
         val acting = actingWindow(project, parent)
-        writeAnswer(project, dialog.show(project, modules, parent, focus) ?: return, acting)
+        writeAnswer(project, dialog.show(project, modules, parent, focus, pinsFirst) ?: return, acting)
     }
 
     companion object {

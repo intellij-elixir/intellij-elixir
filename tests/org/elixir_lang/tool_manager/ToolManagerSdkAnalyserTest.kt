@@ -28,13 +28,13 @@ class ToolManagerSdkAnalyserTest : HeavyTestCase() {
         ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
         val analyser = ToolManagerSdkAnalyser.getInstance(project)
         ToolManagerSdkCheckerService.getInstance(project)
-        SdkFixtures.waitUntil("the analysis shows the home's version") { configured(analyser) == listOf("1.18.4") }
+        SdkFixtures.waitUntil("the analysis shows the home's version") { configured(analyser) == "1.18.4" }
 
         // Upgraded in place, and read again.
         SdkFixtures.writeElixirApp(File(home), "1.18.5")
         runSuspendOnPooledThread(60_000) { SdkVersionsFiller.fill(home) }
 
-        SdkFixtures.waitUntil("the row shows the version read") { configured(analyser) == listOf("1.18.5") }
+        SdkFixtures.waitUntil("the analysis shows the version read") { configured(analyser) == "1.18.5" }
     }
 
     fun testAnUndecidedAnalysisListsEveryManagersPinsAndFillsNothingElse() {
@@ -107,8 +107,8 @@ class ToolManagerSdkAnalyserTest : HeavyTestCase() {
 
     /** The analysis of "app" that lists [pins] under [use], and compares and offers nothing. */
     private fun onlyPins(use: ToolManagerUse, pins: List<ToolManagerResult>) =
-        ToolManagerAnalysisResult(use, mapOf("app" to pins), emptyMap(), emptyList(), emptyMap(), emptyMap(), emptyList())
+        ToolManagerAnalysisResult(use, mapOf("app" to pins), emptyMap(), emptyMap(), emptyMap(), emptyList())
 
-    private fun configured(analyser: ToolManagerSdkAnalyser): List<String?>? =
-        analyser.latestAnalysisResult?.sdkVersionTables?.get("app")?.rows?.filter { it.label == "Elixir" }?.map { it.configuredVersion }
+    private fun configured(analyser: ToolManagerSdkAnalyser): String? =
+        analyser.latestAnalysisResult?.drift?.get("app")?.elixir?.version
 }

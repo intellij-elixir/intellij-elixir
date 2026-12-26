@@ -182,11 +182,10 @@ class ToolManagerActionsTest : BasePlatformTestCase() {
         use = use,
         pins = pins,
         folders = pins.keys.associateWith { Path.of("/project", it) },
-        tmIssues = emptyList(),
+        drift = emptyMap(),
         tmAssignments = if (use.chosen == null) emptyMap() else pins.mapNotNull { (module, answers) ->
             answers.filterIsInstance<ToolManagerResult.Success>().firstOrNull { it.versions.isConfigurable }?.let { module to it.versions }
         }.toMap(),
-        sdkVersionTables = emptyMap(),
         toolManagerErrors = emptyList(),
     )
 }

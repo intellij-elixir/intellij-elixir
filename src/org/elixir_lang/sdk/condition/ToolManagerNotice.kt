@@ -3,16 +3,18 @@ package org.elixir_lang.sdk.condition
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.text.StringUtil
-import com.intellij.ui.ColorUtil
-import com.intellij.ui.JBColor
-import com.intellij.util.ui.UIUtil
-import org.elixir_lang.tool_manager.ModuleSdkIssue
-import org.elixir_lang.tool_manager.SdkVersionTable
+import com.intellij.util.xmlb.annotations.Attribute
+import org.elixir_lang.tool_manager.ModuleSdk
+import org.elixir_lang.tool_manager.PinDrift
+import org.elixir_lang.tool_manager.ToolEntry
 import org.elixir_lang.tool_manager.ToolManagerActions
 import org.elixir_lang.tool_manager.ToolManagerAnalysisResult
 import org.elixir_lang.tool_manager.ToolManagerResult
 import org.elixir_lang.tool_manager.ToolManagerUse
 import org.elixir_lang.tool_manager.agreedOnVersions
+import org.elixir_lang.tool_manager.allNotInstalled
+import org.elixir_lang.tool_manager.displayName
+import org.elixir_lang.tool_manager.entries
 import org.elixir_lang.tool_manager.installCommand
 import org.elixir_lang.tool_manager.notInstalled
 import org.elixir_lang.tool_manager.offersOf
@@ -22,30 +24,98 @@ import org.elixir_lang.tool_manager.versions
 import org.elixir_lang.util.inSentence
 
 /**
- * The tool manager's notice for [analysis]: its pin rows, with its errors appended; or, with no pin rows, its errors
- * alone while no module of [answer] names an Elixir SDK; else none. A config to trust isn't among the errors. Its
- * members are the pin rows and the errors, so a changed error tells it again.
+ * The notice of the modules [ProjectSdkAnswer.drift] names: how their SDKs differ from what their tool manager pins, or
+ * the pins to install first. Its links are for the modules that differ, by what [analysis] says of them.
+ */
+internal fun pinDriftNotice(answer: ProjectSdkAnswer, analysis: ToolManagerAnalysisResult?): Notice? {
+    val drifts = answer.drift.values.distinct().sortedWith(byName(PinDrift::module)).ifEmpty { return null }
+    val (missing, differing) = drifts.partition { it.pins.notInstalled != null }
+    val modules = differing.map(PinDrift::module)
+    val differs = differing.singleOrNull()?.differs
+        ?: differing.firstOrNull()?.let { "${modules.inSentence()}'s Elixir SDKs differ from the versions ${it.pins.displayName} specifies." }
+
+    return Notice(
+        NoticeCause.PinDrift,
+        drifts.map(PinDrift::difference).toSet(),
+        listOfNotNull(differs) + missing.groupBy { it.pins.displayName to it.pins.allNotInstalled }.values.map(::installLine),
+        modules,
+        ToolManagerActions.of(analysis, modules),
+    )
+}
+
+/** A [module]'s SDKs and pins that differ, as [differing] says. */
+internal data class PinDifference(
+    @JvmField @field:Attribute val module: String = "",
+    @JvmField @field:Attribute val differing: String = "",
+)
+
+/** What makes this drift another one: not the versions of its SDKs, which may be read only once it has been told. */
+internal val PinDrift.difference: PinDifference
+    get() = PinDifference(
+        module,
+        buildList {
+            add(pins.toolManagerName)
+            pins.entries.mapTo(this) { (tool, entry) ->
+                "${tool.label} ${entry.version} ${entry.installPath}" + if (entry.installed) "" else " missing"
+            }
+            listOfNotNull(elixir, erlang).mapTo(this, ModuleSdk::home)
+        }.joinToString("; "),
+    )
+
+/** How this module's SDKs differ from its pins: the versions of each, or its homes when no version says so. */
+private val PinDrift.differs: String
+    get() {
+        val elixirVersion = elixir?.version
+        val erlangVersion = erlang?.version
+        if (elixirVersion != null && (tellsApart(elixir, pins.elixir) || tellsApart(erlang, pins.erlang))) {
+            val configured = erlangVersion
+                ?.let { "${if (otpMatches) elixirVersion.substringBefore(OTP_SUFFIX) else elixirVersion} (Erlang $it)" }
+                ?: elixirVersion
+            return "$module's Elixir SDK is $configured, but ${pins.displayName} specifies ${pins.versions.inSentence()}."
+        }
+        return listOfNotNull(
+            elsewhere("Elixir SDK", elixir, pins.elixir),
+            elsewhere("Internal Erlang SDK", erlang, pins.erlang),
+        ).joinToString(" ")
+    }
+
+/** Whether [sdk]'s version tells it from [pin]; an Elixir version that names no OTP release may be of any. */
+private fun tellsApart(sdk: ModuleSdk?, pin: ToolEntry?): Boolean {
+    val version = sdk?.takeUnless { it.isPinned }?.version ?: return false
+    if (pin == null || version == pin.version) return false
+    val bothNameOtp = OTP_SUFFIX in version && OTP_SUFFIX in pin.version
+    return bothNameOtp || version.substringBefore(OTP_SUFFIX) != pin.version.substringBefore(OTP_SUFFIX)
+}
+
+private const val OTP_SUFFIX = "-otp-"
+
+private fun PinDrift.elsewhere(what: String, sdk: ModuleSdk?, pin: ToolEntry?): String? =
+    if (sdk == null || pin == null || sdk.isPinned) null
+    else "$module's $what at ${sdk.home} is not ${pins.displayName}'s ${pin.version} at ${pin.installPath}."
+
+/** What to install, and in which folder, for the modules of [drifts], which miss the same versions of one tool manager. */
+private fun installLine(drifts: List<PinDrift>): String {
+    val (_, pins, folder) = drifts.first()
+    val (tool, version) = pins.notInstalled!!
+    return "${pins.displayName} specifies ${tool.label} $version for ${drifts.map(PinDrift::module).inSentence()}, which isn't installed: " +
+        "run `${pins.installCommand}` in ${folder.fileName ?: folder}."
+}
+
+/**
+ * The notice of the errors of the tool manager in [analysis], but for a config to trust, while no module of [answer]
+ * names an Elixir SDK. Its members are the errors, so a changed one tells it again.
  */
 internal fun toolManagerNotice(answer: ProjectSdkAnswer, analysis: ToolManagerAnalysisResult): Notice? {
-    val issues = analysis.tmIssues.sortedWith(byName(ModuleSdkIssue::moduleName))
     val errors = analysis.toolManagerErrors.filter { it.untrustedConfig == null }
-    val modules = issues.map(ModuleSdkIssue::moduleName).distinct()
-    val (title, message) = when {
-        issues.isNotEmpty() -> pinTitleAndBody(issues, modules, analysis.sdkVersionTables)
-        errors.isNotEmpty() && answer.modules.values.none(SdkCondition::namesAnElixirSdk) ->
-            "Elixir SDK Not Configured" to "No Elixir SDK is configured for this project. Code insight will not work."
-        else -> return null
-    }
-    val body = if (errors.isEmpty()) message else "$message<br><br><b>Tool manager errors:</b><br>${toolManagerErrorLines(errors)}"
+    if (errors.isEmpty() || answer.modules.values.any(SdkCondition::namesAnElixirSdk)) return null
 
     return Notice(
         NoticeCause.ToolManager,
-        (issues + errors).toSet(),
+        errors.toSet(),
         emptyList(),
-        modules,
-        ToolManagerActions.of(analysis, modules),
-        title = title,
-        body = body,
+        title = "Elixir SDK Not Configured",
+        body = "No Elixir SDK is configured for this project. Code insight will not work." +
+            "<br><br><b>Tool manager errors:</b><br>${toolManagerErrorLines(errors)}",
     )
 }
 
@@ -96,73 +166,6 @@ internal fun refusedConfigNotice(project: Project, answer: ProjectSdkAnswer, ana
     )
 }
 
-/** The pin rows' title, and their body as HTML: one module's version table, else their sentences. */
-private fun pinTitleAndBody(
-    issues: List<ModuleSdkIssue>,
-    modules: List<String>,
-    tables: Map<String, SdkVersionTable>,
-): Pair<String, String> {
-    val module = modules.singleOrNull()
-        ?: return "Elixir SDK: Module Version Mismatches" to StringUtil.escapeXmlEntities(
-            "Tool manager reports version mismatches. ${issues.joinToString("; ") { "'${it.moduleName}': ${it.issue}" }}.",
-        )
-
-    return tables[module]?.let { versionTableTitle(it) to sdkVersionTableHtml(it) }
-        ?: (mismatchTitle(module) to
-            StringUtil.escapeXmlEntities("Mismatch detected: ${issues.joinToString("; ", transform = ModuleSdkIssue::issue)}."))
-}
-
-internal fun versionTableTitle(table: SdkVersionTable): String =
-    if (table.rows.any { !it.isInstalled }) {
-        "Elixir SDK: '${table.moduleName}' - ${table.toolManagerName} version not installed"
-    } else {
-        mismatchTitle(table.moduleName)
-    }
-
-private fun mismatchTitle(module: String) = "Elixir SDK: '$module' Version Mismatch"
-
 /** A description is its tool manager's own HTML; see [ToolManagerResult.Error]. */
 internal fun toolManagerErrorLines(errors: List<ToolManagerResult.Error>): String =
     errors.joinToString("<br>") { "&#8226; [${StringUtil.escapeXmlEntities(toolManagerDisplayName(it.toolManagerName))}] ${it.description}" }
-
-internal fun sdkVersionTableHtml(table: SdkVersionTable): String {
-    val okColor = ColorUtil.toHtmlColor(JBColor(0x388A34, 0x499C54))
-    val warnColor = ColorUtil.toHtmlColor(JBColor(0xBB8522, 0xC89B3C))
-    val errorColor = ColorUtil.toHtmlColor(JBColor(0xC7222D, 0xE55765))
-    val quietColor = ColorUtil.toHtmlColor(UIUtil.getContextHelpForeground())
-    // Swing gives an empty cell no width, so the gap between columns is spaces - few, as the balloon's width is
-    // fixed and a wider table scrolls.
-    val gap = "<td nowrap>&nbsp;&nbsp;</td>"
-    val toolManagerName = StringUtil.escapeXmlEntities(table.toolManagerName)
-    val moduleName = StringUtil.escapeXmlEntities(table.moduleName)
-    return buildString {
-        append("<table cellspacing=\"0\" cellpadding=\"1\">")
-        append("<tr><td nowrap></td>$gap")
-        append("<td nowrap><font color=\"$quietColor\">Configured SDK</font></td>$gap")
-        append("<td nowrap><font color=\"$quietColor\">$toolManagerName</font></td></tr>")
-        for ((label, configuredVersion, toolManagerVersion, isMismatch, isInstalled) in table.rows) {
-            val configured = StringUtil.escapeXmlEntities(configuredVersion ?: "-")
-            val toolManager = StringUtil.escapeXmlEntities(toolManagerVersion ?: "-")
-            val mark = if (isMismatch) "<font color=\"$warnColor\">&#x26A0;</font>" else "<font color=\"$okColor\">&#x2713;</font>"
-            // A single-module notification omits the issue text, so this cell must say it is not installed.
-            val toolManagerCell = when {
-                // Swing drops a trailing <br>, so the blank line that separates the next row needs content.
-                !isInstalled ->
-                    "<font color=\"$errorColor\"><b>$toolManager</b><br><font size=\"-1\">not installed</font></font><br>&nbsp;"
-                isMismatch -> "<b>$toolManager</b>"
-                else -> toolManager
-            }
-            append("<tr valign=\"top\"><td nowrap>$mark&nbsp;${StringUtil.escapeXmlEntities(label)}</td>$gap")
-            // The one cell left to wrap: an SDK name can outgrow the balloon, which has a fixed width.
-            append("<td>$configured</td>$gap<td nowrap>$toolManagerCell</td></tr>")
-        }
-        append("</table>")
-        if (table.rows.any { !it.isInstalled }) {
-            append(
-                "<p style=\"margin-top: 6px\"><font color=\"$errorColor\">You need to run " +
-                    "<code><b>$toolManagerName install</b></code><br>" +
-                    "in the <code>$moduleName</code> module directory.</font></p>"
-            )
-        }
-    }
-}

@@ -97,7 +97,7 @@ internal class ToolManagerSdkAnalyser(private val project: Project) : Disposable
             override fun jdkNameChanged(jdk: Sdk, previousName: String) = analysisRequests.tryEmit(Unit).let {}
         })
 
-        // Re-analyse when a home's versions are read, which the rows show.
+        // Re-analyse when a home's versions are read, which drift names.
         ApplicationManager.getApplication().messageBus.connect(this)
             .subscribe(SdkVersionsListener.TOPIC, SdkVersionsListener { _, _ -> analysisRequests.tryEmit(Unit) })
 
@@ -118,7 +118,7 @@ internal class ToolManagerSdkAnalyser(private val project: Project) : Disposable
                     val canonicalPathByPath =
                         withContext(Dispatchers.IO) { checker.canonicalPaths(moduleCheckData, chosenAnswers) }
 
-                    val (tmIssues, sdkVersionTables) = checker.detectMismatchIssues(
+                    val drift = checker.detectDrift(
                         moduleCheckData = moduleCheckData,
                         toolManagerResultsByRoot = chosenAnswers,
                         canonicalPathByPath = canonicalPathByPath,
@@ -130,15 +130,14 @@ internal class ToolManagerSdkAnalyser(private val project: Project) : Disposable
                         use = scan.use,
                         pins = moduleCheckData.associate { it.moduleName to it.contentRoot?.let(scan.answers::get).orEmpty() },
                         folders = moduleCheckData.mapNotNull { data -> data.contentRoot?.let { data.moduleName to it } }.toMap(),
-                        tmIssues = tmIssues,
+                        drift = drift,
                         tmAssignments = tmAssignments,
-                        sdkVersionTables = sdkVersionTables,
                         toolManagerErrors = toolManagerErrors,
                     )
                     latestAnalysis = result
                     LOG.debug(
                         "Analysis complete for '${project.name}': " +
-                            "${tmIssues.size} issue(s), ${tmAssignments.size} assignment(s)"
+                            "${drift.size} drifting module(s), ${tmAssignments.size} assignment(s)"
                     )
                     project.messageBus.syncPublisher(ANALYSIS_TOPIC).analysisCompleted(result)
 

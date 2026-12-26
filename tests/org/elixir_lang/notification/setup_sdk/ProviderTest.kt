@@ -51,6 +51,7 @@ import org.elixir_lang.sdk.elixir.ElixirVersions
 import org.elixir_lang.sdk.elixir.OtpMajor
 import org.elixir_lang.sdk.elixir.SettingsPage
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
+import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.ToolManagerSettings
 import javax.swing.JComponent
@@ -63,6 +64,7 @@ private const val DONT_WARN = "Don't warn for this SDK"
 private const val REFRESH = "Refresh Elixir SDK"
 private const val RECONFIGURE_NOW = "Reconfigure Now"
 private const val DONT_ASK_AGAIN = "Don't ask again"
+private const val DONT_WARN_DIFFERENCE = "Don't warn about this difference"
 
 /** An Elixir file under [root], a new content root of [module]. */
 internal fun elixirFile(module: Module, root: VirtualFile): VirtualFile {
@@ -343,6 +345,56 @@ class ProviderTest : HeavyTestCase() {
         assertEquals("hub has no Elixir SDK. mise won't use ${file.parent.name}/mise.toml until you trust its folder, so the plugin can't tell which versions it needs.", panel.text)
         assertEquals(listOf("Trust folder in mise", "Open ${file.parent.name}/mise.toml", CHOOSE), panel.links)
     }
+
+    fun testAnSdkThatIsntThePinnedOneIsToldInItsModulesFilesAlone() {
+        val hub = elixirModule("hub").also { on(it, unpinned()) }
+        val file = elixirFile(hub, tempDir.createVirtualDir())
+        val web = elixirModule("web")
+        val webs = elixirFile(web, tempDir.createVirtualDir())
+        val mise = FakeToolManager().install(testRootDisposable)
+        val pins = mise.pinsTheOffer()
+        on(web, paired("Pinned", pins.erlang!!.installPath, pins.elixir!!.installPath).first)
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        analysed(project)
+        rescan(project)
+
+        val panel = banner(project, file)
+
+        assertEquals("hub's Elixir SDK is 1.17.3 (Erlang 27.3.4), but mise specifies Elixir 1.18.4-otp-27 and Erlang 27.3.4.", panel.text)
+        assertEquals(listOf("Configure from mise", CHOOSE, DONT_WARN_DIFFERENCE), panel.links)
+        assertNull("web's is the pinned one", bannerOrNull(project, webs))
+
+        panel.click(CHOOSE)
+
+        recorded.assertChooserAskedFor(hub)
+        assertEquals("opened on the pins", listOf(true), recorded.chooserPinsFirst)
+
+        panel.click(DONT_WARN_DIFFERENCE)
+        rescan(project)
+
+        assertNull("the difference is quieted", bannerOrNull(project, file))
+    }
+
+    fun testAPinNotInstalledIsToldInAWorkingModulesFiles() {
+        val hub = elixirModule("hub").also { on(it, unpinned()) }
+        val file = elixirFile(hub, tempDir.createVirtualDir())
+        val mise = FakeToolManager().install(testRootDisposable)
+        mise.pinsAnUninstalledElixir()
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        analysed(project)
+        rescan(project)
+
+        val panel = banner(project, file)
+
+        assertEquals(
+            "mise specifies Elixir 1.20.4-rc.0-otp-29 for hub, which isn't installed: run `${mise.executable} install` in ${file.parent.name}.",
+            panel.text,
+        )
+        assertEquals(emptyList<String>(), panel.links)
+    }
+
+    /** A working Elixir SDK 1.17.3, which no [FakeToolManager] pins, its versions read. */
+    private fun unpinned() = paired("Unpinned", install("27", "27.3.4"), elixirInstall("1.17.3", "27")).first
 
     fun testConfigureFromOpensANewElixirSdksPageOverTheBanner() {
         val file = fileMiseOffersToConfigure { pins(elixirInstall("1.18.4", "27"), null) }

@@ -228,9 +228,12 @@ internal class SdkRows @RequiresEdt constructor(
         /** [touched] before the pick, given back with [previous]. */
         var touchedBefore = false
 
-        /** Whether an offer picks in the row: the user hasn't changed it, and it opened on no SDK of its own. */
+        /** Whether an offer picks in the row though it opened on an SDK of its own. */
+        var pinsFirst = false
+
+        /** Whether an offer picks in the row: the user hasn't changed it, and it opened on no SDK of its own, or [pinsFirst]. */
         private val offerPicks: Boolean
-            get() = !touched && initial !is SdkListItem.SdkItem && initial !is SdkListItem.InvalidSdkItem
+            get() = !touched && (pinsFirst || initial !is SdkListItem.SdkItem && initial !is SdkListItem.InvalidSdkItem)
 
         /** The SDK OK made from the entry the row holds. */
         var made: Sdk? = null
@@ -329,10 +332,7 @@ internal class SdkRows @RequiresEdt constructor(
             }
         }
 
-        /**
-         * Picks the entry of the tool manager [name], if its pins are installed, unless the user changed the row or it
-         * opened on an SDK of its own.
-         */
+        /** Picks the entry of the tool manager [name], if its pins are installed, where [offerPicks]. */
         fun preselectEntry(name: String) {
             val entry = entries.entries.find { (offer, _) -> offer.pins.toolManagerName == name && offer.pins.isConfigurable } ?: return
             if (offerPicks) bySelf { combo.selectedItem = entry.value }

@@ -59,6 +59,8 @@ import org.elixir_lang.notification.setup_sdk.elixirFile
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.package_manager.DepState
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.SdkVersionsFiller
+import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
@@ -73,11 +75,11 @@ import org.elixir_lang.sdk.choice.takenInFor
 import org.elixir_lang.sdk.choice.toolManagerState
 import org.elixir_lang.sdk.condition.rescan
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
+import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.sdk.condition.rescan as scanAndTell
 import org.elixir_lang.sdk.elixir.SettingsPage
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
-import org.elixir_lang.settings.Through
 import org.elixir_lang.status_bar_widget.ElixirEditorBasedSdkWidget
 import org.elixir_lang.tool_manager.ToolEntry
 import org.elixir_lang.tool_manager.ToolManagerOptIns
@@ -1969,6 +1971,17 @@ class SdkNoticesTest : HeavyTestCase() {
         )
     }
 
+    /** A module on an Elixir SDK of its own that isn't mise's, in a folder of its own, mise chosen. */
+    private fun drifting(name: String, sdk: Sdk = unpinned("$name's")): Module = elixirModule(name).also {
+        on(it, sdk)
+        toolManagerRoot(it)
+    }
+
+    /** A working Elixir SDK 1.17.3, which [mise] pins nowhere, its versions read. */
+    private fun unpinned(name: String): Sdk = paired(name, install("27", "27.3.4"), elixirInstall("1.17.3", "27")).first
+
+    private val hubDiffers = "hub's Elixir SDK is 1.17.3 (Erlang 27.3.4), but mise specifies Elixir 1.18.4-otp-27 and Erlang 27.3.4."
+
     /** The link that opens the `mise.toml` in [folder], which isn't the project's main folder. */
     private fun openConfig(folder: VirtualFile) = "Open ${folder.name}/mise.toml"
 
@@ -1982,77 +1995,376 @@ class SdkNoticesTest : HeavyTestCase() {
         listOf(TRUST, openConfig(folder), DONT_ASK_AGAIN),
     )
 
-    fun testAPinNotInstalledIsToldWhileTheWidgetIsOnAndNotOff() {
-        val content = pinNotInstalledIn(elixirModule("hub"))
+    /** The tool manager's notices not expired. */
+    private fun drifts(): List<Shown> = pins().filterNot(Notification::isExpired).map(::Shown)
 
+    private fun driftOf(vararg lines: String) = Shown(TOOL_MANAGER, lines.toList(), listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK, DONT_WARN_DIFFERENCE))
+
+    fun testAnSdkThatIsntThePinnedOneIsToldWithTheWidgetOffUntilConfiguredFromThePins() {
         widgetSetting(on = false)
-        rescanOnceTheToolManagerAnswers()
-        assertEquals("none with the widget off", emptyList<PinShown>(), pinNotices())
+        val offer = mise.pinsTheOffer()
+        val hub = drifting("hub")
+        // The SDKs the click registers.
+        val table = SdkFixtures.TableSnapshot()
 
-        widgetSetting(on = true)
-        rescan()
+        try {
+            rescanOnceTheToolManagerAnswers()
 
-        assertEquals(
-            listOf(PinShown("Elixir SDK: 'hub' Version Mismatch", "Mismatch detected: ${unpinned(content)}.", listOf(OPEN_RECORDED))),
-            pinNotices(),
-        )
-        assertEquals("beside the invalid SDK's notice", listOf(ELIXIR_SDK_NOT_VALID), shown().map(Shown::title))
+            assertEquals(listOf(driftOf(hubDiffers)), drifts())
+            assertEquals("no other condition", emptyList<Shown>(), shown())
+            val notice = pins().single()
+            assertTrue("its group is registered", NotificationGroupManager.getInstance().isGroupRegistered(notice.groupId))
+
+            click(notice, CHOOSE_ELIXIR_SDK, project)
+            assertEquals(listOf(listOf(hub)), chooser.chooserAsked)
+            assertEquals("opened on the pins", listOf(true), chooser.chooserPinsFirst)
+
+            click(notice, CONFIGURE_FROM_MISE, project)
+            val pinned = FileUtil.toSystemIndependentName(offer.elixir!!.installPath)
+            SdkFixtures.waitUntil("hub is configured from mise's pins") { ModuleRootManager.getInstance(hub).sdk?.homePath == pinned }
+            SdkFixtures.waitUntil("its notice goes") { notice.isExpired }
+            rescanPins()
+            assertEquals(emptyList<Shown>(), drifts())
+        } finally {
+            runInEdtAndWait { table.restore() }
+        }
     }
 
-    fun testTurningTheWidgetOnInSettingsTellsAPinNotInstalledAndTurningItOffExpiresIt() {
-        val content = pinNotInstalledIn(elixirModule("hub"))
-        val setting = widgetSetting(on = false)
+    fun testADriftingElixirBuiltForItsErlangsReleaseDoesntRepeatItWhateverTheErlangsVersionText() {
+        mise.pinsTheOffer()
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        // A packager's text whose leading number is not the major.
+        val packaged = "8.2 (OTP 27)"
+        val hub = elixirModule("hub").also { on(it, paired("Own", install("27", packaged), elixirInstall("1.17.3", "27")).first) }
+        folderOf(hub)
+
         rescanOnceTheToolManagerAnswers()
-        assertEquals("none with the widget off", emptyList<PinShown>(), pinNotices())
 
-        setting.toggle(on = true, Through.PAGE)
-
-        val told = listOf(PinShown("Elixir SDK: 'hub' Version Mismatch", "Mismatch detected: ${unpinned(content)}.", listOf(OPEN_RECORDED)))
-        SdkFixtures.waitUntil("turning the widget on tells the pin") { pinNotices() == told }
-
-        setting.toggle(on = false, Through.PAGE)
-
-        SdkFixtures.waitUntil("turning the widget off expires the pin's notice") { pinNotices().isEmpty() }
+        assertEquals(listOf(driftOf(hubDiffers.replace("Erlang 27.3.4),", "Erlang $packaged),"))), drifts())
     }
 
-    /** Modules made out of name order are named in name order. */
-    fun testAPinNoticeNamesItsModulesInNameOrder() {
-        widgetSetting(on = true)
-        val beta = pinNotInstalledIn(elixirModule("beta"))
-        val alpha = pinNotInstalledIn(elixirModule("alpha"))
+    fun testAPinNotInstalledIsToldForAWorkingModuleUntilItIs() {
+        val hub = elixirModule("hub").also { on(it, unpinned("Own")) }
+        val folder = pinNotInstalledIn(hub)
+        rescanOnceTheToolManagerAnswers()
+        val notInstalled = "mise specifies Elixir 1.18.4-otp-27 for hub, which isn't installed: run `${mise.executable} install` in ${folder.name}."
+        assertEquals(listOf(Shown(TOOL_MANAGER, listOf(notInstalled), emptyList())), drifts())
+
+        mise.pinsTheOffer()
+        rescanPins()
+
+        assertEquals("the difference follows", listOf(driftOf(hubDiffers)), drifts())
+    }
+
+    /** Modules made out of name order are named in name order; one with no Elixir SDK has a notice of its own. */
+    fun testModulesThatDriftShareANoticeWithoutOneThatHasNoSdk() {
+        mise.pinsTheOffer()
+        for (name in listOf("hub", "alpha")) drifting(name)
+        folderOf(elixirModule("beta"))
 
         rescanOnceTheToolManagerAnswers()
 
+        assertEquals(listOf(driftOf("alpha and hub's Elixir SDKs differ from the versions mise specifies.")), drifts())
+        assertEquals(listOf(listOf("beta has no Elixir SDK.")), shown().map(Shown::lines))
+    }
+
+    fun testAnUmbrellasAppsThatDriftWithItAreToldAsIt() {
+        val offer = mise.pinsTheOffer().elixir!!.installPath
+        val own = unpinned("Own")
+        val modules = umbrella("alpha", "beta").onEach { on(it, own) }
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        val table = SdkFixtures.TableSnapshot()
+
+        try {
+            rescanOnceTheToolManagerAnswers()
+            assertEquals(listOf(driftOf(hubDiffers)), drifts())
+
+            click(pins().single(), CONFIGURE_FROM_MISE, project)
+
+            val pinned = FileUtil.toSystemIndependentName(offer)
+            SdkFixtures.waitUntil("the umbrella is configured from mise's pins") {
+                modules.all { ModuleRootManager.getInstance(it).sdk?.homePath == pinned }
+            }
+        } finally {
+            runInEdtAndWait { table.restore() }
+        }
+    }
+
+    /** An umbrella and its app web on [sdk], mise chosen and answering [hubs] and [webs] for their folders; returns web. */
+    private fun umbrellaAppOn(sdk: Sdk, hubs: ToolManagerResult?, webs: ToolManagerResult?): Module {
+        val (_, web) = umbrella("web").onEach { on(it, sdk) }
+        val webFolder = ModuleRootManager.getInstance(web).contentRoots.single().toNioPath()
+        mise.answer = { if (it == webFolder) webs else hubs }
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        rescanOnceTheToolManagerAnswers()
+        return web
+    }
+
+    /** The Elixir SDK that [pins] make. */
+    private fun pinnedBy(pins: ToolManagerResult.Success): Sdk =
+        paired("Pinned", pins.versions.erlang!!.installPath, pins.versions.elixir!!.installPath).first
+
+    /** The module each banner's drift names, by the banner's module. */
+    private fun bannerDrifts(): Map<String, String> =
+        project.service<ProjectSdkConditions>().latest.value!!.drift.mapValues { (_, drift) -> drift.module }
+
+    fun testAnUmbrellasAppOnTheSdkItsRootPinsIsToldOfItsOwnPinsOnlyOnceSplit() {
+        val hubs = mise.offeredPins()
+        val web = umbrellaAppOn(pinnedBy(hubs), hubs, only1162())
+        assertEquals(emptyList<Shown>(), drifts())
+        assertEquals(emptyMap<String, String>(), bannerDrifts())
+
+        on(web, unpinned("Own"))
+        rescanPins()
+
+        assertEquals(listOf(driftOf("web's Elixir SDK is 1.17.3 (Erlang 27.3.4), but mise specifies Elixir 1.16.2-otp-27.")), drifts())
+        assertEquals(mapOf("web" to "web"), bannerDrifts())
+    }
+
+    fun testAnUmbrellasAppOnTheSdkItsRootPinsIsNotToldToInstallItsOwnPin() {
+        val hubs = mise.offeredPins()
+        umbrellaAppOn(pinnedBy(hubs), hubs, only1162(installed = false))
+
+        assertEquals(emptyList<Shown>(), drifts())
+        assertEquals(emptyMap<String, String>(), bannerDrifts())
+    }
+
+    fun testAnUmbrellasAppPinnedAloneIsToldNothing() {
+        umbrellaAppOn(unpinned("Own"), hubs = null, webs = mise.offeredPins())
+
+        assertEquals(emptyList<Shown>(), drifts())
+        assertEquals(emptyMap<String, String>(), bannerDrifts())
+    }
+
+    fun testAnUmbrellasAppIsToldAsItsRootWhenItsOwnPinsDifferToo() {
+        umbrellaAppOn(unpinned("Own"), mise.offeredPins(), only1162())
+
+        assertEquals(listOf(driftOf(hubDiffers)), drifts())
+        assertEquals(mapOf("hub" to "hub", "web" to "hub"), bannerDrifts())
+    }
+
+    fun testAnUmbrellasAppIsToldAsItsRootWhenItsOwnPinsAreMet() {
+        val own = unpinned("Own")
+        umbrellaAppOn(own, mise.offeredPins(), mise.success(own.homePath!!, null))
+
+        assertEquals(listOf(driftOf(hubDiffers)), drifts())
+        assertEquals(mapOf("hub" to "hub", "web" to "hub"), bannerDrifts())
+    }
+
+    fun testChoosingNoToolManagerEndsDrift() {
+        mise.pinsTheOffer()
+        drifting("hub")
+        rescanOnceTheToolManagerAnswers()
+        val notice = pins().single()
+
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false, enabled = false))
+
+        SdkFixtures.waitUntil("the notice goes") { notice.isExpired }
+        rescanPins()
+        assertEquals(emptyList<Shown>(), drifts())
+    }
+
+    fun testADismissedDriftIsToldAgainOnlyForANewDifference() {
+        mise.pinsTheOffer()
+        val hub = drifting("hub")
+        rescanOnceTheToolManagerAnswers()
+        pins().single().expire()
+
+        rescanPins()
+        assertEquals("the same difference", emptyList<Shown>(), drifts())
+
+        on(hub, paired("Other", install("27", "27.3.4"), elixirInstall("1.16.2", "27")).first)
+        rescanPins()
         assertEquals(
-            listOf(
-                "Elixir SDK: Module Version Mismatches" to StringUtil.escapeXmlEntities(
-                    "Tool manager reports version mismatches. 'alpha': ${unpinned(alpha)}; 'beta': ${unpinned(beta)}.",
-                ),
-            ),
-            pinNotices().map { it.title to it.body },
+            listOf(driftOf("hub's Elixir SDK is 1.16.2 (Erlang 27.3.4), but mise specifies Elixir 1.18.4-otp-27 and Erlang 27.3.4.")),
+            drifts(),
         )
     }
 
-    fun testToolManagerErrorsAreAppendedToAPinNoticeWithTheirLines() {
-        widgetSetting(on = true)
-        val content = pinNotInstalledIn(elixirModule("hub"))
-        val untrusted = tempDir.createVirtualDir()
-        PsiTestUtil.addContentRoot(elixirModule("alpha"), untrusted)
-        val pinned = mise.answer
-        mise.answer = { if (it == untrusted.toNioPath()) ToolManagerResult.Error(mise.name, MISE_ERROR) else pinned(it) }
+    fun testADismissedDriftIsNotToldAgainOnceItsSdksVersionIsRead() {
+        mise.pinsTheOffer()
+        val home = SdkFixtures.elixirHome("1.17.3")
+        // No background read of the home finds a version until the file is back.
+        assertTrue("deleted elixir.app", File(home, "lib/elixir/ebin/elixir.app").delete())
+        val own = paired("Own", install("27", "27.3.4"), home).first
+        drifting("hub", own)
+        rescanOnceTheToolManagerAnswers()
+        val told = pins().single()
+        assertTrue(told.content, StringUtil.unescapeXmlEntities(told.content).startsWith("hub's Elixir SDK at ${own.homePath} is not mise's "))
+        told.expire()
 
+        SdkFixtures.writeElixirApp(File(home), "1.17.3")
+        MixSyncTestHelpers.runSuspendOnPooledThread { SdkVersionsFiller.fill(home) }
+        assertEquals("1.17.3", SdkVersionsStore.getInstance().elixirVersions(home)?.elixirVersion)
+        rescanPins()
+
+        assertEquals(emptyList<Shown>(), drifts())
+    }
+
+    fun testDriftDismissedIsBackOnceTheProjectReopens() {
+        mise.pinsTheOffer()
+        val root = createTempDir("drifting").toPath()
+        var opened = openProject(root)
+        newElixirModule(opened, root, "hub", unpinned("Picked"))
+        PsiTestUtil.addContentRoot(ModuleManager.getInstance(opened).findModuleByName("hub")!!, tempDir.createVirtualDir())
+        ToolManagerSettings.adopt(opened, ToolManagerOptIns(mise.name, environment = false))
+        fun told() = synchronized(openedNotices) { openedNotices.filter { StringUtil.unescapeXmlEntities(it.content) == hubDiffers } }
+        analysed(opened)
+        SdkFixtures.waitUntil("the drift is told") { told().size == 1 }
+        runInEdtAndWait { told().single().expire() }
+        PlatformTestUtil.saveProject(opened, true)
+        close(opened)
+
+        opened = openProject(root)
+        analysed(opened)
+
+        SdkFixtures.waitUntil("the drift is told again") { told().size == 1 }
+    }
+
+    fun testDontWarnAboutThisDifferenceHoldsOnceTheProjectReopens() {
+        mise.pinsTheOffer()
+        val root = createTempDir("quieted").toPath()
+        var opened = openProject(root)
+        newElixirModule(opened, root, "hub", unpinned("Picked"))
+        PsiTestUtil.addContentRoot(ModuleManager.getInstance(opened).findModuleByName("hub")!!, tempDir.createVirtualDir())
+        ToolManagerSettings.adopt(opened, ToolManagerOptIns(mise.name, environment = false))
+        fun told() = synchronized(openedNotices) { openedNotices.filter { DONT_WARN_DIFFERENCE in Shown(it).links } }
+        analysed(opened)
+        SdkFixtures.waitUntil("the drift is told") { told().size == 1 }
+        click(told().single(), DONT_WARN_DIFFERENCE, opened)
+        PlatformTestUtil.saveProject(opened, true)
+        close(opened)
+
+        opened = openProject(root)
+        analysed(opened)
+        rescan(opened)
+
+        assertEquals(emptyList<Shown>(), told().map(::Shown))
+    }
+
+    fun testDontWarnAboutThisDifferenceHoldsUntilThePinsOrTheSdkChange() {
+        val pins = mise.pinsTheOffer()
+        val own = unpinned("Own")
+        val hub = drifting("hub", own)
+        rescanOnceTheToolManagerAnswers()
+        val notice = pins().single()
+
+        click(notice, DONT_WARN_DIFFERENCE, project)
+        rescanPins()
+        assertTrue("its notice goes", notice.isExpired)
+        assertEquals("the same difference", emptyList<Shown>(), drifts())
+
+        on(hub, paired("Other", install("27", "27.3.4"), elixirInstall("1.16.2", "27")).first)
+        rescanPins()
+        var another = "hub's Elixir SDK is 1.16.2 (Erlang 27.3.4), but mise specifies Elixir 1.18.4-otp-27 and Erlang 27.3.4."
+        assertEquals("another SDK", listOf(driftOf(another)), drifts())
+
+        click(pins().last(), DONT_WARN_DIFFERENCE, project)
+        rescanPins()
+        assertEquals("that difference", emptyList<Shown>(), drifts())
+
+        on(hub, own)
+        rescanPins()
+        assertEquals("the first difference, back", emptyList<Shown>(), drifts())
+
+        on(hub, paired("Third", install("27", "27.3.4"), elixirInstall("1.16.1", "27")).first)
+        rescanPins()
+        another = another.replace("1.16.2", "1.16.1")
+        assertEquals("a third SDK", listOf(driftOf(another)), drifts())
+
+        mise.answer = { mise.success(pins.elixir!!.copy(version = "1.18.5-otp-27", installPath = "/elixir/1.18.5"), pins.erlang) }
+        rescanPins()
+        assertEquals("another version pinned", listOf(driftOf(another.replace("1.18.4", "1.18.5"))), drifts())
+    }
+
+    /** One notice tells both modules'. */
+    fun testDontWarnAboutThisDifferenceLeavesAnotherModulesAndAPinToInstall() {
+        mise.pinsTheOffer()
+        drifting("hub")
+        pinNotInstalledIn(elixirModule("web").also { on(it, unpinned("Web")) })
+        rescanOnceTheToolManagerAnswers()
+        val both = drifts().single()
+        assertEquals(listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK, DONT_WARN_DIFFERENCE), both.links)
+        assertEquals("hub's difference, then web's pin", 2, both.lines.size)
+        onScreen(pins().single())
+
+        click(pins().single(), DONT_WARN_DIFFERENCE, project)
+        rescanPins()
+        assertEquals(listOf(Shown(TOOL_MANAGER, listOf(both.lines.last()), emptyList())), drifts())
+
+        drifting("alpha")
+        rescanPins()
+        assertEquals(listOf(driftOf(hubDiffers.replace("hub", "alpha"), both.lines.last())), drifts())
+    }
+
+    fun testDontWarnAboutThisDifferenceOfAnUmbrellaIsOfItsAppsToo() {
+        mise.pinsTheOffer()
+        val own = unpinned("Own")
+        umbrella("alpha", "beta").forEach { on(it, own) }
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
         rescanOnceTheToolManagerAnswers()
 
-        assertEquals(
-            listOf(
-                PinShown(
-                    "Elixir SDK: 'hub' Version Mismatch",
-                    "Mismatch detected: ${unpinned(content)}.<br><br><b>Tool manager errors:</b><br>&#8226; [${mise.name}] $MISE_ERROR",
-                    listOf(OPEN_RECORDED),
-                ),
-            ),
-            pinNotices(),
+        click(pins().single(), DONT_WARN_DIFFERENCE, project)
+        rescanPins()
+
+        assertEquals(emptyList<Shown>(), drifts())
+        assertEquals("their banners read this", emptyMap<String, Any>(), project.service<ProjectSdkConditions>().latest.value!!.drift)
+    }
+
+    /** As the platform's "Don't show again for this project" does, on each in turn. */
+    @Suppress("UnstableApiUsage") // `Notification.setDoNotAskFor` is `@Experimental`
+    fun testSilencingOneToolManagerNoticeLeavesTheOthers() {
+        val causes = listOf(
+            NoticeCause.ToolManagerOffer,
+            NoticeCause.ToolManagerConfigRefused,
+            NoticeCause.PinDrift,
+            NoticeCause.ToolManager,
         )
+        runInEdtAndWait { SdkNotices(project).post(causes.map { Notice(it, setOf(it), listOf("$it")) }) }
+        val told = synchronized(notices) { notices.takeLast(causes.size) }
+        assertEquals("precondition", causes.map { "$it" }, told.map { it.content })
+
+        val silenced = mutableListOf<NoticeCause>()
+        for ((cause, notification) in causes.zip(told)) {
+            notification.setDoNotAskFor(project)
+            silenced += cause
+            assertEquals(silenced, causes.filter(SdkNotices(project)::isSilenced))
+        }
+    }
+
+    fun testDontAskAgainAboutARefusedConfigLeavesDriftAndElixirSdkNotValid() {
+        mise.refusesUntilTrusted()
+        val hub = elixirModule("hub")
+        folderOf(hub)
+        on(hub, unpinned("Own"))
+        val alpha = elixirModule("alpha")
+        val alphas = folderOf(alpha)
+        rescanPins()
+
+        click(pins().single(), DONT_ASK_AGAIN, project)
+        rescanPins()
+        assertEquals(emptyList<Shown>(), drifts())
+        assertEquals("trusted", emptyList<Pair<Path, String>>(), mise.trusted)
+        assertEquals("alpha has no SDK", listOf(listOf(TRUST, openConfig(alphas), CHOOSE_ELIXIR_SDK)), shown().map(Shown::links))
+
+        on(alpha, unpinned("Alpha's"))
+        mise.pinsTheOffer()
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        rescanPins()
+        assertEquals(listOf(driftOf("alpha and hub's Elixir SDKs differ from the versions mise specifies.")), drifts())
+    }
+
+    fun testAConfigMiseDoesNotTrustIsToldInPlaceOfDrift() {
+        mise.pinsTheOffer()
+        val hub = elixirModule("hub").also { on(it, unpinned("Own")) }
+        val folder = toolManagerRoot(hub)
+        rescanOnceTheToolManagerAnswers()
+        assertEquals("precondition: it drifts", listOf(driftOf(hubDiffers)), drifts())
+
+        mise.answer = { folder -> mise.untrustedConfig(folder.resolve("mise.toml")) }
+        rescanPins()
+
+        assertEquals(listOf(refusedConfig(folder)), drifts())
     }
 
     fun testToolManagerErrorsAloneAreToldWithNoElixirSdkWhileTheWidgetIsOnAndOpenTheModuleSdksPage() {
@@ -2079,36 +2391,6 @@ class SdkNoticesTest : HeavyTestCase() {
         click(notice, OPEN_RECORDED, project)
 
         assertEquals(listOf(project to SettingsPage.MODULE_SDKS), chooser.settingsOpened)
-    }
-
-    /** A pin installed but not the module's own SDK offers to configure from it, and the module SDKs page. */
-    fun testAnInstalledPinOtherThanAModulesWorkingSdkOffersConfigureFromAndOpenTheModuleSdksPage() {
-        widgetSetting(on = true)
-        val hub = elixirModule("hub")
-        val working = paired("Working").first
-        on(hub, working)
-        val offer = mise.pinsTheOffer()
-        toolManagerRoot(hub)
-        // The SDKs the click registers.
-        val table = SdkFixtures.TableSnapshot()
-
-        try {
-            rescanOnceTheToolManagerAnswers()
-
-            val pin = pinNotices().single()
-            assertEquals("Elixir SDK: 'hub' Version Mismatch", pin.title)
-            assertTrue("its version table: ${pin.body}", pin.body.startsWith("<table"))
-            assertEquals(listOf(CONFIGURE_FROM_MISE, OPEN_RECORDED), pin.links)
-
-            click(pins().single(), OPEN_RECORDED, project)
-            assertEquals(listOf(project to SettingsPage.MODULE_SDKS), chooser.settingsOpened)
-
-            click(pins().single(), CONFIGURE_FROM_MISE, project)
-            val pinned = FileUtil.toSystemIndependentName(offer.elixir!!.installPath)
-            SdkFixtures.waitUntil("hub is configured from mise's pin") { ModuleRootManager.getInstance(hub).sdk?.homePath == pinned }
-        } finally {
-            runInEdtAndWait { table.restore() }
-        }
     }
 
     fun testToolManagerErrorsAloneAreNotToldWithTheWidgetOff() {
@@ -2573,13 +2855,13 @@ class SdkNoticesTest : HeavyTestCase() {
 
     /** Gives [module] a content root where mise pins an Elixir it hasn't installed; returns the root. */
     private fun pinNotInstalledIn(module: Module): VirtualFile {
-        mise.answer = { mise.success(ToolEntry("1.18.4-otp-27", SdkFixtures.fakeHome("mise/elixir"), false), null) }
-        return toolManagerRoot(module)
+        val folder = folderOf(module)
+        val elsewhere = mise.answer
+        val notInstalled = mise.success(ToolEntry("1.18.4-otp-27", SdkFixtures.fakeHome("mise/elixir"), false), null)
+        mise.answer = { if (it == folder.toNioPath()) notInstalled else elsewhere(it) }
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        return folder
     }
-
-    /** What the tool manager says of a root [pinNotInstalledIn] made. */
-    private fun unpinned(root: VirtualFile): String =
-        "mise resolves Elixir 1.18.4-otp-27, which is not installed - run `mise install` in ${root.path}"
 
     /** Gives [module] a content root where mise answers [MISE_ERROR]. */
     private fun errorsIn(module: Module) {
@@ -2724,6 +3006,7 @@ class SdkNoticesTest : HeavyTestCase() {
         /** [USE_WITH_ENVIRONMENT] where every module pins what [FakeToolManager.pinsTheOffer] does. */
         const val USE_WITH_ENVIRONMENT_NAMING_PINS = "$USE_WITH_ENVIRONMENT (Elixir 1.18.4-otp-27, Erlang 27.3.4)"
         const val TRUST = "Trust folder in mise"
+        const val DONT_WARN_DIFFERENCE = "Don't warn about this difference"
         const val DONT_WARN = "Don't warn for this SDK"
         const val REFRESH_ELIXIR_SDK = "Refresh Elixir SDK"
         const val RECONFIGURE_NOW = "Reconfigure Now"

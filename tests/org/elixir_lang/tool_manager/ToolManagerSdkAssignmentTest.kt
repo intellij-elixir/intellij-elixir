@@ -247,8 +247,8 @@ class ToolManagerSdkAssignmentTest : HeavyTestCase() {
         return home to pairedElixir("Tool manager paired", home, erlang)
     }
 
-    /** Each row shows the version its mismatch was decided on, not the one the SDK was saved with. */
-    fun testARowShowsTheVersionItsDecisionRead() {
+    /** Not the version the SDK was saved with. */
+    fun testDriftNamesTheVersionReadFromTheHome() {
         val erlangHome = install("27", "27.3.4")
         val elixirHome = elixirInstall("1.18.4", "27")
         val erlang = registeredErlang("Tool manager upgraded Erlang", erlangHome)
@@ -263,9 +263,10 @@ class ToolManagerSdkAssignmentTest : HeavyTestCase() {
         val data = ReadAction.computeBlocking<List<ToolManagerSdkChecker.ModuleCheckData>, Throwable> { checker.collectModuleCheckData() }.single { it.moduleName == upgraded.name }
         val pins = versions(elixir = ToolEntry("1.19.0", fakeHome("mise/elixir/1.19.0"), true), erlang = ToolEntry("28.0", fakeHome("mise/erlang/28.0"), true))
 
-        val (_, tables) = checker.detectMismatchIssues(listOf(data), mapOf(data.contentRoot!! to ToolManagerResult.Success(pins)), emptyMap())
+        val drift = checker.detectDrift(listOf(data), mapOf(data.contentRoot!! to ToolManagerResult.Success(pins)), emptyMap())
 
-        assertEquals(listOf("1.18.4-otp-27", "27.3.4"), tables.getValue(upgraded.name).rows.map { it.configuredVersion })
+        val (_, _, _, had, hadErlang) = drift.getValue(upgraded.name)
+        assertEquals(listOf("1.18.4-otp-27", "27.3.4"), listOf(had?.version, hadErlang?.version))
     }
 
     /** A pin of the Elixir install at [home] alone, so the SDK already on it is the one configured. */

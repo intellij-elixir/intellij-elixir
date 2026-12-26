@@ -30,7 +30,8 @@ import javax.swing.JComponent
 
 /**
  * An Elixir file's banner: its module's SDK refusal or first warning, else its umbrella's other Elixir SDK, else its Elixir
- * SDK's broken classpath, else its module's folders not marked as Mix marks them, with that condition's notice's links.
+ * SDK's broken classpath, else its module's folders not marked as Mix marks them, else how its SDKs differ from its tool
+ * manager's pins, with that condition's notice's links.
  */
 internal class Provider : EditorNotificationProvider {
     override fun collectNotificationData(
@@ -58,6 +59,7 @@ internal class Provider : EditorNotificationProvider {
             folderMarks,
             latest?.onlyWorkingElixirSdk,
             splits = splits,
+            drift = latest?.drift.orEmpty().filterKeys(module.name::equals),
         )
         // The first notice decides whether there is a banner; its condition's sentence, else its lines, what it says.
         val notice = noticesOf(answer, toolManagerAnalysis(project)).firstOrNull() ?: return null
@@ -75,7 +77,9 @@ internal class Provider : EditorNotificationProvider {
 private fun panel(project: Project, module: Module, sentence: String, notice: Notice): EditorNotificationPanel =
     EditorNotificationPanel().apply {
         text = sentence
-        val links = linksOf(project, notice) { modules -> SdkChoice.getInstance().ask(project, modules, this, focus = module) }
+        val links = linksOf(project, notice) { modules, pinsFirst ->
+            SdkChoice.getInstance().ask(project, modules, this, focus = module, pinsFirst)
+        }
         for (link in links) {
             // The panel's context at the click, once it sits in its editor.
             createActionLabel(link.label) {
