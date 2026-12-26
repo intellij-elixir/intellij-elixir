@@ -1,10 +1,10 @@
 package org.elixir_lang.code_insight
 
+import com.intellij.psi.PsiElement
 import com.intellij.testFramework.utils.parameterInfo.MockCreateParameterInfoContext
 import com.intellij.testFramework.utils.parameterInfo.MockParameterInfoUIContext
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.declaration.eachExpander
-import org.elixir_lang.psi.Arguments
 
 /** The parameter Parameter Info highlights for an argument is the one the call binds it to, with defaults left out. */
 class ParameterHighlightTest : PlatformTestCase() {
@@ -286,7 +286,7 @@ class ParameterHighlightTest : PlatformTestCase() {
         end
         """.trimIndent()
 
-    private fun presented(text: String, index: Int): MockParameterInfoUIContext<Arguments> {
+    private fun presented(text: String, index: Int): MockParameterInfoUIContext<PsiElement> {
         myFixture.configureByText("highlight.ex", text)
 
         val handler = ParameterInfo()

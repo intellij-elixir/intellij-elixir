@@ -96,7 +96,8 @@ internal class StructBraces(val struct: ElixirStructOperation?, private val writ
                         return if (struct != null || aliasStructOpening(leaf)) StructBraces(struct, written) else null
                     }
                     if (endsLine(leaf) && !continuesLine(leaf)) return null
-                    if (isCode(leaf)) written.add(leaf)
+                    // A blank fragment is a quote's own text.
+                    if (isCode(leaf) || leaf.elementType == ElixirTypes.FRAGMENT) written.add(leaf)
                 }
                 if (type in GROUP_CLOSERS) depth++ else if (type in GROUP_OPENERS) depth--
 
@@ -232,9 +233,13 @@ private fun continuesLine(newline: PsiElement): Boolean {
 
     return last.elementType.let { it == ElixirTypes.COMMA || it == ElixirTypes.KEYWORD_PAIR_COLON } ||
         last?.let(::bracket) in GROUP_OPENERS ||
-        last?.parent is Operator ||
-        nextCodeLeaf(newline)?.parent is Operator
+        isOperator(last) ||
+        isOperator(nextCodeLeaf(newline))
 }
+
+/** Whether [leaf] is an operator's. A `=>` has no node of its own. */
+private fun isOperator(leaf: PsiElement?): Boolean =
+    leaf?.parent is Operator || leaf.elementType == ElixirTypes.ASSOCIATION_OPERATOR
 
 /**
  * [leaf]'s type, but none for a `fn`, `do` or `end` that is a keyword's key, as `do:` is, or the name after a `.`, as in
