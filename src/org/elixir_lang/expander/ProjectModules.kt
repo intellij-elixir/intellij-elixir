@@ -1054,7 +1054,7 @@ internal class ProjectModules(private val project: Project) {
 
         val loaded = Loaded(inputs, modules, uncompiled, expansion.unfollowedRan, stamps, followedBy(expansion, modules), readBy)
 
-        val indexed = if (records) Indexed(expansion, envs!!, receivers!!, lowering, quoted!!.apply { seal() }) else null
+        val indexed = if (records) Indexed(expansion, envs!!.apply { seal() }, receivers!!, lowering, quoted!!.apply { seal() }) else null
 
         return Held(loaded, expansion, results, transient, indexed)
     }

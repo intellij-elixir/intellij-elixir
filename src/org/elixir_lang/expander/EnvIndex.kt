@@ -3,6 +3,7 @@ package org.elixir_lang.expander
 import com.intellij.openapi.util.TextRange
 import org.elixir_lang.declaration.Uncertain
 import org.elixir_lang.lowering.ElixirAst
+import java.util.IdentityHashMap
 
 /**
  * The env each node of a file's expansion was entered in, by the node's origin. A node entered more than once keeps the
@@ -13,7 +14,7 @@ import org.elixir_lang.lowering.ElixirAst
 internal class EnvIndex(private val top: Env) {
     /** @property body where the call's `do` body ([doBody]) is written, `null` where it has none */
     private class Entry(val start: Int, val end: Int, val env: Env, val body: TextRange?) {
-        /** How the node dispatched first, where it has a [body], or `null`. */
+        /** How the node entered first dispatched, `null` where it didn't. */
         var dispatch: Dispatch? = null
 
         /** Where its expansion stopped, at an error or at what isn't ported: that node's start, or `null`. */
@@ -49,6 +50,12 @@ internal class EnvIndex(private val top: Env) {
 
     private val byRange = LinkedHashMap<Long, Entry>()
 
+    /**
+     * The entry of each node entered first at its origin, until [seal]: a macro's evaluation dispatches nodes it rebuilt
+     * at the macro call's origin before the call itself.
+     */
+    private var byNode: IdentityHashMap<ElixirAst, Entry>? = IdentityHashMap()
+
     /** The entries by start, outermost first, each with the index of the nearest entry before it that contains it. */
     private class Sorted(val entries: List<Entry>, val enclosing: IntArray)
 
@@ -59,13 +66,18 @@ internal class EnvIndex(private val top: Env) {
         val origin = node.meta.origin
         byRange.computeIfAbsent(key(origin.startOffset, origin.endOffset)) {
             Entry(origin.startOffset, origin.endOffset, env, (node as? ElixirAst.Call)?.let(::doBody)?.meta?.origin)
+                .also { byNode?.put(node, it) }
         }
         sorted = null
     }
 
     fun dispatched(node: ElixirAst, dispatch: Dispatch) {
-        val origin = node.meta.origin
-        byRange[key(origin.startOffset, origin.endOffset)]?.takeIf { it.body != null && it.dispatch == null }?.dispatch = dispatch
+        byNode?.get(node)?.takeIf { it.dispatch == null }?.dispatch = dispatch
+    }
+
+    /** Drops what only the run needs. */
+    fun seal() {
+        byNode = null
     }
 
     fun left(node: ElixirAst, expansion: Expansion) {
@@ -96,6 +108,13 @@ internal class EnvIndex(private val top: Env) {
 
     /** Whether a node whose origin is exactly [range] was entered, so [at] gives its own env, not an enclosing node's. */
     fun entered(range: TextRange): Boolean = byRange.containsKey(key(range.startOffset, range.endOffset))
+
+    /** Whether the node entered first with the origin [range] was expanded as a macro's call. */
+    fun expandedAsMacro(range: TextRange): Boolean =
+        when (byRange[key(range.startOffset, range.endOffset)]?.dispatch?.kind) {
+            Dispatch.Kind.IMPORTED_MACRO, Dispatch.Kind.REMOTE_MACRO, Dispatch.Kind.LOCAL_MACRO -> true
+            Dispatch.Kind.IMPORTED_FUNCTION, Dispatch.Kind.REMOTE_FUNCTION, Dispatch.Kind.LOCAL_FUNCTION, null -> false
+        }
 
     /** [range]'s env as [placed] reads it. */
     fun at(range: TextRange): Env = placed(range).env
