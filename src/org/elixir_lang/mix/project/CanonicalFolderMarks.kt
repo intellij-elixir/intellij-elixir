@@ -56,13 +56,24 @@ data class CanonicalFolder(
 fun canonicalFolderMarks(project: Project, folder: VirtualFile): List<CanonicalFolder> {
     val mixExs = folder.findChild(MIX_EXS)?.let(PsiManager.getInstance(project)::findFile) as? ElixirFile
         ?: return CANONICAL_FOLDER_MARKS
+    return canonicalFolderMarks(mixExs, mixExs.virtualFile)
+}
+
+/** The folders the Mix project of [mixExsFile] marks, read with no project, as an import reads it before there is one. */
+internal fun canonicalFolderMarks(mixExsFile: VirtualFile): List<CanonicalFolder> =
+    readWithNoProject(mixExsFile) { mixExs -> canonicalFolderMarks(mixExs, mixExsFile) } ?: CANONICAL_FOLDER_MARKS
+
+/** What [mixExs], read from [mixExsFile], marks in the folder of that file. */
+@RequiresReadLock
+private fun canonicalFolderMarks(mixExs: ElixirFile, mixExsFile: VirtualFile): List<CanonicalFolder> {
+    val folder = mixExsFile.parent
     val sources = CompiledFiles.sources(mixExs)?.distinct()?.singleOrNull() ?: return CANONICAL_FOLDER_MARKS
     val excluded = CANONICAL_FOLDER_MARKS.filter { it.folderMark == FolderMark.EXCLUDED }
     if (sources.umbrella) return excluded
     val testPaths = (ProjectKeywords.testPaths(mixExs) as? ProjectKeywords.Reading.Written)?.value
         ?: return CANONICAL_FOLDER_MARKS
 
-    fun pathOf(written: String) = ConfigFiles.configFilePath(mixExs.virtualFile, written)
+    fun pathOf(written: String) = ConfigFiles.configFilePath(mixExsFile, written)
     fun marked(written: String, folderMark: FolderMark): CanonicalFolder? {
         val path = pathOf(written)
         if (!Umbrellas.isAtOrUnder(path, folder.path)) return null

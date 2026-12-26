@@ -211,6 +211,14 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
         assertEmpty("module files under backend/deps", filesUnder(File(dir, "backend/deps")).filter { it.endsWith(".iml") })
     }
 
+    fun testAFirstOpenMakesNoModuleForATestFixture() = assertATestFixtureGetsNoModule()
+
+    fun testOnIntelliJIdeaAFirstOpenMakesNoModuleForATestFixture() {
+        onIntelliJIdea()
+
+        assertATestFixtureGetsNoModule()
+    }
+
     fun testOnIntelliJIdeaEachAppBelowTheFolderGetsAnElixirModuleWithoutTheFacet() {
         onIntelliJIdea()
 
@@ -349,6 +357,20 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
         }
     }
 
+    /** Opened, a folder with a test fixture `x` of its own project and one of `backend`'s, gets `backend`'s module alone. */
+    private fun assertATestFixtureGetsNoModule() {
+        val dir = createTempDir("mix_fixture")
+        for (project in listOf("", "backend/")) {
+            FileUtil.writeToFile(File(dir, "${project}mix.exs"), mixExs(project.removeSuffix("/").ifEmpty { "test_app" }))
+            FileUtil.writeToFile(File(dir, "${project}test/fixtures/x/mix.exs"), mixExs("x"))
+        }
+        writtenFolder(dir)
+
+        configureDirectory(dir)
+
+        assertEquals(setOf(module.name, "backend"), modules().map(Module::getName).toSet())
+    }
+
     private fun elixirSdkNotices(): List<Pair<String, String>> =
         notifiedOn(project.messageBus, testRootDisposable) { it.title to it.content }
 
@@ -409,7 +431,7 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
         for ((path, app) in mixExsToApp) {
             FileUtil.writeToFile(File(dir, path), mixExs(app))
         }
-        val found = org.elixir_lang.mix.Project.findOtpApps(writtenFolder(dir), EmptyProgressIndicator())
+        val found = org.elixir_lang.mix.Project.findOtpApps(null, writtenFolder(dir), EmptyProgressIndicator())
         assertEquals("the apps the scan finds", mixExsToApp.map { it.second }.toSet(), found.map(OtpApp::name).toSet())
     }
 

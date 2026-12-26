@@ -7,6 +7,7 @@ import com.intellij.testFramework.common.runAll
 import com.intellij.testFramework.replaceService
 import com.intellij.testFramework.runInEdtAndWait
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.mix.Project.moduleFilePath
 import org.elixir_lang.mix.project.BaseModuleShape
 import org.elixir_lang.mix.project.ModuleShape
 import org.elixir_lang.sdk.ProcessOutput
@@ -29,10 +30,8 @@ abstract class SmallIdeFacetHeavyTestCase : HeavyTestCase() {
         )
     }
 
-    // Only Module.getModuleFilePath names the .iml.
-    @Suppress("UnstableApiUsage")
     protected fun savedModuleFile(): String {
         PlatformTestUtil.saveProject(project, true)
-        return FileUtil.loadFile(File(module.moduleFilePath))
+        return FileUtil.loadFile(File(moduleFilePath(module)))
     }
 }

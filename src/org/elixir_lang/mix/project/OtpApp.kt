@@ -1,7 +1,6 @@
 package org.elixir_lang.mix.project
 
 import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.util.Computable
 import com.intellij.openapi.vfs.VfsUtil
@@ -41,9 +40,7 @@ private fun text(virtualFile: VirtualFile): String = computeReadAction {
 }
 
 class OtpApp(val root: VirtualFile, appMixFile: VirtualFile) {
-    val deps = mutableSetOf<String>()
     var ideaModuleFile: VirtualFile? = null
-    var module: Module? = null
     val name = app(appMixFile)
 
     override fun toString(): String = "$name ($root)"

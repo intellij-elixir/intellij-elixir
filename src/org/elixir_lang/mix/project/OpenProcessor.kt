@@ -3,6 +3,7 @@ package org.elixir_lang.mix.project
 import com.intellij.ide.impl.OpenProjectTask
 import com.intellij.ide.impl.ProjectUtil
 import com.intellij.openapi.application.EDT
+import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ex.ProjectManagerEx
 import com.intellij.openapi.vfs.VirtualFile
@@ -15,6 +16,7 @@ import org.elixir_lang.mix.Project.createModulesForOtpApps
 import org.elixir_lang.mix.Project.findOtpApps
 import org.elixir_lang.mix.Project.isMixProject
 import org.elixir_lang.mix.Project.saveModules
+import org.elixir_lang.mix.project.found.SeenMixProjects
 import javax.swing.Icon
 
 /**
@@ -46,11 +48,12 @@ class OpenProcessor : ProjectOpenProcessor() {
         val project = ProjectManagerEx.getInstanceEx().openProjectAsync(path, options) ?: return null
 
         if (isNewProject) {
-            val otpApps = findOtpApps(dir)
+            val otpApps = findOtpApps(project, dir)
             withContext(Dispatchers.EDT) {
                 createModulesForOtpApps(project, otpApps, null, dir)
                 ModuleShape.getInstance().projectSettings(project)
             }
+            project.service<SeenMixProjects>().seed(otpApps.map(OtpApp::root))
             saveModules(project)
         }
 

@@ -69,7 +69,9 @@ class ReconfigureModuleSetupAction : AnAction() {
 
                 for (contentEntry in model.contentEntries) {
                     val root = mixRoots[contentEntry.url] ?: continue
-                    added += applyMarks(contentEntry, ProjectModuleSetupValidator.foldersToMark(project, root, contentRootUrls))
+                    val actualMarks = ProjectModuleSetupValidator.actualMarks(contentEntry)
+                    val folders = ProjectModuleSetupValidator.foldersToMark(project, root, contentRootUrls, actualMarks)
+                    added += applyMarks(contentEntry, actualMarks, folders)
                 }
 
                 if (added > 0) {
@@ -90,11 +92,14 @@ class ReconfigureModuleSetupAction : AnAction() {
 
     /**
      * Applies [folders]' marks to [contentEntry] by URL, even where a folder is not yet on disk. A folder whose mark, as
-     * [ProjectModuleSetupValidator.actualMarks] reads it, is already correct is left untouched; a source folder loses
+     * [actualMarks] gives it, is already correct is left untouched; a source folder loses
      * any other source mark or exclusion; a missing exclusion is added. Returns the number of marks added or replaced.
      */
-    private fun applyMarks(contentEntry: ContentEntry, folders: List<ProjectModuleSetupValidator.MixFolder>): Int {
-        val actualMarks = ProjectModuleSetupValidator.actualMarks(contentEntry)
+    private fun applyMarks(
+        contentEntry: ContentEntry,
+        actualMarks: ProjectModuleSetupValidator.FolderMarks,
+        folders: List<ProjectModuleSetupValidator.MixFolder>,
+    ): Int {
         var added = 0
 
         for ((url, _, folderMark) in folders) {

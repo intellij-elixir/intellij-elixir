@@ -11,6 +11,7 @@ import com.intellij.testFramework.VfsTestUtil
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
 import org.elixir_lang.mix.project.mixExsReturning
+import org.elixir_lang.mix.project.phoenixMixExs
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import com.intellij.openapi.application.WriteAction
@@ -428,6 +429,44 @@ class ReconfigureModuleSetupActionTest : PlatformTestCase() {
         assertTrue(
             "dev_app/dev should be Sources, got: ${entry.sourceFolders.map { it.url }}",
             entry.sourceFolders.any { it.url.endsWith("/dev_app/dev") && !it.isTestSource },
+        )
+    }
+
+    fun testReconfigureCorrectsTestSupportMarkedSourcesInAMarkedTest() {
+        assertTrue("test/support is a test source", isTestSourceOnceReconfigured(testSupportMarkedAsTests = false))
+    }
+
+    fun testReconfigureKeepsTestSupportMarkedTestSourcesInAMarkedTest() {
+        assertTrue("test/support is a test source", isTestSourceOnceReconfigured(testSupportMarkedAsTests = true))
+    }
+
+    /** Whether the mark on `test/support`, in a `test` marked Test Sources, is Test Sources after a Reconfigure. */
+    private fun isTestSourceOnceReconfigured(testSupportMarkedAsTests: Boolean): Boolean {
+        val root = addMixContentEntry("phoenix_app", listOf("lib", "test/support"), phoenixMixExs()) { content, rootUrl ->
+            content.addSourceFolder("$rootUrl/test", true)
+            content.addSourceFolder("$rootUrl/test/support", testSupportMarkedAsTests)
+        }
+
+        runReconfigure(project)
+
+        val content = ModuleRootManager.getInstance(module).contentEntries.single { it.file == root }
+        return content.sourceFolders.single { it.url == "${root.url}/test/support" }.isTestSource
+    }
+
+    fun testReconfigureMarksASourceFolderBelowOneTheUserMarkedTestSources() {
+        val root = addMixContentEntry(
+            "parsing", listOf("lib/parser/gen"), mixExsReturning("[app: :parsing, elixirc_paths: [\"lib\", \"lib/parser/gen\"]]"),
+        ) { content, rootUrl ->
+            content.addSourceFolder("$rootUrl/lib", false)
+            content.addSourceFolder("$rootUrl/lib/parser", true)
+        }
+
+        runReconfigure(project)
+
+        val content = ModuleRootManager.getInstance(module).contentEntries.single { it.file == root }
+        assertEquals(
+            mapOf("lib" to false, "lib/parser" to true, "lib/parser/gen" to false),
+            content.sourceFolders.associate { it.url.removePrefix("${root.url}/") to it.isTestSource }.filterKeys { it.startsWith("lib") },
         )
     }
 

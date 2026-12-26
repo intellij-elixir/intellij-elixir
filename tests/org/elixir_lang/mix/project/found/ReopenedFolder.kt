@@ -1,0 +1,183 @@
+package org.elixir_lang.mix.project.found
+
+import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.module.Module
+import com.intellij.openapi.module.ModuleManager
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.testFramework.StartupActivityTestUtil
+import com.intellij.testFramework.closeProjectAsync
+import com.intellij.testFramework.runInEdtAndWait
+import junit.framework.TestCase.assertEquals
+import junit.framework.TestCase.assertTrue
+import kotlinx.coroutines.runBlocking
+import org.elixir_lang.isElixirModule
+import org.elixir_lang.junit.read
+import org.elixir_lang.junit.settleSdkNotices
+import org.elixir_lang.mix.Project.saveModules
+import org.elixir_lang.mix.project.MIX_EXS
+import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
+import org.elixir_lang.mix.project.fileOpen
+import org.elixir_lang.mix.project.mixExs
+import org.elixir_lang.mix.project.mixExsReturning
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.io.path.createDirectories
+import kotlin.io.path.createParentDirectories
+import kotlin.io.path.deleteExisting
+import kotlin.io.path.invariantSeparatorsPathString
+import kotlin.io.path.readText
+import kotlin.io.path.relativeTo
+import kotlin.io.path.writeText
+
+/** The folder [name] in [parent], opened as a project, closed, changed on disk and opened again, as between runs of the IDE. */
+internal class ReopenedFolder(parent: Path, name: String = "work") {
+    val path: Path = parent.resolve(name).createDirectories()
+
+    /** Writes each of [files], to its path from the folder, on disk alone. */
+    fun write(vararg files: Pair<String, String>) {
+        for ((file, text) in files) path.resolve(file).normalize().createParentDirectories().writeText(text)
+    }
+
+    /** Links [link] to [target], a path from the folder [link] is in. */
+    fun link(link: String, target: String) {
+        Files.createSymbolicLink(path.resolve(link).createParentDirectories(), Path.of(target))
+    }
+
+    fun delete(vararg files: String) = files.forEach { path.resolve(it).deleteExisting() }
+
+    /** What [body] gives of the project [open] opens here, its startup activities and SDK notices done; saved as it closes. */
+    fun <T> opened(open: (Path) -> Project = ::fileOpen, body: (Project) -> T): T {
+        val project = open(path)
+        try {
+            @Suppress("DEPRECATION")
+            StartupActivityTestUtil.waitForProjectActivitiesToComplete(project)
+            settleSdkNotices(project)
+            return body(project)
+        } finally {
+            closeSaved(project)
+        }
+    }
+
+    /** Each module, by name, to its content roots by path from the folder, "." for the folder itself, once opened. */
+    fun modulesOnceOpened(): Map<String, List<String>> = opened(body = ::modules)
+
+    fun modules(project: Project): Map<String, List<String>> = read {
+        ModuleManager.getInstance(project).modules.associate { module ->
+            module.name to ModuleRootManager.getInstance(module).contentRoots.map { it.toNioPath().relativeTo(path).invariantSeparatorsPathString.ifEmpty { "." } }
+        }
+    }
+
+    /** The module files `modules.xml` names, as it writes them. */
+    fun moduleFiles(): Set<String> =
+        Regex("filepath=\"([^\"]+)\"").findAll(path.resolve(".idea/modules.xml").readText()).mapTo(sortedSetOf()) { it.groupValues[1] }
+}
+
+/** Closes [project] with its settings and modules on disk, as an exit of the IDE leaves them. */
+internal fun closeSaved(project: Project) = runBlocking {
+    saveModules(project)
+    project.closeProjectAsync()
+}
+
+internal fun moduleNamed(project: Project, name: String): Module =
+    ModuleManager.getInstance(project).findModuleByName(name)
+        ?: error("no module $name among ${ModuleManager.getInstance(project).modules.map(Module::getName)}")
+
+/** Removes the module [name], as Project Structure does. */
+internal fun removeModule(project: Project, name: String) = runInEdtAndWait {
+    ModuleManager.getInstance(project).disposeModule(moduleNamed(project, name))
+}
+
+/** A `modules.xml` naming [files], each by its path from the project's folder. */
+internal fun modulesXml(vararg files: String): String = files.joinToString(
+    "\n",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project version=\"4\">\n  <component name=\"ProjectModuleManager\">\n    <modules>\n",
+    "\n    </modules>\n  </component>\n</project>\n",
+) { file -> $$"      <module fileurl=\"file://$PROJECT_DIR$/$$file\" filepath=\"$PROJECT_DIR$/$$file\" />" }
+
+/** The file of a module of [type] rooted where the file is, [marks] in its content root. */
+internal fun moduleFile(type: String, marks: String = ""): String = $$"""<?xml version="1.0" encoding="UTF-8"?>
+<module type="$$type" version="4">
+  <component name="NewModuleRootManager" inherit-compiler-output="true">
+    <content url="file://$MODULE_DIR$">$$marks</content>
+    <orderEntry type="sourceFolder" forTests="false" />
+  </component>
+</module>
+"""
+
+/** A Mix project added beside the opened one while it was closed gets its module, below [parent]. */
+internal fun assertAMixProjectAddedWhileClosedGetsItsModule(parent: Path) {
+    val folder = ReopenedFolder(parent)
+    folder.write("mix.exs" to MIX_EXS)
+    assertEquals(mapOf("test_app" to listOf(".")), folder.modulesOnceOpened())
+
+    folder.write("extra/mix.exs" to mixExs("extra"))
+
+    folder.opened { project ->
+        assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modules(project))
+        assertIsAnElixirModuleWithItsMixFoldersMarked(moduleNamed(project, "extra"))
+    }
+}
+
+/**
+ * A project below [parent] cloned with its `modules.xml` and none of the module files it names: each that is a Mix
+ * project's gets its content root back, as [assertMade] expects of it, in the file `modules.xml` names.
+ */
+internal fun assertUncommittedModuleFilesAreMadeAgain(parent: Path, assertMade: (Module) -> Unit) {
+    val folder = ReopenedFolder(parent, "hub")
+    folder.write(
+        ".idea/modules.xml" to
+            modulesXml(
+                ".idea/docs.iml", ".idea/hub.iml", "apps/alpha/alpha.iml", "apps/beta/beta.iml",
+                "apps/delta/another.iml", "apps/delta/delta_app.iml", "../shared/shared.iml",
+            ),
+        "mix.exs" to mixExsReturning("[app: :hub_umbrella, apps_path: \"apps\"]"),
+        "apps/alpha/mix.exs" to mixExs("alpha"),
+        "apps/beta/mix.exs" to mixExs("beta"),
+        "apps/delta/mix.exs" to mixExs("delta_app"),
+        "../shared/mix.exs" to mixExs("shared"),
+    )
+    val files = folder.moduleFiles()
+
+    folder.opened { project ->
+        assertEquals(
+            mapOf(
+                "docs" to emptyList(),
+                "hub" to listOf("."),
+                "alpha" to listOf("apps/alpha"),
+                "beta" to listOf("apps/beta"),
+                "another" to emptyList(),
+                "delta_app" to listOf("apps/delta"),
+                "shared" to listOf("../shared"),
+            ),
+            folder.modules(project),
+        )
+        for (app in listOf("alpha", "beta", "delta_app", "shared")) assertIsAnElixirModuleWithItsMixFoldersMarked(moduleNamed(project, app))
+        for (made in listOf("hub", "alpha", "beta", "delta_app", "shared")) assertMade(moduleNamed(project, made))
+    }
+    assertEquals("the module files modules.xml names", files, folder.moduleFiles())
+}
+
+/** The umbrella `hub`, with the app `alpha`, below [parent]. */
+internal fun umbrellaFolder(parent: Path): ReopenedFolder = ReopenedFolder(parent, "hub").apply {
+    write("mix.exs" to UMBRELLA_MIX_EXS, "apps/alpha/mix.exs" to mixExs("alpha"))
+}
+
+/** What [given] gives `hub` and `alpha` of [umbrellaFolder], the new app `beta` has once the project opens again, as [assertTaken] expects. */
+internal fun assertANewUmbrellaAppTakes(parent: Path, given: (List<Module>) -> Unit, assertTaken: (Module) -> Unit) {
+    val folder = umbrellaFolder(parent)
+    folder.opened { project ->
+        runInEdtAndWait { WriteAction.run<Throwable> { given(listOf("hub", "alpha").map { moduleNamed(project, it) }) } }
+    }
+
+    folder.write("apps/beta/mix.exs" to mixExs("beta"))
+
+    folder.opened { project -> assertTaken(moduleNamed(project, "beta")) }
+}
+
+private fun assertIsAnElixirModuleWithItsMixFoldersMarked(module: Module) = read {
+    assertTrue("${module.name} is an Elixir module", module.isElixirModule())
+    val contentEntry = ModuleRootManager.getInstance(module).contentEntries.single()
+    val isTestSource = contentEntry.sourceFolders.associate { it.url to it.isTestSource }
+    assertEquals("${module.name}'s source folders", mapOf("${contentEntry.url}/lib" to false, "${contentEntry.url}/test" to true), isTestSource)
+}
