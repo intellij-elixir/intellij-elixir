@@ -434,6 +434,8 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
         SdksService.getInstance()!!.resetForTests()
         model().addSdk(erlang)
         setFacetSdk(elixir)
+        // Building the watch on this home can need a write action, which would wait for the read held below.
+        SdkFixtures.awaitWatched("precondition: the watch is built", elixir.homePath!!)
         val held = RecordedReads.Held(erlang.homePath!!, 1)
         Disposer.register(testRootDisposable, held::release)
         val slow = object : WslCompatService by MockWslCompatService() {
