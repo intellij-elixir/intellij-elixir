@@ -9,12 +9,14 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.declaration.expanderPathOn
+import org.elixir_lang.expander.Env
 import org.elixir_lang.expander.EnvAtom
 import org.elixir_lang.expander.ExpanderWarmUp
 import org.elixir_lang.expander.ImportMatch
 import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.expander.ReceiverIndex
 import org.elixir_lang.expander.SdkInputs
+import org.elixir_lang.expander.TemplateRun
 import org.elixir_lang.expander.findImportByNameArity
 import org.elixir_lang.injection.sigilInjection
 import org.elixir_lang.lowering.Lowering
@@ -23,7 +25,7 @@ import org.elixir_lang.psi.Sigil
 import org.elixir_lang.psi.call.Call
 
 /**
- * What an element of a setting or a read names in the env `at` compiles in, which [place] gives. Each answer is `null`
+ * What an element of a setting or a read names at `at`, which [place] gives. Each answer is `null`
  * while the expander's path is closed, in dumb mode, where the file's SDK gives no inputs, where the expander may not run
  * on this thread and the file's expansion isn't held, and where the file's expansion did not reach `at`.
  */
@@ -33,7 +35,7 @@ internal object KeyAtom {
     fun of(key: PsiElement, at: PsiElement? = place(key)): String? {
         if (at == null) return null
         val expanded = expanded(at) ?: return null
-        val env = expanded.indexed.envs.atReached(at.textRange) ?: return null
+        val env = env(key, at, expanded.indexed) ?: return null
 
         return expanded.lowering(key)?.let { lowering -> EnvAtom.of(key, env, lowering, expanded.inputs, expanded.holder, expanded.file) }
     }
@@ -47,7 +49,7 @@ internal object KeyAtom {
         val expanded = expanded(at) ?: return null
         val indexed = expanded.indexed
         val written = indexed.takeIf { qualifier.containingFile == expanded.file }
-        val env = indexed.envs.atReached(at.textRange)
+        val env = env(qualifier, at, indexed)
         val recorded = written?.receivers?.at(qualifier) ?: ReceiverIndex.Receiver.Unreached
         if (env == null && recorded == ReceiverIndex.Receiver.Unreached) return null
         val lowering = expanded.lowering(qualifier) ?: return null
@@ -68,20 +70,36 @@ internal object KeyAtom {
     @RequiresReadLock
     fun importOf(call: Call, name: String, arity: Int, at: PsiElement): ImportMatch? =
         expanded(at)?.let { expanded ->
-            expanded.indexed.envs.atReached(at.textRange)?.let { env ->
+            env(call, at, expanded.indexed)?.let { env ->
                 expanded.lowering(call)?.let { lowering ->
                     findImportByNameArity(lowering.lower(call).meta, name, arity, emptyList(), env, expanded.inputs.level)
                 }
             }
         }
 
+    /** The env that names [element], whose [place] is [at]; `null` where the expansion [indexed] did not reach [at]. */
+    @RequiresReadLock
+    private fun env(element: PsiElement, at: PsiElement, indexed: ProjectModules.Indexed): Env? =
+        (at as? Sigil)
+            ?.takeIf { element.containingFile != it.containingFile }
+            ?.let { (TemplateRun.reading(element, it) as? TemplateRun.Reading.In)?.placed?.env }
+            ?: indexed.envs.atReached(at.textRange)
+
     /**
-     * Where the env that names [element] is: [element] itself, or, in a template [sigil] holds, what
-     * [TemplateReads.placeOf] gives, which is `null` where only the template's own Elixir could tell.
+     * Where the env that names [element] is: [element] itself, or, in a template [sigil] holds, [sigil]; `null` where the
+     * template's own Elixir may change what it names.
      */
     @RequiresReadLock
     fun place(element: PsiElement, sigil: Sigil? = injectedSigil(element)): PsiElement? =
-        if (sigil == null) element else TemplateReads.placeOf(element, sigil)
+        if (sigil == null) {
+            element
+        } else {
+            when (val reading = TemplateRun.reading(element, sigil)) {
+                TemplateRun.Reading.ChangedByTemplate -> null
+                is TemplateRun.Reading.In -> sigil.takeIf { reading.placed.uncertain == null }
+                TemplateRun.Reading.NotCompiled -> sigil.takeUnless { TemplateRun.mayRename(element, sigil) }
+            }
+        }
 
     /**
      * What this object's answers for [file]'s elements depend on beyond [file]'s own text: its expansion's env index,

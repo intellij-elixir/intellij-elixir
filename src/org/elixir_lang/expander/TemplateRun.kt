@@ -261,6 +261,18 @@ internal class TemplateRun private constructor(
             }
         }
 
+        /**
+         * Whether the template's own Elixir may change what [element] names, by its text alone, where [reading] gives
+         * [Reading.NotCompiled]. That doesn't say so, as this reads every call in the template.
+         */
+        @RequiresReadLock
+        fun mayRename(element: PsiElement, sigil: Sigil): Boolean {
+            val written = element.stripAccessExpressionAndParentheses()
+
+            return !isNamedAlone(written) &&
+                ownElixir(element.containingFile, sigil, run = null).changedBefore(written, element.textRange.startOffset)
+        }
+
         /** Whether [written] is an atom or `__MODULE__`, neither of which is named through an alias or an import. */
         private fun isNamedAlone(written: PsiElement?): Boolean =
             written is ElixirAtom || written is Call && __MODULE__.`is`(written)

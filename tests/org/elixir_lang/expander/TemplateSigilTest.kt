@@ -28,6 +28,7 @@ import org.elixir_lang.declaration.DefinedStruct
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.Use
+import org.elixir_lang.declaration.eachExpanderSetting
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.declaration.enableHtmlInjection
 import org.elixir_lang.declaration.underTheAssertionKey
@@ -41,6 +42,7 @@ import org.elixir_lang.lowering.LoweringCounters
 import org.elixir_lang.model.psi.config.KeyAtom
 import org.elixir_lang.model.psi.config.caret
 import org.elixir_lang.psi.QualifiableAlias
+import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
 
 /**
@@ -147,6 +149,11 @@ class TemplateSigilTest : LegSdkFixtureTestCase() {
     fun testRenameAndFindUsagesOfARemoteFunctionStartInATildeH() =
         assertRenamesAndFinds("{Formats.f<caret>mt(item)}", definedIn = FORMATS)
 
+    /** A qualified call that aliases nothing leaves the template's names as they are, whatever the host's `use` aliased. */
+    fun testAConfigKeyReadAfterAQualifiedCallGoesToItsSetting() = assertGoesToTheSetting("")
+
+    fun testAConfigKeyReadAfterARequireAndAQualifiedCallGoesToItsSetting() = assertGoesToTheSetting("<% require Logger %>")
+
     /** `Repo` is what the `use` aliased it to, after the host's own `alias`. */
     fun testAnAliasInATildeHIsTheOneTheUseMadeLast() {
         demo() ?: return
@@ -206,6 +213,49 @@ class TemplateSigilTest : LegSdkFixtureTestCase() {
 
         assertEquals(HIDE, goTo())
     }
+
+    /** A config read through an alias a macro in the template brings in is read. */
+    fun testAConfigKeyReadThroughAMacrosAliasGoesToItsSetting() {
+        demo() ?: return
+        demoFile(HELPERS, HELPERS_TEXT)
+        held(host("<% Application |> Helpers.install() %><p>{Repo.get_env(:demo, :generators)}</p>", "require Helpers"))
+        caretIn(CALLER, "(:demo, :gene<caret>rators)")
+
+        assertEquals("config.exs:25", goTo())
+    }
+
+    /** `late` can't be expanded, and makes `Repo` another module. */
+    fun testAConfigKeyAfterAMacroThatIsNotExpandedIsUnknown() {
+        demo() ?: return
+        demoFile(HELPERS, HELPERS_TEXT)
+        demoFile("lib/late.ex", LATE_TEXT)
+        val file = host("<% Helpers.install_alias() %>{Repo}<% Late.late() %><p>{Repo}</p>", "require Helpers\n  require Late")
+        held(file)
+
+        assertEquals(listOf("Elixir.Second.Repo", null), listOf("{Repo}<%", "{Repo}</p>").map { read { KeyAtom.of(aliasAt(file, it)) } })
+    }
+
+    fun testAConfigReadThroughAnAtomAfterAMacroThatIsNotExpandedGoesToItsSetting() =
+        assertGoesToTheSetting(
+            NOT_EXPANDED,
+            "{:application.get_env(:demo, :generators)}",
+            "require Helpers\n  require Late",
+            mapOf(HELPERS to HELPERS_TEXT, "lib/late.ex" to LATE_TEXT),
+        )
+
+    fun testAModuleKeyAfterAMacroThatIsNotExpandedIsTheHosts() {
+        demo() ?: return
+        demoFile(HELPERS, HELPERS_TEXT)
+        demoFile("lib/late.ex", LATE_TEXT)
+        val file = host("$NOT_EXPANDED<p>{__MODULE__}</p>", "require Helpers\n  require Late")
+        held(file)
+        val written = InjectedLanguageManager.getInstance(project).findInjectedElementAt(file, file.text.indexOf("__MODULE__"))
+
+        assertEquals("Elixir.Host", read { KeyAtom.of(PsiTreeUtil.getParentOfType(written, Call::class.java)!!) })
+    }
+
+    fun testAConfigReadThroughAnAtomInAModuleTheTemplateDefinesGoesToItsSetting() =
+        assertGoesToTheSetting("", "<% defmodule Inner do def f, do: :application.get_env(:demo, :generators) end %>")
 
     fun testACallAfterAMacroOfTheHostsOwnAnswersFromTheIndex() =
         assertHideFromTheIndex("<% own_imports() %>", setup = "defmacrop own_imports, do: quote(do: import(Other))")
@@ -531,6 +581,25 @@ class TemplateSigilTest : LegSdkFixtureTestCase() {
         assertEquals(texts, 2, Regex("\\bshown\\(item\\)").findAll(texts).count())
     }
 
+    private fun assertGoesToTheSetting(
+        before: String,
+        read: String = "{Integer.to_string(@n)}{Application.get_env(:demo, :generators)}",
+        setup: String = "",
+        files: Map<String, String> = emptyMap(),
+    ) {
+        demo() ?: return
+        files.forEach { (path, text) -> demoFile(path, text) }
+        val file = host("$before<p>$read</p>", setup)
+        val landed = mutableListOf<String>()
+        eachExpanderSetting(myFixture.testRootDisposable) { setting ->
+            if (setting == "on") held(file)
+            caretIn(CALLER, "(:demo, :gene<caret>rators)")
+            landed += "$setting: ${goTo()}"
+        }
+
+        assertEquals("off: config.exs:25\non: config.exs:25", landed.joinToString("\n"))
+    }
+
     /** `lib/caller.ex`: a module of the demo's HTML helpers, [setup] and [body], whose `render/1` is a `~H` of [template]. */
     private fun host(template: String, setup: String = "", body: String = ""): PsiFile =
         demoFile(
@@ -591,6 +660,11 @@ class TemplateSigilTest : LegSdkFixtureTestCase() {
         const val HELPERS = "lib/helpers.ex"
         const val HELPERS_TEXT = "defmodule Helpers do\n  defmacro install_alias, do: quote(do: alias(Second.Repo))\n" +
             "  defmacro install(module), do: quote(do: alias(unquote(module), as: Repo))\n  defmacro same(x), do: x\n  def none, do: nil\nend\n"
+        const val LATE_TEXT = "defmodule Late do\n  defmacro late do\n    :erlang.send(:erlang.self(), :sent)\n" +
+            "    receive do :sent -> quote(do: alias(Third.Repo)) after 0 -> nil end\n  end\nend\n"
+
+        /** A macro that makes an alias, then one that can't be expanded. */
+        const val NOT_EXPANDED = "<% Helpers.install_alias() %><% Late.late() %>"
         const val HIDE = "core_components.ex:468"
     }
 }
