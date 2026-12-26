@@ -1,7 +1,7 @@
 package org.elixir_lang.lowering
 
 import com.intellij.openapi.progress.ProgressManager
-import org.elixir_lang.expander.ARGUMENTLESS_SPECS
+import org.elixir_lang.expander.isBuiltInSpec
 import org.elixir_lang.expander.isCall
 import org.elixir_lang.language_level.ElixirLanguageFeature.QUOTED_LITERAL_BITSTRING
 import org.elixir_lang.language_level.ElixirLanguageFeature.QUOTED_LITERAL_MODULE
@@ -46,15 +46,11 @@ object QuotedLiteral {
         ProgressManager.checkCanceled()
 
         if (modifier !is ElixirAst.Call) return false
+        val name = (modifier.callee as? ElixirAst.Literal.Atom)?.name ?: return false
         val arguments = modifier.arguments.orEmpty()
 
-        return when ((modifier.callee as? ElixirAst.Literal.Atom)?.name) {
-            "-" -> arguments.size == 2 && arguments.all(::isModifier)
-            "size", "unit" -> arguments.singleOrNull() is ElixirAst.Literal.Integer
-            "*" -> arguments.size == 2 && arguments.all { it is ElixirAst.Literal.Integer }
-            in ARGUMENTLESS_SPECS -> arguments.isEmpty()
-            else -> false
-        }
+        return isBuiltInSpec(name, arguments.size) &&
+            arguments.all { if (name == "-") isModifier(it) else it is ElixirAst.Literal.Integer }
     }
 
     private fun isIntegerOrBinary(ast: ElixirAst): Boolean =
