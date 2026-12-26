@@ -131,11 +131,11 @@ class Configuration(name: String, project: Project, configurationFactory: Config
             }
         }
 
-    var replaceOSVars: Boolean?
-        get() = mutableEnvs[REPLACE_OS_VARS]?.toBoolean() ?: DEFAULT_REPLACE_OS_VARS
+    var replaceOSVars: Boolean
+        get() = mutableEnvs[REPLACE_OS_VARS].toBoolean()
         set(replaceOSVars) {
-            if (replaceOSVars != DEFAULT_REPLACE_OS_VARS) {
-                mutableEnvs[REPLACE_OS_VARS] = replaceOSVars.toString()
+            if (replaceOSVars) {
+                mutableEnvs[REPLACE_OS_VARS] = "true"
             } else {
                 mutableEnvs.remove(REPLACE_OS_VARS)
             }
@@ -187,7 +187,7 @@ class Configuration(name: String, project: Project, configurationFactory: Config
 
     override fun getConfigurationEditor(): SettingsEditor<out RunConfiguration> =
         SettingsEditorGroup<Configuration>().apply {
-            this.addEditor("Configuration", org.elixir_lang.distillery.configuration.Editor())
+            this.addEditor("Configuration", org.elixir_lang.distillery.configuration.Editor(project))
             this.addEditor(
                 "Interpreted Modules",
                 org.elixir_lang.debugger.configuration.interpreted_modules.Editor<Configuration>()
@@ -206,6 +206,8 @@ class Configuration(name: String, project: Project, configurationFactory: Config
 
         workingDirectoryURL = element.readExternalWorkingDirectory()
         EnvironmentVariablesComponent.readExternal(element, envs)
+        // Distillery replaces whenever the variable holds text, so these would replace while the editor shows `false`
+        if (mutableEnvs[REPLACE_OS_VARS] in SAVED_REPLACE_OS_VARS_OFF) mutableEnvs.remove(REPLACE_OS_VARS)
         element.readExternalModule(this)
         element.readModuleFilters(moduleFilterList) { inheritApplicationModuleFilters ->
             this.inheritApplicationModuleFilters = inheritApplicationModuleFilters
@@ -259,7 +261,7 @@ private const val SYS_CONFIG_PATH = "SYS_CONFIG_PATH"
 private const val VERBOSE = "VERBOSE"
 
 private const val REPLACE_OS_VARS = "REPLACE_OS_VARS"
-private const val DEFAULT_REPLACE_OS_VARS = false
+private val SAVED_REPLACE_OS_VARS_OFF = setOf("null", "false")
 
 private val List<String>.needsPTY: Boolean
     get() = firstOrNull()?.let { task -> task in NEED_PTY_TASKS } ?: false

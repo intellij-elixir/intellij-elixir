@@ -229,6 +229,7 @@
         <applicationConfigurable id="language.elixir.experimental"
                                  parentId="language.elixir"
                                  displayName="Experimental Settings"
+                                 beta="true"
                                  instance="org.elixir_lang.settings.ElixirExperimentalSettingsConfigurable"/>
         <projectConfigurable id="language.elixir"
                              parentId="language"

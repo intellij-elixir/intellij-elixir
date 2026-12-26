@@ -4,6 +4,7 @@ import com.intellij.execution.ui.CommonProgramParametersPanel;
 import com.intellij.execution.ui.MacroComboBoxWithBrowseButton;
 import com.intellij.openapi.fileChooser.FileChooserDescriptor;
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory;
+import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.ComboBox;
 import com.intellij.openapi.ui.LabeledComponent;
 import com.intellij.ui.CollectionComboBoxModel;
@@ -29,13 +30,21 @@ public class ParametersPanel extends CommonProgramParametersPanel {
     private LabeledComponent<MacroComboBoxWithBrowseButton> releaseConfigDirectoryComponent;
     private LabeledComponent<MacroComboBoxWithBrowseButton> pipeDirectoryComponent;
     private LabeledComponent<JCheckBox> wantsPTYComponent;
+    private final Project project;
     private static final java.util.List<CodeLoadingMode> CODE_LOADING_MODE_LIST = Arrays.asList(null, CodeLoadingMode.EMBEDDED, CodeLoadingMode.INTERACTIVE);
-    private static final java.util.List<Boolean> REPLACE_OS_VARS_LIST = Arrays.asList(null, false, true);
+    private static final java.util.List<Boolean> REPLACE_OS_VARS_LIST = Arrays.asList(false, true);
 
-    // The replacement constructor, taking the project, first ships in 2026.1.1.
-    @SuppressWarnings("deprecation")
-    public ParametersPanel() {
-        super();
+    public ParametersPanel(@NotNull Project project) {
+        super(false, project);
+        // Before init(), which builds the path fields with getProject()
+        this.project = project;
+        init();
+    }
+
+    /** The superclass knows only the project of a module context, which this panel never has. */
+    @Override
+    protected @NotNull Project getProject() {
+        return project;
     }
 
     @NotNull
@@ -83,12 +92,11 @@ public class ParametersPanel extends CommonProgramParametersPanel {
         logDirectoryComponent.getComponent().setText(logDirectory);
     }
 
-    @Nullable
-    private Boolean getReplaceOSVars() {
-        return (Boolean) replaceOSVarsComponent.getComponent().getSelectedItem();
+    private boolean getReplaceOSVars() {
+        return Boolean.TRUE.equals(replaceOSVarsComponent.getComponent().getSelectedItem());
     }
 
-    private void setReplaceOSVars(@Nullable Boolean replaceOSVars) {
+    private void setReplaceOSVars(boolean replaceOSVars) {
         replaceOSVarsComponent.getComponent().setSelectedItem(replaceOSVars);
     }
 
@@ -241,22 +249,6 @@ public class ParametersPanel extends CommonProgramParametersPanel {
     private void addReplaceOSVarsComponent() {
         ComboBoxModel<Boolean> replaceOsVarsComboBoxModel = new CollectionComboBoxModel<>(REPLACE_OS_VARS_LIST);
         ComboBox<Boolean> replaceOsVarsComboBox = new ComboBox<>(replaceOsVarsComboBoxModel);
-        replaceOsVarsComboBox.setRenderer(
-                new SimpleListCellRenderer<>() {
-                    @Override
-                    public void customize(@NotNull JList list,
-                                          @Nullable Boolean value,
-                                          int index,
-                                          boolean selected,
-                                          boolean hasFocus) {
-                        if (value == null) {
-                            setText("Use default");
-                        } else {
-                            setText(value.toString());
-                        }
-                    }
-                }
-        );
 
         replaceOSVarsComponent = LabeledComponent.create(replaceOsVarsComboBox, "Replace OS vars");
         replaceOSVarsComponent.setLabelLocation(BorderLayout.WEST);

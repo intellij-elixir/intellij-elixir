@@ -2865,9 +2865,8 @@ After reinstalling Erlang with docs, restart the IDE so it re-indexes the `.beam
 10. (Optionally) set the "Log directory"
     This is the same as the `RUNNER_LOG_DIR` environment variable supported by Distillery.
 11. (Optionally) change "Replace OS vars"
-    This is the same as the `REPLACE_OS_VARS` environment variable supported by Distillery.
-    * "Use default" - use whatever is configured in `rel/config.exs`.  Don't set `REPLACE_OS_VARS` environment variable.
-    * `false` - don't replace "${A_VAR_NAME}" in the generated configuration with `A_VAR` environment variable at runtime.  Set `REPLACE_OS_VARS=false`.
+    This is the same as the `REPLACE_OS_VARS` environment variable supported by Distillery, which replaces whenever the variable is set to any text.
+    * `false` (the default) - don't replace "${A_VAR_NAME}" in the generated configuration with `A_VAR` environment variable at runtime.  Don't set `REPLACE_OS_VARS` environment variable.
     * `true` - replace "${A_VAR_NAME}" in the generated configuration with `A_VAR` environment variable at runtime.  Set `REPLACE_OS_VARS=true`.
 12. (Optionally) set "Config file (`sys.config`)"
     This is the same the `SYS_CONFIG_PATH` environment variable supported by Distillery.

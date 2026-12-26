@@ -1,6 +1,7 @@
 package org.elixir_lang.mix.configuration.editor;
 
 import com.intellij.execution.ui.CommonProgramParametersPanel;
+import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.LabeledComponent;
 import com.intellij.ui.RawCommandLineEditor;
 import com.intellij.util.ui.UIUtil;
@@ -15,10 +16,8 @@ public class ParametersPanel extends CommonProgramParametersPanel {
     private LabeledComponent<RawCommandLineEditor> elixirArgumentsComponent;
     private LabeledComponent<RawCommandLineEditor> erlArgumentsComponent;
 
-    // The replacement constructor, taking the project, first ships in 2026.1.1.
-    @SuppressWarnings("deprecation")
-    public ParametersPanel() {
-        super();
+    public ParametersPanel(@NotNull Project project) {
+        super(project);
     }
 
     private String getElixirArguments() {
