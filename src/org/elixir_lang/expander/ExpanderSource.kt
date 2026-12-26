@@ -47,6 +47,7 @@ import org.elixir_lang.declaration.QualifiedExports
 import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.Head
+import org.elixir_lang.declaration.IndexOnly
 import org.elixir_lang.declaration.Reach
 import org.elixir_lang.declaration.RecordedDoc
 import org.elixir_lang.declaration.SameFunction
@@ -891,15 +892,18 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * With no SDK inputs no env is reached, so at an unqualified call with a prefix typed, what the name index defines
-     * under it, a private one only in the module the call is in, as [indexFound] reads a call's name; elsewhere, and in
-     * dumb mode, nothing.
+     * under it, a private one only in the module the call is in, as [indexFound] reads a call's name, each
+     * [offeredOnce] beside what every module has in scope; elsewhere, and in dumb mode, nothing.
      */
     private fun visibleWithoutInputs(position: CompletionPosition): List<Visible> {
         val call = (position as? CompletionPosition.OfCall)?.call?.takeUnless { it is Qualified } ?: return emptyList()
         val file = indexReadIn(call) ?: return emptyList()
+        val isOwn = inModuleOf(call)
+        val unqualified = UNQUALIFIED_MODULES.map(Module::indexName)
+        val (inScope, others) = indexedByPrefix(file, position.prefix, isOwn, { true }, emptyList())
+            .partition { it.module in unqualified }
 
-        return indexedByPrefix(file, position.prefix, inModuleOf(call), { true }, emptyList())
-            .map { visible(it, null) }
+        return inScope.map { visible(it, null) } + offeredOnce(others, inScope, isOwn)
     }
 
     /** What is visible at the call [position], its file expanded with [inputs] in place of its SDK's. */
@@ -989,8 +993,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * What the env at [position] sees, each marked as the env is, the module's own definitions being, in quoted code,
      * those of each module it is injected into, and its imports those there as well as the `quote`'s; where nothing
      * places [position]'s body, what that body writes ([ownBodyDefined]); and, where [prefix] is typed and [indexWanted]
-     * reads the index, its definitions of each name starting with [prefix], as [called] reads one name, each function
-     * once.
+     * reads the index, its definitions of each name starting with [prefix], as [called] reads one name, each
+     * [offeredOnce].
      */
     private fun visibleAt(position: PsiElement, inputs: ProjectModules.Inputs, prefix: String = ""): List<Visible> {
         val at = at(position, inputs, readsEnv = true) ?: return emptyList()
@@ -1012,7 +1016,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                 imported.mapTo(this, Imported::defined)
                 addAll(specialForms)
             }
-            indexedByPrefix(at.file, prefix, isOwn, wanted, known)
+            offeredOnce(indexedByPrefix(at.file, prefix, isOwn, wanted, known), known, isOwn)
         } else {
             emptyList()
         }
@@ -1023,7 +1027,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                 visible(defined, importedArities(defined.declaration.arity) { it in arities }, at.uncertain)
             }
             specialForms.mapTo(this) { visible(it, null, at.uncertain) }
-            indexed.mapTo(this) { visible(it, null) }
+            addAll(indexed)
         }
     }
 
@@ -1066,6 +1070,28 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             defined.head,
             (envUncertain?.let(defined::marked) ?: defined).uncertain,
         )
+
+    /**
+     * [indexed], definitions only the name index gives, as completion offers them: each of the module's own ([isOwn]);
+     * of other modules', none of a name [known] or the module's own offers, one for a name several of them define, and
+     * each of a name one of them defines.
+     */
+    private fun offeredOnce(indexed: List<Defined>, known: List<Defined>, isOwn: (String) -> Boolean): List<Visible> {
+        val (own, others) = indexed.partition { defined -> defined.module?.let(isOwn) == true }
+        val offered = (known + own).mapTo(HashSet()) { it.declaration.name }
+        val otherModules = others.filterNot { it.declaration.name in offered }
+            .groupBy { it.declaration.name }
+            .values
+            .flatMap { named ->
+                if (named.distinctBy(Defined::module).size > 1) {
+                    listOf(visible(named.first(), null).copy(indexOnly = IndexOnly.SEVERAL_MODULES))
+                } else {
+                    named.map { visible(it, null).copy(indexOnly = IndexOnly.ONE_MODULE) }
+                }
+            }
+
+        return own.map { visible(it, null) } + otherModules
+    }
 
     /**
      * [defined] as completion offers a module's functions: of a source module's, the preferred head of each name its
