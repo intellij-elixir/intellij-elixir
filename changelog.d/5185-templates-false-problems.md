@@ -1,0 +1,3 @@
+### Bug Fixes
+
+- **`~H`, `~L` and `~E` templates edit quickly and correctly, and Phoenix templates and `~r` regular expressions show fewer false warnings and errors.** Fixes [#4547](https://github.com/intellij-elixir/intellij-elixir/issues/4547), [#5185](https://github.com/intellij-elixir/intellij-elixir/issues/5185), [#5187](https://github.com/intellij-elixir/intellij-elixir/issues/5187), [#5190](https://github.com/intellij-elixir/intellij-elixir/issues/5190), [#5191](https://github.com/intellij-elixir/intellij-elixir/issues/5191), [#5192](https://github.com/intellij-elixir/intellij-elixir/issues/5192).

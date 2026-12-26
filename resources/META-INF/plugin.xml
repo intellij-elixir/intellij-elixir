@@ -183,10 +183,16 @@
             implementation="org.elixir_lang.heex.xml.HeexAttributeDescriptorsProvider"
         />
 
-        <!-- Disable some unhelpful HTML inspections that are false positives for HEEx components -->
         <lang.inspectionSuppressor
             language="HTML"
             implementationClass="org.elixir_lang.heex.inspections.HTMLInspectionSuppressor"
+        />
+
+        <lang.parserDefinition language="ElixirExtendedRegExp" implementationClass="org.elixir_lang.injection.ExtendedRegExpParserDefinition"/>
+        <lang.syntaxHighlighterFactory language="ElixirExtendedRegExp" implementationClass="org.elixir_lang.injection.ExtendedRegExpSyntaxHighlighterFactory"/>
+        <regExpCapabilitiesProvider
+            language="Elixir"
+            implementationClass="org.elixir_lang.injection.ElixirRegExpCapabilitiesProvider"
         />
 
         <!-- Mix related extensions -->

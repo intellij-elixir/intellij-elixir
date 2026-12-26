@@ -43,7 +43,7 @@ class LiteralTextEscaper(parent: Parent, private val decodesTemplates: Boolean =
     override fun decode(rangeInsideHost: TextRange, outChars: StringBuilder): Boolean {
         val host = myHost
         val hostStart = host.textRange.startOffset
-        // The file's text is cached, where the host's own would be built afresh for each of its lines
+        // The file's text is cached, where the host's own would be built afresh
         val hostText = CharSequenceSubSequence(host.containingFile.node.chars, hostStart, hostStart + host.textLength)
         val contentRanges = markdownContentRanges(rangeInsideHost)
 
@@ -80,7 +80,7 @@ class LiteralTextEscaper(parent: Parent, private val decodesTemplates: Boolean =
 
     override fun getRelevantTextRange(): TextRange =
         when (val host = myHost) {
-            is HeredocLiteral -> markdownRangeInHost(host) ?: TextRange.from(1, 0)
+            is HeredocLiteral -> heredocLinesRangeInHost(host) ?: TextRange.from(1, 0)
             is ElixirLine -> host.lineBody?.textRangeInParent ?: TextRange.from(1, 0)
             else -> super.getRelevantTextRange()
         }
@@ -128,8 +128,8 @@ class LiteralTextEscaper(parent: Parent, private val decodesTemplates: Boolean =
 
     /**
      * Each part of [sigil]'s text that decodes to other text, by its range in the host, in order: an escape in its body,
-     * and the indentation of a heredoc line, which decodes to none. A heredoc is decoded a line at a time, so they are
-     * collected once per language level, until the file changes.
+     * and the indentation of a heredoc line, which decodes to none. They are collected once per language level, until
+     * the file changes.
      */
     private fun decodedParts(sigil: Sigil): List<Pair<TextRange, String>> =
         CachedValuesManager.getCachedValue(sigil) {

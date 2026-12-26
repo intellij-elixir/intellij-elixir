@@ -3,6 +3,7 @@ package org.elixir_lang.heex;
 import com.intellij.ide.highlighter.HtmlFileType;
 import com.intellij.openapi.fileTypes.LanguageFileType;
 import com.intellij.psi.templateLanguages.TemplateLanguage;
+import org.elixir_lang.injection.FragmentLanguageHashCode;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -26,5 +27,10 @@ public class HeexLanguage extends com.intellij.lang.Language implements Template
     @Contract(pure = true)
     public static LanguageFileType defaultTemplateLanguageFileType() {
         return HtmlFileType.INSTANCE;
+    }
+
+    @Override
+    public int hashCode() {
+        return FragmentLanguageHashCode.fragmentLanguageHashCode(2);
     }
 }

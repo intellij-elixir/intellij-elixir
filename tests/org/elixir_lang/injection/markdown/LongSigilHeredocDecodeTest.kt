@@ -8,7 +8,7 @@ import org.elixir_lang.language_level.elixir
 import org.elixir_lang.psi.SigilHeredocLiteral
 import kotlin.system.measureTimeMillis
 
-/** A sigil heredoc is injected a line at a time, so decoding each of its lines must not walk all the others. */
+/** A `~r` heredoc has a place for each run of text between interpolations, so decoding one must not walk the others. */
 class LongSigilHeredocDecodeTest : PlatformTestCase() {
     override fun setUp() {
         super.setUp()
@@ -24,13 +24,13 @@ class LongSigilHeredocDecodeTest : PlatformTestCase() {
         }
     }
 
-    fun testDecodingEveryLineOfALongSigilHeredocIsQuick() {
+    fun testDecodingEveryPlaceOfALongRegexHeredocIsQuick() {
         myFixture.configureByText(
             "long.ex",
             "defmodule Long do\n" +
                 "  def render(assigns) do\n" +
                 "    ~r\"\"\"\n" +
-                (1..LINES).joinToString("") { "    <p>line $it \\\"\"\"</p>\n" } +
+                (1..LINES).joinToString("") { "    <p>line $it \\\"\"\"</p>#{x}\n" } +
                 "    \"\"\"\n" +
                 "  end\n" +
                 "end\n",
@@ -46,7 +46,7 @@ class LongSigilHeredocDecodeTest : PlatformTestCase() {
 
         assertTrue(decoded.contains("line $LINES \"\"\"</p>"))
         assertFalse(decoded.contains("\\\"\"\""))
-        assertTrue("decoding ${ranges.size} lines took $millis ms", millis < 2_000)
+        assertTrue("decoding ${ranges.size} places took $millis ms", millis < 2_000)
     }
 
     private companion object {

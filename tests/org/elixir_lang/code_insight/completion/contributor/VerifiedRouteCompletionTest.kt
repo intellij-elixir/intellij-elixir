@@ -445,8 +445,16 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         held(demoFile("lib/owner_user.ex", "defmodule OwnerUser do\n${required.joinToString("") { "  require $it\n" }}end\n"))
     }
 
-    /** What [row] offers before what it asks is held, as [warm] gives it, and then once warmed. */
-    private fun coldThenWarm(row: Row): String = "${warm(row)}\n${rowHeld(row)}"
+    /**
+     * What [row] offers before what it asks is held, as [warm] gives it, and then once warmed. The warm-up [warm] starts
+     * can end while completion is still asking, so a first offer equal to the warmed one reads as none.
+     */
+    private fun coldThenWarm(row: Row): String {
+        val cold = warm(row)
+        val warmed = rowHeld(row)
+
+        return "${if (cold == warmed) "${row.name}: none" else cold}\n$warmed"
+    }
 
     /** What [row] offers from what is held, with any warm-up it starts left to the background rather than run inline. */
     private fun rowHeld(row: Row): String = ExpanderWarmUp.getInstance(project).asynchronous { row(row) }

@@ -5,14 +5,17 @@ import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.psi.FileViewProvider
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
 import com.intellij.psi.impl.PsiManagerEx
+import com.intellij.testFramework.LeakHunter
 import com.intellij.util.system.OS
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.psi.ElixirFile
 import org.junit.Assert.assertNull
 import java.util.concurrent.Callable
+import java.util.concurrent.TimeUnit
 
 /** The leg's inputs, which an ask of [ProjectModules] in the tests passes unless it names others. */
 internal val legInputs: ProjectModules.Inputs by lazy { ProjectModules.Inputs(legLevel(), legKernel, OS.CURRENT) }
@@ -49,11 +52,26 @@ internal fun dropPsi(project: Project) {
     WriteAction.runAndWait<Throwable> { PsiManagerEx.getInstanceEx(project).fileManager.cleanupForNextTest() }
 }
 
-/** Whether [file]'s PSI is gone once nothing holds it: after collecting, no view provider is cached for it. */
+/**
+ * Whether [file]'s PSI is gone once nothing holds it: after collecting, no view provider is cached for it. A thread
+ * that has just finished with [file] can still hold it, so this collects for up to 10 s, and then fails with the chain
+ * of references holding the view provider. It collects with `System.gc` only, as clearing soft references would drop
+ * the warmed expansions a test reads next.
+ */
 internal fun psiLetGo(project: Project, file: VirtualFile): Boolean {
-    repeat(3) { System.gc() }
+    val fileManager = PsiManagerEx.getInstanceEx(project).fileManager
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
 
-    return PsiManagerEx.getInstanceEx(project).fileManager.findCachedViewProvider(file) == null
+    do {
+        System.gc()
+        if (fileManager.findCachedViewProvider(file) == null) return true
+        Thread.sleep(50)
+    } while (System.nanoTime() < deadline)
+
+    LeakHunter.checkLeak(LeakHunter.allRoots(), FileViewProvider::class.java) { it.virtualFile == file }
+    println("LeakHunter finds nothing holding the view provider of ${file.path}")
+
+    return false
 }
 
 /** [file]'s expansion from a holder that has cached nothing. */

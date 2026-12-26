@@ -19,6 +19,8 @@ import org.elixir_lang.heex.psi.Types;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import static org.elixir_lang.file.TemplateOutputKt.writesOutput;
+
 public class TemplateData extends TemplateDataElementType {
     private static final IElementType OUTER_ELEMENT = new OuterLanguageElementType("HEEx", HeexLanguage.INSTANCE);
 
@@ -31,15 +33,11 @@ public class TemplateData extends TemplateDataElementType {
 
     @Override
     protected boolean isInsertionToken(@Nullable IElementType tokenType, @NotNull CharSequence tokenSequence) {
-        // `{expr}` and `<%= expr %>` produce output; `<% %>`, `<%# %>` and `<%!-- --%>` do not, so
-        // they must not get placeholder text spliced into the HTML data text either.
-        //
         // BRACE_OPENING carries `{expr}`: the flex lexer synthesizes a zero-length EQUALS_MARKER
         // for the `{`, and RangeCollectorImpl.addOuterRange drops empty ranges - adjacent outer
         // ranges are joined, and a join stays an insertion if either side is, so flagging
         // BRACE_OPENING is what makes the join (and so the whole `{expr}`) count as an insertion.
-        return (tokenType == Types.BRACE_OPENING || tokenType == Types.EQUALS_MARKER) &&
-                TemplateDataHighlighter.standsInForValues(dataLanguage);
+        return writesOutput(tokenType) && TemplateDataHighlighter.standsInForValues(dataLanguage);
     }
 
     @Override
