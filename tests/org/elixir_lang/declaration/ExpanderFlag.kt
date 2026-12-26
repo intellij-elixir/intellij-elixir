@@ -21,6 +21,7 @@ internal val EXPANDER_FEATURES = setOf(
     Feature.IMPORT_INSPECTION,
     Feature.IMPLEMENTATIONS,
     Feature.EX_UNIT_TESTS,
+    Feature.BEHAVIOURS,
     Feature.COMPLETION,
     Feature.INLAY_HINTS,
 )

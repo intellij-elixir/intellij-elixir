@@ -29,6 +29,9 @@ enum class Feature {
     /** Which calls ExUnit registers tests at, for the run gutter and the test check. */
     EX_UNIT_TESTS,
 
+    /** The behaviours whose callbacks a definition implements ([CandidateSource.behaviours]). */
+    BEHAVIOURS,
+
     /** The value a module attribute's read shows, where it is no literal ([CandidateSource.attributeValue]). */
     INLAY_HINTS;
 
@@ -49,6 +52,7 @@ enum class Feature {
             STRUCTURE_VIEW,
             HEEX_COMPONENTS,
             EX_UNIT_TESTS,
+            BEHAVIOURS,
             INLAY_HINTS -> false
         }
 
@@ -67,6 +71,7 @@ enum class Feature {
             STRUCTURE_VIEW,
             HEEX_COMPONENTS,
             EX_UNIT_TESTS,
+            BEHAVIOURS,
             INLAY_HINTS -> false
         }
 }
@@ -100,6 +105,7 @@ fun sourceFor(feature: Feature): CandidateSource =
             Feature.IMPORT_INSPECTION,
             Feature.IMPLEMENTATIONS,
             Feature.EX_UNIT_TESTS,
+            Feature.BEHAVIOURS,
             Feature.COMPLETION,
             Feature.INLAY_HINTS -> if (expanderFlagOn()) expanderFor(feature) else LegacyWalkSource
             Feature.FIND_USAGES_AND_RENAME,

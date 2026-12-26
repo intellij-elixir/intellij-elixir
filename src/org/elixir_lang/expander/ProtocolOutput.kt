@@ -46,6 +46,13 @@ internal val BUILT_IN = listOf(
 internal fun functionsAttribute(level: ElixirLanguageLevel): String =
     if (PROTOCOL_BEFORE_COMPILE.isSufficient(level)) "__functions__" else "functions"
 
+private const val IMPLEMENTATION = "__impl__"
+private const val IMPLEMENTATION_BEFORE_METADATA = "protocol_impl"
+
+/** The attribute `defimpl` keeps its protocol and type in. */
+internal fun implementationAttribute(level: ElixirLanguageLevel): String =
+    if (PROTOCOL_METADATA_ATTRIBUTES.isSufficient(level)) IMPLEMENTATION else IMPLEMENTATION_BEFORE_METADATA
+
 /** `Kernel.@/1` of a call to the attribute [name], as a `quote` in `Protocol` writes it. */
 private fun Nodes.at(name: String, vararg args: ElixirAst): ElixirAst =
     imported("@", listOf(local(name, args.toList())), listOf(1 to KERNEL))
@@ -472,7 +479,7 @@ internal class ImplOutput(
 
     private fun body(): ElixirAst {
         val result = has(DEFIMPL_IMPL4)
-        val attribute = if (has(PROTOCOL_METADATA_ATTRIBUTES)) "__impl__" else "protocol_impl"
+        val attribute = implementationAttribute(level)
 
         return p.block(
             listOfNotNull(
