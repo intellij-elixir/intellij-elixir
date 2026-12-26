@@ -1,6 +1,7 @@
 package org.elixir_lang
 
 import com.ericsson.otp.erlang.OtpErlangAtom
+import com.ericsson.otp.erlang.OtpErlangBinary
 import com.ericsson.otp.erlang.OtpErlangList
 import com.ericsson.otp.erlang.OtpErlangLong
 import com.ericsson.otp.erlang.OtpErlangObject
@@ -192,6 +193,258 @@ class MacroToStringTest {
         assertEquals("fn 1 -> :a end", Macro.toString(call("fn", clause)))
     }
 
+    @Test
+    fun anAliasIsItsSegments() =
+        assertEquals("Phoenix.JS", Macro.toString(call("__aliases__", OtpErlangAtom("Phoenix"), OtpErlangAtom("JS"))))
+
+    @Test
+    fun aStructsNameIsItsAlias() =
+        assertEquals("%JS{}", Macro.toString(call("%", call("__aliases__", OtpErlangAtom("JS")), call("%{}"))))
+
+    // Code nothing expanded
+
+    @Test
+    fun anAliasOfAModuleIsItsSegments() =
+        assertEquals("__MODULE__.Foo", Macro.toString(call("__aliases__", variable("__MODULE__"), OtpErlangAtom("Foo"))))
+
+    @Test
+    fun aSigilIsWrittenBetweenItsOwnDelimiters() {
+        val delimited = mapOf("(" to ")", "[" to "]", "{" to "}", "<" to ">", "/" to "/", "|" to "|", "\"" to "\"", "'" to "'")
+
+        for ((open, close) in delimited) assertEquals("~s${open}a b$close", Macro.toString(sigil("s", open, binary("a b"))))
+    }
+
+    @Test
+    fun aSigilWithNoDelimiterIsWrittenBetweenQuotes() =
+        assertEquals("~s\"a\"", Macro.toString(sigil("s", null, binary("a"))))
+
+    @Test
+    fun aSigilsHeredocKeepsItsLines() =
+        assertEquals("~S\"\"\"\nx\n\"\"\"", Macro.toString(sigil("S", "\"\"\"", binary("x\n"))))
+
+    @Test
+    fun aSigilsTextIsAsWrittenWithItsClosingDelimiterEscaped() =
+        assertEquals("~r/a\\/b\\d\"/", Macro.toString(sigil("r", "/", binary("a/b\\d\""))))
+
+    @Test
+    fun aSigilsModifiersFollowIt() {
+        assertEquals("~w(a b)a", Macro.toString(sigil("w", "(", binary("a b"), modifiers = OtpErlangList(OtpErlangLong('a'.code.toLong())))))
+        assertEquals("~r/a/iu", Macro.toString(sigil("r", "/", binary("a"), modifiers = OtpErlangString("iu"))))
+    }
+
+    @Test
+    fun aSigilsInterpolationIsWrittenAsOne() =
+        assertEquals("~s(a#{b}c)", Macro.toString(sigil("s", "(", binary("a"), interpolated(variable("b")), binary("c"))))
+
+    @Test
+    fun aStringsInterpolationIsWrittenAsOne() =
+        assertEquals("\"a\\\"#{b}\\n\"", Macro.toString(call("<<>>", binary("a\""), interpolated(variable("b")), binary("\n"))))
+
+    @Test
+    fun bytesThatAreNoTextAreNotReplaced() {
+        val bytes = OtpErlangBinary(byteArrayOf(0xFF.toByte()))
+
+        assertEquals("<<(<<255>>), Kernel.to_string(b)::binary>>", Macro.toString(call("<<>>", bytes, interpolated(variable("b")))))
+    }
+
+    @Test
+    fun aBitstringOfStringsIsNoInterpolation() =
+        assertEquals("<<\"a\", \"b\">>", Macro.toString(call("<<>>", binary("a"), binary("b"))))
+
+    @Test
+    fun aBitstringThatInterpolatesAsAnotherTypeIsNoInterpolation() {
+        val part = call("::", kernelToString(variable("b")), variable("bytes"))
+
+        assertEquals("<<Kernel.to_string(b)::bytes>>", Macro.toString(call("<<>>", part)))
+    }
+
+    @Test
+    fun aCaptureThroughAModuleIsWrittenAsOne() {
+        val mod = call("__aliases__", OtpErlangAtom("Mod"))
+
+        assertEquals("&Mod.fun/2", Macro.toString(capture(remote(mod, "fun"), 2)))
+        assertEquals("&mod.fun/1", Macro.toString(capture(remote(variable("mod"), "fun"), 1)))
+        assertEquals("&__MODULE__.fun/1", Macro.toString(capture(remote(variable("__MODULE__"), "fun"), 1)))
+        assertEquals("&Mod.<>/2", Macro.toString(capture(remote(mod, "<>"), 2)))
+        assertEquals("&Mod.\"foo bar\"/2", Macro.toString(capture(remote(mod, "foo bar"), 2)))
+    }
+
+    @Test
+    fun aCaptureOfAnOperatorIsWrittenBare() {
+        assertEquals("&</2", Macro.toString(capture(variable("<"), 2)))
+        assertEquals("& &&/2", Macro.toString(capture(variable("&&"), 2)))
+        assertEquals("&not/1", Macro.toString(capture(variable("not"), 1)))
+    }
+
+    @Test
+    fun aSteppedRangeIsWrittenAsOne() =
+        assertEquals("a..b//2", Macro.toString(call("..//", variable("a"), variable("b"), OtpErlangLong(2))))
+
+    @Test
+    fun aSteppedRangeIsGroupedAsAnOperand() {
+        val range = call("..//", variable("a"), variable("b"), OtpErlangLong(2))
+        val x = variable("x")
+
+        assertEquals("!(a..b//2)", Macro.toString(call("!", range)))
+        assertEquals("(a..b//2) + x", Macro.toString(call("+", range, x)))
+        assertEquals("x + (a..b//2)", Macro.toString(call("+", x, range)))
+        assertEquals("(a..b//2) ++ x", Macro.toString(call("++", range, x)))
+        assertEquals("x ++ (a..b//2)", Macro.toString(call("++", x, range)))
+        assertEquals("x in a..b//2", Macro.toString(call("in", x, range)))
+        assertEquals("(a..b//2)..x//1", Macro.toString(call("..//", range, x, OtpErlangLong(1))))
+        assertEquals("f(a..b//2)", Macro.toString(call("f", range)))
+    }
+
+    /** Before a `.` or a `[`. */
+    @Test
+    fun anOperationIsGroupedWhereSomethingIsReadFromIt() {
+        val a = variable("a")
+        val either = call("||", a, variable("b"))
+        val case = caseOf(a, arrow(listOf(variable("b")), variable("b")))
+
+        for ((written, receiver) in listOf(
+            "(a..b//2)" to call("..//", a, variable("b"), OtpErlangLong(2)),
+            "(a || b)" to either,
+            "(-a)" to call("-", a),
+            "(&f/1)" to call("&", call("/", variable("f"), OtpErlangLong(1))),
+            "@a" to call("@", a),
+            "(${Macro.toString(case)})" to case,
+        )) {
+            assertEquals("$written.y", Macro.toString(field(receiver, "y")))
+            assertEquals("$written[:y]", Macro.toString(accessY(receiver)))
+            assertEquals("&$written.y/1", Macro.toString(call("&", call("/", field(receiver, "y"), OtpErlangLong(1)))))
+        }
+        assertEquals("&1.y", Macro.toString(field(call("&", OtpErlangLong(1)), "y")))
+        assertEquals("&1[:y]", Macro.toString(accessY(call("&", OtpErlangLong(1)))))
+    }
+
+    @Test
+    fun aCaptureIsGroupedWhereAnOperatorWouldBeReadIntoIt() {
+        val a = variable("a")
+        val b = variable("b")
+        val f = capture(variable("f"), 1)
+
+        assertEquals("(&f/1) |> g()", Macro.toString(call("|>", f, call("g"))))
+        assertEquals("a || (&f/1)", Macro.toString(call("||", a, f)))
+        assertEquals("a == (&f/1) == b", Macro.toString(call("==", call("==", a, f), b)))
+        assertEquals("(&Mod.f/1) == b", Macro.toString(call("==", capture(remote(call("__aliases__", OtpErlangAtom("Mod")), "f"), 1), b)))
+        assertEquals("a = &f/1", Macro.toString(call("=", a, f)))
+        assertEquals("(&f/1) = a", Macro.toString(call("=", f, a)))
+        assertEquals("a \\\\ &f/1", Macro.toString(call("\\\\", a, f)))
+        assertEquals("&1 + a", Macro.toString(call("+", call("&", OtpErlangLong(1)), a)))
+        assertEquals("a + &1", Macro.toString(call("+", a, call("&", OtpErlangLong(1)))))
+    }
+
+    /** Elixir's parser keeps the parentheses of `(!a)` and `(not a)` as a block of one expression. */
+    @Test
+    fun aNegationInParenthesesKeepsThemWhereTheyMatter() {
+        val a = variable("a")
+        val b = variable("b")
+
+        for ((written, operator) in listOf("!a" to "!", "not(a)" to "not")) {
+            val negation = call("__block__", call(operator, a))
+
+            assertEquals("($written) in b", Macro.toString(call("in", negation, b)))
+            assertEquals("($written) not in b", Macro.toString(call("not", call("in", negation, b))))
+            assertEquals("b in $written", Macro.toString(call("in", b, negation)))
+            assertEquals("$written == b", Macro.toString(call("==", negation, b)))
+            assertEquals("!($written)", Macro.toString(call("!", negation)))
+            assertEquals("($written).y", Macro.toString(field(negation, "y")))
+            assertEquals("($written)[:y]", Macro.toString(accessY(negation)))
+        }
+        assertEquals("-a in b", Macro.toString(call("in", call("-", a), b)))
+    }
+
+    @Test
+    fun theOperandsOfNotInAreGrouped() {
+        val a = variable("a")
+        val either = call("||", a, variable("b"))
+
+        assertEquals("(a || b) not in a", Macro.toString(call("not", call("in", either, a))))
+        assertEquals("a not in (a || b)", Macro.toString(call("not", call("in", a, either))))
+    }
+
+    @Test
+    fun aNotInIsGroupedAsAnOperand() {
+        val a = variable("a")
+        val b = variable("b")
+        val c = variable("c")
+        val notIn = call("not", call("in", a, b))
+
+        assertEquals("(a not in b) + c", Macro.toString(call("+", notIn, c)))
+        assertEquals("c ++ (a not in b)", Macro.toString(call("++", c, notIn)))
+        assertEquals("c in (a not in b)", Macro.toString(call("in", c, notIn)))
+        assertEquals("a not in b == c", Macro.toString(call("==", notIn, c)))
+        assertEquals("(a not in b).c", Macro.toString(field(notIn, "c")))
+    }
+
+    @Test
+    fun powersAndListOperatorsAreWrittenBetweenTheirOperands() {
+        val a = variable("a")
+        val b = variable("b")
+
+        assertEquals("a ** b", Macro.toString(call("**", a, b)))
+        assertEquals("(a * b) ** a", Macro.toString(call("**", call("*", a, b), a)))
+        assertEquals("a ** b * a", Macro.toString(call("*", call("**", a, b), a)))
+        assertEquals("a +++ b", Macro.toString(call("+++", a, b)))
+        assertEquals("(a --- b) --- a", Macro.toString(call("---", call("---", a, b), a)))
+    }
+
+    @Test
+    fun aRangeWithNoEndsAndAnEllipsisAreWrittenBare() {
+        assertEquals("..", Macro.toString(call("..")))
+        assertEquals("...", Macro.toString(call("...")))
+        assertEquals("f(..)", Macro.toString(call("f", call(".."))))
+    }
+
+    /** Elixir writes the parentheses of a call through a module's name whether or not the source does. */
+    @Test
+    fun aCallWrittenWithNoParenthesesIsWrittenWithoutThem() {
+        val x = variable("x")
+        val mod = call("__aliases__", OtpErlangAtom("Mod"))
+
+        assertEquals("x.y", Macro.toString(field(x, "y")))
+        assertEquals("x.y.z", Macro.toString(field(field(x, "y"), "z")))
+        assertEquals("@conf.timeout", Macro.toString(field(call("@", variable("conf")), "timeout")))
+        assertEquals("x.y()", Macro.toString(field(x, "y", noParentheses = false)))
+        assertEquals("Mod.y()", Macro.toString(field(mod, "y")))
+        assertEquals(":mod.y()", Macro.toString(field(OtpErlangAtom("mod"), "y")))
+        assertEquals("__MODULE__.y()", Macro.toString(field(variable("__MODULE__"), "y")))
+    }
+
+    private fun field(receiver: OtpErlangObject, name: String, noParentheses: Boolean = true): OtpErlangTuple =
+        Macro.expr(
+            remote(receiver, name).elementAt(0),
+            if (noParentheses) otpErlangList(otpErlangTuple(OtpErlangAtom("no_parens"), OtpErlangAtom("true"))) else OtpErlangList(),
+            OtpErlangList(),
+        )
+
+    private fun accessY(receiver: OtpErlangObject): OtpErlangTuple =
+        Macro.expr(
+            remote(OtpErlangAtom("Elixir.Access"), "get").elementAt(0),
+            OtpErlangList(),
+            otpErlangList(receiver, OtpErlangAtom("y")),
+        )
+
+    private fun sigil(name: String, delimiter: String?, vararg parts: OtpErlangObject, modifiers: OtpErlangObject = OtpErlangList()): OtpErlangTuple =
+        OtpErlangTuple(
+            arrayOf(
+                OtpErlangAtom("sigil_$name"),
+                delimiter?.let { keywords("delimiter" to binary(it)) } ?: OtpErlangList(),
+                OtpErlangList(arrayOf(call("<<>>", *parts), modifiers)),
+            )
+        )
+
+    private fun binary(text: String): OtpErlangBinary = OtpErlangBinary(text.toByteArray())
+
+    private fun interpolated(expression: OtpErlangObject): OtpErlangTuple =
+        call("::", kernelToString(expression), variable("binary"))
+
+    private fun kernelToString(expression: OtpErlangObject): OtpErlangTuple =
+        OtpErlangTuple(
+            arrayOf(call(".", OtpErlangAtom("Elixir.Kernel"), OtpErlangAtom("to_string")), OtpErlangList(), OtpErlangList(expression))
+        )
+
     private fun smallIntegerCall(name: String, vararg integers: Int): OtpErlangTuple =
         OtpErlangTuple(arrayOf(OtpErlangAtom(name), OtpErlangList(), smallIntegers(*integers)))
 
@@ -201,10 +454,12 @@ class MacroToStringTest {
     private fun capture(nameOrCall: OtpErlangObject, arity: Long): OtpErlangTuple =
         call("&", call("/", nameOrCall, OtpErlangLong(arity)))
 
-    private fun remote(module: String, function: String): OtpErlangTuple =
+    private fun remote(module: String, function: String): OtpErlangTuple = remote(OtpErlangAtom(module), function)
+
+    private fun remote(module: OtpErlangObject, function: String): OtpErlangTuple =
         OtpErlangTuple(
             arrayOf(
-                call(".", OtpErlangAtom(module), OtpErlangAtom(function)),
+                call(".", module, OtpErlangAtom(function)),
                 OtpErlangList(),
                 OtpErlangList(),
             )

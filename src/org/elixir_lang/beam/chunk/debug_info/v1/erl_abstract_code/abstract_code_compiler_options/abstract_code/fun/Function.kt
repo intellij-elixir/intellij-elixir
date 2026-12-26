@@ -9,7 +9,7 @@ import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.abstract_code.Atom
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.abstract_code.MacroString
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.abstract_code.Scope
-import org.elixir_lang.code.Identifier.inspectAsFunction
+import org.elixir_lang.code.InspectAtom
 
 object Function {
     fun ifToMacroString(term: OtpErlangObject, scope: Scope): MacroString? =
@@ -40,24 +40,24 @@ object Function {
             scope: Scope
     ): String {
         val moduleString = AbstractCode.toString(module, scope)
-        val nameString = nameToString(name, scope, local = false)
+        val nameString = nameToString(name, scope, InspectAtom::remoteCall)
         val arityString = arityToString(arity)
 
         return "&$moduleString.$nameString/$arityString"
     }
 
     private fun nameArityToString(name: OtpErlangObject, arity: OtpErlangObject, scope: Scope): String {
-        val nameString = nameToString(name, scope, local = true)
+        val nameString = nameToString(name, scope, InspectAtom::localCapture)
         val arityString = arityToString(arity)
 
         return "&$nameString/$arityString"
     }
 
-    private fun nameToString(term: OtpErlangObject, scope: Scope, local: Boolean): String =
+    private fun nameToString(term: OtpErlangObject, scope: Scope, inspect: (String) -> String): String =
             when (term) {
-                is OtpErlangAtom -> inspectAsFunction(term, local)
+                is OtpErlangAtom -> inspect(term.atomValue())
                 else -> Atom.toElixirAtom(term)
-                        ?.let { nameToString(it, scope, local) }
+                        ?.let { nameToString(it, scope, inspect) }
                         ?: AbstractCode.toString(term, scope)
             }
 }

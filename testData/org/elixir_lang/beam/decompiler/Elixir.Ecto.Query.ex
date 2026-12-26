@@ -2157,14 +2157,14 @@ defmodule Ecto.Query do
   end
 
   defp do_exclude(%Ecto.Query{} = query, :join) do
-    %{query | joins: [], aliases: Map.take(query.aliases(), [query.from().as()])}
+    %{query | joins: [], aliases: Map.take(query.aliases, [query.from.as])}
   end
 
   defp do_exclude(%Ecto.Query{} = query, join_keyword) when join_keyword === :join or join_keyword === :inner_join or join_keyword === :cross_join or join_keyword === :left_join or join_keyword === :right_join or join_keyword === :full_join or join_keyword === :inner_lateral_join or join_keyword === :left_lateral_join do
     (
       qual = join_qual(join_keyword)
-      {excluded, remaining} = Enum.split_with(query.joins(), fn x1 -> x1.qual() == qual end)
-      aliases = Map.drop(query.aliases(), Enum.map(excluded, fn x1 -> x1.as() end))
+      {excluded, remaining} = Enum.split_with(query.joins, fn x1 -> x1.qual == qual end)
+      aliases = Map.drop(query.aliases, Enum.map(excluded, fn x1 -> x1.as end))
       %{query | joins: remaining, aliases: aliases}
     )
   end

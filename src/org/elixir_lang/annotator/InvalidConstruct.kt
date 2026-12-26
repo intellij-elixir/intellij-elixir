@@ -11,6 +11,7 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiWhiteSpace
 import com.intellij.psi.tree.IElementType
 import com.intellij.psi.util.PsiTreeUtil
+import org.elixir_lang.lexer.StackFrame
 import org.elixir_lang.psi.ElixirAnonymousFunction
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirAtomKeyword
@@ -302,7 +303,7 @@ internal class InvalidConstruct : Annotator, DumbAware {
             is Sigil -> "sigil ~${quote.sigilName()}${promoter.text}"
             else -> "string"
         }
-        val terminator = CLOSING_DELIMITERS[promoter.text] ?: promoter.text
+        val terminator = StackFrame.TERMINATOR_BY_PROMOTER[promoter.text] ?: promoter.text
 
         val startLine = line(quote.containingFile.viewProvider.contents, quote.textRange.startOffset)
 
@@ -340,8 +341,6 @@ private val ElixirQuoteHexadecimalEscapeSequence.digits: String?
 private val UNESCAPING_SIGILS = setOf("s", "c", "w")
 
 private val CLOSING_TOKENS = setOf(",", ")", ">>", "]", "}")
-
-private val CLOSING_DELIMITERS = mapOf("(" to ")", "[" to "]", "{" to "}", "<" to ">")
 
 private val QUOTE_TYPES = arrayOf(
     ElixirLine::class.java,

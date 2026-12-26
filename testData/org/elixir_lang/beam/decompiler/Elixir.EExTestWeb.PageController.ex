@@ -14,7 +14,7 @@ defmodule EExTestWeb.PageController do
       conn_after
     catch
       :error, reason ->
-        Phoenix.Controller.Pipeline.__catch__(conn_before, reason, EExTestWeb.PageController, conn_before.private().phoenix_action(), __STACKTRACE__)
+        Phoenix.Controller.Pipeline.__catch__(conn_before, reason, EExTestWeb.PageController, conn_before.private.phoenix_action, __STACKTRACE__)
     end
   end
 
@@ -68,7 +68,7 @@ defmodule EExTestWeb.PageController do
   end
 
   defp unquote(:"action (overridable 2)")(%Plug.Conn{private: %{phoenix_action: action}} = conn, _options) do
-    apply(EExTestWeb.PageController, action, [conn, conn.params()])
+    apply(EExTestWeb.PageController, action, [conn, conn.params])
   end
 
   defp phoenix_controller_pipeline(conn, action) do

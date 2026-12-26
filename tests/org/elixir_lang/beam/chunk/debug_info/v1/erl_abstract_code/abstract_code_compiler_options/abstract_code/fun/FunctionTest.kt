@@ -17,6 +17,12 @@ class FunctionTest : UnitTestCase() {
     fun testLocalCaptureOfAReservedWord() =
         assertEquals("&unquote(:after)/1", string(function(OtpErlangAtom("after"), OtpErlangLong(1))))
 
+    /** Erlang: `fun '+'/2`, `fun '&&'/2` */
+    fun testLocalCaptureOfAnOperatorIsWrittenBare() {
+        assertEquals("&+/2", string(function(OtpErlangAtom("+"), OtpErlangLong(2))))
+        assertEquals("& &&/2", string(function(OtpErlangAtom("&&"), OtpErlangLong(2))))
+    }
+
     private fun string(term: OtpErlangTuple): String = Function.toMacroString(term, Scope.EMPTY).string
 
     private fun function(vararg elements: OtpErlangObject) =

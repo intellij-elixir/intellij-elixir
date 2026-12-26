@@ -19,12 +19,6 @@ object Identifier {
     // https://github.com/elixir-lang/elixir/blob/v1.6.0-rc.1/lib/elixir/lib/code/identifier.ex#L23-L53
     fun binaryOperator(atom: OtpErlangAtom) = binaryOperator(atom.atomValue())
 
-    fun binaryOperator(term: OtpErlangObject) =
-        when (term) {
-            is OtpErlangAtom -> binaryOperator(term)
-            else -> null
-        }
-
     fun binaryOperator(atomValue: String): AssociativityPrecedence? =
         when(atomValue) {
             "->" -> AssociativityPrecedence(Associativity.RIGHT, 10)
@@ -40,12 +34,16 @@ object Identifier {
             "|>", "<<<", ">>>", "<~", "~>", "<<~", "~>>", "<~>", "<|>" -> AssociativityPrecedence(Associativity.LEFT, 170)
             "in" -> AssociativityPrecedence(Associativity.LEFT, 180)
             "^^^" -> AssociativityPrecedence(Associativity.LEFT, 190)
-            "++", "--", "..", "<>" -> AssociativityPrecedence(Associativity.RIGHT, 200)
+            "++", "--", "..", "<>", "+++", "---" -> AssociativityPrecedence(Associativity.RIGHT, 200)
             "+", "-" -> AssociativityPrecedence(Associativity.LEFT, 210)
             "*", "/" -> AssociativityPrecedence(Associativity.LEFT, 220)
+            "**" -> AssociativityPrecedence(Associativity.LEFT, 230)
             "." -> AssociativityPrecedence(Associativity.LEFT, 310)
             else -> null
         }
+
+    /** A stepped range's `//`, which has three operands: `first..last//step`. */
+    val STEP = AssociativityPrecedence(Associativity.RIGHT, 195)
 
     /** The name of a remote call, or with [local] of a local call or definition head. */
     fun inspectAsFunction(atom: OtpErlangAtom, local: Boolean = false): String =

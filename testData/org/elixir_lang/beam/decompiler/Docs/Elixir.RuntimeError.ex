@@ -36,7 +36,7 @@ defmodule RuntimeError do
 
   @doc false
   def message(exception) do
-    exception.message()
+    exception.message
   end
 
   def module_info() do

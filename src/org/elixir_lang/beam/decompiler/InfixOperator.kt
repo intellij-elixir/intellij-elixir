@@ -1,6 +1,7 @@
 package org.elixir_lang.beam.decompiler
 
 import org.elixir_lang.NameArity
+import org.elixir_lang.code.Identifier
 import java.lang.StringBuilder
 
 object InfixOperator : Default() {
@@ -33,50 +34,11 @@ object InfixOperator : Default() {
         decompiled.append(' ').append(name).append(' ')
     }
 
-    private val INFIX_OPERATOR_SET: Set<String> = setOf(
-            "!=",
-            "!==",
-            "&&",
-            "&&&",
-            "*",
-            "**",
-            "+",
-            "++",
-            "-",
-            "--",
-            "..",
-            "/",
-            "::",
-            "<",
-            "<-",
-            "<<<",
-            "<<~",
-            "<=",
-            "<>",
-            "<|>",
-            "<~",
-            "<~>",
-            "=",
-            "==",
-            "===",
-            "=~",
-            ">",
-            ">=",
-            ">>>",
-            "\\\\",
-            "^^^",
-            "and",
-            "in",
-            "or",
-            "|>",
-            "||",
-            "|||",
-            "~>",
-            "~>>"
-    )
+    /** Operators no definition head can be written with. */
+    private val NOT_IN_A_HEAD = setOf("->", "when", ".")
 
     /**
      * @param name [org.elixir_lang.beam.MacroNameArity.name]
      */
-    private fun isInfixOperator(name: String): Boolean = INFIX_OPERATOR_SET.contains(name)
+    private fun isInfixOperator(name: String): Boolean = name !in NOT_IN_A_HEAD && Identifier.binaryOperator(name) != null
 }

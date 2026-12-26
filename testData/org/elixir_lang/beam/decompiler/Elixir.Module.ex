@@ -923,7 +923,7 @@ defmodule Module do
 
   """
   def eval_quoted(%Macro.Env{} = env, quoted, binding, opts) when is_list(binding) and is_list(opts) do
-    eval_quoted(env.module(), quoted, binding, Keyword.merge(:maps.to_list(env), opts))
+    eval_quoted(env.module, quoted, binding, Keyword.merge(:maps.to_list(env), opts))
   end
 
   def eval_quoted(module, quoted, binding, %Macro.Env{} = env) when is_atom(module) and is_list(binding) do
@@ -1310,9 +1310,9 @@ defmodule Module do
         %{^callback => {_kind, conflict, _optional?}} ->
           message = case(conflict == behaviour) do
             false ->
-              <<"conflicting behaviours found. "::binary(), String.Chars.to_string(format_definition(kind, callback))::binary(), " is required by "::binary(), Kernel.inspect(conflict)::binary(), " and "::binary(), Kernel.inspect(behaviour)::binary(), " (in module "::binary(), Kernel.inspect(env.module())::binary(), ")"::binary()>>
+              <<"conflicting behaviours found. "::binary(), String.Chars.to_string(format_definition(kind, callback))::binary(), " is required by "::binary(), Kernel.inspect(conflict)::binary(), " and "::binary(), Kernel.inspect(behaviour)::binary(), " (in module "::binary(), Kernel.inspect(env.module)::binary(), ")"::binary()>>
             true ->
-              <<"the behavior "::binary(), Kernel.inspect(conflict)::binary(), " has been declared twice "::binary(), "(conflict in "::binary(), String.Chars.to_string(format_definition(kind, callback))::binary(), " in module "::binary(), Kernel.inspect(env.module())::binary(), ")"::binary()>>
+              <<"the behavior "::binary(), Kernel.inspect(conflict)::binary(), " has been declared twice "::binary(), "(conflict in "::binary(), String.Chars.to_string(format_definition(kind, callback))::binary(), " in module "::binary(), Kernel.inspect(env.module)::binary(), ")"::binary()>>
           end
           IO.warn(message, Macro.Env.stacktrace(env))
         %{} ->
@@ -1445,15 +1445,15 @@ defmodule Module do
   defp check_behaviours(env, behaviours) do
     Enum.reduce(behaviours, %{}, fn behaviour, acc -> cond() do
       not(is_atom(behaviour)) ->
-        message = <<"@behaviour "::binary(), Kernel.inspect(behaviour)::binary(), " must be an atom (in module "::binary(), Kernel.inspect(env.module())::binary(), ")"::binary()>>
+        message = <<"@behaviour "::binary(), Kernel.inspect(behaviour)::binary(), " must be an atom (in module "::binary(), Kernel.inspect(env.module)::binary(), ")"::binary()>>
         IO.warn(message, Macro.Env.stacktrace(env))
         acc
       Code.ensure_compiled(behaviour) != {:module, behaviour} ->
-        message = <<"@behaviour "::binary(), Kernel.inspect(behaviour)::binary(), " does not exist (in module "::binary(), Kernel.inspect(env.module())::binary(), ")"::binary()>>
+        message = <<"@behaviour "::binary(), Kernel.inspect(behaviour)::binary(), " does not exist (in module "::binary(), Kernel.inspect(env.module)::binary(), ")"::binary()>>
         IO.warn(message, Macro.Env.stacktrace(env))
         acc
       not(:erlang.function_exported(behaviour, :behaviour_info, 1)) ->
-        message = <<"module "::binary(), Kernel.inspect(behaviour)::binary(), " is not a behaviour (in module "::binary(), Kernel.inspect(env.module())::binary(), ")"::binary()>>
+        message = <<"module "::binary(), Kernel.inspect(behaviour)::binary(), " is not a behaviour (in module "::binary(), Kernel.inspect(env.module)::binary(), ")"::binary()>>
         IO.warn(message, Macro.Env.stacktrace(env))
         acc
       true ->
@@ -1469,10 +1469,10 @@ defmodule Module do
       for({callback, {kind, behaviour, optional?}} <- callbacks) do
         case(:lists.keyfind(callback, 1, all_definitions)) do
           false when not(optional?) ->
-            message = <<format_callback(callback, kind, behaviour)::binary(), " is not implemented (in module "::binary(), Kernel.inspect(env.module())::binary(), ")"::binary()>>
+            message = <<format_callback(callback, kind, behaviour)::binary(), " is not implemented (in module "::binary(), Kernel.inspect(env.module)::binary(), ")"::binary()>>
             IO.warn(message, Macro.Env.stacktrace(env))
           {_, wrong_kind, _, _} when kind != wrong_kind ->
-            message = <<format_callback(callback, kind, behaviour)::binary(), " was implemented as \""::binary(), String.Chars.to_string(wrong_kind)::binary(), "\" but should have been \""::binary(), String.Chars.to_string(kind)::binary(), "\" "::binary(), "(in module "::binary(), Kernel.inspect(env.module())::binary(), ")"::binary()>>
+            message = <<format_callback(callback, kind, behaviour)::binary(), " was implemented as \""::binary(), String.Chars.to_string(wrong_kind)::binary(), "\" but should have been \""::binary(), String.Chars.to_string(kind)::binary(), "\" "::binary(), "(in module "::binary(), Kernel.inspect(env.module)::binary(), ")"::binary()>>
             IO.warn(message, Macro.Env.stacktrace(env))
           _ ->
             :ok
@@ -1712,7 +1712,7 @@ defmodule Module do
       [{:doc, {_, _} = pair, _}] ->
         pair
       [] ->
-        {env.line(), nil}
+        {env.line, nil}
     end
   end
 

@@ -165,6 +165,14 @@ object InspectAtom {
             else -> "unquote(${literal(atom)})"
         }
 
+    /** The name of a local capture, `&name/arity`, which writes an operator bare, apart from the `&` where it starts with one. */
+    fun localCapture(atom: String): String =
+        when {
+            !isOperator(atom) -> localCall(atom)
+            atom.startsWith("&") -> " $atom"
+            else -> atom
+        }
+
     /** `Code.Identifier.escape/2`: [string] as the inside of a [delimiter]-quoted literal. */
     fun escape(string: String, delimiter: Char = '"'): String = escape(string, delimiter, UNICODE_ESCAPED)
 
