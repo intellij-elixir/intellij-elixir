@@ -64,7 +64,6 @@ import org.elixir_lang.expander.keyOf
 import org.elixir_lang.expander.lineOf
 import org.elixir_lang.expander.linifyWithContextCounter
 import org.elixir_lang.expander.macroEnv
-import org.elixir_lang.expander.literalOf
 import org.elixir_lang.expander.macroExpand
 import org.elixir_lang.expander.macroExpandOnce
 import org.elixir_lang.expander.mapUpdate
@@ -84,7 +83,6 @@ import org.elixir_lang.expander.withOptions
 import org.elixir_lang.language_level.ElixirLanguageFeature.EVAL_ENV_KEEPS_CONTEXT_MODULES
 import org.elixir_lang.language_level.ElixirLanguageFeature.FIELD_OF_NON_MAP_RAISES_BADKEY
 import org.elixir_lang.language_level.ElixirLanguageFeature.FN_CLAUSE_ERROR_IS_FUNCTION_CLAUSE
-import org.elixir_lang.language_level.ElixirLanguageFeature.GENERATOR_RIGHT_SIDE_SCOPED
 import org.elixir_lang.language_level.ElixirLanguageFeature.MAP_UPDATE_RAISES_WHERE_DISCARDED
 import org.elixir_lang.language_level.ElixirLanguageFeature.FIELD_OF_NON_MAP_RAISES_BADMAP
 import org.elixir_lang.language_level.ElixirLanguageFeature.RESCUED_ERROR_MESSAGE_FROM_ERROR_INFO
@@ -151,7 +149,7 @@ internal object Interpreter {
         use: ValueUse = ValueUse.READ,
     ): Evaluated =
         evaluated(node, state, env, run, declinesTooDeep) { evaluation ->
-            evaluation.using(use) { evaluation.eval(node, Frame(run.bodyClauses(env.module), values)) }
+            evaluation.using(use) { evaluation.eval(run.bodyTree(node), Frame(run.bodyClauses(env.module), values)) }
         }
 
     /**
@@ -159,7 +157,7 @@ internal object Interpreter {
      * variable it binds, binding into [values], holds them too.
      */
     fun bindDeclined(pattern: ElixirAst, holds: List<OtpErlangObject>, values: HashMap<Binding, OtpErlangObject>, env: Env, run: Run) {
-        Frame(run.bodyClauses(env.module), values).bindEach(listOf(pattern), unknownOf(holds))
+        Frame(run.bodyClauses(env.module), values).bindEach(listOf(run.bodyTree(pattern)), unknownOf(holds))
     }
 
     /**
@@ -176,7 +174,7 @@ internal object Interpreter {
         run: Run,
     ): Evaluated =
         evaluated(node, state, env, run) { evaluation ->
-            evaluation.bind(pattern, value, Frame(run.bodyClauses(env.module), values))
+            evaluation.bind(run.bodyTree(pattern), value, Frame(run.bodyClauses(env.module), values))
         }
 
     /**
@@ -383,22 +381,19 @@ internal class Frame(
     private inline fun eachBinding(patterns: List<ElixirAst>, action: (Binding) -> Unit) =
         eachVariable(patterns) { variable, pinned -> if (!pinned) binding(variable)?.let(action) }
 
-    /**
-     * [action] on each variable [patterns] bind or `^` pins, but `_`, read from what each pattern expands to
-     * ([expanded]).
-     */
+    /** [action] on each variable [patterns] bind or `^` pins, but `_`. */
     inline fun eachVariable(patterns: List<ElixirAst>, action: (variable: ElixirAst, pinned: Boolean) -> Unit) {
         val pending = ArrayDeque(patterns)
 
         while (pending.isNotEmpty()) {
             ProgressManager.checkCanceled()
 
-            val node = expanded(pending.removeLast())
+            val node = pending.removeLast()
 
             when {
                 isVariable(node) -> if (!isUnderscore(node)) action(node, false)
                 isCall(node, "^", 1) -> {
-                    val pinned = expanded((node as ElixirAst.Call).arguments!!.single())
+                    val pinned = (node as ElixirAst.Call).arguments!!.single()
 
                     if (isVariable(pinned)) action(pinned, true)
                 }
@@ -419,20 +414,6 @@ internal class Frame(
 
             eachBinding(patterns) { vars[it] = unknown }
         }
-
-    /**
-     * [node] in the form `translate/3` receives it: from source, a macro's output in place of its call, and a literal
-     * value its expansion injected, such as an attribute's, in place of its call.
-     */
-    fun expanded(node: ElixirAst): ElixirAst {
-        ProgressManager.checkCanceled()
-
-        return when (val dispatched = if (source) module.dispatches.of(node) else null) {
-            is Dispatched.Macro -> expanded(dispatched.output)
-            is Dispatched.Value -> literalOf(node, dispatched.value) ?: node
-            else -> node
-        }
-    }
 
     fun copy() = Frame(module, HashMap(vars), guard, compiled)
 
@@ -1113,18 +1094,45 @@ internal class Evaluation(
     internal fun eval(node: ElixirAst, frame: Frame, tail: Boolean = false): OtpErlangObject {
         ProgressManager.checkCanceled()
 
-        // A unit of the statement being run, which the walk runs where the evaluator reaches it.
-        run.reached[node]?.let { unit ->
-            run.reachedBy += Reaching(call, evaluating.lastOrNull(), ReachedAs(use, wentOnPastDecline))
+        val written = run.writtenOf(node)
 
-            return try {
-                unit(frame.vars)
-            } finally {
-                run.reachedBy.removeLast()
+        reached(written?.first() ?: node, frame)?.let { return it }
+        if (written == null || written.size == 1) return evaluatedNode(node, frame, tail)
+
+        // Each macro call [node] stands for is one it is evaluated in, as the walk may run its output.
+        val outer = evaluating.size
+
+        try {
+            for ((call, output) in written.zipWithNext()) {
+                (call as? ElixirAst.Call)?.let(evaluating::addLast)
+                bodyValues.ranGave(output, run)?.let { return taken(it) }
+                reached(output, frame)?.let { return it }
             }
-        }
 
-        return when (node) {
+            return evaluatedNode(node, frame, tail)
+        } finally {
+            while (evaluating.size > outer) evaluating.removeLast()
+        }
+    }
+
+    /**
+     * What [written], where it is a unit of the statement being run, gives: the walk runs it where the evaluator reaches
+     * it.
+     */
+    private fun reached(written: ElixirAst, frame: Frame): OtpErlangObject? {
+        val unit = run.reached[written] ?: return null
+
+        run.reachedBy += Reaching(call, evaluating.lastOrNull(), ReachedAs(use, wentOnPastDecline))
+
+        return try {
+            unit(frame.vars)
+        } finally {
+            run.reachedBy.removeLast()
+        }
+    }
+
+    private fun evaluatedNode(node: ElixirAst, frame: Frame, tail: Boolean): OtpErlangObject =
+        when (node) {
             is ElixirAst.Literal.Atom -> atom(node.name).also {
                 run.atoms += node.name
                 made(it, node, frame)
@@ -1136,13 +1144,12 @@ internal class Evaluation(
             is ElixirAst.Tuple ->
                 using(use.ofPartsOf(node)) { placed(OtpErlangTuple(parts(node.elements, frame).toTypedArray()), node, frame) }
             is ElixirAst.Block -> block(node.expressions, frame, tail)
-            is ElixirAst.Alias -> if (frame.source) value(node, frame).also { made(it, node, frame) } else decline("an alias in debug info")
+            is ElixirAst.Alias -> if (frame.source) unreached() else decline("an alias in debug info")
             is ElixirAst.Placeholder -> if (node.stopsExpansion) decline("a placeholder") else Unknown
             // A function's arguments are read wherever it is called ([operands]).
             is ElixirAst.Call -> using(use.ofPartsOf(node)) { evalCall(node, frame, tail) }
-            is ElixirAst.Value -> node.term
+            is ElixirAst.Value -> held(node.term)
         }
-    }
 
     /** [term], made from [node], marked only where [frame]'s code is in the run's file: another file's nodes have its offsets. */
     private fun made(term: OtpErlangObject, node: ElixirAst, frame: Frame) {
@@ -1190,7 +1197,7 @@ internal class Evaluation(
      */
     private fun block(expressions: List<ElixirAst>, frame: Frame, tail: Boolean): OtpErlangObject {
         val last = expressions.lastOrNull() ?: return NIL
-        val before = partsOf(expressions.dropLast(1).filterNot(bodyValues::ranWithoutValue), rest = listOf(last)) {
+        val before = partsOf(expressions.dropLast(1).filterNot { bodyValues.ranWithoutValue(outermost(it)) }, rest = listOf(last)) {
             using(use.ofExpression(it, last)) { part(it, frame) }
         }.valuesOrThrow()
 
@@ -1237,8 +1244,17 @@ internal class Evaluation(
      * ([ranGave][org.elixir_lang.expander.BodyValues.ranGave]), not a second run.
      */
     private fun once(node: ElixirAst, frame: Frame, tail: Boolean = false): OtpErlangObject =
-        when (val gave = bodyValues.ranGave(node, run)) {
-            null -> eval(node, frame, tail)
+        bodyValues.ranGave(outermost(node), run)?.let(::taken) ?: eval(node, frame, tail)
+
+    /** The written node [node] stands for that the walk knows a statement by, which may be a macro's call. */
+    private fun outermost(node: ElixirAst): ElixirAst = run.writtenOf(node)?.first() ?: node
+
+    /** The written node [node] was made from, past each macro call it stands for. */
+    private fun innermost(node: ElixirAst): ElixirAst = run.writtenOf(node)?.last() ?: node
+
+    /** What code the walk ran gives the code around it, as it [gave] it. */
+    private fun taken(gave: Evaluated): OtpErlangObject =
+        when (gave) {
             is Evaluated.Value -> gave.value
             is Evaluated.Declined -> throw Declined("code the walk ran")
                 .from(gave.declined?.origin)
@@ -1320,8 +1336,8 @@ internal class Evaluation(
         return when (name) {
             "__CALLER__" -> caller
             "__STACKTRACE__" -> frame.stacktrace ?: decline("__STACKTRACE__ outside a rescue or catch")
-            "__MODULE__" if frame.source -> atom(frame.module.module)
-            "__DIR__" if frame.source -> value(node, frame)
+            else if isUnreachedModule(node, frame) -> atom(frame.module.module)
+            "__DIR__" if frame.source -> unreached()
             // The escaped env, whose fields may name any module being compiled where it isn't known.
             "__ENV__" if frame.source -> givingAll { dispatched(name, emptyList(), node, frame, tail) }
             // Before 1.15, the local call its expansion made of it.
@@ -1507,21 +1523,19 @@ internal class Evaluation(
     private fun dot(callee: ElixirAst.Call, node: ElixirAst.Call, args: List<ElixirAst>, frame: Frame, tail: Boolean): OtpErlangObject {
         val (left, right) = callee.arguments!!
         val name = (right as? ElixirAst.Literal.Atom)?.name ?: decline("a remote call whose name isn't an atom")
-        val marks = node !in run.effects
+        val marks = innermost(node) !in run.effects
 
         if (frame.source) {
             when (val dispatched = frame.module.dispatches.of(node)) {
                 is Dispatched.Remote ->
                     return remoteCall(atom(dispatched.module), dispatched.name, args, frame, marks, tail)
-                        .also { value -> module?.let(run.compiling::get)?.bodyRead(node, value) }
-                is Dispatched.Macro -> return once(dispatched.output, frame, tail)
-                is Dispatched.Value -> return otpOf(dispatched.value)
+                        .also { value -> module?.let(run.compiling::get)?.bodyRead(innermost(node), value) }
                 Dispatched.Apply -> {}
-                else -> decline("a remote call its expansion didn't reach")
+                Dispatched.Local, is Dispatched.Super, null -> decline("a remote call its expansion didn't reach")
             }
         }
 
-        if (args.isEmpty() && isFieldReceiver(left, frame)) {
+        if (args.isEmpty() && isFieldReceiver(left)) {
             // A field read reads its receiver, whatever reads its value.
             return field(using(ValueUse.READ) { eval(left, frame) }, name, node.meta, frame, marks, tail)
         }
@@ -1647,10 +1661,9 @@ internal class Evaluation(
         }
 
     /** Whether `left.key` reads a field: where [left] is a tuple in the expanded AST, or, from 1.14, a boolean or `nil`. */
-    private fun isFieldReceiver(left: ElixirAst, frame: Frame): Boolean =
+    private fun isFieldReceiver(left: ElixirAst): Boolean =
         when (left) {
-            is ElixirAst.Call -> !(frame.source && isVariableNamed(left, "__MODULE__"))
-            is ElixirAst.Tuple, is ElixirAst.Block -> true
+            is ElixirAst.Call, is ElixirAst.Tuple, is ElixirAst.Block -> true
             is ElixirAst.Literal.Atom ->
                 FIELD_OF_NON_MAP_RAISES_BADKEY.isSufficient(run.level) && left.name in BOOLEANS_AND_NIL
             else -> false
@@ -1731,8 +1744,7 @@ internal class Evaluation(
             "<<>>" -> using(ValueUse.READ) { bits.build(args, frame) }
             "__block__" -> block(args, frame, tail)
             "case" if args.size == 2 -> {
-                val options = (frame.module.dispatches.of(node) as? Dispatched.Clauses)?.options ?: args[1]
-                val arrows = arrows(doOption(options))
+                val arrows = arrows(doOption(args[1]))
                 val value = try {
                     selecting(arrows, heads(arrows), emptyList(), frame) { once(args[0], frame) }
                 } catch (declined: Declined) {
@@ -1749,11 +1761,7 @@ internal class Evaluation(
             "for" if args.isNotEmpty() -> evalFor(args, frame)
             "with" if args.isNotEmpty() -> evalWith(args, frame, tail)
             "quote" if args.size in 1..2 ->
-                if (frame.source) {
-                    eval(frame.module.quotes.of(node) ?: decline("a quote whose escaped block wasn't built"), frame)
-                } else {
-                    decline("a quote in debug info")
-                }
+                decline(if (frame.source) "a quote whose escaped block wasn't built" else "a quote in debug info")
             "receive" if args.size == 1 -> receive(args.single(), frame, tail)
             "super" -> superCall(node, args, frame, tail)
             // Outside a pattern, only in the size `expand_specs/7` infers for a pin: `byte_size(^x)`.
@@ -1766,16 +1774,12 @@ internal class Evaluation(
         when (val dispatched = frame.module.dispatches.of(node)) {
             Dispatched.Local -> local(name, args, frame, tail)
             is Dispatched.Remote -> remoteCall(atom(dispatched.module), dispatched.name, args, frame, marks = true, tail)
-            is Dispatched.Macro -> once(dispatched.output, frame, tail)
-            is Dispatched.Value -> otpOf(dispatched.value)
-            is Dispatched.Apply, is Dispatched.Super, is Dispatched.Fn, is Dispatched.Clauses, null ->
+            Dispatched.Apply, is Dispatched.Super, null ->
                 decline("calls $name/${args.size}, which its expansion didn't reach")
         }
 
-    /** The value a source [node] expanded to, in place of the node. */
-    private fun value(node: ElixirAst, frame: Frame): OtpErlangObject =
-        (frame.module.dispatches.of(node) as? Dispatched.Value)?.let { otpOf(it.value) }
-            ?: decline("a form its expansion didn't reach")
+    /** Declines at a source form its expansion would have replaced by its value. */
+    private fun unreached(): Nothing = decline("a form its expansion didn't reach")
 
     /**
      * `translate/3`'s `super` [node]: a call of the definition its `{super, {Kind, Name}}` names, or a source `super`'s
@@ -1808,10 +1812,7 @@ internal class Evaluation(
         return DefinitionTable.Kind.entries.find { it.name.lowercase() == kind }?.let { Dispatched.Super(it, name) }
     }
 
-    /** An attribute's [value], as the escaped value `@` gives in a function evaluates to, its atoms seen. */
-    fun otpOf(value: Term): OtpErlangObject = otpOf(value) { run.atoms += it }
-
-    /** An attribute's [value] that a [Term] can't hold, as the table keeps it, its atoms seen. */
+    /** [value], its atoms seen. */
     fun held(value: OtpErlangObject): OtpErlangObject =
         value.also {
             anyHeld(listOf(it)) { term ->
@@ -1971,10 +1972,12 @@ internal class Evaluation(
     private fun fn(node: ElixirAst, arrows: List<ElixirAst>, frame: Frame): OtpErlangObject {
         val closed = frame.copy()
         val arity = clauseHead(arrowParts(arrows.first()).first).first.size
+        // The walk finds a unit's `fn` by its written node.
+        val written = innermost(node)
 
-        return Closure(arity, { marks(arrows, closed) }, node, run) { values ->
-            run.entered += node
-            run.running.addLast(node)
+        return Closure(arity, { marks(arrows, closed) }, written, run) { values ->
+            run.entered += written
+            run.running.addLast(written)
 
             try {
                 clauses(arrows, values, closed, fresh = true, tail = true) ?: noClause(closed, values)
@@ -2059,32 +2062,28 @@ internal class Evaluation(
         val walked: MutableSet<ElixirAst> = Collections.newSetFromMap(IdentityHashMap())
 
         while (pending.isNotEmpty()) {
-            val node = closed.expanded(pending.removeLast())
+            ProgressManager.checkCanceled()
 
-            if (!walked.add(node)) continue
+            val node = pending.removeLast()
+
+            if (!walked.add(node) || saysWhereQuoted(node)) continue
 
             when {
                 onlyRaises(node, closed) -> raiseWritten(node as ElixirAst.Call, closed)?.let { marks += it }
-                node is ElixirAst.Call && node in run.effects -> {
+                node is ElixirAst.Call && innermost(node) in run.effects -> {
                     effectWritten(node, closed)?.let { marks += it }
                     pending.addAll(children(node).filterNot { isModule(it, closed) })
                 }
                 node is ElixirAst.Call && attributesWritten(node, closed)?.also { marks += it } != null ->
                     pending.addAll(children(node).filterNot { isModule(it, closed) })
-                node is ElixirAst.Literal.Atom -> marks += OtpErlangAtom(node.name)
-                node is ElixirAst.Value -> marks += node.term
-                isVariable(node) -> {
-                    val name = ((node as ElixirAst.Call).callee as ElixirAst.Literal.Atom).name
-                    val bound = closed.binding(node)?.let(closed.vars::get)
+                else -> {
+                    val value = leafValue(node, closed)
 
                     when {
-                        bound != null -> marks += bound
-                        name == "__MODULE__" && closed.source -> marks += OtpErlangAtom(closed.module.module)
-                        name == "__ENV__" && closed.source -> marks += ModuleUnknown
-                        name == "__CALLER__" -> marks += caller
+                        value != null -> marks += value
+                        !isVariable(node) -> pending.addAll(children(node))
                     }
                 }
-                else -> pending.addAll(children(node))
             }
         }
 
@@ -2192,30 +2191,29 @@ internal class Evaluation(
         private fun walk(node: ElixirAst, frame: Frame, held: MutableMap<String, MutableSet<Binding?>>, listed: MutableMap<Binding, List<String>>): Boolean {
             ProgressManager.checkCanceled()
 
-            val expanded = frame.expanded(node)
             val walkAll = { nodes: List<ElixirAst> -> nodes.all { walk(it, frame, held, listed) } }
 
-            if (expanded !is ElixirAst.Call || expanded.arguments == null) return walkAll(children(expanded))
+            if (node !is ElixirAst.Call || node.arguments == null) return walkAll(children(node))
 
-            val args = expanded.arguments
+            val args = node.arguments
 
-            remoteOf(expanded, frame)?.let { (module, function) -> return remote(module, function, args, frame, held, listed) }
+            remoteOf(node, frame)?.let { (module, function) -> return remote(module, function, args, frame, held, listed) }
 
-            val name = (expanded.callee as? ElixirAst.Literal.Atom)?.name
-                ?: return !holds(expanded, frame, held) && walkAll(children(expanded))
+            val name = (node.callee as? ElixirAst.Literal.Atom)?.name
+                ?: return !holds(node, frame, held) && walkAll(children(node))
 
             when {
-                isCall(expanded, "=", 2) -> {
+                isCall(node, "=", 2) -> {
                     val right = walk(args[1], frame, held, listed)
 
                     if (holds(args[1], frame, held)) variables(listOf(args[0]), frame, held)
                     return right
                 }
-                isCall(expanded, "case", 2) && holds(args[0], frame, held) -> variables(listOf(args[1]), frame, held)
-                isCall(expanded, "<-", 2) -> generator(args[0], args[1], frame, held, listed)
+                isCall(node, "case", 2) && holds(args[0], frame, held) -> variables(listOf(args[1]), frame, held)
+                isCall(node, "<-", 2) -> generator(args[0], args[1], frame, held, listed)
             }
 
-            val local = !frame.source || frame.module.dispatches.of(expanded) is Dispatched.Local
+            val local = !frame.source || frame.module.dispatches.of(node) is Dispatched.Local
 
             // From debug info `super` is also a default-argument clause's call of its full arity, and isn't followed.
             val callee = if (local) frame.module.definitions[NameArity(name, args.size)] else null
@@ -2223,7 +2221,7 @@ internal class Evaluation(
 
             if (name == "super" && frame.source || follows) {
                 val positions = args.indices.filter { holds(args[it], frame, held) }.toSet()
-                val definition = if (name == "super") superOf(expanded, frame)?.name else name
+                val definition = if (name == "super") superOf(node, frame)?.name else name
 
                 return when {
                     positions.isEmpty() -> walkAll(args)
@@ -2246,23 +2244,22 @@ internal class Evaluation(
             val value = natives.attributeAt(given, attribute) as? OtpErlangList ?: return
             val elements = value.elements().map { (it as? OtpErlangAtom)?.atomValue() ?: return }
 
-            frame.binding(frame.expanded(pattern))?.let { listed[it] = elements }
+            frame.binding(pattern)?.let { listed[it] = elements }
         }
 
         /** The attribute of the module that [node] reads by a literal name, where it is such a read. */
         private fun attributeRead(node: ElixirAst, frame: Frame, held: Map<String, Set<Binding?>>): String? {
-            val call = frame.expanded(node) as? ElixirAst.Call ?: return null
-            val args = call.arguments ?: return null
-            val (module, function) = remoteOf(call, frame) ?: return null
+            val args = (node as? ElixirAst.Call)?.arguments ?: return null
+            val (module, function) = remoteOf(node, frame) ?: return null
 
             if (!natives.onlyReads(module, function, args.size) || args.size < 2) return null
-            val receiver = frame.expanded(args[0])
+            val receiver = args[0]
 
             if (!heldModule(receiver, frame, held)) return null
             // A name is held once any variable of it is, but the attribute is of what this one is bound to.
             if (isVariable(receiver) && held[variableName(receiver)]?.contains(frame.binding(receiver)) == false) return null
 
-            return (frame.expanded(args[1]) as? ElixirAst.Literal.Atom)?.name
+            return (args[1] as? ElixirAst.Literal.Atom)?.name
         }
 
         /**
@@ -2288,7 +2285,7 @@ internal class Evaluation(
             val target = ModuleEffects.target(module, function, args.size, run.level)
 
             if (target != null) {
-                val written = frame.expanded(args[target])
+                val written = args[target]
 
                 if (written is ElixirAst.Literal.Atom && written.name != given) return walkArgs()
 
@@ -2322,7 +2319,7 @@ internal class Evaluation(
          * its row in [ModuleEffects] has it. A delete known to change nothing writes nothing.
          */
         private fun wrote(module: String, function: String, args: List<ElixirAst>, frame: Frame, listed: Map<Binding, List<String>>): Boolean {
-            val attribute = args.getOrNull(1)?.let(frame::expanded) ?: return false
+            val attribute = args.getOrNull(1) ?: return false
             val attributes = when {
                 attribute is ElixirAst.Literal.Atom -> listOf(attribute.name)
                 else -> frame.binding(attribute)?.let(listed::get) ?: return false
@@ -2345,35 +2342,30 @@ internal class Evaluation(
 
         /** Whether [node] is the module, by its atom or a variable that holds it. */
         private fun heldModule(node: ElixirAst, frame: Frame, held: Map<String, Set<Binding?>>): Boolean =
-            when (val expanded = frame.expanded(node)) {
-                is ElixirAst.Literal.Atom -> expanded.name == given
-                else -> isVariable(expanded) &&
-                    (variableName(expanded) in held ||
-                        frame.source && variableName(expanded) == "__MODULE__" && frame.module.module == given ||
-                        frame.binding(expanded)?.let(frame.vars::get) == OtpErlangAtom(given))
-            }
+            isVariable(node) && variableName(node) in held || leafValue(node, frame) == OtpErlangAtom(given)
 
         /** Whether [node]'s value may hold the module: code that only raises doesn't. */
         private fun holds(node: ElixirAst, frame: Frame, held: Map<String, Set<Binding?>>): Boolean {
-            val expanded = frame.expanded(node)
+            ProgressManager.checkCanceled()
 
-            if (heldModule(expanded, frame, held)) return true
-            if (isVariable(expanded) && frame.source && variableName(expanded) == "__ENV__") return true
-            if (isVariable(expanded) && frame.binding(expanded)?.let(frame.vars::get)?.let(::valueHolds) == true) return true
-            if (onlyRaises(expanded, frame)) return false
-            if (expanded is ElixirAst.Call) {
-                val args = expanded.arguments.orEmpty()
+            if (saysWhereQuoted(node)) return false
+            if (heldModule(node, frame, held)) return true
+            // `heldModule` has answered for an atom.
+            if (leafValue(node, frame)?.let { it !is OtpErlangAtom && valueHolds(it) } == true) return true
+            if (onlyRaises(node, frame)) return false
+            if (node is ElixirAst.Call) {
+                val args = node.arguments.orEmpty()
 
-                remoteOf(expanded, frame)?.let { (module, function) ->
+                remoteOf(node, frame)?.let { (module, function) ->
                     if (natives.onlyReads(module, function, args.size)) {
                         val returned = natives.returnable(module, function, args)
 
-                        return returned.isNotEmpty() && readHolds(expanded, returned, frame, held)
+                        return returned.isNotEmpty() && readHolds(node, returned, frame, held)
                     }
                 }
             }
 
-            return children(expanded).any { holds(it, frame, held) }
+            return children(node).any { holds(it, frame, held) }
         }
 
         /** Whether what [call], a read of an attribute, gives may hold the module: its value there, or the rest of [returned]. */
@@ -2395,12 +2387,38 @@ internal class Evaluation(
             ((variable as ElixirAst.Call).callee as ElixirAst.Literal.Atom).name
     }
 
+    /**
+     * Whether [node] says only where a quoted node was written, so a value that holds it doesn't give the module away.
+     */
+    private fun saysWhereQuoted(node: ElixirAst): Boolean = node.meta.saysWhereQuoted
+
     /** Whether [node] is the module [frame] runs in: `__MODULE__`, or its atom. */
     private fun isModule(node: ElixirAst, frame: Frame): Boolean =
-        when (val expanded = frame.expanded(node)) {
-            is ElixirAst.Literal.Atom -> expanded.name == frame.module.module
-            else -> frame.source && isVariableNamed(expanded, "__MODULE__")
+        when (node) {
+            is ElixirAst.Literal.Atom -> node.name == frame.module.module
+            else -> isUnreachedModule(node, frame)
         }
+
+    /**
+     * What [node], in code of [frame] that isn't run, gives where it is an atom, a value or a variable; `null` for any
+     * other node, and for a variable nothing is known of.
+     */
+    private fun leafValue(node: ElixirAst, frame: Frame): OtpErlangObject? =
+        when {
+            node is ElixirAst.Literal.Atom -> atom(node.name)
+            node is ElixirAst.Value -> node.term
+            !isVariable(node) -> null
+            isUnreachedModule(node, frame) -> atom(frame.module.module)
+            frame.source && isVariableNamed(node, "__ENV__") -> ModuleUnknown
+            isVariableNamed(node, "__CALLER__") -> caller
+            else -> frame.binding(node)?.let(frame.vars::get)
+        }
+
+    /**
+     * Whether [node] is a `__MODULE__` that the expansion of [frame]'s code never reached, as it stopped before it: one
+     * it reached is the module's atom.
+     */
+    private fun isUnreachedModule(node: ElixirAst, frame: Frame): Boolean = frame.source && isVariableNamed(node, "__MODULE__")
 
     /** What an `fn` of [closed] raises where none of its clauses matches [values]. */
     private fun noClause(closed: Frame, values: List<OtpErlangObject>): Nothing {
@@ -2411,14 +2429,11 @@ internal class Evaluation(
     }
 
     /**
-     * `&` at [amp]: from source, as its expansion dispatched it, a capture of a function or the `fn` `capture_expr/6`
-     * rewrote it to; from `Dbgi`, `&name/arity` or `&Module.name/arity`, the captures `elixir_expand` leaves.
+     * `&` at [amp], a capture of a function: from source, as its expansion dispatched it; from `Dbgi`, `&name/arity` or
+     * `&Module.name/arity`, the captures `elixir_expand` leaves.
      */
     private fun capture(amp: ElixirAst.Call, frame: Frame): OtpErlangObject {
         val dispatched = if (frame.source) frame.module.dispatches.of(amp) else null
-
-        if (dispatched is Dispatched.Fn) return eval(dispatched.fn, frame)
-
         val captured = amp.arguments!!.single() as? ElixirAst.Call ?: decline("a capture's function")
         val (function, arity) = when {
             isCall(captured, "/", 2) -> {
@@ -3057,13 +3072,11 @@ internal class Evaluation(
 
     /** A rescue clause's variable and the aliases it rescues, `null` for a variable's, as `expand_rescue` reads it. */
     private fun rescues(node: ElixirAst, frame: Frame): Pair<ElixirAst, List<String>?> =
-        // A macro call is the head it expanded to.
-        when (val head = rescueHead(frame.expanded(node), run.level)) {
+        when (val head = rescueHead(node, run.level)) {
             is RescueHead.Variable -> head.variable to null
-            // A macro left of `in` is the variable it expanded to.
-            is RescueHead.In -> frame.expanded(head.left).let { left ->
-                if (isVariable(left)) left to rescuedBy(head.right, frame) else decline("a rescue whose left isn't a variable")
-            }
+            is RescueHead.In ->
+                if (isVariable(head.left)) head.left to rescuedBy(head.right, frame)
+                else decline("a rescue whose left isn't a variable")
             RescueHead.Expanded, RescueHead.Stopped -> decline("a rescue clause's head")
         }
 
@@ -3153,9 +3166,7 @@ internal class Evaluation(
 
     private fun evalFor(args: List<ElixirAst>, frame: Frame): OtpErlangObject {
         // As `elixir_expand` merges a source `for`'s options with its `do` block's.
-        val (cases, elements) = forOptions(args)
-        // `elixir_erl_for` reads each case as it expanded, so a macro's `<-/2` is a generator.
-        val qualifiers = cases.map(frame::expanded)
+        val (qualifiers, elements) = forOptions(args)
         val options = ElixirAst.ListNode(args.last().meta, elements)
         val body = doOption(options)
         val reduce = optionOrNull(options, "reduce")
@@ -3220,9 +3231,9 @@ internal class Evaluation(
         val into = intoNode?.let(option)
         val uniqNode = optionOrNull(options, "uniq")
         // `build_inline/7`: an Erlang comprehension where every generator is a bitstring's, with no `uniq: true`, into
-        // `[]` or `{bin, _, []}`, which both `""` and `<<>>` translate to, each as the options expanded.
-        val intoForm = intoFormOf(intoNode?.let(frame::expanded))
-        val inline = (uniqNode?.let(frame::expanded) as? ElixirAst.Literal.Atom)?.name != "true" &&
+        // `[]` or `{bin, _, []}`, which both `""` and `<<>>` translate to.
+        val intoForm = intoFormOf(intoNode)
+        val inline = (uniqNode as? ElixirAst.Literal.Atom)?.name != "true" &&
             (intoForm == IntoForm.LIST || intoForm == IntoForm.BINARY) &&
             qualifiers.all { isBitstringGenerator(it) || !isListGenerator(it) }
         val collection = selecting(qualifiers + body, emptyList(), emptyList(), start) { collection(intoForm, into) }
@@ -3544,10 +3555,6 @@ internal class Evaluation(
                 val heads = listOf(head) + elseHeads
                 val value = selecting(rest, heads, emptyList(), scope) { eval(right, scope) }
                 fun unmatched(inTail: Boolean): OtpErlangObject {
-                    // Before 1.13 `expand_with/2` rewrites `var <- e` to `var = e`.
-                    if (!GENERATOR_RIGHT_SIDE_SCOPED.isSufficient(run.level) && isVariable(head)) {
-                        error(tuple(atom("badmatch"), value))
-                    }
                     if (elseOption == null) return value
                     // `translate_with_else/3` makes a lone variable clause the last of the `case`, not one of its own.
                     val error = when {
@@ -3853,7 +3860,7 @@ internal class Evaluation(
 
     /** Whether [body] only raises: it is a call of a native that never returns ([Natives.neverReturns]). */
     private fun onlyRaises(body: ElixirAst?, frame: Frame): Boolean {
-        val call = body?.let(frame::expanded) as? ElixirAst.Call ?: return false
+        val call = body as? ElixirAst.Call ?: return false
         val (module, function) = remoteOf(call, frame) ?: return false
 
         return natives.neverReturns(module, function, call.arguments?.size ?: return false)
@@ -3867,7 +3874,7 @@ internal class Evaluation(
     private fun passable(declined: Declined) = !declined.stops && !declined.ended && declined.given.none
 
     /** The module and function [call] runs, where it is a remote call of a module its code names. */
-    private fun remoteOf(call: ElixirAst.Call, frame: Frame): Pair<String, String>? {
+    fun remoteOf(call: ElixirAst.Call, frame: Frame): Pair<String, String>? {
         if (frame.source) return (frame.module.dispatches.of(call) as? Dispatched.Remote)?.let { it.module to it.name }
 
         val callee = call.callee as? ElixirAst.Call ?: return null
@@ -4019,19 +4026,13 @@ internal class Evaluation(
                 }
             }
             "<<>>" -> bits.match(args, value, frame, pending)
-            else ->
-                when (val dispatched = frame.module.dispatches.of(pattern)) {
-                    is Dispatched.Macro -> match(dispatched.output, value, frame, pending)
-                    // An attribute or a signed integer, whose term is a literal pattern.
-                    is Dispatched.Value -> equal(otpOf(dispatched.value), value, true, run.level)
-                    else -> decline("a pattern ${pattern.callee}")
-                }
+            else -> decline("a pattern ${pattern.callee}")
         }
     }
 
-    /** The value of the variable [pin], a `^`, pins, read from what its operand expands to. */
+    /** The value of the variable [pin], a `^`, pins. */
     private fun pinnedValue(pin: ElixirAst.Call, frame: Frame): OtpErlangObject =
-        frame.binding(frame.expanded(pin.arguments!!.single()))?.let(frame.vars::get) ?: decline("a pin of an unbound variable")
+        frame.binding(pin.arguments!!.single())?.let(frame.vars::get) ?: decline("a pin of an unbound variable")
 
     private fun matchMap(
         args: List<ElixirAst>,

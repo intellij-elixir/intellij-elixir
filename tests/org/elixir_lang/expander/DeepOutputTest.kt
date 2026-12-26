@@ -2,6 +2,7 @@ package org.elixir_lang.expander
 
 import com.intellij.openapi.progress.ProcessCanceledException
 import org.elixir_lang.FIXED_STACK
+import org.elixir_lang.SMALL_STACK
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.onAStack
 
@@ -89,6 +90,34 @@ class DeepOutputTest : ExpanderTestCase() {
             }
 
             assertTrue("no stop by depth $depth: $ended", depth < LAST_DEPTH)
+
+            depth += depth / 4
+        }
+    }
+
+    /**
+     * A `quote` too deep to write into the expanded function, after a macro nobody can run, so that its expansion never
+     * reached it: the function alone stops, as too deep. The stack is small as lowering the source is as deep.
+     */
+    fun testAnOverflowInThePassEndsItsDefinitionOnly() {
+        var depth = FIRST_DEPTH
+
+        while (true) {
+            val code = "defmodule A do\n  defmacro m, do: :no_such_module.f()\nend\n\n" +
+                "defmodule B do\n  require A\n\n  def x do\n    A.m()\n    quote([unquote: false], do: ${"1 + ".repeat(depth)}1)\n  end\n" +
+                "end\n"
+            val result = expandedOnAFixedStack(code, depth, stack = SMALL_STACK).modules.single { it.module == "Elixir.B" }
+            val unit = result.units.singleOrNull { (it.owner as? ExpansionResult.Owner.Definition)?.name == "x" }
+            val stop = unit?.expansion
+
+            if (stop !is Expansion.Opaque) {
+                assertEquals("at depth $depth, ended ${result.ended}", "nests too deeply to run", (stop as? Expansion.Unported)?.declined)
+                assertTrue("at depth $depth: ${result.table.entries.keys}", result.table.entries.keys.any { it.name == "x" && it.arity == 0 })
+
+                return
+            }
+
+            assertTrue("no stop by depth $depth: $stop", depth < LAST_DEPTH)
 
             depth += depth / 4
         }
@@ -207,19 +236,19 @@ class DeepOutputTest : ExpanderTestCase() {
             "defmodule A do\n  defmacro m do\n    $setup\n    $call\n  end\nend\n\n" +
             "defmodule B do\n  require A\n  A.m()\nend\n"
 
-    /** [code], expanded on a thread of [FIXED_STACK] bytes, cancelled at its [checks]th check there, with nothing thrown. */
-    private fun expandedOnAFixedStack(code: String, depth: Int, checks: Int? = null): FileExpansion =
-        endedOnAFixedStack(code, checks).getOrElse { throw AssertionError("escaped at depth $depth: $it", it) }
+    /** [code], expanded on a thread of [stack] bytes, cancelled at its [checks]th check there, with nothing thrown. */
+    private fun expandedOnAFixedStack(code: String, depth: Int, checks: Int? = null, stack: Long = FIXED_STACK): FileExpansion =
+        endedOnAFixedStack(code, checks, stack).getOrElse { throw AssertionError("escaped at depth $depth: $it", it) }
 
     /**
-     * [code], expanded on a thread of [FIXED_STACK] bytes, cancelled at its [checks]th check there where they are
+     * [code], expanded on a thread of [stack] bytes, cancelled at its [checks]th check there where they are
      * given: its expansion, or what escaped it.
      */
-    private fun endedOnAFixedStack(code: String, checks: Int?): Result<FileExpansion> {
+    private fun endedOnAFixedStack(code: String, checks: Int?, stack: Long = FIXED_STACK): Result<FileExpansion> {
         val forms = lower(code, LEVEL)
         val expand = { Expander.expandFile(forms, Env.empty(LEVEL, kernel), LEVEL, exports, structs, NO_APP_ENV) }
 
-        return onAStack(FIXED_STACK) {
+        return onAStack(stack) {
             if (checks == null) expand() else whileCheckingIndicators(CancelAt(checks), expand)
         }!!
     }

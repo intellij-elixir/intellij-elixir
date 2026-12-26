@@ -1076,18 +1076,28 @@ internal fun storeDefinition(
     val nameArity = NameArity(name, arity)
     val args = defaultsArgs.map { arg -> if (isDefault(arg)) (arg as ElixirAst.Call).arguments!![0] else arg }
 
-    /** [clause] stored as [stored]'s, and the places of its body carried. */
-    fun storeClause(stored: NameArity, clause: ModuleClauses.Clause) {
-        compiling.clauses.getOrPut(stored) { mutableListOf() } += clause
+    // The definition's clauses share what they hold, as a default is in several.
+    val tree = compiling.expandedTree(run)
+
+    /** [clause] as it expanded, the places of its body carried. */
+    fun expanded(clause: ModuleClauses.Clause): ModuleClauses.Clause {
         run.carryPlaces(compiling.places, clause.body)
+
+        return tree.of(clause)
     }
 
-    // A clause whose body is `null` declines where a call matches it.
-    fun addClause(body: ElixirAst?) = storeClause(nameArity, ModuleClauses.Clause(args, guards, body))
+    fun storeClause(clause: ModuleClauses.Clause) {
+        compiling.clauses.getOrPut(NameArity(name, clause.args.size)) { mutableListOf() } += clause
+    }
 
     /** The definition stored with this clause in its place, stopped at [at]. */
     fun stopped(at: ElixirAst, declined: String? = null): Pair<Owner, Expansion> {
-        if (unquoted.body != null) addClause(null)
+        if (unquoted.body != null) {
+            // A clause whose body is `null` declines where a call matches it.
+            val clause = ModuleClauses.Clause(args, guards, body = null)
+
+            storeClause(unlessTooDeep({ clause }) { expanded(clause) })
+        }
         store(definition, unquoted, name, arity, defaults.size, compiling, run)
 
         return owner to Expansion.Unported(at, declined)
@@ -1098,24 +1108,29 @@ internal fun storeDefinition(
     val env = definition.env.copy(function = nameArity)
     val fresh = ExState.empty(run.level).copy(caller = kind.macro)
     val body = unquoted.body?.let { clauseBody(node, it) }
-    val (defaulted, expansion) = unlessTooDeep({ return stopped(node, NESTS_TOO_DEEPLY) }) {
+    val (expansion, clauses) = unlessTooDeep({ return stopped(node, NESTS_TOO_DEEPLY) }) {
         val defaulted = expandDefaults(defaults, fresh, env, run, compiling, node)
-
-        defaulted to defaulted.then { _, _ ->
+        val expansion = defaulted.then { _, _ ->
             clause(node, args, guards, unquoted.body, body, fresh, env, run, expandsBody = !unquoted.bodyUnknown)
         }
-    }
 
-    if (expansion is Expansion.Error) return owner to expansion
+        if (expansion is Expansion.Error) return owner to expansion
 
-    if (unquoted.bodyUnknown) addClause(null) else body?.let(::addClause)
-    if (defaulted is Expansion.Expanded) {
-        val counter = if (DEFAULT_ARGUMENTS_THREAD_STATE.isSufficient(run.level)) defaulted.state.version else 0
+        val written = buildList {
+            if (unquoted.bodyUnknown || body != null) {
+                add(ModuleClauses.Clause(args, guards, body.takeUnless { unquoted.bodyUnknown }))
+            }
+            if (defaulted is Expansion.Expanded) {
+                val counter = if (DEFAULT_ARGUMENTS_THREAD_STATE.isSufficient(run.level)) defaulted.state.version else 0
 
-        for (clause in defaultClauses(kind, name, defaultsArgs, counter, compiling.dispatches)) {
-            storeClause(NameArity(name, clause.args.size), clause)
+                addAll(defaultClauses(kind, name, defaultsArgs, counter, compiling.dispatches))
+            }
         }
+
+        expansion to written.map(::expanded)
     }
+
+    clauses.forEach(::storeClause)
 
     // The store follows the expansion, so from 1.15 the body's errors are reported before the store raises. A body
     // that isn't expanded may raise before the store does.
@@ -1235,7 +1250,7 @@ private fun defaultClauses(
     name: String,
     defaultsArgs: List<ElixirAst>,
     counter: Int,
-    dispatches: ModuleClauses.Dispatches,
+    dispatches: ModuleClauses.Dispatches<ModuleClauses.Dispatched>,
 ): List<ModuleClauses.Clause> =
     defaultsArgs.indices.filter { isDefault(defaultsArgs[it]) }.map { index ->
         ProgressManager.checkCanceled()

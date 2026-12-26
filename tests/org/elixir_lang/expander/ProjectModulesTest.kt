@@ -811,7 +811,7 @@ class ProjectModulesTest : PlatformTestCase() {
             render(b, expansion(holder, b)).lines().first { it.startsWith("Elixir.B$name ") }.substringBefore(" errors")
         }
 
-        assertEquals(listOf("Elixir.BA stopped `import A` unported import", "Elixir.BC compiled"), answers)
+        assertEquals(listOf("Elixir.BA compiled", "Elixir.BC compiled"), answers)
     }
 
     /**

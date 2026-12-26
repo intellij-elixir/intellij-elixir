@@ -30,8 +30,8 @@ class GeneratedOutputCancelTest : ExpanderTestCase() {
     /** A macro written by another macro, reading an attribute that holds a large value, is cancelled as it reads it. */
     fun testAWrittenMacrosAttributeIsCancelledAsItIsRead() =
         assertCancelledIn(
-            VALUES,
-            "otpOf",
+            "${EXPANDER}DefinitionKt",
+            "literalOf",
             "defmacro m, do: ($TREE {:__block__, [], [{:@, [], [{:a, [], [t]}]}, " +
                 "{:defmacro, [], [{:n, [], []}, [do: {:@, [], [{:a, [], nil}]}]]}]})",
             LISTS / 2,
@@ -351,9 +351,7 @@ class GeneratedOutputCancelTest : ExpanderTestCase() {
             "Elixir.D",
             mapOf(NameArity("n", 0) to definition),
             ModuleClauses.Source.DBGI,
-            ModuleClauses.Quotes(),
-            ModuleClauses.Dispatches(),
-            ModuleClauses.Places(),
+            ModuleClauses.Records(),
             null,
         )
         val exports = Exports { module ->
@@ -396,8 +394,8 @@ class GeneratedOutputCancelTest : ExpanderTestCase() {
     /** A segment whose value is a local macro whose output is a local macro, many deep, is cancelled as it is read. */
     fun testASegmentsChainedMacrosAreCancelledAsTheyAreRead() =
         assertCancelledIn(
-            "${EXPANDER}interpreter.Frame",
-            "expanded",
+            "${EXPANDER}ExpandedTree",
+            "of",
             "defmacrop m0, do: 1\n" + (1..CHAIN).joinToString("\n") { "defmacrop m$it, do: quote(do: m${it - 1}())" } +
                 "\ndefmacro m, do: <<m$CHAIN()>>",
             CHAIN / 2,
@@ -657,9 +655,7 @@ class GeneratedOutputCancelTest : ExpanderTestCase() {
                 module,
                 mapOf(NameArity("__struct__", 0) to ModuleClauses.Definition(DefinitionTable.Kind.DEF, listOf(clause))),
                 ModuleClauses.Source.DBGI,
-                ModuleClauses.Quotes(),
-                ModuleClauses.Dispatches(),
-                ModuleClauses.Places(),
+                ModuleClauses.Records(),
                 null,
             )
         } else {

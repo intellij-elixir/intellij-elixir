@@ -1,0 +1,285 @@
+Elixir.Body: compiled, exports functions: a/0, b/0, g/0, h/0, i/0, in_if/0, j/0, l/0, p/0; macros: 
+  DEF in_if/0 line 11 clauses 1
+  DEF a/0 line 14 clauses 1
+  DEF b/0 line 15 clauses 1
+  DEF g/0 line 21 clauses 1
+  DEF h/0 line 21 clauses 1
+  DEF i/0 line 31 clauses 1
+  DEF j/0 line 36 clauses 1
+  DEF l/0 line 38 clauses 1
+  DEF p/0 line 40 clauses 1
+  Write(name=a, value=Atom(name=put), held=put) at 14 `Macros.define_and_put(:a)`, from 14 `Macros.define_and_put(:a)`
+  Write(name=b, value=Atom(name=put), held=put) at 15 `Macros.define_and_put(:b)`, from 15 `Macros.define_and_put(:b)`
+  Write(name=c, value=Atom(name=c), held=null) at 16 `Module.put_attribute(__MODULE__, name, name)`, from null
+  Write(name=d, value=Atom(name=d), held=null) at 16 `Module.put_attribute(__MODULE__, name, name)`, from null
+  Write(name=e, value=Atom(name=kept), held=null) at 17 `Module.put_attribute(__MODULE__, name, :kept)`, from null
+  Write(name=sum, value=Integer(value=6), held=6) at 20 `@sum x + y`, from 20 `@sum x + y`
+  Write(name=read, value=Integer(value=1), held=1) at 22 `@read 1`, from 22 `@read 1`
+  Write(name=written, value=Integer(value=1), held=1) at 23 `@written @read`, from 23 `@written @read`
+  Write(name=i, value=Atom(name=put), held=put) at 31 `Macros.define_and_put(:i)`, from 31 `Macros.define_and_put(:i)`
+  Write(name=m1, value=Integer(value=3), held=3) at 32 `Module.put_attribute(__MODULE__, :m1, Macros.matches(3))`, from 32 `Module.put_attribute(__MODULE__, :m1, Macros.matches(3))`
+  Write(name=inner, value=Integer(value=4), held=4) at 33 `Macros.put(:inner, 4)`, from 33 `Macros.put(:inner, 4)`
+  Write(name=m2, value=Atom(name=ok), held=ok) at 33 `Module.put_attribute(__MODULE__, :m2, Macros.put(:inner, 4))`, from 33 `Module.put_attribute(__MODULE__, :m2, Macros.put(:inner, 4))`
+  Write(name=in_list, value=Integer(value=5), held=5) at 34 `Macros.listed(:in_list, 5)`, from 34 `Macros.listed(:in_list, 5)`
+  Write(name=in_fn_list, value=Integer(value=6), held=6) at 35 `Macros.listed(:in_fn_list, 6)`, from 35 `Macros.listed(:in_fn_list, 6)`
+  Write(name=k, value=Integer(value=1), held=1) at 37 `Macros.put(:k, 1)`, from 37 `Macros.put(:k, 1)`
+  Write(name=o, value=Integer(value=1), held=1) at 39 `Macros.put(:o, 1)`, from 39 `Macros.put(:o, 1)`
+  Write(name=q, value=Integer(value=1), held=1) at 41 `Macros.put(:q, 1)`, from 41 `Macros.put(:q, 1)`
+  Write(name=in_tuple, value=Integer(value=1), held=1) at 42 `Macros.put(:in_tuple, 1)`, from 42 `Macros.put(:in_tuple, 1)`
+  Write(name=in_plain_list, value=Integer(value=1), held=1) at 43 `Macros.put(:in_plain_list, 1)`, from 43 `Macros.put(:in_plain_list, 1)`
+  Write(name=in_block, value=Integer(value=1), held=1) at 44 `Macros.put(:in_block, 1)`, from 44 `Macros.put(:in_block, 1)`
+  Write(name=from_block, value=Integer(value=2), held=2) at 45 `@from_block blocked`, from 45 `@from_block blocked`
+  Write(name=in_same, value=Integer(value=1), held=1) at 46 `Macros.put(:in_same, 1)`, from 46 `Macros.put(:in_same, 1)`
+  Write(name=from_same, value=Integer(value=5), held=5) at 46 `Macros.put(:from_same, w)`, from 46 `Macros.put(:from_same, w)`
+  Write(name=in_argument, value=Integer(value=1), held=1) at 47 `Macros.put(:in_argument, 1)`, from 47 `Macros.put(:in_argument, 1)`
+  Write(name=turn, value=Atom(name=one), held=one) at 50 `Module.put_attribute(__MODULE__, :turn, v)`, from 49 `for v <- [:one, :two] do`
+  Write(name=turn, value=Atom(name=two), held=two) at 50 `Module.put_attribute(__MODULE__, :turn, v)`, from 49 `for v <- [:one, :two] do`
+  Write(name=taken, value=Integer(value=7), held=7) at 59 `@taken Macros.matches(7)`, from 59 `@taken Macros.matches(7)`
+  Write(name=taken_in, value=List(elements=[Integer(value=8), Integer(value=9)], tail=null), held=[8,9]) at 60 `@taken_in [Macros.matches(8), Macros.same(Macros.matches(9))]`, from 60 `@taken_in [Macros.matches(8), Macros.same(Macros.matches(9))]`
+  Write(name=in_taken, value=Integer(value=1), held=null) at 61 `Macros.put(:in_taken, 1)`, from null
+  Write(name=taken_put, value=Node(kind=OTHER), held=null) at 61 `@taken_put Macros.put(:in_taken, 1)`, from null
+  Write(name=in_run, value=Integer(value=1), held=null) at 62 `Macros.put(:in_run, 1)`, from null
+  Write(name=taken_block, value=Node(kind=OTHER), held=null) at 62 `@taken_block (Macros.put(:in_run, 1); Macros.matches(2))`, from null
+  Write(name=in_sum, value=Integer(value=1), held=null) at 63 `Macros.put(:in_sum, 1)`, from null
+  Write(name=taken_argument, value=Node(kind=OTHER), held=null) at 63 `@taken_argument Enum.sum([(Macros.put(:in_sum, 1); 1), Macros.matches(4)])`, from null
+  Write(name=in_case, value=Integer(value=1), held=null) at 65 `Macros.put(:in_case, 1)`, from null
+  Write(name=taken_subject, value=Node(kind=OTHER), held=null) at 64 `@taken_subject (case Macros.matches(3) do`, from null
+  Write(name=last, value=Pair(first=Atom(name=named), second=Integer(value=3)), held={named,3}) at 74 `@last Macros.named(x)`, from 74 `@last Macros.named(x)`
+  read read at 23 `@read`: held:1
+  final a :put
+  final b :put
+  final c :c
+  final d :d
+  final e :kept
+  final from_block 2
+  final from_same 5
+  final i :put
+  final in_argument 1
+  final in_block 1
+  final in_case unknown
+  final in_fn_list 6
+  final in_list 5
+  final in_plain_list 1
+  final in_run unknown
+  final in_same 1
+  final in_sum unknown
+  final in_taken unknown
+  final in_tuple 1
+  final inner 4
+  final k 1
+  final last {:named, 3}
+  final m1 3
+  final m2 :ok
+  final o 1
+  final q 1
+  final read 1
+  final sum 6
+  final taken 7
+  final taken_argument unknown
+  final taken_block unknown
+  final taken_in [8, 9]
+  final taken_put unknown
+  final taken_subject unknown
+  final turn :two
+  final written 1
+
+Elixir.Body.Nested: compiled, exports functions: n/0; macros: 
+  DEF n/0 line 26 clauses 1
+  Write(name=n, value=Atom(name=put), held=put) at 26 `Macros.define_and_put(:n)`, from 26 `Macros.define_and_put(:n)`
+  Write(name=v, value=Pair(first=Atom(name=named), second=Integer(value=1)), held={named,1}) at 27 `@v Macros.named(1)`, from 27 `@v Macros.named(1)`
+  final n :put
+  final v {:named, 1}
+
+Elixir.Created: compiled, exports functions: made/0; macros: 
+  DEF made/0 line 30 clauses 1
+
+Elixir.Body.Looped: compiled, exports functions: one/0; macros: 
+  DEF one/0 line 54 clauses 1
+  Write(name=where, value=Atom(name=one), held=one) at 53 `@where Macros.turn()`, from 49 `for v <- [:one, :two] do`
+  Write(name=named, value=Pair(first=Atom(name=named), second=Atom(name=one)), held={named,one}) at 55 `@named Macros.named(@where)`, from 49 `for v <- [:one, :two] do`
+  read where at 55 `@where`: held:one
+  final named {:named, :one}
+  final where :one
+
+Elixir.Body.Looped: compiled, exports functions: two/0; macros: 
+  DEF two/0 line 54 clauses 1
+  Write(name=where, value=Atom(name=two), held=two) at 53 `@where Macros.turn()`, from 49 `for v <- [:one, :two] do`
+  Write(name=named, value=Pair(first=Atom(name=named), second=Atom(name=two)), held={named,two}) at 55 `@named Macros.named(@where)`, from 49 `for v <- [:one, :two] do`
+  read where at 55 `@where`: held:two
+  final named {:named, :two}
+  final where :two
+
+Elixir.Body.WithStruct: compiled, exports functions: __struct__/0, __struct__/1; macros: 
+  DEF __struct__/0 line 69 clauses 1
+  DEF __struct__/1 line 69 clauses 1
+  Write(name=taken, value=Node(kind=VARIABLE), held=#{'__struct__' => 'Elixir.Body.WithStruct',a => nil}) at 70 `@taken struct`, from 70 `@taken struct`
+  Write(name=again, value=Node(kind=VARIABLE), held=#{'__struct__' => 'Elixir.Body.WithStruct',a => nil}) at 71 `@again Macros.same(struct)`, from 71 `@again Macros.same(struct)`
+  final again held:#{'__struct__' => 'Elixir.Body.WithStruct',a => nil}
+  final taken held:#{'__struct__' => 'Elixir.Body.WithStruct',a => nil}
+
+Elixir.Ran: compiled, exports functions: __struct__/0, __struct__/1, counted/0, one/0; macros: 
+  DEF one/0 line 100 clauses 1
+  DEF __struct__/0 line 102 clauses 1
+  DEF __struct__/1 line 102 clauses 1
+  DEF counted/0 line 104 clauses 1
+  Register(name=tuple, accumulate=true) at 81 `Module.register_attribute(__MODULE__, name, accumulate: true)`, from null
+  Register(name=map, accumulate=true) at 81 `Module.register_attribute(__MODULE__, name, accumulate: true)`, from null
+  Register(name=argument, accumulate=true) at 81 `Module.register_attribute(__MODULE__, name, accumulate: true)`, from null
+  Register(name=subject, accumulate=true) at 81 `Module.register_attribute(__MODULE__, name, accumulate: true)`, from null
+  Register(name=right, accumulate=true) at 81 `Module.register_attribute(__MODULE__, name, accumulate: true)`, from null
+  Register(name=value, accumulate=true) at 81 `Module.register_attribute(__MODULE__, name, accumulate: true)`, from null
+  Register(name=put, accumulate=true) at 81 `Module.register_attribute(__MODULE__, name, accumulate: true)`, from null
+  Register(name=left, accumulate=true) at 81 `Module.register_attribute(__MODULE__, name, accumulate: true)`, from null
+  Register(name=in_a_tuple, accumulate=true) at 81 `Module.register_attribute(__MODULE__, name, accumulate: true)`, from null
+  Register(name=in_a_block, accumulate=true) at 81 `Module.register_attribute(__MODULE__, name, accumulate: true)`, from null
+  Write(name=tuple, value=Integer(value=1), held=1) at 84 `Macros.match_put(:tuple)`, from 84 `Macros.match_put(:tuple)`
+  Write(name=tuple, value=Integer(value=1), held=1) at 85 `Macros.match_put(:tuple)`, from 85 `Macros.match_put(:tuple)`
+  Write(name=map, value=Integer(value=1), held=1) at 86 `Macros.match_put(:map)`, from 86 `Macros.match_put(:map)`
+  Write(name=argument, value=Integer(value=1), held=1) at 87 `Macros.match_put(:argument)`, from 87 `Macros.match_put(:argument)`
+  Write(name=subject, value=Integer(value=1), held=1) at 88 `Macros.match_put(:subject)`, from 88 `Macros.match_put(:subject)`
+  Write(name=right, value=Integer(value=1), held=1) at 89 `Macros.match_put(:right)`, from 89 `Macros.match_put(:right)`
+  Write(name=value, value=Integer(value=1), held=null) at 90 `Macros.match_put(:value)`, from null
+  Write(name=from_match, value=Node(kind=OTHER), held=null) at 90 `@from_match Macros.match_put(:value)`, from null
+  Write(name=put, value=Integer(value=1), held=1) at 91 `Macros.match_put(:put)`, from 91 `Macros.match_put(:put)`
+  Write(name=from_put, value=Atom(name=ok), held=ok) at 91 `Module.put_attribute(__MODULE__, :from_put, Macros.match_put(:put))`, from 91 `Module.put_attribute(__MODULE__, :from_put, Macros.match_put(:put))`
+  Write(name=left, value=Integer(value=1), held=1) at 92 `Macros.match_put(:left)`, from 92 `Macros.match_put(:left)`
+  Write(name=in_a_tuple, value=Integer(value=1), held=1) at 93 `Module.put_attribute(__MODULE__, :in_a_tuple, 1)`, from 93 `Module.put_attribute(__MODULE__, :in_a_tuple, 1)`
+  Write(name=tuple, value=Integer(value=1), held=1) at 94 `Macros.match_put(:tuple)`, from 94 `Macros.match_put(:tuple)`
+  Write(name=in_a_block, value=Integer(value=1), held=null) at 95 `Macros.put(:in_a_block, 1)`, from null
+  Write(name=from_block, value=Node(kind=OTHER), held=null) at 95 `@from_block (Macros.put(:in_a_block, 1); 42)`, from null
+  Write(name=in_a_block, value=Integer(value=1), held=1) at 96 `Macros.add(:in_a_block); Macros.same(43)`, from 96 `Macros.add(:in_a_block); Macros.same(43)`
+  Write(name=from_writer, value=Integer(value=43), held=43) at 96 `@from_writer (Macros.add(:in_a_block); Macros.same(43))`, from 96 `@from_writer (Macros.add(:in_a_block); Macros.same(43))`
+  Write(name=in_a_block, value=Integer(value=1), held=1) at 97 `Macros.add(:in_a_block)`, from 97 `Macros.add(:in_a_block)`
+  Write(name=all, value=Tuple(elements=[Node(kind=VARIABLE), Node(kind=VARIABLE), Node(kind=VARIABLE), Node(kind=VARIABLE), Node(kind=VARIABLE), Node(kind=VARIABLE), Node(kind=VARIABLE), Node(kind=VARIABLE)]), held={{ok,2},#{k => ok},[ok],1,ok,true,{ok,2},{ok,3}}) at 101 `@all {a, b, c, d, e, f, g, h}`, from 101 `@all {a, b, c, d, e, f, g, h}`
+  Write(name=right, value=Integer(value=1), held=1) at 102 `[b: Macros.match_put(:right)]`, from 102 `[b: Macros.match_put(:right)]`
+  Write(name=counted, value=Tuple(elements=[Node(kind=OTHER), Node(kind=OTHER), Node(kind=OTHER), Node(kind=OTHER), Node(kind=OTHER), Node(kind=OTHER), Node(kind=OTHER), Node(kind=OTHER), Node(kind=OTHER), Node(kind=OTHER)]), held={[1,1,1],[1],[1],[1],[1,1],#Unknown,[1],[1],[1],#Unknown}) at 103 `@counted {@tuple, @map, @argument, @subject, @right, @value, @put, @left, @in_a_tuple, @in_a_block}`, from 103 `@counted {@tuple, @map, @argument, @subject, @right, @value, @put, @left, @in_a_tuple, @in_a_block}`
+  read tuple at 103 `@tuple`: held:[1,1,1]
+  read map at 103 `@map`: held:[1]
+  read argument at 103 `@argument`: held:[1]
+  read subject at 103 `@subject`: held:[1]
+  read right at 103 `@right`: held:[1,1]
+  read value at 103 `@value`: unknown
+  read put at 103 `@put`: held:[1]
+  read left at 103 `@left`: held:[1]
+  read in_a_tuple at 103 `@in_a_tuple`: held:[1]
+  read in_a_block at 103 `@in_a_block`: unknown
+  read counted at 104 `@counted`: unknown
+  final all held:{{ok,2},#{k => ok},[ok],1,ok,true,{ok,2},{ok,3}}
+  final argument [1]
+  final counted unknown
+  final from_block unknown
+  final from_match unknown
+  final from_put :ok
+  final from_writer 43
+  final in_a_block unknown
+  final in_a_tuple [1]
+  final left [1]
+  final map [1]
+  final put [1]
+  final right [1, 1]
+  final subject [1]
+  final tuple [1, 1, 1]
+  final value unknown
+
+Elixir.Taken: compiled, exports functions: counted/0, values/0; macros: 
+  DEF counted/0 line 124 clauses 1
+  DEF values/0 line 126 clauses 1
+  Register(name=block, accumulate=true) at 111 `Module.register_attribute(__MODULE__, name, accumulate: true)`, from null
+  Register(name=tuple, accumulate=true) at 111 `Module.register_attribute(__MODULE__, name, accumulate: true)`, from null
+  Register(name=match, accumulate=true) at 111 `Module.register_attribute(__MODULE__, name, accumulate: true)`, from null
+  Register(name=right, accumulate=true) at 111 `Module.register_attribute(__MODULE__, name, accumulate: true)`, from null
+  Register(name=put, accumulate=true) at 111 `Module.register_attribute(__MODULE__, name, accumulate: true)`, from null
+  Register(name=writer, accumulate=true) at 111 `Module.register_attribute(__MODULE__, name, accumulate: true)`, from null
+  Register(name=argument, accumulate=true) at 111 `Module.register_attribute(__MODULE__, name, accumulate: true)`, from null
+  Register(name=macro_block, accumulate=true) at 111 `Module.register_attribute(__MODULE__, name, accumulate: true)`, from null
+  Register(name=macro_tuple, accumulate=true) at 111 `Module.register_attribute(__MODULE__, name, accumulate: true)`, from null
+  Write(name=block, value=Integer(value=1), held=1) at 114 `Module.put_attribute(__MODULE__, :block, 1)`, from 114 `Module.put_attribute(__MODULE__, :block, 1)`
+  Write(name=from_block, value=Integer(value=42), held=42) at 114 `@from_block (Module.put_attribute(__MODULE__, :block, 1); Macros.same(42))`, from 114 `@from_block (Module.put_attribute(__MODULE__, :block, 1); Macros.same(42))`
+  Write(name=tuple, value=Integer(value=1), held=1) at 115 `{Module.put_attribute(__MODULE__, :tuple, 1), Macros.same(2)}`, from 115 `{Module.put_attribute(__MODULE__, :tuple, 1), Macros.same(2)}`
+  Write(name=from_tuple, value=Pair(first=Atom(name=ok), second=Integer(value=2)), held={ok,2}) at 115 `@from_tuple {Module.put_attribute(__MODULE__, :tuple, 1), Macros.same(2)}`, from 115 `@from_tuple {Module.put_attribute(__MODULE__, :tuple, 1), Macros.same(2)}`
+  Write(name=match, value=Integer(value=1), held=1) at 116 `{a = Module.put_attribute(__MODULE__, :match, 1), Macros.same(2)}`, from 116 `{a = Module.put_attribute(__MODULE__, :match, 1), Macros.same(2)}`
+  Write(name=from_match, value=Pair(first=Atom(name=ok), second=Integer(value=2)), held={ok,2}) at 116 `@from_match {a = Module.put_attribute(__MODULE__, :match, 1), Macros.same(2)}`, from 116 `@from_match {a = Module.put_attribute(__MODULE__, :match, 1), Macros.same(2)}`
+  Write(name=right, value=Integer(value=1), held=1) at 117 `b = Module.put_attribute(__MODULE__, :right, Macros.same(1))`, from 117 `b = Module.put_attribute(__MODULE__, :right, Macros.same(1))`
+  Write(name=from_right, value=Atom(name=ok), held=ok) at 117 `@from_right b = Module.put_attribute(__MODULE__, :right, Macros.same(1))`, from 117 `@from_right b = Module.put_attribute(__MODULE__, :right, Macros.same(1))`
+  Write(name=put, value=Integer(value=1), held=1) at 118 `Module.put_attribute(__MODULE__, :put, 1)`, from 118 `Module.put_attribute(__MODULE__, :from_put, {c = Module.put_attribute(__MODULE__, :put, 1), Macros.same(2)})`
+  Write(name=from_put, value=Pair(first=Atom(name=ok), second=Integer(value=2)), held={ok,2}) at 118 `Module.put_attribute(__MODULE__, :from_put, {c = Module.put_attribute(__MODULE__, :put, 1), Macros.same(2)})`, from 118 `Module.put_attribute(__MODULE__, :from_put, {c = Module.put_attribute(__MODULE__, :put, 1), Macros.same(2)})`
+  Write(name=writer, value=Integer(value=1), held=1) at 119 `Writer.add(__MODULE__, :writer); Macros.same(42)`, from 119 `Writer.add(__MODULE__, :writer); Macros.same(42)`
+  Write(name=from_writer, value=Integer(value=42), held=42) at 119 `@from_writer (Writer.add(__MODULE__, :writer); Macros.same(42))`, from 119 `@from_writer (Writer.add(__MODULE__, :writer); Macros.same(42))`
+  Write(name=argument, value=Integer(value=1), held=null) at 120 `Module.put_attribute(__MODULE__, :argument, Macros.same(1))`, from null
+  Write(name=from_argument, value=Node(kind=OTHER), held=null) at 120 `@from_argument List.wrap(Module.put_attribute(__MODULE__, :argument, Macros.same(1)))`, from null
+  Write(name=macro_block, value=Integer(value=1), held=null) at 121 `Macros.put(:macro_block, 1)`, from null
+  Write(name=from_macro_block, value=Node(kind=OTHER), held=null) at 121 `@from_macro_block (Macros.put(:macro_block, 1); 42)`, from null
+  Write(name=macro_tuple, value=Integer(value=1), held=null) at 122 `Macros.match_put(:macro_tuple)`, from null
+  Write(name=from_macro_tuple, value=Pair(first=Node(kind=OTHER), second=Integer(value=2)), held=null) at 122 `@from_macro_tuple {Macros.match_put(:macro_tuple), Macros.same(2)}`, from null
+  Write(name=counted, value=Tuple(elements=[Node(kind=OTHER), Node(kind=OTHER), Node(kind=OTHER), Node(kind=OTHER), Node(kind=OTHER), Node(kind=OTHER), Node(kind=OTHER), Node(kind=OTHER), Node(kind=OTHER)]), held={[1],[1],[1],[1],[1],[1],#Unknown,#Unknown,#Unknown}) at 123 `@counted {@block, @tuple, @match, @right, @put, @writer, @argument, @macro_block, @macro_tuple}`, from 123 `@counted {@block, @tuple, @match, @right, @put, @writer, @argument, @macro_block, @macro_tuple}`
+  Write(name=values, value=Tuple(elements=[Node(kind=OTHER), Node(kind=OTHER), Node(kind=OTHER), Node(kind=OTHER), Node(kind=OTHER), Node(kind=OTHER), Node(kind=OTHER), Node(kind=OTHER), Node(kind=OTHER)]), held={42,{ok,2},{ok,2},ok,{ok,2},42,#Unknown,#Unknown,#Unknown}) at 125 `@values {@from_block, @from_tuple, @from_match, @from_right, @from_put, @from_writer, @from_argument, @from_macro_block, @from_macro_tuple}`, from 125 `@values {@from_block, @from_tuple, @from_match, @from_right, @from_put, @from_writer, @from_argument, @from_macro_block, @from_macro_tuple}`
+  read block at 123 `@block`: held:[1]
+  read tuple at 123 `@tuple`: held:[1]
+  read match at 123 `@match`: held:[1]
+  read right at 123 `@right`: held:[1]
+  read put at 123 `@put`: held:[1]
+  read writer at 123 `@writer`: held:[1]
+  read argument at 123 `@argument`: unknown
+  read macro_block at 123 `@macro_block`: unknown
+  read macro_tuple at 123 `@macro_tuple`: unknown
+  read counted at 124 `@counted`: unknown
+  read from_block at 125 `@from_block`: held:42
+  read from_tuple at 125 `@from_tuple`: held:{ok,2}
+  read from_match at 125 `@from_match`: held:{ok,2}
+  read from_right at 125 `@from_right`: held:ok
+  read from_put at 125 `@from_put`: held:{ok,2}
+  read from_writer at 125 `@from_writer`: held:42
+  read from_argument at 125 `@from_argument`: unknown
+  read from_macro_block at 125 `@from_macro_block`: unknown
+  read from_macro_tuple at 125 `@from_macro_tuple`: unknown
+  read values at 126 `@values`: unknown
+  final argument unknown
+  final block [1]
+  final counted unknown
+  final from_argument unknown
+  final from_block 42
+  final from_macro_block unknown
+  final from_macro_tuple unknown
+  final from_match {:ok, 2}
+  final from_put {:ok, 2}
+  final from_right :ok
+  final from_tuple {:ok, 2}
+  final from_writer 42
+  final macro_block unknown
+  final macro_tuple unknown
+  final match [1]
+  final put [1]
+  final right [1]
+  final tuple [1]
+  final values unknown
+  final writer [1]
+
+Elixir.TakenPlainStruct: compiled, exports functions: __struct__/0, __struct__/1, struct_of/0; macros: 
+  DEF __struct__/0 line 131 clauses 1
+  DEF __struct__/1 line 131 clauses 1
+  DEF struct_of/0 line 133 clauses 1
+  Write(name=struct_of, value=Node(kind=VARIABLE), held={#{'__struct__' => 'Elixir.TakenPlainStruct',a => 1},2}) at 132 `@struct_of s`, from 132 `@struct_of s`
+  read struct_of at 133 `@struct_of`: held:{#{'__struct__' => 'Elixir.TakenPlainStruct',a => 1},2}
+  final struct_of held:{#{'__struct__' => 'Elixir.TakenPlainStruct',a => 1},2}
+
+Elixir.Late: compiled, exports functions: ; macros: 
+  Write(name=late, value=Node(kind=VARIABLE), held=null) at 145 `Module.put_attribute(__MODULE__, :late, v)`, from null
+  Write(name=late, value=Node(kind=VARIABLE), held=null) at 145 `Module.put_attribute(__MODULE__, :late, v)`, from null
+  Write(name=after_late, value=Integer(value=1), held=1) at 148 `@after_late 1`, from 148 `@after_late 1`
+  final after_late 1
+  final late unknown
+
+Elixir.Late.Declining: compiled, exports functions: late/0; macros: 
+  DEF late/0 line 141 clauses 1
+  Write(name=named, value=Pair(first=Atom(name=named), second=Integer(value=1)), held={named,1}) at 142 `@named Macros.named(1)`, from 139 `for v <- [:one, :two] do`
+  final named {:named, 1}
+
+Elixir.Late.Declining: compiled, exports functions: late/0; macros: 
+  DEF late/0 line 141 clauses 1
+  Write(name=named, value=Pair(first=Atom(name=named), second=Integer(value=1)), held={named,1}) at 142 `@named Macros.named(1)`, from 139 `for v <- [:one, :two] do`
+  final named {:named, 1}
+
+Elixir.Kept: stopped defmodule/2, exports functions: ; macros: 
+  UnknownEffect at 153 `Macros.put(name, :kept)`, from null
+  Write(name=after_kept, value=Integer(value=1), held=1) at 155 `@after_kept 1`, from 155 `@after_kept 1`
+  final after_kept unknown
