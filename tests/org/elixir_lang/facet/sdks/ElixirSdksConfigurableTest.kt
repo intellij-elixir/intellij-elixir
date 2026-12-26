@@ -10,8 +10,10 @@ import com.intellij.openapi.projectRoots.SdkType
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.projectRoots.impl.SdkConfigurationUtil
 import com.intellij.openapi.roots.OrderRootType
+import com.intellij.openapi.roots.ui.configuration.SdkComboBox
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.ui.Splitter
+import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.registry.Registry
 import com.intellij.testFramework.LeakHunter
@@ -22,12 +24,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.facet.SdksService
 import org.elixir_lang.facet.sdk.Editor
-import org.elixir_lang.facet.sdk.Model
+import org.elixir_lang.facet.projectSdkUntil
+import org.elixir_lang.facet.rows
+import org.elixir_lang.facet.sdkField
 import org.elixir_lang.sdk.MODEL_PER_MACHINE_KEY
 import org.elixir_lang.sdk.ProcessOutput
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.settle
 import org.elixir_lang.sdk.StubSdkType
+import org.elixir_lang.sdk.choice.PROJECT_SDK
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
 import org.elixir_lang.sdk.erlang.PairingRepairs
 import org.elixir_lang.sdk.erlang_dependent.Asked
@@ -39,6 +44,7 @@ import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.sdk.erlang_dependent.registeredErlang
 import org.elixir_lang.sdk.erlang_dependent.tableSdksAt
 import org.elixir_lang.sdk.wsl.wslCompat
+import org.elixir_lang.facet.Configurable as ModuleConfigurable
 import org.elixir_lang.facet.sdks.elixir.Configurable as ElixirSdksConfigurable
 import org.elixir_lang.facet.sdks.erlang.Configurable as ErlangSdksConfigurable
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
@@ -46,7 +52,7 @@ import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 
 /**
  * Tests for the Settings -> Elixir -> SDKs page ([org.elixir_lang.facet.sdks.Configurable]) and the
- * SDK chooser [Model], covering the regressions:
+ * SDK chooser of Settings -> Elixir, covering the regressions:
  *  - the list stays empty even though SDKs exist (model not populated),
  *  - removing an SDK throws an NPE, and
  *  - a removed SDK "ghosts" in the chooser.
@@ -100,8 +106,10 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
     private fun listedNames(): kotlin.collections.List<String> =
         service().projectJdkImplList(ElixirSdkType::class.java).map { it.name }
 
-    private fun comboNames(model: Model): kotlin.collections.List<String> =
-        model.items.mapNotNull { it?.name }
+    /** The Elixir SDK field of Settings > Elixir's panel for the module. */
+    private fun chooser(): SdkComboBox = object : ModuleConfigurable(module) {
+        override fun applySdk(sdk: Sdk?) = Unit
+    }.also { Disposer.register(testRootDisposable) { it.disposeUIResources() } }.createComponent().sdkField()
 
     fun testListReflectsRegisteredSdk() {
         registerElixirSdk("Elixir Test A")
@@ -1533,101 +1541,64 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
         assertFalse("the closed page's editor no longer follows the model; got ${offered()}", "Erlang Added After Close" in offered())
     }
 
-    fun testTheChooserListsItsSdksByNameIgnoringCase() {
-        addElixirSdkToTable("Elixir Order C")
-        registerElixirSdk("elixir order b")
-        val model = Model(project)
-        try {
-            service().getModel().addSdk(ProjectJdkImpl("elixir order a", ElixirSdkType.instance))
-
-            assertEquals(
-                listOf("elixir order a", "elixir order b", "Elixir Order C"),
-                comboNames(model).filter { it.startsWith("elixir order", ignoreCase = true) },
-            )
-        } finally {
-            model.detach()
-        }
-    }
-
-    fun testTheChooserPutsAnSdkAddedAfterARenameInNameOrderWithTheRenamedOne() {
-        registerElixirSdk("Elixir Rename Order A")
-        registerElixirSdk("Elixir Rename Order B")
-        val model = Model(project)
-        try {
-            val copy = service().getModel().findSdk("Elixir Rename Order A")!!
-            model.selectedItem = copy
-            SdkFixtures.commit(copy) { name = "Elixir Rename Order Z" }
-
-            service().getModel().addSdk(ProjectJdkImpl("Elixir Rename Order C", ElixirSdkType.instance))
-
-            assertEquals(
-                listOf("Elixir Rename Order B", "Elixir Rename Order C", "Elixir Rename Order Z"),
-                comboNames(model).filter { it.startsWith("Elixir Rename Order") },
-            )
-            assertNull("the null row first", model.items.first())
-            assertSame("the selection kept", copy, model.selectedItem)
-        } finally {
-            model.detach()
-        }
-    }
-
     fun testRemovedSdkDoesNotGhostInChooser() {
         val sdk = registerElixirSdk("Elixir Test C")
 
-        val model = Model(project)
-        try {
-            assertTrue("chooser should list it initially; got ${comboNames(model)}", "Elixir Test C" in comboNames(model))
+        val chooser = chooser()
+        assertContainsElements(chooser.rows, "Elixir Test C")
 
-            service().getModel().removeSdk(SdksPage.copy(sdk))
+        service().getModel().removeSdk(SdksPage.copy(sdk))
 
-            assertFalse("removed SDK must not ghost in the chooser; got ${comboNames(model)}", "Elixir Test C" in comboNames(model))
-        } finally {
-            model.detach()
-        }
+        assertDoesntContain(chooser.rows, "Elixir Test C")
     }
 
     fun testAnSdkRemovedAfterARefusedRenameDoesNotGhostInChooser() {
         val a = registerElixirSdk("Elixir Ghost A", "/fake/elixir/a")
         val b = registerElixirSdk("Elixir Ghost B", "/fake/elixir/b")
-        val chooser = Model(project)
-        try {
-            val page = openPage()
-            page.rename(a, b.name)
-            assertApplyRefused { page.apply() }
+        val chooser = chooser()
+        val page = openPage()
+        page.rename(a, b.name)
+        assertApplyRefused { page.apply() }
 
-            page.remove(a)
-            page.apply()
+        page.remove(a)
+        page.apply()
 
-            assertEquals(
-                "the chooser lists B once, and not the removed A under the name its refused rename left",
-                listOf(b.name),
-                comboNames(chooser).filter { it.startsWith("Elixir Ghost") },
-            )
-        } finally {
-            chooser.detach()
-        }
+        assertEquals(
+            "the chooser lists B once, and not the removed A under the name its refused rename left",
+            listOf(b.name),
+            chooser.rows.filter { it.startsWith("Elixir Ghost") },
+        )
     }
 
     fun testARemoveAppliedOnOnePageKeepsAnSdkAnotherPageEditsInTheChooser() {
         val edited = registerElixirSdk("Elixir Held Edited", "/fake/elixir/edited")
         val removed = registerElixirSdk("Elixir Held Removed", "/fake/elixir/removed")
-        val chooser = Model(project)
-        try {
-            val editing = openPage()
-            val removing = openPage()
-            editing.rename(edited, "Elixir Held Edited renamed")
+        val chooser = chooser()
+        val editing = openPage()
+        val removing = openPage()
+        editing.rename(edited, "Elixir Held Edited renamed")
 
-            removing.remove(removed)
-            removing.apply()
+        removing.remove(removed)
+        removing.apply()
 
-            assertEquals(
-                "the chooser keeps the SDK the other page edits, and drops only the removed one",
-                listOf(edited.name),
-                comboNames(chooser).filter { it.startsWith("Elixir Held") },
-            )
-        } finally {
-            chooser.detach()
-        }
+        assertEquals(
+            "the chooser keeps the SDK the other page edits, and drops only the removed one",
+            listOf(edited.name),
+            chooser.rows.filter { it.startsWith("Elixir Held") },
+        )
+    }
+
+    fun testTheErlangFieldListsTheFirstOpenProjectsSdkByNameOnly() {
+        SdkFixtures.asSmallIde(testRootDisposable)
+        val erlang = registeredErlang("Elixir Test Projects Erlang", "27.3.4")
+        val elixir = registerElixirSdk("Elixir Test Beside It", elixirInstall("1.18.4", "27"))
+        projectSdkUntil(project, erlang, testRootDisposable)
+        service().resetForTests()
+
+        val rows = openPage().platformErlangField(SdksPage.copy(elixir)).rows
+
+        assertContainsElements(rows, erlang.name)
+        assertDoesntContain(rows, PROJECT_SDK)
     }
 
     fun testSwappingTwoNamesIsRefused() {

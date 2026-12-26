@@ -20,7 +20,6 @@ import com.intellij.ui.HyperlinkLabel
 import com.intellij.util.ui.UIUtil
 import junit.framework.TestCase.assertEquals
 import junit.framework.TestCase.assertNotNull
-import org.elixir_lang.Facet
 import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
 import org.elixir_lang.junit.HeavyTestCase
@@ -33,6 +32,7 @@ import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.RecordedChooser
 import org.elixir_lang.sdk.choice.ScriptedSdkDialog
+import org.elixir_lang.sdk.choice.analysed
 import org.elixir_lang.sdk.condition.OTP_MISMATCH
 import org.elixir_lang.sdk.condition.ProjectSdkConditions
 import org.elixir_lang.sdk.condition.awaitAnswer
@@ -46,13 +46,12 @@ import org.elixir_lang.sdk.condition.otpMismatched
 import org.elixir_lang.sdk.condition.paired
 import org.elixir_lang.sdk.condition.rescan
 import org.elixir_lang.sdk.condition.unpaired
+import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.ElixirVersions
 import org.elixir_lang.sdk.elixir.OtpMajor
 import org.elixir_lang.sdk.elixir.SettingsPage
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.tool_manager.ToolManagerOptIns
-import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
-import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.tool_manager.ToolManagerSettings
 import javax.swing.JComponent
 import javax.swing.SwingUtilities
@@ -330,10 +329,7 @@ class ProviderTest : HeavyTestCase() {
         val hub = elixirModule("hub")
         val file = elixirFile(hub, tempDir.createVirtualDir())
         ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
-        // The analyser hears every scan only once it exists; tests run no startup activity, which starts the service.
-        val analyser = ToolManagerSdkAnalyser.getInstance(project)
-        ToolManagerSdkCheckerService.getInstance(project)
-        SdkFixtures.waitUntil("mise's offer for hub") { analyser.latestAnalysisResult?.tmAssignments?.get("hub")?.elixir?.installed == true }
+        analysed(project)
         return file
     }
 
@@ -525,7 +521,7 @@ class ProviderSmallIdeTest : SmallIdeFacetHeavyTestCase() {
 
         panel.click("Use ${working.name}")
 
-        assertSame(working, Facet.sdk(module))
+        assertSame(working, ElixirSdkLookup.facetSdk(module))
     }
 
     fun testAFacetWithNoSdkShowsTheBannerBesideAnElixirProjectSdk() {

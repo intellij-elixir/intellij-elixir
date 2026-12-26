@@ -159,11 +159,14 @@ internal class NoProjectStructureSdkPage : SdkPageInDialog {
 
     override fun treeOf(sdkModel: SdkModel): Tree? = null
 
-    /** Settings' Elixir SDKs page at [sdk], over the model the SDK pages share, which takes [sdk] in first when [made]. */
+    /**
+     * Settings' Elixir SDKs page at [sdk], over the model the SDK pages share. That takes a [made] SDK in first, unless a
+     * field over it has: a second add would replace the copy the field shows.
+     */
     override fun editInSdkDialog(project: Project, sdk: Sdk, parent: Component, made: Boolean): Boolean {
         val service = SdksService.getInstance() ?: return false
         val shared = service.modelHolding(sdk)
-        if (made) shared.addSdk(sdk)
+        if (made && sdk !in shared.projectSdks) shared.addSdk(sdk)
         val copy = shared.projectSdks[sdk] ?: return false
         val page = ElixirSdksConfigurable()
         return ShowSettingsUtil.getInstance().editConfigurable(parent, page) { page.open(copy, made) } && service.inTable(sdk)

@@ -59,6 +59,7 @@ import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.package_manager.DepState
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
+import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.erlang_dependent.Asked
 import org.elixir_lang.sdk.choice.FakeToolManager
@@ -2144,8 +2145,8 @@ class SdkNoticesSmallIdeTest : SmallIdeFacetHeavyTestCase() {
 
         click(notValid(), "Use ${working.name}", project)
 
-        assertSame(working, Facet.sdk(module))
-        assertSame(working, Facet.sdk(alpha))
+        assertSame(working, ElixirSdkLookup.facetSdk(module))
+        assertSame(working, ElixirSdkLookup.facetSdk(alpha))
         assertNull("no project SDK", ProjectRootManager.getInstance(project).projectSdk)
     }
 
@@ -2156,7 +2157,7 @@ class SdkNoticesSmallIdeTest : SmallIdeFacetHeavyTestCase() {
 
         click(notValid(), "Use ${working.name}", project)
 
-        assertSame(working, Facet.sdk(module))
+        assertSame(working, ElixirSdkLookup.facetSdk(module))
     }
 
     fun testUseLeavesAModuleWhoseFacetWasRemovedAfterItsNoticeWithoutOne() {

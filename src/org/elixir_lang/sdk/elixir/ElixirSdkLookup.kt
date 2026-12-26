@@ -105,9 +105,9 @@ object ElixirSdkLookup {
     /** The SDK name a module stores for itself, and the table's SDK of that name, or null when the table has none. */
     data class OwnSdk(val name: String, val sdk: Sdk?)
 
-    /** The Elixir SDK [module]'s facet supplies: its facet's SDK on a small IDE, and null on IntelliJ IDEA. */
+    /** The Elixir SDK [module]'s facet supplies: the one its name means on a small IDE, and null on IntelliJ IDEA. */
     @RequiresReadLock
-    fun facetSdk(module: Module): Sdk? = facet(module)?.sdk
+    fun facetSdk(module: Module): Sdk? = facetSdkName(module)?.let(SdkRenames.getInstance()::sdkNamed)
 
     /** The name [module]'s facet stores for the SDK it supplies, read as [facetSdk] is. */
     @RequiresReadLock

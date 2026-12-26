@@ -169,7 +169,7 @@ internal fun followTableAt(parent: Disposable, component: Component, body: (Coll
 }
 
 /** Runs [body] later on the EDT at [component]'s modality, read on the EDT whatever modality is up, unless [expired]. */
-private fun invokeLaterAtModalityOf(component: Component, expired: () -> Boolean, body: () -> Unit) {
+internal fun invokeLaterAtModalityOf(component: Component, expired: () -> Boolean, body: () -> Unit) {
     val application = ApplicationManager.getApplication()
     val isExpired = Condition<Any?> { expired() }
     application.invokeLater(

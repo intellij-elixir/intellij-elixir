@@ -1,5 +1,9 @@
 package org.elixir_lang.facet.sdks
 
+import com.intellij.ide.actions.ShowSettingsUtilImpl
+import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.options.ex.ConfigurableCardPanel
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkType
@@ -9,10 +13,8 @@ import com.intellij.openapi.roots.ui.configuration.SdkComboBox
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.UsefulTestCase
+import com.intellij.testFramework.replaceService
 import com.intellij.util.ui.UIUtil
-import javax.swing.JComponent
-import javax.swing.JLabel
-import javax.swing.JTextField
 import org.elixir_lang.facet.SdksService
 import org.elixir_lang.facet.sdk.Editor
 import org.elixir_lang.sdk.SdkFixtures
@@ -25,6 +27,10 @@ import org.elixir_lang.sdk.erlang_dependent.homeField
 import org.elixir_lang.sdk.erlang_dependent.pickInField
 import org.elixir_lang.sdk.erlang_dependent.shownInField
 import org.elixir_lang.sdk.erlang_dependent.suppressCheckBox
+import java.awt.Component
+import javax.swing.JComponent
+import javax.swing.JLabel
+import javax.swing.JTextField
 
 /** One SDKs page, as a Settings tab: built and reset, then closed by [cancel]. [open] holds it while it is open. */
 internal class SdksPage(private val configurable: Configurable, private val open: MutableCollection<SdksPage>) {
@@ -149,7 +155,33 @@ internal class SdksPage(private val configurable: Configurable, private val open
     }
 
     companion object {
-        /** [sdk]'s copy in the shared model, found by the table SDK it is keyed by. */
-        fun copy(sdk: Sdk): ProjectJdkImpl = SdksService.getInstance()!!.getModel().projectSdks[sdk] as ProjectJdkImpl
+        /**
+         * [sdk]'s copy in the shared model, found by the table SDK it is keyed by. A model already built takes in an SDK
+         * added to the table since only on a later pass.
+         */
+        fun copy(sdk: Sdk): ProjectJdkImpl {
+            val model = SdksService.getInstance()!!.getModel()
+            SdkFixtures.waitUntil("the shared model has '${sdk.name}'") { model.projectSdks[sdk] != null }
+            return model.projectSdks[sdk] as ProjectJdkImpl
+        }
     }
+}
+
+/**
+ * Answers each SDKs page Settings opens in a dialog of its own, given what it is over, as [user] does until [disposable] is
+ * disposed: true for the dialog's OK. [open] holds each page until [user] closes it.
+ */
+internal fun settingsScripted(open: MutableCollection<SdksPage>, disposable: Disposable, user: (parent: Component?, page: SdksPage) -> Boolean) {
+    val settings = object : ShowSettingsUtilImpl() {
+        override fun editConfigurable(
+            parent: Component?,
+            configurable: com.intellij.openapi.options.Configurable,
+            advancedInitialization: Runnable?,
+        ): Boolean {
+            val page = SdksPage(configurable as Configurable, open)
+            advancedInitialization?.run()
+            return user(parent, page)
+        }
+    }
+    ApplicationManager.getApplication().replaceService(ShowSettingsUtil::class.java, settings, disposable)
 }

@@ -1,13 +1,10 @@
 package org.elixir_lang.sdk.elixir
 
-import com.intellij.ide.actions.ShowSettingsUtilImpl
-import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.options.Configurable
 import com.intellij.openapi.options.ConfigurationException
-import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
+import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.ui.configuration.ProjectStructureConfigurable
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.ui.DialogWrapper
@@ -16,26 +13,23 @@ import com.intellij.openapi.ui.NamedConfigurable
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.use
 import com.intellij.testFramework.common.runAll
-import com.intellij.testFramework.replaceService
 import com.intellij.ui.JBSplitter
 import com.intellij.ui.UiInterceptors
 import com.intellij.ui.treeStructure.Tree
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.facet.SdksService
 import org.elixir_lang.facet.sdks.SdksPage
+import org.elixir_lang.facet.sdks.elixir.Configurable as ElixirSdksConfigurable
+import org.elixir_lang.facet.sdks.settingsScripted
 import org.elixir_lang.sdk.ProcessOutput
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.registeredErlang
-import com.intellij.openapi.roots.OrderRootType
-import java.awt.Component
 import javax.swing.JComponent
 import javax.swing.JPanel
 import javax.swing.tree.DefaultMutableTreeNode
 import javax.swing.tree.DefaultTreeModel
-import org.elixir_lang.facet.sdks.Configurable as SdksConfigurable
-import org.elixir_lang.facet.sdks.elixir.Configurable as ElixirSdksConfigurable
 
 /**
  * The SDK list of the dialog showing an Elixir SDK's page: Project Structure's, as `MasterDetailsComponent` lays a list and a
@@ -316,6 +310,22 @@ class SdkPageInDialogTest : PlatformTestCase() {
         assertNull(shared.projectSdks[made])
     }
 
+    /** A field over the shared model holds the copy its Add made there. */
+    fun testTheElixirSdksPageOpenedOnANewSdkTheSharedModelHoldsKeepsItsCopy() = inASmallIde {
+        val made = unpaired()
+        SdksService.getInstance()!!.getModel().addSdk(made)
+        val copy = SdksPage.copy(made)
+        settingsScripted { settings ->
+            assertSame(copy, settings.selected)
+            settings.cancel()
+            false
+        }
+
+        assertFalse(SdkPageInDialog.getInstance().editInSdkDialog(project, made, JPanel(), made = true))
+
+        assertNull("Cancel takes it out", SdksService.getInstance()!!.getModel().projectSdks[made])
+    }
+
     /** Opened on a saved SDK, the page selects it and leaves it, unmodified, in the shared model. */
     fun testTheElixirSdksPageOpenedOnASavedSdkSelectsIt() {
         val copy = settingsCopyOf(sdk)
@@ -429,16 +439,8 @@ class SdkPageInDialogTest : PlatformTestCase() {
     /**
      * Settings, until this test ends, as [user] drives the one page it opens, once that page has run its initialization.
      */
-    private fun settingsScripted(user: (SdksPage) -> Boolean) {
-        val settings = object : ShowSettingsUtilImpl() {
-            override fun editConfigurable(parent: Component?, configurable: Configurable, advancedInitialization: Runnable?): Boolean {
-                val page = SdksPage(configurable as SdksConfigurable, settingsPages)
-                advancedInitialization?.run()
-                return user(page)
-            }
-        }
-        ApplicationManager.getApplication().replaceService(ShowSettingsUtil::class.java, settings, testRootDisposable)
-    }
+    private fun settingsScripted(user: (SdksPage) -> Boolean) =
+        settingsScripted(settingsPages, testRootDisposable) { _, page -> user(page) }
 
     /** [saved]'s copy in the model Settings' SDK pages share. */
     private fun settingsCopyOf(saved: Sdk): ProjectJdkImpl {

@@ -203,10 +203,13 @@ fun UiComponent.popupRows(
     return items
 }
 
-/** The row [matches] accepts clicked, in the popup [open] shows. */
+/**
+ * The row [matches] accepts clicked, in the popup [open] shows. By its place, as the driver can read a row's text
+ * differently the second time.
+ */
 internal fun UiComponent.clickPopupRow(what: String, matches: (String) -> Boolean, open: () -> Unit) {
     val rows = popupRows(what, matches, open = open)
-    driver.popupList().clickItem(rows[rows.indexOfRow(matches)], fullMatch = true)
+    driver.popupList().clickItemAtIndex(rows.indexOfRow(matches))
 }
 
 /** The platform's SDK field on an Elixir SDK's page: the only `SdkComboBox` on an SDKs page. */

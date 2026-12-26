@@ -126,6 +126,11 @@ class SdksService : Disposable {
         followTable(all)
     }
 
+    /** Runs a pending [pass] now, before a page judges its copies: a modal Settings dialog holds a queued one back. */
+    @Suppress("UnstableApiUsage")
+    @RequiresEdt
+    internal fun followNow() = WriteIntentReadAction.run { pass() }
+
     /**
      * Brings the model in line with the table: an SDK the table lost leaves it, even when edited; one it gained enters
      * it; and a touched copy no open page has edited, or with [all] every such copy, is refreshed from the table.
@@ -217,7 +222,7 @@ class SdksService : Disposable {
 
     /** [copies], which the table never held, leave the model, and the open pages are told. */
     @RequiresEdt
-    private fun takeOut(copies: Collection<Sdk>) {
+    internal fun takeOut(copies: Collection<Sdk>) {
         if (copies.isEmpty()) return
         val model = model ?: return
         copies.forEach { leave(model, it) }
@@ -446,6 +451,8 @@ class SdksService : Disposable {
     fun getModel(): ProjectSdksModel {
         return model ?: freshModel(firstOpenProject()).also {
             model = it
+            // `reset` gives it the first open project's, which every page's SDK field would offer as "Project SDK".
+            it.projectSdk = null
             // The pages build an Elixir SDK's editor only once they show it.
             PairingRepairs.getInstance().open(it)
         }
