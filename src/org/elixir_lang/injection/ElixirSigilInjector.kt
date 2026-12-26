@@ -5,8 +5,12 @@ import com.intellij.lang.injection.MultiHostInjector
 import com.intellij.lang.injection.MultiHostRegistrar
 import com.intellij.openapi.diagnostic.debug
 import com.intellij.openapi.diagnostic.logger
+import com.intellij.openapi.progress.ProgressManager
+import com.intellij.openapi.progress.util.ProgressIndicatorUtils
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.Key
 import com.intellij.openapi.util.TextRange
+import com.intellij.openapi.util.UserDataHolderEx
 import com.intellij.psi.LanguageFileViewProviders
 import com.intellij.psi.MultiplePsiFilesPerDocumentFileViewProvider
 import com.intellij.psi.PsiElement
@@ -23,6 +27,8 @@ import org.elixir_lang.psi.SigilHeredocLiteral
 import org.elixir_lang.psi.SigilLine
 import org.intellij.lang.regexp.RegExpLanguage
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
 import org.elixir_lang.eex.Language as EexLanguage
 
 private val LOG = logger<ElixirSigilInjector>()
@@ -128,6 +134,22 @@ internal fun sigilInjection(sigil: Sigil): SigilInjection? {
     return if (ranges.isEmpty()) null else SigilInjection(language, fileExtensionForSigil(sigilName), ranges, interpolated)
 }
 
+private val INJECTING = Key.create<ReentrantLock>("elixir.sigil.injecting")
+
+/**
+ * Ends the injection into [sigil] with every root attached. The platform shows a template before it has attached the
+ * template's other roots, so a second thread, or a cancellation, would leave the sigil without them:
+ * [IJPL-263808](https://youtrack.jetbrains.com/issue/IJPL-263808).
+ */
+private fun attachWhole(registrar: MultiHostRegistrar, sigil: PsiElement) {
+    val lock = sigil.getUserData(INJECTING)
+        ?: (sigil as UserDataHolderEx).putUserDataIfAbsent(INJECTING, ReentrantLock())
+
+    ProgressIndicatorUtils.computeWithLockAndCheckingCanceled<Unit, RuntimeException>(lock, 50, TimeUnit.MILLISECONDS) {
+        ProgressManager.getInstance().executeNonCancelableSection { registrar.doneInjecting() }
+    }
+}
+
 internal class ElixirSigilInjector : MultiHostInjector {
     override fun getLanguagesToInject(registrar: MultiHostRegistrar, context: PsiElement) {
         val sigil = context as? Sigil ?: return
@@ -140,7 +162,7 @@ internal class ElixirSigilInjector : MultiHostInjector {
         for (range in injection.ranges) {
             registrar.addPlace(null, null, sigil, range)
         }
-        registrar.doneInjecting()
+        attachWhole(registrar, sigil)
     }
 
     override fun elementsToInjectIn() = listOf(SigilHeredocLiteral::class.java, SigilLine::class.java)
