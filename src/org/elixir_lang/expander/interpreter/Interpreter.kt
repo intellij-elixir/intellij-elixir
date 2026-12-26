@@ -1333,7 +1333,7 @@ internal class Evaluation(
         return when (name) {
             "__CALLER__" -> caller
             "__STACKTRACE__" -> frame.stacktrace ?: decline("__STACKTRACE__ outside a rescue or catch")
-            "__MODULE__" if frame.source -> atom(frame.module.module)
+            else if isUnreachedModule(node, frame) -> atom(frame.module.module)
             "__DIR__" if frame.source -> unreached()
             "__ENV__" if frame.source -> givingAll { dispatched(name, emptyList(), node, frame, tail) }
             // Before 1.15, the local call its expansion made of it.
@@ -2084,7 +2084,7 @@ internal class Evaluation(
 
                     when {
                         bound != null -> marks += bound
-                        name == "__MODULE__" && closed.source -> marks += OtpErlangAtom(closed.module.module)
+                        isUnreachedModule(node, closed) -> marks += OtpErlangAtom(closed.module.module)
                         name == "__ENV__" && closed.source -> marks += ModuleUnknown
                         name == "__CALLER__" -> marks += caller
                     }
@@ -2352,7 +2352,7 @@ internal class Evaluation(
                 is ElixirAst.Literal.Atom -> node.name == given
                 else -> isVariable(node) &&
                     (variableName(node) in held ||
-                        frame.source && variableName(node) == "__MODULE__" && frame.module.module == given ||
+                        isUnreachedModule(node, frame) && frame.module.module == given ||
                         frame.binding(node)?.let(frame.vars::get) == OtpErlangAtom(given))
             }
 
@@ -2408,8 +2408,14 @@ internal class Evaluation(
     private fun isModule(node: ElixirAst, frame: Frame): Boolean =
         when (node) {
             is ElixirAst.Literal.Atom -> node.name == frame.module.module
-            else -> frame.source && isVariableNamed(node, "__MODULE__")
+            else -> isUnreachedModule(node, frame)
         }
+
+    /**
+     * Whether [node] is a `__MODULE__` that the expansion of [frame]'s code never reached, as it stopped before it: one
+     * it reached is the module's atom.
+     */
+    private fun isUnreachedModule(node: ElixirAst, frame: Frame): Boolean = frame.source && isVariableNamed(node, "__MODULE__")
 
     /** What an `fn` of [closed] raises where none of its clauses matches [values]. */
     private fun noClause(closed: Frame, values: List<OtpErlangObject>): Nothing {
