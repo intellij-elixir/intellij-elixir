@@ -520,16 +520,23 @@ private fun unpackSpecs(spec: ElixirAst): List<Unpacked> {
 
     val name = spec.callee.name
     val args = spec.arguments.orEmpty()
-    val builtin = when {
-        name == "size" || name == "unit" -> args.singleOrNull()?.let { Unpacked.Builtin(spec, name, it) }
-        args.isNotEmpty() -> null
-        else -> ARGUMENTLESS_SPECS[name]?.let { (key, value) ->
-            Unpacked.Builtin(spec, key, ElixirAst.Literal.Atom(spec.meta, value))
-        }
-    }
+    if (!isBuiltInSpec(name, args.size)) return listOf(Unpacked.Named(spec))
 
-    return listOf(builtin ?: Unpacked.Named(spec))
+    val builtin = ARGUMENTLESS_SPECS[name]
+        ?.let { (key, value) -> Unpacked.Builtin(spec, key, ElixirAst.Literal.Atom(spec.meta, value)) }
+        ?: Unpacked.Builtin(spec, name, args.single())
+
+    return listOf(builtin)
 }
+
+/** Whether Elixir reads [name] with [argumentCount] arguments in a segment's specs itself, `-` and `*` included. */
+internal fun isBuiltInSpec(name: String, argumentCount: Int): Boolean =
+    when (argumentCount) {
+        0 -> name in ARGUMENTLESS_SPECS
+        1 -> name == "size" || name == "unit"
+        2 -> name == "-" || name == "*"
+        else -> false
+    }
 
 /** Each spec that takes no argument, as the key it sets and that key's value. */
 internal val ARGUMENTLESS_SPECS = mapOf(
