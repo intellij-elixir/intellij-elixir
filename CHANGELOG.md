@@ -428,6 +428,11 @@
 
 ### Bug Fixes
 
+- [#5241](https://github.com/intellij-elixir/intellij-elixir/pull/5241) [@sh41](https://github.com/sh41)
+  - **A Mix project added while a project was closed gets its own module when that project next opens.** Refs [#5157](https://github.com/intellij-elixir/intellij-elixir/issues/5157).
+  - A `mix.exs` in a test fixture, a `priv` template, or any folder marked Sources, Test Sources, Resources or Excluded no longer gets a module. To add a real project kept in another's `lib` or `test`, use **File > New > Module from Existing Sources**.
+  - A Mix project that a link leads to no longer gets a second module, and a fetched dependency linked from `node_modules` gets no module.
+  - `test/support` inside a marked `test` is no longer reported as unmarked.
 - [#5246](https://github.com/intellij-elixir/intellij-elixir/pull/5246) [@sh41](https://github.com/sh41)
   - **Completing a module name shows the list sooner, as it no longer parses the files of the modules it offers.** Refs [#5234](https://github.com/intellij-elixir/intellij-elixir/issues/5234).
 - [#5239](https://github.com/intellij-elixir/intellij-elixir/pull/5239) [@sh41](https://github.com/sh41)
