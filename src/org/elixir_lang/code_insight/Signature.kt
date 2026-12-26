@@ -13,6 +13,7 @@ import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.identity
+import org.elixir_lang.declaration.isOverriddenBefore
 import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
@@ -119,6 +120,19 @@ data class Signature(
 
 /** What names a definition among those of one name: the largest arity it covers, or the least where open, and whether it is open. */
 internal fun ArityInterval.definition(): Pair<Int, Boolean> = (maximum ?: minimum) to (maximum == null)
+
+/** Whether [first] and [second] have one key, which for Elixir is a definition's name and full arity. */
+internal fun haveOneKey(first: NameArityInterval, second: NameArityInterval): Boolean =
+    first.name == second.name && first.arityInterval.definition() == second.arityInterval.definition()
+
+/** Whether two clauses are of one definition: they [haveOneKey], and no `defoverridable` between them takes it. */
+@RequiresReadLock
+internal fun areOfOneDefinition(first: Pair<Call, NameArityInterval>, second: Pair<Call, NameArityInterval>): Boolean {
+    val (earlier, later) = listOf(first, second).sortedBy { (clause, _) -> clause.textRange.startOffset }
+    val (clause, nameArity) = earlier
+
+    return haveOneKey(nameArity, later.second) && !isOverriddenBefore(clause, nameArity, later.first)
+}
 
 /** How many arities below its largest the interval covers: the default arguments a definition declares. */
 internal fun ArityInterval.defaults(): Int = definition().first - minimum

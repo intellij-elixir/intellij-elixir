@@ -28,7 +28,7 @@ import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
 import org.elixir_lang.call.Visibility
 import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.code_insight.defaults
-import org.elixir_lang.code_insight.definition
+import org.elixir_lang.code_insight.haveOneKey
 import org.elixir_lang.declaration.Capabilities
 import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.Feature
@@ -587,23 +587,18 @@ class FunctionSymbol(
                 .orEmpty()
 
         /**
-         * The clauses that declare the defaults of the definition [clause] is one of, itself included: Elixir keys a
-         * definition by its name and full arity, and its clauses are all of one kind, `def`, `defp`, `defmacro` or
+         * The clauses that declare the defaults of the definition [clause] is one of, itself included, or of one it
+         * overrides, whose defaults call it. A definition's clauses are all of one kind, `def`, `defp`, `defmacro` or
          * `defmacrop`, a guard being a macro. Branches of an `if` may each define another kind.
          */
         @RequiresReadLock
         fun defaultsClauses(clause: Call): List<Call> {
             val modular = CallDefinitionClause.enclosingModularMacroCall(clause) ?: return emptyList()
-            val (name, arityInterval) = CallDefinitionClause.nameArityInterval(clause, ResolveState.initial()) ?: return emptyList()
-            val definition = arityInterval.definition()
+            val nameArity = CallDefinitionClause.nameArityInterval(clause, ResolveState.initial()) ?: return emptyList()
             val kind = kind(clause)
 
             return declaringDefaults(modular)
-                .filter { (declaring, declared) ->
-                    declared.name == name &&
-                        declared.arityInterval.definition() == definition &&
-                        kind(declaring) == kind
-                }
+                .filter { (declaring, declared) -> haveOneKey(declared, nameArity) && kind(declaring) == kind }
                 .map { (declaring, _) -> declaring }
         }
 
