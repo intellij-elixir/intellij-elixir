@@ -38,6 +38,28 @@ class VariableFindUsagesTest : PlatformTestCase() {
         )
     }
 
+    fun testReadAfterAParameterIsBoundAgain() = assertInAFunctionOfTask(
+        "1b! = 5\n1b",
+        "1b! = 1 + 5\n1b",
+        "1b! = f(1)\n1b",
+        "1b! = %{1 | a: 5}\n1b",
+        "1b! = 1 |> f()\n1b",
+        "1b! = if(true, do: 1)\n1b",
+        "1b! = \"#{1}\"\n1b",
+        "if true do\n  1b! = 5\n  1b\nend\n1",
+        "case 5 do\n  _ -> 1b! = 5\nend\n1",
+        "fn -> 1b! = 5 end\n1",
+    )
+
+    /** Checks each of [bodies] in a function whose parameter `task` is `1`. */
+    private fun assertInAFunctionOfTask(vararg bodies: String) = assertEquals(
+        "",
+        bodies.flatMap { body ->
+            val source = "defmodule Bound do\n  def run(1!) do\n${body.prependIndent("    ")}\n  end\nend\n"
+            MarkedVariables(source) { digit -> if (digit == '1') "task" else "other" }.mismatches(myFixture, "bound.ex")
+        }.joinToString("\n")
+    )
+
     fun testGotoDeclarationFromATestParametersSegmentSize() {
         myFixture.configureByText(
             "typed_test.exs",

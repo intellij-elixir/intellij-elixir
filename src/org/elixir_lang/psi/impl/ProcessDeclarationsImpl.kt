@@ -520,7 +520,10 @@ object ProcessDeclarationsImpl {
             place
         )
 
-    /** [processDeclarations] over [kept], which holds only what it keeps for [processor]. */
+    /**
+     * [processDeclarations] over [kept], which holds only what it keeps for [processor]. Only the variable resolver is
+     * done once a sibling answers; every other walk goes on above them.
+     */
     private fun processKept(
         kept: Sequence<PsiElement>,
         processor: PsiScopeProcessor,
@@ -528,21 +531,17 @@ object ProcessDeclarationsImpl {
         lastParent: PsiElement,
         place: PsiElement
     ): Boolean =
-        kept
-            .map {
-                /* A call decides what it declares through its own `processDeclarations`, and so do a template's
-                   tags and the alias shapes. A container that is a statement on its own, `[x = 1]` or
-                   `"#{x = 1}"`, has none, so the variable resolver reads its children instead, as a value: only a match
-                   inside binds, and `f` in `{f, 1}` calls `f`. Every other walk keeps the shape's own answer. */
-                if (answersForItself(it) || processor !is Variable) {
-                    it.processDeclarations(processor, state, lastParent, place)
-                } else {
-                    processor.execute(it, state.put(DECLARING_SCOPE, false))
-                }
+        kept.all {
+            /* A call decides what it declares through its own `processDeclarations`, and so do a template's
+               tags and the alias shapes. A container that is a statement on its own, `[x = 1]` or
+               `"#{x = 1}"`, has none, so the variable resolver reads its children instead, as a value: only a match
+               inside binds, and `f` in `{f, 1}` calls `f`. Every other walk keeps the shape's own answer. */
+            if (answersForItself(it) || processor !is Variable) {
+                it.processDeclarations(processor, state, lastParent, place)
+            } else {
+                processor.execute(it, state.put(DECLARING_SCOPE, false))
             }
-            .takeWhile { it }
-            .lastOrNull()
-            ?: true
+        } || processor !is Variable
 
     /** The shapes with a `processDeclarations` of their own, the overloads above. */
     private fun answersForItself(element: PsiElement): Boolean =
