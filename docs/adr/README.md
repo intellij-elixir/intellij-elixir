@@ -24,7 +24,11 @@ Don't write one for a bug fix, a refactor that changes no behaviour, or a choice
    * **Consequences:** `Good, because ...` and `Bad, because ...`.
    * **Confirmation:** how a review or a test shows the code follows it.
    * Who decided goes in the front matter's `decision-makers`; sources and links go in **More Information**.
-5. Never rewrite an accepted ADR's decision. When it changes, write a new ADR and set the old one's status, in the record and in the index, to `superseded by NNNN`. Fixing a typo or a broken link is fine.
+5. When an accepted ADR's decision changes, write a new ADR that supersedes it. The decision has changed when code that followed the old text could now be rejected, or code that was rejected could now be accepted.
+   * The new one starts with a **What changed from NNNN** section: what differs, and why.
+   * In the old one, set the status to `superseded by NNNN`, in the record and in the index, and put this line under its title: `> **Superseded by [ADR NNNN](NNNN-short-title.md).** Kept as a record of the earlier decision.` Leave the rest as it was.
+
+   Any other change, such as an example that has gone out of date, is made in place, with a dated line under **More Information** saying what changed. A typo or a broken link needs no such line.
 
 ## Index
 
