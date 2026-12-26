@@ -417,9 +417,9 @@ class TemplateSigilTest : LegSdkFixtureTestCase() {
     }
 
     /**
-     * The module's run stops in what the `~H` expands to, at a macro the expander can't evaluate: in the template, as
-     * elsewhere in the module, its struct's fields are unknown. The `sigil_H` is the test's own, as a run that assumes an
-     * answer, which one of Phoenix's does, reads no struct at its stop.
+     * The module's run stops in what the `~H` expands to, at a macro the expander can't evaluate: in the template its
+     * struct's fields are unknown, where in another function, which the run entered, they are known. The `sigil_H` is the
+     * test's own, as a run that assumes an answer, which one of Phoenix's does, reads no struct at its stop.
      */
     fun testAStructOfAModuleWhoseRunStopsAtTheTildeHIsUnknownInIt() {
         enableExpander(myFixture.testRootDisposable)
@@ -440,7 +440,7 @@ class TemplateSigilTest : LegSdkFixtureTestCase() {
         val stop = read { ownEnd(file) as ExpansionResult.Ended.Stopped }.at.meta.origin
 
         assertEquals("~H\"{%Host{name: 1}}\"", stop.substring(file.text).trim())
-        assertEquals(DefinedStruct.Unknown, defined(written))
+        assertEquals(listOf("name"), defined(written).fields?.map { it.name })
         assertEquals(DefinedStruct.Unknown, defined(injected))
     }
 
