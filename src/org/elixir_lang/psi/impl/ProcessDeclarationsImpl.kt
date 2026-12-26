@@ -311,48 +311,17 @@ object ProcessDeclarationsImpl {
         lastParent: PsiElement,
         @Suppress("UNUSED_PARAMETER") place: PsiElement
     ): Boolean {
-        val rightOperand = match.rightOperand()
         val leftOperand = match.leftOperand()
-        var checkRight: Boolean
-        var checkLeft: Boolean
-
-        val triple = Triple(match.children)
-        val position = triple.ancestorPosition(lastParent)
-
-        if (position != null) {
-            when (position) {
-                Position.LEFT -> {
-                    checkLeft = true
-                    checkRight = false
-                }
-                Position.OPERATOR -> {
-                    checkLeft = true
-                    checkRight = true
-                }
-                Position.RIGHT -> {
-                    checkLeft = false
-                    checkRight = true
-                }
-            }
-        } else {
-            checkLeft = true
-            checkRight = true
+        val rightOperand = match.rightOperand()
+        val operands = when (Triple(match.children).ancestorPosition(lastParent)) {
+            Position.LEFT -> listOf(leftOperand)
+            Position.RIGHT -> listOf(rightOperand)
+            // a read after the match goes to what its left side binds, not to what its right side reads
+            null if processor is Variable -> listOf(leftOperand, rightOperand)
+            Position.OPERATOR, null -> listOf(rightOperand, leftOperand)
         }
 
-        var keepProcessing = true
-
-        if (checkRight || checkLeft) {
-            // check right-operand first if both sides need to be checked because only left-side can do rebinding
-            if (checkRight && rightOperand != null) {
-                keepProcessing = processor.execute(rightOperand, state)
-            }
-
-            if (checkLeft && leftOperand != null && keepProcessing) {
-                keepProcessing = processor.execute(leftOperand, state)
-            }
-        }
-
-        return keepProcessing
+        return operands.filterNotNull().all { processor.execute(it, state) }
     }
 
     @JvmStatic

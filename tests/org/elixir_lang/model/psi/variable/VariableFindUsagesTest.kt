@@ -51,6 +51,21 @@ class VariableFindUsagesTest : PlatformTestCase() {
         "fn -> 1b! = 5 end\n1",
     )
 
+    fun testReadAfterAMatchThatReadsTheNameItBinds() = assertInAFunctionOfTask(
+        "1b! = 1 <> \"!\"\n1b",
+        "1b! = [1]\n1b",
+        "1b! = {1, 1}\n1b",
+        "1b! = %{a: 1}\n1b",
+        "1b! = 1\n1b",
+        "1b! = [5 | 1]\n1b",
+        "1b! = 1 ++ [5]\n1b",
+        "{:ok, 1b!} = {:ok, 1}\n1b",
+        "2! = 5\n2b! = [2]\n2b",
+        "y = 1\n1",
+        "y = [1]\n1",
+        "a = 2! = 1\n{1, 2}",
+    )
+
     /** Checks each of [bodies] in a function whose parameter `task` is `1`. */
     private fun assertInAFunctionOfTask(vararg bodies: String) = assertEquals(
         "",
