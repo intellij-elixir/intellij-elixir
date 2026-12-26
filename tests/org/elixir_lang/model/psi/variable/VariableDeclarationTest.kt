@@ -3,6 +3,7 @@ package org.elixir_lang.model.psi.variable
 import com.intellij.ide.impl.HeadlessDataManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiPolyVariantReference
+import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirVariable
@@ -100,10 +101,83 @@ class VariableDeclarationTest : PlatformTestCase() {
 
     fun testEntriesOnBothSidesOfAGapInAnUpdateDeclareNothing() = assertDeclares("%S{s | a: v, b: , c: w}")
 
+    fun testAnEntryAfterAnUpdatesFirstGapDeclaresNothing() {
+        assertDeclares("%S{s | b: , c: w}")
+        assertDeclarations("def f(%S{s | b: , c: w}), do: 1")
+        assertDeclarations("def f(x) do\n%S{s | b: , c: w} = x\nend", "x")
+    }
+
     fun testAValueAfterAMissingCommaDeclaresItsVariables() = assertDeclares("%S{a: [v] b: %T{x: w}}", "v", "w")
 
     /** `b` is a key still being typed. */
     fun testANameAloneBeforeAnEntryDeclaresNothing() = assertDeclares("%S{b a: %T{x: v}}", "v")
+
+    fun testANameAloneBesideAnErrorIsNotADeclaration() {
+        assertDeclarations("def f(%S{b a: %T{x: v}}), do: 1", "v")
+        assertDeclarations("def f(x) do\n%S{b a: %T{x: v}} = x\nend", "x", "v")
+    }
+
+    fun testWhatAnUpdateReadsIsNotADeclaration() {
+        assertDeclarations("def f(%S{s | a: v}), do: 1")
+        assertDeclarations("def f(x) do\n%S{s | a: v} = x\nend", "x")
+    }
+
+    fun testAMatchInAnUpdateDeclaresItsLeft() {
+        assertDeclarations("def f(%S{s | a: v = w}), do: 1", "v")
+        assertDeclarations("def f(x) do\n%S{s | a: v = w} = x\nend", "x", "v")
+    }
+
+    /** Elixir takes a name in a key only with a `^`, which may be still to be typed. */
+    fun testANameInAKeyIsNotADeclaration() {
+        assertDeclarations("def f(k, %{k => v}), do: 1", "k", "v")
+        assertDeclarations("def f(k, %{^k => v}), do: 1", "k", "v")
+        assertDeclarations("def f(x) do\n%{k => v} = x\nend", "x", "v")
+        assertDeclarations("def f(x), do: for(%{k => v} <- x, do: 1)", "x", "v")
+    }
+
+    fun testANameInParenthesesAsAKeyWithNoValueYetIsNotADeclaration() =
+        assertDeclarations("def f(k, %{(k) => }), do: 1", "k")
+
+    fun testAMatchInAKeyDeclares() = assertDeclarations("def f(%{(k = w) => v}), do: 1", "k", "w", "v")
+
+    fun testANameInAKeyResolvesToTheParameter() = assertResolves("def f(k, %{<caret>k => v}), do: v", "k, %")
+
+    fun testAMatchInAKeyBindsForTheCodeAfterIt() {
+        assertResolves("def f do\nm = %{(k = g()) => 1}\n{m, <caret>k}\nend", "k = g")
+        assertResolves("def f do\nm = %{(k = 1) => (k = 2)}\n{m, <caret>k}\nend", "k = 2")
+    }
+
+    fun testANameAloneInAKeyBindsNothingForTheCodeAfterIt() {
+        assertResolves("def f(k) do\nm = %{k => 1}\n{m, <caret>k}\nend", "k) do")
+        assertResolves("def f(k, m) do\n%{k => v} = m\n{v, <caret>k}\nend", "k, m) do")
+        assertResolves("def f(k, m) do\n%{^k => v} = m\n{v, <caret>k}\nend", "k, m) do")
+    }
+
+    fun testAMatchInAKeyDoesNotBindForTheRestOfTheMap() {
+        assertResolves("def f(k), do: %{(k = 1) => <caret>k}", "k), do")
+        assertResolves("def f(k) do\nm = %{(k = 1) => 0, 5 => <caret>k}\nm\nend", "k) do")
+    }
+
+    /** That the name at the caret in [definition] resolves to the one that starts [declaration], alone. */
+    private fun assertResolves(definition: String, declaration: String) {
+        val file = myFixture.configureByText("m.ex", "defmodule M do\n$definition\nend\n")
+        val read = file.findReferenceAt(myFixture.caretOffset) as? PsiPolyVariantReference
+
+        assertEquals(
+            definition,
+            listOf(file.text.indexOf(declaration)),
+            read?.multiResolve(false).orEmpty().filter { it.isValidResult }.map { it.element!!.textOffset }
+        )
+    }
+
+    /** The one-letter names of [definition] that [VariableSymbol.isDeclaration] is true of, in order. */
+    private fun assertDeclarations(definition: String, vararg expected: String) {
+        val file = myFixture.configureByText("m.ex", "defmodule M do\n$definition\nend\n")
+        val names = PsiTreeUtil.findChildrenOfAnyType(file, ElixirVariable::class.java, Call::class.java)
+            .filter { it.textLength == 1 }
+
+        assertEquals(expected.toList(), names.filter(VariableSymbol::isDeclaration).map { it.text })
+    }
 
     /** The names, of `s`, `b`, `v` and `w`, that a read in the body finds declared in [parameter]. */
     private fun assertDeclares(parameter: String, vararg expected: String) {

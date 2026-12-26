@@ -278,17 +278,12 @@ abstract class Variable : PsiScopeProcessor {
                 }
             } ?: true
 
-    /**
-     * Only checks the right operand of the container association operation because the left operand is either a literal
-     * or a pinned variable, which means the variable is being used and was declared elsewhere.
-     */
     private fun execute(match: ElixirContainerAssociationOperation, state: ResolveState): Boolean {
         val children = match.children
+        val key = children.first()
 
-        return if (children.size > 1) {
-            execute(children[1], state)
-        } else {
-            true
+        return whileIn(readingOrder(children, match)) {
+            execute(it, if (it === key) state.put(DECLARING_SCOPE, false) else state)
         }
     }
 
