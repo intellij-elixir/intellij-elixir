@@ -445,7 +445,6 @@ abstract class Variable : PsiScopeProcessor {
     private fun executeMatchQuestionPattern(pattern: PsiElement?, state: ResolveState): Boolean =
             pattern
                 ?.takeUnless { isEnteredFromOutside(it, state) }
-                ?.let { if (it is When) it.leftOperand() else it }
                 ?.let { execute(it, state.put(DECLARING_SCOPE, true)) }
                 ?: true
 
