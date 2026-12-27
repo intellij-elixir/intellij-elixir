@@ -6,7 +6,6 @@ import com.ericsson.otp.erlang.OtpErlangLong
 import com.ericsson.otp.erlang.OtpErlangObject
 import com.intellij.openapi.progress.ProgressManager
 import org.elixir_lang.expander.GUARD_OPERATORS
-import org.elixir_lang.expander.ModuleClauses
 import org.elixir_lang.expander.decodeUtf8
 import org.elixir_lang.expander.expandedShape
 import org.elixir_lang.expander.isCall
@@ -63,8 +62,7 @@ internal class Bits(private val evaluation: Evaluation) {
             var value: OtpErlangObject? = null
 
             turn.take(evaluation.part {
-                val (written, spec) = segment(segment, frame)
-                val valueNode = frame.expanded(written)
+                val (valueNode, spec) = segment(segment, frame)
 
                 read = valueNode to spec
                 evaluation.eval(valueNode, frame).also { value = it }
@@ -244,25 +242,22 @@ internal class Bits(private val evaluation: Evaluation) {
                 size == null -> true
                 BIT_GENERATOR_SKIP_KEEPS_OUTER_SIZES.isSufficient(level) -> knownSize(size, frame, outer)
                 BIT_GENERATOR_SKIP_KEEPS_DEFAULT_SIZE_ONLY.isSufficient(level) -> false
-                else -> !isVariable(frame.expanded(size))
+                else -> !isVariable(size)
             }
         }
     }
 
     /**
      * Whether [size], of a segment in [frame], is one `no_unbound_var_size/2` keeps: an integer, a variable [outer] binds
-     * at the version the size reads, or an operator of them, as [operands] reads it. From source, a size its expansion
-     * dispatched is judged by what it expanded to: an attribute's value, or a macro's output.
+     * at the version the size reads, or an operator of them, as [operands] reads it.
      */
     private fun knownSize(size: ElixirAst, frame: Frame, outer: Frame): Boolean {
         ProgressManager.checkCanceled()
 
-        val expanded = frame.expanded(size)
+        if (size is ElixirAst.Literal.Integer) return true
+        if (isVariable(size)) return outer.binding(size)?.let { it in outer.vars } == true
 
-        if (expanded is ElixirAst.Literal.Integer) return true
-        if (isVariable(expanded)) return outer.binding(expanded)?.let { it in outer.vars } == true
-
-        return operands(expanded, frame)?.all { knownSize(it, frame, outer) } == true
+        return operands(size, frame)?.all { knownSize(it, frame, outer) } == true
     }
 
     /** [segments] as their expansion left them: from source, a nested bitstring it spliced in is its own segments. */
@@ -272,7 +267,7 @@ internal class Bits(private val evaluation: Evaluation) {
         } else {
             segments.flatMap { segment ->
                 if (frame.module.dispatches.segmentOf(segment)?.spliced == true) {
-                    val nested = expandedShape(frame.expanded(valueOf(segment))) as ElixirAst.Call
+                    val nested = expandedShape(valueOf(segment)) as ElixirAst.Call
 
                     spliced(nested.arguments.orEmpty(), frame)
                 } else {
@@ -283,18 +278,12 @@ internal class Bits(private val evaluation: Evaluation) {
 
     /**
      * The operands of [size] where `elixir_erl_pass` translates it to `{op, _, Op, Left, Right}`: a call of an `:erlang`
-     * operator `elixir_utils:guard_op/2` holds for, or from source a call its expansion dispatched to one.
+     * operator `elixir_utils:guard_op/2` holds for.
      */
     private fun operands(size: ElixirAst, frame: Frame): List<ElixirAst>? {
         val call = size as? ElixirAst.Call ?: return null
         val operands = call.arguments?.takeIf { it.size == 2 } ?: return null
-        val (module, name) = when (val callee = call.callee) {
-            is ElixirAst.Literal.Atom ->
-                (frame.module.dispatches.of(call) as? ModuleClauses.Dispatched.Remote)?.let { it.module to it.name }
-            else -> (callee as? ElixirAst.Call)?.takeIf { isCall(it, ".", 2) }?.arguments?.let { (module, name) ->
-                (module as? ElixirAst.Literal.Atom)?.name to (name as? ElixirAst.Literal.Atom)?.name
-            }
-        } ?: return null
+        val (module, name) = evaluation.remoteOf(call, frame) ?: return null
 
         return operands.takeIf { module == "erlang" && name in GUARD_OPERATORS }
     }
@@ -313,8 +302,7 @@ internal class Bits(private val evaluation: Evaluation) {
         var offset = start
 
         for (segment in segments) {
-            val (written, spec) = segment(segment, frame)
-            val pattern = frame.expanded(written)
+            val (pattern, spec) = segment(segment, frame)
             val any = skip == Skip.ALL || skip == Skip.LITERALS && !isVariable(pattern)
 
             if (pattern is ElixirAst.Literal.Binary && spec.type.utf) {

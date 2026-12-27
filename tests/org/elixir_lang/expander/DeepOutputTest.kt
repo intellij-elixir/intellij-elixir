@@ -95,6 +95,34 @@ class DeepOutputTest : ExpanderTestCase() {
     }
 
     /**
+     * A `quote` too deep to write into the expanded function, after a macro nobody can run, so that its expansion never
+     * reached it: the function alone stops, as too deep.
+     */
+    fun testAnOverflowInThePassEndsItsDefinitionOnly() {
+        var depth = FIRST_DEPTH
+
+        while (true) {
+            val code = "defmodule A do\n  defmacro m, do: :no_such_module.f()\nend\n\n" +
+                "defmodule B do\n  require A\n\n  def x do\n    A.m()\n    quote([unquote: false], do: ${"1 + ".repeat(depth)}1)\n  end\n" +
+                "end\n"
+            val result = expandedOnAFixedStack(code, depth).modules.single { it.module == "Elixir.B" }
+            val unit = result.units.singleOrNull { (it.owner as? ExpansionResult.Owner.Definition)?.name == "x" }
+            val stop = unit?.expansion
+
+            if (stop !is Expansion.Opaque) {
+                assertEquals("at depth $depth, ended ${result.ended}", "nests too deeply to run", (stop as? Expansion.Unported)?.declined)
+                assertTrue("at depth $depth: ${result.table.entries.keys}", result.table.entries.keys.any { it.name == "x" && it.arity == 0 })
+
+                return
+            }
+
+            assertTrue("no stop by depth $depth: $stop", depth < LAST_DEPTH)
+
+            depth += depth / 4
+        }
+    }
+
+    /**
      * `x = f.(f, 100_000)`, a recursion the evaluator runs deeper than the thread's stack: its module stops at the match,
      * and what the match binds is unknown there, as where its right side declines, so a module nested after it defines
      * nothing from the value `x` held before.
@@ -216,7 +244,7 @@ class DeepOutputTest : ExpanderTestCase() {
      * given: its expansion, or what escaped it.
      */
     private fun endedOnAFixedStack(code: String, checks: Int?): Result<FileExpansion> {
-        val forms = lower(code, LEVEL)
+        val forms = onAStack(LOWERING_STACK) { lower(code, LEVEL) }!!.getOrThrow()
         val expand = { Expander.expandFile(forms, Env.empty(LEVEL, kernel), LEVEL, exports, structs, NO_APP_ENV) }
 
         return onAStack(FIXED_STACK) {
@@ -277,6 +305,9 @@ class DeepOutputTest : ExpanderTestCase() {
 
         /** Well past the checks these tail loops make before they stop as too deep to run, at most 16 a call. */
         const val LOOP_CHECKS = 50_000_000
+
+        /** Holds the lowering of any source here, which nests as deep as its expansion. */
+        const val LOWERING_STACK = 256L shl 20
 
         /** Deep enough to overflow [FIXED_STACK]. */
         const val LAST_DEPTH = 1 shl 14

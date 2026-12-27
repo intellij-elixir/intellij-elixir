@@ -920,21 +920,19 @@ private fun isContainer(term: OtpErlangObject): Boolean =
     term is OtpErlangTuple || term is OtpErlangMap || term is OtpErlangList
 
 /**
- * An attribute's [value], as the escaped value `@` gives in a function evaluates to; [seen] is told each atom in it. A
- * part the term doesn't know, other than a float, came from the module being compiled that holds it ([ModuleUnknown]).
+ * An attribute's [value], as the escaped value `@` gives in a function evaluates to. A part the term doesn't know, other
+ * than a float, came from the module being compiled that holds it ([ModuleUnknown]).
  */
-internal fun otpOf(value: Term, seen: (String) -> Unit = {}): OtpErlangObject {
+internal fun otpOf(value: Term): OtpErlangObject {
     ProgressManager.checkCanceled()
 
-    val part = { term: Term -> otpOf(term, seen) }
-
     return when (value) {
-        is Term.Atom -> atom(value.name).also { seen(value.name) }
+        is Term.Atom -> atom(value.name)
         is Term.Integer -> integer(value.value)
         is Term.Binary -> value.bytes?.let(::OtpErlangBinary) ?: UnknownBinary
-        is Term.List -> cons(value.elements.map(part), value.tail?.let(part) ?: EMPTY)
-        is Term.Pair -> tuple(part(value.first), part(value.second))
-        is Term.Tuple -> OtpErlangTuple(value.elements.map(part).toTypedArray())
+        is Term.List -> cons(value.elements.map(::otpOf), value.tail?.let(::otpOf) ?: EMPTY)
+        is Term.Pair -> tuple(otpOf(value.first), otpOf(value.second))
+        is Term.Tuple -> OtpErlangTuple(value.elements.map(::otpOf).toTypedArray())
         Term.NonTuple -> Unknown
         is Term.Node, Term.Unexpanded -> ModuleUnknown
     }

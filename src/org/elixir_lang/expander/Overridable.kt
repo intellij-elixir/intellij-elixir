@@ -336,7 +336,7 @@ internal fun expandCaptureSuper(
 
                 expandCapture(renamed, state, env, run).also {
                     // The renamed capture's record is the one `translate/3` reads at [node]: a `fn`, or the function.
-                    when (val captured = run.compiling[env.module]?.dispatches?.of(renamed)) {
+                    when (val captured = run.dispatchesAt(env)?.of(renamed)) {
                         null -> Unit
                         is ModuleClauses.Dispatched.Fn -> recordDispatch(node, captured, env, run)
                         else -> recordDispatch(

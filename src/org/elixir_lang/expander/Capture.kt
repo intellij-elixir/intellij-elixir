@@ -299,7 +299,7 @@ private fun captureAt(amp: ElixirAst, call: ElixirAst, run: Run, plainRemote: Bo
  * `capture_expr/6`: [expr] with each `&N` replaced by the variable for `N`, as the body of an `fn` whose parameters are
  * those variables in order, which must be `&1` to the highest `&N`.
  *
- * @param amp the capture, where the `fn` is recorded for the evaluator
+ * @param amp the capture, where the `fn` is recorded
  * @param at where the capture's errors are reported, and the `fn`'s metadata
  * @param beforeOperands whether nothing of the capture was expanded yet, so an error here raises before its operands
  * @param escape holding the variables of [expr]'s module part, when `capture_require/4` escaped it first

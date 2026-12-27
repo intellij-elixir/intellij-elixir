@@ -249,9 +249,14 @@ internal enum class Clause(vararg val heads: Head) {
             isVariableNamed(node, "__MODULE__")
 
         override fun expand(node: ElixirAst, state: ExState, env: Env, run: Run) =
-            Expansion.Expanded(state, env, Term.Atom(env.module ?: "nil"), run.ast {
-                ElixirAst.Literal.Atom(node.meta, env.module ?: "nil")
-            })
+            recordingValue(
+                node,
+                env,
+                run,
+                Expansion.Expanded(state, env, Term.Atom(env.module ?: "nil"), run.ast {
+                    ElixirAst.Literal.Atom(node.meta, env.module ?: "nil")
+                }),
+            )
     },
 
     DIR(expandHead("{'__DIR__',_,V1} when is_atom(V1)")) {
@@ -588,7 +593,7 @@ internal enum class Clause(vararg val heads: Head) {
                     val call = zeroArityCall(node, run)
 
                     Expander.expand(call, state, env, run).also {
-                        run.compiling[env.module]?.dispatches?.of(call)?.let { recordDispatch(node, it, env, run) }
+                        run.dispatchesAt(env)?.of(call)?.let { recordDispatch(node, it, env, run) }
                     }
                 }
                 is VariableOutcome.Reported ->
