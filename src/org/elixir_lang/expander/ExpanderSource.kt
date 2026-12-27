@@ -464,7 +464,11 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             .ifEmpty { return calledInEnv(at, use) }
         if (reached.any { it.defined.admits(use.arity) }) return reached
 
-        return reached + calledInEnv(at, use, readsIndex = false)
+        val inEnv = calledInEnv(at, use, readsIndex = false)
+        // Ecto, not a definition, says how many arguments a query's name takes, as for `fragment` and `over`.
+        val undecided = inEnv.none { it.imported && it.defined.admits(use.arity) }
+
+        return (if (undecided) reached.map { it.copy(countUndecided = true) } else reached) + inEnv
     }
 
     /**
@@ -2000,6 +2004,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * @property remote whether a remote call reaches it, which a private definition refuses
      * @property arities the arities of [defined] that the `import` crossed brings in, `null` where none was crossed
      * @property unrequired whether a remote call reaches it from where its module isn't required, which a macro refuses
+     * @property countUndecided whether its declared arities don't say which argument counts it takes
      */
     private data class Reached(
         val defined: Defined,
@@ -2014,6 +2019,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val remote: Boolean,
         val arities: Set<Int>? = null,
         val unrequired: Boolean = false,
+        val countUndecided: Boolean = false,
     ) {
         /** A copy with its definition marked [uncertain] unless it already is. */
         fun marked(uncertain: Uncertain): Reached = copy(defined = defined.marked(uncertain))
@@ -3016,7 +3022,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             reached.heads,
             reached.remote,
             reached.unrequired,
-        )
+        ).let { if (it == Applicability.WRONG_ARITY && reached.countUndecided) Applicability.OPAQUE else it }
 
     /**
      * [element]'s `def*` where it is a call of [name] at [arity], a macro where [macro] is: not the macro clause that

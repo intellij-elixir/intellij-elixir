@@ -6,6 +6,8 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.PsiTestUtil
 import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.expander.ECTO_API_STUB
+import org.elixir_lang.expander.ECTO_QUERY_STUB
 import org.elixir_lang.expander.ExpanderSourceRows.withBeamLibrary
 import org.elixir_lang.expander.LegSdkFixtureTestCase
 import org.elixir_lang.expander.legBeam
@@ -95,6 +97,49 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
         myFixture.addFileToProject("lib/sums.ex", "defmodule Sums do\n  def sum(a, b), do: a + b\n  $after\nend\n")
 
         return reports("defmodule Caller do\n  def run, do: Sums.sum(1, 2)\nend")
+    }
+
+    /** `Ecto.Query`, not its `API`, decides how many arguments `fragment` takes. */
+    fun testAFragmentInAQueryIsNotReported() =
+        assertEquals(
+            emptyList<String>(),
+            queryReports("from(b in Book, where: fragment(\"lower(?)\", b.title))", "fragment("),
+        )
+
+    fun testAnOverOfOneArgumentInAQueryIsNotReported() =
+        assertEquals(emptyList<String>(), queryReports("from(b in Book, select: over(count(b.id)))", "over("))
+
+    fun testABareNamePipedIntoInAQueryIsNotReported() =
+        assertEquals(emptyList<String>(), queryReports("from(b in Book, select: b.id |> count)", "count"))
+
+    /** An `import` that brings in only `fragment/2` leaves the count of a `fragment/3` to `Ecto.Query`. */
+    fun testAFragmentAnImportLeavesOutIsNotReported() {
+        myFixture.addFileToProject(
+            "lib/sql.ex",
+            "defmodule Sql do\n  def fragment(a, b \\\\ nil, c \\\\ nil), do: {a, b, c}\nend\n",
+        )
+
+        assertEquals(
+            emptyList<String>(),
+            queryReports(
+                "from(b in Book, where: fragment(\"a\", b.title, b.id))",
+                "fragment(",
+                imports = "import Ecto.Query\n  import Sql, only: [fragment: 2]",
+            ),
+        )
+    }
+
+    /** The reports on the calls starting [call] in [query], with stubs for Ecto's modules. */
+    private fun queryReports(query: String, call: String, imports: String = "import Ecto.Query"): List<String> {
+        myFixture.addFileToProject("lib/ecto/query.ex", ECTO_QUERY_STUB)
+        myFixture.addFileToProject("lib/ecto/query/api.ex", ECTO_API_STUB)
+        myFixture.addFileToProject(
+            "lib/ecto/query/window_api.ex",
+            "defmodule Ecto.Query.WindowAPI do\n  def over(window_function, window_name), do: {window_function, window_name}\nend\n",
+        )
+
+        return reports("defmodule Caller do\n  $imports\n  def run, do: $query\nend")
+            .filter { it.startsWith(call) }
     }
 
     /** `import Foo, only: [Foo, g: 1]` raises, as `only:` takes a keyword list, so the expansion stops there. */
