@@ -58,7 +58,7 @@ internal class UnresolvableType : LocalInspectionTool() {
                     val modulars = when (val module = source.qualifiedModule(call)) {
                         // Past where the env is known, an alias it misses may name another module.
                         is QualifiedModule.Held -> if (module.uncertain == null) source.modulars(module) else return
-                        QualifiedModule.Absent, QualifiedModule.Unknown -> return
+                        is QualifiedModule.Absent, QualifiedModule.Unknown -> return
                     }
                     // Nothing written defines it, as where `Module.create` makes it, so it has no types to read.
                     if (modulars.isEmpty()) return

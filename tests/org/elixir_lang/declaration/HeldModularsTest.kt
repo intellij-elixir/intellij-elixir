@@ -100,7 +100,7 @@ class HeldModularsTest : LegSdkFixtureTestCase() {
     private fun modulars(source: CandidateSource, qualified: Qualified): Set<PsiElement> =
         when (val module = source.qualifiedModule(qualified)) {
             is QualifiedModule.Held -> source.modulars(module)
-            QualifiedModule.Absent, QualifiedModule.Unknown -> error("$module, not held")
+            is QualifiedModule.Absent, QualifiedModule.Unknown -> error("$module, not held")
         }
 
     /** A `.beam`'s module by its file and name, a source modular by its file and first line. */

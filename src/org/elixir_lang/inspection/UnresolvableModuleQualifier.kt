@@ -2,6 +2,7 @@ package org.elixir_lang.inspection
 
 import com.intellij.codeInspection.LocalInspectionTool
 import com.intellij.codeInspection.LocalInspectionToolSession
+import com.intellij.codeInspection.LocalQuickFix
 import com.intellij.codeInspection.ProblemHighlightType
 import com.intellij.codeInspection.ProblemsHolder
 import com.intellij.openapi.roots.ProjectRootManager
@@ -10,6 +11,7 @@ import org.elixir_lang.annotator.Injection
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.sourceFor
+import org.elixir_lang.mix.UndeclaredSibling
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.qualification.Qualified
 
@@ -59,13 +61,18 @@ class UnresolvableModuleQualifier : LocalInspectionTool() {
 
                 val qualifier = qualified.qualifier() as? QualifiableAlias ?: return
 
-                when (source.qualifiedModule(qualified)) {
-                    QualifiedModule.Absent ->
+                when (val module = source.qualifiedModule(qualified)) {
+                    is QualifiedModule.Absent -> {
+                        val sibling = UndeclaredSibling.of(qualifier, module)
+                        val why = sibling?.let { "unavailable because ${it.reason}" } ?: "not defined or aliased in this scope"
+
                         holder.registerProblem(
                             qualifier,
-                            "Module '${qualifier.text}' is not defined or aliased in this scope",
-                            ProblemHighlightType.ERROR
+                            "Module '${qualifier.text}' is $why",
+                            ProblemHighlightType.ERROR,
+                            *LocalQuickFix.notNullElements(sibling?.fix()),
                         )
+                    }
                     is QualifiedModule.Held, QualifiedModule.Unknown -> Unit
                 }
             }

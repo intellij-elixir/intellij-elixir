@@ -251,10 +251,107 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
         myFixture.addFileToProject("lib/p.ex", "defmodule P do\n  def prim(a), do: a\n  defp priv(a, b), do: {a, b}\nend\n")
 
         assertEquals(
-            listOf("P.priv(1, 2): $INVALID. Did you mean: prim/1?"),
+            listOf("P.priv(1, 2): ${PrivateRemoteCalls.message("priv/2", PrivateRemoteCalls.NEAR_PRIV)}"),
             reports("defmodule Caller do\n  def run, do: P.priv(1, 2)\nend"),
         )
     }
+
+    fun testARemoteCallToAPrivateFunctionSaysItIsPrivate() {
+        myFixture.addFileToProject("lib/private.ex", PrivateRemoteCalls.P)
+
+        assertEquals(
+            listOf("P.alone_zz(1, 2, 3): ${PrivateRemoteCalls.message("alone_zz/3")}"),
+            reports(PrivateRemoteCalls.caller("P.alone_zz(1, 2, 3)")),
+        )
+    }
+
+    fun testAPrivateArityIsNamedAfterThePublicOnes() {
+        myFixture.addFileToProject("lib/private.ex", PrivateRemoteCalls.P)
+
+        assertEquals(
+            listOf("P.mixed(1, 2, 3): ${PrivateRemoteCalls.message("mixed/3", "; defined as mixed/1.")}"),
+            reports(PrivateRemoteCalls.caller("P.mixed(1, 2, 3)")),
+        )
+    }
+
+    fun testEachPrivateKindSaysItIsPrivate() {
+        myFixture.addFileToProject("lib/private.ex", PrivateRemoteCalls.P)
+
+        assertEquals(
+            listOf(
+                "P.mac(1): ${PrivateRemoteCalls.message("mac/1")}",
+                "P.grd(1): ${PrivateRemoteCalls.message("grd/1")}",
+            ),
+            listOf("P.mac(1)", "P.grd(1)").flatMap { reports(PrivateRemoteCalls.caller(it)) },
+        )
+    }
+
+    fun testAPrivateHeadWithDefaultsIsNamedAtTheArityCalled() {
+        myFixture.addFileToProject("lib/private.ex", PrivateRemoteCalls.P)
+
+        assertEquals(
+            listOf(
+                "P.dflt(1): ${PrivateRemoteCalls.message("dflt/1")}",
+                "P.dflt(1, 2): ${PrivateRemoteCalls.message("dflt/2")}",
+            ),
+            listOf("P.dflt(1)", "P.dflt(1, 2)").flatMap { reports(PrivateRemoteCalls.caller(it)) },
+        )
+    }
+
+    fun testAPrivateFunctionCalledWithNoArgumentsSaysItIsPrivate() {
+        myFixture.addFileToProject("lib/private.ex", PrivateRemoteCalls.P)
+
+        assertEquals(
+            listOf(
+                "P.zero(): ${PrivateRemoteCalls.message("zero/0")}",
+                "P.zero: ${PrivateRemoteCalls.message("zero/0")}",
+            ),
+            listOf("P.zero()", "P.zero").flatMap { reports(PrivateRemoteCalls.caller(it)) },
+        )
+    }
+
+    fun testAPrivateFunctionAUseInjectsSaysItIsPrivate() {
+        myFixture.addFileToProject("lib/private.ex", PrivateRemoteCalls.USED)
+
+        assertEquals(
+            listOf("U.injected(1): ${PrivateRemoteCalls.message("injected/1")}"),
+            reports(PrivateRemoteCalls.caller("U.injected(1)")),
+        )
+    }
+
+    /** The walk takes the callback as the call's candidate, so only the expander tells. */
+    fun testAPrivateFunctionBesideACallbackSaysItIsPrivate() {
+        myFixture.addFileToProject("lib/private.ex", PrivateRemoteCalls.CALLBACK)
+
+        assertEquals(
+            listOf("CB.priv(1, 2): ${PrivateRemoteCalls.message("priv/2")}"),
+            reports(PrivateRemoteCalls.caller("CB.priv(1, 2)")),
+        )
+    }
+
+    fun testEachFormOfARemoteUseSaysItIsPrivate() {
+        myFixture.addFileToProject("lib/private.ex", PrivateRemoteCalls.P)
+
+        assertEquals(
+            listOf(
+                "P.priv(2): ${PrivateRemoteCalls.message("priv/2", PrivateRemoteCalls.NEAR_PRIV)}",
+                "P.priv 1, 2: ${PrivateRemoteCalls.message("priv/2", PrivateRemoteCalls.NEAR_PRIV)}",
+                "&P.priv/2: ${PrivateRemoteCalls.message("priv/2", PrivateRemoteCalls.NEAR_PRIV)}",
+                "P.priv(&1, &2): ${PrivateRemoteCalls.message("priv/2", PrivateRemoteCalls.NEAR_PRIV)}",
+            ),
+            listOf("1 |> P.priv(2)", "P.priv 1, 2", "&P.priv/2", "&P.priv(&1, &2)").flatMap { reports(PrivateRemoteCalls.caller(it)) },
+        )
+    }
+
+    fun testAQualifiedCallInItsOwnModuleSaysItIsPrivate() =
+        assertEquals(
+            listOf(
+                "P.priv(x, 1): ${PrivateRemoteCalls.message("priv/2", PrivateRemoteCalls.NEAR_PRIV)}",
+                "__MODULE__.priv x, 1: ${PrivateRemoteCalls.message("priv/2", PrivateRemoteCalls.NEAR_PRIV)}",
+                "&__MODULE__.priv/2: ${PrivateRemoteCalls.message("priv/2", PrivateRemoteCalls.NEAR_PRIV)}",
+            ),
+            reports(PrivateRemoteCalls.OWN_CALLS),
+        )
 
     fun testAnUnrequiredRemoteMacroCallNamesTheRequireItNeeds() =
         assertNamesTheRequire("Mod.mac(1)", "defmodule Caller do\n  def run, do: Mod.mac(1)\nend")

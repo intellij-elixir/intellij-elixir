@@ -19,7 +19,6 @@ import com.intellij.psi.search.DelegatingGlobalSearchScope
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.concurrency.annotations.RequiresReadLock
-import org.elixir_lang.beam.FileType as BeamFileType
 import org.elixir_lang.facet.FacetModels
 import org.elixir_lang.mix.CompiledFiles
 import org.elixir_lang.mix.CompiledFiles.Compilation
@@ -205,13 +204,6 @@ private class ReachedFiles(module: Module, private val mixExs: VirtualFile) {
 
         // A fetched dep's project is on the code path where a reached project declares it, which the reach doesn't follow.
         return CompiledFiles.of(file, compiling, project) == Compilation.NOT_COMPILED ||
-            reached != null && compiling.parent !in reached && dependency == null && !isCompiledIn(reached, file)
+            reached != null && compiling.parent !in reached && dependency == null && !CompiledFiles.mayCompileUnder(reached, file, project)
     }
-
-    /**
-     * Whether a project in one of [folders] may compile [file] under it, though a nested project compiles it too. None
-     * compiles a `.beam`, whose module is on the code path of the project that built it.
-     */
-    private fun isCompiledIn(folders: Set<VirtualFile>, file: VirtualFile): Boolean =
-        file.fileType !is BeamFileType && MixExs.above(file).any { it.parent in folders && CompiledFiles.of(file, it, project) != Compilation.NOT_COMPILED }
 }

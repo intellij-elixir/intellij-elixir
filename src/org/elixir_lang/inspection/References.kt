@@ -2,6 +2,7 @@ package org.elixir_lang.inspection
 
 import com.intellij.codeInspection.LocalInspectionTool
 import com.intellij.codeInspection.LocalInspectionToolSession
+import com.intellij.codeInspection.LocalQuickFix
 import com.intellij.codeInspection.ProblemHighlightType
 import com.intellij.codeInspection.ProblemsHolder
 import com.intellij.psi.PsiElement
@@ -15,12 +16,14 @@ import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.RejectedCall
+import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.declaringModuleName
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.language_level.ElixirLanguageFeature
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
+import org.elixir_lang.mix.UndeclaredSibling
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
@@ -48,9 +51,16 @@ class References : LocalInspectionTool() {
 
             /** An alias is reported where the source this inspection is given is certain that no module it names is held. */
             private fun visitQualifiableAlias(alias: QualifiableAlias) {
-                if (alias.moduleMustExist() && source.module(alias) == QualifiedModule.Absent) {
-                    holder.registerProblem(alias, UNRESOLVED, ProblemHighlightType.ERROR)
-                }
+                if (!alias.moduleMustExist()) return
+                val module = source.module(alias) as? QualifiedModule.Absent ?: return
+                val sibling = UndeclaredSibling.of(alias, module)
+
+                holder.registerProblem(
+                    alias,
+                    UNRESOLVED + sibling?.let { ": ${it.reason}" }.orEmpty(),
+                    ProblemHighlightType.ERROR,
+                    *LocalQuickFix.notNullElements(sibling?.fix()),
+                )
             }
 
             override fun visitMatchedAtOperation(o: ElixirMatchedAtOperation) = visitAtOperation(o)
@@ -150,7 +160,8 @@ class References : LocalInspectionTool() {
 
             /**
              * What the compiler's hint says for a call it rejects: the `require` a macro needs, else the arities its
-             * name is defined at, else for a remote call the names its module exports that are near.
+             * name is defined at, else for a remote call the names its module exports that are near. The plugin's own words
+             * follow it where a remote call names a definition its module holds privately.
              */
             private fun hint(element: PsiElement, answer: CallableResolver.Answer?): String {
                 val use = answer?.use ?: return ""
@@ -163,7 +174,7 @@ class References : LocalInspectionTool() {
                 val named = RejectedCall.named(answer.projection, Found::candidate, remote, UseSymbols::admits) ?: return ""
                 val arities = DidYouMean.arities(named, remote, level)
 
-                return when {
+                val hint = when {
                     arities.isNotEmpty() -> "; defined as " + arities.joinToString(", ") { it.written(level) }
 
                     remote && use is Use.Named ->
@@ -173,7 +184,15 @@ class References : LocalInspectionTool() {
 
                     else -> ""
                 }
+                if (!remote || use !is Use.Named || !answer.projection.any(::isPrivate)) return hint
+                val called = DidYouMean.Entry(use.name, use.arity).written(level)
+
+                return "$hint${if (hint.endsWith("?")) "" else "."} $called exists, but it's private"
             }
+
+            /** Whether [found] is a private definition its module holds. */
+            private fun isPrivate(found: Found): Boolean =
+                found.candidate.applicability == Applicability.PRIVATE && Resolved.inModule(found)
 
             /** The compiler's hint for [use] of the macro [found] where its module isn't required, as [level] words it. */
             private fun requireHint(found: Found, use: Use, level: ElixirLanguageLevel): String {

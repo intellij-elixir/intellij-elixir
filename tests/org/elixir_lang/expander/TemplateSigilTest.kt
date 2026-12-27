@@ -292,7 +292,7 @@ class TemplateSigilTest : LegSdkFixtureTestCase() {
 
         val routed = PsiTreeUtil.findChildrenOfType(file, QualifiableAlias::class.java).single { it.text == "PageController" }
         assertInstanceOf(read { ExpanderSource.module(routed) }, QualifiedModule.Held::class.java)
-        assertEquals(QualifiedModule.Absent, read { ExpanderSource.module(inTemplate) })
+        assertEquals(QualifiedModule.Absent("Elixir.PageController"), read { ExpanderSource.module(inTemplate) })
     }
 
     /** Code in a module the template defines is in that module, not in the one around the sigil. */

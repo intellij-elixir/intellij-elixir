@@ -1,10 +1,7 @@
 package org.elixir_lang.reference.resolver
 
-import com.intellij.openapi.application.WriteAction
 import org.elixir_lang.code_insight.nonDeclarationUsageCountAtCaret
 import org.elixir_lang.model.psi.config.caret
-import java.io.File
-import java.io.IOException
 
 /**
  * Code in a file Mix compiles reaches only modules defined in files Mix compiles, whatever the folder marks say.
@@ -214,9 +211,7 @@ class CompiledScopeTest : CompiledScopeTestCase() {
 
     /** Where Go to Declaration on `Guards`, a module only a `.beam` in [ebin] defines, lands from `test/support`. */
     private fun guardsDestinations(ebin: String): String {
-        val beam = myFixture.tempDirFixture.createFile("$ebin/Elixir.Guards.beam")
-        val bytes = File("testData/org/elixir_lang/beam/compiled_guard/ebin/Elixir.Guards.beam").readBytes()
-        WriteAction.runAndWait<IOException> { beam.setBinaryContent(bytes) }
+        addGuardsBeam(ebin)
         add(SUPPORT, "defmodule Shop.Support do\n  def guards, do: Guards.f()\nend\n")
 
         return destinations(SUPPORT, "Gua<caret>rds.f()")

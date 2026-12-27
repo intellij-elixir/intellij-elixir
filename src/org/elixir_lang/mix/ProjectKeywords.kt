@@ -367,8 +367,8 @@ private class ClauseReads {
  */
 private class ClauseRead(val met: Set<Call>, val running: Set<Call>, val lists: List<Listed?>)
 
-/** A list's [elements], and whether it is read only where the env is `:test`. */
-internal data class Listed(val elements: List<PsiElement>, val testOnly: Boolean)
+/** A list's [elements], whether it is read only where the env is `:test`, and the list [written] where it is no side of a `++`. */
+internal data class Listed(val elements: List<PsiElement>, val testOnly: Boolean, val written: ElixirList?)
 
 /**
  * The lists [value] may be made of, read with what is [known] in the clause holding it: a clause a call chose for
@@ -379,7 +379,7 @@ private fun lists(value: PsiElement?, running: Set<Call>, known: Known, reads: C
     ProgressManager.checkCanceled()
 
     return when (val stripped = value?.stripAccessExpressionAndParentheses()) {
-        is ElixirList -> listOf(Listed(stripped.elements(), known.env == "test"))
+        is ElixirList -> listOf(Listed(stripped.elements(), known.env == "test", stripped))
         is Two ->
             if (stripped.functionName() == "++" && confirms(stripped, "Kernel", "++", 2)) joined(stripped, running, known, reads) else null
         is Call -> {
@@ -434,7 +434,7 @@ private fun beside(lists: List<Listed?>, others: List<Listed?>): List<Listed?> {
     val joinable = others.any { it != null }
     val outsideTest = others.any { it != null && !it.testOnly }
 
-    return lists.map { listed -> listed?.takeIf { joinable }?.let { Listed(it.elements, it.testOnly || !outsideTest) } }
+    return lists.map { listed -> listed?.takeIf { joinable }?.let { Listed(it.elements, it.testOnly || !outsideTest, written = null) } }
 }
 
 /** Whether [argument] is `Mix.env()`. */

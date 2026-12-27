@@ -13,6 +13,7 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Arity
+import org.elixir_lang.Module.indexName
 import org.elixir_lang.annotator.Parameter
 import org.elixir_lang.code_insight.completion.callDefinitionClauseVisible
 import org.elixir_lang.code_insight.completion.captured
@@ -33,8 +34,10 @@ import org.elixir_lang.declaration.Uncertain
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.Visible
 import org.elixir_lang.declaration.WrittenName
+import org.elixir_lang.declaration.isBodyArgument
 import org.elixir_lang.declaration.placedIn
 import org.elixir_lang.errorreport.Logger
+import org.elixir_lang.expander.LexicalAliases
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.psi.Alias
@@ -64,10 +67,12 @@ import org.elixir_lang.psi.scope.CallableTable
 import org.elixir_lang.psi.scope.ReachedDeclaration
 import org.elixir_lang.psi.scope.VisitedElementSetResolveResult
 import org.elixir_lang.psi.scope.maxScope
+import org.elixir_lang.psi.scope.module.MultiResolve as ModuleMultiResolve
 import org.elixir_lang.psi.stub.type.call.Stub
 import org.elixir_lang.reference.Resolver
 import org.elixir_lang.reference.module.UnaliasedName
 import org.elixir_lang.reference.resolver.Callable
+import org.elixir_lang.reference.resolver.Module as ModuleResolver
 import org.elixir_lang.structure_view.element.Delegation
 import org.jetbrains.annotations.TestOnly
 import java.util.concurrent.ConcurrentHashMap
@@ -396,8 +401,31 @@ object LegacyWalkSource : CandidateSource {
         ) {
             QualifiedModule.Unknown
         } else {
-            QualifiedModule.Absent
+            QualifiedModule.Absent(if (scope == alias.containingFile && !alias.isBodyArgument()) moduleNamed(alias) else null)
         }
+    }
+
+    /**
+     * The module [LexicalAliases] reads [alias] as; `null` where it doesn't know every form before [alias] and the walk
+     * reads the head through another alias, as one that a `use` injects. The walk's alias is read the same way, each in
+     * [read] once.
+     */
+    @RequiresReadLock
+    private fun moduleNamed(alias: QualifiableAlias, read: MutableSet<PsiElement> = HashSet()): String? {
+        val named = LexicalAliases.named(alias) ?: return null
+        if (named.known) return named.module
+
+        val name = ModuleResolver.writtenName(alias).name
+        val head = name.substringBefore('.')
+        val walked = ModuleMultiResolve.inScope(head, incompleteCode = false, alias, resolves = false)
+        if (!walked.aliased) return named.module
+
+        val aliased = when (val target = walked.aliasTarget) {
+            is QualifiableAlias -> target.takeIf(read::add)?.let { moduleNamed(it, read) }?.let(::indexName)
+            else -> walked.aliasHead
+        } ?: return null
+
+        return named.module.takeIf { indexName(it) == aliased + name.removePrefix(head) }
     }
 
     /** The modulars the walk found the module at. */

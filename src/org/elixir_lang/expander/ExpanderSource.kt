@@ -75,6 +75,7 @@ import org.elixir_lang.declaration.passed
 import org.elixir_lang.declaration.startLine
 import org.elixir_lang.declaration.testModule
 import org.elixir_lang.declaration.InvalidImport
+import org.elixir_lang.declaration.isBodyArgument
 import org.elixir_lang.declaration.routedModules
 import org.elixir_lang.expander.interpreter.oneKnownTerm
 import org.elixir_lang.Module
@@ -1430,6 +1431,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * known; unknown where it can't say, as where a `quote` returns [alias] and the env outside the `quote` doesn't alias
      * its head ([isOpenQuoted]), the module's expansion compiled nothing, or no expansion is read.
      * An alias a Phoenix route's module was made from names the module routed to, unknown where its routes differ in it.
+     * Any other [isBodyArgument] that is absent has no name.
      * A call's qualifier is read in the env the call is entered in, as Elixir expands it, and any other alias in its own;
      * a member of `Foo.{A}` names the module `Foo` names, with `A` nested in it, read in the env `Foo` is read in, which
      * no earlier member's alias has changed.
@@ -1443,7 +1445,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val routed = routeArguments(at, alias).routedModules()
 
         return when (routed.size) {
-            0 -> module(at, alias, member)
+            0 -> module(at, alias, member).let {
+                if (it is QualifiedModule.Absent && alias.isBodyArgument()) QualifiedModule.Absent(null) else it
+            }
             1 -> at(alias, readsEnv = false)?.let { held(it, routed.single()) } ?: QualifiedModule.Unknown
             else -> QualifiedModule.Unknown
         }
@@ -1473,7 +1477,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             is ProjectModules.Located.Compiled, is ProjectModules.Located.Several -> HeldAt(at, module, located)
             is ProjectModules.Located.Source ->
                 if (located.result == null) QualifiedModule.Unknown else HeldAt(at, module, located)
-            ProjectModules.Located.None -> if (isUnknown(at, module, located)) QualifiedModule.Unknown else QualifiedModule.Absent
+            ProjectModules.Located.None -> if (isUnknown(at, module, located)) QualifiedModule.Unknown else QualifiedModule.Absent(module)
             ProjectModules.Located.Assumed, ProjectModules.Located.Unknown -> QualifiedModule.Unknown
         }
 
