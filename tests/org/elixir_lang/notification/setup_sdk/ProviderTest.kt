@@ -135,6 +135,8 @@ class ProviderTest : HeavyTestCase() {
 
     override fun setUp() {
         super.setUp()
+        // A fake install's `erl` can't start on Windows, and the deps check isn't these tests' subject.
+        disableMixDepsCheck(testRootDisposable)
         recorded = RecordedChooser(testRootDisposable)
         dialog = ScriptedSdkDialog(save = null).install(testRootDisposable)
         // The headless one gives a banner's link no component to open a dialog over.
@@ -565,8 +567,6 @@ class ProviderTest : HeavyTestCase() {
     }
 
     fun testAnUnmarkedFolderShowsOnceScannedAndDontAskAgainClearsIt() {
-        // A fake install's `erl` can't start on Windows, and the deps check isn't this row's subject.
-        disableMixDepsCheck(testRootDisposable)
         val hub = elixirModule("hub")
         on(hub, paired("Working").first)
         val root = mixProject(createTempDir("hub"), "hub", "test")
@@ -590,8 +590,6 @@ class ProviderTest : HeavyTestCase() {
     }
 
     fun testAFolderThatIsAnotherModulesContentRootGetsNoBanner() {
-        // A fake install's `erl` can't start on Windows, and the deps check isn't this row's subject.
-        disableMixDepsCheck(testRootDisposable)
         val hub = elixirModule("hub")
         on(hub, paired("Working").first)
         val root = mixProject(createTempDir("hub"), "hub", "web")

@@ -29,6 +29,7 @@ import org.elixir_lang.facet.sdks.settingsScripted
 import org.elixir_lang.facet.shown
 import org.elixir_lang.mix.project._import.mixExs
 import org.elixir_lang.mix.project.found.stageUmbrella
+import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.ScriptedSdkDialog
@@ -59,6 +60,12 @@ import javax.swing.SwingUtilities
 
 /** The small IDEs' Settings > Elixir page. */
 class ProjectTest : SmallIdeFacetHeavyTestCase() {
+    override fun setUp() {
+        super.setUp()
+        // A fake install's `erl` can't start on Windows, and the deps check isn't these tests' subject.
+        disableMixDepsCheck(testRootDisposable)
+    }
+
     private fun applyPick(pick: Sdk?) {
         val page = OnePage()
         page.field.pick(pick)

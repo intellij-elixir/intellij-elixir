@@ -80,6 +80,7 @@ import org.elixir_lang.sdk.condition.rescan as scanAndTell
 import org.elixir_lang.sdk.elixir.SettingsPage
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
+import org.elixir_lang.settings.ElixirExperimentalSettings
 import org.elixir_lang.status_bar_widget.ElixirEditorBasedSdkWidget
 import org.elixir_lang.tool_manager.ToolEntry
 import org.elixir_lang.tool_manager.ToolManagerOptIns
@@ -118,6 +119,8 @@ class SdkNoticesTest : HeavyTestCase() {
 
     override fun setUp() {
         super.setUp()
+        // A fake install's `erl` can't start on Windows, so a deps check here would tell its failure beside the notices.
+        disableMixDepsCheck(testRootDisposable)
         notices = notifiedOn(project.messageBus, testRootDisposable) { notification ->
             if (notification.title in TITLES) postedDumb += DumbService.isDumb(project)
             notification
@@ -698,6 +701,7 @@ class SdkNoticesTest : HeavyTestCase() {
     }
 
     fun testAfterOpenWithAMixProjectTheDepsCheckPostsNothingBesideTheNotices() {
+        ElixirExperimentalSettings.instance.state.enableMixDepsCheck = true
         val none = elixirModule("hub")
         val missing = elixirModule("alpha").also { namingMissing(it, "Elixir 1.19.5") }
         val unpaired = elixirModule("beta")
@@ -1345,10 +1349,11 @@ class SdkNoticesTest : HeavyTestCase() {
     }
 
     fun testNeitherABrokenClasspathNorAnUnmarkedFolderStopsARunOrTheDepsCheck() {
+        ElixirExperimentalSettings.instance.state.enableMixDepsCheck = true
         val (broken, _) = paired("Broken")
         breakClasspath(broken)
         val hub = elixirModule("hub").also { on(it, broken) }
-        val root = mixRoot(hub, "test", depsCheck = true)
+        val root = mixRoot(hub, "test")
         val queried = Collections.synchronizedList(mutableListOf<String>())
         maskMixPackageManager(testRootDisposable) { url -> queried += url; depsStatus(DepState.OK) }
         val refusals = cantRunNotices(project.messageBus, testRootDisposable)
@@ -3052,16 +3057,14 @@ class SdkNoticesTest : HeavyTestCase() {
 
     /**
      * A content root of [module] holding a `mix.exs` and the folders [folders], none marked, as a Mix project the IDE
-     * didn't import; the deps check off unless [depsCheck], since a fake install's `erl` can't start on Windows.
+     * didn't import.
      */
     private fun mixRoot(
         module: Module,
         vararg folders: String,
-        depsCheck: Boolean = false,
         umbrella: Boolean = false,
         appsPath: String = "apps",
     ): VirtualFile {
-        if (!depsCheck) disableMixDepsCheck(testRootDisposable)
         val root = createTempDir(module.name)
         File(root, "mix.exs").writeText(
             when {
@@ -3217,6 +3220,8 @@ class SdkNoticesSmallIdeTest : SmallIdeFacetHeavyTestCase() {
 
     override fun setUp() {
         super.setUp()
+        // A fake install's `erl` can't start on Windows, so a deps check here would tell its failure beside the notices.
+        disableMixDepsCheck(testRootDisposable)
         notices = notifiedOn(project.messageBus, testRootDisposable) { it }
     }
 

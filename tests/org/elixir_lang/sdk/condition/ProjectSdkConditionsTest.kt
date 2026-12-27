@@ -54,6 +54,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** IntelliJ IDEA, the status bar widget off: the service re-reads the conditions after each change that can alter one. */
 class ProjectSdkConditionsTest : HeavyTestCase() {
+    override fun setUp() {
+        super.setUp()
+        // A fake install's `erl` can't start on Windows, and the deps check isn't these tests' subject.
+        disableMixDepsCheck(testRootDisposable)
+    }
+
     private val conditions: ProjectSdkConditions get() = project.service()
 
     private fun modules(): Map<String, SdkCondition>? = conditions.latest.value?.modules
@@ -678,7 +684,6 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
     }
 
     fun testAFolderMadeWhileTheFirstScanOfItsRootRunsReScans() {
-        disableMixDepsCheck(testRootDisposable)
         val (elixir, _) = paired("Held")
         val root = mixProject(createTempDir("hub"), "hub")
         val held = holdingTheClasspathRead(elixir.homePath!!)
@@ -765,6 +770,12 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
 
 /** A small IDE: an umbrella app whose facet names no SDK is split from an umbrella whose facet names one. */
 class ProjectSdkConditionsSmallIdeTest : SmallIdeFacetHeavyTestCase() {
+    override fun setUp() {
+        super.setUp()
+        // A fake install's `erl` can't start on Windows, and the deps check isn't these tests' subject.
+        disableMixDepsCheck(testRootDisposable)
+    }
+
     fun testAnAppWithNoSdkIsSplit() {
         val hub = elixirModule("hub")
         FacetModelFixtures.assign(hub, paired("Hub").first)
