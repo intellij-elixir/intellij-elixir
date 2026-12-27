@@ -21,9 +21,16 @@ class DeepOutputTest : ExpanderTestCase() {
             "A.m()\n  def f(x), do: x",
         )
 
-    /** `f(f(...))`, the output of a macro called in a function body: it expands in place of the call. */
+    /**
+     * `f(f(...))`, the output of a macro called in a function body: it expands in place of the call, or its module stops
+     * at the definition, where the output expands but is too deep to write into it.
+     */
     fun testAnOutputTooDeepToExpandStopsItsModuleAtTheCall() =
-        assertStopsAtTheCall({ depth -> "defmacro m, do: (c = 1; ${nested(depth)}c)" }, "def f(x), do: x\n  def g, do: A.m()")
+        assertStopsAtTheCall(
+            { depth -> "defmacro m, do: (c = 1; ${nested(depth)}c)" },
+            "def f(x), do: x\n  def g, do: A.m()",
+            definition = "def g, do: A.m()",
+        )
 
     /**
      * `@x 1 + 1 + ...`, written in the source: its module stops at its body, as at a macro's call, or at its `defmodule`
@@ -253,11 +260,12 @@ class DeepOutputTest : ExpanderTestCase() {
     }
 
     /**
-     * `B`, which calls `A`'s [macros] by [call], expanded on a thread of [FIXED_STACK] bytes, first stops at `A.m()` as
-     * the output deepens, with nothing thrown at any depth. How deep a thread's stack reaches moves with the JIT, so the
-     * depth grows by a quarter at a time: the output overflows at a depth some way short of the one where the body does.
+     * `B`, which calls `A`'s [macros] by [call], expanded on a thread of [FIXED_STACK] bytes, first stops at `A.m()`, or
+     * at the [definition] around it where one is given, as the output deepens, with nothing thrown at any depth. How deep
+     * a thread's stack reaches moves with the JIT, so the depth grows by a quarter at a time: the output overflows at a
+     * depth some way short of the one where the body does.
      */
-    private fun assertStopsAtTheCall(macros: (Int) -> String, call: String) {
+    private fun assertStopsAtTheCall(macros: (Int) -> String, call: String, definition: String? = null) {
         var depth = FIRST_DEPTH
 
         while (true) {
@@ -265,7 +273,9 @@ class DeepOutputTest : ExpanderTestCase() {
             val ended = expandedOnAFixedStack(code, depth).modules.single { it.module == "Elixir.B" }.ended
 
             if (ended is ExpansionResult.Ended.Stopped) {
-                assertEquals("at depth $depth", "A.m()", ended.at.meta.origin.substring(code))
+                val at = ended.at.meta.origin.substring(code)
+
+                assertTrue("at depth $depth: $at", at == "A.m()" || at == definition)
 
                 return
             }
