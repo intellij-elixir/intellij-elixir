@@ -285,20 +285,27 @@ class SourceOfCompiledHeavyTest : LegSdkFixtureTestCase() {
     }
 
     /** From another module a `defp` the expander finds is a call that cannot be made, as the compiler reports it. */
-    fun testAnotherModulesCallOfACompiledDefpIsReportedAsInvalidWithTheExpanderOn() {
+    fun testAnotherModulesCallOfACompiledDefpIsReportedAsInvalidWithTheExpanderOn() =
+        assertEquals(HIDDEN_IS_PRIVATE, withExpanderSwitch(callOfACompiledDefp()))
+
+    fun testAnotherModulesCallOfACompiledDefpIsReportedAsInvalidWithTheExpanderOff() {
+        disableExpander(testRootDisposable)
+
+        assertEquals(HIDDEN_IS_PRIVATE, callOfACompiledDefp()())
+    }
+
+    /** What the inspection says of another module's call of a compiled module's `defp`. */
+    private fun callOfACompiledDefp(): () -> String {
         dependency()
         caller("defmodule Caller do\n  def run, do: Phoenix.Component.hidden(1)\nend\n")
         myFixture.enableInspections(References::class.java)
         myFixture.configureFromTempProjectFile(CALLER)
 
-        assertEquals(
-            "Phoenix.Component.hidden(1): Only resolves to invalid results",
-            withExpanderSwitch {
-                myFixture.doHighlighting()
-                    .filter { it.inspectionToolId == "ElixirReferences" }
-                    .joinToString("\n") { "${it.text}: ${it.description}" }
-            },
-        )
+        return {
+            myFixture.doHighlighting()
+                .filter { it.inspectionToolId == "ElixirReferences" }
+                .joinToString("\n") { "${it.text}: ${it.description}" }
+        }
     }
 
     /** From another module, Go To Declaration at a call of a compiled `defp` reaches nothing, as a link does. */
@@ -991,6 +998,8 @@ class SourceOfCompiledHeavyTest : LegSdkFixtureTestCase() {
         const val PROTOCOL_BEAM = "Elixir.SourceOfCompiled.Protocol.beam"
         const val MIRRORED_BEAM = "_build/dev/lib/d/ebin/Elixir.Phoenix.Component.beam"
         const val DEFMODULE = "defmodule Phoenix.Component"
+        const val HIDDEN_IS_PRIVATE =
+            "Phoenix.Component.hidden(1): Only resolves to invalid results. hidden/1 exists, but it's private"
 
         /** The lines of the heads `phoenix_component.ex` writes for `assign`. */
         val ASSIGN_HEADS = intArrayOf(3, 5, 7)
