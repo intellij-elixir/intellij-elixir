@@ -517,7 +517,7 @@ class SdkRowsTest : HeavyTestCase() {
 
         assertFalse(rows.makeEntries())
         assertEquals("Rows older", projectRow.shown)
-        SdkFixtures.commit(moved) { homePath = SdkFixtures.elixirHome("1.19.0") }
+        SdkFixtures.commitHome(moved, SdkFixtures.elixirHome("1.19.0"))
 
         SdkFixtures.waitUntil("the newest is offered") { projectRow.shown == "Rows moved" }
     }

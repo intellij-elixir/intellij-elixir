@@ -345,6 +345,13 @@ internal object SdkFixtures {
         }
     }
 
+    /** Moves [sdk] to [home], found through the file system first, as the file chooser does for a home the user picks. */
+    @RequiresEdt
+    fun commitHome(sdk: Sdk, home: String) {
+        LocalFileSystem.getInstance().refreshAndFindFileByPath(home)
+        commit(sdk) { homePath = home }
+    }
+
     /** What the SDK entity's XML holds: a fresh modificator reloads the additional data from it. */
     fun persistedElixirData(sdk: Sdk): ElixirSdkAdditionalData? =
         sdk.sdkModificator.sdkAdditionalData as? ElixirSdkAdditionalData

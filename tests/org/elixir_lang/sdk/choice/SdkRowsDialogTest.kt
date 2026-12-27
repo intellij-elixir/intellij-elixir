@@ -521,7 +521,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         val page = Disposer.newDisposable(testRootDisposable, "SDK page")
         runSuspendOnPooledThread(60_000) { SdkVersionsFiller.fillIfUnreadBlocking(newer, heldBy = page) }
         SdkFixtures.settle()
-        SdkFixtures.commit(moved) { homePath = newer }
+        SdkFixtures.commitHome(moved, newer)
         SdkFixtures.settle()
         assertEquals("Rows moved", rows.projectRow!!.shown)
 
@@ -1866,7 +1866,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
             broken() to pair,
             pairedElixir("Rows Erlang gone", elixirInstall("1.18.4", "27"), registeredErlang("Rows gone Erlang", fakeHome("erlang/gone"))) to pair,
             pairedElixir("Rows Elixir gone", fakeHome("elixir/gone"), erlang) to { sdk: Sdk ->
-                SdkFixtures.commit(sdk) { homePath = elixirInstall("1.18.4", "27") }
+                SdkFixtures.commitHome(sdk, elixirInstall("1.18.4", "27"))
             },
         )
         val dialog = ScriptedSdkDialog { sdk -> fixes.getValue(sdk)(sdk) }.install(testRootDisposable)
