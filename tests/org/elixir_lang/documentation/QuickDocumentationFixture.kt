@@ -29,6 +29,10 @@ import com.intellij.testFramework.fixtures.CodeInsightTestFixture
 fun CodeInsightTestFixture.quickDocumentationAtCaret(project: Project): String? =
     documentationTargetAtCaret(project)?.let(::renderedDocumentation)
 
+/** The documentation of each target Quick Documentation offers at the caret, `null` for one that has none. */
+fun CodeInsightTestFixture.quickDocumentationsAtCaret(project: Project): List<String?> =
+    documentationTargetsAtCaret(project).map(::renderedDocumentation)
+
 /** Quick Documentation at the caret in [text], opened as [fileName]; empty where there is none. */
 fun CodeInsightTestFixture.quickDocumentationIn(project: Project, fileName: String, text: String): String {
     configureByText(fileName, text)
@@ -125,9 +129,10 @@ fun linkedHeads(documentation: String, name: String): List<Pair<String, String>>
 /** The target the platform offers first at the caret. */
 @Suppress("UnstableApiUsage")
 fun CodeInsightTestFixture.documentationTargetAtCaret(project: Project): DocumentationTarget? =
-    IdeDocumentationTargetProvider.getInstance(project)
-        .documentationTargets(editor, file, editor.caretModel.offset)
-        .firstOrNull()
+    documentationTargetsAtCaret(project).firstOrNull()
+
+private fun CodeInsightTestFixture.documentationTargetsAtCaret(project: Project): List<DocumentationTarget> =
+    IdeDocumentationTargetProvider.getInstance(project).documentationTargets(editor, file, editor.caretModel.offset)
 
 /** [target] dereferenced from its pointer in a later read action, once [between] has run. */
 @Suppress("OverrideOnly", "UnstableApiUsage")

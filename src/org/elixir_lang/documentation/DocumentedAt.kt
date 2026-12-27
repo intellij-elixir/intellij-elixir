@@ -19,6 +19,7 @@ import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.expander.ExpanderSource
 import org.elixir_lang.model.psi.alias.AliasSymbol
+import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirIdentifier
 import org.elixir_lang.psi.ElixirRelativeIdentifier
@@ -38,6 +39,7 @@ import org.elixir_lang.psi.stub.type.call.Stub.isModular
 import org.elixir_lang.reference.CaptureNameArity
 import org.elixir_lang.reference.Resolver
 import org.elixir_lang.reference.resolver.Callable
+import org.elixir_lang.reference.resolver.Module as ModuleResolver
 
 /** The one read of what Quick Documentation documents at a caret, which both documentation providers ask. */
 internal object DocumentedAt {
@@ -189,6 +191,17 @@ internal object DocumentedAt {
     private fun structModuleAt(element: PsiElement): ElixirVariable? =
         PsiTreeUtil.getParentOfType(element, ElixirVariable::class.java, false)
             ?.takeIf(__MODULE__::isUse)
+
+    /** Each declaration of the modules Phoenix routes made of the alias at [original] go to. */
+    @RequiresReadLock
+    fun routedModulesAt(original: PsiElement): List<PsiElement> {
+        val alias = aliasAt(original) ?: return emptyList()
+        val reference = alias.reference ?: return emptyList()
+
+        if (ModuleResolver.routedNames(alias).isEmpty()) return emptyList()
+
+        return validTargets(reference).mapNotNull { ModuleReference.declaration(it) }
+    }
 
     /** The modular [alias] declares, else the one modular its reference resolves to. */
     private fun moduleOf(alias: QualifiableAlias): PsiElement? =

@@ -16,7 +16,10 @@ import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.QualifiedAlias
 import org.elixir_lang.psi.scope.module.Variants
 
-class Module(qualifiableAlias: QualifiableAlias) :
+class Module(
+    qualifiableAlias: QualifiableAlias,
+    private val resolver: ResolveCache.PolyVariantResolver<Module> = org.elixir_lang.reference.resolver.Module,
+) :
         PsiReferenceBase<QualifiableAlias>(qualifiableAlias, textRange(qualifiableAlias)),
         PsiPolyVariantReference {
     @Throws(IncorrectOperationException::class)
@@ -39,7 +42,7 @@ class Module(qualifiableAlias: QualifiableAlias) :
             .getInstance(this.myElement.project)
             .resolveWithCaching(
                 this,
-                org.elixir_lang.reference.resolver.Module,
+                resolver,
                 false,
                 incompleteCode
             )

@@ -22,7 +22,7 @@ import org.elixir_lang.psi.Protocol
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.declaringModuleCall
-import org.elixir_lang.psi.impl.maybeModularNameToModulars
+import org.elixir_lang.psi.impl.referredModulars
 import org.elixir_lang.psi.outerMostQualifiableAlias
 
 internal class DefinitionsScopedSearch :
@@ -48,7 +48,7 @@ internal class DefinitionsScopedSearch :
             processQuery(declaringModuleCall, consumer)
         } else {
             (AliasSymbol.modulesNamedAt(outerMostQualifiableAlias)
-                ?: outerMostQualifiableAlias.maybeModularNameToModulars(qualifiableAlias.containingFile))
+                ?: outerMostQualifiableAlias.referredModulars())
                 .forEach { modular ->
                     processQuery(modular, consumer)
                 }

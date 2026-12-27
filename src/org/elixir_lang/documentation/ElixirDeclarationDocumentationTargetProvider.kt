@@ -18,14 +18,17 @@ import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 
 /**
  * Documentation at the name a declaration writes, which has no reference to document through, at a use wherever
- * [DocumentedAt.answeredAt] answers, and in a template wherever [DocumentedAt.of] does. It answers nowhere else.
+ * [DocumentedAt.answeredAt] answers, at an alias Phoenix routes to a module ([DocumentedAt.routedModulesAt]), and in a
+ * template wherever [DocumentedAt.of] does. It answers nowhere else.
  */
 internal class ElixirDeclarationDocumentationTargetProvider : DocumentationTargetProvider {
     override fun documentationTargets(file: PsiFile, offset: Int): List<DocumentationTarget> =
-        listOfNotNull(targetAt(file, offset))
+        DocumentedAt.leafAt(file, offset)?.takeIf { it.language.isKindOf(ElixirLanguage) }?.let { leaf ->
+            DocumentedAt.routedModulesAt(leaf).mapNotNull { ElixirDocumentationTarget.of(it, leaf) }
+                .ifEmpty { listOfNotNull(targetAt(file, leaf)) }
+        }.orEmpty()
 
-    private fun targetAt(file: PsiFile, offset: Int): DocumentationTarget? {
-        val leaf = DocumentedAt.leafAt(file, offset)?.takeIf { it.language.isKindOf(ElixirLanguage) } ?: return null
+    private fun targetAt(file: PsiFile, leaf: PsiElement): DocumentationTarget? {
         val named = DeclaringForm.named(leaf)
 
         return if (named != null && sourceFor(Feature.DOCUMENTATION).declaredForm(named.call) != null) {

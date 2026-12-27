@@ -48,6 +48,7 @@ import org.elixir_lang.psi.ElixirStructOperation
 import org.elixir_lang.psi.__module__.enclosingQuoteOrModular
 import org.elixir_lang.psi.isDefaultArgument
 import org.elixir_lang.psi.Exception as ElixirException
+import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.Quotable
 import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.Use
@@ -59,6 +60,7 @@ import org.elixir_lang.psi.impl.moduleAttributeAtom
 import org.elixir_lang.psi.impl.moduleAttributeCall
 import org.elixir_lang.psi.impl.quotedAtomValue
 import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.writtenReference
 import org.elixir_lang.psi.operation.Infix
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.structure_view.element.CallDefinitionHead
@@ -540,7 +542,7 @@ private class Simplifier(private val module: String?, head: PsiElement) {
         val stripped = element.stripAccessExpression()
         val quoted = (stripped as? Quotable)?.quote() ?: return null
         val aliased = quoted.takeIf { it.isCall("__aliases__") }
-            ?.let { (stripped.reference?.resolve() as? CanonicallyNamed)?.canonicalName() }
+            ?.let { ((stripped as? QualifiableAlias)?.writtenReference()?.resolve() as? CanonicallyNamed)?.canonicalName() }
 
         return aliased?.let(Module::atom)?.let(::atom) ?: value(quoted)
     }
