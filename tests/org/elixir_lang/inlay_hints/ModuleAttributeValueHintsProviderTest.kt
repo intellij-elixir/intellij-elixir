@@ -128,6 +128,17 @@ class ModuleAttributeValueHintsProviderTest : InlayHintsTestCase() {
         """
     )
 
+    fun testAnAttributeAPipedCallRegistersToAccumulateShowsItsValueOnlyWithTheExpander() = assertExpanderHints(
+        """
+        defmodule Values do
+          __MODULE__ |> Module.register_attribute(:acc, accumulate: true)
+          @acc 1
+
+          def acc, do: @acc/*<# [1] #>*/
+        end
+        """
+    )
+
     fun testAReadInANestedModuleShowsNoValueOfAnOuterAccumulatingAttribute() = assertExpanderHints(
         """
         defmodule Outer do

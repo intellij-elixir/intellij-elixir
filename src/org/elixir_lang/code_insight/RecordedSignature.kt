@@ -38,6 +38,7 @@ import org.elixir_lang.expander.NameIndex
 import org.elixir_lang.language_level.ElixirLanguageFeature
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.ElixirAst
+import org.elixir_lang.model.psi.config.Keys
 import org.elixir_lang.model.psi.module_attribute.ModuleAttributeReference
 import org.elixir_lang.model.psi.module_attribute.ModuleAttributeSymbol
 import org.elixir_lang.model.psi.module_attribute.accumulates
@@ -453,8 +454,11 @@ private fun registeredToAccumulate(name: String, write: PsiElement, use: PsiElem
  * [entrance], registers [attribute] so it may accumulate.
  */
 private fun registers(call: Call, entrance: PsiElement, attribute: String): Boolean {
-    fun registersToAccumulate(registration: Call): Boolean =
-        RegisterAttribute.`is`(registration) && RegisterAttribute.name(registration) == attribute && mayAccumulate(registration)
+    fun registersToAccumulate(statement: Call): Boolean {
+        val registration = Keys.pipedInto(statement) ?: statement
+
+        return RegisterAttribute.`is`(registration) && RegisterAttribute.name(registration) == attribute && mayAccumulate(registration)
+    }
 
     return if (Use.`is`(call)) {
         // Not the walk's answer: an applied module's copies are all walked, and the last answers.
