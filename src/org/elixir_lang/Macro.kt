@@ -410,14 +410,14 @@ object Macro {
 
     /** The call Elixir's compiler inlined or expanded to [term]. */
     private fun deinlined(term: OtpErlangObject): OtpErlangObject? =
-        ifErlangAtomToBinaryRewriteTo(term) { it } ?: ifErlangBinaryToAtomRewriteTo(term) { it }
-        ?: ifErlangElementRewriteTo(term) { it } ?: ifErlangErrorRewriteTo(term) { it }
-        ?: ifErlangGroupLeaderRewriteTo(term) { it } ?: ifErlangIntegerToBinaryRewriteTo(term) { it }
-        ?: ifErlangMonitorProcessRewriteTo(term) { it } ?: ifErlangSendAfterRewriteTo(term) { it }
-        ?: ifErlangSetElementRewriteTo(term) { it } ?: ifErlangRewriteTo(term) { it }
-        ?: ifMapsIsKeyRewriteTo(term) { it } ?: ifMapsMergeRewriteTo(term) { it } ?: ifSymbolicAndRewriteTo(term) { it }
-        ?: ifSymbolicOrRewriteTo(term) { it } ?: ifWordAndRewriteTo(term) { it } ?: ifWordOrRewriteTo(term) { it }
-        ?: ifIfRewriteTo(term) { it } ?: ifMatchQuestionRewriteTo(term) { it }
+        ifErlangAtomToBinaryRewriteTo(term) ?: ifErlangBinaryToAtomRewriteTo(term)
+        ?: ifErlangElementRewriteTo(term) ?: ifErlangErrorRewriteTo(term)
+        ?: ifErlangGroupLeaderRewriteTo(term) ?: ifErlangIntegerToBinaryRewriteTo(term)
+        ?: ifErlangMonitorProcessRewriteTo(term) ?: ifErlangSendAfterRewriteTo(term)
+        ?: ifErlangSetElementRewriteTo(term) ?: ifErlangRewriteTo(term)
+        ?: ifMapsIsKeyRewriteTo(term) ?: ifMapsMergeRewriteTo(term) ?: ifSymbolicAndRewriteTo(term)
+        ?: ifSymbolicOrRewriteTo(term) ?: ifWordAndRewriteTo(term) ?: ifWordOrRewriteTo(term)
+        ?: ifIfRewriteTo(term) ?: ifMatchQuestionRewriteTo(term)
 
     /** `..`, `...` or `x.y`, whose metadata says it was written with no parentheses. A call through a module's name has them. */
     private fun ifBareCallToString(tuple: OtpErlangTuple): String? {
@@ -1278,26 +1278,21 @@ object Macro {
             }
         }
 
-    private inline fun <T> ifErlangAtomToBinaryRewriteTo(
-        macro: OtpErlangObject,
-        crossinline transformer: (OtpErlangObject) -> T
-    ): T? =
+    private fun ifErlangAtomToBinaryRewriteTo(macro: OtpErlangObject): OtpErlangObject? =
         ifCallConvertArgumentsTo(macro, "erlang", "atom_to_binary") { arguments ->
             if (arguments.arity() == 2 && arguments.elementAt(1) == OtpErlangAtom("utf8")) {
-                transformer(
+                otpErlangTuple(
                     otpErlangTuple(
-                        otpErlangTuple(
-                            OtpErlangAtom("."),
-                            OtpErlangList(),
-                            otpErlangList(
-                                OtpErlangAtom("Elixir.Atom"),
-                                OtpErlangAtom("to_string")
-                            )
-                        ),
+                        OtpErlangAtom("."),
                         OtpErlangList(),
                         otpErlangList(
-                            arguments.elementAt(0)
+                            OtpErlangAtom("Elixir.Atom"),
+                            OtpErlangAtom("to_string")
                         )
+                    ),
+                    OtpErlangList(),
+                    otpErlangList(
+                        arguments.elementAt(0)
                     )
                 )
             } else {
@@ -1305,26 +1300,21 @@ object Macro {
             }
         }
 
-    private inline fun <T> ifErlangBinaryToAtomRewriteTo(
-        macro: OtpErlangObject,
-        crossinline transformer: (OtpErlangObject) -> T
-    ): T? =
+    private fun ifErlangBinaryToAtomRewriteTo(macro: OtpErlangObject): OtpErlangObject? =
         ifCallConvertArgumentsTo(macro, "erlang", "binary_to_atom") { arguments ->
             if (arguments.arity() == 2 && arguments.elementAt(1) == OtpErlangAtom("utf8")) {
-                transformer(
+                otpErlangTuple(
                     otpErlangTuple(
-                        otpErlangTuple(
-                            OtpErlangAtom("."),
-                            OtpErlangList(),
-                            otpErlangList(
-                                OtpErlangAtom("Elixir.String"),
-                                OtpErlangAtom("to_atom")
-                            )
-                        ),
+                        OtpErlangAtom("."),
                         OtpErlangList(),
                         otpErlangList(
-                            arguments.elementAt(0)
+                            OtpErlangAtom("Elixir.String"),
+                            OtpErlangAtom("to_atom")
                         )
+                    ),
+                    OtpErlangList(),
+                    otpErlangList(
+                        arguments.elementAt(0)
                     )
                 )
             } else {
@@ -1333,23 +1323,18 @@ object Macro {
         }
 
     // https://github.com/elixir-lang/elixir/blob/v1.6.0-rc.1/lib/elixir/lib/exception.ex#L304-L308
-    private inline fun <T> ifErlangElementRewriteTo(
-        macro: OtpErlangObject,
-        crossinline transformer: (OtpErlangObject) -> T
-    ): T? =
+    private fun ifErlangElementRewriteTo(macro: OtpErlangObject): OtpErlangObject? =
         ifErlangElementCallConvertArgumentsTo(macro) { first, second ->
             // https://github.com/elixir-lang/elixir/blob/v1.6.0-rc.1/lib/elixir/lib/exception.ex#L307-L308
             if (first is OtpErlangLong) {
-                transformer(
-                    OtpErlangTuple(
-                        arrayOf(
-                            OtpErlangAtom("elem"),
-                            OtpErlangList(),
-                            OtpErlangList(
-                                arrayOf(
-                                    second,
-                                    OtpErlangLong(first.longValue() - 1)
-                                )
+                OtpErlangTuple(
+                    arrayOf(
+                        OtpErlangAtom("elem"),
+                        OtpErlangList(),
+                        OtpErlangList(
+                            arrayOf(
+                                second,
+                                OtpErlangLong(first.longValue() - 1)
                             )
                         )
                     )
@@ -1358,16 +1343,14 @@ object Macro {
                 // https://github.com/elixir-lang/elixir/blob/v1.6.0-rc.1/lib/elixir/lib/exception.ex#L304-L305
                 ifCallConvertArgumentsTo(first, "erlang", "+") { plusArguments ->
                     if (plusArguments.arity() == 2 && plusArguments.elementAt(1) == OtpErlangLong(1)) {
-                        transformer(
-                            OtpErlangTuple(
-                                arrayOf(
-                                    OtpErlangAtom("elem"),
-                                    OtpErlangList(),
-                                    OtpErlangList(
-                                        arrayOf(
-                                            second,
-                                            plusArguments.elementAt(0)
-                                        )
+                        OtpErlangTuple(
+                            arrayOf(
+                                OtpErlangAtom("elem"),
+                                OtpErlangList(),
+                                OtpErlangList(
+                                    arrayOf(
+                                        second,
+                                        plusArguments.elementAt(0)
                                     )
                                 )
                             )
@@ -1375,19 +1358,17 @@ object Macro {
                     } else {
                         null
                     }
-                } ?: transformer(
-                    otpErlangTuple(
-                        OtpErlangAtom("elem"),
-                        OtpErlangList(),
-                        otpErlangList(
-                            second,
-                            otpErlangTuple(
-                                OtpErlangAtom("-"),
-                                OtpErlangList(),
-                                otpErlangList(
-                                    first,
-                                    OtpErlangLong(1)
-                                )
+                } ?: otpErlangTuple(
+                    OtpErlangAtom("elem"),
+                    OtpErlangList(),
+                    otpErlangList(
+                        second,
+                        otpErlangTuple(
+                            OtpErlangAtom("-"),
+                            OtpErlangList(),
+                            otpErlangList(
+                                first,
+                                OtpErlangLong(1)
                             )
                         )
                     )
@@ -1395,22 +1376,17 @@ object Macro {
             }
         }
 
-    private inline fun <T> ifErlangErrorRewriteTo(
-        macro: OtpErlangObject,
-        crossinline transformer: (OtpErlangObject) -> T
-    ): T? =
+    private fun ifErlangErrorRewriteTo(macro: OtpErlangObject): OtpErlangObject? =
         ifCallConvertArgumentsTo(macro, "erlang", "error") { errorArguments ->
             errorArguments.singleOrNull()?.let { errorArgument ->
                 ifCallConvertTo(errorArgument) { exceptionModule, exceptionFunction, exceptionArguments ->
                     if (exceptionFunction == OtpErlangAtom("exception") && exceptionArguments.arity() == 1) {
-                        transformer(
-                            otpErlangTuple(
-                                OtpErlangAtom("raise"),
-                                OtpErlangList(),
-                                otpErlangList(
-                                    exceptionModule,
-                                    exceptionArguments.elementAt(0)
-                                )
+                        otpErlangTuple(
+                            OtpErlangAtom("raise"),
+                            OtpErlangList(),
+                            otpErlangList(
+                                exceptionModule,
+                                exceptionArguments.elementAt(0)
                             )
                         )
                     } else {
@@ -1420,10 +1396,7 @@ object Macro {
             }
         }
 
-    private inline fun <T> ifErlangGroupLeaderRewriteTo(
-        macro: OtpErlangObject,
-        crossinline transformer: (OtpErlangObject) -> T
-    ): T? =
+    private fun ifErlangGroupLeaderRewriteTo(macro: OtpErlangObject): OtpErlangObject? =
         ifCallConvertArgumentsTo(macro, "erlang", "group_leader") { arguments ->
             val reorderedArguments = when (arguments.arity()) {
                 0 -> arguments
@@ -1436,69 +1409,57 @@ object Macro {
             }
 
             if (reorderedArguments != null) {
-                transformer(
+                otpErlangTuple(
                     otpErlangTuple(
-                        otpErlangTuple(
-                            OtpErlangAtom("."),
-                            OtpErlangList(),
-                            otpErlangList(
-                                OtpErlangAtom("Elixir.Process"),
-                                OtpErlangAtom("group_leader")
-                            )
-                        ),
+                        OtpErlangAtom("."),
                         OtpErlangList(),
-                        reorderedArguments
-                    )
+                        otpErlangList(
+                            OtpErlangAtom("Elixir.Process"),
+                            OtpErlangAtom("group_leader")
+                        )
+                    ),
+                    OtpErlangList(),
+                    reorderedArguments
                 )
             } else {
                 null
             }
         }
 
-    private inline fun <T> ifErlangIntegerToBinaryRewriteTo(
-        macro: OtpErlangObject,
-        crossinline transformer: (OtpErlangObject) -> T
-    ): T? =
+    private fun ifErlangIntegerToBinaryRewriteTo(macro: OtpErlangObject): OtpErlangObject? =
         ifCallConvertArgumentsTo(macro, "erlang", "integer_to_binary") { arguments ->
             when (arguments.arity()) {
-                1, 2 -> transformer(
+                1, 2 -> otpErlangTuple(
                     otpErlangTuple(
-                        otpErlangTuple(
-                            OtpErlangAtom("."),
-                            OtpErlangList(),
-                            otpErlangList(
-                                OtpErlangAtom("Elixir.Integer"),
-                                OtpErlangAtom("to_string")
-                            )
-                        ),
+                        OtpErlangAtom("."),
                         OtpErlangList(),
-                        arguments
-                    )
+                        otpErlangList(
+                            OtpErlangAtom("Elixir.Integer"),
+                            OtpErlangAtom("to_string")
+                        )
+                    ),
+                    OtpErlangList(),
+                    arguments
                 )
                 else -> null
             }
         }
 
-    private inline fun <T> ifErlangMonitorProcessRewriteTo(
-        macro: OtpErlangObject,
-        crossinline transformer: (OtpErlangObject) -> T
-    ): T? =
+    private fun ifErlangMonitorProcessRewriteTo(macro: OtpErlangObject): OtpErlangObject? =
         ifCallConvertArgumentsTo(macro, "erlang", "monitor") { arguments ->
             if (arguments.arity() == 2 && arguments.elementAt(0) == OtpErlangAtom("process")) {
-                transformer(
+                otpErlangTuple(
                     otpErlangTuple(
-                        otpErlangTuple(
-                            OtpErlangAtom("."),
-                            OtpErlangList(),
-                            otpErlangList(
-                                OtpErlangAtom("Elixir.Process"),
-                                OtpErlangAtom("monitor")
-                            )
-                        ),
+                        OtpErlangAtom("."),
                         OtpErlangList(),
                         otpErlangList(
-                            arguments.elementAt(1)
+                            OtpErlangAtom("Elixir.Process"),
+                            OtpErlangAtom("monitor")
                         )
+                    ),
+                    OtpErlangList(),
+                    otpErlangList(
+                        arguments.elementAt(1)
                     )
                 )
             } else {
@@ -1506,10 +1467,7 @@ object Macro {
             }
         }
 
-    private inline fun <T> ifErlangSendAfterRewriteTo(
-        macro: OtpErlangObject,
-        crossinline transformer: (OtpErlangObject) -> T
-    ): T? =
+    private fun ifErlangSendAfterRewriteTo(macro: OtpErlangObject): OtpErlangObject? =
         ifCallConvertArgumentsTo(macro, "erlang", "send_after") { arguments ->
             val reorderedArguments = when (arguments.arity()) {
                 3 -> {
@@ -1535,49 +1493,42 @@ object Macro {
             }
 
             if (reorderedArguments != null) {
-                transformer(
+                otpErlangTuple(
                     otpErlangTuple(
-                        otpErlangTuple(
-                            OtpErlangAtom("."),
-                            OtpErlangList(),
-                            otpErlangList(
-                                OtpErlangAtom("Elixir.Process"),
-                                OtpErlangAtom("send_after")
-                            )
-                        ),
+                        OtpErlangAtom("."),
                         OtpErlangList(),
-                        reorderedArguments
-                    )
+                        otpErlangList(
+                            OtpErlangAtom("Elixir.Process"),
+                            OtpErlangAtom("send_after")
+                        )
+                    ),
+                    OtpErlangList(),
+                    reorderedArguments
                 )
             } else {
                 null
             }
         }
 
-    private inline fun <T> ifErlangSetElementRewriteTo(
-        macro: OtpErlangObject,
-        crossinline transformer: (OtpErlangObject) -> T
-    ): T? =
+    private fun ifErlangSetElementRewriteTo(macro: OtpErlangObject): OtpErlangObject? =
         ifCallConvertArgumentsTo(macro, "erlang", "setelement") { arguments ->
             if (arguments.arity() == 3) {
                 val (index, tuple, value) = arguments
 
-                transformer(
-                    otpErlangTuple(
-                        OtpErlangAtom("put_elem"),
-                        OtpErlangList(),
-                        otpErlangList(
-                            tuple,
-                            otpErlangTuple(
-                                OtpErlangAtom("-"),
-                                OtpErlangList(),
-                                otpErlangList(
-                                    index,
-                                    OtpErlangLong(1)
-                                )
-                            ),
-                            value
-                        )
+                otpErlangTuple(
+                    OtpErlangAtom("put_elem"),
+                    OtpErlangList(),
+                    otpErlangList(
+                        tuple,
+                        otpErlangTuple(
+                            OtpErlangAtom("-"),
+                            OtpErlangList(),
+                            otpErlangList(
+                                index,
+                                OtpErlangLong(1)
+                            )
+                        ),
+                        value
                     )
                 )
             } else {
@@ -1585,34 +1536,29 @@ object Macro {
             }
         }
 
-    private inline fun <T> ifMapsIsKeyRewriteTo(
-        term: OtpErlangObject,
-        crossinline transformer: (OtpErlangTuple) -> T
-    ): T? =
+    private fun ifMapsIsKeyRewriteTo(term: OtpErlangObject): OtpErlangObject? =
         ifCallConvertArgumentsTo(term, "maps", "is_key") { arguments ->
             if (arguments.arity() == 2) {
-                transformer(
-                    OtpErlangTuple(
-                        arrayOf(
-                            OtpErlangTuple(
-                                arrayOf(
-                                    OtpErlangAtom("."),
-                                    OtpErlangList(),
-                                    OtpErlangList(
-                                        arrayOf(
-                                            OtpErlangAtom("Elixir.Map"),
-                                            OtpErlangAtom("has_key?")
-                                        )
+                OtpErlangTuple(
+                    arrayOf(
+                        OtpErlangTuple(
+                            arrayOf(
+                                OtpErlangAtom("."),
+                                OtpErlangList(),
+                                OtpErlangList(
+                                    arrayOf(
+                                        OtpErlangAtom("Elixir.Map"),
+                                        OtpErlangAtom("has_key?")
                                     )
                                 )
-                            ),
-                            OtpErlangList(),
-                            // Order or arguments is swapped in Elixir compared to Erlang
-                            OtpErlangList(
-                                arrayOf(
-                                    arguments.elementAt(1),
-                                    arguments.elementAt(0)
-                                )
+                            )
+                        ),
+                        OtpErlangList(),
+                        // Order or arguments is swapped in Elixir compared to Erlang
+                        OtpErlangList(
+                            arrayOf(
+                                arguments.elementAt(1),
+                                arguments.elementAt(0)
                             )
                         )
                     )
@@ -1622,33 +1568,28 @@ object Macro {
             }
         }
 
-    private inline fun <T> ifMapsMergeRewriteTo(
-        term: OtpErlangObject,
-        crossinline transformer: (OtpErlangTuple) -> T
-    ): T? =
+    private fun ifMapsMergeRewriteTo(term: OtpErlangObject): OtpErlangObject? =
         ifCallConvertArgumentsTo(term, "maps", "merge") { arguments ->
             if (arguments.arity() == 2) {
-                transformer(
-                    OtpErlangTuple(
-                        arrayOf(
-                            OtpErlangTuple(
-                                arrayOf(
-                                    OtpErlangAtom("."),
-                                    OtpErlangList(),
-                                    OtpErlangList(
-                                        arrayOf(
-                                            OtpErlangAtom("Elixir.Map"),
-                                            OtpErlangAtom("merge")
-                                        )
+                OtpErlangTuple(
+                    arrayOf(
+                        OtpErlangTuple(
+                            arrayOf(
+                                OtpErlangAtom("."),
+                                OtpErlangList(),
+                                OtpErlangList(
+                                    arrayOf(
+                                        OtpErlangAtom("Elixir.Map"),
+                                        OtpErlangAtom("merge")
                                     )
                                 )
-                            ),
-                            OtpErlangList(),
-                            OtpErlangList(
-                                arrayOf(
-                                    arguments.elementAt(0),
-                                    arguments.elementAt(1)
-                                )
+                            )
+                        ),
+                        OtpErlangList(),
+                        OtpErlangList(
+                            arrayOf(
+                                arguments.elementAt(0),
+                                arguments.elementAt(1)
                             )
                         )
                     )
@@ -1658,20 +1599,15 @@ object Macro {
             }
         }
 
-    private inline fun <T> ifSymbolicAndRewriteTo(
-        term: OtpErlangObject,
-        crossinline transformer: (OtpErlangObject) -> T
-    ): T? =
+    private fun ifSymbolicAndRewriteTo(term: OtpErlangObject): OtpErlangObject? =
         ifCaseTo(term) { argument, clauses ->
             if (clauses.arity() == 2 && isReturnFalsyClause(clauses.elementAt(0))) {
                 ifDefaultClauseReturn(clauses.elementAt(1))?.let { secondary ->
-                    transformer(
-                        OtpErlangTuple(
-                            arrayOf(
-                                OtpErlangAtom("&&"),
-                                OtpErlangList(),
-                                OtpErlangList(arrayOf(argument, secondary))
-                            )
+                    OtpErlangTuple(
+                        arrayOf(
+                            OtpErlangAtom("&&"),
+                            OtpErlangList(),
+                            OtpErlangList(arrayOf(argument, secondary))
                         )
                     )
                 }
@@ -1680,10 +1616,7 @@ object Macro {
             }
         }
 
-    private inline fun <T> ifSymbolicOrRewriteTo(
-        term: OtpErlangObject,
-        crossinline transformer: (OtpErlangObject) -> T
-    ): T? =
+    private fun ifSymbolicOrRewriteTo(term: OtpErlangObject): OtpErlangObject? =
         ifCaseTo(term) { argument, clauses ->
             if (clauses.arity() == 2) {
                 ifFalsyCaseClauseTo(clauses.elementAt(0)) { _, falsyOutput ->
@@ -1692,14 +1625,12 @@ object Macro {
                                 0
                             ) == passThroughOutput
                         ) {
-                            transformer(
-                                otpErlangTuple(
-                                    OtpErlangAtom("||"),
-                                    OtpErlangList(""),
-                                    otpErlangList(
-                                        argument,
-                                        falsyOutput
-                                    )
+                            otpErlangTuple(
+                                OtpErlangAtom("||"),
+                                OtpErlangList(""),
+                                otpErlangList(
+                                    argument,
+                                    falsyOutput
                                 )
                             )
                         } else {
@@ -1712,10 +1643,7 @@ object Macro {
             }
         }
 
-    private inline fun <T> ifWordAndRewriteTo(
-        term: OtpErlangObject,
-        crossinline transformer: (OtpErlangObject) -> T
-    ): T? =
+    private fun ifWordAndRewriteTo(term: OtpErlangObject): OtpErlangObject? =
         ifCaseTo(term) { arguments, clauses ->
             val clauseCount = clauses.arity()
 
@@ -1728,14 +1656,12 @@ object Macro {
                             if (trueInput.let { it as? OtpErlangList }?.singleOrNull() == OtpErlangAtom("true")) {
                                 if (clauseCount == 2 || isBadBoolClause(clauses.elementAt(2))
                                 ) {
-                                    transformer(
-                                        otpErlangTuple(
-                                            OtpErlangAtom("and"),
-                                            OtpErlangList(),
-                                            otpErlangList(
-                                                arguments,
-                                                trueOutput
-                                            )
+                                    otpErlangTuple(
+                                        OtpErlangAtom("and"),
+                                        OtpErlangList(),
+                                        otpErlangList(
+                                            arguments,
+                                            trueOutput
                                         )
                                     )
                                 } else {
@@ -1777,10 +1703,7 @@ object Macro {
             }
         } ?: false
 
-    private inline fun <T> ifWordOrRewriteTo(
-        term: OtpErlangObject,
-        crossinline transformer: (OtpErlangObject) -> T
-    ): T? =
+    private fun ifWordOrRewriteTo(term: OtpErlangObject): OtpErlangObject? =
         ifCaseTo(term) { arguments, clauses ->
             if (clauses.arity() == 2) {
                 ifCaseClauseTo(clauses.elementAt(0)) { falseInput, falseOutput ->
@@ -1789,14 +1712,12 @@ object Macro {
                             if (trueInput.let { it as? OtpErlangList }?.singleOrNull() == OtpErlangAtom("true") &&
                                 trueOutput == OtpErlangAtom("true")
                             ) {
-                                transformer(
-                                    otpErlangTuple(
-                                        OtpErlangAtom("or"),
-                                        OtpErlangList(),
-                                        otpErlangList(
-                                            arguments,
-                                            falseOutput
-                                        )
+                                otpErlangTuple(
+                                    OtpErlangAtom("or"),
+                                    OtpErlangList(),
+                                    otpErlangList(
+                                        arguments,
+                                        falseOutput
                                     )
                                 )
                             } else {
@@ -1867,30 +1788,26 @@ object Macro {
             }
         } ?: false
 
-    private inline fun <T> ifIfRewriteTo(term: OtpErlangObject, crossinline transformer: (OtpErlangObject) -> T?): T? =
+    private fun ifIfRewriteTo(term: OtpErlangObject): OtpErlangObject? =
         ifCaseTo(term) { condition, clauses ->
             if (clauses.arity() == 2) {
                 ifFalsyCaseClauseTo(clauses.elementAt(0)) { _, falsyOutput ->
                     ifDefaultClauseReturn(clauses.elementAt(1))?.let { truthyOutput ->
                         if (falsyOutput == OtpErlangAtom("true") && truthyOutput == OtpErlangAtom("false")) {
-                            transformer(
-                                otpErlangTuple(
-                                    OtpErlangAtom("!"),
-                                    OtpErlangList(),
-                                    otpErlangList(condition)
-                                )
+                            otpErlangTuple(
+                                OtpErlangAtom("!"),
+                                OtpErlangList(),
+                                otpErlangList(condition)
                             )
                         } else {
-                            transformer(
-                                otpErlangTuple(
-                                    OtpErlangAtom("if"),
-                                    OtpErlangList(),
+                            otpErlangTuple(
+                                OtpErlangAtom("if"),
+                                OtpErlangList(),
+                                otpErlangList(
+                                    condition,
                                     otpErlangList(
-                                        condition,
-                                        otpErlangList(
-                                            otpErlangTuple(OtpErlangAtom("do"), truthyOutput),
-                                            otpErlangTuple(OtpErlangAtom("else"), falsyOutput)
-                                        )
+                                        otpErlangTuple(OtpErlangAtom("do"), truthyOutput),
+                                        otpErlangTuple(OtpErlangAtom("else"), falsyOutput)
                                     )
                                 )
                             )
@@ -1902,10 +1819,7 @@ object Macro {
             }
         }
 
-    private inline fun <T> ifMatchQuestionRewriteTo(
-        term: OtpErlangObject,
-        crossinline transformer: (OtpErlangObject) -> T
-    ): T? =
+    private fun ifMatchQuestionRewriteTo(term: OtpErlangObject): OtpErlangObject? =
         ifCaseTo(term) { argument, clauses ->
             if (clauses.arity() == 2) {
                 ifCaseClauseTo(clauses.elementAt(0)) { trueInput, trueOutput ->
@@ -1914,14 +1828,12 @@ object Macro {
                     ) {
                         ifDefaultClauseReturn(clauses.elementAt(1))?.let { defaultReturn ->
                             if (defaultReturn is OtpErlangAtom && defaultReturn.atomValue() == "false") {
-                                transformer(
-                                    otpErlangTuple(
-                                        OtpErlangAtom("match?"),
-                                        OtpErlangList(),
-                                        otpErlangList(
-                                            trueInput.elementAt(0),
-                                            argument
-                                        )
+                                otpErlangTuple(
+                                    OtpErlangAtom("match?"),
+                                    OtpErlangList(),
+                                    otpErlangList(
+                                        trueInput.elementAt(0),
+                                        argument
                                     )
                                 )
                             } else {
@@ -1976,18 +1888,13 @@ object Macro {
         }
 
     // https://github.com/elixir-lang/elixir/blob/v1.6.0-rc.1/lib/elixir/lib/exception.ex#L310-L311
-    private inline fun <T> ifErlangRewriteTo(
-        term: OtpErlangObject,
-        crossinline transformer: (OtpErlangObject) -> T
-    ): T? =
+    private fun ifErlangRewriteTo(term: OtpErlangObject): OtpErlangObject? =
         ifCallConvertTo(term) { module, function, arguments ->
             ifModuleFunctionRewriteTo(module, function, arguments.arity())?.let { rewritten ->
-                transformer(
-                    otpErlangTuple(
-                        rewritten,
-                        OtpErlangList(),
-                        arguments
-                    )
+                otpErlangTuple(
+                    rewritten,
+                    OtpErlangList(),
+                    arguments
                 )
             }
         }
@@ -1995,7 +1902,7 @@ object Macro {
     // https://github.com/elixir-lang/elixir/blob/v1.6.0-rc.1/lib/elixir/lib/exception.ex#L302-L316
     fun rewriteGuard(guard: OtpErlangObject): OtpErlangObject =
         prewalk(guard) { macro ->
-            ifErlangElementRewriteTo(macro) { it } ?: ifErlangRewriteTo(macro) { it } ?: macro
+            ifErlangElementRewriteTo(macro) ?: ifErlangRewriteTo(macro) ?: macro
         }
 
     // https://github.com/elixir-lang/elixir/blob/v1.6.0-rc.1/lib/elixir/lib/exception.ex#L318-L329
