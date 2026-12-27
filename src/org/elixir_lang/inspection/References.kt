@@ -2,6 +2,7 @@ package org.elixir_lang.inspection
 
 import com.intellij.codeInspection.LocalInspectionTool
 import com.intellij.codeInspection.LocalInspectionToolSession
+import com.intellij.codeInspection.LocalQuickFix
 import com.intellij.codeInspection.ProblemHighlightType
 import com.intellij.codeInspection.ProblemsHolder
 import com.intellij.psi.PsiElement
@@ -51,9 +52,14 @@ class References : LocalInspectionTool() {
             private fun visitQualifiableAlias(alias: QualifiableAlias) {
                 if (!alias.moduleMustExist()) return
                 val module = source.module(alias) as? QualifiedModule.Absent ?: return
-                val why = UndeclaredSibling.of(alias, module)?.let { ": ${it.reason}" }.orEmpty()
+                val sibling = UndeclaredSibling.of(alias, module)
 
-                holder.registerProblem(alias, UNRESOLVED + why, ProblemHighlightType.ERROR)
+                holder.registerProblem(
+                    alias,
+                    UNRESOLVED + sibling?.let { ": ${it.reason}" }.orEmpty(),
+                    ProblemHighlightType.ERROR,
+                    *LocalQuickFix.notNullElements(sibling?.fix()),
+                )
             }
 
             override fun visitMatchedAtOperation(o: ElixirMatchedAtOperation) = visitAtOperation(o)

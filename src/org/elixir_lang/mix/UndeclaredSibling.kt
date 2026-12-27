@@ -9,6 +9,7 @@ import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module
 import org.elixir_lang.declaration.QualifiedModule
+import org.elixir_lang.local_quick_fix.AddUmbrellaDependency
 import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.model.psi.config.ConfigFiles
@@ -24,6 +25,11 @@ import org.elixir_lang.reference.resolver.effectiveVirtualFile
 class UndeclaredSibling private constructor(private val app: VirtualFile, private val asker: ElixirFile) {
     /** Why the module isn't available. Mix requires an umbrella app's name to be its folder's. */
     val reason: String get() = "'${app.parent.name}' isn't a dependency of '${asker.virtualFile.parent.name}'"
+
+    /** The fix that declares it, `null` where there is none. */
+    @RequiresReadLock
+    @RequiresBackgroundThread(generateAssertion = false)
+    fun fix(): AddUmbrellaDependency? = AddUmbrellaDependency.to(asker, app)
 
     companion object {
         /**

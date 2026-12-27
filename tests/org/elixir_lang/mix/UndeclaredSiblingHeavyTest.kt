@@ -1,5 +1,7 @@
 package org.elixir_lang.mix
 
+import com.intellij.codeInsight.intention.IntentionAction
+import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleTypeManager
 import com.intellij.openapi.projectRoots.Sdk
@@ -12,6 +14,7 @@ import org.elixir_lang.inspection.References
 import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
+import org.elixir_lang.model.psi.config.caret
 
 /** [UndeclaredSiblingTest]'s umbrella imported as an IDE module for each app, `checkout`'s without `catalog`'s. */
 class UndeclaredSiblingHeavyTest : UndeclaredSiblingTestCase() {
@@ -55,6 +58,11 @@ class UndeclaredSiblingHeavyTest : UndeclaredSiblingTestCase() {
         }
     }
 
+    fun testDepsWrittenAsAKeywordListKeepTodaysMessage() = assertTodaysMessageAndNoFix("[jason: \"~> 1.4\"]")
+
+    fun testDepsEndingInKeywordsOverSeveralLinesKeepTodaysMessage() =
+        assertTodaysMessageAndNoFix("[\n      {:plug, \"~> 1.0\"},\n      jason: \"~> 1.4\"\n    ]")
+
     /** Mix reads the config before it loads the app's deps, so declaring the app wouldn't help. */
     fun testAConfigFileKeepsTodaysMessage() {
         umbrella(CONFIG to "import Config\n\nconfig :checkout, price: Catalog.Price.format(1)\n")
@@ -70,6 +78,32 @@ class UndeclaredSiblingHeavyTest : UndeclaredSiblingTestCase() {
         umbrella(CHECKOUT_MIX_EXS to mixExsWith("checkout", "deps: []", "\n  def price, do: Catalog.Price.format(1)\n"))
 
         assertEquals("Catalog.Price: Does not resolve to anything", messageAtTheAlias(CHECKOUT_MIX_EXS))
+    }
+
+    fun testTheCallResolvesOnceTheFixIsSavedAndSynced() {
+        umbrella(CHECKOUT to "defmodule Checkout do\n  $CALL\nend\n")
+        myFixture.caret(CHECKOUT, "Catalog.<caret>Price.format(cents)")
+
+        myFixture.launchAction(myFixture.findSingleIntention("Add '{:catalog, in_umbrella: true}' to the deps of 'checkout'"))
+        FileDocumentManager.getInstance().saveAllDocuments()
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+
+        underEachSetting { setting ->
+            assertEquals(setting, emptyList<String>(), messages())
+            assertEquals(setting, "$PRICE:2", destinations(CHECKOUT, "Catalog.Price.for<caret>mat(cents)"))
+        }
+    }
+
+    /** With [deps] as `checkout`'s, which a tuple can't be added to, its call is reported as today, with no fix. */
+    private fun assertTodaysMessageAndNoFix(deps: String) {
+        umbrella(CHECKOUT to "defmodule Checkout do\n  $CALL\nend\n", checkoutMixExs = mixExs("checkout", deps))
+
+        underEachSetting { setting ->
+            assertEquals(setting, listOf(undefined("Catalog.Price")), messages())
+            myFixture.caret(CHECKOUT, "Catalog.<caret>Price.format(cents)")
+            assertEquals(setting, emptyList<String>(), myFixture.filterAvailableIntentions("Add '{").map(IntentionAction::getText))
+        }
     }
 
     /** The umbrella, `checkout`'s `mix.exs` [checkoutMixExs] and its app holding [file], a path and its text. */
