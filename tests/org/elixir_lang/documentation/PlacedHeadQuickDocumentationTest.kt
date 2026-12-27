@@ -1,9 +1,9 @@
 package org.elixir_lang.documentation
 
-/** A head a macro's output placed, with nothing written declaring it, borrows nothing from the macro that wrote it. */
+/** A head a macro's output placed, with nothing written declaring it, has the names Elixir stored for it, none of the macro's. */
 class PlacedHeadQuickDocumentationTest : QuickDocumentationTestCase() {
-    /** `use Application` defines `stop/1`, whose head its debug info places at the macro's clause, so it gets the stub. */
-    fun testAHeadAMacroPlacedIsTitledByTheStubWithTheExpanderOn() = withTheExpanderOn {
+    /** `use Application` defines `stop/1` at `def stop(_state)`, which names its parameter `state`. */
+    fun testAHeadAMacroPlacedIsTitledByItsOwnNamesWithTheExpanderOn() = withTheExpanderOn {
         val documentation = quickDocumentationIn(
             "placed.ex",
             """
@@ -15,7 +15,7 @@ class PlacedHeadQuickDocumentationTest : QuickDocumentationTestCase() {
             """.trimIndent()
         )
 
-        assertTrue("Expected the stub, got: $documentation", "stop(arg1)" in documentation)
+        assertTrue("Expected its own names, got: $documentation", "stop(state)" in documentation)
         assertFalse("Expected nothing of the macro's clause, got: $documentation", "defmacro" in documentation)
     }
 
@@ -36,14 +36,14 @@ class PlacedHeadQuickDocumentationTest : QuickDocumentationTestCase() {
             """.trimIndent()
         )
 
-        assertEquals("f(arg1)", titleOf(documentation))
+        assertEquals("f(x)", titleOf(documentation))
     }
 
     /**
      * A head a compiled macro places at its own clause, which has the name of the function its quote writes, is that
      * function's, at its own arity: the macro's clause writes none of it.
      */
-    fun testAHeadPlacedAtACompiledMacroOfItsNameIsTitledByTheStubWithTheExpanderOn() = withTheExpanderOn {
+    fun testAHeadPlacedAtACompiledMacroOfItsNameIsTitledByItsOwnNamesWithTheExpanderOn() = withTheExpanderOn {
         myFixture.addCompiledLibrary(SAME_NAME_MACRO_LIB, CompiledBuild("CompiledSameNameQuickDoc"))
         val documentation = quickDocumentationIn(
             "placed.ex",
@@ -57,7 +57,7 @@ class PlacedHeadQuickDocumentationTest : QuickDocumentationTestCase() {
             """.trimIndent()
         )
 
-        assertEquals("f(arg1)", titleOf(documentation))
+        assertEquals("f(x)", titleOf(documentation))
     }
 
     /** A source macro of the function's name writes its quote's `def f(x)`, which titles the function. */
@@ -174,12 +174,12 @@ class PlacedHeadQuickDocumentationTest : QuickDocumentationTestCase() {
      * is titled at its own arity, though the macro's module defines `f/2` with a default.
      */
     fun testAHeadPlacedAtACompiledMacroWhoseNameIsUnquotedIsTitledAtItsOwnArityWithTheExpanderOn() = withTheExpanderOn {
-        assertEquals("f(arg1)", titleOf(documentationWithUnquotedNameMacro("build f", "<caret>f(y)")))
+        assertEquals("f(x)", titleOf(documentationWithUnquotedNameMacro("build f", "<caret>f(y)")))
     }
 
-    /** As above: `g/1` is titled by the stub, not by the parameter of the macro's clause, `n`. */
-    fun testAHeadPlacedAtACompiledMacroWhoseNameIsUnquotedIsTitledByTheStubWithTheExpanderOn() = withTheExpanderOn {
-        assertEquals("g(arg1)", titleOf(documentationWithUnquotedNameMacro("build g", "<caret>g(y)", "1")))
+    /** As above: `g/1` is titled by its own `x`, not by the parameter of the macro's clause, `n`. */
+    fun testAHeadPlacedAtACompiledMacroWhoseNameIsUnquotedIsTitledByItsOwnNamesWithTheExpanderOn() = withTheExpanderOn {
+        assertEquals("g(x)", titleOf(documentationWithUnquotedNameMacro("build g", "<caret>g(y)", "1")))
     }
 
     /** `@doc` above a call whose quote writes the `def` is the function's doc, as `compile_doc` gives it. */
@@ -300,7 +300,7 @@ class PlacedHeadQuickDocumentationTest : QuickDocumentationTestCase() {
             """.trimIndent()
         )
 
-        assertFalse("Expected stop/1 left out, got: $documentation", "stop(arg1)" in documentation)
+        assertFalse("Expected stop/1 left out, got: $documentation", "stop(state)" in documentation)
     }
 
     /** Quick Documentation at [call], as [documentationOf] gives it, shows [doc] exactly where [documented]. */

@@ -6,6 +6,7 @@ import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.NameArityInterval
 import org.elixir_lang.declaration.ArityKnowledge
 import org.elixir_lang.declaration.Form
+import org.elixir_lang.declaration.passed
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.CallDefinitionClause.capabilities
@@ -107,7 +108,7 @@ internal constructor(
                             val headNamed = this.name == null || headName == this.name
 
                             // A head with defaults calls the target with every argument.
-                            val targetArity = headNameArityInterval.arityInterval.maximum ?: resolvedPrimaryArity
+                            val targetArity = headNameArityInterval.arityInterval.arityKnowledge().passed() ?: resolvedPrimaryArity
 
                             for (modular in modulars) {
                                 // Call recursively to get all the proper `for` and `use` handling.

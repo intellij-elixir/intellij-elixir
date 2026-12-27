@@ -37,6 +37,7 @@ import org.elixir_lang.documentation.moduleAttributeValue
 import org.elixir_lang.expander.NameIndex
 import org.elixir_lang.language_level.ElixirLanguageFeature
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
+import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.model.psi.module_attribute.ModuleAttributeReference
 import org.elixir_lang.model.psi.module_attribute.accumulates
 import org.elixir_lang.module.RegisterAttribute
@@ -80,9 +81,15 @@ class RecordedSignature(
 ) {
     /**
      * One clause of a function, as [form] declares it at [head], the head `DeclaringForm.head` gives, defined at [order]
-     * in its module.
+     * in its module. Where a macro's output injected it and nothing written names its parameters, [head] is only its
+     * place, and [stored] the head Elixir stored for it.
      */
-    data class Clause(val form: Form, val head: PsiElement, val order: ClauseOrder = ClauseOrder.at(head))
+    data class Clause(
+        val form: Form,
+        val head: PsiElement,
+        val order: ClauseOrder = ClauseOrder.at(head),
+        val stored: ElixirAst.Call? = null,
+    )
 
     companion object {
         /**
@@ -104,7 +111,8 @@ class RecordedSignature(
                 return module?.let { RecordedSignature(emptyList(), "%${Module.inspect(it)}{}", namesRecorded = true) }
             }
 
-            val built = clauses.sortedBy(Clause::order).map { built(module, name, it) }
+            // Merging a clause again changes nothing, so one that several calls inject counts only where it is first defined.
+            val built = clauses.sortedBy(Clause::order).distinctBy { Triple(it.form, it.head, it.stored) }.map { built(module, name, it) }
 
             if (Built.Unknown in built) return null
 
@@ -125,7 +133,7 @@ class RecordedSignature(
                     }
                 "__CALLER__", "__DIR__", "__ENV__", "__MODULE__", "__STACKTRACE__", "%{}" -> name
                 "%" -> "%struct{}"
-                else -> printed(name, parameters)
+                else -> printed(name, parameters, clauses.first().head)
             }
 
             return RecordedSignature(parameters.map(Parameter::text), text, namesRecorded = true)
@@ -134,9 +142,7 @@ class RecordedSignature(
         /**
          * The signature Elixir records for the one definition [found] are finds of, at its [full] arity, in the module that
          * declares it, from each of its source clauses where that module defines it; `null` where a clause's head or place
-         * is not known, as without them the merge's names are not. Where every head is placed, it is the [placed] signature,
-         * or the [stub] where a place is not known; a placed head among written ones is a clause of the merge where it is
-         * written with only its name unquoted, as [placed] reads it.
+         * is not known, as without them the merge's names are not. Where every head is placed, it is the [stub] in that case.
          */
         @RequiresReadLock
         fun of(found: List<Found>, full: Int): RecordedSignature? {
@@ -144,18 +150,14 @@ class RecordedSignature(
             val name = first.candidate.declaration.name
             val module = first.declaringModuleName()
             if (found.all { it.head.placed }) {
-                val elements = found
-                    .map { one -> (one.clauseOrder() ?: return stub(name, full)) to one.element }
-                    .sortedBy { it.first }
-                    .map { it.second }
+                val clauses = found.flatMap { clauses(it, full) ?: return stub(name, full, first.element) }
 
-                return placed(module, name, full, elements)
+                return of(module, name, full, clauses) ?: stub(name, full, first.element)
             }
             // A head with defaults is a find at each arity they add, but one clause of the function.
             val clauses = found
                 .filter { it.candidate.declaration.declared is Declared.Source }
-                .map { clause(it, full) ?: return null }
-                .distinct()
+                .flatMap { clauses(it, full) ?: return null }
             val compiled = compiledHead(first, name, full)
                 ?: return of(module, name, full, clauses)
             val written = clauses.filter { clause -> fullArity(clause.head) == full }
@@ -168,34 +170,44 @@ class RecordedSignature(
          * [of] [found], the finds of one function in the copy of its module the first is in, and the definitions of its identity
          * among [replaced], what the source reports as replaced of the name in that copy, in the order the module defines
          * them: Elixir's merge names the parameters from the first clause, and an override replaces the clause a `use`
-         * defined. A replaced find joins only where [of] reads it as a clause, as a find with a written head does, so one
-         * that has none, as a compiled `use`'s, leaves the signature as the held finds give it.
+         * defined. A replaced find that [of] can't read as a clause leaves the signature as the held finds give it.
          */
         @RequiresReadLock
         fun ofOverridden(found: List<Found>, full: Int, replaced: List<Found>): RecordedSignature? {
             val identity = (found.firstOrNull() ?: return null).identity()
 
-            return of(replaced.filter { it.identity() == identity && clause(it, full) != null } + found, full)
+            // The clauses a macro's loop injects are equal finds, each of which gives every clause.
+            return of(replaced.filter { it.identity() == identity && clauses(it, full) != null } + found.distinct(), full)
         }
 
         /**
-         * [found] as a clause of the merge at [full] parameters, [of]'s and [ofOverridden]'s one reading of it: its written
-         * head, else its name-unquoted `def`, defined where its place says; `null` where it is none, or has no place.
+         * [found] as clauses of the merge at [full] parameters, [of]'s and [ofOverridden]'s one reading of it, defined where
+         * its place says: its written head, else its name-unquoted `def`, else each head Elixir stored for it, which also
+         * names what an `unquote` in a written one gives; `null` where it has none of them that names its parameters, or no
+         * place.
          */
         @RequiresReadLock
-        private fun clause(found: Found, full: Int): Clause? {
+        private fun clauses(found: Found, full: Int): List<Clause>? {
             val form = (found.candidate.declaration.declared as? Declared.Source)?.form ?: return null
             val order = found.clauseOrder() ?: return null
 
-            return found.head.written?.let { Clause(form, it, order) } ?: nameUnquoted(found.element, full, order)
+            found.head.written
+                ?.takeIf { found.stored.isEmpty() || parameters(it)?.any(::unquotes) != true }
+                ?.let { return listOf(Clause(form, it, order)) }
+            nameUnquoted(found.element, full, order)?.let { return listOf(it) }
+
+            return found.stored
+                .takeIf { heads -> heads.isNotEmpty() && heads.all { it.head.arguments.orEmpty().size == full } }
+                ?.map { Clause(Form.CLAUSE, found.element, found.clauseOrder(it.placedBy) ?: return null, it.head) }
         }
 
         /**
          * The head the `.beam` whose decompiled mirror writes [found] keeps for [name] at the [full] arity, with its
-         * defaults; `null` where [found] is written in no mirror, or the `.beam` keeps no head for it.
+         * defaults; `null` where [found] is written in no mirror, is only placed there, or the `.beam` keeps no head for it.
          */
         @RequiresReadLock
         private fun compiledHead(found: Found, name: String, full: Int): List<String>? {
+            if (found.head.placed) return null
             val file = found.candidate.declaration.mirroredIn() ?: return null
             val module = BeamFileImpl.moduleOf(found.element.project, file) ?: return null
 
@@ -205,33 +217,26 @@ class RecordedSignature(
         }
 
         /**
-         * The signature of [name] at the full [arity] in [module], a head placed at [elements], in the order the module
-         * defines them, with nothing written declaring it: Elixir's over the `def`-family clauses there written with
-         * only their name unquoted, as a macro's `quote` or an unquote fragment writes them, else the [stub], as an
-         * `unquote` among a clause's parameters leaves them unknown.
+         * [element] as a `def`-family clause written with only its name unquoted, at [arity] parameters, defined at [order];
+         * `null` also where it writes an `unquote` among them, which leaves them unknown.
          */
-        @RequiresReadLock
-        fun placed(module: String?, name: String, arity: Int, elements: List<PsiElement>): RecordedSignature {
-            val clauses = elements.distinct().mapIndexed { i, element ->
-                nameUnquoted(element, arity, ClauseOrder(i, i)) ?: return stub(name, arity)
-            }
-
-            return of(module, name, arity, clauses) ?: stub(name, arity)
-        }
-
-        /** [element] as a `def`-family clause written with only its name unquoted, at [arity] parameters, defined at [order]. */
         @RequiresReadLock
         private fun nameUnquoted(element: PsiElement, arity: Int, order: ClauseOrder): Clause? {
             val head = nameUnquotedHead(element)?.takeIf { fullArity(it) == arity } ?: return null
 
-            return Clause(Form.CLAUSE, head, order).takeIf { CallDefinitionHead.strip(head) is Call }
+            return Clause(Form.CLAUSE, head, order).takeIf { parameters(head)?.none(::unquotes) == true }
         }
 
-        /** [name] at [arity] with the names `Macro.generate_arguments/2` gives, as a decompiled stub has them. */
-        private fun stub(name: String, arity: Int): RecordedSignature {
+        /** The parameters [head] writes; `null` where it is no call. */
+        private fun parameters(head: PsiElement): List<PsiElement>? =
+            (CallDefinitionHead.strip(head) as? Call)?.let { CallDefinitionHead.parameters(it).orEmpty().toList() }
+
+        /** [name] at [arity], declared [at], with the names `Macro.generate_arguments/2` gives, as a decompiled stub has them. */
+        @RequiresReadLock
+        private fun stub(name: String, arity: Int, at: PsiElement): RecordedSignature {
             val parameters = generatedArguments(arity).map { Variable(it, true) }
 
-            return RecordedSignature(parameters.map(Parameter::text), printed(name, parameters), namesRecorded = false)
+            return RecordedSignature(parameters.map(Parameter::text), printed(name, parameters, at), namesRecorded = false)
         }
 
         /**
@@ -244,11 +249,9 @@ class RecordedSignature(
 
         /** `Module.build_signature/2` over [clause]'s head. */
         private fun built(module: String?, name: String, clause: Clause): Built {
-            val simplified = when (clause.form) {
+            val simplified = clause.stored?.run { arguments.orEmpty().map(Simplifier(module, clause.head)::stored) } ?: when (clause.form) {
                 Form.CLAUSE, Form.DELEGATION -> {
-                    val parameters = (CallDefinitionHead.strip(clause.head) as? Call)
-                        ?.let(CallDefinitionHead::parameters)
-                        .orEmpty()
+                    val parameters = parameters(clause.head).orEmpty()
                     if (parameters.any(::unquotes)) return Built.Unknown
 
                     parameters.map(Simplifier(module, clause.head)::argument)
@@ -387,33 +390,31 @@ private fun merged(older: Parameter, newer: Parameter, position: Int): Parameter
         else -> Variable("arg$position", true)
     }
 
-/** `Code.quoted_to_algebra/2` of a call to [name] with [parameters], as `signature_to_binary` prints it. */
-private fun printed(name: String, parameters: List<Parameter>): String {
+/** `Code.quoted_to_algebra/2` of a call to [name] with [parameters], as `signature_to_binary` prints it at [at]'s language level. */
+@RequiresReadLock
+private fun printed(name: String, parameters: List<Parameter>, at: PsiElement): String {
     val operands = parameters.map { if (it is Defaulted) "(${it.text})" else it.text }
     val call = "$name(${parameters.joinToString(", ", transform = Parameter::text)})"
+    val level = { ElixirLanguageLevelResolver.languageLevelFor(at) }
 
     return when (operands.size) {
         1 ->
             when {
+                (name == "not" || name == "&") && !ElixirLanguageFeature.MACRO_TO_STRING_FORMATS.isSufficient(level()) -> call
                 name == "not" -> "not ${operands[0]}"
-                Identifier.unaryOperator(name) != null -> "$name${operands[0]}"
+                Identifier.unaryOperator(name, level) != null -> "$name${operands[0]}"
                 else -> call
             }
         2 ->
             when {
                 name == ".." -> "${operands[0]}..${operands[1]}"
-                isBinaryOperator(name) -> "${operands[0]} $name ${operands[1]}"
+                InspectAtom.isBinaryOperator(name, level) -> "${operands[0]} $name ${operands[1]}"
                 else -> call
             }
-        3 -> if (name == "..//") "${operands[0]}..${operands[1]}//${operands[2]}" else call
+        3 -> if (name == "..//" && InspectAtom.parsedAt(name, level)) "${operands[0]}..${operands[1]}//${operands[2]}" else call
         else -> call
     }
 }
-
-/** An operator Elixir writes between its two operands; `+` and `-` are also unary, the rest of the unary ones only so. */
-private fun isBinaryOperator(name: String): Boolean =
-    InspectAtom.classify(name).let { it == InspectAtom.Class.UNQUOTED_OPERATOR || it == InspectAtom.Class.QUOTED_OPERATOR } &&
-        (Identifier.unaryOperator(name) == null || name == "+" || name == "-")
 
 @RequiresReadLock
 internal fun attributeValue(use: PsiElement): PsiElement? = attributeDeclaration(use)?.moduleAttributeValue()
@@ -513,7 +514,21 @@ private class Simplifier(private val module: String?, head: PsiElement) {
             return Simplified.Default(left, stripped.rightOperand()?.let(::defaultText).orEmpty())
         }
 
-        val quoted = (stripped as? Quotable)?.quote() ?: return Simplified.Key("arg")
+        return argument((stripped as? Quotable)?.quote() ?: return Simplified.Key("arg"), stripped)
+    }
+
+    /** [argument], of a [parameter] Elixir stored. */
+    fun stored(parameter: ElixirAst): Simplified? {
+        // Given each node, it keeps a list of bytes, as the arguments of `1 + 2` are, a list, which the printer reads.
+        val quoted = parameter.toOtp(onNode = { _, _ -> })
+        if (!quoted.isCall("\\\\", 2)) return argument(quoted, stripped = null)
+        val left = quoted.argument(0)?.let { argument(it, stripped = null) } ?: return null
+
+        return Simplified.Default(left, ParameterText.normalised(Macro.toString(quoted.argument(1)!!)))
+    }
+
+    /** [argument], of one quoted as [quoted], which [stripped] writes, `null` where nothing does. */
+    private fun argument(quoted: OtpErlangObject, stripped: PsiElement?): Simplified? {
         val variableName = quoted.variableName()
 
         return when {
@@ -524,7 +539,7 @@ private class Simplifier(private val module: String?, head: PsiElement) {
             variableName != null -> variable(variableName)
             quoted.isCall("%", 2) -> structKey(stripped as? ElixirStructOperation, quoted.argument(0))?.let(Simplified::Key)
             quoted.isCall("%{}") -> Simplified.Key("map")
-            quoted.isCall("@") -> Simplified.Key(attribute(stripped)?.key ?: "arg")
+            quoted.isCall("@") -> Simplified.Key(stripped?.let(::attribute)?.key ?: "arg")
             varBang && quoted.isCall("var!") ->
                 quoted.argument(0).variableName()?.let(::variable) ?: Simplified.Key("arg")
             else -> Simplified.Key(literal(quoted))

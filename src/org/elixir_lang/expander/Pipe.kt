@@ -5,8 +5,8 @@ import com.ericsson.otp.erlang.OtpErlangList
 import com.ericsson.otp.erlang.OtpErlangString
 import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.openapi.progress.ProgressManager
+import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.expander.interpreter.cons
-import org.elixir_lang.language_level.ElixirLanguageFeature.ELLIPSIS_NULLARY_CALL
 import org.elixir_lang.language_level.ElixirLanguageFeature.FROM_BRACKETS_ON_BRACKETED_EXPRESSION
 import org.elixir_lang.language_level.ElixirLanguageFeature.PIPE_ONE_OPERAND
 import org.elixir_lang.language_level.ElixirLanguageFeature.PIPE_RIGHT_UNPIPED
@@ -90,9 +90,8 @@ private fun pipeCall(expr: ElixirAst, call: ElixirAst.Call, level: ElixirLanguag
                 Summary.Output.Built(ElixirAst.Call(dot.meta, ElixirAst.ListNode(dot.meta, dot.arguments!!), listOf(expr) + arguments))
             }
         }
-        name != null && (name in UNARY_OPERATORS || name == "..." && ELLIPSIS_NULLARY_CALL.isSufficient(level)) ->
+        name != null && InspectAtom.isOperator(name, level) ->
             Summary.Output.Raised("pipe_operator_arity")
-        name != null && name in BINARY_OPERATORS -> Summary.Output.Raised("pipe_operator_arity")
         else -> Summary.Output.Built(ElixirAst.Call(call.meta, call.callee, listOf(expr) + arguments))
     }
 }
@@ -104,19 +103,3 @@ private fun isAccessGet(call: ElixirAst.Call): Boolean {
     return call.arguments?.size == 2 &&
         dotArguments.map { (it as? ElixirAst.Literal.Atom)?.name } == listOf("Elixir.Access", "get")
 }
-
-/** `Macro.operator?/2` at either arity. */
-internal fun operator(name: String): Boolean = name in UNARY_OPERATORS || name in BINARY_OPERATORS
-
-/** `Macro.operator?(name, 1)`, but `...`, which joins it at [ELLIPSIS_NULLARY_CALL]. */
-private val UNARY_OPERATORS = setOf("&", "!", "^", "not", "+", "-", "~~~", "@")
-
-/**
- * `Macro.operator?(name, 2)`. `**` joins it at the `POWER_OPERATOR` that first parses it, and `//`, an operator only
- * on 1.12 and 1.13, never parses outside `..//`.
- */
-private val BINARY_OPERATORS = setOf(
-    "<-", "\\\\", "when", "::", "|", "=", "||", "|||", "or", "&&", "&&&", "and", "==", "!=", "=~", "===", "!==", "<",
-    "<=", ">=", ">", "|>", "<<<", ">>>", "<~", "~>", "<<~", "~>>", "<~>", "<|>", "in", "^^^", "++", "--", "..", "<>",
-    "+++", "---", "+", "-", "*", "/", ".", "**",
-)

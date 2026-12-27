@@ -6,6 +6,7 @@ import org.elixir_lang.beam.chunk.debug_info.logger
 import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.V1
 import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.v1.definitions.definition.Clause
 import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.v1.definitions.definition.DefaultArgumentClause
+import org.elixir_lang.beam.chunk.defaults
 import org.elixir_lang.beam.decompiler.Options
 import org.elixir_lang.beam.term.inspect
 
@@ -30,7 +31,7 @@ class Definition(
 
     /** How many of the arities below [arity] the definition answers to through default arguments. */
     internal val defaults: Int by lazy {
-        (metdata?.firstOrNull { it.key.atomValue() == "defaults" }?.value as? OtpErlangLong)?.intValue() ?: 0
+        arity?.let { arity -> metdata?.firstOrNull { it.key.atomValue() == "defaults" }?.value.defaults(arity) } ?: 0
     }
 
     val name: String? by lazy {

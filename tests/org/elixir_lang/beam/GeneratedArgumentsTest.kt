@@ -10,6 +10,7 @@ import org.elixir_lang.declaration.ExpanderSettingBeamLibraryTestCase
 import org.elixir_lang.documentation.BeamDocsHelper
 import org.elixir_lang.documentation.FetchedDocs
 import org.elixir_lang.documentation.quickDocumentationAtCaret
+import org.elixir_lang.psi.ArityInterval
 
 /**
  * Parameter names for a `.beam` definition whose source names were not kept: Elixir's `arg1`...`argN`, or the names of
@@ -66,10 +67,11 @@ class GeneratedArgumentsTest : ExpanderSettingBeamLibraryTestCase() {
     }
 
     fun testSignatureOfADebugInfoLowerArityADefaultCoversIsTheHead() {
-        assertEquals(
-            listOf("a", "b \\\\ 1", "c", "d \\\\ 2"),
-            Signature.of(definition("Elixir.DebugDefaults.beam", "h", 3)).parameters
-        )
+        val signatures = (2..4).map { Signature.of(definition("Elixir.DebugDefaults.beam", "h", it)) }
+        val signature = signatures.distinct().single()
+
+        assertEquals(listOf("a", "b \\\\ 1", "c", "d \\\\ 2"), signature.parameters)
+        assertEquals(ArityInterval(2, 4), signature.nameArityInterval.arityInterval)
     }
 
     // `h(a, b \\ 1, c, d \\ 2)` called with three arguments binds `a`, `b` and `c`: the last defaults go first.

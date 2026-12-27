@@ -3114,6 +3114,14 @@ enum class ElixirLanguageFeature(
     DOCS_SIGNATURE_OF_FN_NAMES_CLAUSES(sinceElixir = "1.13.0-rc.0"),
 
     /**
+     * `Macro.to_string/1` prints as the formatter does, `not a` and `&a`. Before it, those are `not(a)` and `&(a)`.
+     *
+     * `elixir-lang/elixir@4ae5d5d3d` ("Use Code.quoted_to_algebra on Macro.to_string", #11003), first released in
+     * v1.13.0-rc.0.
+     */
+    MACRO_TO_STRING_FORMATS(sinceElixir = "1.13.0-rc.0"),
+
+    /**
      * `@file`, and a `keep:` location, move a definition to the file `filename:absname/1` makes of the path, and the
      * env's file is that. Before it, they move it to the path relative to the working directory, as
      * `Path.relative_to_cwd/1` makes it, compared with the env's file as given.

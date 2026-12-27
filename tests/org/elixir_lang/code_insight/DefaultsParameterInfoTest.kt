@@ -166,7 +166,7 @@ class DefaultsParameterInfoTest : ExpanderSettingTestCase() {
         myFixture.addCompiledLibrary(PLACED_LIB, CompiledBuild("CompiledPlacedParameterInfo"))
 
         assertEquals(
-            listOf("arg1"),
+            listOf("x"),
             shown("defmodule Placed do\n  use CompiledPlacedParameterInfo\n\n  def calls(y), do: f(y<caret>)\nend\n")
         )
     }

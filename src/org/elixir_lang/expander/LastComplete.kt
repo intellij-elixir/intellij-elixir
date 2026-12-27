@@ -47,6 +47,7 @@ import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.stub.type.call.Stub
 import org.elixir_lang.structure_view.element.CallDefinitionHead
+import java.util.IdentityHashMap
 
 /**
  * A module's last run that no raise ended, [result], in [file], with where its text wrote what the run held, so that the
@@ -207,6 +208,8 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
      * @property structHeld whether the run a raise ended recorded a struct, which is then the module's
      */
     private inner class Finder(private val now: Body, private val structHeld: Boolean) {
+        private val movedCalls = IdentityHashMap<ElixirAst.Call, ElixirAst.Call>()
+
         /** Whether each `@before_compile` callback, which can read the whole module, would inject what it did. */
         private val callbacksHold: Boolean by lazy(LazyThreadSafetyMode.NONE) {
             outline != null && definitions == now.definitions && now.outline?.let(outline::holdsIn) == true &&
@@ -291,8 +294,14 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
             // A place in the file itself is where its older text had it.
             val place = injected?.place?.takeUnless { it is Place.Written && (it.file == null || it.file == file) }
 
-            return at.movedTo(range)?.let { head(it, injected?.run { DefinitionTable.Injected(call.movedTo(range), place) }) }
+            val moved = (at as? ElixirAst.Call)?.let { movedCall(it, range) } ?: return null
+
+            return head(moved, injected?.run { DefinitionTable.Injected(movedCall(call, range), place) })
         }
+
+        /** [call], a head or what injected one, at [range]: one call for every head that shared it, as in the run. */
+        private fun movedCall(call: ElixirAst.Call, range: TextRange): ElixirAst.Call =
+            movedCalls.getOrPut(call) { call.movedTo(range) }
 
         /** Where the call that wrote or [injected] [nameArity]'s head [at] is now. */
         private fun range(nameArity: NameArity, at: ElixirAst, injected: DefinitionTable.Injected?): TextRange? {
@@ -663,9 +672,7 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
                 .singleOrNull()
         }
 
-        /** This call with [origin] as its own; `null` where this is no call. */
-        private fun ElixirAst.movedTo(origin: TextRange): ElixirAst? = (this as? ElixirAst.Call)?.movedTo(origin)
-
+        /** This call with [origin] as its own. */
         private fun ElixirAst.Call.movedTo(origin: TextRange): ElixirAst.Call =
             ElixirAst.Call(Meta(origin, meta.start, meta.end, meta.keys, meta.built), callee, arguments, context)
     }

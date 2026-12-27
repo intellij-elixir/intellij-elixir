@@ -196,7 +196,7 @@ class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase(
             """.trimIndent()
         )
 
-        assertTrue("Expected the function's head, got: $documentation", "f(arg1)" in documentation)
+        assertTrue("Expected the function's head, got: $documentation", "f(x)" in documentation)
         assertListed(documentation)
         assertNoStandIn(documentation, "Macro docs.")
     }
@@ -532,6 +532,38 @@ class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase(
 
     fun testADelegationToAFunctionDocumentedAtAnotherArityShowsTheCallbacksDocsWithTheExpanderOn() =
         withTheExpanderOn(::testADelegationToAFunctionDocumentedAtAnotherArityShowsTheCallbacksDocs)
+
+    /** `Impl.fetch/3` keeps the arity 1 of the `use`'s defaults, and the undocumented `Impl.fetch/2` is between the two. */
+    fun testADelegationToAFunctionBetweenTheAritiesOfADocumentedOneShowsTheCallbacksDocsWithTheExpanderOn() = withTheExpanderOn {
+        val documentation = documentationOf(
+            "defmodule Gen do\n  defmacro __using__(_) do\n    quote do\n" +
+                "      def fetch(a, b \\\\ 1, c \\\\ 2), do: {a, b, c}\n\n      defoverridable fetch: 2, fetch: 3\n    end\n  end\nend\n\n" +
+                delegating(
+                    "@impl true\n  defdelegate f<caret>etch(k, o), to: Impl",
+                    "@doc \"Fetches.\"\n  @callback fetch(term, term) :: term",
+                    "use Gen\n\n  def fetch(k, o), do: {k, o}\n\n  @doc \"Of three.\"\n  def fetch(k, o, p), do: {k, o, p}"
+                )
+        )
+
+        assertStandsIn(documentation, "M.fetch/2", "B", "@callback fetch(term, term) :: term", "Fetches.")
+    }
+
+    /** One clause of `Impl.fetch/3` spans the arity `Impl.fetch/2` has. */
+    fun testADelegationToAnArityWrittenOverADocumentedFunctionsDefaultShowsTheCallbacksDocs() {
+        val documentation = documentationOf(
+            delegating(
+                "@impl true\n  defdelegate f<caret>etch(k, o), to: Impl",
+                "@doc \"Fetches.\"\n  @callback fetch(term, term) :: term",
+                "@doc \"Of three.\"\n  def fetch(a, b \\\\ 1, c \\\\ 2), do: {a, b, c}\n\n  defoverridable fetch: 2, fetch: 3\n\n" +
+                    "  def fetch(k, o), do: {k, o}\n\n  def fetch(k, o, p), do: {k, o, p}"
+            )
+        )
+
+        assertStandsIn(documentation, "M.fetch/2", "B", "@callback fetch(term, term) :: term", "Fetches.")
+    }
+
+    fun testADelegationToAnArityWrittenOverADocumentedFunctionsDefaultShowsTheCallbacksDocsWithTheExpanderOn() =
+        withTheExpanderOn(::testADelegationToAnArityWrittenOverADocumentedFunctionsDefaultShowsTheCallbacksDocs)
 
     /** The target shows the callback's docs for its own. */
     fun testADelegationToAnotherImplementationShowsTheCallbacksDocsOnce() {

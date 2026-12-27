@@ -3,6 +3,8 @@ package org.elixir_lang.documentation
 import com.ericsson.otp.erlang.OtpErlangAtom
 import com.ericsson.otp.erlang.OtpErlangBinary
 import com.ericsson.otp.erlang.OtpErlangList
+import com.ericsson.otp.erlang.OtpErlangObject
+import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
@@ -15,18 +17,20 @@ import org.elixir_lang.expander.elixirString
 import org.elixir_lang.intellij_elixir.Quoter
 import org.elixir_lang.junit.writtenFolder
 import java.io.File
+import java.math.BigInteger
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * One build of a compiled library's module: `Compiled` renamed to [name], with its debug info or, as a Docs-only
  * dependency ships, without, with its `Docs` chunk or without, and that chunk naming [docsLanguage] as the language
- * that compiled it.
+ * that compiled it. Each definition is stored with [defaults] defaults, or with its own.
  */
 internal class CompiledBuild(
     val name: String,
     val debugInfo: Boolean = true,
     val docsLanguage: String = "elixir",
     val docs: Boolean = true,
+    val defaults: BigInteger? = null,
 )
 
 /**
@@ -36,9 +40,9 @@ internal class CompiledBuild(
  * [sources].
  */
 internal fun CodeInsightTestFixture.addCompiledLibrary(source: String, vararg builds: CompiledBuild, sources: Boolean = false): VirtualFile {
-    val compiled = Quoter.compile(
+    val binaries = compiledList(
         """
-        compile = fn name, debug_info, docs, docs_language ->
+        compile = fn name, debug_info, docs, docs_language, defaults ->
           [{module, binary} | _] =
             ${elixirString(source)}
             |> String.replace("Compiled", name)
@@ -48,7 +52,12 @@ internal fun CodeInsightTestFixture.addCompiledLibrary(source: String, vararg bu
           :code.delete(module)
           :code.purge(module)
 
-          if debug_info and docs and docs_language == :elixir do
+          stored = fn chunk, put ->
+            term = :erlang.binary_to_term(chunk)
+            :erlang.term_to_binary(if defaults, do: put.(term), else: term)
+          end
+
+          if debug_info and docs and docs_language == :elixir and defaults == nil do
             binary
           else
             {:ok, _, chunks} = :beam_lib.all_chunks(binary)
@@ -58,7 +67,24 @@ internal fun CodeInsightTestFixture.addCompiledLibrary(source: String, vararg bu
               |> Enum.reject(fn {id, _} -> (not debug_info and id == ~c"Dbgi") or (not docs and id == ~c"Docs") end)
               |> Enum.map(fn
                 {~c"Docs", docs} ->
-                  {~c"Docs", docs |> :erlang.binary_to_term() |> put_elem(2, docs_language) |> :erlang.term_to_binary()}
+                  {~c"Docs",
+                   docs
+                   |> :erlang.binary_to_term()
+                   |> put_elem(2, docs_language)
+                   |> :erlang.term_to_binary()
+                   |> stored.(fn docs ->
+                     put_elem(docs, 6, for(entry <- elem(docs, 6), do: put_elem(entry, 4, Map.put(elem(entry, 4), :defaults, defaults))))
+                   end)}
+
+                {~c"Dbgi", debug_info} ->
+                  {~c"Dbgi",
+                   stored.(debug_info, fn {:debug_info_v1, backend, {:elixir_v1, module, specs}} ->
+                     definitions =
+                       for {name_arity, kind, meta, clauses} <- module.definitions,
+                           do: {name_arity, kind, Keyword.put(meta, :defaults, defaults), clauses}
+
+                     {:debug_info_v1, backend, {:elixir_v1, %{module | definitions: definitions}, specs}}
+                   end)}
 
                 chunk ->
                   chunk
@@ -69,32 +95,68 @@ internal fun CodeInsightTestFixture.addCompiledLibrary(source: String, vararg bu
           end
         end
 
-        IntellijElixir.Quoter.Probe.send(__ENV__, [${builds.joinToString { "compile.(\"${it.name}\", ${it.debugInfo}, ${it.docs}, :${it.docsLanguage})" }}])
+        IntellijElixir.Quoter.Probe.send(__ENV__, [${builds.joinToString { "compile.(\"${it.name}\", ${it.debugInfo}, ${it.docs}, :${it.docsLanguage}, ${it.defaults ?: "nil"})" }}])
         """.trimIndent(),
-        60.seconds,
-    )
+    ).map { (it as OtpErlangBinary).binaryValue() }
+    val beams = builds.zip(binaries).associate { (build, bytes) -> Module.atom(build.name)!! to bytes }
+    val renamed = builds.associate { "${Module.atom(it.name)!!}.ex" to source.replace("Compiled", it.name) }
+
+    return attachLibrary(beams, if (sources) listOf(renamed) else emptyList())
+}
+
+/**
+ * Compiles [source] with the leg's Elixir as a file named [LIBRARY_SOURCE], and adds every module's `.beam` to the project
+ * as one library, whose directory it returns. Each of [sources] is a file of that name in a source folder of its own.
+ */
+internal fun CodeInsightTestFixture.addCompiledSource(source: String, sources: List<String> = listOf(source)): VirtualFile {
+    val beams = compiledList(
+        """
+        modules = Code.compile_string(${elixirString(source)}, "$LIBRARY_SOURCE")
+
+        for {module, _} <- modules do
+          :code.delete(module)
+          :code.purge(module)
+        end
+
+        IntellijElixir.Quoter.Probe.send(__ENV__, modules)
+        """.trimIndent(),
+    ).associate { module ->
+        val (atom, binary) = (module as OtpErlangTuple).elements()
+
+        (atom as OtpErlangAtom).atomValue() to (binary as OtpErlangBinary).binaryValue()
+    }
+
+    return attachLibrary(beams, sources.map { mapOf(LIBRARY_SOURCE to it) })
+}
+
+/** The one file [addCompiledSource] compiles. */
+internal const val LIBRARY_SOURCE = "lib_source.ex"
+
+/** The list [code], compiled by the leg's Elixir, sends the probe. */
+internal fun compiledList(code: String): List<OtpErlangObject> {
+    val compiled = Quoter.compile(code, 60.seconds)
 
     assertEquals("compile ${compiled.diagnostics}", OtpErlangAtom("ok"), compiled.status)
 
-    val directory = FileUtil.createTempDirectory("compiled_library", null)
-    val binaries = (compiled.messages.single() as OtpErlangList).elements().map { (it as OtpErlangBinary).binaryValue() }
+    return (compiled.messages.single() as OtpErlangList).toList()
+}
 
-    builds.zip(binaries).forEach { (build, bytes) -> File(directory, "${Module.atom(build.name)!!}.beam").writeBytes(bytes) }
-
+/** Adds [beams], by module, to the project as one library, each of [sources], its files by name, a source folder of it. */
+private fun CodeInsightTestFixture.attachLibrary(beams: Map<String, ByteArray>, sources: List<Map<String, String>>): VirtualFile {
     fun vfsRoot(ioDirectory: File): VirtualFile {
         VfsRootAccess.allowRootAccess(testRootDisposable, ioDirectory.path)
 
         return writtenFolder(ioDirectory)
     }
 
+    val directory = FileUtil.createTempDirectory("compiled_library", null)
+    beams.forEach { (module, bytes) -> File(directory, "$module.beam").writeBytes(bytes) }
     val root = vfsRoot(directory)
-    val sourceRoots = if (sources) {
+    val sourceRoots = sources.map { files ->
         val sourceDirectory = FileUtil.createTempDirectory("compiled_library_source", null)
-        builds.forEach { File(sourceDirectory, "${Module.atom(it.name)!!}.ex").writeText(source.replace("Compiled", it.name)) }
+        files.forEach { (name, text) -> File(sourceDirectory, name).writeText(text) }
 
-        listOf(vfsRoot(sourceDirectory))
-    } else {
-        emptyList()
+        vfsRoot(sourceDirectory)
     }
     BeamLibraryFixture.addLibrary(project, module, "compiled-library", listOf(root), sourceRoots)
     // Let the library's roots change and refresh finish before a gesture's background read waits on them.

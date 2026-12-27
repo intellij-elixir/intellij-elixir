@@ -1,9 +1,12 @@
 package org.elixir_lang.documentation
 
 import com.intellij.ide.impl.HeadlessDataManager
+import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiManager
 import com.intellij.testFramework.PlatformTestUtil
 import org.elixir_lang.beam.BeamLibraryTestCase
 import org.elixir_lang.beam.psi.impl.ModuleImpl
+import java.math.BigInteger
 
 /**
  * A compiled function's documentation shows every arity of its name too, with debug info (read from its decompiled
@@ -40,14 +43,25 @@ class CompiledEveryArityQuickDocumentationTest : BeamLibraryTestCase() {
         assertEquals(listOf(1, 2, 3), docsChunkArities(arity = 2))
     }
 
-    private fun docsChunkArities(arity: Int): List<Int> {
-        val module = beamFile("Elixir.EveryArityHiddenDocsOnly.beam").children.single() as ModuleImpl<*>
+    /** As a corrupt `.beam` can store: the function has no arity below zero. */
+    fun testTheDocsChunkListsNoArityADefaultCountPastTheArityAdds() {
+        val build = CompiledBuild("PastArity", debugInfo = false, defaults = BigInteger.valueOf(5))
+        val beam = myFixture.addCompiledLibrary("defmodule Compiled do\n  @doc \"Pushes.\"\n  def push(a, b), do: {a, b}\nend", build)
+            .findChild("Elixir.PastArity.beam")!!
+
+        assertEquals(listOf(2), docsChunkArities(PsiManager.getInstance(project).findFile(beam)!!, arity = 2))
+    }
+
+    private fun docsChunkArities(arity: Int): List<Int> = docsChunkArities(beamFile("Elixir.EveryArityHiddenDocsOnly.beam"), arity)
+
+    private fun docsChunkArities(beam: PsiFile, arity: Int): List<Int> {
+        val module = beam.children.single() as ModuleImpl<*>
         val definition = module.callDefinitions().single {
             it.nameArityInterval.name == "push" && it.nameArityInterval.arityInterval.minimum == arity
         }
         val docs = BeamDocsHelper.fetchDocs(definition) as FetchedDocs.Arities
 
-        return docs.entries.map { it.arities.minimum }
+        return docs.entries.flatMap { entry -> entry.arities.map { it.minimum } }
     }
 
     private fun assertOnlyVisibleArities(documentation: String) {

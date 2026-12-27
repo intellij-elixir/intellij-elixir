@@ -362,10 +362,10 @@ defmodule Ecto.Changeset do
 
   """
   def apply_action(%Ecto.Changeset{} = changeset, action) when is_atom(action) do
-    if(changeset.valid?()) do
-      {:error, %Ecto.Changeset{changeset | action: action}}
-    else
+    if(changeset.valid?) do
       {:ok, apply_changes(changeset)}
+    else
+      {:error, %Ecto.Changeset{changeset | action: action}}
     end
   end
 
@@ -467,7 +467,12 @@ defmodule Ecto.Changeset do
   """
   def assoc_constraint(changeset, assoc, opts) do
     (
-      constraint = opts[:name] || x
+      constraint = opts[:name] || case(get_assoc(changeset, assoc)) do
+        %Ecto.Association.BelongsTo{owner_key: owner_key} ->
+          <<String.Chars.to_string(get_source(changeset))::binary(), "_"::binary(), String.Chars.to_string(owner_key)::binary(), "_fkey"::binary()>>
+        other ->
+          raise(ArgumentError, <<"assoc_constraint can only be added to belongs to associations, got: "::binary(), Kernel.inspect(other)::binary()>>)
+      end
       message = message(opts, "does not exist")
       add_constraint(changeset, :foreign_key, String.Chars.to_string(constraint), :exact, assoc, message, :assoc)
     )
@@ -788,7 +793,7 @@ defmodule Ecto.Changeset do
 
   def change(%Ecto.Changeset{changes: changes, types: types} = changeset, new_changes) when is_map(new_changes) or is_list(new_changes) do
     (
-      {changes, errors, valid?} = get_changed(changeset.data(), types, changes, new_changes, changeset.errors(), changeset.valid?())
+      {changes, errors, valid?} = get_changed(changeset.data, types, changes, new_changes, changeset.errors, changeset.valid?)
       %{changeset | changes: changes, errors: errors, valid?: valid?}
     )
   end
@@ -846,7 +851,7 @@ defmodule Ecto.Changeset do
   """
   def check_constraint(changeset, field, opts) do
     (
-      constraint = opts[:name] || x
+      constraint = opts[:name] || raise(ArgumentError, "must supply the name of the constraint")
       message = message(opts, "is invalid")
       match_type = Keyword.get(opts, :match, :exact)
       add_constraint(changeset, :check, String.Chars.to_string(constraint), match_type, field, message)
@@ -916,7 +921,7 @@ defmodule Ecto.Changeset do
   """
   def exclusion_constraint(changeset, field, opts) do
     (
-      constraint = opts[:name] || x
+      constraint = opts[:name] || <<String.Chars.to_string(get_source(changeset))::binary(), "_"::binary(), String.Chars.to_string(get_field_source(changeset, field))::binary(), "_exclusion"::binary()>>
       message = message(opts, "violates an exclusion constraint")
       match_type = Keyword.get(opts, :match, :exact)
       add_constraint(changeset, :exclusion, String.Chars.to_string(constraint), match_type, field, message, :exclusion)
@@ -960,7 +965,7 @@ defmodule Ecto.Changeset do
       {:ok, value} ->
         value
       :error ->
-        raise(KeyError, key: key, term: changeset.changes())
+        raise(KeyError, key: key, term: changeset.changes)
     end
   end
 
@@ -1021,7 +1026,7 @@ defmodule Ecto.Changeset do
       {_, value} ->
         value
       :error ->
-        raise(KeyError, key: key, term: changeset.data())
+        raise(KeyError, key: key, term: changeset.data)
     end
   end
 
@@ -1053,7 +1058,7 @@ defmodule Ecto.Changeset do
       {tag, _} when tag === :embed or tag === :assoc ->
         raise(RuntimeError, <<"changing "::binary(), String.Chars.to_string(tag)::binary(), "s with force_change/3 is not supported, "::binary(), "please use put_"::binary(), String.Chars.to_string(tag)::binary(), "/4 instead"::binary()>>)
       nil ->
-        raise(ArgumentError, <<"unknown field `"::binary(), Kernel.inspect(key)::binary(), "` in "::binary(), Kernel.inspect(changeset.data())::binary()>>)
+        raise(ArgumentError, <<"unknown field `"::binary(), Kernel.inspect(key)::binary(), "` in "::binary(), Kernel.inspect(changeset.data)::binary()>>)
       _ ->
         elem(Map.get_and_update!(changeset, :changes, fn x -> Access.get_and_update(x, key, fn _ -> {nil, value} end) end), 1)
     end
@@ -1106,7 +1111,7 @@ defmodule Ecto.Changeset do
   """
   def foreign_key_constraint(changeset, field, opts) do
     (
-      constraint = opts[:name] || x
+      constraint = opts[:name] || <<String.Chars.to_string(get_source(changeset))::binary(), "_"::binary(), String.Chars.to_string(get_field_source(changeset, field))::binary(), "_fkey"::binary()>>
       message = message(opts, "does not exist")
       add_constraint(changeset, :foreign_key, String.Chars.to_string(constraint), :exact, field, message, :foreign)
     )
@@ -1211,12 +1216,12 @@ defmodule Ecto.Changeset do
   """
   def merge(%Ecto.Changeset{data: data} = cs1, %Ecto.Changeset{data: data} = cs2) do
     (
-      new_repo = merge_identical(cs1.repo(), cs2.repo(), "repos")
-      new_repo_opts = Keyword.merge(cs1.repo_opts(), cs2.repo_opts())
-      new_action = merge_identical(cs1.action(), cs2.action(), "actions")
-      new_filters = Map.merge(cs1.filters(), cs2.filters())
-      new_validations = cs1.validations() ++ cs2.validations()
-      new_constraints = cs1.constraints() ++ cs2.constraints()
+      new_repo = merge_identical(cs1.repo, cs2.repo, "repos")
+      new_repo_opts = Keyword.merge(cs1.repo_opts, cs2.repo_opts)
+      new_action = merge_identical(cs1.action, cs2.action, "actions")
+      new_filters = Map.merge(cs1.filters, cs2.filters)
+      new_validations = cs1.validations ++ cs2.validations
+      new_constraints = cs1.constraints ++ cs2.constraints
       cast_merge(%{cs1 | repo: new_repo, repo_opts: new_repo_opts, filters: new_filters, action: new_action, validations: new_validations, constraints: new_constraints}, cs2)
     )
   end
@@ -1277,7 +1282,7 @@ defmodule Ecto.Changeset do
     (
       {constraint, message} = case(get_assoc(changeset, assoc)) do
         %Ecto.Association.Has{cardinality: cardinality, related_key: related_key, related: related} ->
-          {opts[:name] || x, message(opts, no_assoc_message(cardinality))}
+          {opts[:name] || <<String.Chars.to_string(related.__schema__(:source))::binary(), "_"::binary(), String.Chars.to_string(related_key)::binary(), "_fkey"::binary()>>, message(opts, no_assoc_message(cardinality))}
         other ->
           raise(ArgumentError, <<"no_assoc_constraint can only be added to has one/many associations, got: "::binary(), Kernel.inspect(other)::binary()>>)
       end
@@ -1617,7 +1622,7 @@ defmodule Ecto.Changeset do
   def put_change(%Ecto.Changeset{data: data, types: types} = changeset, key, value) do
     (
       type = Map.get(types, key)
-      {changes, errors, valid?} = put_change(data, changeset.changes(), changeset.errors(), changeset.valid?(), key, value, type)
+      {changes, errors, valid?} = put_change(data, changeset.changes, changeset.errors, changeset.valid?, key, value, type)
       %{changeset | changes: changes, errors: errors, valid?: valid?}
     )
   end
@@ -1823,7 +1828,7 @@ defmodule Ecto.Changeset do
 
   def unique_constraint(changeset, [first_field | _] = fields, opts) do
     (
-      constraint = opts[:name] || x
+      constraint = opts[:name] || unique_index_name(changeset, fields)
       message = message(opts, "has already been taken")
       match_type = Keyword.get(opts, :match, :exact)
       add_constraint(changeset, :unique, String.Chars.to_string(constraint), match_type, first_field, message)
@@ -1899,10 +1904,12 @@ defmodule Ecto.Changeset do
       where_clause = for(field <- fields) do
         {field, get_field(changeset, field)}
       end
-      any_prior_errors_for_fields? = Enum.any?(changeset.errors(), fn x1 -> Enum.member?(fields, elem(x1, 0)) end)
-      unrelated_changes? = Enum.all?(fields, fn x1 -> not(Map.has_key?(changeset.changes(), x1)) end)
+      any_prior_errors_for_fields? = Enum.any?(changeset.errors, fn x1 -> Enum.member?(fields, elem(x1, 0)) end)
+      unrelated_changes? = Enum.all?(fields, fn x1 -> not(Map.has_key?(changeset.changes, x1)) end)
       any_nil_values_for_fields? = Enum.any?(where_clause, fn x1 -> is_nil(elem(x1, 1)) end)
-      if(unrelated_changes? || x || x) do
+      if(unrelated_changes? || any_nil_values_for_fields? || any_prior_errors_for_fields?) do
+        changeset
+      else
         query = (
           query = (
             query = Ecto.Query.Builder.Filter.filter!(:where, :and, maybe_exclude_itself(Keyword.get(opts, :query, schema), schema, changeset), where_clause, 0, "/Users/cliftonmcintosh/code/gringotts/deps/ecto/lib/ecto/changeset.ex", 1891)
@@ -1911,18 +1918,16 @@ defmodule Ecto.Changeset do
           Ecto.Query.Builder.LimitOffset.apply(query, :limit, %Ecto.Query.QueryExpr{expr: 1, params: [], file: "/Users/cliftonmcintosh/code/gringotts/deps/ecto/lib/ecto/changeset.ex", line: 1893})
         )
         query = if(prefix = opts[:prefix]) do
-          query
-        else
           Ecto.Query.put_query_prefix(query, prefix)
+        else
+          query
         end
         if(repo.one(query, repo_opts)) do
-          changeset
-        else
           error_key = Keyword.get(opts, :error_key, :erlang.hd(fields))
           add_error(changeset, error_key, message(opts, "has already been taken"), validation: :unsafe_unique, fields: fields)
+        else
+          changeset
         end
-      else
-        changeset
       end
     )
   end
@@ -1977,7 +1982,7 @@ defmodule Ecto.Changeset do
   def validate_acceptance(%{params: params} = changeset, field, opts) do
     (
       errors = validate_acceptance_errors(params, field, opts)
-      %{changeset | validations: [{field, {:acceptance, opts}} | changeset.validations()], errors: errors ++ changeset.errors(), valid?: changeset.valid?() and errors == []}
+      %{changeset | validations: [{field, {:acceptance, opts}} | changeset.validations], errors: errors ++ changeset.errors, valid?: changeset.valid? and errors == []}
     )
   end
 
@@ -2109,7 +2114,7 @@ defmodule Ecto.Changeset do
         :error ->
           confirmation_missing(opts, error_field)
       end
-      %{changeset | validations: [{field, {:confirmation, opts}} | changeset.validations()], errors: errors ++ changeset.errors(), valid?: changeset.valid?() and errors == []}
+      %{changeset | validations: [{field, {:confirmation, opts}} | changeset.validations], errors: errors ++ changeset.errors, valid?: changeset.valid? and errors == []}
     )
   end
 
@@ -2136,11 +2141,11 @@ defmodule Ecto.Changeset do
   """
   def validate_exclusion(changeset, field, data, opts) do
     validate_change(changeset, field, {:exclusion, data}, fn _, value ->
-      type = :maps.get(field, changeset.types())
+      type = :maps.get(field, changeset.types)
       if(Ecto.Type.include?(type, value, data)) do
-        []
-      else
         [{field, {message(opts, "is reserved"), [validation: :exclusion, enum: data]}}]
+      else
+        []
       end
     end)
   end
@@ -2166,9 +2171,9 @@ defmodule Ecto.Changeset do
   """
   def validate_format(changeset, field, format, opts) do
     validate_change(changeset, field, {:format, format}, fn _, value -> if(Kernel.=~(value, format)) do
-      [{field, {message(opts, "has invalid format"), [validation: :format]}}]
-    else
       []
+    else
+      [{field, {message(opts, "has invalid format"), [validation: :format]}}]
     end end)
   end
 
@@ -2192,11 +2197,11 @@ defmodule Ecto.Changeset do
   """
   def validate_inclusion(changeset, field, data, opts) do
     validate_change(changeset, field, {:inclusion, data}, fn _, value ->
-      type = :maps.get(field, changeset.types())
+      type = :maps.get(field, changeset.types)
       if(Ecto.Type.include?(type, value, data)) do
-        [{field, {message(opts, "is invalid"), [validation: :inclusion, enum: data]}}]
-      else
         []
+      else
+        [{field, {message(opts, "is invalid"), [validation: :inclusion, enum: data]}}]
       end
     end)
   end
@@ -2243,7 +2248,7 @@ defmodule Ecto.Changeset do
   """
   def validate_length(changeset, field, opts) when is_list(opts) do
     validate_change(changeset, field, {:length, opts}, fn _, value ->
-      count_type = opts[:count] || x
+      count_type = opts[:count] || :graphemes
       {type, length} = case({value, count_type}) do
         {value, :codepoints} when is_binary(value) ->
           {:string, codepoints_length(value, 0)}
@@ -2254,11 +2259,11 @@ defmodule Ecto.Changeset do
         {value, _} when is_list(value) ->
           {:list, list_length(changeset, field, value)}
       end
-      error = (is = opts[:is]) && wrong_length(type, length, is, opts) || x || x
+      error = (is = opts[:is]) && wrong_length(type, length, is, opts) || (min = opts[:min]) && too_short(type, length, min, opts) || (max = opts[:max]) && too_long(type, length, max, opts)
       if(error) do
-        []
-      else
         [{field, error}]
+      else
+        []
       end
     end)
   end
@@ -2295,7 +2300,7 @@ defmodule Ecto.Changeset do
       {message, opts} = Keyword.pop(opts, :message)
       Enum.find_value(opts, [], fn {spec_key, target_value} -> case(:maps.find(spec_key, %{equal_to: {&:erlang.==/2, "must be equal to %{number}"}, greater_than: {&:erlang.>/2, "must be greater than %{number}"}, greater_than_or_equal_to: {&:erlang.>=/2, "must be greater than or equal to %{number}"}, less_than: {&:erlang.</2, "must be less than %{number}"}, less_than_or_equal_to: {&:erlang."=<"/2, "must be less than or equal to %{number}"}, not_equal_to: {&:erlang."/="/2, "must be not equal to %{number}"}})) do
         {:ok, {spec_function, default_message}} ->
-          validate_number(field, value, message || x, spec_key, spec_function, target_value)
+          validate_number(field, value, message || default_message, spec_key, spec_function, target_value)
         :error ->
           supported_options = Enum.map_join(:maps.keys(%{equal_to: {&:erlang.==/2, "must be equal to %{number}"}, greater_than: {&:erlang.>/2, "must be greater than %{number}"}, greater_than_or_equal_to: {&:erlang.>=/2, "must be greater than or equal to %{number}"}, less_than: {&:erlang.</2, "must be less than %{number}"}, less_than_or_equal_to: {&:erlang."=<"/2, "must be less than or equal to %{number}"}, not_equal_to: {&:erlang."/="/2, "must be not equal to %{number}"}}), "\n", fn x1 -> <<"  * "::binary(), Kernel.inspect(x1)::binary()>> end)
           raise(ArgumentError, <<"unknown option "::binary(), Kernel.inspect(spec_key)::binary(), " given to validate_number/3\n\nThe supported options are:\n\n"::binary(), String.Chars.to_string(supported_options)::binary(), "\n"::binary()>>)
@@ -2394,7 +2399,7 @@ defmodule Ecto.Changeset do
   """
   def validate_subset(changeset, field, data, opts) do
     validate_change(changeset, field, {:subset, data}, fn _, value ->
-      {:array, element_type} = :maps.get(field, changeset.types())
+      {:array, element_type} = :maps.get(field, changeset.types)
       case(Enum.any?(value, fn element -> not(Ecto.Type.include?(element_type, element, data)) end)) do
         true ->
           [{field, {message(opts, "has an invalid entry"), [validation: :subset, enum: data]}}]
@@ -2685,7 +2690,7 @@ defmodule Ecto.Changeset do
 
   defp add_constraint(%Ecto.Changeset{constraints: constraints} = changeset, type, constraint, match, field, error_message, error_type) when is_binary(constraint) and is_atom(field) and is_binary(error_message) do
     (
-      case(match === :exact or match === :suffix or match === :prefix) do
+      case(match === :exact or (match === :suffix or match === :prefix)) do
         false ->
           raise(ArgumentError, <<"invalid match type: "::binary(), Kernel.inspect(match)::binary(), ". Allowed match types: "::binary(), Kernel.inspect([:exact, :suffix, :prefix])::binary()>>)
         true ->
@@ -2701,7 +2706,7 @@ defmodule Ecto.Changeset do
       relation_changed = Ecto.Changeset.Relation.apply_changes(relation, value)
       acc = :maps.put(key, relation_changed, acc)
       with(%Ecto.Association.BelongsTo{related_key: related_key} <- relation, %{^related_key => id} <- relation_changed) do
-        :maps.put(relation.owner_key(), id, acc)
+        :maps.put(relation.owner_key, id, acc)
       else
         _ ->
           acc
@@ -2739,16 +2744,16 @@ defmodule Ecto.Changeset do
     case(params) do
       %{^param_key => value} ->
         value = if(Enum.member?(empty_values, value)) do
-          value
-        else
           Map.get(defaults, key)
+        else
+          value
         end
         case(Ecto.Type.cast(type, value)) do
           {:ok, value} ->
             if(Ecto.Type.equal?(type, current, value)) do
-              {:ok, value, valid?}
-            else
               :missing
+            else
+              {:ok, value, valid?}
             end
           :error ->
             {:invalid, []}
@@ -2770,12 +2775,12 @@ defmodule Ecto.Changeset do
 
   defp cast_merge(cs1, cs2) do
     (
-      new_params = cs1.params() || x && Map.merge(cs1.params() || x, cs2.params() || x)
-      new_changes = Map.merge(cs1.changes(), cs2.changes())
-      new_errors = Enum.uniq(cs1.errors() ++ cs2.errors())
-      new_required = Enum.uniq(cs1.required() ++ cs2.required())
-      new_types = cs1.types() || x
-      new_valid? = cs1.valid?() and cs2.valid?()
+      new_params = (cs1.params || cs2.params) && Map.merge(cs1.params || %{}, cs2.params || %{})
+      new_changes = Map.merge(cs1.changes, cs2.changes)
+      new_errors = Enum.uniq(cs1.errors ++ cs2.errors)
+      new_required = Enum.uniq(cs1.required ++ cs2.required)
+      new_types = cs1.types || cs2.types
+      new_valid? = cs1.valid? and cs2.valid?
       %{cs1 | params: new_params, valid?: new_valid?, errors: new_errors, types: new_types, changes: new_changes, required: new_required}
     )
   end
@@ -2789,11 +2794,11 @@ defmodule Ecto.Changeset do
       {key, param_key} = cast_key(key)
       %{data: data, types: types, params: params, changes: changes} = changeset
       %{related: related} = relation = relation!(:cast, type, key, Map.get(types, key))
-      params = params || x
+      params = params || %{}
       {changeset, required?} = if(opts[:required]) do
-        {changeset, false}
-      else
         {Map.update!(changeset, :required, fn x1 -> [key | x1] end), true}
+      else
+        {changeset, false}
       end
       on_cast = Keyword.get_lazy(opts, :with, fn -> on_cast_default(type, related) end)
       original = Map.get(data, key)
@@ -2802,14 +2807,14 @@ defmodule Ecto.Changeset do
           current = Ecto.Changeset.Relation.load!(data, original)
           case(Ecto.Changeset.Relation.cast(relation, data, value, current, on_cast)) do
             {:ok, change, relation_valid?} when change != original ->
-              valid? = changeset.valid?() and relation_valid?
+              valid? = changeset.valid? and relation_valid?
               changes = :maps.put(key, change, changes)
               changeset = %{force_update(changeset, opts) | changes: changes, valid?: valid?}
               missing_relation(changeset, key, current, required?, relation, opts)
             {:error, {message, meta}} ->
               meta = [validation: type] ++ meta
               error = {key, {message(opts, :invalid_message, message), meta}}
-              %{changeset | errors: [error | changeset.errors()], valid?: false}
+              %{changeset | errors: [error | changeset.errors], valid?: false}
             _ ->
               missing_relation(changeset, key, current, required?, relation, opts)
           end
@@ -2857,9 +2862,9 @@ defmodule Ecto.Changeset do
     (
       required = Keyword.get(opts, :required, false)
       if(required) do
-        []
-      else
         [{error_field, {message(opts, "can't be blank"), [validation: :required]}}]
+      else
+        []
       end
     )
   end
@@ -2888,15 +2893,15 @@ defmodule Ecto.Changeset do
   end
 
   defp decimal_compare(:lt, spec) do
-    spec === :less_than or spec === :less_than_or_equal_to or spec === :not_equal_to
+    spec === :less_than or (spec === :less_than_or_equal_to or spec === :not_equal_to)
   end
 
   defp decimal_compare(:gt, spec) do
-    spec === :greater_than or spec === :greater_than_or_equal_to or spec === :not_equal_to
+    spec === :greater_than or (spec === :greater_than_or_equal_to or spec === :not_equal_to)
   end
 
   defp decimal_compare(:eq, spec) do
-    spec === :equal_to or spec === :less_than_or_equal_to or spec === :greater_than_or_equal_to
+    spec === :equal_to or (spec === :less_than_or_equal_to or spec === :greater_than_or_equal_to)
   end
 
   defp decimal_new(term) when :erlang.is_float(term) do
@@ -2910,9 +2915,9 @@ defmodule Ecto.Changeset do
   defp ensure_field_exists!(%Ecto.Changeset{types: types, data: data}, field) do
     (
       if(Map.has_key?(types, field)) do
-        raise(ArgumentError, <<"unknown field "::binary(), Kernel.inspect(field)::binary(), " in "::binary(), Kernel.inspect(data)::binary()>>)
-      else
         nil
+      else
+        raise(ArgumentError, <<"unknown field "::binary(), Kernel.inspect(field)::binary(), " in "::binary(), Kernel.inspect(data)::binary()>>)
       end
       true
     )
@@ -2920,9 +2925,9 @@ defmodule Ecto.Changeset do
 
   defp force_update(changeset, opts) do
     if(Keyword.get(opts, :force_update_on_change, true)) do
-      changeset
-    else
       elem(Map.get_and_update!(changeset, :repo_opts, fn x -> Access.get_and_update(x, :force, fn _ -> {nil, true} end) end), 1)
+    else
+      changeset
     end
   end
 
@@ -2940,7 +2945,7 @@ defmodule Ecto.Changeset do
   end
 
   defp get_field_source(%{data: %{__struct__: schema}}, field) when is_atom(schema) do
-    schema.__schema__(:field_source, field) || x
+    schema.__schema__(:field_source, field) || field
   end
 
   defp get_field_source(%{}, field) do
@@ -3045,8 +3050,6 @@ defmodule Ecto.Changeset do
     Enum.reduce(types, map, fn
      ({field, {tag, %{cardinality: :many}}}, acc) when tag === :embed or tag === :assoc ->
         if(changesets = Map.get(changes, field)) do
-          acc
-        else
           {child, all_empty?} = Enum.map_reduce(changesets, true, fn changeset, all_empty? ->
             child = traverse_function.(changeset, msg_func)
             {child, all_empty? and child == %{}}
@@ -3057,17 +3060,19 @@ defmodule Ecto.Changeset do
             false ->
               :maps.put(field, child, acc)
           end
+        else
+          acc
         end
       ({field, {tag, %{cardinality: :one}}}, acc) when tag === :embed or tag === :assoc ->
         if(changeset = Map.get(changes, field)) do
-          acc
-        else
           case(traverse_function.(changeset, msg_func)) do
             child when child == %{} ->
               acc
             child ->
               :maps.put(field, child, acc)
           end
+        else
+          acc
         end
       {_, _}, acc ->
         acc
@@ -3105,10 +3110,10 @@ defmodule Ecto.Changeset do
     (
       current_changes = Map.get(changes, name, current)
       if(required? and Ecto.Changeset.Relation.empty?(relation, current_changes)) do
-        changeset
-      else
         errors = [{name, {message(opts, :required_message, "can't be blank"), [validation: :required]}} | errors]
         %{changeset | errors: errors, valid?: false}
+      else
+        changeset
       end
     )
   end

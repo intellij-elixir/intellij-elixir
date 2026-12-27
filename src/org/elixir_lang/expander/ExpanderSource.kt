@@ -53,6 +53,7 @@ import org.elixir_lang.declaration.Reach
 import org.elixir_lang.declaration.RecordedDoc
 import org.elixir_lang.declaration.RouteArgument
 import org.elixir_lang.declaration.SameFunction
+import org.elixir_lang.declaration.StoredHead
 import org.elixir_lang.declaration.StructField
 import org.elixir_lang.declaration.Uncertain
 import org.elixir_lang.declaration.Use
@@ -69,6 +70,8 @@ import org.elixir_lang.declaration.writtenBy
 import org.elixir_lang.declaration.implementationsNamed
 import org.elixir_lang.declaration.indexName
 import org.elixir_lang.declaration.canHaveRunMarker
+import org.elixir_lang.declaration.modularPlacedIn
+import org.elixir_lang.declaration.passed
 import org.elixir_lang.declaration.startLine
 import org.elixir_lang.declaration.testModule
 import org.elixir_lang.declaration.InvalidImport
@@ -119,6 +122,7 @@ import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.psi.stub.index.AllName
 import org.elixir_lang.psi.stub.index.ImplementedProtocolName
 import org.elixir_lang.psi.stub.type.Named
+import org.elixir_lang.psi.stub.type.call.Stub
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.Delegation
 import org.jetbrains.annotations.TestOnly
@@ -317,7 +321,13 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             (attributes.macrocallbacks ?: return at.gap(Uncertain.MODULE)).map { it to Definer.DEFMACRO }
 
         val defined = heads.filter { (head, _) -> name == null || head.nameArity.name == name }.mapNotNull { (head, definer) ->
-            val placement = placement(at.reads, located.file, head.at, head.injected) ?: return@mapNotNull unplaced(at)
+            val macro = definer.capabilities.compileTime
+            val sought = { call: Call?, clause: CompiledClause ->
+                val shape = QuotedShape(head.nameArity.name, head.nameArity.arity, macro, callback = true, nested(call, result.module), keptLine(head.at))
+
+                SoughtHead(listOf(shape), 0, clause)
+            }
+            val placement = placement(at.reads, located.file, head.at, head.injected, sought) ?: return@mapNotNull unplaced(at)
             val call = placement.call
             val declared = Declared.Source(Form.CALLBACK, CallDefinitionClause.sourceOrigin(call))
             val declaration = Declaration(head.nameArity.name, ArityKnowledge.Exact(head.nameArity.arity), definer.capabilities, declared)
@@ -1587,7 +1597,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                 val use = Use.link(call, call, name, nameArity.arity)
 
                 heads.mapNotNull { (kind, defaults, head) ->
-                    defined(at, source.file, result.module, nameArity, kind, defaults, head)
+                    defined(at, source.file, result, nameArity, kind, defaults, head, heads.map { it.head })
                         ?.let { found(heldOnly(it, name, nameArity.arity, remote = false), use, envUncertain = null) }
                 }
             }
@@ -1745,6 +1755,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * @property injected whether a macro's output injected it, rather than its module's own body writing it, though
      *   [injectedBy] may not be found
      * @property recordedDoc the doc its expansion recorded for it, `null` where none is known
+     * @property stored each head Elixir stored for it at [element], where a macro's output injected it
      */
     private data class Defined(
         val declaration: Declaration,
@@ -1756,12 +1767,14 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val uncertain: Uncertain? = null,
         val injected: Boolean = false,
         val recordedDoc: RecordedDoc? = null,
+        val stored: List<StoredHead> = emptyList(),
     ) {
         /** The call that places it in [module], as [Head.placedBy] is: itself where its module's own body writes it. */
         val placedBy: Call? get() = if (injected) injectedBy else element as? Call
 
         /** Its head, which tells apart the heads of a list of `defdelegate` heads, and the modules one macro's output declares it in. */
-        val head: Head get() = Head(written, module, placedBy, declaration.name, declaration.arity)
+        val head: Head
+            get() = Head(written, module, placedBy, declaration.name, declaration.arity, stored.maxOfOrNull { it.head.arguments.orEmpty().size })
 
         fun marked(uncertain: Uncertain): Defined = copy(uncertain = this.uncertain ?: uncertain)
 
@@ -2009,7 +2022,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         if (head in crossed) return emptyList()
         val within = crossed + head
         val headArity = delegation.defined.declaration.arity
-        val arity = headArity.arityInterval()?.maximum
+        val arity = headArity.passed()
 
         return inModule(at, target.module, target.function, arity, imports = true, within)
             .filter { it.defined.head !in within }
@@ -2338,11 +2351,18 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         NameIndex.of(result.table).named(name).flatMap { (nameArity, entry) ->
             val recordedDoc = recordedDoc(result, nameArity)
             val heads = entry.heads.mapNotNull { head ->
-                defined(at, file, result.module, nameArity, entry.kind, entry.defaults, head, recordedDoc) ?: unplaced(at)
-            }
+                defined(at, file, result, nameArity, entry.kind, entry.defaults, head, entry.heads, recordedDoc) ?: unplaced(at)
+            }.withAllStored()
 
             if (entry.position == DefinitionTable.Position.UNCHOSEN) heads.map { it.marked(Uncertain.UNCHOSEN) } else heads
         }
+
+    /** [this], each with what is stored at its place, since one of them stands for every head there. */
+    private fun List<Defined>.withAllStored(): List<Defined> {
+        val stored = groupBy { it.declaredAt }.mapValues { (_, there) -> there.flatMap { it.stored } }
+
+        return map { it.copy(stored = stored.getValue(it.declaredAt)) }
+    }
 
     /**
      * The doc [result]'s expansion recorded for [nameArity], as Elixir's `compile_doc` took it, `null` where none is
@@ -2365,17 +2385,18 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /**
-     * [head], stored at [nameArity] as [kind] with [defaults], declared in [file] as a definition of [module], placed
-     * as [at] reads.
+     * [head], one of the [heads] stored at [nameArity] as [kind] with [defaults], declared in [file] as a definition of
+     * [result]'s module, placed as [at] reads.
      */
     private fun defined(
         at: At,
         file: ElixirFile,
-        module: String,
+        result: ExpansionResult,
         nameArity: NameArity,
         kind: DefinitionTable.Kind,
         defaults: Int,
         head: DefinitionTable.Head,
+        heads: List<DefinitionTable.Head>,
         recordedDoc: RecordedDoc? = null,
     ): Defined? {
         ProgressManager.checkCanceled()
@@ -2385,7 +2406,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         } else {
             ArityKnowledge.Range(nameArity.arity - defaults, nameArity.arity)
         }
-        val placement = placement(at.reads, file, head.at, head.injected) { call, node -> callsItsFormsMacro(call, node, at.inputs) }
+        val sought = { call: Call?, clause: CompiledClause ->
+            sought(nameArity, kind, head, asWritten(result.table, nameArity, head) ?: heads, nested(call, result.module), clause)
+        }
+        val placement = placement(at.reads, file, head.at, head.injected, sought) { call, node -> callsItsFormsMacro(call, node, at.inputs) }
             ?: return null
         val call = placement.call
         val stored = definer(kind).capabilities
@@ -2400,7 +2424,54 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val written = call.takeIf { form != Form.CLAUSE || definer != null }
             ?.let { DeclaringForm.head(it, form, nameArity.name, arity) }
 
-        return placement.defined(Declaration(nameArity.name, arity, capabilities, declared), written, Module.indexName(module), head.delegation, recordedDoc)
+        return placement.defined(Declaration(nameArity.name, arity, capabilities, declared), written, Module.indexName(result.module), head.delegation, recordedDoc)
+            .copy(stored = listOfNotNull(head.call?.let { StoredHead(it, placement.injectedBy) }))
+    }
+
+    /**
+     * [head], one of [heads], stored at [nameArity] as [kind], as the source of the macro whose [clause] injected it has to
+     * write it: in a module of its own where [nested].
+     */
+    private fun sought(
+        nameArity: NameArity,
+        kind: DefinitionTable.Kind,
+        head: DefinitionTable.Head,
+        heads: List<DefinitionTable.Head>,
+        nested: String?,
+        clause: CompiledClause,
+    ): SoughtHead {
+        val siblings = heads.filter { it.injected?.call === head.injected?.call && (it.injected?.place as? Place.Compiled)?.clause == clause }
+        val shapes = siblings.map { sibling ->
+            val name = (sibling.call?.callee as? ElixirAst.Literal.Atom)?.name ?: nameArity.name
+            val arity = sibling.call?.arguments.orEmpty().size
+
+            QuotedShape(name, arity, kind.macro, callback = false, nested, sibling.call?.let(::keptLine))
+        }
+
+        return SoughtHead(shapes, siblings.indexOfFirst { it.at === head.at }, clause)
+    }
+
+    /** The line `quote location: :keep` stored for [node]. */
+    private fun keptLine(node: ElixirAst): Int? = kept(node.meta)?.second?.toInt()
+
+    /**
+     * The heads of the definition [head] was written in, where it is one that definition's defaults added, which
+     * `defoverridable` stores on its own at [nameArity]; `null` where it is none.
+     */
+    private fun asWritten(table: DefinitionTable, nameArity: NameArity, head: DefinitionTable.Head): List<DefinitionTable.Head>? {
+        val arity = head.call?.arguments?.size?.takeIf { it > nameArity.arity } ?: return null
+        val written = NameArity(nameArity.name, arity)
+
+        return sequenceOf(table.entries[written]?.heads, table.replaced(written).map { it.head })
+            .firstOrNull { heads -> heads.orEmpty().any { it.at === head.at } }
+    }
+
+    /** The index name of [module], where [injecting], the call whose output injected code of it, isn't in its body. */
+    private fun nested(injecting: Call?, module: String): String? {
+        val name = Module.indexName(module)
+        val modular = modularPlacedIn(injecting ?: return null) ?: return name
+
+        return name.takeIf { it !in indexNames(modular) }
     }
 
     /**
@@ -2425,18 +2496,19 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * where [atItsCall] takes it, else where the macro writes it; else at the declaring call at its origin. A head
      * written in the module's own body places itself. `null` where it is placed nowhere, as where the `.beam` whose
      * macro writes it has a mirror that [reads] finds not built yet, so not where a node of its macro's output is, the
-     * macro's call.
+     * macro's call. For one a `.beam`'s clause injected, [sought] says what its source has to write, given the macro's call.
      */
     private fun placement(
         reads: Reads,
         file: ElixirFile,
         head: ElixirAst,
         injected: DefinitionTable.Injected?,
+        sought: (Call?, CompiledClause) -> SoughtHead,
         atItsCall: (Call, ElixirAst.Call) -> Boolean = { _, _ -> false },
     ): Placement? {
         val injectedBy = injected?.call?.let { injectingCall(file, it) }
         val call = injected?.let { macro -> injectedBy?.takeIf { atItsCall(it, macro.call) } }
-            ?: injected?.place?.let { place -> placed(reads, file, place) { return null } }
+            ?: injected?.place?.let { place -> placed(reads, file, place, { sought(injectedBy, it) }) { return null } }
             ?: declaringCall(file, head.meta.origin)
             ?: return null
 
@@ -2543,12 +2615,18 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     override fun behaviours(definition: Call): List<Behaviour> = compiledBehaviours(definition) ?: super.behaviours(definition)
 
     /**
-     * [implementedBehaviours] of the module [definition] is in, or, where a `quote` returns [definition], of each module
-     * it is expanded in, each looked up from the file that module is in. `null` where the expansion can't say for one of
-     * them, or places [definition] in none.
+     * [implementedBehaviours] of the module [definition] is in, of each module it defines where it is a module's own call,
+     * or, where a `quote` returns [definition], of each module it is expanded in, each looked up from the file that module
+     * is in. `null` where the expansion can't say for one of them, or places [definition] in none.
      */
     @RequiresReadLock
     private fun compiledBehaviours(definition: Call): List<Behaviour>? {
+        if (Stub.isModular(definition)) {
+            val at = at(definition, readsEnv = false) ?: return null
+
+            return definedAt(at).ifEmpty { return null }
+                .flatMap { implementedBehaviours(it, at.inputs.level, from = definition) ?: return null }
+        }
         if (enclosingQuote(definition) == null) {
             val at = at(definition)?.takeIf { it.uncertain == null } ?: return null
 
@@ -2715,6 +2793,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                 (envUncertain?.let(reached.defined::marked) ?: reached.defined).uncertain,
                 reached.arities,
                 reached.defined.recordedDoc,
+                reached.defined.stored,
             )
         }
 
@@ -2793,24 +2872,53 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     @TestOnly
     @RequiresBackgroundThread(generateAssertion = false)
     @RequiresReadLock
-    internal fun placed(expanded: PsiFile, place: Place): Call? = placed(reads, expanded, place) { return null }
+    internal fun placed(expanded: PsiFile, place: Place): Call? = placed(reads, expanded, place, { null }) { return null }
 
     /**
      * The declaring call at [place]: in its macro's file, as [ProjectModules] reads that file, `null` where it is gone, or
-     * in [expanded]; [notBuilt] where [place] is in a `.beam` whose mirror [reads] finds not built yet.
+     * in [expanded]. For a [place] in a `.beam`, the call that writes [sought] in the source attached for it, else the one
+     * at the clause in its mirror; [notHeld] where the source's heads aren't held yet, or [reads] finds the mirror not
+     * built yet.
      */
-    private inline fun placed(reads: Reads, expanded: PsiFile, place: Place, notBuilt: () -> Nothing): Call? =
+    private inline fun placed(
+        reads: Reads,
+        expanded: PsiFile,
+        place: Place,
+        sought: (CompiledClause) -> SoughtHead?,
+        notHeld: () -> Nothing,
+    ): Call? =
         when (place) {
             is Place.Written ->
                 (if (place.file == null) expanded else ProjectModules.getInstance(expanded.project).read(place.file))
                     ?.let { declaringCall(it, place.origin) }
             is Place.Compiled ->
-                when (val mirrored = reads.placed(expanded.project, place.clause)) {
-                    is Mirrored.At -> declaringCall(mirrored.mirror, mirrored.range)
-                    Mirrored.Nowhere -> null
-                    Mirrored.NotBuilt -> notBuilt()
-                }
+                ProjectModules.getInstance(expanded.project).placed(
+                    place.clause,
+                    inSource = { sourced(expanded, place.clause, sought) { notHeld() } },
+                    mirror = { reads.mirror(expanded.project, place.clause) ?: notHeld() },
+                    inMirror = ::declaringCall,
+                )
         }
+
+    /**
+     * The call that writes what [sought] gives for [clause] in the source attached for its `.beam`; `null` where no one
+     * source is attached or it writes none, [notHeld] where what it writes isn't held yet.
+     */
+    private inline fun sourced(
+        expanded: PsiFile,
+        clause: CompiledClause,
+        sought: (CompiledClause) -> SoughtHead?,
+        notHeld: () -> Nothing,
+    ): Call? {
+        val modules = ProjectModules.getInstance(expanded.project)
+        val atom = clause.beam.nameWithoutExtension
+        val source = modules.sourceOf(expanded, atom, clause.beam)?.let(modules::read) ?: return null
+        // Reads every head the clause injected, so only where there is a source to look in.
+        val head = sought(clause) ?: return null
+        val quoted = ExpanderWarmUp.getInstance(expanded.project).quoted(source, Module.indexName(atom), head) ?: notHeld()
+
+        return head.writtenIn(quoted)
+    }
 
     /** The `import` call whose origin is [origin]: the innermost call covering it named `import`. */
     private fun importCall(file: PsiFile, origin: TextRange): Call? =
@@ -2900,23 +3008,11 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             inputs: ProjectModules.Inputs,
         ): List<ProjectModules.Located?>
 
-        /** Where [clause] is in its `.beam`'s mirror. */
-        fun placed(project: Project, clause: CompiledClause): Mirrored
+        /** The mirror of [clause]'s `.beam`; `null` where it isn't built yet. */
+        fun mirror(project: Project, clause: CompiledClause): ElixirFile?
 
         /** [file]'s expansion's indexes; `null` where it isn't held yet. */
         fun indexed(file: ElixirFile, inputs: ProjectModules.Inputs): ProjectModules.Indexed?
-    }
-
-    /** Where a compiled clause is in its `.beam`'s mirror, as a value reads it. */
-    private sealed interface Mirrored {
-        /** At [range] in [mirror]. */
-        class At(val mirror: ElixirFile, val range: TextRange) : Mirrored
-
-        /** Nowhere, as where the `.beam` has changed since the clause was read ([ProjectModules.placed]). */
-        data object Nowhere : Mirrored
-
-        /** Not known yet: the mirror isn't built. */
-        data object NotBuilt : Mirrored
     }
 
     /** Every copy computed where it isn't held, and every mirror built where it isn't. */
@@ -2931,8 +3027,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             inputs: ProjectModules.Inputs,
         ): List<ProjectModules.Located> = ProjectModules.getInstance(asker.project).locateEach(asker, several, atom, inputs)
 
-        override fun placed(project: Project, clause: CompiledClause): Mirrored =
-            ProjectModules.getInstance(project).placed(clause)?.let { (mirror, range) -> Mirrored.At(mirror, range) } ?: Mirrored.Nowhere
+        override fun mirror(project: Project, clause: CompiledClause): ElixirFile? =
+            ProjectModules.getInstance(project).mirror(clause.beam)
 
         override fun indexed(file: ElixirFile, inputs: ProjectModules.Inputs): ProjectModules.Indexed =
             ProjectModules.getInstance(file.project).indexed(file, inputs)
@@ -2950,14 +3046,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             inputs: ProjectModules.Inputs,
         ): List<ProjectModules.Located?> = ExpanderWarmUp.getInstance(asker.project).locateEachHeld(asker, several, atom, inputs)
 
-        override fun placed(project: Project, clause: CompiledClause): Mirrored {
-            var built = true
-            val placed = ProjectModules.getInstance(project).placed(clause) {
-                ExpanderWarmUp.getInstance(project).builtMirror(clause).also { built = it != null }
-            }
-
-            return placed?.let { (mirror, range) -> Mirrored.At(mirror, range) } ?: if (built) Mirrored.Nowhere else Mirrored.NotBuilt
-        }
+        override fun mirror(project: Project, clause: CompiledClause): ElixirFile? =
+            ExpanderWarmUp.getInstance(project).builtMirror(clause)
 
         override fun indexed(file: ElixirFile, inputs: ProjectModules.Inputs): ProjectModules.Indexed? =
             ExpanderWarmUp.getInstance(file.project).indexedHeld(file, inputs)
@@ -2978,9 +3068,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * The value navigation reads: another module's copy, and each of several, only where its expansion is held, and a
-     * head a `.beam`'s macro injected only where its mirror is built, an [Uncertain.UNPLACED] gap until then. An ask that
-     * finds less starts [ExpanderWarmUp]'s warm-up, so the ask after it finds it. The use's own file is expanded as the
-     * computing value expands it.
+     * head a `.beam`'s macro injected, where the source attached for it doesn't place it, only where its mirror is built,
+     * an [Uncertain.UNPLACED] gap until then. An ask that finds less starts [ExpanderWarmUp]'s warm-up, so the ask after it
+     * finds it. The use's own file is expanded as the computing value expands it.
      */
     object Navigation : ExpanderSource(HeldOnly)
 }

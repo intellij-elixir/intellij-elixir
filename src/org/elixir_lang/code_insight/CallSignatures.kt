@@ -38,14 +38,15 @@ object CallSignatures {
     @RequiresReadLock
     fun positions(call: Call, signature: Signature, typing: Int? = null): List<Int>? {
         if (ArityInterval.fromArguments(call.primaryArguments()?.filterNotNull()?.toTypedArray()).maximum == null) return null
-        val arities = signature.nameArityInterval.arityInterval
-        if (ArityInterval(ParameterText.arities(signature.binding)) != arities) return null
+        val largest = signature.arities.maxOf { it.maximum ?: return null }
+        val spelt = ParameterText.arities(signature.binding)
+        if (largest !in spelt || signature.arities.any { it.minimum !in spelt }) return null
         val written = call.resolvedPrimaryArity() ?: return null
         // The argument at [typing] is one more where the parentheses hold none there yet.
         val typed = typing?.let { maxOf(0, it + 1 - (call.primaryArity() ?: 0)) } ?: 0
         val arity = written + typed
         // Past the largest arity, none fills a parameter: in-order positions misplace a `do` block, which is last.
-        if (arities.maximum?.let { arity > it } == true) return emptyList()
+        if (arity > largest) return emptyList()
         // A pipe fills the first position.
         val piped = if (CallImpl.hasPrimaryPipe(call)) 1 else 0
 

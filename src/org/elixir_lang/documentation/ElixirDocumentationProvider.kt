@@ -120,7 +120,7 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
     @RequiresReadLock
     private fun hasDocs(found: Found, arity: Int?): Boolean =
         when (val docs = fetchDocs(found.element, remote = true, found)) {
-            is FetchedDocs.Arities -> docs.entries.filter { arity == null || arity in it.arities }.map { it.documentation }
+            is FetchedDocs.Arities -> (if (arity == null) docs.entries else listOfNotNull(docs.entryAt(arity))).map { it.documentation }
             else -> listOfNotNull(docs as? FetchedDocs.FunctionOrMacroDocumentation)
         }.any { it.doc is MarkdownByLanguage || it.standIn != null }
 

@@ -26,6 +26,7 @@ import org.elixir_lang.declaration.clauseOrder
 import org.elixir_lang.declaration.declaringModuleName
 import org.elixir_lang.declaration.definition
 import org.elixir_lang.declaration.indexName as beamIndexName
+import org.elixir_lang.declaration.placingCall
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.model.psi.callback.Callback
@@ -204,7 +205,6 @@ object SourceFileDocsHelper {
             ?: enclosingModularMacroCall(declaring)?.let(::moduleName)
 
         val entries = functions.map { function ->
-            val maxima = function.map { it.arities.maximum }
             val documentation = listing.documentation(function)
             // A form that writes no head, with no signature known, is named by its name and the arities it may have.
             val titles = listing.titles(function).ifEmpty {
@@ -214,10 +214,7 @@ object SourceFileDocsHelper {
             }
 
             FetchedDocs.Arities.Entry(
-                ArityInterval(
-                    function.minOf { it.arities.minimum },
-                    if (null in maxima) null else maxima.filterNotNull().max()
-                ),
+                function.map { it.arities }.distinct(),
                 documentation.copy(titles = titles)
             )
         }
@@ -288,7 +285,7 @@ object SourceFileDocsHelper {
             // A placed head's call isn't its clause: it may be the macro that defines it, with a callback of its own.
             .filterNot { it.found.head.placed }
             .distinctBy { FunctionSymbol.defaultsClauses(it.call) }
-            .flatMap { CallbackImplementation.implementedCallbacks(it.call, within = it.found.head.placedBy ?: it.call) }
+            .flatMap { CallbackImplementation.implementedCallbacks(it.call, within = placingCall(it.found.head.placedBy, it.call)) }
 
     /** The `@callback` that declares [callback]. */
     @RequiresReadLock
@@ -345,8 +342,7 @@ object SourceFileDocsHelper {
      * What Elixir's docs row holds of the definitions a function replaced, taken in definition order: each one's doc,
      * `@doc false` included, where it writes one, else the earlier's, and its metadata over the earlier's
      * (`Module.compile_doc/6`). [hiding] is what hides the function so far, [unknown] whether what was replaced is not
-     * known, and [unread] whether a definition's doc is not, as one a compiled `quote` defines is not, so that a doc it
-     * may write is not read as none.
+     * known, and [unread] whether a definition's doc is not, so that a doc it may write is not read as none.
      */
     internal class Kept(
         val documentation: FetchedDocs.FunctionOrMacroDocumentation,
@@ -369,8 +365,9 @@ object SourceFileDocsHelper {
         /**
          * What hides [function], replacing these: its own `@doc false`, or no doc of its own where these are hidden, or a
          * clause injected into it is, as only the function's own `@doc` replaces it; else, with no doc written or kept, a
-         * truthy `@impl`, or a name with a leading underscore (`Module.compile_doc/6`). Nothing where it is not hidden, or
-         * a doc it may write is unknown, and for a private function, which Elixir's docs don't hold.
+         * truthy `@impl`, or a name with a leading underscore (`Module.compile_doc/6`); else, with a kept doc unread, what
+         * the expansion recorded of [function], whose own docs are known. Nothing where it is not hidden, or a doc it may
+         * write is unknown, and for a private function, which Elixir's docs don't hold.
          *
          * A callback's docs may stand in where no doc is written, kept or unread, unless its own `@doc false` hides it. A
          * kept doc that is unread is none where the expansion recorded what Elixir keeps for [function] as hidden.
@@ -379,11 +376,16 @@ object SourceFileDocsHelper {
             if (!function.exported) return Hides(hiding = null, standsIn = false)
             val own = function.own.firstNotNullOfOrNull { it.hiding }
             val writesNone = function.all { it.documentation.doc == null }
-            val keepsNone = documentation.doc == null && (!unread || function.any { it.found.recordedDoc == RecordedDoc.Hidden })
+            val recordedHidden = unread && function.any { it.found.recordedDoc == RecordedDoc.Hidden }
+            val hasNone = writesNone && documentation.doc == null && (!unread || recordedHidden) && function.all { it.docKnown }
 
             return Hides(
-                own ?: if (writesNone) hiding ?: function.firstNotNullOfOrNull { it.hiding } ?: implicitly(function) else null,
-                standsIn = (own == null || own == Hiding.IMPL) && writesNone && keepsNone && function.all { it.docKnown }
+                own ?: if (writesNone) {
+                    hiding ?: function.firstNotNullOfOrNull { it.hiding } ?: implicitly(function) ?: Hiding.UNSTATED.takeIf { recordedHidden && hasNone }
+                } else {
+                    null
+                },
+                standsIn = (own == null || own == Hiding.IMPL) && hasNone
             )
         }
 

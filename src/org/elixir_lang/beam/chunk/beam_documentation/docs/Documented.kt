@@ -2,6 +2,7 @@ package org.elixir_lang.beam.chunk.beam_documentation.docs
 
 import com.ericsson.otp.erlang.*
 import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.Doc
+import org.elixir_lang.beam.chunk.defaults
 import org.elixir_lang.beam.term.inspect
 import com.intellij.openapi.diagnostic.Logger
 
@@ -14,7 +15,7 @@ data class Documented(val kind: String,
     fun deprecated(): OtpErlangObject? = metadatumByName["deprecated"]
 
     /** How many of the trailing arities below [arity] this entry's default arguments cover. */
-    fun defaults(): Int = (metadatumByName["defaults"] as? OtpErlangLong)?.intValue() ?: 0
+    fun defaults(): Int = metadatumByName["defaults"].defaults(arity)
 
     fun isGuard(): Boolean = (metadatumByName["guard"] as? OtpErlangAtom)?.atomValue() == "true"
 

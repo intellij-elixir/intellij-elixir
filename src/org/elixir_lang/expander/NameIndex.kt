@@ -13,24 +13,102 @@ import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.containers.CollectionFactory
+import org.elixir_lang.Module
 import org.elixir_lang.NameArity
+import org.elixir_lang.beam.MacroNameArity
 import org.elixir_lang.beam.psi.CallDefinition
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.isContract
+import org.elixir_lang.declaration.startLine
 import org.elixir_lang.expander.ExpanderSource.Probe
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.NamedElement
+import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.stub.index.ModularName
+import org.elixir_lang.psi.stub.type.call.Stub
+import java.util.IdentityHashMap
 import java.util.TreeMap
 import java.util.concurrent.ConcurrentHashMap
 import org.elixir_lang.beam.psi.Module as BeamModule
 
 /** A declaration a source file writes, the call that declares it, and its head as [DeclaringForm.head] finds it. */
 internal class WrittenHead(val declaration: Declaration, val call: Call, val written: PsiElement?)
+
+/**
+ * A head a `quote` writes, which the code that runs the `quote` injects elsewhere.
+ *
+ * @property clause the clause of the module that writes the `quote`, `null` in none
+ * @property nested the last segment of the module the `quote` writes round it, [Module.NO_VALUE] where that isn't read, `null`
+ *   where it writes none
+ */
+internal class QuotedHead(val head: WrittenHead, val clause: Clause?, val nested: String?) {
+    /** The line of the head, which `quote location: :keep` stores. */
+    val line: Int = startLine(head.written ?: head.call)
+
+    /** The [index]th of the [count] clauses with a body the source writes for the definition debug info stores as [key]. */
+    data class Clause(private val key: MacroNameArity, private val index: Int, private val count: Int) {
+        /** Whether this is [compiled], which isn't known where the two counts differ, as where an arm of an `if` wasn't compiled. */
+        fun isOf(compiled: CompiledClause): Boolean =
+            key == compiled.key && index == compiled.index && count == compiled.count
+    }
+}
+
+/**
+ * What the `quote` that wrote an injected head has to write.
+ *
+ * @property nested the index name of the module that defines it, where the code that injected it wrote that module too
+ * @property line the line `quote location: :keep` stored
+ */
+internal data class QuotedShape(
+    val name: String,
+    val arity: Int,
+    val macro: Boolean,
+    val callback: Boolean,
+    val nested: String?,
+    val line: Int?,
+) {
+    fun isWrittenBy(quoted: QuotedHead): Boolean {
+        val declaration = quoted.head.declaration
+
+        return declaration.identity()?.arity == arity &&
+            declaration.capabilities.compileTime == macro &&
+            isContract(declaration) == callback &&
+            if (nested == null) quoted.nested == null
+            else quoted.nested == nested.substringAfterLast('.') || quoted.nested == Module.NO_VALUE
+    }
+}
+
+/**
+ * The head at [index] of [siblings], the heads of its definition that one call injected from [clause], in the order they
+ * were written.
+ */
+internal data class SoughtHead(val siblings: List<QuotedShape>, val index: Int, val clause: CompiledClause) {
+    /**
+     * The one call of [quoted] that writes this head: on its `keep:` line, else in the `quote`s [clause] writes. Of
+     * several, the one at this head's place among the siblings that have the same several; `null` where the two counts
+     * differ.
+     */
+    fun writtenIn(quoted: NameIndex<QuotedHead>): Call? {
+        val calls = calls(quoted, siblings[index])
+        if (calls.size <= 1) return calls.singleOrNull()
+        val alike = siblings.indices.filter { siblings[it] == siblings[index] || calls(quoted, siblings[it]) == calls }
+
+        return if (alike.size == calls.size) calls[alike.indexOf(index)] else null
+    }
+
+    private fun calls(quoted: NameIndex<QuotedHead>, shape: QuotedShape): List<Call> {
+        val shaped = quoted.named(shape.name).filter(shape::isWrittenBy)
+
+        return shaped.filter { it.line == shape.line }
+            .ifEmpty { shaped.filter { it.clause?.isOf(clause) == true } }
+            .map { it.head.call }
+    }
+}
 
 /** [T]s by name, held in name order. */
 internal class NameIndex<T> private constructor(byName: Map<String, List<T>>) {
@@ -73,6 +151,8 @@ internal class NameIndex<T> private constructor(byName: Map<String, List<T>>) {
         private val exports = CollectionFactory.createConcurrentWeakIdentityMap<ModuleExports.Present, NameIndex<NameArity>>()
         private val definitions = Key.create<CachedValue<NameIndex<CallDefinition>>>("org.elixir_lang.expander.NameIndex.definitions")
         private val heads = Key.create<CachedValue<ConcurrentHashMap<String, Written>>>("org.elixir_lang.expander.NameIndex.heads")
+        private val quotedHeads =
+            Key.create<CachedValue<ConcurrentHashMap<String, NameIndex<QuotedHead>>>>("org.elixir_lang.expander.NameIndex.quotedHeads")
         private val modularHeads = Key.create<CachedValue<NameIndex<WrittenHead>>>("org.elixir_lang.expander.NameIndex.modularHeads")
 
         /**
@@ -135,10 +215,59 @@ internal class NameIndex<T> private constructor(byName: Map<String, List<T>>) {
             }
         }
 
-        private fun writtenHeads(file: ElixirFile, module: String): List<WrittenHead> {
-            val modular = modulars(file.project, GlobalSearchScope.fileScope(file), module).singleOrNull() as? Call ?: return emptyList()
+        private fun writtenHeads(file: ElixirFile, module: String): List<WrittenHead> =
+            modular(file, module)?.let { writtenHeads(it) }.orEmpty()
 
-            return writtenHeads(modular)
+        /** The modular that defines [module], an index name, where [file] defines it once. */
+        private fun modular(file: ElixirFile, module: String): Call? =
+            modulars(file.project, GlobalSearchScope.fileScope(file), module).singleOrNull() as? Call
+
+        /** The heads the `quote`s of [module], an index name, write in [file], where it defines [module] once. Held on [file] until it changes. */
+        @RequiresReadLock
+        fun quoted(file: ElixirFile, module: String): NameIndex<QuotedHead> =
+            quotedByModule(file).getOrPut(module) {
+                of(modular(file, module)?.let { quotedHeads(it) }.orEmpty()) { it.head.declaration.name }
+            }
+
+        /** [quoted] where it is held already, else `null`; this parses nothing. */
+        @RequiresReadLock
+        fun quotedHeld(file: ElixirFile, module: String): NameIndex<QuotedHead>? = quotedByModule(file)[module]
+
+        private fun quotedByModule(file: ElixirFile): ConcurrentHashMap<String, NameIndex<QuotedHead>> =
+            CachedValuesManager.getCachedValue(file, quotedHeads) {
+                CachedValueProvider.Result.create(ConcurrentHashMap<String, NameIndex<QuotedHead>>(), file)
+            }
+
+        private fun quotedHeads(modular: Call): List<QuotedHead> {
+            val clauses = IdentityHashMap<Call, QuotedHead.Clause>()
+            for ((key, calls) in mirroredClauses(modular)) {
+                // Debug info has no clause for a head with no body.
+                val withBodies = calls.filter(Call::hasDoBlockOrKeyword)
+                withBodies.forEachIndexed { index, call -> clauses[call] = QuotedHead.Clause(key, index, withBodies.size) }
+            }
+            val heads = mutableListOf<QuotedHead>()
+
+            fun walk(element: PsiElement, within: QuotedHead.Clause?, inQuote: Boolean) {
+                for (child in element.children) {
+                    ProgressManager.checkCanceled()
+                    val call = child as? Call
+                    val clause = call?.let(clauses::get) ?: within
+                    val quote = call != null && QuoteMacro.`is`(call)
+
+                    if (call != null && Stub.isModular(call)) {
+                        // One outside a `quote` is a module of its own.
+                        if (!inQuote) continue
+                        val nested = SyntacticCall.stubBuild(call).canonicalName()?.substringAfterLast('.') ?: Module.NO_VALUE
+                        writtenHeads(call).mapTo(heads) { QuotedHead(it, clause, nested) }
+                    } else if (quote) {
+                        writtenHeads(call).mapTo(heads) { QuotedHead(it, clause, nested = null) }
+                    }
+                    walk(child, clause, inQuote || quote)
+                }
+            }
+            walk(modular, null, false)
+
+            return heads
         }
 
         /**

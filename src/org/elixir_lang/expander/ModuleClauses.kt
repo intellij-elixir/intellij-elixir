@@ -278,7 +278,7 @@ internal class ModuleClauses(
 
                     nameArity to Definition(
                         kinds.getValue(nameArity),
-                        clauses.mapIndexed { index, clause -> dbgiClause(clause, CompiledClause(beam, stamp, key, index)) },
+                        clauses.mapIndexed { index, clause -> dbgiClause(clause, CompiledClause(beam, stamp, key, index, clauses.size)) },
                     )
                 }.also { compiled.unread.mapValuesTo(it) { (_, kind) -> Definition(kind, null) } },
                 compiled.source,

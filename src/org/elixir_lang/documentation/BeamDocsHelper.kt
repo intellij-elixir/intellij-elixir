@@ -8,7 +8,6 @@ import org.elixir_lang.NameArity
 import org.elixir_lang.beam.BeamReader
 import org.elixir_lang.beam.CompiledIdentity
 import org.elixir_lang.beam.psi.Module
-import org.elixir_lang.code_insight.definition
 import org.elixir_lang.declaration.Presentation
 import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
@@ -49,9 +48,10 @@ object BeamDocsHelper {
                     .orEmpty()
             }
 
-            decompiled.copy(entries = decompiled.entries.map { entry ->
+            decompiled.copy(entries = decompiled.entries.map { written ->
+                val entry = written.copy(arities = CompiledIdentity.own(reader, name, written.full, written.arities))
                 val documentation = entry.documentation
-                val documented = docs?.let { documented(it, exported, name, entry.arities.definition().first) }.orEmpty()
+                val documented = docs?.let { documented(it, exported, name, entry.full) }.orEmpty()
                 val titles = documented.flatMap(::signatures)
 
                 entry.copy(
@@ -61,7 +61,7 @@ object BeamDocsHelper {
                             .ifEmpty { documented.flatMap { specsFromMetadata(it.metadatumByName) } }
                             .ifEmpty {
                                 specifications
-                                    .filter { it.arity.toInt() in entry.arities }
+                                    .filter { entry.covers(it.arity.toInt()) }
                                     .flatMap { specValues(it.toString()) }
                             }
                     )
@@ -102,7 +102,7 @@ object BeamDocsHelper {
                             }
                             val entries = documentation?.docs
                                 ?.documentedNamed(kindForElement(element), name)
-                                ?.mapNotNull { entry(module, it)?.takeIf { entry -> visible(entry, own) } }
+                                ?.mapNotNull { entry(reader, module, name, it)?.takeIf { entry -> visible(entry, own) } }
                                 .orEmpty()
 
                             entries.takeIf(List<*>::isNotEmpty)?.let { FetchedDocs.Arities(module, it) }
@@ -119,10 +119,10 @@ object BeamDocsHelper {
             inside = false,
             exported = true,
             hidden = entry.documentation.doc is Hidden,
-            used = own != null && entry.arities.maximum == own.arity
+            used = own != null && entry.full == own.arity
         )
 
-    private fun entry(module: String, documented: Documented): FetchedDocs.Arities.Entry? {
+    private fun entry(reader: BeamReader, module: String, name: String, documented: Documented): FetchedDocs.Arities.Entry? {
         val signatures = signatures(documented)
         val deprecated = documented.deprecated()
         val doc = documented.doc
@@ -131,7 +131,7 @@ object BeamDocsHelper {
         return if (deprecated != null || doc != null || signatures.isNotEmpty() || specs.isNotEmpty()) {
             // Elixir exports each arity a default covers but documents only the full one.
             FetchedDocs.Arities.Entry(
-                ArityInterval(documented.arity - documented.defaults(), documented.arity),
+                CompiledIdentity.own(reader, name, documented.arity, listOf(ArityInterval(documented.arity - documented.defaults(), documented.arity))),
                 FetchedDocs.FunctionOrMacroDocumentation(
                     module,
                     deprecated,

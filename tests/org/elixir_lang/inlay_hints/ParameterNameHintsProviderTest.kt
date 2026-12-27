@@ -3,14 +3,24 @@ package org.elixir_lang.inlay_hints
 import com.intellij.codeInsight.hints.InlayGroup
 import com.intellij.codeInsight.hints.declarative.InlayHintsProvider
 import com.intellij.codeInsight.hints.declarative.InlayHintsProviderExtensionBean
+import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.documentation.addCompiledSource
 import org.elixir_lang.expander.ExpanderSourceRows.withBeamLibrary
+import org.elixir_lang.intellij_elixir.Quoter
 import java.io.File
+import kotlin.time.Duration.Companion.seconds
 
 @Suppress("UnstableApiUsage")
 class ParameterNameHintsProviderTest : InlayHintsTestCase() {
     override val providerId = "elixir.parameter.name"
 
     override fun provider(): InlayHintsProvider = ParameterNameHintsProvider()
+
+    override fun setUp() {
+        // Before the platform counts the threads a test leaves, so the quoter's connection is already open.
+        Quoter.compile(":ok", 60.seconds)
+        super.setUp()
+    }
 
     fun testItIsOnByDefault() = assertRegistered(enabledByDefault = true)
 
@@ -109,16 +119,84 @@ class ParameterNameHintsProviderTest : InlayHintsTestCase() {
     /** The name a pattern binds is what Elixir records. */
     fun testAPatternIsNamedByTheNameItBinds() = assertHints(definer("p(/*<# map: #>*/x, /*<# list: #>*/y)"))
 
-    /** A head a macro placed, where its clauses are not known, has names the plugin made up, so none is shown. */
-    fun testAPlacedHeadWithUnknownClausesIsNotNamed() = assertHints(
+    /** A head an unquote fragment writes, whose parameters aren't known, has names the plugin made up, so none is shown. */
+    fun testAPlacedHeadWithUnknownParametersIsNotNamed() = assertHints(
         """
         defmodule Placed do
-          use Application
+          args = [{:x, [], nil}]
+          def unquote(:f)(unquote_splicing(/*<# expr: #>*/args)), do: :ok
 
-          def calls(x), do: stop(x)
+          def calls(y), do: f(y)
         end
         """
     )
+
+    /** `use Application` defines `stop/1` at `def stop(_state)`, which only the expander finds. */
+    fun testAPlacedHeadIsNamedByItsOwnNamesWithTheExpanderOn() {
+        enableExpander(module, testRootDisposable)
+
+        doTestProvider(
+            "test.ex",
+            """
+            defmodule Placed do
+              use Application
+
+              def calls(x), do: stop(/*<# state: #>*/x)
+            end
+            """.trimIndent(),
+            provider(),
+        )
+    }
+
+    fun testAFunctionAUseWritesWithADefaultIsNamedAtEachArity() = assertInjectedHints()
+
+    fun testAFunctionAUseWritesWithADefaultIsNamedAtEachArityWithNoSource() = assertInjectedHints(source = false)
+
+    /** The arity the default adds stays the `use`'s, and is one function with the user's `insert/2`. */
+    fun testAFunctionOverADefaultIsNamedAtEachArity() = assertInjectedHints(INSERT_OVERRIDE)
+
+    fun testAFunctionOverADefaultIsNamedAtEachArityWithNoSource() = assertInjectedHints(INSERT_OVERRIDE, source = false)
+
+    /** The user's `f/2` is a function of its own, between the two arities left of the `use`'s. */
+    fun testAFunctionBetweenTheAritiesOfAnotherIsNamedByItsOwnNames() = assertGapHints()
+
+    fun testAFunctionBetweenTheAritiesOfAnotherIsNamedByItsOwnNamesWithNoSource() = assertGapHints(source = false)
+
+    fun testACompiledFunctionBetweenTheAritiesOfAnotherIsNamedByItsOwnNames() {
+        myFixture.addCompiledSource(
+            "defmodule Gaps do\n  def f(a, b \\\\ 1, c \\\\ 2), do: {a, b, c}\n  defoverridable f: 2, f: 3\n" +
+                "  def f(x, y), do: {x, y}\n  def f(x, y, z), do: {x, y, z}\nend",
+            emptyList(),
+        )
+        myFixture.configureByText("test.ex", "defmodule Calling do\n  def calls(p, q, r), do: {Gaps.f(p), Gaps.f(p, q), Gaps.f(p, q, r)}\nend")
+
+        assertEquals(listOf("a:", "x:", "y:", "a:", "b:", "c:"), textNodes().map { hint -> hint.joinToString("") { it.text } })
+    }
+
+    private fun assertGapHints(source: Boolean = true) = assertEquals(
+        listOf("a:", "x:", "y:", "a:", "b:", "c:"),
+        injectedHints(
+            "def f(a, b \\\\ 1, c \\\\ 2), do: {a, b, c}",
+            "defoverridable f: 2, f: 3\n  def f(x, y), do: {x, y}\n  def f(x, y, z), do: {x, y, z}",
+            "{f(p), f(p, q), f(p, q, r)}",
+            source,
+        ),
+    )
+
+    private fun assertInjectedHints(override: String = "", source: Boolean = true) = assertEquals(
+        listOf("struct:", "struct:", "opts:"),
+        injectedHints("def insert(struct, opts \\\\ []), do: {struct, opts}", override, "{insert(p), insert(p, q)}", source),
+    )
+
+    /** The hints of [calls] in a module with [override] over the [definition] a compiled `use` writes. */
+    private fun injectedHints(definition: String, override: String, calls: String, source: Boolean): List<String> {
+        val library = "defmodule Injecting do\n  defmacro __using__(_) do\n    quote do\n      $definition\n    end\n  end\nend"
+        enableExpander(module, testRootDisposable)
+        myFixture.addCompiledSource(library, if (source) listOf(library) else emptyList())
+        myFixture.configureByText("test.ex", "defmodule Injected do\n  use Injecting\n  $override\n  def calls(p, q, r), do: $calls\nend")
+
+        return textNodes().map { hint -> hint.joinToString("") { it.text } }
+    }
 
     // Typespecs
 
@@ -267,4 +345,8 @@ class ParameterNameHintsProviderTest : InlayHintsTestCase() {
                 """
             )
         }
+
+    private companion object {
+        const val INSERT_OVERRIDE = "defoverridable insert: 2\n  def insert(mine, mine2), do: {mine, mine2}"
+    }
 }

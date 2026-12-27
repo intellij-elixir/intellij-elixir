@@ -230,14 +230,14 @@ defmodule Kernel do
   """
   defmacro unquote(:!)({:!, _, [value]}) do
     (
-      assert_no_match_or_guard_scope(__CALLER__.context(), "!")
+      assert_no_match_or_guard_scope(__CALLER__.context, "!")
       optimize_boolean({:case, [], [value, [do: [{:->, [], [[{:when, [], [{:x, [], Kernel}, {{:., [], [Kernel, :in]}, [], [{:x, [], Kernel}, [false, nil]]}]}], false]}, {:->, [], [[{:_, [], Kernel}], true]}]]]})
     )
   end
 
   defmacro unquote(:!)(value) do
     (
-      assert_no_match_or_guard_scope(__CALLER__.context(), "!")
+      assert_no_match_or_guard_scope(__CALLER__.context, "!")
       optimize_boolean({:case, [], [value, [do: [{:->, [], [[{:when, [], [{:x, [], Kernel}, {{:., [], [Kernel, :in]}, [], [{:x, [], Kernel}, [false, nil]]}]}], true]}, {:->, [], [[{:_, [], Kernel}], false]}]]]})
     )
   end
@@ -272,7 +272,7 @@ defmodule Kernel do
   """
   defmacro left && right do
     (
-      assert_no_match_or_guard_scope(__CALLER__.context(), "&&")
+      assert_no_match_or_guard_scope(__CALLER__.context, "&&")
       {:case, [], [left, [do: [{:->, [], [[{:when, [], [{:x, [], Kernel}, {{:., [], [Kernel, :in]}, [], [{:x, [], Kernel}, [false, nil]]}]}], {:x, [], Kernel}]}, {:->, [], [[{:_, [], Kernel}], right]}]]]}
     )
   end
@@ -306,9 +306,9 @@ defmodule Kernel do
       true ->
         first = Macro.expand(first, __CALLER__)
         last = Macro.expand(last, __CALLER__)
-        range(__CALLER__.context(), first, last)
+        range(__CALLER__.context, first, last)
       false ->
-        range(__CALLER__.context(), first, last)
+        range(__CALLER__.context, first, last)
     end
   end
 
@@ -391,11 +391,11 @@ defmodule Kernel do
   defmacro unquote(:@)({name, meta, args}) do
     (
       assert_module_scope(__CALLER__, :@, 1)
-      function? = __CALLER__.function() != nil
+      function? = __CALLER__.function != nil
       cond() do
         not(bootstrapped?(Macro)) ->
           nil
-        (not(function?) and __CALLER__.context() == :match )->
+        (not(function?) and __CALLER__.context == :match )->
           raise(ArgumentError, <<"invalid write attribute syntax, you probably meant to use: @"::binary(), String.Chars.to_string(name)::binary(), " expression"::binary()>>)
         (is_list(args) and typespec?(name) )->
           case(bootstrapped?(Kernel.Typespec)) do
@@ -452,7 +452,7 @@ defmodule Kernel do
 
   """
   defguard left and right do
-    case(__CALLER__.context()) do
+    case(__CALLER__.context) do
       nil ->
         build_boolean_check(:and, left, right, false)
       :match ->
@@ -801,7 +801,7 @@ defmodule Kernel do
   defmacro defimpl(name, opts, do_block) do
     (
       merged = Keyword.merge(opts, do_block)
-      merged = Keyword.put_new(merged, :for, __CALLER__.module())
+      merged = Keyword.put_new(merged, :for, __CALLER__.module)
       Protocol.__impl__(name, merged)
     )
   end
@@ -959,7 +959,7 @@ defmodule Kernel do
       {expanded, with_alias} = case(boot? and is_atom(expanded)) do
         true ->
           {full, old, new} = expand_module(alias, expanded, env)
-          meta = [defined: full, context: env.module()] ++ alias_meta(alias)
+          meta = [defined: full, context: env.module] ++ alias_meta(alias)
           {full, {:alias, meta, [old, [as: new, warn: false]]}}
         false ->
           {expanded, nil}
@@ -972,7 +972,7 @@ defmodule Kernel do
         %{} ->
           :elixir_quote.escape(block, :default, false)
       end
-      module_vars = :lists.map(&module_var/1, :maps.keys(elem(env.current_vars(), 0)))
+      module_vars = :lists.map(&module_var/1, :maps.keys(elem(env.current_vars, 0)))
       {:__block__, [], [with_alias, {{:., [], [:elixir_module, :compile]}, [], [expanded, escaped, module_vars, {:__ENV__, [], Kernel}]}]}
     )
   end
@@ -1421,7 +1421,7 @@ defmodule Kernel do
   """
   defguard left in right do
     (
-      in_body? = is_nil(__CALLER__.context())
+      in_body? = is_nil(__CALLER__.context)
       expand = case(bootstrapped?(Macro)) do
         true ->
           fn x1 -> Macro.expand(x1, __CALLER__) end
@@ -1472,7 +1472,7 @@ defmodule Kernel do
 
   """
   defguard is_exception(term) do
-    case(__CALLER__.context()) do
+    case(__CALLER__.context) do
       nil ->
         {:case, [], [term, [do: [{:->, [], [[{:%, [], [{:_, [], Kernel}, {:%{}, [], [__exception__: true]}]}], true]}, {:->, [], [[{:_, [], Kernel}], false]}]]]}
       :match ->
@@ -1498,7 +1498,7 @@ defmodule Kernel do
 
   """
   defguard is_exception(term, name) do
-    case(__CALLER__.context()) do
+    case(__CALLER__.context) do
       nil ->
         {:case, [], [name, [do: [{:->, [], [[{:when, [], [{:name, [], Kernel}, {:is_atom, [context: Kernel, import: Kernel], [{:name, [], Kernel}]}]}], {:case, [], [term, [do: [{:->, [], [[{:%{}, [], [__struct__: {:^, [], [{:name, [], Kernel}]}, __exception__: true]}], true]}, {:->, [], [[{:_, [], Kernel}], false]}]]]}]}, {:->, [], [[{:_, [], Kernel}], {:raise, [context: Kernel, import: Kernel], [{:__aliases__, [alias: false], [:ArgumentError]}]}]}]]]}
       :match ->
@@ -1543,7 +1543,7 @@ defmodule Kernel do
 
   """
   defguard is_struct(term) do
-    case(__CALLER__.context()) do
+    case(__CALLER__.context) do
       nil ->
         {:case, [], [term, [do: [{:->, [], [[{:%, [], [{:_, [], Kernel}, {:%{}, [], []}]}], true]}, {:->, [], [[{:_, [], Kernel}], false]}]]]}
       :match ->
@@ -1569,7 +1569,7 @@ defmodule Kernel do
 
   """
   defguard is_struct(term, name) do
-    case(__CALLER__.context()) do
+    case(__CALLER__.context) do
       nil ->
         {:case, [], [name, [do: [{:->, [], [[{:when, [], [{:name, [], Kernel}, {:is_atom, [context: Kernel, import: Kernel], [{:name, [], Kernel}]}]}], {:case, [], [term, [do: [{:->, [], [[{:%{}, [], [__struct__: {:^, [], [{:name, [], Kernel}]}]}], true]}, {:->, [], [[{:_, [], Kernel}], false]}]]]}]}, {:->, [], [[{:_, [], Kernel}], {:raise, [context: Kernel, import: Kernel], [{:__aliases__, [alias: false], [:ArgumentError]}]}]}]]]}
       :match ->
@@ -1655,7 +1655,7 @@ defmodule Kernel do
 
   """
   defguard left or right do
-    case(__CALLER__.context()) do
+    case(__CALLER__.context) do
       nil ->
         build_boolean_check(:or, left, true, right)
       :match ->
@@ -2646,7 +2646,7 @@ defmodule Kernel do
   """
   defmacro left || right do
     (
-      assert_no_match_or_guard_scope(__CALLER__.context(), "||")
+      assert_no_match_or_guard_scope(__CALLER__.context, "||")
       {:case, [], [left, [do: [{:->, [], [[{:when, [], [{:x, [], Kernel}, {{:., [], [Kernel, :in]}, [], [{:x, [], Kernel}, [false, nil]]}]}], right]}, {:->, [], [[{:x, [], Kernel}], {:x, [], Kernel}]}]]]}
     )
   end
@@ -3612,9 +3612,9 @@ defmodule Kernel do
   def inspect(term, opts) when is_list(opts) do
     (
       opts = Kernel.struct(Inspect.Opts, opts)
-      limit = case(opts.pretty()) do
+      limit = case(opts.pretty) do
         true ->
-          opts.width()
+          opts.width
         false ->
           :infinity
       end
@@ -4639,7 +4639,7 @@ defmodule Kernel do
   end
 
   defp assert_module_scope(env, fun, arity) do
-    case(env.module()) do
+    case(env.module) do
       nil ->
         raise(ArgumentError, <<"cannot invoke "::binary(), String.Chars.to_string(fun)::binary(), "/"::binary(), String.Chars.to_string(arity)::binary(), " outside module"::binary()>>)
       mod ->
@@ -4648,7 +4648,7 @@ defmodule Kernel do
   end
 
   defp assert_no_function_scope(env, fun, arity) do
-    case(env.function()) do
+    case(env.function) do
       nil ->
         :ok
       _ ->
@@ -4780,7 +4780,7 @@ defmodule Kernel do
         true ->
           nil
         false ->
-          env.line()
+          env.line
       end
       cond() do
         function? ->
@@ -4789,7 +4789,7 @@ defmodule Kernel do
           warn_message = "@behavior attribute is not supported, please use @behaviour instead"
           IO.warn(warn_message, Macro.Env.stacktrace(env))
         :lists.member(name, [:moduledoc, :typedoc, :doc]) ->
-          arg = {env.line(), arg}
+          arg = {env.line, arg}
           {{:., [], [{:__aliases__, [alias: false], [:Module]}, :__put_attribute__]}, [], [{:__MODULE__, [], Kernel}, name, arg, line]}
         true ->
           {{:., [], [{:__aliases__, [alias: false], [:Module]}, :__put_attribute__]}, [], [{:__MODULE__, [], Kernel}, name, arg, line]}
@@ -4799,11 +4799,11 @@ defmodule Kernel do
 
   defp do_at(args, _meta, name, function?, env) when is_atom(args) or args == [] do
     (
-      line = env.line()
+      line = env.line
       doc_attr? = :lists.member(name, [:moduledoc, :typedoc, :doc])
       case(function?) do
         true ->
-          value = case(Module.__get_attribute__(env.module(), name, line)) do
+          value = case(Module.__get_attribute__(env.module, name, line)) do
             {_, doc} when doc_attr? ->
               doc
             other ->
@@ -4915,7 +4915,7 @@ defmodule Kernel do
 
   defp expand_module({:__aliases__, _, [h | t]}, _module, env) when is_atom(h) do
     (
-      module = :elixir_aliases.concat([env.module(), h])
+      module = :elixir_aliases.concat([env.module, h])
       alias = String.to_atom(<<"Elixir."::binary(), Atom.to_string(h)::binary()>>)
       case(t) do
         [] ->

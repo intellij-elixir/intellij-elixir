@@ -104,6 +104,8 @@ fun signatures(preferred: List<Preferred>): List<Signature> {
     }
 
     return preferred
+        // The clauses a macro's loop injects are equal finds, each with every clause stored at its place.
+        .distinctBy { it.found }
         .mapNotNull { Signature.of(it.found)?.let { signature -> signature to it.found } }
         .groupBy { (_, found) -> found.definition() }
         .map { (definition, group) ->
@@ -115,6 +117,8 @@ fun signatures(preferred: List<Preferred>): List<Signature> {
                     parameters = recorded.parameters,
                     namesRecorded = recorded.namesRecorded,
                     binding = declaring.parameters,
+                    // An arity its defaults add stays the function's where a clause that declares none replaces the largest.
+                    arities = group.flatMap { it.first.arities }.distinct(),
                     beamLanguage = recorded.beamLanguage,
                 )
             } ?: preferHead(group, call = { it.second.element as? Call }, defaultsOf = { it.first.defaults }).first

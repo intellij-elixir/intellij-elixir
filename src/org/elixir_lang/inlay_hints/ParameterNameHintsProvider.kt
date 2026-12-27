@@ -34,7 +34,7 @@ internal class ParameterNameHintsProvider : InlayHintsProvider {
             }
             if (positional.isEmpty()) return
             val arity = element.resolvedPrimaryArity() ?: return
-            val signature = CallSignatures.of(element).singleOrNull { arity in it.nameArityInterval.arityInterval } ?: return
+            val signature = CallSignatures.of(element).singleOrNull { signature -> signature.arities.any { arity in it } } ?: return
             if (!signature.namesRecorded) return
             val positions = CallSignatures.positions(element, signature) ?: return
 
