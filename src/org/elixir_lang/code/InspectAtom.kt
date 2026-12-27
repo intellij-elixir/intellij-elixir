@@ -59,6 +59,10 @@ object InspectAtom {
     /** Whether `Code.Identifier.unary_op/1` or `binary_op/1` holds for [name]. */
     internal fun isOperator(name: String): Boolean = name in UNARY_OPERATORS || name in BINARY_OPERATORS
 
+    /** Whether [name] is an operator of [level]. */
+    internal fun isOperator(name: String, level: ElixirLanguageLevel): Boolean =
+        Identifier.unaryOperator(name) { level } != null || name in BINARY_OPERATORS
+
     /** `Macro.inspect_atom(:literal, atom)`, as `inspect/1` writes an atom. */
     fun literal(atom: String): String = literal(atom, classify(atom))
 
@@ -324,12 +328,13 @@ object InspectAtom {
     /** The operators `inspect/1` quotes from [ElixirLanguageFeature.DEPRECATED_OPERATORS_INSPECTED_QUOTED]. */
     private val DEPRECATED_OPERATORS = setOf("^^^", "~~~", "<|>")
     private val QUOTED_OPERATORS = DEPRECATED_OPERATORS + "::"
-    private val UNARY_OPERATORS = setOf("&", "...", "!", "^", "not", "+", "-", "~~~", "@")
-    private val BINARY_OPERATORS = setOf(
-        "<-", "\\\\", "when", "::", "|", "=", "||", "|||", "or", "&&", "&&&", "and", "==", "!=", "=~", "===", "!==", "<",
-        "<=", ">=", ">", "|>", "<<<", ">>>", "<~", "~>", "<<~", "~>>", "<~>", "<|>", "in", "^^^", "++", "--", "..",
-        "<>", "+++", "---", "+", "-", "*", "/", "**", "."
-    )
+    private val UNARY_OPERATORS = Identifier.UNARY_OPERATORS.keys
+
+    /**
+     * `Macro.operator?(name, 2)`. `**` joins it at the `POWER_OPERATOR` that first parses it, and `//`, an operator only
+     * on 1.12 and 1.13, never parses outside `..//`.
+     */
+    private val BINARY_OPERATORS = Identifier.BINARY_OPERATORS.keys - "->"
 
     /**
      * The operators IEx offers between two expressions (`IEx.Autocomplete`'s `binary_operators`): the binary operators

@@ -2,6 +2,8 @@ package org.elixir_lang.code
 
 import com.ericsson.otp.erlang.OtpErlangAtom
 import com.ericsson.otp.erlang.OtpErlangObject
+import org.elixir_lang.language_level.ElixirLanguageFeature
+import org.elixir_lang.language_level.ElixirLanguageLevel
 
 typealias Precedence = Int
 
@@ -19,28 +21,28 @@ object Identifier {
     // https://github.com/elixir-lang/elixir/blob/v1.6.0-rc.1/lib/elixir/lib/code/identifier.ex#L23-L53
     fun binaryOperator(atom: OtpErlangAtom) = binaryOperator(atom.atomValue())
 
-    fun binaryOperator(atomValue: String): AssociativityPrecedence? =
-        when(atomValue) {
-            "->" -> AssociativityPrecedence(Associativity.RIGHT, 10)
-            "<-", "\\\\" -> AssociativityPrecedence(Associativity.LEFT, 40)
-            "when" -> AssociativityPrecedence(Associativity.RIGHT, 50)
-            "::" -> AssociativityPrecedence(Associativity.RIGHT, 60)
-            "|" -> AssociativityPrecedence(Associativity.RIGHT, 70)
-            "=" -> AssociativityPrecedence(Associativity.RIGHT, 100)
-            "||", "|||", "or" -> AssociativityPrecedence(Associativity.LEFT, 130)
-            "&&", "&&&", "and" -> AssociativityPrecedence(Associativity.LEFT, 140)
-            "==", "!=", "=~", "===", "!==" -> AssociativityPrecedence(Associativity.LEFT, 150)
-            "<", "<=", ">=", ">" -> AssociativityPrecedence(Associativity.LEFT, 160)
-            "|>", "<<<", ">>>", "<~", "~>", "<<~", "~>>", "<~>", "<|>" -> AssociativityPrecedence(Associativity.LEFT, 170)
-            "in" -> AssociativityPrecedence(Associativity.LEFT, 180)
-            "^^^" -> AssociativityPrecedence(Associativity.LEFT, 190)
-            "++", "--", "..", "<>", "+++", "---" -> AssociativityPrecedence(Associativity.RIGHT, 200)
-            "+", "-" -> AssociativityPrecedence(Associativity.LEFT, 210)
-            "*", "/" -> AssociativityPrecedence(Associativity.LEFT, 220)
-            "**" -> AssociativityPrecedence(Associativity.LEFT, 230)
-            "." -> AssociativityPrecedence(Associativity.LEFT, 310)
-            else -> null
-        }
+    fun binaryOperator(atomValue: String): AssociativityPrecedence? = BINARY_OPERATORS[atomValue]
+
+    internal val BINARY_OPERATORS: Map<String, AssociativityPrecedence> = buildMap {
+        operators(Associativity.RIGHT, 10, "->")
+        operators(Associativity.LEFT, 40, "<-", "\\\\")
+        operators(Associativity.RIGHT, 50, "when")
+        operators(Associativity.RIGHT, 60, "::")
+        operators(Associativity.RIGHT, 70, "|")
+        operators(Associativity.RIGHT, 100, "=")
+        operators(Associativity.LEFT, 130, "||", "|||", "or")
+        operators(Associativity.LEFT, 140, "&&", "&&&", "and")
+        operators(Associativity.LEFT, 150, "==", "!=", "=~", "===", "!==")
+        operators(Associativity.LEFT, 160, "<", "<=", ">=", ">")
+        operators(Associativity.LEFT, 170, "|>", "<<<", ">>>", "<~", "~>", "<<~", "~>>", "<~>", "<|>")
+        operators(Associativity.LEFT, 180, "in")
+        operators(Associativity.LEFT, 190, "^^^")
+        operators(Associativity.RIGHT, 200, "++", "--", "..", "<>", "+++", "---")
+        operators(Associativity.LEFT, 210, "+", "-")
+        operators(Associativity.LEFT, 220, "*", "/")
+        operators(Associativity.LEFT, 230, "**")
+        operators(Associativity.LEFT, 310, ".")
+    }
 
     /** A stepped range's `//`, which has three operands: `first..last//step`. */
     val STEP = AssociativityPrecedence(Associativity.RIGHT, 195)
@@ -65,11 +67,23 @@ object Identifier {
                 else -> null
             }
 
+    /** The unary operator every release has, so not `...`. */
     fun unaryOperator(atomValue: String): AssociativityPrecedence? =
-        when (atomValue) {
-            "&" -> AssociativityPrecedence(Associativity.NON_ASSOCIATIVE, 90)
-            "!", "^", "not", "+", "-", "~~~" -> AssociativityPrecedence(Associativity.NON_ASSOCIATIVE, 300)
-            "@" -> AssociativityPrecedence(Associativity.NON_ASSOCIATIVE, 320)
-            else -> null
-        }
+        UNARY_OPERATORS[atomValue]?.takeIf { atomValue != "..." }
+
+    /** The unary operator [level] has: `...` is one from [ElixirLanguageFeature.ELLIPSIS_NULLARY_CALL], and only it reads [level]. */
+    internal inline fun unaryOperator(atomValue: String, level: () -> ElixirLanguageLevel): AssociativityPrecedence? =
+        UNARY_OPERATORS[atomValue]?.takeIf { atomValue != "..." || ElixirLanguageFeature.ELLIPSIS_NULLARY_CALL.isSufficient(level()) }
+
+    internal val UNARY_OPERATORS: Map<String, AssociativityPrecedence> = buildMap {
+        operators(Associativity.NON_ASSOCIATIVE, 90, "&", "...")
+        operators(Associativity.NON_ASSOCIATIVE, 300, "!", "^", "not", "+", "-", "~~~")
+        operators(Associativity.NON_ASSOCIATIVE, 320, "@")
+    }
+
+    private fun MutableMap<String, AssociativityPrecedence>.operators(
+        associativity: Associativity,
+        precedence: Precedence,
+        vararg names: String,
+    ) = names.forEach { put(it, AssociativityPrecedence(associativity, precedence)) }
 }
