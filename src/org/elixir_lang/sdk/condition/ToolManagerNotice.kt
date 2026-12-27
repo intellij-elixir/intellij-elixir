@@ -37,13 +37,15 @@ internal fun pinDriftNotice(answer: ProjectSdkAnswer, analysis: ToolManagerAnaly
     val modules = differing.map(PinDrift::module)
     val differs = differing.singleOrNull()?.differs
         ?: differing.firstOrNull()?.let { "${modules.inSentence()}'s Elixir SDKs differ from the versions ${it.pins.displayName} specifies." }
+    val toldAsTheirRoot = answer.splits.filter { answer.drift[it.app]?.module == it.root }.map(UmbrellaSplit::app)
 
     return Notice(
         NoticeCause.PinDrift,
         drifts.map(PinDrift::difference).toSet(),
         listOfNotNull(differs) + missing.groupBy { it.pins.displayName to it.pins.allNotInstalled }.values.map(::installLine),
         modules,
-        ToolManagerActions.of(analysis, modules),
+        ToolManagerActions.of(analysis, modules + toldAsTheirRoot, answer.splits.roots),
+        quiets = (differing + toldAsTheirRoot.mapNotNull { analysis?.drift?.get(it) }).map(PinDrift::difference),
     )
 }
 
@@ -128,17 +130,18 @@ internal fun toolManagerNotice(answer: ProjectSdkAnswer, analysis: ToolManagerAn
 /**
  * The notice offering each tool manager that pins an Elixir in [analysis], before the user has chosen one; none while a
  * module of [answer] is told as having no valid Elixir SDK. An umbrella's app that isn't split from it takes the umbrella's
- * SDK, so its own pins offer nothing.
+ * SDK, so its own pins offer nothing; nor are those told of a split app that a tool manager's link gives its root's SDK.
  */
 internal fun toolManagerOffer(project: Project, answer: ProjectSdkAnswer, analysis: ToolManagerAnalysisResult): Notice? {
     if (analysis.use != ToolManagerUse.Undecided) return null
     if (answer.modules.values.any(SdkCondition::isElixirSdkNotValid)) return null
     val offers = offersOf(analysis.pins.filterKeys { answer.subjects[it] == it }.mapValues { (_, answers) -> answers.pinned }).ifEmpty { return null }
-    val pins = offers.values.flatMap { it.values }
+    val told = offers.values.map { pins -> pins.filterKeys { SdkConditions.rootGiven(it, answer.splits.roots, pins.keys) == null } }
+    val pins = told.flatMap { it.values }
     val specify = "${offers.keys.map { it.displayName }.inSentence()} ${if (offers.size == 1) "specifies" else "specify"}"
     val offer = pins.agreedOnVersions?.let { "$specify ${it.versions.inSentence()} for this project." }
         ?: "$specify different ${if (pins.any { it.erlang != null }) "Elixir and Erlang" else "Elixir"} versions for this project's Mix projects."
-    val missing = offers.values.flatMap { installLines(project, analysis, it) }
+    val missing = told.flatMap { installLines(project, analysis, it) }
 
     return Notice(
         NoticeCause.ToolManagerOffer,

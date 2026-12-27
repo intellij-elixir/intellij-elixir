@@ -108,7 +108,8 @@ internal sealed class NoticeCause(val title: String, val doNotAskId: String = ti
  * tool managers the open notice [offers], the Elixir SDK whose [page] its links open, if any.
  * An Elixir SDK warning's links refresh its [members]. An OTP mismatch's links open its cause's Elixir SDK, so it has
  * no [page]. A [title] and an HTML [body], already escaped, replace its cause's title and its [lines]. An Elixir SDK
- * not valid offers [use], the one working Elixir SDK, if there is one.
+ * not valid offers [use], the one working Elixir SDK, if there is one. A pin drift's link quiets [quiets]: the
+ * differences it tells but what to install, and the own ones of the apps told as their root.
  */
 internal data class Notice(
     val cause: NoticeCause,
@@ -121,6 +122,7 @@ internal data class Notice(
     val title: String? = null,
     val body: String? = null,
     val use: String? = null,
+    val quiets: List<PinDifference> = emptyList(),
     val type: NotificationType = NotificationType.WARNING,
 )
 
@@ -137,7 +139,7 @@ internal fun noticesOf(answer: ProjectSdkAnswer, analysis: ToolManagerAnalysisRe
     val refusals = answer.modules.values.filterIsInstance<Refused>().map(Refused::refusal)
 
     return buildList {
-        addAll(noticesOf(refusals, analysis, answer.onlyWorkingElixirSdk, answer.deletions))
+        addAll(noticesOf(refusals, analysis, answer.onlyWorkingElixirSdk, answer.deletions, answer.splits.roots))
         addAll(otpVersionMismatches(answer))
         umbrellaSdksDiffer(answer)?.let(::add)
         elixirSdkWarning(answer)?.let(::add)
@@ -146,14 +148,18 @@ internal fun noticesOf(answer: ProjectSdkAnswer, analysis: ToolManagerAnalysisRe
     }
 }
 
-/** The notices [refusals] give, one per cause, an Elixir SDK not valid offering [use], each telling [deletions]. */
+/**
+ * The notices [refusals] give, one per cause, an Elixir SDK not valid offering [use], each telling [deletions]; [roots] are
+ * those of the umbrella apps split from them.
+ */
 internal fun noticesOf(
     refusals: List<SdkRefusal>,
     analysis: ToolManagerAnalysisResult?,
     use: String? = null,
     deletions: Deletions = Deletions(),
+    roots: Map<String, String> = emptyMap(),
 ): List<Notice> =
-    listOfNotNull(elixirSdkNotValid(refusals, analysis, use, deletions), erlangSdkMissing(refusals, deletions))
+    listOfNotNull(elixirSdkNotValid(refusals, analysis, use, deletions, roots), erlangSdkMissing(refusals, deletions))
 
 /** Whether this notice tells an SDK's deletion. */
 internal val Notice.tellsADeletion: Boolean
@@ -164,6 +170,7 @@ private fun elixirSdkNotValid(
     analysis: ToolManagerAnalysisResult?,
     use: String?,
     deletions: Deletions,
+    roots: Map<String, String>,
 ): Notice? {
     val members = refusals
         .mapNotNull { ElixirMember.of(it, deletions) }
@@ -175,7 +182,7 @@ private fun elixirSdkNotValid(
         ?: refusals.firstNotNullOfOrNull { (it as? ElixirSdkHomeGone)?.sdk }
     if (members.isEmpty() && page == null) return null
     val modules = members.map(ElixirMember::module)
-    val toolManager = ToolManagerActions.of(analysis, modules)
+    val toolManager = ToolManagerActions.of(analysis, modules, roots)
     val lines = members
         .groupBy({ it.reason to toolManager.clauses[it.module] }, ElixirMember::module)
         .map { (why, names) -> elixirLine(why.first, names).let { line -> why.second?.after(line, names.size) ?: line } } +
@@ -391,7 +398,7 @@ internal fun linksOf(
     ask: ((modules: List<Module>, pinsFirst: Boolean) -> Unit)? = null,
 ): List<SdkLink> {
     val choose = project?.let { choose(it, notice.modules, { now().modules }, pinsFirst = notice.cause == NoticeCause.PinDrift, ask) }
-    val toolManager = project?.let { toolManagerLinks(it, notice.toolManager) { now().toolManager.pins } }.orEmpty()
+    val toolManager = project?.let { toolManagerLinks(it, notice.toolManager) { now().toolManager.linked } }.orEmpty()
 
     return when (val cause = notice.cause) {
         NoticeCause.ElixirSdkNotValid -> toolManager + listOfNotNull(
@@ -439,11 +446,11 @@ private fun dontAskAgain(project: Project, cause: NoticeCause) =
     SdkLink("Don't ask again") { project.service<ProjectSdkConditions>().dontAskAgain(cause) }
 
 /**
- * A link quieting the differences [notice] tells in [project] when clicked, then scanning again; none when all it tells
- * is what to install. It keeps to the ones the user read.
+ * A link quieting what [notice] quiets in [project] when clicked, then scanning again; none when all it tells is what to
+ * install. It keeps to the notice the user read.
  */
 private fun dontWarn(project: Project, notice: Notice): SdkLink? {
-    val differences = notice.members.filterIsInstance<PinDifference>().filter { it.module in notice.modules }.ifEmpty { return null }
+    val differences = notice.quiets.ifEmpty { return null }
 
     return SdkLink("Don't warn about this difference") {
         project.service<QuietedDifferences>().quiet(differences)
@@ -582,7 +589,7 @@ private fun withTargets(
  */
 @RequiresReadLock
 private fun withApps(roots: Map<Module, Module>, modules: List<Module>): Map<Module, List<Module>> =
-    modules.filter { roots[it] !in modules }.associateWith { module ->
+    modules.filter { SdkConditions.rootGiven(it, roots, modules) == null }.associateWith { module ->
         roots.filterValues(module::equals).keys.filter { it in modules || ElixirSdkAssignment.splitFrom(it, module) == null }
     }
 
@@ -694,7 +701,7 @@ internal class SdkNotices(private val project: Project) {
             val toTrust = now.toolManager.toTrust?.config?.path
             if (toTrust == made.toolManager.toTrust?.config?.path) return false
 
-            return toTrust != null || !made.toolManager.pins.keys.containsAll(now.toolManager.pins.keys) ||
+            return toTrust != null || !made.toolManager.linked.keys.containsAll(now.toolManager.linked.keys) ||
                 !made.toolManager.clauses.entries.containsAll(now.toolManager.clauses.entries)
         }
     }

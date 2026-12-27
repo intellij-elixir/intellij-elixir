@@ -162,7 +162,7 @@ internal class FakeToolManager(
     fun success(elixirHome: String, erlangHome: String?): ToolManagerResult.Success =
         success(ToolEntry("1.18.4-otp-27", elixirHome, true), erlangHome?.let { ToolEntry("27.3.4", it, true) })
 
-    fun success(elixir: ToolEntry, erlang: ToolEntry?): ToolManagerResult.Success =
+    fun success(elixir: ToolEntry?, erlang: ToolEntry?): ToolManagerResult.Success =
         ToolManagerResult.Success(versions(toolManagerName = name, elixir = elixir, erlang = erlang))
 
     /** The error of [config], which mise won't read until it is trusted. */

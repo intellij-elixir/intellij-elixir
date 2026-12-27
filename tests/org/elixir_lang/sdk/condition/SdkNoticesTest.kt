@@ -1447,6 +1447,37 @@ class SdkNoticesTest : HeavyTestCase() {
         )
     }
 
+    fun testUseMiseOnASplitUmbrellaWithNoValidSdkMakesItWhole() =
+        assertASplitUmbrellaWithNoValidSdkIsMadeWhole(only1162(), USE_WITH_ENVIRONMENT_NAMING_PINS, USE_MISE)
+
+    /** "Configure from mise" gives the app its root's SDK, so its own version would be installed for nothing. */
+    fun testAnAppSplitFromAnUmbrellaWithNoValidSdkIsNotToldToInstallItsOwnPin() {
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+
+        assertASplitUmbrellaWithNoValidSdkIsMadeWhole(only1162(installed = false), CONFIGURE_FROM_MISE)
+    }
+
+    /** An umbrella with no SDK and its app web, which names a missing one, mise answering [webs] for web's folder and offering [links]. */
+    private fun assertASplitUmbrellaWithNoValidSdkIsMadeWhole(webs: ToolManagerResult, vararg links: String) {
+        val hubs = mise.offeredPins()
+        val modules = umbrella("web")
+        val web = modules.last()
+        namingMissing(web, "Elixir 1.19.5")
+        val webFolder = ModuleRootManager.getInstance(web).contentRoots.single().toNioPath()
+        mise.answer = { if (it == webFolder) webs else hubs }
+        rescanOnceTheToolManagerAnswers()
+        assertEquals(
+            Shown(
+                ELIXIR_SDK_NOT_VALID,
+                listOf("hub has no Elixir SDK.", "web uses Elixir SDK 'Elixir 1.19.5', which doesn't exist on this machine."),
+                links.toList() + CHOOSE_ELIXIR_SDK,
+            ),
+            shown().single { it.title == ELIXIR_SDK_NOT_VALID },
+        )
+
+        assertMakesWhole(modules, hubs) { click(posted().last { it.title == ELIXIR_SDK_NOT_VALID }, links.last(), project) }
+    }
+
     fun testElixirSdkNotValidSaysThePinIsNotInstalledUntilItIs() {
         val hub = elixirModule("hub")
         val folder = pinNotInstalledIn(hub)
@@ -1572,31 +1603,53 @@ class SdkNoticesTest : HeavyTestCase() {
         val hubs = mise.offeredPins()
         val modules = undecidedUmbrella(hubs, only1162())
         assertEquals(listOf(OFFERED), toolManagerOffers().map { Shown(it).lines })
+
+        assertMakesWhole(modules, hubs) { click(toolManagerOffers().single(), USE_MISE, project) }
+    }
+
+    /** "Use mise" gives the app its root's SDK, so its own version would be installed for nothing. */
+    fun testAnAppSplitFromAnUmbrellaThatIsOfferedMiseIsLeftOutAndTheUmbrellaMadeWhole() {
+        val hubs = mise.offeredPins()
+        val modules = undecidedUmbrella(hubs, only1162(installed = false), webOn = unpinned("Own"))
+        assertEquals(listOf(OFFERED), toolManagerOffers().map { Shown(it).lines })
+
+        assertMakesWhole(modules, hubs) { click(toolManagerOffers().single(), USE_MISE, project) }
+    }
+
+    /** Runs [click], and asserts that it puts [modules], an umbrella and its apps, on the one SDK [pins] make, none split. */
+    private fun assertMakesWhole(modules: List<Module>, pins: ToolManagerResult.Success, click: () -> Unit) =
+        assertPutsOn(modules, pins, click) {
+            rescan()
+            assertEquals("nothing is split", emptyList<Shown>(), shown())
+        }
+
+    /** Runs [click], and asserts that it puts [modules] on the SDK [pins] make, [then] what else is so while the SDK is there. */
+    private fun assertPutsOn(modules: List<Module>, pins: ToolManagerResult.Success, click: () -> Unit, then: () -> Unit) {
+        // The SDKs the click registers.
         val table = SdkFixtures.TableSnapshot()
 
         try {
-            click(toolManagerOffers().single(), USE_MISE, project)
+            click()
 
-            val pinned = FileUtil.toSystemIndependentName(hubs.versions.elixir!!.installPath)
-            SdkFixtures.waitUntil("the umbrella is on its own pins") {
+            val pinned = FileUtil.toSystemIndependentName(pins.versions.elixir!!.installPath)
+            SdkFixtures.waitUntil("${modules.map(Module::getName)} use the pinned SDK") {
                 modules.all { ModuleRootManager.getInstance(it).sdk?.homePath == pinned }
             }
-            rescan()
-            assertEquals("nothing is split", emptyList<Shown>(), shown())
+            then()
         } finally {
             runInEdtAndWait { table.restore() }
         }
     }
 
-    fun testAnAppSplitFromItsUmbrellaIsOfferedItsOwnPins() {
-        val (_, web) = undecidedUmbrella(mise.offeredPins(), only1162(installed = false), webOn = unpinned("Own"))
+    fun testAnAppSplitFromAnUmbrellaWithNoPinsIsOfferedItsOwn() {
+        val (_, web) = undecidedUmbrella(hubs = null, only1162(installed = false), webOn = unpinned("Own"))
 
         val folder = FileUtil.getRelativePath(project.basePath!!, ModuleRootManager.getInstance(web).contentRoots.single().path, '/')!!
         assertTrue(folder, folder.endsWith("/apps/web"))
         assertEquals(
             listOf(
                 listOf(
-                    "mise specifies different Elixir and Erlang versions for this project's Mix projects. " +
+                    "mise specifies Elixir 1.16.2-otp-27 for this project. " +
                         "Elixir 1.16.2-otp-27 isn't installed: run `${mise.executable} install` in $folder.",
                 ),
             ),
@@ -2102,35 +2155,27 @@ class SdkNoticesTest : HeavyTestCase() {
     }
 
     fun testAnUmbrellasAppsThatDriftWithItAreToldAsIt() {
-        val offer = mise.pinsTheOffer().elixir!!.installPath
+        val offer = mise.offeredPins()
+        mise.answer = { offer }
         val own = unpinned("Own")
         val modules = umbrella("alpha", "beta").onEach { on(it, own) }
         ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
-        val table = SdkFixtures.TableSnapshot()
+        rescanOnceTheToolManagerAnswers()
+        assertEquals(listOf(driftOf(hubDiffers)), drifts())
 
-        try {
-            rescanOnceTheToolManagerAnswers()
-            assertEquals(listOf(driftOf(hubDiffers)), drifts())
-
-            click(pins().single(), CONFIGURE_FROM_MISE, project)
-
-            val pinned = FileUtil.toSystemIndependentName(offer)
-            SdkFixtures.waitUntil("the umbrella is configured from mise's pins") {
-                modules.all { ModuleRootManager.getInstance(it).sdk?.homePath == pinned }
-            }
-        } finally {
-            runInEdtAndWait { table.restore() }
-        }
+        assertMakesWhole(modules, offer) { click(pins().single(), CONFIGURE_FROM_MISE, project) }
     }
 
-    /** An umbrella and its app web on [sdk], mise chosen and answering [hubs] and [webs] for their folders; returns web. */
-    private fun umbrellaAppOn(sdk: Sdk, hubs: ToolManagerResult?, webs: ToolManagerResult?): Module {
-        val (_, web) = umbrella("web").onEach { on(it, sdk) }
+    /** An umbrella on [sdk] and its app web on [webOn], mise chosen and answering [hubs] and [webs] for their folders. */
+    private fun umbrellaOn(sdk: Sdk, hubs: ToolManagerResult?, webs: ToolManagerResult?, webOn: Sdk = sdk): List<Module> {
+        val (hub, web) = umbrella("web")
+        on(hub, sdk)
+        on(web, webOn)
         val webFolder = ModuleRootManager.getInstance(web).contentRoots.single().toNioPath()
         mise.answer = { if (it == webFolder) webs else hubs }
         ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
         rescanOnceTheToolManagerAnswers()
-        return web
+        return listOf(hub, web)
     }
 
     /** The Elixir SDK that [pins] make. */
@@ -2143,7 +2188,7 @@ class SdkNoticesTest : HeavyTestCase() {
 
     fun testAnUmbrellasAppOnTheSdkItsRootPinsIsToldOfItsOwnPinsOnlyOnceSplit() {
         val hubs = mise.offeredPins()
-        val web = umbrellaAppOn(pinnedBy(hubs), hubs, only1162())
+        val (_, web) = umbrellaOn(pinnedBy(hubs), hubs, only1162())
         assertEquals(emptyList<Shown>(), drifts())
         assertEquals(emptyMap<String, String>(), bannerDrifts())
 
@@ -2156,21 +2201,21 @@ class SdkNoticesTest : HeavyTestCase() {
 
     fun testAnUmbrellasAppOnTheSdkItsRootPinsIsNotToldToInstallItsOwnPin() {
         val hubs = mise.offeredPins()
-        umbrellaAppOn(pinnedBy(hubs), hubs, only1162(installed = false))
+        umbrellaOn(pinnedBy(hubs), hubs, only1162(installed = false))
 
         assertEquals(emptyList<Shown>(), drifts())
         assertEquals(emptyMap<String, String>(), bannerDrifts())
     }
 
     fun testAnUmbrellasAppPinnedAloneIsToldNothing() {
-        umbrellaAppOn(unpinned("Own"), hubs = null, webs = mise.offeredPins())
+        umbrellaOn(unpinned("Own"), hubs = null, webs = mise.offeredPins())
 
         assertEquals(emptyList<Shown>(), drifts())
         assertEquals(emptyMap<String, String>(), bannerDrifts())
     }
 
     fun testAnUmbrellasAppIsToldAsItsRootWhenItsOwnPinsDifferToo() {
-        umbrellaAppOn(unpinned("Own"), mise.offeredPins(), only1162())
+        umbrellaOn(unpinned("Own"), mise.offeredPins(), only1162())
 
         assertEquals(listOf(driftOf(hubDiffers)), drifts())
         assertEquals(mapOf("hub" to "hub", "web" to "hub"), bannerDrifts())
@@ -2178,10 +2223,87 @@ class SdkNoticesTest : HeavyTestCase() {
 
     fun testAnUmbrellasAppIsToldAsItsRootWhenItsOwnPinsAreMet() {
         val own = unpinned("Own")
-        umbrellaAppOn(own, mise.offeredPins(), mise.success(own.homePath!!, null))
+        umbrellaOn(own, mise.offeredPins(), mise.success(own.homePath!!, null))
 
         assertEquals(listOf(driftOf(hubDiffers)), drifts())
         assertEquals(mapOf("hub" to "hub", "web" to "hub"), bannerDrifts())
+    }
+
+    fun testAnAppSplitFromAnUmbrellaThatDriftsTooIsLeftOutAndTheUmbrellaMadeWhole() =
+        assertASplitAppIsToldAsItsRoot(only1162())
+
+    /** "Configure from mise" gives the app its root's SDK, so its own version would be installed for nothing. */
+    fun testAnAppSplitFromAnUmbrellaThatDriftsIsNotToldToInstallItsOwnPin() =
+        assertASplitAppIsToldAsItsRoot(only1162(installed = false))
+
+    private fun assertASplitAppIsToldAsItsRoot(webs: ToolManagerResult) {
+        val hubs = mise.offeredPins()
+        val modules = umbrellaOn(unpinned("Own"), hubs, webs, webOn = unpinned("Web"))
+        assertEquals(listOf(driftOf(hubDiffers)), drifts())
+
+        assertMakesWhole(modules, hubs) { click(pins().single(), CONFIGURE_FROM_MISE, project) }
+    }
+
+    /** "Configure from mise" can't act on the umbrella, so it gives the app its own. */
+    fun testAnAppSplitFromAnUmbrellaWhosePinIsNotInstalledIsToldOfItsOwn() {
+        val webs = mise.offeredPins()
+        val own = unpinned("Own")
+        val (hub, web) = umbrellaOn(own, only1162(installed = false), webs, webOn = unpinned("Web"))
+        val folder = ModuleRootManager.getInstance(hub).contentRoots.single().name
+        val notInstalled = "mise specifies Elixir 1.16.2-otp-27 for hub, which isn't installed: run `${mise.executable} install` in $folder."
+        assertEquals(listOf(driftOf(hubDiffers.replace("hub", "web"), notInstalled)), drifts())
+
+        assertPutsOn(listOf(web), webs, { click(pins().single(), CONFIGURE_FROM_MISE, project) }) {
+            assertSame(own, ModuleRootManager.getInstance(hub).sdk)
+        }
+    }
+
+    /** No link configures the umbrella from an Erlang alone, so "Configure from mise" gives the app its own. */
+    fun testAnAppSplitFromAnUmbrellaThatPinsNoElixirIsToldOfItsOwn() {
+        val webs = mise.offeredPins()
+        val own = unpinned("Own")
+        val erlang = mise.success(null, ToolEntry("26.2.5", install("26", "26.2.5"), true))
+        val (hub, web) = umbrellaOn(own, erlang, webs, webOn = unpinned("Web"))
+        assertEquals(listOf(driftOf("hub and web's Elixir SDKs differ from the versions mise specifies.")), drifts())
+
+        assertPutsOn(listOf(web), webs, { click(pins().single(), CONFIGURE_FROM_MISE, project) }) {
+            assertSame(own, ModuleRootManager.getInstance(hub).sdk)
+        }
+    }
+
+    /** No link acts on an app from an Erlang alone, so the umbrella's difference doesn't stand for the app's. */
+    fun testAnAppThatPinsNoElixirSplitFromAnUmbrellaThatDriftsIsToldOfItsOwn() {
+        val hubs = mise.offeredPins()
+        val web = unpinned("Web")
+        val erlang = mise.success(null, ToolEntry("26.2.5", install("26", "26.2.5"), true))
+        val modules = umbrellaOn(unpinned("Own"), hubs, erlang, webOn = web)
+        assertEquals(listOf(driftOf("hub and web's Elixir SDKs differ from the versions mise specifies.")), drifts())
+        assertEquals(mapOf("hub" to "hub", "web" to "web"), bannerDrifts())
+
+        assertPutsOn(modules.take(1), hubs, { click(pins().single(), CONFIGURE_FROM_MISE, project) }) {
+            assertSame(web, ModuleRootManager.getInstance(modules.last()).sdk)
+        }
+    }
+
+    fun testDontWarnAboutAnUmbrellasDifferenceIsOfTheAppSplitFromItToo() {
+        umbrellaOn(unpinned("Own"), mise.offeredPins(), only1162(), webOn = unpinned("Web"))
+
+        click(pins().single(), DONT_WARN_DIFFERENCE, project)
+        rescanPins()
+
+        assertEquals(emptyList<Shown>(), drifts())
+    }
+
+    fun testAnAppSplitFromAnUmbrellaWhoseDifferenceIsQuietIsToldOfANewOneOfItsOwn() {
+        val (_, web) = umbrellaOn(unpinned("Own"), mise.offeredPins(), only1162(), webOn = unpinned("Web"))
+        click(pins().single(), DONT_WARN_DIFFERENCE, project)
+        rescanPins()
+
+        on(web, paired("Other", install("27", "27.3.4"), elixirInstall("1.16.1", "27")).first)
+        rescanPins()
+
+        assertEquals(listOf(driftOf("web's Elixir SDK is 1.16.1 (Erlang 27.3.4), but mise specifies Elixir 1.16.2-otp-27.")), drifts())
+        assertEquals(mapOf("web" to "web"), bannerDrifts())
     }
 
     fun testChoosingNoToolManagerEndsDrift() {

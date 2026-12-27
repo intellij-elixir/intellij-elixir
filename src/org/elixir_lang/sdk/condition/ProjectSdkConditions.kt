@@ -69,6 +69,7 @@ import org.elixir_lang.sdk.erlang_dependent.Type.Companion.staticIsValidDependen
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.tool_manager.PinDrift
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
+import org.elixir_lang.tool_manager.pinned
 import org.elixir_lang.util.awaitJpsProjectLoaded
 import org.elixir_lang.util.changeAPath
 import org.elixir_lang.util.updateEditorBanners
@@ -377,6 +378,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             val roots = SdkConditions.umbrellaRoots(project)
             val modules = conditions(roots)
             val subjects = SdkConditions.subjects(project, roots)
+            val splits = SdkConditions.splits(roots)
             val deletions = deleted.updateAndGet { it.whileRefused(modules) }
             // No home can change the answer of a project that covers no module.
             homes = if (modules.isEmpty()) emptySet() else tableHomes()
@@ -395,8 +397,8 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
                 else SdkConditions.onlyWorkingElixirSdk(project),
                 deletions,
                 subjects,
-                SdkConditions.splits(roots),
-                drift(modules, subjects),
+                splits,
+                drift(modules, subjects, splits),
             )
         }
         val now = ProjectSdkAnswer(
@@ -495,16 +497,26 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
 
     /**
      * How the tool manager's latest analysis finds each module that runs, by [modules], to differ from its pins. An
-     * umbrella's app that isn't split from its root, its subject in [subjects], has its root's difference, or none. One the
-     * user quieted is left out.
+     * umbrella's app that isn't split from its root, its subject in [subjects], has its root's difference, or none; one in
+     * [splits] with a difference of its own has its root's instead, where a link can end both and the user hasn't quieted
+     * it. One the user quieted is left out.
      */
-    private fun drift(modules: Map<String, SdkCondition>, subjects: Map<String, String>): Map<String, PinDrift> {
-        val drift = toolManagerAnalysis(project)?.drift.orEmpty().filterKeys { modules[it] is SdkCondition.Runs }
+    private fun drift(
+        modules: Map<String, SdkCondition>,
+        subjects: Map<String, String>,
+        splits: List<UmbrellaSplit>,
+    ): Map<String, PinDrift> {
+        val analysis = toolManagerAnalysis(project) ?: return emptyMap()
+        val drift = analysis.drift.filterKeys { modules[it] is SdkCondition.Runs }
         if (drift.isEmpty()) return drift
 
         val quieted = project.service<QuietedDifferences>()
+        val linked = drift.filterValues { it.pins.isConfigurable && it.difference !in quieted }.keys
+        val roots = splits.roots.filterKeys { analysis.pins[it].orEmpty().pinned.isNotEmpty() }
         return subjects
-            .mapNotNull { (module, subject) -> drift[subject]?.let { module to it } }
+            .mapNotNull { (module, subject) ->
+                drift[subject]?.let { own -> module to (SdkConditions.rootGiven(subject, roots, linked)?.let(drift::get) ?: own) }
+            }
             .toMap()
             .filterValues { it.difference !in quieted }
     }

@@ -4,6 +4,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.io.toNioPathOrNull
 import com.intellij.openapi.vfs.LocalFileSystem
+import org.elixir_lang.sdk.condition.SdkConditions
 import java.nio.file.Path
 import kotlin.io.path.invariantSeparatorsPathString
 
@@ -11,8 +12,9 @@ import kotlin.io.path.invariantSeparatorsPathString
  * What an analysis offers a notice naming some modules, and why their pins can't be used.
  *
  * @param use      The analysis's.
- * @param pins     By module, the pins the links act on, all of one tool manager: before a choice, the first registered one
+ * @param pins     By module, the pins, all of one tool manager: before a choice, the first registered one
  *                 to pin any of the modules; after it, the chosen one's, where they are installed.
+ * @param rootPins By umbrella app split from its root, the root's of [pins], which the links give it in place of its own.
  * @param clauses  By module, why its pins can't be used.
  * @param refused  The configs that have to be trusted before their modules' pins can be read, in the modules' order.
  */
@@ -21,9 +23,13 @@ internal data class ToolManagerActions(
     val pins: Map<String, ToolManagerVersions>,
     val clauses: Map<String, PinsClause>,
     val refused: List<RefusedConfig> = emptyList(),
+    val rootPins: Map<String, ToolManagerVersions> = emptyMap(),
 ) {
     /** The one of [refused] the links trust. */
     val toTrust: RefusedConfig? get() = refused.firstOrNull()
+
+    /** The pins of every module the links act on. */
+    val linked: Map<String, ToolManagerVersions> get() = pins + rootPins
 
     /** The versions every module of [pins] pins, or null where they differ or none pins any. */
     val agreedVersions: String? get() = pins.values.agreedOnVersions?.versionsText
@@ -38,15 +44,19 @@ internal data class ToolManagerActions(
     companion object {
         val NONE = ToolManagerActions(ToolManagerUse.None, emptyMap(), emptyMap())
 
-        /** What [analysis], the latest one if any, offers [modules], in their order. */
-        fun of(analysis: ToolManagerAnalysisResult?, modules: Collection<String>): ToolManagerActions {
+        /** What [analysis], the latest one if any, offers [modules], in their order, [roots] those of the apps split from them. */
+        fun of(
+            analysis: ToolManagerAnalysisResult?,
+            modules: Collection<String>,
+            roots: Map<String, String> = emptyMap(),
+        ): ToolManagerActions {
             if (analysis == null) return NONE
             val pinned = modules.associateWith { analysis.pins[it].orEmpty().pinned }
             val refused = modules.mapNotNull { module -> refusedConfig(analysis, module)?.let { module to it } }.toMap()
             val untrusted = refused.mapValues { (_, config) -> config.clause }
             val refusedConfigs = refused.values.distinctBy { it.config.path }
 
-            return when (val use = analysis.use) {
+            val actions = when (val use = analysis.use) {
                 ToolManagerUse.None, ToolManagerUse.Untrusted -> NONE
                 ToolManagerUse.Undecided ->
                     ToolManagerActions(use, offersOf(pinned).values.firstOrNull().orEmpty(), untrusted, refusedConfigs)
@@ -59,6 +69,12 @@ internal data class ToolManagerActions(
                     refusedConfigs,
                 )
             }
+            val manager = actions.pins.values.firstOrNull()?.toolManagerName ?: return actions
+            val rootPins = pinned.filterValues { pins -> pins.any { it.toolManagerName == manager } }.keys.mapNotNull { module ->
+                SdkConditions.rootGiven(module, roots, actions.pins.keys)?.let { module to actions.pins.getValue(it) }
+            }.toMap()
+            val untold = rootPins.keys - untrusted.keys
+            return actions.copy(pins = actions.pins - rootPins.keys, clauses = actions.clauses - untold, rootPins = rootPins)
         }
 
         private fun refusedConfig(analysis: ToolManagerAnalysisResult, module: String): RefusedConfig? {

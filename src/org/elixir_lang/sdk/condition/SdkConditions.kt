@@ -63,6 +63,12 @@ object SdkConditions {
     private fun subject(module: Module, roots: Map<Module, Module>): String =
         (roots[module]?.takeIf { ElixirSdkAssignment.splitFrom(module, it) == null } ?: module).name
 
+    /**
+     * The root in [roots] whose SDK a link acting on the modules [linked] gives [app], split from it or not; null where
+     * it gives [app] its own.
+     */
+    fun <M> rootGiven(app: M, roots: Map<M, M>, linked: Collection<M>): M? = roots[app]?.takeIf { it in linked }
+
     /** The [subject] in [roots] of each of [project]'s modules that [covers] holds for, by its name. */
     @RequiresReadLock
     fun subjects(project: Project, roots: Map<Module, Module>): Map<String, String> =

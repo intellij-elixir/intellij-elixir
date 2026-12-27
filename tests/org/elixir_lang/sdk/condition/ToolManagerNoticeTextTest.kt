@@ -95,6 +95,20 @@ class ToolManagerNoticeTextTest : BasePlatformTestCase() {
         )
     }
 
+    /** Each tool manager's link gives an app its root's SDK only where that tool manager pins the root. */
+    fun testTheOpenNoticeCountsASplitAppByEachToolManagersLink() {
+        val split = allWorking(mapOf("hub" to pins(), "web" to pins()))
+            .copy(splits = listOf(UmbrellaSplit("web", "Elixir 1.19.5", "hub", "Elixir 1.20.4")))
+        fun lines(vararg webs: ToolManagerResult) = offer("hub" to pins(mise), "web" to webs.toList(), answer = split)?.lines
+
+        val another = pins(mise, elixir = "1.19.5").single()
+        assertEquals(listOf("mise specifies Elixir 1.20.4 and Erlang 29.0.6 for this project."), lines(another))
+        assertEquals(
+            listOf("mise and asdf specify different Elixir and Erlang versions for this project's Mix projects."),
+            lines(another, pins(asdf, elixir = "1.18.4").single()),
+        )
+    }
+
     /**
      * What the open notice says to install for modules in the folders of [answers], the project's main folder answering
      * [mainFolder].

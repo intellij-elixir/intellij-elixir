@@ -15,7 +15,7 @@ class ToolManagerActionsTest : BasePlatformTestCase() {
     }
 
     fun testNothingIsOfferedWithoutAnAnalysisAToolManagerOrTrust() {
-        val pins = mapOf("hub" to listOf(pins(mise)))
+        val pins = mapOf("hub" to listOf(pins(mise), refusal("/project/hub/mise.toml")))
         val analyses = listOf(null, analysis(ToolManagerUse.None, pins), analysis(ToolManagerUse.Untrusted, pins))
 
         for (analysis in analyses) assertEquals(ToolManagerActions.NONE, ToolManagerActions.of(analysis, listOf("hub")))
@@ -48,6 +48,16 @@ class ToolManagerActionsTest : BasePlatformTestCase() {
 
         val asdfAlone = undecided("hub" to listOf(asdfs), "web" to listOf(mises), named = listOf("hub"))
         assertEquals(mapOf("hub" to asdfs.versions), asdfAlone.pins)
+    }
+
+    /** A link gives web, split from its umbrella hub, hub's SDK only where its tool manager pins both. */
+    fun testASplitAppTakesItsRootsPinsOfTheToolManagerThatPinsBoth() {
+        val hubs = pins(mise)
+        fun rootPins(webs: ToolManagerResult) =
+            undecided("hub" to listOf(hubs), "web" to listOf(webs), named = listOf("hub", "web"), roots = mapOf("web" to "hub")).rootPins
+
+        assertEquals(mapOf("web" to hubs.versions), rootPins(pins(mise, elixir = "1.19.5")))
+        assertEquals("pinned by another", emptyMap<String, ToolManagerVersions>(), rootPins(pins(asdf)))
     }
 
     fun testBeforeAChoiceAPinNotInstalledIsOfferedAndHasNoClause() {
@@ -174,8 +184,11 @@ class ToolManagerActionsTest : BasePlatformTestCase() {
 
     private fun refusal(config: String) = mise.untrustedConfig(Path.of(config))
 
-    private fun undecided(vararg pins: Pair<String, List<ToolManagerResult>>, named: List<String>) =
-        ToolManagerActions.of(analysis(ToolManagerUse.Undecided, pins.toMap()), named)
+    private fun undecided(
+        vararg pins: Pair<String, List<ToolManagerResult>>,
+        named: List<String>,
+        roots: Map<String, String> = emptyMap(),
+    ) = ToolManagerActions.of(analysis(ToolManagerUse.Undecided, pins.toMap()), named, roots)
 
     private fun chosen(vararg pins: Pair<String, List<ToolManagerResult>>, named: List<String>) =
         ToolManagerActions.of(analysis(ToolManagerUse.Chosen(mise), pins.toMap()), named)
