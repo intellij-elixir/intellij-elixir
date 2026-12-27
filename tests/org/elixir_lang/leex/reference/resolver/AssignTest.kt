@@ -46,7 +46,7 @@ class AssignTest : ExpanderSettingTestCase() {
         assertTrue("@live_action should resolve to the `:live_action` assigned", results.any(ResolveResult::isValidResult))
     }
 
-    fun testLiteralExpressionInAssigningFunctionAssignsNothing() {
+    fun testAnAssignBeforeALiteralInAssigningFunctionResolves() {
         addPhoenixFunction(
             """
             def assign_action(socket, action) do
@@ -56,7 +56,7 @@ class AssignTest : ExpanderSettingTestCase() {
             """.trimIndent()
         )
 
-        resolveSilently("live_action")
+        assertTrue(resolveSilently("live_action").any(ResolveResult::isValidResult))
     }
 
     fun testNonAtomAssignKeyAssignsNothing() {
@@ -68,7 +68,7 @@ class AssignTest : ExpanderSettingTestCase() {
             """.trimIndent()
         )
 
-        resolveSilently("live_action")
+        assertFalse(resolveSilently("live_action").any(ResolveResult::isValidResult))
     }
 
     fun testLiteralInToRenderedAssignsNothing() {
@@ -80,33 +80,11 @@ class AssignTest : ExpanderSettingTestCase() {
             """.trimIndent()
         )
 
-        resolveSilently("inner_content")
+        assertFalse(resolveSilently("inner_content").any(ResolveResult::isValidResult))
     }
 
-    fun testOperationInRenderPendingComponentsAssignsNothing() {
-        addPhoenixFunction(
-            """
-            def render_pending_components(socket) do
-              a + b
-            end
-            """.trimIndent()
-        )
-
-        resolveSilently("myself")
-    }
-
-    fun testLiteralInRenderPendingComponentsAssignsNothing() {
-        addPhoenixFunction(
-            """
-            def render_pending_components(socket) do
-              1
-            end
-            """.trimIndent()
-        )
-
-        resolveSilently("myself")
-    }
-
+    fun testOperationInRenderPendingComponentsAssignsNothing() = assertMyself("a + b")
+    fun testLiteralInRenderPendingComponentsAssignsNothing() = assertMyself("1")
     fun testMyselfInAMapAfterAGapResolves() = assertMyself("%{a: 1, b: , myself: 2}", "myself")
     fun testMyselfGivenWithAnArrowResolves() = assertMyself("%{:myself => 2}", ":myself")
     fun testMyselfGivenWithAnArrowAsAQuotedAtomResolves() = assertMyself("%{:\"myself\" => 2}", ":\"myself\"")
@@ -156,9 +134,9 @@ class AssignTest : ExpanderSettingTestCase() {
     fun testAKeyReadResolvesAsTheAssign() =
         assertAssigns("assign(socket, :form, %{x: 1})", "form", read = "@form[:x]")
 
-    /** The keys that `@myself` resolves to when LiveView's `render_pending_components` holds [map]. */
-    private fun assertMyself(map: String, vararg keys: String) {
-        addPhoenixFunction("def render_pending_components(socket) do\n  $map\nend")
+    /** The keys that `@myself` resolves to when LiveView's `render_pending_components` holds [body]. */
+    private fun assertMyself(body: String, vararg keys: String) {
+        addPhoenixFunction("def render_pending_components(socket) do\n  $body\nend")
 
         assertEquals(keys.toList(), resolveSilently("myself").filter { it.isValidResult }.map { it.element?.text })
     }
