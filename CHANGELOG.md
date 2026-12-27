@@ -428,6 +428,10 @@
 
 ### Bug Fixes
 
+- [#5258](https://github.com/intellij-elixir/intellij-elixir/pull/5258) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, Go to Declaration, Quick Documentation, Find Usages, Rename, completion and the unresolvable module inspection inside a `~H`, `~E` or `~L` answer from the module the sigil is in, and `@name` is no longer listed as a use of a function `name/0`.** Refs [#5012](https://github.com/intellij-elixir/intellij-elixir/issues/5012).
+  - **Go to Declaration at a config key in a `~H`, `~E` or `~L` reaches its setting after a call such as `Integer.to_string(@n)`, also with "Run the expander" off.** Refs [#5012](https://github.com/intellij-elixir/intellij-elixir/issues/5012).
+  - **With "Run the expander" on, a call in a `~H`, `~E` or `~L` of another module's macro is reported when nothing requires that module.** Refs [#5012](https://github.com/intellij-elixir/intellij-elixir/issues/5012).
 - [#5257](https://github.com/intellij-elixir/intellij-elixir/pull/5257) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, Go To Declaration on the controller or LiveView of a Phoenix route opens the module the route goes to where its `scope` gives the rest of the name, Quick Documentation there shows that module's documentation, and the module is no longer reported as unresolved.** Refs [#5048](https://github.com/intellij-elixir/intellij-elixir/issues/5048).
 - [#5240](https://github.com/intellij-elixir/intellij-elixir/pull/5240) [@sh41](https://github.com/sh41)
