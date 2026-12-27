@@ -19,6 +19,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.SIGNED_NUMBER_REWRIT
 import org.elixir_lang.language_level.ElixirLanguageFeature.SYSTEM_STACKTRACE_REWRITTEN
 import org.elixir_lang.language_level.ElixirLanguageFeature.UNREQUIRED_MACRO_CALLED_AS_FUNCTION
 import org.elixir_lang.language_level.ElixirLanguageFeature.UNREQUIRED_MACRO_SEEN_ONLY_WHEN_LOADED
+import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Meta
 import org.elixir_lang.psi.Import.Term
@@ -443,11 +444,22 @@ internal fun <R> expandRequire(
  * are, as it has none.
  */
 internal fun isMacro(receiver: String, name: String, arity: Int, required: Boolean, run: Run): Boolean? =
-    if (receiver != ERLANG && (required || !UNREQUIRED_MACRO_CALLED_AS_FUNCTION.isSufficient(run.level))) {
-        when (val exports = run.exports.of(receiver)) {
+    isMacro(receiver, name, arity, required, run.exports, run.level)
+
+/** [isMacro], a module's exports read from [exports] at [level]. */
+internal fun isMacro(
+    receiver: String,
+    name: String,
+    arity: Int,
+    required: Boolean,
+    exports: Exports,
+    level: ElixirLanguageLevel,
+): Boolean? =
+    if (receiver != ERLANG && (required || !UNREQUIRED_MACRO_CALLED_AS_FUNCTION.isSufficient(level))) {
+        when (val read = exports.of(receiver)) {
             ModuleExports.Absent -> false
             ModuleExports.Unreadable -> null
-            is ModuleExports.Present -> NameArity(name, arity) in exports.macros
+            is ModuleExports.Present -> NameArity(name, arity) in read.macros
         }
     } else {
         false

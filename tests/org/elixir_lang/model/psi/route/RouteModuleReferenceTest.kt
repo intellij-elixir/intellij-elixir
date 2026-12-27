@@ -9,7 +9,6 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.search.searches.DefinitionsScopedSearch
 import com.intellij.psi.util.PsiTreeUtil
-import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.fixtures.CodeInsightTestUtil
 import org.elixir_lang.code_insight.recordedIn
 import org.elixir_lang.code_insight.renameUsageRangesAtCaret
@@ -25,7 +24,6 @@ import org.elixir_lang.expander.LegSdkFixtureTestCase
 import org.elixir_lang.expander.PhoenixRouterFixture
 import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.inspection.References
-import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.model.psi.config.caret
 import org.elixir_lang.model.psi.module.ModuleSymbol
 import org.elixir_lang.psi.ElixirAtom
@@ -399,9 +397,6 @@ class RouteModuleReferenceTest : LegSdkFixtureTestCase() {
     /** The project's router at [path], its files the module's; `null` on a leg other than its lock's. */
     private fun router(path: String): VirtualFile? {
         val compiled = phoenixDemo(PhoenixRouterFixture.routeTie) ?: return null
-        // The project's `mix.exs` starts a sync, whose libraries would otherwise be added while a file is highlighted.
-        MixSyncTestHelpers.awaitMixDepsSyncs(project)
-        IndexingTestUtil.waitUntilIndexesAreReady(project)
 
         return LocalFileSystem.getInstance().findFileByIoFile(File(compiled.project, path))!!
     }

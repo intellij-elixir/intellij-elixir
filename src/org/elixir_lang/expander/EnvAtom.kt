@@ -16,8 +16,8 @@ import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 /** The atom an element names in an env. */
 internal object EnvAtom {
     /**
-     * The atom [element] expands to in [env]; `null` where it expands to none, or where the expander may not run on this
-     * thread, which queues a re-read.
+     * The atom [element] expands to in [env]; `null` where it expands to none, or where it is neither an alias, an atom nor
+     * `__MODULE__`, which [env] names alone, and the expander may not run on this thread, which queues a re-read.
      *
      * @param asker the file whose loaded modules the expansion sees
      */
@@ -31,24 +31,15 @@ internal object EnvAtom {
         asker: PsiFile = element.containingFile,
     ): String? {
         val file = asker as? ElixirFile ?: return null
+        val lowered = lowering.lower(element)
+        moduleOf(lowered, env.aliasTable, inputs.level, env.module)?.let { return it }
         if (!ExpanderThreads.mayExpand()) {
             ExpanderWarmUp.getInstance(file.project).declined()
 
             return null
         }
-        val expansion = holder.hop {
-            Expander.expand(
-                lowering.lower(element),
-                ExState.empty(inputs.level),
-                env,
-                inputs.level,
-                { holder.exports(file, it, inputs) },
-                { holder.struct(file, it, inputs) },
-                holder.appEnv(inputs, file),
-            )
-        }
 
-        return ((expansion as? Expansion.Expanded)?.value as? Term.Atom)?.name
+        return ((holder.expand(lowered, env, inputs, file) as? Expansion.Expanded)?.value as? Term.Atom)?.name
     }
 
     /**
@@ -67,7 +58,7 @@ internal object EnvAtom {
         lowering: Lowering,
         inputs: ProjectModules.Inputs,
         holder: ProjectModules,
-        asker: PsiFile = written.containingFile,
+        asker: PsiFile,
     ): String? {
         val qualifier = written.stripAccessExpressionAndParentheses()
 

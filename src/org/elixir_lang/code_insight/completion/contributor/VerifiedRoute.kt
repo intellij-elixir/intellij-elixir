@@ -10,6 +10,7 @@ import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementBuilder
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.project.DumbService
+import com.intellij.openapi.util.TextRange
 import com.intellij.patterns.PlatformPatterns.psiElement
 import com.intellij.psi.PsiFile
 import com.intellij.util.ProcessingContext
@@ -19,6 +20,7 @@ import org.elixir_lang.expander.ExpanderWarmUp
 import org.elixir_lang.expander.ExpansionResult
 import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.expander.SdkInputs
+import org.elixir_lang.expander.TemplateRun
 import org.elixir_lang.expander.routerOf
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.Content
@@ -125,29 +127,35 @@ private fun paths(sigil: Sigil, original: PsiFile): List<String>? {
     val injection = InjectedLanguageManager.getInstance(project)
     val host = KeyAtom.injectedSigil(sigil)
     if (host != null && injection.getInjectionHost(host) != null) return null
-    val at = host ?: sigil
-    val file = at.containingFile as? ElixirFile ?: return null
     // The file the fragment is injected into, which is on disk, not the fragment's window onto it.
     val asker = injection.getTopLevelFile(original)
     val warmUp = ExpanderWarmUp.getInstance(project)
-    val (router, inputs) = when (val answer = SdkInputs.getInstance(project).inputsFor(file)) {
-        is SdkInputs.Answer.Ready -> {
-            val indexed = ProjectModules.getInstance(project).indexed(file, answer.inputs)
-            val module = indexed.envs.at(at.textRange).module ?: return null
+    val (router, inputs) = if (host != null) {
+        val run = TemplateRun.of(host) ?: return null
 
-            indexed.expansion.resultAt(module, at.textRange)?.let(::routerOf) to answer.inputs
-        }
-        SdkInputs.Answer.Template -> {
-            val owner = warmUp.ownerHeld(asker) as? ProjectModules.TemplateOwner.Module ?: return null
+        run.indexed.routerAt(run.sigil) to run.inputs
+    } else {
+        val file = sigil.containingFile as? ElixirFile ?: return null
 
-            owner.router to owner.inputs
+        when (val answer = SdkInputs.getInstance(project).inputsFor(file)) {
+            is SdkInputs.Answer.Ready ->
+                ProjectModules.getInstance(project).indexed(file, answer.inputs).routerAt(sigil.textRange) to answer.inputs
+            SdkInputs.Answer.Template -> {
+                val owner = warmUp.ownerHeld(asker) as? ProjectModules.TemplateOwner.Module ?: return null
+
+                owner.router to owner.inputs
+            }
+            else -> return null
         }
-        else -> return null
     }
     val located = warmUp.locateHeld(asker, router ?: return null, inputs)
 
     return (located as? ProjectModules.Located.Source)?.result?.let(::routePaths)
 }
+
+/** The router the module at [range] names in `@router`. */
+private fun ProjectModules.Indexed.routerAt(range: TextRange): String? =
+    envs.at(range).module?.let { expansion.resultAt(it, range) }?.let(::routerOf)
 
 /** The path of each route [router]'s `@phoenix_routes` holds when its body ends. */
 private fun routePaths(router: ExpansionResult): List<String>? = router.routes?.map { it.path ?: return null }

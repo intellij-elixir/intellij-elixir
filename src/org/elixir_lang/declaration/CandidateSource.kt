@@ -46,6 +46,7 @@ import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.ex_unit.EX_UNIT_CASE
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.call.confirms
+import org.elixir_lang.psi.isModuleAttributeNameElement
 import org.elixir_lang.psi.qualification.Qualified as QualifiedPsi
 import org.elixir_lang.psi.impl.functionNameAtomValue
 import org.elixir_lang.psi.impl.isRangeStep
@@ -713,11 +714,13 @@ sealed class Use {
             Link(context, entrance, name, arity)
 
         /**
-         * `null` when [call] names nothing, as when its name has no atom value. `first..last//step` is one call of
-         * `..//`, as Elixir parses it.
+         * `null` when [call] names nothing, as when its name has no atom value, or is the name `@` reads, the `x` of
+         * `@x`, which Elixir compiles as no call. `first..last//step` is one call of `..//`, as Elixir parses it.
          */
         @RequiresReadLock
         fun of(call: Call): OfCall? {
+            if (call.isModuleAttributeNameElement()) return null
+
             val arity = if (call is Ternary && call.isRangeStep()) MacroKey.STEP_RANGE.arity else Unquote.arity(call)
 
             return of(call, arity, OfCall.Kind.CALL)

@@ -219,7 +219,7 @@ internal object ConfigReads {
     private fun classified(templateRead: TemplateReads.TemplateRead): FileRead? {
         val read = templateRead.read
         val named = reading(read.app, read.key) {
-            when (val at = templateRead.keyAt) {
+            when (val at = KeyAtom.place(read.element, templateRead.host)) {
                 null -> Name.Undecided
                 else -> KeyAtom.of(read.element, at)?.let(Name::Atom) ?: Name.None
             }

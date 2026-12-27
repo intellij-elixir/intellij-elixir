@@ -1,10 +1,14 @@
 package org.elixir_lang.expander
 
 import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
+import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
@@ -35,6 +39,7 @@ import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.model.psi.config.caret
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
+import java.io.File
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -119,7 +124,37 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
     internal fun phoenixDemo(
         compiled: Result<PhoenixRouterFixture.Compiled?> = PhoenixRouterFixture.demo,
     ): PhoenixRouterFixture.Compiled? =
-        compiled.getOrThrow()?.also { PhoenixCorpus(project, myFixture.testRootDisposable, it.project).setUp(module) }
+        compiled.getOrThrow()?.also {
+            PhoenixCorpus(project, myFixture.testRootDisposable, it.project).setUp(module)
+            // The project's `mix.exs` starts a sync of its dependencies, whose write would cancel a resolve under way.
+            MixSyncTestHelpers.awaitMixDepsSyncs(project)
+            IndexingTestUtil.waitUntilIndexesAreReady(project)
+        }
+
+    protected fun demoRoot(): VirtualFile = LocalFileSystem.getInstance().findFileByIoFile(PhoenixRouterFixture.demo.getOrThrow()!!.project)!!
+
+    /**
+     * [text], its indent trimmed, as the demo's file at [path] until the test ends, indexed. A template's owners are the
+     * demo's, as an app's are its router's project's: a project reaches only the modules of the projects it depends on.
+     */
+    protected fun demoFile(path: String, text: String): PsiFile {
+        val root = demoRoot()
+        val created = generateSequence(File(root.path, path)) { it.parentFile }.takeWhile { !it.exists() }.lastOrNull()
+            ?: error("the demo already has $path")
+        val file = WriteAction.computeAndWait<VirtualFile, Throwable> {
+            val directory = VfsUtil.createDirectoryIfMissing(root, path.substringBeforeLast('/'))!!
+            directory.createChildData(this, path.substringAfterLast('/')).also { VfsUtil.saveText(it, text.trimIndent() + "\n") }
+        }
+        Disposer.register(myFixture.testRootDisposable) {
+            WriteAction.runAndWait<Throwable> { LocalFileSystem.getInstance().findFileByIoFile(created)?.delete(this) }
+        }
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+
+        return PsiManager.getInstance(project).findFile(file)!!
+    }
+
+    /** The test's file at [path], else the demo's. */
+    protected fun file(path: String): VirtualFile = myFixture.tempDirFixture.getFile(path) ?: demoRoot().findFileByRelativePath(path)!!
 
     /** Where Go to Declaration at [marked] in the [CALLER] lands: each target as [render] writes it, sorted. */
     protected fun destinations(marked: String, render: (PsiElement) -> String = this::place): String {
@@ -128,9 +163,12 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
         return destinationsAtCaret(render)
     }
 
-    /** Where Go to Declaration at the caret lands: each target as [render] writes it, sorted. */
-    protected fun destinationsAtCaret(render: (PsiElement) -> String): String =
-        when (val navigation = myFixture.gtduNavigationAtCaret()) {
+    /** Where [navigation], Go to Declaration at the caret, lands: each target as [render] writes it, sorted. */
+    protected fun destinationsAtCaret(
+        render: (PsiElement) -> String,
+        navigation: GtduNavigation = myFixture.gtduNavigationAtCaret(),
+    ): String =
+        when (navigation) {
             is GtduNavigation.GotoDeclaration ->
                 navigation.targets.map { target -> read { render(target.destination!!) } }.sorted().joinToString("\n")
             GtduNavigation.None -> "none"

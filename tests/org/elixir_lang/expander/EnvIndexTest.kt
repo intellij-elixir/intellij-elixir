@@ -49,6 +49,20 @@ class EnvIndexTest : PlatformTestCase() {
         assertEquals(Env.empty(inputs.level, inputs.kernel), holder.indexed(file, inputs).envs.at(call(file, "def g").textRange))
     }
 
+    /** The call `expands` builds and expands itself is reported at the call of `expands`, before `expands` is. */
+    fun testACallOfAMacroIsAMacrosWhateverTheMacroExpandsFirst() {
+        val inputs = inputs("1.20.4")
+        val file = file(
+            "macros.ex",
+            "defmodule Macros do\n  def given, do: 1\n\n  defmacro expands, do: Macro.expand({:given, [], []}, __CALLER__)\nend\n\n" +
+                "defmodule M do\n  import Macros\n  def f, do: expands()\n  def g, do: String.upcase(\"a\")\nend\n",
+        )
+        val index = holder.indexed(file, inputs).envs
+
+        assertTrue(index.expandedAsMacro(call(file, "expands()").textRange))
+        assertFalse(index.expandedAsMacro(call(file, "String.upcase").textRange))
+    }
+
     /**
      * A node after a stop, in the node the stopping statement is in, takes the env as it stood at the stop; one a nested
      * scope made is not in it. A module that raises ends its file, so each stop is in a file of its own.
