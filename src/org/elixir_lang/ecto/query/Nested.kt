@@ -7,6 +7,7 @@ import org.elixir_lang.ArityRange
 import org.elixir_lang.declaration.Reach
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.call.finalArguments
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.scope.CallDefinitionClause
 import org.elixir_lang.psi.scope.WhileIn
 import org.elixir_lang.psi.scope.reachedThrough
@@ -61,11 +62,13 @@ open class Nested(val name: String, private val arityRangesByName: Map<String, A
                      state: ResolveState,
                      keepProcessing: (element: PsiElement, state: ResolveState) -> Boolean): Boolean =
             WhileIn.whileIn(arguments) { argument ->
-                if (argument is Call) {
-                    if (API.`is`(argument, state)) {
-                        API.treeWalkUp(argument, state, keepProcessing)
-                    } else if (WindowAPI.`is`(argument, state)) {
-                        WindowAPI.treeWalkUp(argument, state, keepProcessing)
+                val expression = argument.stripAccessExpressionAndParentheses()
+
+                if (expression is Call) {
+                    if (API.`is`(expression, state)) {
+                        API.treeWalkUp(expression, state, keepProcessing)
+                    } else if (WindowAPI.`is`(expression, state)) {
+                        WindowAPI.treeWalkUp(expression, state, keepProcessing)
                     } else {
                         true
                     }

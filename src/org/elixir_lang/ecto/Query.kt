@@ -13,7 +13,7 @@ import org.elixir_lang.psi.impl.call.keywordArgument
 import org.elixir_lang.psi.impl.call.keywordArgumentEntries
 import org.elixir_lang.psi.impl.KeywordEntry
 import org.elixir_lang.psi.impl.childExpressions
-import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.impl.whileInChildExpressions
 import org.elixir_lang.psi.impl.withAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Arrow
@@ -235,7 +235,7 @@ object Query : ModuleWalker(
     ): Boolean =
     //  If the query needs a reference to the data source in any other part of the expression, then an in must be
         //  used to create a reference variable.
-        fromIn.let { it as? In }?.let { operation ->
+        (fromIn.stripAccessExpressionAndParentheses() as? In)?.let { operation ->
             val children = operation.children
             val operatorIndex = operatorIndex(children)
 
@@ -248,18 +248,17 @@ object Query : ModuleWalker(
         state: ResolveState,
         keepProcessing: (element: PsiElement, state: ResolveState) -> Boolean
     ): Boolean =
-        when (inReference) {
-            is ElixirAccessExpression -> executeOnInReference(inReference.children.single(), state, keepProcessing)
-            is ElixirList -> whileIn(inReference.childExpressions()) {
+        when (val expression = inReference.stripAccessExpressionAndParentheses()) {
+            is ElixirList -> whileIn(expression.childExpressions()) {
                 executeOnInReference(it, state, keepProcessing)
             }
 
-            is QuotableKeywordList -> whileIn(inReference.quotableKeywordPairList()) { keywordPair ->
+            is QuotableKeywordList -> whileIn(expression.quotableKeywordPairList()) { keywordPair ->
                 executeOnInReference(keywordPair.keywordValue, state, keepProcessing)
             }
 
             is UnqualifiedNoArgumentsCall<*> ->
-                inReference.resolvedFinalArity() != 0 || keepProcessing(inReference, state)
+                expression.resolvedFinalArity() != 0 || keepProcessing(expression, state)
 
             // A pinned source or a left operand still being typed declares no binding
             else -> true
@@ -270,8 +269,7 @@ object Query : ModuleWalker(
         state: ResolveState,
         keepProcessing: (element: PsiElement, state: ResolveState) -> Boolean
     ): Boolean =
-        when (element) {
-            is ElixirAccessExpression -> executeOnBinding(element.children.single(), state, keepProcessing)
+        when (val expression = element.stripAccessExpressionAndParentheses()) {
             // Invalid binding test `:foo`
             // test "plan: raises on invalid binding index in join" do
             //   query =
@@ -287,13 +285,13 @@ object Query : ModuleWalker(
             is ElixirDecimalWholeNumber -> true
 
             is ElixirList -> {
-                element.whileInChildExpressions(forward = false) {
+                expression.whileInChildExpressions(forward = false) {
                     executeOnBinding(it, state, keepProcessing)
                 }
             }
             // `left in right` like `left in subquery(...)`
             is In -> {
-                val leftOperand = element.leftOperand()
+                val leftOperand = expression.leftOperand()
 
                 if (leftOperand != null) {
                     executeOnBinding(leftOperand, state, keepProcessing)
@@ -303,7 +301,7 @@ object Query : ModuleWalker(
             }
 
             is QuotableKeywordList -> {
-                val keywordValues = element.quotableKeywordPairList().mapNotNull(QuotableKeywordPair::getKeywordValue)
+                val keywordValues = expression.quotableKeywordPairList().mapNotNull(QuotableKeywordPair::getKeywordValue)
 
                 whileIn(keywordValues) {
                     executeOnBinding(it, state, keepProcessing)
@@ -311,7 +309,7 @@ object Query : ModuleWalker(
             }
             // `{^assoc, a}` inside of `[{^assoc, a}]`
             is ElixirTuple -> {
-                val elements = element.children
+                val elements = expression.children
 
                 if (elements.size == 2) {
                     // `src` in `{src, counter}`
@@ -324,7 +322,7 @@ object Query : ModuleWalker(
                 }
             }
 
-            is UnqualifiedNoArgumentsCall<*> -> element.resolvedFinalArity() != 0 || keepProcessing(element, state)
+            is UnqualifiedNoArgumentsCall<*> -> expression.resolvedFinalArity() != 0 || keepProcessing(expression, state)
             // A pinned variable is a use, not a binding, and no other prefix operator binds either
             is ElixirUnmatchedUnaryOperation -> true
             // Anything else in a binding position binds nothing
@@ -337,30 +335,27 @@ object Query : ModuleWalker(
         state: ResolveState,
         keepProcessing: (element: PsiElement, state: ResolveState) -> Boolean
     ): Boolean =
-        when (element) {
-            is ElixirAccessExpression ->
-                executeOnSelectExpression(element.stripAccessExpression(), state, keepProcessing)
-
-            is ElixirList, is ElixirTuple -> element.whileInChildExpressions { childExpression ->
+        when (val expression = element.stripAccessExpressionAndParentheses()) {
+            is ElixirList, is ElixirTuple -> expression.whileInChildExpressions { childExpression ->
                 executeOnSelectExpression(childExpression, state, keepProcessing)
             }
 
-            is ElixirMapOperation -> executeOnSelectExpression(element.mapArguments, state, keepProcessing)
-            is ElixirMapArguments -> whileIn(MapEntries(element).runs) {
+            is ElixirMapOperation -> executeOnSelectExpression(expression.mapArguments, state, keepProcessing)
+            is ElixirMapArguments -> whileIn(MapEntries(expression).runs) {
                 executeOnSelectExpression(it, state, keepProcessing)
             }
 
-            is ElixirMapConstructionArguments, is ElixirMapUpdateArguments -> element.whileInChildExpressions {
+            is ElixirMapConstructionArguments, is ElixirMapUpdateArguments -> expression.whileInChildExpressions {
                 executeOnSelectExpression(it, state, keepProcessing)
             }
 
-            is QuotableKeywordList -> whileIn(element.quotableKeywordPairList()) {
+            is QuotableKeywordList -> whileIn(expression.quotableKeywordPairList()) {
                 executeOnSelectExpression(it, state, keepProcessing)
             }
 
-            is ElixirKeywordPair -> executeOnSelectExpression(element.keywordValue, state, keepProcessing)
+            is ElixirKeywordPair -> executeOnSelectExpression(expression.keywordValue, state, keepProcessing)
             is Arrow -> {
-                val children = element.children
+                val children = expression.children
                 val operatorIndex = operatorIndex(children)
                 val operator = operator(children, operatorIndex)
 
@@ -373,11 +368,11 @@ object Query : ModuleWalker(
                                 executeOnSelectExpression(rightOperand, state, keepProcessing)
                             } ?: true)
                 } else {
-                    keepProcessing(element, state)
+                    keepProcessing(expression, state)
                 }
             }
 
-            is Call -> keepProcessing(element, state)
+            is Call -> keepProcessing(expression, state)
             else -> true
         }
 
@@ -386,8 +381,8 @@ object Query : ModuleWalker(
         state: ResolveState,
         keepProcessing: (element: PsiElement, state: ResolveState) -> Boolean
     ): Boolean =
-        when (element) {
-            is Call -> keepProcessing(element, state)
+        when (val expression = element.stripAccessExpressionAndParentheses()) {
+            is Call -> keepProcessing(expression, state)
             else -> true
         }
 
