@@ -13,6 +13,7 @@ import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.beam.FileType as BeamFileType
 import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.mix.ProjectKeywords.Reading
 import org.elixir_lang.mix.project.found.Umbrellas
@@ -45,6 +46,15 @@ object CompiledFiles {
             null -> Compilation.UNKNOWN
         }
     }
+
+    /**
+     * Whether a project in one of [folders] may compile [file] under it, though a nested project compiles it too. None
+     * compiles a `.beam`, whose module is on the code path of the project that built it.
+     */
+    @RequiresReadLock
+    @RequiresBackgroundThread(generateAssertion = false)
+    fun mayCompileUnder(folders: Set<VirtualFile>, file: VirtualFile, project: Project): Boolean =
+        file.fileType !is BeamFileType && MixExs.above(file).any { it.parent in folders && of(file, it, project) != Compilation.NOT_COMPILED }
 
     /**
      * The project folders the code a `mix.exs` compiles reaches, `null` where that isn't known, each `mix.exs` that answer
