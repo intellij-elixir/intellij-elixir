@@ -2950,7 +2950,9 @@ class ProjectModulesTest : PlatformTestCase() {
 
     /** A `.beam`'s decompiled mirror, built as a `BeamFileImpl` builds it, is written nowhere: Elixir compiled it where its source was. */
     fun testADecompiledMirrorOfABeamOnDiskHasNoPath() {
-        val mirror = mirrorOf(project, File("testData/org/elixir_lang/beam/decompiler/Elixir.RabbitMq.Handler.beam"))!!
+        val beam = File("testData/org/elixir_lang/beam/decompiler/Elixir.RabbitMq.Handler.beam")
+        VfsRootAccess.allowRootAccess(testRootDisposable, beam.parentFile.absolutePath)
+        val mirror = mirrorOf(project, beam)!!
 
         assertNull(ProjectModules.writtenIn(mirror))
     }
