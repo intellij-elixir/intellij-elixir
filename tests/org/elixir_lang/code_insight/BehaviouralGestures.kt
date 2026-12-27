@@ -54,6 +54,8 @@ import junit.framework.TestCase.assertTrue
 import org.elixir_lang.annotator.line as lineOf
 import org.elixir_lang.junit.onPooledThread
 import kotlinx.coroutines.runBlocking
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Method
 import java.util.concurrent.Callable
 
 /**
@@ -200,14 +202,14 @@ private fun invokeGtdu(targetFile: PsiFile, offset: Int): Any? =
     Class.forName("com.intellij.codeInsight.navigation.impl.GtduKt")
         .getDeclaredMethod("gotoDeclarationOrUsages", PsiFile::class.java, Int::class.javaPrimitiveType)
         .apply { isAccessible = true }
-        .invoke(null, targetFile, offset)
+        .invokeUnwrapped(null, targetFile, offset)
 
 /** Reflectively invokes the internal `GtdKt.gotoDeclaration(file, offset)`; returns a `GTDActionData?`. */
 private fun invokeGtd(targetFile: PsiFile, offset: Int): Any? =
     Class.forName("com.intellij.codeInsight.navigation.impl.GtdKt")
         .getDeclaredMethod("gotoDeclaration", PsiFile::class.java, Int::class.javaPrimitiveType)
         .apply { isAccessible = true }
-        .invoke(null, targetFile, offset)
+        .invokeUnwrapped(null, targetFile, offset)
 
 /**
  * Reflectively invokes the internal `GtdProvidersKt.fromGTDProviders(project, editor, offset)` - the
@@ -220,7 +222,7 @@ private fun fromGtdProviders(project: Project, editor: Editor, offset: Int): Any
     Class.forName("com.intellij.codeInsight.navigation.impl.GtdProvidersKt")
         .getDeclaredMethod("fromGTDProviders", Project::class.java, Editor::class.java, Int::class.javaPrimitiveType)
         .apply { isAccessible = true }
-        .invoke(null, project, editor, offset)
+        .invokeUnwrapped(null, project, editor, offset)
 
 /**
  * Reproduces the *pure* Go To Declaration gesture (Ctrl+B, `GotoDeclarationOnlyHandler2`) faithfully:
@@ -307,7 +309,18 @@ private fun resolveDestination(project: Project, requestor: Any?): PsiElement? {
 }
 
 private fun Any.call(methodName: String): Any? =
-    javaClass.getMethod(methodName).apply { isAccessible = true }.invoke(this)
+    javaClass.getMethod(methodName).apply { isAccessible = true }.invokeUnwrapped(this)
+
+/**
+ * [Method.invoke], throwing what the method throws rather than an [InvocationTargetException]: a non-blocking read a
+ * write cancels runs again only where it sees the cancellation itself.
+ */
+private fun Method.invokeUnwrapped(receiver: Any?, vararg arguments: Any?): Any? =
+    try {
+        invoke(receiver, *arguments)
+    } catch (exception: InvocationTargetException) {
+        throw exception.targetException
+    }
 
 /** Asserts the Ctrl+Click / Ctrl+B gesture at the caret resolves to "go to declaration" (a real target). */
 fun CodeInsightTestFixture.assertGotoDeclarationChosenAtCaret(message: String? = null) {

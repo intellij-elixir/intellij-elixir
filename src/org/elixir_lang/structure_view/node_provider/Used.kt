@@ -17,6 +17,7 @@ import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.writtenReference
 import org.elixir_lang.structure_view.element.*
 import org.elixir_lang.structure_view.element.modular.Module
 import org.elixir_lang.structure_view.element.modular.Module.Companion.addClausesToCallDefinition
@@ -91,7 +92,7 @@ class Used : FileStructureNodeProvider<TreeElement>, ActionShortcutProvider {
                         val accessExpressionChild = firstFinalArgument.stripAccessExpression()
 
                         if (accessExpressionChild is QualifiableAlias) {
-                            val reference = accessExpressionChild.reference
+                            val reference = accessExpressionChild.writtenReference()
 
                             if (reference != null) {
                                 var ancestor = reference.resolve()

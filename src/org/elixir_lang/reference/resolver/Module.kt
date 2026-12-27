@@ -18,11 +18,15 @@ import com.intellij.psi.impl.source.resolve.ResolveCache
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.stubs.StubIndex
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.declaration.Feature
+import org.elixir_lang.declaration.routedModules
+import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.errorreport.Logger
 import org.elixir_lang.facet.FacetModels
 import org.elixir_lang.mix.buildEnv
 import org.elixir_lang.mix.defaultBuildEnv
 import org.elixir_lang.mix.sync.isConsolidatedLibraryName
+import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.navigation.isDecompiled
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.Modular
@@ -49,8 +53,25 @@ object Module : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Modul
     ): Array<ResolveResult> {
         ApplicationManager.getApplication().assertReadAccessAllowed()
 
-        return expand(resolvePreferred(module.element, writtenName(module.element), incompleteCode)).toTypedArray()
+        return expand(referredNames(module.element).flatMap { resolvePreferred(module.element, it, incompleteCode) }).toTypedArray()
     }
+
+    /** Resolves an alias to the module it names as written ([writtenName]), without the directives that name goes through. */
+    object Written : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Module> {
+        @RequiresReadLock
+        override fun resolve(module: org.elixir_lang.reference.Module, incompleteCode: Boolean): Array<ResolveResult> =
+            resolvePreferred(module.element, writtenName(module.element), incompleteCode).toTypedArray<ResolveResult>()
+    }
+
+    /** The modules [alias] refers to: each that a Phoenix route made of it goes to, else its [writtenName]. */
+    @RequiresReadLock
+    fun referredNames(alias: QualifiableAlias): List<ModuleName> =
+        routedNames(alias).ifEmpty { listOf(writtenName(alias)) }
+
+    /** The modules the Phoenix routes made of [alias] go to; none where no route was. */
+    @RequiresReadLock
+    fun routedNames(alias: QualifiableAlias): List<ModuleName> =
+        sourceFor(Feature.SYMBOL_REFERENCES).routeArguments(alias).routedModules().map(ModuleReference::moduleName)
 
     /**
      * The module [alias] names as written, [ModuleName.absolute] where no `alias` in scope applies to it: a name rooted at

@@ -164,8 +164,16 @@ internal object RouteReader {
      * @property tie the tie of the logged write that holds it, `null` where none does
      * @property module the module it routes to: its plug, or a `live` route's LiveView
      * @property action its action, where it is an atom other than `nil`
+     * @property live whether [module] is a `live` route's LiveView
      */
-    class Route(val term: OtpErlangObject, val path: String?, val tie: Tie?, val module: Argument?, val action: Argument?) {
+    class Route(
+        val term: OtpErlangObject,
+        val path: String?,
+        val tie: Tie?,
+        val module: Argument?,
+        val action: Argument?,
+        val live: Boolean,
+    ) {
         /** The origin of the call whose expansion wrote it, `null` where no logged write holds it. */
         val call: TextRange? get() = tie?.call
     }
@@ -185,6 +193,7 @@ internal object RouteReader {
         return routes.elements().map { route ->
             val map = route as? OtpErlangMap
             val tie = ties[route]
+            val liveView = liveView(map)
             val argument = { term: OtpErlangObject? ->
                 (term as? OtpErlangAtom)?.takeIf { it != NIL }?.let { atom ->
                     Argument(atom, tie?.madeFrom?.get(atom))
@@ -195,8 +204,9 @@ internal object RouteReader {
                 route,
                 (map?.get(PATH) as? OtpErlangBinary)?.binaryValue()?.let(::decodeUtf8),
                 tie,
-                argument(liveView(map) ?: map?.get(PLUG)),
+                argument(liveView ?: map?.get(PLUG)),
                 argument(map?.get(PLUG_OPTS)),
+                live = liveView != null,
             )
         }
     }

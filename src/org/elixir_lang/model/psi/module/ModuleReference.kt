@@ -29,7 +29,8 @@ class ModuleReference(
     override fun getRangeInElement(): TextRange = rangeInElement
 
     @RequiresReadLock
-    override fun resolveReference(): Collection<Symbol> = resolve(alias, ModuleResolver.writtenName(alias))
+    override fun resolveReference(): Collection<Symbol> =
+        ModuleResolver.referredNames(alias).flatMap { resolve(alias, it) }.distinct()
 
     companion object {
         /**

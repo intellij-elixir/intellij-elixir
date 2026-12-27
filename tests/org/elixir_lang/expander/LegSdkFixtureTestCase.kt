@@ -71,12 +71,12 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
         moduleBuilder.addSourceContentRoot(myFixture.tempDirPath)
         myFixture.setUp()
         module = moduleBuilder.fixture.module
-        // A lookup or a rename's template turns the daemon on as it ends unless a counted disable holds, and the
-        // fixture's own switch isn't counted.
-        DaemonCodeAnalyzer.getInstance(project).disableUpdateByTimer(myFixture.testRootDisposable)
         // The fixture's own disposable, which goes before the fixture's check for leaked SDKs.
         disableMixDepsCheck(myFixture.testRootDisposable)
         setUpSdk(LegSdk.setUp(module, myFixture.testRootDisposable))
+        // A lookup or a rename's template turns the daemon on as it ends unless a counted disable holds, and the
+        // fixture's own switch isn't counted. After the SDK's setup, whose modal progress turns the daemon on as it ends.
+        DaemonCodeAnalyzer.getInstance(project).disableUpdateByTimer(myFixture.testRootDisposable)
     }
 
     /** What a test adds once the module has the leg's [sdk]. */
@@ -115,9 +115,11 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
         MixSyncTestHelpers.awaitMixDepsSyncs(project)
     }
 
-    /** The Phoenix project [PhoenixRouterFixture.demo]'s dependencies as the module's; `null` on a leg other than its lock's. */
-    internal fun phoenixDemo(): PhoenixRouterFixture.Compiled? =
-        PhoenixRouterFixture.demo.getOrThrow()?.also { PhoenixCorpus(project, myFixture.testRootDisposable, it.project).setUp(module) }
+    /** The Phoenix project [compiled]'s files and dependencies as the module's; `null` on a leg other than its lock's. */
+    internal fun phoenixDemo(
+        compiled: Result<PhoenixRouterFixture.Compiled?> = PhoenixRouterFixture.demo,
+    ): PhoenixRouterFixture.Compiled? =
+        compiled.getOrThrow()?.also { PhoenixCorpus(project, myFixture.testRootDisposable, it.project).setUp(module) }
 
     /** Where Go to Declaration at [marked] in the [CALLER] lands: each target as [render] writes it, sorted. */
     protected fun destinations(marked: String, render: (PsiElement) -> String = this::place): String {

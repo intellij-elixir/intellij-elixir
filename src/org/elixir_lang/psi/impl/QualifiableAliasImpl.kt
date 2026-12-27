@@ -21,6 +21,7 @@ import org.elixir_lang.psi.impl.call.maybeModularNameToModulars
 import org.elixir_lang.psi.operation.Normalized.operatorIndex
 import org.elixir_lang.psi.operation.Operation
 import org.elixir_lang.reference.Module
+import org.elixir_lang.reference.resolver.Module as ModuleResolver
 import org.jetbrains.annotations.Contract
 
 @RequiresReadLock
@@ -168,14 +169,25 @@ fun QualifiableAlias.multipleAliasesMember(): MultipleAliasesMember? {
 fun QualifiableAlias.nameQualifier(): PsiElement? =
     multipleAliasesMember()?.qualifier ?: (this as? QualifiedAlias)?.qualifier()
 
+/**
+ * The modulars this alias names as written. A route made of it is read only where the alias itself is asked about, as
+ * [referredModulars]: reading one expands the whole file, and this is asked in every file a search visits.
+ */
 fun QualifiableAlias.maybeModularNameToModulars(maxScope: PsiElement): Set<PsiNamedElement> =
     if (!recursiveKernelImport(maxScope)) {
-        /* need to construct reference directly as qualified aliases don't return a reference except for the
-           outermost */
-        reference?.toModulars()
+        writtenReference()?.toModulars()
     } else {
         null
     } ?: emptySet()
+
+/** The modulars this alias refers to: those of each module a Phoenix route made of it goes to, else those it names as written. */
+fun QualifiableAlias.referredModulars(): Set<PsiNamedElement> = reference?.toModulars() ?: emptySet()
+
+/** This alias's [cachedReference], resolved to the module it names as written. */
+internal fun QualifiableAlias.writtenReference(): PsiPolyVariantReference? =
+    CachedValuesManager.getCachedValue(this) {
+        CachedValueProvider.Result.create(cachedReference()?.let { Module(this, ModuleResolver.Written) }, this)
+    }
 
 @Contract(pure = true)
 private fun QualifiableAlias.recursiveKernelImport(maxScope: PsiElement): Boolean =

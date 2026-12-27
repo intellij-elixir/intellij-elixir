@@ -1,6 +1,7 @@
 package org.elixir_lang.expander
 
 import com.intellij.openapi.util.TextRange
+import org.elixir_lang.declaration.RouteArgument
 import org.elixir_lang.lowering.ElixirAst
 
 /**
@@ -70,6 +71,21 @@ internal data class ExpansionResult(
 
     /** The routes the module's `@phoenix_routes` holds, kept once read; `null` where it is absent or unknown. */
     val routes: List<RouteReader.Route>? by lazy(LazyThreadSafetyMode.PUBLICATION) { RouteReader.routes(this) }
+
+    /** What each node the [routes]' modules and actions were made from is to them, by its origin, kept once read. */
+    val routeArguments: Map<TextRange, Set<RouteArgument>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val arguments = HashMap<TextRange, MutableSet<RouteArgument>>()
+
+        for (route in routes.orEmpty()) {
+            val module = route.module ?: continue
+            for ((argument, action) in listOf(module to null, route.action to route.action?.name?.atomValue())) {
+                val origin = argument?.origin ?: continue
+                arguments.getOrPut(origin, ::HashSet) += RouteArgument(module.name.atomValue(), action, route.live)
+            }
+        }
+
+        arguments
+    }
 
     /**
      * One body.

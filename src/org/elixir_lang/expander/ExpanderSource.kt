@@ -51,6 +51,7 @@ import org.elixir_lang.declaration.Head
 import org.elixir_lang.declaration.IndexOnly
 import org.elixir_lang.declaration.Reach
 import org.elixir_lang.declaration.RecordedDoc
+import org.elixir_lang.declaration.RouteArgument
 import org.elixir_lang.declaration.SameFunction
 import org.elixir_lang.declaration.StructField
 import org.elixir_lang.declaration.Uncertain
@@ -71,6 +72,7 @@ import org.elixir_lang.declaration.canHaveRunMarker
 import org.elixir_lang.declaration.startLine
 import org.elixir_lang.declaration.testModule
 import org.elixir_lang.declaration.InvalidImport
+import org.elixir_lang.declaration.routedModules
 import org.elixir_lang.expander.interpreter.oneKnownTerm
 import org.elixir_lang.Module
 import org.elixir_lang.NameArity
@@ -1403,13 +1405,14 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     override fun qualifiedModule(call: Qualified): QualifiedModule {
         ThreadingAssertions.assertReadAccess()
 
-        return module(call.qualifier(), call, member = null)
+        return at(call)?.let { module(it, call.qualifier(), member = null) } ?: QualifiedModule.Unknown
     }
 
     /**
      * Held where a copy of the module [alias] names loads, absent only where none does and the env it was read in is
      * known; unknown where it can't say, as where a `quote` returns [alias] and the env outside the `quote` doesn't alias
      * its head ([isOpenQuoted]), the module's expansion compiled nothing, or no expansion is read.
+     * An alias a Phoenix route's module was made from names the module routed to, unknown where its routes differ in it.
      * A call's qualifier is read in the env the call is entered in, as Elixir expands it, and any other alias in its own;
      * a member of `Foo.{A}` names the module `Foo` names, with `A` nested in it, read in the env `Foo` is read in, which
      * no earlier member's alias has changed.
@@ -1419,24 +1422,22 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         ThreadingAssertions.assertReadAccess()
 
         val member = alias.multipleAliasesMember()
+        val at = at(qualifiedCallOf(alias) ?: member?.qualifier ?: alias) ?: return QualifiedModule.Unknown
+        val routed = routeArguments(at, alias).routedModules()
 
-        return module(alias, qualifiedCallOf(alias) ?: member?.qualifier ?: alias, member)
+        return when (routed.size) {
+            0 -> module(at, alias, member)
+            1 -> at(alias, readsEnv = false)?.let { held(it, routed.single()) } ?: QualifiedModule.Unknown
+            else -> QualifiedModule.Unknown
+        }
     }
 
     /**
-     * [module] for [qualifier], an alias or any other, read in the env [entrance] is entered in, where [member] is
-     * [qualifier] as a member of `Foo.{A}`.
+     * [module] for [qualifier], an alias or any other, read in the env at [at], where [member] is [qualifier] as a member
+     * of `Foo.{A}`.
      */
-    private fun module(
-        qualifier: PsiElement,
-        entrance: PsiElement,
-        member: MultipleAliasesMember?,
-    ): QualifiedModule {
-        val at = at(entrance) ?: return QualifiedModule.Unknown
-        val module = qualifierModule(at, qualifier, member) ?: return QualifiedModule.Unknown
-
-        return held(at, module)
-    }
+    private fun module(at: At, qualifier: PsiElement, member: MultipleAliasesMember?): QualifiedModule =
+        qualifierModule(at, qualifier, member)?.let { held(at, it) } ?: QualifiedModule.Unknown
 
     /** The call [alias] qualifies, `null` for an alias that is not a call's qualifier. */
     private fun qualifiedCallOf(alias: QualifiableAlias): Qualified? =
@@ -1523,6 +1524,17 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             present.hasInfo && ModuleExports.adds(ModuleExports.BEHAVIOUR_INFO) { present.behaviour },
         )
     }
+
+    @RequiresReadLock
+    override fun routeArguments(node: PsiElement): Set<RouteArgument> {
+        ThreadingAssertions.assertReadAccess()
+
+        return at(node, readsEnv = false)?.let { routeArguments(it, node) }.orEmpty()
+    }
+
+    /** What [node], in [at]'s file, is to each route made of it, in every module the file's expansion compiled. */
+    private fun routeArguments(at: At, node: PsiElement): Set<RouteArgument> =
+        ProjectModules.results(at.expansion).flatMapTo(HashSet()) { it.routeArguments[node.textRange].orEmpty() }
 
     /**
      * The value [read] takes where its file's expansion logged it: the reads whose `@` has [read]'s range as its origin,
