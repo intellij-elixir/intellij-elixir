@@ -658,9 +658,9 @@ defmodule Ecto.Query do
   defmacro from(expr, kw) do
     (
       if(Keyword.keyword?(kw)) do
-        raise(ArgumentError, "second argument to `from` must be a compile time keyword list")
-      else
         nil
+      else
+        raise(ArgumentError, "second argument to `from` must be a compile time keyword list")
       end
       {kw, as, prefix, hints} = collect_as_and_prefix_and_hints(kw, nil, nil, nil)
       {quoted, binds, count_bind} = Ecto.Query.Builder.From.build(expr, __CALLER__, as, prefix, hints)
@@ -1950,7 +1950,7 @@ defmodule Ecto.Query do
   """
   def recursive_ctes(%Ecto.Query{with_ctes: with_expr} = query, value) when :erlang.is_boolean(value) do
     (
-      with_expr = with_expr || x
+      with_expr = with_expr || %Ecto.Query.WithExpr{queries: [], recursive: false}
       with_expr = %{with_expr | recursive: value}
       %{query | with_ctes: with_expr}
     )
@@ -2224,9 +2224,9 @@ defmodule Ecto.Query do
   defp from([{type, expr} | t], env, count_bind, quoted, binds) when type === :lock or type === :where or type === :or_where or type === :select or type === :distinct or type === :order_by or type === :group_by or type === :windows or type === :having or type === :or_having or type === :limit or type === :offset or type === :preload or type === :update or type === :select_merge or type === :with_ctes do
     (
       quoted = if(Enum.all?(binds, fn {_, value} -> is_integer(value) end)) do
-        {:__block__, [], [{:=, [], [{:query, [], Ecto.Query}, quoted]}, :elixir_quote.dot([], {:__aliases__, [alias: false], [:Ecto, :Query]}, type, [{:query, [], Ecto.Query}, binds, expr], Ecto.Query)]}
-      else
         :elixir_quote.dot([], {:__aliases__, [alias: false], [:Ecto, :Query]}, type, [quoted, binds, expr], Ecto.Query)
+      else
+        {:__block__, [], [{:=, [], [{:query, [], Ecto.Query}, quoted]}, :elixir_quote.dot([], {:__aliases__, [alias: false], [:Ecto, :Query]}, type, [{:query, [], Ecto.Query}, binds, expr], Ecto.Query)]}
       end
       from(t, env, count_bind, quoted, binds)
     )

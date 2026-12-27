@@ -364,6 +364,37 @@ class MacroToStringTest {
         assertEquals("a not in (a || b)", Macro.toString(call("not", call("in", a, either))))
     }
 
+    /** As Elixir 1.19 and older store them. */
+    @Test
+    fun aConditionalKeepsItsBranches() {
+        val a = variable("a")
+        val b = variable("b")
+        val c = variable("c")
+        val either = falsyCase(a, b)
+
+        assertEquals("if(a) do\n  b\nelse\n  c\nend", Macro.toString(falsyCase(a, c, b)))
+        assertEquals("!a", Macro.toString(falsyCase(a, OtpErlangAtom("true"), OtpErlangAtom("false"))))
+        assertEquals("a || b", Macro.toString(either))
+        assertEquals("a || b || c", Macro.toString(falsyCase(either, c)))
+        assertEquals("(a || b) == c", Macro.toString(call("==", either, c)))
+        assertEquals("(a || b).c", Macro.toString(field(either, "c")))
+    }
+
+    /** `case subject do x when x in [false, nil] -> falsy; ... end`: [truthy] for any other value, else the value itself. */
+    private fun falsyCase(subject: OtpErlangObject, falsy: OtpErlangObject, truthy: OtpErlangObject? = null): OtpErlangTuple {
+        val x = variable("x")
+        fun isExactly(value: String) = erlang("=:=", x, OtpErlangAtom(value))
+
+        return caseOf(
+            subject,
+            arrow(listOf(call("when", x, erlang("orelse", isExactly("false"), isExactly("nil")))), falsy),
+            if (truthy == null) arrow(listOf(x), x) else arrow(listOf(variable("_")), truthy),
+        )
+    }
+
+    private fun erlang(function: String, vararg arguments: OtpErlangObject): OtpErlangTuple =
+        Macro.expr(remote("erlang", function).elementAt(0), OtpErlangList(), OtpErlangList(arguments))
+
     @Test
     fun aNotInIsGroupedAsAnOperand() {
         val a = variable("a")

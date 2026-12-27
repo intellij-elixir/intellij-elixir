@@ -576,9 +576,9 @@ defmodule Module do
           :ok
         true ->
           if(doc) do
-            :ok
-          else
             {:error, :private_doc}
+          else
+            :ok
           end
       end
     )
@@ -705,9 +705,9 @@ defmodule Module do
   def create(module, quoted, opts) when is_atom(module) and is_list(opts) do
     (
       if(Keyword.has_key?(opts, :file)) do
-        raise(ArgumentError, "expected :file to be given as option")
-      else
         nil
+      else
+        raise(ArgumentError, "expected :file to be given as option")
       end
       next = :elixir_module.next_counter(nil)
       line = Keyword.get(opts, :line, 0)
@@ -1155,15 +1155,15 @@ defmodule Module do
       assert_not_readonly!({:register_attribute, 3}, module)
       {set, bag} = data_tables_for(module)
       if(Keyword.get(options, :persist)) do
-        nil
-      else
         :ets.insert(bag, {:persisted_attributes, attribute})
+      else
+        nil
       end
       if(Keyword.get(options, :accumulate)) do
+        :ets.insert_new(set, {attribute, [], :accumulate}) || :ets.update_element(set, attribute, {3, :accumulate})
+      else
         :ets.insert_new(bag, {:warn_attributes, attribute})
         :ets.insert_new(set, {attribute, nil, :unset})
-      else
-        :ets.insert_new(set, {attribute, [], :accumulate}) || x
       end
       :ok
     )
@@ -1347,7 +1347,7 @@ defmodule Module do
   end
 
   defp assert_not_compiled!(function_name_arity, module, extra_msg) do
-    open?(module) || x
+    open?(module) || raise(ArgumentError, assert_not_compiled_message(function_name_arity, module, extra_msg))
   end
 
   defp assert_not_compiled_message({function_name, arity}, module, extra_msg) do
@@ -1530,10 +1530,10 @@ defmodule Module do
 
   defp compile_doc(_table, _ctx, line, kind, name, arity, _args, _body, doc, _meta, env, _impl) when kind === :defp or kind === :defmacrop do
     if(doc) do
-      nil
-    else
       message = <<String.Chars.to_string(kind)::binary(), " "::binary(), String.Chars.to_string(name)::binary(), "/"::binary(), String.Chars.to_string(arity)::binary(), " is private, "::binary(), "@doc attribute is always discarded for private functions/macros/types"::binary()>>
       IO.warn(message, Macro.Env.stacktrace(%{env | line: line}))
+    else
+      nil
     end
   end
 
@@ -1544,9 +1544,9 @@ defmodule Module do
       case(:ets.lookup(table, key)) do
         [] ->
           doc = if(is_nil(doc) && impl) do
-            doc
-          else
             false
+          else
+            doc
           end
           :ets.insert(table, {key, ctx, line, signature, doc, doc_meta})
         [{_, current_ctx, current_line, current_sign, current_doc, current_doc_meta}] ->
@@ -1565,9 +1565,9 @@ defmodule Module do
               current_doc
           end
           doc = if(is_nil(doc) && impl) do
-            doc
-          else
             false
+          else
+            doc
           end
           doc_meta = Map.merge(current_doc_meta, doc_meta)
           :ets.insert(table, {key, ctx, current_line, signature, doc, doc_meta})
@@ -1655,9 +1655,9 @@ defmodule Module do
   defp format_callback(callback, kind, module) do
     (
       protocol_or_behaviour = if(protocol?(module)) do
-        "behaviour "
-      else
         "protocol "
+      else
+        "behaviour "
       end
       <<format_definition(kind, callback)::binary(), " required by "::binary(), protocol_or_behaviour::binary(), Kernel.inspect(module)::binary()>>
     )

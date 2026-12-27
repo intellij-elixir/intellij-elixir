@@ -384,7 +384,7 @@ object Macro {
                             if (arguments.arity() == 2) {
                                 val (left, right) = arguments
 
-                                receiverToString(left) + toString(OtpErlangList(right))
+                                "${receiverToString(left)}[${toString(right)}]"
                             } else {
                                 null
                             }
@@ -1686,7 +1686,7 @@ object Macro {
     ): T? =
         ifCaseTo(term) { argument, clauses ->
             if (clauses.arity() == 2) {
-                ifFalsyCaseClauseTo(clauses.elementAt(0)) { _, _ ->
+                ifFalsyCaseClauseTo(clauses.elementAt(0)) { _, falsyOutput ->
                     ifCaseClauseTo(clauses.elementAt(1)) { passThroughInput, passThroughOutput ->
                         if (passThroughInput is OtpErlangList && passThroughInput.arity() == 1 && passThroughInput.elementAt(
                                 0
@@ -1698,7 +1698,7 @@ object Macro {
                                     OtpErlangList(""),
                                     otpErlangList(
                                         argument,
-                                        passThroughOutput
+                                        falsyOutput
                                     )
                                 )
                             )
@@ -1870,9 +1870,9 @@ object Macro {
     private inline fun <T> ifIfRewriteTo(term: OtpErlangObject, crossinline transformer: (OtpErlangObject) -> T?): T? =
         ifCaseTo(term) { condition, clauses ->
             if (clauses.arity() == 2) {
-                ifFalsyCaseClauseTo(clauses.elementAt(0)) { _, trueBranch ->
-                    ifDefaultClauseReturn(clauses.elementAt(1))?.let { falseBranch ->
-                        if (trueBranch == OtpErlangAtom("true") && falseBranch == OtpErlangAtom("false")) {
+                ifFalsyCaseClauseTo(clauses.elementAt(0)) { _, falsyOutput ->
+                    ifDefaultClauseReturn(clauses.elementAt(1))?.let { truthyOutput ->
+                        if (falsyOutput == OtpErlangAtom("true") && truthyOutput == OtpErlangAtom("false")) {
                             transformer(
                                 otpErlangTuple(
                                     OtpErlangAtom("!"),
@@ -1888,8 +1888,8 @@ object Macro {
                                     otpErlangList(
                                         condition,
                                         otpErlangList(
-                                            otpErlangTuple(OtpErlangAtom("do"), trueBranch),
-                                            otpErlangTuple(OtpErlangAtom("else"), falseBranch)
+                                            otpErlangTuple(OtpErlangAtom("do"), truthyOutput),
+                                            otpErlangTuple(OtpErlangAtom("else"), falsyOutput)
                                         )
                                     )
                                 )

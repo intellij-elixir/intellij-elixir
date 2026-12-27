@@ -109,7 +109,7 @@ internal fun CodeInsightTestFixture.addCompiledSource(source: String, sources: L
 internal const val LIBRARY_SOURCE = "lib_source.ex"
 
 /** The list [code], compiled by the leg's Elixir, sends the probe. */
-private fun compiledList(code: String): List<OtpErlangObject> {
+internal fun compiledList(code: String): List<OtpErlangObject> {
     val compiled = Quoter.compile(code, 60.seconds)
 
     assertEquals("compile ${compiled.diagnostics}", OtpErlangAtom("ok"), compiled.status)

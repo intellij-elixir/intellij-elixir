@@ -1,9 +1,12 @@
 package org.elixir_lang.beam.decompiler
 
+import com.ericsson.otp.erlang.OtpErlangBinary
 import org.elixir_lang.beam.Decompiler
 import org.elixir_lang.documentation.CompiledBuild
 import org.elixir_lang.documentation.addCompiledLibrary
+import org.elixir_lang.documentation.compiledList
 import org.elixir_lang.expander.LegSdkFixtureTestCase
+import org.elixir_lang.expander.elixirString
 import org.elixir_lang.intellij_elixir.Quoter
 import kotlin.time.Duration.Companion.seconds
 
@@ -30,7 +33,47 @@ class DecompiledExpressionTest : LegSdkFixtureTestCase() {
         "x = a + b",
     )
 
+    fun testAnAccessKeyIsNotPrintedAsAList() = assertDecompiledAsWritten("a[65]", "a[[b, c]]", "a[{:b, c}]")
+
     fun testANameEndingInEndIsNotGrouped() = assertDecompiledAsWritten("line_end - a", "a.backend + b")
+
+    /** How these are printed depends on the Elixir that compiled them. */
+    fun testAConditionalGivesWhatItsSourceGives() {
+        val written = listOf(
+            "if a, do: b, else: c",
+            "if a, do: b",
+            "unless a, do: b, else: c",
+            "if a || b, do: b, else: if(c, do: a, else: b)",
+            "!a",
+            "a || b",
+            "a || b || c",
+            "a && b",
+            "(a || b) && c",
+            "a || (b && c)",
+            "(a || b) == c",
+            "(a && b) == c",
+        )
+
+        assertEquals(answers(written), answers(decompiledBodies(written)))
+    }
+
+    /** What each of [expressions] gives for every combination of a few values of `a`, `b` and `c`. */
+    private fun answers(expressions: List<String>): String =
+        compiledList(
+            """
+            answers = fn expression ->
+              try do
+                for a <- [nil, false, 1], b <- [false, 2], c <- [nil, 3] do
+                  expression |> Code.eval_string(a: a, b: b, c: c) |> elem(0)
+                end
+              rescue
+                error -> error
+              end
+            end
+
+            IntellijElixir.Quoter.Probe.send(__ENV__, Enum.map([${expressions.joinToString { elixirString(it) }}], &inspect(answers.(&1))))
+            """.trimIndent()
+        ).joinToString("\n") { (it as OtpErlangBinary).binaryValue().decodeToString() }
 
     private fun assertDecompiledAsWritten(vararg expressions: String) =
         assertEquals(expressions.joinToString("\n"), decompiledBodies(expressions.toList()).joinToString("\n"))
