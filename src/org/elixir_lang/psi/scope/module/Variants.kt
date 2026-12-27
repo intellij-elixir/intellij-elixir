@@ -159,12 +159,11 @@ class Variants private constructor(
      * as the index's keys can't be read by scope.
      */
     class ProjectFirst(private val project: Project) : LookupElementWeigher("elixirProjectModuleFirst") {
-        private val content = ProjectScope.getContentScope(project)
         private val libraryOnly = ConcurrentHashMap<String, Boolean>()
 
         override fun weigh(element: LookupElement): Boolean =
             (element.`object` as? OfferedModule)?.name?.let { name ->
-                libraryOnly.computeIfAbsent(name) { indexedIn(it, project, content).none() }
+                libraryOnly.computeIfAbsent(name) { isLibraryOnly(it, project) }
             } ?: false
     }
 
@@ -412,6 +411,10 @@ private fun walkInScope(processor: Module, entrance: PsiElement) {
 /** The first segment of the alias [name], itself where it has no qualifier: `Hello` of `Hello.World`. */
 internal fun firstSegment(name: PsiElement): PsiElement =
     generateSequence(name) { (it as? QualifiedAlias)?.qualifier() }.last()
+
+/** Whether no file in [project]'s content defines a module named [name], so only its libraries may. */
+internal fun isLibraryOnly(name: String, project: Project): Boolean =
+    indexedIn(name, project, ProjectScope.getContentScope(project)).none()
 
 /** The files in [scope] a module named [name] is indexed in; reads file ids, resolving nothing. */
 internal fun indexedIn(name: String, project: Project, scope: GlobalSearchScope): Sequence<VirtualFile> =
