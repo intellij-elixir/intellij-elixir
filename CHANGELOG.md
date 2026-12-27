@@ -428,6 +428,9 @@
 
 ### Bug Fixes
 
+- [#5261](https://github.com/intellij-elixir/intellij-elixir/pull/5261) [@sh41](https://github.com/sh41)
+  - **A call into an umbrella app that the caller's app doesn't depend on says so, and a quick fix adds it to `deps`.** Refs [#5156](https://github.com/intellij-elixir/intellij-elixir/issues/5156).
+  - **"Elixir references" says when a remote call names a function that exists but is private.** Refs [#5154](https://github.com/intellij-elixir/intellij-elixir/issues/5154).
 - [#5243](https://github.com/intellij-elixir/intellij-elixir/pull/5243) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, a function that a compiled library's `use` writes, such as `Repo.insert`, is found where the library writes it.** Go to Declaration opens its `def` in the library's source, and not the decompiled macro. Parameter Info, Quick Documentation, completion and parameter hints show its own argument names in place of `arg1, arg2`, with the library's source attached or without, as they do for a function that `EEx.function_from_string` defines in a `use`. A function with no `@doc` that replaces a default the `use` hides says "Not part of the public API" in Quick Documentation. One that a `@before_compile` callback writes, or that is in a module a `use` writes, shows the docs of the `@callback` it implements. Refs [#4746](https://github.com/intellij-elixir/intellij-elixir/issues/4746).
   - **With "Run the expander" on, parameter hints show at every arity of a function with a default argument that a `use` writes, where the module replaces only the largest.** Quick Documentation on a `defdelegate` no longer takes the docs of `f/3` for those of a function `f/2` that has none, so it shows the docs of the `@callback` the delegation implements. Refs [#4746](https://github.com/intellij-elixir/intellij-elixir/issues/4746).
