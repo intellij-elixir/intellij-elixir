@@ -47,7 +47,7 @@ import org.elixir_lang.heex.xml.ComponentTagName
 import org.elixir_lang.heex.xml.HeexComponentResolver
 import org.elixir_lang.injection.PsiLanguageInjectionHost
 import org.elixir_lang.model.psi.alias.AliasSymbol
-import org.elixir_lang.model.psi.atom.AtomReference
+import org.elixir_lang.model.psi.atom.contentTextRange
 import org.elixir_lang.model.psi.callback.Callback
 import org.elixir_lang.model.psi.callback.CallbackImplementation
 import org.elixir_lang.model.psi.function.FunctionArityKeywordPairReference
@@ -583,19 +583,15 @@ internal object ElixirUsageQueries {
     @RequiresReadLock
     private fun atomUsage(leaf: PsiElement, matches: (definition: PsiElement, atom: PsiElement) -> Boolean): PsiUsage? {
         val atom = PsiTreeUtil.getParentOfType(leaf, ElixirAtom::class.java, false) ?: return null
-        // The reference's range is the name between the colon and any quotes, however many tokens an escape splits
-        // it into, so a rename replaces the name and not the leaf that happened to be handed on.
-        val reference = PsiSymbolReferenceService.getService()
-            .getReferences(atom)
-            .filterIsInstance<AtomReference>()
-            .firstOrNull() ?: return null
         val use = Use.mfa(atom) ?: return null
         // An atom at an arity its definition doesn't take still names it, so an invalid result counts too.
         if (results(use).mapNotNull { it.element }.none { matches(it, atom) }) return null
 
         return ElixirPsiUsage.create(
             atom,
-            reference.absoluteRange.shiftLeft(atom.textRange.startOffset),
+            // The name between the colon and any quotes, however many tokens an escape splits it into, so a rename
+            // replaces the name and not the leaf that happened to be handed on.
+            contentTextRange(atom),
             declaration = false,
             usageType = CALL
         )
