@@ -124,7 +124,12 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
     internal fun phoenixDemo(
         compiled: Result<PhoenixRouterFixture.Compiled?> = PhoenixRouterFixture.demo,
     ): PhoenixRouterFixture.Compiled? =
-        compiled.getOrThrow()?.also { PhoenixCorpus(project, myFixture.testRootDisposable, it.project).setUp(module) }
+        compiled.getOrThrow()?.also {
+            PhoenixCorpus(project, myFixture.testRootDisposable, it.project).setUp(module)
+            // The project's `mix.exs` starts a sync of its dependencies, whose write would cancel a resolve under way.
+            MixSyncTestHelpers.awaitMixDepsSyncs(project)
+            IndexingTestUtil.waitUntilIndexesAreReady(project)
+        }
 
     protected fun demoRoot(): VirtualFile = LocalFileSystem.getInstance().findFileByIoFile(PhoenixRouterFixture.demo.getOrThrow()!!.project)!!
 
