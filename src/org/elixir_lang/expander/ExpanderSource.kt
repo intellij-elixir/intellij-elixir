@@ -458,17 +458,30 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val variable = call is UnqualifiedNoArgumentsCall<*> && use.arity == 0
         if (ectoName(call) == null || name == null || variable) return calledInEnv(at, use)
 
-        val reached = queryModules(at, call).asSequence()
-            .map { module ->
-                inModule(at, module, name, use.arity, imports = false, emptySet())
-                    .filter { Applicability.remotelyCallable(it.defined.declaration.capabilities) }
-            }
-            .firstOrNull { it.isNotEmpty() }
-            ?.map { it.copy(reach = Reach.IMPORT) }
-            ?: return calledInEnv(at, use)
+        val reached = queryDefined(at, call, name, use.arity)
+            .flatMap { held(at, it, name, use.arity, remote = true, emptySet()) }
+            .map { it.copy(reach = Reach.IMPORT) }
+            .ifEmpty { return calledInEnv(at, use) }
         if (reached.any { it.defined.admits(use.arity) }) return reached
 
         return reached + calledInEnv(at, use, readsIndex = false)
+    }
+
+    /**
+     * What the modules of the Ecto query [element] is written in ([queryModules]) define [name] as, or every name when it
+     * is `null`: each name's public definitions in the first module that has one. [arity] is as [definedIn] takes it.
+     */
+    private fun queryDefined(at: At, element: PsiElement, name: String?, arity: Int?): List<Defined> {
+        val defined = ArrayList<Defined>()
+        for (module in queryModules(at, element)) {
+            if (name != null && defined.isNotEmpty()) break
+            val names = defined.mapTo(HashSet()) { it.declaration.name }
+            definedIn(at, at.locate(module), module, name, arity).filterTo(defined) {
+                it.declaration.name !in names && Applicability.remotelyCallable(it.declaration.capabilities)
+            }
+        }
+
+        return defined
     }
 
     /**
@@ -1172,7 +1185,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * those of each module it is injected into, and its imports those there as well as the `quote`'s; where nothing
      * places [position]'s body, what that body writes ([ownBodyDefined]); and, where [prefix] is typed and [indexWanted]
      * reads the index, its definitions of each name starting with [prefix], as [called] reads one name, each
-     * [offeredOnce].
+     * [offeredOnce]. In an Ecto query, what its modules ([queryModules]) define comes first, and the index isn't read.
      */
     private fun visibleAt(position: PsiElement, basis: Basis, prefix: String = ""): List<Visible> {
         val at = at(position, basis, readsEnv = true) ?: return emptyList()
@@ -1182,7 +1195,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val own = (if (quoted) definedWhereQuoted(at, placed) else ownDefined(at, null)) +
             if (placesNothing(at, quoted, placed)) ownBodyDefined(position) { startsWithTyped(it, prefix, at.file) } else emptyList()
         val isOwn = isOwn(at)
-        val wanted = indexWanted(at, isOwn, quoted)
+        val query = queryDefined(at, position, name = null, arity = null)
+        val wanted = if (query.isEmpty()) indexWanted(at, isOwn, quoted) else null
         // Quoted code calls what an import where the `quote` is written brings in, else one where it is injected.
         val imported = importedDefined(at, at.file, at.env.imports, null).let { here ->
             if (quoted) here + importedWhereQuoted(at, placed) else here
@@ -1200,6 +1214,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         }
 
         return buildList {
+            query.mapTo(this) { visible(it, null) }
             own.mapTo(this) { visible(it, null, at.uncertain) }
             imported.mapTo(this) { (defined, _, _, arities) ->
                 visible(defined, importedArities(defined.declaration.arity) { it in arities }, at.uncertain)

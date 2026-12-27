@@ -1,14 +1,20 @@
 package org.elixir_lang.expander
 
+import com.intellij.codeInsight.lookup.LookupElement
+import com.intellij.codeInsight.lookup.impl.LookupImpl
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
 import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
 import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl.SelectionAndCaretMarkupApplyPolicy.UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY
+import org.elixir_lang.code_insight.completion.chooseItem
+import org.elixir_lang.code_insight.completion.shownLookup
+import org.elixir_lang.code_insight.completion.shownLookupStrings
 import org.elixir_lang.code_insight.gtduNavigationInInjectionAtCaret
 import org.elixir_lang.code_insight.parameterInfoSignaturesAtCaret
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.expander.ExpanderSourceRows.locationOf
+import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.model.psi.config.caret
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.call.Call
@@ -434,6 +440,81 @@ class EctoQueryNameTest : LegSdkFixtureTestCase() {
         )
     }
 
+    fun testCompletionInASelectOffersTheApisCount() {
+        demo() ?: return
+        callerModule("from(b in Book, select: cou)")
+
+        assertEquals(COUNTS, offered("select: cou<caret>)", "count"))
+    }
+
+    fun testCompletionInAWhereInsertsFragmentsParameters() {
+        demo() ?: return
+        callerModule("""from(b in Book, where: like(b.title, "a%") and fra)""")
+
+        assertEquals(listOf("Ecto.Query.API.fragment/1"), offered("and fra<caret>)", "fragment"))
+        assertInserted("fragment", """and fragment(fragments))""")
+    }
+
+    fun testCompletionInAWhereOffersTheProjectsMacro() {
+        demo() ?: return
+        callerModule("from(b in Book, where: low)")
+
+        assertEquals(listOf("Shelf.Macros.lower/1"), offered("where: low<caret>)", "lower"))
+        assertInserted("lower", "where: lower(x))")
+    }
+
+    fun testCompletionUnderAPinOffersTheModulesOwn() {
+        demo() ?: return
+        callerModule("from(b in Book, where: b.id == ^lim)")
+
+        assertEquals(listOf("Caller.limit_of/1"), offered("^lim<caret>)", "limit_of"))
+    }
+
+    fun testCompletionBelowAnUnfinishedQueryOffersTheApisCount() {
+        demo() ?: return
+        callerModule(
+            "from(b in Book, select: cou)",
+            definitions = "  def earlier do\n    from(b in Book, where: b.id == 1\n  end",
+        )
+
+        assertEquals(COUNTS, offered("select: cou<caret>)", "count"))
+    }
+
+    fun testCompletionPastALineThatDoesNotCompileOffersTheApisCount() {
+        demo() ?: return
+        callerModule("from(b in Book, select: cou)", definitions = STOP)
+
+        assertEquals(COUNTS, offered("select: cou<caret>)", "count"))
+    }
+
+    fun testCompletionInASourcePastAStopOffersTheModulesOwn() {
+        demo() ?: return
+        callerModule("from(b in my_sc)", definitions = "$STOP\n  def my_scope(q), do: q")
+
+        assertEquals(listOf("Caller.my_scope/1"), offered("my_sc<caret>)", "my_scope"))
+    }
+
+    fun testCompletionAfterAnAliasSourceOffersNoneOfEctos() = assertNoneOfEctos("from(b in Book )", "Book <caret>)")
+
+    fun testCompletionAfterAnAliasSourcePastAStopOffersNoneOfEctos() =
+        assertNoneOfEctos("from(b in Book )", "Book <caret>)", STOP)
+
+    fun testCompletionAfterAStringSourceOffersNoneOfEctos() =
+        assertNoneOfEctos("""from(b in "books" )""", "\"books\" <caret>)")
+
+    fun testCompletionAfterAStringSourcePastAStopOffersNoneOfEctos() =
+        assertNoneOfEctos("""from(b in "books" )""", "\"books\" <caret>)", STOP)
+
+    fun testCompletionAfterAWheresSourceOffersNoneOfEctos() = assertNoneOfEctos("where(Book )", "where(Book <caret>)")
+
+    fun testCompletionAfterAWheresSourcePastAStopOffersNoneOfEctos() =
+        assertNoneOfEctos("where(Book )", "where(Book <caret>)", STOP)
+
+    fun testCompletionAfterAnOperatorOffersNoneOfEctos() = assertNoneOfEctos("where(Book |)", "where(Book |<caret>)")
+
+    fun testCompletionAfterAnOperatorPastAStopOffersNoneOfEctos() =
+        assertNoneOfEctos("where(Book |)", "where(Book |<caret>)", STOP)
+
     fun testParameterInfoOfACountListsTheApisHeads() {
         demo() ?: return
         callerModule("from(b in Book, select: count(")
@@ -449,6 +530,12 @@ class EctoQueryNameTest : LegSdkFixtureTestCase() {
 
         assertEquals(listOf("values, types"), myFixture.parameterInfoSignaturesAtCaret())
     }
+
+    fun testCompletionInAFromsValuesAsItIsTypedOffersNoneOfEctos() =
+        assertNoneOfEctos("from(v in values())", "values(<caret>", STOP)
+
+    fun testCompletionInAJoinsValuesAsItIsTypedOffersNoneOfEctos() =
+        assertNoneOfEctos("from(a in Book, join: v in values(), on: true)", "values(<caret>", STOP)
 
     /** The Phoenix project with the expander on, `null` on a leg other than its lock's. */
     private fun demo(): PhoenixRouterFixture.Compiled? = phoenixDemo()?.also { enableExpander(testRootDisposable) }
@@ -577,6 +664,39 @@ class EctoQueryNameTest : LegSdkFixtureTestCase() {
         return "$module.${nameArity.name}/${nameArity.arityInterval.maximum}"
     }
 
+    /** The definitions completion offers as [name] at [marked] in the caller. */
+    private fun offered(marked: String, name: String): List<String> {
+        myFixture.caret(file(CALLER), marked)
+
+        return myFixture.shownLookup().items
+            .filter { it.lookupString == name }
+            .map(::definitionOf)
+            .sorted()
+    }
+
+    private fun definitionOf(item: LookupElement): String =
+        read { item.psiElement?.let(::definitionAt) ?: "no definition" }
+
+    /** That accepting the item [name] of the open lookup leaves [written] in the file. */
+    private fun assertInserted(name: String, written: String) {
+        myFixture.chooseItem(null, name)
+
+        assertTrue(myFixture.editor.document.text, written in myFixture.editor.document.text)
+    }
+
+    private fun assertNoneOfEctos(body: String, marked: String, definitions: String = "") {
+        demo() ?: return
+        callerModule(body, definitions = definitions)
+        myFixture.caret(file(CALLER), marked)
+        myFixture.shownLookupStrings()
+        val offered = (myFixture.lookup as? LookupImpl)?.items.orEmpty().map(::definitionOf)
+
+        assertEquals(
+            emptyList<String>(),
+            offered.filter { it.startsWith("Ecto.Query.API.") || it.startsWith("Ecto.Query.WindowAPI.") },
+        )
+    }
+
     private companion object {
         const val IMPORTS = "  import Ecto.Query\n  import Shelf.Macros, only: [lower: 1, coalesce: 3]"
         const val STOP = "  def stop, do: %NoSuchStruct{a: 1}"
@@ -587,6 +707,7 @@ class EctoQueryNameTest : LegSdkFixtureTestCase() {
         const val NESTED = "from(b in Book, select: count(b.id) |> over(order_by: max(b.pages)))"
         const val DYNAMIC = """from(b in Book, where: ^dynamic([b], like(b.title, "a%")))"""
         const val JOINED = """from(b in Book, join: a in assoc(b, :author), on: like(a.title, "a%"))"""
+        val COUNTS = listOf("Ecto.Query.API.count/0", "Ecto.Query.API.count/1", "Ecto.Query.API.count/2")
     }
 }
 
