@@ -133,7 +133,7 @@ class RecordedSignature(
                     }
                 "__CALLER__", "__DIR__", "__ENV__", "__MODULE__", "__STACKTRACE__", "%{}" -> name
                 "%" -> "%struct{}"
-                else -> printed(name, parameters)
+                else -> printed(name, parameters, clauses.first().head)
             }
 
             return RecordedSignature(parameters.map(Parameter::text), text, namesRecorded = true)
@@ -150,9 +150,9 @@ class RecordedSignature(
             val name = first.candidate.declaration.name
             val module = first.declaringModuleName()
             if (found.all { it.head.placed }) {
-                val clauses = found.flatMap { clauses(it, full) ?: return stub(name, full) }
+                val clauses = found.flatMap { clauses(it, full) ?: return stub(name, full, first.element) }
 
-                return of(module, name, full, clauses) ?: stub(name, full)
+                return of(module, name, full, clauses) ?: stub(name, full, first.element)
             }
             // A head with defaults is a find at each arity they add, but one clause of the function.
             val clauses = found
@@ -231,11 +231,12 @@ class RecordedSignature(
         private fun parameters(head: PsiElement): List<PsiElement>? =
             (CallDefinitionHead.strip(head) as? Call)?.let { CallDefinitionHead.parameters(it).orEmpty().toList() }
 
-        /** [name] at [arity] with the names `Macro.generate_arguments/2` gives, as a decompiled stub has them. */
-        private fun stub(name: String, arity: Int): RecordedSignature {
+        /** [name] at [arity], declared [at], with the names `Macro.generate_arguments/2` gives, as a decompiled stub has them. */
+        @RequiresReadLock
+        private fun stub(name: String, arity: Int, at: PsiElement): RecordedSignature {
             val parameters = generatedArguments(arity).map { Variable(it, true) }
 
-            return RecordedSignature(parameters.map(Parameter::text), printed(name, parameters), namesRecorded = false)
+            return RecordedSignature(parameters.map(Parameter::text), printed(name, parameters, at), namesRecorded = false)
         }
 
         /**
@@ -389,33 +390,31 @@ private fun merged(older: Parameter, newer: Parameter, position: Int): Parameter
         else -> Variable("arg$position", true)
     }
 
-/** `Code.quoted_to_algebra/2` of a call to [name] with [parameters], as `signature_to_binary` prints it. */
-private fun printed(name: String, parameters: List<Parameter>): String {
+/** `Code.quoted_to_algebra/2` of a call to [name] with [parameters], as `signature_to_binary` prints it at [at]'s language level. */
+@RequiresReadLock
+private fun printed(name: String, parameters: List<Parameter>, at: PsiElement): String {
     val operands = parameters.map { if (it is Defaulted) "(${it.text})" else it.text }
     val call = "$name(${parameters.joinToString(", ", transform = Parameter::text)})"
+    val level = { ElixirLanguageLevelResolver.languageLevelFor(at) }
 
     return when (operands.size) {
         1 ->
             when {
+                (name == "not" || name == "&") && !ElixirLanguageFeature.MACRO_TO_STRING_FORMATS.isSufficient(level()) -> call
                 name == "not" -> "not ${operands[0]}"
-                Identifier.unaryOperator(name) != null -> "$name${operands[0]}"
+                Identifier.unaryOperator(name, level) != null -> "$name${operands[0]}"
                 else -> call
             }
         2 ->
             when {
                 name == ".." -> "${operands[0]}..${operands[1]}"
-                isBinaryOperator(name) -> "${operands[0]} $name ${operands[1]}"
+                InspectAtom.isBinaryOperator(name, level) -> "${operands[0]} $name ${operands[1]}"
                 else -> call
             }
-        3 -> if (name == "..//") "${operands[0]}..${operands[1]}//${operands[2]}" else call
+        3 -> if (name == "..//" && InspectAtom.parsedAt(name, level)) "${operands[0]}..${operands[1]}//${operands[2]}" else call
         else -> call
     }
 }
-
-/** An operator Elixir writes between its two operands; `+` and `-` are also unary, the rest of the unary ones only so. */
-private fun isBinaryOperator(name: String): Boolean =
-    InspectAtom.classify(name).let { it == InspectAtom.Class.UNQUOTED_OPERATOR || it == InspectAtom.Class.QUOTED_OPERATOR } &&
-        (Identifier.unaryOperator(name) == null || name == "+" || name == "-")
 
 @RequiresReadLock
 internal fun attributeValue(use: PsiElement): PsiElement? = attributeDeclaration(use)?.moduleAttributeValue()

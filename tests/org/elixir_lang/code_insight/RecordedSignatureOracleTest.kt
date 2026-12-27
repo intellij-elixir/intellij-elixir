@@ -11,6 +11,7 @@ import org.elixir_lang.expander.legLevel
 import org.elixir_lang.expander.utf8
 import org.elixir_lang.expander.withEex
 import org.elixir_lang.intellij_elixir.Quoter
+import org.elixir_lang.language_level.ElixirLanguageFeature.POWER_OPERATOR
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import kotlin.time.Duration.Companion.seconds
 
@@ -272,6 +273,35 @@ class RecordedSignatureOracleTest : PlatformTestCase() {
         """,
         "-/1"
     )
+
+    /** With its operand in parentheses before 1.13. */
+    fun testNotAndCaptureOfOneOperand() = assertRecorded(
+        """
+        import Kernel, except: [not: 1]
+
+        def unquote(:not)(a), do: a
+        def unquote(:&)(a), do: a
+        """,
+        "not/1", "&/1"
+    )
+
+    fun testADotIsWrittenBetweenItsOperands() = assertRecorded("def unquote(:.)(a, b), do: {a, b}", "./2")
+
+    /** A unary operator from 1.17, and a call's name before. */
+    fun testAnEllipsisOfOneOperand() = assertRecorded("def unquote(:...)(a), do: a", ".../1")
+
+    /** An operator from 1.13, and a call's name before. */
+    fun testAPowerOfTwoOperands() = assertRecorded("def unquote(:\"**\")(a, b), do: {a, b}", "**/2")
+
+    /** An operator from 1.12, and a call's name before. */
+    fun testASteppedRangeOfThreeOperands() = assertRecorded("def unquote(:\"..//\")(a, b, c), do: {a, b, c}", "..///3")
+
+    /** Elixir 1.13 and newer don't compile it. */
+    fun testAnArrowIsACallsName() {
+        if (POWER_OPERATOR.isSufficient(legLevel())) return
+
+        assertRecorded("def unquote(:->)(a, b), do: {a, b}", "->/2")
+    }
 
     fun testNameThatIsNoIdentifier() = assertRecorded("def unquote(:\"weird name\")(a), do: a", "weird name/1")
 

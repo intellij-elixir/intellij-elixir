@@ -61,7 +61,11 @@ object InspectAtom {
 
     /** Whether [name] is an operator of [level]. */
     internal fun isOperator(name: String, level: ElixirLanguageLevel): Boolean =
-        Identifier.unaryOperator(name) { level } != null || name in BINARY_OPERATORS
+        Identifier.unaryOperator(name) { level } != null || isBinaryOperator(name) { level }
+
+    /** Whether [name] is a binary operator of [level], which is read only for a name [PARSED_FROM] has. */
+    internal fun isBinaryOperator(name: String, level: () -> ElixirLanguageLevel): Boolean =
+        name in BINARY_OPERATORS && parsedAt(name, level)
 
     /** `Macro.inspect_atom(:literal, atom)`, as `inspect/1` writes an atom. */
     fun literal(atom: String): String = literal(atom, classify(atom))
