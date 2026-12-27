@@ -71,12 +71,12 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
         moduleBuilder.addSourceContentRoot(myFixture.tempDirPath)
         myFixture.setUp()
         module = moduleBuilder.fixture.module
-        // A lookup or a rename's template turns the daemon on as it ends unless a counted disable holds, and the
-        // fixture's own switch isn't counted.
-        DaemonCodeAnalyzer.getInstance(project).disableUpdateByTimer(myFixture.testRootDisposable)
         // The fixture's own disposable, which goes before the fixture's check for leaked SDKs.
         disableMixDepsCheck(myFixture.testRootDisposable)
         setUpSdk(LegSdk.setUp(module, myFixture.testRootDisposable))
+        // A lookup or a rename's template turns the daemon on as it ends unless a counted disable holds, and the
+        // fixture's own switch isn't counted. After the SDK's setup, whose modal progress turns the daemon on as it ends.
+        DaemonCodeAnalyzer.getInstance(project).disableUpdateByTimer(myFixture.testRootDisposable)
     }
 
     /** What a test adds once the module has the leg's [sdk]. */
