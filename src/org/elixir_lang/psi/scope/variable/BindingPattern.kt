@@ -27,6 +27,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module
 import org.elixir_lang.psi.impl.hasKeywordKey
+import org.elixir_lang.psi.impl.operatorTokenNode
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Match
@@ -129,7 +130,8 @@ object BindingPattern {
     fun pinOf(element: PsiElement): PsiElement? =
         generateSequence(element) { it.parent }.takeWhile { !isBody(it) }.firstOrNull(::isPin)
 
-    internal fun isPin(element: PsiElement): Boolean = element is UnaryOperation && element.operator().text == "^"
+    internal fun isPin(element: PsiElement): Boolean =
+        element is UnaryOperation && element.operator().operatorTokenNode().text == "^"
 
     private fun isBody(element: PsiElement): Boolean =
         element is PsiFile || element is ElixirDoBlock || element is ElixirStabBody && !isGrouping(element)
