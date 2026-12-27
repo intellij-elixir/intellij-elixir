@@ -48,7 +48,7 @@ class TypeReference(
             val resolved = if (call is Qualified) {
                 when (val module = source.qualifiedModule(call)) {
                     is QualifiedModule.Held -> resolveQualified(call, source.modulars(module))
-                    QualifiedModule.Absent, QualifiedModule.Unknown -> emptyList()
+                    is QualifiedModule.Absent, QualifiedModule.Unknown -> emptyList()
                 }
             } else {
                 resolveUnqualified(call)

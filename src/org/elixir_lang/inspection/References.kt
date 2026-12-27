@@ -48,7 +48,7 @@ class References : LocalInspectionTool() {
 
             /** An alias is reported where the source this inspection is given is certain that no module it names is held. */
             private fun visitQualifiableAlias(alias: QualifiableAlias) {
-                if (alias.moduleMustExist() && source.module(alias) == QualifiedModule.Absent) {
+                if (alias.moduleMustExist() && source.module(alias) is QualifiedModule.Absent) {
                     holder.registerProblem(alias, UNRESOLVED, ProblemHighlightType.ERROR)
                 }
             }

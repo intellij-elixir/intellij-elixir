@@ -60,7 +60,7 @@ class UnresolvableModuleQualifier : LocalInspectionTool() {
                 val qualifier = qualified.qualifier() as? QualifiableAlias ?: return
 
                 when (source.qualifiedModule(qualified)) {
-                    QualifiedModule.Absent ->
+                    is QualifiedModule.Absent ->
                         holder.registerProblem(
                             qualifier,
                             "Module '${qualifier.text}' is not defined or aliased in this scope",

@@ -150,7 +150,7 @@ class PhoenixRouterFixtureTest : HeavyTestCase() {
     private fun kind(module: QualifiedModule): String =
         when (module) {
             is QualifiedModule.Held -> "Held"
-            QualifiedModule.Absent -> "Absent"
+            is QualifiedModule.Absent -> "Absent"
             QualifiedModule.Unknown -> "Unknown"
         }
 
