@@ -428,6 +428,12 @@
 
 ### Bug Fixes
 
+- [#5247](https://github.com/intellij-elixir/intellij-elixir/pull/5247) [@sh41](https://github.com/sh41)
+  - **In a `.heex`, a `~H` or an EEx template, Go To Declaration, Find Usages and Rename treat a variable as one from its binding to its uses: a `:for` or `:let` name, a match in a tag or a condition, and a variable of the function around the `~H`.** Refs [#5162](https://github.com/intellij-elixir/intellij-elixir/issues/5162).
+  - After a line that binds a variable again, such as `task = task <> "!"`, Go To Declaration on a later `task` goes to that line alone, in Elixir code and in templates. Find Usages and Rename still take every binding and use of `task` as one variable. Refs [#5223](https://github.com/intellij-elixir/intellij-elixir/issues/5223).
+  - Go To Declaration, Find Usages and Rename work on the value of a typed bitstring segment, the `task` in `<<task::binary>>`, in a module's body, a script or a template.
+  - In a pattern that binds a name and pins the same one, such as `{task, ^task}`, Go To Declaration, Find Usages and Rename take the pinned `task` for the variable bound before the pattern, in Elixir code and in templates. Completion after the `^` no longer offers a name that only the pattern binds. Refs [#5162](https://github.com/intellij-elixir/intellij-elixir/issues/5162).
+  - Go To Declaration, Find Usages and Rename in Elixir code read a name in parentheses as Elixir does: the guard's `task` in `fn task when (is_atom(task)) -> task end` is the parameter. A `task = id` in a function under a `^`, as in an Ecto query's `^Enum.map(ids, fn id -> ... end)`, binds its name. Refs [#5162](https://github.com/intellij-elixir/intellij-elixir/issues/5162).
 - [#5241](https://github.com/intellij-elixir/intellij-elixir/pull/5241) [@sh41](https://github.com/sh41)
   - **A Mix project added while a project was closed gets its own module when that project next opens.** Refs [#5157](https://github.com/intellij-elixir/intellij-elixir/issues/5157).
   - A `mix.exs` in a test fixture, a `priv` template, or any folder marked Sources, Test Sources, Resources or Excluded no longer gets a module. To add a real project kept in another's `lib` or `test`, use **File > New > Module from Existing Sources**.
