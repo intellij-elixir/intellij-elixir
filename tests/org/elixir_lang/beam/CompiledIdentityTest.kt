@@ -14,6 +14,7 @@ import org.elixir_lang.documentation.CompiledBuild
 import org.elixir_lang.documentation.OV_FULL_LIB
 import org.elixir_lang.documentation.addCompiledLibrary
 import org.elixir_lang.expander.CompiledDefaults
+import java.math.BigInteger
 
 /**
  * [CompiledIdentity] and [CompiledDefaults] over one module the leg's Elixir compiles, whose `defoverridable` override
@@ -63,6 +64,29 @@ class CompiledIdentityTest : PlatformTestCase() {
 
     fun testWithDocsOnlyTheDefaultsAreDocs() =
         assertEquals(mapOf(NameArity("o", 2) to 1), defaults(DOCS_ONLY))
+
+    /** A count no definition of the arity can have, as a corrupt `.beam` can store, covers no arity. */
+    fun testADebugInfosDefaultCountPastTheArityIsNone() =
+        assertEquals(mapOf(NameArity("o", 2) to 0, NameArity("o", 1) to 0), defaults(CompiledBuild("DebugInfoPastArity", docs = false, defaults = BigInteger.valueOf(3))))
+
+    fun testADebugInfosDefaultCountPastAnIntIsNone() =
+        assertEquals(mapOf(NameArity("o", 2) to 0, NameArity("o", 1) to 0), defaults(CompiledBuild("DebugInfoPastInt", docs = false, defaults = BigInteger.ONE.shiftLeft(40))))
+
+    fun testADocsDefaultCountPastTheArityIsNone() =
+        assertEquals(mapOf(NameArity("o", 2) to 0), defaults(CompiledBuild("DocsPastArity", debugInfo = false, defaults = BigInteger.valueOf(3))))
+
+    fun testADocsDefaultCountPastAnIntIsNone() =
+        assertEquals(mapOf(NameArity("o", 2) to 0), defaults(CompiledBuild("DocsPastInt", debugInfo = false, defaults = BigInteger.ONE.shiftLeft(40))))
+
+    /** Its lowest 64 bits are 1, a count `o/2` can have. */
+    fun testADefaultCountPastALongIsNone() =
+        assertEquals(
+            mapOf(NameArity("o", 2) to 0),
+            defaults(CompiledBuild("DocsPastLong", debugInfo = false, defaults = BigInteger.ONE.shiftLeft(64) + BigInteger.ONE)),
+        )
+
+    fun testANegativeDefaultCountIsNone() =
+        assertEquals(mapOf(NameArity("o", 2) to 0), defaults(CompiledBuild("DocsNegative", debugInfo = false, defaults = BigInteger.valueOf(-1))))
 
     /** [BOTH]'s `.beam`, once read, gives [OTHER_LANGUAGE]'s identity after [rewrite] writes that `.beam`'s bytes over it. */
     private fun assertRewrittenBeamIsReadAgain(rewrite: (VirtualFile, ByteArray) -> Unit) {

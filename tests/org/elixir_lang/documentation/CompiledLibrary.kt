@@ -17,18 +17,20 @@ import org.elixir_lang.expander.elixirString
 import org.elixir_lang.intellij_elixir.Quoter
 import org.elixir_lang.junit.writtenFolder
 import java.io.File
+import java.math.BigInteger
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * One build of a compiled library's module: `Compiled` renamed to [name], with its debug info or, as a Docs-only
  * dependency ships, without, with its `Docs` chunk or without, and that chunk naming [docsLanguage] as the language
- * that compiled it.
+ * that compiled it. Each definition is stored with [defaults] defaults, or with its own.
  */
 internal class CompiledBuild(
     val name: String,
     val debugInfo: Boolean = true,
     val docsLanguage: String = "elixir",
     val docs: Boolean = true,
+    val defaults: BigInteger? = null,
 )
 
 /**
@@ -40,7 +42,7 @@ internal class CompiledBuild(
 internal fun CodeInsightTestFixture.addCompiledLibrary(source: String, vararg builds: CompiledBuild, sources: Boolean = false): VirtualFile {
     val binaries = compiledList(
         """
-        compile = fn name, debug_info, docs, docs_language ->
+        compile = fn name, debug_info, docs, docs_language, defaults ->
           [{module, binary} | _] =
             ${elixirString(source)}
             |> String.replace("Compiled", name)
@@ -50,7 +52,12 @@ internal fun CodeInsightTestFixture.addCompiledLibrary(source: String, vararg bu
           :code.delete(module)
           :code.purge(module)
 
-          if debug_info and docs and docs_language == :elixir do
+          stored = fn chunk, put ->
+            term = :erlang.binary_to_term(chunk)
+            :erlang.term_to_binary(if defaults, do: put.(term), else: term)
+          end
+
+          if debug_info and docs and docs_language == :elixir and defaults == nil do
             binary
           else
             {:ok, _, chunks} = :beam_lib.all_chunks(binary)
@@ -60,7 +67,24 @@ internal fun CodeInsightTestFixture.addCompiledLibrary(source: String, vararg bu
               |> Enum.reject(fn {id, _} -> (not debug_info and id == ~c"Dbgi") or (not docs and id == ~c"Docs") end)
               |> Enum.map(fn
                 {~c"Docs", docs} ->
-                  {~c"Docs", docs |> :erlang.binary_to_term() |> put_elem(2, docs_language) |> :erlang.term_to_binary()}
+                  {~c"Docs",
+                   docs
+                   |> :erlang.binary_to_term()
+                   |> put_elem(2, docs_language)
+                   |> :erlang.term_to_binary()
+                   |> stored.(fn docs ->
+                     put_elem(docs, 6, for(entry <- elem(docs, 6), do: put_elem(entry, 4, Map.put(elem(entry, 4), :defaults, defaults))))
+                   end)}
+
+                {~c"Dbgi", debug_info} ->
+                  {~c"Dbgi",
+                   stored.(debug_info, fn {:debug_info_v1, backend, {:elixir_v1, module, specs}} ->
+                     definitions =
+                       for {name_arity, kind, meta, clauses} <- module.definitions,
+                           do: {name_arity, kind, Keyword.put(meta, :defaults, defaults), clauses}
+
+                     {:debug_info_v1, backend, {:elixir_v1, %{module | definitions: definitions}, specs}}
+                   end)}
 
                 chunk ->
                   chunk
@@ -71,7 +95,7 @@ internal fun CodeInsightTestFixture.addCompiledLibrary(source: String, vararg bu
           end
         end
 
-        IntellijElixir.Quoter.Probe.send(__ENV__, [${builds.joinToString { "compile.(\"${it.name}\", ${it.debugInfo}, ${it.docs}, :${it.docsLanguage})" }}])
+        IntellijElixir.Quoter.Probe.send(__ENV__, [${builds.joinToString { "compile.(\"${it.name}\", ${it.debugInfo}, ${it.docs}, :${it.docsLanguage}, ${it.defaults ?: "nil"})" }}])
         """.trimIndent(),
     ).map { (it as OtpErlangBinary).binaryValue() }
     val beams = builds.zip(binaries).associate { (build, bytes) -> Module.atom(build.name)!! to bytes }
