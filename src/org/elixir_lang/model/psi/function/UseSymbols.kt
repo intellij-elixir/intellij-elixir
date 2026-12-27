@@ -160,7 +160,7 @@ internal object UseSymbols {
      * The Symbol of [found] where it is placed: nothing written names it, so [symbols] gives none, and Go To lands on
      * where it is placed, navigable only, as there is no name to rename or search from.
      */
-    private fun placed(found: Found): List<Symbol> =
+    fun placed(found: Found): List<Symbol> =
         if (found.head.placed) listOf(Placed(found.element)) else emptyList()
 
     /**

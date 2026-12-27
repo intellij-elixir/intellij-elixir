@@ -3,9 +3,7 @@ package org.elixir_lang.model.psi.route
 import com.intellij.ide.impl.HeadlessDataManager
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.model.psi.PsiSymbolReferenceService
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
-import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.search.searches.DefinitionsScopedSearch
 import com.intellij.psi.util.PsiTreeUtil
@@ -20,9 +18,6 @@ import org.elixir_lang.documentation.quickDocumentationsAtCaret
 import org.elixir_lang.expander.ExpanderSource
 import org.elixir_lang.expander.ExpanderSourceRows.locationOf
 import org.elixir_lang.expander.ExpanderSourceRows.read
-import org.elixir_lang.expander.LegSdkFixtureTestCase
-import org.elixir_lang.expander.PhoenixRouterFixture
-import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.inspection.References
 import org.elixir_lang.model.psi.config.caret
 import org.elixir_lang.model.psi.module.ModuleSymbol
@@ -32,13 +27,9 @@ import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.impl.outermostEndingHere
 import org.elixir_lang.psi.outerMostQualifiableAlias
 import org.elixir_lang.structure_view.Model
-import java.io.File
 
-/**
- * What a Phoenix route's module, written in its router, refers to, in the generated project
- * [PhoenixRouterFixture.routeTie]; on a leg other than its lock's the tests of that project assert nothing.
- */
-class RouteModuleReferenceTest : LegSdkFixtureTestCase() {
+/** What a Phoenix route's module refers to. */
+class RouteModuleReferenceTest : RouteReferenceTestCase() {
     fun testARoutesModuleIsTheOnePhoenixRoutesTo() {
         val router = router(DEMO_ROUTER) ?: return
         enableExpander(myFixture.testRootDisposable)
@@ -78,10 +69,7 @@ class RouteModuleReferenceTest : LegSdkFixtureTestCase() {
             get "/", <caret>PageController: page_controller.ex:1
             live "/users/settings", UserLive.<caret>Settings: settings.ex:1
             """
-        ) {
-            myFixture.caret(router, it)
-            destinationsAtCaret(::locationOf)
-        }
+        ) { destinations(router, it) }
     }
 
     fun testThePsiReferenceOfARoutesModuleResolvesToIt() {
@@ -162,10 +150,7 @@ class RouteModuleReferenceTest : LegSdkFixtureTestCase() {
             get "/twice", <caret>Twice: one_twice.ex:1, two_twice.ex:1
             get "/neither", <caret>Neither: none
             """
-        ) {
-            myFixture.caret(router, it)
-            destinationsAtCaret(::locationOf).replace("\n", ", ")
-        }
+        ) { destinations(router, it) }
     }
 
     fun testQuickDocumentationOnAnAliasRoutedToSeveralModulesOffersEach() {
@@ -325,10 +310,6 @@ class RouteModuleReferenceTest : LegSdkFixtureTestCase() {
             .joinToString()
             .ifEmpty { "none" }
 
-    /** Whether [file]'s expansion is held, as it is once anything has asked for it. */
-    private fun expanded(file: PsiFile): Boolean =
-        read { ProjectModules.getInstance(project).indexedHeld(file as ElixirFile, inputs(file)) } != null
-
     /**
      * A router whose loop routes one alias to a module of each scope, beside a top-level module of the alias's own name;
      * two files declare `OneWeb.Twice`.
@@ -394,20 +375,6 @@ class RouteModuleReferenceTest : LegSdkFixtureTestCase() {
         ).virtualFile
     }
 
-    /** The project's router at [path], its files the module's; `null` on a leg other than its lock's. */
-    private fun router(path: String): VirtualFile? {
-        val compiled = phoenixDemo(PhoenixRouterFixture.routeTie) ?: return null
-
-        return LocalFileSystem.getInstance().findFileByIoFile(File(compiled.project, path))!!
-    }
-
-    /** Each row of [expected], a marked place and what [answer] gives there. */
-    private fun assertRows(expected: String, answer: (String) -> String) {
-        val rows = expected.trimIndent()
-
-        assertEquals(rows, rows.lines().joinToString("\n") { row -> row.substringBeforeLast(": ").let { "$it: ${answer(it)}" } })
-    }
-
     @Suppress("UnstableApiUsage")
     private fun symbols(file: VirtualFile, marked: String): String {
         myFixture.caret(file, marked)
@@ -446,7 +413,6 @@ class RouteModuleReferenceTest : LegSdkFixtureTestCase() {
             argument.module.removePrefix("Elixir.")
 
     private companion object {
-        const val DEMO_ROUTER = "lib/demo_web/router.ex"
         const val SHAPES_ROUTER = "routers/route_tie_shapes_router.ex"
     }
 }

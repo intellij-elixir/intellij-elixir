@@ -727,7 +727,7 @@ sealed class Use {
     }
 
     /**
-     * A documentation link in [context] to [name], an atom value, used as a call of [arity] arguments from [entrance]:
+     * A link in [context] to [name], an atom value, used as a call of [arity] arguments from [entrance]:
      * the module the link names, or the one it is written in.
      */
     @ConsistentCopyVisibility
@@ -743,7 +743,7 @@ sealed class Use {
         @RequiresReadLock
         fun tag(tag: XmlTag, entrance: PsiElement, name: String): Tag = Tag(tag, entrance, name)
 
-        /** The use of the function a documentation link in [context] names, from [entrance]. */
+        /** The use of the function a link in [context] names, from [entrance]. */
         @RequiresReadLock
         fun link(context: PsiElement, entrance: PsiElement, name: String, arity: Int): Link =
             Link(context, entrance, name, arity)
