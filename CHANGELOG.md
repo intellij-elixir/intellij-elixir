@@ -428,6 +428,8 @@
 
 ### Bug Fixes
 
+- [#5257](https://github.com/intellij-elixir/intellij-elixir/pull/5257) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, Go To Declaration on the controller or LiveView of a Phoenix route opens the module the route goes to where its `scope` gives the rest of the name, Quick Documentation there shows that module's documentation, and the module is no longer reported as unresolved.** Refs [#5048](https://github.com/intellij-elixir/intellij-elixir/issues/5048).
 - [#5240](https://github.com/intellij-elixir/intellij-elixir/pull/5240) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, code that runs while a project compiles is evaluated through a macro called in a `for` generator, a map, a struct or a pattern, and through `__MODULE__` in a pattern, and a binary generator's `size(...)` that calls a function, such as `Bitwise.bsl(n, 1)`, gives the right size.** Refs [#5229](https://github.com/intellij-elixir/intellij-elixir/issues/5229).
 - [#5247](https://github.com/intellij-elixir/intellij-elixir/pull/5247) [@sh41](https://github.com/sh41)
