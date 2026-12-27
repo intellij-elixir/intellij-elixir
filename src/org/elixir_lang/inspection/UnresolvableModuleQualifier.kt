@@ -10,6 +10,7 @@ import org.elixir_lang.annotator.Injection
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.sourceFor
+import org.elixir_lang.mix.UndeclaredSibling
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.qualification.Qualified
 
@@ -59,13 +60,14 @@ class UnresolvableModuleQualifier : LocalInspectionTool() {
 
                 val qualifier = qualified.qualifier() as? QualifiableAlias ?: return
 
-                when (source.qualifiedModule(qualified)) {
-                    is QualifiedModule.Absent ->
-                        holder.registerProblem(
-                            qualifier,
-                            "Module '${qualifier.text}' is not defined or aliased in this scope",
-                            ProblemHighlightType.ERROR
-                        )
+                when (val module = source.qualifiedModule(qualified)) {
+                    is QualifiedModule.Absent -> {
+                        val why = UndeclaredSibling.of(qualifier, module)
+                            ?.let { "unavailable because ${it.reason}" }
+                            ?: "not defined or aliased in this scope"
+
+                        holder.registerProblem(qualifier, "Module '${qualifier.text}' is $why", ProblemHighlightType.ERROR)
+                    }
                     is QualifiedModule.Held, QualifiedModule.Unknown -> Unit
                 }
             }

@@ -8,6 +8,9 @@ be resolved, the call will fail at runtime with <code>UndefinedFunctionError</co
 <p>This inspection flags the qualifier (for example, <code>Unresolved</code> in
 <code>Unresolved.changeset()</code>) when it does not resolve through any alias directive, direct module
 definition, or import in the current scope.</p>
+<p>In an umbrella, a module that another app defines is not available to an app that does not depend on that app,
+directly or through another, and the message says so: "Module 'Catalog.Price' is unavailable because
+'catalog' isn't a dependency of 'checkout'".</p>
 <p>Dynamic qualifiers (variables, function call results, module attributes, map/struct field access)
 are excluded because they cannot be resolved statically.</p>
 <p>Fully-qualified Erlang-style module names with the <code>Elixir.</code> prefix (e.g.

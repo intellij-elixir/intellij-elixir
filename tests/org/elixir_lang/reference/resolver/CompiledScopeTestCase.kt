@@ -1,5 +1,6 @@
 package org.elixir_lang.reference.resolver
 
+import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.testFramework.IndexingTestUtil
@@ -7,6 +8,8 @@ import org.elixir_lang.expander.LegSdkFixtureTestCase
 import org.elixir_lang.inspection.UnresolvableModuleQualifier
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.model.psi.config.caret
+import java.io.File
+import java.io.IOException
 
 /** A Mix project `shop` on disk, with `Shop.Order` and `Shop.Cart` under `lib` and a migration under `priv`. */
 abstract class CompiledScopeTestCase : LegSdkFixtureTestCase() {
@@ -36,6 +39,14 @@ abstract class CompiledScopeTestCase : LegSdkFixtureTestCase() {
 
     protected fun add(path: String, text: String) {
         myFixture.addFileToProject(path, text)
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+    }
+
+    /** The compiled module `Guards`, in the folder [ebin]. */
+    protected fun addGuardsBeam(ebin: String) {
+        val beam = myFixture.tempDirFixture.createFile("$ebin/Elixir.Guards.beam")
+        val bytes = File("testData/org/elixir_lang/beam/compiled_guard/ebin/Elixir.Guards.beam").readBytes()
+        WriteAction.runAndWait<IOException> { beam.setBinaryContent(bytes) }
         IndexingTestUtil.waitUntilIndexesAreReady(project)
     }
 

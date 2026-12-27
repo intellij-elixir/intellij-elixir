@@ -21,6 +21,7 @@ import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.language_level.ElixirLanguageFeature
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
+import org.elixir_lang.mix.UndeclaredSibling
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
@@ -48,9 +49,11 @@ class References : LocalInspectionTool() {
 
             /** An alias is reported where the source this inspection is given is certain that no module it names is held. */
             private fun visitQualifiableAlias(alias: QualifiableAlias) {
-                if (alias.moduleMustExist() && source.module(alias) is QualifiedModule.Absent) {
-                    holder.registerProblem(alias, UNRESOLVED, ProblemHighlightType.ERROR)
-                }
+                if (!alias.moduleMustExist()) return
+                val module = source.module(alias) as? QualifiedModule.Absent ?: return
+                val why = UndeclaredSibling.of(alias, module)?.let { ": ${it.reason}" }.orEmpty()
+
+                holder.registerProblem(alias, UNRESOLVED + why, ProblemHighlightType.ERROR)
             }
 
             override fun visitMatchedAtOperation(o: ElixirMatchedAtOperation) = visitAtOperation(o)

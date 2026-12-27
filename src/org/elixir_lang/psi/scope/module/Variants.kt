@@ -414,5 +414,5 @@ internal fun firstSegment(name: PsiElement): PsiElement =
     generateSequence(name) { (it as? QualifiedAlias)?.qualifier() }.last()
 
 /** The files in [scope] a module named [name] is indexed in; reads file ids, resolving nothing. */
-private fun indexedIn(name: String, project: Project, scope: GlobalSearchScope): Sequence<VirtualFile> =
+internal fun indexedIn(name: String, project: Project, scope: GlobalSearchScope): Sequence<VirtualFile> =
     StubIndex.getInstance().getContainingFilesIterator(ModularName.KEY, name, project, scope).asSequence()
