@@ -1,5 +1,6 @@
 package org.elixir_lang.intellij_elixir.refactoring.variable
 
+import org.elixir_lang.declaration.enableHtmlInjection
 import org.elixir_lang.intellij_elixir.refactoring.InPlaceSymbolRenameTestCase
 
 /**
@@ -82,5 +83,15 @@ class InPlaceRenameTest : InPlaceSymbolRenameTestCase() {
         inPlaceRenameAtCaret("renamed")
 
         myFixture.checkResultByFile("variable_declared_in_interpolation_usage.ex", "variable_declared_in_interpolation_after.ex", false)
+    }
+
+    fun testHostVariableReadInASigil() {
+        enableHtmlInjection(testRootDisposable)
+        val source = "defmodule Page do\n  def show(ta<caret>sk), do: ~H\"<p>{task.name}</p>{task}\"\nend\n"
+        myFixture.configureByText("page.ex", source)
+
+        inPlaceRenameAtCaret("renamed")
+
+        myFixture.checkResult(source.replace("<caret>", "").replace("task", "renamed"))
     }
 }

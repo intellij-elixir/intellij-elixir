@@ -9,6 +9,7 @@ import com.intellij.psi.search.SearchScope
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.expander.callsAFunction
+import org.elixir_lang.heex.TemplateBindings
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.psi.*
@@ -129,6 +130,8 @@ object UseScopeImpl {
                        behind the `ElixirStabOperation` of its `->` clause, but code being typed reaches the `fn`
                        without one. */
                     break
+                } else if (ancestor is ElixirEexTag) {
+                    return TemplateBindings.useScope(ancestor)
                 } else if (ancestor is PsiFile) {
                     // a pattern with nothing to scope it, `x <- list` alone at the top level while typing
                     return variableUseScope(unqualifiedNoArgumentsCall)

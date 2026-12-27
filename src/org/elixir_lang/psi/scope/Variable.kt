@@ -8,6 +8,8 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.CallDefinitionClause.head
+import org.elixir_lang.psi.__module__.CompiledBy
+import org.elixir_lang.psi.__module__.compiledBy
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module
@@ -41,6 +43,8 @@ abstract class Variable : PsiScopeProcessor {
             // compiled elements don't have variables
             if (element is PsiCompiledElement) {
                 false
+            } else if (state.get(PINNED_IN)?.let { PsiTreeUtil.isAncestor(it, element, false) } == true) {
+                true
             } else {
                 when (VariableDescent.classify(element)) {
                     VariableDescent.Bucket.NON_DECLARING_INFIX -> executeNonDeclaringScopeInfix(element as Infix, state)
@@ -84,6 +88,20 @@ abstract class Variable : PsiScopeProcessor {
                     VariableDescent.Bucket.STOP, VariableDescent.Bucket.LEAF -> true
                 }
             }
+
+    /**
+     * Reads what is above [entrance], and, while the template it is in has left it [unbound], what is above the sigil that
+     * holds the template.
+     */
+    @RequiresReadLock
+    protected fun walkUp(entrance: PsiElement, state: ResolveState, unbound: () -> Boolean = { true }) {
+        val pinnedIn = state.get(ElixirPsiImplUtil.ENTRANCE)?.let(BindingPattern::pinnedIn)
+        PsiTreeUtil.treeWalkUp(this, entrance, entrance.containingFile, state.put(PINNED_IN, pinnedIn))
+
+        if (unbound()) {
+            (compiledBy(entrance) as? CompiledBy.Sigil)?.let { walkUp(it.sigil, state.put(ElixirPsiImplUtil.ENTRANCE, it.sigil), unbound) }
+        }
+    }
 
     override fun <T> getHint(hintKey: Key<T>): T? = null
     override fun handleEvent(event: PsiScopeProcessor.Event, associated: Any?) {}
@@ -171,10 +189,7 @@ abstract class Variable : PsiScopeProcessor {
                         keepProcessing
                     }
                 }
-                match.isCallingMacro(Module.KERNEL, Function.CASE) ||
-                        match.isCallingMacro(Module.KERNEL, Function.COND) ||
-                        (match.isCallingMacro(Module.KERNEL, Function.IF) && confirms(match, Module.KERNEL, Function.IF)) ||
-                        (match.isCallingMacro(Module.KERNEL, Function.UNLESS) && confirms(match, Module.KERNEL, Function.UNLESS)) -> {
+                hasCondition(match) || match.isCallingMacro(Module.KERNEL, Function.COND) -> {
                     match.finalArguments()?.firstOrNull()?.let {
                         execute(
                                 it,
@@ -191,15 +206,14 @@ abstract class Variable : PsiScopeProcessor {
                     val arguments = match.finalArguments()
                     val piped = CallImpl.isPipedInto(match)
                     val value = arguments?.getOrNull(if (piped) 0 else 1)
-                    val pattern = if (piped) null else arguments?.firstOrNull()
 
-                    executeMatchQuestionPattern(pattern, state) &&
+                    executeMatchQuestionPattern(matchQuestionPattern(match), state) &&
                             (value?.takeIf { isEnteredFromOutside(it, state) }?.let { execute(it, state.put(DECLARING_SCOPE, false)) } ?: true)
                 }
                 matchQuestionPipedInto(match) != null -> {
                     val pipe = match as Infix
 
-                    executeMatchQuestionPattern(pipe.leftOperand(), state) &&
+                    executeMatchQuestionPattern(matchQuestionPattern(match), state) &&
                             (pipe.rightOperand()?.let { execute(it, state) } ?: true)
                 }
                 // What it runs where it is written binds after it; its `bind_quoted:` keys bind in the code it quotes only.
@@ -396,13 +410,9 @@ abstract class Variable : PsiScopeProcessor {
     private fun execute(match: Type, state: ResolveState): Boolean =
             executeLeftOperand(match, state)
 
-    private fun execute(match: UnaryOperation, state: ResolveState): Boolean {
-        val operator = match.operator()
-        val operatorText = operator.text
-
-        // pinned expressions cannot be declared at pin site
-        return operatorText == "^" || execute(match as Call, state)
-    }
+    private fun execute(match: UnaryOperation, state: ResolveState): Boolean =
+            // pinned expressions cannot be declared at pin site
+            BindingPattern.isPin(match) || execute(match as Call, state)
 
     private fun executeLeftOperand(match: Infix, state: ResolveState): Boolean =
             match.leftOperand()?.let { execute(it, state) } ?: true
@@ -435,7 +445,6 @@ abstract class Variable : PsiScopeProcessor {
     private fun executeMatchQuestionPattern(pattern: PsiElement?, state: ResolveState): Boolean =
             pattern
                 ?.takeUnless { isEnteredFromOutside(it, state) }
-                ?.let { if (it is When) it.leftOperand() else it }
                 ?.let { execute(it, state.put(DECLARING_SCOPE, true)) }
                 ?: true
 
@@ -498,10 +507,28 @@ abstract class Variable : PsiScopeProcessor {
                     resolvesToMacro(call)
 
     companion object {
+        /** What binds nothing yet for the read the walk started from, as [BindingPattern.pinnedIn] gives it. */
+        private val PINNED_IN = Key<PsiElement>("PINNED_IN")
+
         /** The `match?/2` call [call] pipes its left operand into, as that call's pattern; `null` for any other call. */
         @RequiresReadLock
         fun matchQuestionPipedInto(call: Call): Call? =
                 ((call as? Infix)?.rightOperand() as? Call)?.takeIf { CallImpl.isPipedInto(it) && isMatchQuestion(it) }
+
+        /** The pattern of the `match?/2` that [call] is, or that it pipes its left operand into. */
+        @RequiresReadLock
+        internal fun matchQuestionPattern(call: Call): PsiElement? = when {
+            isMatchQuestion(call) -> if (CallImpl.isPipedInto(call)) null else call.finalArguments()?.firstOrNull()
+            matchQuestionPipedInto(call) != null -> (call as Infix).leftOperand()
+            else -> null
+        }
+
+        /** Whether [call] is a `case`, `if` or `unless` with its blocks: its first argument is its condition. */
+        @RequiresReadLock
+        internal fun hasCondition(call: Call): Boolean =
+            call.isCallingMacro(Module.KERNEL, Function.CASE) ||
+                (call.isCallingMacro(Module.KERNEL, Function.IF) && confirms(call, Module.KERNEL, Function.IF)) ||
+                (call.isCallingMacro(Module.KERNEL, Function.UNLESS) && confirms(call, Module.KERNEL, Function.UNLESS))
 
         @RequiresReadLock
         private fun isMatchQuestion(call: Call): Boolean =

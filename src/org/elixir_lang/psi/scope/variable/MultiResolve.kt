@@ -9,6 +9,7 @@ import com.intellij.psi.ResolveState
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.stubs.StubIndex
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.ex_unit.Assertions
@@ -115,6 +116,7 @@ class MultiResolve(private val name: String, private val incompleteCode: Boolean
             return resolveInScope(name, incompleteCode, expression, searchState)
         }
 
+        @RequiresReadLock
         fun resolveResultList(name: String,
                               incompleteCode: Boolean,
                               entrance: PsiElement): List<VisitedElementSetResolveResult> =
@@ -132,6 +134,7 @@ class MultiResolve(private val name: String, private val incompleteCode: Boolean
          * The declarations of [name] that a read placed just before [declaration]'s match resolves to: what an
          * assignment there rebinds. Empty when [declaration] is not bound by a match.
          */
+        @RequiresReadLock
         fun earlierBindings(name: String, declaration: PsiElement): List<PsiElement> {
             val match = PsiTreeUtil.getContextOfType(declaration, Match::class.java) ?: return emptyList()
             val state = ResolveState.initial().put(ENTRANCE, match).putInitialVisitedElement(match)
@@ -140,6 +143,7 @@ class MultiResolve(private val name: String, private val incompleteCode: Boolean
                 .mapNotNull { result -> result.element.takeIf { result.isValidResult } }
         }
 
+        @RequiresReadLock
         fun resolveInScope(name: String,
                            incompleteCode: Boolean,
                            entrance: PsiElement,
@@ -152,12 +156,7 @@ class MultiResolve(private val name: String, private val incompleteCode: Boolean
                 resolveState
             }
 
-            PsiTreeUtil.treeWalkUp(
-                    multiResolve,
-                    entrance,
-                    entrance.containingFile,
-                    treeWalkUpResolveState
-            )
+            multiResolve.walkUp(entrance, treeWalkUpResolveState) { multiResolve.resolveResultList.none { it.isValidResult } }
 
             // The walk can reach one declaration by more than one route.
             return multiResolve.resolveResultList

@@ -69,6 +69,7 @@ import org.elixir_lang.model.psi.words.DecodedWordQuery
 import org.elixir_lang.model.psi.words.WordOccurrenceMapper
 import org.elixir_lang.model.psi.words.buildQueryFromLeaves
 import org.elixir_lang.psi.*
+import org.elixir_lang.psi.__module__.compiledBy
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module.ELIXIR_PREFIX
@@ -691,7 +692,8 @@ internal object ElixirUsageQueries {
             project,
             symbol.searchText,
             symbol.maximalSearchScope?.intersectWith(searchScope) ?: searchScope,
-            VariableUsageMapper(symbol.createPointer())
+            VariableUsageMapper(symbol.createPointer()),
+            injections = true
         )
 
     private fun aliasUsageQuery(
@@ -1403,11 +1405,13 @@ internal object ElixirUsageQueries {
         override fun map(leaf: PsiElement, offsetInLeaf: Int): Collection<PsiUsage> {
             val symbol = symbolPointer.dereference() ?: return emptyList()
             val symbolChainRoot = symbol.chainRootSymbol() ?: return emptyList()
-            for (candidate in generateSequence(leaf) { it.parent }.takeWhile { it !is PsiFile }) {
+            // the search gives the names of the variable's own fragment as Elixir too
+            val name = embeddedElixir(leaf, offsetInLeaf)?.takeIf { it.containingFile != symbolChainRoot.file } ?: leaf
+            for (candidate in generateSequence(name) { it.parent }.takeWhile { it !is PsiFile }) {
                 ProgressManager.checkCanceled()
                 if (VariableSymbol.variableName(candidate) != symbol.name || !VariableSymbol.isOccurrence(candidate)) continue
                 val nameElement = VariableSymbol.nameIdentifierElement(candidate) ?: continue
-                if (!PsiTreeUtil.isAncestor(nameElement, leaf, false)) continue
+                if (!PsiTreeUtil.isAncestor(nameElement, name, false)) continue
                 if (nameElement.containingFile.virtualFile == symbol.file.virtualFile &&
                     nameElement.textRange == symbol.range
                 ) {
@@ -1441,7 +1445,8 @@ internal object ElixirUsageQueries {
          * belongs to whichever binding resolution reaches from where it stands. A read that
          * resolution cannot place at all falls back to the search scope, so that a gap in
          * resolution over-reports a usage rather than dropping one - Rename shares this search,
-         * and a dropped usage leaves a dangling reference behind.
+         * and a dropped usage leaves a dangling reference behind. A read in a template, or in code injected
+         * into the variable's file, is another name where it resolves to nothing.
          */
         @RequiresReadLock
         private fun isOccurrenceOf(candidate: PsiElement, symbolChainRoot: VariableSymbol): Boolean {
@@ -1449,7 +1454,8 @@ internal object ElixirUsageQueries {
                 return VariableSymbol.fromDeclaration(candidate)?.chainRootSymbol() == symbolChainRoot
             }
             val resolved = VariableReference.resolveSymbols(candidate)
-            return resolved.isEmpty() || resolved.any { it.chainRootSymbol() == symbolChainRoot }
+            return resolved.any { it.chainRootSymbol() == symbolChainRoot } ||
+                resolved.isEmpty() && candidate.containingFile == symbolChainRoot.file && compiledBy(candidate) == null
         }
     }
 

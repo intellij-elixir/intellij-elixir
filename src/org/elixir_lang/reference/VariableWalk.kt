@@ -1,6 +1,7 @@
 package org.elixir_lang.reference
 
 import com.intellij.psi.PsiElement
+import org.elixir_lang.psi.ElixirEexTag
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.walk.ShapeTable
 
@@ -15,6 +16,8 @@ object VariableWalk {
         DECLARES(PsiElement::class.java),
         /** Holds expressions without binding anything itself, so ask the parent. */
         TRANSPARENT(PsiElement::class.java),
+        /** A statement of a template binds what its `:let` matches, and otherwise asks the parent. */
+        STATEMENT(ElixirEexTag::class.java),
         /** A call decides by what it calls. Every operation is a call, so this comes after them. */
         CALL(Call::class.java),
         /** Holds expressions, but no declaration reaches through it, so the walk ends with `false`. */

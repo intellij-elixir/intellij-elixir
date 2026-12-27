@@ -6,7 +6,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiNameIdentifierOwner
 import com.intellij.psi.PsiNamedElement
 import com.intellij.psi.ResolveState
-import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.model.psi.ElixirUsageQueries
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil
 import org.elixir_lang.psi.impl.ProcessDeclarationsImpl.DECLARING_SCOPE
@@ -54,13 +54,12 @@ class Variants : Variable() {
     private fun toList(): List<LookupElement> = lookupElementByName.values.toList()
 
     companion object {
+        @RequiresReadLock
         fun lookupElementList(entrance: PsiElement): List<LookupElement> {
             val variants = Variants()
 
-            PsiTreeUtil.treeWalkUp(
-                    variants,
+            variants.walkUp(
                     entrance,
-                    entrance.containingFile,
                     ResolveState
                             .initial()
                             .put(ElixirPsiImplUtil.ENTRANCE, entrance)

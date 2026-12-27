@@ -18,15 +18,17 @@ import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.heex.TemplateBindings
 import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.model.psi.placeInAncestor
 import org.elixir_lang.model.psi.placePointer
 import org.elixir_lang.psi.ElixirVariable
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.operation.Match
-import org.elixir_lang.psi.UnaryOperation
 import org.elixir_lang.psi.UnqualifiedBracketOperation
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
+import org.elixir_lang.psi.__module__.CompiledBy
+import org.elixir_lang.psi.__module__.compiledBy
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.PsiNamedElementImpl
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl
@@ -170,16 +172,26 @@ class VariableSymbol(
 
             val earlier = MultiResolve.earlierBindings(name, root)
                 .filterIsInstance<UnqualifiedNoArgumentsCall<*>>()
-                .filter {
-                    it.containingFile == root.containingFile &&
-                        it.textRange.startOffset < root.textRange.startOffset &&
-                        isDeclaration(it)
-                }
+                .filter { isBefore(it, root) && isDeclaration(it) }
                 .minByOrNull { it.textRange.startOffset } ?: return root
 
             // each link's own root is cached, so a chain of k links costs k lookups over the whole chain
             return chainRootOf(earlier)
         }
+
+        /** Whether [earlier] is bound before [later]: in its file, or in the code around the sigil whose template it is in. */
+        @RequiresReadLock
+        private fun isBefore(earlier: PsiElement, later: PsiElement): Boolean =
+            if (earlier.containingFile == later.containingFile) {
+                TemplateBindings.isBefore(earlier, later)
+            } else {
+                isAroundTemplateOf(earlier, later)
+            }
+
+        /** Whether [declaration] is in the file of the sigil whose template [use] is in. */
+        @RequiresReadLock
+        internal fun isAroundTemplateOf(declaration: PsiElement, use: PsiElement): Boolean =
+            (compiledBy(use) as? CompiledBy.Sigil)?.sigil?.containingFile == declaration.containingFile
 
         @RequiresReadLock
         private fun firstWritingIn(pattern: PsiElement, name: String): UnqualifiedNoArgumentsCall<*>? =
@@ -275,19 +287,10 @@ class VariableSymbol(
         /** A read of the match is already ruled out, so a match enclosing [element] within its definition binds it. */
         @RequiresReadLock
         private fun isVariableDeclaration(element: PsiElement): Boolean =
-            !isPinnedSite(element) &&
+            BindingPattern.pinOf(element) == null &&
                 generateSequence(element) { it.parent }
                     .takeWhile { it !is PsiFile && !(it is Call && CallDefinitionClause.`is`(it)) }
                     .any { it is Match }
-
-        @RequiresReadLock
-        private fun isPinnedSite(element: PsiElement): Boolean =
-            generateSequence(element) { it.parent }
-                .filterIsInstance<UnaryOperation>()
-                .any { unary ->
-                    unary.operator().text == "^" &&
-                        unary.operand()?.let { operand -> PsiTreeUtil.isAncestor(operand, element, false) } == true
-                }
 
         @RequiresReadLock
         fun isHead(element: PsiElement): Boolean {

@@ -22,6 +22,7 @@ import com.intellij.util.IncorrectOperationException
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.annotator.Parameter
 import org.elixir_lang.declaration.Resolved
+import org.elixir_lang.heex.TemplateBindings
 import org.elixir_lang.model.psi.variable.VariableReference
 import org.elixir_lang.model.psi.variable.VariableSymbol
 import org.elixir_lang.psi.*
@@ -40,6 +41,7 @@ import org.elixir_lang.psi.operation.Addition
 import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.Type
+import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.psi.scope.variable.Variants
 import org.elixir_lang.resolvesToMacro
 import org.elixir_lang.structure_view.element.Delegation
@@ -75,6 +77,7 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
      * are offered by [org.elixir_lang.code_insight.completion.contributor.CallableItems], and at a qualified one by
      * [org.elixir_lang.code_insight.completion.provider.CallDefinitionClause.addCompletions].
      */
+    @RequiresReadLock
     override fun getVariants(): Array<Any> =
         if (myElement is UnqualifiedNoArgumentsCall<*>) {
             Variants.lookupElementList(myElement).toTypedArray()
@@ -291,15 +294,22 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
         fun isVariable(element: PsiElement): Boolean =
             /* The key of `quote bind_quoted: [name: value] do ... end` is the bound variable itself, so it answers
                before the walk; met as an ancestor, a quoted key `["#{name}": 1]` is looked through like a string. */
-            QuoteMacro.isBindQuotedKey(element) || isVariableFrom(element)
+            QuoteMacro.isBindQuotedKey(element) || isVariableFrom(element, element)
 
+        /** Whether [ancestor], or what is above it, declares [element]. */
         @Contract(pure = true)
-        private tailrec fun isVariableFrom(ancestor: PsiElement): Boolean =
+        private tailrec fun isVariableFrom(ancestor: PsiElement, element: PsiElement): Boolean =
             when (VariableWalk.classify(ancestor)) {
                 VariableWalk.Bucket.DECLARES -> true
                 // a detached element has nothing above it to declare a variable
-                VariableWalk.Bucket.TRANSPARENT -> isVariableFrom(ancestor.parent ?: return false)
-                VariableWalk.Bucket.CALL -> isVariable(ancestor as Call)
+                VariableWalk.Bucket.TRANSPARENT -> isVariableFrom(ancestor.parent ?: return false, element)
+                VariableWalk.Bucket.STATEMENT ->
+                    if (BindingPattern.of(element)?.parent === ancestor) {
+                        true
+                    } else {
+                        isVariableFrom(ancestor.parent ?: return false, element)
+                    }
+                VariableWalk.Bucket.CALL -> isVariable(ancestor as Call, element)
                 VariableWalk.Bucket.STOP, VariableWalk.Bucket.LEAF -> false
             }
 
@@ -376,8 +386,11 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
                 declarationsRead(call)
             }
 
-            return belongsWith.fold(variableUseScope(call, call) as SearchScope) { scope, declaration ->
-                val theirs = UseScopeImpl.get(declaration)
+            // the scope of a variable around a sigil holds the sigil, and so every use in its template
+            val around = belongsWith.filter { VariableSymbol.isAroundTemplateOf(it, call) }
+            val scopes = around.ifEmpty { belongsWith }.map(UseScopeImpl::get)
+
+            return (if (around.isEmpty()) listOf(variableUseScope(call, call)) + scopes else scopes).reduce { scope, theirs ->
                 // the platform's union of two local scopes replaces overlapping elements with their common parent
                 if (scope is LocalSearchScope && theirs is LocalSearchScope) {
                     scope.including(theirs)
@@ -431,14 +444,14 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
             }
 
         @Contract(pure = true)
-        private fun isVariable(call: Call): Boolean =
+        private fun isVariable(call: Call, element: PsiElement): Boolean =
             when {
                 call is UnqualifiedNoArgumentsCall<*> -> {
                     val name = call.name
 
                     // _ is an "ignored" not a variable
                     if (name == null || name != IGNORED) {
-                        call.parent?.let { isVariableFrom(it) } ?: false
+                        call.parent?.let { isVariableFrom(it, element) } ?: false
                     } else {
                         false
                     }
@@ -453,13 +466,15 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
                    cases of exactly that. Which kind this is cannot be told from the syntax, so
                    resolve it. */
                 call is UnqualifiedParenthesesCall<*> -> resolvesToMacro(call)
-                else -> call.parent?.let { isVariableFrom(it) } ?: false
+                else -> call.parent?.let { isVariableFrom(it, element) } ?: false
             }
 
         private fun variableUseScope(call: Call): LocalSearchScope =
             when (selector(call)) {
                 UseScopeImpl.UseScopeSelector.PARENT -> scopeAbove(call)
                 UseScopeImpl.UseScopeSelector.SELF -> LocalSearchScope(call)
+                // what follows a statement of a template is not its sibling
+                UseScopeImpl.UseScopeSelector.SELF_AND_FOLLOWING_SIBLINGS if call.parent is ElixirEexTag -> scopeAbove(call)
                 UseScopeImpl.UseScopeSelector.SELF_AND_FOLLOWING_SIBLINGS -> {
                     val selfAndFollowingSiblingList = ArrayList<PsiElement>()
                     var sibling: PsiElement? = call
@@ -478,8 +493,6 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
             // a detached match has nothing above it to scope the variable
             (match.parent ?: return LocalSearchScope.EMPTY).let { parent ->
                 when (parent) {
-                    // a template is one expression, so a tag's block continues in the tags after it
-                    is ElixirEexTag -> parent.selfAndFollowingSiblingsSearchScope()
                     is ElixirStabBody -> {
                         val ancestor = PsiTreeUtil.getContextOfType(
                             parent,
@@ -520,6 +533,7 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
                     variableUseScope(ancestor, ancestor.parent ?: return LocalSearchScope.EMPTY)
                 VariableUseScopeWalk.Bucket.SELF -> LocalSearchScope(ancestor)
                 VariableUseScopeWalk.Bucket.FOLLOWING -> child.selfAndFollowingSiblingsSearchScope()
+                VariableUseScopeWalk.Bucket.STATEMENT -> TemplateBindings.useScope(ancestor as ElixirEexTag)
                 VariableUseScopeWalk.Bucket.MATCH -> variableUseScope(ancestor as Match)
                 VariableUseScopeWalk.Bucket.CALL -> variableUseScope(ancestor as Call)
                 VariableUseScopeWalk.Bucket.EMPTY, VariableUseScopeWalk.Bucket.LEAF -> LocalSearchScope.EMPTY

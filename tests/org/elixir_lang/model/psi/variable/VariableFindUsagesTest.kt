@@ -8,6 +8,7 @@ import org.elixir_lang.code_insight.gotoDeclarationDestinationAtCaret
 import org.elixir_lang.code_insight.nonDeclarationUsageCountAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.code_insight.searchTargetCountAtCaret
+import org.elixir_lang.declaration.eachExpander
 
 class VariableFindUsagesTest : PlatformTestCase() {
     override fun getTestDataPath(): String = "testData/org/elixir_lang/model/psi/variable"
@@ -15,6 +16,187 @@ class VariableFindUsagesTest : PlatformTestCase() {
     override fun setUp() {
         super.setUp()
         HeadlessDataManager.fallbackToProductionDataManager(myFixture.testRootDisposable)
+    }
+
+    fun testTypedSegment() {
+        val bodies = listOf(
+            "for 1! <- [], do: <<1::binary>>",
+            "1! = 8\n<<1::size(1)>>",
+            "fn <<1!::binary>> -> 1 end",
+            "<<0::binary>>\n0",
+        )
+        val sources = bodies.flatMap { body ->
+            listOf(
+                "typed.exs" to body,
+                "typed.ex" to "defmodule Typed do\n${body.prependIndent("  ")}\nend",
+                "typed.ex" to "defmodule Typed do\n  def run do\n${body.prependIndent("    ")}\n  end\nend",
+            )
+        }
+
+        assertEquals(
+            "",
+            sources.flatMap { (fileName, marked) -> MarkedVariables("$marked\n") { "task" }.mismatches(myFixture, fileName) }.joinToString("\n")
+        )
+    }
+
+    fun testReadAfterAParameterIsBoundAgain() = assertInAFunctionOfTask(
+        "1b! = 5\n1b",
+        "1b! = 1 + 5\n1b",
+        "1b! = f(1)\n1b",
+        "1b! = %{1 | a: 5}\n1b",
+        "1b! = 1 |> f()\n1b",
+        "1b! = if(true, do: 1)\n1b",
+        "1b! = \"#{1}\"\n1b",
+        "if true do\n  1b! = 5\n  1b\nend\n1",
+        "case 5 do\n  _ -> 1b! = 5\nend\n1",
+        "fn -> 1b! = 5 end\n1",
+    )
+
+    fun testReadAfterAMatchThatReadsTheNameItBinds() = assertInAFunctionOfTask(
+        "1b! = 1 <> \"!\"\n1b",
+        "1b! = [1]\n1b",
+        "1b! = {1, 1}\n1b",
+        "1b! = %{a: 1}\n1b",
+        "1b! = 1\n1b",
+        "1b! = [5 | 1]\n1b",
+        "1b! = 1 ++ [5]\n1b",
+        "{:ok, 1b!} = {:ok, 1}\n1b",
+        "2! = 5\n2b! = [2]\n2b",
+        "y = 1\n1",
+        "y = [1]\n1",
+        "a = 2! = 1\n{1, 2}",
+    )
+
+    fun testPinnedNameReadsPastItsOwnPattern() = eachExpander(module, testRootDisposable) {
+        assertInAFunctionOfTask(
+            "fn {2!, ^1} -> 2 end",
+            "fn {^1, 2!} -> 2 end",
+            "fn {2!, ^(1)} -> 2 end",
+            "fn {2!, ^((1))} -> 2 end",
+            "fn {2!, (^1)} -> 2 end",
+            "fn {5, ({2!, ^1})} -> 2 end",
+            "for ({2!, ^1}) <- [], do: 2",
+            "case 5 do\n  ({2!, ^1}) -> 2\nend",
+            "fn 2!, ^1 -> 2 end",
+            "fn %{^1 => 2!} -> 2 end",
+            "fn {2!, ^1} when is_atom(2) -> 2 end",
+            "fn 2! -> case 5 do\n    {3!, ^2} -> 3\n  end end",
+            "case 5 do\n  {2!, ^1} -> 2\nend",
+            "receive do\n  {2!, ^1} -> 2\nend",
+            "try do\n  5\ncatch\n  2!, ^1 -> 2\nend",
+            "for {2!, ^1} <- [], do: 2",
+            "for 2! <- [], ^2 <- [], do: 2",
+            "with {2!, ^1} <- 5, {3!, ^2} <- 6, do: 3",
+            "{1b!, ^1} = 5\n1b",
+            "{^1, 1b!} = 5\n1b",
+            "<<1b!::8, ^1::8>> = 5\n1b",
+            "{1b!, _ = ^1} = 5\n1b",
+            "{{_, ^1} = _, 1b!} = 5\n1b",
+            "{_, ^1} = {1b!, _} = 5\n1b",
+            "{1b!, _} = {_, ^1} = 5\n1b",
+            "1b! = with 2! <- 5, {^2, 2b!} = 5, do: 2b\n1b",
+            "1b! = 5\n^1b = 5\n1b",
+            "if (1b! = 5), do: ^1b = 5",
+            "{1b!, ^(1)} = 5\n1b",
+            "({1b!, ^1}) = 5\n1b",
+            "^(1) = 5\n1",
+            "if {1b!, 5} = ({_, ^1} = 5), do: 1b",
+            "if {1b!, 5} = {_, ^1} = 5, do: 1b",
+            "from(u in User, where: u.id == ^1)",
+            "1b! = from(u in User, where: u.id == ^1)\n1b",
+        ) { "task" }
+    }
+
+    fun testMatchInAFunctionUnderAPinBindsItsName() = eachExpander(module, testRootDisposable) {
+        assertInAFunctionOfTask(
+            "from(u in User, where: u.id in ^Enum.map([], fn id ->\n  1b! = id\n  1b\nend))",
+            "from(u in User, where: u.id in ^Enum.map([], fn id -> 1b! = id end))",
+        ) { "task" }
+    }
+
+    fun testNameInParenthesesInAPatternIsBound() = eachExpander(module, testRootDisposable) {
+        assertInAFunctionOfTask(
+            "fn {(2!), 5} -> 2 end",
+            "fn {5, ({2!, 5})} -> 2 end",
+            "fn (2!) -> 2 end",
+            "(1b! = 5)\n1b",
+        ) { "task" }
+    }
+
+    fun testParenthesisedGuardReadsWhatItsPatternBinds() = eachExpander(module, testRootDisposable) {
+        assertInAFunctionOfTask(
+            "f = fn 2! when (is_atom(2)) -> 2 end",
+            "f = fn 2! when (is_atom(2)) or ((is_list(2))) -> 2 end",
+            "f = case 5 do\n  2! when (is_atom(2)) -> 2\nend",
+        ) { "task" }
+    }
+
+    fun testPinInAMatchQuestionReadsPastItsPattern() = eachExpander(module, testRootDisposable) {
+        val questions = listOf(
+            "match?({task, ^task}, 5)",
+            "match?({^task, task}, 5)",
+            "match?({task, ^(task)}, 5)",
+            "match?({task, ^task} when is_atom(task), 5)",
+            "match?({task, ^task} = _, 5)",
+            "ok = match?({task, ^task}, 5)",
+            "{task, ^task} |> match?(5)",
+            "Enum.filter([], &match?({task, ^task}, &1))",
+        )
+        val sources = questions.flatMap { question ->
+            listOf(
+                "bound.exs" to "task = 5\n$question\n",
+                "bound.ex" to "defmodule Bound do\n  def run(task) do\n    task = 5\n    $question\n  end\nend\n",
+            )
+        }
+
+        for ((fileName, source) in sources) {
+            val pin = Regex("""\^\(?""").find(source)!!.range.last + 1
+
+            myFixture.configureAfresh(fileName, StringBuilder(source).insert(pin + 1, "<caret>").toString())
+
+            assertEquals(source, source.indexOf("task = 5"), myFixture.gotoDeclarationDestinationAtCaret()?.textRange?.startOffset)
+        }
+    }
+
+    fun testRenameWithAPinInAMatchQuestionKeepsThePinOnItsBinding() = eachExpander(module, testRootDisposable) {
+        val renamed = Regex("""renamed = 5\n {4}match\?\(\{(task|renamed), \^renamed}, 5\)""")
+
+        for (body in listOf("ta<caret>sk = 5\n    match?({task, ^task}, 5)", "task = 5\n    match?({task, ^ta<caret>sk}, 5)", "task = 5\n    match?({ta<caret>sk, ^task}, 5)")) {
+            myFixture.configureAfresh("bound.ex", "defmodule Bound do\n  def run do\n    $body\n  end\nend\n")
+
+            myFixture.renameTargetAtCaret("renamed")
+
+            assertTrue("$body\n${myFixture.file.text}", renamed.containsMatchIn(myFixture.file.text))
+        }
+    }
+
+    fun testRenameOfAParameterReachesAPinnedStructNameInAPatternThatBindsTheName() {
+        myFixture.configureByText("bound.ex", "defmodule Bound do\n  def run(ta<caret>sk), do: fn {task, %^task{}} -> task end\nend\n")
+
+        myFixture.renameTargetAtCaret("renamed")
+
+        myFixture.checkResult("defmodule Bound do\n  def run(renamed), do: fn {task, %^renamed{}} -> task end\nend\n")
+    }
+
+    /** Checks each of [bodies] in a function whose parameter `task` is `1`. */
+    private fun assertInAFunctionOfTask(
+        vararg bodies: String,
+        nameOf: (Char) -> String = { digit -> if (digit == '1') "task" else "other" }
+    ) = assertEquals(
+        "",
+        bodies.flatMap { body ->
+            val source = "defmodule Bound do\n  def run(1!) do\n${body.prependIndent("    ")}\n  end\nend\n"
+            MarkedVariables(source, nameOf).mismatches(myFixture, "bound.ex")
+        }.joinToString("\n")
+    )
+
+    fun testGotoDeclarationFromATestParametersSegmentSize() {
+        myFixture.configureByText(
+            "typed_test.exs",
+            "defmodule TypedTest do\n  use ExUnit.Case\n\n  test \"a\", <<task::8, d::binary-size(ta<caret>sk)>> do\n    d\n  end\nend\n"
+        )
+
+        assertEquals(myFixture.file.text.indexOf("task"), myFixture.gotoDeclarationDestinationAtCaret()?.textRange?.startOffset)
     }
 
     fun testCtrlClickOnParameterDeclarationChoosesShowUsages() {

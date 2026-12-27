@@ -5,11 +5,13 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.heex.TemplateBindings
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAccessExpression
 import org.elixir_lang.psi.ElixirAnonymousFunction
 import org.elixir_lang.psi.ElixirBlockItem
 import org.elixir_lang.psi.ElixirDoBlock
+import org.elixir_lang.psi.ElixirEexTag
 import org.elixir_lang.psi.ElixirParentheticalStab
 import org.elixir_lang.psi.ElixirStab
 import org.elixir_lang.psi.ElixirStabBody
@@ -23,13 +25,15 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module
 import org.elixir_lang.psi.impl.hasKeywordKey
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.When
+import org.elixir_lang.psi.scope.Variable
 
 /**
- * A pattern binds every name written in it afresh: a clause signature, a definition head, or the left of `<-` and
- * `\\`. What a pattern's `when` guard writes, what it pins with `^` and what an `unquote` in it unquotes is read, not
+ * A pattern binds every name written in it afresh: a clause signature, a definition head, the left of `<-` and `\\`, or
+ * a tag's `:let`. What a pattern's `when` guard writes, what it pins with `^` and what an `unquote` in it unquotes is read, not
  * bound.
  */
 object BindingPattern {
@@ -38,13 +42,11 @@ object BindingPattern {
     fun of(element: PsiElement): PsiElement? {
         for (ancestor in generateSequence(element.parent) { it.parent }) {
             ProgressManager.checkCanceled()
+            if (isBody(ancestor)) return headlessFunction(ancestor)
             when (ancestor) {
-                is PsiFile, is ElixirDoBlock -> return null
-                // an `fn` still missing its `->` parses its parameters as a body with no signature
-                is ElixirStabBody -> return headlessFunction(ancestor)
+                is ElixirEexTag -> return TemplateBindings.letPattern(ancestor)
                 is When -> if (ancestor.rightOperand().holds(element)) return null
-                is UnaryOperation ->
-                    if (ancestor.operator().text == "^" && ancestor.operand().holds(element)) return null
+                is UnaryOperation -> if (isPin(ancestor)) return null
                 is ElixirStabNoParenthesesSignature, is ElixirStabParenthesesSignature ->
                     return ancestor.takeUnless { isReadClauseHead(it) }
                 is ElixirAnonymousFunction -> return ancestor
@@ -74,12 +76,11 @@ object BindingPattern {
 
         for (ancestor in generateSequence(element.parent) { it.parent }) {
             ProgressManager.checkCanceled()
+            if (isBody(ancestor)) return headlessFunction(ancestor) != null
             when (ancestor) {
-                is PsiFile, is ElixirDoBlock -> return false
-                is ElixirStabBody -> return headlessFunction(ancestor) != null
+                is ElixirEexTag -> return TemplateBindings.letPattern(ancestor) != null
                 is When -> if (ancestor.rightOperand().holds(child)) return false
-                is UnaryOperation ->
-                    if (ancestor.operator().text == "^" && ancestor.operand().holds(child)) return false
+                is UnaryOperation -> if (isPin(ancestor)) return false
                 // on the right of a match, an enclosing pattern still binds: `%{a: t = {x, x}} = map`
                 is Match -> if (ancestor.leftOperand().holds(child)) return true
                 is InMatch -> return ancestor.leftOperand().holds(child)
@@ -98,6 +99,40 @@ object BindingPattern {
     }
 
     /**
+     * What binds nothing yet for [read], where a `^` pins it: the whole pattern, or the whole match, around the pin. In
+     * `{x, ^x} = value` the pinned `x` is the one bound before. A walk from `%^x{}` starts at the pin itself.
+     */
+    @RequiresReadLock
+    fun pinnedIn(read: PsiElement): PsiElement? {
+        val pin = pinOf(read) ?: return null
+
+        val around = generateSequence(pin.parent) { it.parent }.takeWhile { !isBody(it) }
+        val matches = around.filterIsInstance<Match>()
+
+        return of(pin)
+            ?: around.filterIsInstance<Call>().mapNotNull(Variable::matchQuestionPattern).firstOrNull { it.holds(pin) }
+            ?: matches.lastOrNull { it.leftOperand().holds(pin) }?.let { match ->
+                generateSequence(match) { inner ->
+                    matches.firstOrNull { it.rightOperand()?.stripAccessExpressionAndParentheses() === inner }
+                }.last()
+            }
+    }
+
+    /** The `^` that reads [element], or [element] itself where it is that `^`; a body under a `^` binds its own names. */
+    @RequiresReadLock
+    fun pinOf(element: PsiElement): PsiElement? =
+        generateSequence(element) { it.parent }.takeWhile { !isBody(it) }.firstOrNull(::isPin)
+
+    internal fun isPin(element: PsiElement): Boolean = element is UnaryOperation && element.operator().text == "^"
+
+    private fun isBody(element: PsiElement): Boolean =
+        element is PsiFile || element is ElixirDoBlock || element is ElixirStabBody && !isGrouping(element)
+
+    /** Whether [body] is all that a pair of parentheses holds, as in `^(x)`, which Elixir reads as `^x`. */
+    private fun isGrouping(body: ElixirStabBody): Boolean =
+        body.parent?.parent.let { it is ElixirParentheticalStab && it.stripAccessExpressionAndParentheses() !== it }
+
+    /**
      * Whether [element] is a value, and so a read: it is in what an `unquote` unquotes, or on the right of the nearest
      * match where that match is not itself inside a pattern, where both sides bind: `%{a: [_ | _] = x} = map` binds `x`.
      */
@@ -110,6 +145,7 @@ object BindingPattern {
             ProgressManager.checkCanceled()
             when (ancestor) {
                 is PsiFile -> return onRight
+                is ElixirEexTag -> if (TemplateBindings.letPattern(ancestor) != null) return false
                 // a body inside a match's value reads: `f = fn -> x end`
                 is Match -> if (ancestor.leftOperand().holds(child)) return false else onRight = true
                 is InMatch -> return !ancestor.leftOperand().holds(child)
@@ -131,14 +167,15 @@ object BindingPattern {
     /** Whether [element] sits in a pattern's `when` guard, where a name is read. */
     fun isGuardRead(element: PsiElement): Boolean =
         generateSequence(element.parent) { it.parent }
-            .takeWhile { it !is PsiFile && it !is ElixirStabBody && it !is ElixirDoBlock }
+            .takeWhile { !isBody(it) }
             .filterIsInstance<When>()
             .any { it.rightOperand().holds(element) }
 
     private fun PsiElement?.holds(element: PsiElement): Boolean =
         this != null && PsiTreeUtil.isAncestor(this, element, false)
 
-    private fun headlessFunction(body: ElixirStabBody): ElixirAnonymousFunction? =
+    /** The `fn` whose parameters [body] is: one still missing its `->` parses them as a body with no signature. */
+    private fun headlessFunction(body: PsiElement): ElixirAnonymousFunction? =
         (body.parent as? ElixirStab)?.parent as? ElixirAnonymousFunction
 
     /**

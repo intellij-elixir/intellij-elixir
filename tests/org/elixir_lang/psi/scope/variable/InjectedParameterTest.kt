@@ -122,7 +122,7 @@ class InjectedParameterTest : ExpanderSettingTestCase() {
         assertOwnParameter("def go(zeta, b \\\\ zeta), do: b", "def go(zeta, b \\\\ zeta<caret>), do: b")
 
     fun testAParameterAfterARebindingMatch() =
-        assertOwnParameter("def go(zeta) do", "def go(zeta) do\n    zeta = [zeta]\n    zeta<caret>\n  end")
+        assertOwnParameter("zeta = [zeta]", "def go(zeta) do\n    zeta = [zeta]\n    zeta<caret>\n  end")
 
     fun testAParameterInATemplate() = eachExpander(module, testRootDisposable) {
         WalkTestSupport.withHeexInjection(project, testRootDisposable) {
