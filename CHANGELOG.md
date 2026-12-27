@@ -428,6 +428,8 @@
 
 ### Bug Fixes
 
+- [#5240](https://github.com/intellij-elixir/intellij-elixir/pull/5240) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, code that runs while a project compiles is evaluated through a macro called in a `for` generator, a map, a struct or a pattern, and through `__MODULE__` in a pattern, and a binary generator's `size(...)` that calls a function, such as `Bitwise.bsl(n, 1)`, gives the right size.** Refs [#5229](https://github.com/intellij-elixir/intellij-elixir/issues/5229).
 - [#5247](https://github.com/intellij-elixir/intellij-elixir/pull/5247) [@sh41](https://github.com/sh41)
   - **In a `.heex`, a `~H` or an EEx template, Go To Declaration, Find Usages and Rename treat a variable as one from its binding to its uses: a `:for` or `:let` name, a match in a tag or a condition, and a variable of the function around the `~H`.** Refs [#5162](https://github.com/intellij-elixir/intellij-elixir/issues/5162).
   - After a line that binds a variable again, such as `task = task <> "!"`, Go To Declaration on a later `task` goes to that line alone, in Elixir code and in templates. Find Usages and Rename still take every binding and use of `task` as one variable. Refs [#5223](https://github.com/intellij-elixir/intellij-elixir/issues/5223).
