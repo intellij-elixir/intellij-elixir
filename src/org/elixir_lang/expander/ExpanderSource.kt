@@ -85,11 +85,14 @@ import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Lowering
 import org.elixir_lang.mix.TestFinder
 import org.elixir_lang.model.psi.config.KeyAtom
+import org.elixir_lang.model.psi.config.Keys
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.AtOperation
 import org.elixir_lang.psi.CallDefinitionClause
+import org.elixir_lang.psi.ElixirAnonymousFunction
 import org.elixir_lang.psi.ElixirAtom
+import org.elixir_lang.psi.ElixirDoBlock
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.Implementation
 import org.elixir_lang.psi.Import
@@ -98,6 +101,7 @@ import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.Unquote
+import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 import org.elixir_lang.psi.__MODULE__
 import org.elixir_lang.psi.__module__.CompiledBy
 import org.elixir_lang.psi.__module__.compiledBy
@@ -108,9 +112,11 @@ import org.elixir_lang.psi.__module__.outermostQuote
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
+import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.definition
 import org.elixir_lang.psi.impl.MultipleAliasesMember
+import org.elixir_lang.psi.impl.call.CallImpl
 import org.elixir_lang.psi.impl.indexName
 import org.elixir_lang.psi.impl.multipleAliasesMember
 import org.elixir_lang.psi.impl.nameQualifier
@@ -118,6 +124,9 @@ import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.call.moduleRoot
 import org.elixir_lang.psi.impl.call.rootward
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
+import org.elixir_lang.psi.operation.In
+import org.elixir_lang.psi.operation.Operation
+import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.psi.stub.index.AllName
@@ -131,6 +140,10 @@ import java.util.EnumMap
 import java.util.concurrent.ConcurrentHashMap
 import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
+
+private const val ECTO_QUERY = "Elixir.Ecto.Query"
+private const val ECTO_API = "Elixir.Ecto.Query.API"
+private const val ECTO_WINDOW_API = "Elixir.Ecto.Query.WindowAPI"
 
 /**
  * Candidates from the expansion: the env each use was expanded in, the definition table of the module it is in, and
@@ -435,10 +448,156 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /**
-     * What a call [use] reaches at [at]: the module its qualifier names, else its own module, imports and special forms;
-     * where nothing places its body, what that body writes ([ownBodyDefined]) for a local call or one on `__MODULE__`.
+     * What a call [use] reaches at [at]: a name an Ecto query takes, what the query's modules ([queryModules]) define it
+     * as, alone where that takes the call's arguments; any other, what Elixir calls ([calledInEnv]).
      */
     private fun called(at: At, use: Use.OfCall): List<Reached> {
+        val call = use.entrance
+        val name = (use as? Use.Named)?.name
+        // In a query, a bare name is a variable, unless it takes an argument, as `count` in `b.id |> count`.
+        val variable = call is UnqualifiedNoArgumentsCall<*> && use.arity == 0
+        if (ectoName(call) == null || name == null || variable) return calledInEnv(at, use)
+
+        val reached = queryModules(at, call).asSequence()
+            .map { module ->
+                inModule(at, module, name, use.arity, imports = false, emptySet())
+                    .filter { Applicability.remotelyCallable(it.defined.declaration.capabilities) }
+            }
+            .firstOrNull { it.isNotEmpty() }
+            ?.map { it.copy(reach = Reach.IMPORT) }
+            ?: return calledInEnv(at, use)
+        if (reached.any { it.defined.admits(use.arity) }) return reached
+
+        return reached + calledInEnv(at, use, readsIndex = false)
+    }
+
+    /**
+     * The modules that define the names of the Ecto query [element] is written in, the one that answers a name both
+     * define first: `WindowAPI` as `over`'s first argument, else `API`. None where [element] is the module's own code:
+     * where the expansion entered its own node; else where no call around it, outward to what [endsQuery] or a function
+     * of `Ecto.Query`, is a macro of `Ecto.Query`, or the nearest that is takes it in its source ([isInSource]).
+     */
+    private fun queryModules(at: At, element: PsiElement): List<String> {
+        // One lookup settles most names; it holds none a `quote` returns.
+        if (at.entered?.envs?.entered(element.textRange) == true) return emptyList()
+
+        val copies by lazy(LazyThreadSafetyMode.NONE) { queryCopies(at) }
+        fun defines(name: String, macro: Boolean) = copies.any { definesPublicly(it, name, macro) }
+        val around = ArrayList<Call>()
+        for (node in generateSequence(element.parent) { it.parent }) {
+            ProgressManager.checkCanceled()
+            if (node is PsiFile || endsQuery(node, element)) break
+            if (node !is Call || node is Operation) continue
+            val name = node.functionName() ?: continue
+            if (name == Function.UNQUOTE || defines(name, macro = true)) around.add(node)
+            // A function of `Ecto.Query`, as `subquery`, is called with its arguments.
+            else if (ectoName(node) != null && defines(name, macro = false)) break
+        }
+        if (around.isEmpty() || isQuoted(at, element) && enteredWhereInjected(at, element)) return emptyList()
+
+        val query = around.firstOrNull { isQueryMacro(at, it) }
+
+        return when {
+            query == null || isInSource(query, element) -> emptyList()
+            isOversFirstArgument(element) -> listOf(ECTO_WINDOW_API, ECTO_API)
+            else -> listOf(ECTO_API, ECTO_WINDOW_API)
+        }
+    }
+
+    /** Each copy of `Ecto.Query` that [at]'s file may load. */
+    private fun queryCopies(at: At): List<ProjectModules.Located> =
+        when (val located = at.locate(ECTO_QUERY)) {
+            is ProjectModules.Located.Several -> at.locateEach(located, ECTO_QUERY)
+            else -> listOf(located)
+        }
+
+    /** Whether the module [copy] holds defines a public macro, or with no [macro] a public function, named [name]. */
+    private fun definesPublicly(copy: ProjectModules.Located, name: String, macro: Boolean): Boolean =
+        when (copy) {
+            is ProjectModules.Located.Source ->
+                copy.result?.let { NameIndex.of(it.table).named(name) }.orEmpty()
+                    .any { it.value.kind.public && it.value.kind.macro == macro }
+            is ProjectModules.Located.Compiled ->
+                (copy.exports as? ModuleExports.Present)?.let { if (macro) it.macros else it.functions }.orEmpty()
+                    .any { it.name == name }
+            else -> false
+        }
+
+    /**
+     * Whether no query outside [around] takes [element], in it: a `^`, a `fn`, a `do` block, an `unquote` of it, or a
+     * `values`, whose arguments Ecto runs.
+     */
+    private fun endsQuery(around: PsiElement, element: PsiElement): Boolean =
+        around is ElixirDoBlock || around is ElixirAnonymousFunction || BindingPattern.isPin(around) ||
+            around is Call && (Unquote.isInUnquotedArgument(around, element) || ectoName(around) == "values")
+
+    /** Whether the expansion of a file injecting [element], which a `quote` returns, entered it. */
+    private fun enteredWhereInjected(at: At, element: PsiElement): Boolean {
+        val module = at.env.module ?: return false
+        val quoteFile = ProjectModules.fileOf(at.file) ?: return false
+
+        return injectors(at, module).any { (_, indexed) -> indexed?.quoted?.entered(quoteFile, element.textRange) == true }
+    }
+
+    /**
+     * Each file [QuoteInjectors] finds injecting [module]'s quotes, with what its pass holds, `null` where [Reads] doesn't
+     * hold it yet; each pass is read as it is asked for.
+     */
+    private fun injectors(at: At, module: String): Sequence<Pair<ElixirFile, ProjectModules.Indexed?>> =
+        at.injectorFiles(module).asSequence()
+            .map { it to at.reads.indexed(it, at.inputs) }
+
+    /** Whether [call], around a place in [at]'s file, reaches a macro of `Ecto.Query`, without the name index. */
+    private fun isQueryMacro(at: At, call: Call): Boolean {
+        val use = Use.of(call) ?: return false
+
+        return calledInEnv(at.at(call.textRange), use, readsIndex = false).any {
+            it.defined.module == Module.indexName(ECTO_QUERY) && it.reach != Reach.INDEXED &&
+                it.defined.declaration.capabilities.compileTime && it.imported && it.defined.admits(use.arity)
+        }
+    }
+
+    /**
+     * Whether [query], a macro of `Ecto.Query` around [element], takes it as ordinary code: in its first argument, the
+     * query, which runs as code. `from` alone reads that argument as syntax: there it is what is right of an `in`, or
+     * all of it, but for Ecto's `fragment` or `values`.
+     */
+    private fun isInSource(query: Call, element: PsiElement): Boolean {
+        val macro = query.functionName()
+        // The one macro whose first argument is no query.
+        if (macro == "dynamic") return false
+        val argument = SyntacticCall.firstPrimaryArgument(query)?.stripAccessExpressionAndParentheses() ?: return false
+        if (macro != "from") return PsiTreeUtil.isAncestor(argument, element, false)
+        val source = (if (argument is In) argument.rightOperand() else argument) ?: return false
+        if (!PsiTreeUtil.isAncestor(source, element, false)) return false
+        val outermost = generateSequence(element) { it.parent }
+            .takeWhile { it != source.parent }
+            .filterIsInstance<Call>()
+            .lastOrNull()
+
+        val read = outermost?.let(::ectoName)
+
+        return read != "fragment" && read != "values"
+    }
+
+    /** The name Ecto reads [call] as in a query: its own syntax and functions are written without a qualifier. */
+    private fun ectoName(call: Call): String? = if (call is Qualified) null else call.functionName()
+
+    /** Whether [element] is in the first argument of a call of `over`, written in its brackets or piped into it. */
+    private fun isOversFirstArgument(element: PsiElement): Boolean {
+        // A call piped into takes its pipe's place as an argument, as `count` in `b.id |> count() |> over()`.
+        val argument = if (element is Call && CallImpl.isPipedInto(element)) element.parent else element
+        val over = Keys.call(argument)?.takeIf { ectoName(it) == "over" } ?: return false
+
+        return SyntacticCall.firstPrimaryArgument(over)?.let { PsiTreeUtil.isAncestor(it, argument, false) } == true
+    }
+
+    /**
+     * What a call [use] reaches at [at] as Elixir calls it: the module its qualifier names, else its own module, imports
+     * and special forms, and where it [readsIndex], what [indexWanted] adds to those; where nothing places its body,
+     * what that body writes ([ownBodyDefined]) for a local call or one on `__MODULE__`.
+     */
+    private fun calledInEnv(at: At, use: Use.OfCall, readsIndex: Boolean = true): List<Reached> {
         val call = use.entrance
         val name = (use as? Use.Named)?.name
 
@@ -468,7 +627,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                     addAll(defined.flatMap { held(at, it, name, use.arity, remote = false, emptySet()) })
                 }
                 if (unplaced) addAll(inBody(false))
-                val wanted = indexWanted(at, isOwn, quoted)
+                val wanted = if (readsIndex) indexWanted(at, isOwn, quoted) else null
                 addAll(imported(at, at.file, at.env.imports, name, use.arity, emptySet()))
                 addAll(specialForms(at, name, use.arity))
                 if (name != null && wanted != null) {
@@ -545,8 +704,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val quoteFile = ProjectModules.fileOf(at.file) ?: return at.gap(Uncertain.OPAQUE)
 
         val placements = ArrayList<QuotePlacement>()
-        for (file in QuoteInjectors.files(at.file.project, Module.indexName(module))) {
-            val indexed = at.reads.indexed(file, at.inputs)
+        for ((file, indexed) in injectors(at, module)) {
             if (indexed == null) {
                 at.gap(Uncertain.MODULE)
                 continue
@@ -1653,6 +1811,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val reads: Reads,
         val template: TemplateRun.Reading.In? = null,
         private val templateLowering: Lazy<Lowering>? = null,
+        private val injectorFiles: MutableMap<String, Set<ElixirFile>> = HashMap(),
     ) {
         val indexed: ProjectModules.Indexed by index
 
@@ -1668,6 +1827,25 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         /** The result of the module [env] is in; `null` outside a module. */
         val ownResult: ExpansionResult?
             get() = if (template != null) template.run.result else indexed.resultAt(range, env)
+
+        /** This reading for the node at [range] of the use's file; a template's keeps its own range, whichever node. */
+        fun at(range: TextRange): At =
+            At(
+                file,
+                if (template == null) range else this.range,
+                inputs,
+                holder,
+                lazyOf(indexed),
+                readsEnv = true,
+                reads,
+                template,
+                templateLowering,
+                injectorFiles,
+            )
+
+        /** The files [QuoteInjectors] finds for [module], searched for once in a lookup, whichever nodes it reads [at]. */
+        fun injectorFiles(module: String): Set<ElixirFile> =
+            injectorFiles.getOrPut(module) { QuoteInjectors.files(file.project, Module.indexName(module)) }
 
         /** Records [uncertain] as a gap, and finds nothing. */
         fun gap(uncertain: Uncertain): List<Nothing> {
