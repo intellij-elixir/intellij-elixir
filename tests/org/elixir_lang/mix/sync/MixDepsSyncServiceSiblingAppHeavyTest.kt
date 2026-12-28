@@ -157,12 +157,12 @@ class MixDepsSyncServiceSiblingAppHeavyTest : HeavyTestCase() {
         val appA = umbrellaVf.findFileByRelativePath("apps/app_a")!!
         val phoenixName = scopedDepLibraryName(contentRootToken(project, umbrellaVf.url), "phoenix")
         val consolidatedName = consolidatedLibraryName(project, appA.url)
+        drainForAppA()
+        assertTrue("the precondition: the sync gives it the umbrella's dep", phoenixName in libraryEntryNames("module_app_a"))
         WriteAction.runAndWait<Throwable> {
             val model = LibraryTablesRegistrar.getInstance().getLibraryTable(project).modifiableModel
-            val phoenix = model.createLibrary(phoenixName, MixLibraryKind)
             val consolidated = model.createLibrary(consolidatedName, MixLibraryKind)
             model.commit()
-            ModuleRootModificationUtil.addDependency(module("module_app_a"), phoenix)
             ModuleRootModificationUtil.addDependency(module("module_app_a"), consolidated)
         }
         // `app_a`'s `_build` went, so its consolidated library goes, which sends its module through the stale pass.

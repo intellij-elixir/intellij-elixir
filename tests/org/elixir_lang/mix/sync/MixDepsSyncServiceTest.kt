@@ -1853,14 +1853,16 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
     /** The same for a deleted dep: only a Mix library of that name is the sync's to remove. */
     @RequiresEdt
     fun testAUserLibraryNamedLikeADepSurvivesItsDeletion() {
-        val app = createAppWithDep("user_named_app", "phoenix")
-        val libName = scopedDepLibraryName(contentRootToken(project, app.url), "phoenix")
+        // The library first: once the app is there, a sync can make the dep's.
+        val rootUrl = myFixture.tempDirFixture.findOrCreateDir("user_named_app").url
+        val libName = scopedDepLibraryName(contentRootToken(project, rootUrl), "phoenix")
         val libraryTable = libraryTable()
         WriteAction.run<Throwable> {
             val model = libraryTable.modifiableModel
             model.createLibrary(libName)
             model.commit()
         }
+        val app = createAppWithDep("user_named_app", "phoenix")
         val service = project.service<MixDepsSyncService>()
 
         val depRoot = myFixture.tempDirFixture.getFile("user_named_app/deps/phoenix")!!
@@ -2277,15 +2279,14 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
     /** A plan never rewrites a library that is not a Mix library, even one with the name it wants. */
     @RequiresEdt
     fun testAUserLibraryNamedLikeAPlannedOneKeepsItsRoots() {
-        val app = MixTestFixtures.createMixRootWithDeps(myFixture, "planned_names_app", "phoenix")
-        myFixture.tempDirFixture.findOrCreateDir("planned_names_app/deps/phoenix/lib")
-        MixTestFixtures.addBuildArtifacts(myFixture, "planned_names_app", "dev", "phoenix")
-        val depName = scopedDepLibraryName(contentRootToken(project, app.url), "phoenix")
+        // The libraries first: once the app is there, a sync can make its own.
+        val root = myFixture.tempDirFixture.findOrCreateDir("planned_names_app")
+        val depName = scopedDepLibraryName(contentRootToken(project, root.url), "phoenix")
         val userRoot = myFixture.tempDirFixture.findOrCreateDir("user_roots").url
         val libraryTable = libraryTable()
         WriteAction.run<Throwable> {
             val model = libraryTable.modifiableModel
-            for (name in listOf(depName, consolidatedName(app))) {
+            for (name in listOf(depName, consolidatedName(root))) {
                 model.createLibrary(name).modifiableModel.apply {
                     addRoot(userRoot, OrderRootType.CLASSES)
                     commit()
@@ -2293,13 +2294,16 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
             }
             model.commit()
         }
+        val app = MixTestFixtures.createMixRootWithDeps(myFixture, "planned_names_app", "phoenix")
+        myFixture.tempDirFixture.findOrCreateDir("planned_names_app/deps/phoenix/lib")
+        MixTestFixtures.addBuildArtifacts(myFixture, "planned_names_app", "dev", "phoenix")
         val service = project.service<MixDepsSyncService>()
 
         service.clearPendingForTesting()
         service.enqueue(SyncRequest.MixFile(app.findChild("mix.exs")!!))
         drainDirectly(service)
 
-        for (name in listOf(depName, consolidatedName(app))) {
+        for (name in listOf(depName, consolidatedName(root))) {
             assertEquals(
                 "$name must keep its user's roots",
                 listOf(userRoot),
@@ -2307,7 +2311,7 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
             )
         }
         assertEquals("no module may be wired to a user's library", emptyList<String>(),
-            moduleLibraryEntryNames().filter { it == depName || it == consolidatedName(app) })
+            moduleLibraryEntryNames().filter { it == depName || it == consolidatedName(root) })
     }
 
     /** A user library under the planned name does not keep the plugin's own library from an older scheme alive. */
