@@ -12,8 +12,10 @@ HtmlFile:noCurlyInterpolation.html.heex
       XmlText
         XmlToken:XML_DATA_CHARACTERS('{open}')
         PsiElement(HEEx)('<%= :eval %>')
+        XmlToken:XML_DATA_CHARACTERS('')
         XmlToken:XML_DATA_CHARACTERS('{close}')
       XmlToken:XML_END_TAG_START('</')
       XmlToken:XML_NAME('div')
       XmlToken:XML_TAG_END('>')
     PsiElement(HEEx)('{b}')
+    XmlToken:XML_DATA_CHARACTERS('')

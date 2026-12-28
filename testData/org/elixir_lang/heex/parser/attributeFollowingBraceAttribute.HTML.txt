@@ -11,6 +11,7 @@ HtmlFile:attributeFollowingBraceAttribute.html.heex
         XmlToken:XML_EQ('=')
         PsiElement(XML_ATTRIBUTE_VALUE)
           PsiElement(HEEx)('{""}')
+          XmlToken:XML_ATTRIBUTE_VALUE_TOKEN('')
       PsiWhiteSpace(' ')
       PsiElement(XML_ATTRIBUTE)
         XmlToken:XML_NAME('class')

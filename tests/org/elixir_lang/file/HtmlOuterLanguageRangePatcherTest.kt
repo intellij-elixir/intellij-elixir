@@ -15,8 +15,12 @@ import org.elixir_lang.junit.UnitTestCase
 class HtmlOuterLanguageRangePatcherTest : UnitTestCase() {
     private val patcher = HtmlOuterLanguageRangePatcher()
 
-    fun testReturnsThePlatformPlaceholderForHeex() {
-        assertPlaceholder(org.elixir_lang.heex.file.psi.TemplateData(ElixirLanguage))
+    /** A `{...}` is the whole value, so the stand-in ends it: what follows is a new attribute or the tag's end. */
+    fun testAHeexValueIsWhole() {
+        assertEquals(
+            DefaultOuterLanguagePatcher.OUTER_EXPRESSION_PLACEHOLDER + " ",
+            patcher.getTextForOuterLanguageInsertionRange(org.elixir_lang.heex.file.psi.TemplateData(ElixirLanguage), "@x")
+        )
     }
 
     fun testReturnsThePlatformPlaceholderForEex() {
