@@ -15,6 +15,7 @@ import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.ModuleAttribute.isNonReferencing
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Function.*
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.call.CallImpl.hasDoBlockOrKeyword
@@ -152,12 +153,14 @@ object UseScopeImpl {
     }
 
     /**
-     * Whether [call]'s `do` block or block keywords are a scope of their own: it has some, and it isn't known to call a
-     * function at [level], else [call]'s own ([callsAFunction]), which is given them as values.
+     * Whether [call]'s `do` block or block keywords are a scope of their own: it has some, it is no head a definition
+     * writes, as in `defmacro m(a, do: b)`, and it isn't known to call a function at [level], else [call]'s own
+     * ([callsAFunction]), which is given them as values.
      */
     @RequiresReadLock
     internal fun bodyIsOwnScope(call: Call, level: ElixirLanguageLevel? = null): Boolean =
-        hasDoBlockOrKeyword(call) && !callsAFunction(call, level ?: ElixirLanguageLevelResolver.languageLevelFor(call))
+        hasDoBlockOrKeyword(call) && !CallDefinitionClause.isWrittenHead(SyntacticCall.of(call)) &&
+            !callsAFunction(call, level ?: ElixirLanguageLevelResolver.languageLevelFor(call))
 
     /**
      * Whether [element] runs in a scope of its own, which neither a variable it binds nor an `alias` it makes outlives:
