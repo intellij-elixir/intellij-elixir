@@ -43,9 +43,4 @@ public class TemplateHighlighter extends LayeredLexerEditorHighlighter {
                 SyntaxHighlighterFactory.getSyntaxHighlighter(ElixirLanguage.INSTANCE, project, virtualFile);
         registerLayer(Types.ELIXIR, new LayerDescriptor(elixirHighligher, ""));
     }
-
-    @Override
-    protected boolean updateLayers() {
-        return true;
-    }
 }

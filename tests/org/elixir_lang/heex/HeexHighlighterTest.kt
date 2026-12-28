@@ -1,8 +1,11 @@
 package org.elixir_lang.heex
 
 import com.intellij.openapi.actionSystem.IdeActions
+import com.intellij.openapi.editor.colors.EditorColorsManager
 import com.intellij.openapi.editor.highlighter.EditorHighlighter
 import com.intellij.openapi.editor.highlighter.EditorHighlighterFactory
+import com.intellij.openapi.editor.highlighter.HighlighterClient
+import com.intellij.openapi.editor.impl.DocumentImpl
 import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.testFramework.LexerTestCase
 import org.elixir_lang.PlatformTestCase
@@ -167,5 +170,34 @@ class HeexHighlighterTest : PlatformTestCase() {
                 iterator.advance()
             }
         }
+    }
+
+    /** Typing in one place reads none of the page after it again. */
+    fun testTypingColoursNothingFarAway() {
+        val file = myFixture.addFileToProject("page.html.heex", "").virtualFile
+        val highlighter = object : TemplateHighlighter(project, file, EditorColorsManager.getInstance().globalScheme) {
+            // The highlighter leaves its lexer at the token it stopped reading at.
+            fun readTo() = lexer.tokenStart
+        }
+        val document = DocumentImpl(page.repeat(20), true)
+        highlighter.setEditor(object : HighlighterClient {
+            override fun getProject() = this@HeexHighlighterTest.project
+            override fun getDocument() = document
+            override fun repaint(start: Int, end: Int) = Unit
+        })
+        highlighter.setText(document.immutableCharSequence)
+        document.addDocumentListener(highlighter)
+        val failures = mutableListOf<String>()
+
+        for (place in listOf("bold", "@name", "kind=\"x", "color: ")) {
+            var offset = document.text.indexOf(place, document.textLength / 2) + place.length
+            for (char in "abc") {
+                document.insertString(offset++, char.toString())
+                val end = highlighter.readTo()
+                if (end !in offset..offset + page.length) failures += "`$char` after `$place` at $offset read to $end of ${document.textLength}"
+            }
+        }
+
+        assertEmpty(failures.joinToString("\n"), failures)
     }
 }
