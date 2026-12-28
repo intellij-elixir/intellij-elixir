@@ -11,6 +11,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.roots.ProjectRootModificationTracker
+import com.intellij.openapi.util.Key
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
@@ -33,6 +34,8 @@ import org.elixir_lang.validContentRoots
 import org.jetbrains.jps.model.serialization.PathMacroUtil
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.time.ComparableTimeMark
+import kotlin.time.TimeSource
 
 /** Gives each Mix project found in [project] that has no module its own, but for those the user left out. */
 internal class FoundProjects(private val project: Project) {
@@ -140,6 +143,8 @@ internal class FoundProjects(private val project: Project) {
         val replacing = fresh.mapNotNull { app -> empty[app.root]?.let { app to ownModule(app, it) } }.toMap()
         val made = faceted + createModulesForOtpApps(project, fresh, null, project.folder(), replacing)
         takeUmbrellasSdk(made)
+        val now = TimeSource.Monotonic.markNow()
+        for (module in made) module.putUserData(MADE_AT, now)
 
         val folders = found.map(OtpApp::root)
         if (changes == null) {
@@ -191,3 +196,10 @@ internal fun isOnDisk(url: String): Boolean = VirtualFileManager.extractProtocol
 
 /** The folder [this] project is in. `guessProjectDir` gives its first content root, which may be another. */
 internal fun Project.folder(): VirtualFile? = basePath?.let(LocalFileSystem.getInstance()::findFileByPath)
+
+/** When [FoundProjects] last made or changed a module. */
+private val MADE_AT = Key.create<ComparableTimeMark>("org.elixir_lang.mix.project.found.madeAt")
+
+/** The one of [modules] that [FoundProjects] made or changed last since the project opened, the first of those changed together; null where it changed none. */
+internal fun newestMade(modules: List<Module>): Module? =
+    modules.mapNotNull { module -> module.getUserData(MADE_AT)?.let { module to it } }.maxByOrNull { it.second }?.first

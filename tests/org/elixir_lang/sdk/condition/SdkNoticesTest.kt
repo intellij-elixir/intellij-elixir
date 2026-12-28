@@ -26,6 +26,7 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.testFramework.DumbModeTestUtils
@@ -51,7 +52,10 @@ import org.elixir_lang.mix.depsStatus
 import org.elixir_lang.mix.maskMixPackageManager
 import org.elixir_lang.mix.project.FolderMark
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
+import org.elixir_lang.mix.project.found.FoundProjects
+import org.elixir_lang.mix.project.found.SeenMixProjects
 import org.elixir_lang.mix.project.found.stageUmbrella
+import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.mix.project.mixExsReturning
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.notification.setup_sdk.banner
@@ -921,6 +925,23 @@ class SdkNoticesTest : HeavyTestCase() {
         click(posted().first { it.title == ELIXIR_SDK_NOT_VALID }, CHOOSE_ELIXIR_SDK, project)
 
         assertEquals(listOf(listOf(alpha, hub)), chooser.chooserAsked)
+    }
+
+    fun testChooseElixirSdkFocusesTheNewestMadeModule() {
+        val folder = tempDir.createVirtualDir()
+        PsiTestUtil.addContentRoot(elixirModule("hub"), folder)
+        project.service<SeenMixProjects>().seed(emptyList())
+        // The last made is neither the first nor the last by name.
+        for (name in listOf("alpha", "gamma", "beta")) {
+            WriteAction.run<Throwable> { VfsUtil.saveText(folder.createChildDirectory(this, name).createChildData(this, "mix.exs"), mixExs(name)) }
+            onPooledThread { runBlocking { FoundProjects(project).makeAtOpen() } }
+        }
+        rescan()
+
+        click(posted().first { it.title == ELIXIR_SDK_NOT_VALID }, CHOOSE_ELIXIR_SDK, project)
+
+        assertEquals(listOf(listOf("alpha", "beta", "gamma", "hub")), chooser.chooserAsked.map { asked -> asked.map(Module::getName) })
+        assertEquals(listOf("beta"), chooser.chooserFocused.map { it?.name })
     }
 
     fun testElixirSdkNotValidsEditSdkOpensItsFirstGoneHomesSdksPage() {

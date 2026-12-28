@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.elixir_lang.action.refreshElixirSdks
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator.FolderMarkIssue
+import org.elixir_lang.mix.project.found.newestMade
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.choice.RowPick
 import org.elixir_lang.sdk.choice.SdkChoice
@@ -611,7 +612,7 @@ internal fun choose(
         val found = named().mapNotNull(ModuleManager.getInstance(project)::findModuleByName)
         if (found.isEmpty()) return@SdkLink
         if (ask != null) ask(found, pinsFirst)
-        else SdkChoice.getInstance().ask(project, found, actingWindow(project, event), pinsFirst = pinsFirst)
+        else SdkChoice.getInstance().ask(project, found, actingWindow(project, event), focus = newestMade(found), pinsFirst = pinsFirst)
     }
 }
 
