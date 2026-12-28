@@ -333,10 +333,40 @@ public class ElixirPsiImplUtil {
 
         // Formatting would re-indent the lines of a heredoc, whose indent is part of its text
         CodeStyleManager.getInstance(parent.getProject()).performActionWithFormatterDisabled(
-                (Runnable) () -> parent.getNode().replaceAllChildrenToChildrenOf(replacement.getNode())
+                (Runnable) () -> replaceChangedChildren(parent.getNode(), replacement.getNode())
         );
 
         return parent;
+    }
+
+    /**
+     * Child by child, so that a new last line of a heredoc is inserted before the closing indent. When all are replaced at
+     * once, the document's change starts after the indent, outside the range the platform keeps for the text it edits.
+     */
+    private static void replaceChangedChildren(@NotNull ASTNode node, @NotNull ASTNode replacement) {
+        List<ASTNode> before = new ArrayList<>(List.of(node.getChildren(null)));
+        List<ASTNode> after = new ArrayList<>(List.of(replacement.getChildren(null)));
+
+        while (!before.isEmpty() && !after.isEmpty() && isSame(before.getLast(), after.getLast())) {
+            before.removeLast();
+            after.removeLast();
+        }
+
+        ASTNode next = before.isEmpty() ? node.getFirstChildNode() : before.getLast().getTreeNext();
+        int common = Math.min(before.size(), after.size());
+
+        for (int i = 0; i < common; i++) {
+            if (!isSame(before.get(i), after.get(i))) {
+                node.replaceChild(before.get(i), after.get(i));
+            }
+        }
+
+        after.subList(common, after.size()).forEach(child -> node.addChild(child, next));
+        before.subList(common, before.size()).forEach(node::removeChild);
+    }
+
+    private static boolean isSame(@NotNull ASTNode before, @NotNull ASTNode after) {
+        return before.getElementType() == after.getElementType() && before.getText().equals(after.getText());
     }
 
     public static @NotNull LiteralTextEscaper<? extends PsiLanguageInjectionHost> createLiteralTextEscaper(@NotNull final Parent parent) {
