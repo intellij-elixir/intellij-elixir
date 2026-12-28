@@ -2010,15 +2010,15 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val reach: Reach,
         val paths: List<Call>,
         val delegations: List<Call>,
-        val heads: List<ArityKnowledge>,
+        private val heads: List<ArityKnowledge>,
         val through: Head?,
-        val searched: String?,
+        private val searched: String?,
         private val named: Boolean,
         private val imported: Boolean,
-        val remote: Boolean,
+        private val remote: Boolean,
         val arities: Set<Int>? = null,
-        val unrequired: Boolean = false,
-        val countUndecided: Boolean = false,
+        private val unrequired: Boolean = false,
+        private val countUndecided: Boolean = false,
     ) {
         /** A copy with its definition marked [uncertain] unless it already is. */
         fun marked(uncertain: Uncertain): Reached = copy(defined = defined.marked(uncertain))
