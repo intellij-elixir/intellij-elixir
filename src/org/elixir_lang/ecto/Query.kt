@@ -9,6 +9,7 @@ import org.elixir_lang.errorreport.Logger
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
+import org.elixir_lang.psi.impl.call.CallImpl.isPipe
 import org.elixir_lang.psi.impl.call.keywordArgument
 import org.elixir_lang.psi.impl.call.keywordArgumentEntries
 import org.elixir_lang.psi.impl.KeywordEntry
@@ -18,7 +19,6 @@ import org.elixir_lang.psi.impl.whileInChildExpressions
 import org.elixir_lang.psi.impl.withAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Arrow
 import org.elixir_lang.psi.operation.In
-import org.elixir_lang.psi.operation.Normalized.operator
 import org.elixir_lang.psi.operation.Normalized.operatorIndex
 import org.elixir_lang.psi.operation.infix.Normalized.leftOperand
 import org.elixir_lang.psi.operation.infix.Normalized.rightOperand
@@ -361,9 +361,8 @@ object Query : ModuleWalker(
             is Arrow -> {
                 val children = expression.children
                 val operatorIndex = operatorIndex(children)
-                val operator = operator(children, operatorIndex)
 
-                if (operator.text == "|>") {
+                if (expression.isPipe()) {
                     (leftOperand(children, operatorIndex)?.let { leftOperand ->
                         executeOnSelectExpression(leftOperand, state, keepProcessing)
                     } ?: true)
