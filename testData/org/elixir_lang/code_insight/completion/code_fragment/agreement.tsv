@@ -2514,8 +2514,8 @@ sigils.ex@0009	:expr	:none	-	-	[[]@1]	179 call:179 ~c""	9-9	[[]@1]	agree	agree	-
 sigils.ex@0010	:expr	:none	-	-	[[]@1]	179 call:179 ~c""	10-10	[[]@1]	agree	agree	-	agree	-
 sigils.ex@0011	{:sigil, ~c""}	{:sigil, ~c"r"} 11-12	-	-	[[]@1]	12 call:12 ~c""	11-12	[[]@1]	agree	agree	agree	agree	-
 sigils.ex@0012	{:sigil, ~c"r"}	{:sigil, ~c"r"} 11-12	-	-	[[]@1]	10 other:10 ~c""	12-12	[[]@1]	agree	agree	agree	agree	-
-sigils.ex@0013	:none	:none	literal	-	[[]@1]	none	_-14	[[]@1]	-	-	-	-	-
-sigils.ex@0014	{:local_or_var, ~c"x"}	{:local_arity, ~c"x"} 13-14	literal	-	[[]@1]	none	_-14	[[]@1]	-	-	-	-	-
+sigils.ex@0013	:none	:none	literal	-	[[]@1]	injected	injected	injected	-	-	-	-	-
+sigils.ex@0014	{:local_or_var, ~c"x"}	{:local_arity, ~c"x"} 13-14	literal	-	[[]@1]	injected	injected	injected	-	-	-	-	-
 sigils.ex@0015	{:local_arity, ~c"x"}	:none	-	-	[[]@1]	none	_-16	[[]@1]	-	empty	-	agree	-
 sigils.ex@0016	{:local_or_var, ~c"i"}	{:local_or_var, ~c"i"} 15-16	-	-	[[]@1]	none	_-16	[[]@1 sigil_r/2@1 []@0]	-	empty	agree	agree	-
 sigils.ex@0017	:expr	:none	-	-	[[]@2]	179 call:179 ~c""	17-17	[[]@2]	agree	agree	-	agree	-

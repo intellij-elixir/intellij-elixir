@@ -6,6 +6,7 @@ import com.google.gson.JsonParser
 import com.intellij.codeInsight.CodeInsightSettings
 import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.codeInsight.lookup.impl.LookupImpl
+import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.util.registry.Registry
@@ -186,6 +187,13 @@ abstract class CodeFragmentOracleTestCase internal constructor(
         val container = (answer.container as? Container.Quoted)?.ast
         val path = container?.let(::path)
         val plugin = observe(case, answer)
+        val observed = plugin?.let {
+            listOf(
+                items(it.items),
+                "${it.items.map { item -> it.caret - item.pattern.length }.distinct().sorted().joinToString(",").ifEmpty { "_" }}-${it.identifierEnd}",
+                it.heads?.joinToString(" ", "[", "]", transform = Step::shown) ?: "(lowering logged)",
+            )
+        } ?: List(3) { "injected" }
         val judgement = judge(
             Elixir(answer.cursor, span, path, surround?.context, answer.literal, answer.atomStart),
             plugin,
@@ -203,16 +211,17 @@ abstract class CodeFragmentOracleTestCase internal constructor(
             if (answer.literal) "literal" else "-",
             if (answer.atomStart) "atomStart" else "-",
             path?.let { compared(answer.cursor, it).joinToString(" ", "[", "]", transform = Step::shown) } ?: Container.Error.toString(),
-            items(plugin.items),
-            "${plugin.items.map { plugin.caret - it.pattern.length }.distinct().sorted().joinToString(",").ifEmpty { "_" }}-${plugin.identifierEnd}",
-            plugin.heads?.joinToString(" ", "[", "]", transform = Step::shown) ?: "(lowering logged)",
+            *observed.toTypedArray(),
             *Check.entries.map { judgement.checks.getValue(it).toString() }.toTypedArray(),
             judgement.failed.joinToString(" ").ifEmpty { "-" },
         ).joinToString("\t")
     }
 
-    /** Completes on [case]'s whole text with the caret at [answer]'s point, as the editor completes. */
-    private fun observe(case: Case, answer: Answer): Plugin {
+    /**
+     * Completes on [case]'s whole text with the caret at [answer]'s point, as the editor completes. `null` where the
+     * caret is in an injected fragment, whose own language completes there.
+     */
+    private fun observe(case: Case, answer: Answer): Plugin? {
         val caret = answer.offset
         var loweringLogged = false
         val processor = object : GuardedLoggedErrorProcessor() {
@@ -227,6 +236,13 @@ abstract class CodeFragmentOracleTestCase internal constructor(
 
         return LoggedErrorProcessor.executeWith(processor).use {
             configure(case.text.substring(0, caret) + EditorTestUtil.CARET_TAG + case.text.substring(caret))
+
+            // The fixture moves into an injected fragment at the caret, as the editor does.
+            val injected = ReadAction.computeBlocking<Boolean, Throwable> {
+                InjectedLanguageManager.getInstance(project).isInjectedFragment(myFixture.file)
+            }
+            if (injected) return@use null
+
             val recorded = CompletionRecorder.record("${case.name} at $caret") { myFixture.complete(CompletionType.BASIC) }
             val items = offered(answer)
 
