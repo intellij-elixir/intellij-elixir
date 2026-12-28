@@ -1,14 +1,16 @@
 package org.elixir_lang.heex.parser
 
 import com.intellij.lang.annotation.HighlightSeverity
+import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.psi.PsiErrorElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.psi.ElixirTypes
+import org.elixir_lang.psi.Sigil
 import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
 import org.elixir_lang.expander.cancelledAfter
-import org.elixir_lang.heex.reference.injectedHeexRoots
 import org.elixir_lang.model.psi.config.withSigilInjection
 import org.elixir_lang.model.psi.words.sigil
 
@@ -161,6 +163,37 @@ class TemplateBlockTagTest : PlatformTestCase() {
         count = ::withinBudget
     ) { errors -> "no error".takeIf { errors == 0 } }
 
+    fun testLongComment() = assertEach(
+        listOf(
+            "<%!-- a --%><p>x</p>",
+            "<%!--\n  a\n--%>\n<p>x</p>",
+            "<%!-- a %> b --%>",
+            "<%!-- <%= x %> --%>",
+            "<%= case @a do %><%!-- c --%><% 1 -> %>t<% end %>"
+        ),
+        hosts = Host.entries
+    ) { errors -> "$errors errors".takeIf { errors != 0 } }
+
+    fun testUnfinishedLongComment() {
+        val source = "<p>x</p>\n<%!-- a %>\n<b>y</b>"
+        val failures = myFixture.withSigilInjection {
+            Host.entries.mapNotNull { host ->
+                val template = template(host, source)
+                val rest = template.viewProvider.findElementAt(template.textLength - 3, ElixirLanguage)
+
+                when {
+                    errors(template) == 0 -> "${host.name}: no error"
+                    rest?.node?.elementType != ElixirTypes.EEX_COMMENT ->
+                        "${host.name}: the rest is ${rest?.node?.elementType}, not a comment"
+
+                    else -> null
+                }
+            }
+        }
+
+        assertEmpty(failures.joinToString("\n"), failures)
+    }
+
     private fun assertParses(sources: List<String>, heexOnly: List<String> = emptyList()) =
         assertEach(sources, heexOnly) { errors -> "$errors errors".takeIf { errors != 0 } }
 
@@ -175,12 +208,13 @@ class TemplateBlockTagTest : PlatformTestCase() {
     private fun assertEach(
         sources: List<String>,
         heexOnly: List<String> = emptyList(),
+        hosts: List<Host> = Host.entries - Host.L_SIGIL,
         count: (Host, String) -> Int = ::errorCount,
         problem: (Int) -> String?
     ) {
         val failures = myFixture.withSigilInjection {
-            Host.entries.flatMap { host ->
-                val rows = if (host == Host.EEX) sources else sources + heexOnly
+            hosts.flatMap { host ->
+                val rows = if (host.isEex) sources else sources + heexOnly
 
                 rows.mapNotNull { source ->
                     problem(count(host, source))?.let { "${host.name}: ${source.replace("\n", "\\n")}: $it" }
@@ -193,16 +227,25 @@ class TemplateBlockTagTest : PlatformTestCase() {
 
     /** The errors in the Elixir root of [source] as [host]. */
     private fun errorCount(host: Host, source: String): Int {
-        val name = "block_tag_${files++}.${host.extension}"
-        val template: PsiFile = if (host == Host.H_SIGIL) {
-            myFixture.configureByText(name, sigil(source.replace("\n", "\n    ")))
-            myFixture.injectedHeexRoots().single()
-        } else {
-            myFixture.configureByText(name, source)
-        }
+        val template = template(host, source)
         val elixir = checkNotNull(template.viewProvider.getPsi(ElixirLanguage)) { "no Elixir root in ${template.name}" }
 
         return PsiTreeUtil.findChildrenOfType(elixir, PsiErrorElement::class.java).size
+    }
+
+    /** The errors in every root of [template]. */
+    private fun errors(template: PsiFile): Int =
+        template.viewProvider.allFiles.sumOf { PsiTreeUtil.findChildrenOfType(it, PsiErrorElement::class.java).size }
+
+    /** [source] as [host] reads it. */
+    private fun template(host: Host, source: String): PsiFile {
+        val name = "block_tag_${files++}.${host.extension}"
+        val sigilName = host.sigilName ?: return myFixture.configureByText(name, source)
+        myFixture.configureByText(name, sigil(source.replace("\n", "\n    "), sigilName))
+        val manager = InjectedLanguageManager.getInstance(project)
+        val sigilElement = PsiTreeUtil.findChildOfType(manager.getTopLevelFile(myFixture.file), Sigil::class.java)!!
+
+        return manager.getInjectedPsiFiles(sigilElement).orEmpty().map { it.first.containingFile }.distinct().single()
     }
 
     /** [errorCount], cancelled where it runs past the budget, so an exponential parse fails rather than hangs. */
@@ -215,10 +258,12 @@ class TemplateBlockTagTest : PlatformTestCase() {
 
     private var files = 0
 
-    private enum class Host(val extension: String) {
-        EEX("html.eex"),
-        HEEX("html.heex"),
-        H_SIGIL("ex")
+    private enum class Host(val extension: String, val isEex: Boolean, val sigilName: String? = null) {
+        EEX("html.eex", true),
+        HEEX("html.heex", false),
+        H_SIGIL("ex", false, "H"),
+        E_SIGIL("ex", true, "E"),
+        L_SIGIL("ex", true, "L")
     }
 
     private companion object {
@@ -227,7 +272,7 @@ class TemplateBlockTagTest : PlatformTestCase() {
 
         val OPENINGS = listOf("\t", "", "\n", "\n    ", "\n\n", " # note\n", "\n# note\n", "\n# a\n# b\n")
         val SEMICOLONS = listOf(";", "\n;\n")
-        val GAPS = listOf("\n    ", "\n<%# c %>\n")
+        val GAPS = listOf("\n    ", "\n<%# c %>\n", "\n<%!-- c --%>\n")
 
         val FIRST_CLAUSES = listOf(
             "<%= case @a do %>▸_ -> %>t<% end %>",

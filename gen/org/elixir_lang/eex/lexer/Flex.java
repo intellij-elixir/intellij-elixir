@@ -25,6 +25,8 @@ public class Flex implements com.intellij.lexer.FlexLexer {
   public static final int COMMENT = 4;
   public static final int ELIXIR = 6;
   public static final int MARKER_MAYBE = 8;
+  public static final int LONG_COMMENT_MARKER = 10;
+  public static final int LONG_COMMENT = 12;
 
   /**
    * ZZ_LEXSTATE[l] is the state in the DFA for the lexical state l
@@ -33,7 +35,7 @@ public class Flex implements com.intellij.lexer.FlexLexer {
    * l is of the form l = 2*k, k a non negative integer
    */
   private static final int ZZ_LEXSTATE[] = {
-     0,  0,  1,  1,  2,  2,  3,  3,  4, 4
+     0,  0,  1,  1,  2,  2,  3,  3,  4,  4,  5,  5,  6, 6
   };
 
   /**
@@ -99,12 +101,13 @@ public class Flex implements com.intellij.lexer.FlexLexer {
   private static final int [] ZZ_ACTION = zzUnpackAction();
 
   private static final String ZZ_ACTION_PACKED_0 =
-    "\7\0\2\1\2\2\2\3\2\4\1\5\1\6\1\7"+
-    "\1\10\1\11\4\0\1\12\2\0\1\13\2\0\1\14"+
-    "\2\0\1\15\2\0";
+    "\11\0\2\1\2\2\2\3\2\4\1\5\1\6\1\7"+
+    "\1\10\1\11\1\0\1\3\4\0\1\12\2\0\1\13"+
+    "\5\0\1\14\1\0\1\15\3\0\1\16\1\0\1\17"+
+    "\1\20\1\0";
 
   private static int [] zzUnpackAction() {
-    int [] result = new int[36];
+    int [] result = new int[48];
     int offset = 0;
     offset = zzUnpackAction(ZZ_ACTION_PACKED_0, offset, result);
     return result;
@@ -130,13 +133,14 @@ public class Flex implements com.intellij.lexer.FlexLexer {
 
   private static final String ZZ_ROWMAP_PACKED_0 =
     "\0\0\0\13\0\26\0\41\0\54\0\67\0\102\0\115"+
-    "\0\130\0\115\0\143\0\115\0\156\0\115\0\156\0\115"+
-    "\0\115\0\115\0\115\0\115\0\67\0\171\0\204\0\217"+
-    "\0\232\0\143\0\245\0\115\0\260\0\273\0\115\0\306"+
-    "\0\115\0\115\0\321\0\334";
+    "\0\130\0\143\0\156\0\143\0\171\0\143\0\204\0\143"+
+    "\0\204\0\143\0\143\0\143\0\143\0\143\0\217\0\232"+
+    "\0\115\0\245\0\260\0\273\0\306\0\171\0\321\0\143"+
+    "\0\334\0\347\0\362\0\375\0\u0108\0\143\0\u0113\0\143"+
+    "\0\u011e\0\143\0\u0129\0\143\0\u0134\0\143\0\143\0\u013f";
 
   private static int [] zzUnpackRowMap() {
-    int [] result = new int[36];
+    int [] result = new int[48];
     int offset = 0;
     offset = zzUnpackRowMap(ZZ_ROWMAP_PACKED_0, offset, result);
     return result;
@@ -159,19 +163,21 @@ public class Flex implements com.intellij.lexer.FlexLexer {
   private static final int [] ZZ_TRANS = zzUnpacktrans();
 
   private static final String ZZ_TRANS_PACKED_0 =
-    "\7\10\1\11\3\10\1\12\1\13\11\12\4\14\1\15"+
-    "\6\14\4\16\1\17\6\16\3\20\1\21\2\20\1\22"+
-    "\1\20\1\23\1\20\1\24\1\0\1\25\11\0\2\26"+
-    "\3\27\1\30\1\27\1\26\1\27\1\26\1\27\17\0"+
-    "\1\31\7\0\1\32\5\0\1\33\14\0\1\34\3\0"+
-    "\1\30\1\0\1\35\1\36\7\0\1\30\2\0\1\36"+
-    "\11\0\1\35\12\0\1\37\12\0\1\40\15\0\1\41"+
-    "\5\0\1\30\10\0\2\42\1\43\2\0\1\42\1\0"+
-    "\1\42\1\0\1\42\1\0\5\42\1\44\12\42\1\0"+
-    "\5\42";
+    "\7\12\1\13\3\12\1\14\1\15\11\14\4\16\1\17"+
+    "\6\16\4\20\1\21\6\20\3\22\1\23\2\22\1\24"+
+    "\1\22\1\25\1\22\1\26\2\0\1\27\10\0\5\16"+
+    "\1\30\5\16\1\0\1\31\11\0\2\32\3\33\1\34"+
+    "\1\33\1\32\1\33\1\32\1\33\17\0\1\35\7\0"+
+    "\1\36\5\0\1\37\14\0\1\40\6\0\1\41\12\0"+
+    "\1\42\7\0\1\34\1\0\1\43\1\44\7\0\1\34"+
+    "\2\0\1\44\11\0\1\43\10\0\1\45\1\0\1\46"+
+    "\12\0\1\47\13\0\1\50\11\0\1\51\15\0\1\52"+
+    "\5\0\1\34\15\0\1\53\5\0\2\54\1\55\2\0"+
+    "\1\54\1\0\1\54\1\0\1\54\12\0\1\56\6\0"+
+    "\1\57\5\0\5\54\1\60\12\54\1\0\5\54";
 
   private static int [] zzUnpacktrans() {
-    int [] result = new int[231];
+    int [] result = new int[330];
     int offset = 0;
     offset = zzUnpacktrans(ZZ_TRANS_PACKED_0, offset, result);
     return result;
@@ -209,12 +215,13 @@ public class Flex implements com.intellij.lexer.FlexLexer {
   private static final int [] ZZ_ATTRIBUTE = zzUnpackAttribute();
 
   private static final String ZZ_ATTRIBUTE_PACKED_0 =
-    "\7\0\1\11\1\1\1\11\1\1\1\11\1\1\1\11"+
-    "\1\1\5\11\1\1\3\0\1\1\2\0\1\11\2\0"+
-    "\1\11\1\0\2\11\2\0";
+    "\11\0\1\11\1\1\1\11\1\1\1\11\1\1\1\11"+
+    "\1\1\5\11\1\0\2\1\3\0\1\1\2\0\1\11"+
+    "\5\0\1\11\1\0\1\11\1\0\1\11\1\0\1\11"+
+    "\1\0\2\11\1\0";
 
   private static int [] zzUnpackAttribute() {
-    int [] result = new int[36];
+    int [] result = new int[48];
     int offset = 0;
     offset = zzUnpackAttribute(ZZ_ATTRIBUTE_PACKED_0, offset, result);
     return result;
@@ -548,72 +555,78 @@ public class Flex implements com.intellij.lexer.FlexLexer {
             { return Types.DATA;
             }
           // fall through
-          case 14: break;
+          case 17: break;
           case 2:
             { handleInState(YYINITIAL);
             }
           // fall through
-          case 15: break;
+          case 18: break;
           case 3:
             { return Types.COMMENT;
             }
           // fall through
-          case 16: break;
+          case 19: break;
           case 4:
             { return Types.ELIXIR;
             }
           // fall through
-          case 17: break;
+          case 20: break;
           case 5:
             { handleInState(ELIXIR);
                            return Types.EMPTY_MARKER;
             }
           // fall through
-          case 18: break;
+          case 21: break;
           case 6:
             { yybegin(COMMENT);
                            return Types.COMMENT_MARKER;
             }
           // fall through
-          case 19: break;
+          case 22: break;
           case 7:
             { yybegin(ELIXIR);
                            return Types.FORWARD_SLASH_MARKER;
             }
           // fall through
-          case 20: break;
+          case 23: break;
           case 8:
             { yybegin(ELIXIR);
                            return Types.EQUALS_MARKER;
             }
           // fall through
-          case 21: break;
+          case 24: break;
           case 9:
             { yybegin(ELIXIR);
                            return Types.PIPE_MARKER;
             }
           // fall through
-          case 22: break;
+          case 25: break;
           case 10:
             { yybegin(MARKER_MAYBE);
                       return Types.OPENING;
             }
           // fall through
-          case 23: break;
+          case 26: break;
           case 11:
             { yybegin(WHITESPACE_MAYBE);
               return Types.CLOSING;
             }
           // fall through
-          case 24: break;
+          case 27: break;
           case 12:
             { return Types.ESCAPED_OPENING;
             }
           // fall through
-          case 25: break;
+          case 28: break;
           case 13:
+            { yybegin(LONG_COMMENT);
+          return Types.COMMENT_MARKER;
+            }
+          // fall through
+          case 29: break;
+          case 14:
             // general lookahead, find correct zzMarkedPos
-            { int zzFState = 5;
+            { int zzFState = 7;
               int zzFPos = zzStartRead;
               if (zzFin == null || zzFin.size() <= zzBufferL.length()) {
                 zzFin = new BitSet(zzBufferL.length()+1);
@@ -632,7 +645,7 @@ public class Flex implements com.intellij.lexer.FlexLexer {
                 zzFinL.clear(zzFPos++);
               }
 
-              zzFState = 6;
+              zzFState = 8;
               zzFPos = zzMarkedPos;
               while (!zzFinL.get(zzFPos) || (zzAttrL[zzFState] & 1) != 1) {
                 zzInput = Character.codePointBefore(zzBufferL, zzFPos);
@@ -645,7 +658,20 @@ public class Flex implements com.intellij.lexer.FlexLexer {
                                          return TokenType.WHITE_SPACE;
             }
           // fall through
-          case 26: break;
+          case 30: break;
+          case 15:
+            { yybegin(WHITESPACE_MAYBE);
+                           return Types.CLOSING;
+            }
+          // fall through
+          case 31: break;
+          case 16:
+            { yypushback(3);
+                           yybegin(LONG_COMMENT_MARKER);
+                           return Types.OPENING;
+            }
+          // fall through
+          case 32: break;
           default:
             zzScanError(ZZ_NO_MATCH);
           }

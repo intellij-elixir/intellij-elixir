@@ -25,6 +25,8 @@ import org.elixir_lang.eex.psi.Types;
 
 OPENING = "<%"
 CLOSING = "%>"
+LONG_COMMENT_OPENING = "<%!--"
+LONG_COMMENT_CLOSING = "--%>"
 
 COMMENT_MARKER = "#"
 EQUALS_MARKER = "="
@@ -42,14 +44,29 @@ ANY = [^]
 %state COMMENT
 %state ELIXIR
 %state MARKER_MAYBE
+%state LONG_COMMENT_MARKER, LONG_COMMENT
 
 %%
 
 <YYINITIAL> {
   {ESCAPED_OPENING} { return Types.ESCAPED_OPENING; }
+  {LONG_COMMENT_OPENING} { yypushback(3);
+                           yybegin(LONG_COMMENT_MARKER);
+                           return Types.OPENING; }
   {OPENING}         { yybegin(MARKER_MAYBE);
                       return Types.OPENING; }
   {ANY}             { return Types.DATA; }
+}
+
+<LONG_COMMENT_MARKER> {
+  "!--" { yybegin(LONG_COMMENT);
+          return Types.COMMENT_MARKER; }
+}
+
+<LONG_COMMENT> {
+  {LONG_COMMENT_CLOSING} { yybegin(WHITESPACE_MAYBE);
+                           return Types.CLOSING; }
+  {ANY}                  { return Types.COMMENT; }
 }
 
 <MARKER_MAYBE> {

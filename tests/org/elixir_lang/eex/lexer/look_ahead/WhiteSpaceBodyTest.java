@@ -33,7 +33,8 @@ public class WhiteSpaceBodyTest extends Test {
             {new Lex("<%", Types.OPENING, Flex.MARKER_MAYBE), new Lex("#", Types.COMMENT_MARKER, Flex.COMMENT)},
             {new Lex("<%", Types.OPENING, Flex.MARKER_MAYBE), new Lex("/", Types.FORWARD_SLASH_MARKER, Flex.ELIXIR)},
             {new Lex("<%", Types.OPENING, Flex.MARKER_MAYBE), new Lex("|", Types.PIPE_MARKER, Flex.ELIXIR)},
-            {new Lex("<%%", Types.ESCAPED_OPENING, Flex.YYINITIAL)}
+            {new Lex("<%%", Types.ESCAPED_OPENING, Flex.YYINITIAL)},
+            {new Lex("<%", Types.OPENING, Flex.LONG_COMMENT_MARKER), new Lex("!--", Types.COMMENT_MARKER, Flex.LONG_COMMENT)}
     };
 
     private static final Lex[] CLOSED_TAG = {
