@@ -32,7 +32,8 @@ EQUALS_MARKER = "="
 FORWARD_SLASH_MARKER = "/"
 PIPE_MARKER = "|"
 ESCAPED_OPENING = "<%%"
-PROCEDURAL_OPENING = {OPENING} " "
+// Every tag with no marker, whatever follows it
+PROCEDURAL_OPENING = {OPENING} ([^#=/|%!] | "!" [^\-] | "!-" [^\-])
 
 WHITE_SPACE = [\ \t\f\r\n]+
 ANY = [^]

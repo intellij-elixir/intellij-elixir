@@ -1,5 +1,6 @@
 package org.elixir_lang.eex.lexer.look_ahead;
 
+import com.intellij.psi.TokenType;
 import org.elixir_lang.eex.lexer.Flex;
 import org.elixir_lang.eex.psi.Types;
 import org.jetbrains.annotations.Contract;
@@ -40,6 +41,17 @@ public class MinimalBodyTest extends Test {
                         .toArray(Lex[]::new);
 
                 parameters.add(new Sequence(lexes));
+
+                // Blank text between them is white space only before a tag with no marker.
+                boolean procedural = secondTag.length > 1 && secondTag[1].tokenType == Types.EMPTY_MARKER;
+                Lex blank = procedural
+                        ? new Lex("\n  ", TokenType.WHITE_SPACE, Flex.YYINITIAL)
+                        : new Lex("\n  ", Types.DATA, Flex.YYINITIAL);
+
+                // An escaped opening is data itself, and its tag doesn't end in `%>` for blank text to follow.
+                if (firstTag[0].tokenType != Types.ESCAPED_OPENING) {
+                    parameters.add(new Sequence(Stream.of(firstTag, new Lex[]{blank}, secondTag).flatMap(Stream::of).toArray(Lex[]::new)));
+                }
             }
         }
 
