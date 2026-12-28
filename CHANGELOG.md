@@ -434,6 +434,8 @@
 
 ### Bug Fixes
 
+- [#5270](https://github.com/intellij-elixir/intellij-elixir/pull/5270) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, Go to Declaration, Quick Documentation, Find Usages, Rename, completion, config keys and the unresolvable module inspection inside a `.heex`, `.eex` or `.leex` file answer from the module that compiles the file, with the aliases and imports it has where it does.** Fixes [#5012](https://github.com/intellij-elixir/intellij-elixir/issues/5012).
 - [#5269](https://github.com/intellij-elixir/intellij-elixir/pull/5269) [@sh41](https://github.com/sh41)
   - **Fewer false syntax errors in templates and `~r` regular expressions that Elixir compiles.** Fixes [#5204](https://github.com/intellij-elixir/intellij-elixir/issues/5204), [#5250](https://github.com/intellij-elixir/intellij-elixir/issues/5250).
   - **Typing and pasting in a long `.heex` is fast, and white space before a tag in a `.eex` keeps its colour as you type.** Refs [#5204](https://github.com/intellij-elixir/intellij-elixir/issues/5204).
