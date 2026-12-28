@@ -32,7 +32,6 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.Named
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module
-import org.elixir_lang.psi.impl.ElixirPsiImplUtil.DEFAULT_OPERATOR
 import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.selector
@@ -253,30 +252,6 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
         fun isParameter(ancestor: PsiElement): Boolean =
             !isSpecialFormName(ancestor) && Parameter(ancestor).let { Parameter.putParameterized(it).type != null }
 
-        @JvmStatic
-        fun isParameterWithDefault(element: PsiElement): Boolean {
-            val parent = element.parent
-
-            return if (parent is InMatch) {
-                val operator = parent.operator()
-                val operatorText = operator.text
-
-                if (operatorText == DEFAULT_OPERATOR) {
-                    val defaulted = parent.leftOperand()
-
-                    if (defaulted != null && defaulted.isEquivalentTo(element)) {
-                        isParameter(parent)
-                    } else {
-                        false
-                    }
-                } else {
-                    false
-                }
-            } else {
-                false
-            }
-        }
-
         @RequiresReadLock
         @Contract(pure = true)
         @JvmStatic
@@ -324,13 +299,6 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
                 } else {
                     null
                 } ?: "parameter"
-            } else {
-                null
-            }
-
-        fun parameterWithDefaultElementDescription(location: ElementDescriptionLocation): String? =
-            if (location === UsageViewTypeLocation.INSTANCE) {
-                "parameter with default"
             } else {
                 null
             }

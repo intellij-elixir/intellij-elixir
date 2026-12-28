@@ -94,7 +94,7 @@ public class Variable extends com.intellij.codeInsight.lookup.LookupElementRende
     private Color color(@NotNull final PsiElement element, @Nullable final Parameter.Type parameterType) {
         TextAttributesKey key;
 
-        if (parameterType == Parameter.Type.VARIABLE || parameterType == null && isParameterWithDefault(element)) {
+        if (parameterType == Parameter.Type.VARIABLE) {
             key = ElixirSyntaxHighlighter.PARAMETER;
         } else if (parameterType == null && isVariable(element)) {
             key = ElixirSyntaxHighlighter.VARIABLE;

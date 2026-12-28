@@ -265,7 +265,7 @@ class VariableSymbol(
                     if (name == org.elixir_lang.reference.Callable.IGNORED) Kind.IGNORED else Kind.VARIABLE
                 org.elixir_lang.reference.Callable.isIgnored(element) ->
                     Kind.IGNORED
-                org.elixir_lang.reference.Callable.isParameter(element) || org.elixir_lang.reference.Callable.isParameterWithDefault(element) ->
+                org.elixir_lang.reference.Callable.isParameter(element) ->
                     Kind.PARAMETER
                 org.elixir_lang.reference.Callable.isVariable(element) ->
                     Kind.VARIABLE

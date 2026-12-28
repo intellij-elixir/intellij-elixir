@@ -202,7 +202,6 @@ internal class ElementDescriptionProvider : com.intellij.psi.ElementDescriptionP
             Callable.isBitStreamSegmentOption(call) -> Callable.bitStringSegmentOptionElementDescription(call, location)
             Callable.isIgnored(call) -> Callable.ignoredElementDescription(location)
             Callable.isParameter(call) -> Callable.parameterElementDescription(call, location)
-            Callable.isParameterWithDefault(call) -> Callable.parameterWithDefaultElementDescription(location)
             Callable.isVariable(call) -> Callable.variableElementDescription(call, location)
             else ->
                 if (location === UsageViewTypeLocation.INSTANCE) {
