@@ -199,15 +199,16 @@ class SdkRowsDialogTest : HeavyTestCase() {
 
     private val projectSdk: Sdk? get() = ProjectRootManager.getInstance(project).projectSdk
 
-    private fun rows(focus: Module? = null, modules: List<Module> = listOfNotNull(focus)): SdkRowsDialog =
-        rowsDialog(project, testRootDisposable, modules, focus)
+    private fun rows(focus: Module? = null, modules: List<Module> = listOfNotNull(focus), pinsFirst: Boolean = false): SdkRowsDialog =
+        rowsDialog(project, testRootDisposable, modules, focus, pinsFirst)
 
     private fun ask(
         focus: Module? = null,
         modules: List<Module> = listOfNotNull(focus),
         ok: Boolean = true,
+        pinsFirst: Boolean = false,
         gestures: SdkRowsDialog.() -> Unit = {},
-    ): SdkRowsAnswer? = askRows(project, testRootDisposable, modules, focus, ok, gestures).also {
+    ): SdkRowsAnswer? = askRows(project, testRootDisposable, modules, focus, ok, pinsFirst, gestures).also {
         // With no targets of its own, it ends once what OK started has.
         if (it?.use != null) configureAndWait(project)
     }
@@ -520,7 +521,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         val page = Disposer.newDisposable(testRootDisposable, "SDK page")
         runSuspendOnPooledThread(60_000) { SdkVersionsFiller.fillIfUnreadBlocking(newer, heldBy = page) }
         SdkFixtures.settle()
-        SdkFixtures.commit(moved) { homePath = newer }
+        SdkFixtures.commitHome(moved, newer)
         SdkFixtures.settle()
         assertEquals("Rows moved", rows.projectRow!!.shown)
 
@@ -931,6 +932,30 @@ class SdkRowsDialogTest : HeavyTestCase() {
         SdkFixtures.waitUntil("mise's entry is preselected in every row") { shown() == listOf(ENTRY, ENTRY, ENTRY) }
     }
 
+    fun testTheToolManagerTheUserPickedKeepsTheOtherRowsOnceAFirstOnePinsToo() {
+        val alpha = owning("alpha", working("Rows own")).also(::folder)
+        val beta = inheriting("beta").also(::folder)
+        val asdf = withAsdf()
+        val offer = asdf.pinsTheOffer()
+        toolManager.answer = { toolManager.untrustedConfig() }
+        toolManager.answersOnlyIn(folderOf(alpha))
+        analysed(project)
+
+        ask {
+            waitForEntry(row(beta), ASDF_ENTRY)
+            row(alpha).pick(ASDF_ENTRY)
+            toolManager.pinsTheOffer(onlyIn = folderOf(alpha))
+            analysed(project)
+            SdkFixtures.waitUntil("mise's pins reach the chooser") { rowsPanel.shown { "is not trusted." in it } == null }
+
+            assertEquals(ASDF_ENTRY, row(alpha).shown)
+            assertEquals(ASDF_ENTRY, row(beta).shown)
+        }
+
+        assertSame(elixirSdksAt(offer.elixir!!.installPath).single(), projectSdk)
+        assertTrue(listOf(alpha, beta).all { ModuleRootManager.getInstance(it).isSdkInherited })
+    }
+
     fun testWhileARowHoldsAToolManagersEntryTheOthersListNoOtherToolManagers() {
         val alpha = inheriting("alpha").also(::folder)
         val beta = inheriting("beta").also(::folder)
@@ -1066,7 +1091,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
     /** [row] warns that a version its entry names isn't installed in [module]'s folder, OK allowed. */
     private fun SdkRowsDialog.assertAsksToInstallIn(module: Module, row: SdkRows.Row) {
         val warning = doValidateAll().single { it.component === row.combo }
-        assertEquals("Run `mise install` in ${folderOf(module).fileName}, then reopen.", warning.message)
+        assertEquals("Run `${toolManager.executable} install` in ${folderOf(module).fileName}, then reopen.", warning.message)
         assertTrue(warning.okEnabled)
     }
 
@@ -1104,6 +1129,76 @@ class SdkRowsDialogTest : HeavyTestCase() {
         assertTrue(ToolManagerSettings.getInstance(project).isChosen(toolManager))
         assertSame(own, sdkOf(alpha))
         assertEquals(before, tableNames)
+    }
+
+    fun testAskedForItsPinsAModulesRowOpensOnThemOverItsOwnSdk() {
+        projectSdk(working("Rows project"))
+        val own = working("Rows own", "1.19.0")
+        val (alpha, beta, gamma) = listOf("alpha", "beta", "gamma").map { name -> owning(name, own).also(::folder) }
+        val offer = toolManager.pinsTheOffer()
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(toolManager.name, environment = false))
+        analysed(project)
+        val asToday = rows(modules = listOf(alpha))
+        waitForEntry(asToday.row(alpha), CHOSEN_ENTRY)
+        assertEquals("opened any other way", "Rows own", asToday.row(alpha).shown)
+
+        ask(modules = listOf(alpha, beta), pinsFirst = true) {
+            waitForEntry(row(gamma), CHOSEN_ENTRY)
+            assertEquals(listOf(CHOSEN_ENTRY, CHOSEN_ENTRY, "Rows own"), listOf(alpha, beta, gamma).map { row(it).shown })
+        }
+
+        val made = elixirSdksAt(offer.elixir!!.installPath).single()
+        assertEquals(listOf(made, made, own), listOf(alpha, beta, gamma).map(::sdkOf))
+    }
+
+    fun testAskedForItsPinsAnUmbrellasAppsRowIsItsRoots() {
+        projectSdk(working("Rows project"))
+        val own = working("Rows own")
+        val modules = umbrella(owning("hub", own)) { owning(it, own) }
+        val (hub, alpha) = modules
+        val offer = toolManager.pinsTheOffer()
+        analysed(project)
+
+        ask(modules = listOf(alpha), pinsFirst = true) {
+            waitForEntry(row(hub))
+            assertEquals(ENTRY, row(hub).shown)
+        }
+
+        val made = elixirSdksAt(offer.elixir!!.installPath).single()
+        for (module in modules) assertSame(module.name, made, sdkOf(module))
+    }
+
+    fun testAskedForItsPinsAModuleThatTakesTheProjectSdkHasTheProjectSdkRowsWhileEveryRowAgrees() {
+        projectSdk(working("Rows project"))
+        SdkFixtures.inheritingFacetModule(module)
+        folder(module)
+        toolManager.pinsTheOffer()
+        analysed(project)
+        val rows = rows(modules = listOf(module), pinsFirst = true)
+
+        waitForEntry(rows.projectRow!!)
+
+        assertEquals(ENTRY, rows.projectRow!!.shown)
+
+        inheriting("alpha").also(::folder)
+        toolManager.pinsAnotherIn(folderOf(module))
+        analysed(project)
+        val differing = rows(modules = listOf(module), pinsFirst = true)
+        waitForEntry(differing.moduleRows.single { it.name == "alpha" })
+
+        assertTrue(differing.projectRow!!.listsNoEntry)
+        assertEquals("Rows project", differing.projectRow!!.shown)
+    }
+
+    fun testAskedForItsPinsARowWhosePinIsntInstalledKeepsItsSdk() {
+        val alpha = owning("alpha", working("Rows own")).also(::folder)
+        toolManager.pinsAnUninstalledErlang()
+        analysed(project)
+        val rows = rows(modules = listOf(alpha), pinsFirst = true)
+
+        waitForEntry(rows.row(alpha), ERLANG_NOT_INSTALLED)
+
+        assertEquals("Rows own", rows.row(alpha).shown)
     }
 
     fun testAPinThatIsntInstalledIsNotPreselectedNorIsAnSdkOnItsInstall() {
@@ -1771,7 +1866,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
             broken() to pair,
             pairedElixir("Rows Erlang gone", elixirInstall("1.18.4", "27"), registeredErlang("Rows gone Erlang", fakeHome("erlang/gone"))) to pair,
             pairedElixir("Rows Elixir gone", fakeHome("elixir/gone"), erlang) to { sdk: Sdk ->
-                SdkFixtures.commit(sdk) { homePath = elixirInstall("1.18.4", "27") }
+                SdkFixtures.commitHome(sdk, elixirInstall("1.18.4", "27"))
             },
         )
         val dialog = ScriptedSdkDialog { sdk -> fixes.getValue(sdk)(sdk) }.install(testRootDisposable)
@@ -2234,8 +2329,13 @@ class SdkRowsDialogSmallIdeTest : SmallIdeFacetHeavyTestCase() {
 }
 
 /** The rows dialog over [project] for [modules], focused by [focus], disposed with [disposable]. */
-private fun rowsDialog(project: Project, disposable: Disposable, modules: List<Module>, focus: Module?): SdkRowsDialog =
-    SdkRowsDialog(project, null, modules, focus).also { Disposer.register(disposable, it.disposable) }
+private fun rowsDialog(
+    project: Project,
+    disposable: Disposable,
+    modules: List<Module>,
+    focus: Module?,
+    pinsFirst: Boolean = false,
+): SdkRowsDialog = SdkRowsDialog(project, null, modules, focus, pinsFirst).also { Disposer.register(disposable, it.disposable) }
 
 /**
  * Asks [project]'s chooser for [modules], focused by [focus], its rows dialog driven by [gestures] then closed by OK, or
@@ -2247,16 +2347,17 @@ private fun askRows(
     modules: List<Module> = emptyList(),
     focus: Module? = null,
     ok: Boolean = true,
+    pinsFirst: Boolean = false,
     gestures: SdkRowsDialog.() -> Unit = {},
 ): SdkRowsAnswer? {
     var answered: SdkRowsAnswer? = null
-    SdkChoice { _, askedFor, _, focused ->
-        rowsDialog(project, disposable, askedFor, focused).run {
+    SdkChoice { _, askedFor, _, focused, onPins ->
+        rowsDialog(project, disposable, askedFor, focused, onPins).run {
             gestures()
             if (ok) clickOk() else doCancelAction()
             answer.also { answered = it }
         }
-    }.ask(project, modules, parent = JPanel(), focus = focus)
+    }.ask(project, modules, parent = JPanel(), focus = focus, pinsFirst = pinsFirst)
     return answered
 }
 

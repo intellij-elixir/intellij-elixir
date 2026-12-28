@@ -51,6 +51,7 @@ import org.elixir_lang.sdk.wsl.WslCompatService
 import org.elixir_lang.settings.ElixirExperimentalSettings
 import org.elixir_lang.settings.ToggledSetting
 import java.io.File
+import java.lang.ref.Reference
 import javax.swing.JLabel
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
@@ -91,12 +92,15 @@ internal fun cantRunNotices(bus: MessageBus, disposable: Disposable): () -> List
 /** Clicks [notification]'s link [link] in [project], none for an import's, from a component, as a balloon's link is. */
 internal fun click(notification: Notification, link: String, project: Project?) = runInEdtAndWait {
     val action = notification.actions.single { it.templateText == link }
+    val label = JLabel(link)
     val context = SimpleDataContext.builder()
         .add(CommonDataKeys.PROJECT, project)
         .add(Notification.KEY, notification)
-        .add(PlatformCoreDataKeys.CONTEXT_COMPONENT, JLabel(link))
+        .add(PlatformCoreDataKeys.CONTEXT_COMPONENT, label)
         .build()
     ActionUtil.performAction(action, TestActionEvent.createTestEvent(action, context))
+    // The context holds its component weakly, and a link clicked from none does nothing.
+    Reference.reachabilityFence(label)
 }
 
 /** Sets [module]'s own SDK to [sdk]. */
@@ -164,12 +168,11 @@ internal fun UsefulTestCase.paired(
     return elixir to erlang
 }
 
-/** Turns the SDK status widget's setting [on] or off until the test ends, and returns it to toggle as a user does. */
-internal fun UsefulTestCase.widgetSetting(on: Boolean): ToggledSetting {
+/** Turns the SDK status widget's setting [on] or off until the test ends. */
+internal fun UsefulTestCase.widgetSetting(on: Boolean) {
     val setting = ToggledSetting(ElixirExperimentalSettings.State::enableStatusBarWidget)
     Disposer.register(testRootDisposable) { setting.restore() }
     ElixirExperimentalSettings.instance.state.enableStatusBarWidget = on
-    return setting
 }
 
 /** A scope for a widget, which outlives it as the project's does, cancelled when the test ends. */

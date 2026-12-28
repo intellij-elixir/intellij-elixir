@@ -26,7 +26,7 @@ interface ElixirToolManager {
     /** Stable persistence key. Used by [ToolManagerSettings] and as a fallback display label. */
     val name: String
 
-    /** Human-readable label shown in the Settings UI (may be localised in the future). */
+    /** Human-readable label. */
     val displayName: String
 
     /**
@@ -40,6 +40,12 @@ interface ElixirToolManager {
      * Returns [ToolManagerResult.Success] when versions are successfully resolved.
      */
     fun resolveVersions(contentRoot: Path): ToolManagerResult?
+
+    /**
+     * Trusts [configFile], an [UntrustedConfig.path] that [resolveVersions] gave for [contentRoot]. Runs only on the
+     * user's click, off the EDT and outside a read lock. Gives why that failed, or null once the config is trusted.
+     */
+    fun trust(contentRoot: Path, configFile: String): String?
 
     /** The program this tool manager runs, as it is looked for on the `PATH`. */
     val executable: String

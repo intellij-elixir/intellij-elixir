@@ -41,22 +41,22 @@ object SdkRefusals {
     }
 
     /**
-     * Posts "Can't run '[name]': " with [sentences], each distinct one of [refusals]' unless given, a link asking the
-     * chooser for the modules [toChoose], if any, and the links of each refusal's notice. With no [project], links that
-     * need one are left out.
+     * Posts "Can't run '[name]': " with [sentences], each distinct one of [refusals]' as the banner says it unless given, a
+     * link asking the chooser for the modules [toChoose], if any, and the links of each refusal's notice. With no
+     * [project], links that need one are left out.
      */
     fun report(
         project: Project?,
         name: String,
         refusals: List<SdkRefusal>,
-        sentences: List<String> = refusals.distinct().map(SdkRefusal::sentence),
+        sentences: List<String>? = null,
         toChoose: List<Module> = emptyList(),
     ) {
-        if (sentences.isEmpty()) return
-        val text = "Can't run '$name': " + sentences.joinToString(" ")
+        val notices = noticesOf(refusals, project?.let(::toolManagerAnalysis))
+        val told = (sentences ?: refusals.distinct().map { it.sentenceIn(notices) }).ifEmpty { return }
+        val text = "Can't run '$name': " + told.joinToString(" ")
         val names = toChoose.map(Module::getName)
         val choose = project?.let { choose(it, names, { names }) }
-        val notices = noticesOf(refusals, project?.let(::toolManagerOffers).orEmpty())
         Notification(GROUP, "", StringUtil.escapeXmlEntities(text), NotificationType.ERROR)
             .addLinks(listOfNotNull(choose) + notices.flatMap { linksOf(project, it) })
             .notify(project)

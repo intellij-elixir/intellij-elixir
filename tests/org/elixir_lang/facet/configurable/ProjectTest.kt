@@ -29,6 +29,7 @@ import org.elixir_lang.facet.sdks.settingsScripted
 import org.elixir_lang.facet.shown
 import org.elixir_lang.mix.project._import.mixExs
 import org.elixir_lang.mix.project.found.stageUmbrella
+import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.ScriptedSdkDialog
@@ -51,6 +52,7 @@ import org.elixir_lang.sdk.erlang_dependent.tableSdksAt
 import org.elixir_lang.sdk.wsl.wslCompat
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.ToolManagerSettings
+import org.elixir_lang.tool_manager.pinned
 import java.awt.Component
 import javax.swing.JButton
 import javax.swing.JComponent
@@ -58,6 +60,12 @@ import javax.swing.SwingUtilities
 
 /** The small IDEs' Settings > Elixir page. */
 class ProjectTest : SmallIdeFacetHeavyTestCase() {
+    override fun setUp() {
+        super.setUp()
+        // A fake install's `erl` can't start on Windows, and the deps check isn't these tests' subject.
+        disableMixDepsCheck(testRootDisposable)
+    }
+
     private fun applyPick(pick: Sdk?) {
         val page = OnePage()
         page.field.pick(pick)
@@ -401,7 +409,7 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
         PsiTestUtil.addContentRoot(module, tempDir.createVirtualDir())
         FacetModelFixtures.facet(module)
         ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
-        val offered = analysed(project).tmAssignments[module.name]?.elixir?.installed
+        val offered = analysed(project).pins[module.name].orEmpty().pinned.singleOrNull()?.elixir?.installed
         assertEquals("precondition: mise offers the module's pins", true, offered)
     }
 

@@ -4904,9 +4904,19 @@ To configure the Elixir Facet SDK
 
 ##### Configure from a tool manager (mise)
 
-If you use [mise](https://mise.jdx.dev/) to manage your Elixir versions, the plugin can set up the SDK for you.  Choose mise as the tool manager for this project under Preferences > Languages & Frameworks > Elixir > Tool Managers: a project uses one tool manager or none, and none until you choose.  In a project you have not trusted, the plugin runs no tool manager.  When mise has an Elixir installed for your project, a **Configure from mise** button appears in the banner at the top of the editor when you open an Elixir file that doesn't have an SDK yet.
+If you use [mise](https://mise.jdx.dev/) to manage your Elixir versions, the plugin can set up the SDK for you.  A project uses one tool manager or none, and none until you choose.  In a project you have not trusted, the plugin runs no tool manager.
 
-One click creates the Elixir and Erlang SDKs from your mise installation and selects them for that module.  Other modules are left alone, so different modules can use different versions.
+When you open a project and mise specifies an Elixir version for it, in the project's own config, a parent folder's or your global one, a notification offers mise:
+
+* **Use mise with its environment** chooses mise for this project, creates the Elixir and Erlang SDKs from your mise installation, selects them for the modules mise specifies versions for, and turns on **Use mise's environment for Mix and the build** (below).
+* **Use mise** does the same without the environment.
+* **Don't ask again** stops this notification for you in this project and changes nothing else.  Close the notification any other way and it comes back the next time you open the project.
+
+If a module has no Elixir SDK, the two **Use mise** links are also in the banner at the top of the editor when you open one of its Elixir files.  You can also choose mise yourself under Preferences > Languages & Frameworks > Elixir > Tool Managers.  Nothing is selected there until you choose.  **None** is a choice too: the plugin then stops offering mise in that project.
+
+Once mise is chosen, the plugin tells you when a module's SDKs are not the versions mise specifies, for example after you change `mise.toml`.  **Configure from mise**, in the notification and the banner, creates those SDKs and selects them for that module.  Other modules are left alone, so different modules can use different versions.  **Don't warn about this difference**, in either, keeps both quiet for you until mise's version or the module's SDK changes.  If a version mise specifies is not installed, the message says which one and where to run `mise install`.
+
+mise does not read a config it has not been told to trust.  When it refuses your project's config, a notification names the file, and **Trust folder in mise** runs `mise trust` on it.  mise then reads every config in that folder, also ones added later.  The plugin never does this without your click, so open the file first if you did not write it.
 
 **Use mise's environment for Mix and the build**, on the Tool Managers page while mise is chosen, gives run configurations, builds, the formatter, Credo, Dialyzer and Mix tasks the environment mise gives your shell: the variables from its `[env]` and the paths of every tool it manages.  A dependency that needs another tool to compile, such as Rust for a Rustler NIF, then builds from the IDE as it does in your terminal.  Variables a run configuration sets itself take precedence, and mise sees them too, so a run configuration can set `MISE_ENV` to pick a mise profile.  If mise cannot be run or reports an error, such as a config that is not trusted or does not parse, the process does not start and shows why.
 

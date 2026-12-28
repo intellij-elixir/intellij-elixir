@@ -28,6 +28,7 @@ import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.ToolManagerVersions
+import org.elixir_lang.tool_manager.UntrustedConfig
 import org.elixir_lang.tool_manager.mise.MiseToolManager
 import org.elixir_lang.tool_manager.versions
 import java.nio.file.Path
@@ -55,11 +56,28 @@ internal class FakeToolManager(
     private val badThreads = mutableListOf<String>()
 
     override fun resolveVersions(contentRoot: Path): ToolManagerResult? {
+        noteThread()
+        asked.add(contentRoot)
+        return answer(contentRoot)
+    }
+
+    /** Each config [trust] was run on, with the folder it ran in. */
+    val trusted: MutableList<Pair<Path, String>> = Collections.synchronizedList(mutableListOf())
+
+    /** Why [trust] fails, if it does. */
+    @Volatile
+    var trustFailure: String? = null
+
+    override fun trust(contentRoot: Path, configFile: String): String? {
+        noteThread()
+        if (trustFailure == null) trusted.add(contentRoot to configFile)
+        return trustFailure
+    }
+
+    private fun noteThread() {
         if (EDT.isCurrentThreadEdt() || ApplicationManager.getApplication().holdsReadLock()) {
             synchronized(badThreads) { badThreads.add(Thread.currentThread().name) }
         }
-        asked.add(contentRoot)
-        return answer(contentRoot)
     }
 
     /** Its refresh trigger's installs and disposals, as [INSTALL] and [DISPOSE], in order. */
@@ -144,12 +162,21 @@ internal class FakeToolManager(
     fun success(elixirHome: String, erlangHome: String?): ToolManagerResult.Success =
         success(ToolEntry("1.18.4-otp-27", elixirHome, true), erlangHome?.let { ToolEntry("27.3.4", it, true) })
 
-    fun success(elixir: ToolEntry, erlang: ToolEntry?): ToolManagerResult.Success =
+    fun success(elixir: ToolEntry?, erlang: ToolEntry?): ToolManagerResult.Success =
         ToolManagerResult.Success(versions(toolManagerName = name, elixir = elixir, erlang = erlang))
 
-    /** The error of a config mise won't read until it is trusted. */
-    fun untrustedConfig(): ToolManagerResult.Error =
-        ToolManagerResult.Error(name, MiseToolManager.untrustedConfigDescription("/project/mise.toml"))
+    /** The error of [config], which mise won't read until it is trusted. */
+    fun untrustedConfig(config: Path = Path.of("/project/mise.toml")): ToolManagerResult.Error =
+        ToolManagerResult.Error(name, MiseToolManager.untrustedConfigDescription("$config"), UntrustedConfig("$config", config))
+
+    /** In each folder, refuses its `mise.toml` until it is trusted, then answers [offeredPins]. */
+    fun refusesUntilTrusted() {
+        val pins = offeredPins()
+        answer = { folder ->
+            val config = folder.resolve("mise.toml")
+            if (trusted.any { it.second == "$config" }) pins else untrustedConfig(config)
+        }
+    }
 
     /** Until [disposable] goes, the only built-in tool manager. */
     fun install(disposable: Disposable): FakeToolManager = also { install(disposable, it) }
@@ -243,7 +270,7 @@ internal fun analysed(project: Project): ToolManagerAnalysisResult {
 
 /** Whether this is [scan]'s analysis: one an older scan began can end after [scan]. */
 private fun ToolManagerAnalysisResult.isOf(scan: ToolManagerScan?): Boolean =
-    scan != null && use == scan.use && pins.values.flatten().toSet() == scan.answers.values.flatten().toSet()
+    scan != null && use == scan.use && mainFolder == scan.mainFolder && pins.values.flatten().toSet() == scan.answers.values.flatten().toSet()
 
 /** The variables a test's tool manager environment sets, and the line `env` prints for them. */
 internal val TOOL_MANAGER_PROBE = mapOf("TOOL_MANAGER_PROBE" to "from-tool-manager")

@@ -9,7 +9,6 @@ import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.condition.ProjectSdkConditions
 import org.elixir_lang.sdk.condition.rescan
-import org.elixir_lang.sdk.condition.widgetSetting
 import org.elixir_lang.trust.untrusted
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicInteger
@@ -26,8 +25,6 @@ class ToolManagerNoticeTest : HeavyTestCase() {
 
     override fun setUp() {
         super.setUp()
-        // The tool manager's notice is told only while the widget's setting is on.
-        widgetSetting(on = true)
         mise.install(testRootDisposable)
         mise.answer = { ToolManagerResult.Error(mise.name, MISE_ERROR) }
         PsiTestUtil.addContentRoot(elixirModule("app"), tempDir.createVirtualDir())

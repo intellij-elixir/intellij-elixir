@@ -71,6 +71,9 @@ internal sealed interface PinsTarget {
     }
 }
 
+/** The name of the link that configures from the pins of the tool manager the user knows as [toolName]. */
+internal fun configureFromLink(toolName: String): String = "Configure from $toolName"
+
 /** A clicked [target], and the SDK each place it writes had at the click. */
 internal class ClickedTarget @RequiresReadLock constructor(private val project: Project, val target: PinsTarget) {
     private val apps: Set<Module> = target.appsByRoot.values.flatten().toSet()
@@ -150,8 +153,11 @@ internal class ConfigureFromPins(
     /** What the pins [targets] share made, and whether the table no longer has it. */
     private class Group(val targets: List<ClickedTarget>, val model: PinsModel, val removed: Boolean = false)
 
-    /** Gives each of [targets] its SDK, unless it shares the Project SDK with one of [among] whose pins differ. */
-    suspend fun configure(toolName: String, targets: List<ClickedTarget>, among: List<ClickedTarget>) {
+    /**
+     * Gives each of [targets] its SDK, unless it shares the Project SDK with one of [among] whose pins differ. What can't be
+     * decided is told as [clicked]'s.
+     */
+    suspend fun configure(clicked: String, toolName: String, targets: List<ClickedTarget>, among: List<ClickedTarget>) {
         val disagreeing = onEdt { disagreeing(targets, among) }
         val groups = grouped(targets - disagreeing).mapNotNull { group ->
             // Asked once the EDT is free of any dialog, where the user may have picked an SDK.
@@ -162,7 +168,7 @@ internal class ConfigureFromPins(
         }
         val refused = refusals(groups.mapNotNull { (it.model as? PinsModel.Found)?.sdk })
         val (written, stillDisagreeing) = edtWriteAction { write(groups, refused.keys) to disagreeing(targets, disagreeing) }
-        report(toolName, written, stillDisagreeing, refused)
+        report(clicked, toolName, written, stillDisagreeing, refused)
         updateEditorBanners(project)
     }
 
@@ -234,7 +240,13 @@ internal class ConfigureFromPins(
         return wanted
     }
 
-    private fun report(toolName: String, groups: List<Group>, disagreeing: Set<ClickedTarget>, refused: Map<Sdk, SdkRefusal>) {
+    private fun report(
+        clicked: String,
+        toolName: String,
+        groups: List<Group>,
+        disagreeing: Set<ClickedTarget>,
+        refused: Map<Sdk, SdkRefusal>,
+    ) {
         val refusals = mutableListOf<SdkRefusal>()
         val sentences = mutableListOf<String>()
         val toChoose = mutableListOf<Module>()
@@ -245,7 +257,7 @@ internal class ConfigureFromPins(
             tell(targets, why)
             targets.flatMapTo(toChoose) { it.target.modules }
         }
-        tellToChoose(disagreeing) { "$it share the project SDK, but their pins differ." }
+        tellToChoose(disagreeing) { "$it share the project SDK, but $toolName specifies different versions for them." }
         for (group in groups) {
             val targets = group.targets
             val pins = targets.first().target.pins
@@ -264,6 +276,6 @@ internal class ConfigureFromPins(
                 PinsModel.Cancelled, PinsModel.NotInstalled -> {}
             }
         }
-        SdkRefusals.report(project, "Configure from $toolName", refusals, sentences, toChoose)
+        SdkRefusals.report(project, clicked, refusals, sentences, toChoose)
     }
 }

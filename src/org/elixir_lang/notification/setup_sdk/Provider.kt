@@ -1,12 +1,14 @@
 package org.elixir_lang.notification.setup_sdk
 
 import com.intellij.ide.DataManager
+import com.intellij.ide.setToolTipText
 import com.intellij.openapi.actionSystem.ActionPlaces
 import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileEditor
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleUtilCore
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.text.HtmlChunk
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiManager
 import com.intellij.ui.EditorNotificationPanel
@@ -23,13 +25,18 @@ import org.elixir_lang.sdk.condition.SdkConditions
 import org.elixir_lang.sdk.condition.eventIn
 import org.elixir_lang.sdk.condition.linksOf
 import org.elixir_lang.sdk.condition.noticesOf
-import org.elixir_lang.sdk.condition.toolManagerOffers
+import org.elixir_lang.sdk.condition.sentenceIn
+import org.elixir_lang.sdk.condition.toolManagerAnalysis
+import java.awt.BorderLayout
+import java.awt.event.ComponentAdapter
+import java.awt.event.ComponentEvent
 import java.util.function.Function
 import javax.swing.JComponent
 
 /**
  * An Elixir file's banner: its module's SDK refusal or first warning, else its umbrella's other Elixir SDK, else its Elixir
- * SDK's broken classpath, else its module's folders not marked as Mix marks them, with that condition's notice's links.
+ * SDK's broken classpath, else its module's folders not marked as Mix marks them, else how its SDKs differ from its tool
+ * manager's pins, with that condition's notice's links.
  */
 internal class Provider : EditorNotificationProvider {
     override fun collectNotificationData(
@@ -57,11 +64,12 @@ internal class Provider : EditorNotificationProvider {
             folderMarks,
             latest?.onlyWorkingElixirSdk,
             splits = splits,
+            drift = latest?.drift.orEmpty().filterKeys(module.name::equals),
         )
         // The first notice decides whether there is a banner; its condition's sentence, else its lines, what it says.
-        val notice = noticesOf(answer, toolManagerOffers(project)).firstOrNull() ?: return null
+        val notice = noticesOf(answer, toolManagerAnalysis(project)).firstOrNull() ?: return null
         val sentence = when (condition) {
-            is Refused -> condition.refusal.sentence
+            is Refused -> condition.refusal.sentenceIn(listOf(notice))
             is Runs if condition.warnings.isNotEmpty() -> condition.warnings.first().sentence
             else -> notice.lines.joinToString(" ")
         }
@@ -72,9 +80,10 @@ internal class Provider : EditorNotificationProvider {
 
 /** The banner for [module]: [sentence], then [notice]'s links. */
 private fun panel(project: Project, module: Module, sentence: String, notice: Notice): EditorNotificationPanel =
-    EditorNotificationPanel().apply {
-        text = sentence
-        val links = linksOf(project, notice) { modules -> SdkChoice.getInstance().ask(project, modules, this, focus = module) }
+    SdkBanner(sentence).apply {
+        val links = linksOf(project, notice) { modules, pinsFirst ->
+            SdkChoice.getInstance().ask(project, modules, this, focus = module, pinsFirst)
+        }
         for (link in links) {
             // The panel's context at the click, once it sits in its editor.
             createActionLabel(link.label) {
@@ -82,3 +91,27 @@ private fun panel(project: Project, module: Module, sentence: String, notice: No
             }
         }
     }
+
+/**
+ * A banner saying [sentence], whose links stand under it while the editor has no room for both. The platform's keeps the
+ * links beside the text and cuts the text.
+ */
+private class SdkBanner(sentence: String) : EditorNotificationPanel() {
+    init {
+        text = sentence
+        myLabel.setToolTipText(HtmlChunk.text(sentence))
+        myLinksPanel.parent.addComponentListener(object : ComponentAdapter() {
+            override fun componentResized(event: ComponentEvent) = placeLinks()
+        })
+    }
+
+    private fun placeLinks() {
+        val row = myLinksPanel.parent
+        val fits = myLabel.preferredSize.width + myLinksPanel.preferredSize.width <= row.width
+        val place = if (fits) BorderLayout.EAST else BorderLayout.SOUTH
+        if ((row.layout as BorderLayout).getConstraints(myLinksPanel) == place) return
+        row.add(myLinksPanel, place)
+        revalidate()
+        repaint()
+    }
+}

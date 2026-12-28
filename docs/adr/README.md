@@ -24,7 +24,11 @@ Don't write one for a bug fix, a refactor that changes no behaviour, or a choice
    * **Consequences:** `Good, because ...` and `Bad, because ...`.
    * **Confirmation:** how a review or a test shows the code follows it.
    * Who decided goes in the front matter's `decision-makers`; sources and links go in **More Information**.
-5. Never rewrite an accepted ADR's decision. When it changes, write a new ADR and set the old one's status, in the record and in the index, to `superseded by NNNN`. Fixing a typo or a broken link is fine.
+5. When an accepted ADR's decision changes, write a new ADR that supersedes it. The decision has changed when code that followed the old text could now be rejected, or code that was rejected could now be accepted.
+   * The new one starts with a **What changed from NNNN** section: what differs, and why.
+   * In the old one, set the status to `superseded by NNNN`, in the record and in the index, and put this line under its title: `> **Superseded by [ADR NNNN](NNNN-short-title.md).** Kept as a record of the earlier decision.` Leave the rest as it was.
+
+   Any other change, such as an example that has gone out of date, is made in place, with a dated line under **More Information** saying what changed. A typo or a broken link needs no such line.
 
 ## Index
 
@@ -56,6 +60,7 @@ Don't write one for a bug fix, a refactor that changes no behaviour, or a choice
 | [0024](0024-an-sdk-model-is-identified-by-its-source.md) | touch how an SDK Model is identified or a Source's version read | An SDK Model is identified by its SDK Source's home, with versions read from the Source's own files, on the project's own machine | accepted |
 | [0025](0025-dependency-library-named-for-the-project-that-builds-it.md) | change how dependency libraries are named | A Mix dependency's library is named for the Mix project that builds it | accepted |
 | [0026](0026-experimental-work-ships-behind-its-own-setting.md) | deliver risky or experimental work | Experimental work ships behind its own setting, off by default when its failure could break what users rely on | accepted |
-| [0027](0027-tool-managers-are-opt-in.md) | touch tool managers | A project uses at most one tool manager, chosen by the user, and adopting its environment is a second opt-in | accepted |
+| [0027](0027-tool-managers-are-opt-in.md) | touch tool managers | A project uses at most one tool manager, chosen by the user, and adopting its environment is a second opt-in | superseded by 0030 |
 | [0028](0028-no-project-process-in-an-untrusted-project.md) | start a process | The plugin starts no process the project can change in a project the platform doesn't trust | accepted |
 | [0029](0029-documentation-links-name-a-help-topic.md) | link to documentation | Every documentation link names a help topic, and one table maps topics to URLs | accepted |
+| [0030](0030-tool-managers-are-opt-in.md) | touch tool managers | A project uses at most one tool manager, chosen by the user, and adopting its environment is a second opt-in | accepted |

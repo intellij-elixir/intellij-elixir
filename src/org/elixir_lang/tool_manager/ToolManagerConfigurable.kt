@@ -28,7 +28,7 @@ internal const val SAVED_FOR_YOU = "Saved for you in this project, not shared wi
 
 /**
  * Settings > Languages & Frameworks > Elixir > Tool Managers: the project's tool manager, None or one of
- * [BuiltInToolManagers], and whether its environment applies.
+ * [BuiltInToolManagers], and whether its environment applies. Nothing is selected until the user has chosen.
  *
  * Registered in the base `plugin.xml`, so available in every IDE including the small IDEs.
  */
@@ -121,8 +121,12 @@ internal class ToolManagerConfigurable(private val project: Project) : Configura
     }
 
     override fun reset() {
-        val chosen = settings.chosen
-        (choices[chosen] ?: none)?.isSelected = true
+        if (settings.state.decided) {
+            (choices[settings.chosen] ?: none)?.isSelected = true
+        } else {
+            // A grouped button can't be deselected on its own.
+            none?.model?.group?.clearSelection()
+        }
         for ((manager, environment) in environments) environment.isSelected = settings.isEnvironmentEnabled(manager)
         touched = false
     }

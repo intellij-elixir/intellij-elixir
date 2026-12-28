@@ -9,8 +9,10 @@ import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ProjectRootManager
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.IndexingTestUtil
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.VfsTestUtil
 import com.intellij.ui.EditorNotificationPanel
@@ -51,9 +53,13 @@ import org.elixir_lang.sdk.elixir.ElixirVersions
 import org.elixir_lang.sdk.elixir.OtpMajor
 import org.elixir_lang.sdk.elixir.SettingsPage
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
+import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.ToolManagerSettings
+import java.awt.BorderLayout
 import javax.swing.JComponent
+import javax.swing.JLabel
+import javax.swing.JPanel
 import javax.swing.SwingUtilities
 
 private const val CHOOSE = "Choose Elixir SDK..."
@@ -63,6 +69,7 @@ private const val DONT_WARN = "Don't warn for this SDK"
 private const val REFRESH = "Refresh Elixir SDK"
 private const val RECONFIGURE_NOW = "Reconfigure Now"
 private const val DONT_ASK_AGAIN = "Don't ask again"
+private const val DONT_WARN_DIFFERENCE = "Don't warn about this difference"
 
 /** An Elixir file under [root], a new content root of [module]. */
 internal fun elixirFile(module: Module, root: VirtualFile): VirtualFile {
@@ -128,6 +135,8 @@ class ProviderTest : HeavyTestCase() {
 
     override fun setUp() {
         super.setUp()
+        // A fake install's `erl` can't start on Windows, and the deps check isn't these tests' subject.
+        disableMixDepsCheck(testRootDisposable)
         recorded = RecordedChooser(testRootDisposable)
         dialog = ScriptedSdkDialog(save = null).install(testRootDisposable)
         // The headless one gives a banner's link no component to open a dialog over.
@@ -312,6 +321,88 @@ class ProviderTest : HeavyTestCase() {
         assertEquals("Configure from A", banner(project, file).links.first())
     }
 
+    fun testBeforeAChoiceUsingTheToolManagerThatPinsItLeadsTheLinks() {
+        val file = filePinnedBy(FakeToolManager()) { pinsTheOffer() }
+
+        assertEquals(
+            listOf("Use mise with its environment (Elixir 1.18.4-otp-27, Erlang 27.3.4)", "Use mise", CHOOSE),
+            banner(project, file).links,
+        )
+    }
+
+    fun testAPinNotInstalledIsWhyTheModuleHasNoElixirSdk() {
+        val mise = FakeToolManager()
+        val file = fileMiseOffersToConfigure(mise) { pinsAnUninstalledElixir() }
+
+        val panel = banner(project, file)
+
+        assertEquals(
+            "hub has no Elixir SDK: mise specifies Elixir 1.20.4-rc.0-otp-29, which isn't installed. " +
+                "Run `${mise.executable} install` in ${file.parent.name}.",
+            panel.text,
+        )
+        assertEquals(listOf(CHOOSE), panel.links)
+    }
+
+    fun testAConfigMiseDoesNotTrustIsToldAndTrustedFromTheBanner() {
+        val file = filePinnedBy(FakeToolManager()) { refusesUntilTrusted() }
+
+        val panel = banner(project, file)
+
+        assertEquals("hub has no Elixir SDK. mise won't use ${file.parent.name}/mise.toml until you trust its folder, so the plugin can't tell which versions it needs.", panel.text)
+        assertEquals(listOf("Trust folder in mise", "Open ${file.parent.name}/mise.toml", CHOOSE), panel.links)
+    }
+
+    fun testAnSdkThatIsntThePinnedOneIsToldInItsModulesFilesAlone() {
+        val hub = elixirModule("hub").also { on(it, unpinned()) }
+        val file = elixirFile(hub, tempDir.createVirtualDir())
+        val web = elixirModule("web")
+        val webs = elixirFile(web, tempDir.createVirtualDir())
+        val mise = FakeToolManager().install(testRootDisposable)
+        val pins = mise.pinsTheOffer()
+        on(web, paired("Pinned", pins.erlang!!.installPath, pins.elixir!!.installPath).first)
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        analysed(project)
+        rescan(project)
+
+        val panel = banner(project, file)
+
+        assertEquals("hub's Elixir SDK is 1.17.3 (Erlang 27.3.4), but mise specifies Elixir 1.18.4-otp-27 and Erlang 27.3.4.", panel.text)
+        assertEquals(listOf("Configure from mise", CHOOSE, DONT_WARN_DIFFERENCE), panel.links)
+        assertNull("web's is the pinned one", bannerOrNull(project, webs))
+
+        panel.click(CHOOSE)
+
+        recorded.assertChooserAskedFor(hub)
+        assertEquals("opened on the pins", listOf(true), recorded.chooserPinsFirst)
+
+        panel.click(DONT_WARN_DIFFERENCE)
+        rescan(project)
+
+        assertNull("the difference is quieted", bannerOrNull(project, file))
+    }
+
+    fun testAPinNotInstalledIsToldInAWorkingModulesFiles() {
+        val hub = elixirModule("hub").also { on(it, unpinned()) }
+        val file = elixirFile(hub, tempDir.createVirtualDir())
+        val mise = FakeToolManager().install(testRootDisposable)
+        mise.pinsAnUninstalledElixir()
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        analysed(project)
+        rescan(project)
+
+        val panel = banner(project, file)
+
+        assertEquals(
+            "mise specifies Elixir 1.20.4-rc.0-otp-29 for hub, which isn't installed: run `${mise.executable} install` in ${file.parent.name}.",
+            panel.text,
+        )
+        assertEquals(emptyList<String>(), panel.links)
+    }
+
+    /** A working Elixir SDK 1.17.3, which no [FakeToolManager] pins, its versions read. */
+    private fun unpinned() = paired("Unpinned", install("27", "27.3.4"), elixirInstall("1.17.3", "27")).first
+
     fun testConfigureFromOpensANewElixirSdksPageOverTheBanner() {
         val file = fileMiseOffersToConfigure { pins(elixirInstall("1.18.4", "27"), null) }
         val panel = banner(project, file)
@@ -322,13 +413,18 @@ class ProviderTest : HeavyTestCase() {
         assertTrue(SwingUtilities.isDescendingFrom(dialog.parents.single(), panel))
     }
 
-    /** An Elixir file in a module with no SDK that mise, pinning what [pin] has it pin, has answered for. */
+    /** An Elixir file in a module with no SDK that mise, which the user chose, pinning what [pin] has it pin, has answered for. */
     private fun fileMiseOffersToConfigure(mise: FakeToolManager = FakeToolManager(), pin: FakeToolManager.() -> Unit): VirtualFile {
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        return filePinnedBy(mise, pin)
+    }
+
+    /** As [fileMiseOffersToConfigure], with no tool manager chosen. */
+    private fun filePinnedBy(mise: FakeToolManager, pin: FakeToolManager.() -> Unit): VirtualFile {
         mise.install(testRootDisposable)
         mise.pin()
         val hub = elixirModule("hub")
         val file = elixirFile(hub, tempDir.createVirtualDir())
-        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
         analysed(project)
         return file
     }
@@ -369,6 +465,35 @@ class ProviderTest : HeavyTestCase() {
         assertNull("hub's own entry left naming the missing SDK", ModuleRootManager.getInstance(hub).sdk)
         assertNull("no project SDK", ProjectRootManager.getInstance(project).projectSdk)
         assertEquals("no ask", emptyList<List<Module>>(), recorded.chooserAsked)
+    }
+
+    fun testTheLinksStandUnderTheSentenceWhileTheEditorHasNoRoomForBoth() {
+        val panel = banner(project, elixirModule("hub"), tempDir.createVirtualDir())
+        val sentence = UIUtil.findComponentsOfType(panel, JLabel::class.java).single { it.text == panel.text }
+        val link = UIUtil.findComponentsOfType(panel, HyperlinkLabel::class.java).single()
+        val room = panel.preferredSize.width
+        val editor = JPanel(BorderLayout()).apply { add(panel, BorderLayout.NORTH) }
+
+        fun settle() {
+            UIUtil.layoutRecursively(editor)
+            PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+        }
+
+        /** Where the link is, and whether the whole sentence shows, in an editor [width] wide. */
+        fun at(width: Int): Pair<String, Boolean> {
+            editor.setSize(width, 400)
+            repeat(3) { settle() }
+            val linkTop = SwingUtilities.convertPoint(link, 0, 0, panel).y
+            val sentenceBottom = SwingUtilities.convertPoint(sentence, 0, sentence.height, panel).y
+            return (if (linkTop < sentenceBottom) "beside" else "under") to (sentence.width >= sentence.preferredSize.width)
+        }
+
+        assertEquals("room for both", "beside" to true, at(room))
+        assertEquals("a pixel short", "under" to true, at(room - 1))
+        assertEquals("Alt+Enter still offers the link", CHOOSE, panel.intentionAction?.text)
+        assertEquals("room again", "beside" to true, at(room))
+        assertEquals("no room for the sentence alone", "under" to false, at(sentence.preferredSize.width / 2))
+        assertEquals("the tooltip has all of it", panel.text, StringUtil.unescapeXmlEntities(sentence.toolTipText))
     }
 
     fun testAFixedConditionShowsNoBannerOnceRescanned() {
@@ -442,8 +567,6 @@ class ProviderTest : HeavyTestCase() {
     }
 
     fun testAnUnmarkedFolderShowsOnceScannedAndDontAskAgainClearsIt() {
-        // A fake install's `erl` can't start on Windows, and the deps check isn't this row's subject.
-        disableMixDepsCheck(testRootDisposable)
         val hub = elixirModule("hub")
         on(hub, paired("Working").first)
         val root = mixProject(createTempDir("hub"), "hub", "test")
@@ -467,8 +590,6 @@ class ProviderTest : HeavyTestCase() {
     }
 
     fun testAFolderThatIsAnotherModulesContentRootGetsNoBanner() {
-        // A fake install's `erl` can't start on Windows, and the deps check isn't this row's subject.
-        disableMixDepsCheck(testRootDisposable)
         val hub = elixirModule("hub")
         on(hub, paired("Working").first)
         val root = mixProject(createTempDir("hub"), "hub", "web")

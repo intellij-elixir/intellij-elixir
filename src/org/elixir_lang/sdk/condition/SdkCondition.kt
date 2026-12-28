@@ -76,6 +76,9 @@ data class UmbrellaSplit(val app: String, val appSdk: String, val root: String, 
     val sentence: String get() = "$app uses $appSdk; its umbrella $root uses $rootSdk."
 }
 
+/** Each of these apps' names, to its root's. */
+internal val List<UmbrellaSplit>.roots: Map<String, String> get() = associate { it.app to it.root }
+
 /** Something that doesn't stop a run but may make it fail, with its one sentence. */
 sealed interface SdkWarning {
     val sentence: String

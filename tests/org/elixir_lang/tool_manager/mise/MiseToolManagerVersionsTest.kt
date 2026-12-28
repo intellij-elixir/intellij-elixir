@@ -154,4 +154,9 @@ class MiseToolManagerVersionsTest : PlatformTestCase() {
             )
         }
     }
+
+    fun testTheSamePinsReadAgainAreEqual() {
+        val pins = MiseVersions(elixir = miseEntry("1.17.3", "/i/elixir-1.17"), erlang = miseEntry("27.3.4", "/i/erlang-27"))
+        assertEquals(MiseToolManagerVersions(pins), MiseToolManagerVersions(pins.copy()))
+    }
 }

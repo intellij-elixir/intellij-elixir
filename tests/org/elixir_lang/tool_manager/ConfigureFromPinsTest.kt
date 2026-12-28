@@ -32,8 +32,11 @@ import javax.swing.JLabel
 import javax.swing.JPanel
 
 /** Configures [targets] from [acting], returning the running flow. */
-internal fun startConfiguring(project: Project, vararg targets: PinsTarget, acting: Component = JPanel()): Job =
-    ToolManagerSdkCheckerService.getInstance(project).configure(targets.toList(), acting)
+internal fun startConfiguring(project: Project, vararg targets: PinsTarget, acting: Component = JPanel()): Job {
+    val link = configureFromLink(targets.firstOrNull()?.pins?.displayName ?: "mise")
+
+    return ToolManagerSdkCheckerService.getInstance(project).configure(targets.toList(), acting, link)
+}
 
 /** Configures [targets] and waits for the end of the flow. */
 internal fun configureAndWait(project: Project, vararg targets: PinsTarget, acting: Component = JPanel()) {
@@ -131,7 +134,7 @@ class ConfigureFromPinsTest : HeavyTestCase() {
         ).single()
 
         assertEquals(
-            "Can't run 'Configure from mise': alpha and beta share the project SDK, but their pins differ. " +
+            "Can't run 'Configure from mise': alpha and beta share the project SDK, but mise specifies different versions for them. " +
                 "several: mise's Elixir 1.16.3 install has several SDKs.",
             textOf(told),
         )
@@ -575,7 +578,7 @@ class ConfigureFromPinsTest : HeavyTestCase() {
         runWithModalProgressBlocking(ModalTaskOwner.project(project), "Pins") {
             // The first ask is before the SDK is made, so the pick lands at the next one.
             ConfigureFromPins(project, JPanel()) { listOf(clicked).also { if (++asked == 2) pick(alpha) } }
-                .configure("mise", listOf(clicked), listOf(clicked))
+                .configure(configureFromLink("mise"), "mise", listOf(clicked), listOf(clicked))
         }
 
         assertEmpty(dialog.opened)
@@ -818,6 +821,6 @@ class ConfigureFromPinsTest : HeavyTestCase() {
         versions(elixir = ToolEntry("1.18.4", elixirHome, true), erlang = erlangHome?.let { ToolEntry("pinned", it, true) })
 
     private companion object {
-        const val PINS_DIFFER = "Can't run 'Configure from mise': alpha and beta share the project SDK, but their pins differ."
+        const val PINS_DIFFER = "Can't run 'Configure from mise': alpha and beta share the project SDK, but mise specifies different versions for them."
     }
 }

@@ -4,7 +4,7 @@ package org.elixir_lang.tool_manager
  * Resolved tool versions for one module content root, as reported by a specific tool manager.
  *
  * [toolManagerName] is the stable identifier of the tool manager that produced this result
- * (e.g. `"mise"`). It is used for display in notifications.
+ * (e.g. `"mise"`).
  */
 interface ToolManagerVersions {
     val toolManagerName: String
@@ -20,9 +20,11 @@ interface ToolManagerVersions {
 }
 
 /** The first of these pins that isn't installed, Elixir's before Erlang's, or null when there is none. */
-internal val ToolManagerVersions.notInstalled: PinsPlan.NotInstalled?
-    get() = elixir?.takeUnless { it.installed }?.let { PinsPlan.NotInstalled(PinnedTool.ELIXIR, it.version) }
-        ?: erlang?.takeUnless { it.installed }?.let { PinsPlan.NotInstalled(PinnedTool.ERLANG, it.version) }
+internal val ToolManagerVersions.notInstalled: PinsPlan.NotInstalled? get() = allNotInstalled.firstOrNull()
+
+/** These pins that aren't installed, Elixir's before Erlang's. */
+internal val ToolManagerVersions.allNotInstalled: List<PinsPlan.NotInstalled>
+    get() = entries.filterNot { (_, entry) -> entry.installed }.map { (tool, entry) -> PinsPlan.NotInstalled(tool, entry.version) }
 
 /** The pins every one of [pins] has, or null when there are none, one has none, or they differ. */
 fun agreedPins(pins: Collection<ToolManagerVersions?>): ToolManagerVersions? {

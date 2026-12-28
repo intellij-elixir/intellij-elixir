@@ -1,14 +1,18 @@
 package org.elixir_lang.sdk
 
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.newvfs.events.VFileContentChangeEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileCreateEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileDeleteEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
+import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.junit.onPooledThread
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
+import java.nio.file.Files
+import java.nio.file.Path
 import java.util.concurrent.TimeUnit
 
 class SdkVersionFileWatcherTest : PlatformTestCase() {
@@ -149,6 +153,28 @@ class SdkVersionFileWatcherTest : PlatformTestCase() {
     /** A later rewatch or installation can dispose the parent while a watch is still being set up off the lock. */
     fun testWatchingUnderADisposedParentWatchesNothing() {
         assertEmpty(watchUnderADisposedParent(SdkFixtures.elixirHome("1.20.5")))
+    }
+
+    /** Such as one Windows rejects for ending in a space. */
+    fun testAHomeThatIsNoPathLeavesTheOthersWatched() {
+        val home = SdkFixtures.elixirHome("1.20.5")
+        val homes = listOf("/opt/elixir\u0000", home)
+
+        val watched = onPooledThread(TimeUnit.SECONDS.toMillis(30)) { SdkVersionFileWatcher.watch(homes, testRootDisposable) {} }
+
+        assertContainsElements(watched, SdkVersionFileWatcher.elixirVersionFiles(home))
+    }
+
+    /** As `/lib` is on most Linux distributions. Where the root holds no symlink there is nothing to check. */
+    fun testTheFolderOfASymlinkRightUnderTheFileSystemRootIsWatched() {
+        val root = Path.of("/").toAbsolutePath()
+        val link = Files.list(root).use { files -> files.filter(Files::isSymbolicLink).findFirst().orElse(null) } ?: return
+        VfsRootAccess.allowRootAccess(testRootDisposable, link.toString(), link.toRealPath().toString())
+        val home = link.resolve("elixir").toString()
+
+        val watched = onPooledThread(TimeUnit.SECONDS.toMillis(30)) { SdkVersionFileWatcher.watch(listOf(home), testRootDisposable) {} }
+
+        assertContainsElements(watched, FileUtil.toSystemIndependentName(root.toString()))
     }
 
     private fun watchUnderADisposedParent(home: String): Set<String> {

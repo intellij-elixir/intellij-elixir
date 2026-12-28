@@ -22,13 +22,15 @@ import javax.swing.JComponent
 /**
  * The chooser of the Elixir SDKs of [project], asking with [SdkRows]: a row for each of its Elixir modules and each of
  * [modules], an umbrella's apps under its root's, [focus]'s first, the rest by name. OK answers the
- * rows that differ from what they opened on, a held entry's among them.
+ * rows that differ from what they opened on, a held entry's among them. With [pinsFirst], the rows of [modules] open on
+ * their tool manager's entry, also over an SDK of their own.
  */
 class SdkRowsDialog(
     private val project: Project,
     parent: Component?,
     modules: List<Module>,
     focus: Module?,
+    pinsFirst: Boolean = false,
 ) : DialogWrapper(project, parent, true, IdeModalityType.IDE) {
     /** The modules with a row or an umbrella's: each Elixir module, each asked for, and the banner's. */
     private val rowModules = ModuleManager.getInstance(project).modules.filter { it.isElixirModule() || it in modules || it == focus }
@@ -57,6 +59,7 @@ class SdkRowsDialog(
 
     init {
         title = "Choose Elixir SDK"
+        if (pinsFirst) for (module in modules) rowOf(roots[module] ?: module)?.pinsFirst = true
         init()
     }
 
@@ -90,11 +93,13 @@ class SdkRowsDialog(
 
     override fun createCenterPanel(): JComponent = sdkRows.rowsPanel
 
+    /** The row whose pick reaches [module], which has a row of its own: the Project SDK row when [module] takes only its SDK. */
+    private fun rowOf(module: Module?): SdkRows.Row? =
+        sdkRows.moduleRows.find { it.module == module }?.let { row -> row.takeUnless { it.facetOnly } ?: sdkRows.projectRow }
+
     /** The row whose pick reaches the focused module, else the first module row with a pick of its own, else the Project SDK row. */
-    override fun getPreferredFocusedComponent(): JComponent? {
-        val row = sdkRows.moduleRows.find { it.module == focusRowModule } ?: sdkRows.moduleRows.firstOrNull { !it.facetOnly }
-        return (row?.takeUnless { it.facetOnly } ?: sdkRows.projectRow)?.combo
-    }
+    override fun getPreferredFocusedComponent(): JComponent? =
+        (rowOf(focusRowModule) ?: sdkRows.moduleRows.firstOrNull { !it.facetOnly } ?: sdkRows.projectRow)?.combo
 
     // A Kotlin UI DSL panel turns continuous validation off, and postponed validation would start only at the first OK.
     override fun continuousValidation(): Boolean = true

@@ -2,16 +2,23 @@ package org.elixir_lang.ui.sdk_choice
 
 import com.intellij.driver.client.Driver
 import com.intellij.driver.sdk.invokeAction
+import com.intellij.driver.sdk.openFile
 import org.elixir_lang.ui.framework.core.CHOOSER_TITLE
+import org.elixir_lang.ui.framework.core.ensureWelcomeScreenInForeground
+import org.elixir_lang.ui.framework.core.sdksAt
 import org.elixir_lang.ui.sdk_proof.ExpectedSdk
 import org.elixir_lang.ui.sdk_proof.proveSdk
+import org.elixir_lang.ui.sdk_settings.Homes
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.appears
+import org.elixir_lang.ui.sdk_settings.closeInternalErrors
 import org.elixir_lang.ui.sdk_settings.failedRow
 import org.elixir_lang.ui.sdk_settings.launchIdea
 import org.elixir_lang.ui.sdk_settings.launchPyCharm
 import org.elixir_lang.ui.sdk_settings.openInThisWindow
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.condition.EnabledOnOs
+import org.junit.jupiter.api.condition.OS
 import java.nio.file.Path
 import kotlin.io.path.exists
 import kotlin.io.path.readText
@@ -22,6 +29,9 @@ import kotlin.time.Duration.Companion.seconds
  * focusing the row whose pick the file's module reads. OK writes the pick where the IDE reads it: on PyCharm the facet
  * names it; on IntelliJ IDEA an Elixir module gets it as its own SDK, and a module of another type, here one PyCharm set
  * up, inherits it as the project SDK, with no SDK entry of its own in its `.iml`.
+ *
+ * With mise pinning an installed Elixir and Erlang, and no tool manager chosen, the same banner's "Use mise" gives the
+ * module an SDK on them and turns mise on. A stub answers as mise does, as in [ToolManagerErlangAskTest].
  */
 class BannerChooserTest {
     @Test
@@ -86,6 +96,48 @@ class BannerChooserTest {
             }.onFailure { failure -> failed(rows, row, failure) }
         }
         rows.assertAllHeld()
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    fun `on PyCharm the banner's Use mise names the pinned SDK in the facet`() {
+        val rows = Rows()
+        val row = "PY-mise"
+        launchPyCharm("BannerChooserTest-$row", { withEnv("PATH", stubbedPath()) }) { homes ->
+            val project = stageProject(NAME, moduleIml("PYTHON_MODULE", "<configuration />"), mapOf(SOURCE_PATH to SOURCE))
+            closeInternalErrors("setup")
+            useMiseFromBanner(rows, row, project, homes) { facetSdkName() }
+        }
+        rows.assertAllHeld()
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    fun `on IntelliJ IDEA the banner's Use mise sets the pinned SDK on the module`() {
+        val rows = Rows()
+        val row = "IU-mise"
+        launchIdea("BannerChooserTest-$row", { withEnv("PATH", stubbedPath()) }) { homes ->
+            val project = stageProject(NAME, moduleIml("ELIXIR_MODULE"), mapOf(SOURCE_PATH to SOURCE))
+            ensureWelcomeScreenInForeground()
+            closeInternalErrors("setup")
+            useMiseFromBanner(rows, row, project, homes) { moduleSdk() }
+        }
+        rows.assertAllHeld()
+    }
+
+    /** [project], which mise pins, opened and the banner's "Use mise" clicked: [sdk], the module's, is at mise's install. */
+    private fun Driver.useMiseFromBanner(rows: Rows, row: String, project: Path, homes: Homes, sdk: Driver.() -> String?) {
+        val install = stageElixirInstall()
+        pinWithMise(project, install, homes.erlang)
+        runCatching {
+            openInThisWindow(project)
+            openFile(SOURCE_PATH, waitForCodeAnalysis = false)
+            clickBannerLabel(USE_MISE)
+            val set = appears("the module's SDK", 60.seconds) { sdk() in sdksAt(install) }
+            rows.check(row, "the module's SDK '${sdk()}' is at mise's install", set)
+            proveAtMise(rows, row, NAME, "", sdk(), install, homes.erlang.b)
+            rows.check(row, "Tool Managers shows mise on, without its environment", toolManagersShowMise() == (true to false))
+        }.onFailure { failure -> failed(rows, row, failure) }
     }
 
     /** The source file opened, and the banner's "Choose Elixir SDK..." clicked: [elixir] picked in the focused row, and OK. */

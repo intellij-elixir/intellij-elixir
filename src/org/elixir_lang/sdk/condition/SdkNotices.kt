@@ -14,9 +14,11 @@ import com.intellij.openapi.actionSystem.PlatformCoreDataKeys
 import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.service
+import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
@@ -26,6 +28,9 @@ import com.intellij.openapi.wm.WindowManager
 import com.intellij.ui.ComponentUtil
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.elixir_lang.action.refreshElixirSdks
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator.FolderMarkIssue
 import org.elixir_lang.sdk.SdkVersionsStore
@@ -42,20 +47,35 @@ import org.elixir_lang.sdk.elixir.SdkRenamesRepair
 import org.elixir_lang.sdk.elixir.SdkSettingsOpener
 import org.elixir_lang.sdk.elixir.SettingsPage
 import org.elixir_lang.sdk.erlang.ErlangMoveRenames
+import org.elixir_lang.sdk.wsl.wslCompat
+import org.elixir_lang.tool_manager.BuiltInToolManagers
+import org.elixir_lang.tool_manager.ElixirToolManager
 import org.elixir_lang.tool_manager.PinsTarget
+import org.elixir_lang.tool_manager.RefusedConfig
+import org.elixir_lang.tool_manager.ToolManagerActions
+import org.elixir_lang.tool_manager.ToolManagerAnalysisResult
+import org.elixir_lang.tool_manager.ToolManagerOffers
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
+import org.elixir_lang.tool_manager.ToolManagerUse
 import org.elixir_lang.tool_manager.ToolManagerVersions
+import org.elixir_lang.tool_manager.UseToolManager
+import org.elixir_lang.tool_manager.configureFromLink
 import org.elixir_lang.tool_manager.displayName
+import org.elixir_lang.tool_manager.providesEnvironment
+import org.elixir_lang.tool_manager.toolManager
+import org.elixir_lang.util.ElixirCoroutineService
 import org.elixir_lang.util.WriteActions
 import org.elixir_lang.util.inSentence
 import java.awt.Component
+import java.nio.file.Path
 
 /**
  * What one notice is about: a condition, and for an OTP mismatch, its Elixir SDK. Its [title] names its notification
- * group too.
+ * group too. "Don't ask again", and the platform's "Don't show again", silence every notice with its [doNotAskId], which
+ * Settings > Notifications also lists it by.
  */
-internal sealed class NoticeCause(val title: String) {
+internal sealed class NoticeCause(val title: String, val doNotAskId: String = title) {
     data object ElixirSdkNotValid : NoticeCause("Elixir SDK not valid")
 
     data object ErlangSdkMissing : NoticeCause("Erlang SDK missing")
@@ -69,28 +89,41 @@ internal sealed class NoticeCause(val title: String) {
     data object ProjectStructureSuboptimal : NoticeCause("Elixir: Project Structure Suboptimal")
 
     data object ToolManager : NoticeCause("Elixir SDK tool manager")
+
+    data object PinDrift : NoticeCause("Elixir SDK tool manager", "Elixir SDK differs from the tool manager")
+
+    data object ToolManagerConfigRefused : NoticeCause("Elixir SDK tool manager", "Elixir tool manager needs permission")
+
+    /** Told once per project session, even after it clears. */
+    data object ToolManagerOffer : NoticeCause("Elixir", "Elixir tool manager offer")
 }
 
 /**
  * One cause's notice: its [members] (a module with its reason for [NoticeCause.ElixirSdkNotValid], an Elixir SDK with
  * its reason for [NoticeCause.ErlangSdkMissing], a module for [NoticeCause.OtpVersionMismatch], an [UmbrellaSplit] for
  * [NoticeCause.UmbrellaSdksDiffer], an Elixir SDK for [NoticeCause.ElixirSdkWarning], a folder for
- * [NoticeCause.ProjectStructureSuboptimal], a pin row or an error for [NoticeCause.ToolManager]), its [lines], the
- * [modules] its links act on, the tool manager's [offer] for them, the Elixir SDK whose [page] its links open, if any.
+ * [NoticeCause.ProjectStructureSuboptimal], an error for [NoticeCause.ToolManager], a [PinDifference] for
+ * [NoticeCause.PinDrift], a config's path for [NoticeCause.ToolManagerConfigRefused], itself for
+ * [NoticeCause.ToolManagerOffer]), its [lines], the [modules] its links act on, what the [toolManager] offers them, the
+ * tool managers the open notice [offers], the Elixir SDK whose [page] its links open, if any.
  * An Elixir SDK warning's links refresh its [members]. An OTP mismatch's links open its cause's Elixir SDK, so it has
  * no [page]. A [title] and an HTML [body], already escaped, replace its cause's title and its [lines]. An Elixir SDK
- * not valid offers [use], the one working Elixir SDK, if there is one.
+ * not valid offers [use], the one working Elixir SDK, if there is one. A pin drift's link quiets [quiets]: the
+ * differences it tells but what to install, and the own ones of the apps told as their root.
  */
 internal data class Notice(
     val cause: NoticeCause,
     val members: Set<Any>,
     val lines: List<String>,
     val modules: List<String> = emptyList(),
-    val offer: Map<String, ToolManagerVersions> = emptyMap(),
+    val toolManager: ToolManagerActions = ToolManagerActions.NONE,
+    val offers: ToolManagerOffers = emptyMap(),
     val page: String? = null,
     val title: String? = null,
     val body: String? = null,
     val use: String? = null,
+    val quiets: List<PinDifference> = emptyList(),
+    val type: NotificationType = NotificationType.WARNING,
 )
 
 /** A link a notice offers: its label, and what a click does. */
@@ -101,40 +134,43 @@ internal fun Notification.addLinks(links: List<SdkLink>): Notification = apply {
     for (link in links) addAction(NotificationAction.create(link.label) { event, _ -> link.click(event) })
 }
 
-/** The notices [answer] gives, with [offers], the tool manager's installed pins by module, for their links. */
-internal fun noticesOf(answer: ProjectSdkAnswer, offers: Map<String, ToolManagerVersions>): List<Notice> {
+/** The notices [answer] gives, with what the tool managers' latest [analysis] offers. */
+internal fun noticesOf(answer: ProjectSdkAnswer, analysis: ToolManagerAnalysisResult?): List<Notice> {
     val refusals = answer.modules.values.filterIsInstance<Refused>().map(Refused::refusal)
 
     return buildList {
-        addAll(noticesOf(refusals, offers, answer.onlyWorkingElixirSdk, answer.deletions))
+        addAll(noticesOf(refusals, analysis, answer.onlyWorkingElixirSdk, answer.deletions, answer.splits.roots))
         addAll(otpVersionMismatches(answer))
         umbrellaSdksDiffer(answer)?.let(::add)
         elixirSdkWarning(answer)?.let(::add)
         projectStructureSuboptimal(answer)?.let(::add)
+        pinDriftNotice(answer, analysis)?.let(::add)
     }
 }
 
-/** The notices [refusals] give, one per cause, an Elixir SDK not valid offering [use], each telling [deletions]. */
+/**
+ * The notices [refusals] give, one per cause, an Elixir SDK not valid offering [use], each telling [deletions]; [roots] are
+ * those of the umbrella apps split from them.
+ */
 internal fun noticesOf(
     refusals: List<SdkRefusal>,
-    offers: Map<String, ToolManagerVersions>,
+    analysis: ToolManagerAnalysisResult?,
     use: String? = null,
     deletions: Deletions = Deletions(),
+    roots: Map<String, String> = emptyMap(),
 ): List<Notice> =
-    listOfNotNull(elixirSdkNotValid(refusals, offers, use, deletions), erlangSdkMissing(refusals, deletions))
+    listOfNotNull(elixirSdkNotValid(refusals, analysis, use, deletions, roots), erlangSdkMissing(refusals, deletions))
 
 /** Whether this notice tells an SDK's deletion. */
 internal val Notice.tellsADeletion: Boolean
     get() = members.any { (it as? ElixirMember)?.reason is ElixirReason.Deleted || (it as? ErlangMember)?.reason is ErlangReason.Deleted }
 
-/** Whether [refusals] give the Elixir SDK not valid notice, the one notice that offers "Use <name>". */
-internal fun offersUse(refusals: List<SdkRefusal>): Boolean = elixirSdkNotValid(refusals, emptyMap(), null) != null
-
 private fun elixirSdkNotValid(
     refusals: List<SdkRefusal>,
-    offers: Map<String, ToolManagerVersions>,
+    analysis: ToolManagerAnalysisResult?,
     use: String?,
-    deletions: Deletions = Deletions(),
+    deletions: Deletions,
+    roots: Map<String, String>,
 ): Notice? {
     val members = refusals
         .mapNotNull { ElixirMember.of(it, deletions) }
@@ -146,17 +182,19 @@ private fun elixirSdkNotValid(
         ?: refusals.firstNotNullOfOrNull { (it as? ElixirSdkHomeGone)?.sdk }
     if (members.isEmpty() && page == null) return null
     val modules = members.map(ElixirMember::module)
+    val toolManager = ToolManagerActions.of(analysis, modules, roots)
     val lines = members
-        .groupBy(ElixirMember::reason, ElixirMember::module)
-        .map { (reason, names) -> elixirLine(reason, names) }
+        .groupBy({ it.reason to toolManager.clauses[it.module] }, ElixirMember::module)
+        .map { (why, names) -> elixirLine(why.first, names).let { line -> why.second?.after(line, names.size) ?: line } } +
+        listOfNotNull(toolManager.difference)
 
     return Notice(
         NoticeCause.ElixirSdkNotValid,
         members.toSet(),
         lines,
         modules,
-        offers.filterKeys(modules::contains),
-        page,
+        toolManager,
+        page = page,
         use = use,
     )
 }
@@ -190,6 +228,20 @@ private data class ElixirMember(val reason: ElixirReason, val module: String) {
                 is NoErlangSdk -> null
             }
     }
+}
+
+/** Whether the "Elixir SDK not valid" notice tells this condition. */
+internal val SdkCondition.isElixirSdkNotValid: Boolean
+    get() = elixirSdkNotValidOf != null
+
+/** The module the "Elixir SDK not valid" notice names for this condition, where it says what a tool manager offers it. */
+internal val SdkCondition.elixirSdkNotValidOf: String?
+    get() = (this as? Refused)?.refusal?.let(ElixirMember::of)?.module
+
+/** This refusal's one sentence, then why its module's pins can't be used, if [notices], its own among them, say. */
+internal fun SdkRefusal.sentenceIn(notices: List<Notice>): String {
+    val module = ElixirMember.of(this)?.module
+    return notices.firstNotNullOfOrNull { it.toolManager.clauses[module] }?.after(sentence) ?: sentence
 }
 
 private fun elixirLine(reason: ElixirReason, modules: List<String>): String {
@@ -328,30 +380,29 @@ private fun projectStructureSuboptimal(answer: ProjectSdkAnswer): Notice? {
     )
 }
 
-/** The tool manager's installed pins by module, from its latest analysis. */
-internal fun toolManagerOffers(project: Project): Map<String, ToolManagerVersions> =
-    ToolManagerSdkAnalyser.getInstanceIfRegistered(project)?.latestAnalysisResult?.tmAssignments.orEmpty()
+/** The latest analysis of what [project]'s tool managers pin, if any. */
+internal fun toolManagerAnalysis(project: Project): ToolManagerAnalysisResult? =
+    ToolManagerSdkAnalyser.getInstanceIfRegistered(project)?.latestAnalysisResult
 
 /**
- * [notice]'s links, in the order shown, with [ask] asking the chooser for the modules found by name; those that need a
- * project are left out with no [project]. A tool manager's offer, which can come later, leads, so it never moves the
- * others in a banner; "Use <name>" is offered only without one. Each link acts, when clicked, on the cause's notice
- * [now]: a notification kept after its notice changed still holds the links made for the old one. "Use <name>" acts on
- * the SDK it names.
+ * [notice]'s links, in the order shown, with [ask] asking the chooser for the modules found by name, on their pins first
+ * or not; those that need a project are left out with no [project]. A tool manager's links, which can come later, lead,
+ * so they never move the others in a banner; "Use <name>" is offered only without them. Each link acts, when clicked, on
+ * the cause's notice [now]: a notification kept after its notice changed still holds the links made for the old one.
+ * "Use <name>" acts on the SDK it names; one that trusts or opens a config, or quiets a difference, on what the user read.
  */
 internal fun linksOf(
     project: Project?,
     notice: Notice,
     now: () -> Notice = { notice },
-    ask: ((List<Module>) -> Unit)? = null,
+    ask: ((modules: List<Module>, pinsFirst: Boolean) -> Unit)? = null,
 ): List<SdkLink> {
-    val choose = project?.let { choose(it, notice.modules, { now().modules }, ask) }
-    val configureFrom = project?.let { configureFrom(it, notice.offer) { now().offer } }
+    val choose = project?.let { choose(it, notice.modules, { now().modules }, pinsFirst = notice.cause == NoticeCause.PinDrift, ask) }
+    val toolManager = project?.let { toolManagerLinks(it, notice.toolManager) { now().toolManager.linked } }.orEmpty()
 
     return when (val cause = notice.cause) {
-        NoticeCause.ElixirSdkNotValid -> listOfNotNull(
-            configureFrom,
-            notice.use?.takeIf { configureFrom == null }?.let { name ->
+        NoticeCause.ElixirSdkNotValid -> toolManager + listOfNotNull(
+            notice.use?.takeIf { toolManager.isEmpty() }?.let { name ->
                 project?.let { use(it, name) { now().modules } }
             },
             choose,
@@ -362,8 +413,11 @@ internal fun linksOf(
             listOfNotNull(choose, chooseErlang(project) { cause.elixirSdk }, dontWarn(cause.elixirSdk))
         NoticeCause.UmbrellaSdksDiffer -> listOfNotNull(choose)
         NoticeCause.ElixirSdkWarning -> listOfNotNull(project?.let { refresh(it) { now().members.filterIsInstance<String>() } })
-        NoticeCause.ProjectStructureSuboptimal -> project?.let { listOf(reconfigureNow(it), dontAskAgain(it)) }.orEmpty()
-        NoticeCause.ToolManager -> listOfNotNull(configureFrom, openModuleSdks())
+        NoticeCause.ProjectStructureSuboptimal -> project?.let { listOf(reconfigureNow(it), dontAskAgain(it, cause)) }.orEmpty()
+        NoticeCause.ToolManager -> listOf(openModuleSdks())
+        NoticeCause.PinDrift -> toolManager + listOfNotNull(choose, project?.let { dontWarn(it, notice) })
+        NoticeCause.ToolManagerConfigRefused -> toolManager + listOfNotNull(project?.let { dontAskAgain(it, cause) })
+        NoticeCause.ToolManagerOffer -> project?.let { offerLinks(it, notice.offers) { now().offers } + dontAskAgain(it, cause) }.orEmpty()
     }
 }
 
@@ -387,8 +441,22 @@ private fun reconfigureNow(project: Project) =
         project.service<ProjectSdkConditions>().request()
     }
 
-/** A link telling the unmarked folders no more in [project] for this user when clicked. */
-private fun dontAskAgain(project: Project) = SdkLink("Don't ask again") { project.service<ProjectSdkConditions>().dontAskAgain() }
+/** A link telling [cause] no more in [project] for this user when clicked. */
+private fun dontAskAgain(project: Project, cause: NoticeCause) =
+    SdkLink("Don't ask again") { project.service<ProjectSdkConditions>().dontAskAgain(cause) }
+
+/**
+ * A link quieting what [notice] quiets in [project] when clicked, then scanning again; none when all it tells is what to
+ * install. It keeps to the notice the user read.
+ */
+private fun dontWarn(project: Project, notice: Notice): SdkLink? {
+    val differences = notice.quiets.ifEmpty { return null }
+
+    return SdkLink("Don't warn about this difference") {
+        project.service<QuietedDifferences>().quiet(differences)
+        project.service<ProjectSdkConditions>().request()
+    }
+}
 
 /** A link setting [sdks]' paths up again from their homes when clicked, then scanning again. */
 private fun refresh(project: Project, sdks: () -> List<String>) =
@@ -399,23 +467,120 @@ private fun refresh(project: Project, sdks: () -> List<String>) =
         project.service<ProjectSdkConditions>().request()
     }
 
-/** A link configuring [offered]'s modules when clicked, shown while [offer] names a tool manager. */
-private fun configureFrom(
+/** The links of what [actions] offers, those that use or configure acting, when clicked, on the pins [now] gives by module. */
+private fun toolManagerLinks(
     project: Project,
-    offer: Map<String, ToolManagerVersions>,
-    offered: () -> Map<String, ToolManagerVersions>,
-): SdkLink? {
-    val toolManager = offer.values.firstOrNull()?.displayName ?: return null
+    actions: ToolManagerActions,
+    now: () -> Map<String, ToolManagerVersions>,
+): List<SdkLink> = pinLinks(project, actions, now) + actions.toTrust?.let { trustLinks(project, it) }.orEmpty()
 
-    return SdkLink("Configure from $toolManager") { event ->
-        val pins = offered()
-        val modules = pins.keys.mapNotNull(ModuleManager.getInstance(project)::findModuleByName)
-        val targets = ReadAction
-            .computeBlocking<Map<Module, List<Module>>, Throwable> { withApps(SdkConditions.umbrellaRoots(project), modules) }
-            .map { (module, apps) -> PinsTarget.OfModule(module, pins.getValue(module.name), apps) }
-        val acting = actingWindow(project, event)
-        if (targets.isNotEmpty() && acting != null) ToolManagerSdkCheckerService.getInstance(project).configure(targets, acting)
+private fun pinLinks(
+    project: Project,
+    actions: ToolManagerActions,
+    now: () -> Map<String, ToolManagerVersions>,
+): List<SdkLink> {
+    val pins = actions.pins.values.ifEmpty { return emptyList() }
+    if (actions.use != ToolManagerUse.Undecided) return listOf(configureFrom(project, pins.first(), now))
+    val manager = pins.first().toolManager ?: return emptyList()
+
+    return useLinks(project, manager, actions.agreedVersions?.let { " ($it)" }.orEmpty(), now)
+}
+
+/** The links that use each of [offers]' tool managers, in order, the first with its environment too. */
+private fun offerLinks(
+    project: Project,
+    offers: ToolManagerOffers,
+    now: () -> ToolManagerOffers,
+): List<SdkLink> =
+    offers.keys.flatMapIndexed { index, manager ->
+        val pins = { now()[manager].orEmpty() }
+        if (index == 0) useLinks(project, manager, "", pins) else listOf(use(project, manager, environment = false, pins))
     }
+
+/**
+ * The links that trust [refused] and open it. They keep to the config they were made for, which is the one the notice
+ * names: the user must not trust another, unread.
+ */
+private fun trustLinks(project: Project, refused: RefusedConfig): List<SdkLink> {
+    val manager = BuiltInToolManagers.getInstance().named(refused.toolManagerName) ?: return emptyList()
+    val config = refused.config
+    val trust = "Trust folder in ${manager.displayName}"
+
+    return listOfNotNull(
+        SdkLink(trust) { ToolManagerSdkCheckerService.getInstance(project).trust(manager, refused.folder, config, trust) },
+        refused.file?.let { file -> SdkLink("Open ${refused.nameIn(project)}") { open(project, file) } },
+    )
+}
+
+/** Opens [file] in [project]'s editor, if it is still there. */
+private fun open(project: Project, file: Path) {
+    project.service<ElixirCoroutineService>().scope.launch {
+        val found = withContext(Dispatchers.IO) { wslCompat.findFileByPath(file.toString(), refresh = true) } ?: return@launch
+        withContext(Dispatchers.EDT) { FileEditorManager.getInstance(project).openFile(found, true) }
+    }
+}
+
+/** A link configuring the modules [now] gives when clicked, from their pins there of [pins]' tool manager. */
+private fun configureFrom(project: Project, pins: ToolManagerVersions, now: () -> Map<String, ToolManagerVersions>): SdkLink {
+    val link = configureFromLink(pins.displayName)
+
+    return SdkLink(link) { event ->
+        withTargets(project, pins.toolManagerName, now(), event) { targets, acting ->
+            ToolManagerSdkCheckerService.getInstance(project).configure(targets, acting, link)
+        }
+    }
+}
+
+/** "Use [manager] with its environment", its label ending in [versions], if it has one, then "Use [manager]". */
+private fun useLinks(
+    project: Project,
+    manager: ElixirToolManager,
+    versions: String,
+    now: () -> Map<String, ToolManagerVersions>,
+): List<SdkLink> = listOfNotNull(
+    if (providesEnvironment(manager)) use(project, manager, environment = true, now, " with its environment$versions") else null,
+    use(project, manager, environment = false, now),
+)
+
+/**
+ * A link making [manager] the project's tool manager when clicked, its [environment] applied or not, and configuring the
+ * modules it pins of those [now] gives then.
+ */
+private fun use(
+    project: Project,
+    manager: ElixirToolManager,
+    environment: Boolean,
+    now: () -> Map<String, ToolManagerVersions>,
+    how: String = "",
+): SdkLink {
+    val link = "Use ${manager.displayName}$how"
+
+    return SdkLink(link) { event ->
+        withTargets(project, manager.name, now(), event) { targets, acting ->
+            UseToolManager.use(project, manager, environment, targets, acting, link)
+        }
+    }
+}
+
+/**
+ * Gives [act] the modules of [told] still there that the tool manager named [toolManager] pins, with their pins, and the
+ * window [event] came from; nothing with none.
+ */
+private fun withTargets(
+    project: Project,
+    toolManager: String,
+    told: Map<String, ToolManagerVersions>,
+    event: AnActionEvent,
+    act: (List<PinsTarget>, Component) -> Unit,
+) {
+    // The link of a notice kept after the project's pins changed may find another tool manager's.
+    val pins = told.filterValues { it.toolManagerName == toolManager }
+    val modules = pins.keys.mapNotNull(ModuleManager.getInstance(project)::findModuleByName)
+    val targets = ReadAction
+        .computeBlocking<Map<Module, List<Module>>, Throwable> { withApps(SdkConditions.umbrellaRoots(project), modules) }
+        .map { (module, apps) -> PinsTarget.OfModule(module, pins.getValue(module.name), apps) }
+    val acting = actingWindow(project, event)
+    if (targets.isNotEmpty() && acting != null) act(targets, acting)
 }
 
 /**
@@ -424,18 +589,29 @@ private fun configureFrom(
  */
 @RequiresReadLock
 private fun withApps(roots: Map<Module, Module>, modules: List<Module>): Map<Module, List<Module>> =
-    modules.filter { roots[it] !in modules }.associateWith { module ->
+    modules.filter { SdkConditions.rootGiven(it, roots, modules) == null }.associateWith { module ->
         roots.filterValues(module::equals).keys.filter { it in modules || ElixirSdkAssignment.splitFrom(it, module) == null }
     }
 
-/** A link asking the chooser for [named]'s modules when clicked, through [ask] if given, shown while [modules] names one. */
-internal fun choose(project: Project, modules: List<String>, named: () -> List<String>, ask: ((List<Module>) -> Unit)? = null): SdkLink? {
+/**
+ * A link asking the chooser for [named]'s modules when clicked, on their pins first when [pinsFirst], through [ask] if
+ * given, shown while [modules] names one.
+ */
+internal fun choose(
+    project: Project,
+    modules: List<String>,
+    named: () -> List<String>,
+    pinsFirst: Boolean = false,
+    ask: ((modules: List<Module>, pinsFirst: Boolean) -> Unit)? = null,
+): SdkLink? {
     // With no module named, a click would find nothing to ask for.
     if (modules.isEmpty()) return null
 
     return SdkLink("Choose Elixir SDK...") { event ->
         val found = named().mapNotNull(ModuleManager.getInstance(project)::findModuleByName)
-        if (found.isNotEmpty()) (ask ?: { SdkChoice.getInstance().ask(project, it, actingWindow(project, event)) })(found)
+        if (found.isEmpty()) return@SdkLink
+        if (ask != null) ask(found, pinsFirst)
+        else SdkChoice.getInstance().ask(project, found, actingWindow(project, event), pinsFirst = pinsFirst)
     }
 }
 
@@ -466,7 +642,7 @@ private fun useAnswer(project: Project, name: String, named: List<String>): SdkR
     // The notice can be older than a change the scan hasn't answered yet, as a facet removed.
     val found = named
         .mapNotNull(ModuleManager.getInstance(project)::findModuleByName)
-        .filter { SdkConditions.covers(it) && ((SdkConditions.of(it, roots) as? Refused)?.refusal?.let(ElixirMember::of) != null) }
+        .filter { SdkConditions.covers(it) && SdkConditions.of(it, roots).isElixirSdkNotValid }
         .ifEmpty { return null }
     val targets = withApps(roots, found)
     val (own, inheriting) = targets.keys.partition { ElixirSdkAssignment.entry(it) != ElixirSdkAssignment.Entry.Inherited }
@@ -511,10 +687,24 @@ private fun dontWarn(elixirSdk: String) =
 
 /**
  * Tells each cause once per project session: a cause gaining a member is told again, dismissed or not; one that clears
- * is expired and forgotten; one whose notice otherwise changes replaces it only while its balloon is on screen.
+ * is expired and forgotten, but for the tool managers' offer, which is told once; one whose config to trust is out of
+ * date is told again, dismissed or not; one whose notice otherwise changes replaces it only while its balloon is on screen.
  */
 internal class SdkNotices(private val project: Project) {
-    private class Told(val notice: Notice, val notification: Notification)
+    /** A cause's latest [notice], and the [notification] that told it, whose links are those of the notice it was [made] with. */
+    private class Told(val notice: Notice, val notification: Notification, val made: Notice = notice) {
+        /**
+         * Whether [now] has another config to trust than [notification], or has none and, of some module, offers pins or says a
+         * version isn't installed where it doesn't.
+         */
+        fun isTrustOutOfDate(now: Notice): Boolean {
+            val toTrust = now.toolManager.toTrust?.config?.path
+            if (toTrust == made.toolManager.toTrust?.config?.path) return false
+
+            return toTrust != null || !made.toolManager.linked.keys.containsAll(now.toolManager.linked.keys) ||
+                !made.toolManager.clauses.entries.containsAll(now.toolManager.clauses.entries)
+        }
+    }
 
     private val told = mutableMapOf<NoticeCause, Told>()
 
@@ -525,30 +715,33 @@ internal class SdkNotices(private val project: Project) {
     fun post(notices: List<Notice>, held: Set<NoticeCause> = emptySet()) {
         ThreadingAssertions.assertEventDispatchThread()
         val now = notices.associateBy(Notice::cause) - held
-        (told.keys - now.keys - held).forEach { cause -> told.remove(cause)!!.notification.expire() }
+        for (cause in told.keys.filter { it !in now && it !in held }) {
+            told.getValue(cause).notification.expire()
+            if (cause != NoticeCause.ToolManagerOffer) told -= cause
+        }
         for ((cause, notice) in now) {
             val old = told[cause]
             when {
-                old == null || !old.notice.members.containsAll(notice.members) -> tell(notice, old)
+                old == null || !old.notice.members.containsAll(notice.members) || old.isTrustOutOfDate(notice) -> tell(notice, old)
                 old.notice == notice -> Unit
                 // Closed, timed out or never shown, it was dismissed.
-                old.notification.balloon == null -> told[cause] = Told(notice, old.notification)
+                old.notification.balloon == null -> told[cause] = Told(notice, old.notification, old.made)
                 else -> tell(notice, old)
             }
         }
     }
 
-    /**
-     * Holds the unmarked folders back in this project for this user, under the id the scan reads, and expires their
-     * notice. Called on the EDT.
-     */
+    /** Whether the user asked not to be told [cause], in this project or in any. */
+    @Suppress("UnstableApiUsage") // `Notification.isDoNotAskFor` is `@Experimental`
+    fun isSilenced(cause: NoticeCause): Boolean = Notification.isDoNotAskFor(project, cause.doNotAskId)
+
+    /** Silences [cause] in this project for this user, and expires its notice. Called on the EDT. */
     @Suppress("UnstableApiUsage") // `Notification.setDoNotAskFor` is `@Experimental`
-    fun dontAskAgain() {
+    fun dontAskAgain(cause: NoticeCause) {
         ThreadingAssertions.assertEventDispatchThread()
-        val cause = NoticeCause.ProjectStructureSuboptimal
         // A notification writes the flag under its own id, which only showing it would otherwise set.
         Notification(cause.title, cause.title, "", NotificationType.WARNING)
-            .apply { configureDoNotAskOption(cause.title, cause.title) }
+            .apply { configureDoNotAskOption(cause.doNotAskId, cause.doNotAskId) }
             .setDoNotAskFor(project)
         told[cause]?.notification?.expire()
     }
@@ -578,11 +771,12 @@ internal class SdkNotices(private val project: Project) {
         val title = notice.title?.let(StringUtil::escapeXmlEntities) ?: group
         val notification =
             if (notice.body == null) {
-                Notification(group, title, notice.lines.joinToString("<br>", transform = StringUtil::escapeXmlEntities), NotificationType.WARNING)
+                Notification(group, title, notice.lines.joinToString("<br>", transform = StringUtil::escapeXmlEntities), notice.type)
             } else {
-                // Shown whole: a version table cut short loses its rows.
-                object : Notification(group, title, notice.body, NotificationType.WARNING), NotificationFullContent {}
+                // Shown whole: a body's own markup cut short loses its end.
+                object : Notification(group, title, notice.body, notice.type), NotificationFullContent {}
             }
+        notification.configureDoNotAskOption(notice.cause.doNotAskId, notice.cause.doNotAskId)
         notification.setRemoveWhenExpired(true).addLinks(linksOf(project, notice, now = { told[notice.cause]?.notice ?: notice }))
         told[notice.cause] = Told(notice, notification)
         notification.notify(project)

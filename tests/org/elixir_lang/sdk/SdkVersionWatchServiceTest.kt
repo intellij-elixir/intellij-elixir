@@ -492,6 +492,95 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
         )
     }
 
+    /** `mise install` of a newer patch moves `installs/erlang/27` to it and leaves the older install on disk. */
+    @RequiresEdt
+    fun testAHeldSymlinkMovedToAnotherInstallIsReadAtItsNewTarget() {
+        val link = symlinkTo(erlangInstall("27", "27.3.4"))
+
+        assertReadAtItsNewTarget(link, moved = link, erlangInstall("28", "28.0.1"))
+    }
+
+    @RequiresEdt
+    fun testAHeldHomeUnderASymlinkThatMovesIsReadAtItsNewTarget() {
+        val link = symlinkTo(erlangInstall("27", "27.3.4").parent)
+
+        assertReadAtItsNewTarget(link.resolve("erlang"), moved = link, erlangInstall("28", "28.0.1").parent)
+    }
+
+    @RequiresEdt
+    fun testAHeldSymlinkThroughAnotherThatMovesIsReadAtItsNewTarget() {
+        val moved = symlinkTo(erlangInstall("27", "27.3.4"))
+
+        assertReadAtItsNewTarget(symlinkTo(moved), moved, erlangInstall("28", "28.0.1"))
+    }
+
+    /** As once an install interrupted while its version file was blank is run again at another patch. */
+    @RequiresEdt
+    fun testAHeldSymlinkToAnInstallThatReadBlankIsReadAtItsNewTargetOnceItMoves() {
+        val blank = blankHome().toPath().toRealPath()
+        val link = symlinkTo(blank)
+        holdBlank(link.toString(), blank.toString())
+
+        retarget(link, erlangInstall("28", "28.0.1"))
+        reportAsTheFileWatcherWould(link)
+
+        SdkFixtures.waitUntil("a held home must be read once the symlink it is moves") {
+            SdkVersionsStore.getInstance().otpVersion(link.toString()) == "28.0.1"
+        }
+    }
+
+    /**
+     * Holds and reads [home], an Erlang 27 home through the symlink [moved], then points [moved] at [target], which
+     * makes [home] an Erlang 28.0.1 one: it must answer that, and then a change to the new install's version file.
+     */
+    @RequiresEdt
+    private fun assertReadAtItsNewTarget(home: Path, moved: Path, target: Path) {
+        SdkFixtures.installWatch(testRootDisposable)
+        hold(home.toString())
+        runSuspendOnPooledThread { SdkVersionsFiller.fill(home.toString()) }
+        SdkFixtures.watchSettles("the rewatch the read requested settles")
+        val versions = SdkVersionsStore.getInstance()
+        assertEquals("precondition: the held home answers", "27.3.4", versions.otpVersion(home.toString()))
+
+        retarget(moved, target)
+        reportAsTheFileWatcherWould(moved)
+
+        SdkFixtures.waitUntil("a held home must be read again once a symlink on its path moves") {
+            versions.otpVersion(home.toString()) == "28.0.1"
+        }
+        SdkFixtures.watchSettles("the rewatch the new install requested settles")
+        val otpVersionFile = LocalFileSystem.getInstance()
+            .refreshAndFindFileByNioFile(home.toRealPath().resolve("releases/28/OTP_VERSION"))!!
+        WriteAction.run<Throwable> { VfsUtil.saveText(otpVersionFile, "28.0.2\n") }
+        SdkFixtures.waitUntil("a version file of the install the symlink moved to must be read again") {
+            versions.otpVersion(home.toString()) == "28.0.2"
+        }
+    }
+
+    @RequiresEdt
+    fun testNoPathIsWatchedOnceNoHomeIsHeld() {
+        val home = erlangHome("27", "27.3.4")
+        val holder = Disposer.newDisposable(testRootDisposable)
+        hold(home, holder = holder)
+        SdkVersionsStore.getInstance().setOtpVersion(home, "27.3.4")
+        SdkFixtures.installWatch(testRootDisposable)
+        rewatch()
+        assertFalse("precondition: its paths are watched", SdkVersionWatchService.watchedPathsForTests().isEmpty())
+
+        Disposer.dispose(holder)
+        rewatch()
+
+        assertTrue("a path is still watched", SdkVersionWatchService.watchedPathsForTests().isEmpty())
+    }
+
+    /** The platform's watcher reports a change in a folder it was asked to watch, and nothing else. */
+    private fun reportAsTheFileWatcherWould(changed: Path) {
+        if (installationKey(changed.parent.toString()) !in SdkVersionWatchService.watchedPathsForTests()) return
+        val file = LocalFileSystem.getInstance().findFileByPathIfCached(FileUtil.toSystemIndependentName(changed.toString()))
+        assertNotNull("precondition: watching loaded the symlink", file)
+        VfsUtil.markDirtyAndRefresh(false, false, false, file)
+    }
+
     /**
      * A module pointed from an SDK on another spelling of an install to one on its own path still wants the install,
      * but nothing holds the spelling any more: watched through it, a spelling retargeted later would watch elsewhere.
@@ -899,8 +988,7 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
     private fun symlinkRetargetedAfterItsRelease(): Triple<Path, Path, Path> {
         val home = File(erlangHome("27", "27.3.4")).toPath()
         val other = File(erlangHome("28", "28.0.1")).toPath()
-        val link = FileUtil.createTempDirectory("sdk_link", null, true).toPath().resolve("current")
-        Files.createSymbolicLink(link, home)
+        val link = symlinkTo(home)
         SdkFixtures.installWatch(testRootDisposable)
         val linkHolder = Disposer.newDisposable(testRootDisposable, "the symlink's holder")
         hold(link.toString(), holder = linkHolder)
@@ -912,9 +1000,21 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
 
         Disposer.dispose(linkHolder)
         SdkFixtures.watchSettles("the sweep and rewatch the release requested settle")
-        Files.delete(link)
-        Files.createSymbolicLink(link, other)
+        retarget(link, other)
         return Triple(home, other, link)
+    }
+
+    private fun erlangInstall(major: String, otpVersion: String): Path =
+        Path.of(erlangHome(major, otpVersion, name = "erlang")).toRealPath()
+
+    private fun symlinkTo(target: Path): Path {
+        val folder = FileUtil.createTempDirectory("sdk_link", null, true).toPath().toRealPath()
+        return Files.createSymbolicLink(folder.resolve("current"), target)
+    }
+
+    private fun retarget(link: Path, target: Path) {
+        Files.delete(link)
+        Files.createSymbolicLink(link, target)
     }
 
     /** Installs the watch, holds [configured] by [holder] and fills it blank: [home], its canonical path, is watched. */

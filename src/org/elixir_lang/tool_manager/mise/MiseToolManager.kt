@@ -31,10 +31,13 @@ class MiseToolManager : ElixirToolManager {
                 ToolManagerResult.Error(
                     toolManagerName = NAME,
                     description = untrustedConfigDescription(result.configFilePath),
+                    untrustedConfig = Mise.untrustedConfig(result.configFilePath, contentRoot),
                 )
             is MiseResult.Success ->
                 ToolManagerResult.Success(MiseToolManagerVersions(result.versions))
         }
+
+    override fun trust(contentRoot: Path, configFile: String): String? = Mise.trust(contentRoot, configFile)
 
     override val executable: String = "mise"
 

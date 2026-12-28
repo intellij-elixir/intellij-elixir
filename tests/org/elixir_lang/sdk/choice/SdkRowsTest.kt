@@ -517,7 +517,7 @@ class SdkRowsTest : HeavyTestCase() {
 
         assertFalse(rows.makeEntries())
         assertEquals("Rows older", projectRow.shown)
-        SdkFixtures.commit(moved) { homePath = SdkFixtures.elixirHome("1.19.0") }
+        SdkFixtures.commitHome(moved, SdkFixtures.elixirHome("1.19.0"))
 
         SdkFixtures.waitUntil("the newest is offered") { projectRow.shown == "Rows moved" }
     }
@@ -623,7 +623,7 @@ class SdkRowsTest : HeavyTestCase() {
         val row = rows.moduleRows.single()
         val before = row.shown
 
-        rows.rowsPanel.waitForLine("planned0: mise pins Erlang 27.3, which isn't installed")
+        rows.rowsPanel.waitForLine("planned0: mise specifies Erlang 27.3, which isn't installed")
 
         assertEquals(before, row.shown)
         assertFalse("not picked", before == onInstall.name)
@@ -639,14 +639,14 @@ class SdkRowsTest : HeavyTestCase() {
         SdkFixtures.waitUntil("the folder's check has ended") { row.check?.isCompleted == true }
 
         assertTrue(row.listsNoEntry)
-        assertNull(rows.rowsPanel.shown { it.startsWith("planned0: mise pins") })
+        assertNull(rows.rowsPanel.shown { it.startsWith("planned0: mise specifies") })
     }
 
     fun testAnElixirPinWithNoErlangIsSaidAndNotOffered() {
         toolManager.pins(elixirInstall("1.18.4", "27"), null)
         val rows = rows(folder())
 
-        rows.rowsPanel.waitForLine("planned0: mise pins Elixir 1.18.4-otp-27 but no Erlang")
+        rows.rowsPanel.waitForLine("planned0: mise specifies Elixir 1.18.4-otp-27 but no Erlang")
 
         assertTrue(rows.moduleRows.single().listsNoEntry)
     }
@@ -720,7 +720,7 @@ class SdkRowsTest : HeavyTestCase() {
         assertTrue(row.listed.containsAll(several.map { it.name }))
         assertTrue(row.listsNoEntry)
         assertEquals(before, row.shown)
-        assertNull(rows.rowsPanel.shown { it.startsWith("planned0: mise pins") })
+        assertNull(rows.rowsPanel.shown { it.startsWith("planned0: mise specifies") })
     }
 
     fun testTheEnvironmentBoxIsDisabledAndNotAnsweredWhereItsOptInsAreNotHandedOver() {

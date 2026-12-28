@@ -67,10 +67,9 @@ import org.elixir_lang.sdk.installationKey
 import org.elixir_lang.sdk.elixir.SdkRenamesRepair
 import org.elixir_lang.sdk.erlang_dependent.Type.Companion.staticIsValidDependency
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
-import org.elixir_lang.settings.ElixirExperimentalSettings
-import org.elixir_lang.settings.ElixirExperimentalSettingsListener
-import org.elixir_lang.status_bar_widget.statusBarWidgetOn
+import org.elixir_lang.tool_manager.PinDrift
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
+import org.elixir_lang.tool_manager.pinned
 import org.elixir_lang.util.awaitJpsProjectLoaded
 import org.elixir_lang.util.changeAPath
 import org.elixir_lang.util.updateEditorBanners
@@ -86,8 +85,9 @@ import kotlin.time.Duration.Companion.milliseconds
 /**
  * One scan's answer: the [SdkCondition] of each module [SdkConditions.covers], by its name; each Elixir SDK
  * that runs whose classpath is broken, by its name; the folders not marked as Mix marks them, unless
- * the user asked not to be told in this project; while a notice [offersUse], [SdkConditions.onlyWorkingElixirSdk]; whom
- * deleting an SDK left without one; and [SdkConditions.splits].
+ * the user asked not to be told in this project; while a module's condition [isElixirSdkNotValid],
+ * [SdkConditions.onlyWorkingElixirSdk]; whom deleting an SDK left without one; [SdkConditions.subjects];
+ * [SdkConditions.splits]; and the [PinDrift] each module is told of, by its name.
  */
 data class ProjectSdkAnswer(
     val modules: Map<String, SdkCondition>,
@@ -95,7 +95,9 @@ data class ProjectSdkAnswer(
     val folderMarks: List<FolderMarkIssue>,
     val onlyWorkingElixirSdk: String?,
     val deletions: Deletions = Deletions(),
+    val subjects: Map<String, String> = emptyMap(),
     val splits: List<UmbrellaSplit>,
+    val drift: Map<String, PinDrift>,
 )
 
 /**
@@ -224,13 +226,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             }
         })
 
-        // Turning the SDK status widget's setting on or off tells or expires the tool manager's notice.
-        connection.subscribe(ElixirExperimentalSettings.SETTINGS_CHANGED_TOPIC, object : ElixirExperimentalSettingsListener {
-            override fun settingsChanged(oldState: ElixirExperimentalSettings.State, newState: ElixirExperimentalSettings.State) {
-                if (oldState.enableStatusBarWidget != newState.enableStatusBarWidget) request()
-            }
-        })
-        // A tool manager's analysis changes the "Elixir SDK not valid" notice's links and the tool manager's notice.
+        // A tool manager's analysis changes the "Elixir SDK not valid" notice's links and what the tool manager's notices tell.
         ToolManagerSdkAnalyser.getInstanceIfRegistered(project)?.subscribeWithLatest(this) { request() }
 
         scope.launch { scans() }
@@ -312,12 +308,9 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         }
     }
 
-    /**
-     * Holds the folders not marked as Mix marks them back in this project for this user, and scans again. Called on the
-     * EDT.
-     */
-    internal fun dontAskAgain() {
-        notices.dontAskAgain()
+    /** Tells [cause] no more in this project for this user, and scans again. Called on the EDT. */
+    internal fun dontAskAgain(cause: NoticeCause) {
+        notices.dontAskAgain(cause)
         request()
     }
 
@@ -353,9 +346,8 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
     }
 
     /** One scan, answering the requests up to [request]. */
-    @Suppress("UnstableApiUsage") // `Notification.isDoNotAskFor` is `@Experimental`
     private suspend fun scan(request: Long) {
-        val foldersAsked = !Notification.isDoNotAskFor(project, NoticeCause.ProjectStructureSuboptimal.title)
+        val foldersAsked = !notices.isSilenced(NoticeCause.ProjectStructureSuboptimal)
         // Watched sets are set before the reads they guard, so a change during a scan asks for another.
         val mixRoots =
             if (foldersAsked) {
@@ -374,7 +366,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         withContext(Dispatchers.IO) { MixProject.refreshUmbrellaApps(project, mixRoots) }
         val previousMixFolders = publishedMixFolders
         val previousDepsChecked = publishedDepsChecked
-        val (modules, folderMarks, onlyWorkingElixirSdk, deletions, splits) = readAction {
+        val (modules, folderMarks, onlyWorkingElixirSdk, deletions, subjects, splits, drift) = readAction {
             // Whatever folder marks are asked: the deps sync reads it.
             mixFolders = Umbrellas.mixFoldersOf(project, project.validContentRoots())
             depsChecked = MixEventClassifier.depsCheckedOf(project)
@@ -385,6 +377,8 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             }
             val roots = SdkConditions.umbrellaRoots(project)
             val modules = conditions(roots)
+            val subjects = SdkConditions.subjects(project, roots)
+            val splits = SdkConditions.splits(roots)
             val deletions = deleted.updateAndGet { it.whileRefused(modules) }
             // No home can change the answer of a project that covers no module.
             homes = if (modules.isEmpty()) emptySet() else tableHomes()
@@ -399,10 +393,12 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
                     emptyList()
                 },
                 // Only the notice that offers it reads it, so no other answer moves with the table.
-                if (!offersUse(modules.values.filterIsInstance<SdkCondition.Refused>().map { it.refusal })) null
+                if (modules.values.none(SdkCondition::isElixirSdkNotValid)) null
                 else SdkConditions.onlyWorkingElixirSdk(project),
                 deletions,
-                SdkConditions.splits(roots),
+                subjects,
+                splits,
+                drift(modules, subjects, splits),
             )
         }
         val now = ProjectSdkAnswer(
@@ -411,7 +407,9 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             folderMarks,
             onlyWorkingElixirSdk,
             deletions,
+            subjects,
             splits,
+            drift,
         )
         if (project.isDisposed) return
         // A folder both scans read keeps its deps, or its leftover, somewhere else: a whole sync takes the libraries
@@ -435,12 +433,11 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         scanned.value = request to now
     }
 
-    /** The notices [answer] calls for, with what the tool managers say now. */
+    /** The notices [answer] calls for, with what the tool managers say now, but for those the user silenced. */
     private fun noticesNow(answer: ProjectSdkAnswer): List<Notice> {
-        val analysis = ToolManagerSdkAnalyser.getInstanceIfRegistered(project)?.latestAnalysisResult
-        // The tool manager's notice is told only while the SDK status widget's setting is on.
-        val toolManager = analysis?.takeIf { statusBarWidgetOn() }?.let { toolManagerNotice(answer, it) }
-        return noticesOf(answer, analysis?.tmAssignments.orEmpty()) + listOfNotNull(toolManager)
+        val analysis = toolManagerAnalysis(project)
+        val toolManagers = analysis?.let { listOfNotNull(toolManagerNotice(answer, it), toolManagerOffer(project, answer, it), refusedConfigNotice(project, answer, it)) }
+        return (noticesOf(answer, analysis) + toolManagers.orEmpty()).filterNot { notices.isSilenced(it.cause) }
     }
 
     /**
@@ -498,6 +495,32 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
                 module.name to SdkConditions.of(module, roots)
             }
 
+    /**
+     * How the tool manager's latest analysis finds each module that runs, by [modules], to differ from its pins. An
+     * umbrella's app that isn't split from its root, its subject in [subjects], has its root's difference, or none; one in
+     * [splits] with a difference of its own has its root's instead, where a link can end both and the user hasn't quieted
+     * it. One the user quieted is left out.
+     */
+    private fun drift(
+        modules: Map<String, SdkCondition>,
+        subjects: Map<String, String>,
+        splits: List<UmbrellaSplit>,
+    ): Map<String, PinDrift> {
+        val analysis = toolManagerAnalysis(project) ?: return emptyMap()
+        val drift = analysis.drift.filterKeys { modules[it] is SdkCondition.Runs }
+        if (drift.isEmpty()) return drift
+
+        val quieted = project.service<QuietedDifferences>()
+        val linked = drift.filterValues { it.pins.isConfigurable && it.difference !in quieted }.keys
+        val roots = splits.roots.filterKeys { analysis.pins[it].orEmpty().pinned.isNotEmpty() }
+        return subjects
+            .mapNotNull { (module, subject) ->
+                drift[subject]?.let { own -> module to (SdkConditions.rootGiven(subject, roots, linked)?.let(drift::get) ?: own) }
+            }
+            .toMap()
+            .filterValues { it.difference !in quieted }
+    }
+
     /** The homes of every Elixir SDK in the table, and every SDK one may take as its Erlang SDK, as [installationKey]s. */
     @RequiresReadLock
     private fun tableHomes(): Set<String> =
@@ -531,7 +554,9 @@ private data class Scanned(
     val folderMarks: List<FolderMarkIssue>,
     val onlyWorkingElixirSdk: String?,
     val deletions: Deletions,
+    val subjects: Map<String, String>,
     val splits: List<UmbrellaSplit>,
+    val drift: Map<String, PinDrift>,
 )
 
 /** Whether [condition] ran on the Elixir SDK [removed], or was refused naming it. */

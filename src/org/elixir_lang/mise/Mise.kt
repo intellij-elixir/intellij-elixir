@@ -3,16 +3,21 @@ package org.elixir_lang.mise
 import com.google.gson.FieldNamingPolicy
 import com.google.gson.GsonBuilder
 import com.google.gson.reflect.TypeToken
+import com.intellij.execution.ExecutionException
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.process.CapturingProcessHandler
 import com.intellij.execution.process.ProcessOutput
 import com.intellij.openapi.diagnostic.logger
+import com.intellij.util.SystemProperties
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import org.elixir_lang.jps.shared.tool_manager.mise.MiseEnvironment
 import org.elixir_lang.sdk.wsl.wslCompat
+import org.elixir_lang.tool_manager.UntrustedConfig
 import org.elixir_lang.util.checkNoReadLock
 import org.jetbrains.annotations.VisibleForTesting
+import java.nio.file.Files
+import java.nio.file.InvalidPathException
 import java.nio.file.Path
 import java.nio.file.Paths
 
@@ -141,6 +146,59 @@ object Mise {
             LOG.trace("resolveVersions: exception class=${e::class.simpleName} message=${e.message}")
             null
         }
+    }
+
+    /** The config mise, run in [workDir], refused as [printed]; null when that is under a home that isn't known. */
+    @RequiresBackgroundThread
+    internal fun untrustedConfig(printed: String, workDir: Path): UntrustedConfig? {
+        // mise prints the home as `~`, which no shell is there to expand.
+        val underHome = printed.startsWith("~/") || printed.startsWith("~\\")
+        val path = if (underHome) (homeOn(workDir) ?: return null) + printed.substring(1) else printed
+        val file = try {
+            val config = Path.of(wslCompat.maybeConvertLinuxPathToWindowsUncFromContext(workDir.toString(), path))
+            if (Files.isDirectory(config)) config.resolve("mise.toml").takeIf { Files.exists(it) } else config
+        } catch (_: InvalidPathException) {
+            null
+        }
+        return UntrustedConfig(path, file)
+    }
+
+    /**
+     * Runs `mise trust` on [configFile], an [UntrustedConfig.path], in [workDir], whose mise refused it. Gives why that
+     * failed, or null once the config is trusted.
+     */
+    @RequiresBackgroundThread
+    fun trust(workDir: Path, configFile: String): String? {
+        ThreadingAssertions.assertBackgroundThread()
+        checkNoReadLock("Mise.trust()")
+        val failure = try {
+            trustFailure(CapturingProcessHandler(trustCommand(workDir, configFile)).runProcess(TIMEOUT_MS))
+        } catch (e: ExecutionException) {
+            e.message ?: "mise couldn't start."
+        }
+        failure?.let { LOG.warn("mise trust failed in $workDir: $it") }
+        return failure
+    }
+
+    /** Why the `mise trust` that gave [output] failed, or null if it didn't. */
+    @VisibleForTesting
+    internal fun trustFailure(output: ProcessOutput): String? {
+        if (output.isTimeout) return "mise didn't answer in time."
+        if (output.exitCode == 0) return null
+        val lines = output.stderrLines.map(String::trim).filter(String::isNotEmpty)
+        val error = lines.firstOrNull { it.startsWith("mise ERROR ") } ?: lines.firstOrNull { !it.startsWith("mise WARN ") }
+        return error?.removePrefix("mise ERROR ") ?: "mise exited with code ${output.exitCode}."
+    }
+
+    @VisibleForTesting
+    internal fun trustCommand(workDir: Path, configFile: String): GeneralCommandLine =
+        GeneralCommandLine("mise", "trust", configFile).withWorkDirectory(workDir.toFile())
+
+    /** The user's home on the machine mise runs on for [workDir], as that machine names it; null when it isn't known. */
+    @RequiresBackgroundThread
+    private fun homeOn(workDir: Path): String? {
+        if (!wslCompat.isWslUncPath(workDir.toString())) return SystemProperties.getUserHome()
+        return wslCompat.getDistributionByWindowsUncPath(workDir.toString())?.let(wslCompat::getWslUserHome)
     }
 
     /**

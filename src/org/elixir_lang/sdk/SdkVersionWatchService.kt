@@ -32,13 +32,15 @@ internal object SdkVersionWatchService {
     /**
      * Only homes already read, or read without an answer: watching loads version files into the VFS, which boots a
      * stopped `\\wsl.localhost` distro, and a home that was read had its distro running at some point in this session.
-     * A stored home is watched as [SdkHomeHolds.WantedHomes.watches] says; an unanswered one by the home as configured.
+     * A stored home is watched as [SdkHomeHolds.WantedHomes.watches] says; an unanswered one by its canonical path
+     * and as configured, a symlink maybe.
      */
     fun homesToWatch(): Set<String> {
         val store = SdkVersionsStore.getInstance()
         val wanted = SdkHomeHolds.getInstance().wantedHomes()
 
-        return wanted.followed(store.homes(), store) + wanted.held.mapNotNull(unanswered::get)
+        return wanted.followed(store.homes(), store) +
+            wanted.held.flatMap { home -> unanswered[home]?.let { canonical -> listOf(home, canonical) }.orEmpty() }
     }
 
     /**
@@ -147,6 +149,7 @@ internal object SdkVersionWatchService {
             val reachable = homes - unreachable
             if (lifetime == null) {
                 installation.watching.getAndSet(null)?.let(Disposer::dispose)
+                installation.watchedPaths = emptySet()
                 traceForTests { "rewatch disposed the previous watch; nothing to watch" }
                 installation.lastWatched.set(homes)
                 return@withLock true
@@ -161,7 +164,7 @@ internal object SdkVersionWatchService {
                     beforeWatchRebuiltForTests?.invoke()
                     // Only the reachable homes, so what is recorded as unreachable is what this watch left out.
                     SdkVersionFileWatcher.watch(reachable, lifetime) { homePath ->
-                        traceForTests { "a version file under $homePath changed" }
+                        traceForTests { "a version file or symlink of $homePath changed" }
                         installation.scope.launch {
                             val changed = fillUnderEachSpelling(homePath, clearWhenUnreadable = true)
                             traceForTests {
@@ -176,6 +179,7 @@ internal object SdkVersionWatchService {
                 throw e
             }
             installation.watching.getAndSet(lifetime)?.let(Disposer::dispose)
+            installation.watchedPaths = watched
             traceForTests { "rewatch built: ${watched.size} path(s) watched, and disposed the previous watch" }
             // A write that completed a version file before this watch loaded it fires no event, so a home it has just
             // started watching is read once while it is unread. It looks for a completed write, not a removal, so a
@@ -225,6 +229,10 @@ internal object SdkVersionWatchService {
     @TestOnly
     fun watchedForTests(): Set<String> = installed?.watched().orEmpty()
 
+    /** The paths the last rebuild asked the platform to watch. */
+    @TestOnly
+    fun watchedPathsForTests(): Set<String> = installed?.watchedPaths.orEmpty()
+
     /** Stops watching what [SdkVersionsStore.clearForTests] emptied, which it does without telling anyone. */
     @TestOnly
     fun stopWatchingForTests() {
@@ -233,6 +241,7 @@ internal object SdkVersionWatchService {
         val installation = installed ?: return
         installation.watching.getAndSet(null)?.let(Disposer::dispose)
         installation.lastWatched.set(emptySet())
+        installation.watchedPaths = emptySet()
     }
 
     /** Where the watch stands, for a test that timed out waiting on it. */
@@ -273,6 +282,10 @@ internal object SdkVersionWatchService {
 
         /** The homes the last rebuild skipped as unreachable, guarded by [rewatches]. */
         var lastUnreachable: Set<String> = emptySet()
+
+        /** What [watchedPathsForTests] answers. */
+        @Volatile
+        var watchedPaths: Set<String> = emptySet()
 
         /** The homes the last rebuild watched: those it was given, less the unreachable ones it left out. */
         fun watched(): Set<String> = lastWatched.get().orEmpty() - lastUnreachable

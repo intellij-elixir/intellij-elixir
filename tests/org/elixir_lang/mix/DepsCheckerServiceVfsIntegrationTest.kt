@@ -387,9 +387,9 @@ class DepsCheckerServiceVfsIntegrationTest : DepsCheckerServiceTestBase() {
 
     /** Holds the folders not marked as Mix marks them back, as "Don't ask again" does, until the test ends. */
     private fun foldersNotAsked() {
-        SdkNotices(project).dontAskAgain()
+        SdkNotices(project).dontAskAgain(NoticeCause.ProjectStructureSuboptimal)
         Disposer.register(testRootDisposable) {
-            val title = NoticeCause.ProjectStructureSuboptimal.title
+            val title = NoticeCause.ProjectStructureSuboptimal.doNotAskId
             PropertiesComponent.getInstance(project).apply {
                 unsetValue("Notification.DoNotAsk-$title")
                 unsetValue("Notification.DisplayName-DoNotAsk-$title")

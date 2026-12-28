@@ -97,7 +97,7 @@ internal class ToolManagerSdkAnalyser(private val project: Project) : Disposable
             override fun jdkNameChanged(jdk: Sdk, previousName: String) = analysisRequests.tryEmit(Unit).let {}
         })
 
-        // Re-analyse when a home's versions are read, which the rows show.
+        // Re-analyse when a home's versions are read, which drift names.
         ApplicationManager.getApplication().messageBus.connect(this)
             .subscribe(SdkVersionsListener.TOPIC, SdkVersionsListener { _, _ -> analysisRequests.tryEmit(Unit) })
 
@@ -118,31 +118,27 @@ internal class ToolManagerSdkAnalyser(private val project: Project) : Disposable
                     val canonicalPathByPath =
                         withContext(Dispatchers.IO) { checker.canonicalPaths(moduleCheckData, chosenAnswers) }
 
-                    val (tmIssues, sdkVersionTables) = checker.detectMismatchIssues(
+                    val drift = checker.detectDrift(
                         moduleCheckData = moduleCheckData,
                         toolManagerResultsByRoot = chosenAnswers,
                         canonicalPathByPath = canonicalPathByPath,
                     )
-                    val tmAssignments = checker.buildAssignments(moduleCheckData, chosenAnswers)
-                    val toolManagerErrors = checker.collectErrors(chosenAnswers)
 
                     val result = ToolManagerAnalysisResult(
                         use = scan.use,
                         pins = moduleCheckData.associate { it.moduleName to it.contentRoot?.let(scan.answers::get).orEmpty() },
-                        tmIssues = tmIssues,
-                        tmAssignments = tmAssignments,
-                        sdkVersionTables = sdkVersionTables,
-                        toolManagerErrors = toolManagerErrors,
+                        folders = moduleCheckData.mapNotNull { data -> data.contentRoot?.let { data.moduleName to it } }.toMap(),
+                        drift = drift,
+                        mainFolder = scan.mainFolder,
                     )
                     latestAnalysis = result
                     LOG.debug(
-                        "Analysis complete for '${project.name}': " +
-                            "${tmIssues.size} issue(s), ${tmAssignments.size} assignment(s)"
+                        "Analysis complete for '${project.name}': ${drift.size} drifting module(s)"
                     )
                     project.messageBus.syncPublisher(ANALYSIS_TOPIC).analysisCompleted(result)
 
                     // Refresh editor banners so the setup-SDK notification (Provider) can offer a
-                    // "Configure from <tool manager>" action once assignments become available.
+                    // "Configure from <tool manager>" action once the pins become available.
                     // The banner is first built before this async scan completes, so it must be
                     // re-rendered here.
                     updateEditorBanners(project)
