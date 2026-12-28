@@ -38,6 +38,20 @@ class SigilQuickFixTest : PlatformTestCase() {
         }
     }
 
+    fun testAnEscapedHashIsNotRedundant() {
+        enableInspections("RegExp")
+
+        assertRows(
+            listOf("x = ~r/a\\#{2}/\n", "x = ~r/a\\#b/\n", heredoc("r", listOf("a\\#{2}")), heredoc("r", listOf("a\\#b")))
+        ) {
+            open(it)
+            assertEmpty(warnings())
+        }
+
+        open("x = ~r/a\\-b/\n")
+        assertNotEmpty(warnings())
+    }
+
     private fun heredoc(sigil: String, lines: List<String>, opening: String = "", modifiers: String = ""): String {
         val body = lines.joinToString("") { if (it.isEmpty()) "\n" else "  $it\n" }
 

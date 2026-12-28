@@ -178,8 +178,8 @@ internal class PcreRegExpHost : RegExpLanguageHost {
     override fun getPropertyDescription(name: String?): String? = default.getPropertyDescription(name)
     override fun getKnownCharacterClasses(): Array<Array<String>> = default.knownCharacterClasses
 
-    // As the platform has it with no host
-    override fun characterNeedsEscaping(c: Char, isInClass: Boolean): Boolean = c == ']' || c == '}'
+    // As the platform has it with no host, and `\#`, which keeps `#{` from starting an interpolation
+    override fun characterNeedsEscaping(c: Char, isInClass: Boolean): Boolean = c == ']' || c == '}' || c == '#'
     override fun supportsPerl5EmbeddedComments(): Boolean = true
     override fun supportsPossessiveQuantifiers(context: RegExpElement?): Boolean = true
     override fun supportsPythonConditionalRefs(): Boolean = true
