@@ -3,12 +3,19 @@ package org.elixir_lang.mix.project.found
 import com.intellij.facet.FacetManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
+import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ModuleRootModificationUtil
+import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.testFramework.replaceService
 import com.intellij.testFramework.runInEdtAndWait
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.elixir_lang.Facet
 import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
@@ -27,11 +34,46 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.seconds
 
-/** Which Mix projects created, copied, moved, renamed in an open project get modules on IntelliJ IDEA. */
+/** Which Mix projects created, copied, moved, renamed or attached in an open project get modules on IntelliJ IDEA. */
 class CreatedMixProjectHeavyTest : HeavyTestCase() {
     override fun runInDispatchThread(): Boolean = false
 
     fun testOnlyAProjectTheScanRuleLetsThroughGetsAModule() = assertOnlyAProjectTheScanRuleLetsThroughGetsAModule(tempPath())
+
+    fun testAnAttachedUmbrellasAppsGetTheirModules() = assertAnAttachedUmbrellasAppsGetTheirModules(tempPath())
+
+    fun testAnUmbrellaAttachedDuringTheScanAtOpenIsScanned() {
+        val folder = seeded()
+        folder.opened { project ->
+            folder.write(
+                "../hub/.idea/hub.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
+                "../hub/mix.exs" to UMBRELLA_MIX_EXS,
+                "../hub/apps/alpha/mix.exs" to mixExs("alpha"),
+            )
+            folder.inIde("../hub")
+            val scope = CoroutineScope(SupervisorJob())
+            val untilClosed = Disposer.newDisposable()
+            try {
+                val created = CreatedMixProjects(project, scope)
+                project.replaceService(CreatedMixProjects::class.java, created, untilClosed)
+
+                runBlocking {
+                    created.startAfter {
+                        attachModule(project, folder.path.resolve("../hub/.idea/hub.iml").normalize())
+                        emptyList()
+                    }
+                }
+
+                assertEquals(
+                    mapOf("test_app" to listOf("."), "hub" to listOf("../hub"), "alpha" to listOf("../hub/apps/alpha")),
+                    folder.settledModules(project),
+                )
+            } finally {
+                runBlocking { scope.coroutineContext.job.cancelAndJoin() }
+                Disposer.dispose(untilClosed)
+            }
+        }
+    }
 
     fun testAFolderMovedCopiedOrRenamedInGetsItsModule() {
         val folder = seeded("tools/a/mix.exs" to mixExs("a"), "extra/mix.exs" to mixExs("extra"))
@@ -191,6 +233,25 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
                 folder.settledModules(project),
             )
         }
+    }
+
+    fun testAModuleAddedByHandThenRemovedStaysRemoved() {
+        val folder = seeded()
+        folder.opened { project ->
+            val root = folder.inIde("")
+            runInEdtAndWait {
+                // As New Module does, whose dialog is open until the module is there.
+                inADialog { addModule(project, createInIde(root, "backend")) }
+            }
+            settle(project)
+            removeModule(project, "backend")
+            folder.write("extra/mix.exs" to mixExs("extra"))
+            folder.refreshed()
+
+            assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.settledModules(project))
+        }
+
+        assertEquals("at the next open", mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
     }
 
     fun testAProjectWithAModuleRenamedThenItsModuleRemovedStaysWithoutOne() {
@@ -433,6 +494,19 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
         }
     }
 
+    fun testMarkingAFolderInAnUnseededProjectMakesNothing() {
+        val folder = unseeded()
+        folder.opened { project ->
+            runInEdtAndWait {
+                ModuleRootModificationUtil.updateModel(moduleNamed(project, "test_app")) { model ->
+                    model.contentEntries.single().run { addSourceFolder("$url/sources", false) }
+                }
+            }
+
+            assertEquals(mapOf("test_app" to listOf(".")), folder.settledModules(project))
+        }
+    }
+
     /** A project whose scan at open lists all it holds: `:test_app` at its root, and [files]. */
     private fun seeded(vararg files: Pair<String, String>): ReopenedFolder =
         ReopenedFolder(tempPath()).apply { write("mix.exs" to MIX_EXS, *files) }
@@ -456,6 +530,12 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
     /** Makes the Mix project [name] in [parent] in the IDE. */
     private fun createInIde(parent: VirtualFile, name: String): VirtualFile = WriteAction.compute<VirtualFile, Throwable> {
         parent.createChildDirectory(this, name).also { VfsUtil.saveText(it.createChildData(this, "mix.exs"), mixExs(name)) }
+    }
+
+    /** Adds an Elixir module at [root] to [project], as the user does in New Module. */
+    private fun addModule(project: Project, root: VirtualFile) = WriteAction.run<Throwable> {
+        val module = ModuleManager.getInstance(project).newModule("${root.path}/${root.name}.iml", ELIXIR_MODULE_TYPE_ID)
+        ModuleRootModificationUtil.addContentRoot(module, root)
     }
 
     private fun tempPath(): Path = createTempDir("created").toPath()

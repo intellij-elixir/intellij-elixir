@@ -2,6 +2,8 @@ package org.elixir_lang.mix.project.found
 
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.roots.ModuleRootEvent
+import com.intellij.openapi.roots.ModuleRootListener
 import com.intellij.openapi.roots.ProjectFileIndex
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.vfs.VfsUtilCore
@@ -15,7 +17,9 @@ import com.intellij.openapi.vfs.newvfs.events.VFilePropertyChangeEvent
 import org.elixir_lang.mix.Project.MIX_EXS
 
 /** Tells [CreatedMixProjects] of the folders that can hold a new Mix project, and [SeenMixProjects] of those renamed or moved. */
-internal class CreatedMixProjectsListener(private val project: Project) : BulkFileListener {
+internal class CreatedMixProjectsListener(private val project: Project) : BulkFileListener, ModuleRootListener {
+    override fun rootsChanged(event: ModuleRootEvent) = project.service<CreatedMixProjects>().rootsChanged()
+
     override fun after(events: MutableList<out VFileEvent>) {
         for (event in events) {
             when (event) {

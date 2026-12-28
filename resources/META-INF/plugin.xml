@@ -732,6 +732,7 @@
     <projectListeners>
         <listener class="org.elixir_lang.mix.sync.MixDepsBulkFileListener" topic="com.intellij.openapi.vfs.newvfs.BulkFileListener"/>
         <listener class="org.elixir_lang.mix.project.found.CreatedMixProjectsListener" topic="com.intellij.openapi.vfs.newvfs.BulkFileListener"/>
+        <listener class="org.elixir_lang.mix.project.found.CreatedMixProjectsListener" topic="com.intellij.openapi.roots.ModuleRootListener"/>
         <listener class="org.elixir_lang.sdk.ElixirLanguageLevelStoreListener" topic="org.elixir_lang.sdk.SdkVersionsListener"/>
         <listener class="org.elixir_lang.sdk.SdkVersionModuleRootListener"
                   topic="com.intellij.openapi.roots.ModuleRootListener"/>

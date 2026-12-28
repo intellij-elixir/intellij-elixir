@@ -9,5 +9,7 @@ class CreatedMixProjectSmallIdeTest : SmallIdeFacetHeavyTestCase() {
 
     fun testOnlyAProjectTheScanRuleLetsThroughGetsAModule() = assertOnlyAProjectTheScanRuleLetsThroughGetsAModule(tempPath())
 
+    fun testAnAttachedUmbrellasAppsGetTheirModules() = assertAnAttachedUmbrellasAppsGetTheirModules(tempPath())
+
     private fun tempPath(): Path = createTempDir("created").toPath()
 }
