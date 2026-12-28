@@ -90,6 +90,23 @@ class MacroArgumentVariableTest : PlatformTestCase() {
         inFunction("run(1!)", "where(1, [4!], 4.id == 5)"),
     )
 
+    fun testASourcePipedIntoFrom() = assertRows(inFunction("run(1!)", "\"tokens\" |> from()\n1"))
+
+    fun testASourcePipedIntoFromWithAJoin() = assertRows(
+        inFunction("run(3!)", "3 |> from(join: 2! in \"users\", on: 2.id == 5, select: 2)")
+    )
+
+    fun testAnExpressionPipedIntoDynamic() = assertRows(inFunction("run(1!)", "5 |> dynamic()\n1"))
+
+    fun testBindingsPipedIntoDynamic() = assertRows(inFunction("run(1!)", "[] |> dynamic(1.id == 5)"))
+
+    fun testWhatIsPipedBinds() = assertRows(
+        inFunction("run(1!)", "[4!] |> dynamic(4.id == 5)"),
+        inFunction("run(3!)", "1! in 3 |> from(join: 2! in \"users\", on: 1.id == 2.id, select: {1, 2})"),
+        inFunction("run(1!)", "4! in \"tokens\" |> from(where: 4.id == ^1)"),
+        inFunction("run", "{:m, 1!} |> assert_receive()\n1"),
+    )
+
     fun testABitstringsSizeInAMacrosArgument() = assertRows(
         inTest("test \"a\", <<1!::8, 2!::binary-size(1)>> do\n  {1, 2}\nend"),
         inFunction("run", "given <<1!::8, 2!::binary-size(1)>> do\n  {1, 2}\nend"),
@@ -208,6 +225,7 @@ class MacroArgumentVariableTest : PlatformTestCase() {
               defmacro from(expr, kw \\ []), do: {expr, kw}
               defmacro where(query, binding \\ [], expr), do: {query, binding, expr}
               defmacro select(query, binding \\ [], expr), do: {query, binding, expr}
+              defmacro dynamic(binding \\ [], expr), do: {binding, expr}
             end
         """.trimIndent()
 

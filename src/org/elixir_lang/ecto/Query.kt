@@ -9,6 +9,7 @@ import org.elixir_lang.Arity
 import org.elixir_lang.errorreport.Logger
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.impl.call.CallImpl.isPipe
 import org.elixir_lang.psi.impl.call.keywordArgument
@@ -68,14 +69,12 @@ private object Dynamic : NameArityRangeWalker("dynamic", 1..2) {
     ): Boolean =
         // dynamic(binding \\ [], expr)
         when (resolvedFinalArity) {
-            // `dynamic(expr)`
-            1 -> Query.executeOnSelectExpression(
-                arguments[arguments.lastIndex],
-                state.put(Query.CALL, call),
-                keepProcessing
-            )
-            // `dynamic(binding, expr)
-            2 -> Query.executeOnBinding(arguments[arguments.lastIndex - 1], state, keepProcessing) &&
+            // `dynamic(expr)` or `expr |> dynamic()`
+            1 -> SyntacticCall.firstPrimaryArgument(call)
+                ?.let { Query.executeOnSelectExpression(it, state.put(Query.CALL, call), keepProcessing) }
+                ?: true
+            // `dynamic(binding, expr)` or `binding |> dynamic(expr)`
+            2 -> (SyntacticCall.firstPrimaryArgument(call)?.let { Query.executeOnBinding(it, state, keepProcessing) } ?: true) &&
                     Query.executeOnSelectExpression(
                         arguments[arguments.lastIndex],
                         state.put(Query.CALL, call),
@@ -100,9 +99,9 @@ private object From : NameArityRangeWalker("from", 1..2) {
         state: ResolveState,
         keepProcessing: (element: PsiElement, state: ResolveState) -> Boolean
     ): Boolean =
-        Query.executeOnIn(arguments[0], state, keepProcessing) &&
-                ((arguments.size < 2) ||
-                        executeOnFromKeywords(call, state.put(Query.CALL, call), keepProcessing))
+        // `from(expr, kw \\ [])` or `expr |> from(kw \\ [])`
+        (SyntacticCall.firstPrimaryArgument(call)?.let { Query.executeOnIn(it, state, keepProcessing) } ?: true) &&
+                (resolvedFinalArity < 2 || executeOnFromKeywords(call, state.put(Query.CALL, call), keepProcessing))
 
     private fun executeOnFromKeywords(
         call: Call,

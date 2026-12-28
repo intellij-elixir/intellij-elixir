@@ -8,16 +8,17 @@ import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ecto.Query
+import org.elixir_lang.model.psi.config.Keys
 import org.elixir_lang.model.psi.variable.VariableSymbol
 import org.elixir_lang.psi.DefinitionDeclaration
 import org.elixir_lang.psi.QuotableKeywordList
 import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module
 import org.elixir_lang.psi.ex_unit.Assertions
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
-import org.elixir_lang.psi.impl.call.CallImpl
 import org.elixir_lang.psi.impl.call.CallImpl.hasDoBlockOrKeyword
 import org.elixir_lang.psi.impl.call.blockKeywordPairs
 import org.elixir_lang.psi.impl.call.confirms
@@ -82,8 +83,12 @@ class ArgumentPattern private constructor(val pattern: PsiElement, val call: Cal
             call: Call,
             state: ResolveState = ResolveState.initial()
         ): List<ArgumentPattern> {
-            val question = firstArgument(call, Function.MATCH_QUESTION_MARK)
-            val destructured = firstArgument(call, Function.DESTRUCTURE)
+            // a piped value is an argument, so a pipe holds what its left operand binds, and the call it pipes into the rest
+            val pipedInto = Keys.pipedInto(call)
+            val macro = pipedInto ?: call
+            val written = if (pipedInto == null) call else (call as Infix).leftOperand()
+            val question = firstArgument(macro, written, Function.MATCH_QUESTION_MARK)
+            val destructured = firstArgument(macro, written, Function.DESTRUCTURE)
 
             return when {
                 question != null -> listOf(ArgumentPattern(question, call, Reach.ITSELF))
@@ -101,9 +106,13 @@ class ArgumentPattern private constructor(val pattern: PsiElement, val call: Cal
                         argumentsBeforeBlocks(call).map { ArgumentPattern(it, call, Reach.BLOCKS) }
                     else -> emptyList()
                 }
-                Query.isChild(call, state) -> Query.bindings(call, state).map { ArgumentPattern(it, call, Reach.CALL) }
-                Assertions.isChild(call, state) -> buildList {
-                    Assertions.walkChild(call, state) { pattern, _ -> add(ArgumentPattern(pattern, call, Reach.AFTER)) }
+                Query.isChild(macro, state) ->
+                    Query.bindings(macro, state).filter { written.holds(it) }.map { ArgumentPattern(it, call, Reach.CALL) }
+                Assertions.isChild(macro, state) -> buildList {
+                    Assertions.walkChild(macro, state) { pattern, _ ->
+                        if (written.holds(pattern)) add(ArgumentPattern(pattern, call, Reach.AFTER))
+                        true
+                    }
                 }
                 else -> emptyList()
             }
@@ -142,16 +151,13 @@ class ArgumentPattern private constructor(val pattern: PsiElement, val call: Cal
             }
         }
 
-        /** What `Kernel`'s [name]`/2` is given first, where [call] is that macro or pipes its left operand into it. */
-        private fun firstArgument(call: Call, name: String): PsiElement? = when {
-            isKernelBinary(call, name) -> if (CallImpl.isPipedInto(call)) null else call.finalArguments()?.firstOrNull()
-            call is Infix && (call.rightOperand() as? Call)?.let { CallImpl.isPipedInto(it) && isKernelBinary(it, name) } == true ->
-                call.leftOperand()
-            else -> null
-        }
-
-        private fun isKernelBinary(call: Call, name: String): Boolean =
-            call.isCalling(Module.KERNEL, name, 2) && confirms(call, Module.KERNEL, name, 2)
+        /** What [macro] is given first, where it is `Kernel`'s [name]`/2` and that is in [written]. */
+        private fun firstArgument(macro: Call, written: PsiElement?, name: String): PsiElement? =
+            if (macro.isCalling(Module.KERNEL, name, 2) && confirms(macro, Module.KERNEL, name, 2)) {
+                SyntacticCall.firstPrimaryArgument(macro)?.takeIf { written.holds(it) }
+            } else {
+                null
+            }
 
         private fun argumentsBeforeBlocks(call: Call): List<PsiElement> {
             val arguments = call.finalArguments().orEmpty().toList()
