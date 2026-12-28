@@ -1,5 +1,6 @@
 package org.elixir_lang.mix.project.found
 
+import com.intellij.configurationStore.StoreReloadManager
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.Module
@@ -21,6 +22,7 @@ import kotlinx.coroutines.runBlocking
 import org.elixir_lang.isElixirModule
 import org.elixir_lang.junit.read
 import org.elixir_lang.junit.settleSdkNotices
+import org.elixir_lang.mix.Project.moduleFilePath
 import org.elixir_lang.mix.Project.saveModules
 import org.elixir_lang.mix.project.MIX_EXS
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
@@ -70,6 +72,9 @@ internal class ReopenedFolder(parent: Path, name: String = "work") {
             @Suppress("DEPRECATION")
             StartupActivityTestUtil.waitForProjectActivitiesToComplete(project)
             settleSdkNotices(project)
+            // A late event for a module file the open saved would put back a module that [body] removes.
+            VfsUtil.markDirtyAndRefresh(false, false, false, *moduleFilesIn(project))
+            readSettingsFoundChanged(project)
             return body(project)
         } finally {
             closeSaved(project)
@@ -88,6 +93,16 @@ internal class ReopenedFolder(parent: Path, name: String = "work") {
     /** The module files `modules.xml` names, as it writes them. */
     fun moduleFiles(): Set<String> =
         Regex("filepath=\"([^\"]+)\"").findAll(path.resolve(".idea/modules.xml").readText()).mapTo(sortedSetOf()) { it.groupValues[1] }
+}
+
+private fun moduleFilesIn(project: Project): Array<VirtualFile> =
+    read { ModuleManager.getInstance(project).modules.mapNotNull { LocalFileSystem.getInstance().findFileByPath(moduleFilePath(it)) } }.toTypedArray()
+
+/** Has the platform read the settings files a refresh found changed now, not 300 ms after the last save or refresh. */
+internal fun readSettingsFoundChanged(project: Project) {
+    // Internal and test-only: nothing public says a reading has ended.
+    @Suppress("JetBrainsInternalApiUsage")
+    runBlocking { StoreReloadManager.getInstance(project).reloadChangedStorageFiles() }
 }
 
 /** Closes [project] with its settings and modules on disk, as an exit of the IDE leaves them. */

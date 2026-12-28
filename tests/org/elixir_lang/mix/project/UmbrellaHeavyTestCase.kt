@@ -1,6 +1,5 @@
 package org.elixir_lang.mix.project
 
-import com.intellij.configurationStore.StoreReloadManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
@@ -13,6 +12,7 @@ import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.read
 import org.elixir_lang.mix.project.found.ReopenedFolder
 import org.elixir_lang.mix.project.found.moduleNamed
+import org.elixir_lang.mix.project.found.readSettingsFoundChanged
 import org.elixir_lang.mix.sync.MixSyncTestHelpers.awaitMixDepsSyncs
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import java.nio.file.Files
@@ -71,11 +71,9 @@ abstract class UmbrellaHeavyTestCase : HeavyTestCase() {
     protected fun awaitBetasDependencies(project: Project, message: String, vararg expected: String) =
         await({ "$message: ${betasDependencies(project)}" }) { betasDependencies(project) == expected.toSet() }
 
-    /** Has the platform read the settings files a refresh found changed now, not 300 ms after the last save or refresh. */
+    /** Has the platform read the settings files a refresh found changed, and the syncs that asks for run. */
     protected fun readChangedSettings(project: Project) {
-        // Internal and test-only: nothing public says a reading has ended.
-        @Suppress("UnstableApiUsage")
-        runBlocking { StoreReloadManager.getInstance(project).reloadChangedStorageFiles() }
+        readSettingsFoundChanged(project)
         awaitMixDepsSyncs(project)
     }
 
