@@ -60,7 +60,7 @@ class RouteActionReferenceTest : RouteReferenceTestCase() {
             get "/defaults", ActionsController, :<caret>defaults: actions_controller.ex:5
             get "/delegated", ActionsController, :<caret>delegated: delegate.ex:2
             get "/injected", ActionsController, :<caret>injected: injects.ex:10
-            get "/unquoted", ActionsController, :<caret>unquoted: injects.ex:13
+            get "/unquoted", ActionsController, :<caret>unquoted: actions_controller.ex:2
             get "/quoted", ActionsController, :"<caret>public": actions_controller.ex:4
             get "/private", ActionsController, :<caret>private: show usages
             get "/one", ActionsController, :<caret>one: show usages

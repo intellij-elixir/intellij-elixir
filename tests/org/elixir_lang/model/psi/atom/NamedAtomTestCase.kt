@@ -43,6 +43,7 @@ abstract class NamedAtomTestCase : RouteReferenceTestCase() {
         const val NAMES = "lib/laid/names.ex"
         const val SHELF = "lib/laid/shelf.ex"
         const val SHELVES = "lib/laid/shelves.ex"
+        const val GREETERS = "lib/laid/greeters.ex"
         const val PLUG_ROUTER = "lib/laid/plug_router.ex"
         const val CALLBACKS = "test/laid/callbacks_test.exs"
     }

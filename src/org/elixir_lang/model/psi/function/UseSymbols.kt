@@ -84,13 +84,7 @@ internal object UseSymbols {
      */
     @RequiresReadLock
     fun of(use: Use.Remote?): List<Symbol> =
-        use?.let(::step)
-            ?.flatMap { preferred ->
-                val found = preferred.found
-
-                markedSymbols(found, namedArity(found, use.arity), false)
-            }
-            .orEmpty()
+        use?.let { mfa -> markedSymbols(step(mfa).map { it.found to namedArity(it.found, mfa.arity) }, false) }.orEmpty()
 
     /**
      * The arity a use at [arity] names [found]'s definition at: [arity] where the definition takes it, or where its arity
@@ -130,36 +124,49 @@ internal object UseSymbols {
                     named.mapNotNull { it.from }
                 )
 
-                named.flatMap { (candidate, arities, from) ->
-                    markedSymbols(candidate, arities.minOrNull() ?: from, bound) { NearMiss(it, renameTarget) }
-                }
+                markedSymbols(
+                    named.map { (candidate, arities, from) -> candidate to (arities.minOrNull() ?: from) },
+                    bound
+                ) { NearMiss(it, renameTarget) }
             }
             ?: admitted(found, bound, arity)
     }
 
     /**
-     * [found]'s Symbols at [arity], none where it is `null`: each [taken], by default itself, where rename and Find Usages
-     * take [found], else navigable only, and its [placed] Symbol.
+     * The [symbols] of [found]: each [taken], by default itself, where rename and Find Usages take its definition, else
+     * navigable only. They don't take a definition an argument names: neither finds the atoms that name it.
      */
     @RequiresReadLock
-    private inline fun markedSymbols(found: Found, arity: Int?, bound: Boolean, taken: (Symbol) -> Symbol = { it }): List<Symbol> {
-        arity ?: return emptyList()
-        val symbols = symbols(found, arity)
-        val marked = if (Resolved.takes(Feature.FIND_USAGES_AND_RENAME, found.uncertain, bound)) {
-            symbols.map(taken)
-        } else {
-            symbols.map(::NavigationOnlySymbol)
+    private inline fun markedSymbols(
+        found: List<Pair<Found, Int?>>,
+        bound: Boolean,
+        taken: (Symbol) -> Symbol = { it }
+    ): List<Symbol> =
+        symbols(found) { each, symbol ->
+            if (each.head.namedBy == null && Resolved.takes(Feature.FIND_USAGES_AND_RENAME, each.uncertain, bound)) {
+                taken(symbol)
+            } else {
+                NavigationOnlySymbol(symbol)
+            }
         }
 
-        return marked + placed(found)
-    }
+    /**
+     * The Symbols of each of [found] at the arity beside it, none where that is `null`, as [mark] gives them; or, with none,
+     * its [placed] Symbol. An atom that names definitions gives one, however many clauses its macro writes, as Go To lands
+     * on the atom.
+     */
+    @RequiresReadLock
+    private inline fun symbols(found: List<Pair<Found, Int?>>, mark: (Found, Symbol) -> Symbol): List<Symbol> =
+        found.distinctBy { it.first.head.namedBy ?: it }.flatMap { (each, arity) ->
+            arity?.let { symbols(each, it).map { symbol -> mark(each, symbol) }.ifEmpty { placed(each) } }.orEmpty()
+        }
 
     /**
-     * The Symbol of [found] where it is placed: nothing written names it, so [symbols] gives none, and Go To lands on
-     * where it is placed, navigable only, as there is no name to rename or search from.
+     * The Symbol of [found], which has none of its own, where it is placed: Go To lands on the atom that names it, else on
+     * where it is placed, navigable only.
      */
     fun placed(found: Found): List<Symbol> =
-        if (found.head.placed) listOf(Placed(found.element)) else emptyList()
+        if (found.head.placed) listOf(Placed(found.head.namedBy ?: found.element)) else emptyList()
 
     /**
      * Whether [use] reaches a module from outside it, as a qualified call, an MFA atom or a link to another module
@@ -193,7 +200,7 @@ internal object UseSymbols {
 
     @RequiresReadLock
     private fun admitted(found: List<Found>, bound: Boolean, arity: (Found) -> Int?): List<Symbol> =
-        found.filter(::admitted).flatMap { markedSymbols(it, arity(it), bound) }
+        markedSymbols(found.filter(::admitted).map { it to arity(it) }, bound)
 
     /** The arity of the one Symbol a head declares: its lowest, as a head with defaults declares one Symbol for its name. */
     fun headArity(declaration: Declaration): Int? = declaration.arity.arityInterval()?.minimum
@@ -226,7 +233,9 @@ internal object UseSymbols {
      */
     @RequiresReadLock
     fun delegatedTo(delegation: Call, feature: Feature): List<Symbol> =
-        delegated(delegation, feature)?.let { (found, passed) -> found.flatMap { symbols(it, passed) + placed(it) } }.orEmpty()
+        delegated(delegation, feature)?.let { (found, passed) ->
+            symbols(found.map { it to passed }) { _, symbol -> symbol }
+        }.orEmpty()
 
     /** The Symbols [delegation]'s head names besides its own: with no `as:`, it calls each target by the head's name. */
     @RequiresReadLock
@@ -297,8 +306,13 @@ internal object UseSymbols {
     internal fun passed(paired: Preferred, use: Use.Named): Int = paired.found.candidate.declaration.arity.passed() ?: use.arity
 
     @RequiresReadLock
-    internal fun symbols(found: Found, arity: Int): List<Symbol> =
-        found.head.written?.let { writtenSymbols(found.element, it, found.candidate.declaration, arity) }.orEmpty()
+    internal fun symbols(found: Found, arity: Int): List<Symbol> {
+        val head = found.head
+        val declaration = found.candidate.declaration
+
+        return head.namedBy?.let { symbols(head.placedBy!!, it, declaration, arity) }
+            ?: head.written?.let { writtenSymbols(found.element, it, declaration, arity) }.orEmpty()
+    }
 
     /**
      * The Symbols [definition] has for [name] at [arity], built as a use's are: a definition is a use of a target that
@@ -409,8 +423,7 @@ internal object UseSymbols {
 }
 
 /**
- * Where nothing written names a head: [element], as Go To lands on a PSI element. It is no search target and no rename
- * target, so it is navigable only.
+ * [element], as Go To lands on a PSI element. It is no search target and no rename target, so it is navigable only.
  */
 @Suppress("UnstableApiUsage")
 private data class Placed(private val element: PsiElement) : NavigatableSymbol {

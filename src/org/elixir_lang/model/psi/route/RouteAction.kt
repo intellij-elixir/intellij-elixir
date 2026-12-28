@@ -35,7 +35,7 @@ internal object RouteAction {
                 .flatMap { route -> route.action?.let { reached(atom, route.module, it) }.orEmpty() }
                 // One macro may define the action in several controllers a loop routes to.
                 .distinctBy(Found::element)
-                .flatMap { UseSymbols.symbols(it, ARITY).map(::NavigationOnlySymbol) + UseSymbols.placed(it) }
+                .flatMap { found -> UseSymbols.symbols(found, ARITY).map(::NavigationOnlySymbol).ifEmpty { UseSymbols.placed(found) } }
         } else {
             emptyList()
         }

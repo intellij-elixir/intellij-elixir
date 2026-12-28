@@ -511,6 +511,8 @@ data class StoredHead(val head: ElixirAst.Call, val placedBy: Call?)
  * that injected it. [placedBy] is the clause itself where it is written in [module]'s own body, else the call in
  * [module]'s file whose output injected it; it is `null` for a compiled definition, or where no such call is found.
  * [storedArity] is the parameters of the head Elixir stored for one a macro's output injected, each default counted.
+ * [namedBy] is the atom of [placedBy]'s arguments that gives it its name, as in `pipeline :browser`, for Go To, which
+ * opens it; `null` where [placedBy] is itself what writes the head, as an EEx function's call is.
  */
 data class Head(
     val written: PsiElement?,
@@ -519,10 +521,11 @@ data class Head(
     val name: String,
     val arity: ArityKnowledge,
     val storedArity: Int? = null,
+    val namedBy: ElixirAtom? = null,
 ) {
     /**
-     * Whether nothing written names it, as where a macro's output places it: its element is the macro's clause, the
-     * call that injected it, or a clause written with its name unquoted, none of which writes its head.
+     * Whether nothing written is its head, as where a macro's output places it: its element is the macro's clause, the
+     * call that injected it, or a clause written with its name unquoted. It may still be [namedBy] an atom.
      */
     val placed: Boolean get() = written == null
 }
