@@ -1,8 +1,11 @@
 package org.elixir_lang.injection
 
+import com.intellij.codeInsight.daemon.impl.HighlightInfo
 import com.intellij.codeInspection.LocalInspectionEP
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.lang.injection.InjectedLanguageManager
+import com.intellij.openapi.actionSystem.IdeActions
+import com.intellij.psi.PsiDocumentManager
 import org.elixir_lang.PlatformTestCase
 
 /** A quick fix inside a sigil or documentation writes its change, and one Undo takes it back. */
@@ -52,10 +55,182 @@ class SigilQuickFixTest : PlatformTestCase() {
         assertNotEmpty(warnings())
     }
 
+    fun testRemoveAnAttributeWhoseValueIsCode() {
+        enableInspections("HTML", "XML")
+        val rows = listOf(
+            Template(
+                heredoc("H", listOf("<div id=\"1\" other={@foo} foo=\"b\"></div>")),
+                removed = heredoc("H", listOf("<div id=\"1\"  foo=\"b\"></div>")),
+                untagged = emptied("H"),
+            ),
+            Template(
+                heredoc("H", listOf("<div :type={MyComponent} id=\"1\" other={@foo}>", "  {@foo}", "</div>")),
+                removed = heredoc("H", listOf("<div :type={MyComponent} id=\"1\" >", "  {@foo}", "</div>")),
+                untagged = emptied("H", "  {@foo}"),
+            ),
+            Template(
+                heredoc("H", listOf("<div other=\"a\">", "  b", "</div>")),
+                removed = heredoc("H", listOf("<div >", "  b", "</div>")),
+                untagged = emptied("H", "  b"),
+            ),
+            Template(
+                heredoc("H", listOf("<div other={@foo}>", "  <p foo={%{a: 1}} class={@b}>a</p>", "</div>")),
+                removed = heredoc("H", listOf("<div >", "  <p foo={%{a: 1}} class={@b}>a</p>", "</div>")),
+                untagged = emptied("H", "  <p foo={%{a: 1}} class={@b}>a</p>"),
+            ),
+            Template(
+                heredoc("H", listOf("<div other={\"é\"}>", "", "  é<%= @a %>", "</div>")),
+                removed = heredoc("H", listOf("<div >", "", "  é<%= @a %>", "</div>")),
+                untagged = emptied("H", "", "  é<%= @a %>"),
+            ),
+            Template(
+                heredoc("L", listOf("<div other=\"<%= @foo %>\" id=\"1\">", "  <%= @b %>", "</div>")),
+                removed = heredoc("L", listOf("<div  id=\"1\">", "  <%= @b %>", "</div>")),
+                untagged = emptied("L", "  <%= @b %>"),
+            ),
+            Template(
+                "x = ~H|<div other={@foo} id=\"1\"></div>|\n",
+                removed = "x = ~H|<div  id=\"1\"></div>|\n",
+                untagged = "x = ~H||\n",
+            ),
+            Template(
+                "x = ~H\"<div other={@foo} id='1'></div>\"\n",
+                removed = "x = ~H\"<div  id='1'></div>\"\n",
+                untagged = "x = ~H\"\"\n",
+            ),
+            Template(
+                "x = ~E|<div other=\"<%= @foo %>\" id=\"1\"></div>|\n",
+                removed = "x = ~E|<div  id=\"1\"></div>|\n",
+                untagged = "x = ~E||\n",
+            ),
+            Template(
+                "x = ~L|<div <%= @a %> other=\"<%= @foo %>\" id=\"1\"></div>|\n",
+                removed = "x = ~L|<div <%= @a %>  id=\"1\"></div>|\n",
+                untagged = "x = ~L||\n",
+            ),
+        )
+
+        assertRows(rows.flatMap { row ->
+            listOf(
+                Fix("Remove attribute other", row.before, row.removed, "other"),
+                Fix(REMOVE_TAG, row.before, row.untagged, "div"),
+            )
+        }) { assertFixes(it) }
+    }
+
+    fun testHtmlFixes() {
+        enableInspections("HTML", "XML")
+        val rows = listOf(
+            Triple("x = ~H|<img src=\"a\">|\n", "x = ~H|<img src=\"a\" alt=\"\">|\n", "x = ~H||\n"),
+            Triple("x = ~H|<img src={@a}>|\n", "x = ~H|<img src={@a} alt=\"\">|\n", "x = ~H||\n"),
+            Triple(
+                heredoc("H", listOf("    <img src=\"a\">")),
+                heredoc("H", listOf("    <img src=\"a\" alt=\"\">")),
+                heredoc("H", listOf("    ")),
+            ),
+        )
+
+        assertRows(rows.flatMap { (before, alted, untagged) ->
+            listOf(
+                Fix("Insert required attribute 'alt'", before, alted, "img"),
+                Fix(REMOVE_TAG, before, untagged, "img"),
+            )
+        }) { assertFixes(it) }
+    }
+
+    fun testDocumentationFixes() {
+        enableInspections("Markdown")
+
+        assertRows(
+            listOf(
+                Fix(
+                    "Fix list item numbering",
+                    doc("1. a", "3. b", "", "```elixir", "x = 1", "```"),
+                    doc("1. a", "2. b", "", "```elixir", "x = 1", "```"),
+                    "3.",
+                ),
+                Fix(
+                    "Reformat table",
+                    doc("| a | bb |", "|---|----|", "| ccc | d |"),
+                    doc("| a   | bb |", "|-----|----|", "| ccc | d  |"),
+                    "ccc",
+                ),
+                Fix("Replace with: my%20file.md", doc("[a](my file.md)"), doc("[a](my%20file.md)"), "my "),
+                Fix(
+                    "Replace with: my%20file.md",
+                    "defmodule A do\n  @doc \"[a](my file.md)\"\n  def a, do: 1\nend\n",
+                    "defmodule A do\n  @doc \"[a](my%20file.md)\"\n  def a, do: 1\nend\n",
+                    "my ",
+                ),
+                Fix(
+                    "Replace with: my%20file.md",
+                    "defmodule A do\n  @doc \"[a](my file.md) \\\"q\\\"\"\n  def a, do: 1\nend\n",
+                    "defmodule A do\n  @doc \"[a](my%20file.md) \\\"q\\\"\"\n  def a, do: 1\nend\n",
+                    "my ",
+                ),
+            )
+        ) { assertFixes(it) }
+    }
+
+    private data class Fix(
+        val name: String,
+        val before: String,
+        val after: String,
+        /** The caret goes one character into this text; with none, on each warning in turn. */
+        val at: String? = null,
+        val shape: String? = null,
+    ) {
+        override fun toString(): String = "$name on ${shape ?: before.trimEnd()}"
+    }
+
+    private class Template(val before: String, val removed: String, val untagged: String)
+
+    private companion object {
+        const val REMOVE_TAG = "Remove tag (preserves children)"
+    }
+
+    private fun assertFixes(fix: Fix) {
+        open(fix.before)
+        val highlights = myFixture.doHighlighting()
+        val offsets = fix.at?.let { listOf(fix.before.indexOf(it) + 1) } ?: highlights.map { it.startOffset }
+
+        val action = offsets.firstNotNullOfOrNull { offset ->
+            myFixture.editor.caretModel.moveToOffset(offset)
+            myFixture.filterAvailableIntentions(fix.name).firstOrNull { it.text == fix.name }
+        }
+        if (action == null) {
+            val offered = offsets.flatMap { offset ->
+                myFixture.editor.caretModel.moveToOffset(offset)
+                myFixture.availableIntentions.map { it.text }
+            }.distinct()
+            fail("no such fix; offered $offered, highlighted ${describe(highlights)}")
+        }
+        myFixture.launchAction(action!!)
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+
+        assertEquals(fix.after, myFixture.editor.document.text)
+        assertEquals("the syntax tree", fix.after, myFixture.file.node.text)
+
+        myFixture.performEditorAction(IdeActions.ACTION_UNDO)
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+
+        assertEquals("one Undo", fix.before, myFixture.editor.document.text)
+    }
+
     private fun heredoc(sigil: String, lines: List<String>, opening: String = "", modifiers: String = ""): String {
         val body = lines.joinToString("") { if (it.isEmpty()) "\n" else "  $it\n" }
 
         return "def f do\n  ~$sigil\"\"\"$opening\n$body  \"\"\"$modifiers\nend\n"
+    }
+
+    /** A heredoc whose first line the fix left with the closing indent alone, over [rest]. */
+    private fun emptied(sigil: String, vararg rest: String): String =
+        heredoc(sigil, listOf("") + rest).replaceFirst("\"\"\"\n\n", "\"\"\"\n  \n")
+
+    private fun doc(vararg lines: String): String {
+        val body = lines.joinToString("") { if (it.isEmpty()) "\n" else "  $it\n" }
+
+        return "defmodule A do\n  @doc \"\"\"\n$body  \"\"\"\n  def a, do: 1\nend\n"
     }
 
     private fun open(source: String) {
@@ -65,6 +240,8 @@ class SigilQuickFixTest : PlatformTestCase() {
     private fun warnings(): List<String> = myFixture.doHighlighting()
         .filter { it.severity >= HighlightSeverity.WEAK_WARNING }
         .map { it.description.orEmpty() }
+
+    private fun describe(highlights: List<HighlightInfo>) = highlights.mapNotNull { it.description }
 
     private fun enableInspections(vararg languages: String) {
         val tools = LocalInspectionEP.LOCAL_INSPECTION.extensionList

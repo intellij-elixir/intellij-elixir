@@ -7,6 +7,7 @@ import com.intellij.navigation.ItemPresentation;
 import com.intellij.openapi.util.Key;
 import com.intellij.psi.*;
 import com.intellij.psi.codeStyle.CodeStyleManager;
+import com.intellij.psi.impl.PsiDocumentManagerBase;
 import com.intellij.psi.scope.PsiScopeProcessor;
 import com.intellij.psi.search.SearchScope;
 import com.intellij.psi.tree.IElementType;
@@ -315,6 +316,13 @@ public class ElixirPsiImplUtil {
 
     /** Gives {@code parent} the text of a string of its own kind, as an edit of its injected file writes it back. */
     public static PsiLanguageInjectionHost updateText(@NotNull final Parent parent, @NotNull String text) {
+        // The platform is replaying a change this host already holds into another tree of the injected file, such as HEEx
+        // after HTML, and a write now would change the host's tree without its document
+        if (PsiDocumentManager.getInstance(parent.getProject()) instanceof PsiDocumentManagerBase manager
+                && manager.getSynchronizer().isIgnorePsiEvents()) {
+            return parent;
+        }
+
         // A sigil heredoc keeps the newline before a blank line that code follows, so code follows here too
         ElixirFile file = ElementFactory.createFile(parent.getProject(), text + "\nx");
         Parent replacement = PsiTreeUtil.findChildOfType(file, parent.getClass());
