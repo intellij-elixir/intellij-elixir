@@ -276,6 +276,21 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         assertEquals("$NAME: $SHAPES_ROUTES", rowHeld(row))
     }
 
+    /** A LiveView with no `render/1` compiles the template beside it, wherever in its file the LiveView is. */
+    fun testALiveViewsOwnTemplateOffersItsRoutes() {
+        val compiled = demo() ?: return
+        val offered = listOf("" to "", "require Logger\n\n" to "", "defmodule Around do\n" to "end\n").mapIndexed { index, (before, after) ->
+            val path = "lib/own$index.html.heex"
+            demoTemplate(path, HEEX_CALLER)
+            held(demoFile("lib/own$index.ex", "${before}defmodule Own$index do\n  use DemoWeb, :live_view\nend\n$after"))
+            val row = Row(NAME, IN_P, path = path)
+            withWarmUpsInTheBackground { row(row) }
+            rowHeld(row)
+        }
+
+        assertEquals(List(3) { "$NAME: offers ${userRoutes(compiled)}" }, offered)
+    }
+
     /**
      * An owner edited elsewhere: the first completion after the edit offers nothing and warms it again, and the next
      * offers the routes; once edited to embed the template no more, none.
