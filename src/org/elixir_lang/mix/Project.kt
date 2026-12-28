@@ -24,10 +24,12 @@ import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectFileIndex
 import com.intellij.openapi.roots.ProjectRootManager
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VFileProperty
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.openapi.vfs.newvfs.NewVirtualFile
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.concurrency.annotations.RequiresWriteLock
@@ -50,6 +52,8 @@ import org.elixir_lang.validContentRoots
 import org.elixir_lang.validRoots
 import java.io.EOFException
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.Path
 import java.util.concurrent.Callable
 
 object Project {
@@ -67,8 +71,7 @@ object Project {
 
     /** The Mix projects at and under [root] that [ScanRule] lets through, in the open [project], or null before there is one. */
     fun findOtpApps(project: Project?, root: VirtualFile, indicator: ProgressIndicator): List<OtpApp> {
-        // synchronous and recursive
-        root.refresh(false, true)
+        refreshMixFolders(listOf(root), goingDown = true)
 
         val elixirRoots = project?.let(::elixirContentRoots).orEmpty()
         return otpAppsIn(project, walk(ScanRule(project, root, elixirRoots), indicator), elixirRoots)
@@ -83,9 +86,10 @@ object Project {
         withContext(Dispatchers.IO) {
             coroutineToIndicator { indicator ->
                 val elixirRoots = elixirContentRoots(project)
+                val refresh = { level: List<VirtualFile> -> refreshMixFolders(level, goingDown = false) }
                 val entered = LinkedHashSet<VirtualFile>()
                 for (root in roots.sortedBy { it.path.length }) {
-                    if (root !in entered) entered += walk(ScanRule(project, root, elixirRoots), indicator, ::refreshThese)
+                    if (root !in entered) entered += walk(ScanRule(project, root, elixirRoots), indicator, refresh)
                 }
 
                 val projectFolder = project.folder()
@@ -94,7 +98,7 @@ object Project {
                 }
                 for ((root, folders) in alsoInByRoot) {
                     val onTheWay = folders.flatMapTo(HashSet()) { generateSequence(it, VirtualFile::getParent).takeWhile { above -> above != root } }
-                    entered += walk(ScanRule(project, root, elixirRoots), indicator, ::refreshThese, onTheWay::contains)
+                    entered += walk(ScanRule(project, root, elixirRoots), indicator, refresh, onTheWay::contains)
                         .filter { it in folders && !isInDepsOfProjectAbove(it, projectFolder) }
                 }
 
@@ -102,11 +106,52 @@ object Project {
             }
         }
 
-    /** Reads each of [folders] again from disk: which files it holds, and its `mix.exs`. */
-    private fun refreshThese(folders: List<VirtualFile>) {
-        // Refreshing a folder reads no file it already knew.
-        VfsUtil.markDirtyAndRefresh(false, false, true, *(folders + folders.mapNotNull(::findMixExs)).toTypedArray())
+    /**
+     * Reads [folders] again from disk, and, [goingDown], every folder below them that the VFS holds: which files each has,
+     * and its `mix.exs`. It leaves out module files and `.idea`: one the platform is writing as it saves the project would
+     * be taken for a change made outside the IDE and read back over the modules, losing what isn't saved yet. The platform
+     * lists any folder it is given, so it is given none that is still there.
+     *
+     * Blocks, so it must not be called under a read or write lock.
+     */
+    private fun refreshMixFolders(folders: Collection<VirtualFile>, goingDown: Boolean) {
+        val refreshed = mutableListOf<VirtualFile>()
+        var level = folders.toList()
+
+        while (level.isNotEmpty()) {
+            val new = mutableListOf<Path>()
+            level = level.flatMap { folder ->
+                ProgressManager.checkCanceled()
+                val path = folder.fileSystem.getNioPath(folder) ?: return@flatMap emptyList()
+                if (!goingDown) folder.children
+                // Read before the names below are looked up, which adds what it finds.
+                val held = (folder as? NewVirtualFile)?.cachedChildren.orEmpty().filterNot { isModuleFileOrIdea(it.name) }
+                val names = path.toFile().list()?.toSet()
+                if (names == null) {
+                    if (!Files.isDirectory(path)) refreshed += folder.also(::markDirty)
+                    return@flatMap emptyList()
+                }
+
+                val (there, gone) = held.partition { it.name in names }
+                val heldNames = there.mapTo(HashSet(), VirtualFile::getName)
+                names.filter { it !in heldNames && !isModuleFileOrIdea(it) && folder.findChild(it) == null }.mapTo(new, path::resolve)
+                gone.forEach(::markDirty)
+                val (heldFolders, heldFiles) = there.partition(VirtualFile::isDirectory)
+                heldFiles.find { it.name == MIX_EXS }?.let(::markDirty)
+                refreshed += gone + heldFiles
+
+                if (goingDown) heldFolders.filterNot(VirtualFile::isRecursiveOrCircularSymlink) else emptyList()
+            }
+            if (new.isNotEmpty()) LocalFileSystem.getInstance().refreshNioFiles(new, false, true, null)
+        }
+
+        // Recursive, as a refresh that isn't marks every file it is given, and so reads each again.
+        if (refreshed.isNotEmpty()) LocalFileSystem.getInstance().refreshFiles(refreshed, false, true, null)
     }
+
+    private fun isModuleFileOrIdea(name: String): Boolean = name.endsWith(".iml") || name == Project.DIRECTORY_STORE_FOLDER
+
+    private fun markDirty(file: VirtualFile) = VfsUtil.markDirty(false, false, file)
 
     /**
      * The root of [rule] and the folders under it that [rule] lets a scan into, only those that are [among], a level at a
@@ -396,7 +441,7 @@ object Project {
      * before scanning; the folder-mark scans need the same.
      *
      * Looks the folder the umbrella's `apps_path:` names up on disk when the VFS doesn't hold it, so one written the same
-     * way is found, then refreshes it and its immediate sub-directories, rather than recursing, so the cost stays bounded
+     * way is found, then refreshes it and its immediate sub-directories, rather than going down, so the cost stays bounded
      * on umbrellas whose children carry `deps/` and `_build/`. A sub-app that appears after that folder was last
      * refreshed is therefore picked up on the following scan.
      *
@@ -405,9 +450,8 @@ object Project {
      */
     private fun refreshUmbrellaSubApps(root: VirtualFile, appsPath: String) {
         val appsDir = root.fileSystem.refreshAndFindFileByPath(appsPath) ?: return
-        val targets = (listOf(appsDir) + appsDir.children.filter(VirtualFile::isDirectory)).toTypedArray()
 
-        VfsUtil.markDirtyAndRefresh(false, false, true, *targets)
+        refreshMixFolders(listOf(appsDir) + appsDir.children.filter(VirtualFile::isDirectory), goingDown = false)
     }
 
     private fun createImportedOtpApp(appRoot: VirtualFile): OtpApp? = findMixExs(appRoot)?.let { OtpApp(appRoot, it) }

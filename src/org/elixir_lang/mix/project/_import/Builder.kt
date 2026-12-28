@@ -13,6 +13,7 @@ import com.intellij.openapi.projectRoots.SdkTypeId
 import com.intellij.openapi.roots.ui.configuration.ModulesProvider
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.text.StringUtil
+import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.packaging.artifacts.ModifiableArtifactModel
 import com.intellij.projectImport.ProjectImportBuilder
@@ -148,6 +149,7 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkRows {
                     Umbrellas.ownDepsPathsOf(projectRoot).forEach { projectRoot.fileSystem.refreshAndFindFileByPath(it) }
                 }
                 myFoundOtpApps = org.elixir_lang.mix.Project.findOtpApps(null, projectRoot, indicator)
+                refreshIdeaModuleFiles(myFoundOtpApps, projectRoot)
                 mySelectedOtpApps = myFoundOtpApps
             }
         }
@@ -178,12 +180,29 @@ private fun deleteIdeaModuleFiles(otpApps: List<OtpApp>) {
     failure?.let { throw it }
 }
 
+/**
+ * Reads from disk whether each of [otpApps] has a module file [findIdeaModuleFiles] looks for, which the scan leaves out,
+ * under either name it can have there: a smaller selection can free an app of its path name.
+ */
+private fun refreshIdeaModuleFiles(otpApps: List<OtpApp>, projectRoot: VirtualFile) {
+    val moduleNames = org.elixir_lang.mix.Project.moduleNameForOtpApps(otpApps, projectRoot)
+    val files = otpApps.flatMap { app ->
+        setOf(moduleNames.getValue(app), app.name).flatMap(::ideaModuleFileNames)
+            .mapNotNull { app.root.fileSystem.refreshAndFindFileByPath("${app.root.path}/$it") }
+    }
+    // One the VFS held is found though it is gone from disk.
+    VfsUtil.markDirtyAndRefresh(false, false, false, *files.toTypedArray())
+}
+
+/** The names a file of the module [name] can have, the one to take first. */
+private fun ideaModuleFileNames(name: String): List<String> = listOf("$name.iml", "$name.eml")
+
 private fun findIdeaModuleFiles(otpApps: List<OtpApp>, projectRoot: VirtualFile?): Boolean {
     val moduleNames = org.elixir_lang.mix.Project.moduleNameForOtpApps(otpApps, projectRoot)
     var ideaModuleFileExists = false
     for (otpApp in otpApps) {
         val ideaModuleName = moduleNames[otpApp] ?: otpApp.name
-        val ideaModuleFile = otpApp.root.findChild("$ideaModuleName.iml") ?: otpApp.root.findChild("$ideaModuleName.eml")
+        val ideaModuleFile = ideaModuleFileNames(ideaModuleName).firstNotNullOfOrNull(otpApp.root::findChild)
         if (ideaModuleFile != null) {
             ideaModuleFileExists = true
             otpApp.ideaModuleFile = ideaModuleFile

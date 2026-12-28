@@ -1,12 +1,18 @@
 package org.elixir_lang.mix.project.found
 
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VfsUtil
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.StartupActivityTestUtil
 import com.intellij.testFramework.closeProjectAsync
+import com.intellij.testFramework.runInEdtAndGet
 import com.intellij.testFramework.runInEdtAndWait
 import junit.framework.TestCase.assertEquals
 import junit.framework.TestCase.assertTrue
@@ -20,6 +26,8 @@ import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
 import org.elixir_lang.mix.project.fileOpen
 import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.mix.project.mixExsReturning
+import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
@@ -43,6 +51,13 @@ internal class ReopenedFolder(parent: Path, name: String = "work") {
     fun link(link: String, target: String) {
         Files.createSymbolicLink(path.resolve(link).createParentDirectories(), Path.of(target))
     }
+
+    /** The file or folder at [path] from this folder, as the IDE holds it. */
+    fun inIde(path: String): VirtualFile =
+        LocalFileSystem.getInstance().refreshAndFindFileByNioFile(this.path.resolve(path).normalize()) ?: error("no $path in ${this.path}")
+
+    /** Has the IDE see what was written outside it, as when it is activated or by Reload All from Disk. */
+    fun refreshed() = VfsUtil.markDirtyAndRefresh(false, true, true, inIde(""))
 
     fun delete(vararg files: String) = files.forEach { path.resolve(it).deleteExisting() }
 
@@ -156,6 +171,11 @@ internal fun assertUncommittedModuleFilesAreMadeAgain(parent: Path, assertMade: 
         for (made in listOf("hub", "alpha", "beta", "delta_app", "shared")) assertMade(moduleNamed(project, made))
     }
     assertEquals("the module files modules.xml names", files, folder.moduleFiles())
+}
+
+/** An Elixir SDK for an umbrella's modules, there until [disposable] goes. */
+internal fun umbrellaElixirSdk(disposable: Disposable): Sdk = runInEdtAndGet {
+    SdkFixtures.register(SdkFixtures.elixirSdk("Umbrella Elixir", fakeHome("elixir/umbrella")), disposable)
 }
 
 /** The umbrella `hub`, with the app `alpha`, below [parent]. */

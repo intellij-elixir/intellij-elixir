@@ -13,7 +13,6 @@ import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.newvfs.NewVirtualFile
 import com.intellij.platform.PlatformProjectOpenProcessor.Companion.runDirectoryProjectConfigurators
 import com.intellij.testFramework.createTestOpenProjectOptions
-import com.intellij.testFramework.runInEdtAndGet
 import com.intellij.testFramework.runInEdtAndWait
 import kotlinx.coroutines.runBlocking
 import org.elixir_lang.Facet
@@ -28,8 +27,6 @@ import org.elixir_lang.mix.project._import.Builder
 import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.mix.project.mixExsReturning
 import org.elixir_lang.mix.project.phoenixMixExs
-import org.elixir_lang.sdk.SdkFixtures
-import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.jetbrains.jps.model.java.JavaResourceRootType
 import java.nio.file.Files
@@ -146,7 +143,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
     }
 
     fun testANewUmbrellaAppTakesItsUmbrellasSdk() {
-        val sdk = elixirSdk()
+        val sdk = umbrellaElixirSdk(testRootDisposable)
 
         assertANewUmbrellaAppTakes(
             tempPath(),
@@ -155,7 +152,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
     }
 
     fun testANewUmbrellaAppInheritsTheProjectSdkItsUmbrellaInherits() {
-        val sdk = elixirSdk()
+        val sdk = umbrellaElixirSdk(testRootDisposable)
 
         assertANewUmbrellaAppTakes(
             tempPath(),
@@ -699,10 +696,6 @@ class OpenScanHeavyTest : HeavyTestCase() {
     }
 
     private fun tempPath(): Path = createTempDir("open_scan").toPath()
-
-    private fun elixirSdk(): Sdk = runInEdtAndGet {
-        SdkFixtures.register(SdkFixtures.elixirSdk("Umbrella Elixir", fakeHome("elixir/umbrella")), testRootDisposable)
-    }
 
     /** A folder holding `:test_app`'s `mix.exs` and [files], opened once. */
     private fun openedOnceWith(vararg files: Pair<String, String>): ReopenedFolder = ReopenedFolder(tempPath()).apply {
