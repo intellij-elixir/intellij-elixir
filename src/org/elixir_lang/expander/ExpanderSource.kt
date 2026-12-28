@@ -687,7 +687,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     /** The result of [module], which [at] places injected code in, as [at]'s file's expansion holds it. */
     private fun resultIn(at: At, module: String): ExpansionResult? =
         // `@before_compile`'s output is placed at no node of the module's body.
-        at.expansion.resultAt(module, at.range) ?: ProjectModules.results(at.expansion).singleOrNull { it.module == module }
+        at.expansion.resultAt(module, at.range) ?: at.indexed.resultOf(module)
 
     /**
      * Whether [element], a local call or one on a module [isOpenQuoted] says, a `@spec`'s head, or a completion

@@ -541,6 +541,33 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
         )
     }
 
+    /** `@before_compile` output is written in the module's body by no node of it. */
+    fun testACallBeforeCompileInjectsIntoARedefinedModuleIsItsLastDefinitions() {
+        val file = file(
+            """
+            defmodule Hook do
+              defmacro __before_compile__(_) do
+                quote do
+                  def injected, do: local()
+                end
+              end
+            end
+
+            defmodule A do
+              @before_compile Hook
+              def local, do: :old
+            end
+
+            defmodule A do
+              @before_compile Hook
+              def local, do: :new
+            end
+            """
+        )
+
+        assertEquals("A.local/0 OWN VALID via [] line 16", candidates(file, "do: local()", "local()"))
+    }
+
     /** The private definition `super` saves an overridden public one as stays private. */
     fun testASavedOverriddenDefinitionIsPrivate() {
         val file = file(

@@ -333,10 +333,6 @@ internal class ProjectModules(private val project: Project) {
         return result
     }
 
-    /** [atom]'s module as [expansion] held it where its run [ended][ExpansionResult.Ended.endsRun]; `null` where none did. */
-    private fun ended(expansion: FileExpansion, atom: String): ExpansionResult? =
-        results(expansion).lastOrNull { it.module == atom && it.ended.endsRun }
-
     /** [file]'s expansion, against the modules the other files define, held on [file] while what it read is unchanged. */
     @TestOnly
     @RequiresReadLock
@@ -357,6 +353,7 @@ internal class ProjectModules(private val project: Project) {
     /**
      * @property quoted each call of a macro's output the expansion entered, by where it is written
      * @property fileReaders the code that read each file while a module's body ran, in the order it did
+     * @param loaded each module [expansion] loaded, as its last definition in the file
      */
     class Indexed(
         val expansion: FileExpansion,
@@ -365,7 +362,11 @@ internal class ProjectModules(private val project: Project) {
         val lowering: Lowering,
         val quoted: QuotedIndex,
         val fileReaders: Map<VirtualFile, List<FileReader>>,
-    )
+        private val loaded: Map<String, ExpansionResult>,
+    ) {
+        /** [module] as the file's run left it: the definition it loaded, else the last whose run [ended]. */
+        fun resultOf(module: String): ExpansionResult? = loaded[module] ?: ended(expansion, module)
+    }
 
     /** [file] expanded afresh, with [observer] told what the expansion reaches. Nothing is held. */
     @TestOnly
@@ -1081,7 +1082,7 @@ internal class ProjectModules(private val project: Project) {
         val loaded = Loaded(inputs, modules, uncompiled, expansion.unfollowedRan, stamps, followedBy(expansion, modules), readBy)
 
         val indexed = if (records) {
-            Indexed(expansion, envs!!.apply { seal() }, receivers!!, lowering, quoted!!.apply { seal() }, fileReaders)
+            Indexed(expansion, envs!!.apply { seal() }, receivers!!, lowering, quoted!!.apply { seal() }, fileReaders, results)
         } else {
             null
         }
@@ -2081,6 +2082,10 @@ internal class ProjectModules(private val project: Project) {
         /** Each module [expansion] compiled, a nested module after those around it. */
         fun results(expansion: FileExpansion): Sequence<ExpansionResult> =
             generateSequence(expansion.modules) { results -> results.flatMap { it.nested }.ifEmpty { null } }.flatten()
+
+        /** [atom]'s module as [expansion] held it where its run [ended][ExpansionResult.Ended.endsRun]; `null` where none did. */
+        private fun ended(expansion: FileExpansion, atom: String): ExpansionResult? =
+            results(expansion).lastOrNull { it.module == atom && it.ended.endsRun }
 
         /** The bytes the clause cache may retain, apart from the answers' own bound. */
         private const val CLAUSE_BOUND = 64L shl 20
