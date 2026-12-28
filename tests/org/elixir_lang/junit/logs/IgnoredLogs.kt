@@ -91,6 +91,11 @@ internal object IgnoredLogs {
         // Closing Project Structure cancels its error pane's queued refreshes but not a running one, then drops the side
         // panel that refresh repaints, so a refresh running as it closes throws.
         Ignored("#com.intellij.util.Alarm", Regex("^$|mySidePanel"), frame = ERROR_PANE_REFRESH),
+        // Project Structure closed while the platform was still checking it: the check reads the module model the close cleared.
+        Ignored(
+            "#com.intellij.openapi.roots.ui.configuration.projectRoot.daemon.ProjectStructureDaemonAnalyzer",
+            Regex("""getModules\(\)" because "(moduleModel|this\.myModuleModel)" is null"""),
+        ),
         // startBackgroundProcess calls onFinish in its catch and again in its finally; gone with intellij-community 4f6286eb721f.
         Ignored(
             "#com.intellij.openapi.project.DumbServiceImpl",
