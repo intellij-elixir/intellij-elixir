@@ -687,7 +687,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     /** The result of [module], which [at] places injected code in, as [at]'s file's expansion holds it. */
     private fun resultIn(at: At, module: String): ExpansionResult? =
         // `@before_compile`'s output is placed at no node of the module's body.
-        at.expansion.resultAt(module, at.range) ?: ProjectModules.results(at.expansion).singleOrNull { it.module == module }
+        at.expansion.resultAt(module, at.range) ?: at.indexed.resultOf(module)
 
     /**
      * Whether [element], a local call or one on a module [isOpenQuoted] says, a `@spec`'s head, or a completion
@@ -782,13 +782,14 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * `require` written in [qualifier] counts too. Past where the env is known a `require` may be missing from it, code a
      * `quote` returns is decided where it is injected, and where the expansion didn't dispatch the use that env isn't
      * known, so it may. In a template, whose nodes the expansion doesn't tell apart, it may call [module]'s where the
-     * expansion of the template [may require][EnvIndex.mayRequire] it anywhere.
+     * expansion of the template [may require][TemplateRun.mayRequire] it anywhere.
      */
     private fun requires(at: At, module: String, qualifier: PsiElement, use: Use.OfCall): Boolean {
         if (at.uncertain != null || QuoteMacro.encloses(use.entrance)) return true
-        val entered = at.entered ?: return at.indexed.envs.mayRequire(at.range, module) || requiresIn(module, use, at.env)
+        at.template?.let { return it.run.mayRequire(module) || requiresIn(module, use, at.env) }
 
-        return (entered.receivers.at(qualifier) as? ReceiverIndex.Receiver.Module)?.let { requiresIn(it.name, use, it.env) } ?: true
+        return (at.indexed.receivers.at(qualifier) as? ReceiverIndex.Receiver.Module)
+            ?.let { requiresIn(it.name, use, it.env) } ?: true
     }
 
     /** Whether [use] may call [module]'s macros in [env], by the rule the expansion applies to its kind. */
@@ -1636,8 +1637,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * use's file, and why [env] may not be the env Elixir expands the use in, [uncertain], `null` where it is
      * or the use doesn't read it ([readsEnv]). The file is expanded ([expansion]) only once one of these is read.
      *
-     * A use in a template is where [file] compiles the template: [range] is there, and [template] is the lowering of the
-     * template's own file, which no expansion enters, and [templatePlaced] the env the use is read in.
+     * A use in a template is where [file] compiles the template: [range] is there, [template] is how the use is read,
+     * and [templateLowering] the lowering of the template's own file, which no expansion enters.
      *
      * @property reads how it reads other modules' copies and `.beam`s' mirrors
      * @property gaps why a lookup from here could not say a name is missing, [uncertain] first, then in the order met
@@ -1650,22 +1651,23 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         index: Lazy<ProjectModules.Indexed>,
         readsEnv: Boolean,
         val reads: Reads,
-        private val template: Lazy<Lowering>? = null,
-        private val templatePlaced: EnvIndex.Placed? = null,
+        val template: TemplateRun.Reading.In? = null,
+        private val templateLowering: Lazy<Lowering>? = null,
     ) {
         val indexed: ProjectModules.Indexed by index
 
         /** What the expansion recorded of the nodes of the use's file; `null` in a template. */
         val entered: ProjectModules.Indexed? get() = if (template == null) indexed else null
-        private val placed by lazy(LazyThreadSafetyMode.NONE) { templatePlaced ?: indexed.envs.placed(range) }
+        private val placed by lazy(LazyThreadSafetyMode.NONE) { template?.placed ?: indexed.envs.placed(range) }
         val expansion: FileExpansion get() = indexed.expansion
         val env: Env get() = placed.env
-        val lowering: Lowering get() = template?.value ?: indexed.lowering
+        val lowering: Lowering get() = templateLowering?.value ?: indexed.lowering
         val uncertain: Uncertain? = if (readsEnv) placed.uncertain else null
         val gaps: MutableSet<Uncertain> = LinkedHashSet<Uncertain>().apply { uncertain?.let(::add) }
 
-        /** The result of the module [env] is in, as [expansion] holds it at [range]; `null` outside a module. */
-        val ownResult: ExpansionResult? get() = env.module?.let { expansion.resultAt(it, range) }
+        /** The result of the module [env] is in; `null` outside a module. */
+        val ownResult: ExpansionResult?
+            get() = if (template != null) template.run.result else indexed.resultAt(range, env)
 
         /** Records [uncertain] as a gap, and finds nothing. */
         fun gap(uncertain: Uncertain): List<Nothing> {
@@ -1708,8 +1710,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         return when (val answer = SdkInputs.getInstance(file.project).inputsFor(file)) {
             is SdkInputs.Answer.Ready -> Basis(answer.inputs)
             SdkInputs.Answer.Template ->
-                KeyAtom.injectedSigil(element)
-                    ?.let { TemplateRun.reading(element, it, name) as? TemplateRun.Reading.In }
+                (TemplateRun.reading(element, KeyAtom.injectedSigil(element), name) as? TemplateRun.Reading.In)
                     ?.let { Basis(it.run.inputs, it) }
             else -> null
         }
@@ -1723,10 +1724,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         basis.template?.let { reading ->
             val run = reading.run
-            val lowering = lazy(LazyThreadSafetyMode.NONE) { Lowering.of(file, inputs.level) }
+            val lowering = lazy(LazyThreadSafetyMode.NONE) { Lowering.held(file, inputs.level) }
             val through = if (ExpanderThreads.mayExpand()) reads else HeldOnly
 
-            return At(run.file, run.sigil, inputs, holder, lazyOf(run.indexed), readsEnv, through, lowering, reading.placed)
+            return At(run.file, run.range, inputs, holder, lazyOf(run.indexed), readsEnv, through, reading, lowering)
         }
 
         val (index, through) =
@@ -2622,7 +2623,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     @RequiresReadLock
     private fun compiledBehaviours(definition: Call): List<Behaviour>? {
         if (Stub.isModular(definition)) {
-            val at = at(definition, readsEnv = false) ?: return null
+            val at = atOwnNode(definition) ?: return null
 
             return definedAt(at).ifEmpty { return null }
                 .flatMap { implementedBehaviours(it, at.inputs.level, from = definition) ?: return null }

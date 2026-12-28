@@ -23,6 +23,7 @@ import org.elixir_lang.expander.Effect
 import org.elixir_lang.expander.Env
 import org.elixir_lang.expander.ExState
 import org.elixir_lang.expander.Expansion
+import org.elixir_lang.expander.FileReader
 import org.elixir_lang.expander.Linify
 import org.elixir_lang.expander.LinifyClause
 import org.elixir_lang.expander.LinifyRight
@@ -112,7 +113,7 @@ internal object Interpreter {
 
                     run.catching = 0
                     try {
-                        Evaluation(node, state, env, run).output(dispatch, node.arguments.orEmpty())
+                        Evaluation(node, state, env, run, isMacro = true).output(dispatch, node.arguments.orEmpty())
                     } finally {
                         run.catching = outer
                     }
@@ -457,13 +458,26 @@ internal enum class ValueUse {
         if (isMap(node) && mapUpdate(node as ElixirAst.Call)?.arguments?.first() === part) READ else ofPartsOf(node)
 }
 
-/** An evaluation of code at [call]: a macro's clauses for its call, or a module body's own code. */
+/** An evaluation of code at [call]: a macro's clauses for its call where it [isMacro], or a module body's own code. */
 internal class Evaluation(
     val call: ElixirAst,
     private val state: ExState,
     private val env: Env,
     val run: Run,
+    private val isMacro: Boolean = false,
 ) {
+    /** This code as what reads a file; `null` where no module's body is running. */
+    fun fileReader(): FileReader? =
+        run.body?.let { FileReader(it, env, call.meta.origin) }
+            ?.also { run.unparsed.getOrPut(it.module to it.call, ::ArrayList) += it }
+
+    /** This code parses Elixir: it is the [FileReader.parser] of what was read at [call] before. */
+    fun parses() {
+        val parser = if (isMacro) FileReader.Parser.MACRO else FileReader.Parser.BODY
+
+        run.body?.let { run.unparsed.remove(it to call.meta.origin) }?.forEach { it.parser = parser }
+    }
+
     /** Each term made from an argument's node, so the output keeps the nodes the macro passed through. */
     private val nodes = IdentityHashMap<OtpErlangObject, ElixirAst>()
 

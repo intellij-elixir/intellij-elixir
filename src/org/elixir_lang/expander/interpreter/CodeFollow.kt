@@ -173,6 +173,7 @@ internal class CodeFollow(private val evaluation: Evaluation) {
      */
     private fun stringToQuoted(args: List<OtpErlangObject>): RowResult {
         val text = textOf(args[0]) ?: return RunsClauses
+        evaluation.parses()
         val options = properElements(seen(args.getOrElse(1) { EMPTY })) ?: return RunsClauses
         // As `Keyword.get/3` and `lists:keyfind/3` read them, the first of a key; the tokenizer folds every `indentation:`.
         val read = LinkedHashMap<String, OtpErlangObject>()

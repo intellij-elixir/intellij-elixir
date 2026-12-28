@@ -597,7 +597,7 @@ internal class Run(
         object : RunFiles by reachedFiles {
             override fun entry(path: String): FileEntry? = null
             override fun imported(path: String, read: ConfigRead): FileExpansion? = null
-            override fun read(path: String, reader: ProjectModules.CompiledIn?): ByteArray? = null
+            override fun read(path: String, reader: FileReader?): ByteArray? = null
             override fun listing(path: String): DirectoryListing? = null
             override fun followed(path: String): FollowedFile? = null
         }
@@ -1105,6 +1105,9 @@ internal class Run(
 
     /** The innermost module whose body is running, in this run's file, `null` where none is: [compiling] keeps no order. */
     var body: ProjectModules.CompiledIn? = null
+
+    /** The code that read a file where no code has parsed Elixir since, by the module and the call it is of. */
+    val unparsed = HashMap<Pair<ProjectModules.CompiledIn, TextRange>, MutableList<FileReader>>()
 
     /**
      * The modules of the module being compiled, or of the file's top level, in the order Elixir compiles them, where

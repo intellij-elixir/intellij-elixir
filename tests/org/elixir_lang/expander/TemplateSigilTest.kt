@@ -9,20 +9,13 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
-import com.intellij.psi.PsiManager
 import com.intellij.psi.impl.source.tree.injected.InjectedLanguageEditorUtil
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture
-import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
-import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl.SelectionAndCaretMarkupApplyPolicy.UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY
-import org.elixir_lang.code_insight.completion.INDEX_ONLY
 import org.elixir_lang.code_insight.completion.shownLookup
 import org.elixir_lang.code_insight.completionAttemptAtCaret
 import org.elixir_lang.code_insight.gtduNavigationInInjectionAtCaret
-import org.elixir_lang.code_insight.lineAt
-import org.elixir_lang.code_insight.location
 import org.elixir_lang.code_insight.renameTargetAtCaret
-import org.elixir_lang.code_insight.usageViewUsagesAtCaret
 import org.elixir_lang.declaration.Applicability
 import org.elixir_lang.declaration.DefinedStruct
 import org.elixir_lang.declaration.Found
@@ -36,7 +29,6 @@ import org.elixir_lang.documentation.quickDocumentationAtCaret
 import org.elixir_lang.expander.ExpanderSourceRows.locationOf
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.injection.buildInjectedFragments
-import org.elixir_lang.inspection.UnresolvableModuleQualifier
 import org.elixir_lang.lowering.LoweringCounters
 import org.elixir_lang.model.psi.config.KeyAtom
 import org.elixir_lang.model.psi.config.caret
@@ -49,7 +41,7 @@ import org.elixir_lang.psi.call.qualification.Qualified
  * hosts are the Phoenix project [PhoenixRouterFixture.demo]'s own; on a leg other than its lock's these tests assert
  * nothing.
  */
-class TemplateSigilTest : LegSdkFixtureTestCase() {
+class TemplateSigilTest : DemoTemplateTestCase() {
     /** `hide`, called in a generated `~H`, is the function its module imports, not every function of that name. */
     fun testACallInAGeneratedTildeHGoesToTheImportedFunction() {
         demo() ?: return
@@ -107,14 +99,10 @@ class TemplateSigilTest : LegSdkFixtureTestCase() {
 
     fun testAnUndefinedModuleInATildeHIsReported() {
         demo() ?: return
-        myFixture.enableInspections(UnresolvableModuleQualifier::class.java)
         myFixture.configureFromExistingVirtualFile(host("<p><%= Missing.f() %></p>").virtualFile)
         myFixture.buildInjectedFragments()
 
-        assertEquals(
-            listOf("Missing"),
-            myFixture.doHighlighting().filter { it.inspectionToolId == "UnresolvableModuleQualifier" }.map { it.text },
-        )
+        assertEquals(listOf("Missing"), unresolvedModules())
     }
 
     fun testCompletionInCurlyBracesOffersTheImportedFunctionInScopeOnce() = assertOffersHide("<p>{hid<caret>}</p>")
@@ -128,6 +116,10 @@ class TemplateSigilTest : LegSdkFixtureTestCase() {
 
         assertContainsElements(myFixture.shownLookup().items.map { it.lookupString }, "upcase")
     }
+
+    fun testCompletionInATildeHReadsItsTextAndNotAnEarlierCompletions() = assertOffersSecondRepo(afterAnother = true)
+
+    fun testCompletionInATildeHAfterAMacroTheHostRequiresOffersTheMacrosAlias() = assertOffersSecondRepo(afterAnother = false)
 
     /** `max` as the module's `import`s leave it: `P3`'s, `Kernel`'s being excepted. */
     fun testCompletionInATildeHOffersTheImportedNameAndNotTheExceptedKernelOne() {
@@ -507,10 +499,6 @@ class TemplateSigilTest : LegSdkFixtureTestCase() {
         assertFalse(landed, lineOfFmt(file) in landed.lines())
     }
 
-    /** Writes `First.Repo` and `Second.Repo`, whose `all/0` is on line 2 of each file. */
-    private fun repos(): List<PsiFile> =
-        listOf("First", "Second").map { demoFile("lib/${it.lowercase()}.ex", "defmodule $it.Repo do\n  def all, do: 1\nend\n") }
-
     /** What the call whose text starts with [written] in [file]'s template resolves to on this thread. */
     private fun foundAt(file: PsiFile, written: String): List<Found> {
         val injected = InjectedLanguageManager.getInstance(project).findInjectedElementAt(file, file.text.indexOf(written) + written.length - 2)
@@ -541,8 +529,6 @@ class TemplateSigilTest : LegSdkFixtureTestCase() {
         assertEquals(listOf(expected), foundAt(file, "Helpers.same(").map { it.candidate.applicability })
     }
 
-    private fun lineOfFmt(file: PsiFile): String = lineAt(file, file.text.indexOf("def fmt")).location
-
     private fun assertOffersHide(marked: String) {
         demo() ?: return
         held(psi(CORE_COMPONENTS))
@@ -552,16 +538,10 @@ class TemplateSigilTest : LegSdkFixtureTestCase() {
         assertEquals(listOf("in scope $HIDE"), offered("hide"))
     }
 
-    /** The items named [name] completion offers at the caret, each `in scope` or `index only`, with where it is defined. */
-    private fun offered(name: String): List<String> =
-        myFixture.shownLookup().items.filter { it.lookupString == name }.map { item ->
-            "${if (item.getUserData(INDEX_ONLY) == null) "in scope" else "index only"} ${read { item.psiElement?.let(::locationOf) }}"
-        }
-
     /** At [marked] in a `~H`'s comprehension, Find Usages lists the one use of `fmt/1`, and Rename changes it and its definition. */
     private fun assertRenamesAndFinds(marked: String, setup: String = "", body: String = "", definedIn: String) {
         demo() ?: return
-        if (definedIn == FORMATS) held(demoFile(FORMATS, "defmodule Formats do\n  def fmt(item), do: item\nend\n"))
+        if (definedIn == FORMATS) held(formats())
         val template = "<li :for={item <- @items}>$marked</li>"
         val file = host(template.replace("<caret>", ""), setup, body)
         held(file)
@@ -596,6 +576,9 @@ class TemplateSigilTest : LegSdkFixtureTestCase() {
         assertEquals("off: config.exs:25\non: config.exs:25", landed.joinToString("\n"))
     }
 
+    private fun assertOffersSecondRepo(afterAnother: Boolean) =
+        assertOffersSecondRepo(CALLER, afterAnother) { held(host(it, "alias First.Repo\n  require Helpers")) }
+
     /** `lib/caller.ex`: a module of the demo's HTML helpers, [setup] and [body], whose `render/1` is a `~H` of [template]. */
     private fun host(template: String, setup: String = "", body: String = ""): PsiFile =
         demoFile(
@@ -603,18 +586,6 @@ class TemplateSigilTest : LegSdkFixtureTestCase() {
             "defmodule Host do\n  use DemoWeb, :html\n  @debug_heex_annotations false\n  $setup\n\n" +
                 "  def render(assigns) do\n    ~H\"\"\"\n    $template\n    \"\"\"\n  end\n\n  $body\nend\n",
         )
-
-    /** The demo's files as the module's, with the expander on; `null` on a leg other than its lock's. */
-    private fun demo(): PhoenixRouterFixture.Compiled? =
-        phoenixDemo()?.also {
-            (myFixture as CodeInsightTestFixtureImpl).setSelectionAndCaretMarkupApplyPolicy(UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY)
-            enableExpander(myFixture.testRootDisposable)
-        }
-
-    private fun psi(path: String): PsiFile = PsiManager.getInstance(project).findFile(file(path))!!
-
-    /** Opens [path] with the caret in [marked]. */
-    private fun caretIn(path: String, marked: String) = myFixture.caret(file(path), marked)
 
     /** Where Go to Declaration at the caret, in the injected fragment, lands: each target as `file:line`, sorted. */
     private fun goTo(): String {
@@ -639,22 +610,9 @@ class TemplateSigilTest : LegSdkFixtureTestCase() {
         }
     }
 
-    /** What Find Usages at the caret lists, one in a template as its file on disk holds it. */
-    private fun CodeInsightTestFixture.usages(): List<Pair<PsiFile, TextRange>> {
-        val injection = InjectedLanguageManager.getInstance(project)
-
-        return usageViewUsagesAtCaret(project) { it.singleOrNull() }.map { (used, range) -> injection.getTopLevelFile(used) to injection.injectedToHost(used, range) }
-    }
-
-    private fun lineOfUsage(usage: Pair<PsiFile, TextRange>): String = lineAt(usage.first, usage.second.startOffset).location
-
     private companion object {
         const val CORE_COMPONENTS = "lib/demo_web/components/core_components.ex"
         const val LAYOUTS = "lib/demo_web/components/layouts.ex"
-        const val FORMATS = "lib/formats.ex"
-        const val HELPERS = "lib/helpers.ex"
-        const val HELPERS_TEXT = "defmodule Helpers do\n  defmacro install_alias, do: quote(do: alias(Second.Repo))\n" +
-            "  defmacro install(module), do: quote(do: alias(unquote(module), as: Repo))\n  defmacro same(x), do: x\n  def none, do: nil\nend\n"
         const val LATE_TEXT = "defmodule Late do\n  defmacro late do\n    :erlang.send(:erlang.self(), :sent)\n" +
             "    receive do :sent -> quote(do: alias(Third.Repo)) after 0 -> nil end\n  end\nend\n"
 

@@ -8,6 +8,8 @@ import com.intellij.psi.PsiComment
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiWhiteSpace
 import com.intellij.psi.impl.source.tree.TreeUtil
+import com.intellij.psi.util.CachedValueProvider
+import com.intellij.psi.util.CachedValuesManager
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.io.IOUtil
@@ -17,6 +19,7 @@ import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.walk.ShapeTable
 import java.text.Normalizer
+import java.util.concurrent.ConcurrentHashMap
 
 /** Lowers PSI to [ElixirAst]. Which lowering a shape gets is its [ShapeTable] row's `lowering` bucket. */
 class Lowering private constructor(
@@ -113,6 +116,13 @@ class Lowering private constructor(
 
             return Lowering(languageLevel, text, Tokenization.lines(file, text, languageLevel), firstLine, firstColumn, indentation)
         }
+
+        /** [file]'s lowering, kept while its text is unchanged: making one reads the whole of the text. */
+        @RequiresReadLock
+        internal fun held(file: ElixirFile, languageLevel: ElixirLanguageLevel): Lowering =
+            CachedValuesManager.getCachedValue(file) {
+                CachedValueProvider.Result.create(ConcurrentHashMap<ElixirLanguageLevel, Lowering>(), textStamp(file))
+            }.getOrPut(languageLevel) { of(file, languageLevel) }
 
         /**
          * The column each line after the first starts at, past its own whitespace, where `Code`'s `column:` starts the

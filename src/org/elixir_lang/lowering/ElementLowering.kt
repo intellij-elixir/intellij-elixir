@@ -23,6 +23,12 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentMap
 
 /**
+ * Moves when [file]'s text does. Not [file]'s own stamp: it adds its context's, and a template's context asks the
+ * expander, which may be what is waiting for [file] to be indexed.
+ */
+internal fun textStamp(file: PsiFile): ModificationTracker = ModificationTracker(file.viewProvider::getModificationStamp)
+
+/**
  * Lowers one element on its own, over line starts cached per file version and language level.
  *
  * Columns ignore where the tokenizer counts quoted text and heredoc indentation differently from the text's own code
@@ -67,7 +73,7 @@ object ElementLowering {
                 }
             } else {
                 CachedValuesManager.getCachedValue(file, LINE_STARTS) {
-                    CachedValueProvider.Result.create(ConcurrentHashMap(), ModificationTracker { file.modificationStamp })
+                    CachedValueProvider.Result.create(ConcurrentHashMap(), textStamp(file))
                 }
             }
 

@@ -11,6 +11,7 @@ import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.Piece
 import org.elixir_lang.lowering.sigilEscape
+import org.elixir_lang.lowering.textStamp
 import org.elixir_lang.psi.Body
 import org.elixir_lang.psi.ElixirLine
 import org.elixir_lang.psi.HeredocLiteral
@@ -178,7 +179,10 @@ class LiteralTextEscaper(parent: Parent, private val decodesTemplates: Boolean =
  */
 internal fun decodedParts(sigil: Sigil): List<Pair<TextRange, String>> =
     CachedValuesManager.getCachedValue(sigil) {
-        CachedValueProvider.Result.create(ConcurrentHashMap<ElixirLanguageLevel, List<Pair<TextRange, String>>>(), sigil)
+        CachedValueProvider.Result.create(
+            ConcurrentHashMap<ElixirLanguageLevel, List<Pair<TextRange, String>>>(),
+            textStamp(sigil.containingFile),
+        )
     }.computeIfAbsent(ElixirLanguageLevelResolver.languageLevelFor(sigil)) { languageLevel ->
         val hostStart = sigil.textRange.startOffset
 

@@ -8,6 +8,7 @@ import com.ericsson.otp.erlang.OtpErlangString
 import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.SyntaxTraverser
 import com.intellij.psi.util.PsiUtilCore
@@ -417,6 +418,25 @@ internal fun sameRead(left: ConfigRead.Snapshot?, right: ConfigRead.Snapshot?): 
         left.imports == right.imports && left.shape == right.shape && sameTerm(left.config, right.config, held = true)
     }
 
+/**
+ * Code that reads a file while [module]'s body runs, the innermost module whose body does.
+ *
+ * @property env the env the code is evaluated in
+ * @property call where the call or statement that runs the code is
+ */
+internal class FileReader(val module: ProjectModules.CompiledIn, val env: Env, val call: TextRange) {
+    /** What first parsed Elixir at [call] after the read, as code that compiles a template does; `null` where nothing did. */
+    var parser: Parser? = null
+
+    enum class Parser {
+        /** A macro, as its call at [call] expands. */
+        MACRO,
+
+        /** The body's own code. */
+        BODY,
+    }
+}
+
 /** What a run reaches of the project's files by path, each stamped. */
 internal interface RunFiles {
     /** What is at [path], stamped by its path, `null` where that can't be known. */
@@ -427,10 +447,10 @@ internal interface RunFiles {
 
     /**
      * The saved bytes of the file at [path], which [entry] finds a file, stamped by them, `null` where they can't be read.
-     * A file larger than the largest bitstring the interpreter builds declines. [reader] is the innermost module whose
-     * body is running, `null` where none is.
+     * A file larger than the largest bitstring the interpreter builds declines. [reader] is the code that reads it,
+     * `null` where no module's body is running.
      */
-    fun read(path: String, reader: ProjectModules.CompiledIn?): ByteArray? = null
+    fun read(path: String, reader: FileReader?): ByteArray? = null
 
     /** The names in the directory at [path], stamped by its listing, `null` where that can't be known. */
     fun listing(path: String): DirectoryListing? = null

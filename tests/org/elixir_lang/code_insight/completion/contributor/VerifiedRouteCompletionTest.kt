@@ -276,6 +276,31 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         assertEquals("$NAME: $SHAPES_ROUTES", rowHeld(row))
     }
 
+    /** The template was compiled, and its other names are read in that module's run. */
+    fun testATemplateWhoseOwnersBodyRaisesBelowItOffersItsRoutes() {
+        demo() ?: return
+        val row = template("owner")
+        warm(ROWS[1])
+        held(demoFile("lib/owner.ex", ownerText("Owner", ROUTE_SHAPES_ROUTER, "owner/*").removeSuffix("end\n") + "  raise \"no\"\nend\n"))
+
+        assertEquals("$NAME: $SHAPES_ROUTES", rowHeld(row))
+    }
+
+    /** A LiveView with no `render/1` compiles the template beside it, wherever in its file the LiveView is. */
+    fun testALiveViewsOwnTemplateOffersItsRoutes() {
+        val compiled = demo() ?: return
+        val offered = listOf("" to "", "require Logger\n\n" to "", "defmodule Around do\n" to "end\n").mapIndexed { index, (before, after) ->
+            val path = "lib/own$index.html.heex"
+            demoTemplate(path, HEEX_CALLER)
+            held(demoFile("lib/own$index.ex", "${before}defmodule Own$index do\n  use DemoWeb, :live_view\nend\n$after"))
+            val row = Row(NAME, IN_P, path = path)
+            withWarmUpsInTheBackground { row(row) }
+            rowHeld(row)
+        }
+
+        assertEquals(List(3) { "$NAME: offers ${userRoutes(compiled)}" }, offered)
+    }
+
     /**
      * An owner edited elsewhere: the first completion after the edit offers nothing and warms it again, and the next
      * offers the routes; once edited to embed the template no more, none.
@@ -320,6 +345,23 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         held(owner("OwnerB", "DemoWeb.Router", "shared"))
 
         assertEquals("$NAME: none", row(row))
+    }
+
+    /** A module that only reads a template's text, whose router differs from its owner's, doesn't take the owner's routes away. */
+    fun testATemplateAnotherModuleReadsOffersItsOwnersRoutes() {
+        demo() ?: return
+        val row = template("digested")
+        warm(ROWS[1])
+        held(owner("Digested", ROUTE_SHAPES_ROUTER, "digested"))
+        held(
+            demoFile(
+                "lib/assets.ex",
+                "defmodule Assets do\n  use Phoenix.VerifiedRoutes, endpoint: DemoWeb.Endpoint, router: DemoWeb.Router\n\n" +
+                    "  @digest File.read!(Path.expand(\"digested/page.html.heex\", __DIR__))\nend\n",
+            )
+        )
+
+        assertEquals("$NAME: $SHAPES_ROUTES", rowHeld(row))
     }
 
     /** A template whose owner has no `@router` offers nothing. */
