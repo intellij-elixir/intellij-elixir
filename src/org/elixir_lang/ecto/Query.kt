@@ -341,11 +341,15 @@ object Query : ModuleWalker(
             }
 
             is ElixirMapOperation -> executeOnSelectExpression(expression.mapArguments, state, keepProcessing)
-            is ElixirMapArguments -> whileIn(MapEntries(expression).runs) {
+            is ElixirStructOperation ->
+                expression.mapArguments?.let { executeOnSelectExpression(it, state, keepProcessing) } ?: true
+
+            is ElixirMapArguments -> whileIn(MapEntries(expression).values) {
                 executeOnSelectExpression(it, state, keepProcessing)
             }
 
-            is ElixirMapConstructionArguments, is ElixirMapUpdateArguments -> expression.whileInChildExpressions {
+            // Both sides of a `=>` pair: the arrow is a leaf, so the child expressions are the operands
+            is ElixirContainerAssociationOperation -> expression.whileInChildExpressions {
                 executeOnSelectExpression(it, state, keepProcessing)
             }
 

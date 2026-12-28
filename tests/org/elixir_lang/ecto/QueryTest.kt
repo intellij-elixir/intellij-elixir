@@ -221,6 +221,43 @@ class QueryTest : PlatformTestCase() {
     fun testAParenthesizedWhereArgumentReachesTheApi() =
         assertReachesApi("where(q, [p], (<caret>avg(p.x) > 1))", "def avg(value), do: value")
 
+    fun testACallInASelectsArrowPairValueReachesTheApi() =
+        assertSelected("%{\"total\" => <caret>avg(p.x)}")
+
+    fun testACallInASelectsArrowPairKeyReachesTheApi() =
+        assertSelected("%{<caret>avg(p.x) => 1}")
+
+    fun testACallInASelectsStructReachesTheApi() =
+        assertSelected("%Data{total: <caret>avg(p.x)}")
+
+    fun testACallInASelectsMapUpdateReachesTheApi() =
+        assertSelected("%{p | total: <caret>avg(p.x)}")
+
+    /** That the call at `<caret>` in the `select:` [value] is `Ecto.Query.API`'s, with Run the expander off and on. */
+    private fun assertSelected(value: String) {
+        val api = "def avg(value), do: value"
+        assertReachesApi("from(p in q, select: $value)", api)
+        myFixture.addFileToProject(
+            "lib/data.ex",
+            """
+            defmodule Data do
+              defstruct [:total]
+            end
+            """.trimIndent()
+        )
+        val call = myFixture.enclosingCallAtCaret()!!
+
+        eachExpanderSetting(testRootDisposable) { setting ->
+            val results = (call.reference as PsiPolyVariantReference).multiResolve(false)
+
+            assertEquals(
+                "Run the expander $setting",
+                listOf(api),
+                results.filter { it.isValidResult }.map { it.element!!.text.lines().first() },
+            )
+        }
+    }
+
     /** That the variable at `<caret>` in [query] is the one [binding] starts with, with Run the expander off and on. */
     private fun assertBoundBy(query: String, binding: String) = eachExpanderSetting(testRootDisposable) { setting ->
         val results = resolveSilently(query)
