@@ -96,24 +96,66 @@ object Project {
             coroutineToIndicator { indicator ->
                 val elixirRoots = elixirContentRoots(project)
                 val refresh = { level: List<VirtualFile> -> refreshMixFolders(level, goingDown = false) }
-                val entered = LinkedHashSet<VirtualFile>()
-                for (root in roots.sortedBy { it.path.length }) {
-                    if (root !in entered) entered += walk(ScanRule(project, root, elixirRoots), indicator, refresh)
-                }
+                val entered = walkEach(project, roots, elixirRoots, indicator, refresh)
 
                 val projectFolder = project.folder()
                 val alsoInByRoot = alsoIn.filter { it !in entered }.groupBy { folder ->
                     projectFolder?.takeIf { VfsUtilCore.isAncestor(it, folder, false) } ?: folder.parent ?: folder
                 }
                 for ((root, folders) in alsoInByRoot) {
-                    val onTheWay = folders.flatMapTo(HashSet()) { generateSequence(it, VirtualFile::getParent).takeWhile { above -> above != root } }
-                    entered += walk(ScanRule(project, root, elixirRoots), indicator, refresh, onTheWay::contains)
+                    entered += walk(ScanRule(project, root, elixirRoots), indicator, refresh, onTheWay(root, folders)::contains)
                         .filter { it in folders && !isInDepsOfProjectAbove(it, projectFolder) }
                 }
 
                 otpAppsIn(project, entered, elixirRoots)
             }
         }
+
+    /**
+     * Those of [folders] that a scan of the content root holding each goes into, in the open [project]. A content root is one
+     * itself, whatever its name.
+     */
+    suspend fun foldersScanned(project: Project, folders: Collection<VirtualFile>): Set<VirtualFile> =
+        if (folders.isEmpty()) emptySet() else withContext(Dispatchers.IO) {
+            coroutineToIndicator { indicator ->
+                val elixirRoots = elixirContentRoots(project)
+                byContentRoot(project, folders).flatMapTo(HashSet()) { (root, inRoot) ->
+                    walk(ScanRule(project, root, elixirRoots), indicator, among = onTheWay(root, inRoot)::contains).filter(inRoot::contains)
+                }
+            }
+        }
+
+    /**
+     * The Mix projects in the content roots that hold [changed] folders with a Mix project at or below them, none where no
+     * content root does. The folders at and below [created] ones are read again from disk first, as they may be only half
+     * written when the VFS first sees them.
+     */
+    suspend fun findOtpAppsBeside(project: Project, changed: Set<VirtualFile>, created: Set<VirtualFile>): List<OtpApp> =
+        withContext(Dispatchers.IO) {
+            coroutineToIndicator { indicator ->
+                val elixirRoots = elixirContentRoots(project)
+                val rootsWithProjects = byContentRoot(project, changed).filter { (root, inRoot) ->
+                    val onTheWay = onTheWay(root, inRoot)
+                    val refreshCreated = { level: List<VirtualFile> ->
+                        refreshMixFolders(level.filter { VfsUtilCore.isUnder(it, created) }, goingDown = false)
+                    }
+                    walk(ScanRule(project, root, elixirRoots), indicator, refreshCreated) { it in onTheWay || VfsUtilCore.isUnder(it, inRoot) }
+                        .any { VfsUtilCore.isUnder(it, inRoot) && isMixProject(it) }
+                }.keys
+                otpAppsIn(project, walkEach(project, rootsWithProjects, elixirRoots, indicator), elixirRoots)
+            }
+        }
+
+    /** The valid ones of [folders] in each content root of [project], the innermost where one is in another. */
+    private fun byContentRoot(project: Project, folders: Collection<VirtualFile>): Map<VirtualFile, Set<VirtualFile>> =
+        ReadAction.nonBlocking(Callable {
+            val index = ProjectFileIndex.getInstance(project)
+            folders.filter(VirtualFile::isValid).mapNotNull { folder -> index.getContentRootForFile(folder, false)?.let { it to folder } }
+        }).executeSynchronously().groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
+
+    /** [folders] and those above them, up to [root]. */
+    private fun onTheWay(root: VirtualFile, folders: Collection<VirtualFile>): Set<VirtualFile> =
+        folders.flatMapTo(HashSet()) { generateSequence(it, VirtualFile::getParent).takeWhile { above -> above != root } }
 
     /**
      * Reads [folders] again from disk, and, [goingDown], every folder below them that the VFS holds: which files each has,
@@ -188,6 +230,21 @@ object Project {
             }
         }
 
+        return entered
+    }
+
+    /** The folders a [walk] of each of [roots] goes into, outermost root first, leaving out a root an earlier one's went into. */
+    private fun walkEach(
+        project: Project,
+        roots: Collection<VirtualFile>,
+        elixirRoots: Set<VirtualFile>,
+        indicator: ProgressIndicator,
+        before: (List<VirtualFile>) -> Unit = {},
+    ): MutableSet<VirtualFile> {
+        val entered = LinkedHashSet<VirtualFile>()
+        for (root in roots.sortedBy { it.path.length }) {
+            if (root !in entered) entered += walk(ScanRule(project, root, elixirRoots), indicator, before)
+        }
         return entered
     }
 

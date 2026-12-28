@@ -1,0 +1,140 @@
+package org.elixir_lang.mix.project.found
+
+import com.intellij.openapi.application.readActionBlocking
+import com.intellij.openapi.components.Service
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.vfs.VirtualFile
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import org.elixir_lang.mix.Project.foldersScanned
+import org.elixir_lang.mix.sync.HeldUntilPublished
+import org.jetbrains.annotations.TestOnly
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+
+/**
+ * Gives each Mix project created, copied, moved or renamed in the open [project] its module once the
+ * changes settle ([SETTLE]), as [OpenScan] does for one added while it was closed.
+ */
+@Service(Service.Level.PROJECT)
+class CreatedMixProjects(private val project: Project, private val scope: CoroutineScope) {
+    private class Queued(val folder: VirtualFile, val change: FolderChange, val at: TimeMark = TimeSource.Monotonic.markNow())
+
+    private val queue = ConcurrentLinkedQueue<Queued>()
+
+    /** Whether something was queued since the queue was last read. */
+    private val changed = Channel<Unit>(Channel.CONFLATED)
+
+    /** How many changes [folderChanged] has told of, and how many of them are dealt with, for [awaitIdle]. */
+    private val told = AtomicLong()
+    private val dealtWith = MutableStateFlow(-1L)
+
+    /** What [onceStarted] keeps until [startAfter]. */
+    private val held = HeldUntilPublished<() -> Unit>()
+
+    /**
+     * Deals with the changes told of so far, and from now on, once [openScan] is done, so that no two scans make modules
+     * at once.
+     */
+    internal suspend fun startAfter(openScan: suspend () -> Unit) {
+        // In one read action, so that no change told of meanwhile goes before those held.
+        readActionBlocking { held.take()?.forEach { act -> act() } }
+        openScan()
+        scope.launch { serve() }
+    }
+
+    /**
+     * Runs [act], which reads the project's settings or modules, now, or before the scan at open where that is still to
+     * come: a listener hears of changes before the project can be read. Called inside the event's write action.
+     */
+    internal fun onceStarted(act: () -> Unit) {
+        if (!held.hold(act)) act()
+    }
+
+    /** Tells of [change] to [folder]. */
+    internal fun folderChanged(folder: VirtualFile, change: FolderChange) {
+        if (!isOnDisk(folder.url)) return
+        queue += Queued(folder, change)
+        told.incrementAndGet()
+        changed.trySend(Unit)
+    }
+
+    private suspend fun serve() {
+        val waiting = HashMap<VirtualFile, FolderChange>()
+        var last: TimeMark = TimeSource.Monotonic.markNow()
+
+        while (true) {
+            val target = told.get()
+            val queued = generateSequence(queue::poll).toList()
+            val scanned = foldersScanned(project, queued.mapTo(HashSet(), Queued::folder))
+            val kept = queued.filter { it.folder in scanned }
+            // Only what a scan goes into holds up the pass: a compile can go on writing below `_build`.
+            for (change in kept) {
+                waiting.merge(change.folder, change.change, ::minOf)
+                last = change.at
+            }
+
+            val left = SETTLE - last.elapsedNow()
+            when {
+                waiting.isEmpty() -> {
+                    dealtWith.value = target
+                    changed.receive()
+                }
+                left.isPositive() -> withTimeoutOrNull(left) { changed.receive() }
+                else -> {
+                    FoundProjects(project).makeNew(FolderChanges(waiting.toMap()))
+                    waiting.clear()
+                }
+            }
+        }
+    }
+
+    /** Returns once the scan at open is done, and every change told of before the call is dealt with. */
+    @TestOnly
+    internal suspend fun awaitIdle() {
+        val target = told.get()
+        dealtWith.first { it >= target }
+    }
+
+    private companion object {
+        val SETTLE = 500.milliseconds
+    }
+}
+
+/** What happened to a folder. Where one had several of these happen, the first here says what is new. */
+internal enum class FolderChange {
+    /** Made, copied, or moved in from outside every content root with none in it. */
+    CREATED,
+
+    /** Renamed, or moved in any other way. */
+    MOVED,
+
+    /** It got its `mix.exs`. */
+    GAINED_MIX_EXS,
+}
+
+/** The [changes] of one pass, by folder. */
+internal class FolderChanges(private val changes: Map<VirtualFile, FolderChange>) {
+    val folders: Set<VirtualFile> get() = changes.keys
+
+    val created: Set<VirtualFile> get() = changes.filterValues { it == FolderChange.CREATED }.keys
+
+    /**
+     * Whether they make the Mix project in [folder] new. The nearest folder created or moved decides for those below it:
+     * a move makes them new only where the list of seen projects says which were left out, so in a project it was
+     * [seeded] for.
+     */
+    fun makeNew(folder: VirtualFile, seeded: Boolean): Boolean {
+        if (folder in changes) return true
+        val above = generateSequence(folder.parent, VirtualFile::getParent).mapNotNull(changes::get)
+            .firstOrNull { it != FolderChange.GAINED_MIX_EXS }
+        return above == FolderChange.CREATED || above == FolderChange.MOVED && seeded
+    }
+}

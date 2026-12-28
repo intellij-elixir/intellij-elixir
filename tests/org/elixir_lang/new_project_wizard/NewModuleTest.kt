@@ -6,6 +6,7 @@ import com.intellij.ide.wizard.NewProjectWizardStep
 import com.intellij.ide.wizard.RootNewProjectWizardStep
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.components.service
 import com.intellij.openapi.module.ModifiableModuleModel
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
@@ -21,6 +22,7 @@ import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.events.VFileCreateEvent
+import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.common.runAll
 import com.intellij.ui.UIBundle
 import com.intellij.ui.dsl.builder.panel
@@ -35,6 +37,11 @@ import org.elixir_lang.junit.onPooledThread
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.Project.saveModules
 import org.elixir_lang.mix.project.assertBuildsUnder
+import org.elixir_lang.mix.project.found.FolderChange
+import org.elixir_lang.mix.project.found.FolderChanges
+import org.elixir_lang.mix.project.found.FoundProjects
+import org.elixir_lang.mix.project.found.SeenMixProjects
+import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.mix.sync.MixSyncTestHelpers.runSuspendOnPooledThread
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.sdk.SdkDetectionContext
@@ -61,6 +68,7 @@ import org.elixir_lang.tool_manager.pairedElixir
 import org.elixir_lang.tool_manager.registeredErlang
 import org.elixir_lang.trust.TrustQuestion
 import org.elixir_lang.trust.untrusted
+import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -291,6 +299,36 @@ class NewModuleTest : HeavyTestCase() {
         assertNull(ModuleManager.getInstance(project).findModuleByName("extra"))
     }
 
+    fun testInProjectStructuresModelCreateRecordsTheMixProjectAsSeen() {
+        val seen = project.service<SeenMixProjects>()
+
+        val extra = createdThenCancelled()
+
+        assertEquals(setOf(extra), seen.heldAmong(listOf(extra)))
+        assertFalse("seeded", seen.isSeeded)
+    }
+
+    fun testAfterCancelTheFolderStaysAndGetsNoModule() {
+        val extra = createdThenCancelled()
+
+        makeFound { makeNew(FolderChanges(mapOf(extra to FolderChange.CREATED, extra.parent to FolderChange.CREATED))) }
+
+        assertTrue("the folder stays", extra.isValid)
+        assertNull(ModuleManager.getInstance(project).findModuleByName("extra"))
+        assertNotNull("a Mix project beside it", ModuleManager.getInstance(project).findModuleByName("other"))
+    }
+
+    fun testAfterCancelTheFolderStaysAndGetsNoModuleAtTheNextOpen() {
+        project.service<SeenMixProjects>().seed(emptyList())
+        val extra = createdThenCancelled()
+
+        makeFound { makeAtOpen() }
+
+        assertTrue("the folder stays", extra.isValid)
+        assertNull(ModuleManager.getInstance(project).findModuleByName("extra"))
+        assertNotNull("a Mix project beside it", ModuleManager.getInstance(project).findModuleByName("other"))
+    }
+
     fun testInProjectStructuresModelApplyLeavesTheModuleWithThePick() {
         val sdk = fakeSdk()
         val model = ModuleManager.getInstance(project).getModifiableModel()
@@ -369,6 +407,26 @@ class NewModuleTest : HeavyTestCase() {
         modulesProvider = ModulesProvider.EMPTY_MODULES_PROVIDER
         putUserData(NewProjectWizardStep.MODIFIABLE_MODULE_MODEL_KEY, model)
     }
+
+    /**
+     * The folder of the Mix project that Project Structure's New Module made before Cancel, in a content root that also holds
+     * the Mix project `other`.
+     */
+    private fun createdThenCancelled(): VirtualFile {
+        val sdk = fakeSdk()
+        val model = ModuleManager.getInstance(project).getModifiableModel()
+        val wizard = Wizard(projectStructure(model))
+        write(Path.of(wizard.location), mapOf("extra/mix.exs" to mixExs("extra"), "other/mix.exs" to mixExs("other")))
+        PsiTestUtil.addContentRoot(module, writtenFolder(File(wizard.location)))
+
+        wizard.commit(sdk)
+        WriteAction.run<Throwable> { model.dispose() }
+
+        return wizard.made()
+    }
+
+    /** Runs [scan] as the service that makes missing modules does; this test's project has it stopped. */
+    private fun makeFound(scan: suspend FoundProjects.() -> Unit) = runSuspendOnPooledThread { FoundProjects(project).scan() }
 
     /**
      * The changes of the tool manager's settings heard since, in Project Structure's New Module over [model], the offer

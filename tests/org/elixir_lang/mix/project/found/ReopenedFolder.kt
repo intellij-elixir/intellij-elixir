@@ -9,6 +9,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.impl.ProjectServiceContainerCustomizer
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.roots.ui.configuration.DefaultModulesProvider
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
@@ -26,6 +27,7 @@ import org.elixir_lang.mix.Project.moduleFilePath
 import org.elixir_lang.mix.Project.saveModules
 import org.elixir_lang.mix.project.MIX_EXS
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
+import org.elixir_lang.mix.project._import.Builder
 import org.elixir_lang.mix.project.fileOpen
 import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.mix.project.mixExsReturning
@@ -137,6 +139,20 @@ internal fun beforeTheNextOpenReadsSettings(disposable: Disposable, act: (Projec
     )
 }
 
+/** An Elixir SDK for an umbrella's modules, there until [disposable] goes. */
+internal fun umbrellaElixirSdk(disposable: Disposable): Sdk = runInEdtAndGet {
+    SdkFixtures.register(SdkFixtures.elixirSdk("Umbrella Elixir", fakeHome("elixir/umbrella")), disposable)
+}
+
+/** Imports the Mix projects in [root] into [project], with only the apps [ticked]. */
+internal fun importTicked(project: Project, root: VirtualFile, vararg ticked: String) = runInEdtAndWait {
+    val builder = Builder()
+    builder.setProjectRoot(root)
+    builder.list = builder.list.filter { it.name in ticked }
+    assertEquals("the ticked apps", ticked.toSet(), builder.list.filter(builder::isMarked).map { it.name }.toSet())
+    builder.commit(project, null, DefaultModulesProvider.createForProject(project), null)
+}
+
 /** A `modules.xml` naming [files], each by its path from the project's folder. */
 internal fun modulesXml(vararg files: String): String = files.joinToString(
     "\n",
@@ -205,11 +221,6 @@ internal fun assertUncommittedModuleFilesAreMadeAgain(parent: Path, assertMade: 
         for (made in listOf("hub", "alpha", "beta", "delta_app", "shared")) assertMade(moduleNamed(project, made))
     }
     assertEquals("the module files modules.xml names", files, folder.moduleFiles())
-}
-
-/** An Elixir SDK for an umbrella's modules, there until [disposable] goes. */
-internal fun umbrellaElixirSdk(disposable: Disposable): Sdk = runInEdtAndGet {
-    SdkFixtures.register(SdkFixtures.elixirSdk("Umbrella Elixir", fakeHome("elixir/umbrella")), disposable)
 }
 
 /** The umbrella `hub`, with the app `alpha`, below [parent]. */
