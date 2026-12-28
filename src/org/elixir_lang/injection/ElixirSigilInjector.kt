@@ -75,8 +75,17 @@ private val ELIXIR_LANGUAGES: Set<Language> = setOf(HeexLanguage.INSTANCE, EexLa
 /** Whether the injector fills a sigil named [sigilName] with a language that holds Elixir: HEEx or EEx. */
 internal fun sigilHoldsElixir(sigilName: String): Boolean = languageForSigil(sigilName) in ELIXIR_LANGUAGES
 
-/** What the injector fills a sigil with: [language], the [extension] it names the fragment with, and the [ranges] of the sigil it injects. */
-internal class SigilInjection(val language: Language, val extension: String?, val ranges: List<TextRange>)
+/**
+ * What the injector fills a sigil with: [language], the [extension] it names the fragment with, and the [ranges] of the
+ * sigil it injects. [interpolated] is `true` where those ranges leave out an interpolation that the language can't be
+ * read without.
+ */
+internal class SigilInjection(
+    val language: Language,
+    val extension: String?,
+    val ranges: List<TextRange>,
+    val interpolated: Boolean = false,
+)
 
 /** What the injector fills [sigil] with, or `null` for a sigil it leaves alone. It does not ask whether [sigil] is a host. */
 internal fun sigilInjection(sigil: Sigil): SigilInjection? {
@@ -101,7 +110,9 @@ internal fun sigilInjection(sigil: Sigil): SigilInjection? {
         else -> hostRanges
     }
 
-    return if (ranges.isEmpty()) null else SigilInjection(language, fileExtensionForSigil(sigilName), ranges)
+    val interpolated = language.isKindOf(RegExpLanguage.INSTANCE) && interpolationRanges(sigil).isNotEmpty()
+
+    return if (ranges.isEmpty()) null else SigilInjection(language, fileExtensionForSigil(sigilName), ranges, interpolated)
 }
 
 internal class ElixirSigilInjector : MultiHostInjector {

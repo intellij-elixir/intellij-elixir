@@ -494,6 +494,61 @@ class RegexSigilInjectionTest : InPlaceSymbolRenameTestCase() {
         assertTrue("Opened, then `x` typed and deleted twice:\n${wrong.joinToString("\n")}", wrong.isEmpty())
     }
 
+    fun testInterpolationInAClass() = assertNoErrors(
+        listOf(
+            "~r/[#{x}]+/", "~r/[^#{x}]/", "~r/#{x}+/", "~r/^[#{x}]+\\z/", "~r/\\x#{n}/", "~r\"\"\"\n[#{x}]+\n\"\"\"",
+            "~r/[a#{x}-z]/", "~r/(#{x})/",
+        )
+    )
+
+    fun testARegexWithNoInterpolationKeepsItsErrors() {
+        val failures = listOf("~r/[a/", "~r/a(/", "~r/a{3,2}/", "~r\"\"\"\n[^a\n\"\"\"").mapIndexedNotNull { index, sigil ->
+            myFixture.configureByText("k$index.ex", "x = $sigil\n")
+
+            "$sigil shows no error".takeIf { errors().isEmpty() }
+        }
+
+        assertEmpty(failures.joinToString("\n"), failures)
+    }
+
+    fun testErrorsReturnWhenTheInterpolationIsDeleted() {
+        myFixture.configureByText("t.ex", "x = ~r/a(#{x}<caret>/\n")
+        assertEmpty("With the interpolation", errors())
+
+        repeat("#{x}".length) { myFixture.type('\b') }
+
+        assertNotEmpty(errors())
+    }
+
+    /** A documentation code block's host is a sigil under `~S`. */
+    fun testADocumentationCodeBlockKeepsItsErrors() {
+        val failures = listOf("", "~S").mapIndexedNotNull { index, sigil ->
+            myFixture.configureByText(
+                "d$index.ex",
+                "defmodule D$index do\n  @doc $sigil\"\"\"\n      @type t :: \"a\"\n  \"\"\"\n  def a, do: 1\nend\n",
+            )
+            val shown = errors()
+
+            "@doc $sigil\"\"\" shows $shown".takeIf { "Char Lists and Strings aren't allowed in types" !in shown }
+        }
+
+        assertEmpty(failures.joinToString("\n"), failures)
+    }
+
+    private fun assertNoErrors(sigils: List<String>) {
+        enableRegExpInspections()
+        val wrong = sigils.mapIndexedNotNull { index, sigil ->
+            myFixture.configureByText("e$index.ex", "x = $sigil\n")
+            val shown = errors()
+
+            "$sigil shows $shown".takeIf { shown.isNotEmpty() }
+        }
+
+        assertEmpty(wrong.joinToString("\n"), wrong)
+    }
+
+    private fun errors(): List<String> = myFixture.doHighlighting(HighlightSeverity.ERROR).map { it.description }
+
     fun testRegExpInjectedByHand() {
         InjectedLanguageManager.getInstance(project).registerMultiHostInjector(object : MultiHostInjector {
             override fun getLanguagesToInject(registrar: MultiHostRegistrar, context: PsiElement) {

@@ -310,6 +310,8 @@
         <annotator implementationClass="org.elixir_lang.annotator.UnicodeSecurity" language="Elixir"/>
         <annotator implementationClass="org.elixir_lang.annotator.InvalidToken" language="Elixir"/>
         <highlightErrorFilter implementation="org.elixir_lang.annotator.RejectedLetterErrorFilter"/>
+        <daemon.highlightInfoFilter implementation="org.elixir_lang.injection.InterpolatedRegexErrorFilter"/>
+        <highlightErrorFilter implementation="org.elixir_lang.injection.InterpolatedRegexErrorFilter"/>
         <annotator implementationClass="org.elixir_lang.annotator.InvalidConstruct" language="Elixir"/>
         <annotator implementationClass="org.elixir_lang.annotator.VersionedSyntax" language="Elixir"/>
 
