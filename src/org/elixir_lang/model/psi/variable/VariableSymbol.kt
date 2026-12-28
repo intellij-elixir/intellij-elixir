@@ -257,20 +257,16 @@ class VariableSymbol(
         @RequiresReadLock
         fun classify(element: PsiElement): Kind? {
             if (!isOccurrence(element)) return null
-            val name = variableName(element) ?: return null
 
             return when {
-                // the receiver of `m[k]` reads `m`
-                element is UnqualifiedBracketOperation ->
-                    if (name == org.elixir_lang.reference.Callable.IGNORED) Kind.IGNORED else Kind.VARIABLE
                 org.elixir_lang.reference.Callable.isIgnored(element) ->
                     Kind.IGNORED
+                // the receiver of `m[k]` reads `m`
+                element is UnqualifiedBracketOperation -> Kind.VARIABLE
                 org.elixir_lang.reference.Callable.isParameter(element) ->
                     Kind.PARAMETER
-                org.elixir_lang.reference.Callable.isVariable(element) ->
+                element is ElixirVariable || org.elixir_lang.reference.Callable.isVariable(element) ->
                     Kind.VARIABLE
-                element is ElixirVariable ->
-                    if ((variableName(element) ?: "").startsWith("_")) Kind.IGNORED else Kind.VARIABLE
                 else -> null
             }
         }

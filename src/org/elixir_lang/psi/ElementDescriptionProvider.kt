@@ -12,6 +12,7 @@ import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.beam.psi.TypeDefinition as BeamTypeDefinition
 import org.elixir_lang.code_insight.Signature
 import org.elixir_lang.declaration.Presentation
+import org.elixir_lang.model.psi.variable.VariableSymbol
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.reference.Callable
 import org.elixir_lang.structure_view.element.*
@@ -89,7 +90,12 @@ internal class ElementDescriptionProvider : com.intellij.psi.ElementDescriptionP
         if (location === UsageViewLongNameLocation.INSTANCE || location === UsageViewShortNameLocation.INSTANCE) {
             variable.name
         } else if (location === UsageViewTypeLocation.INSTANCE) {
-            VARIABLE_USAGE_VIEW_TYPE_LOCATION_ELEMENT_DESCRIPTION
+            when (VariableSymbol.classify(variable)) {
+                VariableSymbol.Kind.IGNORED -> Callable.ignoredElementDescription(location)
+                VariableSymbol.Kind.PARAMETER -> PARAMETER_TYPE
+                VariableSymbol.Kind.VARIABLE -> VARIABLE_USAGE_VIEW_TYPE_LOCATION_ELEMENT_DESCRIPTION
+                null -> CALL_TYPE
+            }
         } else {
             null
         }
@@ -205,7 +211,7 @@ internal class ElementDescriptionProvider : com.intellij.psi.ElementDescriptionP
             Callable.isVariable(call) -> Callable.variableElementDescription(call, location)
             else ->
                 if (location === UsageViewTypeLocation.INSTANCE) {
-                    "call"
+                    CALL_TYPE
                 } else {
                     null
                 }
@@ -230,6 +236,8 @@ internal class ElementDescriptionProvider : com.intellij.psi.ElementDescriptionP
     private fun isAliasCallAs(element: QualifiableAlias): Boolean = Alias.position(element) is Alias.Position.InAsValue
 
     companion object {
+        private const val CALL_TYPE = "call"
+        private const val PARAMETER_TYPE = "parameter"
         const val VARIABLE_USAGE_VIEW_TYPE_LOCATION_ELEMENT_DESCRIPTION = "variable"
     }
 }

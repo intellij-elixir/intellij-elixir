@@ -1223,7 +1223,10 @@ Syntax highlighting of lexer tokens and semantic annotating of parser elements c
       <td>Ignored</td>
       <td></td>
       <td>
-        <code>_</code>
+        <ul>
+          <li><code>_</code></li>
+          <li><code>_name</code></li>
+        </ul>
       </td>
       <td>
         <img alt="Ignored variables color scheme in default theme" src="screenshots/preferences/editor/colors_and_fonts/default/Variables/Ignored.png?raw=true"/>

@@ -208,15 +208,9 @@ internal class Callable : Annotator, DumbAware {
             ?: previousCallHighlight
 
     private fun variableHighlight(resolved: PsiElement, previousCallHighlight: CallHighlight?): CallHighlight? =
-        when (VariableSymbol.classify(resolved)) {
-            VariableSymbol.Kind.IGNORED ->
-                CallHighlight.nullablePut(previousCallHighlight, IGNORED_VARIABLE_TEXT_ATTRIBUTE_KEYS)
-            VariableSymbol.Kind.PARAMETER ->
-                CallHighlight.nullablePut(previousCallHighlight, PARAMETER_TEXT_ATTRIBUTE_KEYS)
-            VariableSymbol.Kind.VARIABLE ->
-                CallHighlight.nullablePut(previousCallHighlight, VARIABLE_TEXT_ATTRIBUTE_KEYS)
-            null -> previousCallHighlight
-        }
+        ElixirSyntaxHighlighter.variableKey(VariableSymbol.classify(resolved))
+            ?.let { CallHighlight.nullablePut(previousCallHighlight, arrayOf(it)) }
+            ?: previousCallHighlight
 
     private fun callHighlight(hits: Collection<Hit>): CallHighlight? =
         hits.fold(null) { acc: CallHighlight?, hit ->
@@ -361,8 +355,4 @@ internal fun declaredName(head: PsiElement, clause: Call): Pair<PsiElement, Text
     return nameIdentifier to key
 }
 
-private val IGNORED_VARIABLE_TEXT_ATTRIBUTE_KEYS = arrayOf(ElixirSyntaxHighlighter.IGNORED_VARIABLE)
-private val PARAMETER_TEXT_ATTRIBUTE_KEYS = arrayOf(ElixirSyntaxHighlighter.PARAMETER)
-
 private val PREDEFINED_MODULE_NAMES = setOf(KERNEL, KERNEL_SPECIAL_FORMS)
-private val VARIABLE_TEXT_ATTRIBUTE_KEYS = arrayOf(ElixirSyntaxHighlighter.VARIABLE)
