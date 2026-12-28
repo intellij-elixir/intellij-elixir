@@ -27,7 +27,9 @@ import com.intellij.platform.ide.progress.ModalTaskOwner
 import com.intellij.platform.ide.progress.runWithModalProgressBlocking
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.elixir_lang.mix.Project.saveModules
 import org.elixir_lang.module.onceInProject
 import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.SdkTableChanges
@@ -46,6 +48,7 @@ import org.elixir_lang.tool_manager.ToolManagerVersions
 import org.elixir_lang.tool_manager.UseToolManager
 import org.elixir_lang.tool_manager.configureFromLink
 import org.elixir_lang.tool_manager.displayName
+import org.elixir_lang.util.ElixirCoroutineService
 import java.awt.Component
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -54,8 +57,8 @@ import javax.swing.JComponent
 /**
  * Writes [answer] through [ElixirSdkAssignment] in one write action, the project SDK first, then each module's pick,
  * then each umbrella root's entry to each of its apps split from it; then its tool manager opt-ins, if any, through
- * [ToolManagerSettings.adopt], once the modules are in [project]; then hands the entries its rows held to
- * [UseToolManager], over [acting].
+ * [ToolManagerSettings.adopt], and a save of an open project, both once the modules are in [project]; then hands the
+ * entries its rows held to [UseToolManager], over [acting].
  */
 @RequiresEdt
 internal fun writeAnswer(project: Project, answer: SdkRowsAnswer, acting: Component? = null) {
@@ -72,8 +75,10 @@ internal fun writeAnswer(project: Project, answer: SdkRowsAnswer, acting: Compon
             for (app in apps) if (ElixirSdkAssignment.splitFrom(app, root) != null) ElixirSdkAssignment.copyRoot(app, entry)
         }
     }
-    answer.optIns?.let {
-        onceInProject(project, answer.rows.keys + answer.apps.values.flatten()) { ToolManagerSettings.adopt(project, it) }
+    onceInProject(project, answer.rows.keys + answer.apps.values.flatten()) {
+        answer.optIns?.let { ToolManagerSettings.adopt(project, it) }
+        // Off the EDT, as a save writes files.
+        if (project.isOpen) project.service<ElixirCoroutineService>().scope.launch { saveModules(project) }
     }
     answer.use?.let {
         UseToolManager.use(project, it.manager, it.environment, it.targets, checkNotNull(acting), configureFromLink(it.manager.displayName))

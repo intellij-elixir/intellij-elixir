@@ -101,9 +101,12 @@ internal object MixSyncTestHelpers {
      * Calls [MixDepsSyncService.drain] directly on a pooled thread (bypassing the 250 ms debounce),
      * while pumping the IDE event queue from the EDT test thread so that
      * [com.intellij.openapi.application.edtWriteAction] blocks dispatched by the drain coroutine
-     * can execute.
+     * can execute. Returns once what it changed is saved.
      */
-    fun drainDirectly(service: MixDepsSyncService) = runSuspendOnPooledThread { service.drain() }
+    fun drainDirectly(service: MixDepsSyncService) = runSuspendOnPooledThread {
+        service.drain()
+        service.awaitSaved()
+    }
 
     /**
      * Waits for the Mix deps syncs queued so far, such as by a fixture's own `mix.exs`, `_build` and `deps` files, so

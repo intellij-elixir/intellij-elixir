@@ -21,7 +21,6 @@ import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.events.VFileCreateEvent
-import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.common.runAll
 import com.intellij.ui.UIBundle
 import com.intellij.ui.dsl.builder.panel
@@ -34,7 +33,9 @@ import org.elixir_lang.junit.logs.expectErrors
 import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.junit.onPooledThread
 import org.elixir_lang.junit.writtenFolder
+import org.elixir_lang.mix.Project.saveModules
 import org.elixir_lang.mix.project.assertBuildsUnder
+import org.elixir_lang.mix.sync.MixSyncTestHelpers.runSuspendOnPooledThread
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.sdk.SdkDetectionContext
 import org.elixir_lang.sdk.SdkFixtures
@@ -127,7 +128,8 @@ class NewModuleTest : HeavyTestCase() {
 
         wizard.commit(sdk)
 
-        PlatformTestUtil.saveProject(project, true)
+        // One save at a time: beside the pick's own, another returns before the module's file is written.
+        runSuspendOnPooledThread { saveModules(project) }
         assertTrue("no module file at <location>/extra/extra.iml", Files.isRegularFile(Path.of(wizard.location, "extra", "extra.iml")))
     }
 

@@ -7,6 +7,7 @@ import com.intellij.facet.impl.FacetUtil
 import com.intellij.ide.projectView.impl.ProjectRootsUtil
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.fileTypes.FileTypeRegistry
@@ -34,6 +35,8 @@ import com.intellij.util.concurrency.annotations.RequiresEdt
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.concurrency.annotations.RequiresWriteLock
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.elixir_lang.Facet
 import org.elixir_lang.isElixirModule
@@ -55,6 +58,12 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.Callable
+
+/** The plugin's saves of a project, one at a time: the platform lets two write the same file at once, which fails on Windows. */
+@Service(Service.Level.PROJECT)
+private class Saving {
+    val mutex = Mutex()
+}
 
 object Project {
     const val MIX_EXS = "mix.exs"
@@ -281,11 +290,13 @@ object Project {
         }
 
     /**
-     * Saves [project] once its modules are made or changed as it opens. Until then a close that cancels a running
-     * autosave loses their unsaved changes, and with them the module files.
+     * Saves [project] once its modules are made or changed. Until then a close that cancels a running autosave, or the
+     * platform reading a module file again, loses their unsaved changes. It isn't left to the platform's queue
+     * (`SaveAndSyncHandler`), which takes no project's save while a save of every project waits in it. Never awaited under
+     * a modal progress in a project already open: the save it waits its turn behind may need the EDT.
      */
     suspend fun saveModules(project: Project) {
-        saveSettings(project, forceSavingAllSettings = true)
+        project.service<Saving>().mutex.withLock { saveSettings(project, forceSavingAllSettings = true) }
     }
 
     /** Syncs the Mix dependency libraries once [modules] are in [project], as [onceInProject] waits for them. */
