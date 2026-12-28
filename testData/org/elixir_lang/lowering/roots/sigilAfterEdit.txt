@@ -1,0 +1,10 @@
+3	call	`if a, do: :b, else: {:c, 1}`	{if,[{line,3}],[{a,[{line,3}],nil},[{do,b},{else,{c,1}}]]}
+3	functionName	`if`	if
+3	functionName	`a`	a
+3	keywordKey	`do`	do
+3	keywordValue	`:b`	b
+3	atom	`:b`	b
+3	keywordKey	`else`	else
+3	keywordValue	`{:c, 1}`	{c,1}
+3	tuple	`{:c, 1}`	{c,1}
+3	atom	`:c`	c

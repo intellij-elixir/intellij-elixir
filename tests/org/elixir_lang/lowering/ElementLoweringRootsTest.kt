@@ -7,7 +7,7 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.PlatformTestCase
-import org.elixir_lang.injection.ElixirSigilInjector
+import org.elixir_lang.model.psi.config.withSigilInjection
 import org.elixir_lang.psi.ElementFactory
 import org.elixir_lang.psi.HeredocLiteral
 
@@ -24,10 +24,7 @@ class ElementLoweringRootsTest : PlatformTestCase() {
         myFixture.configureByFile("plain.ex")
         RootGoldens.assertQuotes("plain", myFixture.file)
 
-        WriteCommandAction.runWriteCommandAction(project) {
-            myFixture.editor.document.insertString(0, "\n\n")
-            PsiDocumentManager.getInstance(project).commitDocument(myFixture.editor.document)
-        }
+        insertTwoLines(0)
 
         RootGoldens.assertQuotes("plainAfterEdit", myFixture.file)
     }
@@ -42,6 +39,15 @@ class ElementLoweringRootsTest : PlatformTestCase() {
         RootGoldens.assertQuotes("heex", myFixture.file.viewProvider.getPsi(ElixirLanguage))
     }
 
+    fun testAnEditMovesTheLinesInHeex() {
+        myFixture.configureByFile("template.html.heex")
+        RootGoldens.assertQuotes("heex", myFixture.file.viewProvider.getPsi(ElixirLanguage))
+
+        insertTwoLines(0)
+
+        RootGoldens.assertQuotes("heexAfterEdit", myFixture.file.viewProvider.getPsi(ElixirLanguage))
+    }
+
     fun testDocExample() {
         myFixture.configureByFile("doc.ex")
         val heredoc = PsiTreeUtil.findChildrenOfType(myFixture.file, HeredocLiteral::class.java).first()
@@ -53,14 +59,14 @@ class ElementLoweringRootsTest : PlatformTestCase() {
         RootGoldens.assertQuotes("doc", injected.singleOrNull())
     }
 
-    fun testTemplateSigil() {
-        InjectedLanguageManager.getInstance(project).registerMultiHostInjector(ElixirSigilInjector(), testRootDisposable)
-        myFixture.configureByFile("sigil.ex")
-        val injected = InjectedLanguageManager.getInstance(project)
-            .findInjectedElementAt(myFixture.file, myFixture.file.text.indexOf(":b"))
-            ?.containingFile
+    fun testTemplateSigil() = withSigilFile { RootGoldens.assertQuotes("sigil", inSigil()) }
 
-        RootGoldens.assertQuotes("sigil", injected?.viewProvider?.getPsi(ElixirLanguage))
+    fun testAnEditInATemplateSigilMovesTheLines() = withSigilFile {
+        RootGoldens.assertQuotes("sigil", inSigil())
+
+        insertTwoLines(myFixture.file.text.indexOf("    <div>"))
+
+        RootGoldens.assertQuotes("sigilAfterEdit", inSigil())
     }
 
     fun testCompletionCopy() {
@@ -70,5 +76,24 @@ class ElementLoweringRootsTest : PlatformTestCase() {
 
     fun testDocumentationLinkFile() {
         RootGoldens.assertQuotes("documentationLink", ElementFactory.createFile(project, ":lists"))
+    }
+
+    /** [test], with `sigil.ex`, whose `~H` is injected, in the editor. */
+    private fun withSigilFile(test: () -> Unit) = myFixture.withSigilInjection {
+        myFixture.configureByFile("sigil.ex")
+        test()
+    }
+
+    /** The Elixir injected in the editor's `~H`. */
+    private fun inSigil(): PsiFile? =
+        InjectedLanguageManager.getInstance(project)
+            .findInjectedElementAt(myFixture.file, myFixture.file.text.indexOf(":b"))
+            ?.containingFile?.viewProvider?.getPsi(ElixirLanguage)
+
+    private fun insertTwoLines(offset: Int) {
+        WriteCommandAction.runWriteCommandAction(project) {
+            myFixture.editor.document.insertString(offset, "\n\n")
+            PsiDocumentManager.getInstance(project).commitDocument(myFixture.editor.document)
+        }
     }
 }
