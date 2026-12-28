@@ -82,16 +82,19 @@ internal object KeyAtom {
 
     /**
      * The env that names [element], whose [place] is [at]; `null` where the expansion [expanded] did not reach [at], and
-     * in a template's file.
+     * in a template's file where the env [TemplateRun] reads [element] in isn't known.
      */
     @RequiresReadLock
     private fun env(element: PsiElement, at: PsiElement, expanded: Expanded): Env? {
-        if (expanded.template != null) return null
+        val sigil = (at as? Sigil)?.takeIf { element.containingFile != it.containingFile }
+        val reading = if (sigil != null || expanded.template != null) TemplateRun.reading(element, sigil) else null
+        val placed = (reading as? TemplateRun.Reading.In)?.placed
 
-        return (at as? Sigil)
-            ?.takeIf { element.containingFile != it.containingFile }
-            ?.let { (TemplateRun.reading(element, it) as? TemplateRun.Reading.In)?.placed?.env }
-            ?: expanded.indexed.envs.atReached(at.textRange)
+        return if (expanded.template != null) {
+            placed?.takeIf { it.uncertain == null }?.env
+        } else {
+            placed?.env ?: expanded.indexed.envs.atReached(at.textRange)
+        }
     }
 
     /**
@@ -151,7 +154,7 @@ internal object KeyAtom {
         fun lowering(element: PsiElement): Lowering? =
             when (val elementFile = element.containingFile) {
                 file -> indexed.lowering
-                is ElixirFile -> Lowering.of(elementFile, indexed.lowering.languageLevel)
+                is ElixirFile -> Lowering.held(elementFile, indexed.lowering.languageLevel)
                 else -> null
             }
     }

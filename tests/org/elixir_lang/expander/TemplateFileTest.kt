@@ -388,6 +388,19 @@ class TemplateFileTest : DemoTemplateTestCase() {
         assertEquals("page.ex:7", goToIn(Form.EMBEDDED, "{f<caret>mt(1)"))
     }
 
+    /** `Mailer` is `Demo.Mailer` as the owner's `alias` has it, whose setting is in `config.exs`. */
+    fun testAConfigKeyNamedThroughTheOwnersAliasGoesToItsSetting() = assertGoesToTheMailersSetting("")
+
+    fun testAConfigKeyNamedThroughTheOwnersAliasAfterAQualifiedCallGoesToItsSetting() =
+        assertGoesToTheMailersSetting("{Integer.to_string(@n)}")
+
+    fun testAConfigKeyAfterTheTemplatesOwnAliasGoesToItsSetting() {
+        demo() ?: return
+        page("<% alias Second.Repo %>{Application.get_env(:demo, :generators)}")
+
+        assertEquals("config.exs:25", goToIn(Form.EMBEDDED, "(:demo, :gene<caret>rators)"))
+    }
+
     /** The `~H` is at the offsets in the template that the call that compiles it is at in the owner. */
     fun testACallInATildeHInATemplateFileAnswersFromTheIndex() {
         demo() ?: return
@@ -491,6 +504,13 @@ class TemplateFileTest : DemoTemplateTestCase() {
         edit()
 
         assertEquals("helping.ex:2", goTo())
+    }
+
+    private fun assertGoesToTheMailersSetting(before: String) {
+        demo() ?: return
+        page("<p>$before{Application.get_env(:demo, Mailer)}</p>", "alias Demo.Mailer")
+
+        assertContainsElements(goToIn(Form.EMBEDDED, "(:demo, Mai<caret>ler)").lines(), "config.exs:50")
     }
 
     /** In the env above the call that compiles the template, `Repo` is `First.Repo`, and the `alias` below it is of another. */
