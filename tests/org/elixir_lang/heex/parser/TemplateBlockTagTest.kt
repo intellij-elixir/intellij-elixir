@@ -194,6 +194,20 @@ class TemplateBlockTagTest : PlatformTestCase() {
         assertEmpty(failures.joinToString("\n"), failures)
     }
 
+    fun testEmptyBraces() {
+        val rows = listOf("<p>a {} b</p>", "<p>%{}</p>", "<p id={}>x</p>", "<p>{ }</p>", "<p>{# c\n}</p>")
+        val failures = myFixture.withSigilInjection {
+            listOf(Host.HEEX, Host.H_SIGIL).flatMap { host ->
+                rows.mapNotNull { row ->
+                    val count = errors(template(host, row))
+                    "${host.name}: ${row.replace("\n", "\\n")}: $count errors".takeIf { count != 0 }
+                } + listOfNotNull("${host.name}: `{` alone has no error".takeIf { errors(template(host, "<p>{</p>")) == 0 })
+            }
+        }
+
+        assertEmpty(failures.joinToString("\n"), failures)
+    }
+
     private fun assertParses(sources: List<String>, heexOnly: List<String> = emptyList()) =
         assertEach(sources, heexOnly) { errors -> "$errors errors".takeIf { errors != 0 } }
 
