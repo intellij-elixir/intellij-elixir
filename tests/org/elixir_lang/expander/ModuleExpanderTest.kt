@@ -2,6 +2,7 @@ package org.elixir_lang.expander
 
 import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.psi.PsiElement
+import org.elixir_lang.declaration.NamedFunction
 import org.elixir_lang.language_level.ElixirLanguageFeature.CLAUSES_TAKE_VERSION
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
@@ -2516,7 +2517,7 @@ class ModuleExpanderTest : MacroOutputDepthTestCase() {
                 val observer = object : ExpansionObserver {
                     override fun entering(node: ElixirAst, state: ExState, env: Env) {}
 
-                    override fun dispatched(node: ElixirAst, dispatch: Dispatch) {
+                    override fun dispatched(node: ElixirAst, dispatch: Dispatch, called: NamedFunction) {
                         if (dispatch.receiver in QUOTE_RECEIVERS) calls.add("${dispatch.receiver}.${dispatch.name}/${dispatch.arity}")
                     }
                 }
@@ -3280,7 +3281,7 @@ class ModuleExpanderTest : MacroOutputDepthTestCase() {
                 val observer = object : ExpansionObserver {
                     override fun entering(node: ElixirAst, state: ExState, env: Env) {}
 
-                    override fun dispatched(node: ElixirAst, dispatch: Dispatch) {
+                    override fun dispatched(node: ElixirAst, dispatch: Dispatch, called: NamedFunction) {
                         events += render(dispatch)
                     }
                 }

@@ -8,6 +8,7 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.system.OS
 import org.elixir_lang.NameArity
+import org.elixir_lang.declaration.NamedFunction
 import org.elixir_lang.expander.ExpansionResult.Ended
 import org.elixir_lang.expander.ExpansionResult.Owner
 import org.elixir_lang.expander.ProbeHarness.Tag
@@ -1320,7 +1321,7 @@ internal class ExpansionProbes(
             }
 
             standing.remove(node)?.let {
-                dispatched(node, it)
+                dispatched(node, it, it.function)
                 counters.next(env.module)
             }
 
@@ -1359,8 +1360,8 @@ internal class ExpansionProbes(
             capturing = capture
         }
 
-        override fun dispatched(node: ElixirAst, dispatch: Dispatch) {
-            tap?.dispatched(node, dispatch)
+        override fun dispatched(node: ElixirAst, dispatch: Dispatch, called: NamedFunction) {
+            tap?.dispatched(node, dispatch, called)
 
             val recorder = recorder(node)
             val nodes = listOfNotNull(node, retraced(capturing, node, dispatch, level))

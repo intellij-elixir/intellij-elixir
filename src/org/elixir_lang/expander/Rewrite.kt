@@ -27,15 +27,6 @@ internal fun inline(module: String, name: String, arity: Int, level: ElixirLangu
     INLINED[Triple(module, name, arity)]?.takeIf { it.isIn(level) }?.let { it.erlangModule to it.erlangName }
 
 /**
- * The modules whose [name]/[arity] [inline] compiles to [receiver].[inlinedName] at [level]: what a call of [name]
- * dispatched there was a call of. `Port.demonitor` and `Process.demonitor` compile to the same function.
- */
-internal fun inlinedFrom(receiver: String, inlinedName: String, name: String, arity: Int, level: ElixirLanguageLevel): List<String> =
-    INLINED.values
-        .filter { it.name == name && it.arity == arity && it.erlangModule == receiver && it.erlangName == inlinedName && it.isIn(level) }
-        .map(Inlined::module)
-
-/**
  * `elixir_rewrite:rewrite/5`'s receiver and name change: the call [module].[name]/[arity] becomes at [level], or `null`
  * where it is kept.
  */

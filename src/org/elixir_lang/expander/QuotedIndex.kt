@@ -3,6 +3,7 @@ package org.elixir_lang.expander
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.util.SmartList
+import org.elixir_lang.declaration.NamedFunction
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Meta
 import java.util.IdentityHashMap
@@ -26,6 +27,8 @@ internal class QuotedIndex {
          */
         var counter: Env.Counter?,
         var dispatch: Dispatch? = null,
+        /** The function [dispatch] is a call of, before `inline/3`. */
+        var called: NamedFunction? = null,
     )
 
     /** Each file's entries, by where in it their nodes are written. */
@@ -75,9 +78,10 @@ internal class QuotedIndex {
         capture = byNode?.get(amp)
     }
 
-    fun dispatched(node: ElixirAst, dispatch: Dispatch) {
+    fun dispatched(node: ElixirAst, dispatch: Dispatch, called: NamedFunction) {
         (byNode?.get(node) ?: capture)?.takeIf { it.dispatch == null }?.let { entry ->
             entry.dispatch = dispatch
+            entry.called = called
             // A capture's call, built from its argument, holds the qualifier the capture doesn't.
             if (entry.counter == null && node is ElixirAst.Call) entry.counter = qualifierCounter(node)
         }
@@ -124,7 +128,7 @@ internal class QuotedIndex {
             bodies[place]?.let { it.file == file && it.origin.contains(range) } == true &&
                 entries.any { definesModule(it.dispatch) } -> emptyList()
             place in captures -> entries
-            else -> entries.map { it.copy(dispatch = null) }
+            else -> entries.map { it.copy(dispatch = null, called = null) }
         }
     }
 }

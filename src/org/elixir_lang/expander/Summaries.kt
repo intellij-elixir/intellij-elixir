@@ -172,7 +172,7 @@ internal fun macro(
     checkDeprecated(dispatch, node, env, run)
 
     return summarised(dispatch, node, state, env, run, stopGenerated, opaque = { it }) { summary ->
-        run.observer.dispatched(node, dispatch)
+        run.observer.dispatched(node, dispatch, dispatch.function)
 
         summary.expand(dispatch, node, state, env, run)
     }

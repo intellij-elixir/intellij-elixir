@@ -275,7 +275,7 @@ private fun expandMacro(dispatch: Dispatch, call: ElixirAst.Call, state: ExState
         opaque = { MacroExpanded.Stopped(it) },
     ) { summary ->
         val expanded = { output: () -> Summary.Output ->
-            run.observer.dispatched(call, dispatch)
+            run.observer.dispatched(call, dispatch, dispatch.function)
 
             when (val built = output()) {
                 is Summary.Output.Built -> {

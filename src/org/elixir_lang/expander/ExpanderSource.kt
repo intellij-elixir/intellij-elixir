@@ -662,9 +662,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * What [use], code a `quote` returns ([isQuoted]), reaches in each module the quote's code is expanded in, read
      * from the [QuotedIndex] of each file [QuoteInjectors] finds injecting the quote's module; never the quote's own
      * module. A file whose pass [Reads] doesn't hold yet is a [Uncertain.MODULE] gap. Injectors that reach the same
-     * definitions give them plainly, and ones that differ each [Uncertain.OPAQUE], as does a remote dispatch that more than
-     * one module's function is inlined to ([calledModules]); none placing [use] is no known absence, an [Uncertain.OPAQUE]
-     * gap.
+     * definitions give them plainly, and ones that differ each [Uncertain.OPAQUE]; none placing [use] is no known absence,
+     * an [Uncertain.OPAQUE] gap.
      */
     private fun unionWhereQuoted(
         at: At,
@@ -673,18 +672,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         arity: Int?,
         placed: List<QuotePlacement> = placements(at, use.textRange),
     ): List<Reached> {
-        val level = at.inputs.level
-
         // What [target]'s body, as [injector]'s file holds it, defines.
         fun inBody(injector: At, target: String?): List<Reached>? =
             target?.let { injectedIn(injector, it, name) }?.flatMap { held(injector, it, name, arity, remote = false, emptySet()) }
-
-        // What [modules] define, each marked where the dispatch may be a call of more than one of them.
-        fun inModules(injector: At, modules: List<String>): List<Reached> {
-            val reached = modules.flatMap { inModule(injector, it, name, arity, imports = false, emptySet()) }
-
-            return if (modules.size > 1) opaque(at, reached, Reached::marked) else reached
-        }
 
         return whereQuoted(at, placed, Reached::defined, Reached::marked) { injector, file, entry ->
             val dispatch = entry.dispatch
@@ -694,7 +684,11 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                 null -> inBody(injector, entry.module)
                 Dispatch.Kind.LOCAL_FUNCTION, Dispatch.Kind.LOCAL_MACRO -> inBody(injector, dispatch.receiver)
                 Dispatch.Kind.REMOTE_FUNCTION, Dispatch.Kind.REMOTE_MACRO ->
-                    if (use is Qualified) inModules(injector, calledModules(dispatch, name, level)) else null
+                    if (use is Qualified) {
+                        entry.called?.let { inModule(injector, it.module, name, arity, imports = false, emptySet()) }
+                    } else {
+                        null
+                    }
                 Dispatch.Kind.IMPORTED_FUNCTION, Dispatch.Kind.IMPORTED_MACRO ->
                     imported(injector, file, entry.imports, name, arity, emptySet())
             }
@@ -848,13 +842,6 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         return reached.map { marked(it, Uncertain.OPAQUE) }
     }
-
-    /**
-     * The modules [dispatch], to another module, calls [name] of: a dispatch names the function a call is inlined to, so
-     * the modules whose [name] [inline] compiles to it, else its receiver.
-     */
-    private fun calledModules(dispatch: Dispatch, name: String?, level: ElixirLanguageLevel): List<String> =
-        name?.let { inlinedFrom(dispatch.receiver, dispatch.name, it, dispatch.arity, level) }.orEmpty().ifEmpty { listOf(dispatch.receiver) }
 
     /** The definitions of [name] in [module]'s body as [at]'s file's expansion holds it at [at]. */
     private fun injectedIn(at: At, module: String, name: String?): List<Defined> =

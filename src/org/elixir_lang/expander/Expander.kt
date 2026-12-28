@@ -480,11 +480,11 @@ internal class Run(
     val names = NameTies()
 
     /**
-     * [node] dispatches as [dispatch], as [observer] is told. [names] is told the function [called], before `inline/3`.
+     * [node] dispatches as [dispatch], a call of [called] before `inline/3`, as [observer] and [names] are told.
      */
     fun dispatched(node: ElixirAst, dispatch: Dispatch, called: NamedFunction = dispatch.function) {
         names.dispatched(node, called, origins)
-        observer.dispatched(node, dispatch)
+        observer.dispatched(node, dispatch, called)
     }
 
     /** The atoms the run's code has seen, which `binary_to_existing_atom` finds: the VM's, whichever unit's code made one. */

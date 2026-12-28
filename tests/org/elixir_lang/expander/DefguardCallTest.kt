@@ -8,6 +8,7 @@ import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.openapi.application.ReadAction
 import com.intellij.psi.PsiFileFactory
 import org.elixir_lang.ElixirLanguage
+import org.elixir_lang.declaration.NamedFunction
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.inspect
 import org.elixir_lang.psi.ElixirFile
@@ -138,7 +139,7 @@ class DefguardCallTest : SdkProbeTestCase(accounting = true) {
             awaiting.clear()
         }
 
-        override fun dispatched(node: ElixirAst, dispatch: Dispatch) {
+        override fun dispatched(node: ElixirAst, dispatch: Dispatch, called: NamedFunction) {
             if (dispatch.kind in MACROS) awaiting += node
         }
     }

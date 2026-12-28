@@ -1,5 +1,7 @@
 package org.elixir_lang.expander
 
+import org.elixir_lang.declaration.NamedFunction
+
 /** What an [ExpansionObserver] is told, and in what order, as the expander reaches each node. */
 class ExpansionObserverTest : ExpanderTestCase() {
     fun testEachNodeIsEnteredBeforeItsChildrenAndALiteralArgumentIsNot() {
@@ -146,7 +148,7 @@ class ExpansionObserverTest : ExpanderTestCase() {
                         if (node.meta.origin.substring(code) == QUOTE) left++
                     }
 
-                    override fun dispatched(node: org.elixir_lang.lowering.ElixirAst, dispatch: Dispatch) {
+                    override fun dispatched(node: org.elixir_lang.lowering.ElixirAst, dispatch: Dispatch, called: NamedFunction) {
                         dispatched.add(render(dispatch))
                     }
                 }
