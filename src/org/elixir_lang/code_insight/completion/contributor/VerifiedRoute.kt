@@ -10,7 +10,6 @@ import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementBuilder
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.project.DumbService
-import com.intellij.openapi.util.TextRange
 import com.intellij.patterns.PlatformPatterns.psiElement
 import com.intellij.psi.PsiFile
 import com.intellij.util.ProcessingContext
@@ -133,13 +132,13 @@ private fun paths(sigil: Sigil, original: PsiFile): List<String>? {
     val (router, inputs) = if (host != null) {
         val run = TemplateRun.of(host) ?: return null
 
-        run.indexed.routerAt(run.sigil) to run.inputs
+        run.result?.let(::routerOf) to run.inputs
     } else {
         val file = sigil.containingFile as? ElixirFile ?: return null
 
         when (val answer = SdkInputs.getInstance(project).inputsFor(file)) {
             is SdkInputs.Answer.Ready ->
-                ProjectModules.getInstance(project).indexed(file, answer.inputs).routerAt(sigil.textRange) to answer.inputs
+                ProjectModules.getInstance(project).indexed(file, answer.inputs).resultAt(sigil.textRange)?.let(::routerOf) to answer.inputs
             SdkInputs.Answer.Template -> {
                 val owner = warmUp.ownerHeld(asker) as? ProjectModules.TemplateOwner.Module ?: return null
 
@@ -152,10 +151,6 @@ private fun paths(sigil: Sigil, original: PsiFile): List<String>? {
 
     return (located as? ProjectModules.Located.Source)?.result?.let(::routePaths)
 }
-
-/** The router the module at [range] names in `@router`. */
-private fun ProjectModules.Indexed.routerAt(range: TextRange): String? =
-    envs.at(range).module?.let { expansion.resultAt(it, range) }?.let(::routerOf)
 
 /** The path of each route [router]'s `@phoenix_routes` holds when its body ends. */
 private fun routePaths(router: ExpansionResult): List<String>? = router.routes?.map { it.path ?: return null }

@@ -117,6 +117,10 @@ class TemplateSigilTest : DemoTemplateTestCase() {
         assertContainsElements(myFixture.shownLookup().items.map { it.lookupString }, "upcase")
     }
 
+    fun testCompletionInATildeHReadsItsTextAndNotAnEarlierCompletions() = assertOffersSecondRepo(afterAnother = true)
+
+    fun testCompletionInATildeHAfterAMacroTheHostRequiresOffersTheMacrosAlias() = assertOffersSecondRepo(afterAnother = false)
+
     /** `max` as the module's `import`s leave it: `P3`'s, `Kernel`'s being excepted. */
     fun testCompletionInATildeHOffersTheImportedNameAndNotTheExceptedKernelOne() {
         demo() ?: return
@@ -571,6 +575,9 @@ class TemplateSigilTest : DemoTemplateTestCase() {
 
         assertEquals("off: config.exs:25\non: config.exs:25", landed.joinToString("\n"))
     }
+
+    private fun assertOffersSecondRepo(afterAnother: Boolean) =
+        assertOffersSecondRepo(CALLER, afterAnother) { held(host(it, "alias First.Repo\n  require Helpers")) }
 
     /** `lib/caller.ex`: a module of the demo's HTML helpers, [setup] and [body], whose `render/1` is a `~H` of [template]. */
     private fun host(template: String, setup: String = "", body: String = ""): PsiFile =

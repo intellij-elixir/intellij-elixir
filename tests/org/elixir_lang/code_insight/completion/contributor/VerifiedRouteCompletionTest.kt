@@ -322,6 +322,23 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         assertEquals("$NAME: none", row(row))
     }
 
+    /** A module that only reads a template's text, whose router differs from its owner's, doesn't take the owner's routes away. */
+    fun testATemplateAnotherModuleReadsOffersItsOwnersRoutes() {
+        demo() ?: return
+        val row = template("digested")
+        warm(ROWS[1])
+        held(owner("Digested", ROUTE_SHAPES_ROUTER, "digested"))
+        held(
+            demoFile(
+                "lib/assets.ex",
+                "defmodule Assets do\n  use Phoenix.VerifiedRoutes, endpoint: DemoWeb.Endpoint, router: DemoWeb.Router\n\n" +
+                    "  @digest File.read!(Path.expand(\"digested/page.html.heex\", __DIR__))\nend\n",
+            )
+        )
+
+        assertEquals("$NAME: $SHAPES_ROUTES", rowHeld(row))
+    }
+
     /** A template whose owner has no `@router` offers nothing. */
     fun testATemplateWhoseOwnerHasNoRouterOffersNothing() {
         demo() ?: return

@@ -1,6 +1,8 @@
 package org.elixir_lang.expander
 
+import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.util.TextRange
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.CachedValueProvider
@@ -13,6 +15,7 @@ import org.elixir_lang.declaration.Uncertain
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.Lowering
+import org.elixir_lang.lowering.textStamp
 import org.elixir_lang.model.psi.config.KeyAtom
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirFile
@@ -30,43 +33,53 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * The run of [file], which holds a template sigil at [sigil], with [inputs]. Elixir compiles the template where the sigil
- * is, so the template's Elixir is read in the env there.
+ * The run of [file], which compiles a template, with [inputs]. Elixir compiles a template sigil where it is, and a
+ * template's file where a call compiles it, so the template's Elixir is read in the env there, [placed].
+ *
+ * @param compiledAt where the sigil is, or each call that compiles the template's file
+ * @param holdsTemplate whether the expansion of each of [compiledAt] is known to hold the template's own Elixir
+ * @param template the template's file, `null` for a sigil
  */
 internal class TemplateRun private constructor(
     val file: ElixirFile,
-    val sigil: TextRange,
     val inputs: ProjectModules.Inputs,
     val indexed: ProjectModules.Indexed,
+    private val placed: EnvIndex.Placed,
+    result: Lazy<ExpansionResult?>,
+    private val compiledAt: List<TextRange>,
+    private val holdsTemplate: Boolean,
+    private val template: VirtualFile?,
 ) {
-    private val holder = ProjectModules.getInstance(file.project)
+    /** The result of the module that compiles the template, `null` outside a module. */
+    val result: ExpansionResult? by result
 
-    /** The lowering of each template expanded here, which reads the whole of its text to start. */
-    private val lowerings = ConcurrentHashMap<PsiFile, Lowering>()
-
-    /** What [expanded] gave for each element, and the env it was expanded in. */
-    private val expansions = ConcurrentHashMap<PsiElement, Pair<Env, Env?>>()
-
-    /** The env at the sigil. */
-    private val placed: EnvIndex.Placed get() = indexed.envs.placed(sigil)
+    /** Where [file] first compiles the template. */
+    val range: TextRange get() = compiledAt.first()
 
     /** How an element of a template is read. */
     sealed interface Reading {
-        /** In [placed]'s env, in [run], which expanded the sigil as a macro's call. */
+        /** In [placed]'s env, in [run], in which a macro compiled the template. */
         class In(val run: TemplateRun, val placed: EnvIndex.Placed) : Reading
 
-        /** Nothing compiled the template: no run is read, or none expanded the sigil as a macro's call. */
+        /** Nothing is known to have compiled the template: no run is read, or no macro compiled it in that run. */
         data object NotCompiled : Reading
 
         /** The template's own Elixir may change what the element names, in a way that isn't read. */
         data object ChangedByTemplate : Reading
     }
 
-    /** Whether the run saw an alias or an import change. */
-    private val sawAChange: Boolean get() = indexed.envs.renames(sigil)
+    /** Whether the template's file has an edit that isn't saved, which the run didn't read. */
+    private val isEdited: Boolean get() = template != null && FileDocumentManager.getInstance().isFileModified(template)
 
-    /** Whether every name in the template is read in the env at the sigil: the run read it all, and nothing in it changed one. */
-    private val keepsNames: Boolean get() = !sawAChange && indexed.envs.finished(sigil)
+    /** Whether the run saw an alias or an import change. */
+    private val sawAChange: Boolean get() = !holdsTemplate || compiledAt.any(indexed.envs::renames)
+
+    /** Whether every name in the template is read in [placed]: the run read it all as it is now, and nothing in it changed one. */
+    private val keepsNames: Boolean get() = !isEdited && !sawAChange && compiledAt.all(indexed.envs::finished)
+
+    /** Whether [module] may be required somewhere in the template, as [EnvIndex.mayRequire] has it. */
+    fun mayRequire(module: String): Boolean =
+        isEdited || !holdsTemplate || compiledAt.any { indexed.envs.mayRequire(it, module) }
 
     /** What a call in the template does to the env it is called in. */
     private enum class Effect {
@@ -79,60 +92,25 @@ internal class TemplateRun private constructor(
         /** It is a macro's, which the expander can't expand. */
         OPAQUE,
 
-        /** It is a macro's of the sigil's own module, which only that module's run expands, or this thread can't expand it. */
+        /**
+         * It is a macro's of the template's own module, which only that module's run expands, or this thread can't expand
+         * it.
+         */
         UNKNOWN,
-    }
-
-    /** What [call], in the template, does to [env], the one it is called in. */
-    @RequiresReadLock
-    private fun effect(call: Call, env: Env, names: ModuleNames): Effect {
-        val name = call.functionName()?.takeUnless { call.isModuleAttributeNameElement() } ?: return Effect.NONE
-        val called = NameArity(name, call.resolvedFinalArity())
-        val module = if (call is Qualified) {
-            names.named(call.qualifier())?.module?.takeIf { callRequires(it, env, requiredMeta = false) }
-        } else {
-            when (val match = findImportByNameArity(LIST_META, called.name, called.arity, emptyList(), env, inputs.level)) {
-                is ImportMatch.Macro -> match.receiver
-                ImportMatch.None -> env.module
-                else -> null
-            }
-        }
-
-        return when {
-            module == null || module in Env.defaultRequires(inputs.level) -> Effect.NONE
-            module == env.module ->
-                if (indexed.expansion.resultAt(module, sigil)?.table?.get(called)?.kind?.macro == true) Effect.UNKNOWN else Effect.NONE
-            !ExpanderThreads.mayExpand() -> Effect.UNKNOWN.also { ExpanderWarmUp.getInstance(file.project).declined() }
-            isMacro(module, called.name, called.arity, required = true, { holder.exports(file, it, inputs) }, inputs.level) == false ->
-                Effect.NONE
-            else -> when (expanded(if (CallImpl.isPipedInto(call)) call.parent else call, env)) {
-                null -> Effect.OPAQUE
-                env -> Effect.NONE
-                else -> Effect.CHANGES
-            }
-        }
-    }
-
-    /**
-     * The env [written], in the template, leaves once expanded in [env]; `null` where its expansion goes no further, or it
-     * wasn't expanded yet and this thread can't.
-     */
-    @RequiresReadLock
-    private fun expanded(written: PsiElement, env: Env): Env? {
-        expansions[written]?.let { (from, to) -> if (from === env) return to }
-        if (!ExpanderThreads.mayExpand()) return null.also { ExpanderWarmUp.getInstance(file.project).declined() }
-        val template = written.containingFile as ElixirFile
-        val lowered = lowerings.getOrPut(template) { Lowering.of(template, inputs.level) }.lower(written)
-        val expansion = holder.expand(lowered, env, inputs, file, clauses = { holder.clauses(file, it, inputs) })
-
-        return (expansion as? Expansion.Expanded)?.env.also { expansions[written] = env to it }
     }
 
     /**
      * What a template's own Elixir does to the names after it: where it first may change an alias, as [aliasStore] says,
      * or bring in a function or macro, and the env each macro [run]'s env brings in leaves.
      */
-    private class OwnElixir(template: PsiFile, private val run: TemplateRun?, level: ElixirLanguageLevel) {
+    private class OwnElixir(template: PsiFile, private val run: TemplateRun?, private val level: ElixirLanguageLevel) {
+        private val holder = ProjectModules.getInstance(template.project)
+
+        private val lowering by lazy { Lowering.held(template as ElixirFile, level) }
+
+        /** What [expanded] gave for each element, and the env it was expanded in. */
+        private val expansions = ConcurrentHashMap<PsiElement, Pair<Env, Env?>>()
+
         private val names = ModuleNames(level) { name ->
             if (run == null) {
                 LexicalAliases.named(name, level)?.let { LexicalAliases.Named(it.module, known = true) }
@@ -150,7 +128,7 @@ internal class TemplateRun private constructor(
         /** Where the first call that may leave another env, which isn't known, starts. */
         val unknown: Int? = run?.let {
             template.startOfFirst { call ->
-                when (envAt(run, call)?.let { run.effect(call, it, names) }) {
+                when (envAt(run, call)?.let { effect(run, call, it) }) {
                     Effect.NONE -> false
                     Effect.CHANGES -> false.also { changing += call }
                     Effect.OPAQUE -> false.also { opaque = opaque ?: call.textRange.startOffset }
@@ -163,9 +141,53 @@ internal class TemplateRun private constructor(
         private val aliasesChange: Int? = template.startOfFirst { it.isUnknown() || aliasStore(it, names) != AliasStore.NONE }
         private val namesBroughtIn: Int? = template.startOfFirst { it.isUnknown() || mayBringNamesIn(it) }
 
+        /** What [call] does to [env], the one it is called in. */
+        @RequiresReadLock
+        private fun effect(run: TemplateRun, call: Call, env: Env): Effect {
+            val name = call.functionName()?.takeUnless { call.isModuleAttributeNameElement() } ?: return Effect.NONE
+            val called = NameArity(name, call.resolvedFinalArity())
+            val module = if (call is Qualified) {
+                names.named(call.qualifier())?.module?.takeIf { callRequires(it, env, requiredMeta = false) }
+            } else {
+                when (val match = findImportByNameArity(LIST_META, called.name, called.arity, emptyList(), env, level)) {
+                    is ImportMatch.Macro -> match.receiver
+                    ImportMatch.None -> env.module
+                    else -> null
+                }
+            }
+
+            return when {
+                module == null || module in Env.defaultRequires(level) -> Effect.NONE
+                module == env.module ->
+                    if (run.result?.table?.get(called)?.kind?.macro == true) Effect.UNKNOWN else Effect.NONE
+                !ExpanderThreads.mayExpand() -> Effect.UNKNOWN.also { ExpanderWarmUp.getInstance(run.file.project).declined() }
+                isMacro(module, called.name, called.arity, required = true, { holder.exports(run.file, it, run.inputs) }, level) == false ->
+                    Effect.NONE
+                else -> when (expanded(run, if (CallImpl.isPipedInto(call)) call.parent else call, env)) {
+                    null -> Effect.OPAQUE
+                    env -> Effect.NONE
+                    else -> Effect.CHANGES
+                }
+            }
+        }
+
+        /**
+         * The env [written] leaves once expanded in [env]; `null` where its expansion goes no further, or it wasn't
+         * expanded yet and this thread can't.
+         */
+        @RequiresReadLock
+        private fun expanded(run: TemplateRun, written: PsiElement, env: Env): Env? {
+            expansions[written]?.let { (from, to) -> if (from === env) return to }
+            if (!ExpanderThreads.mayExpand()) return null.also { ExpanderWarmUp.getInstance(run.file.project).declined() }
+            val lowered = lowering.lower(written)
+            val expansion = holder.expand(lowered, env, run.inputs, run.file, clauses = { holder.clauses(run.file, it, run.inputs) })
+
+            return (expansion as? Expansion.Expanded)?.env.also { expansions[written] = env to it }
+        }
+
         /**
          * [envAt] [element], uncertain past a call the expander can't expand where the run saw a change. Where it saw none,
-         * nothing says that call makes one: `render_slot(@x)` can't be expanded outside the sigil's own expansion.
+         * nothing says that call makes one: `render_slot(@x)` can't be expanded outside the template's own expansion.
          */
         @RequiresReadLock
         fun placedAt(element: PsiElement): EnvIndex.Placed? =
@@ -186,7 +208,7 @@ internal class TemplateRun private constructor(
                 .filter { statement -> before.any { statement.textRange.contains(it.textRange) } }
                 .toList()
                 .asReversed()
-                .fold(run.placed.env as Env?) { env, statement -> env?.let { run.expanded(statement, it) } }
+                .fold(run.placed.env as Env?) { env, statement -> env?.let { expanded(run, statement, it) } }
         }
 
         /**
@@ -238,21 +260,65 @@ internal class TemplateRun private constructor(
         @RequiresReadLock
         fun of(sigil: Sigil): TemplateRun? {
             val written = sigil.inOriginalFile()
+            // Where the sigil is in a template's file, that file's own code isn't what the run's offsets are of.
+            val expanded = KeyAtom.expanded(written)?.takeIf { it.template == null } ?: return null
+            val placed = expanded.indexed.envs.placed(written.textRange)
+            val result = lazy { expanded.indexed.resultAt(written.textRange, placed.env) }
 
-            return KeyAtom.expanded(written)?.let { TemplateRun(it.file, written.textRange, it.inputs, it.indexed) }
+            return TemplateRun(
+                expanded.file,
+                expanded.inputs,
+                expanded.indexed,
+                placed,
+                result,
+                listOf(written.textRange),
+                holdsTemplate = true,
+                template = null,
+            )
         }
 
         /**
-         * How [element], in the template [sigil] holds, is read: the one place that is decided. [name] is what is read
-         * there: an alias, a call, or `null` for every name in scope.
+         * The run that compiled the template's file [template], where [module] is the one it was compiled in and
+         * [compiling] is the expansion of that module's file; `null` where nothing in it compiles [template], or where two
+         * calls do in envs of other aliases or imports.
+         */
+        fun of(template: VirtualFile, module: ProjectModules.CompiledIn, compiling: KeyAtom.Expanded): TemplateRun? {
+            val indexed = compiling.indexed
+            val readers = indexed.compilersOf(template).filter { it.module == module }
+            val env = readers.firstOrNull()?.env?.takeIf { first -> readers.all { it.env.namesAs(first) } } ?: return null
+            // A template's calls are its function's, which code that reads the file in the module's body is outside of.
+            val compiled = env.copy(function = env.function ?: IN_TEMPLATE)
+
+            return TemplateRun(
+                compiling.file,
+                compiling.inputs,
+                indexed,
+                EnvIndex.Placed(compiled, null),
+                lazy { env.module?.let(indexed::resultOf) },
+                readers.map { it.call }.distinct(),
+                holdsTemplate = readers.all { it.parser == FileReader.Parser.MACRO },
+                template = template,
+            )
+        }
+
+        /** The function a template compiled in its module's body is read in: nothing asks which it is. */
+        private val IN_TEMPLATE = NameArity("template", 1)
+
+        /**
+         * How [element], in the template [sigil] holds, or in a template's file where that is `null`, is read: the one
+         * place that is decided. [name] is what is read there: an alias, a call, or `null` for every name in scope.
          */
         @RequiresReadLock
-        fun reading(element: PsiElement, sigil: Sigil, name: PsiElement? = element): Reading {
+        fun reading(element: PsiElement, sigil: Sigil?, name: PsiElement? = element): Reading {
             val written = name?.stripAccessExpressionAndParentheses()
             if (written !is ElixirAtom && isElsewhere(element)) return Reading.ChangedByTemplate
-            val run = of(sigil)?.takeIf { it.indexed.envs.expandedAsMacro(it.sigil) } ?: return Reading.NotCompiled
+            val run = if (sigil == null) {
+                KeyAtom.expanded(element)?.template
+            } else {
+                of(sigil)?.takeIf { it.indexed.envs.expandedAsMacro(it.range) }
+            } ?: return Reading.NotCompiled
             if (run.keepsNames || isNamedAlone(written)) return Reading.In(run, run.placed)
-            val own = ownElixir(element.containingFile, sigil, run)
+            val own = ownElixir(element.containingFile, run)
 
             return if (own.changedBefore(written, element.textRange.startOffset)) {
                 Reading.ChangedByTemplate
@@ -266,36 +332,36 @@ internal class TemplateRun private constructor(
          * [Reading.NotCompiled]. That doesn't say so, as this reads every call in the template.
          */
         @RequiresReadLock
-        fun mayRename(element: PsiElement, sigil: Sigil): Boolean {
+        fun mayRename(element: PsiElement): Boolean {
             val written = element.stripAccessExpressionAndParentheses()
 
             return !isNamedAlone(written) &&
-                ownElixir(element.containingFile, sigil, run = null).changedBefore(written, element.textRange.startOffset)
+                ownElixir(element.containingFile, run = null).changedBefore(written, element.textRange.startOffset)
         }
 
         /** Whether [written] is an atom or `__MODULE__`, neither of which is named through an alias or an import. */
         private fun isNamedAlone(written: PsiElement?): Boolean =
             written is ElixirAtom || written is Call && __MODULE__.`is`(written)
 
-        /** Whether [element] is in a `quote` or a module the template writes, whose code isn't run where the sigil is. */
+        /** Whether [element] is in a `quote` or a module the template writes, whose code isn't run with the template's. */
         private fun isElsewhere(element: PsiElement): Boolean = enclosingInFile(element, SyntacticCall::of) != null
 
         /**
          * [template]'s [OwnElixir] in [run], or with no run its module names each as the module [LexicalAliases.named] gives,
          * known or not. The last one read is kept on [template], but not where it may know less than on another thread.
          */
-        private fun ownElixir(template: PsiFile, sigil: Sigil, run: TemplateRun?): OwnElixir {
+        private fun ownElixir(template: PsiFile, run: TemplateRun?): OwnElixir {
             val kept = CachedValuesManager.getCachedValue(template) {
                 CachedValueProvider.Result.create(
                     AtomicReference<Pair<EnvIndex?, OwnElixir>?>(),
                     ProjectModules.getInstance(template.project).heldAnswers,
-                    template,
+                    textStamp(template),
                 )
             }
             val envs = run?.indexed?.envs
             kept.get()?.takeIf { (keptEnvs, _) -> keptEnvs === envs }?.let { (_, own) -> return own }
 
-            return OwnElixir(template, run, run?.inputs?.level ?: ElixirLanguageLevelResolver.languageLevelFor(sigil))
+            return OwnElixir(template, run, run?.inputs?.level ?: ElixirLanguageLevelResolver.languageLevelFor(template))
                 .also { if (it.unknown == null || ExpanderThreads.mayExpand()) kept.set(envs to it) }
         }
     }

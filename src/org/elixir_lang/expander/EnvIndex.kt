@@ -142,10 +142,6 @@ internal class EnvIndex(private val top: Env) {
         return !finished(range) || module in entry.env.requires || entry.alsoRequired?.contains(module) == true
     }
 
-    /** Whether this env and [other] hold the same aliases and imports. */
-    private fun Env.namesAs(other: Env): Boolean =
-        this === other || aliases == other.aliases && functions == other.functions && macros == other.macros
-
     /** [range]'s env as [placed] reads it. */
     fun at(range: TextRange): Env = placed(range).env
 
@@ -268,3 +264,12 @@ internal class EnvIndex(private val top: Env) {
 
     private fun key(start: Int, end: Int): Long = (start.toLong() shl 32) or end.toLong()
 }
+
+/** Whether this env and [other] hold the same aliases and import the same names, wherever each `import` is. */
+internal fun Env.namesAs(other: Env): Boolean =
+    this === other || aliases == other.aliases && functions.nameAs(other.functions) && macros.nameAs(other.macros)
+
+/** An env holds one entry for each module, and which comes first changes no name. */
+private fun List<Env.Imports>.nameAs(other: List<Env.Imports>): Boolean =
+    this === other || size == other.size &&
+        all { entry -> other.any { it.module == entry.module && it.nameArities == entry.nameArities } }

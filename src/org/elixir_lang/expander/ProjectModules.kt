@@ -361,11 +361,28 @@ internal class ProjectModules(private val project: Project) {
         val receivers: ReceiverIndex,
         val lowering: Lowering,
         val quoted: QuotedIndex,
-        val fileReaders: Map<VirtualFile, List<FileReader>>,
+        private val fileReaders: Map<VirtualFile, List<FileReader>>,
         private val loaded: Map<String, ExpansionResult>,
     ) {
         /** [module] as the file's run left it: the definition it loaded, else the last whose run [ended]. */
         fun resultOf(module: String): ExpansionResult? = loaded[module] ?: ended(expansion, module)
+
+        /** The result of the module the code at [range], whose env is [env], is in; `null` outside a module. */
+        fun resultAt(range: TextRange, env: Env = envs.at(range)): ExpansionResult? =
+            env.module?.let { expansion.resultAt(it, range) }
+
+        /** Each module whose body was running where the run read [file]. */
+        fun modulesThatRead(file: VirtualFile): Set<CompiledIn> = fileReaders[file].orEmpty().mapTo(LinkedHashSet()) { it.module }
+
+        /** The code that read [file] and compiles it: a macro's call, which then parsed Elixir. */
+        fun compilersOf(file: VirtualFile): List<FileReader> =
+            fileReaders[file].orEmpty().filter {
+                when (it.parser) {
+                    FileReader.Parser.MACRO -> true
+                    FileReader.Parser.BODY -> envs.expandedAsMacro(it.call)
+                    null -> false
+                }
+            }
     }
 
     /** [file] expanded afresh, with [observer] told what the expansion reaches. Nothing is held. */
@@ -442,22 +459,22 @@ internal class ProjectModules(private val project: Project) {
     private fun store(file: VirtualFile, loaded: Loaded) {
         // Two threads may store one file at once; each one's readers must match the expansion it leaves stored.
         synchronized(storing) {
-            val before = files[file]?.readBy?.keys.orEmpty()
+            val before = files[file]?.read.orEmpty()
             files[file] = loaded
-            for (read in before - loaded.readBy.keys) readers[read]?.remove(file)
-            for (read in loaded.readBy.keys) readers.getOrPut(read) { ConcurrentHashMap.newKeySet() } += file
+            for (read in before - loaded.read) readers[read]?.remove(file)
+            for (read in loaded.read) readers.getOrPut(read) { ConcurrentHashMap.newKeySet() } += file
         }
         stored.incModificationCount()
     }
 
     /** The module a template belongs to, as [ownerHeld] answers it. */
     sealed interface TemplateOwner {
-        /** No current run read the template, or the modules that did name different routers. */
+        /** No current run read the template, or the modules it may belong to name different routers. */
         data object None : TemplateOwner
 
         /**
          * @property router what the module, as its file's expansion under [inputs] compiled it, names in `@router`
-         * @property compiledIn the module, where every run that read the template compiled it in the same one
+         * @property compiledIn the module, `null` where the template may belong to more than one
          */
         class Module(val inputs: Inputs, val router: String?, val compiledIn: CompiledIn?) : TemplateOwner
     }
@@ -467,8 +484,9 @@ internal class ProjectModules(private val project: Project) {
 
     /**
      * The module [template] belongs to, as Elixir expands its code in it: the innermost module whose body was running
-     * where a file's run read it through `file:read_file`, from those files' held expansions under the inputs [inputsOf]
-     * gives each. `null` where one of those files' expansions isn't held, or isn't current; this expands nothing.
+     * where a file's run read it through `file:read_file`, and compiled it where any run did, from those files' held
+     * expansions under the inputs [inputsOf] gives each. `null` where one of those files' expansions isn't held, or isn't
+     * current; this expands nothing.
      */
     @RequiresReadLock
     fun ownerHeld(template: PsiFile, inputsOf: (ElixirFile) -> Inputs?): TemplateOwner? = owner(template, inputsOf, ::current)
@@ -483,14 +501,20 @@ internal class ProjectModules(private val project: Project) {
 
     private fun owner(template: PsiFile, inputsOf: (ElixirFile) -> Inputs?, hold: (ElixirFile, Inputs) -> Held?): TemplateOwner? {
         val read = fileOf(template) ?: return TemplateOwner.None
-        val owners = ArrayList<TemplateOwner.Module>()
+        val compiling = ArrayList<TemplateOwner.Module>()
+        val reading = ArrayList<TemplateOwner.Module>()
 
         for ((reader, inputs) in readersOf(read, inputsOf)) {
             val held = hold(reader, inputs) ?: return null
+            val indexed = held.indexed!!
+            val compilers = indexed.compilersOf(read).mapTo(HashSet()) { it.module }
             // A run that no longer reads the template, as after an edit, names no owner of it.
-            val modules = held.loaded.readBy[read] ?: continue
-            modules.mapTo(owners) { TemplateOwner.Module(inputs, held.results[it.atom]?.let(::routerOf), it) }
+            for (module in indexed.modulesThatRead(read)) {
+                (if (module in compilers) compiling else reading) +=
+                    TemplateOwner.Module(inputs, held.results[module.atom]?.let(::routerOf), module)
+            }
         }
+        val owners = compiling.ifEmpty { reading }
         val first = owners.firstOrNull() ?: return TemplateOwner.None
         if (owners.any { it.router != first.router }) return TemplateOwner.None
 
@@ -1078,8 +1102,9 @@ internal class ProjectModules(private val project: Project) {
         val uncompiled = LoadedModules.uncompiledExports(expansion)?.let { Answer(it, ModuleStruct.Unreadable) }
         val transient = Transient.merged(transients + used.map(Looked::transient)).leaving(compiling)
 
-        val readBy = fileReaders.mapValues { (_, readers) -> readers.mapTo(HashSet()) { it.module } }
-        val loaded = Loaded(inputs, modules, uncompiled, expansion.unfollowedRan, stamps, followedBy(expansion, modules), readBy)
+        // A copy: the map's own keys would hold each reader's env for as long as [loaded] is.
+        val read = HashSet(fileReaders.keys)
+        val loaded = Loaded(inputs, modules, uncompiled, expansion.unfollowedRan, stamps, followedBy(expansion, modules), read)
 
         val indexed = if (records) {
             Indexed(expansion, envs!!.apply { seal() }, receivers!!, lowering, quoted!!.apply { seal() }, fileReaders, results)
@@ -1788,7 +1813,7 @@ internal class ProjectModules(private val project: Project) {
      *   module under a name no `defmodule` in the file names ([FileExpansion.unfollowedRan])
      * @property followed the modules the file's follows loaded, which a module that ensures one of its own is compiled
      *   then sees, with their clauses in [clauseCache]
-     * @property readBy each file the run read through `file:read_file` while a module's body ran, to those modules
+     * @property read each file the run read through `file:read_file` while a module's body ran
      */
     private class Loaded(
         val inputs: Inputs,
@@ -1797,7 +1822,7 @@ internal class ProjectModules(private val project: Project) {
         val unfollowedRan: Boolean,
         val stamps: Stamps,
         val followed: List<FollowedModule>,
-        val readBy: Map<VirtualFile, Set<CompiledIn>>,
+        val read: Set<VirtualFile>,
     ) {
         fun isCurrent(inputs: Inputs): Boolean = inputs == this.inputs && stamps.isCurrent()
 

@@ -1,5 +1,6 @@
 package org.elixir_lang.expander
 
+import com.intellij.codeInsight.lookup.LookupManager
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiFile
@@ -49,6 +50,28 @@ abstract class DemoTemplateTestCase : LegSdkFixtureTestCase() {
         myFixture.shownLookup().items.filter { it.lookupString == name }.map { item ->
             "${if (item.getUserData(INDEX_ONLY) == null) "in scope" else "index only"} ${read { item.psiElement?.let(::locationOf) }}"
         }
+
+    /**
+     * Completion at `Repo.a`, below a macro that aliases it, offers `Second.Repo`'s `all`, in the template [write] puts in
+     * the file at [path]; with [afterAnother], after a completion in the macro's argument, which reads the macro with what
+     * completion writes at the caret there.
+     */
+    protected fun assertOffersSecondRepo(path: String, afterAnother: Boolean, write: (template: String) -> Unit) {
+        demo() ?: return
+        repos().forEach(::held)
+        held(demoFile(HELPERS, HELPERS_TEXT))
+        write("<% Helpers.install(Second.Repo) %><%= Repo.a() %>")
+        myFixture.openFileInEditor(file(path))
+        val afterAll = myFixture.editor.document.text.indexOf("Repo.a()") + "Repo.a".length
+        if (afterAnother) {
+            myFixture.editor.caretModel.moveToOffset(afterAll - ") %><%= Repo.a".length)
+            myFixture.shownLookup()
+            LookupManager.hideActiveLookup(project)
+        }
+        myFixture.editor.caretModel.moveToOffset(afterAll)
+
+        assertEquals(listOf("in scope second.ex:2"), offered("all"))
+    }
 
     /** Each module in the editor's file that the inspection reports. */
     protected fun unresolvedModules(): List<String> {

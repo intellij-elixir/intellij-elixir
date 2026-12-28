@@ -3,10 +3,13 @@ package org.elixir_lang.model.psi.config
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.ModificationTracker
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
+import com.intellij.psi.util.CachedValueProvider
+import com.intellij.psi.util.CachedValuesManager
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.declaration.expanderPathOn
 import org.elixir_lang.expander.Env
@@ -35,7 +38,7 @@ internal object KeyAtom {
     fun of(key: PsiElement, at: PsiElement? = place(key)): String? {
         if (at == null) return null
         val expanded = expanded(at) ?: return null
-        val env = env(key, at, expanded.indexed) ?: return null
+        val env = env(key, at, expanded) ?: return null
 
         return expanded.lowering(key)?.let { lowering -> EnvAtom.of(key, env, lowering, expanded.inputs, expanded.holder, expanded.file) }
     }
@@ -49,7 +52,7 @@ internal object KeyAtom {
         val expanded = expanded(at) ?: return null
         val indexed = expanded.indexed
         val written = indexed.takeIf { qualifier.containingFile == expanded.file }
-        val env = env(qualifier, at, indexed)
+        val env = env(qualifier, at, expanded)
         val recorded = written?.receivers?.at(qualifier) ?: ReceiverIndex.Receiver.Unreached
         if (env == null && recorded == ReceiverIndex.Receiver.Unreached) return null
         val lowering = expanded.lowering(qualifier) ?: return null
@@ -70,20 +73,26 @@ internal object KeyAtom {
     @RequiresReadLock
     fun importOf(call: Call, name: String, arity: Int, at: PsiElement): ImportMatch? =
         expanded(at)?.let { expanded ->
-            env(call, at, expanded.indexed)?.let { env ->
+            env(call, at, expanded)?.let { env ->
                 expanded.lowering(call)?.let { lowering ->
                     findImportByNameArity(lowering.lower(call).meta, name, arity, emptyList(), env, expanded.inputs.level)
                 }
             }
         }
 
-    /** The env that names [element], whose [place] is [at]; `null` where the expansion [indexed] did not reach [at]. */
+    /**
+     * The env that names [element], whose [place] is [at]; `null` where the expansion [expanded] did not reach [at], and
+     * in a template's file.
+     */
     @RequiresReadLock
-    private fun env(element: PsiElement, at: PsiElement, indexed: ProjectModules.Indexed): Env? =
-        (at as? Sigil)
+    private fun env(element: PsiElement, at: PsiElement, expanded: Expanded): Env? {
+        if (expanded.template != null) return null
+
+        return (at as? Sigil)
             ?.takeIf { element.containingFile != it.containingFile }
             ?.let { (TemplateRun.reading(element, it) as? TemplateRun.Reading.In)?.placed?.env }
-            ?: indexed.envs.atReached(at.textRange)
+            ?: expanded.indexed.envs.atReached(at.textRange)
+    }
 
     /**
      * Where the env that names [element] is: [element] itself, or, in a template [sigil] holds, [sigil]; `null` where the
@@ -97,7 +106,7 @@ internal object KeyAtom {
             when (val reading = TemplateRun.reading(element, sigil)) {
                 TemplateRun.Reading.ChangedByTemplate -> null
                 is TemplateRun.Reading.In -> sigil.takeIf { reading.placed.uncertain == null }
-                TemplateRun.Reading.NotCompiled -> sigil.takeUnless { TemplateRun.mayRename(element, sigil) }
+                TemplateRun.Reading.NotCompiled -> sigil.takeUnless { TemplateRun.mayRename(element) }
             }
         }
 
@@ -129,11 +138,13 @@ internal object KeyAtom {
 
     private data object Closed : Expansion
 
+    /** @property template for a template's file, how [file]'s run compiled it */
     class Expanded(
         val file: ElixirFile,
         val indexed: ProjectModules.Indexed,
         val inputs: ProjectModules.Inputs,
         val holder: ProjectModules,
+        val template: TemplateRun? = null,
     ) : Expansion {
         /** The lowering of [element]'s file: [file]'s own, or a template's. */
         @RequiresReadLock
@@ -164,10 +175,41 @@ internal object KeyAtom {
 
                     Expanded(it, indexed, answer.inputs, ProjectModules.getInstance(file.project))
                 }
-                SdkInputs.Answer.Template -> Unexpanded
+                SdkInputs.Answer.Template -> templateExpansion(file.originalFile)
                 else -> null
             }
         }
+
+    /**
+     * The expansion of the file that compiles the template's file [template], [Unexpanded] where [TemplateRun] reads it in
+     * none, and `null` where it isn't held yet. Resolution asks it of every element in the template, so any other answer
+     * is kept until [ProjectModules.heldAnswers] moves.
+     */
+    @RequiresReadLock
+    private fun templateExpansion(template: PsiFile): Expansion? =
+        CachedValuesManager.getCachedValue(template) {
+            val expansion = compilingExpansion(template)
+            val holder = ProjectModules.getInstance(template.project)
+
+            CachedValueProvider.Result.create(
+                expansion,
+                if (expansion == null) ModificationTracker.EVER_CHANGED else holder.heldAnswers,
+            )
+        }
+
+    @RequiresReadLock
+    private fun compilingExpansion(template: PsiFile): Expansion? {
+        val module = when (val owner = ExpanderWarmUp.getInstance(template.project).ownerHeld(template)) {
+            null -> return null
+            ProjectModules.TemplateOwner.None -> return Unexpanded
+            is ProjectModules.TemplateOwner.Module -> owner.compiledIn ?: return Unexpanded
+        }
+        val file = module.file?.let(template.manager::findFile) ?: return Unexpanded
+        val compiling = expanded(file) ?: return null
+        val run = TemplateRun.of(template.virtualFile, module, compiling) ?: return Unexpanded
+
+        return Expanded(compiling.file, compiling.indexed, compiling.inputs, compiling.holder, run)
+    }
 
     /** What asking for a file's inputs gave: [Closed], [Dumb] and [NoFile] before the SDK is asked. */
     private sealed interface Asked {
