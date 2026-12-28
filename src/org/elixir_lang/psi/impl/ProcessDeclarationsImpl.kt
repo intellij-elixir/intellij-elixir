@@ -19,11 +19,9 @@ import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function.*
 import org.elixir_lang.psi.call.name.Module.KERNEL
-import org.elixir_lang.psi.ex_unit.Assertions
 import org.elixir_lang.psi.ex_unit.Case
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.impl.call.CallImpl.hasDoBlockOrKeyword
-import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.selector
 import org.elixir_lang.psi.mix.Generator
@@ -33,6 +31,7 @@ import org.elixir_lang.psi.operation.infix.Triple
 import org.elixir_lang.psi.scope.Variable
 import org.elixir_lang.psi.scope.WalkProbe
 import org.elixir_lang.psi.scope.WhileIn.whileIn
+import org.elixir_lang.psi.scope.variable.ArgumentPattern
 import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.psi.stub.type.call.Stub
 import org.elixir_lang.structure_view.element.Callback
@@ -160,12 +159,9 @@ object ProcessDeclarationsImpl {
                         Module.`is`(call) ||
                         Protocol.`is`(call) ||
                         Use.`is`(call) ||
-                        (call.isCalling(KERNEL, DESTRUCTURE) && confirms(call, KERNEL, DESTRUCTURE)) || // left operand
-                        (call.isCalling(KERNEL, MATCH_QUESTION_MARK) && confirms(call, KERNEL, MATCH_QUESTION_MARK)) ||
                         call.isCalling(KERNEL, REQUIRE) ||
                         QuoteMacro.`is`(call) || // quote :bind_quoted keys for Variable resolver OR call definitions for Callable resolver
-                        Generator.isEmbed(call, state) ||
-                        Assertions.isChild(call, state)
+                        Generator.isEmbed(call, state)
                 -> processor.execute(call, state)
                 Schema.isChild(call, state) -> {
                     processor.execute(call, state)
@@ -176,9 +172,7 @@ object ProcessDeclarationsImpl {
                 Query.isChild(call, state) -> {
                     processor.execute(call, state)
                 }
-                /* a pattern piped into `match?` binds for its own guard and nowhere else; the arguments' walk below
-                   would skip it from the guard, and read it as a value, whose matches bind, from after it */
-                processor is Variable && Variable.matchQuestionPipedInto(call) != null -> processor.execute(call, state)
+                processor is Variable && ArgumentPattern.of(call, state).isNotEmpty() -> processor.execute(call, state)
                 // any other call is given its arguments as values
                 processor is Variable -> processor.executeOnValues(call, state)
                 else -> true

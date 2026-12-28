@@ -33,7 +33,6 @@ import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.Type
 import org.elixir_lang.psi.operation.When
-import org.elixir_lang.psi.scope.Variable
 
 /**
  * A pattern binds every name written in it afresh: a clause signature, a definition head, the left of `<-` and `\\`, or
@@ -120,7 +119,7 @@ object BindingPattern {
         return of(pin)
             // a pin in a key is read there, but the pattern is still the one around the map
             ?: around.filterIsInstance<ElixirMapArguments>().lastOrNull { MapEntries(it).reads(pin) }?.let(::of)
-            ?: around.filterIsInstance<Call>().mapNotNull(Variable::matchQuestionPattern).firstOrNull { it.holds(pin) }
+            ?: around.filterIsInstance<Call>().mapNotNull(ArgumentPattern::matchQuestionPattern).firstOrNull { it.holds(pin) }
             ?: matches.lastOrNull { it.leftOperand().holds(pin) }?.let { match ->
                 generateSequence(match) { inner ->
                     matches.firstOrNull { it.rightOperand()?.stripAccessExpressionAndParentheses() === inner }

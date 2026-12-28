@@ -13,11 +13,9 @@ import org.elixir_lang.psi.__module__.compiledBy
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module
-import org.elixir_lang.psi.ex_unit.Assertions
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil
 import org.elixir_lang.psi.impl.ProcessDeclarationsImpl.DECLARING_SCOPE
 import org.elixir_lang.psi.impl.ProcessDeclarationsImpl.isDeclaringScope
-import org.elixir_lang.psi.impl.call.CallImpl
 import org.elixir_lang.psi.impl.call.body
 import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
@@ -28,6 +26,7 @@ import org.elixir_lang.psi.operation.Normalized.operatorIndex
 import org.elixir_lang.psi.operation.Type
 import org.elixir_lang.psi.operation.infix.Normalized
 import org.elixir_lang.psi.scope.WhileIn.whileIn
+import org.elixir_lang.psi.scope.variable.ArgumentPattern
 import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.resolvesToMacro
 import org.elixir_lang.structure_view.element.CallDefinitionHead.Companion.strip
@@ -147,12 +146,6 @@ abstract class Variable : PsiScopeProcessor {
                         executeStrippedCallDefinitionHead(it, state)
                     }
                 }
-                match.isCalling(Module.KERNEL, Function.DESTRUCTURE, 2) &&
-                        confirms(match, Module.KERNEL, Function.DESTRUCTURE, 2) -> {
-                    match.finalArguments()?.first()?.let { pattern ->
-                        execute(pattern, state.put(DECLARING_SCOPE, true))
-                    }
-                }
                 match.isCallingMacro(Module.KERNEL, Function.FOR) ||
                         match.isCallingMacro(Module.KERNEL, "with") -> {
                     val entrance = state.get(ElixirPsiImplUtil.ENTRANCE)
@@ -199,23 +192,6 @@ abstract class Variable : PsiScopeProcessor {
                         )
                     }
                 }
-                /* `match?(pattern, value)` is `case value do pattern -> true; _ -> false end`: what the value binds
-                   stays after the call, and the pattern binds only in itself, for its guard. Piped, the written
-                   argument is the value, and the pipe's left operand is the pattern. */
-                isMatchQuestion(match) -> {
-                    val arguments = match.finalArguments()
-                    val piped = CallImpl.isPipedInto(match)
-                    val value = arguments?.getOrNull(if (piped) 0 else 1)
-
-                    executeMatchQuestionPattern(matchQuestionPattern(match), state) &&
-                            (value?.takeIf { isEnteredFromOutside(it, state) }?.let { execute(it, state.put(DECLARING_SCOPE, false)) } ?: true)
-                }
-                matchQuestionPipedInto(match) != null -> {
-                    val pipe = match as Infix
-
-                    executeMatchQuestionPattern(matchQuestionPattern(match), state) &&
-                            (pipe.rightOperand()?.let { execute(it, state) } ?: true)
-                }
                 // What it runs where it is written binds after it; its `bind_quoted:` keys bind in the code it quotes only.
                 QuoteMacro.`is`(match) ->
                     if (isEnteredFromOutside(match, state)) {
@@ -226,30 +202,24 @@ abstract class Variable : PsiScopeProcessor {
                         state.get(ElixirPsiImplUtil.ENTRANCE)?.let { !Unquote.isQuotedBy(match, it) } == true ||
                                 (executeOnBindQuoted(match, state) && executeOnOnlyChild(match, state))
                     }
-                UseScopeImpl.bodyIsOwnScope(match) -> {
-                    match.finalArguments()?.let { finalArguments ->
-                        val macroArgumentsState = state.put(DECLARING_SCOPE, true)
+                else ->
+                    ArgumentPattern.of(match, state).takeIf { it.isNotEmpty() }?.let { execute(match, it, state) }
+                        ?: executeWithoutPattern(match, state)
+            } ?: true
 
-                        whileIn(finalArguments) {
-                            execute(it, macroArgumentsState)
-                        }
-                    }
-                }
-                ElixirPsiImplUtil.hasDoBlockOrKeyword(match) -> executeOnValues(match, state)
+    /** Reads a [match] that binds nothing in its arguments, or not as patterns. */
+    private fun executeWithoutPattern(match: Call, state: ResolveState): Boolean =
+            when {
+                ElixirPsiImplUtil.hasDoBlockOrKeyword(match) ->
+                    UseScopeImpl.bodyIsOwnScope(match) || executeOnValues(match, state)
                 // The variable is used as compile-time in the body of a defmodule, but declared in a `use`, such
                 // `if code_reloading? do` in `MyApp.Endpoint`, which is declared in `use Phoenix.Endpoint, ...` at
                 // the top of `MyApp.Endpoint`
                 Use.`is`(match) -> {
                     Use.treeWalkUp(match, state, ::execute)
                 }
-                org.elixir_lang.ecto.Query.isChild(match, state) -> {
-                    org.elixir_lang.ecto.Query.walkChild(match, state, ::execute)
-                }
                 org.elixir_lang.ecto.Schema.isChild(match, state) -> {
                     org.elixir_lang.ecto.Schema.walkChild(match, state, ::execute)
-                }
-                Assertions.isChild(match, state) -> {
-                    Assertions.walkChild(match, state, ::execute)
                 }
                 else -> {
                     // unquote(var) can't declare var, only use it
@@ -442,12 +412,18 @@ abstract class Variable : PsiScopeProcessor {
                 execute(finalArguments, state.put(DECLARING_SCOPE, true))
             } ?: true
 
-    /** A `match?` [pattern] binds only in itself, for its guard, so it is walked only from inside. */
-    private fun executeMatchQuestionPattern(pattern: PsiElement?, state: ResolveState): Boolean =
-            pattern
-                ?.takeUnless { isEnteredFromOutside(it, state) }
-                ?.let { execute(it, state.put(DECLARING_SCOPE, true)) }
-                ?: true
+    /** Reads what [call] binds in its [patterns], then what its value binds, where the walk's entrance can see it. */
+    private fun execute(call: Call, patterns: List<ArgumentPattern>, state: ResolveState): Boolean {
+        val entrance = state.get(ElixirPsiImplUtil.ENTRANCE)
+
+        return whileIn(patterns.filter { it.reaches(entrance) }) {
+            execute(it.pattern, if (it.bindsInValue) state.put(DECLARING_SCOPE, true) else state)
+        } && patterns.filter { it.isClause }.all { clause ->
+            val values = call.finalArguments().orEmpty().filter { it !== clause.pattern && isEnteredFromOutside(it, state) }
+
+            whileIn(values) { execute(it, state.put(DECLARING_SCOPE, false)) }
+        }
+    }
 
     /**
      * Reads [call]'s values, as a function is given them: its arguments, then its `do` block, last. Each reads only what
@@ -511,29 +487,11 @@ abstract class Variable : PsiScopeProcessor {
         /** What binds nothing yet for the read the walk started from, as [BindingPattern.pinnedIn] gives it. */
         private val PINNED_IN = Key<PsiElement>("PINNED_IN")
 
-        /** The `match?/2` call [call] pipes its left operand into, as that call's pattern; `null` for any other call. */
-        @RequiresReadLock
-        fun matchQuestionPipedInto(call: Call): Call? =
-                ((call as? Infix)?.rightOperand() as? Call)?.takeIf { CallImpl.isPipedInto(it) && isMatchQuestion(it) }
-
-        /** The pattern of the `match?/2` that [call] is, or that it pipes its left operand into. */
-        @RequiresReadLock
-        internal fun matchQuestionPattern(call: Call): PsiElement? = when {
-            isMatchQuestion(call) -> if (CallImpl.isPipedInto(call)) null else call.finalArguments()?.firstOrNull()
-            matchQuestionPipedInto(call) != null -> (call as Infix).leftOperand()
-            else -> null
-        }
-
         /** Whether [call] is a `case`, `if` or `unless` with its blocks: its first argument is its condition. */
         @RequiresReadLock
         internal fun hasCondition(call: Call): Boolean =
             call.isCallingMacro(Module.KERNEL, Function.CASE) ||
                 (call.isCallingMacro(Module.KERNEL, Function.IF) && confirms(call, Module.KERNEL, Function.IF)) ||
                 (call.isCallingMacro(Module.KERNEL, Function.UNLESS) && confirms(call, Module.KERNEL, Function.UNLESS))
-
-        @RequiresReadLock
-        private fun isMatchQuestion(call: Call): Boolean =
-            call.isCalling(Module.KERNEL, Function.MATCH_QUESTION_MARK, 2) &&
-                confirms(call, Module.KERNEL, Function.MATCH_QUESTION_MARK, 2)
     }
 }
