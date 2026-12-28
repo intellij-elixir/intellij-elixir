@@ -135,6 +135,22 @@ class TemplateBlockTagTest : PlatformTestCase() {
         assertEach(listOf(oneEndMissing), count = ::withinBudget) { errors -> "$errors errors, not 1".takeIf { errors != 1 } }
     }
 
+    fun testWhatFollowsTheOpening() = assertParses(
+        rows(FIRST_CLAUSES + LATER_CLAUSES + KEYWORDS + PLAIN_EXPRESSIONS, OPENINGS + " ") +
+            rows(FIRST_CLAUSES + PLAIN_EXPRESSIONS, SEMICOLONS) +
+            rows(ENDS, listOf("\t", "", " ")),
+        heexOnly = rows(CLAUSES_IN_THEIR_OWN_TAGS, OPENINGS + " ")
+    )
+
+    fun testBetweenTheTags() = assertParses(
+        rows(FIRST_CLAUSES + LATER_CLAUSES + KEYWORDS + PLAIN_EXPRESSIONS, OPENINGS + " ", GAPS),
+        heexOnly = rows(CLAUSES_IN_THEIR_OWN_TAGS, OPENINGS + " ", GAPS)
+    )
+
+    fun testRefusedAfterTheOpening() = assertEach(
+        rows(LATER_CLAUSES + KEYWORDS + RESCUE_AND_CATCH + FN_END, SEMICOLONS)
+    ) { errors -> "no error".takeIf { errors == 0 } }
+
     fun testMissingEnds() = assertEach(
         listOf(
             "<%= if @a do %>",
@@ -145,8 +161,15 @@ class TemplateBlockTagTest : PlatformTestCase() {
         count = ::withinBudget
     ) { errors -> "no error".takeIf { errors == 0 } }
 
+    private fun assertParses(sources: List<String>, heexOnly: List<String> = emptyList()) =
+        assertEach(sources, heexOnly) { errors -> "$errors errors".takeIf { errors != 0 } }
+
     private fun assertParses(vararg sources: String, heexOnly: List<String> = emptyList()) =
-        assertEach(sources.toList(), heexOnly) { errors -> "$errors errors".takeIf { errors != 0 } }
+        assertParses(sources.toList(), heexOnly)
+
+    /** [places] with `▸` as each of [openings] in a `<%`, after each of [gaps]. */
+    private fun rows(places: List<String>, openings: List<String>, gaps: List<String> = listOf("")) =
+        places.flatMap { place -> openings.flatMap { opening -> gaps.map { gap -> place.replace("▸", "$gap<%$opening") } } }
 
     /** Fails with every row, in every host, that [problem] finds fault with. */
     private fun assertEach(
@@ -201,5 +224,36 @@ class TemplateBlockTagTest : PlatformTestCase() {
     private companion object {
         const val DEPTH = 20
         const val BUDGET_SECONDS = 30L
+
+        val OPENINGS = listOf("\t", "", "\n", "\n    ", "\n\n", " # note\n", "\n# note\n", "\n# a\n# b\n")
+        val SEMICOLONS = listOf(";", "\n;\n")
+        val GAPS = listOf("\n    ", "\n<%# c %>\n")
+
+        val FIRST_CLAUSES = listOf(
+            "<%= case @a do %>▸_ -> %>t<% end %>",
+            "<%= cond do %>▸@a -> %>t<% end %>"
+        )
+        val LATER_CLAUSES = listOf(
+            "<%= case @a do %><% 1 -> %>s▸_ -> %>t<% end %>",
+            "<%= Enum.map([1], fn 1 -> %>t▸_ -> %>u<% end) %>"
+        )
+        val KEYWORDS = listOf(
+            "<%= if @a do %>t▸else %>u<% end %>",
+            "<%= if @a do %><b><%= @a %></b>▸else %>u<% end %>",
+            "<%= try do %>t▸after %>u<% end %>",
+            "<%= receive do %><% 1 -> %>s▸after 0 -> %>u<% end %>"
+        )
+        val RESCUE_AND_CATCH = listOf(
+            "<%= try do %>t▸rescue %><% _ -> %>u<% end %>",
+            "<%= try do %>t▸catch %><% _ -> %>u<% end %>"
+        )
+        val CLAUSES_IN_THEIR_OWN_TAGS = RESCUE_AND_CATCH + "<%= with 1 <- @a do %>t<% else %>▸_ -> %>u<% end %>"
+        val PLAIN_EXPRESSIONS = listOf(
+            "<%= if @a do %>▸x = 1 %><%= x %><% end %>",
+            "<%= case @a do %><% _ -> %>▸x = 1 %><%= x %><% end %>",
+            "<p>a</p>▸x = 1 %><%= x %>"
+        )
+        val FN_END = listOf("<%= Enum.map([1], fn _ -> %>t▸end) %>")
+        val ENDS = listOf("<%= if @a do %>t▸end %>") + FN_END
     }
 }

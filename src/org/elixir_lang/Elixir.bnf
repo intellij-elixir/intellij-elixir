@@ -1956,7 +1956,8 @@ private stabBodyExpression ::= eexStabBodyExpression | elixirStabBodyExpression
 private eexStabBodyExpression ::= &EEX_CLOSING <<onceInTemplate eexStabBodyText>>
 private eexStabBodyText ::= EEX_CLOSING eex? EEX_OPENING
 private elixirStabBodyExpression ::= expression !(infixComma | stabInfixOperator)
-private stabBodyExpressionSeparator ::= EEX_EMPTY_MARKER | endOfExpression
+private stabBodyExpressionSeparator ::= eexProceduralOpening | endOfExpression
+private eexProceduralOpening ::= EEX_EMPTY_MARKER eolStar
 private stabBodyExpressionSeparatorMaybe ::= stabBodyExpressionSeparator?
 stabBody ::= stabBodyExpression (stabBodyExpressionSeparator stabBodyExpression)*
              {
@@ -2571,7 +2572,7 @@ blockItem ::= blockIdentifier doStabSeparatorMaybe // @see https://github.com/el
 // @see https://github.com/elixir-lang/elixir/blob/39b6789a8625071e149f0a7347ca7a2111f7c8f2/lib/elixir/src/elixir_parser.yrl#L316-L317
 blockList ::= blockItem+
               { implements = "org.elixir_lang.psi.QuotableArguments" }
-private eexWhitespace ::= &EEX_CLOSING <<stabOperationAhead>> EEX_CLOSING eexClauseComment* EEX_OPENING EEX_EMPTY_MARKER
+private eexWhitespace ::= &EEX_CLOSING <<stabOperationAhead>> EEX_CLOSING eexClauseComment* EEX_OPENING eexProceduralOpening (SEMICOLON eolStar)?
 private eexClauseComment ::= (&EEX_DATA <<blankEexData>>)? eexCommentTag
 private doStabSeparator ::= endOfExpression | eexWhitespace
 private doStabSeparatorMaybe ::= doStabSeparator?
