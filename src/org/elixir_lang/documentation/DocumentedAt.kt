@@ -107,10 +107,10 @@ internal object DocumentedAt {
     @RequiresReadLock
     private fun choiceAt(original: PsiElement?): Documented.Choice? = useAt(original)?.choice()
 
-    /** The use written at [original]: an MFA's atom, else the call whose name is there. */
+    /** The use written at [original]: the first an atom there writes, else the call whose name is there. */
     @RequiresReadLock
     fun useAt(original: PsiElement?): UseAt? =
-        atomAt(original)?.let(Use::mfa)?.let { UseAt(it, bound = false) }
+        atomAt(original)?.let { Use.atom(it, Feature.DOCUMENTATION).firstOrNull() }?.let { UseAt(it, bound = false) }
             ?: callAt(original)?.let { call ->
                 val capture = CaptureNameArity.of(call)
 
@@ -160,8 +160,8 @@ internal object DocumentedAt {
     }
 
     /**
-     * The module an atom no MFA holds names, as `:lists` in `:lists.map(...)`: the `defmodule` that declares it, else its
-     * first valid result, source first.
+     * The module an atom that names no function names, as `:lists` in `:lists.map(...)`: the `defmodule` that declares it,
+     * else its first valid result, source first.
      */
     private fun moduleOf(atom: ElixirAtom): PsiElement? =
         declaringModuleCall(atom)

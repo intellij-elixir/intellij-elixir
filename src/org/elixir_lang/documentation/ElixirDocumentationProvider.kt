@@ -160,14 +160,15 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
             ?.let { arities -> arity?.let(arities::entryAt)?.id }
 
     /**
-     * The arity used at the caret: at a call, a capture or an MFA atom, [use]'s; at a declaration's head, [head]'s where
-     * one is there.
+     * The arity used at the caret: at a call, a capture or an atom that names a function, [use]'s; at a declaration's
+     * head, [head]'s where one is there.
      */
     private fun calledArity(head: Head?, use: Use?): Int? =
         head?.declaration?.let(UseSymbols::headArity) ?: when (use) {
             is Use.OfCall -> use.arity
             is Use.Specified -> use.arity
             is Use.Remote -> use.arity
+            is Use.Link -> use.arity
             else -> null
         }
 
