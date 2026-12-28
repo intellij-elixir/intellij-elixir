@@ -16,7 +16,7 @@ import org.elixir_lang.ui.framework.core.projectPath
 import org.elixir_lang.ui.framework.core.under
 import org.elixir_lang.ui.sdk_choice.BANNER
 import org.elixir_lang.ui.sdk_settings.Rows
-import org.elixir_lang.ui.sdk_settings.appearsReading
+import org.elixir_lang.ui.sdk_settings.appears
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.readText
@@ -71,7 +71,7 @@ internal class Proof(
 
     /** Step 2: no dialog or modal progress is up, and indexing has finished. */
     fun settled(): Boolean = check("no modal dialog is open and indexing has finished") {
-        if (!appearsReading("no modal state", 30.seconds, POLL) { !modal() }) return@check "a modal state is still up after 30 s"
+        if (!appears("no modal state", 30.seconds, POLL) { !modal() }) return@check "a modal state is still up after 30 s"
         driver.waitForIndicators(driver.singleProject(), 5.minutes)
         null
     }
@@ -91,10 +91,10 @@ internal class Proof(
         val panels = driver.service(EditorNotificationsRef::class, project)
         if (warning == null) {
             // An absent banner may only not have been made yet, so the editors are read until the wait runs out.
-            val shown = appearsReading("a banner", 10.seconds) { driver.banners(panels, editors).isNotEmpty() }
+            val shown = appears("a banner", 10.seconds) { driver.banners(panels, editors).isNotEmpty() }
             if (shown) "the proof file's editor has the banner from $BANNER_PROVIDER" else null
         } else {
-            val says = appearsReading("the banner's warning", 15.seconds, POLL) { driver.sdkBannerTexts(file).any { warning in it } }
+            val says = appears("the banner's warning", 15.seconds, POLL) { driver.sdkBannerTexts(file).any { warning in it } }
             if (says) null else "the proof file's editor has no banner saying '$warning'"
         }
     }

@@ -80,8 +80,7 @@ internal fun FeatureProbes.quickFixed(file: String, marker: String, typed: Strin
         // Alt+Enter once the typed text is underlined, as the daemon's pass over the edit may not have started yet.
         var highlights = emptyList<String>()
         val underlined = until {
-            // The daemon replaces an info between the list and its text, which then throws and would end the wait.
-            highlights = driver.getHighlights(editor.document).mapNotNull { runCatching { it.getText() }.getOrNull() }
+            highlights = driver.getHighlights(editor.document).map { it.getText() }
             highlights.any { it.isNotEmpty() && it in typed }
         }
         if (!underlined) throw GestureNotStarted("nothing in '$typed' was highlighted: $highlights")

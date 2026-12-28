@@ -209,7 +209,7 @@ private fun Driver.closeAllProjects(startProject: String?) {
         val open = others()
         if (open.isNotEmpty()) {
             invokeAction("CloseProject", now = false)
-            runCatching { waitFor("a project to close", 1.minutes) { others().size < open.size } }
+            appears("a project to close", 1.minutes) { others().size < open.size }
         }
     }
     if (startProject == null) {

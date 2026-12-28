@@ -38,7 +38,6 @@ import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.addElixirOnPage
 import org.elixir_lang.ui.sdk_settings.addErlangOnPage
 import org.elixir_lang.ui.sdk_settings.appears
-import org.elixir_lang.ui.sdk_settings.appearsReading
 import org.elixir_lang.ui.sdk_settings.cancelSettings
 import org.elixir_lang.ui.sdk_settings.closeInternalErrors
 import org.elixir_lang.ui.sdk_settings.dialogShown
@@ -376,7 +375,7 @@ internal fun Driver.toolManagersShowMise(): Pair<Boolean, Boolean> {
         ideFrame {
             settingsDialog {
                 openTreeSettingsSection("Languages & Frameworks", "Elixir", "Tool Managers")
-                val on = appearsReading("mise selected", 10.seconds) { radioButton { byAccessibleName("mise") }.isSelected }
+                val on = appears("mise selected", 10.seconds) { radioButton { byAccessibleName("mise") }.isSelected }
                 shown = on to environmentBox().isSelected()
             }
         }

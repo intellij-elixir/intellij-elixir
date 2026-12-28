@@ -16,7 +16,7 @@ import org.elixir_lang.ui.code_intelligence.FeatureProbes.Companion.POLL
 import org.elixir_lang.ui.code_intelligence.FeatureProbes.Companion.SETTLE
 import org.elixir_lang.ui.code_intelligence.FeatureProbes.Companion.WAIT
 import org.elixir_lang.ui.code_intelligence.Token
-import org.elixir_lang.ui.sdk_settings.appearsReading
+import org.elixir_lang.ui.sdk_settings.appears
 import java.awt.event.KeyEvent
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -93,7 +93,7 @@ internal fun Driver.goToDeclaration(proof: String, call: Token, readEntries: Boo
     probes.started("GotoDeclaration", editor)
     val popup = ui.popup()
     var chooser = false
-    val happened = appearsReading("Go to Declaration's effect", WAIT, POLL) {
+    val happened = appears("Go to Declaration's effect", WAIT, POLL) {
         chooser = popup.present()
         chooser || caret() != before
     }
@@ -139,5 +139,5 @@ internal fun Driver.chooseFirst(proof: String, call: Token): Went {
     if (again !is Went.Chooser) return again
     val before = caret()
     ui.popup().jBlist().keyboard { key(KeyEvent.VK_ENTER) }
-    return if (appearsReading("the first entry to open", WAIT, POLL) { caret() != before }) opened() else Went.Unmoved
+    return if (appears("the first entry to open", WAIT, POLL) { caret() != before }) opened() else Went.Unmoved
 }

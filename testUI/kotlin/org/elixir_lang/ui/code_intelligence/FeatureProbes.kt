@@ -16,10 +16,10 @@ import com.intellij.driver.sdk.ui.components.common.codeEditor
 import com.intellij.driver.sdk.ui.components.common.ideFrame
 import com.intellij.driver.sdk.ui.components.common.popups.documentationHintEditorPane
 import com.intellij.driver.sdk.ui.ui
-import com.intellij.driver.sdk.waitFor
 import com.intellij.driver.sdk.waitForCodeAnalysis
 import org.elixir_lang.ui.framework.core.IdeTestContext
 import org.elixir_lang.ui.framework.core.openProjectFile
+import org.elixir_lang.ui.sdk_settings.appears
 import java.awt.event.KeyEvent
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlin.time.Duration
@@ -75,7 +75,7 @@ class FeatureProbes(internal val driver: Driver) {
 
     /** What's read after it is the answer, so running out of time isn't itself a failure; whether [condition] held. */
     internal fun until(wait: Duration = WAIT, condition: () -> Boolean): Boolean =
-        runCatching { waitFor("the gesture's effect", wait, POLL) { condition() } }.isSuccess
+        appears("the gesture's effect", wait, POLL, condition)
 
     /**
      * Presses `actionId`'s shortcut in the IDE's keymap, which differs by platform, and sees the platform run it, as a key
@@ -85,16 +85,14 @@ class FeatureProbes(internal val driver: Driver) {
         val actions = driver.utility(PerformedActions::class).getInstanceEx()
         actions.setLastPreformedActionId(null)
         component.invokeActionByShortcut(actionId)
-        runCatching { waitFor("$actionId to run", START, POLL) { actions.getLastPreformedActionId() == actionId } }.onFailure {
+        if (!until(START) { actions.getLastPreformedActionId() == actionId }) {
             throw GestureNotStarted("$actionId didn't run; the last action was ${actions.getLastPreformedActionId()}")
         }
     }
 
     internal fun type(editor: JEditorUiComponent, typed: String) {
         editor.keyboard { typeText(typed) }
-        runCatching { waitFor("the typed text", START, POLL) { typed.trim() in editor.text } }.onFailure {
-            throw GestureNotStarted("'${typed.trim()}' didn't reach the document")
-        }
+        if (!until(START) { typed.trim() in editor.text }) throw GestureNotStarted("'${typed.trim()}' didn't reach the document")
     }
 
     internal fun probe(gesture: () -> String): Reading {
@@ -230,13 +228,17 @@ class FeatureProbes(internal val driver: Driver) {
         started("QuickJavaDoc", editor)
         var doc = "no popup"
         until {
+            var shown = false
             frame {
                 documentationHintEditorPane {
-                    val document = driver.cast(component, TextPane::class).getDocument()
-                    doc = document.getText(0, document.getLength()).replace("\u200B", "")
+                    shown = present()
+                    if (shown) {
+                        val document = driver.cast(component, TextPane::class).getDocument()
+                        doc = document.getText(0, document.getLength()).replace("\u200B", "")
+                    }
                 }
             }
-            doc.isNotBlank() && FETCHING !in doc
+            shown && doc.isNotBlank() && FETCHING !in doc
         }
         doc
     }
@@ -319,13 +321,8 @@ class FeatureProbes(internal val driver: Driver) {
         try {
             started("RenameElement", editor)
             val templates = driver.utility(TemplateStates::class)
-            runCatching {
-                waitFor("a rename to open", START, POLL) {
-                    templates.getTemplateState(editor.editor) != null || driver.ui.x(RENAME_DIALOG).present()
-                }
-            }.onFailure {
-                throw GestureNotStarted("RenameElement ran and opened no rename: ${popupText()}")
-            }
+            val opened = until(START) { templates.getTemplateState(editor.editor) != null || driver.ui.x(RENAME_DIALOG).present() }
+            if (!opened) throw GestureNotStarted("RenameElement ran and opened no rename: ${popupText()}")
             editor.keyboard {
                 typeText(newName)
                 key(KeyEvent.VK_ENTER)

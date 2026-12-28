@@ -13,7 +13,6 @@ import org.elixir_lang.ui.sdk_settings.CONFIGURE_SDK
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.SdkPage
 import org.elixir_lang.ui.sdk_settings.appears
-import org.elixir_lang.ui.sdk_settings.appearsReading
 import org.elixir_lang.ui.sdk_settings.failedRow
 import org.elixir_lang.ui.sdk_settings.launchIdea
 import org.elixir_lang.ui.sdk_settings.openInThisWindow
@@ -111,7 +110,7 @@ class WizardChooserTest {
     private fun NewProjectDialogUI.refusedUntilPicked(rows: Rows, row: String, elixir: String, erlang: String, made: () -> Boolean) {
         rows.listsPairedWithNothingPicked(row, chooserList(), elixir, erlang)
         createButton.click()
-        val refused = !appearsReading("Create to go ahead", 10.seconds) { made() } && present()
+        val refused = !appears("Create to go ahead", 10.seconds) { made() } && present()
         rows.check(row, "Create with no pick leaves the wizard open", refused)
     }
 

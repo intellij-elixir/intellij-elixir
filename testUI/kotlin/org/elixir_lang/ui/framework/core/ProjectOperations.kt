@@ -24,6 +24,7 @@ import com.intellij.driver.sdk.waitForIndicators
 import com.intellij.driver.sdk.waitNotNull
 import com.intellij.openapi.util.text.StringUtil
 import org.elixir_lang.jps.shared.ElixirSdkTypeId.ELIXIR_SDK_TYPE_ID
+import org.elixir_lang.ui.sdk_settings.appears
 import java.nio.file.Path
 import javax.swing.JTextField
 import kotlin.time.Duration
@@ -113,10 +114,10 @@ fun Driver.choosePath(title: String, path: String) {
         val names = Path.of(path).map(Path::toString)
         fun selects(): Boolean = field.text == path && tree.collectSelectedPaths().singleOrNull()?.path?.takeLast(names.size) == names
         // A chooser with nothing to preselect selects nothing, so this wait isn't required to end in a selection.
-        runCatching { waitFor("the file chooser's own selection", 10.seconds) { tree.collectSelectedPaths().isNotEmpty() } }
+        appears("the file chooser's own selection", 10.seconds) { tree.collectSelectedPaths().isNotEmpty() }
         val selected = (1..3).any {
             comboBox().enterTextWithFocus(path)
-            runCatching { waitFor("the file chooser to select '$path'", 10.seconds) { selects() } }.isSuccess
+            appears("the file chooser to select '$path'", 10.seconds) { selects() }
         }
         check(selected) { "the file chooser never selected '$path': it reads '${field.text}', its tree ${tree.collectSelectedPaths()}" }
         clickButtonText("OK")
