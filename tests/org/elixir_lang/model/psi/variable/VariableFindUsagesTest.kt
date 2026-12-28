@@ -79,6 +79,7 @@ class VariableFindUsagesTest : PlatformTestCase() {
             "case 5 do\n  ({2!, ^1}) -> 2\nend",
             "fn 2!, ^1 -> 2 end",
             "fn %{^1 => 2!} -> 2 end",
+            "fn %{%{^1 => 5} => 2!} -> 2 end",
             "fn {2!, ^1} when is_atom(2) -> 2 end",
             "fn 2! -> case 5 do\n    {3!, ^2} -> 3\n  end end",
             "case 5 do\n  {2!, ^1} -> 2\nend",
@@ -239,6 +240,10 @@ class VariableFindUsagesTest : PlatformTestCase() {
         // `_ = (variable = 1)` declares `variable` on the left of the inner match, although the inner match sits on
         // the right of the outer one.
         assertEquals(1, nonDeclarationUsageCount("usages_variable_declared_in_nested_match.ex"))
+    }
+
+    fun testFindUsagesOnVariableDeclaredInMapKeyFindsLaterRead() {
+        assertEquals(1, nonDeclarationUsageCount("usages_variable_declared_in_map_key.ex"))
     }
 
     fun testFindUsagesOnVariableDeclarationIgnoresSameNameInOtherModule() {

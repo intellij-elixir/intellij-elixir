@@ -19,7 +19,7 @@ public class EOLtoWhitespaceTestCase extends ParsingTestCase {
    }
 
    public void testCapture() {
-      assertParsedAndQuotedCorrectly(false);
+      assertParsedAndQuotedCorrectly();
    }
 
    public void testClosingBit() {

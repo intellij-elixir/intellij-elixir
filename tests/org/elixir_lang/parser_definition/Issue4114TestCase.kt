@@ -224,6 +224,33 @@ class Issue4114TestCase : SharedFixtureParsingTestCase<Issue4114TestCase> {
         )
     }
 
+    /** The line after the calls holds the comma that makes each of them look like one of several arguments. */
+    fun testWorkOfNestedNoParenthesesCallsBeforeALineWithAComma() =
+        assertWorkPerCharacterIsBounded { depth -> "foo ".repeat(depth) + "1\nbar a, b\n" }
+
+    fun testWorkOfNestedMapsWithAGapInNoParenthesesCalls() =
+        assertWorkPerCharacterIsBounded { depth -> surround("%{a: foo ", ", b: }", depth) + "\n" }
+
+    /** The words of the later string are read as calls without parentheses, each the argument of the one before. */
+    fun testWorkOfAnUnclosedQuoteInAMap() {
+        val sentence = "On Windows, the lack of symlinks may even cause empty assets to be served"
+        val work = work(
+            "defmodule M do\n  def f(s) do\n    %{s | a: \"ab}\n  end\n\n  def g do\n    \" $sentence. \" <>\n" +
+                "      \"Luckily, you can address this issue by starting your Windows\"\n  end\nend\n"
+        )
+
+        assertTrue("$work calls per character", work <= MAX_WORK_PER_CHARACTER)
+    }
+
+    /** [source]'s work per character is not high at depths where each level read again would make it so. */
+    private fun assertWorkPerCharacterIsBounded(source: (Int) -> String) {
+        for (depth in listOf(BELOW_RECURSION_LIMIT, NEAR_RECURSION_LIMIT)) {
+            val work = work(source(depth))
+
+            assertTrue("$work calls per character at depth $depth", work <= MAX_WORK_PER_CHARACTER)
+        }
+    }
+
     /** A statement nested past the recursion limit leaves the statements before it as they parse on their own. */
     fun testStatementsBeforeOnePastTheRecursionLimitParse() {
         val before = "def a, do: 1\n"
@@ -394,6 +421,8 @@ class Issue4114TestCase : SharedFixtureParsingTestCase<Issue4114TestCase> {
             "maps" to WorkShape("%{a: ", "}"),
             "structs" to WorkShape("%S{a: ", "}"),
             "map update" to WorkShape("%{m | a: ", "}"),
+            "map associations" to WorkShape("%{\"a\" => ", "}"),
+            "struct values after a pair" to WorkShape("%S{a: 1, b: ", "}"),
             "keyword lists" to WorkShape("[a: ", "]"),
             "keyword args" to WorkShape("f(a: ", ")"),
             "no-parens keyword args" to WorkShape("f a: (", ")"),

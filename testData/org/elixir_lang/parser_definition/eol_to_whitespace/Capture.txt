@@ -1,5 +1,5 @@
 Elixir File(0,8)
-  ElixirUnmatchedGreaterThanOrEqualToOnePointSixCaptureNonNumericOperationImpl(UNMATCHED_GREATER_THAN_OR_EQUAL_TO_ONE_POINT_SIX_CAPTURE_NON_NUMERIC_OPERATION)(0,8)
+  ElixirUnmatchedCaptureNonNumericOperationImpl(UNMATCHED_CAPTURE_NON_NUMERIC_OPERATION)(0,8)
     ElixirCapturePrefixOperatorImpl(CAPTURE_PREFIX_OPERATOR)(0,1)
       PsiElement(&)('&')(0,1)
     PsiWhiteSpace('\n\n')(1,3)

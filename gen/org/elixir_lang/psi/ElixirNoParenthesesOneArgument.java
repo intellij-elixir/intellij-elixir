@@ -8,17 +8,11 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock;
 
 public interface ElixirNoParenthesesOneArgument extends Arguments, MaybeModuleName, QuotableArguments {
 
-  @NotNull
-  List<ElixirEmptyParentheses> getEmptyParenthesesList();
-
-  @NotNull
-  List<ElixirMatchedExpression> getMatchedExpressionList();
+  @Nullable
+  ElixirMatchedExpression getMatchedExpression();
 
   @Nullable
   ElixirNoParenthesesKeywords getNoParenthesesKeywords();
-
-  @NotNull
-  List<ElixirNoParenthesesManyStrictNoParenthesesExpression> getNoParenthesesManyStrictNoParenthesesExpressionList();
 
   @Nullable
   ElixirNoParenthesesStrict getNoParenthesesStrict();

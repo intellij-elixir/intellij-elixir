@@ -40,24 +40,24 @@ import org.elixir_lang.psi.Quote
 import org.elixir_lang.psi.Sigil
 import org.elixir_lang.psi.__MODULE__
 import org.elixir_lang.psi.structName
+import org.elixir_lang.psi.updatePipe
 import org.elixir_lang.psi.scope.module.firstSegment
 
 /**
  * The struct whose `{` is the nearest bracket open before the caret, and what is written in its braces before the caret.
  *
- * @property struct the struct; `null` where its braces don't parse, as with a name after a pair, and only the `%`, the
- *   alias and the `{` before them name it
+ * @property struct the struct; `null` where its braces don't parse, and only the `%`, the alias and the `{` before them
+ *   name it
  * @property written the code outside any bracket in the braces, last first: each leaf, a string, a sigil or a call with a
  *   `do` block whole
  */
 internal class StructBraces(val struct: ElixirStructOperation?, private val written: List<PsiElement>) {
     /**
-     * What of [written] is the braces' pairs: all of it, or in an update what follows its `|`, which is the first of the
-     * braces' operators, before any `,`, key or `=>`.
+     * What of [written] is the braces' pairs: all of it, or in an update what follows its `|`.
      */
     val pairs: List<PsiElement>
         get() {
-            val update = written.lastOrNull { it.elementType in UPDATE_OR_PAIR }?.takeIf { it.elementType == ElixirTypes.PIPE_OPERATOR }
+            val update = updatePipe(written.asReversed().asSequence())
 
             return written.takeWhile { it !== update }
         }
@@ -96,7 +96,8 @@ internal class StructBraces(val struct: ElixirStructOperation?, private val writ
                         return if (struct != null || aliasStructOpening(leaf)) StructBraces(struct, written) else null
                     }
                     if (endsLine(leaf) && !continuesLine(leaf)) return null
-                    if (isCode(leaf)) written.add(leaf)
+                    // A blank fragment is a quote's own text.
+                    if (isCode(leaf) || leaf.elementType == ElixirTypes.FRAGMENT) written.add(leaf)
                 }
                 if (type in GROUP_CLOSERS) depth++ else if (type in GROUP_OPENERS) depth--
 
@@ -108,27 +109,45 @@ internal class StructBraces(val struct: ElixirStructOperation?, private val writ
     }
 }
 
+/** The fields of the struct [struct] writes, where its name is a module's and the source [feature] reads knows them. */
+@RequiresReadLock
+internal fun structFields(struct: ElixirStructOperation, feature: Feature): List<StructField>? =
+    moduleNamed(struct)?.let { name ->
+        val source = sourceFor(feature)
+
+        if (name is QualifiableAlias) source.structFields(name) else source.definedStruct(name).fields
+    }
+
+/**
+ * [struct]'s name where it names a module: `__MODULE__`, or an alias whose head is an alias or `__MODULE__`, not a
+ * variable or an attribute.
+ */
+private fun moduleNamed(struct: ElixirStructOperation): PsiElement? =
+    structName(struct)?.takeIf { name ->
+        val head = if (name is QualifiableAlias) firstSegment(name) else name
+
+        head is ElixirAlias || __MODULE__.isUse(head)
+    }
+
 /**
  * Where IEx offers a struct's fields: the caret is the last pair of `%Alias{...}`, or of `%Alias{s | ...}`, the pairs before
  * it keywords.
  *
- * @property struct the struct's name: an alias whose head is an alias or `__MODULE__`, as Elixir's `__aliases__`, or
- *   `__MODULE__` itself
+ * @property struct the struct, whose name is a module's: an alias whose head is an alias or `__MODULE__`, as Elixir's
+ *   `__aliases__`, or `__MODULE__` itself
  * @property given the keys the pairs before the caret give
  */
-internal class FieldPoint private constructor(val struct: PsiElement, val given: Set<String>) {
+internal class FieldPoint private constructor(private val struct: ElixirStructOperation, val given: Set<String>) {
     /** The fields of [struct], where the source completion reads knows them. */
     @RequiresReadLock
-    fun fields(): List<StructField>? = sourceFor(Feature.COMPLETION).let { source ->
-        if (struct is QualifiableAlias) source.structFields(struct) else source.definedStruct(struct).fields
-    }
+    fun fields(): List<StructField>? = structFields(struct, Feature.COMPLETION)
 
     companion object {
         /** The [FieldPoint] at [start], where the name being typed starts; `null` where IEx offers no fields there. */
         @RequiresReadLock
         fun at(file: PsiFile, start: Int): FieldPoint? {
             val braces = StructBraces.at(CaretContext.leafBefore(file, start)) ?: return null
-            val struct = braces.struct?.let(::moduleNamed) ?: return null
+            val struct = braces.struct?.takeIf { moduleNamed(it) != null } ?: return null
             if (!braces.startsKey) return null
             val written = braces.pairs
             val pairs = if (written.isEmpty()) emptyList() else written.drop(1).split { it.elementType == ElixirTypes.COMMA }
@@ -138,17 +157,6 @@ internal class FieldPoint private constructor(val struct: PsiElement, val given:
 
             return FieldPoint(struct, given.toSet())
         }
-
-        /**
-         * [struct]'s name where it names a module: `__MODULE__`, or an alias whose head is an alias or `__MODULE__`, not a
-         * variable or an attribute.
-         */
-        private fun moduleNamed(struct: ElixirStructOperation): PsiElement? =
-            structName(struct)?.takeIf { name ->
-                val head = if (name is QualifiableAlias) firstSegment(name) else name
-
-                head is ElixirAlias || __MODULE__.isUse(head)
-            }
 
         /** The name of the keyword key [first], a pair's first code, starts; `null` where it starts none. */
         private fun keywordKey(first: PsiElement): String? =
@@ -215,14 +223,6 @@ private object KeywordKeyInsertHandler : InsertHandler<LookupElement> {
 
 private const val KEYWORD_KEY_TAIL = ": "
 
-/** The first of these in a struct's braces is an update's `|`, else a `,`, a key's `:` or a `=>` showing they hold no update. */
-private val UPDATE_OR_PAIR = TokenSet.create(
-    ElixirTypes.PIPE_OPERATOR,
-    ElixirTypes.COMMA,
-    ElixirTypes.KEYWORD_PAIR_COLON,
-    ElixirTypes.ASSOCIATION_OPERATOR
-)
-
 /**
  * Whether Elixir reads on past [newline], past what the lexer reads as white space and comments: the line before it
  * ends in a `,`, a bracket's open, a keyword key's `:` or an operator, as the `|` of an update, or the line after it
@@ -233,9 +233,13 @@ private fun continuesLine(newline: PsiElement): Boolean {
 
     return last.elementType.let { it == ElixirTypes.COMMA || it == ElixirTypes.KEYWORD_PAIR_COLON } ||
         last?.let(::bracket) in GROUP_OPENERS ||
-        last?.parent is Operator ||
-        nextCodeLeaf(newline)?.parent is Operator
+        isOperator(last) ||
+        isOperator(nextCodeLeaf(newline))
 }
+
+/** Whether [leaf] is an operator's. A `=>` has no node of its own. */
+private fun isOperator(leaf: PsiElement?): Boolean =
+    leaf?.parent is Operator || leaf.elementType == ElixirTypes.ASSOCIATION_OPERATOR
 
 /**
  * [leaf]'s type, but none for a `fn`, `do` or `end` that is a keyword's key, as `do:` is, or the name after a `.`, as in

@@ -93,6 +93,27 @@ class ModuleAttributeValueHintsProviderTest : InlayHintsTestCase() {
         """
     )
 
+    fun testAMapWithAKeyStillWithoutItsValueShowsNothing() = assertHints(
+        """
+        defmodule Unfinished do
+          @map %{a: 1, b: }
+
+          def map, do: @map
+        end
+        """
+    )
+
+    fun testAnUpdateWithAKeyStillWithoutItsValueShowsNothing() = assertHints(
+        """
+        defmodule Unfinished do
+          @map Map.new(a: 0, b: 0)
+          @updated %{@map | a: 1, b: }
+
+          def updated, do: @updated
+        end
+        """
+    )
+
     fun testAnAccumulatingAttributeShowsItsValueOnlyWithTheExpander() = assertExpanderHints(
         """
         defmodule Values do

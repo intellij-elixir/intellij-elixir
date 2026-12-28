@@ -96,7 +96,6 @@ private fun dummy(file: PsiFile, caret: Int, context: CaretContext): String {
 
         is CaretContext.Struct -> ALIAS
 
-        // A name alone in a map's braces, or where a struct's key starts, does not parse; an alias does.
         CaretContext.Expr ->
             if (aloneInMapBraces(file, caret) || StructBraces.at(before)?.let { it.struct != null && it.startsKey } == true) ALIAS else NAME
 
@@ -111,7 +110,7 @@ private fun dummy(file: PsiFile, caret: Int, context: CaretContext): String {
 
         is CaretContext.LocalOrVar -> when {
             CaretContext.whole(context.hint) -> NOTHING
-            // A name after a pair leaves a struct's braces unparsed; as a key, the copy parses them.
+            // The braces don't parse around the name; as a key, the copy parses them.
             StructBraces.at(CaretContext.leafBefore(file, caret - context.hint.length))?.let { it.struct == null } == true -> KEY
             else -> NAME
         }

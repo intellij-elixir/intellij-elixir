@@ -152,6 +152,16 @@ class UsingDestructuredBindingTest : ExpanderSettingTestCase() {
         assertNotEmpty(resolveResults.toList())
     }
 
+    fun testAMapPatternsKeyAfterAGapResolves() =
+        assertResolves("%{a: _x, b: , imports: imports} = %{a: 1, imports: $QUOTE}\n\n    [imports]")
+
+    fun testAMapValuesKeyAfterAGapResolves() =
+        assertResolves("%{imports: imports} = %{a: 1, b: , imports: $QUOTE}\n\n    [imports]")
+
+    /** The key still being typed may be the one the pattern asks for. */
+    fun testAKeyMissingFromAMapWithAGapDoesNotRuleTheMatchOut() =
+        assertNavigates("[imports, %{b: 1}] = [$QUOTE, %{a: 1, b: }]")
+
     private fun assertResolves(body: String) = assertNotEmpty(resolveInjected(body).toList())
 
     private fun assertDoesNotResolve(body: String) = assertEmpty(resolveInjected(body).toList())

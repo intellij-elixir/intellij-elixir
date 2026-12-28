@@ -18,8 +18,6 @@ import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.Hidden
 import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.MarkdownByLanguage
 import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.None
 import org.elixir_lang.beam.psi.BeamFileImpl
-import org.elixir_lang.code.InspectAtom
-import org.elixir_lang.code.InspectTerm
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.DefinedStruct
 import org.elixir_lang.declaration.Feature
@@ -82,14 +80,13 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
 
     /**
      * [docs], a module's, with the fields of the struct [element] defines, as the code at [position] sees it, which make
-     * documentation of a module that has none; any other [docs] as they are. An exception's `__exception__` is left out,
-     * as Elixir's own `Inspect` leaves it out.
+     * documentation of a module that has none; any other [docs] as they are.
      */
     private fun withFields(docs: FetchedDocs?, element: PsiElement, position: PsiElement): FetchedDocs? {
         if (docs != null && docs !is FetchedDocs.ModuleDocumentation) return docs
         val name = SourceFileDocsHelper.indexName(element) ?: return docs
         val fields = Module.atom(name)?.let { sourceFor(Feature.DOCUMENTATION).definedStruct(it, position).fields }
-            ?.filter { it.name != DefinedStruct.EXCEPTION_FIELD }
+            ?.let(DefinedStruct::shown)
 
         return if (fields.isNullOrEmpty()) {
             docs
@@ -349,15 +346,12 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
             .append("Fields")
             .append(DocumentationMarkup.SECTION_SEPARATOR)
 
-        for ((name, default, enforced) in fields) {
-            val key = InspectAtom.spelling(name, InspectAtom.Form.KEY, level)
-            val shownDefault = default?.let { InspectTerm.shown(it, level) }
-
+        for (field in fields) {
             documentationHtml
                 .append("<p><code>")
-                .append(StringUtil.escapeXmlEntities(if (shownDefault != null) "$key: $shownDefault" else key))
+                .append(StringUtil.escapeXmlEntities(field.shown(level)))
                 .append("</code>")
-                .append(" enforced".takeIf { enforced == true }.orEmpty())
+                .append(" enforced".takeIf { field.enforced == true }.orEmpty())
         }
 
         documentationHtml

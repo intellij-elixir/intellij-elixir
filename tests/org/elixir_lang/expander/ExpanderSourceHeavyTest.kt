@@ -2338,6 +2338,27 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
         assertEquals("MODULE", absence)
     }
 
+    /** An update is expanded up to a gap in it, as a map is: what no module in scope defines isn't sought in every other. */
+    fun testACallBeforeAGapInAnUpdateIsReadAsInAMap() {
+        val file = file(
+            """
+            defmodule Other do
+              def f(a), do: a
+            end
+
+            defmodule Gapped do
+              def map, do: %{x: f(1), y: }
+              def update(s), do: %{s | x: f(2), y: }
+              def base, do: %{f(3) | x: 1, y: }
+              def base_alone, do: %{f(4) | y: }
+            end
+            """
+        )
+        val calls = listOf("f(1)", "f(2)", "f(3)", "f(4)")
+
+        assertEquals(calls.map { "" }, calls.map { candidates(file, it, it) })
+    }
+
     /** Past a stop, the env at the stop misses what was written after it, so an absence there is uncertain first for that. */
     fun testAnAbsencePastAStopIsUncertainForTheStop() {
         val file = file(

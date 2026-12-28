@@ -106,12 +106,6 @@ public class ElixirPsiImplUtil {
 
     @Contract(pure = true)
     @NotNull
-    public static PsiElement[] arguments(@NotNull final ElixirMapConstructionArguments mapConstructionArguments) {
-        return mapConstructionArguments.getChildren();
-    }
-
-    @Contract(pure = true)
-    @NotNull
     public static PsiElement[] arguments(@NotNull final ElixirNoParenthesesOneArgument noParenthesesOneArgument) {
         return ArgumentsImpl.arguments(noParenthesesOneArgument);
     }

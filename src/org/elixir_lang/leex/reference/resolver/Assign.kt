@@ -291,10 +291,11 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
     /** The entries `assign/2` names in [assigns]: a map's keyword keys, or else [call]'s keyword options. */
     private fun assign2Entries(call: Call, assigns: PsiElement): List<KeywordEntry> =
         (assigns.stripAccessExpression() as? ElixirMapOperation)
-            ?.mapArguments
-            ?.mapConstructionArguments
-            ?.keywords
-            ?.keywordOptions()
+            ?.let { MapEntries(it.mapArguments) }
+            ?.takeUnless { it.isUpdate }
+            ?.values
+            ?.filterIsInstance<ElixirKeywords>()
+            ?.flatMap { it.keywordOptions() }
             ?: call.keywordArgumentEntries()
 
     private fun resolveInAtomArgument(
@@ -698,21 +699,16 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
             }
 
             is ElixirMapOperation -> resolveMyself(assign, incompleteCode, expression.mapArguments, initial)
-            is ElixirMapArguments -> {
-                val child = expression.mapConstructionArguments ?: expression.mapConstructionArguments
+            is ElixirMapArguments ->
+                MapEntries(expression)
+                    .takeUnless { it.isUpdate }
+                    ?.pairs
+                    .orEmpty()
+                    .foldWhile(initial) { pair, accumulator ->
+                        val name = (pair.key as? EntryKey.Atom)?.name
 
-                if (child != null) {
-                    resolveMyself(assign, incompleteCode, child, initial)
-                } else {
-                    AccumulatorContinue(initial, true)
-                }
-            }
-
-            is ElixirMapConstructionArguments -> {
-                expression.arguments().foldWhile(initial) { argument, accumulator ->
-                    resolveMyself(assign, incompleteCode, argument, accumulator)
-                }
-            }
+                        resolved(accumulator, nameResult(assign, name, pair.keyElement))
+                    }
 
             is ElixirStab -> {
                 val stabBody = expression.stabBody

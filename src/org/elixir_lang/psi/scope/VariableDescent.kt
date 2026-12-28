@@ -25,7 +25,6 @@ object VariableDescent {
         /** Bracket access: the arguments are read, the receiver is a value. */
         BRACKET(BracketOperation::class.java),
         AT_BRACKET(AtUnqualifiedBracketOperation::class.java),
-        /** `key => value`: only the value can declare. */
         CONTAINER_ASSOCIATION(ElixirContainerAssociationOperation::class.java),
         /** Map arguments: construction may be a pattern, an update is a value. */
         MAP_ARGUMENTS(ElixirMapArguments::class.java),

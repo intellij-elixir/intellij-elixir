@@ -1,6 +1,7 @@
 package org.elixir_lang.parser_definition;
 
 import com.ericsson.otp.erlang.OtpErlangObject;
+import com.intellij.lang.LanguageBraceMatching;
 import com.intellij.lang.ParserDefinition;
 import com.intellij.openapi.util.text.LineColumn;
 import com.intellij.openapi.util.text.StringUtil;
@@ -8,6 +9,7 @@ import com.intellij.psi.*;
 import com.intellij.util.ThrowableRunnable;
 import org.elixir_lang.ElixirLanguage;
 import org.elixir_lang.ElixirParserDefinition;
+import org.elixir_lang.code_insight.highlighting.brace_matcher.NonTrivial;
 import org.elixir_lang.intellij_elixir.Quoter;
 import org.elixir_lang.junit.logs.UnexpectedLogs;
 import org.elixir_lang.lowering.SnippetDifferential;
@@ -56,6 +58,8 @@ public abstract class ParsingTestCase extends com.intellij.testFramework.Parsing
     protected void setUp() throws Exception {
         super.setUp();
         ElixirAstFactoryCache.clearElixirAstFactory(getTestRootDisposable());
+        // error recovery skips a whole bracketed group only when the language has a brace matcher
+        addExplicitExtension(LanguageBraceMatching.INSTANCE, ElixirLanguage.INSTANCE, new NonTrivial());
 
         ElixirLanguageLevelResolver.overrideLanguageLevel(getProject(), buildLanguageLevel());
     }

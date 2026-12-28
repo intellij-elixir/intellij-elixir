@@ -1,10 +1,10 @@
 package org.elixir_lang.code_insight;
 
 import com.intellij.lang.parameterInfo.CreateParameterInfoContext;
+import com.intellij.psi.PsiElement;
 import com.intellij.testFramework.utils.parameterInfo.MockCreateParameterInfoContext;
 import com.intellij.testFramework.utils.parameterInfo.MockParameterInfoUIContext;
 import org.elixir_lang.declaration.ExpanderSettingTestCase;
-import org.elixir_lang.psi.Arguments;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -15,7 +15,7 @@ public class ParameterInfoTest extends ExpanderSettingTestCase {
 
         ParameterInfo handler = new ParameterInfo();
         CreateParameterInfoContext context = new MockCreateParameterInfoContext(myFixture.getEditor(), myFixture.getFile());
-        Arguments args = handler.findElementForParameterInfo(context);
+        PsiElement args = handler.findElementForParameterInfo(context);
 
         assertNotNull("Should find Arguments element at caret", args);
 
@@ -27,7 +27,7 @@ public class ParameterInfoTest extends ExpanderSettingTestCase {
 
         // Render the single item and verify it shows the bare head's canonical parameters
         Signature signature = assertInstanceOf(items[0], Signature.class);
-        MockParameterInfoUIContext<Arguments> uiContext = new MockParameterInfoUIContext<>(args);
+        MockParameterInfoUIContext<PsiElement> uiContext = new MockParameterInfoUIContext<>(args);
         uiContext.setCurrentParameterIndex(0);
         handler.updateUI(signature, uiContext);
 
@@ -39,7 +39,7 @@ public class ParameterInfoTest extends ExpanderSettingTestCase {
 
         ParameterInfo handler = new ParameterInfo();
         CreateParameterInfoContext context = new MockCreateParameterInfoContext(myFixture.getEditor(), myFixture.getFile());
-        Arguments args = handler.findElementForParameterInfo(context);
+        PsiElement args = handler.findElementForParameterInfo(context);
 
         assertNotNull("Should find Arguments element at caret", args);
 
@@ -61,7 +61,7 @@ public class ParameterInfoTest extends ExpanderSettingTestCase {
 
         ParameterInfo handler = new ParameterInfo();
         CreateParameterInfoContext context = new MockCreateParameterInfoContext(myFixture.getEditor(), myFixture.getFile());
-        Arguments args = handler.findElementForParameterInfo(context);
+        PsiElement args = handler.findElementForParameterInfo(context);
 
         assertNotNull("Should find Arguments element at caret", args);
 
@@ -80,7 +80,7 @@ public class ParameterInfoTest extends ExpanderSettingTestCase {
 
         ParameterInfo handler = new ParameterInfo();
         CreateParameterInfoContext context = new MockCreateParameterInfoContext(myFixture.getEditor(), myFixture.getFile());
-        Arguments args = handler.findElementForParameterInfo(context);
+        PsiElement args = handler.findElementForParameterInfo(context);
 
         assertNotNull("Should find Arguments element at caret", args);
 
@@ -106,7 +106,7 @@ public class ParameterInfoTest extends ExpanderSettingTestCase {
 
         ParameterInfo handler = new ParameterInfo();
         CreateParameterInfoContext context = new MockCreateParameterInfoContext(myFixture.getEditor(), myFixture.getFile());
-        Arguments args = handler.findElementForParameterInfo(context);
+        PsiElement args = handler.findElementForParameterInfo(context);
 
         assertNotNull("Should find Arguments element at caret after a trailing comma", args);
 
@@ -131,7 +131,7 @@ public class ParameterInfoTest extends ExpanderSettingTestCase {
 
         ParameterInfo handler = new ParameterInfo();
         CreateParameterInfoContext context = new MockCreateParameterInfoContext(myFixture.getEditor(), myFixture.getFile());
-        Arguments args = handler.findElementForParameterInfo(context);
+        PsiElement args = handler.findElementForParameterInfo(context);
 
         assertNotNull("Should find Arguments element at caret", args);
 
@@ -153,11 +153,11 @@ public class ParameterInfoTest extends ExpanderSettingTestCase {
      * would indicate a duplicate-hint bug - are preserved for the caller to assert against, rather
      * than being silently collapsed.
      */
-    private List<String> renderedParameterTexts(ParameterInfo handler, Arguments args, Object[] items) {
+    private List<String> renderedParameterTexts(ParameterInfo handler, PsiElement args, Object[] items) {
         return Arrays.stream(items)
                 .map(item -> {
                     Signature signature = assertInstanceOf(item, Signature.class);
-                    MockParameterInfoUIContext<Arguments> uiContext = new MockParameterInfoUIContext<>(args);
+                    MockParameterInfoUIContext<PsiElement> uiContext = new MockParameterInfoUIContext<>(args);
                     uiContext.setCurrentParameterIndex(0);
                     handler.updateUI(signature, uiContext);
                     return uiContext.getText();

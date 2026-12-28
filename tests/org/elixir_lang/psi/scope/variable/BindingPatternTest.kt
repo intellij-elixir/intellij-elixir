@@ -5,6 +5,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.psi.ElixirList
+import org.elixir_lang.psi.ElixirVariable
 import org.elixir_lang.psi.call.Call
 import java.util.concurrent.Callable
 
@@ -26,6 +27,14 @@ class BindingPatternTest : PlatformTestCase() {
         assertFalse("the name", binds(calls("name").single()))
         assertFalse("a splice", binds(calls("args").single()))
         assertTrue("a parameter beside them", binds(calls("a").single()))
+    }
+
+    fun testWhatAMapInADefinitionHeadReadsDoesNotBind() {
+        configure("defmodule M do\n  def f(%S{s | a: [v]}, %S{b c: %T{x: [w]}}), do: :ok\nend\n")
+
+        assertFalse("a list an update reads", binds(elements(ElixirList::class.java).first()))
+        assertFalse("a name alone beside an error", binds(elements(ElixirVariable::class.java).single { it.text == "b" }))
+        assertTrue("a list in the value after it", binds(elements(ElixirList::class.java).last()))
     }
 
     private fun configure(text: String) {

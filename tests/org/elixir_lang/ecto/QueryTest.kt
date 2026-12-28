@@ -139,6 +139,11 @@ class QueryTest : PlatformTestCase() {
         "def fragment(x), do: x",
     )
 
+    fun testEctoQueryApiInAMapsEntryAfterAGapInSelect() = assertReachesApi(
+        "from(p in q, select: %{a: 1, b: , c: <caret>avg(p.x)})",
+        "def avg(value), do: value",
+    )
+
     fun testBindingTupleOfUnexpectedArityDeclaresNothing() {
         resolveSilently("where(q, [{p, 1, 2}], <caret>x)")
     }

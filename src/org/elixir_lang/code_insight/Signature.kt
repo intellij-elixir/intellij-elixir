@@ -33,7 +33,7 @@ data class Signature(
     val binding: List<String> = parameters,
     val arities: List<ArityInterval> = listOf(nameArityInterval.arityInterval),
     val beamLanguage: String? = null,
-) {
+) : ParameterHint {
     /** How many default arguments its own parameters write, which may be fewer than the definition's. */
     internal val defaults: Int
         get() = ParameterText.defaults(parameters)

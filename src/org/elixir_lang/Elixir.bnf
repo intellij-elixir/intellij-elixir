@@ -520,7 +520,8 @@ private expression ::= emptyParentheses |
 // CLOSING_* because they are endings to subexpressions
 // STAB_OPERATOR because it ends when clause for no parentheses stab guard clauses
 // blockIdentifier for one-liner blockItems where there isn't a newline between block expressions and following blockIdentifier.
-private expressionRecoverUntil ::= EOL | CLOSING_BIT | CLOSING_BRACKET | CLOSING_CURLY | CLOSING_PARENTHESIS | COMMA | INTERPOLATION_END | SEMICOLON | STAB_OPERATOR | END | blockIdentifier | EEX_CLOSING
+private expressionRecoverUntil ::= EOL | expressionRecoverUntilOnItsLine
+private expressionRecoverUntilOnItsLine ::= CLOSING_BIT | CLOSING_BRACKET | CLOSING_CURLY | CLOSING_PARENTHESIS | COMMA | INTERPOLATION_END | SEMICOLON | STAB_OPERATOR | END | blockIdentifier | EEX_CLOSING
 private expressionRecoverWhile ::= !expressionRecoverUntil
 
 private expressionList ::= expression (endOfExpression expression)*
@@ -581,7 +582,8 @@ noParenthesesStrict ::= emptyParentheses |
 /* 1. (positional, keywords)
    2. (positional, positional)
    3. (positional, positional, keywords) */
-private noParenthesesManyArguments ::= <<commaAhead>> matchedExpression infixComma noParenthesesManyArgumentsTail
+private noParenthesesManyArguments ::= <<commaAhead>> <<once noParenthesesManyArgumentsBody>>
+private noParenthesesManyArgumentsBody ::= matchedExpression infixComma noParenthesesManyArgumentsTail
 private noParenthesesManyArgumentsTail ::= noParenthesesKeywords |
                                            noParenthesesExpression (infixComma noParenthesesExpression)* (infixComma noParenthesesKeywords)?
 private noParenthesesManyArgumentsStrict ::= noParenthesesManyArguments |
@@ -1842,6 +1844,7 @@ private associationsExpression ::= containerAssociationOperation | // @see https
                                    mapExpression // @see https://github.com/elixir-lang/elixir/blob/de39bbaca277002797e52ffbde617ace06233a2b/lib/elixir/src/elixir_parser.yrl#L506
 associationsBase ::= associationsExpression (infixComma associationsExpression)*
                      { implements = "org.elixir_lang.psi.Quotable" methods = [quote] }
+// No rule reads this: it declares the PSI class whose element type `associationsAlone` gives.
 associations ::= associationsBase infixCommaMaybe
                  { implements = "org.elixir_lang.psi.Quotable" methods = [quote] }
 
@@ -1852,30 +1855,48 @@ associations ::= associationsBase infixCommaMaybe
  */
 private mapTailArguments ::= // Must be before associations so identifiers as keyword keys match before maxExpression in associations
                              keywords | // @see https://github.com/elixir-lang/elixir/blob/de39bbaca277002797e52ffbde617ace06233a2b/lib/elixir/src/elixir_parser.yrl#L524
-                             associationsBase infixComma keywords | // @see https://github.com/elixir-lang/elixir/blob/de39bbaca277002797e52ffbde617ace06233a2b/lib/elixir/src/elixir_parser.yrl#L526
-                             associations // @see https://github.com/elixir-lang/elixir/blob/de39bbaca277002797e52ffbde617ace06233a2b/lib/elixir/src/elixir_parser.yrl#L525
+                             associationsBase associationsTail
+// Reads `associationsBase` once whichever follows it: read again, a map nested in `=>` pairs is parsed twice per level.
+private associationsTail ::= infixComma keywords | // @see https://github.com/elixir-lang/elixir/blob/de39bbaca277002797e52ffbde617ace06233a2b/lib/elixir/src/elixir_parser.yrl#L526
+                             associationsAlone // @see https://github.com/elixir-lang/elixir/blob/de39bbaca277002797e52ffbde617ace06233a2b/lib/elixir/src/elixir_parser.yrl#L525
+// `associations` around the `associationsBase` just read
+left associationsAlone ::= infixCommaMaybe { elementType = associations }
 
 // @see https://github.com/elixir-lang/elixir/blob/de39bbaca277002797e52ffbde617ace06233a2b/lib/elixir/src/elixir_parser.yrl#L530-L533
 mapUpdateArguments ::= matchedMatchOperation pipeInfixOperator mapTailArguments
                        { implements = "org.elixir_lang.psi.Quotable" methods = [quote] }
 
 mapConstructionArguments ::= mapTailArguments
-                             {
-                               implements = "org.elixir_lang.psi.QuotableArguments"
-                               methods = [
-                                 arguments
-                               ]
-                             }
+                             { implements = "org.elixir_lang.psi.QuotableArguments" }
 
-mapArguments ::= OPENING_CURLY
-                 (
-                  // Must be before mapConstructionArguments, so that PIPE_OPERATOR is used for updates and not matchedExpression.
-                  mapUpdateArguments |
-                  mapConstructionArguments
-                 )?
-                 CLOSING_CURLY
-                 { implements = "org.elixir_lang.psi.Quotable" methods = [quote] }
+// Unpinned, as every rule of `ElixirParserUtil.GROUP_RULES` is. Its entries are read through `MapEntries.kt`.
+mapArguments ::= OPENING_CURLY mapArgumentsBody? CLOSING_CURLY
+                 {
+                   implements = "org.elixir_lang.psi.Quotable"
+                   methods = [
+                     quote
+                     mapConstructionArguments=""
+                     mapUpdateArguments=""
+                     matchedExpression=""
+                     parenthesesArguments=""
+                   ]
+                 }
 
+// A gap, such as a key with no value yet, is an error in the braces, and the entries after it are read on.
+private mapArgumentsBody ::= !CLOSING_CURLY mapArgumentsFirst mapArgumentsMore* { pin = 1 }
+// Must be before mapConstructionArguments, so that PIPE_OPERATOR is used for updates and not matchedExpression.
+private mapArgumentsFirst ::= (mapUpdateArguments | mapConstructionArguments) mapArgumentsLast
+                              { pin = 1 recoverWhile = mapEntriesRecoverWhile }
+private mapArgumentsMore ::= infixComma mapArgumentsNext? | mapArgumentsSkipped
+// A value past an error, read whole so that its own closer isn't taken for the braces'
+private mapArgumentsSkipped ::= &mapEntriesOpening (parenthesesArguments | matchedExpression) mapArgumentsLast
+                                { pin = 1 recoverWhile = mapEntriesRecoverWhile }
+private mapEntriesOpening ::= OPENING_BIT | OPENING_BRACKET | OPENING_CURLY | OPENING_PARENTHESIS | STRUCT_OPERATOR
+private mapArgumentsNext ::= !CLOSING_CURLY mapConstructionArguments mapArgumentsLast
+                             { pin = 1 recoverWhile = mapEntriesRecoverWhile }
+private mapArgumentsLast ::= &CLOSING_CURLY
+// An end of line is read past where an entry follows it.
+private mapEntriesRecoverWhile ::= !(mapEntriesOpening | EOL !(eolStar (keywordKeyColon | COMMA)) | expressionRecoverUntilOnItsLine)
 
 mapOperation ::= mapPrefixOperator mapArguments
                  { implements = "org.elixir_lang.psi.Quotable" methods = [quote] }

@@ -30,18 +30,6 @@ public class ElixirMapArgumentsImpl extends ASTWrapperPsiElement implements Elix
   }
 
   @Override
-  @Nullable
-  public ElixirMapConstructionArguments getMapConstructionArguments() {
-    return PsiTreeUtil.getChildOfType(this, ElixirMapConstructionArguments.class);
-  }
-
-  @Override
-  @Nullable
-  public ElixirMapUpdateArguments getMapUpdateArguments() {
-    return PsiTreeUtil.getChildOfType(this, ElixirMapUpdateArguments.class);
-  }
-
-  @Override
   @RequiresReadLock
   public @NotNull OtpErlangObject quote() {
     return ElixirPsiImplUtil.quote(this);

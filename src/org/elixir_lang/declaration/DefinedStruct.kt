@@ -28,6 +28,9 @@ sealed interface DefinedStruct {
         /** The field `defexception` adds to those written for it. */
         const val EXCEPTION_FIELD = "__exception__"
 
+        /** Those of a struct's [fields] a display lists: all but [EXCEPTION_FIELD], as Elixir's own `Inspect` leaves it out. */
+        fun shown(fields: List<StructField>): List<StructField> = fields.filter { it.name != EXCEPTION_FIELD }
+
         /** The struct with [fields]: an exception's where `defexception` put [EXCEPTION_FIELD] among them. */
         fun of(fields: List<StructField>): DefinedStruct =
             if (fields.any { it.name == EXCEPTION_FIELD }) Exception(fields) else Struct(fields)

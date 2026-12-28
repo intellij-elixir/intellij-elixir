@@ -46,7 +46,7 @@ class AssignTest : ExpanderSettingTestCase() {
         assertTrue("@live_action should resolve to the `:live_action` assigned", results.any(ResolveResult::isValidResult))
     }
 
-    fun testLiteralExpressionInAssigningFunctionAssignsNothing() {
+    fun testAnAssignBeforeALiteralInAssigningFunctionResolves() {
         addPhoenixFunction(
             """
             def assign_action(socket, action) do
@@ -56,7 +56,7 @@ class AssignTest : ExpanderSettingTestCase() {
             """.trimIndent()
         )
 
-        resolveSilently("live_action")
+        assertTrue(resolveSilently("live_action").any(ResolveResult::isValidResult))
     }
 
     fun testNonAtomAssignKeyAssignsNothing() {
@@ -68,7 +68,7 @@ class AssignTest : ExpanderSettingTestCase() {
             """.trimIndent()
         )
 
-        resolveSilently("live_action")
+        assertFalse(resolveSilently("live_action").any(ResolveResult::isValidResult))
     }
 
     fun testLiteralInToRenderedAssignsNothing() {
@@ -80,32 +80,16 @@ class AssignTest : ExpanderSettingTestCase() {
             """.trimIndent()
         )
 
-        resolveSilently("inner_content")
+        assertFalse(resolveSilently("inner_content").any(ResolveResult::isValidResult))
     }
 
-    fun testOperationInRenderPendingComponentsAssignsNothing() {
-        addPhoenixFunction(
-            """
-            def render_pending_components(socket) do
-              a + b
-            end
-            """.trimIndent()
-        )
-
-        resolveSilently("myself")
-    }
-
-    fun testLiteralInRenderPendingComponentsAssignsNothing() {
-        addPhoenixFunction(
-            """
-            def render_pending_components(socket) do
-              1
-            end
-            """.trimIndent()
-        )
-
-        resolveSilently("myself")
-    }
+    fun testOperationInRenderPendingComponentsAssignsNothing() = assertMyself("a + b")
+    fun testLiteralInRenderPendingComponentsAssignsNothing() = assertMyself("1")
+    fun testMyselfInAMapAfterAGapResolves() = assertMyself("%{a: 1, b: , myself: 2}", "myself")
+    fun testMyselfGivenWithAnArrowResolves() = assertMyself("%{:myself => 2}", ":myself")
+    fun testMyselfGivenWithAnArrowAsAQuotedAtomResolves() = assertMyself("%{:\"myself\" => 2}", ":\"myself\"")
+    fun testMyselfGivenInParenthesesResolves() = assertMyself("%{(:myself) => 2}", ":myself")
+    fun testMyselfAsAStringKeyAssignsNothing() = assertMyself("%{\"myself\" => 2}")
 
     fun testInnerContentPutIntoAssigns() = assertInnerContentPut("assigns[:inner_content]")
     fun testInnerContentPutIntoAssignsAsAQuotedAtom() = assertInnerContentPut("assigns[:\"inner_content\"]")
@@ -127,6 +111,7 @@ class AssignTest : ExpanderSettingTestCase() {
     fun testKeywordKeyResolves() = assertAssigns("assign(socket, count: 1)", "count")
     fun testKeywordKeyInBracketsResolves() = assertAssigns("assign(socket, [count: 1])", "count")
     fun testMapKeyResolves() = assertAssigns("assign(socket, %{count: 1})", "count")
+    fun testMapKeyAfterAGapResolves() = assertAssigns("assign(socket, %{a: 1, b: , count: 1})", "count")
     fun testQuotedKeywordKeyIsTheAssignedName() = assertAssigns("assign(socket, \"count\": 1)", "count")
     fun testQuotedAtomIsTheAssignedName() = assertAssigns("assign(socket, :\"count\", 1)", "count")
     fun testEscapedQuotedAtomIsTheAssignedName() = assertAssigns("assign(socket, :\"cou\\x6et\", 1)", "count")
@@ -148,6 +133,13 @@ class AssignTest : ExpanderSettingTestCase() {
 
     fun testAKeyReadResolvesAsTheAssign() =
         assertAssigns("assign(socket, :form, %{x: 1})", "form", read = "@form[:x]")
+
+    /** The keys that `@myself` resolves to when LiveView's `render_pending_components` holds [body]. */
+    private fun assertMyself(body: String, vararg keys: String) {
+        addPhoenixFunction("def render_pending_components(socket) do\n  $body\nend")
+
+        assertEquals(keys.toList(), resolveSilently("myself").filter { it.isValidResult }.map { it.element?.text })
+    }
 
     private fun assertAssigns(
         assignment: String,

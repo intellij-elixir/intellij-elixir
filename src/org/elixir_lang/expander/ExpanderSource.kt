@@ -1306,8 +1306,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /**
-     * Whether [module] defines a struct, as Elixir loads [module] for [at]'s file; for a source module whose run ended or
-     * stopped at [at], the struct it held, as [heldStruct] reads it.
+     * Whether [module] defines a struct, as Elixir loads [module] for [at]'s file; for a source module that isn't
+     * loaded, the struct [heldStruct] gives.
      */
     private fun definedStruct(at: At, module: String): DefinedStruct {
         val located = at.locate(module)
@@ -1340,14 +1340,15 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * The struct [source]'s module held, as code at [at] reads it. Where it is that code's own module and its run stopped
-     * at [at] itself, as at a struct's name with no `{` yet, all it held there, which is all that code sees; where its
-     * run ended, the struct its `defstruct` recorded, as [endedRead] reads it.
+     * at [at] itself, as at a struct's name with no `{` yet, or entered [at] before it stopped, as where the name's field
+     * has no value yet, all it held there; where its run ended, the struct its `defstruct` recorded, as [endedRead] reads
+     * it.
      */
     private fun heldStruct(at: At, source: ProjectModules.Located.Source): ModuleStruct? {
         val result = source.result ?: return null
         val stop = (result.ended as? ExpansionResult.Ended.Stopped)?.at
         if (stop != null && at.entered != null && !result.assumed && isOwn(at, source, result, fromItself = false) &&
-            stop.meta.origin.contains(at.range.startOffset)
+            (stop.meta.origin.contains(at.range.startOffset) || at.indexed.envs.entered(at.range))
         ) {
             return LoadedModules.recorded(result.struct, result.table)
         }

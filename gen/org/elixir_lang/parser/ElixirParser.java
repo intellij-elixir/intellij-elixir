@@ -299,6 +299,17 @@ public class ElixirParser implements PsiParser, LightPsiParser {
   }
 
   /* ********************************************************** */
+  // infixCommaMaybe
+  public static boolean associationsAlone(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "associationsAlone")) return false;
+    boolean r;
+    Marker m = enter_section_(b, l, _LEFT_, ASSOCIATIONS, "<associations alone>");
+    r = infixCommaMaybe(b, l + 1);
+    exit_section_(b, l, m, r, false, null);
+    return r;
+  }
+
+  /* ********************************************************** */
   // associationsExpression (infixComma associationsExpression)*
   public static boolean associationsBase(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "associationsBase")) return false;
@@ -340,6 +351,30 @@ public class ElixirParser implements PsiParser, LightPsiParser {
     boolean r;
     r = containerAssociationOperation(b, l + 1);
     if (!r) r = mapExpression(b, l + 1);
+    return r;
+  }
+
+  /* ********************************************************** */
+  // infixComma keywords | // @see https://github.com/elixir-lang/elixir/blob/de39bbaca277002797e52ffbde617ace06233a2b/lib/elixir/src/elixir_parser.yrl#L526
+  //                              associationsAlone
+  static boolean associationsTail(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "associationsTail")) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = associationsTail_0(b, l + 1);
+    if (!r) r = associationsAlone(b, l + 1);
+    exit_section_(b, m, null, r);
+    return r;
+  }
+
+  // infixComma keywords
+  private static boolean associationsTail_0(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "associationsTail_0")) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = infixComma(b, l + 1);
+    r = r && keywords(b, l + 1);
+    exit_section_(b, m, null, r);
     return r;
   }
 
@@ -1803,7 +1838,7 @@ public class ElixirParser implements PsiParser, LightPsiParser {
   }
 
   /* ********************************************************** */
-  // EOL | CLOSING_BIT | CLOSING_BRACKET | CLOSING_CURLY | CLOSING_PARENTHESIS | COMMA | INTERPOLATION_END | SEMICOLON | STAB_OPERATOR | END | blockIdentifier | EEX_CLOSING
+  // EOL | expressionRecoverUntilOnItsLine
   static boolean expressionRecoverUntil(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "expressionRecoverUntil")) return false;
     if (!nextTokenIs(b, "", AFTER, CATCH,
@@ -1811,7 +1846,19 @@ public class ElixirParser implements PsiParser, LightPsiParser {
       ELSE, END, EOL, INTERPOLATION_END, RESCUE, SEMICOLON, STAB_OPERATOR)) return false;
     boolean r;
     r = consumeToken(b, EOL);
-    if (!r) r = consumeToken(b, CLOSING_BIT);
+    if (!r) r = expressionRecoverUntilOnItsLine(b, l + 1);
+    return r;
+  }
+
+  /* ********************************************************** */
+  // CLOSING_BIT | CLOSING_BRACKET | CLOSING_CURLY | CLOSING_PARENTHESIS | COMMA | INTERPOLATION_END | SEMICOLON | STAB_OPERATOR | END | blockIdentifier | EEX_CLOSING
+  static boolean expressionRecoverUntilOnItsLine(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "expressionRecoverUntilOnItsLine")) return false;
+    if (!nextTokenIs(b, "", AFTER, CATCH,
+      CLOSING_BIT, CLOSING_BRACKET, CLOSING_CURLY, CLOSING_PARENTHESIS, COMMA, EEX_CLOSING,
+      ELSE, END, INTERPOLATION_END, RESCUE, SEMICOLON, STAB_OPERATOR)) return false;
+    boolean r;
+    r = consumeToken(b, CLOSING_BIT);
     if (!r) r = consumeToken(b, CLOSING_BRACKET);
     if (!r) r = consumeToken(b, CLOSING_CURLY);
     if (!r) r = consumeToken(b, CLOSING_PARENTHESIS);
@@ -2720,13 +2767,7 @@ public class ElixirParser implements PsiParser, LightPsiParser {
   }
 
   /* ********************************************************** */
-  // OPENING_CURLY
-  //                  (
-  //                   // Must be before mapConstructionArguments, so that PIPE_OPERATOR is used for updates and not matchedExpression.
-  //                   mapUpdateArguments |
-  //                   mapConstructionArguments
-  //                  )?
-  //                  CLOSING_CURLY
+  // OPENING_CURLY mapArgumentsBody? CLOSING_CURLY
   public static boolean mapArguments(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "mapArguments")) return false;
     if (!nextTokenIs(b, OPENING_CURLY)) return false;
@@ -2739,24 +2780,168 @@ public class ElixirParser implements PsiParser, LightPsiParser {
     return r;
   }
 
-  // (
-  //                   // Must be before mapConstructionArguments, so that PIPE_OPERATOR is used for updates and not matchedExpression.
-  //                   mapUpdateArguments |
-  //                   mapConstructionArguments
-  //                  )?
+  // mapArgumentsBody?
   private static boolean mapArguments_1(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "mapArguments_1")) return false;
-    mapArguments_1_0(b, l + 1);
+    mapArgumentsBody(b, l + 1);
     return true;
   }
 
-  // mapUpdateArguments |
-  //                   mapConstructionArguments
-  private static boolean mapArguments_1_0(PsiBuilder b, int l) {
-    if (!recursion_guard_(b, l, "mapArguments_1_0")) return false;
+  /* ********************************************************** */
+  // !CLOSING_CURLY mapArgumentsFirst mapArgumentsMore*
+  static boolean mapArgumentsBody(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "mapArgumentsBody")) return false;
+    boolean r, p;
+    Marker m = enter_section_(b, l, _NONE_);
+    r = mapArgumentsBody_0(b, l + 1);
+    p = r; // pin = 1
+    r = r && report_error_(b, mapArgumentsFirst(b, l + 1));
+    r = p && mapArgumentsBody_2(b, l + 1) && r;
+    exit_section_(b, l, m, r, p, null);
+    return r || p;
+  }
+
+  // !CLOSING_CURLY
+  private static boolean mapArgumentsBody_0(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "mapArgumentsBody_0")) return false;
+    boolean r;
+    Marker m = enter_section_(b, l, _NOT_);
+    r = !consumeToken(b, CLOSING_CURLY);
+    exit_section_(b, l, m, r, false, null);
+    return r;
+  }
+
+  // mapArgumentsMore*
+  private static boolean mapArgumentsBody_2(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "mapArgumentsBody_2")) return false;
+    while (true) {
+      int c = current_position_(b);
+      if (!mapArgumentsMore(b, l + 1)) break;
+      if (!empty_element_parsed_guard_(b, "mapArgumentsBody_2", c)) break;
+    }
+    return true;
+  }
+
+  /* ********************************************************** */
+  // (mapUpdateArguments | mapConstructionArguments) mapArgumentsLast
+  static boolean mapArgumentsFirst(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "mapArgumentsFirst")) return false;
+    boolean r, p;
+    Marker m = enter_section_(b, l, _NONE_);
+    r = mapArgumentsFirst_0(b, l + 1);
+    p = r; // pin = 1
+    r = r && mapArgumentsLast(b, l + 1);
+    exit_section_(b, l, m, r, p, ElixirParser::mapEntriesRecoverWhile);
+    return r || p;
+  }
+
+  // mapUpdateArguments | mapConstructionArguments
+  private static boolean mapArgumentsFirst_0(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "mapArgumentsFirst_0")) return false;
     boolean r;
     r = mapUpdateArguments(b, l + 1);
     if (!r) r = mapConstructionArguments(b, l + 1);
+    return r;
+  }
+
+  /* ********************************************************** */
+  // &CLOSING_CURLY
+  static boolean mapArgumentsLast(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "mapArgumentsLast")) return false;
+    if (!nextTokenIs(b, CLOSING_CURLY)) return false;
+    boolean r;
+    Marker m = enter_section_(b, l, _AND_);
+    r = consumeToken(b, CLOSING_CURLY);
+    exit_section_(b, l, m, r, false, null);
+    return r;
+  }
+
+  /* ********************************************************** */
+  // infixComma mapArgumentsNext? | mapArgumentsSkipped
+  static boolean mapArgumentsMore(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "mapArgumentsMore")) return false;
+    if (!nextTokenIs(b, "", COMMA, OPENING_BIT,
+      OPENING_BRACKET, OPENING_CURLY, OPENING_PARENTHESIS, STRUCT_OPERATOR)) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = mapArgumentsMore_0(b, l + 1);
+    if (!r) r = mapArgumentsSkipped(b, l + 1);
+    exit_section_(b, m, null, r);
+    return r;
+  }
+
+  // infixComma mapArgumentsNext?
+  private static boolean mapArgumentsMore_0(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "mapArgumentsMore_0")) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = infixComma(b, l + 1);
+    r = r && mapArgumentsMore_0_1(b, l + 1);
+    exit_section_(b, m, null, r);
+    return r;
+  }
+
+  // mapArgumentsNext?
+  private static boolean mapArgumentsMore_0_1(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "mapArgumentsMore_0_1")) return false;
+    mapArgumentsNext(b, l + 1);
+    return true;
+  }
+
+  /* ********************************************************** */
+  // !CLOSING_CURLY mapConstructionArguments mapArgumentsLast
+  static boolean mapArgumentsNext(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "mapArgumentsNext")) return false;
+    boolean r, p;
+    Marker m = enter_section_(b, l, _NONE_);
+    r = mapArgumentsNext_0(b, l + 1);
+    p = r; // pin = 1
+    r = r && report_error_(b, mapConstructionArguments(b, l + 1));
+    r = p && mapArgumentsLast(b, l + 1) && r;
+    exit_section_(b, l, m, r, p, ElixirParser::mapEntriesRecoverWhile);
+    return r || p;
+  }
+
+  // !CLOSING_CURLY
+  private static boolean mapArgumentsNext_0(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "mapArgumentsNext_0")) return false;
+    boolean r;
+    Marker m = enter_section_(b, l, _NOT_);
+    r = !consumeToken(b, CLOSING_CURLY);
+    exit_section_(b, l, m, r, false, null);
+    return r;
+  }
+
+  /* ********************************************************** */
+  // &mapEntriesOpening (parenthesesArguments | matchedExpression) mapArgumentsLast
+  static boolean mapArgumentsSkipped(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "mapArgumentsSkipped")) return false;
+    boolean r, p;
+    Marker m = enter_section_(b, l, _NONE_);
+    r = mapArgumentsSkipped_0(b, l + 1);
+    p = r; // pin = 1
+    r = r && report_error_(b, mapArgumentsSkipped_1(b, l + 1));
+    r = p && mapArgumentsLast(b, l + 1) && r;
+    exit_section_(b, l, m, r, p, ElixirParser::mapEntriesRecoverWhile);
+    return r || p;
+  }
+
+  // &mapEntriesOpening
+  private static boolean mapArgumentsSkipped_0(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "mapArgumentsSkipped_0")) return false;
+    boolean r;
+    Marker m = enter_section_(b, l, _AND_);
+    r = mapEntriesOpening(b, l + 1);
+    exit_section_(b, l, m, r, false, null);
+    return r;
+  }
+
+  // parenthesesArguments | matchedExpression
+  private static boolean mapArgumentsSkipped_1(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "mapArgumentsSkipped_1")) return false;
+    boolean r;
+    r = parenthesesArguments(b, l + 1);
+    if (!r) r = matchedExpression(b, l + 1, -1);
     return r;
   }
 
@@ -2768,6 +2953,85 @@ public class ElixirParser implements PsiParser, LightPsiParser {
     Marker m = enter_section_(b, l, _NONE_, MAP_CONSTRUCTION_ARGUMENTS, "<map construction arguments>");
     r = mapTailArguments(b, l + 1);
     exit_section_(b, l, m, r, false, null);
+    return r;
+  }
+
+  /* ********************************************************** */
+  // OPENING_BIT | OPENING_BRACKET | OPENING_CURLY | OPENING_PARENTHESIS | STRUCT_OPERATOR
+  static boolean mapEntriesOpening(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "mapEntriesOpening")) return false;
+    if (!nextTokenIs(b, "", OPENING_BIT, OPENING_BRACKET,
+      OPENING_CURLY, OPENING_PARENTHESIS, STRUCT_OPERATOR)) return false;
+    boolean r;
+    r = consumeToken(b, OPENING_BIT);
+    if (!r) r = consumeToken(b, OPENING_BRACKET);
+    if (!r) r = consumeToken(b, OPENING_CURLY);
+    if (!r) r = consumeToken(b, OPENING_PARENTHESIS);
+    if (!r) r = consumeToken(b, STRUCT_OPERATOR);
+    return r;
+  }
+
+  /* ********************************************************** */
+  // !(mapEntriesOpening | EOL !(eolStar (keywordKeyColon | COMMA)) | expressionRecoverUntilOnItsLine)
+  static boolean mapEntriesRecoverWhile(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "mapEntriesRecoverWhile")) return false;
+    boolean r;
+    Marker m = enter_section_(b, l, _NOT_);
+    r = !mapEntriesRecoverWhile_0(b, l + 1);
+    exit_section_(b, l, m, r, false, null);
+    return r;
+  }
+
+  // mapEntriesOpening | EOL !(eolStar (keywordKeyColon | COMMA)) | expressionRecoverUntilOnItsLine
+  private static boolean mapEntriesRecoverWhile_0(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "mapEntriesRecoverWhile_0")) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = mapEntriesOpening(b, l + 1);
+    if (!r) r = mapEntriesRecoverWhile_0_1(b, l + 1);
+    if (!r) r = expressionRecoverUntilOnItsLine(b, l + 1);
+    exit_section_(b, m, null, r);
+    return r;
+  }
+
+  // EOL !(eolStar (keywordKeyColon | COMMA))
+  private static boolean mapEntriesRecoverWhile_0_1(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "mapEntriesRecoverWhile_0_1")) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = consumeToken(b, EOL);
+    r = r && mapEntriesRecoverWhile_0_1_1(b, l + 1);
+    exit_section_(b, m, null, r);
+    return r;
+  }
+
+  // !(eolStar (keywordKeyColon | COMMA))
+  private static boolean mapEntriesRecoverWhile_0_1_1(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "mapEntriesRecoverWhile_0_1_1")) return false;
+    boolean r;
+    Marker m = enter_section_(b, l, _NOT_);
+    r = !mapEntriesRecoverWhile_0_1_1_0(b, l + 1);
+    exit_section_(b, l, m, r, false, null);
+    return r;
+  }
+
+  // eolStar (keywordKeyColon | COMMA)
+  private static boolean mapEntriesRecoverWhile_0_1_1_0(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "mapEntriesRecoverWhile_0_1_1_0")) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = eolStar(b, l + 1);
+    r = r && mapEntriesRecoverWhile_0_1_1_0_1(b, l + 1);
+    exit_section_(b, m, null, r);
+    return r;
+  }
+
+  // keywordKeyColon | COMMA
+  private static boolean mapEntriesRecoverWhile_0_1_1_0_1(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "mapEntriesRecoverWhile_0_1_1_0_1")) return false;
+    boolean r;
+    r = keywordKeyColon(b, l + 1);
+    if (!r) r = consumeToken(b, COMMA);
     return r;
   }
 
@@ -2813,27 +3077,24 @@ public class ElixirParser implements PsiParser, LightPsiParser {
 
   /* ********************************************************** */
   // keywords | // @see https://github.com/elixir-lang/elixir/blob/de39bbaca277002797e52ffbde617ace06233a2b/lib/elixir/src/elixir_parser.yrl#L524
-  //                              associationsBase infixComma keywords | // @see https://github.com/elixir-lang/elixir/blob/de39bbaca277002797e52ffbde617ace06233a2b/lib/elixir/src/elixir_parser.yrl#L526
-  //                              associations
+  //                              associationsBase associationsTail
   static boolean mapTailArguments(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "mapTailArguments")) return false;
     boolean r;
     Marker m = enter_section_(b);
     r = keywords(b, l + 1);
     if (!r) r = mapTailArguments_1(b, l + 1);
-    if (!r) r = associations(b, l + 1);
     exit_section_(b, m, null, r);
     return r;
   }
 
-  // associationsBase infixComma keywords
+  // associationsBase associationsTail
   private static boolean mapTailArguments_1(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "mapTailArguments_1")) return false;
     boolean r;
     Marker m = enter_section_(b);
     r = associationsBase(b, l + 1);
-    r = r && infixComma(b, l + 1);
-    r = r && keywords(b, l + 1);
+    r = r && associationsTail(b, l + 1);
     exit_section_(b, m, null, r);
     return r;
   }
@@ -3284,13 +3545,30 @@ public class ElixirParser implements PsiParser, LightPsiParser {
   }
 
   /* ********************************************************** */
-  // <<commaAhead>> matchedExpression infixComma noParenthesesManyArgumentsTail
+  // <<commaAhead>> <<once noParenthesesManyArgumentsBody>>
   static boolean noParenthesesManyArguments(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "noParenthesesManyArguments")) return false;
     boolean r;
     Marker m = enter_section_(b);
     r = commaAhead(b, l + 1);
-    r = r && matchedExpression(b, l + 1, -1);
+    r = r && once(b, l + 1, ElixirParser::noParenthesesManyArgumentsBody);
+    exit_section_(b, m, null, r);
+    return r;
+  }
+
+  /* ********************************************************** */
+  // matchedExpression infixComma noParenthesesManyArgumentsTail
+  static boolean noParenthesesManyArgumentsBody(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "noParenthesesManyArgumentsBody")) return false;
+    if (!nextTokenIs(b, "", ADDITION_OPERATOR, ALIAS_TOKEN,
+      AT_OPERATOR, BASE_WHOLE_NUMBER_PREFIX, CAPTURE_OPERATOR, CHAR_TOKENIZER, COLON, FALSE,
+      FN, HEREDOC_PROMOTER, IDENTIFIER_TOKEN, INVALID_DECIMAL_DIGITS, LINE_PROMOTER, NEGATE_OPERATOR,
+      NIL, NOT_OPERATOR, NUMBER_OR_BADARITH_OPERATOR, OPENING_BIT, OPENING_BRACKET, OPENING_CURLY,
+      OPENING_PARENTHESIS, RANGE_OPERATOR, STRUCT_OPERATOR, SUBTRACTION_OPERATOR, TERNARY_OPERATOR, TILDE,
+      TRUE, UNARY_OPERATOR, VALID_DECIMAL_DIGITS)) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = matchedExpression(b, l + 1, -1);
     r = r && infixComma(b, l + 1);
     r = r && noParenthesesManyArgumentsTail(b, l + 1);
     exit_section_(b, m, null, r);

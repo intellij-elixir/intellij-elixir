@@ -16,6 +16,4 @@ public interface ElixirMapConstructionArguments extends QuotableArguments {
   @Nullable
   ElixirKeywords getKeywords();
 
-  @NotNull PsiElement[] arguments();
-
 }

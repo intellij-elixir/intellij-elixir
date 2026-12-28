@@ -215,7 +215,7 @@ private fun modifiersOrFields(parameters: CompletionParameters, result: Completi
 @RequiresReadLock
 private fun structFields(parameters: CompletionParameters, result: CompletionResultSet, hint: String) {
     val start = parameters.offset - hint.length
-    // The copy's dummy completes a struct the original leaves unparsed, as an update's `|` with nothing after it.
+    // The copy's dummy completes a struct the original leaves unparsed.
     val point = (FieldPoint.at(parameters.originalFile, start) ?: FieldPoint.at(parameters.position.containingFile, start))
         ?: return
     val fields = point.fields() ?: return

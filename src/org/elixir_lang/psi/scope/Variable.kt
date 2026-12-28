@@ -278,17 +278,12 @@ abstract class Variable : PsiScopeProcessor {
                 }
             } ?: true
 
-    /**
-     * Only checks the right operand of the container association operation because the left operand is either a literal
-     * or a pinned variable, which means the variable is being used and was declared elsewhere.
-     */
     private fun execute(match: ElixirContainerAssociationOperation, state: ResolveState): Boolean {
         val children = match.children
+        val key = children.first()
 
-        return if (children.size > 1) {
-            execute(children[1], state)
-        } else {
-            true
+        return whileIn(readingOrder(children, match)) {
+            execute(it, if (it === key) state.put(DECLARING_SCOPE, false) else state)
         }
     }
 
@@ -296,11 +291,17 @@ abstract class Variable : PsiScopeProcessor {
      * A construction may be a pattern, so what it holds declares. An update is a value, so what it holds reads, but a
      * match inside it still binds for the code after the map, the last to bind a name winning.
      */
-    private fun execute(match: ElixirMapArguments, state: ResolveState): Boolean =
-            (match.mapConstructionArguments?.let { execute(it, state) } ?: true) &&
-                    (match.mapUpdateArguments?.let {
-                        execute(it.children.reversedArray(), state.put(DECLARING_SCOPE, false))
-                    } ?: true)
+    private fun execute(match: ElixirMapArguments, state: ResolveState): Boolean {
+        val entries = MapEntries(match)
+
+        return if (entries.isUpdate) {
+            val reading = state.put(DECLARING_SCOPE, false)
+
+            whileIn(entries.values.asReversed()) { execute(it, reading) }
+        } else {
+            whileIn(readingOrder(entries.values, match)) { execute(it, state) }
+        }
+    }
 
     private fun execute(match: ElixirMapOperation, state: ResolveState): Boolean =
             execute(match.mapArguments, state)
