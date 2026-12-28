@@ -3,6 +3,7 @@ package org.elixir_lang.psi.scope.variable
 import com.intellij.codeInsight.completion.CompletionType
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.completion.shownLookupStrings
+import org.elixir_lang.declaration.eachExpander
 
 /**
  * Behavioural characterisation of *variable* completion: drives the real completion popup at the
@@ -83,6 +84,50 @@ class VariantsTest : PlatformTestCase() {
 
         assertEquals(listOf("tally", "total"), strings.filter { it in listOf("tally", "tax", "total") }.sorted())
     }
+
+    fun testAQuerysNameIsOfferedInTheQueryButNotUnderAPinNorAfterIt() = assertOffers(
+        inFunction("run(vaparam)", "from vaone in \"t\", where: va<caret>") to listOf("vaone", "vaparam"),
+        inFunction("run(vaparam)", "from vaone in \"t\", where: vaone.id == ^va<caret>") to listOf("vaparam"),
+        inFunction("run(vaparam)", "from vaone in \"t\", where: vaone.id == 1\nva<caret>") to listOf("vaparam"),
+    )
+
+    fun testANameAMacrosArgumentBindsIsOfferedWhereItReaches() = assertOffers(
+        inTest("test \"a\", %{user: vaone} do\n  va<caret>\nend") to listOf("vaone"),
+        inTest("test \"a\", %{user: vaone} do\n  vaone\nend\n\ntest \"b\" do\n  va<caret>\nend") to emptyList(),
+        inTest("test \"a\", %{user: vaone} do\n  vaone\nend\n\nva<caret>") to emptyList(),
+        inFunction("run", "destructure [vaone], [1]\nva<caret>") to listOf("vaone"),
+        inFunction("run", "assert_receive {:m, vaone}\nva<caret>") to listOf("vaone"),
+        inFunction("run", "match?({:m, vaone} when va<caret>, 5)") to listOf("vaone"),
+        inFunction("run", "match?({:m, vaone} when vaone > 1, 5)\nva<caret>") to emptyList(),
+        inFunction("run", "given {:ok, vaone} do\n  va<caret>\nend") to listOf("vaone"),
+        inFunction("run", "given {:ok, vaone} do\n  vaone\nend\nva<caret>") to emptyList(),
+        inFunction("run(vaone)", "my_if vaone do\n  va<caret>\nend") to listOf("vaone"),
+    )
+
+    /** Checks, with the expander off and on, that each source offers exactly its names that start with `va`, once each. */
+    private fun assertOffers(vararg offers: Pair<String, List<String>>) {
+        myFixture.addFileToProject(
+            "macros.ex",
+            "defmodule Macros do\n  defmacro my_if(condition, do: block), do: {condition, block}\n" +
+                "  defmacro given(pattern, do: block), do: {pattern, block}\nend\n"
+        )
+        myFixture.addFileToProject("ecto_query.ex", "defmodule Ecto.Query do\n  defmacro from(expr, kw \\\\ []), do: (_ = {expr, kw}; nil)\nend\n")
+
+        eachExpander(module, testRootDisposable) {
+            val offered = offers.map { (source, _) ->
+                source to myFixture.shownLookupStrings("demo_test.exs", source).filter { it.startsWith("va") && it != "var!" }.sorted()
+            }
+
+            assertEquals(offers.joinToString("\n"), offered.joinToString("\n"))
+        }
+    }
+
+    private fun inTest(body: String): String =
+        "defmodule DemoTest do\n  use ExUnit.Case\n\n${body.prependIndent("  ")}\nend\n"
+
+    private fun inFunction(head: String, body: String): String =
+        "defmodule Demo do\n  import Macros\n  import Ecto.Query\n  import ExUnit.Assertions\n\n" +
+            "  def $head do\n${body.prependIndent("    ")}\n  end\nend\n"
 
     override fun getTestDataPath(): String = "testData/org/elixir_lang/psi/scope/variable/variants"
 }

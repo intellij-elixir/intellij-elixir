@@ -8,6 +8,7 @@ import com.intellij.psi.PsiReference
 import com.intellij.psi.impl.source.resolve.reference.impl.PsiMultiReference
 import org.elixir_lang.code_insight.lineAt
 import org.elixir_lang.declaration.ExpanderSettingTestCase
+import org.elixir_lang.declaration.eachExpander
 import org.elixir_lang.documentation.quickDocumentationAtCaret
 import org.elixir_lang.reference.CallDefinitionClause
 import org.elixir_lang.reference.Callable
@@ -460,6 +461,26 @@ class ResolveTest : ExpanderSettingTestCase() {
         myFixture.configureByText("m_test.exs", TEST_CONTEXT_BESIDE_A_FUNCTION)
 
         assertNull(myFixture.quickDocumentationAtCaret(project))
+    }
+
+    fun testAVariableBoundByAnAssignedMacroCallBesideAFunctionOfItsNameHasNoDocumentation() {
+        val bodies = listOf(
+            "y = destructure([x], [1])\n    <caret>x",
+            "msg = assert_receive {:m, x}\n    <caret>x",
+            "ok? = match?({:ok, x} when <caret>x > 1, v)\n    ok?",
+        )
+
+        eachExpander(module, testRootDisposable) {
+            val documented = bodies.filter { body ->
+                myFixture.configureByText(
+                    "m.ex",
+                    "defmodule M do\n  import ExUnit.Assertions\n\n  @doc \"Doc of x/0.\"\n  def x, do: 1\n\n  def run(v) do\n    $body\n  end\nend\n"
+                )
+                myFixture.quickDocumentationAtCaret(project) != null
+            }
+
+            assertEquals(emptyList<String>(), documented)
+        }
     }
 
     /** A call in a macro's `do` block resolves to a function the macro's `quote` defines before `unquote(block)`. */
