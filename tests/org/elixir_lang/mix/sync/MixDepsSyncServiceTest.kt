@@ -1550,9 +1550,8 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
     // ------------------------------------------------------------------
 
     /**
-     * The action is the only way a user can force a full rescan: nothing else enqueues
-     * [SyncRequest.All] outside first-time project configuration, and `mix deps.get` on already
-     * fetched deps changes nothing on disk, so it produces no VFS events either.
+     * The action is the only way a user can force a full rescan: `mix deps.get` on already
+     * fetched deps changes nothing on disk, so it produces no VFS events.
      */
     fun testSyncDependencyLibrariesAction_enqueuesAll() {
         val service = project.service<MixDepsSyncService>()

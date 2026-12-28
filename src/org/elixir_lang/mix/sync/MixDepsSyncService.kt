@@ -13,6 +13,7 @@ import com.intellij.openapi.roots.impl.libraries.LibraryEx
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
+import com.intellij.platform.backend.workspace.workspaceModel
 import com.intellij.platform.ide.progress.withBackgroundProgress
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import kotlinx.coroutines.*
@@ -89,8 +90,7 @@ class MixDepsSyncService(private val project: Project, private val cs: Coroutine
 
     // ------------------------------------------------------------------
     // Flow + debounce
-    // replay = 1 ensures the most-recent trigger emission survives until the collector subscribes,
-    // protecting against the startup-timing gap where cs.launch has not yet reached collect().
+    // replay = 1 ensures the most-recent trigger emission survives until [start]'s collector subscribes.
     // ------------------------------------------------------------------
     private val syncFlow = MutableSharedFlow<Unit>(
         replay = 1,
@@ -109,6 +109,19 @@ class MixDepsSyncService(private val project: Project, private val cs: Coroutine
             completed.value = Long.MAX_VALUE
             // Low enough that a file held after this still leaves nothing to wait for.
             unenqueued.value = Int.MIN_VALUE / 2
+        }
+    }
+
+    /**
+     * Has what is enqueued drained, and each reading of a module file that takes Mix entries away ask for a sync, as the
+     * file holds what it was last saved with, or what a branch switch brought. Called once, when the project is open:
+     * before, its model can't be read, and what a listener enqueues waits.
+     */
+    internal fun start() {
+        cs.launch(Dispatchers.IO) {
+            project.workspaceModel.eventLog.collect { change ->
+                if (losesToReading(project, change)) enqueue(SyncRequest.All)
+            }
         }
 
         @OptIn(FlowPreview::class)

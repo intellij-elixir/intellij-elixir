@@ -55,6 +55,16 @@ class OpenScanHeavyTest : HeavyTestCase() {
         )
     }
 
+    fun testAMixProjectCreatedBeforeAnOpenReadsTheSettingsGetsItsModule() {
+        val folder = openedOnceWith()
+        beforeTheNextOpenReadsSettings(testRootDisposable) {
+            folder.write("extra/mix.exs" to mixExs("extra"))
+            folder.refreshed()
+        }
+
+        assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
+    }
+
     fun testARemovedModuleStaysRemoved() {
         val folder = ReopenedFolder(tempPath())
         folder.write("mix.exs" to MIX_EXS, "backend/mix.exs" to mixExs("backend"))

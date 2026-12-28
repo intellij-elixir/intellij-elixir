@@ -976,7 +976,7 @@ class MixDepsSyncServiceDepsPathHeavyTest : MixDepsSyncServiceHeavyTestBase() {
     private fun fetchedBeforeTheFirstScan(depsPath: String?) {
         val solo = solo(depsPath)
         val jps = beforeTheFirstScan { scope ->
-            project.registerOrReplaceServiceInstance(MixDepsSyncService::class.java, MixDepsSyncService(project, scope), testRootDisposable)
+            project.registerOrReplaceServiceInstance(MixDepsSyncService::class.java, MixDepsSyncService(project, scope).apply { start() }, testRootDisposable)
         }
         WriteAction.runAndWait<Throwable> { VfsUtil.createDirectoryIfMissing(solo, "${depsPath ?: "deps"}/jason/lib") }
 

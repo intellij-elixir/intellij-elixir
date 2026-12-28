@@ -5,6 +5,7 @@ import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.project.impl.ProjectServiceContainerCustomizer
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.vfs.LocalFileSystem
@@ -30,6 +31,7 @@ import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createParentDirectories
 import kotlin.io.path.deleteExisting
@@ -101,6 +103,23 @@ internal fun moduleNamed(project: Project, name: String): Module =
 /** Removes the module [name], as Project Structure does. */
 internal fun removeModule(project: Project, name: String) = runInEdtAndWait {
     ModuleManager.getInstance(project).disposeModule(moduleNamed(project, name))
+}
+
+/** Runs [act] as the next project opened before [disposable] goes hears of file changes, but can't read its settings yet. */
+@Suppress("JetBrainsInternalApiUsage") // Internal and test-only: nothing public runs code that early in an open.
+internal fun beforeTheNextOpenReadsSettings(disposable: Disposable, act: (Project) -> Unit) {
+    val acted = AtomicBoolean()
+    ProjectServiceContainerCustomizer.getEp().registerExtension(
+        object : ProjectServiceContainerCustomizer {
+            override fun serviceRegistered(project: Project) {
+                if (!acted.compareAndSet(false, true)) return
+                act(project)
+                // Time for what a change starts in the background to read too early.
+                Thread.sleep(200)
+            }
+        },
+        disposable,
+    )
 }
 
 /** A `modules.xml` naming [files], each by its path from the project's folder. */
