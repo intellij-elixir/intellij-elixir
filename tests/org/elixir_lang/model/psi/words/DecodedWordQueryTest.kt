@@ -6,33 +6,16 @@ import com.intellij.openapi.application.runReadActionBlocking
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.testFramework.DumbModeTestUtils
-import com.intellij.testFramework.IndexingTestUtil
-import com.intellij.util.indexing.FileBasedIndex
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.injection.ElixirSigilInjector
 import org.elixir_lang.junit.onPooledThread
-import org.elixir_lang.settings.ElixirExperimentalSettings
-import org.elixir_lang.settings.Through
-import org.elixir_lang.settings.ToggledSetting
 
 /** The files and occurrences a search for an atom the literal word search cannot find looks at. */
 class DecodedWordQueryTest : PlatformTestCase() {
-    private lateinit var htmlInjection: ToggledSetting
-
     override fun setUp() {
         super.setUp()
-        htmlInjection = ToggledSetting(ElixirExperimentalSettings.State::enableHtmlInjection)
-        ElixirExperimentalSettings.instance.state.enableHtmlInjection = true
         HeadlessDataManager.fallbackToProductionDataManager(myFixture.testRootDisposable)
         InjectedLanguageManager.getInstance(project).registerMultiHostInjector(ElixirSigilInjector(), testRootDisposable)
-    }
-
-    override fun tearDown() {
-        try {
-            htmlInjection.restore()
-        } finally {
-            super.tearDown()
-        }
     }
 
     /** A name an identifier search can find literally needs only the sigils whose Elixir holds an escape. */
@@ -59,24 +42,6 @@ class DecodedWordQueryTest : PlatformTestCase() {
         assertEquals(listOf(foo), sigilHosts("foo", injections = true).among(foo, bar))
     }
 
-    /** Turning the setting on indexes the templates already in the project, as the Settings page does when it applies. */
-    fun testTurningInjectionOnIndexesTemplates() {
-        ElixirExperimentalSettings.instance.state.enableHtmlInjection = false
-
-        val host = myFixture.addFileToProject("host.ex", sigil("{1 <~> 2}")).virtualFile
-
-        assertEquals(
-            "indexed with the setting off",
-            emptyMap<String, Void?>(),
-            runReadActionBlocking { FileBasedIndex.getInstance().getFileData(TemplateSpellings.NAME, host, project) }
-        )
-
-        htmlInjection.toggle(true, Through.PAGE)
-        IndexingTestUtil.waitUntilIndexesAreReady(project)
-
-        assertEquals(listOf(host), sigilHosts("<~>", injections = true))
-    }
-
     /** A sigil the injector fills with EEx holds Elixir as `~H` does; one it fills with a regex does not. */
     fun testEexSigilHostsAreWalked() {
         val files = listOf("E", "L", "r", "S").associateWith {
@@ -85,16 +50,6 @@ class DecodedWordQueryTest : PlatformTestCase() {
         val walked = sigilHosts("<~>", injections = true).sortedBy { it.name }
 
         assertEquals(listOf(files.getValue("E"), files.getValue("L")), walked)
-    }
-
-    fun testSettingOffSkipsSigilHosts() {
-        val host = myFixture.addFileToProject("host.ex", sigil("{1 <~> 2}")).virtualFile
-
-        assertEquals("the setting is on", listOf(host), sigilHosts("<~>", injections = true))
-
-        ElixirExperimentalSettings.instance.state.enableHtmlInjection = false
-
-        assertEquals("the setting is off", emptyList<VirtualFile>(), sigilHosts("<~>", injections = true))
     }
 
     fun testNonInjectionSiteSkipsSigilHosts() {

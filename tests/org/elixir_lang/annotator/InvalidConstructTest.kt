@@ -162,11 +162,16 @@ class InvalidConstructTest : LightTestCase() {
             "\"\\u{E000}\"",
             "~s(\\u{110000})",
             "~S(\\u{110000})",
-            "~r/\\u{110000}/",
         )) {
             assertNoErrors(elixir("1.20.0"), source)
         }
     }
+
+    /** `Regex.compile!` refuses it too, so the regular expression's own error is the only one. */
+    fun testACodePointOutOfRangeInARegexIsItsOwnError() = assertEquals(
+        listOf("Illegal unicode escape sequence"),
+        myFixture.highlightedErrors(elixir("1.20.0"), "~r/\\u{110000}/").map { it.second }
+    )
 
     fun testDivisionAtom() {
         for (languageLevel in listOf(elixir("1.11.0"), elixir("1.20.0"))) {

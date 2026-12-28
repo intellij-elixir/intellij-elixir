@@ -20,30 +20,16 @@ import org.elixir_lang.code_insight.nonDeclarationUsageCountAtCaret
 import org.elixir_lang.intellij_elixir.refactoring.InPlaceSymbolRenameTestCase
 import org.elixir_lang.psi.SigilHeredocLiteral
 import org.elixir_lang.psi.SigilLine
-import org.elixir_lang.settings.ElixirExperimentalSettings
 import org.intellij.lang.regexp.RegExpLanguage
 
 /**
  * Tests for regex sigil injection to ensure interpolation doesn't cause false warnings
  */
 class RegexSigilInjectionTest : InPlaceSymbolRenameTestCase() {
-    private var originalEnableHtmlInjection = false
-
     override fun setUp() {
         super.setUp()
-        val settings = ElixirExperimentalSettings.instance
-        originalEnableHtmlInjection = settings.state.enableHtmlInjection
-        settings.state.enableHtmlInjection = true
         HeadlessDataManager.fallbackToProductionDataManager(myFixture.testRootDisposable)
         ensureSigilInjectorRegistered()
-    }
-
-    override fun tearDown() {
-        try {
-            ElixirExperimentalSettings.instance.state.enableHtmlInjection = originalEnableHtmlInjection
-        } finally {
-            super.tearDown()
-        }
     }
 
     /**

@@ -8,17 +8,10 @@ import org.elixir_lang.psi.ElixirNoParenthesesKeywords
 import org.elixir_lang.psi.ModuleAttribute.DOCUMENTATION_NAME_SET
 import org.elixir_lang.psi.Parent
 import org.elixir_lang.psi.Sigil
-import org.elixir_lang.settings.ElixirExperimentalSettings
 
 object PsiLanguageInjectionHost {
     @JvmStatic
-    fun isValidHost(psiElement: PsiElement): Boolean =
-        // If the element is a Sigil, then it is definitely a valid host
-        // @todo make this more precise, to ~H etc
-        (sigilsAreHosts() && psiElement is Sigil) || isDocumentation(psiElement)
-
-    /** Whether a sigil is a host: HTML injection is on. */
-    fun sigilsAreHosts(): Boolean = ElixirExperimentalSettings.instance.state.enableHtmlInjection
+    fun isValidHost(psiElement: PsiElement): Boolean = psiElement is Sigil || isDocumentation(psiElement)
 
     /** Returns `true` when [psiElement] is the value of a documentation attribute, such as `@doc`. */
     internal fun isDocumentation(psiElement: PsiElement): Boolean {

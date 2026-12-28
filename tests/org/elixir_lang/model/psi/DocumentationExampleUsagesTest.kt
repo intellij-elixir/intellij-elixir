@@ -17,7 +17,6 @@ import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.code_insight.usageViewUsagesAtCaret
 import org.elixir_lang.declaration.disableExpander
-import org.elixir_lang.declaration.enableHtmlInjection
 import org.elixir_lang.injection.ElixirSigilInjector
 import org.elixir_lang.junit.read
 import org.elixir_lang.model.psi.alias.AliasSymbol
@@ -244,7 +243,6 @@ class DocumentationExampleUsagesTest : PlatformTestCase() {
     }
 
     private fun configureTemplate() {
-        enableHtmlInjection(testRootDisposable)
         InjectedLanguageManager.getInstance(project).registerMultiHostInjector(ElixirSigilInjector(), testRootDisposable)
         myFixture.configureByText(
             "a.ex",

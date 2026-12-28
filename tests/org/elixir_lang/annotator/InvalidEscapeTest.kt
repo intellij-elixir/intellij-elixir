@@ -108,9 +108,15 @@ class InvalidEscapeTest : LightTestCase() {
 
     fun testInvalidEscapeInOtherSigils() {
         for (languageLevel in listOf(elixir("1.11.0"), elixir("1.20.0"))) {
+            // `Regex.compile` refuses these too, so the regular expression's own error is the only one.
+            for ((source, error) in listOf(
+                "~r\"\\x{33h}\"" to "Illegal hexadecimal escape sequence",
+                "~r/\\u12/" to "Illegal unicode escape sequence",
+            )) {
+                assertEquals(source, listOf(error), myFixture.highlightedErrors(languageLevel, source).map { it.second })
+            }
+
             for (source in listOf(
-                "~r\"\\x{33h}\"",
-                "~r/\\u12/",
                 "~x\"\\x{33h}\"",
                 "~x\"\"\"\n\\x{33h}\n\"\"\"",
                 "~S\"\\x{33h}\"",

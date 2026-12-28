@@ -12,7 +12,6 @@ import org.elixir_lang.code_insight.highlightUsagesInFile
 import org.elixir_lang.code_insight.usageViewUsagesAtCaret
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.expander.LegSdk
-import org.elixir_lang.injection.PsiLanguageInjectionHost
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.language_level.elixir
@@ -259,68 +258,62 @@ class ConfigKeyUsagesTest : PlatformTestCase() {
                 "worker.ex:7 Application.get_all_env(:my_app)",
                 "worker.ex:9 key",
             ),
-            templateUsages(),
+            usages(),
         )
     }
 
     fun testUsagesIncludeAHeexTagRead() {
         myFixture.caret(TEMPLATES_CONFIG, "heex_t<caret>ag: true")
 
-        assertContainsElements(templateUsages(), "templates.ex:3 heex_tag")
+        assertContainsElements(usages(), "templates.ex:3 heex_tag")
     }
 
     fun testUsagesIncludeAnESigilRead() {
         myFixture.caret(TEMPLATES_CONFIG, "e_sig<caret>il: true")
 
-        assertContainsElements(templateUsages(), "templates.ex:4 e_sigil")
+        assertContainsElements(usages(), "templates.ex:4 e_sigil")
     }
 
     fun testUsagesIncludeAnLSigilRead() {
         myFixture.caret(TEMPLATES_CONFIG, "l_sig<caret>il: true")
 
-        assertContainsElements(templateUsages(), "templates.ex:5 l_sigil")
+        assertContainsElements(usages(), "templates.ex:5 l_sigil")
     }
 
     fun testUsagesIncludeAHeredocTemplateRead() {
         myFixture.caret(TEMPLATES_CONFIG, "heredoc_temp<caret>late: true")
 
-        assertContainsElements(templateUsages(), "templates.ex:10 heredoc_template")
+        assertContainsElements(usages(), "templates.ex:10 heredoc_template")
     }
 
     fun testUsagesIncludeAReadInAnIfSpanningTemplateParts() {
         myFixture.caret(TEMPLATES_CONFIG, "ban<caret>ner: true")
 
-        assertContainsElements(templateUsages(), "templates.ex:18 banner")
+        assertContainsElements(usages(), "templates.ex:18 banner")
     }
 
     fun testUsagesIncludeAnAliasKeyReadInATemplate() {
         myFixture.caret(TEMPLATES_CONFIG, "MyApp.Mai<caret>ler")
 
-        assertContainsElements(templateUsages(::configKeyUsages), "templates.ex:29 Mailer")
+        assertContainsElements(configKeyUsages(), "templates.ex:29 Mailer")
     }
 
     fun testUsagesIncludeAModuleKeyReadInATemplate() {
         myFixture.caret(TEMPLATES_CONFIG, "MyAppWeb.Templa<caret>tes")
 
-        assertContainsElements(templateUsages(::configKeyUsages), "templates.ex:32 __MODULE__")
+        assertContainsElements(configKeyUsages(), "templates.ex:32 __MODULE__")
     }
 
     fun testUsagesIncludeAnEscapedTerminatorKeyReadInATemplate() {
         myFixture.caret(TEMPLATES_CONFIG, "\"banner-te<caret>xt\": true")
 
-        assertContainsElements(templateUsages(), "templates.ex:59 banner-text")
-    }
-
-    fun testUsagesIncludeAnEscapedTerminatorKeyReadInAnInjectedTemplate() {
-        myFixture.caret(TEMPLATES_CONFIG, "\"banner-te<caret>xt\": true")
-
-        assertContainsElements(myFixture.withSigilInjection(::usages), "templates.ex:59 banner-text")
+        assertContainsElements(usages(), "templates.ex:59 banner-text")
     }
 
     fun testUsagesIncludeAReadWithAnEscapedTerminatorDefaultInATemplate() {
         myFixture.caret(TEMPLATES_CONFIG, "tit<caret>le: \"Home\"")
 
-        assertContainsElements(templateUsages(), "templates.ex:61 title")
+        assertContainsElements(usages(), "templates.ex:61 title")
     }
 
     fun testUsagesIncludeAReadAfterAnEscapedHeredocTerminatorInATemplate() {
@@ -332,14 +325,14 @@ class ConfigKeyUsagesTest : PlatformTestCase() {
         assertDoesntContain(afterEscapeUsagesOn(elixir("1.12.3")), "templates.ex:68 after_escape")
     }
 
-    /** [templateUsages] of `:after_escape` with the project at [languageLevel]. */
+    /** [usages] of `:after_escape` with the project at [languageLevel]. */
     private fun afterEscapeUsagesOn(languageLevel: ElixirLanguageLevel): List<String> {
         ElixirLanguageLevelResolver.overrideLanguageLevel(project, languageLevel)
 
         try {
             myFixture.caret(TEMPLATES_CONFIG, "after_esc<caret>ape: true")
 
-            return templateUsages()
+            return usages()
         } finally {
             ElixirLanguageLevelResolver.overrideLanguageLevel(project, null)
         }
@@ -348,80 +341,49 @@ class ConfigKeyUsagesTest : PlatformTestCase() {
     fun testUsagesExcludeAnAliasKeyReadAfterAnAliasInTheTemplate() {
         myFixture.caret(TEMPLATES_CONFIG, "Cryp<caret>to, enabled")
 
-        assertDoesntContain(templateUsages(::configKeyUsages), "templates.ex:37 Crypto")
+        assertDoesntContain(configKeyUsages(), "templates.ex:37 Crypto")
     }
 
     fun testUsagesIncludeATemplateReadThroughAnAliasOfApplication() {
         myFixture.caret(TEMPLATES_CONFIG, "template_alia<caret>sed: true")
 
-        assertContainsElements(templateUsages(), "templates.ex:44 template_aliased")
+        assertContainsElements(usages(), "templates.ex:44 template_aliased")
     }
 
     fun testUsagesExcludeATemplateReadOfApplicationAliasedToAnotherModule() {
         myFixture.caret(TEMPLATES_CONFIG, "template_aliased_aw<caret>ay: true")
 
-        assertEquals(EVERY_KEY, templateUsages())
+        assertEquals(EVERY_KEY, usages())
     }
 
     fun testUsagesIncludeAnImportedApplicationReadInATemplate() {
         myFixture.caret(TEMPLATES_CONFIG, "template_impor<caret>ted: true")
 
-        assertContainsElements(templateUsages(), "templates.ex:56 template_imported")
+        assertContainsElements(usages(), "templates.ex:56 template_imported")
     }
 
     fun testUsagesExcludeAReadAfterTheTemplateAliasesApplicationAway() {
         myFixture.caret(TEMPLATES_CONFIG, "own_aliased_aw<caret>ay: true")
 
-        assertEquals(EVERY_KEY, templateUsages())
-    }
-
-    fun testUsagesExcludeAReadAfterTheTemplateAliasesApplicationAwayInAnInjectedTemplate() {
-        myFixture.caret(TEMPLATES_CONFIG, "own_aliased_aw<caret>ay: true")
-
-        assertEquals(EVERY_KEY, myFixture.withSigilInjection(::usages))
+        assertEquals(EVERY_KEY, usages())
     }
 
     fun testUsagesExcludeAParenthesisedReadAfterTheTemplateAliasesApplicationAway() {
         myFixture.caret(TEMPLATES_CONFIG, "own_parenthesised_aw<caret>ay: true")
 
-        assertEquals(EVERY_KEY, templateUsages())
-    }
-
-    fun testUsagesExcludeAParenthesisedReadAfterTheTemplateAliasesApplicationAwayInAnInjectedTemplate() {
-        myFixture.caret(TEMPLATES_CONFIG, "own_parenthesised_aw<caret>ay: true")
-
-        assertEquals(EVERY_KEY, myFixture.withSigilInjection(::usages))
+        assertEquals(EVERY_KEY, usages())
     }
 
     fun testUsagesExcludeAReadThroughTheTemplatesAliasOfApplication() {
         myFixture.caret(TEMPLATES_CONFIG, "own_alia<caret>sed: true")
 
-        assertEquals(EVERY_KEY, templateUsages())
-    }
-
-    fun testUsagesExcludeAReadThroughTheTemplatesAliasOfApplicationInAnInjectedTemplate() {
-        myFixture.caret(TEMPLATES_CONFIG, "own_alia<caret>sed: true")
-
-        assertEquals(EVERY_KEY, myFixture.withSigilInjection(::usages))
+        assertEquals(EVERY_KEY, usages())
     }
 
     fun testUsagesExcludeAReadThroughTheTemplatesImportOfApplication() {
         myFixture.caret(TEMPLATES_CONFIG, "own_impor<caret>ted: true")
 
-        assertEquals(EVERY_KEY, templateUsages())
-    }
-
-    fun testUsagesExcludeAReadThroughTheTemplatesImportOfApplicationInAnInjectedTemplate() {
-        myFixture.caret(TEMPLATES_CONFIG, "own_impor<caret>ted: true")
-
-        assertEquals(EVERY_KEY, myFixture.withSigilInjection(::usages))
-    }
-
-    /** [usages], where sigils are not injection hosts, so a template's reads are found without injected PSI. */
-    private fun templateUsages(usages: () -> List<String> = ::usages): List<String> {
-        assertFalse(PsiLanguageInjectionHost.sigilsAreHosts())
-
-        return usages()
+        assertEquals(EVERY_KEY, usages())
     }
 
     /** Find Usages of the one search target at the caret. */

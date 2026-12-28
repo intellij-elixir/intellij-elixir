@@ -19,30 +19,16 @@ import org.elixir_lang.heex.HeexLanguage
 import org.elixir_lang.injection.ElixirSigilInjector
 import org.elixir_lang.injection.markdown.functionHeredocSource
 import org.elixir_lang.psi.Sigil
-import org.elixir_lang.settings.ElixirExperimentalSettings
 import java.io.File
 
-/** Enables `~H` injection and registers [ElixirSigilInjector] for the test's lifetime. */
+/** Registers [ElixirSigilInjector] for the test's lifetime. */
 abstract class HeexHostTestCase : PlatformTestCase() {
-    private var originalEnableHtmlInjection = false
-
     override fun setUp() {
         super.setUp()
         HeadlessDataManager.fallbackToProductionDataManager(myFixture.testRootDisposable)
-        val settings = ElixirExperimentalSettings.instance
-        originalEnableHtmlInjection = settings.state.enableHtmlInjection
-        settings.state.enableHtmlInjection = true
         InjectedLanguageManager
             .getInstance(project)
             .registerMultiHostInjector(ElixirSigilInjector(), testRootDisposable)
-    }
-
-    override fun tearDown() {
-        try {
-            ElixirExperimentalSettings.instance.state.enableHtmlInjection = originalEnableHtmlInjection
-        } finally {
-            super.tearDown()
-        }
     }
 
     /**

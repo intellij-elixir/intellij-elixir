@@ -13,7 +13,6 @@ import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.heex.HeexLanguage
 import org.elixir_lang.psi.ElixirUnmatchedAtOperation
 import org.elixir_lang.psi.SigilHeredocLiteral
-import org.elixir_lang.settings.ElixirExperimentalSettings
 import org.elixir_lang.eex.Language as EexLanguage
 
 /**
@@ -21,25 +20,12 @@ import org.elixir_lang.eex.Language as EexLanguage
  * code, and the HEEx root that layers them - not plain HTML text. `~E` and `~L` stay plain EEx.
  */
 class HeexSigilInjectionTest : PlatformTestCase() {
-    private var originalEnableHtmlInjection = false
-
     override fun setUp() {
         super.setUp()
-        val settings = ElixirExperimentalSettings.instance
-        originalEnableHtmlInjection = settings.state.enableHtmlInjection
-        settings.state.enableHtmlInjection = true
         HeadlessDataManager.fallbackToProductionDataManager(myFixture.testRootDisposable)
         InjectedLanguageManager
             .getInstance(project)
             .registerMultiHostInjector(ElixirSigilInjector(), testRootDisposable)
-    }
-
-    override fun tearDown() {
-        try {
-            ElixirExperimentalSettings.instance.state.enableHtmlInjection = originalEnableHtmlInjection
-        } finally {
-            super.tearDown()
-        }
     }
 
     fun testHSigilInjectsHeexWithHtmlAndElixirRoots() {
@@ -155,32 +141,6 @@ class HeexSigilInjectionTest : PlatformTestCase() {
         )
     }
 
-    fun testESigilInjectsNothingWhenSettingDisabled() {
-        ElixirExperimentalSettings.instance.state.enableHtmlInjection = false
-
-        myFixture.configureByText(
-            "test.ex",
-            """
-                defmodule Test do
-                  def render(assigns) do
-                    ~E'''
-                    <div><%= @x %></div>
-                    '''
-                  end
-                end
-            """.trimIndent()
-        )
-
-        val sigilHeredoc = PsiTreeUtil.findChildOfType(myFixture.file, SigilHeredocLiteral::class.java)
-        checkNotNull(sigilHeredoc) { "Sigil host not found in test file" }
-
-        val injected = InjectedLanguageManager.getInstance(project).getInjectedPsiFiles(sigilHeredoc)
-        assertTrue(
-            "Expected no injection while the experimental setting is off, got: $injected",
-            injected.isNullOrEmpty()
-        )
-    }
-
     fun testLSigilStillInjectsEexNotHeex() {
         myFixture.configureByText(
             "test.ex",
@@ -206,58 +166,6 @@ class HeexSigilInjectionTest : PlatformTestCase() {
         assertFalse(
             "~L must not inject HEEx",
             injected.any { it.first.containingFile.language.isKindOf(HeexLanguage.INSTANCE) }
-        )
-    }
-
-    fun testHSigilInjectsNothingWhenSettingDisabled() {
-        ElixirExperimentalSettings.instance.state.enableHtmlInjection = false
-
-        myFixture.configureByText(
-            "test.ex",
-            """
-                defmodule Test do
-                  def render(assigns) do
-                    ~H'''
-                    <div><%= @x %></div>
-                    '''
-                  end
-                end
-            """.trimIndent()
-        )
-
-        val sigilHeredoc = PsiTreeUtil.findChildOfType(myFixture.file, SigilHeredocLiteral::class.java)
-        checkNotNull(sigilHeredoc) { "Sigil host not found in test file" }
-
-        val injected = InjectedLanguageManager.getInstance(project).getInjectedPsiFiles(sigilHeredoc)
-        assertTrue(
-            "Expected no injection while the experimental setting is off, got: $injected",
-            injected.isNullOrEmpty()
-        )
-    }
-
-    fun testLSigilInjectsNothingWhenSettingDisabled() {
-        ElixirExperimentalSettings.instance.state.enableHtmlInjection = false
-
-        myFixture.configureByText(
-            "test.ex",
-            """
-                defmodule Test do
-                  def render(assigns) do
-                    ~L'''
-                    <div><%= @x %></div>
-                    '''
-                  end
-                end
-            """.trimIndent()
-        )
-
-        val sigilHeredoc = PsiTreeUtil.findChildOfType(myFixture.file, SigilHeredocLiteral::class.java)
-        checkNotNull(sigilHeredoc) { "Sigil host not found in test file" }
-
-        val injected = InjectedLanguageManager.getInstance(project).getInjectedPsiFiles(sigilHeredoc)
-        assertTrue(
-            "Expected no injection while the experimental setting is off, got: $injected",
-            injected.isNullOrEmpty()
         )
     }
 

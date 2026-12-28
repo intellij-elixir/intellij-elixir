@@ -96,7 +96,7 @@ private fun droppedBackslashes(sigil: Sigil): List<TextRange> =
         .filter { (_, text) -> text.isNotEmpty() }
         .map { (range, text) -> TextRange(range.startOffset, range.endOffset - text.length) }
 
-/** What the injector fills [sigil] with, or `null` for a sigil it leaves alone. It does not ask whether [sigil] is a host. */
+/** What the injector fills [sigil] with, or `null` for a sigil it leaves alone. */
 internal fun sigilInjection(sigil: Sigil): SigilInjection? {
     val sigilName = sigil.sigilName()
     val language = sigilLanguage(sigil) ?: return null
@@ -131,7 +131,7 @@ internal fun sigilInjection(sigil: Sigil): SigilInjection? {
 internal class ElixirSigilInjector : MultiHostInjector {
     override fun getLanguagesToInject(registrar: MultiHostRegistrar, context: PsiElement) {
         val sigil = context as? Sigil ?: return
-        if (!sigil.isValid || !sigil.isValidHost) return
+        if (!sigil.isValid) return
         val injection = sigilInjection(sigil) ?: return
 
         LOG.debug { "injecting ${injection.language.displayName} into ${injection.ranges}" }

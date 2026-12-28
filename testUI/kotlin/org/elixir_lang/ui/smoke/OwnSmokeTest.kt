@@ -186,13 +186,7 @@ class OwnSmokeTest {
                 tickedHints(listOf("Values", "Elixir", "Current module"), MEASURE, "IO.inspect({__MODULE__")
             },
             SmokeRow("HEEx component", Answer.Is("lib/own_web/components/core_components.ex: def header(assigns) do")) {
-                tickedNavigation(
-                    listOf("Languages & Frameworks", "Elixir", "Experimental Settings"),
-                    "Enable ~H Sigil HEEx language injection",
-                    ITEM_INDEX,
-                    "<.header>",
-                    "<.".length,
-                )
+                navigation(ITEM_INDEX, "<.header>", "<.".length)
             },
             SmokeRow("Code Folding page", Answer.Is("...")) {
                 collapsedOnReopening(

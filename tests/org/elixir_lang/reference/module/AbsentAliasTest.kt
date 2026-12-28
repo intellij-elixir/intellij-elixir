@@ -3,7 +3,6 @@ package org.elixir_lang.reference.module
 import com.intellij.lang.injection.InjectedLanguageManager
 import org.elixir_lang.code_insight.gotoDeclarationLinesAtCaret
 import org.elixir_lang.declaration.ExpanderSettingTestCase
-import org.elixir_lang.declaration.enableHtmlInjection
 import org.elixir_lang.injection.ElixirSigilInjector
 
 /**
@@ -121,7 +120,6 @@ class AbsentAliasTest : ExpanderSettingTestCase() {
      * in a `~H` in it and in its template.
      */
     private fun assertLandsUnderAnAbsentModule() {
-        enableHtmlInjection(testRootDisposable)
         InjectedLanguageManager.getInstance(project).registerMultiHostInjector(ElixirSigilInjector(), testRootDisposable)
         myFixture.addFileToProject("short.ex", DECOY)
         myFixture.addFileToProject("sub.ex", "defmodule Long.Namespace.Sub do\n  def w, do: 1\nend")

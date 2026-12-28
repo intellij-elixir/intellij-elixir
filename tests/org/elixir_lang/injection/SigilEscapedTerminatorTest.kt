@@ -6,27 +6,13 @@ import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
 import org.elixir_lang.annotator.highlightedErrors
 import org.elixir_lang.intellij_elixir.refactoring.InPlaceSymbolRenameTestCase
-import org.elixir_lang.settings.ElixirExperimentalSettings
 
 /** The `\` Elixir drops before a template sigil's terminator is no part of the template. */
 class SigilEscapedTerminatorTest : InPlaceSymbolRenameTestCase() {
-    private var originalEnableHtmlInjection = false
-
     override fun setUp() {
         super.setUp()
-        val settings = ElixirExperimentalSettings.instance
-        originalEnableHtmlInjection = settings.state.enableHtmlInjection
-        settings.state.enableHtmlInjection = true
         HeadlessDataManager.fallbackToProductionDataManager(myFixture.testRootDisposable)
         InjectedLanguageManager.getInstance(project).registerMultiHostInjector(ElixirSigilInjector(), testRootDisposable)
-    }
-
-    override fun tearDown() {
-        try {
-            ElixirExperimentalSettings.instance.state.enableHtmlInjection = originalEnableHtmlInjection
-        } finally {
-            super.tearDown()
-        }
     }
 
     fun testNoError() {

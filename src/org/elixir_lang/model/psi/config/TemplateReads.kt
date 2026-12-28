@@ -16,8 +16,8 @@ import org.elixir_lang.psi.Sigil
 import org.elixir_lang.psi.call.Call
 
 /**
- * The reads inside template sigils (`~H`, `~E`, `~L`), whether or not sigils are injection hosts: each sigil's injected
- * text is parsed as a file of the language the injector gives it, and [Read.of] runs on that file's Elixir.
+ * The reads inside template sigils (`~H`, `~E`, `~L`): each sigil's injected text is parsed as a file of the language
+ * the injector gives it, and [Read.of] runs on that file's Elixir.
  */
 internal object TemplateReads {
     /** [read], in a template, whose key is at [range] in [host]. */

@@ -19,15 +19,13 @@ import com.intellij.util.Processor
 import com.intellij.util.indexing.DumbModeAccessType
 import com.intellij.util.indexing.FileBasedIndex
 import org.elixir_lang.ElixirLanguage
-import org.elixir_lang.injection.PsiLanguageInjectionHost
 
 /**
  * The occurrences of the atom [atom] that the platform's literal word search for it misses (`M."fo\x6f"(1)` for `foo`,
  * `1 <~> 2` for `<~>`), each handed to [mapper] as that search hands its own.
  *
  * Over files, the candidates come from [SpellingsIndex] and, with [injections], [TemplateSpellingsIndex]; over a scope's
- * elements, each is walked. With [injections], the Elixir of the template sigils (`~H`, `~E`, `~L`) is walked too, when
- * sigils are injection hosts.
+ * elements, each is walked. With [injections], the Elixir of the template sigils (`~H`, `~E`, `~L`) is walked too.
  */
 internal class DecodedWordQuery<T : Any>(
     private val project: Project,
@@ -70,7 +68,7 @@ internal class DecodedWordQuery<T : Any>(
 
                 if (root !is PsiCompiledElement) {
                     collect(root, false, results)
-                    if (injections && PsiLanguageInjectionHost.sigilsAreHosts()) collectInjected(root, false, results)
+                    if (injections) collectInjected(root, false, results)
                 }
             }
         }
@@ -109,8 +107,8 @@ internal class DecodedWordQuery<T : Any>(
 
     companion object {
         /**
-         * The files a search over [scope] for [atom] walks: those [SpellingsIndex] holds under it and, when [injections]
-         * and sigils are hosts, those [TemplateSpellingsIndex] holds under it.
+         * The files a search over [scope] for [atom] walks: those [SpellingsIndex] holds under it and, when [injections],
+         * those [TemplateSpellingsIndex] holds under it.
          */
         internal fun candidateFiles(
             project: Project,
@@ -123,7 +121,7 @@ internal class DecodedWordQuery<T : Any>(
 
                 CandidateFiles(
                     index.getContainingFiles(Spellings.NAME, atom, scope),
-                    if (injections && PsiLanguageInjectionHost.sigilsAreHosts()) {
+                    if (injections) {
                         index.getContainingFiles(TemplateSpellings.NAME, atom, scope)
                     } else {
                         emptyList()

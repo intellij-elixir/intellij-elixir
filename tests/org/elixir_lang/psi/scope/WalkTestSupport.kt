@@ -15,7 +15,6 @@ import com.intellij.testFramework.IndexingTestUtil
 import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.injection.ElixirSigilInjector
 import org.elixir_lang.junit.writtenFolder
-import org.elixir_lang.settings.ElixirExperimentalSettings
 import java.io.File
 
 /** Fixtures shared by the tests of the call walk's cost. */
@@ -54,16 +53,9 @@ object WalkTestSupport {
 
     /** [block] with `~H` sigils injected as HEEx, as the HEEx host fixtures set it up. */
     fun <T> withHeexInjection(project: Project, disposable: Disposable, block: () -> T): T {
-        val settings = ElixirExperimentalSettings.instance
-        val original = settings.state.enableHtmlInjection
-        settings.state.enableHtmlInjection = true
         InjectedLanguageManager.getInstance(project).registerMultiHostInjector(ElixirSigilInjector(), disposable)
 
-        return try {
-            block()
-        } finally {
-            settings.state.enableHtmlInjection = original
-        }
+        return block()
     }
 
     /** Every file injected into [file]'s hosts, and into theirs, breadth first. */

@@ -1,7 +1,6 @@
 package org.elixir_lang.ui.smoke
 
 import com.intellij.driver.sdk.singleProject
-import com.intellij.driver.sdk.waitForIndicators
 import com.intellij.driver.sdk.ui.components.common.ideFrame
 import com.intellij.driver.sdk.ui.components.common.popups.searchEverywherePopup
 import com.intellij.driver.sdk.ui.components.common.toolwindows.projectView
@@ -10,7 +9,6 @@ import org.elixir_lang.ui.code_intelligence.FeatureProbes
 import org.elixir_lang.ui.code_intelligence.Reading
 import org.elixir_lang.ui.code_intelligence.showing
 import org.elixir_lang.ui.framework.core.projectFile
-import kotlin.time.Duration.Companion.minutes
 
 /** The file structure popup's items for [file], one per line. */
 internal fun FeatureProbes.structurePopup(file: String): Reading = probe {
@@ -88,22 +86,6 @@ internal fun FeatureProbes.chosen(file: String, marker: String, inset: Int, acti
     started(actionId, editor)
     landed(before, firstTaken = true)
 }
-
-/**
- * [FeatureProbes.navigation] from [marker] plus [inset] in [file] while the box [box] on Settings > [page] is ticked, with
- * the indexing that ticking and unticking it start done.
- */
-internal fun FeatureProbes.tickedNavigation(page: List<String>, box: String, file: String, marker: String, inset: Int): Reading =
-    probe {
-        try {
-            whileTicked(page, box) {
-                driver.waitForIndicators(1.minutes)
-                navigated(file, marker, inset)
-            }
-        } finally {
-            runCatching { driver.waitForIndicators(1.minutes) }
-        }
-    }
 
 /** The project view, activated by its shortcut from an editor on [START]. */
 internal fun FeatureProbes.projectViewActivated() {
