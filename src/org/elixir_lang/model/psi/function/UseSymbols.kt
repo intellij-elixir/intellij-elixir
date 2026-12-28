@@ -87,6 +87,22 @@ internal object UseSymbols {
         use?.let { mfa -> markedSymbols(step(mfa).map { it.found to namedArity(it.found, mfa.arity) }, false) }.orEmpty()
 
     /**
+     * [links] name one Symbol of each definition the step gives them, at the arity [namedArity] picks: one for a definition
+     * two of them reach, as at two arities its defaults give. Clauses of one function have equal Symbols, so none is dropped
+     * by its Symbol. Each is navigable only: no usage search lists the atom that makes such a link, so Find Usages and
+     * Rename don't start from one.
+     */
+    @RequiresReadLock
+    fun of(links: List<Use.Link>): List<Symbol> =
+        navigable(links.flatMap { link -> step(link).map { it.found to namedArity(it.found, link.arity) } })
+
+    /** The Symbols of each definition of [found], at the arity beside it, navigable only: one for each place Go To lands. */
+    @RequiresReadLock
+    fun navigable(found: List<Pair<Found, Int?>>): List<Symbol> =
+        // One clause of a macro may define functions of several modules, each named by an atom of its own.
+        markedSymbols(found.distinctBy { (each, _) -> each.element to each.head.namedBy }, false, ::NavigationOnlySymbol)
+
+    /**
      * The arity a use at [arity] names [found]'s definition at: [arity] where the definition takes it, or where its arity
      * isn't known, as at a call; otherwise its head's, as at an MFA atom whose arity isn't literal.
      */
@@ -165,7 +181,7 @@ internal object UseSymbols {
      * The Symbol of [found], which has none of its own, where it is placed: Go To lands on the atom that names it, else on
      * where it is placed, navigable only.
      */
-    fun placed(found: Found): List<Symbol> =
+    private fun placed(found: Found): List<Symbol> =
         if (found.head.placed) listOf(Placed(found.head.namedBy ?: found.element)) else emptyList()
 
     /**

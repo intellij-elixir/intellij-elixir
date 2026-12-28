@@ -1,14 +1,18 @@
 package org.elixir_lang.model.psi.route
 
+import com.intellij.model.psi.PsiSymbolReference
+import com.intellij.model.psi.PsiSymbolReferenceService
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
+import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.expander.ExpanderSourceRows.locationOf
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.LegSdkFixtureTestCase
 import org.elixir_lang.expander.PhoenixRouterFixture
 import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.model.psi.config.caret
+import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirFile
 import java.io.File
 
@@ -37,6 +41,12 @@ abstract class RouteReferenceTestCase : LegSdkFixtureTestCase() {
 
         return destinationsAtCaret(::locationOf).replace("\n", ", ")
     }
+
+    /** What the atom at [offset] in [file] offers as references. */
+    @Suppress("UnstableApiUsage")
+    protected fun references(file: PsiFile, offset: Int): Collection<PsiSymbolReference> =
+        PsiSymbolReferenceService.getService()
+            .getReferences(PsiTreeUtil.getParentOfType(file.findElementAt(offset), ElixirAtom::class.java)!!)
 
     /** Whether [file]'s expansion is held, as it is once anything has asked for it. */
     protected fun expanded(file: PsiFile): Boolean =

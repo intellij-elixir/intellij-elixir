@@ -75,6 +75,7 @@ import org.elixir_lang.declaration.passed
 import org.elixir_lang.declaration.startLine
 import org.elixir_lang.declaration.testModule
 import org.elixir_lang.declaration.InvalidImport
+import org.elixir_lang.declaration.NamedFunction
 import org.elixir_lang.declaration.isBodyArgument
 import org.elixir_lang.declaration.routedModules
 import org.elixir_lang.expander.interpreter.oneKnownTerm
@@ -1727,6 +1728,16 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         ThreadingAssertions.assertReadAccess()
 
         return at(node, readsEnv = false)?.let { routeArguments(it, node) }.orEmpty()
+    }
+
+    @RequiresReadLock
+    override fun calledByName(atom: ElixirAtom): List<NamedFunction> {
+        ThreadingAssertions.assertReadAccess()
+
+        val name = quotedAtomValue(atom) ?: return emptyList()
+
+        // A name computed from the atom, as `Enum.join(["fetch", name], "_")` is, is tied to it too, but isn't what it says.
+        return atOwnNode(atom)?.expansion?.names?.at(atom.textRange).orEmpty().filter { it.name == name }
     }
 
     /** What [node] is to each route made of it, in every module the file's expansion compiled. */

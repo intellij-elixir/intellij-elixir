@@ -8,10 +8,11 @@ import com.intellij.model.psi.PsiSymbolReferenceProvider
 import com.intellij.model.search.SearchRequest
 import com.intellij.openapi.project.Project
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.model.psi.atom.NamedAtomReference
 import org.elixir_lang.psi.ElixirAtom
 
 /**
- * Attaches a [RouteActionReference] to an atom only where it has a target: any Symbol reference hides the atom's own
+ * Attaches a [NamedAtomReference] to an atom only where it has a target: any Symbol reference hides the atom's own
  * declaration and `PsiReference`.
  */
 @Suppress("UnstableApiUsage")
@@ -21,7 +22,7 @@ internal class RouteActionReferenceProvider : PsiSymbolReferenceProvider {
         val atom = element as? ElixirAtom ?: return emptyList()
         val functions = RouteAction.functions(atom).ifEmpty { return emptyList() }
 
-        return listOf(RouteActionReference(atom, functions))
+        return listOf(NamedAtomReference(atom, functions))
     }
 
     override fun getSearchRequests(project: Project, target: Symbol): Collection<SearchRequest> = emptyList()

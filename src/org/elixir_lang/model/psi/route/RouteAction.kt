@@ -9,13 +9,10 @@ import org.elixir_lang.declaration.RouteArgument
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.isContract
 import org.elixir_lang.declaration.sourceFor
-import org.elixir_lang.model.psi.function.NavigationOnlySymbol
+import org.elixir_lang.model.psi.atom.runsInModuleBody
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.psi.ElixirAtom
-import org.elixir_lang.psi.__module__.innermostQuoteOrModular
-import org.elixir_lang.psi.call.SyntacticCall
-import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 
 /** The action a Phoenix route names by an atom. */
 @Suppress("UnstableApiUsage")
@@ -29,29 +26,16 @@ internal object RouteAction {
      */
     @RequiresReadLock
     fun functions(atom: ElixirAtom): List<Symbol> =
-        if (mayBeRoutes(atom)) {
-            sourceFor(Feature.SYMBOL_REFERENCES).routeArguments(atom)
-                .filterNot(RouteArgument::live)
-                .flatMap { route -> route.action?.let { reached(atom, route.module, it) }.orEmpty() }
-                // One macro may define the action in several controllers a loop routes to.
-                .distinctBy(Found::element)
-                .flatMap { found -> UseSymbols.symbols(found, ARITY).map(::NavigationOnlySymbol).ifEmpty { UseSymbols.placed(found) } }
+        if (runsInModuleBody(atom)) {
+            UseSymbols.navigable(
+                sourceFor(Feature.SYMBOL_REFERENCES).routeArguments(atom)
+                    .filterNot(RouteArgument::live)
+                    .flatMap { route -> route.action?.let { reached(atom, route.module, it) }.orEmpty() }
+                    .map { it to ARITY },
+            )
         } else {
             emptyList()
         }
-
-    /**
-     * Whether a route may be made of [atom], read without expanding its file, as asking for its routes does: it runs in a
-     * module's body, and not in completion's copy of a file.
-     */
-    @RequiresReadLock
-    private fun mayBeRoutes(atom: ElixirAtom): Boolean {
-        val file = atom.containingFile
-
-        return file.originalFile === file &&
-            innermostQuoteOrModular(atom, SyntacticCall::of) != null &&
-            DeclaringForm.enclosing(atom) == null
-    }
 
     /**
      * What [action] names in [module], as `apply(module, action, [conn, params])` reaches it. The link from one

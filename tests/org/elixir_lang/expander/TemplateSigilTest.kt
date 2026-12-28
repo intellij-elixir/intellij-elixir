@@ -12,6 +12,7 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.impl.source.tree.injected.InjectedLanguageEditorUtil
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture
+import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.code_insight.completion.shownLookup
 import org.elixir_lang.code_insight.completionAttemptAtCaret
 import org.elixir_lang.code_insight.gtduNavigationInInjectionAtCaret
@@ -32,6 +33,7 @@ import org.elixir_lang.injection.buildInjectedFragments
 import org.elixir_lang.lowering.LoweringCounters
 import org.elixir_lang.model.psi.config.KeyAtom
 import org.elixir_lang.model.psi.config.caret
+import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
@@ -59,6 +61,31 @@ class TemplateSigilTest : DemoTemplateTestCase() {
         assertTrue(documentation, "Renders a slot entry with the given optional" in documentation)
         assertFalse(documentation, PLAIN_LINE in documentation)
     }
+
+    /** The template's atom stands at the offset in its own file that the plug's has in the module's. */
+    fun testAnAtomInATildeHIsNotTheOneAtItsOffsetInTheModulesFile() {
+        demo() ?: return
+        val setup = "use Plug.Builder\n  plug :load"
+        val at = "defmodule Host do\n  use DemoWeb, :html\n  @debug_heex_annotations false\n  $setup".length - ":load".length
+        val open = "<% quote do held("
+        val template = "<p>" + " ".repeat(at - "    <p>".length - open.length) + "$open:load) end %></p>"
+        val module = host(template, setup, "defp load(conn, _opts), do: conn")
+        caretIn(CALLER, "held(:lo<caret>ad)")
+        val (plugs, inTemplate) = read {
+            val fragment = inFragment()
+
+            atomAt(module, at) to atomAt(fragment.file.viewProvider.getPsi(ElixirLanguage)!!, fragment.caretOffset)
+        }
+
+        assertEquals(read { plugs.textRange }, read { inTemplate.textRange })
+        assertEquals("load/2", named(plugs))
+        assertEquals("", named(inTemplate))
+    }
+
+    private fun atomAt(file: PsiFile, offset: Int): ElixirAtom = PsiTreeUtil.getParentOfType(file.findElementAt(offset), ElixirAtom::class.java)!!
+
+    private fun named(atom: ElixirAtom): String =
+        read { ExpanderSource.calledByName(atom) }.joinToString { "${it.name}/${it.arity}" }
 
     /** The variable a comprehension in a generated `~H` binds is no function. */
     fun testAVariableInAGeneratedTildeHIsNoFunction() {
