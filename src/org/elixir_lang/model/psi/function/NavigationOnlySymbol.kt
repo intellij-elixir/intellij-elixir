@@ -8,8 +8,8 @@ import com.intellij.openapi.project.Project
 import com.intellij.platform.backend.navigation.NavigationTarget
 
 /**
- * [target], a definition a use may not reach, as one of several copies or an index find: Go To lands on it, but it is
- * no search target and no rename target, so neither Find Usages nor rename starts from it.
+ * [target], but only for Go To, which lands on it: it is no search target and no rename target, so neither Find Usages
+ * nor rename starts from it.
  */
 @Suppress("UnstableApiUsage")
 data class NavigationOnlySymbol(val target: Symbol) : NavigatableSymbol {

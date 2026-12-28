@@ -1,0 +1,48 @@
+package org.elixir_lang.model.psi.route
+
+import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.psi.PsiFile
+import org.elixir_lang.expander.ExpanderSourceRows.locationOf
+import org.elixir_lang.expander.ExpanderSourceRows.read
+import org.elixir_lang.expander.LegSdkFixtureTestCase
+import org.elixir_lang.expander.PhoenixRouterFixture
+import org.elixir_lang.expander.ProjectModules
+import org.elixir_lang.model.psi.config.caret
+import org.elixir_lang.psi.ElixirFile
+import java.io.File
+
+/**
+ * What an argument of a Phoenix route, written in its router, refers to, in the generated project
+ * [PhoenixRouterFixture.routeTie]; on a leg other than its lock's the tests of that project assert nothing.
+ */
+abstract class RouteReferenceTestCase : LegSdkFixtureTestCase() {
+    /** The project's router at [path], its files the module's; `null` on a leg other than its lock's. */
+    protected fun router(path: String): VirtualFile? {
+        val compiled = phoenixDemo(PhoenixRouterFixture.routeTie) ?: return null
+
+        return LocalFileSystem.getInstance().findFileByIoFile(File(compiled.project, path))!!
+    }
+
+    /** Each row of [expected], a marked place and what [answer] gives there. */
+    protected fun assertRows(expected: String, answer: (String) -> String) {
+        val rows = expected.trimIndent()
+
+        assertEquals(rows, rows.lines().joinToString("\n") { row -> row.substringBeforeLast(": ").let { "$it: ${answer(it)}" } })
+    }
+
+    /** Where Go to Declaration at [marked] in [file] lands. */
+    protected fun destinations(file: VirtualFile, marked: String): String {
+        myFixture.caret(file, marked)
+
+        return destinationsAtCaret(::locationOf).replace("\n", ", ")
+    }
+
+    /** Whether [file]'s expansion is held, as it is once anything has asked for it. */
+    protected fun expanded(file: PsiFile): Boolean =
+        read { ProjectModules.getInstance(project).indexedHeld(file as ElixirFile, inputs(file)) } != null
+
+    protected companion object {
+        const val DEMO_ROUTER = "lib/demo_web/router.ex"
+    }
+}

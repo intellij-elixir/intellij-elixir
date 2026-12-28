@@ -160,17 +160,13 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         }
     }
 
-    /**
-     * Where [use] is read: where it is written, but a link where the module it names is written in source, else where
-     * the link is written ([sourceAt]).
-     */
+    /** Where [use] is read: where it is written, but a link in the module [Reads.linkedFrom] gives, where it gives one. */
     private fun readAt(use: Use): PsiElement =
         when (use) {
             is Use.OfCall -> use.entrance
             is Use.Specified -> use.head
             is Use.Remote -> use.atom
-            is Use.Link ->
-                use.entrance.takeIf { it.containingFile is ElixirFile } ?: sourceAt(use.context)
+            is Use.Link -> reads.linkedFrom(use) ?: sourceAt(use.context)
             is Use.Tag -> use.tag
         }
 
@@ -223,10 +219,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /**
-     * What a link reaches from the module it is read from, its entrance: as a remote call of the module it names; in
-     * the module it is written in, as a local call there, with what that imports; each with the index's definitions as
-     * a qualified call gets them ([withIndexed]). Beside them, the module's callbacks of the name, which only a link
-     * names.
+     * What a link reaches: as a remote call of the module it names; in the module it is written in, as a local call
+     * there, with what that imports; each with the index's definitions as a qualified call gets them ([withIndexed]).
+     * Beside them, the module's callbacks of the name, which only a link names.
      */
     private fun linked(at: At, use: Use.Link): List<Reached> {
         val remote = UseSymbols.remote(use)
@@ -3017,6 +3012,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         /** [file]'s expansion's indexes; `null` where it isn't held yet. */
         fun indexed(file: ElixirFile, inputs: ProjectModules.Inputs): ProjectModules.Indexed?
+
+        /** The module [link] names, where it is read from there, its file expanded as a use's own is; else `null`. */
+        fun linkedFrom(link: Use.Link): PsiElement?
     }
 
     /** Every copy computed where it isn't held, and every mirror built where it isn't. */
@@ -3036,6 +3034,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         override fun indexed(file: ElixirFile, inputs: ProjectModules.Inputs): ProjectModules.Indexed =
             ProjectModules.getInstance(file.project).indexed(file, inputs)
+
+        override fun linkedFrom(link: Use.Link): PsiElement? = link.entrance.takeIf { it.containingFile is ElixirFile }
     }
 
     /** Only what is held, and only mirrors already built; the rest is warmed by [ExpanderWarmUp] for the ask after. */
@@ -3055,6 +3055,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         override fun indexed(file: ElixirFile, inputs: ProjectModules.Inputs): ProjectModules.Indexed? =
             ExpanderWarmUp.getInstance(file.project).indexedHeld(file, inputs)
+
+        // Read from there, a link would expand the module it names while the user waits.
+        override fun linkedFrom(link: Use.Link): PsiElement? = null
     }
 
     /** The computing value, which every feature but navigation reads: it expands each copy and builds each mirror it reaches. */
