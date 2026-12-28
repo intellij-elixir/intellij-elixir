@@ -14,7 +14,7 @@ import org.elixir_lang.NameArity
 import org.elixir_lang.beam.decompiler.ParameterText
 import org.elixir_lang.declaration.branchCandidates
 import org.elixir_lang.expander.LexicalAliases
-import org.elixir_lang.expander.specialForm
+import org.elixir_lang.expander.isSpecialFormName
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.AtomName
@@ -453,19 +453,16 @@ private fun isMixEnv(argument: PsiElement): Boolean =
 @RequiresReadLock
 private fun chosenEnv(clause: Call, arguments: List<Argument>): String? =
     given(clause, arguments, env = null)
-        ?.let { given -> envs(given, ElixirLanguageLevelResolver.languageLevelFor(clause)).singleOrNull() as? OtpErlangAtom }
+        ?.let { given -> envs(given).singleOrNull() as? OtpErlangAtom }
         ?.atomValue()
 
 /** What each parameter of [clause] that is a variable holds where it is called with [arguments] in [env], where that is known. */
 @RequiresReadLock
-private fun parameterValues(clause: Call, arguments: List<Argument>, env: String?): Map<String, Argument> {
-    val level = ElixirLanguageLevelResolver.languageLevelFor(clause)
-
-    return given(clause, arguments, env).orEmpty()
+private fun parameterValues(clause: Call, arguments: List<Argument>, env: String?): Map<String, Argument> =
+    given(clause, arguments, env).orEmpty()
         .filter { (_, argument) -> argument.atom || argument.value != null }
-        .mapNotNull { (parameter, argument) -> variableName(parameter, level)?.let { it to argument } }
+        .mapNotNull { (parameter, argument) -> variableName(parameter)?.let { it to argument } }
         .toMap()
-}
 
 /**
  * Each parameter of [clause] with what it is given where it is called with [arguments] in [env], `null` for one not known:
@@ -543,7 +540,7 @@ private fun held(element: PsiElement, known: Known): Argument? {
     val name = element.stripAccessExpressionAndParentheses() as? UnqualifiedNoArgumentsCall<*> ?: return null
     val definition = enclosingDefinition(name) ?: return null
 
-    return variableName(name, ElixirLanguageLevelResolver.languageLevelFor(definition))
+    return variableName(name)
         ?.let(known.parameters::get)
         ?.takeUnless { isBoundInBody(name, definition) }
 }
@@ -578,12 +575,11 @@ private fun reached(clauses: List<Call>, arguments: List<Argument>, env: String?
 @RequiresReadLock
 private fun matches(clause: Call, arguments: List<Argument>, env: String?): Boolean? {
     val given = given(clause, arguments, env) ?: return null
-    val level = ElixirLanguageLevelResolver.languageLevelFor(clause)
-    val matched = given.map { (parameter, argument) -> matches(parameter, argument, level) } +
-        byVariable(given, level).filter { it.size > 1 }.map(::areOneTerm)
+    val matched = given.map { (parameter, argument) -> matches(parameter, argument) } +
+        byVariable(given).filter { it.size > 1 }.map(::areOneTerm)
 
     return when {
-        false in matched || envs(given, level).size > 1 -> false
+        false in matched || envs(given).size > 1 -> false
         null in matched -> null
         else -> true
     }
@@ -591,8 +587,8 @@ private fun matches(clause: Call, arguments: List<Argument>, env: String?): Bool
 
 /** The arguments of [given] each variable is given, `_` aside, which binds nothing. */
 @RequiresReadLock
-private fun byVariable(given: List<Pair<PsiElement, Argument>>, level: ElixirLanguageLevel): Collection<List<Argument>> =
-    given.groupBy({ (parameter, _) -> variableName(parameter, level) }, { (_, argument) -> argument })
+private fun byVariable(given: List<Pair<PsiElement, Argument>>): Collection<List<Argument>> =
+    given.groupBy({ (parameter, _) -> variableName(parameter) }, { (_, argument) -> argument })
         .filterKeys { it != null && it != "_" }
         .values
 
@@ -601,9 +597,9 @@ private fun byVariable(given: List<Pair<PsiElement, Argument>>, level: ElixirLan
  * given to a variable it is given to as well.
  */
 @RequiresReadLock
-private fun envs(given: List<Pair<PsiElement, Argument>>, level: ElixirLanguageLevel): List<OtpErlangObject> =
+private fun envs(given: List<Pair<PsiElement, Argument>>): List<OtpErlangObject> =
     (given.mapNotNull { (parameter, argument) -> literal(parameter)?.takeIf { argument.isMixEnv } } +
-        byVariable(given, level).filter { held -> held.any { it.isMixEnv } }.flatten().mapNotNull { it.value }).distinct()
+        byVariable(given).filter { held -> held.any { it.isMixEnv } }.flatten().mapNotNull { it.value }).distinct()
 
 /** Whether [arguments] are equal, as two `Mix.env()`s are; `null` where that depends on one whose value isn't known. */
 private fun areOneTerm(arguments: List<Argument>): Boolean? = when {
@@ -613,26 +609,26 @@ private fun areOneTerm(arguments: List<Argument>): Boolean? = when {
 }
 
 /**
- * Whether [parameter] matches [argument], read at [level]: a literal compares by value, an atom fails a pattern that
+ * Whether [parameter] matches [argument]: a literal compares by value, an atom fails a pattern that
  * can't be one ([Destructure.canMatchAnAtom]), and a variable matches anything; `null` where that depends on what the
  * pattern or the argument is bound to.
  */
 @RequiresReadLock
-private fun matches(parameter: PsiElement, argument: Argument, level: ElixirLanguageLevel): Boolean? {
+private fun matches(parameter: PsiElement, argument: Argument): Boolean? {
     if (argument.atom && !Destructure.canMatchAnAtom(parameter)) return false
     val pattern = quoted(parameter) ?: return null
 
     return when {
         isLiteral(pattern) -> argument.value?.let { it == pattern }
-        isVariable(pattern, level) -> true
+        isVariable(pattern) -> true
         else -> null
     }
 }
 
-/** The name of the variable [parameter] is, read at [level]; `null` where it is no variable. */
+/** The name of the variable [parameter] is; `null` where it is no variable. */
 @RequiresReadLock
-private fun variableName(parameter: PsiElement, level: ElixirLanguageLevel): String? =
-    quoted(parameter)?.takeIf { isVariable(it, level) }?.let { ((it as OtpErlangTuple).elementAt(0) as OtpErlangAtom).atomValue() }
+private fun variableName(parameter: PsiElement): String? =
+    quoted(parameter)?.takeIf(::isVariable)?.let { ((it as OtpErlangTuple).elementAt(0) as OtpErlangAtom).atomValue() }
 
 /** The patterns of the parameters of a definition's [head], its guard and any default value (`env \\ :prod`) aside. */
 @RequiresReadLock
@@ -647,8 +643,8 @@ private fun writtenParameters(head: PsiElement?): List<PsiElement> =
 private fun default(parameter: PsiElement): PsiElement? = parameter.takeIf { it.isDefaultArgument() }?.let { (it as InMatch).rightOperand() }
 
 /** `_` and any other variable, but not `__MODULE__` or another special form written so, which is replaced by its value. */
-private fun isVariable(quoted: OtpErlangObject, level: ElixirLanguageLevel): Boolean =
-    Macro.isVariable(quoted) && !specialForm(((quoted as OtpErlangTuple).elementAt(0) as OtpErlangAtom).atomValue(), 0, level)
+private fun isVariable(quoted: OtpErlangObject): Boolean =
+    Macro.isVariable(quoted) && !isSpecialFormName(((quoted as OtpErlangTuple).elementAt(0) as OtpErlangAtom).atomValue())
 
 /** [element] quoted, where it is a literal this compares by value: an atom, an integer or a string. */
 @RequiresReadLock

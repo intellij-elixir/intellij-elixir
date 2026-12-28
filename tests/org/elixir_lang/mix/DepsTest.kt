@@ -600,6 +600,10 @@ class DepsTest : PlatformTestCase() {
     fun testAnUnderscoredVariableClauseEndsTheSearch() =
         assertClauses(setOf("a"), "deps(:prod)", "defp deps(__env__), do: [{:a, \"~> 1.0\"}]\n\ndefp deps(:prod), do: [{:b, \"~> 1.0\"}]")
 
+    /** `for` with nothing given to it is a variable, though `for x <- xs` is a special form. */
+    fun testAVariableClauseNamedAsAFormWithArgumentsEndsTheSearch() =
+        assertClauses(setOf("a"), "deps(:prod)", "defp deps(for), do: [{:a, \"~> 1.0\"}]\n\ndefp deps(:prod), do: [{:b, \"~> 1.0\"}]")
+
     /** `Other.deps()` is another module's function, so this module's `deps/0` is not what it returns. */
     fun testARemoteDepsCallReadsNoLocalDefinition() =
         assertUnreadAndNoneGathered(projectWith("Other.deps()", "defp deps, do: [{:a, \"~> 1.0\"}]"))
