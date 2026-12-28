@@ -34,7 +34,7 @@ internal fun languageForSigil(sigilName: String): Language? {
     return when (sigilName) {
         "H" -> HeexLanguage.INSTANCE
         "E", "L" -> EexLanguage.INSTANCE
-        "r" -> RegExpLanguage.INSTANCE
+        "r" -> ElixirRegExpLanguage
         else -> null
     }
 }
@@ -47,7 +47,7 @@ internal fun sigilLanguage(host: PsiElement): Language? {
     // The last child, not `sigilModifiers`, which walks a heredoc's lines: a sigil's escaper asks once per place
     val modifiers = sigil.lastChild as? ElixirSigilModifiers
 
-    return if (language == RegExpLanguage.INSTANCE && modifiers?.textContains('x') == true) ExtendedRegExpLanguage else language
+    return if (language == ElixirRegExpLanguage && modifiers?.textContains('x') == true) ExtendedRegExpLanguage else language
 }
 
 /**
