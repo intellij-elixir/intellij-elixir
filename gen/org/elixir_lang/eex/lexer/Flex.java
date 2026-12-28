@@ -654,8 +654,7 @@ public class Flex implements com.intellij.lexer.FlexLexer {
               };
               zzMarkedPos = zzFPos;
             }
-            { yybegin(YYINITIAL);
-                                         return TokenType.WHITE_SPACE;
+            { return TokenType.WHITE_SPACE;
             }
           // fall through
           case 30: break;

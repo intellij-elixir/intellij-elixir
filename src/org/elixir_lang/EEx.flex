@@ -97,8 +97,7 @@ ANY = [^]
 
 <WHITESPACE_MAYBE> {
   // Only completely whitespace before a procedural tag counts as whitespace
-  {WHITE_SPACE} / {PROCEDURAL_OPENING} { yybegin(YYINITIAL);
-                                         return TokenType.WHITE_SPACE; }
+  {WHITE_SPACE} / {PROCEDURAL_OPENING} { return TokenType.WHITE_SPACE; }
   {ANY}                                { handleInState(YYINITIAL); }
 }
 

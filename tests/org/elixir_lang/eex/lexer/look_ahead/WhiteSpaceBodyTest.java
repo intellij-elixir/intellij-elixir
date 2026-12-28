@@ -59,7 +59,7 @@ public class WhiteSpaceBodyTest extends Test {
 
         for (String body : PROCEDURAL_BODIES) {
             parameters.add(new Sequence(blankThen(
-                    new Lex("\n  ", TokenType.WHITE_SPACE, Flex.YYINITIAL),
+                    new Lex("\n  ", TokenType.WHITE_SPACE, Flex.WHITESPACE_MAYBE),
                     new Lex("<%", Types.OPENING, Flex.MARKER_MAYBE), new Lex("", Types.EMPTY_MARKER, Flex.ELIXIR),
                     new Lex(body, Types.ELIXIR, Flex.ELIXIR), new Lex("%>", Types.CLOSING, Flex.WHITESPACE_MAYBE)
             )));

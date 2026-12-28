@@ -37,6 +37,7 @@ public class Flex implements com.intellij.lexer.FlexLexer {
   public static final int SQUOTED_VALUE = 26;
   public static final int HTML_COMMENT = 28;
   public static final int DOCTYPE = 30;
+  public static final int END_TAG = 32;
 
   /**
    * ZZ_LEXSTATE[l] is the state in the DFA for the lexical state l
@@ -46,7 +47,8 @@ public class Flex implements com.intellij.lexer.FlexLexer {
    */
   private static final int ZZ_LEXSTATE[] = {
      0,  0,  1,  1,  2,  2,  3,  3,  4,  4,  5,  5,  6,  6,  7,  7, 
-     8,  8,  9,  9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15
+     8,  8,  9,  9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15, 
+    16, 16
   };
 
   /**
@@ -117,19 +119,19 @@ public class Flex implements com.intellij.lexer.FlexLexer {
   private static final int [] ZZ_ACTION = zzUnpackAction();
 
   private static final String ZZ_ACTION_PACKED_0 =
-    "\22\0\2\1\1\2\2\3\2\4\2\5\1\6\1\7"+
+    "\23\0\2\1\1\2\2\3\2\4\2\5\1\6\1\7"+
     "\1\10\1\11\1\12\1\13\1\5\1\14\1\15\2\1"+
     "\1\0\1\4\1\1\1\16\1\17\2\1\1\20\1\1"+
-    "\1\21\1\22\1\1\1\23\4\0\1\24\1\0\1\25"+
-    "\1\0\1\24\2\0\1\26\4\0\1\27\1\1\7\0"+
-    "\1\30\1\0\2\24\3\0\1\31\1\0\1\1\1\0"+
-    "\1\32\3\0\1\33\2\24\1\34\3\0\1\35\1\1"+
-    "\2\0\1\36\2\24\3\0\1\1\2\0\1\24\1\37"+
-    "\2\0\1\1\2\0\1\40\1\0\1\1\2\0\1\1"+
-    "\1\41\21\1\1\42";
+    "\1\21\1\22\1\1\1\23\1\24\1\25\4\0\1\26"+
+    "\1\0\1\27\1\0\1\26\2\0\1\30\4\0\1\31"+
+    "\1\1\7\0\1\32\1\33\2\26\3\0\1\34\1\0"+
+    "\1\1\1\0\1\35\3\0\2\26\1\36\3\0\1\37"+
+    "\1\1\2\0\1\40\2\26\3\0\1\1\2\0\1\26"+
+    "\1\41\2\0\1\1\2\0\1\42\1\0\1\1\2\0"+
+    "\1\1\1\43\21\1\1\44";
 
   private static int [] zzUnpackAction() {
-    int [] result = new int[143];
+    int [] result = new int[145];
     int offset = 0;
     offset = zzUnpackAction(ZZ_ACTION_PACKED_0, offset, result);
     return result;
@@ -156,25 +158,26 @@ public class Flex implements com.intellij.lexer.FlexLexer {
   private static final String ZZ_ROWMAP_PACKED_0 =
     "\0\0\0\47\0\116\0\165\0\234\0\303\0\352\0\u0111"+
     "\0\u0138\0\u015f\0\u0186\0\u01ad\0\u01d4\0\u01fb\0\u0222\0\u0249"+
-    "\0\u0270\0\u0297\0\u02be\0\u02e5\0\u02be\0\u02be\0\u030c\0\u02be"+
-    "\0\u0333\0\u02be\0\u0333\0\u02be\0\u02be\0\u02be\0\u02be\0\u02be"+
-    "\0\u02be\0\u035a\0\u02be\0\u02be\0\u0381\0\u03a8\0\u03cf\0\u03f6"+
-    "\0\u041d\0\u02be\0\u02be\0\u0444\0\u046b\0\u02be\0\u0492\0\u02be"+
-    "\0\u02be\0\u04b9\0\u02be\0\u0270\0\u04e0\0\u0507\0\u052e\0\u0555"+
-    "\0\u057c\0\u05a3\0\u05ca\0\u05f1\0\u030c\0\u0618\0\u02be\0\u063f"+
-    "\0\u0666\0\u068d\0\u06b4\0\u02be\0\u06db\0\u0702\0\u0729\0\u0750"+
-    "\0\u0777\0\u079e\0\u07c5\0\u07ec\0\u02be\0\u0813\0\u083a\0\u0861"+
-    "\0\u0888\0\u08af\0\u08d6\0\u02be\0\u08fd\0\u0924\0\u02be\0\u02be"+
-    "\0\u094b\0\u0972\0\u0999\0\u02be\0\u09c0\0\u09e7\0\u02be\0\u0a0e"+
-    "\0\u0a35\0\u0a5c\0\u02be\0\u0a83\0\u0aaa\0\u0ad1\0\u02be\0\u0af8"+
-    "\0\u0b1f\0\u0b46\0\u0b6d\0\u0b94\0\u0bbb\0\u0be2\0\u0c09\0\u0c30"+
-    "\0\u0555\0\u0c57\0\u0c7e\0\u0ca5\0\u0ccc\0\u0cf3\0\u0555\0\u0d1a"+
-    "\0\u0d41\0\u0d68\0\u0d8f\0\u0db6\0\u02be\0\u0ddd\0\u0e04\0\u0e2b"+
-    "\0\u0e52\0\u0e79\0\u0ea0\0\u0ec7\0\u0eee\0\u0f15\0\u0f3c\0\u0f63"+
-    "\0\u0f8a\0\u0fb1\0\u0fd8\0\u0fff\0\u1026\0\u104d\0\u041d";
+    "\0\u0270\0\u0297\0\u02be\0\u02e5\0\u030c\0\u02e5\0\u02e5\0\u0333"+
+    "\0\u02e5\0\u035a\0\u02e5\0\u035a\0\u02e5\0\u02e5\0\u02e5\0\u02e5"+
+    "\0\u02e5\0\u02e5\0\u0381\0\u02e5\0\u02e5\0\u03a8\0\u03cf\0\u03f6"+
+    "\0\u041d\0\u0444\0\u02e5\0\u02e5\0\u046b\0\u0492\0\u02e5\0\u04b9"+
+    "\0\u02e5\0\u02e5\0\u04e0\0\u02e5\0\u02e5\0\u02e5\0\u0297\0\u0507"+
+    "\0\u052e\0\u0555\0\u057c\0\u05a3\0\u05ca\0\u05f1\0\u0618\0\u0333"+
+    "\0\u063f\0\u02e5\0\u0666\0\u068d\0\u06b4\0\u06db\0\u02e5\0\u0702"+
+    "\0\u0729\0\u0750\0\u0777\0\u079e\0\u07c5\0\u07ec\0\u0813\0\u02e5"+
+    "\0\u05f1\0\u083a\0\u0861\0\u0888\0\u08af\0\u08d6\0\u02e5\0\u08fd"+
+    "\0\u0924\0\u02e5\0\u02e5\0\u094b\0\u0972\0\u0999\0\u09c0\0\u09e7"+
+    "\0\u02e5\0\u0a0e\0\u0a35\0\u0a5c\0\u02e5\0\u0a83\0\u0aaa\0\u0ad1"+
+    "\0\u02e5\0\u0af8\0\u0b1f\0\u0b46\0\u0b6d\0\u0b94\0\u0bbb\0\u0be2"+
+    "\0\u0c09\0\u0c30\0\u057c\0\u0c57\0\u0c7e\0\u0ca5\0\u0ccc\0\u0cf3"+
+    "\0\u057c\0\u0d1a\0\u0d41\0\u0d68\0\u0d8f\0\u0db6\0\u02e5\0\u0ddd"+
+    "\0\u0e04\0\u0e2b\0\u0e52\0\u0e79\0\u0ea0\0\u0ec7\0\u0eee\0\u0f15"+
+    "\0\u0f3c\0\u0f63\0\u0f8a\0\u0fb1\0\u0fd8\0\u0fff\0\u1026\0\u104d"+
+    "\0\u0444";
 
   private static int [] zzUnpackRowMap() {
-    int [] result = new int[143];
+    int [] result = new int[145];
     int offset = 0;
     offset = zzUnpackRowMap(ZZ_ROWMAP_PACKED_0, offset, result);
     return result;
@@ -197,85 +200,84 @@ public class Flex implements com.intellij.lexer.FlexLexer {
   private static final int [] ZZ_TRANS = zzUnpacktrans();
 
   private static final String ZZ_TRANS_PACKED_0 =
-    "\11\23\1\24\32\23\1\25\2\23\1\26\1\27\45\26"+
-    "\5\30\1\31\41\30\5\32\1\33\41\32\4\34\1\35"+
-    "\3\34\1\36\1\34\1\37\32\34\1\40\1\34\47\41"+
-    "\23\32\1\42\20\32\1\43\1\32\1\44\11\23\1\45"+
-    "\46\23\1\46\35\23\2\0\1\47\44\0\7\30\1\50"+
-    "\37\30\1\51\1\23\1\51\1\52\2\51\1\53\1\51"+
-    "\1\54\1\55\1\23\1\56\21\51\1\57\6\51\1\60"+
-    "\2\51\3\23\1\61\5\23\1\55\43\23\1\61\2\23"+
-    "\1\55\44\23\1\62\1\23\1\55\46\23\1\55\1\23"+
-    "\1\63\33\23\1\0\1\64\45\0\2\65\1\66\1\65"+
-    "\2\66\1\65\1\67\1\66\1\65\1\66\32\65\1\66"+
-    "\1\65\47\0\1\70\1\0\1\71\1\0\1\70\1\72"+
-    "\1\0\1\70\1\73\3\0\23\70\1\74\7\70\1\0"+
-    "\1\75\7\0\1\76\50\0\1\77\77\0\1\32\1\0"+
-    "\1\32\5\0\1\72\2\0\1\100\43\0\1\72\2\0"+
-    "\1\101\45\0\1\102\46\0\1\103\37\0\1\51\1\0"+
-    "\1\51\1\0\2\51\1\0\1\51\4\0\33\51\13\0"+
-    "\1\104\40\0\1\72\41\0\1\51\1\0\1\51\1\0"+
-    "\2\51\1\0\1\51\4\0\14\51\1\105\16\51\7\0"+
-    "\1\106\41\0\1\67\2\0\1\107\1\0\1\110\41\0"+
-    "\1\67\4\0\1\110\44\0\1\107\41\0\1\70\1\0"+
-    "\1\70\1\0\2\70\1\0\1\70\4\0\33\70\7\0"+
-    "\1\111\5\0\1\112\10\0\1\113\22\0\1\114\2\0"+
-    "\1\115\41\0\1\116\1\0\1\116\1\0\2\116\1\0"+
-    "\1\116\4\0\33\116\1\70\1\0\1\70\1\0\2\70"+
-    "\1\0\1\70\4\0\11\70\1\117\12\70\1\120\6\70"+
-    "\5\0\1\121\100\0\1\122\46\0\1\123\16\0\1\124"+
-    "\44\0\1\125\41\0\1\51\1\0\1\51\1\0\2\51"+
-    "\1\0\1\51\4\0\26\51\1\126\4\51\13\0\1\63"+
-    "\44\0\1\127\37\0\1\67\53\0\1\130\56\0\1\131"+
-    "\63\0\1\132\21\0\1\133\37\0\1\116\1\0\1\116"+
-    "\1\0\2\116\1\0\1\116\3\0\1\134\33\116\1\70"+
-    "\1\0\1\70\1\0\2\70\1\0\1\70\4\0\22\70"+
-    "\1\135\11\70\1\0\1\70\1\0\2\70\1\0\1\70"+
-    "\4\0\27\70\1\136\3\70\2\137\1\140\1\137\2\0"+
-    "\2\137\1\0\1\137\1\0\32\137\1\0\1\137\40\0"+
-    "\1\141\33\0\1\142\34\0\1\143\33\0\1\51\1\0"+
-    "\1\51\1\0\2\51\1\0\1\144\4\0\33\51\14\0"+
-    "\1\145\57\0\1\146\30\0\1\147\37\0\1\70\1\0"+
-    "\1\70\1\0\2\70\1\0\1\70\4\0\15\70\1\150"+
-    "\16\70\1\0\1\70\1\0\2\70\1\0\1\70\4\0"+
-    "\16\70\1\151\14\70\7\137\1\152\37\137\43\0\1\153"+
-    "\41\0\1\154\10\0\1\51\1\0\1\51\1\0\2\51"+
-    "\1\0\1\51\4\0\17\51\1\155\13\51\21\0\1\156"+
-    "\65\0\1\157\6\0\1\70\1\0\1\70\1\0\2\70"+
-    "\1\0\1\70\4\0\21\70\1\160\12\70\1\0\1\70"+
-    "\1\0\2\70\1\0\1\70\4\0\13\70\1\161\17\70"+
-    "\7\137\1\0\37\137\32\0\1\162\45\0\1\163\15\0"+
-    "\1\51\1\0\1\51\1\0\2\51\1\0\1\51\4\0"+
-    "\20\51\1\164\12\51\22\0\1\165\67\0\1\166\3\0"+
-    "\1\70\1\0\1\70\1\0\2\70\1\0\1\70\4\0"+
-    "\24\70\1\167\6\70\27\0\1\106\54\0\1\170\11\0"+
-    "\1\51\1\0\1\51\1\0\2\51\1\0\1\171\4\0"+
-    "\33\51\20\0\1\172\63\0\1\173\51\0\1\106\6\0"+
-    "\1\51\1\0\1\51\1\0\2\51\1\0\1\51\4\0"+
-    "\11\51\1\174\21\51\16\0\1\175\57\0\1\175\17\0"+
-    "\1\51\1\0\1\51\1\0\2\51\1\0\1\51\4\0"+
-    "\25\51\1\176\6\51\1\0\1\51\1\0\2\51\1\0"+
-    "\1\51\4\0\22\51\1\177\11\51\1\0\1\51\1\0"+
-    "\2\51\1\0\1\51\4\0\16\51\1\200\15\51\1\0"+
-    "\1\51\1\0\2\51\1\0\1\51\4\0\27\51\1\201"+
-    "\4\51\1\0\1\51\1\0\2\51\1\0\1\202\4\0"+
-    "\34\51\1\0\1\51\1\0\2\51\1\0\1\51\4\0"+
-    "\15\51\1\203\16\51\1\0\1\51\1\0\2\51\1\0"+
-    "\1\51\4\0\17\51\1\204\14\51\1\0\1\51\1\0"+
-    "\2\51\1\0\1\51\4\0\24\51\1\205\7\51\1\0"+
-    "\1\51\1\0\2\51\1\0\1\51\4\0\13\51\1\206"+
-    "\20\51\1\0\1\51\1\0\2\51\1\0\1\51\4\0"+
-    "\22\51\1\207\11\51\1\0\1\51\1\0\2\51\1\0"+
-    "\1\51\4\0\21\51\1\210\12\51\1\0\1\51\1\0"+
-    "\2\51\1\0\1\51\4\0\20\51\1\211\13\51\1\0"+
-    "\1\51\1\0\2\51\1\0\1\51\4\0\16\51\1\212"+
-    "\15\51\1\0\1\51\1\0\2\51\1\0\1\51\4\0"+
-    "\10\51\1\213\23\51\1\0\1\51\1\0\2\51\1\0"+
-    "\1\51\4\0\24\51\1\214\7\51\1\0\1\51\1\0"+
-    "\2\51\1\0\1\51\4\0\15\51\1\215\16\51\1\0"+
-    "\1\51\1\0\2\51\1\0\1\51\4\0\20\51\1\216"+
-    "\13\51\1\0\1\51\1\0\2\51\1\0\1\51\4\0"+
-    "\17\51\1\217\13\51";
+    "\11\24\1\25\32\24\1\26\2\24\1\27\1\30\45\27"+
+    "\5\31\1\32\41\31\5\33\1\34\41\33\4\35\1\36"+
+    "\3\35\1\37\1\35\1\40\32\35\1\41\1\35\47\42"+
+    "\23\33\1\43\20\33\1\44\1\33\1\45\11\24\1\46"+
+    "\46\24\1\47\35\24\2\0\1\50\44\0\7\31\1\51"+
+    "\37\31\1\52\1\24\1\52\1\53\2\52\1\54\1\52"+
+    "\1\55\1\56\1\24\1\57\21\52\1\60\6\52\1\61"+
+    "\2\52\3\24\1\62\5\24\1\56\43\24\1\62\2\24"+
+    "\1\56\44\24\1\63\1\24\1\56\46\24\1\56\1\24"+
+    "\1\64\33\24\13\65\1\66\33\65\1\0\1\67\45\0"+
+    "\2\70\1\71\1\70\2\71\1\70\1\72\1\71\1\70"+
+    "\1\71\32\70\1\71\1\70\47\0\1\73\1\0\1\74"+
+    "\1\0\1\73\1\75\1\0\1\73\1\76\3\0\23\73"+
+    "\1\77\7\73\1\0\1\100\7\0\1\101\50\0\1\102"+
+    "\77\0\1\33\1\0\1\33\5\0\1\75\2\0\1\103"+
+    "\43\0\1\75\2\0\1\104\45\0\1\105\46\0\1\106"+
+    "\37\0\1\52\1\0\1\52\1\0\2\52\1\0\1\52"+
+    "\4\0\33\52\13\0\1\107\40\0\1\75\41\0\1\52"+
+    "\1\0\1\52\1\0\2\52\1\0\1\52\4\0\14\52"+
+    "\1\110\16\52\7\0\1\111\41\0\1\72\2\0\1\112"+
+    "\1\0\1\113\41\0\1\72\4\0\1\113\44\0\1\112"+
+    "\41\0\1\73\1\0\1\73\1\0\2\73\1\0\1\73"+
+    "\4\0\33\73\7\0\1\114\5\0\1\115\10\0\1\116"+
+    "\22\0\1\117\2\0\1\120\41\0\1\121\1\0\1\121"+
+    "\1\0\2\121\1\0\1\121\4\0\33\121\1\73\1\0"+
+    "\1\73\1\0\2\73\1\0\1\73\4\0\11\73\1\122"+
+    "\12\73\1\123\6\73\5\0\1\124\100\0\1\125\46\0"+
+    "\1\126\16\0\1\127\44\0\1\130\41\0\1\52\1\0"+
+    "\1\52\1\0\2\52\1\0\1\52\4\0\26\52\1\131"+
+    "\4\52\13\0\1\64\44\0\1\132\37\0\1\72\53\0"+
+    "\1\133\56\0\1\134\63\0\1\135\21\0\1\136\37\0"+
+    "\1\73\1\0\1\73\1\0\2\73\1\0\1\73\4\0"+
+    "\22\73\1\137\11\73\1\0\1\73\1\0\2\73\1\0"+
+    "\1\73\4\0\27\73\1\140\3\73\2\141\1\142\1\141"+
+    "\2\0\2\141\1\0\1\141\1\0\32\141\1\0\1\141"+
+    "\40\0\1\143\33\0\1\144\34\0\1\145\33\0\1\52"+
+    "\1\0\1\52\1\0\2\52\1\0\1\146\4\0\33\52"+
+    "\14\0\1\147\57\0\1\150\30\0\1\151\37\0\1\73"+
+    "\1\0\1\73\1\0\2\73\1\0\1\73\4\0\15\73"+
+    "\1\152\16\73\1\0\1\73\1\0\2\73\1\0\1\73"+
+    "\4\0\16\73\1\153\14\73\7\141\1\154\37\141\43\0"+
+    "\1\155\41\0\1\156\10\0\1\52\1\0\1\52\1\0"+
+    "\2\52\1\0\1\52\4\0\17\52\1\157\13\52\21\0"+
+    "\1\160\65\0\1\161\6\0\1\73\1\0\1\73\1\0"+
+    "\2\73\1\0\1\73\4\0\21\73\1\162\12\73\1\0"+
+    "\1\73\1\0\2\73\1\0\1\73\4\0\13\73\1\163"+
+    "\17\73\7\141\1\0\37\141\32\0\1\164\45\0\1\165"+
+    "\15\0\1\52\1\0\1\52\1\0\2\52\1\0\1\52"+
+    "\4\0\20\52\1\166\12\52\22\0\1\167\67\0\1\170"+
+    "\3\0\1\73\1\0\1\73\1\0\2\73\1\0\1\73"+
+    "\4\0\24\73\1\171\6\73\27\0\1\111\54\0\1\172"+
+    "\11\0\1\52\1\0\1\52\1\0\2\52\1\0\1\173"+
+    "\4\0\33\52\20\0\1\174\63\0\1\175\51\0\1\111"+
+    "\6\0\1\52\1\0\1\52\1\0\2\52\1\0\1\52"+
+    "\4\0\11\52\1\176\21\52\16\0\1\177\57\0\1\177"+
+    "\17\0\1\52\1\0\1\52\1\0\2\52\1\0\1\52"+
+    "\4\0\25\52\1\200\6\52\1\0\1\52\1\0\2\52"+
+    "\1\0\1\52\4\0\22\52\1\201\11\52\1\0\1\52"+
+    "\1\0\2\52\1\0\1\52\4\0\16\52\1\202\15\52"+
+    "\1\0\1\52\1\0\2\52\1\0\1\52\4\0\27\52"+
+    "\1\203\4\52\1\0\1\52\1\0\2\52\1\0\1\204"+
+    "\4\0\34\52\1\0\1\52\1\0\2\52\1\0\1\52"+
+    "\4\0\15\52\1\205\16\52\1\0\1\52\1\0\2\52"+
+    "\1\0\1\52\4\0\17\52\1\206\14\52\1\0\1\52"+
+    "\1\0\2\52\1\0\1\52\4\0\24\52\1\207\7\52"+
+    "\1\0\1\52\1\0\2\52\1\0\1\52\4\0\13\52"+
+    "\1\210\20\52\1\0\1\52\1\0\2\52\1\0\1\52"+
+    "\4\0\22\52\1\211\11\52\1\0\1\52\1\0\2\52"+
+    "\1\0\1\52\4\0\21\52\1\212\12\52\1\0\1\52"+
+    "\1\0\2\52\1\0\1\52\4\0\20\52\1\213\13\52"+
+    "\1\0\1\52\1\0\2\52\1\0\1\52\4\0\16\52"+
+    "\1\214\15\52\1\0\1\52\1\0\2\52\1\0\1\52"+
+    "\4\0\10\52\1\215\23\52\1\0\1\52\1\0\2\52"+
+    "\1\0\1\52\4\0\24\52\1\216\7\52\1\0\1\52"+
+    "\1\0\2\52\1\0\1\52\4\0\15\52\1\217\16\52"+
+    "\1\0\1\52\1\0\2\52\1\0\1\52\4\0\20\52"+
+    "\1\220\13\52\1\0\1\52\1\0\2\52\1\0\1\52"+
+    "\4\0\17\52\1\221\13\52";
 
   private static int [] zzUnpacktrans() {
     int [] result = new int[4212];
@@ -316,18 +318,18 @@ public class Flex implements com.intellij.lexer.FlexLexer {
   private static final int [] ZZ_ATTRIBUTE = zzUnpackAttribute();
 
   private static final String ZZ_ATTRIBUTE_PACKED_0 =
-    "\22\0\1\11\1\1\2\11\1\1\1\11\1\1\1\11"+
+    "\23\0\1\11\1\1\2\11\1\1\1\11\1\1\1\11"+
     "\1\1\6\11\1\1\2\11\2\1\1\0\2\1\2\11"+
-    "\2\1\1\11\1\1\2\11\1\1\1\11\1\1\3\0"+
+    "\2\1\1\11\1\1\2\11\1\1\3\11\1\1\3\0"+
     "\1\1\1\0\1\1\1\0\1\1\2\0\1\11\4\0"+
-    "\1\11\1\1\7\0\1\11\1\0\2\1\3\0\1\11"+
-    "\1\0\1\1\2\11\3\0\1\11\2\1\1\11\3\0"+
-    "\1\11\1\1\2\0\1\11\2\1\3\0\1\1\2\0"+
-    "\2\1\2\0\1\1\2\0\1\1\1\0\1\1\2\0"+
-    "\1\1\1\11\22\1";
+    "\1\11\1\1\7\0\1\11\3\1\3\0\1\11\1\0"+
+    "\1\1\2\11\3\0\2\1\1\11\3\0\1\11\1\1"+
+    "\2\0\1\11\2\1\3\0\1\1\2\0\2\1\2\0"+
+    "\1\1\2\0\1\1\1\0\1\1\2\0\1\1\1\11"+
+    "\22\1";
 
   private static int [] zzUnpackAttribute() {
-    int [] result = new int[143];
+    int [] result = new int[145];
     int offset = 0;
     offset = zzUnpackAttribute(ZZ_ATTRIBUTE_PACKED_0, offset, result);
     return result;
@@ -803,7 +805,7 @@ public class Flex implements com.intellij.lexer.FlexLexer {
             { return Types.DATA;
             }
           // fall through
-          case 35: break;
+          case 37: break;
           case 2:
             { if (noCurly) {
                         return Types.DATA;
@@ -812,59 +814,59 @@ public class Flex implements com.intellij.lexer.FlexLexer {
                       return Types.BRACE_OPENING;
             }
           // fall through
-          case 36: break;
+          case 38: break;
           case 3:
             { yypushback(yylength());
                                          returnFromEexTag();
             }
           // fall through
-          case 37: break;
+          case 39: break;
           case 4:
             { return Types.COMMENT;
             }
           // fall through
-          case 38: break;
+          case 40: break;
           case 5:
             { return Types.ELIXIR;
             }
           // fall through
-          case 39: break;
+          case 41: break;
           case 6:
             { handleInState(ELIXIR);
                            return Types.EMPTY_MARKER;
             }
           // fall through
-          case 40: break;
+          case 42: break;
           case 7:
             { yybegin(COMMENT);
                            return Types.COMMENT_MARKER;
             }
           // fall through
-          case 41: break;
+          case 43: break;
           case 8:
             { yybegin(ELIXIR);
                            return Types.FORWARD_SLASH_MARKER;
             }
           // fall through
-          case 42: break;
+          case 44: break;
           case 9:
             { yybegin(ELIXIR);
                            return Types.EQUALS_MARKER;
             }
           // fall through
-          case 43: break;
+          case 45: break;
           case 10:
             { yybegin(ELIXIR);
                            return Types.PIPE_MARKER;
             }
           // fall through
-          case 44: break;
+          case 46: break;
           case 11:
             { handleInState(MATCHED_BRACES);
                            return Types.EQUALS_MARKER;
             }
           // fall through
-          case 45: break;
+          case 47: break;
           case 12:
             { if (openBraceCount < MAX_OPEN_BRACE_COUNT) {
                              openBraceCount++;
@@ -872,7 +874,7 @@ public class Flex implements com.intellij.lexer.FlexLexer {
                            return Types.ELIXIR;
             }
           // fall through
-          case 46: break;
+          case 48: break;
           case 13:
             { if (openBraceCount > 0) {
                              openBraceCount--;
@@ -883,17 +885,17 @@ public class Flex implements com.intellij.lexer.FlexLexer {
                            }
             }
           // fall through
-          case 47: break;
+          case 49: break;
           case 14:
             { yybegin(DQUOTED_VALUE); return Types.DATA;
             }
           // fall through
-          case 48: break;
+          case 50: break;
           case 15:
             { yybegin(SQUOTED_VALUE); return Types.DATA;
             }
           // fall through
-          case 49: break;
+          case 51: break;
           case 16:
             { if (tagKind == TAG_PLAIN) {
                         pushNoCurly();
@@ -902,73 +904,84 @@ public class Flex implements com.intellij.lexer.FlexLexer {
                       return Types.DATA;
             }
           // fall through
-          case 50: break;
+          case 52: break;
           case 17:
             { openBraces(1 + tagKind);
                       tagKind = TAG_PLAIN;
                       return Types.BRACE_OPENING;
             }
           // fall through
-          case 51: break;
+          case 53: break;
           case 18:
             { yybegin(OPEN_TAG); return Types.DATA;
             }
           // fall through
-          case 52: break;
+          case 54: break;
           case 19:
             { yybegin(YYINITIAL); return Types.DATA;
             }
           // fall through
-          case 53: break;
+          case 55: break;
           case 20:
+            { handleInState(YYINITIAL);
+            }
+          // fall through
+          case 56: break;
+          case 21:
+            { popNoCurly();
+                      yybegin(YYINITIAL);
+                      return Types.DATA;
+            }
+          // fall through
+          case 57: break;
+          case 22:
             { openTag(TAG_PLAIN);
                       return Types.DATA;
             }
           // fall through
-          case 54: break;
-          case 21:
+          case 58: break;
+          case 23:
             { openEexTag();
                            yybegin(MARKER_MAYBE);
                            return Types.OPENING;
             }
           // fall through
-          case 55: break;
-          case 22:
+          case 59: break;
+          case 24:
             { yybegin(WHITESPACE_MAYBE);
               return Types.CLOSING;
             }
           // fall through
-          case 56: break;
-          case 23:
+          case 60: break;
+          case 25:
             { closeTag(YYINITIAL); return Types.DATA;
             }
           // fall through
-          case 57: break;
-          case 24:
+          case 61: break;
+          case 26:
             { return Types.ESCAPED_OPENING;
             }
           // fall through
-          case 58: break;
-          case 25:
+          case 62: break;
+          case 27:
+            { yybegin(END_TAG); return Types.DATA;
+            }
+          // fall through
+          case 63: break;
+          case 28:
             { yybegin(LONG_COMMENT);
           return Types.COMMENT_MARKER;
             }
           // fall through
-          case 59: break;
-          case 26:
+          case 64: break;
+          case 29:
             { yybegin(HTML_COMMENT); return Types.DATA;
             }
           // fall through
-          case 60: break;
-          case 27:
-            { popNoCurly();
-                      return Types.DATA;
-            }
-          // fall through
-          case 61: break;
-          case 28:
+          case 65: break;
+          case 30:
             // general lookahead, find correct zzMarkedPos
-            { int zzFState = 16;
+            { int zzFState = 17;
               int zzFPos = zzStartRead;
               if (zzFin == null || zzFin.size() <= zzBufferL.length()) {
                 zzFin = new BitSet(zzBufferL.length()+1);
@@ -987,7 +1000,7 @@ public class Flex implements com.intellij.lexer.FlexLexer {
                 zzFinL.clear(zzFPos++);
               }
 
-              zzFState = 17;
+              zzFState = 18;
               zzFPos = zzMarkedPos;
               while (!zzFinL.get(zzFPos) || (zzAttrL[zzFState] & 1) != 1) {
                 zzInput = Character.codePointBefore(zzBufferL, zzFPos);
@@ -996,48 +1009,47 @@ public class Flex implements com.intellij.lexer.FlexLexer {
               };
               zzMarkedPos = zzFPos;
             }
-            { returnFromEexTag();
-                                         return TokenType.WHITE_SPACE;
+            { return TokenType.WHITE_SPACE;
             }
           // fall through
-          case 62: break;
-          case 29:
+          case 66: break;
+          case 31:
             { yybegin(WHITESPACE_MAYBE);
                             return Types.CLOSING;
             }
           // fall through
-          case 63: break;
-          case 30:
+          case 67: break;
+          case 32:
             { openEexTag();
                            yypushback(3);
                            yybegin(LONG_COMMENT_MARKER);
                            return Types.OPENING;
             }
           // fall through
-          case 64: break;
-          case 31:
+          case 68: break;
+          case 33:
             { openTag(TAG_STYLE);
                       return Types.DATA;
             }
           // fall through
-          case 65: break;
-          case 32:
+          case 69: break;
+          case 34:
             { openTag(TAG_SCRIPT);
                       return Types.DATA;
             }
           // fall through
-          case 66: break;
-          case 33:
+          case 70: break;
+          case 35:
             { yybegin(DOCTYPE); return Types.DATA;
             }
           // fall through
-          case 67: break;
-          case 34:
+          case 71: break;
+          case 36:
             { startNoCurly();
                       return Types.DATA;
             }
           // fall through
-          case 68: break;
+          case 72: break;
           default:
             zzScanError(ZZ_NO_MATCH);
           }

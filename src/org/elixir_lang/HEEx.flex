@@ -205,6 +205,7 @@ ATTRIBUTE_NAME = [^<>/=\"' \t\f\r\n{] {NAME_CHAR}*
 %state LONG_COMMENT_MARKER, LONG_COMMENT
 %state OPEN_TAG, DQUOTED_VALUE, SQUOTED_VALUE
 %state HTML_COMMENT, DOCTYPE
+%state END_TAG
 
 %%
 
@@ -214,8 +215,7 @@ ATTRIBUTE_NAME = [^<>/=\"' \t\f\r\n{] {NAME_CHAR}*
                       }
                       openBraces(0);
                       return Types.BRACE_OPENING; }
-  "</" {NAME_CHAR}+ ">" { popNoCurly();
-                      return Types.DATA; }
+  "</" {NAME_CHAR}+ { yybegin(END_TAG); return Types.DATA; }
   // `<script` and `<style`, spelled so, are the only tags followed by raw text. The case matters: `<Script>`
   // and `<STYLE>` are components. A longer name such as `<scripts` is `{TAG_NAME}`'s longer match.
   "<script"         { openTag(TAG_SCRIPT);
@@ -235,6 +235,13 @@ ATTRIBUTE_NAME = [^<>/=\"' \t\f\r\n{] {NAME_CHAR}*
 
 <DOCTYPE> {
   ">"               { yybegin(YYINITIAL); return Types.DATA; }
+}
+
+<END_TAG> {
+  ">"               { popNoCurly();
+                      yybegin(YYINITIAL);
+                      return Types.DATA; }
+  {ANY}             { handleInState(YYINITIAL); }
 }
 
 <SCRIPT_TAG> {
@@ -349,8 +356,7 @@ ATTRIBUTE_NAME = [^<>/=\"' \t\f\r\n{] {NAME_CHAR}*
 
 <WHITESPACE_MAYBE> {
   // Only completely whitespace before a procedural tag counts as whitespace
-  {WHITE_SPACE} / {PROCEDURAL_OPENING} { returnFromEexTag();
-                                         return TokenType.WHITE_SPACE; }
+  {WHITE_SPACE} / {PROCEDURAL_OPENING} { return TokenType.WHITE_SPACE; }
   {ANY}                                { yypushback(yylength());
                                          returnFromEexTag(); }
 }

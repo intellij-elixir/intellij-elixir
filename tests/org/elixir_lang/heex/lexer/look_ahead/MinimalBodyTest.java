@@ -46,7 +46,7 @@ public class MinimalBodyTest extends Test {
                 // Blank text between them is white space only before a tag with no marker.
                 boolean procedural = secondTag.length > 1 && secondTag[1].tokenType == Types.EMPTY_MARKER;
                 Lex blank = procedural
-                        ? new Lex("\n  ", TokenType.WHITE_SPACE, Flex.YYINITIAL)
+                        ? new Lex("\n  ", TokenType.WHITE_SPACE, Flex.WHITESPACE_MAYBE)
                         : new Lex("\n  ", Types.DATA, Flex.YYINITIAL);
 
                 // An escaped opening is data itself, and its tag doesn't end in `%>` for blank text to follow.
