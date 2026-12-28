@@ -5,6 +5,8 @@ import com.intellij.psi.*
 import com.intellij.psi.scope.PsiScopeProcessor
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.expander.isSpecialFormName
+import org.elixir_lang.model.psi.variable.VariableSymbol
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.CallDefinitionClause.head
@@ -68,7 +70,7 @@ abstract class Variable : PsiScopeProcessor {
                     VariableDescent.Bucket.STAB_PARENTHESES_SIGNATURE ->
                         execute(element as ElixirStabParenthesesSignature, state)
                     VariableDescent.Bucket.STRUCT_OPERATION -> execute(element as ElixirStructOperation, state)
-                    VariableDescent.Bucket.VARIABLE -> executeOnVariable(element as PsiNamedElement, state)
+                    VariableDescent.Bucket.VARIABLE -> executeOnName(element as PsiNamedElement, state)
                     VariableDescent.Bucket.IN -> execute(element as In, state)
                     VariableDescent.Bucket.IN_MATCH -> execute(element as InMatch, state)
                     VariableDescent.Bucket.MATCH -> execute(element as Match, state)
@@ -398,9 +400,12 @@ abstract class Variable : PsiScopeProcessor {
     private fun executeNonDeclaringScopeInfix(match: Infix, state: ResolveState): Boolean =
             execute(match, state.put(DECLARING_SCOPE, false))
 
+    private fun executeOnName(name: PsiNamedElement, state: ResolveState): Boolean =
+            isSpecialFormName(VariableSymbol.variableName(name)) || executeOnVariable(name, state)
+
     private fun executeOnMaybeVariable(match: UnqualifiedNoArgumentsCall<*>, state: ResolveState): Boolean =
             if (match.resolvedFinalArity() == 0) {
-                executeOnVariable(match, state)
+                executeOnName(match, state)
             } else {
                 // ignore piped no argument calls that really have arity-1
                 execute(match, state)
@@ -412,17 +417,19 @@ abstract class Variable : PsiScopeProcessor {
                 execute(finalArguments, state.put(DECLARING_SCOPE, true))
             } ?: true
 
-    /** Reads what [call] binds in its [patterns], then what its value binds, where the walk's entrance can see it. */
+    /**
+     * Reads what [call] binds in its [patterns], then what its other arguments bind, as values, where the walk's entrance
+     * can see it: after the call, or in the guard of a pattern that is a clause's.
+     */
     private fun execute(call: Call, patterns: List<ArgumentPattern>, state: ResolveState): Boolean {
-        val entrance = state.get(ElixirPsiImplUtil.ENTRANCE)
+        val reaching = patterns.filter { it.reaches(state.get(ElixirPsiImplUtil.ENTRANCE)) }
+        val readsValues = reaching.any { it.isClause } || isEnteredFromOutside(call, state) && patterns.none { it.isAssumed }
 
-        return whileIn(patterns.filter { it.reaches(entrance) }) {
-            execute(it.pattern, if (it.bindsInValue) state.put(DECLARING_SCOPE, true) else state)
-        } && patterns.filter { it.isClause }.all { clause ->
-            val values = call.finalArguments().orEmpty().filter { it !== clause.pattern && isEnteredFromOutside(it, state) }
-
-            whileIn(values) { execute(it, state.put(DECLARING_SCOPE, false)) }
-        }
+        return whileIn(reaching) {
+            execute(it.pattern, state.put(DECLARING_SCOPE, true).put(IS_ASSUMED, it.isAssumed))
+        } && (!readsValues || call.finalArguments().orEmpty()
+            .filter { argument -> patterns.none { it.pattern === argument } }
+            .let { values -> whileIn(readingOrder(values, call)) { execute(it, state.put(DECLARING_SCOPE, false)) } })
     }
 
     /**
@@ -486,6 +493,9 @@ abstract class Variable : PsiScopeProcessor {
     companion object {
         /** What binds nothing yet for the read the walk started from, as [BindingPattern.pinnedIn] gives it. */
         private val PINNED_IN = Key<PsiElement>("PINNED_IN")
+
+        /** Whether the pattern being read is [ArgumentPattern.isAssumed], so that a name in it may be bound further out. */
+        internal val IS_ASSUMED = Key<Boolean>("IS_ASSUMED")
 
         /** Whether [call] is a `case`, `if` or `unless` with its blocks: its first argument is its condition. */
         @RequiresReadLock

@@ -19,8 +19,8 @@ private abstract class Pattern(name: String, arityRange: ArityRange): NameArityR
         }
 }
 
-private object Assert: Pattern("assert", 1..2)
 private object AssertReceive: Pattern("assert_receive", 1..3)
 private object AssertReceived: Pattern("assert_received", 1..2)
 
-object Assertions: ModuleWalker("ExUnit.Assertions", Assert, AssertReceive, AssertReceived)
+/** The assertions that are given a pattern; `assert` is given a value, whose matches bind as any do. */
+object Assertions: ModuleWalker("ExUnit.Assertions", AssertReceive, AssertReceived)

@@ -22,6 +22,7 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.annotator.Parameter
 import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.expander.ARGUMENTLESS_SPECS
+import org.elixir_lang.expander.isSpecialFormName
 import org.elixir_lang.heex.TemplateBindings
 import org.elixir_lang.model.psi.variable.VariableReference
 import org.elixir_lang.model.psi.variable.VariableSymbol
@@ -42,6 +43,7 @@ import org.elixir_lang.psi.operation.Addition
 import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.Type
+import org.elixir_lang.psi.scope.variable.ArgumentPattern
 import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.psi.scope.variable.Variants
 import org.elixir_lang.resolvesToMacro
@@ -249,7 +251,7 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
         @Contract(pure = true)
         @JvmStatic
         fun isParameter(ancestor: PsiElement): Boolean =
-            Parameter(ancestor).let { Parameter.putParameterized(it).type != null }
+            !isSpecialFormName(ancestor) && Parameter(ancestor).let { Parameter.putParameterized(it).type != null }
 
         @JvmStatic
         fun isParameterWithDefault(element: PsiElement): Boolean {
@@ -447,7 +449,7 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
                     val name = call.name
 
                     // _ is an "ignored" not a variable
-                    if (name == null || name != IGNORED) {
+                    if (name != IGNORED && !isSpecialFormName(name)) {
                         call.parent?.let { isVariableFrom(it, element) } ?: false
                     } else {
                         false
@@ -455,12 +457,12 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
                 }
                 // module attribute, so original may be a unqualified no argument type name
                 call is AtUnqualifiedNoParenthesesCall<*> -> false
-                call.isCalling(Module.KERNEL, Function.DESTRUCTURE) && confirms(call, Module.KERNEL, Function.DESTRUCTURE) -> true
+                ArgumentPattern.holding(call, element) != null -> true
                 call.isCallingMacro(Module.KERNEL, Function.FOR) -> true
                 call.isCalling(Module.KERNEL, Function.VAR_BANG) && confirms(call, Module.KERNEL, Function.VAR_BANG) -> true
                 /* A `def`'s arguments are values, so they cannot be declarations; a `defmacro`'s
-                   are quoted and may well be bound - the three `Kernel` names above are the built-in
-                   cases of exactly that. Which kind this is cannot be told from the syntax, so
+                   are quoted and may well be bound - the `Kernel` names above are built-in cases of
+                   exactly that. Which kind this is cannot be told from the syntax, so
                    resolve it. */
                 call is UnqualifiedParenthesesCall<*> -> resolvesToMacro(call)
                 else -> call.parent?.let { isVariableFrom(it, element) } ?: false

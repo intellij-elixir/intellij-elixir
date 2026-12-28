@@ -104,6 +104,21 @@ class VariantsTest : PlatformTestCase() {
         inFunction("run(vaone)", "my_if vaone do\n  va<caret>\nend") to listOf("vaone"),
     )
 
+    /** With no SDK, only a variable of the name would offer it. */
+    fun testASpecialFormsNameIsNotOfferedAsAVariable() {
+        myFixture.addFileToProject("macros.ex", "defmodule Macros do\n  defmacro given(pattern, do: block), do: {pattern, block}\nend\n")
+
+        for ((name, body) in listOf(
+            "__CALLER__" to "def run do\n    given {__CALLER__, _} do\n      __CA<caret>\n    end\n  end",
+            "__MODULE__" to "def run do\n    given %__MODULE__{} do\n      __MOD<caret>\n    end\n  end",
+            "__MODULE__" to "def run(%__MODULE__{} = _) do\n    __MOD<caret>\n  end",
+        )) {
+            val offered = myFixture.shownLookupStrings("demo.ex", "defmodule Demo do\n  import Macros\n\n  $body\nend\n")
+
+            assertDoesntContain(offered, name)
+        }
+    }
+
     /** Checks, with the expander off and on, that each source offers exactly its names that start with `va`, once each. */
     private fun assertOffers(vararg offers: Pair<String, List<String>>) {
         myFixture.addFileToProject(

@@ -163,14 +163,18 @@ class VariableFindUsagesTest : PlatformTestCase() {
     }
 
     fun testRenameWithAPinInAMatchQuestionKeepsThePinOnItsBinding() = eachExpander(module, testRootDisposable) {
-        val renamed = Regex("""renamed = 5\n {4}match\?\(\{(task|renamed), \^renamed}, 5\)""")
+        val bodies = mapOf(
+            "ta<caret>sk = 5\n    match?({task, ^task}, 5)" to "renamed = 5\n    match?({task, ^renamed}, 5)",
+            "task = 5\n    match?({task, ^ta<caret>sk}, 5)" to "renamed = 5\n    match?({task, ^renamed}, 5)",
+            "task = 5\n    match?({ta<caret>sk, ^task}, 5)" to "task = 5\n    match?({renamed, ^task}, 5)",
+        )
 
-        for (body in listOf("ta<caret>sk = 5\n    match?({task, ^task}, 5)", "task = 5\n    match?({task, ^ta<caret>sk}, 5)", "task = 5\n    match?({ta<caret>sk, ^task}, 5)")) {
+        for ((body, expected) in bodies) {
             myFixture.configureAfresh("bound.ex", "defmodule Bound do\n  def run do\n    $body\n  end\nend\n")
 
             myFixture.renameTargetAtCaret("renamed")
 
-            assertTrue("$body\n${myFixture.file.text}", renamed.containsMatchIn(myFixture.file.text))
+            assertEquals(body, "defmodule Bound do\n  def run do\n    $expected\n  end\nend\n", myFixture.file.text)
         }
     }
 

@@ -5,6 +5,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.expander.isSpecialFormName
 import org.elixir_lang.heex.TemplateBindings
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAccessExpression
@@ -12,6 +13,7 @@ import org.elixir_lang.psi.ElixirAnonymousFunction
 import org.elixir_lang.psi.ElixirBlockItem
 import org.elixir_lang.psi.ElixirDoBlock
 import org.elixir_lang.psi.ElixirEexTag
+import org.elixir_lang.psi.ElixirInterpolation
 import org.elixir_lang.psi.ElixirMapArguments
 import org.elixir_lang.psi.ElixirParentheticalStab
 import org.elixir_lang.psi.ElixirStab
@@ -35,17 +37,21 @@ import org.elixir_lang.psi.operation.Type
 import org.elixir_lang.psi.operation.When
 
 /**
- * A pattern binds every name written in it afresh: a clause signature, a definition head, the left of `<-` and `\\`, or
- * a tag's `:let`. What a pattern's `when` guard writes, what it pins with `^` and what an `unquote` in it unquotes is read, not
- * bound. Nor is what a map's braces read ([MapEntries.reads]), nor what follows a `::`.
+ * A pattern binds every name written in it afresh: a clause signature, a definition head, the left of `<-` and `\\`, a
+ * tag's `:let`, or a macro's argument that doesn't assign ([ArgumentPattern]). What a pattern's `when` guard writes,
+ * what it pins with `^`, what an `unquote` in it unquotes and what a string in it interpolates is read, not bound. Nor
+ * is what a map's braces read ([MapEntries.reads]), what follows a `::`, nor `__MODULE__` or another special form.
  */
 object BindingPattern {
     /** The pattern that binds [element] afresh, or `null` when [element] is a read or an assignment. */
     @RequiresReadLock
     fun of(element: PsiElement): PsiElement? {
+        if (isSpecialFormName(element)) return null
+
         for (ancestor in generateSequence(element.parent) { it.parent }) {
             ProgressManager.checkCanceled()
             if (isBody(ancestor)) return headlessFunction(ancestor)
+            if (readsIn(ancestor, element)) return null
             when (ancestor) {
                 is ElixirEexTag -> return TemplateBindings.letPattern(ancestor)
                 is When -> if (ancestor.rightOperand().holds(element)) return null
@@ -53,13 +59,13 @@ object BindingPattern {
                 is ElixirStabNoParenthesesSignature, is ElixirStabParenthesesSignature ->
                     return ancestor.takeUnless { isReadClauseHead(it) }
                 is ElixirAnonymousFunction -> return ancestor
-                is ElixirMapArguments -> if (MapEntries(ancestor).reads(element)) return null
-                is Type -> if (ancestor.rightOperand().holds(element)) return null
                 is InMatch -> ancestor.leftOperand()?.takeIf { it.holds(element) }?.let { return it }
                 is Call -> {
-                    if (Unquote.isInUnquotedArgument(ancestor, element)) return null
                     if (CallDefinitionClause.`is`(ancestor)) {
                         return CallDefinitionClause.head(ancestor)?.takeIf { it.holds(element) }
+                    }
+                    ArgumentPattern.holding(ancestor, element)?.let { argument ->
+                        return argument.pattern.takeIf { !argument.isAssignment && argument.binds(element) }
                     }
                 }
             }
@@ -77,11 +83,14 @@ object BindingPattern {
      */
     @RequiresReadLock
     fun binds(element: PsiElement): Boolean {
+        if (isSpecialFormName(element)) return false
+
         var child: PsiElement = element
 
         for (ancestor in generateSequence(element.parent) { it.parent }) {
             ProgressManager.checkCanceled()
             if (isBody(ancestor)) return headlessFunction(ancestor) != null
+            if (readsIn(ancestor, element)) return false
             when (ancestor) {
                 is ElixirEexTag -> return TemplateBindings.letPattern(ancestor) != null
                 is When -> if (ancestor.rightOperand().holds(child)) return false
@@ -92,11 +101,9 @@ object BindingPattern {
                 is ElixirStabNoParenthesesSignature, is ElixirStabParenthesesSignature ->
                     return !isReadClauseHead(ancestor)
                 is ElixirAnonymousFunction -> return true
-                is ElixirMapArguments -> if (MapEntries(ancestor).reads(element)) return false
-                is Type -> if (ancestor.rightOperand().holds(element)) return false
                 is Call -> {
-                    if (Unquote.isInUnquotedArgument(ancestor, element)) return false
                     if (CallDefinitionClause.`is`(ancestor)) return CallDefinitionClause.head(ancestor).holds(element)
+                    if (ArgumentPattern.holding(ancestor, element) != null) return true
                 }
             }
             child = ancestor
@@ -119,7 +126,7 @@ object BindingPattern {
         return of(pin)
             // a pin in a key is read there, but the pattern is still the one around the map
             ?: around.filterIsInstance<ElixirMapArguments>().lastOrNull { MapEntries(it).reads(pin) }?.let(::of)
-            ?: around.filterIsInstance<Call>().mapNotNull(ArgumentPattern::matchQuestionPattern).firstOrNull { it.holds(pin) }
+            ?: around.filterIsInstance<Call>().firstNotNullOfOrNull { ArgumentPattern.holding(it, pin) }?.pattern
             ?: matches.lastOrNull { it.leftOperand().holds(pin) }?.let { match ->
                 generateSequence(match) { inner ->
                     matches.firstOrNull { it.rightOperand()?.stripAccessExpressionAndParentheses() === inner }
@@ -135,7 +142,16 @@ object BindingPattern {
     internal fun isPin(element: PsiElement): Boolean =
         element is UnaryOperation && element.operator().operatorTokenNode().text == "^"
 
-    private fun isBody(element: PsiElement): Boolean =
+    /** Whether [container], which holds [element], reads it whatever is around them, as `%S{s | a: v}` in `%S{s | a: v} = x`. */
+    private fun readsIn(container: PsiElement, element: PsiElement): Boolean = when (container) {
+        is ElixirInterpolation -> true
+        is ElixirMapArguments -> MapEntries(container).reads(element)
+        is Type -> container.rightOperand().holds(element)
+        is Call -> Unquote.isInUnquotedArgument(container, element)
+        else -> false
+    }
+
+    internal fun isBody(element: PsiElement): Boolean =
         element is PsiFile || element is ElixirDoBlock || element is ElixirStabBody && !isGrouping(element)
 
     /** Whether [body] is all that a pair of parentheses holds, as in `^(x)`, which Elixir reads as `^x`. */
@@ -143,9 +159,9 @@ object BindingPattern {
         body.parent?.parent.let { it is ElixirParentheticalStab && it.stripAccessExpressionAndParentheses() !== it }
 
     /**
-     * Whether [element] is a value, and so a read: it is in what an `unquote` unquotes or a map's braces read, after a
-     * `::`, or on the right of the nearest match where that match is not itself inside a pattern,
-     * where both sides bind: `%{a: [_ | _] = x} = map` binds `x`.
+     * Whether [element] is a value, and so a read: something around it reads it ([readsIn], [ArgumentPattern.binds]), or
+     * it is on the right of the nearest match where that match is not itself inside a pattern, where both sides bind:
+     * `%{a: [_ | _] = x} = map` binds `x`.
      */
     @RequiresReadLock
     fun isMatchRead(element: PsiElement): Boolean {
@@ -154,22 +170,20 @@ object BindingPattern {
 
         for (ancestor in generateSequence(element.parent) { it.parent }) {
             ProgressManager.checkCanceled()
+            if (readsIn(ancestor, element)) return true
             when (ancestor) {
                 is PsiFile -> return onRight
                 is ElixirEexTag -> if (TemplateBindings.letPattern(ancestor) != null) return false
                 // a body inside a match's value reads: `f = fn -> x end`
                 is Match -> if (ancestor.leftOperand().holds(child)) return false else onRight = true
                 is InMatch -> return !ancestor.leftOperand().holds(child)
-                // on the left of a match too, as in `%S{s | a: v} = x`
-                is ElixirMapArguments -> if (MapEntries(ancestor).reads(element)) return true
-                is Type -> if (ancestor.rightOperand().holds(element)) return true
                 // a clause pattern binds both sides of a match inside it
                 is ElixirStabNoParenthesesSignature, is ElixirStabParenthesesSignature ->
                     return isReadClauseHead(ancestor)
                 // a definition binds in its head and reads in its body, whatever match the definition sits in
                 is Call -> {
-                    if (Unquote.isInUnquotedArgument(ancestor, element)) return true
                     if (CallDefinitionClause.`is`(ancestor)) return !CallDefinitionClause.head(ancestor).holds(element)
+                    ArgumentPattern.holding(ancestor, element)?.let { return !it.binds(element) }
                 }
             }
             child = ancestor

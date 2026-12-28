@@ -4,6 +4,7 @@ import com.intellij.openapi.util.Key
 import com.intellij.psi.PsiElement
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.ResolveState
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Arity
 import org.elixir_lang.errorreport.Logger
 import org.elixir_lang.psi.*
@@ -227,6 +228,16 @@ object Query : ModuleWalker(
     WithCTE
 ) {
     val CALL: Key<Call> = Key.create("Ecto.Query")
+    private val BINDS: Key<Boolean> = Key.create("Ecto.Query.BINDS")
+
+    /** The names [call], one of this module's macros, binds. */
+    @RequiresReadLock
+    fun bindings(call: Call, state: ResolveState): List<PsiElement> = buildList {
+        walkChild(call, state) { element, elementState ->
+            if (elementState.get(BINDS) == true) add(element)
+            true
+        }
+    }
 
     internal fun executeOnIn(
         fromIn: PsiElement,
@@ -258,7 +269,7 @@ object Query : ModuleWalker(
             }
 
             is UnqualifiedNoArgumentsCall<*> ->
-                expression.resolvedFinalArity() != 0 || keepProcessing(expression, state)
+                expression.resolvedFinalArity() != 0 || keepProcessing(expression, state.put(BINDS, true))
 
             // A pinned source or a left operand still being typed declares no binding
             else -> true
@@ -322,7 +333,8 @@ object Query : ModuleWalker(
                 }
             }
 
-            is UnqualifiedNoArgumentsCall<*> -> expression.resolvedFinalArity() != 0 || keepProcessing(expression, state)
+            is UnqualifiedNoArgumentsCall<*> ->
+                expression.resolvedFinalArity() != 0 || keepProcessing(expression, state.put(BINDS, true))
             // A pinned variable is a use, not a binding, and no other prefix operator binds either
             is ElixirUnmatchedUnaryOperation -> true
             // Anything else in a binding position binds nothing

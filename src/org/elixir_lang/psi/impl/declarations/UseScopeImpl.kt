@@ -24,6 +24,7 @@ import org.elixir_lang.psi.impl.call.macroDefinitionClauseForArgument
 import org.elixir_lang.psi.impl.moduleWithDependentsScope
 import org.elixir_lang.psi.operation.capture.NonNumeric
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
+import org.elixir_lang.psi.scope.variable.ArgumentPattern
 import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.psi.stub.type.call.Stub.isModular
 import org.elixir_lang.reference.Callable.Companion.isBitStreamSegmentOption
@@ -120,7 +121,8 @@ object UseScopeImpl {
                         break
                     } else if (DeclaringForm.shapedForm(ancestorCall) == Form.DELEGATION) {
                         break
-                    } else if (bodyIsOwnScope(ancestorCall)) {
+                    } else if (bodyIsOwnScope(ancestorCall) ||
+                        ArgumentPattern.holding(ancestorCall, unqualifiedNoArgumentsCall) != null) {
                         break
                     }
                 } else if (ancestor is ElixirStabOperation) {

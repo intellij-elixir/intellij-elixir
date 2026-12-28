@@ -2,6 +2,7 @@ package org.elixir_lang.model.psi.variable
 
 import com.intellij.ide.impl.HeadlessDataManager
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
 import org.elixir_lang.declaration.eachExpander
 
 /** A name that a macro's argument binds is a variable: Go To Declaration, Find Usages and Rename from its binding and each read. */
@@ -136,6 +137,36 @@ class MacroArgumentVariableTest : PlatformTestCase() {
         inFunction("run(3!, 1!)", "<<2!::binary-size(1)>> = 3\n{1, 2}"),
         inTest("use Brings\n\ntest \"a\" do\n  0\nend\n\ndef run, do: 0"),
     )
+
+    fun testATypeInAMacrosArgumentIsNotBound() {
+        val sources = listOf(
+            inFunction("run", "given {1! :: 0!, _} do\n  1\nend"),
+            inModule("import Macros\ngiven run(1! :: 0!) :: 0! do\n  1\nend"),
+        )
+
+        eachExpander(module, testRootDisposable) {
+            for ((fileName, marked) in sources) {
+                val variables = MarkedVariables(marked) { digit -> if (digit == '0') "typed" else "task" }
+                assertEquals("", variables.mismatches(myFixture, fileName).joinToString("\n"))
+            }
+        }
+    }
+
+    fun testASpecialFormsNameIsNotBound() {
+        for (name in listOf("__ENV__", "__DIR__", "__CALLER__", "__STACKTRACE__")) {
+            for (body in listOf("given <caret>$name.line do\n  :ok\nend", "given $name.line do\n  <caret>$name\nend")) {
+                val (fileName, source) = inModule("import Macros\n\n$body")
+
+                eachExpander(module, testRootDisposable) {
+                    myFixture.configureAfresh(fileName, source)
+
+                    // `Kernel.SpecialForms` is where it is declared
+                    val files = myFixture.gotoDeclarationTargetsAtCaret().orEmpty().map { it.destination?.containingFile?.name }
+                    assertDoesntContain(files, fileName)
+                }
+            }
+        }
+    }
 
     /** Checks each of [sources], a file name and its marked text, with the expander off and on. */
     private fun assertRows(vararg sources: Pair<String, String>) {
