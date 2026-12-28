@@ -5,8 +5,7 @@ import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import com.intellij.util.text.CharSequenceSubSequence
 import com.intellij.util.text.TextRangeUtil
-import org.elixir_lang.injection.injectsSingleRoot
-import org.elixir_lang.injection.sigilLanguage
+import org.elixir_lang.injection.injectsDecodedText
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.Piece
@@ -24,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * @param decodesTemplates whether a template sigil's text is decoded, its escapes and its heredoc indentation. The
- * platform's fragment of a template is not (see [injectsSingleRoot]); a caller that reads the decoded text itself is.
+ * platform's fragment of a template is not (see [injectsDecodedText]); a caller that reads the decoded text itself is.
  */
 class LiteralTextEscaper(parent: Parent, private val decodesTemplates: Boolean = false) :
     com.intellij.psi.LiteralTextEscaper<Parent>(parent) {
@@ -46,17 +45,7 @@ class LiteralTextEscaper(parent: Parent, private val decodesTemplates: Boolean =
         val hostStart = host.textRange.startOffset
         // The file's text is cached, where the host's own would be built afresh
         val hostText = CharSequenceSubSequence(host.containingFile.node.chars, hostStart, hostStart + host.textLength)
-        val contentRanges = markdownContentRanges(rangeInsideHost)
-
-        val parts = when {
-            // Everything outside the Markdown decodes to nothing
-            contentRanges.isNotEmpty() -> TextRangeUtil.excludeRanges(rangeInsideHost, contentRanges).map { it to "" }
-            // Elixir's value, unless the language's fragment is parsed from the host's text
-            host is Sigil &&
-                (decodesTemplates || sigilLanguage(host)?.let { injectsSingleRoot(host.project, it) } != false) ->
-                partsIn(decodedParts(host), rangeInsideHost)
-            else -> emptyList()
-        }
+        val parts = partsToDecode(rangeInsideHost).orEmpty()
 
         decoded = Decoded(rangeInsideHost, decodeParts(hostText, rangeInsideHost, parts, outChars))
 
@@ -83,10 +72,38 @@ class LiteralTextEscaper(parent: Parent, private val decodesTemplates: Boolean =
         when (val host = myHost) {
             is HeredocLiteral -> heredocLinesRangeInHost(host) ?: TextRange.from(1, 0)
             is ElixirLine -> host.lineBody?.textRangeInParent ?: TextRange.from(1, 0)
+            is SigilLine -> host.body?.textRangeInParent ?: super.getRelevantTextRange()
             else -> super.getRelevantTextRange()
         }
 
     override fun isOneLine(): Boolean = false
+
+    /**
+     * Whether the text [decode] gives for [rangeInsideHost] of a heredoc is without its lines' indentation: it is
+     * decoded, or it is a documentation's range that is empty, or a doctest's, which starts after the indentation.
+     */
+    fun leavesOutIndentation(rangeInsideHost: TextRange): Boolean {
+        if (partsToDecode(rangeInsideHost) != null) return true
+        val host = myHost
+
+        return takesDocumentationMarkdown(host) &&
+            (rangeInsideHost.isEmpty || host.text[rangeInsideHost.startOffset - 1] != '\n')
+    }
+
+    /** What of [rangeInsideHost] stands for other text, or `null` where its text is the host's as it is. */
+    private fun partsToDecode(rangeInsideHost: TextRange): List<Pair<TextRange, String>>? {
+        val host = myHost
+        val contentRanges = markdownContentRanges(rangeInsideHost)
+
+        return when {
+            // Everything outside the Markdown decodes to nothing
+            contentRanges.isNotEmpty() -> TextRangeUtil.excludeRanges(rangeInsideHost, contentRanges).map { it to "" }
+            // Elixir's value, unless the language's fragment is parsed from the host's text
+            host is Sigil && (decodesTemplates || injectsDecodedText(host)) ->
+                partsIn(decodedParts(host), rangeInsideHost)
+            else -> null
+        }
+    }
 
     /**
      * [rangeInsideHost] of [hostText] with each of [parts], which are in order, replaced by its text, appended to

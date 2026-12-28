@@ -17,6 +17,52 @@ class SigilQuickFixTest : PlatformTestCase() {
         InjectedLanguageManager.getInstance(project).registerMultiHostInjector(ElixirSigilInjector(), testRootDisposable)
     }
 
+    fun testARegexFix() {
+        enableInspections("RegExp")
+
+        assertRows(
+            listOf(
+                Fix("Remove redundant escape", "x = ~r/foo\\-bar/\n", "x = ~r/foo-bar/\n"),
+                Fix("Replace with '\\/'", "x = ~r/foo[\\/]bar/\n", "x = ~r/foo\\/bar/\n"),
+                Fix("Replace with '\\\"'", "x = ~r\"foo[\\\"]bar\"\n", "x = ~r\"foo\\\"bar\"\n"),
+                Fix("Replace with '\\>'", "x = ~r<a[\\>]b>\n", "x = ~r<a\\>b>\n"),
+                Fix("Remove redundant escape", "x = ~r{a\\-b\\}c}\n", "x = ~r{a-b\\}c}\n"),
+                Fix("Replace with '#'", "x = ~r/foo[#]{2}bar/\n", "x = ~r/foo\\#{2}bar/\n"),
+                Fix("Replace with ' {2}'", "x = ~r/foo  bar/\n", "x = ~r/foo {2}bar/\n"),
+            )
+        ) { assertFixes(it) }
+    }
+
+    fun testARegexFixInAHeredoc() {
+        enableInspections("RegExp")
+        val shapes = listOf(
+            Triple("", listOf("foo\\-bar", "  baz\\-q"), "\"\"\""),
+            Triple("x", listOf("foo\\-bar", "  baz\\-q"), "\"\"\"x"),
+            Triple("", listOf("foo\\-bar", "", "  baz\\-q"), "\"\"\" with a blank line"),
+        )
+        val rows = shapes.flatMap { (opening, lines, name) ->
+            val before = heredoc("r", lines, opening)
+            listOf(
+                Fix("Remove redundant escape", before, heredoc("r", lines.replacing("foo\\-bar", "foo-bar"), opening), "o\\-bar", name),
+                Fix("Remove redundant escape", before, heredoc("r", lines.replacing("  baz\\-q", "  baz-q"), opening), "z\\-q", name),
+                Fix("Replace with ' {2}'", before, heredoc("r", lines.replacing("  baz\\-q", " {2}baz\\-q"), opening), "  baz", name),
+            )
+        }
+
+        assertRows(rows) { assertFixes(it) }
+    }
+
+    /** The platform's fixes for its errors, which it still shows beside an interpolation, write no placeholder. */
+    fun testAFixBesideAnInterpolation() {
+        assertRows(
+            listOf(
+                Fix("Swap '3' and '2'", "x = ~r/#{x}a{3,2}/\n", "x = ~r/#{x}a{2,3}/\n"),
+                Fix("Swap 'z' and 'a'", "x = ~r/[z-a]#{x}/\n", "x = ~r/[a-z]#{x}/\n"),
+                Fix("Swap '3' and '2'", heredoc("r", listOf("a{3,2}", "#{x}")), heredoc("r", listOf("a{2,3}", "#{x}"))),
+            )
+        ) { assertFixes(it) }
+    }
+
     fun testNoWarningOnANeededClass() {
         enableInspections("RegExp")
         val needed = listOf(
@@ -232,6 +278,8 @@ class SigilQuickFixTest : PlatformTestCase() {
 
         return "defmodule A do\n  @doc \"\"\"\n$body  \"\"\"\n  def a, do: 1\nend\n"
     }
+
+    private fun List<String>.replacing(old: String, new: String): List<String> = map { if (it == old) new else it }
 
     private fun open(source: String) {
         myFixture.configureByText("f${files++}.ex", source)

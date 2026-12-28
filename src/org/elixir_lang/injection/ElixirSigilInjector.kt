@@ -80,6 +80,10 @@ internal fun injectsSingleRoot(project: Project, language: Language): Boolean {
     }
 }
 
+/** Whether the platform's fragment of [host] is the text the escaper decodes, and not the host's own. */
+internal fun injectsDecodedText(host: PsiElement): Boolean =
+    sigilLanguage(host)?.let { injectsSingleRoot(host.project, it) } != false
+
 private val SINGLE_ROOT_BY_LANGUAGE_ID = ConcurrentHashMap<String, Boolean>()
 
 /** The languages the injector fills a sigil with that hold Elixir: HEEx and EEx. */
@@ -109,8 +113,9 @@ private fun droppedBackslashes(sigil: Sigil): List<TextRange> =
 internal fun sigilInjection(sigil: Sigil): SigilInjection? {
     val sigilName = sigil.sigilName()
     val language = sigilLanguage(sigil) ?: return null
+    val escaper = PsiLanguageInjectionHost.createLiteralTextEscaper(sigil)
     val hostRanges = when (sigil) {
-        is SigilLine -> listOfNotNull(sigil.body?.textRangeInParent)
+        is SigilLine -> listOf(escaper.relevantTextRange)
         // One range, not one per line: a character typed where two places meet would be in both
         is SigilHeredocLiteral -> listOfNotNull(heredocLinesRangeInHost(sigil))
         else -> emptyList()
@@ -119,8 +124,6 @@ internal fun sigilInjection(sigil: Sigil): SigilInjection? {
     // false "Number expected" warnings.
     val ranges = when {
         language.isKindOf(RegExpLanguage.INSTANCE) -> {
-            val escaper = PsiLanguageInjectionHost.createLiteralTextEscaper(sigil)
-
             // The platform refuses the whole injection when a place decodes to nothing, as a line's indentation does
             hostRanges.flatMap { partsOutsideInterpolations(sigil, it) }
                 .filter { range -> buildString { escaper.decode(range, this) }.isNotEmpty() }
@@ -169,6 +172,7 @@ internal class ElixirSigilInjector : MultiHostInjector {
 
         LOG.debug { "injecting ${injection.language.displayName} into ${injection.ranges}" }
 
+        offerFragmentEditor(sigil, injection.ranges.size)
         registrar.startInjecting(injection.language, injection.extension)
         val affixes = if (isInterpolatedRegex(sigil)) readInterpolations(sigil, injection).affixes else emptyList()
         injection.ranges.forEachIndexed { index, range ->

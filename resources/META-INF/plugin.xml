@@ -193,6 +193,7 @@
         <lang.syntaxHighlighterFactory language="ElixirRegExp" implementationClass="org.elixir_lang.injection.ElixirRegExpSyntaxHighlighterFactory"/>
         <lang.inspectionSuppressor language="ElixirRegExp" implementationClass="org.elixir_lang.injection.RegexWarningSuppressor"/>
         <regExpLanguageHost forClass="org.elixir_lang.psi.Sigil" implementationClass="org.elixir_lang.injection.PcreRegExpHost"/>
+        <lang.elementManipulator forClass="org.elixir_lang.psi.Parent" implementationClass="org.elixir_lang.injection.HostManipulator"/>
         <lang.parserDefinition language="ElixirExtendedRegExp" implementationClass="org.elixir_lang.injection.ExtendedRegExpParserDefinition"/>
         <lang.syntaxHighlighterFactory language="ElixirExtendedRegExp" implementationClass="org.elixir_lang.injection.ExtendedRegExpSyntaxHighlighterFactory"/>
         <lang.inspectionSuppressor language="ElixirExtendedRegExp" implementationClass="org.elixir_lang.injection.RegexWarningSuppressor"/>

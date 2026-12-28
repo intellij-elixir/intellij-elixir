@@ -10,6 +10,7 @@ import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.errorreport.Logger
 import org.elixir_lang.injection.PsiLanguageInjectionHost.isDocumentation
 import org.elixir_lang.injection.PsiLanguageInjectionHost.isDocumentationHost
+import org.elixir_lang.injection.offerFragmentEditor
 import org.elixir_lang.injection.partsOutsideInterpolations
 import org.elixir_lang.injection.sigilLanguage
 import org.elixir_lang.psi.*
@@ -55,20 +56,26 @@ private fun proseInQuote(documentation: PsiElement): PsiElement? =
 class Injector : MultiHostInjector {
     override fun getLanguagesToInject(registrar: MultiHostRegistrar, context: PsiElement) {
         when (context) {
-            is HeredocLiteral -> documentationHeredoc(context)?.let {
-                injectMarkdownInQuote(registrar, it)
-                injectElixirInCodeBlocksInQuote(registrar, it)
+            is HeredocLiteral -> documentationHeredoc(context)?.let { documentation ->
+                // One place per run of documentation between code blocks, rather than one per line: each place is
+                // a shred, and validating the injected document walks every shred on nearly every access
+                val places = markdownInjection(documentation).places
+                val blocks = codeBlocks(documentation)
+
+                offerFragmentEditor(documentation, places.size + blocks.sumOf { block -> block.sumOf { it.places.size } })
+                injectMarkdownInQuote(registrar, documentation, places)
+                injectElixirInCodeBlocksInQuote(registrar, documentation, blocks)
             }
 
             is ElixirLine -> if (prose(context) == context) injectMarkdownInQuote(registrar, context)
         }
     }
 
-    private fun injectMarkdownInQuote(registrar: MultiHostRegistrar, documentation: HeredocLiteral) {
-        // One place per run of documentation between code blocks, rather than one per line: each place is
-        // a shred, and validating the injected document walks every shred on nearly every access
-        val places = markdownInjection(documentation).places
-
+    private fun injectMarkdownInQuote(
+        registrar: MultiHostRegistrar,
+        documentation: HeredocLiteral,
+        places: List<MarkdownPlace>,
+    ) {
         if (places.isEmpty()) return
 
         registrar.startInjecting(ElixirDocumentationMarkdownLanguage)
@@ -94,18 +101,23 @@ class Injector : MultiHostInjector {
     }
 
     private fun injectMarkdownInQuote(registrar: MultiHostRegistrar, documentation: ElixirLine) {
-        val parts = documentation.lineBody?.let { partsOutsideInterpolations(documentation, it.textRangeInParent) }.orEmpty()
+        val parts = partsOutsideInterpolations(documentation, LiteralTextEscaper(documentation).relevantTextRange)
 
         // doneInjecting() throws when nothing was added, as it is for a value that is all interpolation
         if (parts.isEmpty()) return
 
+        offerFragmentEditor(documentation, parts.size)
         registrar.startInjecting(ElixirDocumentationMarkdownLanguage)
         parts.forEach { registrar.addPlace(null, null, documentation, it) }
         registrar.doneInjecting()
     }
 
-    private fun injectElixirInCodeBlocksInQuote(registrar: MultiHostRegistrar, documentation: HeredocLiteral) {
-        for (block in codeBlocks(documentation)) {
+    private fun injectElixirInCodeBlocksInQuote(
+        registrar: MultiHostRegistrar,
+        documentation: HeredocLiteral,
+        blocks: List<List<CodeBlockLine>>,
+    ) {
+        for (block in blocks) {
             registrar.startInjecting(ElixirLanguage)
                 .frankensteinInjection(true)
             for (line in block) {
