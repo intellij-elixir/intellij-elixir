@@ -135,6 +135,16 @@ class TemplateBlockTagTest : PlatformTestCase() {
         assertEach(listOf(oneEndMissing), count = ::withinBudget) { errors -> "$errors errors, not 1".takeIf { errors != 1 } }
     }
 
+    fun testMissingEnds() = assertEach(
+        listOf(
+            "<%= if @a do %>",
+            "<%= if @a do %>t<% else %>",
+            "<%= for x <- @a do %>",
+            "<%= case @a do %><% _ -> %>"
+        ).map { opening -> List(DEPTH) { opening }.joinToString("\n") + "\nx" },
+        count = ::withinBudget
+    ) { errors -> "no error".takeIf { errors == 0 } }
+
     private fun assertParses(vararg sources: String, heexOnly: List<String> = emptyList()) =
         assertEach(sources.toList(), heexOnly) { errors -> "$errors errors".takeIf { errors != 0 } }
 

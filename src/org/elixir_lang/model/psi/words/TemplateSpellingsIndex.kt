@@ -30,7 +30,7 @@ internal class TemplateSpellingsIndex : ScalarIndexExtension<String>() {
 
     companion object {
         /** Bumped when the rule for which atoms are keys, the grammar, or the level a template is parsed at, changes. */
-        private const val VERSION = 5
+        private const val VERSION = 6
     }
 }
 
