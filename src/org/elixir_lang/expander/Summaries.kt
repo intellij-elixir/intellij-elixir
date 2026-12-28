@@ -204,6 +204,9 @@ internal inline fun <T> summarised(
         }
     }
 
+    // Told first: finding the summary runs the macro, which tells of its own calls and counts [node] as expanded.
+    run.names.dispatched(node, dispatch.function, run.origins)
+
     return try {
         val summary = Summaries.of(dispatch)
             ?: when (val interpreted = Interpreter.summary(dispatch, node, state, env, run)) {

@@ -13,6 +13,7 @@ import com.ericsson.otp.erlang.OtpErlangTuple
 import com.ericsson.otp.erlang.OtpOutputStream
 import com.intellij.openapi.progress.ProgressManager
 import org.elixir_lang.NameArity
+import org.elixir_lang.declaration.NamedFunction
 import org.elixir_lang.expander.Around
 import org.elixir_lang.expander.CompiledClause
 import org.elixir_lang.expander.Compiling
@@ -1161,6 +1162,15 @@ internal class Evaluation(
             is ElixirAst.Call -> using(use.ofPartsOf(node)) { evalCall(node, frame, tail) }
             is ElixirAst.Value -> held(node.term)
         }
+
+    /** `apply/3` calls [module]`.`[function] with [arity] arguments: its name is tied to the written node that made [function]. */
+    fun applied(module: OtpErlangObject, function: OtpErlangAtom, arity: Int) {
+        val receiver = (module as? OtpErlangAtom)?.atomValue() ?: return
+        // An atom among the macro's own arguments has the node it was made from, and no mark.
+        val atom = run.marks.of(function) ?: nodes[function]?.meta?.origin ?: return
+
+        run.names.named(atom, call, NamedFunction(receiver, function.atomValue(), arity), run.origins)
+    }
 
     /** [term], made from [node], marked only where [frame]'s code is in the run's file: another file's nodes have its offsets. */
     private fun made(term: OtpErlangObject, node: ElixirAst, frame: Frame) {

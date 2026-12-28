@@ -156,7 +156,7 @@ private fun importFunction(
                     val module = env.module ?: "nil"
 
                     run.observer.capturing(amp)
-                    run.observer.dispatched(call, Dispatch(Dispatch.Kind.LOCAL_FUNCTION, module, name, arity))
+                    run.dispatched(call, Dispatch(Dispatch.Kind.LOCAL_FUNCTION, module, name, arity))
                     recordDispatch(amp, ModuleClauses.Dispatched.Local, env, run)
 
                     if (env.function == null) {

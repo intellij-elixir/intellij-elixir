@@ -8,6 +8,7 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.util.system.OS
 import org.elixir_lang.beam.MacroNameArity
+import org.elixir_lang.declaration.NamedFunction
 import org.elixir_lang.expander.interpreter.ARM_BUDGET
 import org.elixir_lang.expander.interpreter.Binding
 import org.elixir_lang.expander.interpreter.Declined
@@ -295,7 +296,7 @@ internal data class CompiledClause(val beam: VirtualFile, val stamp: Long, val k
 
 /**
  * Whether [node], in the expansion of [call]'s macro, is one the expansion built rather than one of [call]'s arguments
- * it passed through: every node a macro's output builds has its call's origin.
+ * it passed through.
  */
 internal fun builtBy(node: ElixirAst, call: ElixirAst): Boolean = node.meta.origin == call.meta.origin
 
@@ -475,6 +476,17 @@ internal class Run(
     /** The node each atom and binary the run made was made from. */
     val marks = Marks()
 
+    /** The functions the run called or applied by a name a written atom gave. */
+    val names = NameTies()
+
+    /**
+     * [node] dispatches as [dispatch], as [observer] is told. [names] is told the function [called], before `inline/3`.
+     */
+    fun dispatched(node: ElixirAst, dispatch: Dispatch, called: NamedFunction = dispatch.function) {
+        names.dispatched(node, called, origins)
+        observer.dispatched(node, dispatch)
+    }
+
     /** The atoms the run's code has seen, which `binary_to_existing_atom` finds: the VM's, whichever unit's code made one. */
     val atoms = HashSet<String>()
 
@@ -608,7 +620,7 @@ internal class Run(
      * whether it made an assumption.
      */
     fun fileExpansion(top: Expansion, endsRun: Boolean): FileExpansion =
-        FileExpansion(top, compiledInto, endsRun, unfollowedRan, assumptions > 0)
+        FileExpansion(top, compiledInto, endsRun, unfollowedRan, assumptions > 0, names)
 
     /**
      * Code the expander doesn't follow ran in another run that shares this one's [shared] values, before what this run

@@ -173,6 +173,7 @@ internal data class ExpansionResult(
  *   modules with `Module.create/3` ([Run.unfollowedCodeRan])
  * @property assumed whether the file's run made an assumption ([Run.assumptions]), so what it defines may differ where
  *   it is compiled for another build
+ * @property names the functions the file's run called or applied by a name made from an atom the file writes
  */
 internal data class FileExpansion(
     val top: Expansion,
@@ -180,6 +181,7 @@ internal data class FileExpansion(
     val endsRun: Boolean,
     val unfollowedRan: Boolean,
     val assumed: Boolean,
+    val names: NameTies,
 ) {
     /** The result of [module] whose module body holds [range], nested modules included. */
     fun resultAt(module: String, range: TextRange): ExpansionResult? =

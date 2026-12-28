@@ -228,6 +228,9 @@ interface CandidateSource {
     }
 }
 
+/** The function [name]/[arity] of [module], an atom such as `Elixir.Plug.Conn`. */
+data class NamedFunction(val module: String, val name: String, val arity: Int)
+
 /**
  * A behaviour a definition may implement callbacks of.
  *

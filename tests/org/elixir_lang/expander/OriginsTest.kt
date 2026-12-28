@@ -12,6 +12,7 @@ import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.expander.interpreter.COPY_NODES
 import org.elixir_lang.lowering.Aligned
 import org.elixir_lang.lowering.ElixirAst
+import org.elixir_lang.lowering.Meta
 import java.util.concurrent.TimeUnit
 
 class OriginsTest : PlatformTestCase() {
@@ -49,7 +50,16 @@ class OriginsTest : PlatformTestCase() {
 
         val many = OtpErlangList(Array<OtpErlangObject>(COPY_NODES / 2) { term })
 
-        assertNull(ElixirAst.fromOtp(many, TextRange(0, 1), values = true, known = { null }, COPY_NODES, origins, true, null))
+        assertNull(ElixirAst.fromOtp(many, TextRange(0, 1), values = true, known = { null }, COPY_NODES, origins, true))
+    }
+
+    /** An atom that keeps where it was written counts at each place too: a list of them may be shared many times over. */
+    fun testAnAtomWithAMetaOfItsOwnCountsTowardsTheLimitAtEachPlace() {
+        val atoms = OtpErlangList(Array<OtpErlangObject>(1024) { OtpErlangAtom("a") })
+        val many = OtpErlangList(Array<OtpErlangObject>(COPY_NODES / 1024) { atoms })
+        val written = Meta(TextRange(1, 2), Meta.Position(0, 0), Meta.Position(0, 0), built = true)
+
+        assertNull(ElixirAst.fromOtp(many, TextRange(0, 1), values = true, nodes = COPY_NODES, atomMeta = { written }))
     }
 
     private fun shared(leaf: OtpErlangObject): OtpErlangObject =
