@@ -45,7 +45,7 @@ internal object TemplateSpellings {
         val keys = mutableMapOf<String, Void?>()
 
         for (sigil in templateSigils(root)) {
-            templateFile(sigil, PsiLanguageInjectionHost.createLiteralTextEscaper(sigil))?.let { Spellings.keyUnfoundAtoms(it.elixir, keys) }
+            templateFile(sigil)?.let { Spellings.keyUnfoundAtoms(it.elixir, keys) }
         }
 
         keys

@@ -17,8 +17,8 @@ import org.elixir_lang.psi.SigilHeredocLiteral
  * keeps the host's indentation where the platform reads it: Enter in the fragment indents the new line as the host does.
  *
  * A template language (`~H`, `~E`, `~L`) is parsed from the window's text, which is the host's, and the platform fails to
- * reparse a fragment whose decoded chars differ from it, so a template is given the host's text as it is. That is a limit
- * of the platform, recorded here by the rows that pin it.
+ * reparse a fragment whose decoded chars differ from it, so a template is given the host's text, less each `\` Elixir
+ * drops before a terminator. That is a limit of the platform, recorded here by the rows that pin it.
  */
 class SigilHeredocIndentationInjectionTest : HeexHostTestCase() {
     override fun tearDown() {
@@ -44,10 +44,10 @@ class SigilHeredocIndentationInjectionTest : HeexHostTestCase() {
     private fun assertTemplateIsTheHostsText(sigil: String) =
         assertInjected(sigil, "    <div>\n      <p>a</p>\n    </div>\n", "    <div>", "      <p>a</p>", "    </div>")
 
-    fun testATemplateDecodesNoEscape() {
+    fun testATemplateDropsTheBackslashOfAnEscapedTerminator() {
         ElixirLanguageLevelResolver.overrideLanguageLevel(project, elixir("1.13.0"))
 
-        assertInjected("H", "    <p>\\\"\"\"</p>\n", "    <p>\\\"\"\"</p>")
+        assertInjected("H", "    <p>\"\"\"</p>\n", "    <p>\\\"\"\"</p>")
     }
 
     // ---- A sigil the injector leaves alone, which a user's injection may fill, is the text Elixir decodes too ----

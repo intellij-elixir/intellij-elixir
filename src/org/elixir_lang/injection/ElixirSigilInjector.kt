@@ -13,7 +13,9 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiManager
 import com.intellij.psi.templateLanguages.TemplateLanguageFileViewProvider
 import com.intellij.testFramework.LightVirtualFile
+import com.intellij.util.text.TextRangeUtil
 import org.elixir_lang.heex.HeexLanguage
+import org.elixir_lang.injection.markdown.decodedParts
 import org.elixir_lang.injection.markdown.heredocLinesRangeInHost
 import org.elixir_lang.psi.ElixirSigilModifiers
 import org.elixir_lang.psi.Sigil
@@ -87,6 +89,13 @@ internal class SigilInjection(
     val interpolated: Boolean = false,
 )
 
+/** The `\` before each escaped terminator, which Elixir drops before the template is compiled. */
+private fun droppedBackslashes(sigil: Sigil): List<TextRange> =
+    decodedParts(sigil)
+        // A heredoc's indentation decodes to nothing, and the template's file keeps it
+        .filter { (_, text) -> text.isNotEmpty() }
+        .map { (range, text) -> TextRange(range.startOffset, range.endOffset - text.length) }
+
 /** What the injector fills [sigil] with, or `null` for a sigil it leaves alone. It does not ask whether [sigil] is a host. */
 internal fun sigilInjection(sigil: Sigil): SigilInjection? {
     val sigilName = sigil.sigilName()
@@ -107,7 +116,11 @@ internal fun sigilInjection(sigil: Sigil): SigilInjection? {
             hostRanges.flatMap { partsOutsideInterpolations(sigil, it) }
                 .filter { range -> buildString { escaper.decode(range, this) }.isNotEmpty() }
         }
-        else -> hostRanges
+        else -> {
+            val dropped = droppedBackslashes(sigil)
+
+            hostRanges.flatMap { TextRangeUtil.excludeRanges(it, dropped) }
+        }
     }
 
     val interpolated = language.isKindOf(RegExpLanguage.INSTANCE) && interpolationRanges(sigil).isNotEmpty()

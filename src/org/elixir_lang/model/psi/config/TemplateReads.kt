@@ -8,7 +8,6 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.indexing.FileBasedIndex
 import org.elixir_lang.ElixirLanguage
-import org.elixir_lang.injection.markdown.LiteralTextEscaper
 import org.elixir_lang.injection.templateFile
 import org.elixir_lang.model.psi.words.Spellings
 import org.elixir_lang.model.psi.words.SpellingsIndex
@@ -35,22 +34,14 @@ internal object TemplateReads {
         file.viewProvider.getPsi(ElixirLanguage)?.let(::templateSigils).orEmpty().flatMap(::of)
 
     private fun of(sigil: Sigil): List<TemplateRead> {
-        val escaper = LiteralTextEscaper(sigil, decodesTemplates = true)
-        val template = templateFile(sigil, escaper) ?: return emptyList()
+        val template = templateFile(sigil) ?: return emptyList()
         val reads = mutableListOf<TemplateRead>()
 
         PsiTreeUtil.processElements(template.elixir, Call::class.java) { call ->
             Read.of(call)?.let { read ->
                 val range = Keys.range(read.element).shiftRight(read.element.textRange.startOffset)
 
-                reads += TemplateRead(
-                    read,
-                    sigil,
-                    TextRange(
-                        escaper.getOffsetInHost(range.startOffset, template.range),
-                        escaper.getOffsetInHost(range.endOffset, template.range),
-                    ),
-                )
+                reads += TemplateRead(read, sigil, template.rangeInHost(range))
             }
 
             true

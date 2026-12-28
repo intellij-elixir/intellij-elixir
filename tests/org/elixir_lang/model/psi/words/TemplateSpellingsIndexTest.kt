@@ -23,6 +23,11 @@ class TemplateSpellingsIndexTest : PlatformTestCase() {
 
     fun testEscapedNameIsAKey() = assertKey(sigil("{M.\"fo\\x6f\"(1)}"), "foo")
 
+    fun testEscapedNameAfterAnEscapedTerminatorIsAKey() = assertKey(
+        "defmodule C do\n  def render(assigns) do\n    ~H\"{M.\\\"fo\\x6f\\\"(1)}\"\n  end\nend\n",
+        "foo"
+    )
+
     fun testOperatorIsAKey() = assertKey(sigil("{1 <~> 2}"), "<~>")
 
     fun testLiteralNameIsNotAKey() = assertNotKey(sigil("{M.foo(1)}"), "foo")
