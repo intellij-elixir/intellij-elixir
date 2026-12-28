@@ -532,11 +532,7 @@ object Project {
             val parent = directory.parent
 
             return when (directory.name) {
-                "assets" -> true
-                "config", "tests" -> parent == root
-                // The deps of a root that is no Mix project, and the deps and _build of root or of a Mix project below it, hold
-                // fetched dependencies and their builds.
-                Umbrellas.DEPS, "_build" -> parent == root || isMixProject(parent)
+                "assets", "config", "tests", Umbrellas.DEPS, "_build" -> parent == root || isMixProject(parent)
                 // Its `mix.exs` files are the templates of the project's generators.
                 "priv" -> isMixProject(parent)
                 else -> false
