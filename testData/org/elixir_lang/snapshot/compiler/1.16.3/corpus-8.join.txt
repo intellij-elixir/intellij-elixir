@@ -1,6 +1,6 @@
-ref	matched	4280
+ref	matched	4565
 ref	no use	375
-ref	nothing	410
+ref	nothing	125
 alias	matched	1047
 alias	nothing	66
 def	matched	36
@@ -30,10 +30,6 @@ no use	ref	Access	get	2	11	elixir/system_test.exs:10:32
 no use	ref	Kernel	sigil_c	2	4	elixir/system_test.exs:46:19
 no use	ref	Kernel	sigil_r	2	32	elixir/system_test.exs:71:33
 nothing	alias	Sample2	10	iex/iex/helpers_test.exs:8:51
-nothing	ref	IEx.Case	capture_iex	1	62	iex/iex/helpers_test.exs:12:14
-nothing	ref	IEx.Case	capture_iex	3	5	iex/iex/helpers_test.exs:16:18
-nothing	ref	ExUnit.CaptureIO	capture_io	2	8	iex/iex/helpers_test.exs:82:14
-nothing	ref	ExUnit.CaptureIO	capture_io	1	96	iex/iex/helpers_test.exs:110:14
 nothing	alias	Foo	1	iex/iex/helpers_test.exs:273:24
 nothing	ref	:os	type	0	2	iex/iex/helpers_test.exs:296:16
 nothing	alias	Impl	8	iex/iex/helpers_test.exs:543:49
@@ -57,10 +53,7 @@ nothing	ref	:code	purge	1	1	iex/iex/helpers_test.exs:1589:13
 nothing	ref	:code	delete	1	1	iex/iex/helpers_test.exs:1590:20
 no use	ref	File	rm	1	1	iex/iex/helpers_test.exs:1602:30
 nothing	ref	:logger	update_handler_config	3	2	logger/logger_test.exs:8:13
-nothing	ref	Logger.Case	msg	1	15	logger/logger_test.exs:16:5
-nothing	ref	Logger.Case	capture_log	1	80	logger/logger_test.exs:64:12
 nothing	ref	Logger	debug	1	11	logger/logger_test.exs:70:37
-nothing	ref	Logger.Case	capture_log	2	19	logger/logger_test.exs:75:12
 nothing	alias	PerModulesLevels	1	logger/logger_test.exs:93:43
 nothing	ref	Logger	error	1	5	logger/logger_test.exs:169:37
 nothing	alias	CustomTest	1	logger/logger_test.exs:215:74

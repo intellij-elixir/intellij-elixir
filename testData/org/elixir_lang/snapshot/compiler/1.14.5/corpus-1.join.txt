@@ -1,7 +1,7 @@
-ref	matched	4322
+ref	matched	4369
 ref	no use	338
 ref	other	21
-ref	nothing	101
+ref	nothing	54
 alias	matched	903
 alias	no use	3
 alias	other	4
@@ -69,12 +69,10 @@ other	alias	Sample	2	iex/iex/autocomplete_test.exs:365:17
 no use	ref	List	to_charlist	1	9	iex/iex/autocomplete_test.exs:466:19
 no use	ref	String	to_charlist	1	1	iex/iex/autocomplete_test.exs:481:25
 other	ref	:erlang	exit	2	9	logger/logger/translator_test.exs:67:15
-nothing	ref	Logger.Case	capture_log	2	39	logger/logger/translator_test.exs:105:12
 nothing	ref	:gen_event	start	0	2	logger/logger/translator_test.exs:255:29
 nothing	ref	:gen_event	add_handler	3	3	logger/logger/translator_test.exs:256:22
 nothing	ref	:gen_event	call	3	3	logger/logger/translator_test.exs:259:25
 nothing	ref	:gen_event	start	1	1	logger/logger/translator_test.exs:273:29
-nothing	ref	Logger.Case	capture_log	1	8	logger/logger/translator_test.exs:311:12
 nothing	ref	:proc_lib	spawn_link	3	4	logger/logger/translator_test.exs:520:21
 nothing	ref	:supervisor_bridge	start_link	2	2	logger/logger/translator_test.exs:961:46
 other	alias	WeirdFunctionNamesGenServer	2	logger/logger/translator_test.exs:1032:17

@@ -146,6 +146,16 @@ fun Call.keywordArgument(keywordKeyText: String): PsiElement? = keywordArgumentE
 @RequiresReadLock
 fun Call.body(): PsiElement? = doBlock ?: oneLinerDoValue()
 
+/** The statements of this call's [body], those in the parentheses of `do: (a; b)` too; `null` where it has none. */
+@RequiresReadLock
+fun Call.bodyStatements(forward: Boolean = true): Sequence<PsiElement>? =
+    when (val body = body()) {
+        null -> null
+        is ElixirDoBlock -> stabBodyChildExpressions(forward)
+        is ElixirParentheticalStab -> body.stab?.stabBody?.childExpressions(forward)
+        else -> sequenceOf(body)
+    }
+
 /** The clauses of this `do` block: its `do`'s, then each block's after it, such as `else` or `rescue`. */
 @RequiresReadLock
 fun ElixirDoBlock.stabs(): List<ElixirStab> = listOfNotNull(stab) + blockList?.blockItemList.orEmpty().mapNotNull { it.stab }

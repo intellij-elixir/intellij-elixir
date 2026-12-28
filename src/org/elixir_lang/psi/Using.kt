@@ -8,13 +8,15 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
 import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.model.psi.function.FunctionSymbol
+import org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall
 import org.elixir_lang.psi.CallDefinitionClause.nameArityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function.*
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.ex_unit.EX_UNIT_CASE
+import org.elixir_lang.psi.impl.call.bodyStatements
+import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
-import org.elixir_lang.psi.impl.call.stabBodyChildExpressions
 import org.elixir_lang.psi.impl.childExpressions
 import org.elixir_lang.psi.impl.maybeModularNameToModulars
 import org.elixir_lang.psi.impl.quotedAtomValue
@@ -48,8 +50,8 @@ object Using {
         resolveState: ResolveState,
         keepProcessing: (PsiElement, ResolveState) -> Boolean
     ): Boolean {
-        // `forward = false`: the first element is the last statement of the `do` block.
-        val statements = using.stabBodyChildExpressions(forward = false)?.toList() ?: return true
+        // `forward = false`: the first element is the last statement of the body.
+        val statements = using.bodyStatements(forward = false)?.toList() ?: return true
 
         return when (val last = statements.firstOrNull()?.stripAccessExpression()) {
             // `[conditional, imports]` - the fragments a `__using__` splices (Phoenix.Component.__using__/1). Read
@@ -286,7 +288,7 @@ object Using {
     }
 
     @RequiresReadLock
-    fun definers(modular: PsiElement): Sequence<PsiElement> =
+    private fun definers(modular: PsiElement): Sequence<PsiElement> =
         when (modular) {
             is Call -> definers(modular)
             is BeamModule -> definers(modular)
@@ -294,31 +296,50 @@ object Using {
         }
 
     @RequiresReadLock
-    fun definers(modularCall: Call): Sequence<Call> =
+    private fun definers(modularCall: Call): Sequence<Call> =
         CallDefinitionClause.modularChildCalls(modularCall)
             .asSequence()
             .filter { isDefiner(it) }
 
-    fun definers(moduleImpl: BeamModule): Sequence<BeamCallDefinition> =
+    private fun definers(moduleImpl: BeamModule): Sequence<BeamCallDefinition> =
         moduleImpl
             .callDefinitions()
             .asSequence()
             .filter { isDefiner(it) }
 
     /**
+     * What [useCall] gets [modular]'s names from: its [definers], and `ExUnit.Case`'s for a case template that writes no
+     * `__using__/1` itself. `ExUnit.CaseTemplate`, whose macros the walk can't follow, writes one there that returns
+     * `use ExUnit.Case`, then the template's `using` block.
+     */
+    @RequiresReadLock
+    internal fun definersReadFor(
+        useCall: Call,
+        modular: PsiElement,
+        resolveState: ResolveState = ResolveState.initial()
+    ): Sequence<PsiElement> {
+        val written = definers(modular).toList()
+        val isWritten = written.any { it !is Call || definesUsing(it) }
+
+        return if (isWritten || !isCaseTemplate(modular, resolveState)) {
+            written.asSequence()
+        } else {
+            // `ExUnit.Case` is looked up only if the block doesn't answer
+            sequence {
+                yieldAll(written)
+                yieldAll(exUnitCaseDefiners(useCall))
+            }
+        }
+    }
+
+    /**
      * Returns true if [modular] is `ExUnit.CaseTemplate` itself or a module that (directly or
-     * transitively) uses `ExUnit.CaseTemplate`.
-     *
-     * This is needed because `ExUnit.CaseTemplate.__using__/1` generates a `defmacro __using__`
-     * inside the target module at *compile time*.  That generated macro never appears in the
-     * module's source `.ex` file, so [definers] returns an empty sequence for such modules and the
-     * scope walker gives up without importing `describe`, `test`, etc.  Detecting the CaseTemplate
-     * pattern lets [Use.treeWalkUp] substitute `ExUnit.Case.__using__/1` directly instead.
+     * transitively) uses `ExUnit.CaseTemplate`, which writes a `__using__/1` in it that its source doesn't show.
      *
      * Cycle-safety is provided by [resolveState]'s visited-element set.
      */
     @RequiresReadLock
-    fun isCaseTemplate(modular: PsiElement, resolveState: ResolveState): Boolean {
+    private fun isCaseTemplate(modular: PsiElement, resolveState: ResolveState): Boolean {
         if (resolveState.hasBeenVisited(modular)) return false
         return when (modular) {
             is BeamModule -> modular.name == EXUNIT_CASE_TEMPLATE
@@ -337,27 +358,33 @@ object Using {
         }
     }
 
-    /**
-     * Locates the `__using__/1` definers of `ExUnit.Case` via the stub index.
-     *
-     * Used as a substitute in [Use.treeWalkUp] when the target module is a CaseTemplate: because the
-     * generated `__using__` is not in the source PSI and the `unquote(__MODULE__).__proxy__` call inside
-     * it cannot be statically resolved, we skip the opaque generated layer and go straight to
-     * `ExUnit.Case.__using__/1`, which is what every CaseTemplate chain ultimately delegates to.
-     */
+    /** Locates the `__using__/1` definers of `ExUnit.Case` via the stub index. */
     @RequiresReadLock
-    fun exUnitCaseDefiners(context: PsiElement): Sequence<PsiElement> =
+    private fun exUnitCaseDefiners(context: PsiElement): Sequence<PsiElement> =
         ModuleResolver
             .resolvePreferred(context, EX_UNIT_CASE, incompleteCode = false, inScope = false)
             .asSequence()
             .flatMap { definers(it.element) }
 
     private const val EXUNIT_CASE_TEMPLATE = "ExUnit.CaseTemplate"
+    private const val TEMPLATE_USING = "using"
     private const val ARITY = 1
     private const val USING = "__using__"
 
+    /** Whether [call] defines its module's `__using__/1`: a `defmacro __using__`, or a case template's `using` block. */
     @RequiresReadLock
-    internal fun isDefiner(call: Call): Boolean =
+    internal fun isDefiner(call: Call): Boolean = definesUsing(call) || isTemplateUsing(call)
+
+    /** Whether [call] is `ExUnit.CaseTemplate.using`, whose block the `__using__/1` it writes returns after ExUnit's own. */
+    @RequiresReadLock
+    private fun isTemplateUsing(call: Call): Boolean =
+        (call.isCalling(KERNEL, TEMPLATE_USING) || call.isCalling(EXUNIT_CASE_TEMPLATE, TEMPLATE_USING)) &&
+                call.resolvedFinalArity() in 1..2 &&
+                enclosingModularMacroCall(call)?.let { isCaseTemplate(it, ResolveState.initial()) } == true &&
+                confirms(call, EXUNIT_CASE_TEMPLATE, TEMPLATE_USING)
+
+    @RequiresReadLock
+    private fun definesUsing(call: Call): Boolean =
         CallDefinitionClause.capabilities(call)?.let { it.quotesArguments && it.public } == true &&
                 nameArityInterval(call, ResolveState.initial())?.name == USING &&
                 FunctionSymbol.takes(call, ARITY)

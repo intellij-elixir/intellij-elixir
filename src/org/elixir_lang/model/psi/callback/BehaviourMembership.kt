@@ -64,14 +64,16 @@ object BehaviourMembership {
         calls
             .filter { Use.`is`(it) }
             .forEach { useCall ->
-                Alias.modularsNamedBy(useCall).filterIsInstance<Call>().forEach { used -> collectUseInjected(used, out, visited) }
+                Alias.modularsNamedBy(useCall).filterIsInstance<Call>().forEach { used -> collectUseInjected(useCall, used, out, visited) }
             }
     }
 
     @RequiresReadLock
-    private fun collectUseInjected(usedModule: Call, out: MutableSet<String>, visited: MutableSet<PsiElement>) {
+    private fun collectUseInjected(useCall: Call, usedModule: Call, out: MutableSet<String>, visited: MutableSet<PsiElement>) {
         if (!visited.add(usedModule)) return
-        Using.definers(usedModule).forEach { definer -> collectFromDefiner(definer, usedModule, out, visited) }
+        Using.definersReadFor(useCall, usedModule)
+            .filterIsInstance<Call>()
+            .forEach { definer -> collectFromDefiner(definer, usedModule, out, visited) }
     }
 
     @RequiresReadLock

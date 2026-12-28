@@ -1,7 +1,7 @@
-ref	matched	5371
+ref	matched	5460
 ref	no use	1010
 ref	other	6
-ref	nothing	211
+ref	nothing	122
 alias	matched	1123
 alias	no use	1
 alias	other	4
@@ -69,7 +69,6 @@ nothing	ref	GenServer	module_info	0	1	elixir/module/types/expr_test.exs:1473:35
 no use	ref	Kernel	not	1	5	iex/iex/autocomplete_test.exs:43:28
 other	alias	Sample	2	iex/iex/autocomplete_test.exs:382:17
 no use	ref	String	to_charlist	1	1	iex/iex/autocomplete_test.exs:554:25
-nothing	ref	Logger.Case	capture_log	1	39	logger/logger/backends/handler_test.exs:49:12
 nothing	ref	:error_logger	info_msg	2	2	logger/logger/backends/handler_test.exs:50:28
 nothing	ref	:logger	info	2	4	logger/logger/backends/handler_test.exs:66:22
 nothing	ref	:logger	info	1	5	logger/logger/backends/handler_test.exs:74:22
@@ -86,7 +85,6 @@ no use	ref	Logger.Backends.HandlerTest	format_report	1	2	logger/logger/backends/
 no use	ref	Logger.Backends.HandlerTest	format_report	2	2	logger/logger/backends/handler_test.exs:170:66
 nothing	ref	:logger	add_handler_filter	3	1	logger/logger/translator_test.exs:164:13
 nothing	ref	:logger	remove_handler_filter	2	1	logger/logger/translator_test.exs:165:27
-nothing	ref	Logger.Case	capture_log	2	50	logger/logger/translator_test.exs:171:12
 nothing	ref	:gen_event	start	0	3	logger/logger/translator_test.exs:330:29
 nothing	ref	:gen_event	add_handler	3	4	logger/logger/translator_test.exs:331:22
 nothing	ref	:gen_event	call	3	5	logger/logger/translator_test.exs:334:25

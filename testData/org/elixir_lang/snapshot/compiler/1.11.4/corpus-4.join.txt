@@ -1,7 +1,7 @@
-ref	matched	1581
+ref	matched	1602
 ref	no use	336
 ref	other	2
-ref	nothing	65
+ref	nothing	44
 alias	matched	476
 alias	other	3
 alias	nothing	18
@@ -26,7 +26,6 @@ no use	ref	Kernel	@	1	63	elixir/regex_test.exs:6:3
 no use	ref	Kernel	sigil_r	2	105	elixir/regex_test.exs:42:25
 no use	ref	Kernel	to_string	1	50	elixir/regex_test.exs:57:28
 no use	ref	Kernel	sigil_R	2	1	elixir/regex_test.exs:166:25
-nothing	ref	ExUnit.SampleCase	hello	0	1	ex_unit/ex_unit/case_template_test.exs:61:12
 other	alias	User	1	ex_unit/ex_unit/diff_test.exs:9:13
 other	alias	Person	1	ex_unit/ex_unit/diff_test.exs:13:13
 other	alias	Opaque	1	ex_unit/ex_unit/diff_test.exs:17:13
@@ -43,7 +42,6 @@ other	ref	:erlang	unique_integer	0	1	ex_unit/ex_unit/failures_manifest_test.exs:
 other	ref	:erlang	unregister	1	1	logger/logger/backends/console_test.exs:26:14
 nothing	ref	:gen_event	add_handler	3	1	logger/logger/backends/console_test.exs:28:24
 nothing	ref	Logger	debug	1	12	logger/logger/backends/console_test.exs:41:20
-nothing	ref	Logger.Case	capture_log	1	20	logger/logger/backends/console_test.exs:49:12
 nothing	ref	Logger	debug	2	2	logger/logger/backends/console_test.exs:64:36
 nothing	alias	Foo	1	logger/logger/backends/console_test.exs:64:67
 nothing	ref	IO.ANSI	cyan	0	4	logger/logger/backends/console_test.exs:136:21

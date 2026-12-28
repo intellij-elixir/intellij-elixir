@@ -1,7 +1,7 @@
-ref	matched	5486
+ref	matched	5519
 ref	no use	237
 ref	other	2
-ref	nothing	65
+ref	nothing	32
 alias	matched	1629
 alias	no use	5
 alias	nothing	19
@@ -56,12 +56,7 @@ no use	ref	String	length	1	1	iex/iex/info_test.exs:126:32
 nothing	ref	:gen_udp	open	1	1	iex/iex/info_test.exs:161:28
 nothing	ref	:gen_udp	close	1	1	iex/iex/info_test.exs:163:20
 other	ref	Kernel	..//	3	1	iex/iex/info_test.exs:239:23
-nothing	ref	ExUnit.CaptureIO	capture_io	2	3	iex/iex/interaction_test.exs:7:12
-nothing	ref	IEx.Case	capture_iex	1	21	iex/iex/interaction_test.exs:15:12
-nothing	ref	IEx.Case	capture_iex	2	3	iex/iex/interaction_test.exs:37:14
 nothing	ref	IO.ANSI	red	0	1	iex/iex/interaction_test.exs:39:48
-nothing	ref	IEx.Case	capture_iex	4	2	iex/iex/interaction_test.exs:141:12
-nothing	ref	IEx.Case	capture_iex	3	4	iex/iex/interaction_test.exs:188:14
 nothing	def	AtomTest	7	AtomTest:3
 nothing	def	Collectable.Kernel.ComprehensionTest.Pdict	1	Collectable.Kernel.ComprehensionTest.Pdict:12
 nothing	def	EnumTest	364	EnumTest:3

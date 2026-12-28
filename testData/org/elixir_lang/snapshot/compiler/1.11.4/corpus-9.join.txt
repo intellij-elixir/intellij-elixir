@@ -1,7 +1,7 @@
-ref	matched	1781
+ref	matched	1810
 ref	no use	184
 ref	other	6
-ref	nothing	81
+ref	nothing	52
 alias	matched	590
 alias	other	8
 alias	nothing	35
@@ -52,7 +52,6 @@ other	alias	SetBeforeRegisterTest	1	ex_unit/ex_unit/case_test.exs:108:17
 nothing	alias	TestModule	5	ex_unit/ex_unit/runner_stats_test.exs:53:47
 other	alias	MyAgent	1	ex_unit/ex_unit/supervised_test.exs:6:13
 other	alias	CustomTranslator	1	logger/logger/handler_test.exs:5:13
-nothing	ref	Logger.Case	capture_log	1	29	logger/logger/handler_test.exs:34:12
 nothing	ref	:error_logger	info_msg	2	2	logger/logger/handler_test.exs:35:27
 nothing	ref	:logger	info	2	4	logger/logger/handler_test.exs:49:21
 nothing	ref	:logger	info	1	5	logger/logger/handler_test.exs:57:21

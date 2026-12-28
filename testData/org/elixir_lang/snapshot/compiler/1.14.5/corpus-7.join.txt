@@ -1,7 +1,7 @@
-ref	matched	5244
+ref	matched	5271
 ref	no use	233
 ref	other	17
-ref	nothing	59
+ref	nothing	32
 alias	matched	1587
 alias	no use	5
 alias	nothing	21
@@ -63,11 +63,6 @@ other	ref	:erlang	unlink	1	1	iex/iex/info_test.exs:144:13
 other	ref	:erlang	exit	2	1	iex/iex/info_test.exs:151:13
 nothing	ref	:gen_udp	open	1	1	iex/iex/info_test.exs:156:28
 nothing	ref	:gen_udp	close	1	1	iex/iex/info_test.exs:158:20
-nothing	ref	ExUnit.CaptureIO	capture_io	2	2	iex/iex/interaction_test.exs:7:12
-nothing	ref	IEx.Case	capture_iex	1	18	iex/iex/interaction_test.exs:15:12
-nothing	ref	IEx.Case	capture_iex	4	2	iex/iex/interaction_test.exs:107:12
-nothing	ref	IEx.Case	capture_iex	2	2	iex/iex/interaction_test.exs:130:14
-nothing	ref	IEx.Case	capture_iex	3	3	iex/iex/interaction_test.exs:150:12
 nothing	def	AtomTest	10	AtomTest:3
 nothing	def	Collectable.Kernel.ComprehensionTest.Pdict	1	Collectable.Kernel.ComprehensionTest.Pdict:12
 nothing	def	EnumTest	346	EnumTest:3

@@ -1,7 +1,7 @@
-ref	matched	1976
+ref	matched	2007
 ref	no use	208
 ref	other	8
-ref	nothing	87
+ref	nothing	56
 alias	matched	608
 alias	other	1
 alias	nothing	36
@@ -47,7 +47,6 @@ nothing	ref	:erlang	yield	0	1	elixir/task/supervisor_test.exs:541:13
 nothing	ref	:erlang	exit	1	1	elixir/task/supervisor_test.exs:542:13
 nothing	ref	ExUnit.CaseTest	__ex_unit__	0	1	ex_unit/ex_unit/case_test.exs:21:65
 nothing	alias	TestModule	6	ex_unit/ex_unit/runner_stats_test.exs:96:47
-nothing	ref	Logger.Case	capture_log	1	31	logger/logger/handler_test.exs:34:12
 nothing	ref	:error_logger	info_msg	2	2	logger/logger/handler_test.exs:35:28
 nothing	ref	:logger	info	2	4	logger/logger/handler_test.exs:49:22
 nothing	ref	:logger	info	1	5	logger/logger/handler_test.exs:57:22

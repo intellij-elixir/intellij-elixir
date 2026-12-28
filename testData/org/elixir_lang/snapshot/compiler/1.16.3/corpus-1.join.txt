@@ -1,7 +1,7 @@
-ref	matched	4853
+ref	matched	4927
 ref	no use	901
 ref	other	6
-ref	nothing	162
+ref	nothing	88
 alias	matched	958
 alias	no use	3
 alias	other	4
@@ -63,7 +63,6 @@ nothing	alias	Struct	2	elixir/module/types/unify_test.exs:741:81
 no use	ref	Kernel	not	1	4	iex/iex/autocomplete_test.exs:43:28
 other	alias	Sample	2	iex/iex/autocomplete_test.exs:382:17
 no use	ref	String	to_charlist	1	1	iex/iex/autocomplete_test.exs:538:25
-nothing	ref	Logger.Case	capture_log	1	38	logger/logger/backends/handler_test.exs:49:12
 nothing	ref	:error_logger	info_msg	2	2	logger/logger/backends/handler_test.exs:50:28
 nothing	ref	:logger	info	2	4	logger/logger/backends/handler_test.exs:66:22
 nothing	ref	:logger	info	1	5	logger/logger/backends/handler_test.exs:74:22
@@ -80,7 +79,6 @@ no use	ref	Logger.Backends.HandlerTest	format_report	1	2	logger/logger/backends/
 no use	ref	Logger.Backends.HandlerTest	format_report	2	2	logger/logger/backends/handler_test.exs:170:66
 nothing	ref	:logger	add_handler_filter	3	1	logger/logger/translator_test.exs:97:13
 nothing	ref	:logger	remove_handler_filter	2	1	logger/logger/translator_test.exs:98:27
-nothing	ref	Logger.Case	capture_log	2	36	logger/logger/translator_test.exs:104:12
 nothing	ref	:gen_event	start	0	2	logger/logger/translator_test.exs:249:29
 nothing	ref	:gen_event	add_handler	3	3	logger/logger/translator_test.exs:250:22
 nothing	ref	:gen_event	call	3	3	logger/logger/translator_test.exs:253:25
