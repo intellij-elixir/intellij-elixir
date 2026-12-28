@@ -462,11 +462,11 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             .flatMap { held(at, it, name, use.arity, remote = true, emptySet()) }
             .map { it.copy(reach = Reach.IMPORT) }
             .ifEmpty { return calledInEnv(at, use) }
-        if (reached.any { it.defined.admits(use.arity) }) return reached
+        if (reached.any { it.takes(use.arity) }) return reached
 
         val inEnv = calledInEnv(at, use, readsIndex = false)
         // Ecto, not a definition, says how many arguments a query's name takes, as for `fragment` and `over`.
-        val undecided = inEnv.none { it.imported && it.defined.admits(use.arity) }
+        val undecided = inEnv.none { it.takes(use.arity) }
 
         return (if (undecided) reached.map { it.copy(countUndecided = true) } else reached) + inEnv
     }
@@ -570,7 +570,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         return calledInEnv(at.at(call.textRange), use, readsIndex = false).any {
             it.defined.module == Module.indexName(ECTO_QUERY) && it.reach != Reach.INDEXED &&
-                it.defined.declaration.capabilities.compileTime && it.imported && it.defined.admits(use.arity)
+                it.defined.declaration.capabilities.compileTime && it.takes(use.arity)
         }
     }
 
@@ -992,7 +992,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         ownModule: (String) -> Boolean = isOwn(at),
         everyClause: Boolean = false,
     ): List<Reached> {
-        if (name == null || (!everyClause && found.any { it.defined.declaration.name == name && it.defined.admits(arity) })) {
+        if (name == null || (!everyClause && found.any { it.defined.declaration.name == name && it.takes(arity) })) {
             return found
         }
         // At a call this lookup is the use's first, so a MODULE gap is one it met; a link through several modules may
@@ -1140,7 +1140,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             .filter { callback ->
                 val arity = (callback.declaration.arity as? ArityKnowledge.Exact)?.arity
 
-                written.none { it.declaration.name == callback.declaration.name && it.admits(arity) }
+                written.none {
+                    it.declaration.name == callback.declaration.name && (arity == null || it.declaration.arity.admits(arity))
+                }
             }
 
         return eachNameOnce(written.filter(ofForm), injected.filter(ofForm) + callbacks).map { visible(it, null) }
@@ -1976,9 +1978,6 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         fun marked(uncertain: Uncertain): Defined = copy(uncertain = this.uncertain ?: uncertain)
 
-        /** Whether [declaration] takes [arity] arguments, which is not known past a head with no largest arity. */
-        fun admits(arity: Int?): Boolean = arity == null || declaration.arity.admits(arity)
-
         /** Its module, name and declared arity. */
         val function: Triple<String?, String, ArityKnowledge> get() = Triple(module, declaration.name, declaration.arity)
 
@@ -2014,8 +2013,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val heads: List<ArityKnowledge>,
         val through: Head?,
         val searched: String?,
-        val named: Boolean,
-        val imported: Boolean,
+        private val named: Boolean,
+        private val imported: Boolean,
         val remote: Boolean,
         val arities: Set<Int>? = null,
         val unrequired: Boolean = false,
@@ -2023,6 +2022,48 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     ) {
         /** A copy with its definition marked [uncertain] unless it already is. */
         fun marked(uncertain: Uncertain): Reached = copy(defined = defined.marked(uncertain))
+
+        /**
+         * Whether it takes [arity] arguments, any count where `null`, through each `import` and `defdelegate` head
+         * crossed, whether or not Elixir lets the caller make the call.
+         */
+        fun takes(arity: Int?): Boolean =
+            Applicability.of(defined.declaration, defined.declaration.name, imported, arity, heads, remote = false)
+                ?.admitted == true
+
+        /** As the walk decides it, where behind a delegation the name it calls is the name looked up. */
+        fun applicability(use: Use): Applicability? =
+            when (use) {
+                is Use.Named -> applicability(use.name, use.arity)
+                is Use.AnyName -> Applicability.ofAnyName(defined.declaration, searched, imported, use.arity, heads)
+                is Use.Specified -> applicability(use.name, use.arity)
+                is Use.Remote -> applicability(use.name, use.arity)
+                is Use.Tag -> applicability(use.name, use.arity)
+                is Use.Link -> applicability(use.name, use.arity)
+            }
+
+        /**
+         * How it applies at a use of [name]; a `null` [arity] is any arity, which leaves every definition undecided.
+         * It is reached remotely where the use is remote or the step to it is, as to what a delegation calls.
+         */
+        private fun applicability(name: String, arity: Int?): Applicability? =
+            Applicability.of(defined.declaration, searched ?: name, named, arity, heads, remote, unrequired)
+                .let { if (it == Applicability.WRONG_ARITY && countUndecided) Applicability.OPAQUE else it }
+
+        /** [target], which this delegation [head], written by [element] with [headArity], calls. */
+        fun to(target: Reached, element: Call, head: Head, headArity: ArityKnowledge): Reached =
+            Reached(
+                defined.uncertain?.let(target.defined::marked) ?: target.defined,
+                if (reach.held && target.reach.remote) Reach.DELEGATION_TARGET else Reach.UNHELD_DELEGATION_TARGET,
+                paths + target.paths,
+                listOf(element) + target.delegations,
+                listOf(headArity) + target.heads,
+                through ?: head,
+                target.searched,
+                named && target.named,
+                imported && target.imported,
+                target.remote,
+            )
     }
 
     /** [heldOnly], and what it reaches when it delegates. */
@@ -2185,7 +2226,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun andDelegated(at: At, reached: Reached, arity: Int?, crossed: Set<Head>): List<Reached> {
         ProgressManager.checkCanceled()
 
-        return listOf(reached) + throughDelegation(at, reached, reached.defined.admits(arity) && reached.imported, crossed)
+        return listOf(reached) + throughDelegation(at, reached, reached.takes(arity), crossed)
     }
 
     /**
@@ -2226,20 +2267,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         return inModule(at, target.module, target.function, arity, imports = true, within)
             .filter { it.defined.head !in within }
-            .map {
-                Reached(
-                    delegation.defined.uncertain?.let(it.defined::marked) ?: it.defined,
-                    if (delegation.reach.held && it.reach.remote) Reach.DELEGATION_TARGET else Reach.UNHELD_DELEGATION_TARGET,
-                    delegation.paths + it.paths,
-                    listOf(element) + it.delegations,
-                    listOf(headArity) + it.heads,
-                    delegation.through ?: head,
-                    it.searched,
-                    delegation.named && it.named,
-                    delegation.imported && it.imported,
-                    it.remote,
-                )
-            }
+            .map { delegation.to(it, element, head, headArity) }
     }
 
     /** The env at the end of [result]'s module body, where the body was expanded to its end. */
@@ -2983,7 +3011,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         EnvAtom.receiver(qualifier, at.entered, at.env, at.lowering, at.inputs, at.holder, at.file)
 
     private fun found(reached: Reached, use: Use, envUncertain: Uncertain?): Found? =
-        applicability(reached, use)?.let { applicability ->
+        reached.applicability(use)?.let { applicability ->
             Found(
                 Candidate(reached.defined.declaration, reached.reach, applicability),
                 reached.defined.element,
@@ -2996,33 +3024,6 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                 reached.defined.stored,
             )
         }
-
-    /** As the walk decides it, where behind a delegation the name it calls is the name looked up. */
-    private fun applicability(reached: Reached, use: Use): Applicability? =
-        when (use) {
-            is Use.Named -> named(reached, use.name, use.arity)
-            is Use.AnyName ->
-                Applicability.ofAnyName(reached.defined.declaration, reached.searched, reached.imported, use.arity, reached.heads)
-            is Use.Specified -> named(reached, use.name, use.arity)
-            is Use.Remote -> named(reached, use.name, use.arity)
-            is Use.Tag -> named(reached, use.name, use.arity)
-            is Use.Link -> named(reached, use.name, use.arity)
-        }
-
-    /**
-     * How [reached] applies at a use of [name]; a `null` [arity] is any arity, which leaves every definition undecided.
-     * It is reached remotely where the use is remote or the step to it is, as to what a delegation calls.
-     */
-    private fun named(reached: Reached, name: String, arity: Int?): Applicability? =
-        Applicability.of(
-            reached.defined.declaration,
-            reached.searched ?: name,
-            reached.named,
-            arity,
-            reached.heads,
-            reached.remote,
-            reached.unrequired,
-        ).let { if (it == Applicability.WRONG_ARITY && reached.countUndecided) Applicability.OPAQUE else it }
 
     /**
      * [element]'s `def*` where it is a call of [name] at [arity], a macro where [macro] is: not the macro clause that

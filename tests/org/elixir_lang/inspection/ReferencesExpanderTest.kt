@@ -8,6 +8,7 @@ import com.intellij.testFramework.PsiTestUtil
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.expander.ECTO_API_STUB
 import org.elixir_lang.expander.ECTO_QUERY_STUB
+import org.elixir_lang.expander.ExpanderSourceRows
 import org.elixir_lang.expander.ExpanderSourceRows.withBeamLibrary
 import org.elixir_lang.expander.LegSdkFixtureTestCase
 import org.elixir_lang.expander.legBeam
@@ -126,6 +127,33 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
                 "fragment(",
                 imports = "import Ecto.Query\n  import Sql, only: [fragment: 2]",
             ),
+        )
+    }
+
+    /** The head of a `defdelegate` of `fragment/1` takes no `fragment` of three, so its count is still `Ecto.Query`'s. */
+    fun testAFragmentTheModulesOwnDelegationLeavesToEctoIsNotReported() =
+        assertEquals(emptyList<String>(), delegatedFragmentReports("fragment(a)"))
+
+    /** A delegation that takes the call's arguments is what Elixir calls, so `Ecto.Query`'s count stays wrong. */
+    fun testAFragmentADelegationTakesLeavesEctosCountWrong() {
+        delegatedFragmentReports("fragment(a, b, c)")
+
+        val ectos = ExpanderSourceRows.candidates(myFixture.file, FRAGMENT_OF_THREE).lines()
+            .filter { it.startsWith("Ecto.Query.API.fragment/1 ") }
+        assertTrue("$ectos", ectos.isNotEmpty() && ectos.all { "WRONG_ARITY" in it })
+    }
+
+    /** The reports on a `fragment` of three arguments in a query, in a module that writes `defdelegate` [head]. */
+    private fun delegatedFragmentReports(head: String): List<String> {
+        myFixture.addFileToProject(
+            "lib/other.ex",
+            "defmodule Other do\n  def fragment(a, b \\\\ nil, c \\\\ nil), do: {a, b, c}\nend\n",
+        )
+
+        return queryReports(
+            "from(b in Book, where: $FRAGMENT_OF_THREE)",
+            "fragment(",
+            imports = "import Ecto.Query\n  defdelegate $head, to: Other",
         )
     }
 
@@ -1127,6 +1155,7 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
         const val REQ_MIX_PROJECT =
             "defmodule Req.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :req]\n\n" +
                 "  def legacy_headers_as_lists? do\n    Application.get_env(:req, :legacy_headers_as_lists, false)\n  end\nend\n"
+        const val FRAGMENT_OF_THREE = "fragment(\"a\", b.title, b.id)"
         const val UNRESOLVED = "Does not resolve to anything"
         const val INVALID = "Only resolves to invalid results"
     }
