@@ -428,6 +428,8 @@
 
 ### Bug Fixes
 
+- [#5265](https://github.com/intellij-elixir/intellij-elixir/pull/5265) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, Go to Declaration on a Phoenix route's action, as `:home` in `get "/", PageController, :home`, opens the controller's function.** Refs [#5048](https://github.com/intellij-elixir/intellij-elixir/issues/5048).
 - [#5261](https://github.com/intellij-elixir/intellij-elixir/pull/5261) [@sh41](https://github.com/sh41)
   - **A call into an umbrella app that the caller's app doesn't depend on says so, and a quick fix adds it to `deps`.** Refs [#5156](https://github.com/intellij-elixir/intellij-elixir/issues/5156).
   - **"Elixir references" says when a remote call names a function that exists but is private.** Refs [#5154](https://github.com/intellij-elixir/intellij-elixir/issues/5154).
