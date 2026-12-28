@@ -354,8 +354,18 @@ internal class ProjectModules(private val project: Project) {
     @RequiresReadLock
     fun indexedHeld(file: ElixirFile, inputs: Inputs): Indexed? = current(file, inputs)?.let { it.indexed!! }
 
-    /** @property quoted each call of a macro's output the expansion entered, by where it is written */
-    class Indexed(val expansion: FileExpansion, val envs: EnvIndex, val receivers: ReceiverIndex, val lowering: Lowering, val quoted: QuotedIndex)
+    /**
+     * @property quoted each call of a macro's output the expansion entered, by where it is written
+     * @property fileReaders the code that read each file while a module's body ran, in the order it did
+     */
+    class Indexed(
+        val expansion: FileExpansion,
+        val envs: EnvIndex,
+        val receivers: ReceiverIndex,
+        val lowering: Lowering,
+        val quoted: QuotedIndex,
+        val fileReaders: Map<VirtualFile, List<FileReader>>,
+    )
 
     /** [file] expanded afresh, with [observer] told what the expansion reaches. Nothing is held. */
     @TestOnly
@@ -924,7 +934,7 @@ internal class ProjectModules(private val project: Project) {
         val buildTarget = buildTarget(compiling, config, stamps)
         val within = compiling?.let { inProgress + (it to modules) } ?: inProgress
         val looked = HashMap<String, Looked>()
-        val readBy = HashMap<VirtualFile, MutableSet<CompiledIn>>()
+        val fileReaders = HashMap<VirtualFile, MutableList<FileReader>>()
         // A re-read answer joins the one it supersedes, as the expansion used both.
         val used = ArrayList<Looked>()
         val transients = ArrayList<Transient>()
@@ -1040,7 +1050,7 @@ internal class ProjectModules(private val project: Project) {
             os = inputs.os,
             buildTarget = buildTarget,
             config = config,
-            files = runFiles(written, inputs, within, memo, stamps, reading = config != null, script = buildTarget?.script == true, { buildRead }, readBy) { transients += it },
+            files = runFiles(written, inputs, within, memo, stamps, reading = config != null, script = buildTarget?.script == true, { buildRead }, fileReaders) { transients += it },
             unregistered = { atom ->
                 buildTarget?.app != null && unregisteredNames.getOrPut(atom) { unregistered(file, atom, stamps) { transients += it } }
             },
@@ -1067,9 +1077,14 @@ internal class ProjectModules(private val project: Project) {
         val uncompiled = LoadedModules.uncompiledExports(expansion)?.let { Answer(it, ModuleStruct.Unreadable) }
         val transient = Transient.merged(transients + used.map(Looked::transient)).leaving(compiling)
 
+        val readBy = fileReaders.mapValues { (_, readers) -> readers.mapTo(HashSet()) { it.module } }
         val loaded = Loaded(inputs, modules, uncompiled, expansion.unfollowedRan, stamps, followedBy(expansion, modules), readBy)
 
-        val indexed = if (records) Indexed(expansion, envs!!.apply { seal() }, receivers!!, lowering, quoted!!.apply { seal() }) else null
+        val indexed = if (records) {
+            Indexed(expansion, envs!!.apply { seal() }, receivers!!, lowering, quoted!!.apply { seal() }, fileReaders)
+        } else {
+            null
+        }
 
         return Held(loaded, expansion, results, transient, indexed)
     }
@@ -1411,7 +1426,7 @@ internal class ProjectModules(private val project: Project) {
 
     /**
      * The project's files [from]'s run reaches by path, through [from]'s file system, with [stamps] gaining each read,
-     * and [readBy] each module whose body read a file's bytes; where it is [reading] config, it runs no file of the build.
+     * and [fileReaders] the code that read each file's bytes; where it is [reading] config, it runs no file of the build.
      */
     private fun runFiles(
         from: VirtualFile?,
@@ -1422,7 +1437,7 @@ internal class ProjectModules(private val project: Project) {
         reading: Boolean,
         script: Boolean,
         buildRead: () -> BuildRead?,
-        readBy: MutableMap<VirtualFile, MutableSet<CompiledIn>>,
+        fileReaders: MutableMap<VirtualFile, MutableList<FileReader>>,
         transient: (Transient) -> Unit,
     ): RunFiles {
         // A path means what it does on the SDK's machine, which this file system is only where `runPath` says.
@@ -1459,10 +1474,10 @@ internal class ProjectModules(private val project: Project) {
             }
 
             // The saved file, as Elixir's compile reads it: a keystroke doesn't move it.
-            override fun read(path: String, reader: CompiledIn?): ByteArray? {
+            override fun read(path: String, reader: FileReader?): ByteArray? {
                 val file = stamps.find(fileSystemOf(path), path) ?: return null
                 stamps.onDisk(file)
-                reader?.let { readBy.getOrPut(file, ::HashSet) += it }
+                reader?.let { fileReaders.getOrPut(file, ::ArrayList) += it }
                 reserveBits(0, file.length * 8)
 
                 // A file the IDE hasn't read is read from disk, where it may have grown since the VFS last saw its length.

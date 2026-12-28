@@ -3849,7 +3849,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                     }
                 }
 
-            override fun read(path: String, reader: ProjectModules.CompiledIn?): ByteArray = File(path).readBytes()
+            override fun read(path: String, reader: FileReader?): ByteArray = File(path).readBytes()
 
             override fun listing(path: String): DirectoryListing =
                 File(path).takeIf { it.isDirectory }?.let { directory ->
