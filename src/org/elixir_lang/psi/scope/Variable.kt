@@ -228,21 +228,12 @@ abstract class Variable : PsiScopeProcessor {
                     val unquoted = Unquote.unquotedArgument(match)
 
                     if (unquoted == null || unquoted !in match.finalArguments().orEmpty()) {
-                        val resolvedFinalArity = match.resolvedFinalArity()
-
-                        // UnqualifiedNorArgumentsCall prevents `foo()` from being treated as a variable.
-                        // resolvedFinalArity prevents `|> foo` from being counted as 0-arity
-                        when {
-                            match is UnqualifiedNoArgumentsCall<*> && resolvedFinalArity == 0 -> {
-                                executeOnVariable(match as PsiNamedElement, state)
-                            }
-                            (isInDeclaringScope(match, state) || macroInMatchPattern(match)) &&
-                                BindingPattern.binds(match) -> {
-                                /* macros uses in stab signatures see
-                                           @see https://github.com/elixir-lang/elixir/blob/0c9e72c8d7be3ee502c43762e0ccbbf244198aeb/lib/elixir/lib/stream/reducers.ex#L7 */
-                                match.finalArguments()?.let { execute(it, state) }
-                            }
-                            else -> executeOnValues(match, state)
+                        if ((isInDeclaringScope(match, state) || macroInMatchPattern(match)) && BindingPattern.binds(match)) {
+                            /* macros uses in stab signatures see
+                                       @see https://github.com/elixir-lang/elixir/blob/0c9e72c8d7be3ee502c43762e0ccbbf244198aeb/lib/elixir/lib/stream/reducers.ex#L7 */
+                            match.finalArguments()?.let { execute(it, state) }
+                        } else {
+                            executeOnValues(match, state)
                         }
                     } else {
                         null
