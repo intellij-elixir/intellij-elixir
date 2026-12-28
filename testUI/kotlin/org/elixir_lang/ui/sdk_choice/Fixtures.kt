@@ -360,11 +360,10 @@ internal fun Driver.toolManagersShowMise(): Pair<Boolean, Boolean> {
 }
 
 /**
- * `mix new` of [name] in the private home's projects, run with [homes]' A installs, and with [umbrella], `mix new` of its
- * apps `alpha` and `beta`; its folder.
+ * `mix new` of [name] in [root], by default the private home's projects, run with [homes]' A installs, and with [umbrella],
+ * `mix new` of its apps `alpha` and `beta`; its folder.
  */
-internal fun mixNew(homes: Homes, name: String, umbrella: Boolean = false): Path {
-    val root = NoScreen.projects
+internal fun mixNew(homes: Homes, name: String, umbrella: Boolean = false, root: Path = NoScreen.projects): Path {
     val mix = CliTool.MIX.getExecutableFilepath(homes.elixir.a)
     homes.run(root, mix, "new", name, *if (umbrella) arrayOf("--umbrella") else emptyArray())
     val project = root.resolve(name)

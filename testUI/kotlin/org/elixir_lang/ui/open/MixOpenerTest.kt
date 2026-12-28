@@ -220,9 +220,9 @@ private fun Driver.closeAllProjects(startProject: String?) {
 }
 
 /** A module's name and the path of its `.iml`. */
-private data class Module(val name: String, val iml: Path)
+internal data class Module(val name: String, val iml: Path)
 
-private fun Driver.modules(project: Project): List<Module> = withReadAction {
+internal fun Driver.modules(project: Project): List<Module> = withReadAction {
     utility(ModuleManagerRef::class).getInstance(project).getModules().map { Module(it.getName(), Path.of(it.getModuleFilePath())) }
 }
 
@@ -233,7 +233,7 @@ private fun Driver.moduleOutput(project: Project): Path? = withReadAction {
 }
 
 /** The title of every distinct modal dialog shown, polled from [start] until [stop]. */
-private class WindowWatcher(private val driver: Driver) {
+internal class WindowWatcher(private val driver: Driver) {
     private val modalTitles = CopyOnWriteArraySet<String?>()
 
     @Volatile
