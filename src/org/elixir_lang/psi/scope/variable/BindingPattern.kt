@@ -31,13 +31,14 @@ import org.elixir_lang.psi.impl.operatorTokenNode
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Match
+import org.elixir_lang.psi.operation.Type
 import org.elixir_lang.psi.operation.When
 import org.elixir_lang.psi.scope.Variable
 
 /**
  * A pattern binds every name written in it afresh: a clause signature, a definition head, the left of `<-` and `\\`, or
  * a tag's `:let`. What a pattern's `when` guard writes, what it pins with `^` and what an `unquote` in it unquotes is read, not
- * bound. Nor is what a map's braces read ([MapEntries.reads]).
+ * bound. Nor is what a map's braces read ([MapEntries.reads]), nor what follows a `::`.
  */
 object BindingPattern {
     /** The pattern that binds [element] afresh, or `null` when [element] is a read or an assignment. */
@@ -54,6 +55,7 @@ object BindingPattern {
                     return ancestor.takeUnless { isReadClauseHead(it) }
                 is ElixirAnonymousFunction -> return ancestor
                 is ElixirMapArguments -> if (MapEntries(ancestor).reads(element)) return null
+                is Type -> if (ancestor.rightOperand().holds(element)) return null
                 is InMatch -> ancestor.leftOperand()?.takeIf { it.holds(element) }?.let { return it }
                 is Call -> {
                     if (Unquote.isInUnquotedArgument(ancestor, element)) return null
@@ -92,6 +94,7 @@ object BindingPattern {
                     return !isReadClauseHead(ancestor)
                 is ElixirAnonymousFunction -> return true
                 is ElixirMapArguments -> if (MapEntries(ancestor).reads(element)) return false
+                is Type -> if (ancestor.rightOperand().holds(element)) return false
                 is Call -> {
                     if (Unquote.isInUnquotedArgument(ancestor, element)) return false
                     if (CallDefinitionClause.`is`(ancestor)) return CallDefinitionClause.head(ancestor).holds(element)
@@ -141,9 +144,9 @@ object BindingPattern {
         body.parent?.parent.let { it is ElixirParentheticalStab && it.stripAccessExpressionAndParentheses() !== it }
 
     /**
-     * Whether [element] is a value, and so a read: it is in what an `unquote` unquotes or a map's braces read, or on the
-     * right of the nearest match where that match is not itself inside a pattern, where both sides bind:
-     * `%{a: [_ | _] = x} = map` binds `x`.
+     * Whether [element] is a value, and so a read: it is in what an `unquote` unquotes or a map's braces read, after a
+     * `::`, or on the right of the nearest match where that match is not itself inside a pattern,
+     * where both sides bind: `%{a: [_ | _] = x} = map` binds `x`.
      */
     @RequiresReadLock
     fun isMatchRead(element: PsiElement): Boolean {
@@ -160,6 +163,7 @@ object BindingPattern {
                 is InMatch -> return !ancestor.leftOperand().holds(child)
                 // on the left of a match too, as in `%S{s | a: v} = x`
                 is ElixirMapArguments -> if (MapEntries(ancestor).reads(element)) return true
+                is Type -> if (ancestor.rightOperand().holds(element)) return true
                 // a clause pattern binds both sides of a match inside it
                 is ElixirStabNoParenthesesSignature, is ElixirStabParenthesesSignature ->
                     return isReadClauseHead(ancestor)

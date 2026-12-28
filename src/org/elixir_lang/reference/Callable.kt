@@ -37,6 +37,7 @@ import org.elixir_lang.psi.impl.declarations.UseScopeImpl
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.selector
 import org.elixir_lang.psi.impl.declarations.selfAndFollowingSiblingsSearchScope
 import org.elixir_lang.psi.impl.selfOrEnclosingMacroCall
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Addition
 import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Match
@@ -225,7 +226,7 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
         @Contract(pure = true)
         fun isBitStreamSegmentOption(element: PsiElement): Boolean =
             typeContext(element)
-                ?.takeIf { it.parent is ElixirBitString }
+                ?.takeIf(::isSegment)
                 ?.rightOperand()
                 ?.takeIf { PsiTreeUtil.isAncestor(it, element, false) }
                 ?.let { isBitStreamSegmentOptionDown(it, element) } == true
@@ -410,6 +411,16 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
             VariableReference.resolveSymbols(use)
                 .flatMap { listOfNotNull(it.declaration(), it.chainRootDeclaration()) }
                 .distinct()
+
+        /** Whether [type] is a bitstring's segment, as `b::binary-size(n)` is in `<<b::binary-size(n)>>`. */
+        @RequiresReadLock
+        private fun isSegment(type: Type): Boolean =
+            PsiTreeUtil.getParentOfType(type, ElixirBitString::class.java)?.children.orEmpty().any { segment ->
+                val written = segment.stripAccessExpressionAndParentheses()
+
+                // a generator's last segment is the left of its `<-`
+                ((written as? InMatch)?.leftOperand()?.stripAccessExpressionAndParentheses() ?: written) === type
+            }
 
         /**
          * Searches downward from `ancestor`, only returning true if `element` is a type, unit, size or

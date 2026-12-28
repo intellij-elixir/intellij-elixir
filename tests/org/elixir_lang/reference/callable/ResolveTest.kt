@@ -483,6 +483,28 @@ class ResolveTest : ExpanderSettingTestCase() {
         }
     }
 
+    /** Elixir reads a segment's built-in type before any function of its name. */
+    fun testABitstringSegmentsTypeBesideAFunctionOfItsNameHasNoDocumentation() {
+        val bodies = listOf(
+            "fn <<b::<caret>binary>> -> b end",
+            "fn <<(b::<caret>binary)>> -> b end",
+            "for <<b::<caret>binary <- v>>, do: b",
+            "for <<(b::<caret>binary) <- v>>, do: b",
+        )
+
+        eachExpander(module, testRootDisposable) {
+            val documented = bodies.filter { body ->
+                myFixture.configureByText(
+                    "m.ex",
+                    "defmodule M do\n  @doc \"Doc of binary/0.\"\n  def binary, do: 1\n\n  def run(v) do\n    $body\n  end\nend\n"
+                )
+                myFixture.quickDocumentationAtCaret(project) != null
+            }
+
+            assertEquals(emptyList<String>(), documented)
+        }
+    }
+
     /** A call in a macro's `do` block resolves to a function the macro's `quote` defines before `unquote(block)`. */
     fun testACallInAMacrosDoBlockResolvesToTheFunctionItsQuoteDefinesControl() =
         assertResolvesToTheInjectedHelper("defmacro with_helpers(x, do: block) do")
