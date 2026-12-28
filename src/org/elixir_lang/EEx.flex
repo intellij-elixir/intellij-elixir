@@ -25,6 +25,8 @@ import org.elixir_lang.eex.psi.Types;
 
 OPENING = "<%"
 CLOSING = "%>"
+LONG_COMMENT_OPENING = "<%!--"
+LONG_COMMENT_CLOSING = "--%>"
 
 COMMENT_MARKER = "#"
 EQUALS_MARKER = "="
@@ -32,7 +34,8 @@ EQUALS_MARKER = "="
 FORWARD_SLASH_MARKER = "/"
 PIPE_MARKER = "|"
 ESCAPED_OPENING = "<%%"
-PROCEDURAL_OPENING = {OPENING} " "
+// Every tag with no marker, whatever follows it
+PROCEDURAL_OPENING = {OPENING} ([^#=/|%!] | "!" [^\-] | "!-" [^\-])
 
 WHITE_SPACE = [\ \t\f\r\n]+
 ANY = [^]
@@ -41,14 +44,29 @@ ANY = [^]
 %state COMMENT
 %state ELIXIR
 %state MARKER_MAYBE
+%state LONG_COMMENT_MARKER, LONG_COMMENT
 
 %%
 
 <YYINITIAL> {
   {ESCAPED_OPENING} { return Types.ESCAPED_OPENING; }
+  {LONG_COMMENT_OPENING} { yypushback(3);
+                           yybegin(LONG_COMMENT_MARKER);
+                           return Types.OPENING; }
   {OPENING}         { yybegin(MARKER_MAYBE);
                       return Types.OPENING; }
   {ANY}             { return Types.DATA; }
+}
+
+<LONG_COMMENT_MARKER> {
+  "!--" { yybegin(LONG_COMMENT);
+          return Types.COMMENT_MARKER; }
+}
+
+<LONG_COMMENT> {
+  {LONG_COMMENT_CLOSING} { yybegin(WHITESPACE_MAYBE);
+                           return Types.CLOSING; }
+  {ANY}                  { return Types.COMMENT; }
 }
 
 <MARKER_MAYBE> {
@@ -79,8 +97,7 @@ ANY = [^]
 
 <WHITESPACE_MAYBE> {
   // Only completely whitespace before a procedural tag counts as whitespace
-  {WHITE_SPACE} / {PROCEDURAL_OPENING} { yybegin(YYINITIAL);
-                                         return TokenType.WHITE_SPACE; }
+  {WHITE_SPACE} / {PROCEDURAL_OPENING} { return TokenType.WHITE_SPACE; }
   {ANY}                                { handleInState(YYINITIAL); }
 }
 

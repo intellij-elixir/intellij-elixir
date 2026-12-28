@@ -14,7 +14,7 @@ import org.elixir_lang.sdk.PARSED_AS_ELIXIR
  * `M."fo\x6f"(1)` is under `foo`, and the file of `1 <~> 2` under `<~>`. Every other name is left to the platform's
  * words index.
  *
- * [SIGIL_MARKER] marks a file with a template sigil (`~H`, `~E`, `~L`), whatever the setting, for the reads in templates.
+ * [SIGIL_MARKER] marks a file with a template sigil (`~H`, `~E`, `~L`), for the reads in templates.
  * What the templates spell is [TemplateSpellingsIndex]'s.
  */
 internal class SpellingsIndex : ScalarIndexExtension<String>() {
@@ -30,7 +30,7 @@ internal class SpellingsIndex : ScalarIndexExtension<String>() {
          * Bumped when [Spellings.isFoundLiterally]'s global case or the marker changes, or the grammar or the level a
          * template's Elixir is parsed with.
          */
-        const val VERSION = 7
+        const val VERSION = 8
 
         const val SIGIL_MARKER = "~H"
     }

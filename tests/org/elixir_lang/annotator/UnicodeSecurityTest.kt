@@ -14,7 +14,6 @@ import org.elixir_lang.language_level.IDENTIFIER_LEGS
 import org.elixir_lang.language_level.elixir
 import org.elixir_lang.model.psi.config.withSigilInjection
 import org.elixir_lang.psi.SigilLine
-import org.elixir_lang.settings.ElixirExperimentalSettings
 
 /**
  * Expected outcomes were measured by running `Code.string_to_quoted/1` on every release from 1.12 to 1.20; a case whose
@@ -175,34 +174,26 @@ class UnicodeSecurityTest : LightTestCase() {
         assertInjectedElixirAt(source.indexOf("dmin"))
     }
 
-    /** As when a user injects Elixir into a non-template sigil, which a sigil host accepts once HTML injection is on. */
+    /** As when a user injects Elixir into a non-template sigil, which a sigil host accepts. */
     fun testElixirInjectedDirectlyIntoASigilIsNotChecked() {
-        val settings = ElixirExperimentalSettings.instance
-        val originalEnableHtmlInjection = settings.state.enableHtmlInjection
-        settings.state.enableHtmlInjection = true
+        InjectedLanguageManager.getInstance(project).registerMultiHostInjector(
+            object : MultiHostInjector {
+                override fun getLanguagesToInject(registrar: MultiHostRegistrar, context: PsiElement) {
+                    val text = context.text
+                    registrar
+                        .startInjecting(ElixirLanguage)
+                        .addPlace(null, null, context as PsiLanguageInjectionHost, TextRange(text.indexOf('(') + 1, text.lastIndexOf(')')))
+                        .doneInjecting()
+                }
 
-        try {
-            InjectedLanguageManager.getInstance(project).registerMultiHostInjector(
-                object : MultiHostInjector {
-                    override fun getLanguagesToInject(registrar: MultiHostRegistrar, context: PsiElement) {
-                        val text = context.text
-                        registrar
-                            .startInjecting(ElixirLanguage)
-                            .addPlace(null, null, context as PsiLanguageInjectionHost, TextRange(text.indexOf('(') + 1, text.lastIndexOf(')')))
-                            .doneInjecting()
-                    }
+                override fun elementsToInjectIn() = listOf(SigilLine::class.java)
+            },
+            testRootDisposable
+        )
+        val source = "~S(\u0430dmin = 1)"
 
-                    override fun elementsToInjectIn() = listOf(SigilLine::class.java)
-                },
-                testRootDisposable
-            )
-            val source = "~S(\u0430dmin = 1)"
-
-            assertNoErrors(elixir("1.20.0"), source)
-            assertInjectedElixirAt(source.indexOf("dmin"))
-        } finally {
-            settings.state.enableHtmlInjection = originalEnableHtmlInjection
-        }
+        assertNoErrors(elixir("1.20.0"), source)
+        assertInjectedElixirAt(source.indexOf("dmin"))
     }
 
     fun testCodeInjectedIntoATemplateSigilIsChecked() = myFixture.withSigilInjection {

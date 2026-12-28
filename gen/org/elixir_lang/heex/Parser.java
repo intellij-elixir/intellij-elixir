@@ -36,15 +36,24 @@ public class Parser implements PsiParser, LightPsiParser {
   }
 
   /* ********************************************************** */
-  // BRACE_OPENING EQUALS_MARKER ELIXIR BRACE_CLOSING
+  // BRACE_OPENING EQUALS_MARKER ELIXIR? BRACE_CLOSING
   public static boolean braces(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "braces")) return false;
     if (!nextTokenIs(b, BRACE_OPENING)) return false;
     boolean r;
     Marker m = enter_section_(b);
-    r = consumeTokens(b, 0, BRACE_OPENING, EQUALS_MARKER, ELIXIR, BRACE_CLOSING);
+    r = consumeTokens(b, 0, BRACE_OPENING, EQUALS_MARKER);
+    r = r && braces_2(b, l + 1);
+    r = r && consumeToken(b, BRACE_CLOSING);
     exit_section_(b, m, BRACES, r);
     return r;
+  }
+
+  // ELIXIR?
+  private static boolean braces_2(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "braces_2")) return false;
+    consumeToken(b, ELIXIR);
+    return true;
   }
 
   /* ********************************************************** */

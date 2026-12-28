@@ -12,9 +12,6 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock;
 public interface ElixirStabBody extends Quotable {
 
   @NotNull
-  List<ElixirEex> getEexList();
-
-  @NotNull
   List<ElixirEmptyParentheses> getEmptyParenthesesList();
 
   @NotNull

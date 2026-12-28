@@ -20,7 +20,6 @@ import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
 import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl.SelectionAndCaretMarkupApplyPolicy.UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY
 import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.enableExpander
-import org.elixir_lang.declaration.enableHtmlInjection
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderWarmUp
 import org.elixir_lang.expander.ExpansionResult
@@ -59,23 +58,21 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         assertEquals("settings: none\nsettings: offers ${userRoutes(compiled)}", coldThenWarm(row))
     }
 
-    /** With HEEx injection on, a `~p` in the `~H` of a generated LiveView is offered the router's routes under what precedes the caret. */
+    /** A `~p` in the `~H` of a generated LiveView is offered the router's routes under what precedes the caret. */
     fun testTheTildeHOfTheGeneratedLiveViewIsOfferedItsRoutes() {
         val compiled = demo() ?: return
-        enableHtmlInjection(myFixture.testRootDisposable)
         val row = Row("registration", "<.link navigate={~p\"/users/<caret>log-in\"}", path = "$LIVE/registration.ex")
         warm(row)
 
         assertEquals("registration: offers ${userRoutes(compiled)}", row(row))
     }
 
-    /** With HEEx injection on, a `~p` of only `/` in the `~H` of a written LiveView is offered every route of the generated router. */
+    /** A `~p` of only `/` in the `~H` of a written LiveView is offered every route of the generated router. */
     fun testATildePOfOnlyASlashInALiveViewsTildeHIsOfferedTheGeneratedRoutersRoutes() {
         val compiled = demo(
             "defmodule Caret do\n  use DemoWeb, :live_view\n  @debug_heex_annotations false\n\n  def render(assigns) do\n    ~H\"\"\"\n" +
                 "    <.link navigate={~p\"/\"}>x</.link>\n    \"\"\"\n  end\nend\n",
         ) ?: return
-        enableHtmlInjection(myFixture.testRootDisposable)
         val row = Row("in ~H", "navigate={~p\"/<caret>\"}")
         warm(row)
 
@@ -116,7 +113,6 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
             heredoc, indented past its terminator: none
             another sigil: none
             a string: none
-            in ~H, with HEEx injection off: none
             in .heex, from the module that embeds it: offers /users/:id /users/:id/edit /users/:id/posts/:post_id /users/register
         """.trimIndent()
         val actual = ROWS.joinToString("\n", transform = ::row)
@@ -144,19 +140,17 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         assertEquals("under a segment: $SHAPES_ROUTES", rowHeld(row))
     }
 
-    /** With HEEx injection on, a `~p` inside `~H` offers the routes of the router of the module holding the `~H`. */
+    /** A `~p` inside `~H` offers the routes of the router of the module holding the `~H`. */
     fun testATildePInsideTildeHOffersItsModulesRoutes() {
         demo() ?: return
-        enableHtmlInjection(myFixture.testRootDisposable)
         warm(ROWS[1])
 
         assertEquals("in ~H: $SHAPES_ROUTES", row(INJECTED))
     }
 
-    /** With HEEx injection on, a `~p` in an `<%= %>` tag inside `~H` offers its module's routes. */
+    /** A `~p` in an `<%= %>` tag inside `~H` offers its module's routes. */
     fun testATildePInATagInsideTildeHOffersItsModulesRoutes() {
         demo(inH(P_TAG)) ?: return
-        enableHtmlInjection(myFixture.testRootDisposable)
         val row = Row("in a tag in ~H", IN_P_TAG)
         warm(row)
 
@@ -166,7 +160,6 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
     /** A `~p` inside `~H` beside a tag whose text holds an operator offers its module's routes. */
     fun testATildePInsideTildeHBesideATagHoldingAnOperatorOffersItsModulesRoutes() {
         demo(inH(OPERATOR_TAG, LINK)) ?: return
-        enableHtmlInjection(myFixture.testRootDisposable)
         val row = Row("beside a tag in ~H", IN_LINK)
         warm(row)
 
@@ -176,7 +169,6 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
     /** Inside `~H`, a completion before the router is held offers nothing and warms it, and the next offers its routes. */
     fun testATildePInsideTildeHBeforeTheRouterIsHeldOffersNothingAndTheNextOffersItsRoutes() {
         demo() ?: return
-        enableHtmlInjection(myFixture.testRootDisposable)
 
         assertEquals("in ~H: none\nin ~H: $SHAPES_ROUTES", coldThenWarm(INJECTED))
     }
@@ -184,7 +176,6 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
     /** A `~H` outside any module has no module whose router a `~p` in it reads. */
     fun testATildePInsideTildeHOutsideAnyModuleOffersNothing() {
         demo() ?: return
-        enableHtmlInjection(myFixture.testRootDisposable)
         caller("import Phoenix.Component\n\n~H\"\"\"\n$IN_H_LINK\n\"\"\"\n", LOOSE)
         warm(ROWS[1])
 
@@ -653,7 +644,6 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
             Row("heredoc, indented past its terminator", "      /users/re<caret>\n"),
             Row("another sigil", "~s\"/users/<caret>\""),
             Row("a string", "\"/users/<caret>x\""),
-            Row("in ~H, with HEEx injection off", IN_P),
             Row("in .heex, from the module that embeds it", IN_P, path = HEEX),
         )
     }

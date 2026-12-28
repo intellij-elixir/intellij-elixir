@@ -13,7 +13,9 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiManager
 import com.intellij.psi.templateLanguages.TemplateLanguageFileViewProvider
 import com.intellij.testFramework.LightVirtualFile
+import com.intellij.util.text.TextRangeUtil
 import org.elixir_lang.heex.HeexLanguage
+import org.elixir_lang.injection.markdown.decodedParts
 import org.elixir_lang.injection.markdown.heredocLinesRangeInHost
 import org.elixir_lang.psi.ElixirSigilModifiers
 import org.elixir_lang.psi.Sigil
@@ -32,7 +34,7 @@ internal fun languageForSigil(sigilName: String): Language? {
     return when (sigilName) {
         "H" -> HeexLanguage.INSTANCE
         "E", "L" -> EexLanguage.INSTANCE
-        "r" -> RegExpLanguage.INSTANCE
+        "r" -> ElixirRegExpLanguage
         else -> null
     }
 }
@@ -45,7 +47,7 @@ internal fun sigilLanguage(host: PsiElement): Language? {
     // The last child, not `sigilModifiers`, which walks a heredoc's lines: a sigil's escaper asks once per place
     val modifiers = sigil.lastChild as? ElixirSigilModifiers
 
-    return if (language == RegExpLanguage.INSTANCE && modifiers?.textContains('x') == true) ExtendedRegExpLanguage else language
+    return if (language == ElixirRegExpLanguage && modifiers?.textContains('x') == true) ExtendedRegExpLanguage else language
 }
 
 /**
@@ -75,10 +77,26 @@ private val ELIXIR_LANGUAGES: Set<Language> = setOf(HeexLanguage.INSTANCE, EexLa
 /** Whether the injector fills a sigil named [sigilName] with a language that holds Elixir: HEEx or EEx. */
 internal fun sigilHoldsElixir(sigilName: String): Boolean = languageForSigil(sigilName) in ELIXIR_LANGUAGES
 
-/** What the injector fills a sigil with: [language], the [extension] it names the fragment with, and the [ranges] of the sigil it injects. */
-internal class SigilInjection(val language: Language, val extension: String?, val ranges: List<TextRange>)
+/**
+ * What the injector fills a sigil with: [language], the [extension] it names the fragment with, and the [ranges] of the
+ * sigil it injects. [interpolated] is `true` where those ranges leave out an interpolation that the language can't be
+ * read without.
+ */
+internal class SigilInjection(
+    val language: Language,
+    val extension: String?,
+    val ranges: List<TextRange>,
+    val interpolated: Boolean = false,
+)
 
-/** What the injector fills [sigil] with, or `null` for a sigil it leaves alone. It does not ask whether [sigil] is a host. */
+/** The `\` before each escaped terminator, which Elixir drops before the template is compiled. */
+private fun droppedBackslashes(sigil: Sigil): List<TextRange> =
+    decodedParts(sigil)
+        // A heredoc's indentation decodes to nothing, and the template's file keeps it
+        .filter { (_, text) -> text.isNotEmpty() }
+        .map { (range, text) -> TextRange(range.startOffset, range.endOffset - text.length) }
+
+/** What the injector fills [sigil] with, or `null` for a sigil it leaves alone. */
 internal fun sigilInjection(sigil: Sigil): SigilInjection? {
     val sigilName = sigil.sigilName()
     val language = sigilLanguage(sigil) ?: return null
@@ -98,16 +116,22 @@ internal fun sigilInjection(sigil: Sigil): SigilInjection? {
             hostRanges.flatMap { partsOutsideInterpolations(sigil, it) }
                 .filter { range -> buildString { escaper.decode(range, this) }.isNotEmpty() }
         }
-        else -> hostRanges
+        else -> {
+            val dropped = droppedBackslashes(sigil)
+
+            hostRanges.flatMap { TextRangeUtil.excludeRanges(it, dropped) }
+        }
     }
 
-    return if (ranges.isEmpty()) null else SigilInjection(language, fileExtensionForSigil(sigilName), ranges)
+    val interpolated = language.isKindOf(RegExpLanguage.INSTANCE) && interpolationRanges(sigil).isNotEmpty()
+
+    return if (ranges.isEmpty()) null else SigilInjection(language, fileExtensionForSigil(sigilName), ranges, interpolated)
 }
 
 internal class ElixirSigilInjector : MultiHostInjector {
     override fun getLanguagesToInject(registrar: MultiHostRegistrar, context: PsiElement) {
         val sigil = context as? Sigil ?: return
-        if (!sigil.isValid || !sigil.isValidHost) return
+        if (!sigil.isValid) return
         val injection = sigilInjection(sigil) ?: return
 
         LOG.debug { "injecting ${injection.language.displayName} into ${injection.ranges}" }

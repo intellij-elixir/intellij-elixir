@@ -344,19 +344,28 @@ public class ElixirParserUtil extends GeneratedParserUtilBase {
      * For one rule of the grammar only: the memo keys a failure by its token, not by the rule.
      */
     public static boolean once(@NotNull PsiBuilder builder, int level, @NotNull Parser rule) {
+        return once(builder, level, rule, ONCE);
+    }
+
+    /** {@link #once} for a second rule of the grammar, a template's, under a key of its own. */
+    public static boolean onceInTemplate(@NotNull PsiBuilder builder, int level, @NotNull Parser rule) {
+        return once(builder, level, rule, ONCE + 1);
+    }
+
+    private static boolean once(@NotNull PsiBuilder builder, int level, @NotNull Parser rule, int group) {
         GroupFailures failures = failures(builder);
         // skips the whitespace the rule's first token would, so every route to the rule has the same index
         builder.getTokenType();
-        long key = GroupFailures.key(ONCE, builder.rawTokenIndex());
+        long key = GroupFailures.key(group, builder.rawTokenIndex());
 
         if (failures.failed(key, level)) {
             return false;
         }
 
-        failures.enter(ONCE, key, level);
+        failures.enter(group, key, level);
         // the level of the rule that calls this one, so that remembering takes no room from the recursion limit
         boolean result = rule.parse(builder, level - 1);
-        failures.exit(ONCE, result);
+        failures.exit(group, result);
 
         return result;
     }

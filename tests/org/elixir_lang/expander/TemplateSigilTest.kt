@@ -30,7 +30,6 @@ import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.eachExpanderSetting
 import org.elixir_lang.declaration.enableExpander
-import org.elixir_lang.declaration.enableHtmlInjection
 import org.elixir_lang.declaration.underTheAssertionKey
 import org.elixir_lang.documentation.PLAIN_LINE
 import org.elixir_lang.documentation.quickDocumentationAtCaret
@@ -311,7 +310,6 @@ class TemplateSigilTest : LegSdkFixtureTestCase() {
      */
     fun testCompletionOfAStructsNameInAModuleTheTemplateDefinesOffersThatModule() {
         enableExpander(myFixture.testRootDisposable)
-        enableHtmlInjection(myFixture.testRootDisposable)
         caller(
             "defmodule Sigils do\n  defmacro sigil_H(_, _), do: nil\nend\n",
             "lib/sigils.ex",
@@ -423,7 +421,6 @@ class TemplateSigilTest : LegSdkFixtureTestCase() {
      */
     fun testAStructOfAModuleWhoseRunStopsAtTheTildeHIsUnknownInIt() {
         enableExpander(myFixture.testRootDisposable)
-        enableHtmlInjection(myFixture.testRootDisposable)
         caller(
             "defmodule Sigils do\n  defmacro sigil_H(_, _), do: quote(do: Sigils.sent())\n\n  defmacro sent do\n    :erlang.send(:erlang.self(), :sent)\n" +
                 "    receive do :sent -> 1 after 0 -> 1 end\n  end\nend\n",
@@ -447,7 +444,6 @@ class TemplateSigilTest : LegSdkFixtureTestCase() {
     /** Reading what the calls before a name may alias reads each module name once, not once for each call after it. */
     fun testEachModuleNameBeforeANameIsReadOnce() {
         enableExpander(myFixture.testRootDisposable)
-        enableHtmlInjection(myFixture.testRootDisposable)
         caller("defmodule Sigils do\n  defmacro sigil_H(_, _), do: quote(do: (alias A.B; B))\nend\n", "lib/sigils.ex")
         val calls = 40
         val file = caller(
@@ -608,12 +604,11 @@ class TemplateSigilTest : LegSdkFixtureTestCase() {
                 "  def render(assigns) do\n    ~H\"\"\"\n    $template\n    \"\"\"\n  end\n\n  $body\nend\n",
         )
 
-    /** The demo's files as the module's, with the expander and `~H` injection on; `null` on a leg other than its lock's. */
+    /** The demo's files as the module's, with the expander on; `null` on a leg other than its lock's. */
     private fun demo(): PhoenixRouterFixture.Compiled? =
         phoenixDemo()?.also {
             (myFixture as CodeInsightTestFixtureImpl).setSelectionAndCaretMarkupApplyPolicy(UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY)
             enableExpander(myFixture.testRootDisposable)
-            enableHtmlInjection(myFixture.testRootDisposable)
         }
 
     private fun psi(path: String): PsiFile = PsiManager.getInstance(project).findFile(file(path))!!

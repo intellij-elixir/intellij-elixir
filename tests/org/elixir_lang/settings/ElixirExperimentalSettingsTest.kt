@@ -1,8 +1,10 @@
 package org.elixir_lang.settings
 
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.util.JDOMUtil
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.util.ui.UIUtil
+import com.intellij.util.xmlb.XmlSerializer
 import org.elixir_lang.junit.LightTestCase
 
 class ElixirExperimentalSettingsTest : LightTestCase() {
@@ -36,9 +38,19 @@ class ElixirExperimentalSettingsTest : LightTestCase() {
     fun testDefaults() {
         val defaults = ElixirExperimentalSettings.State()
 
-        assertFalse("HTML injection", defaults.enableHtmlInjection)
         assertFalse("status bar widget", defaults.enableStatusBarWidget)
         assertTrue("Mix deps check", defaults.enableMixDepsCheck)
+    }
+
+    fun testAStoredInjectionSettingIsIgnored() {
+        val stored = JDOMUtil.load(
+            """<state><option name="enableHtmlInjection" value="true"/><option name="enableExpander" value="true"/></state>"""
+        )
+
+        val state = XmlSerializer.deserialize(stored, ElixirExperimentalSettings.State::class.java)
+
+        assertTrue("the expander", state.enableExpander)
+        assertTrue("Mix deps check", state.enableMixDepsCheck)
     }
 
     fun testTheFirstLoadPublishesNothing() {

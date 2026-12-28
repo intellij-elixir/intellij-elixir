@@ -332,7 +332,6 @@ org.elixir_lang.heex.reference.HeexComponentTargetTest	5
 org.elixir_lang.heex.reference.HeexEmbeddedCallFindUsagesTest	6
 org.elixir_lang.heex.xml.HeexAttributeDescriptorsProviderTest	1
 org.elixir_lang.help.HelpTopicTest	1
-org.elixir_lang.injection.HtmlInjectionToggleHeavyTest	2
 org.elixir_lang.injection.RegexSigilInjectionTest	2
 org.elixir_lang.injection.SigilHeredocIndentationInjectionTest	4
 org.elixir_lang.injection.markdown.DocumentationBackspaceTest	18

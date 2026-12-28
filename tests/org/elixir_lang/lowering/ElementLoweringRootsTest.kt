@@ -10,7 +10,6 @@ import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.injection.ElixirSigilInjector
 import org.elixir_lang.psi.ElementFactory
 import org.elixir_lang.psi.HeredocLiteral
-import org.elixir_lang.settings.ElixirExperimentalSettings
 
 /** [ElementLowering] on each kind of file root the IDE lowers elements in. */
 class ElementLoweringRootsTest : PlatformTestCase() {
@@ -55,21 +54,13 @@ class ElementLoweringRootsTest : PlatformTestCase() {
     }
 
     fun testTemplateSigil() {
-        val settings = ElixirExperimentalSettings.instance
-        val original = settings.state.enableHtmlInjection
-        settings.state.enableHtmlInjection = true
+        InjectedLanguageManager.getInstance(project).registerMultiHostInjector(ElixirSigilInjector(), testRootDisposable)
+        myFixture.configureByFile("sigil.ex")
+        val injected = InjectedLanguageManager.getInstance(project)
+            .findInjectedElementAt(myFixture.file, myFixture.file.text.indexOf(":b"))
+            ?.containingFile
 
-        try {
-            InjectedLanguageManager.getInstance(project).registerMultiHostInjector(ElixirSigilInjector(), testRootDisposable)
-            myFixture.configureByFile("sigil.ex")
-            val injected = InjectedLanguageManager.getInstance(project)
-                .findInjectedElementAt(myFixture.file, myFixture.file.text.indexOf(":b"))
-                ?.containingFile
-
-            RootGoldens.assertQuotes("sigil", injected?.viewProvider?.getPsi(ElixirLanguage))
-        } finally {
-            settings.state.enableHtmlInjection = original
-        }
+        RootGoldens.assertQuotes("sigil", injected?.viewProvider?.getPsi(ElixirLanguage))
     }
 
     fun testCompletionCopy() {

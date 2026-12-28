@@ -22,7 +22,6 @@ import org.elixir_lang.code_insight.searchTargetsAtCaret
 import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaretInScope
 import org.elixir_lang.code_insight.usageViewUsagesAtCaret
 import org.elixir_lang.declaration.ExpanderSettingTestCase
-import org.elixir_lang.declaration.enableHtmlInjection
 import org.elixir_lang.heex.reference.heexSigilModuleText
 import org.elixir_lang.injection.ElixirSigilInjector
 import org.elixir_lang.psi.call.Call
@@ -254,7 +253,6 @@ class HighlightUsagesInFileTest : ExpanderSettingTestCase() {
     }
 
     private fun templateSigilInjection() {
-        enableHtmlInjection(testRootDisposable)
         InjectedLanguageManager.getInstance(project).registerMultiHostInjector(ElixirSigilInjector(), testRootDisposable)
     }
 

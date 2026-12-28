@@ -3,7 +3,6 @@ package org.elixir_lang.model.psi.words
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.language_level.elixir
-import org.elixir_lang.settings.ElixirExperimentalSettings
 
 /** The atoms a file spells where the platform's literal word search for them finds nothing. */
 class SpellingsIndexTest : PlatformTestCase() {
@@ -50,19 +49,9 @@ class SpellingsIndexTest : PlatformTestCase() {
         assertKey("@cafe\u0301[:caf\u00e9]", "caf\u00e9")
     }
 
-    /** The marker is a key whatever the setting, as the reads inside templates look files up by it. */
+    /** The marker is a key, as the reads inside templates look files up by it. */
     fun testSigilIsMarked() {
-        val original = ElixirExperimentalSettings.instance.state.enableHtmlInjection
-
-        try {
-            for (on in listOf(true, false)) {
-                ElixirExperimentalSettings.instance.state.enableHtmlInjection = on
-
-                assertTrue("`~H` is not a key with the setting $on", SpellingsIndex.SIGIL_MARKER in keys(sigil("{M.\"fo\\x6f\"(1)}")))
-            }
-        } finally {
-            ElixirExperimentalSettings.instance.state.enableHtmlInjection = original
-        }
+        assertTrue("`~H` is not a key", SpellingsIndex.SIGIL_MARKER in keys(sigil("{M.\"fo\\x6f\"(1)}")))
     }
 
     fun testPlainSigilIsMarked() {

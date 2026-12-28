@@ -1,5 +1,12 @@
 package org.elixir_lang.heex
 
+import com.intellij.openapi.actionSystem.IdeActions
+import com.intellij.openapi.editor.colors.EditorColorsManager
+import com.intellij.openapi.editor.highlighter.EditorHighlighter
+import com.intellij.openapi.editor.highlighter.EditorHighlighterFactory
+import com.intellij.openapi.editor.highlighter.HighlighterClient
+import com.intellij.openapi.editor.impl.DocumentImpl
+import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.testFramework.LexerTestCase
 import org.elixir_lang.PlatformTestCase
 
@@ -94,6 +101,101 @@ class HeexHighlighterTest : PlatformTestCase() {
         val failures = rows.mapNotNull { (row, last) ->
             val tokens = printTokens(row)
             if (tokens.trimEnd().endsWith(last)) null else "$row:\n$tokens"
+        }
+
+        assertEmpty(failures.joinToString("\n"), failures)
+    }
+
+    private val page = """
+        <%!-- top --%>
+        <div id={@id} class="flex gap-2" :if={%{a: 1}}>
+          <%= if @a do %>
+            <.button kind="x" on={fn -> {1, 2} end}>Go {@name}</.button>
+          <% else %>
+            text <b>bold</b> <br/>
+          <% end %>
+          <!-- note {x} -->
+          <Foo.bar :let={y} a='q'>{y}</Foo.bar>
+        </div>
+        <style>.a { color: red; }</style>
+        <script>let a = {b: 1};</script>
+
+    """.trimIndent()
+
+    /** After any edit the colours are those of the same text opened afresh. */
+    fun testColoursAfterAnEdit() {
+        val typed = listOf(
+            "<%!-- c --%>", "<!-- c -->", "{f(%{a: 1})}", "<% x %>", "<%x%>", "<%\nx %>", "<%= x %>", " class=\"a b\"",
+            "<Foo.link a={1}>", "</Foo.link>", "</b{@a}>", "<style>a{b:c}</style>", "<script>let a = {b: 1}</script>",
+        )
+        val failures = mutableListOf<String>()
+
+        for (extension in listOf("html.heex", "html.eex")) for (text in typed) {
+            for (place in listOf("text ", "<b", "Go ", "<% else %>\n    ", "bar>\n")) {
+                myFixture.configureByText("page.$extension", page)
+                myFixture.editor.caretModel.moveToOffset(page.indexOf(place) + place.length)
+
+                fun check(edit: String) {
+                    val live = tokens(myFixture.editor.highlighter)
+                    val fresh = EditorHighlighterFactory.getInstance()
+                        .createEditorHighlighter(project, myFixture.file.virtualFile)
+                        .also { it.setText(myFixture.editor.document.immutableCharSequence) }
+                    if (live != tokens(fresh)) failures += "$extension: $edit `$text` after `$place`"
+                }
+
+                for (char in text) {
+                    myFixture.type(char)
+                    check("typing `$char` of")
+                }
+                repeat(text.length) {
+                    myFixture.type('\b')
+                    check("deleting")
+                }
+                CopyPasteManager.copyTextToClipboard(text)
+                myFixture.performEditorAction(IdeActions.ACTION_EDITOR_PASTE)
+                check("pasting")
+                myFixture.performEditorAction(IdeActions.ACTION_UNDO)
+                check("undoing the paste of")
+            }
+        }
+
+        assertEmpty(failures.joinToString("\n"), failures)
+    }
+
+    private fun tokens(highlighter: EditorHighlighter): List<String> {
+        val iterator = highlighter.createIterator(0)
+        return buildList {
+            while (!iterator.atEnd()) {
+                add("${iterator.start}-${iterator.end} ${iterator.tokenType} ${iterator.textAttributesKeys.toList()}")
+                iterator.advance()
+            }
+        }
+    }
+
+    /** Typing in one place reads none of the page after it again. */
+    fun testTypingColoursNothingFarAway() {
+        val file = myFixture.addFileToProject("page.html.heex", "").virtualFile
+        val highlighter = object : TemplateHighlighter(project, file, EditorColorsManager.getInstance().globalScheme) {
+            // The highlighter leaves its lexer at the token it stopped reading at.
+            fun readTo() = lexer.tokenStart
+        }
+        val document = DocumentImpl(page.repeat(20), true)
+        highlighter.setEditor(object : HighlighterClient {
+            override fun getProject() = this@HeexHighlighterTest.project
+            override fun getDocument() = document
+            override fun repaint(start: Int, end: Int) = Unit
+        })
+        highlighter.setText(document.immutableCharSequence)
+        document.addDocumentListener(highlighter)
+        val failures = mutableListOf<String>()
+
+        for (place in listOf("bold", "@name", "kind=\"x", "color: ")) {
+            var offset = document.text.indexOf(place, document.textLength / 2) + place.length
+            for (char in "abc") {
+                document.insertString(offset++, char.toString())
+                val end = highlighter.readTo()
+                if (end !in offset..offset + page.length) failures += "`$char` after `$place` at $offset read to $end of ${document.textLength}"
+            }
         }
 
         assertEmpty(failures.joinToString("\n"), failures)

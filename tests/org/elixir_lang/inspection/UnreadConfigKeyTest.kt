@@ -13,11 +13,9 @@ import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.expander.ConfigHeavyTestCase
 import org.elixir_lang.expander.LegSdk
 import org.elixir_lang.expander.edit
-import org.elixir_lang.injection.PsiLanguageInjectionHost
 import org.elixir_lang.mix.project.mixExsReturning
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
-import org.elixir_lang.model.psi.config.withSigilInjection
 import org.elixir_lang.model.psi.config.withSourceLibrary
 import java.io.File
 import java.util.concurrent.Callable
@@ -219,34 +217,16 @@ class UnreadConfigKeyTest : PlatformTestCase() {
         assertEquals(emptyList<String>(), templateReported())
     }
 
-    fun testReadAfterTheTemplateAliasesApplicationAwayInAnInjectedTemplateIsNotReported() {
-        aliasedAway()
-
-        assertEquals(emptyList<String>(), myFixture.withSigilInjection { reported("config :my_app, retries: 3") })
-    }
-
     fun testReadThroughTheTemplatesAliasOfApplicationIsNotReported() {
         reads("def render(assigns), do: ~E\"<% alias Application, as: App %><%= App.get_env(:my_app, :retries) %>\"")
 
         assertEquals(emptyList<String>(), templateReported())
     }
 
-    fun testReadThroughTheTemplatesAliasOfApplicationInAnInjectedTemplateIsNotReported() {
-        reads("def render(assigns), do: ~E\"<% alias Application, as: App %><%= App.get_env(:my_app, :retries) %>\"")
-
-        assertEquals(emptyList<String>(), myFixture.withSigilInjection { reported("config :my_app, retries: 3") })
-    }
-
     fun testReadThroughTheTemplatesImportOfApplicationIsNotReported() {
         reads("def render(assigns), do: ~E\"<% import Application %><%= get_env(:my_app, :retries) %>\"")
 
         assertEquals(emptyList<String>(), templateReported())
-    }
-
-    fun testReadThroughTheTemplatesImportOfApplicationInAnInjectedTemplateIsNotReported() {
-        reads("def render(assigns), do: ~E\"<% import Application %><%= get_env(:my_app, :retries) %>\"")
-
-        assertEquals(emptyList<String>(), myFixture.withSigilInjection { reported("config :my_app, retries: 3") })
     }
 
     fun testOwnAppWithErlangSourceIsNotJudged() {
@@ -326,12 +306,8 @@ class UnreadConfigKeyTest : PlatformTestCase() {
         return reported()
     }
 
-    /** [reported] for `:retries`, where sigils are not injection hosts, so a template's reads are found without injected PSI. */
-    private fun templateReported(): List<String> {
-        assertFalse(PsiLanguageInjectionHost.sigilsAreHosts())
-
-        return reported("config :my_app, retries: 3")
-    }
+    /** [reported] for `:retries`. */
+    private fun templateReported(): List<String> = reported("config :my_app, retries: 3")
 
     /** The keys this inspection reports in the open file. */
     private fun reported(): List<String> {

@@ -2,7 +2,6 @@ package org.elixir_lang.code_insight.completion
 
 import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.declaration.enableExpander
-import org.elixir_lang.declaration.enableHtmlInjection
 
 /**
  * Where the expander has no inputs, in a file with no SDK and in a template's Elixir view, completion at an unqualified
@@ -76,7 +75,6 @@ class NoInputsCompletionTest : ExpanderSettingTestCase() {
     }
 
     fun testInASigilKernelsNamesKeepTheirRowsWithTheExpanderOn() = withTheExpanderOn {
-        enableHtmlInjection(testRootDisposable)
         myFixture.addFileToProject("p3.ex", MAX)
 
         assertEquals(
@@ -117,7 +115,6 @@ class NoInputsCompletionTest : ExpanderSettingTestCase() {
     }
 
     fun testInASigilAnAtomNamedModulesNamesAreOfferedWhereTheModuleAroundItImportsIt() = withTheExpanderOn {
-        enableHtmlInjection(testRootDisposable)
         myFixture.addFileToProject("atom.ex", "defmodule :zorb_atom do\n  def zorb_it(a), do: a\nend\n")
         fun sigil(module: String, import: String) =
             "defmodule $module do\n  $import\n\n  def render(assigns) do\n    ~H\"\"\"\n    <p><%= zorb<caret> %></p>\n" +

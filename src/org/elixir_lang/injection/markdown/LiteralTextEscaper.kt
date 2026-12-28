@@ -127,43 +127,6 @@ class LiteralTextEscaper(parent: Parent, private val decodesTemplates: Boolean =
     }
 
     /**
-     * Each part of [sigil]'s text that decodes to other text, by its range in the host, in order: an escape in its body,
-     * and the indentation of a heredoc line, which decodes to none. They are collected once per language level, until
-     * the file changes.
-     */
-    private fun decodedParts(sigil: Sigil): List<Pair<TextRange, String>> =
-        CachedValuesManager.getCachedValue(sigil) {
-            CachedValueProvider.Result.create(ConcurrentHashMap<ElixirLanguageLevel, List<Pair<TextRange, String>>>(), sigil)
-        }.computeIfAbsent(ElixirLanguageLevelResolver.languageLevelFor(sigil)) { languageLevel ->
-            val hostStart = sigil.textRange.startOffset
-
-            buildList {
-                fun addEscapes(body: Body) {
-                    body.node.getChildren(null).mapNotNullTo(this) { node ->
-                        sigilEscape(sigil, Piece(node.elementType, node.text, node), languageLevel)
-                            ?.takeIf { it != node.text }
-                            ?.let { node.textRange.shiftLeft(hostStart) to it }
-                    }
-                }
-
-                when (sigil) {
-                    is SigilLine -> addEscapes(sigil.body)
-                    is SigilHeredocLiteral -> {
-                        val indentation = sigil.heredocPrefix.textLength
-
-                        // A line's indentation comes before its body's escapes, so the parts stay in host order
-                        for (line in sigil.heredocLineList) {
-                            val textStart = line.decodedTextStart(indentation)
-
-                            if (textStart > 0) add(TextRange.from(line.textRangeInParent.startOffset, textStart) to "")
-                            addEscapes(line.body)
-                        }
-                    }
-                }
-            }
-        }
-
-    /**
      * The [parts] [rangeInsideHost] covers: an escape wholly inside it, and an indentation, which decodes to nothing, as
      * far as the range covers it.
      */
@@ -207,3 +170,40 @@ class LiteralTextEscaper(parent: Parent, private val decodesTemplates: Boolean =
             .filterNot { it.isEmpty }
     }
 }
+
+/**
+ * Each part of [sigil]'s text that decodes to other text, by its range in the host, in order: an escape in its body,
+ * and the indentation of a heredoc line, which decodes to none. They are collected once per language level, until
+ * the file changes.
+ */
+internal fun decodedParts(sigil: Sigil): List<Pair<TextRange, String>> =
+    CachedValuesManager.getCachedValue(sigil) {
+        CachedValueProvider.Result.create(ConcurrentHashMap<ElixirLanguageLevel, List<Pair<TextRange, String>>>(), sigil)
+    }.computeIfAbsent(ElixirLanguageLevelResolver.languageLevelFor(sigil)) { languageLevel ->
+        val hostStart = sigil.textRange.startOffset
+
+        buildList {
+            fun addEscapes(body: Body) {
+                body.node.getChildren(null).mapNotNullTo(this) { node ->
+                    sigilEscape(sigil, Piece(node.elementType, node.text, node), languageLevel)
+                        ?.takeIf { it != node.text }
+                        ?.let { node.textRange.shiftLeft(hostStart) to it }
+                }
+            }
+
+            when (sigil) {
+                is SigilLine -> sigil.body?.let { addEscapes(it) }
+                is SigilHeredocLiteral -> {
+                    val indentation = sigil.heredocPrefix.textLength
+
+                    // A line's indentation comes before its body's escapes, so the parts stay in host order
+                    for (line in sigil.heredocLineList) {
+                        val textStart = line.decodedTextStart(indentation)
+
+                        if (textStart > 0) add(TextRange.from(line.textRangeInParent.startOffset, textStart) to "")
+                        addEscapes(line.body)
+                    }
+                }
+            }
+        }
+    }

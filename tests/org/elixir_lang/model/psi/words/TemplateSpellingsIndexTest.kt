@@ -1,27 +1,15 @@
 package org.elixir_lang.model.psi.words
 
 import org.elixir_lang.PlatformTestCase
-import org.elixir_lang.settings.ElixirExperimentalSettings
 
 /** The atoms a file's templates spell where the platform's literal word search for them finds nothing. */
 class TemplateSpellingsIndexTest : PlatformTestCase() {
-    private var originalEnableHtmlInjection = false
-
-    override fun setUp() {
-        super.setUp()
-        originalEnableHtmlInjection = ElixirExperimentalSettings.instance.state.enableHtmlInjection
-        ElixirExperimentalSettings.instance.state.enableHtmlInjection = true
-    }
-
-    override fun tearDown() {
-        try {
-            ElixirExperimentalSettings.instance.state.enableHtmlInjection = originalEnableHtmlInjection
-        } finally {
-            super.tearDown()
-        }
-    }
-
     fun testEscapedNameIsAKey() = assertKey(sigil("{M.\"fo\\x6f\"(1)}"), "foo")
+
+    fun testEscapedNameAfterAnEscapedTerminatorIsAKey() = assertKey(
+        "defmodule C do\n  def render(assigns) do\n    ~H\"{M.\\\"fo\\x6f\\\"(1)}\"\n  end\nend\n",
+        "foo"
+    )
 
     fun testOperatorIsAKey() = assertKey(sigil("{1 <~> 2}"), "<~>")
 
@@ -49,24 +37,6 @@ class TemplateSpellingsIndexTest : PlatformTestCase() {
 
     /** What a file's own Elixir spells is [SpellingsIndex]'s. */
     fun testHostElixirIsNotAKey() = assertNotKey("M.\"fo\\x6f\"(1)", "foo")
-
-    fun testSettingOffStoresNothing() {
-        ElixirExperimentalSettings.instance.state.enableHtmlInjection = false
-
-        assertEquals(emptySet<String>(), keys(sigil("{M.\"fo\\x6f\"(1)}")))
-    }
-
-    /** A change of the setting is a change of version, so the index is rebuilt at the next start too. */
-    fun testVersionCarriesTheSetting() {
-        val on = TemplateSpellingsIndex().version
-
-        ElixirExperimentalSettings.instance.state.enableHtmlInjection = false
-
-        val off = TemplateSpellingsIndex().version
-
-        assertEquals("on is off + 1", off + 1, on)
-        assertEquals("off is even", 0, off % 2)
-    }
 
     private fun assertKey(text: String, key: String) {
         val keys = keys(text)

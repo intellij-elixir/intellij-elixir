@@ -20,30 +20,16 @@ import org.elixir_lang.code_insight.nonDeclarationUsageCountAtCaret
 import org.elixir_lang.intellij_elixir.refactoring.InPlaceSymbolRenameTestCase
 import org.elixir_lang.psi.SigilHeredocLiteral
 import org.elixir_lang.psi.SigilLine
-import org.elixir_lang.settings.ElixirExperimentalSettings
 import org.intellij.lang.regexp.RegExpLanguage
 
 /**
  * Tests for regex sigil injection to ensure interpolation doesn't cause false warnings
  */
 class RegexSigilInjectionTest : InPlaceSymbolRenameTestCase() {
-    private var originalEnableHtmlInjection = false
-
     override fun setUp() {
         super.setUp()
-        val settings = ElixirExperimentalSettings.instance
-        originalEnableHtmlInjection = settings.state.enableHtmlInjection
-        settings.state.enableHtmlInjection = true
         HeadlessDataManager.fallbackToProductionDataManager(myFixture.testRootDisposable)
         ensureSigilInjectorRegistered()
-    }
-
-    override fun tearDown() {
-        try {
-            ElixirExperimentalSettings.instance.state.enableHtmlInjection = originalEnableHtmlInjection
-        } finally {
-            super.tearDown()
-        }
     }
 
     /**
@@ -460,12 +446,7 @@ class RegexSigilInjectionTest : InPlaceSymbolRenameTestCase() {
         assertTrue("Expected the sigil's text:\n${wrong.joinToString("\n")}", wrong.isEmpty())
     }
 
-    fun testWhatPcreRefusesIsReported() = assertProblems(
-        expected = true,
-        listOf(
-            "~r/a(/", "~r/[a-\\d]/", "~r/a{3,2}/", "~r/[]/", "~r/\\p{Foo}/u", "~r/[[:foo:]]/", "~r/a\\1/", "~r/(?:a)\\1/",
-        )
-    )
+    fun testWhatPcreRefusesIsReported() = assertProblems(expected = true, REFUSED)
 
     fun testExtendedModifier() = assertProblems(
         expected = false,
@@ -473,7 +454,7 @@ class RegexSigilInjectionTest : InPlaceSymbolRenameTestCase() {
     )
 
     fun testWhatPcreRefusesIsReportedWithTheExtendedModifier() =
-        assertProblems(expected = true, listOf("~r/a(/x", "~r/a # b\n (/x", "~r/a\\1/x"))
+        assertProblems(expected = true, listOf("~r/a # b\n (/x") + REFUSED.map { it + "x" })
 
     fun testWithoutTheExtendedModifier() = assertProblems(expected = true, listOf("~r/a  b/", "~r/a  b/i", "~r\"\"\"\na  b # c (\nd\n\"\"\""))
 
@@ -493,6 +474,101 @@ class RegexSigilInjectionTest : InPlaceSymbolRenameTestCase() {
 
         assertTrue("Opened, then `x` typed and deleted twice:\n${wrong.joinToString("\n")}", wrong.isEmpty())
     }
+
+    fun testInterpolationInAClass() = assertNoErrors(
+        listOf(
+            "~r/[#{x}]+/", "~r/[^#{x}]/", "~r/#{x}+/", "~r/^[#{x}]+\\z/", "~r/\\x#{n}/", "~r\"\"\"\n[#{x}]+\n\"\"\"",
+            "~r/[a#{x}-z]/", "~r/(#{x})/",
+        )
+    )
+
+    fun testARegexWithNoInterpolationKeepsItsErrors() {
+        val failures = listOf("~r/[a/", "~r/a(/", "~r/a{3,2}/", "~r\"\"\"\n[^a\n\"\"\"").mapIndexedNotNull { index, sigil ->
+            myFixture.configureByText("k$index.ex", "x = $sigil\n")
+
+            "$sigil shows no error".takeIf { errors().isEmpty() }
+        }
+
+        assertEmpty(failures.joinToString("\n"), failures)
+    }
+
+    fun testErrorsReturnWhenTheInterpolationIsDeleted() {
+        myFixture.configureByText("t.ex", "x = ~r/a(#{x}<caret>/\n")
+        assertEmpty("With the interpolation", errors())
+
+        repeat("#{x}".length) { myFixture.type('\b') }
+
+        assertNotEmpty(errors())
+    }
+
+    /** A documentation code block's host is a sigil under `~S`. */
+    fun testADocumentationCodeBlockKeepsItsErrors() {
+        val failures = listOf("", "~S").mapIndexedNotNull { index, sigil ->
+            myFixture.configureByText(
+                "d$index.ex",
+                "defmodule D$index do\n  @doc $sigil\"\"\"\n      @type t :: \"a\"\n  \"\"\"\n  def a, do: 1\nend\n",
+            )
+            val shown = errors()
+
+            "@doc $sigil\"\"\" shows $shown".takeIf { "Char Lists and Strings aren't allowed in types" !in shown }
+        }
+
+        assertEmpty(failures.joinToString("\n"), failures)
+    }
+
+    fun testPcreForms() {
+        val forms = listOf(
+            "\\p{Latin}", "\\p{Greek}+", "\\P{Latin}", "\\p{old italic}", "\\p{XID_Start}\\p{XID_Continue}*",
+            "\\p{Script=Latin}", "\\p{sc:Latn}", "\\p{bc=L}", "\\p{Xan}", "\\p{Any}", "\\p{Alphabetic}", "\\p{L&}", "\\p{^L&}",
+            "[[:alpha:]\\p{L&}]",
+        ).map { "~r/$it/u" } + listOf(
+            "(*ANYCRLF)a", "(*UTF)a|b", "(*UTF)(*UCP)(*CRLF)a", "(*LIMIT_MATCH=10)a",
+            "a(*SKIP)(*FAIL)|b", "\\((*FAIL)", "a(*F)", "(*ACCEPT)a", "a(*ACCEPT)?", "a(*COMMIT:x)b", "a(*MARK:x)b", "a(*:x)b",
+            "((*FAIL))", "(?<=(*FAIL))a", " (*FAIL) | b",
+            "\\N", "(?#x)\\N", "\\N{2}", "\\N+\\N{2,3}", "a|\\N", "$\\N", "(?<=\\N)a",
+            "(a)\\g-1", "(?<n>a)\\g{n}", "(?<n>a)\\k{n}",
+            "a(?R)?b", "a(?0)?b", "((?R))|a",
+            "[(*FAIL)]", "\\\\p{Nope}", "\\Q\\N(?R)(*FAIL)\\E",
+        ).map { "~r/$it/" }
+
+        assertNoErrors(forms + forms.map { it + "x" })
+    }
+
+    /** `\1` ahead of its group and a property in a class raise no error. */
+    fun testAForwardReferenceAndAPropertyInAClass() =
+        assertNoErrors(listOf("~r/\\1(a)/", "~r/\\1(a)/x", "~r/[\\p{L&}]/", "~r/[\\p{L&}]/x"))
+
+    fun testPropertyNames() {
+        fun read(file: String) = checkNotNull(javaClass.getResource("/org/elixir_lang/injection/$file"))
+            .readText()
+            .lines()
+            .filter { it.isNotEmpty() }
+        val scripts = read("pcre-script-names.txt")
+        val names = scripts + read("pcre-property-names.txt")
+        assertEquals(510, names.size)
+        val properties = names + scripts.map { "sc=$it" } + scripts.map { "scx:$it" }
+        val sigils = properties.map { "~r/\\p{$it}/u" }.let { plain -> plain + plain.map { it + "x" } }
+        myFixture.configureByText("names.ex", sigils.withIndex().joinToString("") { (index, sigil) -> "x$index = $sigil\n" })
+
+        val wrong = myFixture.doHighlighting(HighlightSeverity.ERROR)
+            .map { sigils[myFixture.editor.document.getLineNumber(it.startOffset)] to it.description }
+
+        assertEmpty(wrong.joinToString("\n"), wrong)
+    }
+
+    private fun assertNoErrors(sigils: List<String>) {
+        enableRegExpInspections()
+        val wrong = sigils.mapIndexedNotNull { index, sigil ->
+            myFixture.configureByText("e$index.ex", "x = $sigil\n")
+            val shown = errors()
+
+            "$sigil shows $shown".takeIf { shown.isNotEmpty() }
+        }
+
+        assertEmpty(wrong.joinToString("\n"), wrong)
+    }
+
+    private fun errors(): List<String> = myFixture.doHighlighting(HighlightSeverity.ERROR).map { it.description }
 
     fun testRegExpInjectedByHand() {
         InjectedLanguageManager.getInstance(project).registerMultiHostInjector(object : MultiHostInjector {
@@ -615,4 +691,13 @@ class RegexSigilInjectionTest : InPlaceSymbolRenameTestCase() {
             .registerMultiHostInjector(ElixirSigilInjector(), testRootDisposable)
     }
 
+    private companion object {
+        val REFUSED = listOf(
+            "~r/a(/", "~r/[a-\\d]/", "~r/a{3,2}/", "~r/[]/", "~r/\\p{Foo}/u", "~r/[[:foo:]]/", "~r/a\\1/", "~r/(?:a)\\1/",
+            "~r/\\p{Nope}/u", "~r/\\p{^^L}/u", "~r/(*NOPE)a/", "~r/(*F)(*NOPE)/", "~r/(*anycrlf)a/", "~r/a(*UTF)/", "~r/a(*MARK)b/",
+            "~r/[\\N]/", "~r/\\2(a)/", "~r/(a)\\g-0/", "~r/(a)(b)\\g-2\\g-3/", "~r/\\g{nope}/", "~r/\\k{nope}/",
+            "~r/\\p{Alnum}/u", "~r/\\p{IsLatin}/u", "~r/\\p{javaLowerCase}/u",
+            "~r/\\p{sc=Lu}/u", "~r/\\p{sc:Lu}/u", "~r/\\p{Script=L}/u", "~r/\\p{scx=Alphabetic}/u", "~r/\\p{sc=Any}/u",
+        )
+    }
 }

@@ -1,6 +1,5 @@
 package org.elixir_lang.intellij_elixir.refactoring.variable
 
-import org.elixir_lang.declaration.enableHtmlInjection
 import org.elixir_lang.intellij_elixir.refactoring.InPlaceSymbolRenameTestCase
 
 /**
@@ -86,7 +85,6 @@ class InPlaceRenameTest : InPlaceSymbolRenameTestCase() {
     }
 
     fun testHostVariableReadInASigil() {
-        enableHtmlInjection(testRootDisposable)
         val source = "defmodule Page do\n  def show(ta<caret>sk), do: ~H\"<p>{task.name}</p>{task}\"\nend\n"
         myFixture.configureByText("page.ex", source)
 

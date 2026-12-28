@@ -37,7 +37,6 @@ internal const val RUN_EXPANDER_PROPERTY = "org.elixir_lang.expander.run"
 @Service
 class ElixirExperimentalSettings : PersistentStateComponent<ElixirExperimentalSettings.State> {
     data class State(
-        var enableHtmlInjection: Boolean = false,
         var enableStatusBarWidget : Boolean = false,
         var enableMixDepsCheck: Boolean = true,
         var enableExpander: Boolean = java.lang.Boolean.getBoolean(RUN_EXPANDER_PROPERTY)

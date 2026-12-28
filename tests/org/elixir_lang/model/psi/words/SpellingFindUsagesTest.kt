@@ -7,29 +7,16 @@ import org.elixir_lang.code_insight.lineAt
 import org.elixir_lang.code_insight.psiUsagesAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.injection.ElixirSigilInjector
-import org.elixir_lang.settings.ElixirExperimentalSettings
 
 /**
  * Find Usages finds a name however it is spelled: an atom written with an escape (`:"fo\x6f"` is `:foo`), an operator,
  * or an identifier written decomposed (`cafe\u0301` is `café`). Each spelling has a plain-spelling control.
  */
 class SpellingFindUsagesTest : PlatformTestCase() {
-    private var originalEnableHtmlInjection = false
-
     override fun setUp() {
         super.setUp()
-        originalEnableHtmlInjection = ElixirExperimentalSettings.instance.state.enableHtmlInjection
-        ElixirExperimentalSettings.instance.state.enableHtmlInjection = true
         HeadlessDataManager.fallbackToProductionDataManager(myFixture.testRootDisposable)
         InjectedLanguageManager.getInstance(project).registerMultiHostInjector(ElixirSigilInjector(), testRootDisposable)
-    }
-
-    override fun tearDown() {
-        try {
-            ElixirExperimentalSettings.instance.state.enableHtmlInjection = originalEnableHtmlInjection
-        } finally {
-            super.tearDown()
-        }
     }
 
     private val callback = "defmodule B do\n  @callback <caret>run(term) :: term\nend\n"
@@ -195,26 +182,6 @@ class SpellingFindUsagesTest : PlatformTestCase() {
         }.keys
 
         assertTrue("Find Usages lists `$call` in every row; it missed $missed", missed.isEmpty())
-    }
-
-    /** With HTML injection off a `~H`, `~E` or `~L` is not a host, so neither half lists a use inside it. */
-    fun testTemplatesWithInjectionOff() = assertNotListedWithInjectionOff("H", "<p>{CALL}</p>")
-
-    fun testEexSigilWithInjectionOff() = assertNotListedWithInjectionOff("E", "<p><%= CALL %></p>")
-
-    fun testLiveViewEexSigilWithInjectionOff() = assertNotListedWithInjectionOff("L", "<p><%= CALL %></p>")
-
-    private fun assertNotListedWithInjectionOff(sigil: String, body: String) {
-        ElixirExperimentalSettings.instance.state.enableHtmlInjection = false
-
-        val call = """M."fo\x6f"(1)"""
-        val lines = usageLines(
-            "defmodule M do\n  def <caret>foo(x), do: x\nend\n",
-            "using.ex",
-            sigilModule(sigil, body.replace("CALL", call))
-        )
-
-        assertTrue("with injection off Find Usages lists `$call` inside ~$sigil: $lines", lines.none { call in it })
     }
 
     /** An operator, which no words index holds, inside an EEx sigil. */

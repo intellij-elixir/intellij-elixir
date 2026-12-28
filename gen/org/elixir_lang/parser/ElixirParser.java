@@ -1236,7 +1236,7 @@ public class ElixirParser implements PsiParser, LightPsiParser {
   public static boolean doBlockStabBody(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "doBlockStabBody")) return false;
     boolean r;
-    Marker m = enter_section_(b, l, _NONE_, STAB_BODY, "<do block stab body>");
+    Marker m = enter_section_(b, l, _COLLAPSE_, STAB_BODY, "<do block stab body>");
     r = doBlockStabBodyExpression(b, l + 1);
     r = r && doBlockStabBody_1(b, l + 1);
     exit_section_(b, l, m, r, false, null);
@@ -1502,22 +1502,58 @@ public class ElixirParser implements PsiParser, LightPsiParser {
   }
 
   /* ********************************************************** */
-  // EEX_CLOSING eex? EEX_OPENING
+  // EEX_EMPTY_MARKER eolStar
+  static boolean eexProceduralOpening(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "eexProceduralOpening")) return false;
+    if (!nextTokenIs(b, EEX_EMPTY_MARKER)) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = consumeToken(b, EEX_EMPTY_MARKER);
+    r = r && eolStar(b, l + 1);
+    exit_section_(b, m, null, r);
+    return r;
+  }
+
+  /* ********************************************************** */
+  // &EEX_CLOSING <<onceInTemplate eexStabBodyText>>
   static boolean eexStabBodyExpression(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "eexStabBodyExpression")) return false;
     if (!nextTokenIs(b, EEX_CLOSING)) return false;
     boolean r;
     Marker m = enter_section_(b);
+    r = eexStabBodyExpression_0(b, l + 1);
+    r = r && onceInTemplate(b, l + 1, ElixirParser::eexStabBodyText);
+    exit_section_(b, m, null, r);
+    return r;
+  }
+
+  // &EEX_CLOSING
+  private static boolean eexStabBodyExpression_0(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "eexStabBodyExpression_0")) return false;
+    boolean r;
+    Marker m = enter_section_(b, l, _AND_);
     r = consumeToken(b, EEX_CLOSING);
-    r = r && eexStabBodyExpression_1(b, l + 1);
+    exit_section_(b, l, m, r, false, null);
+    return r;
+  }
+
+  /* ********************************************************** */
+  // EEX_CLOSING eex? EEX_OPENING
+  static boolean eexStabBodyText(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "eexStabBodyText")) return false;
+    if (!nextTokenIs(b, EEX_CLOSING)) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = consumeToken(b, EEX_CLOSING);
+    r = r && eexStabBodyText_1(b, l + 1);
     r = r && consumeToken(b, EEX_OPENING);
     exit_section_(b, m, null, r);
     return r;
   }
 
   // eex?
-  private static boolean eexStabBodyExpression_1(PsiBuilder b, int l) {
-    if (!recursion_guard_(b, l, "eexStabBodyExpression_1")) return false;
+  private static boolean eexStabBodyText_1(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "eexStabBodyText_1")) return false;
     eex(b, l + 1);
     return true;
   }
@@ -1546,7 +1582,7 @@ public class ElixirParser implements PsiParser, LightPsiParser {
   }
 
   /* ********************************************************** */
-  // &EEX_CLOSING <<stabOperationAhead>> EEX_CLOSING eexClauseComment* EEX_OPENING EEX_EMPTY_MARKER
+  // &EEX_CLOSING <<stabOperationAhead>> EEX_CLOSING eexClauseComment* EEX_OPENING eexProceduralOpening (SEMICOLON eolStar)?
   static boolean eexWhitespace(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "eexWhitespace")) return false;
     if (!nextTokenIs(b, EEX_CLOSING)) return false;
@@ -1556,7 +1592,9 @@ public class ElixirParser implements PsiParser, LightPsiParser {
     r = r && stabOperationAhead(b, l + 1);
     r = r && consumeToken(b, EEX_CLOSING);
     r = r && eexWhitespace_3(b, l + 1);
-    r = r && consumeTokens(b, 0, EEX_OPENING, EEX_EMPTY_MARKER);
+    r = r && consumeToken(b, EEX_OPENING);
+    r = r && eexProceduralOpening(b, l + 1);
+    r = r && eexWhitespace_6(b, l + 1);
     exit_section_(b, m, null, r);
     return r;
   }
@@ -1580,6 +1618,24 @@ public class ElixirParser implements PsiParser, LightPsiParser {
       if (!empty_element_parsed_guard_(b, "eexWhitespace_3", c)) break;
     }
     return true;
+  }
+
+  // (SEMICOLON eolStar)?
+  private static boolean eexWhitespace_6(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "eexWhitespace_6")) return false;
+    eexWhitespace_6_0(b, l + 1);
+    return true;
+  }
+
+  // SEMICOLON eolStar
+  private static boolean eexWhitespace_6_0(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "eexWhitespace_6_0")) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = consumeToken(b, SEMICOLON);
+    r = r && eolStar(b, l + 1);
+    exit_section_(b, m, null, r);
+    return r;
   }
 
   /* ********************************************************** */
@@ -4313,7 +4369,7 @@ public class ElixirParser implements PsiParser, LightPsiParser {
       OPENING_CURLY, OPENING_PARENTHESIS, RANGE_OPERATOR, STRUCT_OPERATOR, SUBTRACTION_OPERATOR, TERNARY_OPERATOR,
       TILDE, TRUE, UNARY_OPERATOR, VALID_DECIMAL_DIGITS)) return false;
     boolean r;
-    Marker m = enter_section_(b, l, _NONE_, STAB_BODY, "<stab body>");
+    Marker m = enter_section_(b, l, _COLLAPSE_, STAB_BODY, "<stab body>");
     r = stabBodyExpression(b, l + 1);
     r = r && stabBody_1(b, l + 1);
     exit_section_(b, l, m, r, false, null);
@@ -4359,12 +4415,12 @@ public class ElixirParser implements PsiParser, LightPsiParser {
   }
 
   /* ********************************************************** */
-  // EEX_EMPTY_MARKER | endOfExpression
+  // eexProceduralOpening | endOfExpression
   static boolean stabBodyExpressionSeparator(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "stabBodyExpressionSeparator")) return false;
     if (!nextTokenIs(b, "", EEX_EMPTY_MARKER, EOL, SEMICOLON)) return false;
     boolean r;
-    r = consumeToken(b, EEX_EMPTY_MARKER);
+    r = eexProceduralOpening(b, l + 1);
     if (!r) r = endOfExpression(b, l + 1);
     return r;
   }

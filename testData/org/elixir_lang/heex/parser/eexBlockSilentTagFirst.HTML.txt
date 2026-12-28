@@ -3,3 +3,4 @@ HtmlFile:eexBlockSilentTagFirst.html.heex
     PsiElement(XML_PROLOG)
       <empty list>
     PsiElement(HEEx)('<%= if @ok do %><% total = 1 %><%= total %><% end %>')
+    XmlToken:XML_DATA_CHARACTERS('')

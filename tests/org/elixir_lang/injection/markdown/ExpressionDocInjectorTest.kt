@@ -2,7 +2,6 @@ package org.elixir_lang.injection.markdown
 
 import com.intellij.lang.Language
 import org.elixir_lang.PlatformTestCase
-import org.elixir_lang.settings.ElixirExperimentalSettings
 import org.intellij.plugins.markdown.lang.MarkdownLanguage
 
 /**
@@ -22,15 +21,12 @@ class ExpressionDocInjectorTest : PlatformTestCase() {
         assertNoMarkdown("@moduledoc \"README.md\" |> File.read!() |> String.split(\"<!-- MDOC !-->\") |> Enum.fetch!(1)")
     fun testTypedocConcatenated() = assertNoMarkdown("@typedoc \"text\" <> \"more\"")
 
+    // `isValidHost` accepts any sigil, so only the documentation check keeps these out
     fun testEveryOperandShape() = assertEveryOperandShape()
-
-    // With HTML injection on, `isValidHost` accepts any sigil, so only the documentation check keeps these out
-    fun testEveryOperandShapeWithHtmlInjection() = withHtmlInjection { assertEveryOperandShape() }
 
     fun testLine() = assertMarkdown("@doc \"text\"")
     fun testHeredoc() = assertMarkdown("@doc \"\"\"\n  text\n  \"\"\"")
     fun testSigilHeredoc() = assertMarkdown("@doc ~S\"\"\"\n  text\n  \"\"\"")
-    fun testSigilHeredocWithHtmlInjection() = withHtmlInjection { assertMarkdown("@doc ~S\"\"\"\n  text\n  \"\"\"") }
     fun testModuledoc() = assertMarkdown("@moduledoc \"text\"")
     fun testTypedoc() = assertMarkdown("@typedoc \"text\"")
     fun testDeprecated() = assertMarkdown("@doc deprecated: \"text\"")
@@ -70,18 +66,6 @@ class ExpressionDocInjectorTest : PlatformTestCase() {
         myFixture.configureByText("doc.ex", "defmodule Doc do\n  $doc\n  def f, do: 1\nend\n")
 
         return enumeratedInjections(subject = "`$doc`").mapTo(mutableSetOf()) { it.language }
-    }
-
-    private fun withHtmlInjection(block: () -> Unit) {
-        val state = ElixirExperimentalSettings.instance.state
-        val original = state.enableHtmlInjection
-        state.enableHtmlInjection = true
-
-        try {
-            block()
-        } finally {
-            state.enableHtmlInjection = original
-        }
     }
 
     private companion object {

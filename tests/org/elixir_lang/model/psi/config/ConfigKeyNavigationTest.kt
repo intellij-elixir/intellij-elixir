@@ -46,8 +46,8 @@ class ConfigKeyNavigationTest : PlatformTestCase() {
         assertEquals(listOf("config/config.exs:3"), myFixture.destinations())
     }
 
-    /** A template fragment holds the host text, so an escape in it isn't decoded: there is no target from inside the fragment. */
-    fun testEscapedTerminatorKeyInAnInjectedTemplateGoesNowhere() {
+    /** The `\` Elixir drops before a terminator is no part of the template, so the key is read from inside the fragment. */
+    fun testEscapedTerminatorKeyInAnInjectedTemplateGoesToSetting() {
         myFixture.addFileToProject(
             TEMPLATES,
             """
@@ -62,7 +62,7 @@ class ConfigKeyNavigationTest : PlatformTestCase() {
             myFixture.destinations(myFixture.gtduNavigationInInjectionAtCaret())
         }
 
-        assertEquals(emptyList<String>(), destinations)
+        assertEquals(listOf("config/config.exs:3"), destinations)
     }
 
     fun testReadThroughAnAliasOfApplicationInAnInjectedTemplateGoesToSetting() {

@@ -25,6 +25,7 @@ HtmlFile:scriptBraceAttribute.html.heex
         XmlToken:XML_EQ('=')
         PsiElement(XML_ATTRIBUTE_VALUE)
           PsiElement(HEEx)('{~p"/assets/js/app.js"}')
+          XmlToken:XML_ATTRIBUTE_VALUE_TOKEN('')
       XmlToken:XML_TAG_END('>')
       XmlToken:XML_END_TAG_START('</')
       XmlToken:XML_NAME('script')

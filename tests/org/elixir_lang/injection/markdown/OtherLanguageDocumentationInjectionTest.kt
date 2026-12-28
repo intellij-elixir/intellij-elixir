@@ -6,8 +6,8 @@ import com.intellij.psi.PsiLanguageInjectionHost
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.heex.HeexLanguage
+import org.elixir_lang.injection.ElixirRegExpLanguage
 import org.elixir_lang.psi.HeredocLiteral
-import org.intellij.lang.regexp.RegExpLanguage
 import org.intellij.plugins.markdown.lang.MarkdownLanguage
 import org.elixir_lang.eex.Language as EexLanguage
 
@@ -34,7 +34,7 @@ class OtherLanguageDocumentationInjectionTest : PlatformTestCase() {
             Case(heredoc(sigil = "~H"), HeexLanguage.INSTANCE),
             Case(heredoc(sigil = "~E"), EexLanguage.INSTANCE),
             Case(heredoc(sigil = "~L"), EexLanguage.INSTANCE),
-            Case(heredoc(sigil = "~r"), RegExpLanguage.INSTANCE),
+            Case(heredoc(sigil = "~r"), ElixirRegExpLanguage),
         )
     )
 

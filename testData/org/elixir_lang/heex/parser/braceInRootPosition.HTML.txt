@@ -8,6 +8,7 @@ HtmlFile:braceInRootPosition.html.heex
       PsiWhiteSpace(' ')
       PsiElement(XML_ATTRIBUTE)
         PsiElement(HEEx)('{@attrs}')
+        XmlToken:XML_NAME('')
       XmlToken:XML_TAG_END('>')
       XmlText
         XmlToken:XML_DATA_CHARACTERS('hi')

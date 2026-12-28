@@ -34,7 +34,7 @@ This concerns how risky or experimental work is delivered, the plugin's Experime
 Chosen option: "Its own setting, off by default when its failure could break what users rely on, removed when the work replaces the old path", because a gap that could break existing features then reaches only the users who turned the work on, who can turn it off at once without a new release, while everyone else keeps what they had.
 
 * Each piece of experimental work has one checkbox on Settings > Languages & Frameworks > Elixir > Experimental Settings (`src/org/elixir_lang/settings/ElixirExperimentalSettingsConfigurable.kt`). Its label says what it does, and is the name used everywhere else it is mentioned. For the expander, that is "Run the expander".
-* Its default depends on what its failure would do. Work that changes how existing features answer, and so could break them, is off by default, as "Run the expander" and the HEEx and literal-sigil injections are. Work whose failure breaks no existing feature may be on by default, as "Enable automatic Mix deps checking" is: a failed check leaves every feature working. Either way, the user can turn it off on the same page.
+* Its default depends on what its failure would do. Work that changes how existing features answer, and so could break them, is off by default, as "Run the expander" is. Work whose failure breaks no existing feature may be on by default, as "Enable automatic Mix deps checking" is: a failed check leaves every feature working. Either way, the user can turn it off on the same page.
 * One function reads the setting, and every site that may run the work asks it, not only the features. For the expander, that function is `expanderPathOn()` in `src/org/elixir_lang/declaration/Feature.kt`. With the setting off, the work doesn't run at all.
 * An index may serve the work, and depend on the setting, only if both of these hold, so that its stored data always matches the setting:
   * its version includes the setting's value, so the platform rebuilds it at startup when the value differs from the one it was built with (`FileBasedIndexImpl.registerIndexer`). The layout keeps a raised base from ever colliding with a setting, and settings from colliding with each other:
@@ -57,3 +57,7 @@ Chosen option: "Its own setting, off by default when its failure could break wha
 ### Confirmation
 
 Tests assert each such setting's default, that turning it on changes only the work it guards, and that a change applies to open projects both ways (for the expander, `tests/org/elixir_lang/declaration/ExpanderFlagTest.kt` and `ExpanderPathToggleHeavyTest`). Tests turn each such setting on and off and assert that an index depending on it is rebuilt and answers accordingly. Review rejects a second reader of a setting, a site that runs the work without asking its reader, and an index that depends on a setting without both its version and a rebuild request following it. The change that removes an old path removes its setting in the same pull request.
+
+### More Information
+
+*2026-12-28*: the HEEx and literal-sigil injections are no longer an example, because their option was removed.

@@ -6,7 +6,6 @@ import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.xml.XmlTag
 import org.elixir_lang.PlatformTestCase
-import org.elixir_lang.declaration.enableHtmlInjection
 import org.elixir_lang.file.elixirWritesAttributesOf
 import org.elixir_lang.injection.ElixirSigilInjector
 import org.elixir_lang.injection.buildInjectedFragments
@@ -16,7 +15,6 @@ import kotlin.system.measureTimeMillis
 class TemplateHtmlInspectionTest : PlatformTestCase() {
     override fun setUp() {
         super.setUp()
-        enableHtmlInjection(testRootDisposable)
         InjectedLanguageManager.getInstance(project).registerMultiHostInjector(ElixirSigilInjector(), testRootDisposable)
         val tools = LocalInspectionEP.LOCAL_INSPECTION.extensionList
             .filter { it.enabledByDefault && it.language in setOf("HTML", "XML") }

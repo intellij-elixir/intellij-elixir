@@ -37,7 +37,7 @@ internal class ElixirSearchableOptionContributor : SearchableOptionContributor()
             configurableId = SettingsPageId.EXPERIMENTAL.id,
             configurableDisplayName = "Experimental Settings",
             hit = "Experimental Settings",
-            text = "elixir experimental settings liveview heex sigil injection mix deps status bar widget"
+            text = "elixir experimental settings mix deps status bar widget"
         )
 
         addAliases(

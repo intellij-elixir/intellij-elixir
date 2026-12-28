@@ -1,7 +1,9 @@
 package org.elixir_lang.file
 
+import com.intellij.lang.html.HTMLLanguage
 import com.intellij.psi.templateLanguages.DefaultOuterLanguagePatcher
 import com.intellij.psi.templateLanguages.TemplateDataElementType
+import org.elixir_lang.heex.HeexLanguage
 
 /**
  * Puts a placeholder in the HTML where a HEEx or EEx template writes a value, so what follows the value isn't read as
@@ -16,12 +18,13 @@ class HtmlOuterLanguageRangePatcher : TemplateDataElementType.OuterLanguageRange
         templateDataElementType: TemplateDataElementType,
         outerElementText: CharSequence
     ): String? {
-        if (templateDataElementType !is org.elixir_lang.heex.file.psi.TemplateData &&
-            templateDataElementType !is org.elixir_lang.eex.element_type.TemplateData
-        ) {
-            return null
+        val template = when (templateDataElementType) {
+            is org.elixir_lang.heex.file.psi.TemplateData -> HeexLanguage.INSTANCE
+            is org.elixir_lang.eex.element_type.TemplateData -> org.elixir_lang.eex.Language.INSTANCE
+            else -> return null
         }
 
-        return DefaultOuterLanguagePatcher.OUTER_EXPRESSION_PLACEHOLDER
+        return DefaultOuterLanguagePatcher.OUTER_EXPRESSION_PLACEHOLDER +
+            TemplateDataHighlighter.separator(HTMLLanguage.INSTANCE, template).drop(1)
     }
 }
