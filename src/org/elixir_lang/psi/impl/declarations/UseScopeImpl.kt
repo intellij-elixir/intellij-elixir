@@ -186,8 +186,7 @@ object UseScopeImpl {
                     element.isCalling(KERNEL, COND) ||
                     (element.isCalling(KERNEL, IF) && confirms(element, KERNEL, IF)) ||
                     element.isCalling(KERNEL, RECEIVE) ||
-                    (element.isCalling(KERNEL, UNLESS) && confirms(element, KERNEL, UNLESS)) ||
-                    (element.isCalling(KERNEL, VAR_BANG) && confirms(element, KERNEL, VAR_BANG))) {
+                    (element.isCalling(KERNEL, UNLESS) && confirms(element, KERNEL, UNLESS))) {
                 useScopeSelector = UseScopeSelector.SELF_AND_FOLLOWING_SIBLINGS
             } else if (DeclaringForm.syntacticForm(element) == Form.CLAUSE || isModular(element) || bodyIsOwnScope(element)) {
                 useScopeSelector = UseScopeSelector.SELF
