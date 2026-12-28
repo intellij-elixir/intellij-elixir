@@ -505,13 +505,12 @@ internal class ProjectModules(private val project: Project) {
         val reading = ArrayList<TemplateOwner.Module>()
 
         for ((reader, inputs) in readersOf(read, inputsOf)) {
-            val held = hold(reader, inputs) ?: return null
-            val indexed = held.indexed!!
+            val indexed = (hold(reader, inputs) ?: return null).indexed!!
             val compilers = indexed.compilersOf(read).mapTo(HashSet()) { it.module }
             // A run that no longer reads the template, as after an edit, names no owner of it.
             for (module in indexed.modulesThatRead(read)) {
                 (if (module in compilers) compiling else reading) +=
-                    TemplateOwner.Module(inputs, held.results[module.atom]?.let(::routerOf), module)
+                    TemplateOwner.Module(inputs, indexed.resultOf(module.atom)?.let(::routerOf), module)
             }
         }
         val owners = compiling.ifEmpty { reading }

@@ -276,6 +276,16 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         assertEquals("$NAME: $SHAPES_ROUTES", rowHeld(row))
     }
 
+    /** The template was compiled, and its other names are read in that module's run. */
+    fun testATemplateWhoseOwnersBodyRaisesBelowItOffersItsRoutes() {
+        demo() ?: return
+        val row = template("owner")
+        warm(ROWS[1])
+        held(demoFile("lib/owner.ex", ownerText("Owner", ROUTE_SHAPES_ROUTER, "owner/*").removeSuffix("end\n") + "  raise \"no\"\nend\n"))
+
+        assertEquals("$NAME: $SHAPES_ROUTES", rowHeld(row))
+    }
+
     /** A LiveView with no `render/1` compiles the template beside it, wherever in its file the LiveView is. */
     fun testALiveViewsOwnTemplateOffersItsRoutes() {
         val compiled = demo() ?: return
