@@ -390,6 +390,20 @@ class DepsTest : PlatformTestCase() {
     fun testABareDepsNameBoundInAChainOfMatchesIsUnread() =
         assertUnreadAndNoneGathered(bound("_ = other = deps = [{:foo, \"~> 1.0\"}]"))
 
+    /** `destructure` binds its pattern for the code after it, as a match does. */
+    fun testABareDepsNameBoundByADestructureIsUnread() =
+        assertUnreadAndNoneGathered(bound("destructure([deps], [[{:foo, \"~> 1.0\"}]])"))
+
+    fun testABareDepsNameBoundInAMatchQuestionPatternIsItsDepsFunction() =
+        assertDeclaredAndGathered(setOf("ghost"), bound("match?(deps = {:ok, _}, fetch())"))
+
+    /** The names in a macro's arguments reach its block, not the code after it. */
+    fun testABareDepsNameAMacrosArgumentBindsIsUnreadInItsBlock() =
+        assertUnreadAndNoneGathered(besideGhost("def project do\n  given {:ok, deps} do\n    [deps: deps]\n  end\nend"))
+
+    fun testABareDepsNameAMacrosArgumentBindsIsItsDepsFunctionAfterTheMacro() =
+        assertDeclaredAndGathered(setOf("ghost"), bound("given deps = {:ok, _} do\n  :ok\nend"))
+
     fun testABareDepsNameThatProjectDoesNotBindIsItsDepsFunction() =
         assertDeclaredAndGathered(setOf("ghost"), bound("other = 1"))
 
@@ -467,6 +481,10 @@ class DepsTest : PlatformTestCase() {
 
     fun testABareDepsNameARescueKeywordClauseBindsIsUnread() =
         assertEquals(bodyOrUnknown, declared(besideGhost("def project, do: [deps: []], rescue: ({deps, _} -> [deps: deps])")))
+
+    /** The brackets hold the clause, not its head beside its body. */
+    fun testABareDepsNameABracketedRescueClauseBindsIsUnread() =
+        assertEquals(bodyOrUnknown, declared(besideGhost("def project, [do: [deps: []], rescue: ({deps, _} -> [deps: deps])]")))
 
     fun testABareDepsNameAnElseClauseDoesNotBindIsItsDepsFunction() = assertDeclared(setOf("ghost"), handlerBound("else", "other"))
 
