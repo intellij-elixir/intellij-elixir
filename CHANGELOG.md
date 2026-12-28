@@ -22,6 +22,8 @@
 
 ### Enhancements
 
+- [#5269](https://github.com/intellij-elixir/intellij-elixir/pull/5269) [@sh41](https://github.com/sh41)
+  - **Templates in `~H` are highlighted and completed with nothing to turn on.** Fixes [#4143](https://github.com/intellij-elixir/intellij-elixir/issues/4143), [#3678](https://github.com/intellij-elixir/intellij-elixir/issues/3678).
 - [#5262](https://github.com/intellij-elixir/intellij-elixir/pull/5262) [@sh41](https://github.com/sh41)
   - **Opening a project that mise specifies an Elixir for offers "Use mise", with "Trust folder in mise" when mise refuses its config, and once mise is chosen, "Configure from mise" is offered whenever a module's SDKs aren't the ones mise specifies.** Refs [#4933](https://github.com/intellij-elixir/intellij-elixir/issues/4933).
 - [#5252](https://github.com/intellij-elixir/intellij-elixir/pull/5252) [@sh41](https://github.com/sh41)
@@ -432,6 +434,9 @@
 
 ### Bug Fixes
 
+- [#5269](https://github.com/intellij-elixir/intellij-elixir/pull/5269) [@sh41](https://github.com/sh41)
+  - **Fewer false syntax errors in templates and `~r` regular expressions that Elixir compiles.** Fixes [#5204](https://github.com/intellij-elixir/intellij-elixir/issues/5204), [#5250](https://github.com/intellij-elixir/intellij-elixir/issues/5250).
+  - **Typing and pasting in a long `.heex` is fast, and white space before a tag in a `.eex` keeps its colour as you type.** Refs [#5204](https://github.com/intellij-elixir/intellij-elixir/issues/5204).
 - [#5262](https://github.com/intellij-elixir/intellij-elixir/pull/5262) [@sh41](https://github.com/sh41)
   - **An SDK whose home is a symlink shows its new version when the symlink moves to another install while the old one stays on disk, as after `mise install` of a newer patch.** Refs [#4933](https://github.com/intellij-elixir/intellij-elixir/issues/4933).
   - **The banner about an SDK shows its whole sentence in a narrow editor, with its links on a second row.** Refs [#4933](https://github.com/intellij-elixir/intellij-elixir/issues/4933).
