@@ -17,12 +17,12 @@ import org.elixir_lang.psi.call.Call
 /**
  * What documentation of a function shows for the delegation a use reached it through, when the delegation has no `@doc`
  * of its own to show instead: each function of the name in its module, with the functions a delegation delegates to, or
- * its own `@doc` where it writes one.
+ * its own `@doc`.
  */
 internal object DelegationBlock {
     /**
      * A function's [module] and [heading], with a head for each of its declarations, and the `Target.name/arity` of each
-     * function it delegates to; a delegation that writes an `@doc` of its own, as [writesDoc] says, shows no target.
+     * function it delegates to; a delegation that has an `@doc` of its own, as [writesDoc] says, shows no target.
      * [own] is what its module says of it: that doc, its deprecation and the callbacks it implements.
      */
     class Entry(val module: String?, val heading: FetchedDocs.Heading, val targets: List<String>, val own: FetchedDocs.FunctionOrMacroDocumentation?)
@@ -105,10 +105,9 @@ internal object DelegationBlock {
     @RequiresReadLock
     private fun targetHasDocs(reached: Reached, hasDocs: (Found, Int?) -> Boolean): Boolean {
         val targets = reached.preferred?.admittedDelegatedTo.orEmpty()
-        val documented = Documented.documented(targets) ?: return false
-        val target = targets.first { it.element == documented }
+        val target = Documented.documented(targets) ?: return false
 
-        return hasDocs(target, passedTo(reached, documented))
+        return hasDocs(target, passedTo(reached, target.element))
     }
 
     /** The `Target.name/arity` of each function [reached] delegates to. */

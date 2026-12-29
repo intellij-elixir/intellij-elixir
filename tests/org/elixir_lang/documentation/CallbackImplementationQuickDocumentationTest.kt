@@ -690,7 +690,7 @@ class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase(
     fun testADelegationOverAUsesHiddenDefaultShowsItsDeprecationAndNoHidingLineWithTheExpanderOn() =
         withTheExpanderOn(::testADelegationOverAUsesHiddenDefaultShowsItsDeprecationAndNoHidingLine)
 
-    /** `run/1` keeps the deprecation written last, as Elixir does (`Module.compile_doc/6`). */
+    /** `run/1` keeps the deprecation written last, as Elixir does (`Module.compile_doc`). */
     fun testADelegationOverAUsesDeprecatedDefaultShowsItsOwnDeprecation() {
         val documentation = documentationOf(
             "defmodule Impl do\n  @doc \"The target's.\"\n  def run(x), do: x\nend\n\n" +

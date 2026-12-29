@@ -12,7 +12,10 @@ import org.elixir_lang.code_insight.definition
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Form
+import org.elixir_lang.declaration.Found
+import org.elixir_lang.declaration.RecordedDoc
 import org.elixir_lang.declaration.StructField
+import org.elixir_lang.declaration.placingCall
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.model.psi.callback.Callback
@@ -22,14 +25,19 @@ import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirAtomKeyword
+import org.elixir_lang.psi.ElixirBlockItem
 import org.elixir_lang.psi.ElixirBlockList
 import org.elixir_lang.psi.ElixirDoBlock
 import org.elixir_lang.psi.ElixirStab
 import org.elixir_lang.psi.ModuleAttribute.isTypeName
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.QuotableKeywordList
+import org.elixir_lang.psi.QuotableKeywordPair
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.name.Function.TRY
+import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.identifierName
+import org.elixir_lang.psi.impl.keywordAtom
 import org.elixir_lang.psi.impl.prevSiblingSequence
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 
@@ -76,12 +84,12 @@ sealed class FetchedDocs(open val module: String?) {
 
         /**
          * These docs, written by a definition that replaced [earlier]'s of the same function: Elixir keeps the earlier's
-         * doc where this writes none, and its metadata beneath this one's (`Module.compile_doc/6`).
+         * doc where this writes none, and its metadata beneath this one's (`Module.compile_doc`).
          */
         fun replacing(earlier: FunctionOrMacroDocumentation?): FunctionOrMacroDocumentation =
             earlier?.let { copy(deprecated = deprecated ?: it.deprecated, doc = doc ?: it.doc) } ?: this
 
-        /** These docs with those of [other], a later declaration of the same function, whose deprecation stands (`Module.compile_doc/6`). */
+        /** These docs with those of [other], a later declaration of the same function, whose deprecation stands (`Module.compile_doc`). */
         fun merge(other: FunctionOrMacroDocumentation): FunctionOrMacroDocumentation {
             assert(module == other.module)
 
@@ -196,6 +204,26 @@ internal fun isDefinitionAttribute(attribute: AtUnqualifiedNoParenthesesCall<*>)
 internal fun writesDoc(call: Call): Boolean = DeclarationAttributes.of(call).writesDoc
 
 /**
+ * Whether [delegation], a `defdelegate`, has an `@doc` of its own: one it [writes][writesDoc], or one above the macro
+ * call that places it, which another definition the macro writes may have taken.
+ */
+@RequiresReadLock
+internal fun writesDoc(delegation: Found): Boolean {
+    val call = delegation.element as? Call ?: return false
+
+    if (writesDoc(call)) return true
+
+    val recorded = delegation.recordedDoc ?: return false
+    val placing = DeclarationAttributes.of(placingCall(delegation.head.placedBy, call))
+
+    return when (recorded) {
+        is RecordedDoc.Text -> placing.writesDoc
+        // Elixir also hides one with no doc that `@impl` marks, or whose name starts with an underscore.
+        RecordedDoc.Hidden -> placing.hidesDoc
+    }
+}
+
+/**
  * The `@doc`, `@deprecated`, `@impl` and `@spec` written above a declaration, read once: [doc] is the `@doc` that
  * stands, and [hidesDoc] whether it is `false`, which hides the function from documentation.
  */
@@ -243,7 +271,7 @@ internal class DeclarationAttributes private constructor(
     companion object {
         /**
          * The attributes written above a declaration [call]. Its [standing] `@doc` is the doc, and `@doc nil` writes no
-         * doc, so the function keeps any it replaced (`Module.compile_doc/6`).
+         * doc, so the function keeps any it replaced (`Module.compile_doc`).
          */
         @RequiresReadLock
         fun of(call: Call): DeclarationAttributes {
@@ -334,12 +362,38 @@ internal fun callbackClauses(attribute: AtUnqualifiedNoParenthesesCall<*>): List
         .ifEmpty { listOf(attribute) }
 }
 
-/** Whether [first] and [second] are in different blocks or clauses of one call, as an `if`'s `do` and `else` or a `case`'s clauses. */
+/**
+ * Whether [first] and [second] are in different blocks or clauses of one call, of which only one runs, as an `if`'s
+ * `do` and `else` or a `case`'s clauses.
+ */
 @RequiresReadLock
-private fun inDifferentBranches(first: PsiElement, second: PsiElement): Boolean =
-    when (PsiTreeUtil.findCommonParent(first, second)) {
-        is ElixirDoBlock, is ElixirBlockList, is ElixirStab, is QuotableKeywordList -> true
+internal fun inDifferentBranches(first: PsiElement, second: PsiElement): Boolean =
+    when (val parent = PsiTreeUtil.findCommonParent(first, second)) {
+        is ElixirDoBlock, is ElixirBlockList, is QuotableKeywordList -> !runInTurn(parent, first, second)
+        is ElixirStab -> true
         else -> false
+    }
+
+/**
+ * Whether the blocks of [parent] that hold [first] and [second] are a `try`'s that both run: its `after` with any
+ * other, or its body and `else`.
+ */
+@RequiresReadLock
+private fun runInTurn(parent: PsiElement, first: PsiElement, second: PsiElement): Boolean {
+    if (PsiTreeUtil.getParentOfType(parent, Call::class.java)?.isCalling(KERNEL, TRY) != true) return false
+    val blocks = setOf(blockName(parent, first), blockName(parent, second))
+
+    return "after" in blocks || blocks == setOf("do", "else")
+}
+
+/** The name of the block of [parent] that holds [element], `null` where it isn't known. */
+@RequiresReadLock
+private fun blockName(parent: PsiElement, element: PsiElement): String? =
+    when (val block = PsiTreeUtil.findPrevParent(parent, element)) {
+        is ElixirBlockList -> blockName(block, element)
+        is ElixirBlockItem -> block.blockIdentifier.text
+        is QuotableKeywordPair -> block.keywordAtom()
+        else -> "do"
     }
 
 private fun List<AtUnqualifiedNoParenthesesCall<*>>?.moduleAttributeValueTextList(): List<String> =

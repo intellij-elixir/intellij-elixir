@@ -249,7 +249,11 @@ object SourceFileDocsHelper {
         @RequiresReadLock
         fun documentation(function: List<Written>, targetHasDocs: () -> Boolean = { false }): FetchedDocs.FunctionOrMacroDocumentation {
             val kept = replaced.of(function)
-            val documentation = kept.then(function, function.map(Written::documentation).reduce(FetchedDocs.FunctionOrMacroDocumentation::merge)).documentation
+            val standing = function.standingDocs
+            val written = function
+                .map { if (it in standing) it.documentation else it.documentation.copy(doc = null) }
+                .reduce(FetchedDocs.FunctionOrMacroDocumentation::merge)
+            val documentation = kept.then(function, written).documentation
             val callbacks = implementedCallbacks(function).groupBy { it }.map { (callback, declared) -> callback to documentedCallback(declared.mapNotNull(::attribute))?.second }
             val hides = kept.hides(function)
             val standIn = if (hides.standsIn) {
@@ -341,7 +345,7 @@ object SourceFileDocsHelper {
     /**
      * What Elixir's docs row holds of the definitions a function replaced, taken in definition order: each one's doc,
      * `@doc false` included, where it writes one, else the earlier's, and its metadata over the earlier's
-     * (`Module.compile_doc/6`). [hiding] is what hides the function so far, [unknown] whether what was replaced is not
+     * (`Module.compile_doc`). [hiding] is what hides the function so far, [unknown] whether what was replaced is not
      * known, and [unread] whether a definition's doc is not, so that a doc it may write is not read as none.
      */
     internal class Kept(
@@ -363,11 +367,11 @@ object SourceFileDocsHelper {
             )
 
         /**
-         * What hides [function], replacing these: its own `@doc false`, or no doc of its own where these are hidden, or a
-         * clause injected into it is, as only the function's own `@doc` replaces it; else, with no doc written or kept, a
-         * truthy `@impl`, or a name with a leading underscore (`Module.compile_doc/6`); else, with a kept doc unread, what
-         * the expansion recorded of [function], whose own docs are known. Nothing where it is not hidden, or a doc it may
-         * write is unknown, and for a private function, which Elixir's docs don't hold.
+         * What hides [function], replacing these: an `@doc false` that [stands][standingDocs], or no doc of its own
+         * where it or these are hidden; else, with no doc written or kept, a truthy `@impl`, or a name
+         * with a leading underscore (`Module.compile_doc`); else, with a kept doc unread, what the expansion recorded
+         * of [function], whose own docs are known. Nothing where it is not hidden, or a doc it may write is unknown,
+         * and for a private function, which Elixir's docs don't hold.
          *
          * A callback's docs may stand in where no doc is written, kept or unread, unless its own `@doc false` hides it. A
          * kept doc that is unread is none where the expansion recorded what Elixir keeps for [function] as hidden.
@@ -380,8 +384,8 @@ object SourceFileDocsHelper {
             val hasNone = writesNone && documentation.doc == null && (!unread || recordedHidden) && function.all { it.docKnown }
 
             return Hides(
-                own ?: if (writesNone) {
-                    hiding ?: function.firstNotNullOfOrNull { it.hiding } ?: implicitly(function) ?: Hiding.UNSTATED.takeIf { recordedHidden && hasNone }
+                function.standingDocs.firstOrNull(Written::writesFalse)?.hiding ?: if (writesNone) {
+                    own ?: hiding ?: implicitly(function) ?: Hiding.UNSTATED.takeIf { recordedHidden && hasNone }
                 } else {
                     null
                 },
@@ -438,6 +442,24 @@ object SourceFileDocsHelper {
 
     /** The declarations of a function that no call placed, else, where it has none, all of them. */
     private val List<Written>.own: List<Written> get() = filterNot { it.found.injected }.ifEmpty { this }
+
+    /**
+     * The declarations of a function whose `@doc`, a text or `false`, Elixir may keep: each replaces an earlier one's
+     * (`Module.compile_doc`), but where only one of the two runs.
+     */
+    private val List<Written>.standingDocs: List<Written>
+        @RequiresReadLock
+        get() = filter { it.documentation.doc != null || it.writesFalse }.let { writers ->
+            writers.filterIndexed { index, earlier -> writers.drop(index + 1).all { later -> inDifferentBranches(earlier, later) } }
+        }
+
+    /**
+     * Whether only one of [first] and [second] is defined, by the calls that place them, or their own where one call
+     * places both.
+     */
+    @RequiresReadLock
+    private fun inDifferentBranches(first: Written, second: Written): Boolean =
+        if (first.placing == second.placing) inDifferentBranches(first.call, second.call) else inDifferentBranches(first.placing, second.placing)
 
     /** Whether [modular] calls `use` itself: not a module nested in it, nor a `quote` in it. */
     @RequiresReadLock
@@ -637,9 +659,16 @@ object SourceFileDocsHelper {
 
         val declaration: Declaration get() = found.candidate.declaration
 
-        /** Whether it is a `defdelegate` that writes no doc, which links what it delegates to. */
+        /** Whether it is a `defdelegate` with no doc of its own, which links what it delegates to. */
         @get:RequiresReadLock
-        val linksTargets: Boolean get() = form == Form.DELEGATION && !writesDoc(call)
+        val linksTargets: Boolean get() = form == Form.DELEGATION && !writesDoc(found)
+
+        /** The call that places it in its module, its own where the module writes it. */
+        @get:RequiresReadLock
+        val placing: Call by lazy(LazyThreadSafetyMode.NONE) { placingCall(found.head.placedBy, call) }
+
+        val writesFalse: Boolean
+            get() = hiding == Hiding.DOC_FALSE || hiding != null && found.recordedDoc == RecordedDoc.Hidden
 
         /** Whether `defexception` defines it, not a declaration written in the module. */
         val generated: Boolean get() = form == Form.EXCEPTION

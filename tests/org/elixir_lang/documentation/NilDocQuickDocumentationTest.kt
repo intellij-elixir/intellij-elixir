@@ -2,7 +2,7 @@ package org.elixir_lang.documentation
 
 /**
  * `@doc nil` writes no doc, where `@doc false` hides the function: Elixir's docs row is `:none`, an override keeps the
- * doc it replaced, and a `defdelegate` is documented by its target (`Module.compile_doc/6`).
+ * doc it replaced, and a `defdelegate` is documented by its target (`Module.compile_doc`).
  */
 class NilDocQuickDocumentationTest : QuickDocumentationTestCase() {
     fun testAnOverrideWrittenDocNilKeepsTheOriginalsDoc() {

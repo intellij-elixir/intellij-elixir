@@ -336,6 +336,7 @@ class PlacedHeadQuickDocumentationTest : QuickDocumentationTestCase() {
         assertFalse("Expected stop/1 left out, got: $documentation", "stop(state)" in documentation)
     }
 
+    /** Each module a `quote` writes shows the head and the `@doc` its own expansion chose. */
     fun testAFunctionOfAModuleAQuoteWritesTwiceShowsItsOwnModulesHeadAndDocWithTheExpanderOn() = withTheExpanderOn {
         for ((module, title, doc, other) in listOf(listOf("A", "f(kept)", "A's.", "B's."), listOf("B", "f(held)", "B's.", "A's."))) {
             val documentation = quickDocumentationIn("inner.ex", "$KEPT_OR_HELD\n\ndefmodule Caller do\n  def calls, do: $module.Inner.<caret>f(1)\nend")
@@ -344,6 +345,16 @@ class PlacedHeadQuickDocumentationTest : QuickDocumentationTestCase() {
             assertTrue("Expected $doc, got: $documentation", doc in documentation)
             assertFalse("Expected nothing of the other's, got: $documentation", other in documentation)
         }
+    }
+
+    /** A `quote`'s own `@doc unquote(false)` hides the function of the module it writes. */
+    fun testAFunctionOfAModuleAQuoteWritesUnderAnUnquotedDocFalseIsHiddenWithTheExpanderOn() = withTheExpanderOn {
+        val documentation = quickDocumentationIn(
+            "inner.ex",
+            KEPT_OR_HELD.replace("doc: \"A's.\"", "doc: false") + "\n\ndefmodule Caller do\n  def calls, do: A.Inner.<caret>f(1)\nend",
+        )
+
+        assertTrue("Expected it hidden, got: $documentation", "Not part of the public API" in documentation)
     }
 
     /** A link without a module, in the docs of a module a `quote` writes, opens that module's function. */
@@ -381,6 +392,166 @@ class PlacedHeadQuickDocumentationTest : QuickDocumentationTestCase() {
     }
 
     /** A `@doc` above a call that places a `defdelegate` is the delegation's own, which its target's docs don't follow. */
+    fun testADocAboveACallThatPlacesADelegationIsItsOwnWithTheExpanderOn() = withTheExpanderOn {
+        val documentation = delegationPlacedBy("@doc \"Mine.\"\n  Gen.define(Impl)")
+
+        assertTrue("Expected its own doc, got: $documentation", "Mine." in documentation)
+        assertFalse("Expected no target, got: $documentation", "Delegates to" in documentation)
+        assertFalse("Expected none of the target's docs, got: $documentation", "The target's." in documentation)
+    }
+
+    fun testADelegationPlacedUnderADocFalseIsHiddenAndShowsNoTargetWithTheExpanderOn() = withTheExpanderOn {
+        val documentation = delegationPlacedBy("@doc false\n  Gen.define(Impl)")
+
+        assertTrue("Expected it hidden, got: $documentation", "Not part of the public API" in documentation)
+        assertFalse("Expected no target, got: $documentation", "Delegates to" in documentation)
+        assertFalse("Expected none of the target's docs, got: $documentation", "The target's." in documentation)
+    }
+
+    /** A `def` the `quote` writes before the delegation takes the `@doc` above the call. */
+    fun testADelegationPlacedAfterADefThatTakesTheDocLinksItsTargetWithTheExpanderOn() = withTheExpanderOn {
+        assertLinksItsTargetAfterADefThatTakesTheDoc("run")
+    }
+
+    /** Elixir hides a function with no doc whose name starts with an underscore. */
+    fun testAHiddenDelegationPlacedAfterADefThatTakesTheDocLinksItsTargetWithTheExpanderOn() = withTheExpanderOn {
+        assertLinksItsTargetAfterADefThatTakesTheDoc("_run")
+    }
+
+    private fun assertLinksItsTargetAfterADefThatTakesTheDoc(name: String) {
+        val documentation = delegationPlacedBy("@doc \"Mine.\"\n  Gen.define_second(Impl)", name)
+
+        assertFalse("Expected nothing of the first's, got: $documentation", "Mine." in documentation)
+        assertTrue("Expected the target, got: $documentation", "Delegates to" in documentation)
+        assertTrue("Expected the target's docs, got: $documentation", "The target's." in documentation)
+    }
+
+    /** A delegation with no `@doc` of its own over a documented default keeps the default's, and its target. */
+    fun testADelegationPlacedOverADocumentedDefaultShowsTheDefaultsDocAndItsTargetWithTheExpanderOn() = withTheExpanderOn {
+        val documentation = delegationPlacedBy("Gen.default()\n  Gen.define(Impl)")
+
+        assertTrue("Expected the default's doc, got: $documentation", "The default's." in documentation)
+        assertTrue("Expected the target, got: $documentation", "Delegates to" in documentation)
+    }
+
+    /** The `@doc` above a `use` is that of what it defines in the module itself, never of a delegation in a module it writes. */
+    fun testADelegationOfAModuleAUseWritesUnderADocShowsItsTargetWithTheExpanderOn() = withTheExpanderOn {
+        val documentation = quickDocumentationIn(
+            "outer.ex",
+            """
+            defmodule Impl do
+              @doc "The target's."
+              def _run(x), do: x
+            end
+
+            defmodule Hooks do
+              defmacro __using__(_) do
+                quote do
+                  def start, do: :ok
+
+                  defmodule Inner do
+                    defdelegate _run(x), to: Impl
+                  end
+                end
+              end
+            end
+
+            defmodule Outer do
+              @doc "Starts."
+              use Hooks
+            end
+
+            defmodule Caller do
+              def calls, do: Outer.Inner.<caret>_run(1)
+            end
+            """.trimIndent()
+        )
+
+        assertTrue("Expected the target, got: $documentation", "Delegates to" in documentation)
+        assertFalse("Expected nothing of the use's, got: $documentation", "Starts." in documentation)
+    }
+
+    /** One `defdelegate` in a `quote` is each module's that uses it, and the one with an `@doc` is documented. */
+    fun testADelegationOfEachModuleThatInjectsItShowsTheOneWithADocWithTheExpanderOn() = withTheExpanderOn {
+        val documentation = quickDocumentationIn(
+            "gen.ex",
+            """
+            defmodule Gen do
+              defmacro __using__(opts) do
+                quote do
+                  defdelegate run(x), to: unquote(opts[:to])
+                  def go, do: <caret>run(1)
+                end
+              end
+            end
+
+            defmodule ImplA do
+              def run(x), do: x
+            end
+
+            defmodule ImplB do
+              def run(x), do: x
+            end
+
+            defmodule A do
+              use Gen, to: ImplA
+            end
+
+            defmodule B do
+              @doc "The second's."
+              use Gen, to: ImplB
+            end
+            """.trimIndent()
+        )
+
+        assertTrue("Expected the documented one, got: $documentation", "The second's." in documentation)
+    }
+
+    /** Quick Documentation at a call of `Mine`'s [name], a delegation to `Impl`'s that [body] places. */
+    private fun delegationPlacedBy(body: String, name: String = "run"): String =
+        quickDocumentationIn(
+            "mine.ex",
+            """
+            defmodule Impl do
+              @doc "The target's."
+              def $name(x), do: x
+            end
+
+            defmodule Gen do
+              defmacro define(to) do
+                quote do
+                  defdelegate $name(x), to: unquote(to)
+                end
+              end
+
+              defmacro define_second(to) do
+                quote do
+                  def first(x), do: x
+                  defdelegate $name(x), to: unquote(to)
+                end
+              end
+
+              defmacro default do
+                quote do
+                  @doc "The default's."
+                  def $name(x), do: x
+                  defoverridable $name: 1
+                end
+              end
+            end
+
+            defmodule Mine do
+              require Gen
+
+              BODY
+            end
+
+            defmodule Caller do
+              def calls, do: Mine.<caret>$name(1)
+            end
+            """.trimIndent().replace("BODY", body)
+        )
+
     /** Quick Documentation at [call], as [documentationOf] gives it, shows [doc] exactly where [documented]. */
     private fun assertDocumented(doc: String, definitions: String?, call: String, documented: Boolean = true) {
         val documentation = documentationOf(definitions, call)

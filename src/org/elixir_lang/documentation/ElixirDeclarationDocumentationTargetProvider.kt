@@ -58,7 +58,7 @@ internal class ElixirDeclarationDocumentationTargetProvider : DocumentationTarge
     private fun delegationHeadDocumented(head: Call): PsiElement? {
         val preferred = Documented.headed(head) ?: return null
 
-        return Documented.documented(listOf(preferred.found) + preferred.admittedDelegatedTo)
+        return Documented.documented(listOf(preferred.found) + preferred.admittedDelegatedTo)?.element
     }
 
     /** A use at [leaf] that documents nothing, which the platform shows as no documentation found. */

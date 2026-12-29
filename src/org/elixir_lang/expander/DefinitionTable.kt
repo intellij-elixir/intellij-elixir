@@ -206,7 +206,7 @@ internal class DefinitionTable private constructor(private val level: ElixirLang
     /**
      * The heads [define] stored for [name] that are no part of its definition any more, by name and arity, in the order
      * it stored them: [taken], and not reached by `super` on the way to the one that [declares][declaring] it. Elixir
-     * keeps the docs row they wrote (`Module.compile_doc/6`).
+     * keeps the docs row they wrote (`Module.compile_doc`).
      */
     fun replaced(name: String): Map<NameArity, List<Written>> =
         written.keys.filter { it.name == name }.associateWith(::replaced).filterValues(List<*>::isNotEmpty)

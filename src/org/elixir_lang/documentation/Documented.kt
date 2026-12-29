@@ -21,23 +21,23 @@ import org.elixir_lang.declaration.passed
 import org.elixir_lang.declaration.placedIn
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.structure_view.element.Delegation
 
 /** The one site that chooses what a use documents, from the candidates the documentation source gives it. */
 internal object Documented {
     /**
-     * What a use documents and its [found], the delegation it reached that element through when it did, whether each
-     * is [inside]: held by the module the use is in, which can then call every function it defines, and where the use
-     * reached [found] in one of a module's several copies, what each other copy documents, [copies].
+     * The [found] a use documents, the delegation it reached that through when it did, whether each is [inside]: held by
+     * the module the use is in, which can then call every function it defines, and where the use reached [found] in one
+     * of a module's several copies, what each other copy documents, [copies].
      */
     class Choice(
-        val element: PsiElement?,
         val found: Found?,
         val delegation: Found?,
         val inside: Boolean = false,
         val insideDelegation: Boolean = false,
         val copies: List<Found> = emptyList(),
     ) {
+        val element: PsiElement? get() = found?.element
+
         /**
          * Whether the expander could not confirm that [found] is the definition the use reaches. A module's several
          * copies, each shown as its own entry where [everyCopyShown], leave none unconfirmed.
@@ -54,7 +54,7 @@ internal object Documented {
     /** What [use] documents; [bound] is whether a valid variable binds its name. A use of an unknown name documents nothing. */
     @RequiresReadLock
     fun of(use: Use, bound: Boolean = false): Choice {
-        if (use is Use.AnyName) return Choice(element = null, found = null, delegation = null)
+        if (use is Use.AnyName) return Choice(found = null, delegation = null)
 
         val step = Resolved.step(use, incompleteCode = false, bound, Feature.DOCUMENTATION)
             // The name at a `@spec` is the name a delegation's head writes, so a delegation comes with its targets.
@@ -69,39 +69,37 @@ internal object Documented {
     }
 
     /**
-     * [element] as what [step] documents at [use], `null` for a link, which is seen from outside its module: its find,
-     * the delegation reaching it, and its other copies.
+     * [found], one of [step]'s finds, as what it documents at [use], `null` for a link, which is seen from outside its
+     * module: with the delegation reaching it, and its other copies.
      */
     @RequiresReadLock
-    fun choice(step: List<Preferred>, element: PsiElement?, use: Use?): Choice {
-        val found = element?.let { Resolved.projection(step, Feature.DOCUMENTATION).firstOrNull { it.element == element } }
-        val delegation = step.firstOrNull { reaches(it, element) }?.found
+    fun choice(step: List<Preferred>, found: Found?, use: Use?): Choice {
+        val delegation = step.firstOrNull { reaches(it, found?.element) }?.found
 
         return Choice(
-            element,
             found,
             delegation,
             inside = held(use, found),
             insideDelegation = held(use, delegation),
-            copies = copies(step, element),
+            copies = copies(step, found),
         )
     }
 
     /** What a step's [projection] documents among its valid finds; `null` where it has none. */
     @RequiresReadLock
-    private fun documentedValid(projection: List<Found>): PsiElement? {
+    private fun documentedValid(projection: List<Found>): Found? {
         val valid = Resolved.results(projection).filter { it.isValidResult }.mapNotNull { it.element }.toSet()
 
         return documented(projection.filter { it.element in valid })
     }
 
     /**
-     * Where [step] reached [element] in one of a module's several copies, what each other copy documents of its name:
-     * the find of what [documentedValid] gives in that copy, else of what [documented] gives.
+     * Where [step] reached [found] in one of a module's several copies, what each other copy documents of its name:
+     * what [documentedValid] gives in that copy, else what [documented] gives.
      */
     @RequiresReadLock
-    private fun copies(step: List<Preferred>, element: PsiElement?): List<Found> {
-        val reached = step.firstOrNull { it.found.element == element || reaches(it, element) }?.found
+    private fun copies(step: List<Preferred>, found: Found?): List<Found> {
+        val reached = step.firstOrNull { it.found === found || reaches(it, found?.element) }?.found
             ?.takeIf { it.uncertain == Uncertain.SEVERAL }
             ?: return emptyList()
         val own = copy(reached)
@@ -117,9 +115,8 @@ internal object Documented {
             .values
             .mapNotNull { inCopy ->
                 val shown = Resolved.projection(inCopy, Feature.DOCUMENTATION)
-                val documented = documentedValid(shown) ?: documented(shown)
 
-                shown.firstOrNull { it.element == documented }
+                documentedValid(shown) ?: documented(shown)
             }
     }
 
@@ -193,20 +190,16 @@ internal object Documented {
         UseSymbols.headUse(written)?.let { (head, use) -> atItsHead(head, use, Feature.DOCUMENTATION) }
 
     /**
-     * Past a delegation that writes an `@doc`, the first source declaration that defines the function, else the first
-     * compiled one, else the first delegation, which then has no target to show. A `@callback` defines nothing in its
-     * own module.
+     * Past a delegation that has an `@doc` of its own, the first source declaration that defines the function, else the
+     * first compiled one, else the first delegation, which then has no target to show. A `@callback` defines nothing in
+     * its own module.
      */
     @RequiresReadLock
-    fun documented(found: List<Found>): PsiElement? =
-        DelegationPrecedence.documented(
-            found.map(Found::element),
-            { it is Call && Delegation.`is`(it) },
-            { it is Call && writesDoc(it) }
-        ) {
-            found.firstOrNull(::defines)?.element
-                ?: found.firstOrNull { it.candidate.declaration.declared is Declared.Compiled }?.element
-                ?: found.firstOrNull { it.isDelegation() }?.element
+    fun documented(found: List<Found>): Found? =
+        DelegationPrecedence.documented(found, Found::isDelegation, ::writesDoc) {
+            found.firstOrNull(::defines)
+                ?: found.firstOrNull { it.candidate.declaration.declared is Declared.Compiled }
+                ?: found.firstOrNull { it.isDelegation() }
         }
 
     /** Whether [found] is a source declaration that defines its function: `defexception`'s where Elixir records one. */
