@@ -322,6 +322,23 @@ class OverridableTest : ExpanderSettingTestCase() {
         assertEquals(listOf("preferred.ex:2"), goTo())
     }
 
+    fun testAUsesDefaultHeadGoesOnlyAtTheArityItsModuleTakes() = onTheWalk(::assertAUsesDefaultHeadGoesOnlyAtTheArityItsModuleTakes)
+
+    fun testAUsesDefaultHeadGoesOnlyAtTheArityItsModuleTakesWithTheExpanderOn() =
+        withTheExpanderOn(::assertAUsesDefaultHeadGoesOnlyAtTheArityItsModuleTakes)
+
+    private fun assertAUsesDefaultHeadGoesOnlyAtTheArityItsModuleTakes() {
+        assertEquals(
+            listOf("1" to listOf("preferred.ex:$ITEMS_OWN"), "1, 2" to listOf("preferred.ex:$ITEMS_INJECTED")),
+            listOf("1", "1, 2").map { arguments ->
+                configure(OverriddenDefaults.ITEMS + "\n" + OverriddenDefaults.caller("Items.insert($arguments<caret>)"))
+                atName()
+
+                arguments to goTo()
+            }
+        )
+    }
+
     fun testAWrongArityCallOffersADefaultHeadBesideTheOverrideOfOneOfItsArities() {
         configure(
             """
@@ -519,4 +536,11 @@ class OverridableTest : ExpanderSettingTestCase() {
             .flatMap { it.resolveReference() }
             .filterIsInstance<FunctionSymbol>()
             .map { it.presentation().presentableText }
+
+    private companion object {
+        val ITEMS_OWN = lineOf("def insert(only)")
+        val ITEMS_INJECTED = lineOf("def insert(struct")
+
+        fun lineOf(part: String) = OverriddenDefaults.ITEMS.lines().indexOfFirst { part in it } + 1
+    }
 }

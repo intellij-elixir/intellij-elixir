@@ -32,24 +32,40 @@ data class Preferred(val found: Found, val delegatedTo: List<Found>) {
     /** What [found] delegates to itself: [admittedDelegatedTo] less what a target that is a delegation too delegates to. */
     @get:RequiresReadLock
     val directlyDelegatedTo: List<Found>
-        get() = admittedDelegatedTo.filter { target -> target.via.none { it != found.element && Delegation.`is`(it) } }
+        get() = admittedDelegatedTo.filter { nearestDelegation(it) == found.element }
+
+    /** The delegation that calls [target], one of [delegatedTo]: the last it was reached through, else [found]'s. */
+    @RequiresReadLock
+    fun nearestDelegation(target: Found): PsiElement = target.via.lastOrNull { Delegation.`is`(it) } ?: found.element
+
+    /** The arity [target], one of [delegatedTo], is called at, `null` where that isn't known. */
+    @RequiresReadLock
+    internal fun arityPassedTo(target: Found): Int? {
+        val nearest = nearestDelegation(target)
+        val delegations = if (nearest == found.element) listOf(found) else admittedDelegatedTo.filter { it.element == nearest }
+
+        return delegations.map { it.candidate.declaration.arity.passed() }.distinct().singleOrNull()
+    }
 }
 
 /**
- * [found] at [use] in the one order of preference: each delegation target paired with its delegation, then the
- * admitted unless [incompleteCode], then the user's declaration over the one it overrides. The last two also order each
- * [Preferred.delegatedTo]. [bound] is whether a valid result that declares nothing, such as a variable, binds the name
- * at [use]: the name then names that result, so complete code keeps no declaration.
+ * [found] at [use] in the one order of preference: each delegation target paired with its delegation, then the admitted
+ * unless [incompleteCode], then the user's declaration over the one it overrides, at the arity used unless
+ * [incompleteCode], which may get more arguments. The last two also order each [Preferred.delegatedTo]. [bound] is
+ * whether a valid result that declares nothing, such as a variable, binds the name at [use]: the name then names that
+ * result, so complete code keeps no declaration.
  */
 @RequiresReadLock
-@Suppress("UNUSED_PARAMETER")
 fun preferred(use: Use, found: List<Found>, incompleteCode: Boolean, bound: Boolean = false): List<Preferred> =
-    overridden(admitted(paired(found), incompleteCode, bound, Preferred::found), Preferred::found)
-        .map { preferred ->
-            preferred.copy(
-                delegatedTo = overridden(admitted(preferred.delegatedTo, incompleteCode, bound = false) { it }) { it }
-            )
-        }
+    overridden(admitted(paired(found), incompleteCode, bound, Preferred::found), Preferred::found) {
+        use.arity.takeUnless { incompleteCode }
+    }.map { preferred ->
+        preferred.copy(
+            delegatedTo = overridden(admitted(preferred.delegatedTo, incompleteCode, bound = false) { it }, { it }) {
+                if (incompleteCode) null else preferred.arityPassedTo(it)
+            }
+        )
+    }
 
 /**
  * The delegation [written] heads, as the step prefers it at [use], the use [written] is, from [feature]'s source: with
@@ -106,10 +122,10 @@ internal fun <T> admitted(list: List<T>, incompleteCode: Boolean, bound: Boolean
     }
 
 /**
- * An overridable declaration goes when user definitions in the same module replace every arity it declares: a head
- * with defaults keeps the arities no user replaces.
+ * An overridable declaration goes when a user definition in the same module takes the [arity] it is used at, or user
+ * definitions replace every arity it declares: a head with defaults keeps the arities no user replaces.
  */
-internal fun <T> overridden(list: List<T>, found: (T) -> Found): List<T> {
+internal fun <T> overridden(list: List<T>, found: (T) -> Found, arity: (T) -> Int?): List<T> {
     // One declaration can't be both the overridable and the user that replaces it.
     if (list.size < 2) return list
 
@@ -117,19 +133,20 @@ internal fun <T> overridden(list: List<T>, found: (T) -> Found): List<T> {
     val roles = founds.map(::role)
     val users = founds.filterIndexed { index, _ -> roles[index] == Role.USER }
 
-    return list.filterIndexed { index, _ ->
+    return list.filterIndexed { index, item ->
         val overridable = founds[index]
         val declaration = overridable.candidate.declaration
+
+        fun isTaken(arity: Int): Boolean = users.any {
+            it.candidate.declaration.sameFunction(declaration.name, ArityKnowledge.Exact(arity)) == SameFunction.YES &&
+                it.declaringModuleName() == overridable.declaringModuleName()
+        }
+
         val interval = declaration.arity.arityInterval()
         val maximum = interval?.maximum
-        val replaced = roles[index] == Role.OVERRIDABLE && interval != null && maximum != null &&
-            (interval.minimum..maximum).all { arity ->
-                users.any {
-                    it.candidate.declaration.sameFunction(declaration.name, ArityKnowledge.Exact(arity)) ==
-                        SameFunction.YES &&
-                        it.declaringModuleName() == overridable.declaringModuleName()
-                }
-            }
+        val replaced = roles[index] == Role.OVERRIDABLE &&
+            (arity(item)?.let(::isTaken) == true ||
+                interval != null && maximum != null && (interval.minimum..maximum).all(::isTaken))
 
         !replaced
     }

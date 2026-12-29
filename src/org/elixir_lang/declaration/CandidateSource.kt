@@ -691,10 +691,13 @@ enum class IndexOnly { ONE_MODULE, SEVERAL_MODULES }
 
 /** A use of a callable. */
 sealed class Use {
+    /** The arity it names, `null` where it can be any. */
+    abstract val arity: Int?
+
     /** A call, used at [arity]: a capture's name is used at the capture's arity. */
     sealed class OfCall : Use() {
         abstract val entrance: Call
-        abstract val arity: Int
+        abstract override val arity: Int
         abstract val kind: Kind
 
         /** How the use calls: Elixir requires a module differently for a call and a capture. */
@@ -716,7 +719,7 @@ sealed class Use {
 
     /** A `@spec` [head], which names only what its own [modular] declares. */
     @ConsistentCopyVisibility
-    data class Specified internal constructor(val head: Call, val modular: Call, val name: String, val arity: Int) : Use()
+    data class Specified internal constructor(val head: Call, val modular: Call, val name: String, override val arity: Int) : Use()
 
     /**
      * An MFA [atom] naming [name] in the modules [module] names, from outside them. [arity] `null` is any arity: Elixir
@@ -727,7 +730,7 @@ sealed class Use {
         val atom: ElixirAtom,
         val module: PsiElement,
         val name: String,
-        val arity: Int?
+        override val arity: Int?
     ) : Use()
 
     /**
@@ -736,7 +739,7 @@ sealed class Use {
      */
     @ConsistentCopyVisibility
     data class Tag internal constructor(val tag: XmlTag, val entrance: PsiElement, val name: String) : Use() {
-        val arity: Int get() = 1
+        override val arity: Int get() = 1
     }
 
     /**
@@ -750,7 +753,7 @@ sealed class Use {
         val context: PsiElement,
         val entrance: PsiElement?,
         val name: String,
-        val arity: Int,
+        override val arity: Int,
         val module: String?,
     ) : Use()
 

@@ -8,7 +8,9 @@ import org.elixir_lang.code_insight.assertNoNavigationAtCaret
 import org.elixir_lang.code_insight.destinationLine
 import org.elixir_lang.code_insight.enclosingCallAtCaret
 import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
+import org.elixir_lang.code_insight.gotoDeclarationLinesAtCaret
 import org.elixir_lang.declaration.ExpanderSettingTestCase
+import org.elixir_lang.declaration.OverriddenDefaults
 import org.elixir_lang.language_level.ElixirLanguageFeature.STEP_OPERATOR
 import org.elixir_lang.expander.legLevel
 import org.elixir_lang.model.psi.config.caret
@@ -508,6 +510,36 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
         myFixture.configureByText("a_y.ex", "defmodule A do\n  use Gen, to: Y\n\n  def calls, do: <caret>fetch(1)\nend\n")
 
         assertEquals(listOf("gen.ex" to gen.indexOf("fetch(k)")), destinations())
+    }
+
+    fun testACallOfAFunctionWithDefaultsLandsOnTheDefinitionThatTakesItsArity() = onTheWalk { assertLandsOnWhatTakesTheArity(OverriddenDefaults.Place.PROJECT) }
+
+    fun testACallOfAFunctionWithDefaultsLandsOnTheDefinitionThatTakesItsArityWithTheExpanderOn() =
+        withTheExpanderOn { assertLandsOnWhatTakesTheArity(OverriddenDefaults.Place.PROJECT) }
+
+    fun testACallOfACompiledFunctionWithDefaultsLandsOnTheDefinitionThatTakesItsArity() =
+        onTheWalk { assertLandsOnWhatTakesTheArity(OverriddenDefaults.Place.COMPILED_WITH_SOURCE) }
+
+    fun testACallOfACompiledFunctionWithDefaultsLandsOnTheDefinitionThatTakesItsArityWithTheExpanderOn() =
+        withTheExpanderOn { assertLandsOnWhatTakesTheArity(OverriddenDefaults.Place.COMPILED_WITH_SOURCE) }
+
+    fun testACallOfACompiledFunctionWithNoSourceLandsOnTheDefinitionThatTakesItsArity() =
+        onTheWalk { assertLandsOnWhatTakesTheArity(OverriddenDefaults.Place.COMPILED) }
+
+    fun testACallOfACompiledFunctionWithNoSourceLandsOnTheDefinitionThatTakesItsArityWithTheExpanderOn() =
+        withTheExpanderOn { assertLandsOnWhatTakesTheArity(OverriddenDefaults.Place.COMPILED) }
+
+    private fun assertLandsOnWhatTakesTheArity(place: OverriddenDefaults.Place) {
+        OverriddenDefaults.addGaps(myFixture, place)
+        val landed = listOf("Gaps.<caret>f(1)", "Gaps.<caret>f(1, 2)", "Gaps.<caret>f(1, 2, 3)").map { call ->
+            myFixture.configureByText("caller.ex", OverriddenDefaults.caller(call))
+            myFixture.gotoDeclarationLinesAtCaret().map { it.trim().substringBefore(", do:").substringBefore(" do") }
+        }
+
+        // A `.beam` holds no default, only the function of that arity it makes.
+        val first = if (place == OverriddenDefaults.Place.COMPILED) "def f(x)" else "def f(a, b \\\\ 1, c \\\\ 2)"
+
+        assertEquals(listOf(listOf(first), listOf("def f(x, y)"), listOf("def f(x, y, z)")), landed)
     }
 
     /** Elixir raises there too where a macro's output makes the call in the body of the module that uses it. */

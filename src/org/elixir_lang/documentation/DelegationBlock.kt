@@ -13,7 +13,6 @@ import org.elixir_lang.declaration.Preferred
 import org.elixir_lang.declaration.declaringModuleName
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.structure_view.element.Delegation
 
 /**
  * What documentation of a function shows for the delegation a use reached it through, when the delegation has no `@doc`
@@ -84,21 +83,17 @@ internal object DelegationBlock {
 
     /**
      * The arity [element], which [reached] reaches, is called at: the arity the delegation nearest it on the way passes
-     * on, at its head that reaches [element], which fills in the defaults of a call written at a lower one.
+     * on, which fills in the defaults of a call written at a lower one.
      */
     @RequiresReadLock
     fun passedTo(reached: Reached, element: PsiElement): Int? {
         val preferred = reached.preferred ?: return null
-        val nearest = preferred.admittedDelegatedTo
+        val target = preferred.admittedDelegatedTo
             .firstOrNull { it.element == element }
-            ?.via
-            ?.lastOrNull { Delegation.`is`(it) }
-            ?.takeUnless { it == reached.delegation }
+            ?.takeUnless { preferred.nearestDelegation(it) == reached.delegation }
             ?: return passed(preferred)
 
-        return preferred.admittedDelegatedTo
-            .filter { it.element == nearest }
-            .firstNotNullOfOrNull { found -> Documented.delegating(found)?.takeIf { Documented.reaches(it, element) }?.let(::passed) }
+        return preferred.arityPassedTo(target)
     }
 
     /** The arity [preferred], a delegation, calls its targets at. */

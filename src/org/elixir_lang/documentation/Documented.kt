@@ -150,7 +150,7 @@ internal object Documented {
 
     /** Whether [preferred] is a delegation that [element] is one of the targets of. */
     @RequiresReadLock
-    fun reaches(preferred: Preferred, element: PsiElement?): Boolean =
+    private fun reaches(preferred: Preferred, element: PsiElement?): Boolean =
         element != null && preferred.found.isDelegation() && preferred.admittedDelegatedTo.any { it.element == element }
 
     /** With no valid target, what [use] is a near miss for: each head [RejectedCall.named] gives, a delegation with its targets. */

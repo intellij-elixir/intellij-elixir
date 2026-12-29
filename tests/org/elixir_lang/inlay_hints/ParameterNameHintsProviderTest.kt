@@ -3,6 +3,8 @@ package org.elixir_lang.inlay_hints
 import com.intellij.codeInsight.hints.InlayGroup
 import com.intellij.codeInsight.hints.declarative.InlayHintsProvider
 import com.intellij.codeInsight.hints.declarative.InlayHintsProviderExtensionBean
+import org.elixir_lang.declaration.OverriddenDefaults
+import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.documentation.addCompiledSource
 import org.elixir_lang.expander.ExpanderSourceRows.withBeamLibrary
@@ -171,6 +173,37 @@ class ParameterNameHintsProviderTest : InlayHintsTestCase() {
         myFixture.configureByText("test.ex", "defmodule Calling do\n  def calls(p, q, r), do: {Gaps.f(p), Gaps.f(p, q), Gaps.f(p, q, r)}\nend")
 
         assertEquals(listOf("a:", "x:", "y:", "a:", "b:", "c:"), textNodes().map { hint -> hint.joinToString("") { it.text } })
+    }
+
+    /** Each finished call is named by the one definition that takes its arity. */
+    fun testAFunctionOverAUsesDefaultIsNamedByItsOwnNames() {
+        disableExpander(testRootDisposable)
+        assertProjectHints()
+    }
+
+    fun testAFunctionOverAUsesDefaultIsNamedByItsOwnNamesWithTheExpanderOn() {
+        enableExpander(module, testRootDisposable)
+        assertProjectHints()
+    }
+
+    private fun assertProjectHints() {
+        myFixture.addFileToProject("items.ex", OverriddenDefaults.ITEMS)
+        myFixture.addFileToProject("gaps.ex", OverriddenDefaults.GAPS)
+
+        assertEquals(
+            listOf(
+                "Items.insert(1)" to "only:",
+                "Items.insert(1, 2)" to "struct: opts:",
+                "Gaps.f(1)" to "a:",
+                "Gaps.f(1, 2)" to "x: y:",
+                "Gaps.f(1, 2, 3)" to "a: b: c:",
+            ).joinToString("\n"),
+            listOf("Items.insert(1)", "Items.insert(1, 2)", "Gaps.f(1)", "Gaps.f(1, 2)", "Gaps.f(1, 2, 3)").joinToString("\n") { call ->
+                myFixture.configureByText("test.ex", OverriddenDefaults.caller(call))
+
+                (call to textNodes().joinToString(" ") { hint -> hint.joinToString("") { it.text } }).toString()
+            },
+        )
     }
 
     private fun assertGapHints(source: Boolean = true) = assertEquals(

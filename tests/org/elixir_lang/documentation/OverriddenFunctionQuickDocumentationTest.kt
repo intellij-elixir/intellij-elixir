@@ -1,6 +1,7 @@
 package org.elixir_lang.documentation
 
 import com.intellij.lang.injection.InjectedLanguageManager
+import org.elixir_lang.declaration.OverriddenDefaults
 import org.elixir_lang.injection.ElixirSigilInjector
 
 /**
@@ -335,6 +336,31 @@ class OverriddenFunctionQuickDocumentationTest : QuickDocumentationTestCase() {
 
     fun testAnOverrideCallingSuperKeepsTheOriginalsDocWithTheExpanderOn() =
         withTheExpanderOn(::testAnOverrideCallingSuperKeepsTheOriginalsDoc)
+
+    fun testACallOpensAtTheDocsOfTheDefinitionThatTakesItsArity() = onTheWalk(::assertDocsOfTheArity)
+
+    fun testACallOpensAtTheDocsOfTheDefinitionThatTakesItsArityWithTheExpanderOn() = withTheExpanderOn(::assertDocsOfTheArity)
+
+    private fun assertDocsOfTheArity() {
+        myFixture.addFileToProject("gaps.ex", OverriddenDefaults.GAPS)
+        myFixture.addFileToProject("items.ex", OverriddenDefaults.ITEMS)
+        val docs = listOf("Of the first.", "Of two.", "Of the use.", "Of its own.")
+
+        assertEquals(
+            listOf(
+                "Gaps.f(1)" to listOf("Of the first."),
+                "Gaps.f(1, 2)" to listOf("Of two."),
+                "Gaps.f(1, 2, 3)" to listOf("Of the first."),
+                "Items.insert(1)" to listOf("Of its own."),
+                "Items.insert(1, 2)" to listOf("Of the use."),
+            ).joinToString("\n"),
+            listOf("Gaps.f(1)", "Gaps.f(1, 2)", "Gaps.f(1, 2, 3)", "Items.insert(1)", "Items.insert(1, 2)").joinToString("\n") { call ->
+                val documentation = quickDocumentationIn("caller.ex", OverriddenDefaults.caller(call.replaceFirst(".", ".<caret>")))
+
+                (call to docs.filter { it in anchoredEntry(documentation, myFixture.documentationAnchorAtCaret(project)) }).toString()
+            },
+        )
+    }
 
     /** What Elixir records for a function a macro defines again with `super`, under the caller's own names. */
     fun testAFunctionAMacroRedefinesShowsTheRecordedDocWithTheExpanderOn() = withTheExpanderOn {
