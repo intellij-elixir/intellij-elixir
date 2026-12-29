@@ -49,6 +49,54 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
             reports("defmodule Caller do\n  def run, do: missing(1)\nend"),
         )
 
+    /** Elixir raises at a call in a module's body of a function the module defines below it. */
+    fun testACallInAModuleBodyOfAFunctionDefinedBelowItIsReported() =
+        assertEquals(
+            listOf("snoc([], 1): $UNRESOLVED"),
+            reports("defmodule Caller do\n  if true, do: snoc([], 1)\n\n  def snoc(queue, item), do: [item | queue]\nend"),
+        )
+
+    /** And at one of a function it defines above it. */
+    fun testACallInAModuleBodyOfAFunctionDefinedAboveItIsReported() =
+        assertEquals(
+            listOf("snoc([], 1): $UNRESOLVED"),
+            reports("defmodule Caller do\n  def snoc(queue, item), do: [item | queue]\n\n  @value snoc([], 1)\nend"),
+        )
+
+    /** And at one that a pipe hands its first argument. */
+    fun testAPipedCallInAModuleBodyOfAFunctionDefinedInItIsReported() =
+        assertEquals(
+            listOf("snoc(1): $UNRESOLVED"),
+            reports("defmodule Caller do\n  @value [] |> snoc(1)\n\n  def snoc(queue, item), do: [item | queue]\nend"),
+        )
+
+    /** And at one a macro's output makes in the body of the module that uses it. */
+    fun testACallAQuoteRunsInAModuleBodyOfAFunctionDefinedInItIsReported() =
+        assertEquals(
+            listOf("snoc([], 1): $UNRESOLVED"),
+            reports(
+                "defmodule Gen do\n  defmacro __using__(_) do\n    quote do\n      if true, do: snoc([], 1)\n    end\n  end\nend\n\n" +
+                    "defmodule Caller do\n  def snoc(queue, item), do: [item | queue]\n\n  use Gen\nend"
+            ),
+        )
+
+    /** Elixir expands the whole body before it runs any of it, so it raises at the call before `defoverridable` can. */
+    fun testACallInAModuleBodyPastARaisingStatementIsReported() =
+        assertEquals(
+            listOf("snoc([], 1): $UNRESOLVED"),
+            reports("defmodule Caller do\n  defoverridable nope: 0\n  if true, do: snoc([], 1)\n\n  def snoc(queue, item), do: [item | queue]\nend"),
+        )
+
+    /** A macro that raises ends the expansion there, before Elixir gets to the call. */
+    fun testACallInAModuleBodyPastAMacroThatRaisesIsNotReported() =
+        assertEquals(
+            emptyList<String>(),
+            reports(
+                "defmodule Boom do\n  defmacro boom, do: raise(\"boom\")\nend\n\n" +
+                    "defmodule Caller do\n  require Boom\n  Boom.boom()\n  if true, do: snoc([], 1)\n\n  def snoc(queue, item), do: [item | queue]\nend"
+            ),
+        )
+
     /**
      * Before 1.15 a bodiless head raises while the module's definitions are stored, which ends it where the expander
      * can't say what it defines, before Elixir checks its local calls.

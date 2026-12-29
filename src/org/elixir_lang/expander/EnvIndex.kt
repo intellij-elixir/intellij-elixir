@@ -12,8 +12,11 @@ import java.util.IdentityHashMap
  * @param top the env the file's expansion started from
  */
 internal class EnvIndex(private val top: Env) {
-    /** @property body where the call's `do` body ([doBody]) is written, `null` where it has none */
-    private class Entry(val start: Int, val end: Int, val env: Env, val body: TextRange?) {
+    /**
+     * @property body where the call's `do` body ([doBody]) is written, `null` where it has none
+     * @property captures whether the node is a capture `&`
+     */
+    private class Entry(val start: Int, val end: Int, val env: Env, val body: TextRange?, val captures: Boolean) {
         /** Whether a node entered at this origin after the first was in an env with other aliases or imports. */
         var renames = false
 
@@ -71,7 +74,7 @@ internal class EnvIndex(private val top: Env) {
     fun entering(node: ElixirAst, env: Env) {
         val origin = node.meta.origin
         val entry = byRange.computeIfAbsent(key(origin.startOffset, origin.endOffset)) {
-            Entry(origin.startOffset, origin.endOffset, env, (node as? ElixirAst.Call)?.let(::doBody)?.meta?.origin)
+            Entry(origin.startOffset, origin.endOffset, env, (node as? ElixirAst.Call)?.let(::doBody)?.meta?.origin, isNamedCall(node, "&"))
                 .also { byNode?.put(node, it) }
         }
         if (!entry.env.namesAs(env)) entry.renames = true
@@ -118,6 +121,9 @@ internal class EnvIndex(private val top: Env) {
 
     /** Whether a node whose origin is exactly [range] was entered, so [at] gives its own env, not an enclosing node's. */
     fun entered(range: TextRange): Boolean = byRange.containsKey(key(range.startOffset, range.endOffset))
+
+    /** Whether the run came to what is at [range]: it [entered] it, or the capture around it, which doesn't enter the call it captures. */
+    fun ran(range: TextRange): Boolean = entered(range) || enclosing(range)?.entry?.captures == true
 
     /** Whether the node entered first with the origin [range] was expanded as a macro's call. */
     fun expandedAsMacro(range: TextRange): Boolean =

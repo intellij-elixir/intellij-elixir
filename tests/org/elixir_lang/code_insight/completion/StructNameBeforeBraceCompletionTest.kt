@@ -308,7 +308,7 @@ class StructNameBeforeBraceCompletionTest : ExpanderSettingTestCase() {
     private fun assertLocalsAreOfferedInACallNamingAStruct() {
         myFixture.configureByText(
             "point.ex",
-            "defmodule Point do\n  defstruct [:x]\n\n  def __helper, do: Point\n\n  def f, do: %unquote(__<caret>){}\nend\n"
+            "defmodule Point do\n  defstruct [:x]\n\n  def __helper, do: Point\n\n  defmacro f, do: quote(do: %unquote(__<caret>){})\nend\n"
         )
 
         assertContainsElements(myFixture.shownLookupStrings(), "__helper")

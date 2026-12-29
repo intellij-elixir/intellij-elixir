@@ -213,7 +213,8 @@ class InjectedParameterTest : ExpanderSettingTestCase() {
         val prefix = name.dropLast(2)
         val (above, read) = source
         val typed = read.replace("$name<caret>", "$prefix<caret>")
-        here(above to "$typed\n\n  def ${prefix}_other_one, do: 1\n  def ${prefix}_other_two, do: 2")
+        val others = module("def ${prefix}_other_one, do: 1\n  def ${prefix}_other_two, do: 2")
+        here("import $others\n  $above" to typed)
         val items = myFixture.completeBasic() ?: return listOf("no popup: ${myFixture.editor.document.text}")
 
         return items

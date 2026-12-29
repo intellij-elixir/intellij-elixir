@@ -21,6 +21,8 @@ internal class QuotedIndex {
         val imports: List<Env.Imports>,
         /** The aliases of that env, through which the `quote`'s aliases expand. */
         val aliases: AliasTable,
+        /** Whether that env is in a function, not the module's body. */
+        val inFunction: Boolean,
         /**
          * The counter `quote` marked the qualifier of the node, of the call a capture dispatches, or of a struct, with,
          * which picks the aliases it stored from [aliases]'s macro aliases.
@@ -29,6 +31,8 @@ internal class QuotedIndex {
         var dispatch: Dispatch? = null,
         /** The function [dispatch] is a call of, before `inline/3`. */
         var called: NamedFunction? = null,
+        /** Whether it is the entry of the node asked for, not of one around it, whose env may not be that node's. */
+        val entered: Boolean = true,
     )
 
     /** Each file's entries, by where in it their nodes are written. */
@@ -63,7 +67,7 @@ internal class QuotedIndex {
      */
     fun placed(node: ElixirAst.Call, place: Place.Written, body: Place.Written?, env: Env) {
         val entry = variable?.takeIf { (meta, _) -> node.arguments?.isEmpty() == true && node.meta === meta }?.second
-            ?: Entry(env.module, node.meta.origin, env.imports, env.aliasTable, qualifierCounter(node)).also {
+            ?: Entry(env.module, node.meta.origin, env.imports, env.aliasTable, env.function != null, qualifierCounter(node)).also {
                 byPlace.getOrPut(place.file) { HashMap() }.getOrPut(place.origin) { SmartList() } += it
             }
         variable = if (isVariable(node)) node.meta to entry else null
@@ -105,8 +109,9 @@ internal class QuotedIndex {
     /**
      * The entries of the node written at [range] in [file], else of the innermost recorded node holding it: a capture's,
      * with their dispatches, as the call it captures; without them, as a node the expander doesn't enter, a `@spec`'s
-     * head, is read in the module, imports and aliases of the one it is in; none where that node is a `quote`, or a
-     * call that defines a module ([definesModule]) whose body holds [range], which the call's env doesn't run.
+     * head, is read in the module, imports and aliases of the one it is in, and is [Entry.entered] only where [range] is
+     * the caret's offset and that node starts there; none where that node is a `quote`, or a call that defines a module
+     * ([definesModule]) whose body holds [range], which the call's env doesn't run.
      */
     fun placing(file: VirtualFile?, range: TextRange): List<Entry> {
         val inFile = byPlace[file] ?: return emptyList()
@@ -128,7 +133,7 @@ internal class QuotedIndex {
             bodies[place]?.let { it.file == file && it.origin.contains(range) } == true &&
                 entries.any { definesModule(it.dispatch) } -> emptyList()
             place in captures -> entries
-            else -> entries.map { it.copy(dispatch = null, called = null) }
+            else -> entries.map { it.copy(dispatch = null, called = null, entered = range.isEmpty && origin.startOffset == range.startOffset) }
         }
     }
 }

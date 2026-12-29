@@ -637,15 +637,16 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             }
         } else {
             val isOwn = isOwn(at)
+            val reachesOwn = reachesOwn(at)
             val reached = buildList {
                 if (quoted) {
                     addAll(unionWhereQuoted(at, call, name, use.arity, placed))
-                } else {
+                } else if (reachesOwn) {
                     val defined = ownDefined(at, name)
                     addAll(defined.flatMap { held(at, it, name, use.arity, remote = false, emptySet()) })
                 }
                 if (unplaced) addAll(inBody(false))
-                val wanted = if (readsIndex) indexWanted(at, isOwn, quoted) else null
+                val wanted = if (readsIndex) indexWanted(at, isOwn, reachesOwn, quoted) else null
                 addAll(imported(at, at.file, at.env.imports, name, use.arity, emptySet()))
                 addAll(specialForms(at, name, use.arity))
                 if (name != null && wanted != null) {
@@ -672,17 +673,19 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         arity: Int?,
         placed: List<QuotePlacement> = placements(at, use.textRange),
     ): List<Reached> {
-        // What [target]'s body, as [injector]'s file holds it, defines.
-        fun inBody(injector: At, target: String?): List<Reached>? =
-            target?.let { injectedIn(injector, it, name) }?.flatMap { held(injector, it, name, arity, remote = false, emptySet()) }
+        // What [target]'s body, as [injector]'s file holds it, defines, where the use as [entry] places it reaches that.
+        fun inBody(injector: At, entry: QuotedIndex.Entry, target: String?): List<Reached>? =
+            target?.takeIf { use is Qualified || reachesOwn(entry) }
+                ?.let { injectedIn(injector, it, name) }
+                ?.flatMap { held(injector, it, name, arity, remote = false, emptySet()) }
 
         return whereQuoted(at, placed, Reached::defined, Reached::marked) { injector, file, entry ->
             val dispatch = entry.dispatch
             // A remote dispatch of a local call is an import `quote` recorded where it is written, which [called]
             // reads as the quote's own; one dispatched to an import is the injector's, which the quote's env doesn't hold.
             when (dispatch?.kind) {
-                null -> inBody(injector, entry.module)
-                Dispatch.Kind.LOCAL_FUNCTION, Dispatch.Kind.LOCAL_MACRO -> inBody(injector, dispatch.receiver)
+                null -> inBody(injector, entry, entry.module)
+                Dispatch.Kind.LOCAL_FUNCTION, Dispatch.Kind.LOCAL_MACRO -> inBody(injector, entry, dispatch.receiver)
                 Dispatch.Kind.REMOTE_FUNCTION, Dispatch.Kind.REMOTE_MACRO ->
                     if (use is Qualified) {
                         entry.called?.let { inModule(injector, it.module, name, arity, imports = false, emptySet()) }
@@ -759,7 +762,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      */
     private fun definedWhereQuoted(at: At, placements: List<QuotePlacement>): List<Defined> =
         whereQuoted(at, placements, { it }, Defined::marked) { injector, _, entry ->
-            entry.module?.let { injectedIn(injector, it, null) }
+            entry.module?.takeIf { reachesOwn(entry) }?.let { injectedIn(injector, it, null) }
         }
 
     /**
@@ -1041,16 +1044,30 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * The modules whose definitions in the name index an unqualified lookup at [at] reads beside what it finds, `null`
      * for none: none in code a `quote` returns ([quoted]), which runs where neither the env nor its module is read; past
      * where the env is known, what the code after it brings in may be any module's; on reached code in a module not known
-     * to its end, the module's own ([isOwn]). Asked after the lookup's own module, so a [Uncertain.MODULE] gap is one that
-     * lookup met.
+     * to its end, the module's own ([isOwn]), where the lookup [reachesOwn]. Asked after the lookup's own module, so a
+     * [Uncertain.MODULE] gap is one that lookup met.
      */
-    private fun indexWanted(at: At, isOwn: (String) -> Boolean, quoted: Boolean): ((String) -> Boolean)? =
+    private fun indexWanted(at: At, isOwn: (String) -> Boolean, reachesOwn: Boolean, quoted: Boolean): ((String) -> Boolean)? =
         when {
             quoted -> null
             at.uncertain != null -> { _ -> true }
-            Uncertain.MODULE in at.gaps -> isOwn
+            reachesOwn && Uncertain.MODULE in at.gaps -> isOwn
             else -> null
         }
+
+    /** Whether an unqualified call at [at], or the call a capture there captures, can reach what its own module defines. */
+    private fun reachesOwn(at: At): Boolean =
+        reachesOwn(at.env.function != null, at.uncertain == null && at.entered?.envs?.ran(at.range) == true)
+
+    /** Whether an unqualified call a `quote` returns can reach what the module [entry] places it in defines. */
+    private fun reachesOwn(entry: QuotedIndex.Entry): Boolean = reachesOwn(entry.inFunction, entry.entered)
+
+    /**
+     * Whether an unqualified call, [inFunction] or not, can reach what its own module defines: not one the module's body
+     * runs, as the module's functions don't exist yet. A node the run never [entered], as in a `def` of a module that
+     * raised or its head, isn't one the body is known to run.
+     */
+    private fun reachesOwn(inFunction: Boolean, entered: Boolean): Boolean = inFunction || !entered
 
     /** Whether a module is the one [at] is in, by its index name. */
     private fun isOwn(at: At): (String) -> Boolean {
@@ -1186,11 +1203,17 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         // Quoted code sees what each module it is injected into defines, as [called] reads it, and no index.
         val quoted = isQuoted(at, position)
         val placed = if (quoted) placementsAt(at, position) else emptyList()
-        val own = (if (quoted) definedWhereQuoted(at, placed) else ownDefined(at, null)) +
+        val reachesOwn = reachesOwn(at)
+        val ownDefined = when {
+            quoted -> definedWhereQuoted(at, placed)
+            reachesOwn -> ownDefined(at, null)
+            else -> emptyList()
+        }
+        val own = ownDefined +
             if (placesNothing(at, quoted, placed)) ownBodyDefined(position) { startsWithTyped(it, prefix, at.file) } else emptyList()
         val isOwn = isOwn(at)
         val query = queryDefined(at, position, name = null, arity = null)
-        val wanted = if (query.isEmpty()) indexWanted(at, isOwn, quoted) else null
+        val wanted = if (query.isEmpty()) indexWanted(at, isOwn, reachesOwn, quoted) else null
         // Quoted code calls what an import where the `quote` is written brings in, else one where it is injected.
         val imported = importedDefined(at, at.file, at.env.imports, null).let { here ->
             if (quoted) here + importedWhereQuoted(at, placed) else here

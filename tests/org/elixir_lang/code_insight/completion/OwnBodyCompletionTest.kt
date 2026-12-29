@@ -87,6 +87,32 @@ class OwnBodyCompletionTest : ExpanderSettingTestCase() {
         assertOfferedOnce("forked_case", local = false)
     }
 
+    /** Elixir raises at a call in a module's body of a function the module defines. */
+    fun testACallInAModuleBodyIsOfferedNoneOfItsModulesFunctionsWithTheExpanderOn() = withTheExpanderOn {
+        assertDoesntContain(
+            myFixture.shownLookupStrings(
+                "queue.ex",
+                "defmodule Queue do\n  def own_snoc(q, x), do: {q, x}\n\n  if true, do: own_sno<caret>\n\n  def own_snox(q), do: q\nend\n",
+            ),
+            "own_snoc",
+            "own_snox",
+        )
+    }
+
+    /** Nor is one a macro's output makes in the body of the module that uses it, as one in a `def` it writes is. */
+    fun testACallAQuoteRunsInAModuleBodyIsOfferedNoneOfItsModulesFunctionsWithTheExpanderOn() = withTheExpanderOn {
+        fun offered(quoted: String): List<String> =
+            myFixture.shownLookupStrings(
+                "queue.ex",
+                "defmodule Gen do\n  defmacro __using__(_) do\n    quote do\n      $quoted\n    end\n  end\nend\n\n" +
+                    "defmodule Queue do\n  def own_snoc(q, x), do: {q, x}\n  def own_snox(q), do: q\n\n  use Gen\nend\n",
+            )
+
+        assertDoesntContain(offered("if true, do: own_sno<caret>"), "own_snoc", "own_snox")
+        assertContainsElements(offered("def run, do: own_sno<caret>"), "own_snoc", "own_snox")
+        assertContainsElements(offered("def run do\n        <caret>\n      end"), "own_snoc", "own_snox")
+    }
+
     fun testANameTypedAsAMatchsValueIsNotOfferedAsAVariableOnTheWalk() = onTheWalk {
         assertEquals(listOf("forked_if"), offeredInRun("x = forked_i<caret>"))
     }
