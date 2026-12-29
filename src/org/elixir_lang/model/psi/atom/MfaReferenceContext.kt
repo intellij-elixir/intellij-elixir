@@ -21,13 +21,12 @@ import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
-import org.elixir_lang.psi.impl.keywordElements
 import org.elixir_lang.psi.impl.maybeModularNameToModulars
 import org.elixir_lang.psi.impl.quotedAtomValue
 import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.impl.toBigInteger
-import org.elixir_lang.psi.operation.Pipe
+import org.elixir_lang.psi.impl.written
 
 internal data class MfaReferenceContext(
     val moduleElement: PsiElement,
@@ -136,12 +135,13 @@ private fun extractArity(element: PsiElement): Int? = when (element) {
 }
 
 /** The length of [list] after the elements [before] counts, or `null` where a tail or an `unquote_splicing` leaves it open. */
-private tailrec fun length(list: PsiElement, before: ArityInterval = ArityInterval.empty()): Int? {
+private tailrec fun length(list: ElixirList, before: ArityInterval = ArityInterval.empty()): Int? {
     ProgressManager.checkCanceled()
 
-    val elements = list.keywordElements() ?: return null
-    val tail = elements.lastOrNull() as? Pipe ?: return before.addArguments(elements.toTypedArray()).singleOrNull()
-    val written = elements.dropLast(1) + (tail.leftOperand() ?: return null)
+    val (elements, cons) = list.written()
+    val counted = before.addArguments(elements.toTypedArray())
 
-    return length(tail.rightOperand() ?: return null, before.addArguments(written.toTypedArray()))
+    if (cons == null) return counted.singleOrNull()
+
+    return length(cons.rightOperand()?.stripAccessExpressionAndParentheses() as? ElixirList ?: return null, counted)
 }

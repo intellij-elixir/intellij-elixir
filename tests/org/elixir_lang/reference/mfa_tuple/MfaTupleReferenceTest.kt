@@ -426,6 +426,7 @@ class MfaTupleReferenceTest : ExpanderSettingTestCase() {
             [1 | [k: 1, j: 2]]: 3
             [1, unquote_splicing(args)]: any
             [unquote_splicing(args) | [1]]: any
+            [1, (unquote_splicing(args))]: 2
             args: any
         """.trimIndent().lines()
 

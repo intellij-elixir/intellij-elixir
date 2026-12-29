@@ -7,8 +7,8 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.lowering.TermKind
 import org.elixir_lang.psi.impl.childExpressions
 import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.written
 import org.elixir_lang.psi.operation.Match
-import org.elixir_lang.psi.operation.Pipe
 import org.elixir_lang.psi.walk.ShapeTable
 
 /**
@@ -257,36 +257,15 @@ object Destructure {
     private data class Positions(val heads: List<PsiElement>, val tail: PsiElement?)
 
     private fun positions(container: PsiElement): Positions? {
-        val elements = elements(container)
+        // a tuple counts a trailing keyword list as the one element it is: `{q, k: 1, j: 2}` is a tuple of two
+        val list = container as? ElixirList ?: return Positions(container.childExpressions().toList(), null)
+        val (elements, cons) = list.written()
 
-        if (bucket(container) != Bucket.LIST) {
-            return Positions(elements, null)
-        }
+        if (cons == null) return Positions(elements, null)
 
-        // `[a, b | t]` parses as the elements before `b | t`, then one pipe operation carrying the last two positions
-        val cons = elements.lastOrNull()?.stripAccessExpression() as? Pipe ?: return Positions(elements, null)
         // null, not a fixed-length reading: a half-typed cons would otherwise be less conservative than a whole one
-        val head = cons.leftOperand() ?: return null
-        val tail = cons.rightOperand() ?: return null
-
-        return Positions(elements.dropLast(1) + head, tail)
+        return cons.rightOperand()?.let { tail -> Positions(elements, tail) }
     }
-
-    /**
-     * A container's elements as Elixir counts them: `containerArguments` is private, so they are its own child
-     * expressions, except that a trailing keyword list is one child but one element per pair.
-     */
-    private fun elements(container: PsiElement): List<PsiElement> =
-        container.childExpressions().toList().flatMap { child ->
-            val stripped = child.stripAccessExpression()
-
-            // `[q, k: 1, j: 2]` is a list of three but `{q, k: 1, j: 2}` a tuple of two
-            if (bucket(container) == Bucket.LIST && stripped is ElixirKeywords) {
-                stripped.keywordPairList
-            } else {
-                listOf(child)
-            }
-        }
 
     /** A map pattern names a subset of the value's keys, so the sides are paired by key rather than by position. */
     private fun byKey(

@@ -48,6 +48,9 @@ class UnquoteDestructuredBindingTest : ExpanderSettingTestCase() {
     /** `[h | t]` matches any list at least as long as its heads, so a head pairs with the value at its own index. */
     fun testQuoteBoundThroughAConsPatternResolves() = assertResolves("[x | _rest] = [$QUOTE, :other]")
 
+    /** `[(x | _rest)]` is `[x | _rest]`. */
+    fun testQuoteBoundThroughAConsPatternInParenthesesResolves() = assertResolves("[(x | _rest)] = [$QUOTE, :other]")
+
     /**
      * A known limit, recorded in [org.elixir_lang.psi.Destructure.valuesAt]: the tail of `[h | t]` binds nothing,
      * because no node stands for the sub-list it takes. Here that is also the right answer - `x` is `[:other]` - so
