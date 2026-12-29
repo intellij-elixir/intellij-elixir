@@ -129,7 +129,7 @@ internal class WizardSdkRows @RequiresEdt constructor(
     val sdkRows = SdkRows(
         context.project ?: ProjectManager.getInstance().defaultProject,
         targetOf(directory),
-        if (context.project == null) ProjectSdkRow(written = null) else InheritedSdk,
+        if (context.project == null) ProjectSdkRow() else InheritedSdk,
         planned,
         startOf = { ProcessStart.of(context.project, it, withNoProject) },
         parent,

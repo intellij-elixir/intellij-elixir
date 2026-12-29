@@ -1,5 +1,8 @@
 package org.elixir_lang.sdk.choice
 
+import com.intellij.facet.Facet
+import com.intellij.facet.FacetManager
+import com.intellij.facet.FacetManagerListener
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
@@ -149,11 +152,23 @@ internal fun followTableAt(parent: Disposable, component: Component, body: (Coll
     }
 }
 
-/** Runs [body] by [invokeLaterAtModalityOf] after each change of [project]'s roots, which its SDK is one of. */
-internal fun followRootsAt(parent: Disposable, project: Project, component: Component, body: () -> Unit) {
+/**
+ * Runs [body] by [invokeLaterAtModalityOf] after each change of [project]'s roots, which its SDK and its modules' are among,
+ * or of a facet, which holds a module's on a small IDE.
+ */
+internal fun followStoredAt(parent: Disposable, project: Project, component: Component, body: () -> Unit) {
     val alive = Disposer.newCheckedDisposable(parent)
-    project.messageBus.connect(alive).subscribe(ModuleRootListener.TOPIC, object : ModuleRootListener {
-        override fun rootsChanged(event: ModuleRootEvent) = invokeLaterAtModalityOf(component, alive::isDisposed, body)
+    val later = { invokeLaterAtModalityOf(component, alive::isDisposed, body) }
+    val connection = project.messageBus.connect(alive)
+    connection.subscribe(ModuleRootListener.TOPIC, object : ModuleRootListener {
+        override fun rootsChanged(event: ModuleRootEvent) = later()
+    })
+    connection.subscribe(FacetManager.FACETS_TOPIC, object : FacetManagerListener {
+        override fun facetAdded(facet: Facet<*>) = later()
+
+        override fun facetRemoved(facet: Facet<*>) = later()
+
+        override fun facetConfigurationChanged(facet: Facet<*>) = later()
     })
 }
 

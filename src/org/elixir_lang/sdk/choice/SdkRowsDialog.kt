@@ -1,6 +1,5 @@
 package org.elixir_lang.sdk.choice
 
-import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
@@ -8,10 +7,10 @@ import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.platform.eel.EelDescriptor
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.isElixirModule
 import org.elixir_lang.sdk.ProcessOutput.isSmallIde
 import org.elixir_lang.sdk.condition.byName
-import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.sdk
 import org.elixir_lang.trust.ProcessStart
@@ -26,7 +25,7 @@ internal fun rowModules(project: Project, modules: List<Module>, focus: Module?)
 /**
  * The chooser of the Elixir SDKs of [project], on [machine], asking with [SdkRows]: a row for each of its Elixir modules
  * and each of [modules], an umbrella's apps under its root's, [focus]'s first, the rest by name. OK answers the rows that
- * differ from what they opened on, a held entry's among them. With [pinsFirst], the rows of [modules] open on their tool
+ * differ from what is stored, a held entry's among them. With [pinsFirst], the rows of [modules] open on their tool
  * manager's entry, also over an SDK of their own. [umbrellaRoots] names each umbrella app's root, by module name.
  */
 @Suppress("UnstableApiUsage") // EelDescriptor is the platform's only name for an environment.
@@ -53,7 +52,7 @@ class SdkRowsDialog(
     internal val sdkRows = SdkRows(
         project,
         target = machine,
-        projectSdk = if (isSmallIde) null else ProjectSdkRow(projectSdkName()),
+        projectSdk = if (isSmallIde) null else ProjectSdkRow(::storedProjectSdk),
         umbrellaRows(),
         startOf = { ProcessStart.InProject(project) },
         disposable,
@@ -70,22 +69,19 @@ class SdkRowsDialog(
 
     /** The modules with a row, those of [rowModules] that are no app in [roots], each with its apps. */
     private fun umbrellaRows(): List<RowModule> {
-        val splits = ReadAction.computeBlocking<Map<Module, ElixirSdkAssignment.Entry>, Throwable> {
-            ElixirSdkAssignment.splitsIn(roots)
-        }
         val appsByRoot = roots.keys.groupBy(roots::getValue)
         return rowModules
             .filter { it !in roots }
             .sortedWith(compareBy<Module> { it != focusRowModule }.then(byName { it.name }))
-            .map { module ->
-                val apps = appsByRoot[module].orEmpty()
-                RowModule(module, apps, splits.filterKeys(apps::contains))
-            }
+            .map { RowModule(it, appsByRoot[it].orEmpty()) }
     }
 
-    /** The project SDK's name now: the stored one's, or the one it was renamed to since. */
-    private fun projectSdkName(): String? = ReadAction.computeBlocking<String?, Throwable> {
-        ElixirSdkLookup.resolve(project).sdk?.name ?: ProjectRootManager.getInstance(project).projectSdkName
+    /** The project SDK now, also under the name it was renamed from. */
+    @RequiresReadLock
+    private fun storedProjectSdk(): ElixirSdkLookup.OwnSdk? {
+        val stored = ProjectRootManager.getInstance(project)
+        val name = stored.projectSdkName ?: return null
+        return ElixirSdkLookup.OwnSdk(name, ElixirSdkLookup.resolve(project).sdk ?: stored.projectSdk)
     }
 
     override fun createCenterPanel(): JComponent = sdkRows.rowsPanel

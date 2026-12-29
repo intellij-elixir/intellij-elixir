@@ -22,6 +22,7 @@ import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.SdkVersionsStore
+import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.SdkDialogModel
 import org.elixir_lang.sdk.elixir.Type
 import org.elixir_lang.sdk.erlang_dependent.Asked
@@ -72,7 +73,7 @@ class SdkRowsTest : HeavyTestCase() {
         project: Project = this.project,
         target: EelDescriptor? = null,
         parent: Disposable = testRootDisposable,
-        projectSdk: ProjectSdkSource = ProjectSdkRow(written = null),
+        projectSdk: ProjectSdkSource = ProjectSdkRow(),
         startOf: (Path) -> ProcessStart = { ProcessStart.InProject(project) },
     ): SdkRows {
         val planned = folders.mapIndexed { index, folder -> PlannedModule("planned$index", folder) }
@@ -717,9 +718,9 @@ class SdkRowsTest : HeavyTestCase() {
     }
 
     fun testAProjectSdkRowEntryThatMakesNoSdkOpensOnTheSavedSdkAsTheTableNowHasIt() {
-        working("Rows saved")
+        val saved = working("Rows saved")
         toolManager.pinsWhoseErlangIsGone()
-        val rows = rows(folder(), projectSdk = ProjectSdkRow(written = "Rows saved"))
+        val rows = rows(folder(), projectSdk = ProjectSdkRow { ElixirSdkLookup.OwnSdk("Rows saved", saved) })
         val projectRow = rows.projectRow!!
         waitForEntry(projectRow)
         projectRow.pick(ENTRY)
