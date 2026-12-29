@@ -527,15 +527,31 @@ class VariableReferenceResolutionTest : PlatformTestCase() {
     fun testAReadPastAPinInAMatchOnALaterLineResolvesToTheEarlierAssignment() =
         assertResolvesToTheFirstX("^\nx = 2\n<caret>x")
 
+    /** `unquote(head)` with no second parentheses holds the whole head, so `head` is no parameter. */
+    fun testAQuotedHeadReadInTheBodyResolvesToTheGenerator() {
+        val loop = "defmodule M do\n  for "
+
+        assertEquals(
+            listOf(loop.length),
+            resolvedOffsets(
+                "${loop}head <- [quote(do: a()), quote(do: b(1))] do\n" +
+                    "    def unquote(head), do: unquote(Macro.to_string(<caret>head))\n  end\nend\n"
+            ),
+        )
+    }
+
     /** That the read at `<caret>` in [body], below `x = 1`, resolves to that `x` alone. */
     private fun assertResolvesToTheFirstX(body: String) {
-        myFixture.configureByText("m.ex", "x = 1\n$body\n")
+        assertEquals(listOf(0), resolvedOffsets("x = 1\n$body\n"))
+    }
 
-        val symbols = ApplicationManager.getApplication().runReadAction(Computable {
-            VariableReference.resolveSymbols(hostOf(myFixture.file.findElementAt(myFixture.caretOffset)!!)).toList()
+    /** Where each variable that the read at `<caret>` in [text] resolves to is declared. */
+    private fun resolvedOffsets(text: String): List<Int> {
+        myFixture.configureByText("m.ex", text)
+
+        return ApplicationManager.getApplication().runReadAction(Computable {
+            VariableReference.resolveSymbols(hostOf(myFixture.file.findElementAt(myFixture.caretOffset)!!)).map { it.range.startOffset }
         })
-
-        assertEquals(listOf(0), symbols.map { it.range.startOffset })
     }
 
     private fun hostOf(leaf: PsiElement): PsiElement =
