@@ -247,7 +247,7 @@ object Project {
      * the project's is committed here. Each module gets the Elixir facet where its type takes one, one new in a handed
      * model into that model, and a reused one that takes it gets its Mix folders marked too.
      * The apps' Mix dependency libraries are synced once their model commits. An app of [replacing] is made in place of
-     * the module there, under its name and in its file.
+     * the module there, under its name and in its file. An app that isn't [stillThere] gets none.
      */
     @RequiresEdt
     fun createModulesForOtpApps(
@@ -256,38 +256,39 @@ object Project {
         handedModuleModel: ModifiableModuleModel?,
         projectRoot: VirtualFile?,
         replacing: Map<OtpApp, Module> = emptyMap(),
-    ): List<Module> =
-        if (otpApps.isNotEmpty()) {
-            val moduleModel = handedModuleModel ?: ModuleManager.getInstance(project).getModifiableModel()
-            val moduleNames = moduleNameForOtpApps(otpApps, projectRoot)
-            val importedRoots = otpApps.map(OtpApp::root)
-            val (modules, rootModels) = otpApps
-                .map { app ->
-                    replacing[app]?.let { replaceModule(app, it, moduleModel, importedRoots) }
-                        ?: createModuleForOtpApp(app, moduleModel, moduleNames.getValue(app), projectRoot, importedRoots)
-                }
-                .unzip()
+    ): List<Module> {
+        val apps = stillThere(otpApps)
+        if (apps.isEmpty()) return emptyList()
 
-            WriteAction.run<Throwable> {
-                for (rootModel in rootModels.filterNotNull()) {
-                    rootModel.commit()
-                }
-
-                if (handedModuleModel == null) {
-                    moduleModel.commit()
-                }
-
-                // A new module's root model already marked its folders; a reused one is marked as it converts.
-                for ((index, module) in modules.withIndex()) {
-                    if (rootModels[index] == null) makeElixirModule(module, listOf(otpApps[index].root), importedRoots) else addElixirFacet(module)
-                }
+        val moduleModel = handedModuleModel ?: ModuleManager.getInstance(project).getModifiableModel()
+        // Those gone too, so that the others have the names the import looked for their module files by.
+        val moduleNames = moduleNameForOtpApps(otpApps, projectRoot)
+        val importedRoots = apps.map(OtpApp::root)
+        val (modules, rootModels) = apps
+            .map { app ->
+                replacing[app]?.let { replaceModule(app, it, moduleModel, importedRoots) }
+                    ?: createModuleForOtpApp(app, moduleModel, moduleNames.getValue(app), projectRoot, importedRoots)
             }
-            syncDepsOnceAdded(project, modules)
+            .unzip()
 
-            modules
-        } else {
-            emptyList()
+        WriteAction.run<Throwable> {
+            for (rootModel in rootModels.filterNotNull()) {
+                rootModel.commit()
+            }
+
+            if (handedModuleModel == null) {
+                moduleModel.commit()
+            }
+
+            // A new module's root model already marked its folders; a reused one is marked as it converts.
+            for ((index, module) in modules.withIndex()) {
+                if (rootModels[index] == null) makeElixirModule(module, listOf(apps[index].root), importedRoots) else addElixirFacet(module)
+            }
         }
+        syncDepsOnceAdded(project, modules)
+
+        return modules
+    }
 
     /**
      * Saves [project] once its modules are made or changed. Until then a close that cancels a running autosave, or the
@@ -476,15 +477,22 @@ object Project {
 
     internal fun isMixProject(directory: VirtualFile?): Boolean = directory?.let(::findMixExs) != null
 
+    /** Those of [otpApps], found by an earlier scan, that are still Mix projects: a folder or its `mix.exs` may have gone since. */
+    internal fun stillThere(otpApps: List<OtpApp>): List<OtpApp> = otpApps.filter { it.root.isValid && isMixProject(it.root) }
+
     /** Whether [folder] is in the deps folder of a Mix project above it, and below [top] where that holds it. */
     private fun isInDepsOfProjectAbove(folder: VirtualFile, top: VirtualFile? = null): Boolean =
         generateSequence(folder, VirtualFile::getParent).takeWhile { it != top }.drop(1).filter(::isMixProject)
             .any { above -> Umbrellas.ownDepsPathsOf(above).any { Umbrellas.isAtOrUnder(folder.path, it) } }
 
     /** The content roots of [project]'s Elixir modules. */
-    private fun elixirContentRoots(project: Project): Set<VirtualFile> = ReadAction.nonBlocking(Callable {
+    @RequiresReadLock
+    internal fun elixirRootsOf(project: Project): Set<VirtualFile> =
         ModuleManager.getInstance(project).modules.filter { it.isElixirModule() }.flatMapTo(HashSet()) { it.validContentRoots() }
-    }).executeSynchronously()
+
+    /** [elixirRootsOf] in a read action of its own. */
+    private fun elixirContentRoots(project: Project): Set<VirtualFile> =
+        ReadAction.nonBlocking(Callable { elixirRootsOf(project) }).executeSynchronously()
 
     /**
      * Which folders under [root] hold no Mix project of their own, so a scan stops at them. [root] itself is never asked

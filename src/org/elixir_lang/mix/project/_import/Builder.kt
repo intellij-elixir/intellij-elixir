@@ -20,6 +20,7 @@ import com.intellij.projectImport.ProjectImportBuilder
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import org.elixir_lang.mix.Icons
 import org.elixir_lang.mix.Project.createModulesForOtpApps
+import org.elixir_lang.mix.Project.stillThere
 import org.elixir_lang.mix.project.ModuleShape
 import org.elixir_lang.mix.project.OtpApp
 import org.elixir_lang.mix.project.found.SeenMixProjects
@@ -118,8 +119,9 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkRows {
         artifactModel: ModifiableArtifactModel?
     ): List<Module> {
         val modules = createModulesForOtpApps(project, mySelectedOtpApps, moduleModel, myProjectRoot)
-        // The unticked apps too, so no later open makes them modules.
-        project.service<SeenMixProjects>().record(myFoundOtpApps.map(OtpApp::root))
+        // The unticked apps too, so no later open makes them modules. A ticked one that has gone is new if it comes back.
+        val gone = mySelectedOtpApps - stillThere(mySelectedOtpApps).toSet()
+        project.service<SeenMixProjects>().record((myFoundOtpApps - gone.toSet()).map(OtpApp::root))
 
         // Project Structure's OK then has no module of this import to add, so none to save the opt-ins with.
         val addsNone = moduleModel != null && modules.all(::isInProject)
@@ -200,7 +202,7 @@ private fun ideaModuleFileNames(name: String): List<String> = listOf("$name.iml"
 private fun findIdeaModuleFiles(otpApps: List<OtpApp>, projectRoot: VirtualFile?): Boolean {
     val moduleNames = org.elixir_lang.mix.Project.moduleNameForOtpApps(otpApps, projectRoot)
     var ideaModuleFileExists = false
-    for (otpApp in otpApps) {
+    for (otpApp in stillThere(otpApps)) {
         val ideaModuleName = moduleNames[otpApp] ?: otpApp.name
         val ideaModuleFile = ideaModuleFileNames(ideaModuleName).firstNotNullOfOrNull(otpApp.root::findChild)
         if (ideaModuleFile != null) {

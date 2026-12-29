@@ -2,6 +2,7 @@ package org.elixir_lang.mix.project._import
 
 import com.intellij.ide.util.projectWizard.WizardContext
 import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.components.service
 import com.intellij.openapi.module.ModifiableModuleModel
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
@@ -12,6 +13,8 @@ import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.roots.ui.configuration.DefaultModulesProvider
+import com.intellij.openapi.ui.Messages
+import com.intellij.openapi.ui.TestDialogManager
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PlatformTestUtil
@@ -20,6 +23,7 @@ import com.intellij.testFramework.common.runAll
 import org.elixir_lang.configuration.ElixirCompilerSettings
 import org.elixir_lang.isElixirModule
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.mix.project.found.SeenMixProjects
 import org.elixir_lang.mix.project.mixExsReturning
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
@@ -79,6 +83,41 @@ class BuilderCommitTest : HeavyTestCase() {
 
     fun testOnlyReusedAppsInAHandedModelAreLeftForItsCaller() =
         assertAHandedModelIsLeftForItsCallerThenEachAppGetsThePick(app("alpha", reused = true), app("beta", reused = true))
+
+    fun testAnAppDeletedSinceItWasListedIsLeftOutAndNewIfItComesBack() {
+        importing(app("alpha"), app("beta"))
+        VfsTestUtil.deleteFile(appRoot("beta"))
+
+        assertTrue(builder.validate(null, project))
+        val modules = commit()
+
+        assertEquals(listOf(moduleName("alpha")), modules.map(Module::getName))
+        app("beta")
+        assertEquals(setOf(appRoot("alpha")), project.service<SeenMixProjects>().heldAmong(listOf(appRoot("alpha"), appRoot("beta"))))
+    }
+
+    fun testAnAppDeletedWhileTheImportAsksToReuseModuleFilesIsLeftOut() {
+        importing(app("alpha", reused = true), app("beta", reused = true))
+        TestDialogManager.setTestDialog({ VfsTestUtil.deleteFile(appRoot("beta")); Messages.NO }, testRootDisposable)
+
+        assertTrue(builder.validate(null, project))
+
+        assertEquals(listOf(moduleName("alpha")), commit().map(Module::getName))
+    }
+
+    fun testAnAppKeepsTheNameOfItsModuleFileWhenAnotherOfItsNameIsDeleted() {
+        val (kept, deleted) = listOf("kept", "deleted").map { folder ->
+            VfsTestUtil.createDir(umbrella, "apps/$folder").also { mixExs(it, "web") }
+        }
+        VfsTestUtil.createFile(kept, "web-apps-kept.iml", "<module type=\"ELIXIR_MODULE\" version=\"4\" />")
+        builder.setProjectRoot(umbrella)
+        builder.list = builder.list.filter { it.name == "web" }
+        TestDialogManager.setTestDialog({ VfsTestUtil.deleteFile(deleted); Messages.YES }, testRootDisposable)
+
+        assertTrue(builder.validate(null, project))
+
+        assertEquals(listOf("web-apps-kept"), commit().map(Module::getName))
+    }
 
     fun testTheAppsDependenciesBecomeTheirLibraries() {
         importing(appUsingPhoenix("alpha"))
