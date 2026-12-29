@@ -138,7 +138,7 @@ object PsiNamedElementImpl {
 
     /** [newName] written in place of [written], a module's declared name, as a rename writes it at the module's usages. */
     private fun moduleText(written: PsiElement, newName: String): String =
-        ModuleSymbol.textAt(written.text, null)?.invoke(newName) ?: newName
+        ModuleSymbol.textAt(written.text)?.invoke(newName) ?: newName
 
     /**
      * [newName] written as an atom in place of [atom], read back as [name] reads [atom]: a module's name where [name] is

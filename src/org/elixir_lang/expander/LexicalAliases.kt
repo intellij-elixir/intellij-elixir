@@ -195,7 +195,7 @@ internal object LexicalAliases {
         )
 
     /** The name of a module spelled [name]: an atom, as `:foo` is, or an alias, which `__MODULE__` may lead. */
-    private fun spelled(name: String): ElixirAst {
+    fun spelled(name: String): ElixirAst {
         Module.nonElixirAtom(name)?.let { return ElixirAst.Literal.Atom(LIST_META, it) }
         val segments = name.split('.').map {
             val atom = ElixirAst.Literal.Atom(LIST_META, it)

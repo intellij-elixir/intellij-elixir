@@ -13,11 +13,14 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.search.SearchScope
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.code.InspectAtom
+import org.elixir_lang.expander.AliasTable
 import org.elixir_lang.expander.DefmoduleAlias
-import org.elixir_lang.expander.concat
+import org.elixir_lang.expander.LexicalAliases
+import org.elixir_lang.expander.aliasDefmodule
+import org.elixir_lang.expander.defmoduleAliasHead
+import org.elixir_lang.expander.implicitAlias
 import org.elixir_lang.expander.isReservedModule
-import org.elixir_lang.expander.isRootedDefmodule
-import org.elixir_lang.expander.nestedDefmodule
+import org.elixir_lang.expander.moduleOf
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.ElixirRenameTarget
@@ -69,7 +72,7 @@ class ModuleSymbol(
      * The text a rename writes at the declaration, [textAt]'s: non-`null` where it is written from `Elixir.` or as an
      * atom, which a rename keeps rooted. Read where the Symbol is built, as [level] is.
      */
-    override val declarationTextByName: ((String) -> String)? = textAt(declarationText, null)
+    override val declarationTextByName: ((String) -> String)? = textAt(declarationText)
 
     /** What the declaration leaves out of [shownName] before [targetName]: `Outer.` for `Inner` declared in `Outer`. */
     val declaredPrefix: String
@@ -94,15 +97,35 @@ class ModuleSymbol(
      * What the declaration defines once a rename has written [newName] there, and the alias it then adds; `null` where the
      * name of the module around it is unknown, or a name is past an atom's length.
      */
-    internal fun renamed(newName: String): DefmoduleAlias? {
-        val segments = newName.split('.')
-        val head = segments.first()
+    internal fun renamed(newName: String): DefmoduleAlias? = renamed(newName, enclosing, level)
 
-        return if (enclosing == null || isRootedDefmodule(head, segments.size)) {
-            concat(segments)?.let { DefmoduleAlias(it, it, null) }
-        } else {
-            org.elixir_lang.Module.atom(enclosing)?.let { nestedDefmodule(it, head, segments.drop(1)) }
-        }
+    /**
+     * What gives the module's name, as [shownName] gives it today, for a new name: [renamed]'s, else the new name as
+     * typed. A usage keeps it, so it holds no PSI.
+     */
+    internal fun shownNameByNewName(): (String) -> String {
+        val module = renamedByNewName()
+
+        return { newName -> module(newName)?.let { org.elixir_lang.Module.indexName(it.full) } ?: newName }
+    }
+
+    /**
+     * What gives the name an `alias` of the module binds, for a new name, or where it binds none, the one its own nested
+     * `defmodule` does; `null` where neither does. A usage keeps it, as [shownNameByNewName]'s.
+     */
+    internal fun aliasByNewName(): (String) -> String? {
+        val module = renamedByNewName()
+        val level = this.level
+
+        return { newName -> module(newName)?.let { implicitAlias(it.full, level) ?: it.alias }?.removePrefix(ELIXIR_PREFIX) }
+    }
+
+    /** [renamed], which holds no PSI. */
+    private fun renamedByNewName(): (String) -> DefmoduleAlias? {
+        val enclosing = this.enclosing
+        val level = this.level
+
+        return { newName -> renamed(newName, enclosing, level) }
     }
 
     override fun createPointer(): Pointer<out ModuleSymbol> {
@@ -182,6 +205,15 @@ class ModuleSymbol(
             )
         }
 
+        /** [ModuleSymbol.renamed] of a declaration whose name is nested in [enclosing]. */
+        private fun renamed(newName: String, enclosing: String?, level: ElixirLanguageLevel): DefmoduleAlias? {
+            val name = LexicalAliases.spelled(newName)
+            val around = enclosing?.takeUnless { defmoduleAliasHead(name) == null }
+                ?.let { org.elixir_lang.Module.atom(it) ?: return null }
+
+            return moduleOf(name, AliasTable.EMPTY, level)?.let { aliasDefmodule(name, it, around) }
+        }
+
         /** The declaring call whose name is [range] in [file]. */
         @RequiresReadLock
         private fun declaring(file: PsiFile, range: TextRange): Call? =
@@ -242,22 +274,25 @@ class ModuleSymbol(
         /** [name] with the one `Elixir.` head that makes an alias absolute. */
         private fun absolute(name: String): String = if (name.startsWith(ELIXIR_PREFIX)) name else "$ELIXIR_PREFIX$name"
 
+        /** [textAt] of a declaration's name, [written], which is rooted where it says so. */
+        fun textAt(written: String): ((String) -> String)? = textAt(written, written.startsWith(ELIXIR_PREFIX), null)
+
         /**
          * The text a rename writes, for a new name, at a place that writes this module's name as [written], or `null`
-         * where the new name goes in as typed. [current] is what the usage query makes of the place relative to the
-         * qualifier around it, or `null`.
+         * where the new name goes in as typed. [rooted] is whether [written] names the module from `Elixir.`. [current] is
+         * what the usage query makes of the place relative to the qualifier around it, or `null`.
          *
          * A new name that starts with `Elixir.` is absolute, so it is written as typed wherever the whole name is
          * written. A place written absolutely stays absolute, and an atom declaration stays an atom: given an alias,
          * it is written as the atom of the alias's absolute form.
          */
-        fun textAt(written: String, current: ((String) -> String)?): ((String) -> String)? =
+        fun textAt(written: String, rooted: Boolean, current: ((String) -> String)?): ((String) -> String)? =
             when {
                 written.startsWith(":") -> { newName ->
                     if (newName.startsWith(":")) newName else ":\"${InspectAtom.escape(absolute(newName))}\""
                 }
 
-                written.startsWith(ELIXIR_PREFIX) -> { newName ->
+                rooted -> { newName ->
                     if (newName.startsWith(ELIXIR_PREFIX)) newName else absolute(current?.invoke(newName) ?: newName)
                 }
 

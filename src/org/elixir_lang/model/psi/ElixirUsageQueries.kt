@@ -55,7 +55,7 @@ import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.model.psi.module.ModuleSymbol
-import org.elixir_lang.model.psi.module.chainNodes
+import org.elixir_lang.model.psi.module.NameHead
 import org.elixir_lang.model.psi.module_attribute.ModuleAttributeReference
 import org.elixir_lang.model.psi.module_attribute.ModuleAttributeSymbol
 import org.elixir_lang.model.psi.protocol.ProtocolFunction
@@ -78,7 +78,6 @@ import org.elixir_lang.psi.call.name.Module.ELIXIR_PREFIX
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.moduleAttributeName
 import org.elixir_lang.psi.impl.call.isCallSite
 import org.elixir_lang.psi.impl.identifierTextRange
-import org.elixir_lang.psi.impl.multipleAliasesMember
 import org.elixir_lang.psi.scope.ancestorTypeSpec
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.reference.Callable
@@ -819,7 +818,7 @@ internal object ElixirUsageQueries {
 
             // A name no alias in scope applies to is the module it says ([ModuleResolver.writtenName]).
             if (ModuleResolver.writtenName(alias).absolute) {
-                return if (fqn == symbol.moduleName) listOf(moduleNameUsage(alias, symbol, short = false)) else emptyList()
+                return if (fqn == symbol.moduleName) listOf(moduleNameUsage(alias, symbol, aliased = false)) else emptyList()
             }
 
             val named = LexicalAliases.named(alias)
@@ -831,23 +830,14 @@ internal object ElixirUsageQueries {
 
             // Where they name no module for it, or name another after a form that may store any alias, such as a `use`
             // whose `__using__` aliases it, which module it names is the resolver's answer.
-            return if (namesIt || named?.known != true && symbol in ModuleReference.resolve(alias, fqn)) {
-                listOf(moduleNameUsage(alias, symbol, short = isShort(fqn, named, symbol)))
-            } else {
-                emptyList()
-            }
+            if (!namesIt && (named?.known == true || symbol !in ModuleReference.resolve(alias, fqn))) return emptyList()
+
+            return listOf(moduleNameUsage(alias, symbol, aliased = namesIt && named?.aliased == true))
         }
 
         /** Whether [named], what the aliases in lexical scope make a name, is [symbol]'s module. */
         private fun isNamed(symbol: ModuleSymbol, named: LexicalAliases.Named?): Boolean =
             named?.module?.removePrefix(ELIXIR_PREFIX) == symbol.moduleName
-
-        /**
-         * Whether [name] is only the last segment of [symbol]'s module, and the aliases in lexical scope at it make it
-         * that module, as [named] says: `Module` after `alias MyApp.Module`.
-         */
-        private fun isShort(name: String, named: LexicalAliases.Named?, symbol: ModuleSymbol): Boolean =
-            isNamed(symbol, named) && name == symbol.searchText && name != symbol.moduleName
 
         /**
          * The alias chain of [tag], a remote component tag whose chain names [symbol]'s module at the occurrence, its last
@@ -858,75 +848,69 @@ internal object ElixirUsageQueries {
             val chain = (tag.component as? ComponentTagName.Remote)?.aliasChain ?: return null
             val lastSegment = chain.lastIndexOf('.') + 1
             if (tag.offsetInName !in lastSegment..<chain.length) return null
-            val head = chain.substringBefore('.')
-            if (head == chain && tag.boundHead() != null) return null
+            if ('.' !in chain && tag.boundHead() != null) return null
             if (HeexComponentResolver.resolveModules(tag.tag, chain).none { ModuleReference.symbol(it) == symbol }) return null
-            val named = HeexComponentResolver.elixirRoot(tag.tag)?.let { LexicalAliases.named(it, chain) }
+            val template = HeexComponentResolver.elixirRoot(tag.tag) ?: return null
+            val named = LexicalAliases.named(template, chain)
+            val head = NameHead.of(template, chain, symbol.shownName, isNamed(symbol, named) && named?.aliased == true)
 
             return ElixirPsiUsage.create(
                 tag.name,
                 TextRange(0, chain.length),
                 usageType = MODULE_REFERENCE,
-                usageTextByName = newText(chain, head, symbol, isShort(chain, named, symbol))
+                usageTextByName = newTextOf(head, symbol)
             )
         }
 
-        /**
-         * [alias] naming [symbol], [short] as [newText] reads it. A member of a group, `Sub` in `Inner.{Sub}`, has no head
-         * of its own.
-         */
-        private fun moduleNameUsage(alias: QualifiableAlias, symbol: ModuleSymbol, short: Boolean): PsiUsage {
-            val head = if (alias.multipleAliasesMember() == null) chainNodes(alias).last() else alias
-
-            return ElixirPsiUsage.create(
+        /** [alias] naming [symbol], through a written alias in scope where it is [aliased]. */
+        private fun moduleNameUsage(alias: QualifiableAlias, symbol: ModuleSymbol, aliased: Boolean): PsiUsage =
+            ElixirPsiUsage.create(
                 alias,
                 TextRange(0, alias.textLength),
                 declaration = false,
                 usageType = MODULE_REFERENCE,
-                usageTextByName = newText(alias.text, head.text, symbol, short)
+                usageTextByName = newTextOf(NameHead.ofUse(alias, symbol.shownName, aliased), symbol)
             )
-        }
 
         /**
-         * What a rename writes for its new name at [written], a name of [symbol]'s module whose first alias is [head], in
-         * code or in a component tag; `null` where the new name goes in as typed.
-         *
-         * A [short] name stays one: the `alias` line it rides on is renamed in the same pass, so only the new name's last
-         * segment belongs there.
-         *
-         * A rename's new name replaces the name as declared ([ModuleSymbol.targetName]), so the module's new name is
-         * the rest of the old one, `Outer.` for `Renamee` declared in `Outer`, then the new name. Where [written]
-         * spells only a suffix - `Renamee` in `alias Grouped.{Renamee, Sibling}`, or inside `Outer` - the qualifier
-         * it leaves out is left out of the new text too, or the member would become `Grouped.Fresh`. A rename
-         * that moves the module out of that qualifier cannot be written there, so the full name is.
-         *
-         * Where [written] goes on after [head], [head] stands for the module less the rest of [written], and stays written
-         * as the head: `Inner.Sub` after `alias A.Inner` becomes `Inner.Other` for `A.Inner.Other`, and `R.Sub` after
-         * `alias Foo.Bar, as: R` becomes `R.Other` for `Foo.Bar.Other`.
+         * What a rename writes for its new name at a name of [symbol]'s module that starts with [head]. Only the last
+         * segment of a new name belongs where an alias binds one: the `alias` line it rides on is renamed in the same
+         * pass. A new name typed from `Elixir.` goes in as typed anywhere else.
          */
-        private fun newText(written: String, head: String, symbol: ModuleSymbol, short: Boolean): ((String) -> String)? {
-            if (short) return { newName -> newName.substringAfterLast('.') }
+        private fun newTextOf(head: NameHead, symbol: ModuleSymbol): ((String) -> String)? {
+            val newText = newText(head, symbol) { it }
+            val asTyped = head.text.isEmpty() && head.module == symbol.declaredPrefix.removeSuffix(".")
 
-            val moduleName = symbol.shownName
-            val declaredPrefix = symbol.declaredPrefix
-            val tail = written.removePrefix(head)
-            val (qualifierPrefix, writtenPrefix) =
-                if (tail.isNotEmpty() && moduleName.endsWith(tail)) {
-                    "${moduleName.removeSuffix(tail)}." to "$head."
-                } else {
-                    (if (moduleName.endsWith(written)) moduleName.removeSuffix(written) else "") to ""
-                }
-            val usageTextByName: ((String) -> String)? =
-                if (declaredPrefix == qualifierPrefix && writtenPrefix.isEmpty()) {
-                    null
-                } else {
-                    { newName ->
-                        val name = declaredPrefix + newName
-                        if (name.startsWith(qualifierPrefix)) writtenPrefix + name.removePrefix(qualifierPrefix) else name
-                    }
-                }
+            return if (head.isBoundTo(symbol.shownName)) newText else head.textAt(newText.takeUnless { asTyped })
+        }
+    }
 
-            return ModuleSymbol.textAt(written, usageTextByName)
+    /**
+     * What a rename of [symbol]'s module writes for its new name where a module's name starts with [head], in code or in a
+     * component tag. [module] gives the name that module then has, from the renamed module's.
+     *
+     * [head] stays written before the rest of the new name where that is still under what [head] then stands for:
+     * `Inner.Sub` after `alias A.Inner` becomes `Inner.Other` for `A.Inner.Other`, and `R.Sub` after `alias Foo.Bar, as: R`
+     * becomes `R.Other` for `Foo.Bar.Other`. A member of a group, `Renamee` in `alias Grouped.{Renamee, Sibling}`, leaves
+     * the same qualifier out, or it would become `Grouped.Grouped.Fresh`. Any other new name is written in full.
+     */
+    private fun newText(head: NameHead, symbol: ModuleSymbol, module: (String) -> String): (String) -> String {
+        val follows = head.isBoundTo(symbol.shownName)
+        val nameByNewName = symbol.shownNameByNewName()
+        val aliasByNewName = symbol.aliasByNewName()
+
+        return { newName ->
+            val renamed = nameByNewName(newName)
+            val headModule = if (follows) renamed else head.module
+            val headText = if (follows) head.textFor(aliasByNewName(newName) ?: renamed) else head.text
+            val name = module(renamed)
+
+            when {
+                follows && name == headModule -> headText
+                headModule.isNotEmpty() && name.startsWith("$headModule.") ->
+                    (if (headText.isEmpty()) "" else "$headText.") + name.removePrefix("$headModule.")
+                else -> name
+            }
         }
     }
 
