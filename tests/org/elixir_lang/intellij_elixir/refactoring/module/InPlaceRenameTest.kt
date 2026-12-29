@@ -59,4 +59,20 @@ class InPlaceRenameTest : InPlaceSymbolRenameTestCase() {
 
         myFixture.checkResultByFile("use_usage.ex", "use_usage_after.ex", false)
     }
+
+    fun testChildrenInPlaceRename() {
+        myFixture.configureByFiles("children.ex")
+
+        inPlaceRenameAtCaret("MyApp.Members")
+
+        myFixture.checkResultByFile("children.ex", "children_after.ex", false)
+    }
+
+    fun testGroupedChildrenInPlaceRename() {
+        myFixture.configureByFiles("grouped_children.ex")
+
+        inPlaceRenameAtCaret("MyApp.Members")
+
+        myFixture.checkResultByFile("grouped_children.ex", "grouped_children_after.ex", false)
+    }
 }
