@@ -21,6 +21,7 @@ import org.elixir_lang.sdk.elixir.ElixirVersions
 import org.elixir_lang.sdk.elixir.OtpMajor
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
+import org.elixir_lang.sdk.wsl.wslCompat
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -509,12 +510,14 @@ class SdkVersionsFillerTest : PlatformTestCase() {
 
     /** Anything under a distribution this machine does not have waits out a network timeout on Windows. */
     fun testAHomeInAWslDistributionThatIsNotInstalledIsNotRead() {
+        assertNotInstalled()
         val millis = measureTimeMillis { assertFalse(fill(NOT_INSTALLED_WSL_HOME)) }
 
         assertTrue("a home in a distribution this machine does not have was read: $millis ms", millis < 5_000)
     }
 
     fun testABlockingFillOfAHomeInAWslDistributionThatIsNotInstalledReadsNothing() {
+        assertNotInstalled()
         val millis = measureTimeMillis { fillTheNotInstalledWslHomeBlockingOffTheEdt() }
 
         assertTrue("a home in a distribution this machine does not have was read: $millis ms", millis < 5_000)
@@ -564,6 +567,9 @@ class SdkVersionsFillerTest : PlatformTestCase() {
 
         return touched.toList()
     }
+
+    /** Asked before a fill is timed: the first ask builds the mocked distributions. */
+    private fun assertNotInstalled() = assertFalse(wslCompat.isReachable(NOT_INSTALLED_WSL_HOME))
 
     private fun fillTheNotInstalledWslHomeBlockingOffTheEdt() {
         onPooledThread(TimeUnit.SECONDS.toMillis(30)) { SdkVersionsFiller.fillIfUnreadBlocking(NOT_INSTALLED_WSL_HOME) }
