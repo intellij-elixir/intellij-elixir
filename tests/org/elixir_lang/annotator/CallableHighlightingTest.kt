@@ -10,6 +10,7 @@ import org.elixir_lang.ElixirSyntaxHighlighter.Companion.TYPE
 import org.elixir_lang.ElixirSyntaxHighlighter.Companion.VARIABLE
 import org.elixir_lang.beam.BeamLibraryTestCase
 import org.elixir_lang.declaration.DistinctKeyScheme
+import org.elixir_lang.declaration.eachExpander
 import org.elixir_lang.declaration.enableExpander
 import java.io.File
 
@@ -227,6 +228,22 @@ class CallableHighlightingTest : BeamLibraryTestCase() {
         return keysAt("do: f", "f")
     }
 
+    fun testAJoinsAssocIsNoCall() = eachExpander(module, testRootDisposable) {
+        configure(ASSOC_CODE)
+
+        for (marker in listOf("join: c in assoc(p", "join: assoc(p", "[p], c in assoc(p")) {
+            assertEquals(marker, emptySet<TextAttributesKey>(), keysAt(marker, "assoc"))
+        }
+    }
+
+    fun testAnImportedAssocIsAFunctionCall() = eachExpander(module, testRootDisposable) {
+        configure(ASSOC_CODE)
+
+        for (marker in listOf("from(c in assoc(post", "do: assoc(post", "post |> assoc(", "fn k -> assoc(post", "{assoc(post", "kids: assoc(post")) {
+            assertEquals(marker, setOf(FUNCTION_CALL), keysAt(marker, "assoc"))
+        }
+    }
+
     private fun expanderOn() {
         enableExpander(module, testRootDisposable)
     }
@@ -253,6 +270,36 @@ class CallableHighlightingTest : BeamLibraryTestCase() {
 
             defmodule Source do
               def calls(x), do: Kernel.source_only(x)
+            end
+        """.trimIndent() + "\n"
+
+        private val ASSOC_CODE = """
+            defmodule Ecto do
+              def assoc(struct, assocs, opts \\ []), do: {struct, assocs, opts}
+            end
+
+            defmodule Ecto.Query do
+              defmacro from(expr, kw \\ []), do: (_ = {expr, kw}; nil)
+              defmacro join(query, qual, binding \\ [], expr, opts \\ []), do: (_ = {query, qual, binding, expr, opts}; nil)
+            end
+
+            defmodule Joins do
+              import Ecto
+              import Ecto.Query
+
+              def a1(q), do: from(p in q, join: c in assoc(p, :a1))
+              def a2(q), do: from(p in q, join: assoc(p, :a2))
+
+              def c1(q) do
+                join q, :inner, [p], c in assoc(p, :c1)
+              end
+
+              def d1(post), do: from(c in assoc(post, :d1))
+              def d2(post), do: assoc(post, :d2)
+              def d3(post), do: post |> assoc(:d3)
+              def d4(post), do: Enum.map([:x], fn k -> assoc(post, k) end)
+              def d5(post), do: {assoc(post, :d5), 1}
+              def d6(post), do: [kids: assoc(post, :d6)]
             end
         """.trimIndent() + "\n"
 

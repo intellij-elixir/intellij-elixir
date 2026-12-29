@@ -850,6 +850,29 @@ class DepsTest : PlatformTestCase() {
         assertEquals(ProjectKeywords.Reading.Unknown, unfetchedIn(inModule("\ndef project, do: [deps: Deps.all()]")))
     }
 
+    fun testDepsBelowAHeadWithDefaultsAreTheClausesTheDefaultReaches() {
+        assertClauses(
+            setOf("foo"),
+            "deps()",
+            "defp deps(env \\\\ :prod)\ndefp deps(:prod), do: [{:foo, \"~> 1.0\"}]\ndefp deps(_), do: [{:bar, \"~> 1.0\"}]"
+        )
+        assertClauses(setOf("foo"), "deps()", "defp deps(env \\\\ :prod)\ndefp deps(_env), do: [{:foo, \"~> 1.0\"}]")
+    }
+
+    fun testDepsAreNotThoseOfAClauseTheDefaultDoesNotReach() =
+        assertClauses(
+            setOf("foo"),
+            "deps()",
+            "defp deps(:test), do: [{:bar, \"~> 1.0\"}]\ndefp deps(env \\\\ :prod), do: [{:foo, \"~> 1.0\"}]"
+        )
+
+    fun testADefaultOfProjectChoosesTheClauseOfDeps() =
+        assertDeclaredAndGathered(
+            setOf("foo"),
+            "def project(env \\\\ :prod), do: [deps: deps(env)]\n\n" +
+                "defp deps(:prod), do: [{:foo, \"~> 1.0\"}]\ndefp deps(_), do: [{:bar, \"~> 1.0\"}]"
+        )
+
     private fun assertUnfetched(expected: List<String>, deps: String) =
         assertEquals(ProjectKeywords.Reading.Written(expected), unfetchedIn(inModule("\n" + projectWith("deps()", deps))))
 

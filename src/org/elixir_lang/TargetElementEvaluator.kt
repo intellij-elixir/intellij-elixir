@@ -14,11 +14,8 @@ import org.elixir_lang.model.psi.module_attribute.ModuleAttributeSymbol
 import org.elixir_lang.model.psi.variable.VariableSymbol
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.operation.Multiplication
-import org.elixir_lang.psi.operation.capture.arityCapture
-import org.elixir_lang.psi.scope.ancestorTypeSpec
+import org.elixir_lang.psi.impl.call.isCallSite
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
-import org.elixir_lang.psi.scope.hasMapFieldOptionalityName
 import org.elixir_lang.reference.Module
 import org.elixir_lang.structure_view.element.Callback
 import org.elixir_lang.structure_view.element.Type as TypeElement
@@ -52,25 +49,12 @@ internal class TargetElementEvaluator : TargetElementEvaluatorEx2(), TargetEleme
                 false
             }
 
-            parent is UnqualifiedNoArgumentsCall<*> -> when (val grandParent = parent.parent) {
-                is AtOperation -> false
-                // Don't allow `name` in `&name/arity` to be named parent. The capture needs to be the parent.
-                is Multiplication -> grandParent.arityCapture() == null && super.isAcceptableNamedParent(parent)
-
-                else -> super.isAcceptableNamedParent(parent)
-            }
-            // Don't allow `Mod.name` in `&Mod.name/arity` to be named parent.  The capture needs to be the parent.
-            parent is QualifiedNoArgumentsCall<*> -> when (val grandParent = parent.parent) {
-                is Multiplication -> grandParent.arityCapture() == null && super.isAcceptableNamedParent(parent)
-
-                else -> super.isAcceptableNamedParent(parent)
-            }
-
             parent is Call ->
                 // `defmodule` declaration heads are owned by the Symbol model (ModuleSymbol declaration provider).
                 // Prevent legacy named-element targeting, which produces Ctrl-hover underline but no actionable target.
                 !org.elixir_lang.psi.Module.`is`(parent) &&
-                    !(parent.hasMapFieldOptionalityName() && parent.ancestorTypeSpec() != null) &&
+                    // The head of a protocol's function is a declared name, and Go to Implementation starts from it.
+                    (DeclaringForm.named(parent) != null || parent.isCallSite()) &&
                     super.isAcceptableNamedParent(parent)
 
             else -> super.isAcceptableNamedParent(parent)

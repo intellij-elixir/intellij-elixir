@@ -279,6 +279,43 @@ class GenServerDispatchTest : PlatformTestCase() {
         )
     }
 
+    fun testAMessageNavigatesToTheHandlerBelowAHeadWithDefaults() {
+        myFixture.configureByText("worker.ex", worker("  def handle_info(msg, state, extra \\\\ nil)\n\n"))
+        assertRequestNavigatesToHandler("handle_info", ":tick")
+    }
+
+    /** The server calls `handle_info/2`. */
+    fun testAMessageNavigatesToNoHandlerOfAnotherArity() {
+        myFixture.configureByText("worker.ex", worker(""))
+        myFixture.assertShowUsagesChosenAtCaret()
+    }
+
+    /** The default comes first, so the server's message is the second parameter. */
+    fun testAMessageNavigatesPastALeadingDefaultToTheParameterItReaches() {
+        myFixture.configureByText("worker.ex", leadingDefault(":<caret>tick"))
+        myFixture.assertGotoDeclarationChosenAtCaret()
+        assertEquals(
+            myFixture.file.text.indexOf("handle_cast(:ping, :tick, state)"),
+            myFixture.gotoDeclarationDestinationAtCaret()?.textRange?.startOffset
+        )
+    }
+
+    fun testAMessageNavigatesToNoHandlerWhoseLeadingDefaultItNames() {
+        myFixture.configureByText("worker.ex", leadingDefault(":<caret>ping"))
+        myFixture.assertShowUsagesChosenAtCaret()
+    }
+
+    private fun leadingDefault(message: String): String =
+        "defmodule Worker do\n  use GenServer\n\n  def ping(pid), do: GenServer.cast(pid, $message)\n\n" +
+            "  def handle_cast(prefix \\\\ :ping, message, state)\n\n" +
+            "  def handle_cast(:ping, :tick, state), do: {:noreply, state}\n" +
+            "  def handle_cast(:ping, _message, state), do: {:noreply, state}\nend\n"
+
+    private fun worker(head: String): String =
+        "defmodule Worker do\n  use GenServer\n\n  def ping, do: Process.send_after(self(), :<caret>tick, 10)\n\n$head" +
+            "  def handle_info(:tick, state, extra), do: {:noreply, {state, extra}}\n\n" +
+            "  def handle_info(:refresh, state, _extra), do: {:noreply, state}\nend\n"
+
     /**
      * Asserts that Ctrl+Click on the GenServer request under the caret chooses "go to declaration"
      * and lands **inside the specific handler clause that matches the request** - i.e. the

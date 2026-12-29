@@ -3,6 +3,7 @@ package org.elixir_lang.model.psi.atom
 import com.intellij.codeInsight.lookup.Lookup
 import org.elixir_lang.code_insight.completionStringsAtCaret
 import org.elixir_lang.declaration.ExpanderSettingTestCase
+import org.elixir_lang.declaration.eachExpander
 
 /**
  * Completion for the function atom in an MFA `apply/3` call: `apply(Mod, :<prefix>, args)` should
@@ -69,6 +70,26 @@ class AtomCompletionTest : ExpanderSettingTestCase() {
         configureApplyCompletion(definitions, "Elixir")
         myFixture.completeBasic()
         myFixture.checkResult(applyModule(definitions, "\"Elixir.Unique\""))
+    }
+
+    fun testTheEnclosingModulesFunctionsAreOfferedForItsAtoms() = eachExpander(module, testRootDisposable) {
+        for (written in listOf("{__MODULE__, :<caret>, []}", "apply(__MODULE__, :<caret>, [])")) {
+            myFixture.configureByText("test.ex", "defmodule Worker do\n  def start_link, do: :ok\n  def child_spec, do: $written\n  defp hidden, do: :ok\nend\n")
+
+            assertEquals(written, listOf("child_spec", "start_link"), myFixture.completionStringsAtCaret()?.sorted())
+        }
+    }
+
+    /** In a `quote`, `__MODULE__` is the module of whoever has the code. */
+    fun testNothingIsOfferedForAnAtomOfTheModuleAQuoteLandsIn() = eachExpander(module, testRootDisposable) {
+        for (written in listOf("{__MODULE__, :<caret>, []}", "apply(__MODULE__, :<caret>, [])")) {
+            myFixture.configureByText(
+                "test.ex",
+                "defmodule Worker do\n  def start_link, do: :ok\n  defmacro spec do\n    quote do\n      $written\n    end\n  end\nend\n"
+            )
+
+            assertDoesntContain(myFixture.completionStringsAtCaret().orEmpty(), "start_link", "spec")
+        }
     }
 
     fun testQuotedApplyAtomCompletionOffersModuleFunctions() {

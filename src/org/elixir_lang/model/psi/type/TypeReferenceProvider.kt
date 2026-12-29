@@ -9,6 +9,8 @@ import com.intellij.model.search.SearchRequest
 import com.intellij.openapi.project.Project
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.psi.util.PsiTreeUtil
+import org.elixir_lang.model.psi.enclosingSpecAttributeIfHead
+import org.elixir_lang.model.psi.enclosingTypeDeclarationIfHead
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.ElixirAccessExpression
 import org.elixir_lang.psi.call.Call
@@ -20,7 +22,6 @@ import org.elixir_lang.psi.operation.Type as TypeOperation
 import org.elixir_lang.psi.scope.ancestorTypeSpec
 import org.elixir_lang.psi.scope.isTypeSpecPseudoFunction
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification
-import org.elixir_lang.structure_view.element.Type as TypeElement
 
 @Suppress("UnstableApiUsage")
 internal class TypeReferenceProvider : PsiSymbolReferenceProvider {
@@ -45,7 +46,7 @@ internal fun isTypeNameUsage(call: Call): Boolean {
     if (call is AtUnqualifiedNoParenthesesCall<*>) return false
     if (call is Operation) return false
     if (call.ancestorTypeSpec() == null) return false
-    if (isTypespecHeadFunction(call) || isTypeDeclarationHead(call) || isSpecHeadFunction(call)) return false
+    if (isTypespecHeadFunction(call) || call.enclosingTypeDeclarationIfHead() != null || call.enclosingSpecAttributeIfHead() != null) return false
     if (isNamedTypeLabel(call)) return false
     if (isQualifierOfQualifiedType(call)) return false
     // `required(...)`/`optional(...)` map-field markers, `...` list repetition, and `var` no-type-restriction
@@ -79,29 +80,6 @@ private fun isQualifierOfQualifiedType(call: Call): Boolean {
         .firstOrNull()
         ?: return false
     return qualified.qualifier() === call
-}
-
-@RequiresReadLock
-private fun isTypeDeclarationHead(call: Call): Boolean {
-    val typeAttribute = generateSequence(call.parent) { it.parent }
-        .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
-        .firstOrNull { TypeElement.`is`(it) }
-        ?: return false
-    val specification = CallDefinitionSpecification.specification(typeAttribute) ?: return false
-    val typeHead = CallDefinitionSpecification.specificationType(specification) ?: return false
-    return typeHead.isEquivalentTo(call)
-}
-
-@RequiresReadLock
-private fun isSpecHeadFunction(call: Call): Boolean {
-    val moduleAttribute = generateSequence(call.parent) { it.parent }
-        .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
-        .firstOrNull()
-        ?: return false
-    if (moduleAttributeName(moduleAttribute) != "@spec") return false
-    val specification = CallDefinitionSpecification.specification(moduleAttribute) ?: return false
-    val specHead = CallDefinitionSpecification.specificationType(specification) ?: return false
-    return specHead.isEquivalentTo(call)
 }
 
 @RequiresReadLock

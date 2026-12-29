@@ -225,6 +225,23 @@ class UnresolvableModuleQualifierTest : ExpanderSettingTestCase() {
         )
     }
 
+    fun testAnAliasOfAUsingBelowAHeadWithDefaultsIsNotFlagged() =
+        assertTheUsedAliasIsNotFlagged("defmacro __using__(opts, extra \\\\ nil)\n", "defmacro __using__(opts, _extra)")
+
+    fun testAnAliasOfAUsingWithADefaultIsNotFlagged() =
+        assertTheUsedAliasIsNotFlagged("", "defmacro __using__(opts, _extra \\\\ nil)")
+
+    private fun assertTheUsedAliasIsNotFlagged(head: String, clause: String) {
+        myFixture.addFileToProject(
+            "used.ex",
+            "defmodule Used do\n  $head\n  $clause do\n    quote do\n      alias Deep.Target\n    end\n  end\nend\n\n" +
+                "defmodule Deep.Target do\n  def t, do: 1\nend\n"
+        )
+        myFixture.configureByText("user.ex", "defmodule User do\n  use Used\n\n  def run, do: Target.t()\nend\n")
+
+        assertEquals(emptyList<String>(), myFixture.doHighlighting().mapNotNull { it.description })
+    }
+
     override fun getTestDataPath(): String =
         "testData/org/elixir_lang/inspection/unresolvable_module_qualifier"
 }

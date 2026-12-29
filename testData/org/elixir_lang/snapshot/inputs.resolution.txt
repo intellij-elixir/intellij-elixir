@@ -37,17 +37,14 @@ capture.ex:3:3  definition  Capture  captures/0  clause  public function runtime
 capture.ex:3:22  symbol  FunctionCallReference  `&`  ->  nothing
 capture.ex:3:23  psi  CaptureNameArity  `run`  ->  capture.ex:2:3 `def run(x), do: x`
 capture.ex:3:23  symbol  CaptureFunctionReference  `run`  ->  capture.ex:2:7 FunctionSymbol(Capture.run/1, macro=false)
-capture.ex:3:26  symbol  FunctionCallReference  `/`  ->  nothing
 capture.ex:3:30  symbol  FunctionCallReference  `&`  ->  nothing
 capture.ex:3:31  psi  Module  `Capture`  ->  capture.ex:1:1 `defmodule Capture do`
 capture.ex:3:31  symbol  ModuleReference  `Capture`  ->  capture.ex:1:11 ModuleSymbol(Capture)
 capture.ex:3:39  psi  CaptureNameArity  `run`  ->  capture.ex:2:3 `def run(x), do: x`
 capture.ex:3:39  symbol  CaptureFunctionReference  `run`  ->  capture.ex:2:7 FunctionSymbol(Capture.run/1, macro=false)
-capture.ex:3:42  symbol  FunctionCallReference  `/`  ->  nothing
 capture.ex:3:46  symbol  FunctionCallReference  `&`  ->  nothing
 capture.ex:3:47  psi  CaptureNameArity  `run`  ->  capture.ex:2:3 `def run(x), do: x` (invalid)
 capture.ex:3:47  symbol  CaptureFunctionReference  `run`  ->  NearMiss(target=FunctionSymbol(Capture.run/1, macro=false))
-capture.ex:3:50  symbol  FunctionCallReference  `/`  ->  nothing
 definitions.ex:1:1  module  Definitions
 definitions.ex:1:1  psi  Callable  `defmodule`  ->  nothing
 definitions.ex:2:3  definition  Definitions  exact/1  clause  public function runtime

@@ -20,9 +20,10 @@ import org.elixir_lang.psi.impl.quotedAtomValue
 class AtomReference(
     atom: ElixirAtom,
     /**
-     * The module element from the MFA tuple or apply/3 - either:
+     * The module element from the MFA tuple or apply/3:
      * - a [org.elixir_lang.psi.QualifiableAlias] for Elixir-style modules (`Enum`, `MyApp.Worker`)
      * - an [ElixirAtom] (`:lists`, `:"Elixir.Enum"`)
+     * - a `__MODULE__` call
      */
     private val moduleElement: PsiElement,
     private val rangeInElement: TextRange = contentTextRange(atom)

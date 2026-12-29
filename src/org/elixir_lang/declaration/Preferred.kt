@@ -6,7 +6,9 @@ import com.intellij.psi.util.CachedValue
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.NameArityInterval
 import org.elixir_lang.model.psi.FunctionArityKeywordPair
+import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.Use as UseCall
 import org.elixir_lang.psi.call.Call
@@ -169,10 +171,22 @@ private fun followedByItsDefoverridable(found: Found): Boolean {
 
     return (listOf(definition) + uses).any { position ->
         val start = position.textRange.startOffset
+        val body = position.parent ?: return@any false
 
-        overridables(position.parent ?: return@any false).any {
+        overridables(body) { generateSequence(body.firstChild) { it.nextSibling }.filterIsInstance<Call>() }.any {
             it.offset > start && declaration.sameFunction(it.name, ArityKnowledge.Exact(it.arity)) == SameFunction.YES
         }
+    }
+}
+
+/** Whether a `defoverridable` in [definition]'s module, below it and above [later], takes its [nameArity] at the full arity. */
+@RequiresReadLock
+internal fun isOverriddenBefore(definition: Call, nameArity: NameArityInterval, later: Call): Boolean {
+    val modular = CallDefinitionClause.enclosingModularMacroCall(definition) ?: return false
+    val between = definition.textRange.startOffset..later.textRange.startOffset
+
+    return overridables(modular) { CallDefinitionClause.modularChildCalls(modular).asSequence() }.any {
+        it.offset in between && it.name == nameArity.name && it.arity == nameArity.arityInterval.maximum
     }
 }
 
@@ -182,18 +196,17 @@ private class Overridden(val offset: Int, val name: String, val arity: Int)
 private val OVERRIDABLES =
     Key.create<CachedValue<ConcurrentHashMap<PsiElement, List<Overridden>>>>("org.elixir_lang.declaration.Preferred.overridables")
 
-/** What the `defoverridable`s among [body]'s children take, held on its file until the file changes. */
-private fun overridables(body: PsiElement): List<Overridden> {
-    val file = body.containingFile ?: return overriddenIn(body)
+/** What the `defoverridable`s among [calls], those of [holder], take, held on its file until the file changes. */
+private fun overridables(holder: PsiElement, calls: () -> Sequence<Call>): List<Overridden> {
+    val file = holder.containingFile ?: return overriddenIn(calls())
 
     return CachedValuesManager.getCachedValue(file, OVERRIDABLES) {
         CachedValueProvider.Result.create(ConcurrentHashMap<PsiElement, List<Overridden>>(), file)
-    }.getOrPut(body) { overriddenIn(body) }
+    }.getOrPut(holder) { overriddenIn(calls()) }
 }
 
-private fun overriddenIn(body: PsiElement): List<Overridden> =
-    generateSequence(body.firstChild) { it.nextSibling }
-        .filterIsInstance<Call>()
+private fun overriddenIn(calls: Sequence<Call>): List<Overridden> =
+    calls
         .filter { Overridable.`is`(it) }
         .flatMap { call ->
             FunctionArityKeywordPair.occurrencesIn(call).map { Overridden(call.textRange.startOffset, it.name, it.arity) }

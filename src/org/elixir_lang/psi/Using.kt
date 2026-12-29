@@ -7,6 +7,7 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
 import org.elixir_lang.beam.psi.Module as BeamModule
+import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.psi.CallDefinitionClause.nameArityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function.*
@@ -358,10 +359,8 @@ object Using {
     @RequiresReadLock
     internal fun isDefiner(call: Call): Boolean =
         CallDefinitionClause.capabilities(call)?.let { it.quotesArguments && it.public } == true &&
-                nameArityInterval(call, ResolveState.initial())?.let { nameArityRange ->
-                    nameArityRange.name == USING && nameArityRange.arityInterval.contains(ARITY)
-                }
-                ?: false
+                nameArityInterval(call, ResolveState.initial())?.name == USING &&
+                FunctionSymbol.takes(call, ARITY)
 
     private fun isDefiner(callDefinitionImpl: BeamCallDefinition): Boolean =
         callDefinitionImpl.capabilities.compileTime &&

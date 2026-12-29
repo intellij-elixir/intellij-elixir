@@ -7,7 +7,10 @@ import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.assertGotoDeclarationChosenAtCaret
 import org.elixir_lang.code_insight.assertShowUsagesChosenAtCaret
 import org.elixir_lang.code_insight.enclosingCallAtCaret
+import org.elixir_lang.code_insight.gotoDeclarationLinesAtCaret
+import org.elixir_lang.code_insight.lineAt
 import org.elixir_lang.code_insight.psiUsagesAtCaret
+import org.elixir_lang.code_insight.usageViewUsagesAtCaret
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.call.Call
 
@@ -339,6 +342,35 @@ class CallbackImplScopeTest : PlatformTestCase() {
     fun testFindUsagesOnAFunctionCallbackDoesNotListAGuardOfItsName() =
         assertImplementationListed("@callback valid", "valid", "defguard valid", listed = false)
 
+    fun testAFunctionInTheQuoteOfAUsingBelowAHeadWithDefaultsGoesToItsCallback() =
+        assertImplements(headed(HEAD, "_extra", ""), "headed")
+
+    fun testAFunctionInTheQuoteOfAUsingWithADefaultGoesToItsCallback() =
+        assertImplements(headed("", "_extra \\\\ nil", ""), "headed")
+
+    fun testAFunctionOfAModuleThatUsesAHeadWithDefaultsGoesToItsCallback() =
+        assertImplements(headed(HEAD, "_extra", "@behaviour Headed"), "headed_fn")
+
+    fun testAFunctionOfAModuleThatUsesAUsingWithADefaultGoesToItsCallback() =
+        assertImplements(headed("", "_extra \\\\ nil", "@behaviour Headed"), "headed_fn")
+
+    /** Go to Declaration from the `def` of [name] in [text] goes to its `@callback`, and Find Usages there lists that `def`. */
+    private fun assertImplements(text: String, name: String) {
+        val clause = "def $name, do: :ok"
+        val callback = "@callback $name() :: any"
+
+        myFixture.configureByText("headed.ex", text.replace("def $name,", "def <caret>$name,"))
+        assertEquals(listOf(callback), myFixture.gotoDeclarationLinesAtCaret())
+
+        myFixture.configureByText("headed.ex", text.replace("@callback $name(", "@callback <caret>$name("))
+        assertEquals(listOf(clause), myFixture.usageViewUsagesAtCaret(project).map { (file, range) -> lineAt(file, range.startOffset).text })
+    }
+
+    private fun headed(head: String, extra: String, behaviour: String): String =
+        "defmodule Headed do\n  @callback headed() :: any\n  @callback headed_fn() :: any\n\n  $head\n" +
+            "  defmacro __using__(opts, $extra) do\n    quote do\n      $behaviour\n      def headed, do: :ok\n    end\n  end\nend\n\n" +
+            "defmodule HeadedUser do\n  use Headed\n\n  def headed_fn, do: :ok\nend\n"
+
     private fun configure() {
         myFixture.configureByText("m.ex", TEXT)
     }
@@ -383,6 +415,8 @@ class CallbackImplScopeTest : PlatformTestCase() {
     }
 
     private companion object {
+        const val HEAD = "defmacro __using__(opts, extra \\\\ nil)\n"
+
         val TEXT = """
             defmodule Worker do
               @callback perform() :: any

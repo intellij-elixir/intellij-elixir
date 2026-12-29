@@ -1,6 +1,5 @@
 package org.elixir_lang.reference
 
-import com.google.common.collect.Sets
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.DumbService
@@ -22,6 +21,7 @@ import com.intellij.util.IncorrectOperationException
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.annotator.Parameter
 import org.elixir_lang.declaration.Resolved
+import org.elixir_lang.expander.ARGUMENTLESS_SPECS
 import org.elixir_lang.heex.TemplateBindings
 import org.elixir_lang.model.psi.variable.VariableReference
 import org.elixir_lang.model.psi.variable.VariableSymbol
@@ -128,17 +128,7 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
     }
 
     companion object {
-        val BIT_STRING_TYPES: Set<String> = Sets.newHashSet(
-            "binary",
-            "bits",
-            "bitstring",
-            "bytes",
-            "float",
-            "integer",
-            "utf16",
-            "utf32",
-            "utf8"
-        )
+        val BIT_STRING_TYPES: Set<String> = specsOf("type")
 
         const val IGNORED = "_"
 
@@ -164,15 +154,11 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
             return elementDescription
         }
 
-        private val BIT_STRING_ENDIANNESS = Sets.newHashSet(
-            "big",
-            "little",
-            "native"
-        )
-        private val BIT_STRING_SIGNEDNESS = Sets.newHashSet(
-            "signed",
-            "unsigned"
-        )
+        private val BIT_STRING_ENDIANNESS = specsOf("endianness")
+        private val BIT_STRING_SIGNEDNESS = specsOf("sign")
+
+        /** The specs of a segment that set its [key]. */
+        private fun specsOf(key: String): Set<String> = ARGUMENTLESS_SPECS.filterValues { (set) -> set == key }.keys
 
         @Contract(pure = true)
         private fun bitStringEndiannessElementDescription(location: ElementDescriptionLocation): String? =

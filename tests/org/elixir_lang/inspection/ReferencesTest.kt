@@ -399,6 +399,25 @@ class ReferencesTest : ExpanderSettingBeamLibraryTestCase() {
         )
     }
 
+    fun testAJoinsAssocIsSilent() {
+        myFixture.addFileToProject(
+            "ecto_query.ex",
+            "defmodule Ecto.Query do\n  defmacro from(expr, kw \\\\ []), do: (_ = {expr, kw}; nil)\nend\n"
+        )
+        val joins = "defmodule Joins do\n  import Ecto.Query\n\n" +
+            "  def joined(q), do: from(p in q, join: c in assoc(p, :comments), join: assoc(p, :likes))\nend\n"
+
+        assertEmpty(walkReports(joins).filter { "assoc" in it })
+        withTheExpanderOn { assertEmpty(reports(joins).filter { "assoc" in it }) }
+    }
+
+    fun testABuiltInOptionIsSilent() {
+        val options = "defmodule Packs do\n  def pack(n), do: <<n::size(8), n::integer, n::integer-size(16)-unit(8)>>\nend\n"
+
+        assertEquals(emptyList<String>(), walkReports(options))
+        withTheExpanderOn { assertEquals(emptyList<String>(), reports(options)) }
+    }
+
     fun testAMissingModuleAliasDoesNotResolve() {
         assertEquals(listOf("Missing => $UNRESOLVED"), walkReports("defmodule Caller do\n  alias Missing\nend\n"))
     }

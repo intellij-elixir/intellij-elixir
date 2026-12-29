@@ -186,6 +186,11 @@ private const val SPEC = "spec"
 /** The attributes that a callback doesn't take, so those above one are the next definition's. */
 private val DEFINITION_ATTRIBUTE_NAMES: Set<String> = setOf(DEPRECATED, IMPL, SPEC)
 
+/** Whether [attribute] is one the definition below it takes, and a callback doesn't. */
+@RequiresReadLock
+internal fun isDefinitionAttribute(attribute: AtUnqualifiedNoParenthesesCall<*>): Boolean =
+    attribute.atIdentifier.identifierName() in DEFINITION_ATTRIBUTE_NAMES
+
 /** Whether an `@doc` that is not metadata is written above [call]: `false` hides the function, which says something. */
 @RequiresReadLock
 internal fun writesDoc(call: Call): Boolean = DeclarationAttributes.of(call).writesDoc

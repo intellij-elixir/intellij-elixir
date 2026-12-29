@@ -7,6 +7,8 @@ import com.intellij.psi.ResolveState
 import com.intellij.ui.breadcrumbs.BreadcrumbsProvider
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ElixirLanguage
+import org.elixir_lang.code_insight.areOfOneDefinition
+import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.Implementation
 import org.elixir_lang.psi.Module
@@ -83,13 +85,13 @@ private fun isStructural(call: Call): Boolean =
 private fun callDefinitionInfo(call: Call): String {
     val nameArityInterval = CallDefinitionClause.writtenNameArityInterval(call, ResolveState.initial())
         ?: return CallDefinitionClause.nameIdentifier(call)?.text ?: call.text.substringBefore('\n')
-    val arityInterval = nameArityInterval.arityInterval
-    val maximum = arityInterval.maximum
-    val arity = if (maximum == null || maximum == arityInterval.minimum) {
-        arityInterval.minimum.toString()
-    } else {
-        "${arityInterval.minimum}..$maximum"
-    }
+    // The clauses that declare the defaults share this one's maximum.
+    val minimum = (FunctionSymbol.defaultsClauses(call) + call)
+        .mapNotNull { clause -> CallDefinitionClause.writtenNameArityInterval(clause, ResolveState.initial())?.let { clause to it } }
+        .filter { areOfOneDefinition(it, call to nameArityInterval) }
+        .minOf { (_, declared) -> declared.arityInterval.minimum }
+    val maximum = nameArityInterval.arityInterval.maximum
+    val arity = if (maximum == null || maximum == minimum) minimum.toString() else "$minimum..$maximum"
 
     return "${nameArityInterval.name}/$arity"
 }

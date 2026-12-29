@@ -2,7 +2,6 @@ package org.elixir_lang.structure_view.element.modular
 
 import com.intellij.ide.util.treeView.smartTree.TreeElement
 import com.intellij.navigation.ItemPresentation
-import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.ElementDescriptionLocation
 import com.intellij.psi.ElementDescriptionUtil
 import com.intellij.psi.PsiElement
@@ -13,7 +12,6 @@ import com.intellij.usageView.UsageViewTypeLocation
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.NameArity
 import org.elixir_lang.navigation.item_presentation.Parent
-import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.ElixirParentheticalStab
 import org.elixir_lang.psi.ElixirStab
 import org.elixir_lang.psi.call.Call
@@ -58,33 +56,6 @@ open class Module(protected val parent: Modular?, call: Call) : Element<Call>(ca
             parent?.presentation.let { it as? Parent }?.locatedPresentableText ?: navigationItem.locationString()
 
     companion object {
-        @RequiresReadLock
-        fun addClausesToCallDefinition(
-                call: Call,
-                name: String,
-                arityInterval: ArityInterval,
-                callDefinitionByNameArity: MutableMap<NameArity, CallDefinition>,
-                modular: Modular,
-                time: Timed.Time,
-                callDefinitionInserter: (CallDefinition) -> Unit
-        ) {
-            for (arity in arityInterval.closed()) {
-                ProgressManager.checkCanceled()
-                val nameArity = NameArity(name, arity)
-
-                callDefinitionByNameArity.computeIfAbsent(nameArity) { (name, arity) ->
-                    CallDefinition(
-                        modular,
-                        time,
-                        name,
-                        arity
-                    ).also {
-                        callDefinitionInserter(it)
-                    }
-                }.clause(call)
-            }
-        }
-
         @RequiresReadLock
         fun callChildren(modular: Modular, call: Call): Array<TreeElement> {
             val childCalls = blockChildCalls(call) ?: keywordBlockChildCalls(call)
@@ -206,9 +177,4 @@ open class Module(protected val parent: Modular?, call: Call) : Element<Call>(ca
 
     }
 
-}
-
-private inline fun CallDefinition.also(block: (CallDefinition) -> Unit): CallDefinition {
-    block(this)
-    return this
 }

@@ -8,19 +8,18 @@ import com.intellij.ide.util.treeView.smartTree.ActionPresentationData
 import com.intellij.ide.util.treeView.smartTree.TreeElement
 import com.intellij.openapi.actionSystem.Shortcut
 import com.intellij.psi.PsiFile
-import com.intellij.psi.ResolveState
 import com.intellij.util.IncorrectOperationException
 import org.elixir_lang.NameArity
-import org.elixir_lang.psi.CallDefinitionClause.modularChildCalls
 import org.elixir_lang.psi.ElixirAccessExpression
 import org.elixir_lang.psi.QualifiableAlias
+import org.elixir_lang.psi.Using
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.impl.call.body
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.impl.writtenReference
 import org.elixir_lang.structure_view.element.*
 import org.elixir_lang.structure_view.element.modular.Module
-import org.elixir_lang.structure_view.element.modular.Module.Companion.addClausesToCallDefinition
 import org.jetbrains.annotations.NonNls
 import java.util.*
 
@@ -54,7 +53,6 @@ class Used : FileStructureNodeProvider<TreeElement>, ActionShortcutProvider {
     companion object {
         @NonNls
         const val ID = "SHOW_USED"
-        private const val USING = "__using__"
 
         private fun filterOverridden(
             nodesFromChildren: Collection<TreeElement>,
@@ -85,7 +83,7 @@ class Used : FileStructureNodeProvider<TreeElement>, ActionShortcutProvider {
             if (child is Use) {
                 val finalArguments = child.call().finalArguments()!!
 
-                if (finalArguments.isNotEmpty()) {
+                if (finalArguments.size == 1) {
                     val firstFinalArgument = finalArguments[0]
 
                     if (firstFinalArgument is ElixirAccessExpression) {
@@ -102,79 +100,33 @@ class Used : FileStructureNodeProvider<TreeElement>, ActionShortcutProvider {
                                         val call = ancestor
 
                                         if (org.elixir_lang.psi.Module.`is`(call)) {
-                                            val module = Module(call)
-                                            val childCalls = modularChildCalls(call)
+                                            /* `use <ALIAS>` calls `__using__/1` with no argument that could select
+                                               a clause, and a head without a body runs nothing. */
+                                            val matchingClause = Using.definers(call)
+                                                .singleOrNull { it.body() != null }
+                                                ?.let { CallDefinitionClause.fromCall(it) }
 
-                                            val macroByNameArity = HashMap<NameArity, CallDefinition>(childCalls.size)
+                                            if (matchingClause != null) {
+                                                val callDefinitionClauseChildren = matchingClause.children
+                                                val length = callDefinitionClauseChildren.size
 
-                                            for (childCall in childCalls) {
-                                                /* portion of {@link org.elixir_lang.structure_view.element.enclosingModular.Module#childCallTreeElements}
-                                                   dealing with macros, restricted to __using__/1 */
-                                                if (org.elixir_lang.psi.CallDefinitionClause.capabilities(childCall)?.quotesArguments == true) {
-                                                    val nameArityInterval =
-                                                        org.elixir_lang.psi.CallDefinitionClause.nameArityInterval(
-                                                            childCall,
-                                                            ResolveState.initial()
-                                                        )
+                                                if (length > 0) {
+                                                    val lastCallDefinitionClauseChild =
+                                                        callDefinitionClauseChildren[length - 1]
 
-                                                    if (nameArityInterval != null) {
-                                                        val name = nameArityInterval.name
-                                                        val arityInterval = nameArityInterval.arityInterval
+                                                    if (lastCallDefinitionClauseChild is Quote) {
+                                                        val injectedQuote =
+                                                            lastCallDefinitionClauseChild.used(child)
+                                                        val injectedQuoteChildren = injectedQuote.children
+                                                        nodes = ArrayList(injectedQuoteChildren.size)
 
-                                                        if (name == USING && arityInterval.contains(1)) {
-                                                            addClausesToCallDefinition(
-                                                                childCall,
-                                                                name,
-                                                                arityInterval,
-                                                                macroByNameArity,
-                                                                module,
-                                                                Timed.Time.COMPILE
-                                                            ) { _ -> }
-                                                        }
-                                                    }
-                                                }
-                                            }
-
-                                            if (macroByNameArity.isNotEmpty()) {
-                                                val macro: CallDefinition?
-                                                var matchingClause: CallDefinitionClause? = null
-
-                                                if (finalArguments.size <= 1) {
-                                                    /* `use <ALIAS>` will calls `__using__/1` even though there is
-                                                       no additional argument, but it obviously can't select a clause. */
-                                                    val nameArity = NameArity(USING, 1)
-                                                    macro = macroByNameArity[nameArity]
-                                                    val macroClauseList = macro!!.clauseList()
-
-                                                    if (macroClauseList.size == 1) {
-                                                        matchingClause = macroClauseList[0]
-                                                    } else {
-                                                        // TODO match default argument clause/head to non-default argument clause that would be executed.
-                                                    }
-                                                }
-
-                                                if (matchingClause != null) {
-                                                    val callDefinitionClauseChildren = matchingClause.children
-                                                    val length = callDefinitionClauseChildren.size
-
-                                                    if (length > 0) {
-                                                        val lastCallDefinitionClauseChild =
-                                                            callDefinitionClauseChildren[length - 1]
-
-                                                        if (lastCallDefinitionClauseChild is Quote) {
-                                                            val injectedQuote =
-                                                                lastCallDefinitionClauseChild.used(child)
-                                                            val injectedQuoteChildren = injectedQuote.children
-                                                            nodes = ArrayList(injectedQuoteChildren.size)
-
-                                                            for (injectedQuoteChild in injectedQuoteChildren) {
-                                                                if (injectedQuoteChild !is Overridable) {
-                                                                    nodes.add(injectedQuoteChild)
-                                                                }
+                                                        for (injectedQuoteChild in injectedQuoteChildren) {
+                                                            if (injectedQuoteChild !is Overridable) {
+                                                                nodes.add(injectedQuoteChild)
                                                             }
-
-                                                            break
                                                         }
+
+                                                        break
                                                     }
                                                 }
                                             }

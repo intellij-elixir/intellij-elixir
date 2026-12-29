@@ -9,6 +9,9 @@ import org.elixir_lang.code_insight.nonDeclarationUsageCountAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.code_insight.searchTargetCountAtCaret
 import org.elixir_lang.declaration.eachExpander
+import org.elixir_lang.model.psi.MarkedSource
+import org.elixir_lang.model.psi.assertNoRenameTarget
+import org.elixir_lang.model.psi.assertRenames
 
 class VariableFindUsagesTest : PlatformTestCase() {
     override fun getTestDataPath(): String = "testData/org/elixir_lang/model/psi/variable"
@@ -508,6 +511,32 @@ class VariableFindUsagesTest : PlatformTestCase() {
     fun testGoToDeclarationFromBodyReadOfANameWrittenTwiceInAHeadListLandsOnTheFirst() =
         assertGotoDeclarationNavigatesToTheFirst("elem", "goto_declaration_name_written_twice_in_head_list.ex")
 
+    fun testRenameLeavesAnOptionOfTheVariablesName() = myFixture.assertRenames(NAMED_AS_OPTIONS, "", "1", "2")
+
+    fun testAnOptionOfAVariablesNameHasNoRenameTarget() = myFixture.assertNoRenameTarget(
+        NAMED_AS_OPTIONS.text,
+        "<<binary::bin<caret>ary>>",
+        "<<integer::int<caret>eger>>",
+        "<<bytes::by<caret>tes>>"
+    )
+
+    fun testRenameTakesAVariableInASizeAndTimesAUnit() = myFixture.assertRenames(
+        MarkedSource(
+            """
+            defmodule Sizes do
+              def sized(<<«size»::8, rest::binary-size(«size»)>>), do: {«size», rest}
+              def times(«1:len», v), do: <<v::«1:len»*8>>
+              def binary(«2:len», v), do: <<v::binary-«2:len»*8>>
+              def head(<<«3:len»::8, v::integer-«3:len»*8, rest::binary>>), do: {«3:len», v, rest}
+            end
+            """.trimIndent()
+        ),
+        "",
+        "1",
+        "2",
+        "3"
+    )
+
     private fun nonDeclarationUsageCount(vararg files: String): Int {
         myFixture.configureByFiles(*files)
         return myFixture.nonDeclarationUsageCountAtCaret(project)
@@ -539,5 +568,19 @@ class VariableFindUsagesTest : PlatformTestCase() {
             "defmodule M do\n  def project do\n    IO.inspect(do: deps = [ghost: \"1.0\"])\n\n    [app: :a, deps: deps]\n  end\n\n  defp deps, do: []\nend\n"
         const val CALLS_OF_ITS_NAME =
             "defmodule M do\n  def x(a), do: a\n\n  def name(<caret>x, v) do\n    x(v)\n    v |> x\n    &x/1\n\n    x do\n      1\n    end\n\n    x\n  end\nend\n"
+
+        val NAMED_AS_OPTIONS = MarkedSource(
+            """
+            defmodule Named do
+              def head(<<«binary»::binary>>), do: «binary»
+              def body(«1:integer»), do: <<«1:integer»::integer>>
+
+              def match(x) do
+                <<«2:bytes»::bytes-size(2)>> = x
+                <<«2:bytes»::bytes>>
+              end
+            end
+            """.trimIndent()
+        )
     }
 }

@@ -128,6 +128,85 @@ class ModuleAttributeValueHintsProviderTest : InlayHintsTestCase() {
         """
     )
 
+    fun testAnAttributeAPipedCallRegistersToAccumulateShowsItsValueOnlyWithTheExpander() = assertExpanderHints(
+        """
+        defmodule Values do
+          __MODULE__ |> Module.register_attribute(:acc, accumulate: true)
+          @acc 1
+
+          def acc, do: @acc/*<# [1] #>*/
+        end
+        """
+    )
+
+    fun testAReadInANestedModuleShowsNoValueOfAnOuterAccumulatingAttribute() = assertExpanderHints(
+        """
+        defmodule Outer do
+          Module.register_attribute(__MODULE__, :step, accumulate: true)
+          @step :a
+          @step :b
+
+          defmodule Inner do
+            def step, do: @step/*<# nil #>*/
+          end
+        end
+        """
+    )
+
+    /** `Inner`'s `@limit` is the one its `use` writes, which `Outer` registers nothing of. */
+    fun testAnAttributeTheUseOfANestedModuleWritesShowsItsValue() = assertHints(
+        """
+        defmodule Plain do
+          defmacro __using__(_) do
+            quote do
+              @limit 10
+            end
+          end
+        end
+
+        defmodule Outer do
+          Module.register_attribute(__MODULE__, :limit, accumulate: true)
+
+          defmodule Inner do
+            use Plain
+
+            def limit, do: @limit/*<# 10 #>*/
+          end
+        end
+        """
+    )
+
+    /** `Inner` has its own `@step`, and `Using`, whose `use` registers and writes one, its own `@limit`. */
+    fun testAnAccumulatingAttributeOfANestedModuleShowsItsValueOnlyWithTheExpander() = assertExpanderHints(
+        """
+        defmodule Registers do
+          defmacro __using__(_) do
+            quote do
+              Module.register_attribute(__MODULE__, :limit, accumulate: true)
+              @limit 1
+            end
+          end
+        end
+
+        defmodule Outer do
+          @step :b
+          @limit 5
+
+          defmodule Inner do
+            Module.register_attribute(__MODULE__, :step, accumulate: true)
+
+            def step, do: @step/*<# [] #>*/
+          end
+
+          defmodule Using do
+            use Registers
+
+            def limit, do: @limit/*<# [1] #>*/
+          end
+        end
+        """
+    )
+
     /** A literal shows as written, even where the expander reads another value. */
     fun testALiteralShowsAsWrittenWhereTheExpanderReadsAnother() = assertHints(
         """

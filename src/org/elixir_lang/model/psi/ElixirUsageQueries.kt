@@ -68,12 +68,15 @@ import org.elixir_lang.model.psi.variable.VariableSymbol
 import org.elixir_lang.model.psi.words.DecodedWordQuery
 import org.elixir_lang.model.psi.words.WordOccurrenceMapper
 import org.elixir_lang.model.psi.words.buildQueryFromLeaves
+import org.elixir_lang.module.RegisterAttribute
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.__module__.compiledBy
+import org.elixir_lang.psi.__module__.enclosingQuoteOrModular
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module.ELIXIR_PREFIX
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.moduleAttributeName
+import org.elixir_lang.psi.impl.call.isCallSite
 import org.elixir_lang.psi.impl.identifierTextRange
 import org.elixir_lang.psi.impl.multipleAliasesMember
 import org.elixir_lang.psi.scope.ancestorTypeSpec
@@ -318,7 +321,7 @@ internal object ElixirUsageQueries {
 
             is ModuleAttributeSymbol -> {
                 queries += moduleAttributeReadUsageQuery(project, target, searchScope)
-                queries += moduleAttributeWriteUsageQuery(target, searchScope)
+                queries += moduleAttributeWriteUsageQuery(target)
             }
 
             is VariableSymbol -> {
@@ -428,7 +431,7 @@ internal object ElixirUsageQueries {
         searchScope: SearchScope
     ): Query<out PsiUsage> =
         MergeQuery(
-            wordQuery(project, pf.name, searchScope, ProtocolCallSiteMapper(pf.createPointer())),
+            wordQuery(project, pf.name, searchScope, ProtocolCallSiteMapper(pf.createPointer()), injections = true),
             wordQuery(project, pf.name, searchScope, DelegationHeadMapper(pf.createPointer()))
         )
 
@@ -440,13 +443,15 @@ internal object ElixirUsageQueries {
     ): Query<out PsiUsage> {
         val pointer = pf.createPointer()
 
-        return wordQuery(project, pf.name, searchScope, { leaf, _ ->
+        return wordQuery(project, pf.name, searchScope, { leaf, offsetInLeaf ->
             listOfNotNull(
                 pointer.dereference()?.let { protocolFunction ->
-                    atomUsage(leaf) { definition, _ -> protocolFunction.matches(definition) }
+                    atomUsage(embeddedElixir(leaf, offsetInLeaf) ?: leaf) { definition, _ ->
+                        protocolFunction.matches(definition)
+                    }
                 }
             )
-        })
+        }, injections = true)
     }
 
     private fun protocolImplementationQuery(
@@ -454,7 +459,7 @@ internal object ElixirUsageQueries {
         pf: ProtocolFunction,
         searchScope: SearchScope
     ): Query<out PsiUsage> =
-        wordQuery(project, pf.name, searchScope, ProtocolImplementationMapper(pf.createPointer()))
+        wordQuery(project, pf.name, searchScope, ProtocolImplementationMapper(pf.createPointer()), injections = true)
 
     /**
      * Maps each occurrence of the callback name to an implementing definition clause, if any.
@@ -515,18 +520,20 @@ internal object ElixirUsageQueries {
         @RequiresReadLock
         override fun map(leaf: PsiElement, offsetInLeaf: Int): Collection<PsiUsage> {
             val protocolFunction = protocolFunctionPointer.dereference() ?: return emptyList()
+            val name = embeddedElixir(leaf, offsetInLeaf) ?: leaf
 
-            keywordKeyUsage(leaf) { definition, _ -> protocolFunction.matches(definition) }
+            keywordKeyUsage(name) { definition, _ -> protocolFunction.matches(definition) }
                 ?.let { return listOf(it) }
 
-            captureUsage(leaf) { definition, _ -> protocolFunction.matches(definition) }?.let { return listOf(it) }
+            captureUsage(name) { definition, _ -> protocolFunction.matches(definition) }?.let { return listOf(it) }
 
-            val call = leaf.enclosingCalls().firstOrNull() ?: return emptyList()
-            if (DeclaringForm.named(call) != null) return emptyList()
+            val call = name.enclosingCalls().firstOrNull() ?: return emptyList()
+            // The head of a `@spec` names the function, and is in a typespec.
+            if (call.enclosingSpecAttributeIfHead() == null && !call.isCallSite()) return emptyList()
 
             // The occurrence must be the call's own function name, not one of its arguments.
             val nameElement = call.functionNameElement() ?: return emptyList()
-            if (!PsiTreeUtil.isAncestor(nameElement, leaf, false)) return emptyList()
+            if (!PsiTreeUtil.isAncestor(nameElement, name, false)) return emptyList()
 
             if (definitions(Use.of(call), CallableResolver.bound(call, false)).none(protocolFunction::matches)) return emptyList()
 
@@ -717,10 +724,8 @@ internal object ElixirUsageQueries {
             ModuleAttributeReadUsageMapper(symbol.createPointer())
         )
 
-    private fun moduleAttributeWriteUsageQuery(
-        symbol: ModuleAttributeSymbol,
-        @Suppress("UNUSED_PARAMETER") searchScope: SearchScope
-    ): Query<out PsiUsage> = ModuleAttributeWriteUsageQuery(symbol.createPointer())
+    private fun moduleAttributeWriteUsageQuery(symbol: ModuleAttributeSymbol): Query<out PsiUsage> =
+        ModuleAttributeWriteUsageQuery(symbol.createPointer())
 
     /**
      * Finds every reference to this module using the word index (efficient) and then resolves
@@ -1152,22 +1157,23 @@ internal object ElixirUsageQueries {
                 return heexComponentTagUsage(leaf, offsetInLeaf, symbol)?.let { listOf(it) }.orEmpty()
             }
 
-            atomUsage(leaf) { definition, atom -> FunctionSymbol.matches(definition, symbol, atom) }?.let { return listOf(it) }
+            val name = embeddedElixir(leaf, offsetInLeaf) ?: leaf
 
-            keywordKeyUsage(leaf) { definition, key -> FunctionSymbol.matches(definition, symbol, key) }
+            atomUsage(name) { definition, atom -> FunctionSymbol.matches(definition, symbol, atom) }?.let { return listOf(it) }
+
+            keywordKeyUsage(name) { definition, key -> FunctionSymbol.matches(definition, symbol, key) }
                 ?.let { return listOf(it) }
 
-            captureUsage(leaf) { definition, capture -> FunctionSymbol.matches(definition, symbol, capture) }
+            captureUsage(name) { definition, capture -> FunctionSymbol.matches(definition, symbol, capture) }
                 ?.let { return listOf(it) }
 
             heexComponentTagUsage(leaf, offsetInLeaf, symbol)?.let { return listOf(it) }
 
-            val name = embeddedElixir(leaf, offsetInLeaf) ?: leaf
             val call = name.enclosingCalls().firstOrNull() ?: return emptyList()
-            // A name a declaring form writes declares; the form's own keyword is a call of its macro.
-            if (DeclaringForm.named(call) != null) return emptyList()
 
             specUsage(call, name, symbol)?.let { return listOf(it) }
+
+            if (!call.isCallSite()) return emptyList()
 
             val nameElement = call.functionNameElement() ?: return emptyList()
             if (!PsiTreeUtil.isAncestor(nameElement, name, false)) return emptyList()
@@ -1462,6 +1468,8 @@ internal object ElixirUsageQueries {
         override fun map(leaf: PsiElement, offsetInLeaf: Int): Collection<PsiUsage> {
             val symbol = symbolPointer.dereference() ?: return emptyList()
 
+            setAtom(leaf, symbol)?.let { return listOf(it) }
+
             for (candidate in generateSequence(leaf) { it.parent }.takeWhile { it !is PsiFile }) {
                 ProgressManager.checkCanceled()
                 if (candidate !is Call) continue
@@ -1469,15 +1477,11 @@ internal object ElixirUsageQueries {
                 if (candidate.functionName() != symbol.name) continue
                 val nameElement = candidate.functionNameElement() ?: continue
                 if (!PsiTreeUtil.isAncestor(nameElement, leaf, false)) continue
-                // Same name + same module means the same logical attribute: a re-declared
-                // (accumulated/overridden) attribute has several declaration sites, and a read
-                // resolves only to the nearest preceding one - identity comparison would make a
-                // read invisible when the rename starts from any of the other declarations.
-                if (ModuleAttributeReference.resolveSymbols(candidate)
-                        .none { it.name == symbol.name && it.moduleName == symbol.moduleName }
-                ) {
-                    continue
-                }
+                val body = symbol.body() ?: return emptyList()
+                val write = ModuleAttributeReference.resolveDeclaration(candidate)
+                if (ModuleAttributeSymbol.body(candidate, symbol.name, write) != body) continue
+                // A `use` can give the read its value, from a `quote` that a rename from here does not write.
+                if (write != null && ModuleAttributeSymbol.body(write, symbol.name) != body) continue
                 return listOf(
                     ElixirPsiUsage.create(
                         nameElement,
@@ -1492,6 +1496,25 @@ internal object ElixirUsageQueries {
         }
     }
 
+    /**
+     * The atom [leaf] is in, where a `Module.register_attribute/3` or `Module.put_attribute/3` names [symbol]'s
+     * attribute by it, for the module or `quote` that is its body.
+     */
+    @RequiresReadLock
+    private fun setAtom(leaf: PsiElement, symbol: ModuleAttributeSymbol): PsiUsage? {
+        val atom = PsiTreeUtil.getParentOfType(leaf, ElixirAtom::class.java) ?: return null
+        val call = PsiTreeUtil.getParentOfType(atom, Call::class.java) ?: return null
+        val sets = ModuleAttributeSymbol.sets(call, symbol.name) &&
+            RegisterAttribute.nameIdentifier(call) == atom &&
+            symbol.body()?.let { it == enclosingQuoteOrModular(call) } == true
+
+        return if (sets) {
+            ElixirPsiUsage.create(atom, contentTextRange(atom), declaration = false, usageType = MODULE_ATTRIBUTE_WRITE)
+        } else {
+            null
+        }
+    }
+
     private class ModuleAttributeWriteUsageQuery(
         private val symbolPointer: Pointer<out ModuleAttributeSymbol>
     ) : AbstractQuery<PsiUsage>() {
@@ -1499,20 +1522,15 @@ internal object ElixirUsageQueries {
             ReadAction.nonBlocking(JCallable {
                 val symbol = symbolPointer.dereference() ?: return@JCallable true
                 val declaration = ModuleAttributeSymbol.declaration(symbol.file, symbol.range) ?: return@JCallable true
-                val modular = CallDefinitionClause.enclosingModularMacroCall(declaration) ?: return@JCallable true
-                val seen = mutableSetOf<TextRange>(declaration.atIdentifier.textRange)
+                val body = ModuleAttributeSymbol.body(declaration, symbol.name) ?: return@JCallable true
 
-                // Every declaration in the module, not just the following ones: the rename can start from any of a
+                // Every declaration in the body, not just the following ones: the rename can start from any of a
                 // re-declared attribute's declaration sites, or from a read, which resolves to only one of them.
-                for (candidate in CallDefinitionClause.modularChildCalls(modular)) {
+                for (write in ModuleAttributeSymbol.writes(body, symbol.name)) {
                     ProgressManager.checkCanceled()
-                    val declarationCandidate = candidate as? AtUnqualifiedNoParenthesesCall<*> ?: continue
-                    val candidateSymbol = ModuleAttributeSymbol.fromDeclaration(declarationCandidate) ?: continue
+                    if (write == declaration) continue
 
-                    if (candidateSymbol.name != symbol.name || candidateSymbol.moduleName != symbol.moduleName) continue
-                    if (!seen.add(declarationCandidate.atIdentifier.textRange)) continue
-
-                    val atIdentifier = declarationCandidate.atIdentifier
+                    val atIdentifier = write.atIdentifier
                     val usage = ElixirPsiUsage.create(
                         atIdentifier,
                         atIdentifier.identifierTextRange().shiftLeft(atIdentifier.textRange.startOffset),
@@ -1566,7 +1584,7 @@ private fun PsiElement.enclosingCalls(): Sequence<Call> =
         generateSequence(parent) { it.parent }.takeWhile { it !is PsiFile }.filterIsInstance<Call>()
 
 @RequiresReadLock
-private fun Call.enclosingSpecAttributeIfHead(): AtUnqualifiedNoParenthesesCall<*>? {
+internal fun Call.enclosingSpecAttributeIfHead(): AtUnqualifiedNoParenthesesCall<*>? {
     val moduleAttribute = generateSequence(parent) { it.parent }
         .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
         .firstOrNull()
@@ -1578,7 +1596,7 @@ private fun Call.enclosingSpecAttributeIfHead(): AtUnqualifiedNoParenthesesCall<
 }
 
 @RequiresReadLock
-private fun Call.enclosingTypeDeclarationIfHead(): AtUnqualifiedNoParenthesesCall<*>? {
+internal fun Call.enclosingTypeDeclarationIfHead(): AtUnqualifiedNoParenthesesCall<*>? {
     val moduleAttribute = generateSequence(parent) { it.parent }
         .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
         .firstOrNull { org.elixir_lang.structure_view.element.Type.`is`(it) }

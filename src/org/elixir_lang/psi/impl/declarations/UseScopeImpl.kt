@@ -99,7 +99,7 @@ object UseScopeImpl {
         val useScope: SearchScope
 
         if (isBitStreamSegmentOption(unqualifiedNoArgumentsCall)) {
-            // Bit Stream Segment Options aren't variables or even real functions, so no use scope
+            // Bit Stream Segment Options aren't variables, so no use scope
             useScope = LocalSearchScope.EMPTY
         } else if (BindingPattern.of(unqualifiedNoArgumentsCall) != null) {
             var ancestor: PsiElement = unqualifiedNoArgumentsCall.parent

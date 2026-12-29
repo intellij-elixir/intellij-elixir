@@ -244,6 +244,12 @@ class TemplateVariableTest : TemplateVariableTestCase() {
         """<% <<1!::binary>> = @x %>{1}""",
     )
 
+    fun testNamedLikeABitstringOption() = assertTemplates(
+        """<%= for 1! <- @a do %><%= <<1::binary>> %><% end %>""",
+        """<p :for={1! <- @a}>{<<1::binary>>}</p>""",
+        """<.t :let={1!}>{<<1::binary>>}</.t>""",
+    ) { "binary" }
+
     /** Whether completion offers `zebra`. */
     private fun offersZebra(fileName: String, text: String): Boolean {
         myFixture.configureAfresh(fileName, text)
