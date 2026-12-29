@@ -62,15 +62,17 @@ internal object GenServerDispatch {
         val messageName = quotedAtomValue(atom) ?: return emptyList()
         val module = Module.enclosing(sendCall.parent) ?: return emptyList()
 
-        return Modular
-            .callDefinitionClauseCallSequence(module)
-            .filter { clause ->
-                clauseMatches(clause, dispatch.handlerName, dispatch.handlerArity, MESSAGE, Given.atom(messageName))?.writes == true
-            }
-            .mapNotNull { clause -> targetFor(clause) }
-            .distinct()
-            .toList()
+        return clausesWriting(messageName, module, dispatch.handlerName, dispatch.handlerArity, MESSAGE)
     }
+
+    /** Each clause of [name]/[arity] that [module] writes with the atom [atomName] as the parameter its argument at [index] reaches. */
+    @RequiresReadLock
+    internal fun clausesWriting(atomName: String, module: Call, name: String, arity: Int, index: Int): List<ClauseTarget> =
+        Modular
+            .callDefinitionClauseCallSequence(module)
+            .filter { clause -> clauseMatches(clause, name, arity, index, Given.atom(atomName))?.writes == true }
+            .mapNotNull { clause -> targetFor(clause) }
+            .toList()
 
     @RequiresReadLock
     private fun enclosingSendSite(atom: PsiElement): Pair<Call, Dispatch>? {

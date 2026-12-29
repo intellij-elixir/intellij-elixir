@@ -10,10 +10,8 @@ import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.documentation.LIBRARY_SOURCE
 import org.elixir_lang.documentation.addCompiledSource
 import org.elixir_lang.expander.ExpanderSourceRows.read
-import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.intellij_elixir.Quoter
 import org.elixir_lang.model.psi.config.caret
-import org.elixir_lang.psi.ElixirFile
 import kotlin.time.Duration.Companion.seconds
 
 /** What a Phoenix route's action atom refers to. */
@@ -118,15 +116,8 @@ class RouteActionReferenceTest : RouteReferenceTestCase() {
 
     fun testAnActionOfAControllerNotYetExpandedRunsNoExpansionOfIt() {
         val router = actionsRouter() ?: return
-        myFixture.caret(router, "ActionsController, :<caret>public")
-        val file = myFixture.file as ElixirFile
-        val offset = myFixture.caretOffset
-        val holder = ProjectModules.getInstance(project)
-        read { holder.indexed(file, inputs(file)) }
 
-        val (found, runs) = withWarmUpsInTheBackground { holder.runs { read { references(file, offset) } } }
-
-        assertEquals("found 1, expanded []", "found ${found.size}, expanded $runs")
+        assertRunsNoExpansion(router, "ActionsController, :<caret>public")
     }
 
     /** A controller declared twice, or two that one macro defines the action in, offers each place once. */

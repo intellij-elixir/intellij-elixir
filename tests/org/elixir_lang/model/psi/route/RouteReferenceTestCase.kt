@@ -52,6 +52,19 @@ abstract class RouteReferenceTestCase : LegSdkFixtureTestCase() {
     protected fun expanded(file: PsiFile): Boolean =
         read { ProjectModules.getInstance(project).indexedHeld(file as ElixirFile, inputs(file)) } != null
 
+    /** The atom at [marked] in [router] has one reference, and asking for it expands no other file. */
+    protected fun assertRunsNoExpansion(router: VirtualFile, marked: String) {
+        myFixture.caret(router, marked)
+        val file = myFixture.file as ElixirFile
+        val offset = myFixture.caretOffset
+        val holder = ProjectModules.getInstance(project)
+        read { holder.indexed(file, inputs(file)) }
+
+        val (found, runs) = withWarmUpsInTheBackground { holder.runs { read { references(file, offset) } } }
+
+        assertEquals("found 1, expanded []", "found ${found.size}, expanded $runs")
+    }
+
     protected companion object {
         const val DEMO_ROUTER = "lib/demo_web/router.ex"
     }

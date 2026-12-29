@@ -13,29 +13,35 @@ import org.elixir_lang.model.psi.atom.runsInModuleBody
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.psi.ElixirAtom
+import org.elixir_lang.psi.call.Call
 
-/** The action a Phoenix route names by an atom. */
+/** What the action a Phoenix route names by an atom leads to. */
 @Suppress("UnstableApiUsage")
 internal object RouteAction {
     /** What Phoenix calls an action with: the `conn` and its params. */
     private const val ARITY = 2
 
     /**
-     * Each clause of the actions the controller routes made of [atom] call, navigable only: no usage search lists a
-     * route's action, so Find Usages and Rename don't start from one.
+     * Each clause of the actions the controller routes made of [atom] call, and where the LiveViews of its `live`
+     * routes read it, navigable only: no usage search lists a route's action, so Find Usages and Rename don't start
+     * from one.
      */
     @RequiresReadLock
-    fun functions(atom: ElixirAtom): List<Symbol> =
-        if (runsInModuleBody(atom)) {
-            UseSymbols.navigable(
-                sourceFor(Feature.SYMBOL_REFERENCES).routeArguments(atom)
-                    .filterNot(RouteArgument::live)
-                    .flatMap { route -> route.action?.let { reached(atom, route.module, it) }.orEmpty() }
-                    .map { it to ARITY },
-            )
-        } else {
-            emptyList()
-        }
+    fun functions(atom: ElixirAtom): List<Symbol> {
+        if (!runsInModuleBody(atom)) return emptyList()
+        val (live, controllers) = sourceFor(Feature.SYMBOL_REFERENCES).routeArguments(atom).partition(RouteArgument::live)
+
+        return UseSymbols.navigable(
+            controllers.flatMap { route -> route.action?.let { reached(atom, route.module, it) }.orEmpty() }.map { it to ARITY },
+        ) + live.flatMap { route -> route.action?.let { read(atom, route.module, it) }.orEmpty() }.distinct()
+    }
+
+    /** Where the code of the LiveView [module] reads [action]. */
+    @RequiresReadLock
+    private fun read(atom: ElixirAtom, module: String, action: String): List<Symbol> =
+        ModuleReference.declarations(atom, ModuleReference.moduleName(module))
+            .mapNotNull { it.element as? Call }
+            .flatMap { LiveAction.reads(it, action) }
 
     /**
      * What [action] names in [module], as `apply(module, action, [conn, params])` reaches it. The link from one
