@@ -434,6 +434,16 @@
 
 ### Bug Fixes
 
+- [#5276](https://github.com/intellij-elixir/intellij-elixir/pull/5276) [@sh41](https://github.com/sh41)
+  - **A name that a macro's argument binds is a variable: a test's context (`test "a", %{user: user} do`), `setup`, `destructure`, `assert_receive`, `match?`, an Ecto query's `t in Token`, and any other macro with a `do` block.** Go To Declaration, Find Usages and Rename work from the binding and from each read. Refs [#4734](https://github.com/intellij-elixir/intellij-elixir/issues/4734).
+  - **Find Usages and Rename follow a variable bound by `var!(name) = value` in a function.** Refs [#846](https://github.com/intellij-elixir/intellij-elixir/issues/846).
+  - **A test that uses a case template, such as `use MyApp.DataCase`, sees the aliases, imports, module attributes and functions that the template's `using` block writes.** Refs [#620](https://github.com/intellij-elixir/intellij-elixir/issues/620).
+  - **What a macro written with `do:`, rather than a `do` block, gives is found: the names from `use` of a module with `defmacro __using__(_), do: ...`, and the functions a macro defines for the code in its block.** Refs [#4734](https://github.com/intellij-elixir/intellij-elixir/issues/4734).
+  - **`use` of a module whose `__using__` returns `apply(__MODULE__, which, [])` no longer brings in what a private function or a macro of that name quotes, and `apply` on a compiled module's function there no longer throws.** Refs [#4734](https://github.com/intellij-elixir/intellij-elixir/issues/4734).
+  - **The size in a bitstring pattern, such as `n` in `<<n::8, rest::binary-size(n)>>`, reads the variable bound before it, so Find Usages and Rename include it.** Refs [#4734](https://github.com/intellij-elixir/intellij-elixir/issues/4734).
+  - **Find Usages and Rename from an argument of a definition whose head names its block, such as `defmacro twice(value, do: block) do`, include the reads in the body.** Refs [#4734](https://github.com/intellij-elixir/intellij-elixir/issues/4734).
+  - **The names bound on either side of a pipe into `from` or `dynamic`, such as `p` and `c` in `p in Post |> from(join: c in Comment, on: c.post_id == p.id)`, have a declaration, and resolving a name near `Post |> from()` or `|> dynamic()` no longer throws.** Refs [#4734](https://github.com/intellij-elixir/intellij-elixir/issues/4734).
+  - **A variable whose name starts with an underscore, such as `_name`, has the "Ignored" colour and is described as ignored, as `_` is.** Refs [#4734](https://github.com/intellij-elixir/intellij-elixir/issues/4734).
 - [#5277](https://github.com/intellij-elixir/intellij-elixir/pull/5277) [@sh41](https://github.com/sh41)
   - **A quick fix in a `~r`, and "Remove attribute" in a `~H`, `~E` or `~L`, now changes the source instead of raising internal errors, a `~r` with `#{...}` now shows errors beside an interpolation instead of false warnings, and "Edit Fragment" is now offered.** Refs [#5273](https://github.com/intellij-elixir/intellij-elixir/issues/5273).
 - [#5275](https://github.com/intellij-elixir/intellij-elixir/pull/5275) [@sh41](https://github.com/sh41)
