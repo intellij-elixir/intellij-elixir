@@ -4,7 +4,6 @@ import com.intellij.ide.util.projectWizard.WizardContext
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.PlatformTestUtil
 import junit.framework.TestCase.assertEquals
 import junit.framework.TestCase.assertTrue
@@ -64,11 +63,8 @@ internal fun <T> settingsChanges(project: Project, disposable: Disposable, recor
     }
 
 /** An Erlang SDK named [name] in the table at a new home the VFS knows, removed with [disposable]. */
-internal fun erlangForNext(name: String, disposable: Disposable): Sdk {
-    // Next refuses an Erlang home the VFS doesn't know, and a heavy test's new directories are unknown until refreshed.
-    val home = install("27", "27.3.4").also { LocalFileSystem.getInstance().refreshAndFindFileByPath(it) }
-    return SdkFixtures.register(SdkFixtures.erlangSdk(name, home), disposable)
-}
+internal fun erlangForNext(name: String, disposable: Disposable): Sdk =
+    SdkFixtures.register(SdkFixtures.erlangSdk(name, install("27", "27.3.4")), disposable)
 
 /** An Elixir SDK named [elixirName] in the table, paired with an [erlangForNext] named [erlangName], both removed with [disposable]. */
 internal fun pairedForNext(elixirName: String, erlangName: String, disposable: Disposable): Sdk {
