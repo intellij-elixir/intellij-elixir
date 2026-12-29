@@ -90,10 +90,12 @@ object CanonicallyNamedImpl {
         }
     }
 
-    /** `__MODULE__` at [call] by [identity]: unknown in a `quote`, a `defimpl`'s canonical name, `null` at the top level. */
+    /** The module a name that [call] declares a module by is nested in, as [enclosingIdentity] gives it; `null` for none. */
     @RequiresReadLock
-    fun enclosingIdentity(call: Call): String? = enclosingIdentity(SyntacticCall.of(call))
+    fun nestingIdentity(call: Call): String? =
+        SyntacticCall.of(call).let { if (moduleName(it)?.absolute == true) null else enclosingIdentity(it) }
 
+    /** `__MODULE__` at [call] by [identity]: unknown in a `quote`, a `defimpl`'s canonical name, `null` at the top level. */
     @RequiresReadLock
     private fun enclosingIdentity(call: SyntacticCall): String? =
         nameOf(call.enclosingQuoteOrModular()) { identity(it) ?: it.canonicalName() }

@@ -13,6 +13,7 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.search.SearchScope
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.code.InspectAtom
+import org.elixir_lang.expander.DefmoduleAlias
 import org.elixir_lang.expander.concat
 import org.elixir_lang.expander.isReservedModule
 import org.elixir_lang.expander.isRootedDefmodule
@@ -48,11 +49,11 @@ class ModuleSymbol(
      */
     override val targetName: String,
     /**
-     * The module the declaration is in, as [CanonicallyNamedImpl.enclosingIdentity] gives it, read where the Symbol is
-     * built, as [level] is: `null` at the top level, a name with no value where that module's name is unknown or it is
-     * in a `quote`.
+     * The module the declaration's name is nested in, as [CanonicallyNamedImpl.nestingIdentity] gives it, read where the
+     * Symbol is built, as [level] is: `null` where there is none, a name with no value where that module's name is unknown
+     * or it is in a `quote`.
      */
-    private val enclosing: String? = declaring(file, range)?.let(CanonicallyNamedImpl::enclosingIdentity),
+    private val enclosing: String? = declaring(file, range)?.let(CanonicallyNamedImpl::nestingIdentity),
     /**
      * The text at [range]: `Elixir.Inner` for `defmodule Elixir.Inner`. A caller holding the name's PSI passes its text,
      * which reads no document.
@@ -80,17 +81,27 @@ class ModuleSymbol(
             targetName.startsWith(":") -> isAlias(newName) || isAtomLiteral(newName)
             else -> true
         }
-        val segments = newName.split('.')
-        val renamed = if (enclosing == null || declarationTextByName != null || isRootedDefmodule(segments.first(), segments.size)) {
-            concat(segments)
-        } else {
-            org.elixir_lang.Module.atom(enclosing)?.let { nestedDefmodule(it, segments.first(), segments.drop(1))?.full }
-        }
+        val renamed = renamed(newName)?.full
 
         return when {
             !accepted -> "$newName is not a module name"
             renamed != null && isReservedModule(renamed, level) -> "$newName is reserved by Elixir"
             else -> null
+        }
+    }
+
+    /**
+     * What the declaration defines once a rename has written [newName] there, and the alias it then adds; `null` where the
+     * name of the module around it is unknown, or a name is past an atom's length.
+     */
+    internal fun renamed(newName: String): DefmoduleAlias? {
+        val segments = newName.split('.')
+        val head = segments.first()
+
+        return if (enclosing == null || isRootedDefmodule(head, segments.size)) {
+            concat(segments)?.let { DefmoduleAlias(it, it, null) }
+        } else {
+            org.elixir_lang.Module.atom(enclosing)?.let { nestedDefmodule(it, head, segments.drop(1)) }
         }
     }
 
@@ -166,7 +177,7 @@ class ModuleSymbol(
                 moduleName,
                 shownName,
                 targetName,
-                CanonicallyNamedImpl.enclosingIdentity(call),
+                CanonicallyNamedImpl.nestingIdentity(call),
                 nameElement.text
             )
         }

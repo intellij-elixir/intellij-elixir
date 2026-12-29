@@ -299,6 +299,17 @@ class ModuleFindUsagesTest : PlatformTestCase() {
         )
     }
 
+    /** `Module.create/3` takes an atom, which no module nests, so `True` there defines `True`. */
+    fun testRenameOfAModuleMadeInAModuleRefusesTrue() {
+        myFixture.configureByText("made.ex", "defmodule Outer do\n  Module.create(Inne<caret>r, quote(do: nil), __ENV__)\nend\n")
+
+        assertNotSame(
+            "True is refused",
+            RenameValidationResult.ok(),
+            atLanguageLevel(project, "1.14.0") { myFixture.renameTargetsAtCaret().single().validator().validate("True") }
+        )
+    }
+
     /** In `Outer`, a rename of `Outer.Sub.Child` to `Outer.Sub.Kid` keeps `__MODULE__.Sub` heading `__MODULE__.Sub.Child`. */
     fun testRenameOfAModuleKeepsTheModuleHeadedQualifierItStaysUnder() {
         val source = "defmodule Outer.Sub.Child do\n  def f, do: :ok\nend\n\ndefmodule Outer do\n  def g, do: __MODULE__.Sub.Child.f()\nend\n"
