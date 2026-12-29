@@ -729,6 +729,13 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 "re:run(#Bin<3>,{re_exported_pattern,#Bin<1>,#Bin<1>,#Bin<1>,[]},[])",
         )
 
+    fun testAPutCharsToAnotherDeviceDeclines() = assertDeclines(":io.put_chars(:other, \"x\")", "the result isn't quoted or is too large to copy in 'Elixir.M':m()")
+
+    fun testAPersistentTermGetOfAnotherKeyDeclines() =
+        assertDeclines(":persistent_term.get(:other, :none)", "persistent_term.get/2's clauses aren't known in persistent_term:get(other,none)")
+
+    fun testAProcessDictionaryGetOfAnotherKeyDeclines() = assertDeclines(":erlang.get(:other)", "erlang:get/1 isn't a native in erlang:get(other)")
+
     fun testASystemInfoOfAnotherItemDeclines() = assertDeclines(":erlang.system_info(:wordsize)", "erlang:system_info/1 of wordsize in erlang:system_info(wordsize)")
 
     fun testAReImportOfAnotherTagDeclines() =
@@ -8801,6 +8808,12 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             macro("native:inspect-charlists-as-charlists", "defmacro m, do: is_binary(inspect([1], charlists: :as_charlists))", pins = DECLINED),
             macro("native:inspect-charlists-unknown-value", "defmacro m, do: is_binary(inspect([1], charlists: inspect(1)))", pins = DECLINED),
             macro("native:inspect-charlists-and-another", "defmacro m, do: is_binary(inspect([1], charlists: :as_lists, limit: 1))", pins = DECLINED),
+            macro("native:inspect-as-dbg", "defmacro m, do: is_binary(inspect([1], width: 80, pretty: true, syntax_colors: []))"),
+            macro("native:inspect-as-dbg-as-charlists", "defmacro m, do: is_binary(inspect([1], width: 80, pretty: true, charlists: :as_charlists))", pins = DECLINED),
+            macro("native:inspect-width-infinity", "defmacro m, do: is_binary(inspect([1], width: :infinity, pretty: false))"),
+            macro("native:inspect-width-negative", "defmacro m, do: is_binary(inspect([1], width: -1, pretty: true))", pins = DECLINED),
+            macro("native:inspect-pretty-no-boolean", "defmacro m, do: is_binary(inspect([1], pretty: :x))", pins = DECLINED),
+            macro("native:inspect-syntax-colors", "defmacro m, do: is_binary(inspect([1], syntax_colors: [number: :red]))", pins = DECLINED),
             // A value whose type alone is known matches no pattern of another type.
             macro("native:binary-not-known-matched-list", "defmacro m, do: [case(inspect(12), do: ([_ | _] -> :list; _ -> :other)), case(inspect(12), do: ([] -> :list; _ -> :other))]"),
             macro("native:binary-not-known-matched-tuple", "defmacro m, do: [case(inspect(12), do: ({_, _} -> :tuple; _ -> :other)), case(inspect(12), do: ({_, _, _} -> :tuple; _ -> :other))]"),
@@ -8818,6 +8831,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             macro("native:boolean-not-known-matched-atom", "defmacro m, do: [case(:erlang.phash2(:a) >= 0, do: (nil -> nil; _ -> :other)), case(:erlang.phash2(:a) >= 0, do: (:foo -> :foo; _ -> :other))]"),
             macro("native:boolean-not-known-matched-true", "defmacro m, do: case(:erlang.phash2(:a) >= 0, do: (true -> :yes; _ -> :other))", pins = DECLINED),
             macro("native:value-not-known-matched-list", "defmacro m, do: case(System.get_env(\"NAME\"), do: ([_ | _] -> :list; _ -> :other))", pins = DECLINED),
+            macro("native:ansi-write-binary-not-known", "defmacro m, do: IO.write(IO.ANSI.format([inspect(12), 10], true))"),
 
             // The natives: sorting
             macro("native:keysort", "defmacro m, do: Macro.escape(:lists.keysort(2, [{:a, 2}, {:b, 1}, {:c, 2}, {:d, 1.0}, {:e, :x}]))"),

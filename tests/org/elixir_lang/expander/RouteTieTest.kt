@@ -131,6 +131,9 @@ class RouteTieTest : HeavyTestCase() {
         """
     }
 
+    /** A print in a router's body, before its `use` or in a macro it calls leaves every route known. */
+    fun testARouterThatPrintsEndsAsElixirsCompileDoes() = assertEndsAsElixirsCompileDoes("routers/route_tie_printing_routers.ex")
+
     /** Phoenix unquotes a pipeline's plugs, with their options, into the body of the function it defines for it. */
     fun testARouterWithAPlugOptionReadAtRunTimeEndsAsElixirsCompileDoes() =
         assertEndsAsElixirsCompileDoes("routers/route_tie_run_time_option_routers.ex")

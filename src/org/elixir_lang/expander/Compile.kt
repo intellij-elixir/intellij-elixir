@@ -1171,6 +1171,7 @@ internal sealed interface Pending {
      * @property statement whether [node] is on the statement path, rather than in a body the walk follows
      * @property inner the units [node]'s code holds, each run where the evaluator reaches it as [node] runs, with the
      *   bindings it has there
+     * @property readsVariable whether [node] is a variable
      */
     class Statement(
         val node: ElixirAst,
@@ -1178,8 +1179,12 @@ internal sealed interface Pending {
         val env: Env,
         val statement: Boolean = true,
         val inner: List<Pending> = emptyList(),
+        val readsVariable: Boolean = false,
     ) : Pending
 }
+
+/** Whether the unit only reads a variable. */
+private val Pending.readsVariable: Boolean get() = this is Pending.Statement && readsVariable
 
 /** The units the entry runs as it does, where the evaluator reaches them. */
 internal val Pending.inner: List<Pending>
@@ -1229,7 +1234,7 @@ internal fun Pending.asStatement(): Pending =
         is Pending.Attribute -> Pending.Attribute(effect, at, true, raises, injectedBy, resolve)
         is Pending.Check -> Pending.Check(node, true, check)
         is Pending.Match -> Pending.Match(node, state, env, true, inner)
-        is Pending.Statement -> Pending.Statement(node, state, env, true, inner)
+        is Pending.Statement -> Pending.Statement(node, state, env, true, inner, readsVariable)
         is Pending.Module -> Pending.Module(node, name, isAtom, body, env, state, applied, injectedBy, outer, placed, true)
     }
 
@@ -1483,8 +1488,9 @@ private fun reaching(
         val site = unit.site
 
         callbacks[unit] = { bindings ->
-            // In a config read compiling no module, a unit runs: the read joins the config it writes.
-            if (run.config == null || run.compiling.isNotEmpty()) run.unjoined("a unit")
+            // In a config read compiling no module, a unit runs: the read joins the config it writes. One that only
+            // reads a variable writes nothing, so it runs in any code.
+            if (!unit.readsVariable && (run.config == null || run.compiling.isNotEmpty())) run.unjoined("a unit")
             reached += unit
             val inOwnTry = run.catching > outerCatching
             if (inOwnTry) caught += unit

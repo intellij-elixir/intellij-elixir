@@ -427,6 +427,8 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
             "  pipeline :browser do\n    plug Plug.RequestId, http_header: System.get_env(\"REQUEST_ID_HEADER\") || \"x-request-id\"\n  end\n\n",
         )
 
+    fun testARouterThatPrintsOffersItsRoutes() = assertEditedRoutersRoutesAreOffered("  IO.puts(\"x\")\n")
+
     /** `DemoWeb.EditedRouter`, with [statement] before the last of its routes, offers each of them. */
     private fun assertEditedRoutersRoutesAreOffered(statement: String) {
         demo(SHAPES_CALLER.replace(ROUTE_SHAPES_ROUTER, "DemoWeb.EditedRouter")) ?: return

@@ -99,7 +99,8 @@ object Expander {
             (run.dispatchesAt(env)?.of(node) as? ModuleClauses.Dispatched.Value)?.value?.let(::isKnown) == true ->
                 statements.inert(node)
             run.isPorted(node) -> statements.inert(node)
-            else -> run.replacePending(from, before + Pending.Statement(node, state, env, statement, inner))
+            else ->
+                run.replacePending(from, before + Pending.Statement(node, state, env, statement, inner, expansion.value == VARIABLE_NODE))
         }
     }
 
