@@ -434,6 +434,8 @@
 
 ### Bug Fixes
 
+- [#5277](https://github.com/intellij-elixir/intellij-elixir/pull/5277) [@sh41](https://github.com/sh41)
+  - **A quick fix in a `~r`, and "Remove attribute" in a `~H`, `~E` or `~L`, now changes the source instead of raising internal errors, a `~r` with `#{...}` now shows errors beside an interpolation instead of false warnings, and "Edit Fragment" is now offered.** Refs [#5273](https://github.com/intellij-elixir/intellij-elixir/issues/5273).
 - [#5275](https://github.com/intellij-elixir/intellij-elixir/pull/5275) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, Go to Declaration and Quick Documentation on an atom that names a function open that function: the plug of `plug :fetch_session`, the pipeline or plug of `pipe_through :browser`, the option of `use DemoWeb, :html`, and the callback of `setup :create_user`.** Where several `pipe_through`s of a router have the same list, only the first one's atoms do so. Go to Declaration on a call of a function a macro defines under a name you give it, as `user(name: "a")` after `Record.defrecord :user, name: nil`, opens the line that gives the name. Refs [#5256](https://github.com/intellij-elixir/intellij-elixir/issues/5256).
   - **With "Run the expander" on, a call in a `quote` on a name the `quote` aliases opens the function of the module aliased, in Go to Declaration, Quick Documentation and Parameter Info:** after `alias Process, as: P`, `P.demonitor(ref)` is `Process.demonitor/1` alone, not `Port.demonitor/1` as well, and after `alias :maps, as: M`, `M.keys(map)` is `:maps.keys/1`, not `Map.keys/1`. Refs [#5256](https://github.com/intellij-elixir/intellij-elixir/issues/5256).
