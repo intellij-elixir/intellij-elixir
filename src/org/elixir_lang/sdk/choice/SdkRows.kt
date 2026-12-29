@@ -689,9 +689,12 @@ internal class SdkRows @RequiresEdt constructor(
                 when (plan) {
                     is PinsPlan.Paired -> row.offer(listOfNotNull(offer))
                     is PinsPlan.OnInstall -> row.preselect(plan.sdk)
-                    PinsPlan.NeedsErlang -> row.say(needsErlang(row, pins!!, "Elixir ${pins.elixir?.version} but no Erlang"))
+                    PinsPlan.NeedsErlang -> row.say(specified(row, pins!!, "Elixir ${pins.elixir?.version} but no Erlang"))
                     is PinsPlan.NotInstalled -> if (plan.tool == PinnedTool.ERLANG) {
-                        row.say(needsErlang(row, pins!!, "Erlang ${plan.version}, which isn't installed"))
+                        row.say(specified(row, pins!!, "Erlang ${plan.version}, which isn't installed"))
+                    } else {
+                        val elixir = specified(row, pins!!, "Elixir ${plan.version}, which isn't installed")
+                        row.say("$elixir. Run `${pins.installCommand}`, then Check again.", retry = true)
                     }
                     is PinsPlan.Several -> {}
                     null -> (answer as? ToolManagerResult.Error)?.let { error ->
@@ -723,7 +726,7 @@ internal class SdkRows @RequiresEdt constructor(
         agreedPins(answered.values.map { row -> row.find { it.pins.toolManagerName == offer.pins.toolManagerName }?.pins }) != null
     }
 
-    private fun needsErlang(row: Row, pins: ToolManagerVersions, why: String): String = "${row.name}: ${pins.displayName} specifies $why"
+    private fun specified(row: Row, pins: ToolManagerVersions, what: String): String = "${row.name}: ${pins.displayName} specifies $what"
 
     /** The name of the tool manager whose entry [rows] hold: one, as [Row.listEntries] lists no other's beside it. */
     private fun managerHeldBy(rows: List<Row>): String? = rows.firstNotNullOfOrNull { it.heldPins }?.toolManagerName

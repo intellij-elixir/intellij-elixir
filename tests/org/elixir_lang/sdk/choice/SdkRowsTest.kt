@@ -686,15 +686,21 @@ class SdkRowsTest : HeavyTestCase() {
         assertTrue(row.listsNoEntry)
     }
 
-    fun testAnUninstalledElixirPinSaysNothing() {
+    fun testAnUninstalledElixirPinIsSaidUntilCheckAgainOffers() {
         toolManager.pinsAnUninstalledElixir()
         val rows = rows(folder())
         val row = rows.moduleRows.single()
+        val line = "planned0: mise specifies Elixir 1.20.4-rc.0-otp-29, which isn't installed. " +
+                "Run `${toolManager.executable} install`, then Check again."
 
-        SdkFixtures.waitUntil("the folder's check has ended") { row.check?.isCompleted == true }
-
+        rows.rowsPanel.waitForLine(line)
         assertTrue(row.listsNoEntry)
-        assertNull(rows.rowsPanel.shown { it.startsWith("planned0: mise specifies") })
+
+        toolManager.pinsTheOffer()
+        rows.rowsPanel.waitFor("Check again").doClick()
+
+        waitForEntry(row)
+        assertNull(rows.rowsPanel.shown { it == line })
     }
 
     fun testAnElixirPinWithNoErlangIsSaidAndNotOffered() {
