@@ -1555,8 +1555,7 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
      */
     fun testSyncDependencyLibrariesAction_enqueuesAll() {
         val service = project.service<MixDepsSyncService>()
-        service.clearPendingForTesting()
-        assertEquals(0, service.pendingCount)
+        val before = service.requests
 
         org.elixir_lang.action.SyncDependencyLibrariesAction().actionPerformed(
             com.intellij.testFramework.TestActionEvent.createTestEvent(
@@ -1565,7 +1564,7 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
             )
         )
 
-        assertEquals("The action must enqueue exactly one request", 1, service.pendingCount)
+        assertEquals("The action must enqueue exactly one request", 1, service.requests - before)
         service.clearPendingForTesting()
     }
 

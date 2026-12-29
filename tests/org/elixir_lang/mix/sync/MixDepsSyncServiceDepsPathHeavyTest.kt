@@ -938,11 +938,11 @@ class MixDepsSyncServiceDepsPathHeavyTest : MixDepsSyncServiceHeavyTestBase() {
         File(solo.path, "mix.exs").appendText("\n")
         val batch = MixSyncTestHelpers.heardVfsEvents(testRootDisposable) { VfsUtil.markDirtyAndRefresh(false, true, true, solo) }
         val service = project.service<MixDepsSyncService>()
-        service.clearPendingForTesting()
+        val before = service.requests
 
         MixDepsBulkFileListener(project).after(batch.toMutableList())
 
-        assertEquals(2, service.pendingCount)
+        assertEquals(2, service.requests - before)
     }
 
     /** [deleted], under a project keeping its deps in [depsPath] (`deps` if null), takes the libraries it gave. */
