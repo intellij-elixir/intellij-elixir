@@ -287,7 +287,7 @@ internal fun expandSuper(node: ElixirAst.Call, state: ExState, env: Env, run: Ru
             recordDispatch(node, ModuleClauses.Dispatched.Super(resolved.stored.kind, resolved.stored.name), env, run)
 
             if (SUPER_TRACES_LOCAL_FUNCTION.isSufficient(run.level)) {
-                run.observer.dispatched(
+                run.dispatched(
                     node,
                     Dispatch(Dispatch.Kind.LOCAL_FUNCTION, env.module!!, resolved.stored.name, args.size),
                 )

@@ -87,6 +87,9 @@ internal class Marks {
         return copy
     }
 
+    /** The mark of [leaf], where it has one. */
+    fun of(leaf: OtpErlangObject): TextRange? = madeFrom[leaf]
+
     /** Each marked atom or binary [term] holds, with its mark. */
     fun marked(term: OtpErlangObject, each: (OtpErlangObject, TextRange) -> Unit) {
         if (markOf(term) == null) return

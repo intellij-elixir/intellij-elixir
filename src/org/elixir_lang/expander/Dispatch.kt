@@ -1,6 +1,7 @@
 package org.elixir_lang.expander
 
 import org.elixir_lang.NameArity
+import org.elixir_lang.declaration.NamedFunction
 import org.elixir_lang.language_level.ElixirLanguageFeature.QUOTE_IMPORTS_EVERY_ARITY
 import org.elixir_lang.language_level.ElixirLanguageFeature.QUOTE_IMPORTS_NON_LIST_FALLS_THROUGH
 import org.elixir_lang.language_level.ElixirLanguageLevel
@@ -11,6 +12,8 @@ import org.elixir_lang.lowering.Meta
  * atom text.
  */
 data class Dispatch(val kind: Kind, val receiver: String, val name: String, val arity: Int) {
+    val function: NamedFunction get() = NamedFunction(receiver, name, arity)
+
     /** The kind of the trace event Elixir emits for the call. */
     enum class Kind { IMPORTED_FUNCTION, IMPORTED_MACRO, REMOTE_FUNCTION, REMOTE_MACRO, LOCAL_FUNCTION, LOCAL_MACRO }
 }

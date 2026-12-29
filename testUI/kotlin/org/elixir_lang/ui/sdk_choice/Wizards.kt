@@ -75,7 +75,7 @@ internal fun Driver.walkWizard(rows: Rows, row: String, title: String, atChooser
         // A step's Next can run modal work first, such as the Mix import's deps tasks; a click before the next page shows
         // would land on it.
         val message = message(title)
-        runCatching { waitFor("the next page", 5.minutes) { !wizard.present() || wizard.texts() != shown || message.present() } }
+        appears("the next page", 5.minutes) { !wizard.present() || wizard.readTexts() != shown || message.present() }
         if (message.present()) {
             rows.check(row, "page $page moves on with no message, here '${message.texts()}'", false)
             message.x(OK).click()
@@ -104,7 +104,10 @@ internal fun Driver.asksWithTheChooser(rows: Rows, row: String, title: String, e
 }
 
 /** The text [wizard] shows, or none once it has closed. */
-internal fun UiComponent.texts(): String = runCatching { getAllTexts().joinToString("") { it.text } }.getOrDefault("")
+internal fun UiComponent.texts(): String = runCatching { readTexts() }.getOrDefault("")
+
+/** As [texts], but a read that fails throws, so a wait makes it again and doesn't take it for a change of text. */
+private fun UiComponent.readTexts(): String = getAllTexts().joinToString("") { it.text }
 
 /** Whether [dialog] closes within [timeout]. */
 internal fun closes(dialog: UiComponent, timeout: Duration = 1.minutes): Boolean =

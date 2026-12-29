@@ -187,7 +187,8 @@ sealed class ElixirAst {
          * [values], or where the node would hold more than [nodes] nodes, its metadata's parts and a string's code
          * points each counted. A term [known] gives a node for is that node, origin and all, and counts for none.
          * [onNode] is told each other term and the node it became. A term [aligner] finds is its node, or has the meta
-         * it finds; what it doesn't find has [origin], and [built] says whether that is marked [Meta.built].
+         * it finds; what it doesn't find has [origin], and [built] says whether that is marked [Meta.built]; an atom has
+         * the meta [atomMeta] gives, if any.
          *
          * @param values whether a term Elixir's expansion takes for no AST is a [Value], as in a macro's result
          */
@@ -199,8 +200,9 @@ sealed class ElixirAst {
             nodes: Int = Int.MAX_VALUE,
             aligner: Aligner? = null,
             built: Boolean = false,
+            atomMeta: (OtpErlangAtom) -> Meta? = { null },
             onNode: ((OtpErlangObject, ElixirAst) -> Unit)? = null,
-        ): ElixirAst? = Conversion(origin, values, known, onNode, Budget(nodes), built).converted(term, aligner, null)
+        ): ElixirAst? = Conversion(origin, values, known, atomMeta, onNode, Budget(nodes), built).converted(term, aligner, null)
 
         /** The nodes a [fromOtp] conversion has [left] to build. */
         private class Budget(private var left: Int) {
@@ -216,6 +218,7 @@ sealed class ElixirAst {
             val origin: TextRange,
             val values: Boolean,
             val known: (OtpErlangObject) -> ElixirAst?,
+            val atomMeta: (OtpErlangAtom) -> Meta?,
             val onNode: ((OtpErlangObject, ElixirAst) -> Unit)?,
             val budget: Budget,
             val built: Boolean,
@@ -236,7 +239,7 @@ sealed class ElixirAst {
                 if (TermKind.of(term) == null || !budget.spend()) return null
 
                 val node = when (term) {
-                    is OtpErlangAtom -> Literal.Atom(bare(), term.atomValue())
+                    is OtpErlangAtom -> Literal.Atom(atomMeta(term) ?: bare(), term.atomValue())
                     is OtpErlangLong -> Literal.Integer(bare(), term.bigIntegerValue())
                     is OtpErlangDouble -> Literal.Float(bare(), term.doubleValue())
                     is OtpErlangBinary -> Literal.Binary(bare(), term.binaryValue())

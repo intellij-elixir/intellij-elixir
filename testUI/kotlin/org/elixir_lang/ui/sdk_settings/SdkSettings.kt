@@ -369,17 +369,10 @@ fun UiComponent.clickApply() {
 }
 
 /**
- * Whether [condition] holds within [timeout], for a check that reads its value after. A condition that throws ends the wait
- * as not held, so an absence is asserted with [appearsReading].
+ * Whether [read] holds within [timeout]. A read that throws is made again. A wait that ends with its last read having
+ * thrown fails with that failure: a read that couldn't be made says nothing about what it reads.
  */
-fun appears(what: String, timeout: Duration, condition: () -> Boolean): Boolean =
-    runCatching { waitFor(what, timeout) { condition() } }.isSuccess
-
-/**
- * Whether [read] holds within [timeout]. A wait that ends with its last read having thrown fails with that failure: a read
- * that couldn't be made says nothing about what it reads.
- */
-fun appearsReading(what: String, timeout: Duration, interval: Duration = 1.seconds, read: () -> Boolean): Boolean {
+fun appears(what: String, timeout: Duration, interval: Duration = 1.seconds, read: () -> Boolean): Boolean {
     var failure: Exception? = null
     val held = runCatching {
         waitFor(what, timeout, interval) {
@@ -546,7 +539,7 @@ const val CONFIGURE_SDK = "Configure SDK"
 /** The box an OK or Apply refused with, within [timeout]: its text, and it closed; null when none showed. */
 fun Driver.refusalBox(timeout: Duration = 5.seconds): String? {
     val box = ui.x(xQuery { byTitle("Cannot Save Settings") })
-    if (!appearsReading("the box", timeout) { box.present() }) return null
+    if (!appears("the box", timeout) { box.present() }) return null
     // The box wraps its text, and each wrapped line is its own piece.
     val text = box.getAllTexts().asString(" ").replace(Regex("""\s+"""), " ")
     box.clickButtonText("OK")

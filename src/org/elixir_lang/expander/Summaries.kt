@@ -172,7 +172,7 @@ internal fun macro(
     checkDeprecated(dispatch, node, env, run)
 
     return summarised(dispatch, node, state, env, run, stopGenerated, opaque = { it }) { summary ->
-        run.observer.dispatched(node, dispatch)
+        run.observer.dispatched(node, dispatch, dispatch.function)
 
         summary.expand(dispatch, node, state, env, run)
     }
@@ -203,6 +203,9 @@ internal inline fun <T> summarised(
             run.stopsGenerated[node] = marked.mapTo(Collections.newSetFromMap(IdentityHashMap(marked.size))) { it.meta }
         }
     }
+
+    // Told first: finding the summary runs the macro, which tells of its own calls and counts [node] as expanded.
+    run.names.dispatched(node, dispatch.function, run.origins)
 
     return try {
         val summary = Summaries.of(dispatch)

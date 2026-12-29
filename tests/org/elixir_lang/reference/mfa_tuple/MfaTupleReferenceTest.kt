@@ -410,6 +410,47 @@ class MfaTupleReferenceTest : ExpanderSettingTestCase() {
         assertMfaAtomLandsOn(module, "{M, :f, 1}", "def f(q, x), do: {q, x}")
     }
 
+    /** Where a tail or an `unquote_splicing` leaves the length open, Go To offers each arity, as at `apply(M, :f, args)`. */
+    fun testGoToAtAnMfaAtomCountsItsArgumentsAsElixirDoes() {
+        val definitions = listOf("def f(a), do: a", "def f(a, b), do: {a, b}", "def f(a, b, c), do: {a, b, c}")
+        val module = "defmodule M do\n${definitions.joinToString("") { "  $it\n" }}end\n"
+        val lengths = """
+            [1]: 1
+            [1, 2 | []]: 2
+            [1 | [2]]: 2
+            [1 | [2 | [3]]]: 3
+            [1 | args]: any
+            [1 | [2 | args]]: any
+            [k: 1, j: 2]: 2
+            [1, k: 1, j: 2]: 3
+            [1 | [k: 1, j: 2]]: 3
+            [1, unquote_splicing(args)]: any
+            [unquote_splicing(args) | [1]]: any
+            [1, (unquote_splicing(args))]: 2
+            args: any
+        """.trimIndent().lines()
+
+        val landed = lengths.flatMap { row ->
+            val arguments = row.substringBeforeLast(": ")
+
+            listOf("apply(M, :f, $arguments)", "{M, :f, $arguments}").map { mfa ->
+                val lines = mfaAtomTargets("${module}\ndefmodule U do\n  def run(args), do: quote(do: $mfa)\nend\n")
+                val arities = lines.map { definitions.indexOf(it) + 1 }.sorted()
+
+                "$mfa: ${if (arities == listOf(1, 2, 3)) "any" else arities.joinToString()}"
+            }
+        }
+
+        assertEquals(
+            lengths.flatMap { row ->
+                val (arguments, arity) = row.substringBeforeLast(": ") to row.substringAfterLast(": ")
+
+                listOf("apply(M, :f, $arguments): $arity", "{M, :f, $arguments}: $arity")
+            }.joinToString("\n"),
+            landed.joinToString("\n"),
+        )
+    }
+
     /** An `alias` in a `quote` names the module its MFA calls, not the one the macro's module would read the name as. */
     fun testGoToAtAnMfaAtomInAQuoteReadsTheQuotesAlias() = assertEquals(listOf("def f, do: 1"), mfaAtomInAQuoteTargets())
 

@@ -97,6 +97,20 @@ class DeclarationsTest : PlatformTestCase() {
             "eex_attribute_args/2 public function eex_function_from"
         )
 
+    /** `[(:a | [:b])]` is `[:a, :b]`. */
+    fun testEExArgumentsWithATailInParenthesesAreCountedThroughIt() {
+        val file = myFixture.configureByText(
+            "tail.ex",
+            "defmodule M do\n  require EEx\n  EEx.function_from_string(:def, :render, \"\", [(:a | [:b])])\nend\n"
+        )
+        val call = PsiTreeUtil.findChildrenOfType(file, Call::class.java).first { it.text.startsWith("EEx.") }
+
+        assertEquals(
+            listOf("render/2 public function eex_function_from"),
+            Declarations.of(Form.EEX_FUNCTION_FROM, call, ResolveState.initial()).map { describe(it.declaration) }
+        )
+    }
+
     /** A `use` in its own `__using__` quote has the two attributes read each other. */
     fun testEExArgumentsInAttributesThatReadEachOtherAreOpen() {
         val file = myFixture.configureByText(

@@ -23,8 +23,8 @@ import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.headAtomValue
 import org.elixir_lang.psi.impl.quotedAtomValue
 import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.written
 import org.elixir_lang.psi.impl.writtenAtomText
-import org.elixir_lang.psi.operation.Pipe
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.Callback
 import org.elixir_lang.structure_view.element.Delegation
@@ -170,11 +170,12 @@ object Declarations {
     ): Pair<List<PsiElement>, Boolean> {
         ProgressManager.checkCanceled()
 
-        val children = list.children
-        val tail = children.lastOrNull() as? Pipe ?: return (before + children) to false
-        val bindings = before + children.dropLast(1) + (tail.leftOperand() ?: tail)
+        val (elements, cons) = list.written()
+        val bindings = before + elements
 
-        return when (val rest = tail.rightOperand()?.let(::literalList)?.takeIf(read::add)) {
+        if (cons == null) return bindings to false
+
+        return when (val rest = cons.rightOperand()?.let(::literalList)?.takeIf(read::add)) {
             null -> bindings to true
             else -> bindings(rest, bindings, read)
         }

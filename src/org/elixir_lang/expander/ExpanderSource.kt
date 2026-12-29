@@ -75,6 +75,7 @@ import org.elixir_lang.declaration.passed
 import org.elixir_lang.declaration.startLine
 import org.elixir_lang.declaration.testModule
 import org.elixir_lang.declaration.InvalidImport
+import org.elixir_lang.declaration.NamedFunction
 import org.elixir_lang.declaration.isBodyArgument
 import org.elixir_lang.declaration.routedModules
 import org.elixir_lang.expander.interpreter.oneKnownTerm
@@ -120,6 +121,7 @@ import org.elixir_lang.psi.impl.call.CallImpl
 import org.elixir_lang.psi.impl.indexName
 import org.elixir_lang.psi.impl.multipleAliasesMember
 import org.elixir_lang.psi.impl.nameQualifier
+import org.elixir_lang.psi.impl.quotedAtomValue
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.call.moduleRoot
 import org.elixir_lang.psi.impl.call.rootward
@@ -147,9 +149,8 @@ private const val ECTO_WINDOW_API = "Elixir.Ecto.Query.WindowAPI"
 
 /**
  * Candidates from the expansion: the env each use was expanded in, the definition table of the module it is in, and
- * each module's copy as Elixir loads it. Two values answer, alike but for how they [read][reads] what the use's own
- * file's expansion doesn't hold: the computing value, [ExpanderSource] itself, and [Navigation]. Neither holds state of
- * its own; both read and fill [ProjectModules]' holder.
+ * each module's copy as Elixir loads it. Two values answer: the computing value, [ExpanderSource] itself, and
+ * [Navigation]. Neither holds state of its own; both read and fill [ProjectModules]' holder.
  */
 internal sealed class ExpanderSource private constructor(private val reads: Reads) : CandidateSource {
     @RequiresReadLock
@@ -320,8 +321,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * The `@callback`s and `@macrocallback`s of [name], or of every name where it is `null`, in [located]'s bag when its
-     * body ends. Each is declared where its definition would be ([defined]): at the `@callback` written in the module's
-     * own body, or for one a macro's output injected, where the macro writes it, else at the call of the macro.
+     * body ends. Each is declared at the `@callback` written in the module's own body, or for one a macro's output
+     * injected, where the macro writes it, else at the call of the macro.
      */
     private fun callbacks(at: At, located: ProjectModules.Located.Source, name: String?): List<Defined> {
         val result = located.result ?: return at.gap(Uncertain.MODULE)
@@ -661,9 +662,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * What [use], code a `quote` returns ([isQuoted]), reaches in each module the quote's code is expanded in, read
      * from the [QuotedIndex] of each file [QuoteInjectors] finds injecting the quote's module; never the quote's own
      * module. A file whose pass [Reads] doesn't hold yet is a [Uncertain.MODULE] gap. Injectors that reach the same
-     * definitions give them plainly, and ones that differ each [Uncertain.OPAQUE], as does a remote dispatch that more than
-     * one module's function is inlined to ([calledModules]); none placing [use] is no known absence, an [Uncertain.OPAQUE]
-     * gap.
+     * definitions give them plainly, and ones that differ each [Uncertain.OPAQUE]; none placing [use] is no known absence,
+     * an [Uncertain.OPAQUE] gap.
      */
     private fun unionWhereQuoted(
         at: At,
@@ -672,18 +672,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         arity: Int?,
         placed: List<QuotePlacement> = placements(at, use.textRange),
     ): List<Reached> {
-        val level = at.inputs.level
-
         // What [target]'s body, as [injector]'s file holds it, defines.
         fun inBody(injector: At, target: String?): List<Reached>? =
             target?.let { injectedIn(injector, it, name) }?.flatMap { held(injector, it, name, arity, remote = false, emptySet()) }
-
-        // What [modules] define, each marked where the dispatch may be a call of more than one of them.
-        fun inModules(injector: At, modules: List<String>): List<Reached> {
-            val reached = modules.flatMap { inModule(injector, it, name, arity, imports = false, emptySet()) }
-
-            return if (modules.size > 1) opaque(at, reached, Reached::marked) else reached
-        }
 
         return whereQuoted(at, placed, Reached::defined, Reached::marked) { injector, file, entry ->
             val dispatch = entry.dispatch
@@ -693,7 +684,11 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                 null -> inBody(injector, entry.module)
                 Dispatch.Kind.LOCAL_FUNCTION, Dispatch.Kind.LOCAL_MACRO -> inBody(injector, dispatch.receiver)
                 Dispatch.Kind.REMOTE_FUNCTION, Dispatch.Kind.REMOTE_MACRO ->
-                    if (use is Qualified) inModules(injector, calledModules(dispatch, name, level)) else null
+                    if (use is Qualified) {
+                        entry.called?.let { inModule(injector, it.module, name, arity, imports = false, emptySet()) }
+                    } else {
+                        null
+                    }
                 Dispatch.Kind.IMPORTED_FUNCTION, Dispatch.Kind.IMPORTED_MACRO ->
                     imported(injector, file, entry.imports, name, arity, emptySet())
             }
@@ -753,9 +748,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val all = perEntry.flatten()
         // Injectors agree where each reaches the same written definitions, as the one head a quote writes for them all.
         val agree = perEntry.map { reached -> reached.mapTo(HashSet()) { defined(it).declaredAt } }.distinct().size <= 1
-        if (agree) return all.distinctBy { defined(it).declaredAt }
+        val places = all.distinctBy { defined(it).foundAt }
 
-        return opaque(at, all.distinctBy { defined(it).declaredAt }, marked)
+        return if (agree) places else opaque(at, places, marked)
     }
 
     /**
@@ -847,13 +842,6 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         return reached.map { marked(it, Uncertain.OPAQUE) }
     }
-
-    /**
-     * The modules [dispatch], to another module, calls [name] of: a dispatch names the function a call is inlined to, so
-     * the modules whose [name] [inline] compiles to it, else its receiver.
-     */
-    private fun calledModules(dispatch: Dispatch, name: String?, level: ElixirLanguageLevel): List<String> =
-        name?.let { inlinedFrom(dispatch.receiver, dispatch.name, it, dispatch.arity, level) }.orEmpty().ifEmpty { listOf(dispatch.receiver) }
 
     /** The definitions of [name] in [module]'s body as [at]'s file's expansion holds it at [at]. */
     private fun injectedIn(at: At, module: String, name: String?): List<Defined> =
@@ -1729,6 +1717,16 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         return at(node, readsEnv = false)?.let { routeArguments(it, node) }.orEmpty()
     }
 
+    @RequiresReadLock
+    override fun calledByName(atom: ElixirAtom): List<NamedFunction> {
+        ThreadingAssertions.assertReadAccess()
+
+        val name = quotedAtomValue(atom) ?: return emptyList()
+
+        // A name computed from the atom, as `Enum.join(["fetch", name], "_")` is, is tied to it too, but isn't what it says.
+        return atOwnNode(atom)?.expansion?.names?.at(atom.textRange).orEmpty().filter { it.name == name }
+    }
+
     /** What [node] is to each route made of it, in every module the file's expansion compiled. */
     private fun routeArguments(at: At, node: PsiElement): Set<RouteArgument> =
         if (at.entered == null) emptySet()
@@ -1968,13 +1966,14 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val injected: Boolean = false,
         val recordedDoc: RecordedDoc? = null,
         val stored: List<StoredHead> = emptyList(),
+        val namedBy: ElixirAtom? = null,
     ) {
         /** The call that places it in [module], as [Head.placedBy] is: itself where its module's own body writes it. */
         val placedBy: Call? get() = if (injected) injectedBy else element as? Call
 
         /** Its head, which tells apart the heads of a list of `defdelegate` heads, and the modules one macro's output declares it in. */
         val head: Head
-            get() = Head(written, module, placedBy, declaration.name, declaration.arity, stored.maxOfOrNull { it.head.arguments.orEmpty().size })
+            get() = Head(written, module, placedBy, declaration.name, declaration.arity, stored.maxOfOrNull { it.head.arguments.orEmpty().size }, namedBy)
 
         fun marked(uncertain: Uncertain): Defined = copy(uncertain = this.uncertain ?: uncertain)
 
@@ -1987,6 +1986,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         /** Its declaration and the PSI declaring it, which the exports or copies answered by one written head share. */
         val declaredAt: Pair<PsiElement, Declaration> get() = element to declaration
+
+        /** [declaredAt], and the atom that names it: one clause of a macro defines a function for each atom it is given. */
+        val foundAt: Triple<PsiElement, Declaration, ElixirAtom?> get() = Triple(element, declaration, namedBy)
     }
 
     /**
@@ -2369,7 +2371,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                 at.gap(Uncertain.SEVERAL)
                 at.locateEach(located, module)
                     .flatMap { copy -> eachLocated(at, copy, module, source, compiled) }
-                    .distinctBy { it.declaredAt }
+                    .distinctBy { it.foundAt }
                     .map { it.marked(Uncertain.SEVERAL) }
             }
             is ProjectModules.Located.Source -> source(located)
@@ -2637,7 +2639,15 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val sought = { call: Call?, clause: CompiledClause ->
             sought(nameArity, kind, head, asWritten(result.table, nameArity, head) ?: heads, nested(call, result.module), clause)
         }
-        val placement = placement(at.reads, file, head.at, head.injected, sought) { call, node -> callsItsFormsMacro(call, node, at.inputs) }
+        val injectedBy = head.injected?.call?.let { injectingCall(file, it) }
+        val atItsCall = injectedBy
+            ?.takeIf { callsItsFormsMacro(it, head.injected.call, at.inputs) }
+            ?.let { Placement(it, injected = true, it) }
+        // This source's own [reads]: on the EDT [at] reads only what is held, whichever source asks.
+        val namedBy = injectedBy?.takeIf { reads.landsOnNames && atItsCall == null }?.let { namingArgument(file, it, nameArity.name, head) }
+        val placement = atItsCall
+            ?: placement(at.reads, file, head.at, head.injected, sought, injectedBy)
+            ?: namedBy?.let { Placement(injectedBy, injected = true, injectedBy, form = null) }
             ?: return null
         val call = placement.call
         val stored = definer(kind).capabilities
@@ -2653,7 +2663,15 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             ?.let { DeclaringForm.head(it, form, nameArity.name, arity) }
 
         return placement.defined(Declaration(nameArity.name, arity, capabilities, declared), written, Module.indexName(result.module), head.delegation, recordedDoc)
-            .copy(stored = listOfNotNull(head.call?.let { StoredHead(it, placement.injectedBy) }))
+            .copy(stored = listOfNotNull(head.call?.let { StoredHead(it, placement.injectedBy) }), namedBy = namedBy)
+    }
+
+    /** The atom of [macroCall]'s arguments that gives [head], which its output injected, its [name]; `null` where the name is made otherwise. */
+    private fun namingArgument(file: ElixirFile, macroCall: Call, name: String, head: DefinitionTable.Head): ElixirAtom? {
+        val origin = head.call?.callee?.meta?.origin?.takeIf { it in macroCall.textRange } ?: return null
+
+        return PsiTreeUtil.findElementOfClassAtRange(file, origin.startOffset, origin.endOffset, ElixirAtom::class.java)
+            ?.takeIf { it.textRange == origin && quotedAtomValue(it) == name }
     }
 
     /**
@@ -2706,9 +2724,12 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * Where a head is declared, [call], and the [form] its shape writes there, if any; whether a macro's output
      * [injected] it, and the call whose output did.
      */
-    private class Placement(val call: Call, val injected: Boolean, val injectedBy: Call?) {
-        val form: Form? = DeclaringForm.shapedForm(call)
-
+    private class Placement(
+        val call: Call,
+        val injected: Boolean,
+        val injectedBy: Call?,
+        val form: Form? = DeclaringForm.shapedForm(call),
+    ) {
         /** [declaration] declared here, written by [written], as a definition of [module] with the [delegation] its head makes. */
         fun defined(
             declaration: Declaration,
@@ -2720,11 +2741,11 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /**
-     * Where the expansion's [head] is declared in [file]: for one [injected] by a macro's output, at the macro's call
-     * where [atItsCall] takes it, else where the macro writes it; else at the declaring call at its origin. A head
-     * written in the module's own body places itself. `null` where it is placed nowhere, as where the `.beam` whose
-     * macro writes it has a mirror that [reads] finds not built yet, so not where a node of its macro's output is, the
-     * macro's call. For one a `.beam`'s clause injected, [sought] says what its source has to write, given the macro's call.
+     * Where the expansion's [head] is declared in [file]: for one [injected] by the output of [injectedBy], where the
+     * macro writes it; else at the declaring call at its origin. A head written in the module's own body places itself.
+     * `null` where it is placed nowhere, as where the `.beam` whose macro writes it has a mirror that [reads] finds not
+     * built yet, so not where a node of its macro's output is, the macro's call. For one a `.beam`'s clause injected,
+     * [sought] says what its source has to write, given the macro's call.
      */
     private fun placement(
         reads: Reads,
@@ -2732,11 +2753,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         head: ElixirAst,
         injected: DefinitionTable.Injected?,
         sought: (Call?, CompiledClause) -> SoughtHead,
-        atItsCall: (Call, ElixirAst.Call) -> Boolean = { _, _ -> false },
+        injectedBy: Call? = injected?.call?.let { injectingCall(file, it) },
     ): Placement? {
-        val injectedBy = injected?.call?.let { injectingCall(file, it) }
-        val call = injected?.let { macro -> injectedBy?.takeIf { atItsCall(it, macro.call) } }
-            ?: injected?.place?.let { place -> placed(reads, file, place, { sought(injectedBy, it) }) { return null } }
+        val call = injected?.place?.let { place -> placed(reads, file, place, { sought(injectedBy, it) }) { return null } }
             ?: declaringCall(file, head.meta.origin)
             ?: return null
 
@@ -3217,6 +3236,12 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         /** The module [link] names, where it is read from there, its file expanded as a use's own is; else `null`. */
         fun linkedFrom(link: Use.Link): PsiElement?
+
+        /**
+         * Whether a definition an atom names is found by that atom, which is all Go to Declaration reads of it. Its
+         * parameters and docs are in the macro's text, which one clause may write for several atoms.
+         */
+        val landsOnNames: Boolean
     }
 
     /** Every copy computed where it isn't held, and every mirror built where it isn't. */
@@ -3238,6 +3263,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             ProjectModules.getInstance(file.project).indexed(file, inputs)
 
         override fun linkedFrom(link: Use.Link): PsiElement? = link.entrance.takeIf { it.containingFile is ElixirFile }
+
+        override val landsOnNames get() = false
     }
 
     /** Only what is held, and only mirrors already built; the rest is warmed by [ExpanderWarmUp] for the ask after. */
@@ -3260,6 +3287,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         // Read from there, a link would expand the module it names while the user waits.
         override fun linkedFrom(link: Use.Link): PsiElement? = null
+
+        override val landsOnNames get() = true
     }
 
     /** The computing value, which every feature but navigation reads: it expands each copy and builds each mirror it reaches. */
@@ -3277,9 +3306,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * The value navigation reads: another module's copy, and each of several, only where its expansion is held, and a
-     * head a `.beam`'s macro injected, where the source attached for it doesn't place it, only where its mirror is built,
-     * an [Uncertain.UNPLACED] gap until then. An ask that finds less starts [ExpanderWarmUp]'s warm-up, so the ask after it
-     * finds it. The use's own file is expanded as the computing value expands it.
+     * head a `.beam`'s macro injected, where the source attached for it doesn't place it, only where its mirror is built;
+     * until then it is found by the atom that names it, else an [Uncertain.UNPLACED] gap. An ask that finds less starts
+     * [ExpanderWarmUp]'s warm-up, so the ask after it finds it. The use's own file is expanded as the computing value
+     * expands it.
      */
     object Navigation : ExpanderSource(HeldOnly)
 }

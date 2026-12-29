@@ -1,10 +1,7 @@
 package org.elixir_lang.model.psi.route
 
-import com.intellij.model.psi.PsiSymbolReference
-import com.intellij.model.psi.PsiSymbolReferenceService
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
-import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.code_insight.renameTargetsAtCaret
 import org.elixir_lang.code_insight.searchTargetCountAtCaret
 import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaret
@@ -16,7 +13,6 @@ import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.intellij_elixir.Quoter
 import org.elixir_lang.model.psi.config.caret
-import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirFile
 import kotlin.time.Duration.Companion.seconds
 
@@ -38,7 +34,7 @@ class RouteActionReferenceTest : RouteReferenceTestCase() {
             post "/users/log-in", UserSessionController, :<caret>create: user_session_controller.ex:11, user_session_controller.ex:7
             delete "/users/log-out", UserSessionController, :<caret>delete: user_session_controller.ex:62
             live "/users/settings", UserLive.Settings, :<caret>edit: show usages
-            pipe_through [:browser, :<caret>require_authenticated_user]: show usages
+            pipe_through [:browser, :<caret>require_authenticated_user]: user_auth.ex:271
             """
         ) { destinations(router, it) }
     }
@@ -60,7 +56,7 @@ class RouteActionReferenceTest : RouteReferenceTestCase() {
             get "/defaults", ActionsController, :<caret>defaults: actions_controller.ex:5
             get "/delegated", ActionsController, :<caret>delegated: delegate.ex:2
             get "/injected", ActionsController, :<caret>injected: injects.ex:10
-            get "/unquoted", ActionsController, :<caret>unquoted: injects.ex:13
+            get "/unquoted", ActionsController, :<caret>unquoted: actions_controller.ex:2
             get "/quoted", ActionsController, :"<caret>public": actions_controller.ex:4
             get "/private", ActionsController, :<caret>private: show usages
             get "/one", ActionsController, :<caret>one: show usages
@@ -287,11 +283,6 @@ class RouteActionReferenceTest : RouteReferenceTestCase() {
         assertEmpty(read { references(config, config.text.indexOf("home")) })
         assertEquals("body: false, config: false", "body: ${expanded(body)}, config: ${expanded(config)}")
     }
-
-    @Suppress("UnstableApiUsage")
-    private fun references(file: PsiFile, offset: Int): Collection<PsiSymbolReference> =
-        PsiSymbolReferenceService.getService()
-            .getReferences(PsiTreeUtil.getParentOfType(file.findElementAt(offset), ElixirAtom::class.java)!!)
 
     /** A router of [ACTIONS], beside a loop whose scopes' modules each have an `index/2`. */
     private fun actionsRouter(): VirtualFile? {

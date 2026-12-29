@@ -161,7 +161,7 @@ internal fun define(
             when (val piece = pieces[next++]) {
                 is Piece.Fragment, is Piece.Evaluated -> expandArg(value, s, state, e, run)
                 is Piece.Quoted -> {
-                    run.observer.dispatched(node, Dispatch(Dispatch.Kind.REMOTE_FUNCTION, piece.receiver, piece.name, piece.arity))
+                    run.dispatched(node, Dispatch(Dispatch.Kind.REMOTE_FUNCTION, piece.receiver, piece.name, piece.arity))
 
                     Expansion.Expanded(s, e, NODE, run.ast { value })
                 }
@@ -173,7 +173,10 @@ internal fun define(
 
             when (val piece = pieces[i]) {
                 is Piece.Fragment ->
-                    Fragment(piece.call, values[i], term, piece.call.arguments!!.single(), inBody = fragments.inBody(piece.call))
+                    Fragment(
+                        piece.call, values[i], term, piece.call.arguments!!.single(),
+                        inBody = fragments.inBody(piece.call), isName = fragments.isName(piece.call),
+                    )
                 is Piece.Evaluated -> piece.placement.let {
                     val checkedAfter = (piece.helper?.end?.let(before::get) ?: before[i + 1]) - 1
 
@@ -273,6 +276,7 @@ internal class Fragments(
  * @property helper that helper's call, where the escape built one
  * @property helperName that helper's function
  * @property inBody whether it is in the body, `def`'s second argument, rather than its head
+ * @property isName whether an `unquote(x)` is the name of a call, `unquote(x)(...)`
  */
 internal class Fragment(
     val call: ElixirAst,
@@ -287,6 +291,7 @@ internal class Fragment(
     val helper: ElixirAst.Call? = null,
     val helperName: String? = null,
     val inBody: Boolean,
+    val isName: Boolean = false,
 ) {
     enum class Kind {
         UNQUOTE,
@@ -471,7 +476,7 @@ internal fun unquoted(
             when {
                 fragment.check != null -> held.addLast(holding)
                 fragment.kind == Fragment.Kind.UNQUOTE ->
-                    place(holding, (known ?: holding.term?.let { valueNode(it, fragment.call, run) })
+                    place(holding, (known ?: holding.term?.let { valueNode(it, fragment.call, run, fragment.isName) })
                         ?.let { replacements[fragment.call] = it })
                 else -> place(holding, nowhere(fragment, holding.term))
             }
@@ -510,7 +515,7 @@ internal fun unquoted(
                         ?.map { valueNode(it, call, run) }
                         ?.takeIf { elements -> elements.all { it != null } }
                         ?.let { elements -> splices[checking.fragment.list?.last() ?: call] = elements.filterNotNull() }
-                Fragment.Kind.NAME -> value?.let { dotted(checking.fragment, it, left!!, leftTerm!!) }
+                Fragment.Kind.NAME -> value?.let { dotted(checking.fragment, it, left!!, leftTerm!!, run) }
                     ?.let { (at, node) -> replacements[at] = node }
                 else -> nowhere(checking.fragment, value)
             }
@@ -568,17 +573,20 @@ private data class Held(val fragment: Fragment, val known: ElixirAst?, val evalu
 
 /**
  * The code [value] is, as a macro's result is read, for [call]: what isn't a source node is marked built, as no observer
- * is to take it for one. It is `null` where the value nests too deeply to convert on the thread's stack or is too large
- * to copy.
+ * is to take it for one. A value that is an atom stands at [call], where the file writes the receiver or argument it is,
+ * but where it [isName], a call's name. It is `null` where the value nests too deeply to convert on the thread's stack or
+ * is too large to copy.
  */
-private fun valueNode(value: OtpErlangObject, call: ElixirAst, run: Run): ElixirAst? =
-    unlessTooDeep({ null }) { rebuilt(value, call.meta.origin, run, built = true) }
+private fun valueNode(value: OtpErlangObject, call: ElixirAst, run: Run, isName: Boolean = false): ElixirAst? =
+    unlessTooDeep({ null }) {
+        rebuilt(value, call.meta.origin, run, built = true, atomMeta = { if (it === value && !isName) null else writtenMeta(it, run) })
+    }
 
 /** The name in `{{:., _, [_, name]}, _, _}`, the call `elixir_quote:dot/4` made. */
-private fun calledName(call: OtpErlangObject): String? {
+private fun calledName(call: OtpErlangObject): OtpErlangAtom? {
     val dot = ((call as? OtpErlangTuple)?.elementAt(0) as? OtpErlangTuple)?.takeIf { it.arity() == 3 }
 
-    return (dot?.elementAt(2)?.let(::properElements)?.getOrNull(1) as? OtpErlangAtom)?.atomValue()
+    return dot?.elementAt(2)?.let(::properElements)?.getOrNull(1) as? OtpErlangAtom
 }
 
 /**
@@ -586,13 +594,15 @@ private fun calledName(call: OtpErlangObject): String? {
  * where the call [Fragment.named] has arguments, [fragment] as `Left.name`; where it has none, that call as `dot/5`
  * built it from `nil` arguments, with [left] where it holds [leftTerm].
  */
-private fun dotted(fragment: Fragment, value: OtpErlangObject, left: ElixirAst, leftTerm: OtpErlangObject): Pair<ElixirAst, ElixirAst>? {
+private fun dotted(fragment: Fragment, value: OtpErlangObject, left: ElixirAst, leftTerm: OtpErlangObject, run: Run): Pair<ElixirAst, ElixirAst>? {
     val call = fragment.call as ElixirAst.Call
     val dot = call.callee as ElixirAst.Call
     val named = fragment.named!!
 
     return if (named.arguments != null) {
-        calledName(value)?.let { call to ElixirAst.Call(dot.meta, dot.callee, listOf(left, ElixirAst.Literal.Atom(dot.meta, it))) }
+        calledName(value)
+            ?.let { ElixirAst.Literal.Atom(writtenMeta(it, run) ?: dot.meta, it.atomValue()) }
+            ?.let { name -> call to ElixirAst.Call(dot.meta, dot.callee, listOf(left, name)) }
     } else {
         codeOf(value, call.meta.origin, values = true, known = { if (it === leftTerm) left else null })
             ?.let { named to it }
@@ -716,6 +726,7 @@ private class Unquotes {
     private val fragments = IdentityHashMap<ElixirAst, ElixirAst.Call>()
     private val evaluated = IdentityHashMap<ElixirAst, Placement>()
     private val bodyCalls: MutableSet<ElixirAst> = Collections.newSetFromMap(IdentityHashMap())
+    private val names: MutableSet<ElixirAst> = Collections.newSetFromMap(IdentityHashMap())
     private var collectingBody = false
 
     /** Collects [part], the definition's body where [inBody], else its head, as [collect] does. */
@@ -728,9 +739,13 @@ private class Unquotes {
     /** Whether the fragment [call] was collected from the definition's body. */
     fun inBody(call: ElixirAst): Boolean = call in bodyCalls
 
-    private fun unquote(call: ElixirAst.Call) {
+    /** Whether the fragment [call] is the name of a call. */
+    fun isName(call: ElixirAst): Boolean = call in names
+
+    private fun unquote(call: ElixirAst.Call, isName: Boolean) {
         fragments[call.arguments!!.single()] = call
         if (collectingBody) bodyCalls += call
+        if (isName) names += call
     }
 
     private fun evaluate(call: ElixirAst.Call, kind: Fragment.Kind, named: ElixirAst.Call? = null, list: List<ElixirAst>? = null) {
@@ -742,12 +757,13 @@ private class Unquotes {
      * @param listed whether [node] is one of the [quotedElements] of the node that holds it, or of a pair that
      * [isSplicingPair], where `do_quote/2` splices an `unquote_splicing` call; anywhere else that call is a call like any
      * other
+     * @param isName whether [node] is a call's callee
      */
-    private fun collect(node: ElixirAst, listed: Boolean = false) {
+    private fun collect(node: ElixirAst, listed: Boolean = false, isName: Boolean = false) {
         ProgressManager.checkCanceled()
 
         when {
-            isCall(node, "unquote", 1) -> unquote(node as ElixirAst.Call)
+            isCall(node, "unquote", 1) -> unquote(node as ElixirAst.Call, isName)
             isCall(node, "quote", 1) -> {}
             isCall(node, "quote", 2) -> collect((node as ElixirAst.Call).arguments!![0])
             listed && isCall(node, "unquote_splicing", 1) -> evaluate(node as ElixirAst.Call, Fragment.Kind.SPLICE)
@@ -765,7 +781,7 @@ private class Unquotes {
                 collectAll(quotedElements(node).orEmpty())
             }
             else -> {
-                if (node is ElixirAst.Call) collect(node.callee)
+                if (node is ElixirAst.Call) collect(node.callee, isName = true)
 
                 val elements = quotedElements(node)
 

@@ -183,15 +183,14 @@ class CompiledUseSourceTest : LegSdkFixtureTestCase() {
         )
     }
 
-    /** Which function a `def unquote(name)` defines isn't written, not even at the line a kept location gives. */
-    fun testAFunctionWhoseNameIsUnquotedIsAtTheDecompiledMacroWithItsOwnNames() {
+    fun testAFunctionWhoseNameIsUnquotedIsAtTheAtomThatNamesItWithItsOwnParameters() {
         shop("Shop.named(1)", "Shop.kept_named(1)")
 
         assertEquals(
             rows(
-                "named" to "$MIRROR defmacro written(name) do",
+                "named" to "shop.ex written(:named)",
                 "named parameters" to "spliced",
-                "kept" to "$MIRROR defmacro kept(name) do",
+                "kept" to "shop.ex kept(:kept_named)",
                 "kept parameters" to "kept_spliced",
             ),
             rows(

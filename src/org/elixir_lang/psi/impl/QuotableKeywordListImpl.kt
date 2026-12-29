@@ -11,6 +11,7 @@ import org.elixir_lang.psi.ElixirTuple
 import org.elixir_lang.psi.Quotable
 import org.elixir_lang.psi.QuotableKeywordList
 import org.elixir_lang.psi.QuotableKeywordPair
+import org.elixir_lang.psi.operation.Pipe
 
 /**
  * An entry of a keyword list: its key's [name], the [key] as written, its [value], read through parentheses, and the
@@ -47,9 +48,28 @@ fun PsiElement.keywordEntries(): List<KeywordEntry?>? = keywordElements()?.map(:
 fun PsiElement.keywordElements(): List<PsiElement>? =
     when (val list = stripAccessExpressionAndParentheses()) {
         is QuotableKeywordList -> list.quotableKeywordPairList()
-        is ElixirList -> list.elements().flatMap { (it as? QuotableKeywordList)?.quotableKeywordPairList() ?: listOf(it) }
+        is ElixirList -> list.countedElements().map { it.stripAccessExpressionAndParentheses() }
         else -> null
     }
+
+/**
+ * What a list writes: its [elements] as Elixir counts them, what is left of a last `|` among them, and that `|`, its
+ * [cons], whose right operand is the list's tail.
+ */
+data class WrittenList(val elements: List<PsiElement>, val cons: Pipe?)
+
+/** What this list writes, its last `|` read through parentheses, as `[(a | b)]` is `[a | b]`. */
+@RequiresReadLock
+fun ElixirList.written(): WrittenList {
+    val elements = countedElements()
+    val cons = elements.lastOrNull()?.stripAccessExpressionAndParentheses() as? Pipe ?: return WrittenList(elements, null)
+
+    return WrittenList(elements.dropLast(1) + (cons.leftOperand() ?: cons), cons)
+}
+
+/** The elements of this list as written, each pair of a keyword list one. */
+private fun ElixirList.countedElements(): List<PsiElement> =
+    children.flatMap { (it.stripAccessExpressionAndParentheses() as? QuotableKeywordList)?.quotableKeywordPairList() ?: listOf(it) }
 
 /** The [keywordEntries] of this list that are entries, in order; empty where this is no list. */
 @RequiresReadLock

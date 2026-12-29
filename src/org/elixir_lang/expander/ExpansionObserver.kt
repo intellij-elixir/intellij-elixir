@@ -1,5 +1,6 @@
 package org.elixir_lang.expander
 
+import org.elixir_lang.declaration.NamedFunction
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.psi.Import.Term
 
@@ -25,9 +26,9 @@ internal fun interface ExpansionObserver {
 
     /**
      * [node] dispatches as [dispatch], once its receiver is expanded and before its arguments are: a call of a
-     * function, or of a macro whose expansion is modelled.
+     * function, or of a macro whose expansion is modelled. [called] is what it calls, before `elixir_rewrite:inline/3`.
      */
-    fun dispatched(node: ElixirAst, dispatch: Dispatch) {}
+    fun dispatched(node: ElixirAst, dispatch: Dispatch, called: NamedFunction) {}
 
     /** [qualifier], the receiver of a remote call or a remote capture, expanded to [value], leaving [env]. */
     fun receiver(qualifier: ElixirAst, value: Term, env: Env) {}

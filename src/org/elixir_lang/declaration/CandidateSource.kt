@@ -26,7 +26,9 @@ import org.elixir_lang.expander.WrittenHead
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.mix.TestFinder
 import org.elixir_lang.model.psi.atom.mfaReferenceDecision
+import org.elixir_lang.model.psi.atom.runsInModuleBody
 import org.elixir_lang.model.psi.callback.BehaviourMembership
+import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.AtOperation
@@ -132,6 +134,10 @@ interface CandidateSource {
     @RequiresReadLock
     fun routeArguments(node: PsiElement): Set<RouteArgument> = emptySet()
 
+    /** The functions the expansion of [atom]'s file calls or applies by [atom]'s name: none where this source expands no file. */
+    @RequiresReadLock
+    fun calledByName(atom: ElixirAtom): List<NamedFunction> = emptyList()
+
     /**
      * The PSI of the module [held], this source's answer from [qualifiedModule] or [module], found: each `defmodule`
      * or `.beam` module. A [QualifiedModule.Held] from another source is an error.
@@ -227,6 +233,9 @@ interface CandidateSource {
         return names.map { Behaviour(it, definition) }
     }
 }
+
+/** The function [name]/[arity] of [module], an atom such as `Elixir.Plug.Conn`. */
+data class NamedFunction(val module: String, val name: String, val arity: Int)
 
 /**
  * A behaviour a definition may implement callbacks of.
@@ -508,6 +517,8 @@ data class StoredHead(val head: ElixirAst.Call, val placedBy: Call?)
  * that injected it. [placedBy] is the clause itself where it is written in [module]'s own body, else the call in
  * [module]'s file whose output injected it; it is `null` for a compiled definition, or where no such call is found.
  * [storedArity] is the parameters of the head Elixir stored for one a macro's output injected, each default counted.
+ * [namedBy] is the atom of [placedBy]'s arguments that gives it its name, as in `pipeline :browser`, for Go To, which
+ * opens it; `null` where [placedBy] is itself what writes the head, as an EEx function's call is.
  */
 data class Head(
     val written: PsiElement?,
@@ -516,10 +527,11 @@ data class Head(
     val name: String,
     val arity: ArityKnowledge,
     val storedArity: Int? = null,
+    val namedBy: ElixirAtom? = null,
 ) {
     /**
-     * Whether nothing written names it, as where a macro's output places it: its element is the macro's clause, the
-     * call that injected it, or a clause written with its name unquoted, none of which writes its head.
+     * Whether nothing written is its head, as where a macro's output places it: its element is the macro's clause, the
+     * call that injected it, or a clause written with its name unquoted. It may still be [namedBy] an atom.
      */
     val placed: Boolean get() = written == null
 }
@@ -785,6 +797,25 @@ sealed class Use {
             val name = quotedAtomValue(atom) ?: return null
 
             return Remote(atom, context.moduleElement, name, context.arity)
+        }
+
+        /**
+         * The uses [atom] writes, read from [feature]'s source: an MFA's, else a link to each function a macro calls by
+         * its name. A module written twice is linked once, as a link reaches each copy: at the one around [atom], which
+         * alone reaches its private functions.
+         */
+        @RequiresReadLock
+        fun atom(atom: ElixirAtom, feature: Feature): List<Use> {
+            mfa(atom)?.let { return listOf(it) }
+
+            val call = PsiTreeUtil.getParentOfType(atom, Call::class.java)?.takeIf { runsInModuleBody(atom) } ?: return emptyList()
+
+            return sourceFor(feature).calledByName(atom).mapNotNull { (module, name, arity) ->
+                val modules = ModuleReference.declarations(atom, ModuleReference.moduleName(module)).mapNotNull { it.element }
+                val around = UseSymbols.linkModule(call)
+
+                (modules.firstOrNull { it == around } ?: modules.firstOrNull())?.let { link(call, it, name, arity) }
+            }
         }
 
         private fun of(call: Call, arity: Int, kind: OfCall.Kind): OfCall? {

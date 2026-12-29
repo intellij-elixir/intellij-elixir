@@ -24,7 +24,6 @@ import org.elixir_lang.ui.sdk_proof.ExpectedSdk
 import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.appears
-import org.elixir_lang.ui.sdk_settings.appearsReading
 import org.elixir_lang.ui.sdk_settings.failedRow
 import org.elixir_lang.ui.sdk_settings.launchIdea
 import org.elixir_lang.ui.sdk_settings.openInThisWindow
@@ -115,7 +114,7 @@ class ImportChooserTest {
                 val asked = walkWizard(rows, STRUCTURE_IMPORT, IMPORT_MODULE) {
                     val inStep = takeMisesOffer(rows, STRUCTURE_IMPORT, install, homes.erlang)
                     rows.check(STRUCTURE_IMPORT, "its box shows once the offer is taken", appears("the box", 10.seconds) { inStep.present() })
-                    rows.check(STRUCTURE_IMPORT, "its box stays disabled", !appearsReading("the box enabled", 10.seconds) { inStep.isEnabled() })
+                    rows.check(STRUCTURE_IMPORT, "its box stays disabled", !appears("the box enabled", 10.seconds) { inStep.isEnabled() })
                 }
                 rows.check(STRUCTURE_IMPORT, "the wizard asks with the chooser", asked)
                 ui.projectStructure { clickButtonText("OK") }
@@ -140,12 +139,8 @@ class ImportChooserTest {
             runCatching {
                 openInThisWindow(plain)
                 newModuleInProjectStructure(DROPPED, elixir)
-                ui.projectStructure {
-                    val listed = appears("'$DROPPED' in the module tree", 2.minutes) { DROPPED in moduleTree() }
-                    rows.check(STRUCTURE_NEW, "Project Structure lists '$DROPPED' before Cancel: ${moduleTree()}", listed)
-                    clickButtonText("Cancel")
-                }
-                val dropped = !appearsReading("module '$DROPPED'", 10.seconds) { DROPPED in moduleNames() }
+                ui.projectStructure { clickButtonText("Cancel") }
+                val dropped = !appears("module '$DROPPED'", 10.seconds) { DROPPED in moduleNames() }
                 rows.check(STRUCTURE_NEW, "Cancel leaves no module '$DROPPED': ${moduleNames()}", dropped)
                 newModuleInProjectStructure(KEPT, elixir)
                 ui.projectStructure { clickButtonText("OK") }
@@ -157,7 +152,7 @@ class ImportChooserTest {
         rows.assertAllHeld()
     }
 
-    /** Project Structure > Modules > + > New Module, Elixir, named [name], with [elixir] picked and Create; the dialog stays open. */
+    /** Project Structure > Modules > + > New Module, Elixir, named [name], with [elixir] picked and Create, until the dialog, which stays open, lists it. */
     private fun Driver.newModuleInProjectStructure(name: String, elixir: String) {
         addInProjectStructure("New Module")
         newProjectDialog {
@@ -166,6 +161,10 @@ class ImportChooserTest {
             nameTextField.text = name
             chooserList().pickEntry(elixir)
             createButton.click()
+        }
+        // `mix new`'s progress blocks the dialog until the module is made, and a click on it then is lost.
+        ui.projectStructure {
+            check(appears("'$name' in the module tree", 2.minutes) { name in moduleTree() }) { "Project Structure lists no '$name': ${moduleTree()}" }
         }
     }
 

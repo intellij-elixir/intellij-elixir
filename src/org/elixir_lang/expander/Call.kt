@@ -3,6 +3,7 @@ package org.elixir_lang.expander
 import com.ericsson.otp.erlang.OtpErlangObject
 import com.intellij.openapi.progress.ProgressManager
 import org.elixir_lang.NameArity
+import org.elixir_lang.declaration.NamedFunction
 import org.elixir_lang.expander.interpreter.Binding
 import org.elixir_lang.expander.interpreter.Evaluated
 import org.elixir_lang.expander.interpreter.Natives
@@ -95,7 +96,9 @@ internal fun importedFunction(
 ): Pair<String, String> {
     val inlined = inline(receiver, name, arity, run.level) ?: (receiver to name)
 
-    kind?.let { run.observer.dispatched(node, Dispatch(it, inlined.first, inlined.second, arity)) }
+    kind?.let {
+        run.dispatched(node, Dispatch(it, inlined.first, inlined.second, arity), called = NamedFunction(receiver, name, arity))
+    }
 
     return inlined
 }
@@ -225,7 +228,7 @@ private fun expandLocal(node: ElixirAst.Call, state: ExState, env: Env, run: Run
     val name = (node.callee as ElixirAst.Literal.Atom).name
     val called = NameArity(name, args.size)
 
-    run.observer.dispatched(node, Dispatch(Dispatch.Kind.LOCAL_FUNCTION, env.module ?: "nil", name, args.size))
+    run.dispatched(node, Dispatch(Dispatch.Kind.LOCAL_FUNCTION, env.module ?: "nil", name, args.size))
     recordDispatch(node, ModuleClauses.Dispatched.Local, env, run)
     run.statementsAt(env)?.called(node)
 
@@ -289,7 +292,9 @@ internal fun expandRemoteCall(node: ElixirAst.Call, state: ExState, env: Env, ru
             val macroState = if (REMOTE_MACRO_FROM_STATE_BEFORE_RECEIVER.isSufficient(run.level)) state else after
 
             dispatchRequire(receiver.name, name, node, macroState, receiverEnv, run) { functionReceiver, functionName ->
-                remoteFunction(functionReceiver, functionName, node, state, after, receiverEnv, run)
+                val called = NamedFunction(receiver.name, name, node.arguments!!.size)
+
+                remoteFunction(called, functionReceiver, functionName, node, state, after, receiverEnv, run)
             }
         } else {
             recordDispatch(node, ModuleClauses.Dispatched.Apply, env, run)
@@ -465,7 +470,9 @@ internal fun isMacro(
         false
     }
 
+/** [node], a call of [called], which `inline/3` makes [receiver]'s [name]. */
 private fun remoteFunction(
+    called: NamedFunction,
     receiver: String,
     name: String,
     node: ElixirAst.Call,
@@ -474,7 +481,7 @@ private fun remoteFunction(
     env: Env,
     run: Run,
 ): Expansion {
-    run.observer.dispatched(node, Dispatch(Dispatch.Kind.REMOTE_FUNCTION, receiver, name, node.arguments!!.size))
+    run.dispatched(node, Dispatch(Dispatch.Kind.REMOTE_FUNCTION, receiver, name, called.arity), called = called)
     recordDispatch(node, ModuleClauses.Dispatched.Remote(receiver, name), env, run)
 
     return expandRemote(Term.Atom(receiver), ExpandedAst.NotAsked, name, node, state, after, env, run)
@@ -554,6 +561,9 @@ private fun expandRemote(
 
     return mapfold(args, after, env, run) { arg, s, e -> expandArg(arg, s, state, e, run) }.thenAst { s, e, values, asts ->
         if (env.context == Env.Context.NONE) queueEffect(receiver, name, node, values as Term.List, from, state, env, run)
+        if ((receiver as? Term.Atom)?.name == ERLANG && name == "apply" && args.size == 3) {
+            run.names.applies(node, values as Term.List, run.origins)
+        }
 
         val closed = s.closeWrite(state)
         val arg = (values as Term.List).elements.singleOrNull()

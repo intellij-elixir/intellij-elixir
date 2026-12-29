@@ -1089,8 +1089,10 @@ internal class Natives(private val evaluation: Evaluation) {
             "apply/3" -> {
                 val (module, name) = running("erlang", key, args)
                 val function = seen(name) as? OtpErlangAtom ?: badarg()
+                val arguments = properElements(args[2]) ?: badarg()
+                evaluation.applied(module, function, arguments.size)
 
-                evaluation.remote(module, function.atomValue(), properElements(args[2]) ?: badarg(), tail = tail)
+                evaluation.remote(module, function.atomValue(), arguments, tail = tail)
             }
             "error/1" -> evaluation.raiseAs("error", args[0])
             "error/2" -> evaluation.error(args[0], args[1], null)

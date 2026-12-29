@@ -17,7 +17,7 @@ import java.util.IdentityHashMap
 
 /**
  * Each macro argument's term and node, by which a term rebuilt from a value finds the source node it was escaped from.
- * Only nodes of the source are recorded: a node a macro built has the origin of a call that [expanded].
+ * Only nodes of the source are recorded.
  */
 internal class Origins : Aligner {
     private data class Key(val head: OtpErlangObject, val meta: OtpErlangObject, val arity: Int)
@@ -25,7 +25,7 @@ internal class Origins : Aligner {
     /** Each recorded term, by identity, to its node: alignment walks source terms and reads their nodes here. */
     private val nodeOf = IdentityHashMap<OtpErlangObject, ElixirAst>()
 
-    /** The origins of the calls run as macros: what each made has that origin, wherever it is then passed. */
+    /** The origins of the calls run as macros. */
     private val expanded = HashSet<TextRange>()
 
     private val byTerm = HashMap<OtpErlangObject, MutableList<OtpErlangTuple>>()
@@ -167,9 +167,9 @@ internal class Origins : Aligner {
 
 /**
  * A value or a macro's result as code: [term] as [ElixirAst.fromOtp] reads it, each node it finds
- * in [run]'s record its source node or that node's origin, and an [UnknownBinary] a [ElixirAst.Value] of it. Everything
- * else has [origin], and is marked built where [built]. `null` where it isn't code or would hold more than [COPY_NODES]
- * nodes.
+ * in [run]'s record its source node or that node's origin, an atom the meta [atomMeta] gives, and an [UnknownBinary] a
+ * [ElixirAst.Value] of it. Everything else has [origin], and is marked built where [built]. `null`
+ * where it isn't code or would hold more than [COPY_NODES] nodes.
  */
 internal fun rebuilt(
     term: OtpErlangObject,
@@ -177,14 +177,19 @@ internal fun rebuilt(
     run: Run,
     built: Boolean,
     known: (OtpErlangObject) -> ElixirAst? = { null },
+    atomMeta: (OtpErlangAtom) -> Meta? = { writtenMeta(it, run) },
     onNode: ((OtpErlangObject, ElixirAst) -> Unit)? = null,
 ): ElixirAst? {
     val read = { each: OtpErlangObject ->
         known(each) ?: if (each === UnknownBinary) ElixirAst.Value(Meta(origin, UNPLACED, UNPLACED, built = built), each) else null
     }
 
-    return ElixirAst.fromOtp(term, origin, values = true, read, COPY_NODES, run.origins, built, onNode)
+    return ElixirAst.fromOtp(term, origin, values = true, read, COPY_NODES, run.origins, built, atomMeta, onNode)
 }
+
+/** The meta of a node of [atom], where a written node made it: that node's origin, built, as no observer is to take it for one. */
+internal fun writtenMeta(atom: OtpErlangAtom, run: Run): Meta? =
+    run.marks.of(atom)?.let { Meta(it, UNPLACED, UNPLACED, built = true) }
 
 /** The position of a node [rebuilt] makes, as [ElixirAst.fromOtp] gives one: none. */
 private val UNPLACED = Meta.Position(0, 0)

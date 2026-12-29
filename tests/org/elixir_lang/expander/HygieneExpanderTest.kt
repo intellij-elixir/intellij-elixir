@@ -1,6 +1,7 @@
 package org.elixir_lang.expander
 
 import org.elixir_lang.NameArity
+import org.elixir_lang.declaration.NamedFunction
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Meta
@@ -505,7 +506,7 @@ class HygieneExpanderTest : ExpanderTestCase() {
                 expand(code, version, object : ExpansionObserver {
                     override fun entering(node: ElixirAst, state: ExState, env: Env) {}
 
-                    override fun dispatched(node: ElixirAst, dispatch: Dispatch) {
+                    override fun dispatched(node: ElixirAst, dispatch: Dispatch, called: NamedFunction) {
                         dispatched.add(render(dispatch))
                     }
                 })

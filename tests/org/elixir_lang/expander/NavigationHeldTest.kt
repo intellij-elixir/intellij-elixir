@@ -13,6 +13,10 @@ import com.intellij.refactoring.rename.impl.buildQuery
 import org.elixir_lang.beam.Decompiler
 import org.elixir_lang.code_insight.GtduTarget
 import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
+import org.elixir_lang.code_insight.completion.parameterTail
+import org.elixir_lang.code_insight.completion.shownLookup
+import org.elixir_lang.code_insight.completion.shownPresentation
+import org.elixir_lang.code_insight.parameterInfoSignaturesAtCaret
 import org.elixir_lang.code_insight.renameTargetsAtCaret
 import org.elixir_lang.declaration.CandidateSource
 import org.elixir_lang.declaration.Use
@@ -20,6 +24,7 @@ import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.declaration.underTheAssertionKey
 import org.elixir_lang.documentation.LIBRARY_SOURCE
 import org.elixir_lang.documentation.addCompiledSource
+import org.elixir_lang.documentation.quickDocumentationAtCaret
 import org.elixir_lang.expander.ExpanderSourceRows.locationOf
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderSourceRows.rows
@@ -177,6 +182,54 @@ class NavigationHeldTest : LegSdkFixtureTestCase() {
             ),
             rows("cold" to cold, "runs" to runs, "warm" to warm, "computing" to ask(use, ExpanderSource)),
         )
+    }
+
+    /** Go to Declaration at a call of a function an argument of a `.beam`'s macro names lands on that argument with no mirror built. */
+    fun testTheFirstGoToAtAFunctionAnArgumentOfACompiledMacroNamesLandsOnTheArgument() {
+        openCallOfNamed("greet(1)", "do: <caret>greet(1)")
+
+        val (landed, runs) = firstGoTo()
+
+        assertEquals(
+            rows("landed" to "a.ex:3", "runs" to "", "warm" to "a.ex:3"),
+            rows("landed" to landed, "runs" to runs, "warm" to goTo().orEmpty().joinToString()),
+        )
+    }
+
+    /**
+     * Parameter Info at a call of such a function, on the EDT as the IDE has it, which may not read the text of the macro,
+     * shows nothing rather than what the call of the macro says, and its parameters once the warm-up that asks for has run.
+     */
+    fun testParameterInfoOnTheEdtAtAFunctionAnArgumentOfACompiledMacroNamesShowsItsParametersOnceWarmed() {
+        openCallOfNamed("greet()", "do: greet(<caret>)")
+
+        val cold = inTheBackground { underTheAssertionKey(myFixture.testRootDisposable) { myFixture.parameterInfoSignaturesAtCaret() } }.first
+
+        assertEquals(
+            rows("cold" to "", "warm" to "person"),
+            rows("cold" to cold.joinToString(), "warm" to myFixture.parameterInfoSignaturesAtCaret().joinToString()),
+        )
+    }
+
+    /** The first Quick Documentation at a call of such a function, in the background as the IDE asks it, shows its parameters and docs. */
+    fun testTheFirstQuickDocumentationAtAFunctionAnArgumentOfACompiledMacroNamesShowsItsParametersAndDocs() {
+        openCallOfNamed("greet(1)", "do: <caret>greet(1)")
+
+        val documentation = inTheBackground { myFixture.quickDocumentationAtCaret(project).orEmpty() }.first
+
+        assertEquals(
+            rows("head" to "greet(person)", "documented" to "true"),
+            rows("head" to documentation.lines().firstOrNull { it.startsWith("greet") }.orEmpty(), "documented" to ("Says hello." in documentation).toString()),
+        )
+    }
+
+    /** The first completion of such a function, in the background as the IDE asks it, shows its parameters. */
+    fun testTheFirstCompletionOfAFunctionAnArgumentOfACompiledMacroNamesShowsItsParameters() {
+        openCallOfNamed("gree", "do: gree<caret>")
+
+        val shown = inTheBackground { myFixture.shownLookup().items.map { shownPresentation(it).itemText + parameterTail(it) } }.first
+
+        assertEquals(listOf("greet(person)", "greeted(person)"), shown)
     }
 
     /**
@@ -551,6 +604,17 @@ class NavigationHeldTest : LegSdkFixtureTestCase() {
     private fun usingLine(beam: VirtualFile): Int =
         Decompiler().decompile(beam).lineSequence().indexOfFirst { it.trimStart().startsWith("defmacro __using__(") } + 1
 
+    /**
+     * `a.ex`, its expansion held, open at the caret in [marked]: `:greet` and `:greeted` are what the compiled [NAMES]'s
+     * macro names functions by, and `g/0` is [call].
+     */
+    private fun openCallOfNamed(call: String, marked: String) {
+        myFixture.addCompiledSource(NAMES, emptyList())
+        add("a.ex", "defmodule A do\n  require Names\n  Names.named :greet\n  Names.named :greeted\n  def g, do: $call\nend\n")
+        myFixture.caret("lib/a.ex", marked)
+        held(myFixture.file)
+    }
+
     /** [text] as the project's `lib/[path]`, indexed. */
     private fun add(path: String, text: String): PsiFile = caller(text, "lib/$path")
 
@@ -577,6 +641,10 @@ class NavigationHeldTest : LegSdkFixtureTestCase() {
         const val MOST_WAITS = 2
 
         const val TYPE_OF_PLACED = "defmodule A do\n  @type p :: Placed.t()\nend\n"
+
+        /** `Names`, whose `named/1` quotes a documented definition, of one parameter, by the name it is given. */
+        const val NAMES = "defmodule Names do\n  defmacro named(name) do\n    quote do\n      @doc \"Says hello.\"\n" +
+            "      def unquote(name)(person), do: person\n    end\n  end\nend\n"
 
         const val B = "defmodule B do\n  def f(x), do: x\nend\n"
 

@@ -61,7 +61,7 @@ class ProjectStructureErlangStepTest {
                 rows.check(row, "after Apply the stored pairing '$applied' is the new name '$renamed'", applied == renamed)
                 rename(elixir, elixirRenamed)
                 clickApply()
-                appears("the Elixir SDK's rename applied", 10.seconds) { runCatching { driver.stored(elixirRenamed) }.isSuccess }
+                appears("the Elixir SDK's rename applied", 10.seconds) { elixirRenamed in driver.tableNames() }
                 clickButtonText("OK")
             }
             val paired = driver.stored(elixirRenamed).pairedErlang

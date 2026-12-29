@@ -40,6 +40,7 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.beam.MacroNameArity
 import org.elixir_lang.beam.psi.BeamFileImpl
+import org.elixir_lang.declaration.NamedFunction
 import org.elixir_lang.expander.interpreter.Declined
 import org.elixir_lang.expander.interpreter.Filename
 import org.elixir_lang.expander.interpreter.equal
@@ -1026,10 +1027,10 @@ internal class ProjectModules(private val project: Project) {
                     observer.capturing(capture)
                 }
 
-                override fun dispatched(node: ElixirAst, dispatch: Dispatch) {
+                override fun dispatched(node: ElixirAst, dispatch: Dispatch, called: NamedFunction) {
                     envs?.dispatched(node, dispatch)
-                    quoted?.dispatched(node, dispatch)
-                    observer.dispatched(node, dispatch)
+                    quoted?.dispatched(node, dispatch, called)
+                    observer.dispatched(node, dispatch, called)
                 }
 
                 override fun left(node: ElixirAst, expansion: Expansion) {

@@ -216,19 +216,20 @@ class QuoteUnionTest : LegSdkFixtureTestCase() {
         assertAsUnquoted(45, listOf("import List", "def run, do: &to_integer/1"), "&<caret>to_integer/1")
     }
 
-    /** `Process.demonitor/1` and `Port.demonitor/1` both compile to `:erlang.demonitor/1`, so the call is either, marked. */
-    fun testAFunctionTwoModulesInlineAlikeIsEachMarked() {
-        add("u43.ex", using("U43", "alias Process, as: P\n      def run(r), do: P.demonitor(r)"))
-        add("a43.ex", "defmodule A43 do\n  use U43\nend\n")
-
-        assertEquals(
-            rows(
-                "doc" to "demonitor(monitor_ref, options \\\\ []) PLAIN",
-                "parameters" to "monitor_ref, options \\\\ [] | monitor_ref, options \\\\ []",
-                "problems" to "none",
-            ),
-            at("u43.ex", "P.<caret>demonitor(r)", DOC, PARAMETERS, PROBLEMS),
+    /** `Process.demonitor/1` and `Port.demonitor/1` both compile to `:erlang.demonitor/1`. */
+    fun testAFunctionTwoModulesInlineAlikeIsThatOfTheModuleTheQuoteNames() =
+        assertOpensAsUnquoted(
+            43,
+            listOf("alias Process, as: P", "def run(r), do: P.demonitor(r)"),
+            "P.<caret>demonitor(r)",
+            "Elixir.Process.beam.decompiled.ex",
         )
+
+    /** `Map.keys/1` compiles to `:maps.keys/1`, which the quote calls itself. */
+    fun testAnErlangFunctionOnAnAliasTheQuoteNamesIsItsDefinition() {
+        val alias = "alias :maps, as: M"
+        assertOpensAsUnquoted(66, listOf(alias, "def run(m), do: M.keys(m)"), "M.<caret>keys(m)", "maps.beam.decompiled.ex")
+        assertOpensAsUnquoted(67, listOf(alias, "def run, do: &M.keys/1"), "&M.<caret>keys/1", "maps.beam.decompiled.ex")
     }
 
     /** The quote's `alias T36, as: X` makes `&X.f/1` capture `T36.f/1` in `A36`, not `A36`'s own `f/1`. */
@@ -477,6 +478,16 @@ class QuoteUnionTest : LegSdkFixtureTestCase() {
         add("b$n.ex", "defmodule B$n do\n  ${lines.joinToString("\n  ")}\nend\n")
 
         assertAsUnquoted("u$n.ex", "b$n.ex", marked)
+    }
+
+    /** As [assertAsUnquoted], Go To Declaration opening [file] alone at each call. */
+    private fun assertOpensAsUnquoted(n: Int, lines: List<String>, marked: String, file: String) {
+        assertAsUnquoted(n, lines, marked)
+
+        for (path in listOf("b$n.ex", "u$n.ex")) {
+            myFixture.caret("lib/$path", marked)
+            assertEquals(path, file, destinationsAtCaret({ it.containingFile.name }))
+        }
     }
 
     /** At [marked], the quoted call in [quoted] gives a definition, what the same code outside a quote, in [unquoted], gives. */
