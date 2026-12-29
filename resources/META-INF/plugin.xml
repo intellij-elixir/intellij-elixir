@@ -122,6 +122,8 @@
         <formatting.injectedOptions implementation="org.elixir_lang.injection.TemplateFormattingOptions"/>
         <lang.formatter.restriction implementation="org.elixir_lang.injection.TemplateFormattingOptions"/>
         <enterHandlerDelegate implementation="org.elixir_lang.injection.TemplateEnterHandler" order="first"/>
+        <copyPastePostProcessor implementation="org.elixir_lang.injection.HeredocCopy"/>
+        <typingActionsExtension implementation="org.elixir_lang.injection.HeredocPaste"/>
         <!-- After the selection's delete, and before the platform's Backspace, whose delegates write through the window -->
         <editorActionHandler action="EditorBackSpace"
                              implementationClass="org.elixir_lang.injection.markdown.DocumentationBackspaceHandler"

@@ -1,0 +1,4790 @@
+=== 1, the module's body, <p>⏎··a⏎</p>
+defmodule T do
+  <p>
+  a
+</p>▮
+end
+
+=== 1, the module's body, <p>⏎··a⏎</p>⏎
+defmodule T do
+  <p>
+  a
+</p>
+▮
+end
+
+=== 1, the module's body, ····<p>⏎······a⏎····</p>
+defmodule T do
+      <p>
+      a
+    </p>▮
+end
+
+=== 1, the module's body, <p>⏎······a⏎····</p>
+defmodule T do
+  <p>
+      a
+    </p>▮
+end
+
+=== 1, the module's body, <p>⏎⏎··a⏎</p>
+defmodule T do
+  <p>
+
+  a
+</p>▮
+end
+
+=== 1, the module's body, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  
+<p>
+  a
+</p>▮
+end
+
+=== 1, the module's body, <p>⏎->a⏎</p>
+defmodule T do
+  <p>
+	a
+</p>▮
+end
+
+=== 1, the module's body, ab⏎cd
+defmodule T do
+  ab
+cd▮
+end
+
+=== 1, the module's body, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  <%= if @a do %>
+  a
+<% end %>▮
+end
+
+=== 1, the module's body, a⏎"""⏎b
+defmodule T do
+  a
+"""
+b▮
+end
+
+=== 1, the module's body, ab
+defmodule T do
+  ab▮
+end
+
+=== 1, the module's body, ···
+defmodule T do
+     ▮
+end
+
+=== 1, the module's body, def·g·do⏎:ok⏎end
+defmodule T do
+  def g do
+:ok
+end▮
+end
+
+=== 1, a function, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    <p>
+  a
+</p>▮
+  end
+end
+
+=== 1, a function, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    <p>
+  a
+</p>
+▮
+  end
+end
+
+=== 1, a function, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+        <p>
+      a
+    </p>▮
+  end
+end
+
+=== 1, a function, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    <p>
+      a
+    </p>▮
+  end
+end
+
+=== 1, a function, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    <p>
+
+  a
+</p>▮
+  end
+end
+
+=== 1, a function, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    
+<p>
+  a
+</p>▮
+  end
+end
+
+=== 1, a function, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    <p>
+	a
+</p>▮
+  end
+end
+
+=== 1, a function, ab⏎cd
+defmodule T do
+  def f do
+    ab
+cd▮
+  end
+end
+
+=== 1, a function, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    <%= if @a do %>
+  a
+<% end %>▮
+  end
+end
+
+=== 1, a function, a⏎"""⏎b
+defmodule T do
+  def f do
+    a
+"""
+b▮
+  end
+end
+
+=== 1, a function, ab
+defmodule T do
+  def f do
+    ab▮
+  end
+end
+
+=== 1, a function, ···
+defmodule T do
+  def f do
+       ▮
+  end
+end
+
+=== 1, a function, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    def g do
+:ok
+end▮
+  end
+end
+
+=== 1, after a heredoc, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    <p>
+  a
+</p>▮
+  end
+end
+
+=== 1, after a heredoc, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    <p>
+  a
+</p>
+▮
+  end
+end
+
+=== 1, after a heredoc, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+        <p>
+      a
+    </p>▮
+  end
+end
+
+=== 1, after a heredoc, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    <p>
+      a
+    </p>▮
+  end
+end
+
+=== 1, after a heredoc, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    <p>
+
+  a
+</p>▮
+  end
+end
+
+=== 1, after a heredoc, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    
+<p>
+  a
+</p>▮
+  end
+end
+
+=== 1, after a heredoc, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    <p>
+	a
+</p>▮
+  end
+end
+
+=== 1, after a heredoc, ab⏎cd
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    ab
+cd▮
+  end
+end
+
+=== 1, after a heredoc, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    <%= if @a do %>
+  a
+<% end %>▮
+  end
+end
+
+=== 1, after a heredoc, a⏎"""⏎b
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    a
+"""
+b▮
+  end
+end
+
+=== 1, after a heredoc, ab
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    ab▮
+  end
+end
+
+=== 1, after a heredoc, ···
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+       ▮
+  end
+end
+
+=== 1, after a heredoc, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    def g do
+:ok
+end▮
+  end
+end
+
+=== 1, before the opening quotes, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = <p>
+  a
+</p>▮"""
+    a
+    """
+  end
+end
+
+=== 1, before the opening quotes, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    x = <p>
+  a
+</p>
+▮"""
+    a
+    """
+  end
+end
+
+=== 1, before the opening quotes, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x =     <p>
+      a
+    </p>▮"""
+    a
+    """
+  end
+end
+
+=== 1, before the opening quotes, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = <p>
+      a
+    </p>▮"""
+    a
+    """
+  end
+end
+
+=== 1, before the opening quotes, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = <p>
+
+  a
+</p>▮"""
+    a
+    """
+  end
+end
+
+=== 1, before the opening quotes, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = 
+<p>
+  a
+</p>▮"""
+    a
+    """
+  end
+end
+
+=== 1, before the opening quotes, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    x = <p>
+	a
+</p>▮"""
+    a
+    """
+  end
+end
+
+=== 1, before the opening quotes, ab⏎cd
+defmodule T do
+  def f do
+    x = ab
+cd▮"""
+    a
+    """
+  end
+end
+
+=== 1, before the opening quotes, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    x = <%= if @a do %>
+  a
+<% end %>▮"""
+    a
+    """
+  end
+end
+
+=== 1, before the opening quotes, a⏎"""⏎b
+defmodule T do
+  def f do
+    x = a
+"""
+b▮"""
+    a
+    """
+  end
+end
+
+=== 1, before the opening quotes, ab
+defmodule T do
+  def f do
+    x = ab▮"""
+    a
+    """
+  end
+end
+
+=== 1, before the opening quotes, ···
+defmodule T do
+  def f do
+    x =    ▮"""
+    a
+    """
+  end
+end
+
+=== 1, before the opening quotes, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    x = def g do
+:ok
+end▮"""
+    a
+    """
+  end
+end
+
+=== 1, a one-line string, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = "a<p>
+  a
+</p>▮b"
+  end
+end
+
+=== 1, a one-line string, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    x = "a<p>
+  a
+</p>
+▮b"
+  end
+end
+
+=== 1, a one-line string, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = "a    <p>
+      a
+    </p>▮b"
+  end
+end
+
+=== 1, a one-line string, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = "a<p>
+      a
+    </p>▮b"
+  end
+end
+
+=== 1, a one-line string, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = "a<p>
+
+  a
+</p>▮b"
+  end
+end
+
+=== 1, a one-line string, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = "a
+<p>
+  a
+</p>▮b"
+  end
+end
+
+=== 1, a one-line string, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    x = "a<p>
+	a
+</p>▮b"
+  end
+end
+
+=== 1, a one-line string, ab⏎cd
+defmodule T do
+  def f do
+    x = "aab
+cd▮b"
+  end
+end
+
+=== 1, a one-line string, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    x = "a<%= if @a do %>
+  a
+<% end %>▮b"
+  end
+end
+
+=== 1, a one-line string, a⏎"""⏎b
+defmodule T do
+  def f do
+    x = "aa
+"""
+b▮b"
+  end
+end
+
+=== 1, a one-line string, ab
+defmodule T do
+  def f do
+    x = "aab▮b"
+  end
+end
+
+=== 1, a one-line string, ···
+defmodule T do
+  def f do
+    x = "a   ▮b"
+  end
+end
+
+=== 1, a one-line string, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    x = "adef g do
+:ok
+end▮b"
+  end
+end
+
+=== 1, a one-line ~H, <p>⏎··a⏎</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p><p>
+  a
+</p>▮</p>"
+  end
+end
+
+=== 1, a one-line ~H, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f(assigns) do
+    ~H"<p><p>
+  a
+</p>
+▮</p>"
+  end
+end
+
+=== 1, a one-line ~H, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p>    <p>
+      a
+    </p>▮</p>"
+  end
+end
+
+=== 1, a one-line ~H, <p>⏎······a⏎····</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p><p>
+      a
+    </p>▮</p>"
+  end
+end
+
+=== 1, a one-line ~H, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p><p>
+
+  a
+</p>▮</p>"
+  end
+end
+
+=== 1, a one-line ~H, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p>
+<p>
+  a
+</p>▮</p>"
+  end
+end
+
+=== 1, a one-line ~H, <p>⏎->a⏎</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p><p>
+	a
+</p>▮</p>"
+  end
+end
+
+=== 1, a one-line ~H, ab⏎cd
+defmodule T do
+  def f(assigns) do
+    ~H"<p>ab
+cd▮</p>"
+  end
+end
+
+=== 1, a one-line ~H, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f(assigns) do
+    ~H"<p><%= if @a do %>
+  a
+<% end %>▮</p>"
+  end
+end
+
+=== 1, a one-line ~H, a⏎"""⏎b
+defmodule T do
+  def f(assigns) do
+    ~H"<p>a
+"""
+b▮</p>"
+  end
+end
+
+=== 1, a one-line ~H, ab
+defmodule T do
+  def f(assigns) do
+    ~H"<p>ab▮</p>"
+  end
+end
+
+=== 1, a one-line ~H, ···
+defmodule T do
+  def f(assigns) do
+    ~H"<p>   ▮</p>"
+  end
+end
+
+=== 1, a one-line ~H, def·g·do⏎:ok⏎end
+defmodule T do
+  def f(assigns) do
+    ~H"<p>def g do
+:ok
+end▮</p>"
+  end
+end
+
+=== 1, an interpolation, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a #{<p>
+  a
+</p>▮}
+    """
+  end
+end
+
+=== 1, an interpolation, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    x = """
+    a #{<p>
+  a
+</p>
+▮}
+    """
+  end
+end
+
+=== 1, an interpolation, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = """
+    a #{    <p>
+      a
+    </p>▮}
+    """
+  end
+end
+
+=== 1, an interpolation, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = """
+    a #{<p>
+      a
+    </p>▮}
+    """
+  end
+end
+
+=== 1, an interpolation, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a #{<p>
+
+  a
+</p>▮}
+    """
+  end
+end
+
+=== 1, an interpolation, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a #{
+<p>
+  a
+</p>▮}
+    """
+  end
+end
+
+=== 1, an interpolation, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a #{<p>
+	a
+</p>▮}
+    """
+  end
+end
+
+=== 1, an interpolation, ab⏎cd
+defmodule T do
+  def f do
+    x = """
+    a #{ab
+cd▮}
+    """
+  end
+end
+
+=== 1, an interpolation, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    x = """
+    a #{<%= if @a do %>
+  a
+<% end %>▮}
+    """
+  end
+end
+
+=== 1, an interpolation, a⏎"""⏎b
+defmodule T do
+  def f do
+    x = """
+    a #{a
+"""
+b▮}
+    """
+  end
+end
+
+=== 1, an interpolation, ab
+defmodule T do
+  def f do
+    x = """
+    a #{ab▮}
+    """
+  end
+end
+
+=== 1, an interpolation, ···
+defmodule T do
+  def f do
+    x = """
+    a #{   ▮}
+    """
+  end
+end
+
+=== 1, an interpolation, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    x = """
+    a #{def g do
+:ok
+end▮}
+    """
+  end
+end
+
+=== 1, an interpolation on one line, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{<p>
+  a
+</p>▮b}
+    """
+  end
+end
+
+=== 1, an interpolation on one line, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{<p>
+  a
+</p>
+▮b}
+    """
+  end
+end
+
+=== 1, an interpolation on one line, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{    <p>
+      a
+    </p>▮b}
+    """
+  end
+end
+
+=== 1, an interpolation on one line, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{<p>
+      a
+    </p>▮b}
+    """
+  end
+end
+
+=== 1, an interpolation on one line, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{<p>
+
+  a
+</p>▮b}
+    """
+  end
+end
+
+=== 1, an interpolation on one line, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{
+<p>
+  a
+</p>▮b}
+    """
+  end
+end
+
+=== 1, an interpolation on one line, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{<p>
+	a
+</p>▮b}
+    """
+  end
+end
+
+=== 1, an interpolation on one line, ab⏎cd
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{ab
+cd▮b}
+    """
+  end
+end
+
+=== 1, an interpolation on one line, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{<%= if @a do %>
+  a
+<% end %>▮b}
+    """
+  end
+end
+
+=== 1, an interpolation on one line, a⏎"""⏎b
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{a
+"""
+b▮b}
+    """
+  end
+end
+
+=== 1, an interpolation on one line, ab
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{ab▮b}
+    """
+  end
+end
+
+=== 1, an interpolation on one line, ···
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{   ▮b}
+    """
+  end
+end
+
+=== 1, an interpolation on one line, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{def g do
+:ok
+end▮b}
+    """
+  end
+end
+
+=== 1, an interpolation in documentation, <p>⏎··a⏎</p>
+defmodule T do
+  @doc """
+  a #{
+    <p>
+  a
+</p>▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 1, an interpolation in documentation, <p>⏎··a⏎</p>⏎
+defmodule T do
+  @doc """
+  a #{
+    <p>
+  a
+</p>
+▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 1, an interpolation in documentation, ····<p>⏎······a⏎····</p>
+defmodule T do
+  @doc """
+  a #{
+        <p>
+      a
+    </p>▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 1, an interpolation in documentation, <p>⏎······a⏎····</p>
+defmodule T do
+  @doc """
+  a #{
+    <p>
+      a
+    </p>▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 1, an interpolation in documentation, <p>⏎⏎··a⏎</p>
+defmodule T do
+  @doc """
+  a #{
+    <p>
+
+  a
+</p>▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 1, an interpolation in documentation, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  @doc """
+  a #{
+    
+<p>
+  a
+</p>▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 1, an interpolation in documentation, <p>⏎->a⏎</p>
+defmodule T do
+  @doc """
+  a #{
+    <p>
+	a
+</p>▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 1, an interpolation in documentation, ab⏎cd
+defmodule T do
+  @doc """
+  a #{
+    ab
+cd▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 1, an interpolation in documentation, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  @doc """
+  a #{
+    <%= if @a do %>
+  a
+<% end %>▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 1, an interpolation in documentation, a⏎"""⏎b
+defmodule T do
+  @doc """
+  a #{
+    a
+"""
+b▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 1, an interpolation in documentation, ab
+defmodule T do
+  @doc """
+  a #{
+    ab▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 1, an interpolation in documentation, ···
+defmodule T do
+  @doc """
+  a #{
+       ▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 1, an interpolation in documentation, def·g·do⏎:ok⏎end
+defmodule T do
+  @doc """
+  a #{
+    def g do
+:ok
+end▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 2, the module's body, <p>⏎··a⏎</p>
+defmodule T do
+  <p>
+    a
+  </p>▮
+end
+
+=== 2, the module's body, <p>⏎··a⏎</p>⏎
+defmodule T do
+  <p>
+    a
+  </p>
+▮  
+end
+
+=== 2, the module's body, ····<p>⏎······a⏎····</p>
+defmodule T do
+  <p>
+    a
+  </p>▮
+end
+
+=== 2, the module's body, <p>⏎······a⏎····</p>
+defmodule T do
+  <p>
+        a
+      </p>▮
+end
+
+=== 2, the module's body, <p>⏎⏎··a⏎</p>
+defmodule T do
+  <p>
+  
+    a
+  </p>▮
+end
+
+=== 2, the module's body, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  
+<p>
+  a
+</p>▮
+end
+
+=== 2, the module's body, <p>⏎->a⏎</p>
+defmodule T do
+  <p>
+  	a
+  </p>▮
+end
+
+=== 2, the module's body, ab⏎cd
+defmodule T do
+  ab
+  cd▮
+end
+
+=== 2, the module's body, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  <%= if @a do %>
+    a
+  <% end %>▮
+end
+
+=== 2, the module's body, a⏎"""⏎b
+defmodule T do
+  a
+  """
+  b▮
+end
+
+=== 2, the module's body, ab
+defmodule T do
+  ab▮
+end
+
+=== 2, the module's body, ···
+defmodule T do
+     ▮
+end
+
+=== 2, the module's body, def·g·do⏎:ok⏎end
+defmodule T do
+  def g do
+  :ok
+  end▮
+end
+
+=== 2, a function, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    <p>
+      a
+    </p>▮
+  end
+end
+
+=== 2, a function, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    <p>
+      a
+    </p>
+▮    
+  end
+end
+
+=== 2, a function, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    <p>
+      a
+    </p>▮
+  end
+end
+
+=== 2, a function, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    <p>
+          a
+        </p>▮
+  end
+end
+
+=== 2, a function, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    <p>
+    
+      a
+    </p>▮
+  end
+end
+
+=== 2, a function, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    
+<p>
+  a
+</p>▮
+  end
+end
+
+=== 2, a function, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    <p>
+    	a
+    </p>▮
+  end
+end
+
+=== 2, a function, ab⏎cd
+defmodule T do
+  def f do
+    ab
+    cd▮
+  end
+end
+
+=== 2, a function, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    <%= if @a do %>
+      a
+    <% end %>▮
+  end
+end
+
+=== 2, a function, a⏎"""⏎b
+defmodule T do
+  def f do
+    a
+    """
+    b▮
+  end
+end
+
+=== 2, a function, ab
+defmodule T do
+  def f do
+    ab▮
+  end
+end
+
+=== 2, a function, ···
+defmodule T do
+  def f do
+       ▮
+  end
+end
+
+=== 2, a function, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    def g do
+    :ok
+    end▮
+  end
+end
+
+=== 2, after a heredoc, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    <p>
+      a
+    </p>▮
+  end
+end
+
+=== 2, after a heredoc, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    <p>
+      a
+    </p>
+▮    
+  end
+end
+
+=== 2, after a heredoc, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    <p>
+      a
+    </p>▮
+  end
+end
+
+=== 2, after a heredoc, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    <p>
+          a
+        </p>▮
+  end
+end
+
+=== 2, after a heredoc, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    <p>
+    
+      a
+    </p>▮
+  end
+end
+
+=== 2, after a heredoc, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    
+<p>
+  a
+</p>▮
+  end
+end
+
+=== 2, after a heredoc, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    <p>
+    	a
+    </p>▮
+  end
+end
+
+=== 2, after a heredoc, ab⏎cd
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    ab
+    cd▮
+  end
+end
+
+=== 2, after a heredoc, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    <%= if @a do %>
+      a
+    <% end %>▮
+  end
+end
+
+=== 2, after a heredoc, a⏎"""⏎b
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    a
+    """
+    b▮
+  end
+end
+
+=== 2, after a heredoc, ab
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    ab▮
+  end
+end
+
+=== 2, after a heredoc, ···
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+       ▮
+  end
+end
+
+=== 2, after a heredoc, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    def g do
+    :ok
+    end▮
+  end
+end
+
+=== 2, before the opening quotes, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = <p>
+      a
+    </p>▮"""
+    a
+    """
+  end
+end
+
+=== 2, before the opening quotes, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    x = <p>
+      a
+    </p>
+▮    """
+    a
+    """
+  end
+end
+
+=== 2, before the opening quotes, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x =     <p>
+          a
+        </p>▮"""
+    a
+    """
+  end
+end
+
+=== 2, before the opening quotes, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = <p>
+          a
+        </p>▮"""
+    a
+    """
+  end
+end
+
+=== 2, before the opening quotes, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = <p>
+    
+      a
+    </p>▮"""
+    a
+    """
+  end
+end
+
+=== 2, before the opening quotes, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = 
+    <p>
+      a
+    </p>▮"""
+    a
+    """
+  end
+end
+
+=== 2, before the opening quotes, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    x = <p>
+    	a
+    </p>▮"""
+    a
+    """
+  end
+end
+
+=== 2, before the opening quotes, ab⏎cd
+defmodule T do
+  def f do
+    x = ab
+    cd▮"""
+    a
+    """
+  end
+end
+
+=== 2, before the opening quotes, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    x = <%= if @a do %>
+      a
+    <% end %>▮"""
+    a
+    """
+  end
+end
+
+=== 2, before the opening quotes, a⏎"""⏎b
+defmodule T do
+  def f do
+    x = a
+    """
+    b▮"""
+    a
+    """
+  end
+end
+
+=== 2, before the opening quotes, ab
+defmodule T do
+  def f do
+    x = ab▮"""
+    a
+    """
+  end
+end
+
+=== 2, before the opening quotes, ···
+defmodule T do
+  def f do
+    x =    ▮"""
+    a
+    """
+  end
+end
+
+=== 2, before the opening quotes, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    x = def g do
+    :ok
+    end▮"""
+    a
+    """
+  end
+end
+
+=== 2, a one-line string, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = "a<p>
+      a
+    </p>▮b"
+  end
+end
+
+=== 2, a one-line string, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    x = "a<p>
+      a
+    </p>
+▮    b"
+  end
+end
+
+=== 2, a one-line string, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = "a    <p>
+          a
+        </p>▮b"
+  end
+end
+
+=== 2, a one-line string, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = "a<p>
+          a
+        </p>▮b"
+  end
+end
+
+=== 2, a one-line string, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = "a<p>
+    
+      a
+    </p>▮b"
+  end
+end
+
+=== 2, a one-line string, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = "a
+<p>
+  a
+</p>▮b"
+  end
+end
+
+=== 2, a one-line string, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    x = "a<p>
+    	a
+    </p>▮b"
+  end
+end
+
+=== 2, a one-line string, ab⏎cd
+defmodule T do
+  def f do
+    x = "aab
+    cd▮b"
+  end
+end
+
+=== 2, a one-line string, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    x = "a<%= if @a do %>
+      a
+    <% end %>▮b"
+  end
+end
+
+=== 2, a one-line string, a⏎"""⏎b
+defmodule T do
+  def f do
+    x = "aa
+    """
+    b▮b"
+  end
+end
+
+=== 2, a one-line string, ab
+defmodule T do
+  def f do
+    x = "aab▮b"
+  end
+end
+
+=== 2, a one-line string, ···
+defmodule T do
+  def f do
+    x = "a   ▮b"
+  end
+end
+
+=== 2, a one-line string, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    x = "adef g do
+    :ok
+    end▮b"
+  end
+end
+
+=== 2, a one-line ~H, <p>⏎··a⏎</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p><p>
+      a
+    </p>▮</p>"
+  end
+end
+
+=== 2, a one-line ~H, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f(assigns) do
+    ~H"<p><p>
+      a
+    </p>
+▮    </p>"
+  end
+end
+
+=== 2, a one-line ~H, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p>    <p>
+          a
+        </p>▮</p>"
+  end
+end
+
+=== 2, a one-line ~H, <p>⏎······a⏎····</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p><p>
+          a
+        </p>▮</p>"
+  end
+end
+
+=== 2, a one-line ~H, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p><p>
+    
+      a
+    </p>▮</p>"
+  end
+end
+
+=== 2, a one-line ~H, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p>
+<p>
+  a
+</p>▮</p>"
+  end
+end
+
+=== 2, a one-line ~H, <p>⏎->a⏎</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p><p>
+    	a
+    </p>▮</p>"
+  end
+end
+
+=== 2, a one-line ~H, ab⏎cd
+defmodule T do
+  def f(assigns) do
+    ~H"<p>ab
+    cd▮</p>"
+  end
+end
+
+=== 2, a one-line ~H, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f(assigns) do
+    ~H"<p><%= if @a do %>
+      a
+    <% end %>▮</p>"
+  end
+end
+
+=== 2, a one-line ~H, a⏎"""⏎b
+defmodule T do
+  def f(assigns) do
+    ~H"<p>a
+    """
+    b▮</p>"
+  end
+end
+
+=== 2, a one-line ~H, ab
+defmodule T do
+  def f(assigns) do
+    ~H"<p>ab▮</p>"
+  end
+end
+
+=== 2, a one-line ~H, ···
+defmodule T do
+  def f(assigns) do
+    ~H"<p>   ▮</p>"
+  end
+end
+
+=== 2, a one-line ~H, def·g·do⏎:ok⏎end
+defmodule T do
+  def f(assigns) do
+    ~H"<p>def g do
+    :ok
+    end▮</p>"
+  end
+end
+
+=== 2, an interpolation, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a #{<p>
+      a
+    </p>▮}
+    """
+  end
+end
+
+=== 2, an interpolation, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    x = """
+    a #{<p>
+      a
+    </p>
+▮    }
+    """
+  end
+end
+
+=== 2, an interpolation, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = """
+    a #{    <p>
+          a
+        </p>▮}
+    """
+  end
+end
+
+=== 2, an interpolation, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = """
+    a #{<p>
+          a
+        </p>▮}
+    """
+  end
+end
+
+=== 2, an interpolation, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a #{<p>
+    
+      a
+    </p>▮}
+    """
+  end
+end
+
+=== 2, an interpolation, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a #{
+    <p>
+      a
+    </p>▮}
+    """
+  end
+end
+
+=== 2, an interpolation, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a #{<p>
+    	a
+    </p>▮}
+    """
+  end
+end
+
+=== 2, an interpolation, ab⏎cd
+defmodule T do
+  def f do
+    x = """
+    a #{ab
+    cd▮}
+    """
+  end
+end
+
+=== 2, an interpolation, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    x = """
+    a #{<%= if @a do %>
+      a
+    <% end %>▮}
+    """
+  end
+end
+
+=== 2, an interpolation, a⏎"""⏎b
+defmodule T do
+  def f do
+    x = """
+    a #{a
+    """
+    b▮}
+    """
+  end
+end
+
+=== 2, an interpolation, ab
+defmodule T do
+  def f do
+    x = """
+    a #{ab▮}
+    """
+  end
+end
+
+=== 2, an interpolation, ···
+defmodule T do
+  def f do
+    x = """
+    a #{   ▮}
+    """
+  end
+end
+
+=== 2, an interpolation, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    x = """
+    a #{def g do
+    :ok
+    end▮}
+    """
+  end
+end
+
+=== 2, an interpolation on one line, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{<p>
+      a
+    </p>▮b}
+    """
+  end
+end
+
+=== 2, an interpolation on one line, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{<p>
+      a
+    </p>
+▮    b}
+    """
+  end
+end
+
+=== 2, an interpolation on one line, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{    <p>
+          a
+        </p>▮b}
+    """
+  end
+end
+
+=== 2, an interpolation on one line, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{<p>
+          a
+        </p>▮b}
+    """
+  end
+end
+
+=== 2, an interpolation on one line, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{<p>
+    
+      a
+    </p>▮b}
+    """
+  end
+end
+
+=== 2, an interpolation on one line, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{
+    <p>
+      a
+    </p>▮b}
+    """
+  end
+end
+
+=== 2, an interpolation on one line, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{<p>
+    	a
+    </p>▮b}
+    """
+  end
+end
+
+=== 2, an interpolation on one line, ab⏎cd
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{ab
+    cd▮b}
+    """
+  end
+end
+
+=== 2, an interpolation on one line, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{<%= if @a do %>
+      a
+    <% end %>▮b}
+    """
+  end
+end
+
+=== 2, an interpolation on one line, a⏎"""⏎b
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{a
+    """
+    b▮b}
+    """
+  end
+end
+
+=== 2, an interpolation on one line, ab
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{ab▮b}
+    """
+  end
+end
+
+=== 2, an interpolation on one line, ···
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{   ▮b}
+    """
+  end
+end
+
+=== 2, an interpolation on one line, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{def g do
+    :ok
+    end▮b}
+    """
+  end
+end
+
+=== 2, an interpolation in documentation, <p>⏎··a⏎</p>
+defmodule T do
+  @doc """
+  a #{
+  <p>
+    a
+  </p>▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 2, an interpolation in documentation, <p>⏎··a⏎</p>⏎
+defmodule T do
+  @doc """
+  a #{
+  <p>
+    a
+  </p>
+▮    
+  }
+  """
+  def f, do: 1
+end
+
+=== 2, an interpolation in documentation, ····<p>⏎······a⏎····</p>
+defmodule T do
+  @doc """
+  a #{
+  <p>
+    a
+  </p>▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 2, an interpolation in documentation, <p>⏎······a⏎····</p>
+defmodule T do
+  @doc """
+  a #{
+  <p>
+        a
+      </p>▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 2, an interpolation in documentation, <p>⏎⏎··a⏎</p>
+defmodule T do
+  @doc """
+  a #{
+  <p>
+  
+    a
+  </p>▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 2, an interpolation in documentation, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  @doc """
+  a #{
+  
+<p>
+  a
+</p>▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 2, an interpolation in documentation, <p>⏎->a⏎</p>
+defmodule T do
+  @doc """
+  a #{
+  <p>
+  	a
+  </p>▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 2, an interpolation in documentation, ab⏎cd
+defmodule T do
+  @doc """
+  a #{
+    ab
+    cd▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 2, an interpolation in documentation, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  @doc """
+  a #{
+  <%= if @a do %>
+    a
+  <% end %>▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 2, an interpolation in documentation, a⏎"""⏎b
+defmodule T do
+  @doc """
+  a #{
+  a
+  """
+  b▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 2, an interpolation in documentation, ab
+defmodule T do
+  @doc """
+  a #{
+    ab▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 2, an interpolation in documentation, ···
+defmodule T do
+  @doc """
+  a #{
+       ▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 2, an interpolation in documentation, def·g·do⏎:ok⏎end
+defmodule T do
+  @doc """
+  a #{
+    def g do
+    :ok
+    end▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 3, the module's body, <p>⏎··a⏎</p>
+defmodule T do
+  <p>
+  a
+  </p>▮
+end
+
+=== 3, the module's body, <p>⏎··a⏎</p>⏎
+defmodule T do
+  <p>
+  a
+  </p>
+▮
+end
+
+=== 3, the module's body, ····<p>⏎······a⏎····</p>
+defmodule T do
+  <p>
+  a
+  </p>▮
+end
+
+=== 3, the module's body, <p>⏎······a⏎····</p>
+defmodule T do
+  <p>
+  a
+  </p>▮
+end
+
+=== 3, the module's body, <p>⏎⏎··a⏎</p>
+defmodule T do
+  <p>
+
+  a
+  </p>▮
+end
+
+=== 3, the module's body, ⏎<p>⏎··a⏎</p>
+defmodule T do
+
+  <p>
+  a
+  </p>▮
+end
+
+=== 3, the module's body, <p>⏎->a⏎</p>
+defmodule T do
+  <p>
+  a
+  </p>▮
+end
+
+=== 3, the module's body, ab⏎cd
+defmodule T do
+  ab
+  cd▮
+end
+
+=== 3, the module's body, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  <%= if @a do %>
+               a
+               <% end %>▮
+end
+
+=== 3, the module's body, a⏎"""⏎b
+defmodule T do
+  a
+  """
+  b▮
+end
+
+=== 3, the module's body, ab
+defmodule T do
+  ab▮
+end
+
+=== 3, the module's body, ···
+defmodule T do
+     ▮
+end
+
+=== 3, the module's body, def·g·do⏎:ok⏎end
+defmodule T do
+  def g do
+    :ok
+  end▮
+end
+
+=== 3, a function, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    <p>
+    a
+    </p>▮
+  end
+end
+
+=== 3, a function, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    <p>
+    a
+    </p>
+▮
+  end
+end
+
+=== 3, a function, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    <p>
+    a
+    </p>▮
+  end
+end
+
+=== 3, a function, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    <p>
+    a
+    </p>▮
+  end
+end
+
+=== 3, a function, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    <p>
+
+    a
+    </p>▮
+  end
+end
+
+=== 3, a function, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+
+    <p>
+    a
+    </p>▮
+  end
+end
+
+=== 3, a function, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    <p>
+    a
+    </p>▮
+  end
+end
+
+=== 3, a function, ab⏎cd
+defmodule T do
+  def f do
+    ab
+    cd▮
+  end
+end
+
+=== 3, a function, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    <%= if @a do %>
+                 a
+                 <% end %>▮
+  end
+end
+
+=== 3, a function, a⏎"""⏎b
+defmodule T do
+  def f do
+    a
+    """
+    b▮
+  end
+end
+
+=== 3, a function, ab
+defmodule T do
+  def f do
+    ab▮
+  end
+end
+
+=== 3, a function, ···
+defmodule T do
+  def f do
+       ▮
+  end
+end
+
+=== 3, a function, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    def g do
+      :ok
+    end▮
+  end
+end
+
+=== 3, after a heredoc, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    <p>
+      a
+    </p>▮
+  end
+end
+
+=== 3, after a heredoc, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    <p>
+      a
+    </p>
+▮
+  end
+end
+
+=== 3, after a heredoc, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    <p>
+      a
+    </p>▮
+  end
+end
+
+=== 3, after a heredoc, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    <p>
+      a
+    </p>▮
+  end
+end
+
+=== 3, after a heredoc, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    <p>
+
+      a
+    </p>▮
+  end
+end
+
+=== 3, after a heredoc, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+
+    <p>
+      a
+    </p>▮
+  end
+end
+
+=== 3, after a heredoc, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    <p>
+      a
+    </p>▮
+  end
+end
+
+=== 3, after a heredoc, ab⏎cd
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    ab
+    cd▮
+  end
+end
+
+=== 3, after a heredoc, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    <%= if @a do %>
+                 a
+                 <% end %>▮
+  end
+end
+
+=== 3, after a heredoc, a⏎"""⏎b
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    a
+    """
+    b▮
+  end
+end
+
+=== 3, after a heredoc, ab
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    ab▮
+  end
+end
+
+=== 3, after a heredoc, ···
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+       ▮
+  end
+end
+
+=== 3, after a heredoc, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    def g do
+      :ok
+    end▮
+  end
+end
+
+=== 3, before the opening quotes, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = <p>
+      a
+    </p>▮"""
+    a
+    """
+  end
+end
+
+=== 3, before the opening quotes, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    x = <p>
+      a
+    </p>
+      ▮"""
+    a
+    """
+  end
+end
+
+=== 3, before the opening quotes, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x =     <p>
+      a
+    </p>▮"""
+    a
+    """
+  end
+end
+
+=== 3, before the opening quotes, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = <p>
+      a
+    </p>▮"""
+    a
+    """
+  end
+end
+
+=== 3, before the opening quotes, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = <p>
+
+      a
+    </p>▮"""
+    a
+    """
+  end
+end
+
+=== 3, before the opening quotes, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x =
+    <p>
+      a
+    </p>▮"""
+    a
+    """
+  end
+end
+
+=== 3, before the opening quotes, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    x = <p>
+      a
+    </p>▮"""
+    a
+    """
+  end
+end
+
+=== 3, before the opening quotes, ab⏎cd
+defmodule T do
+  def f do
+    x = ab
+    cd▮"""
+    a
+    """
+  end
+end
+
+=== 3, before the opening quotes, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    x = <%= if @a do %>
+                     a
+                     <% end %>▮"""
+    a
+    """
+  end
+end
+
+=== 3, before the opening quotes, a⏎"""⏎b
+defmodule T do
+  def f do
+    x = a
+    """
+    b▮"""
+    a
+    """
+  end
+end
+
+=== 3, before the opening quotes, ab
+defmodule T do
+  def f do
+    x = ab▮"""
+    a
+    """
+  end
+end
+
+=== 3, before the opening quotes, ···
+defmodule T do
+  def f do
+    x =    ▮"""
+    a
+    """
+  end
+end
+
+=== 3, before the opening quotes, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    x = def g do
+      :ok
+    end▮"""
+    a
+    """
+  end
+end
+
+=== 3, a one-line string, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = "a<p>
+  a
+</p>▮b"
+  end
+end
+
+=== 3, a one-line string, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    x = "a<p>
+  a
+</p>
+▮b"
+  end
+end
+
+=== 3, a one-line string, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = "a    <p>
+      a
+    </p>▮b"
+  end
+end
+
+=== 3, a one-line string, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = "a<p>
+      a
+    </p>▮b"
+  end
+end
+
+=== 3, a one-line string, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = "a<p>
+
+  a
+</p>▮b"
+  end
+end
+
+=== 3, a one-line string, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = "a
+<p>
+  a
+</p>▮b"
+  end
+end
+
+=== 3, a one-line string, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    x = "a<p>
+	a
+</p>▮b"
+  end
+end
+
+=== 3, a one-line string, ab⏎cd
+defmodule T do
+  def f do
+    x = "aab
+cd▮b"
+  end
+end
+
+=== 3, a one-line string, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    x = "a<%= if @a do %>
+  a
+<% end %>▮b"
+  end
+end
+
+=== 3, a one-line string, a⏎"""⏎b
+defmodule T do
+  def f do
+    x = "aa
+"""
+    b▮b"
+  end
+end
+
+=== 3, a one-line string, ab
+defmodule T do
+  def f do
+    x = "aab▮b"
+  end
+end
+
+=== 3, a one-line string, ···
+defmodule T do
+  def f do
+    x = "a   ▮b"
+  end
+end
+
+=== 3, a one-line string, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    x = "adef g do
+:ok
+end▮b"
+  end
+end
+
+=== 3, a one-line ~H, <p>⏎··a⏎</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p><p>
+  a
+</p>▮</p>"
+  end
+end
+
+=== 3, a one-line ~H, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f(assigns) do
+    ~H"<p><p>
+  a
+</p>
+▮</p>"
+  end
+end
+
+=== 3, a one-line ~H, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p>    <p>
+      a
+    </p>▮</p>"
+  end
+end
+
+=== 3, a one-line ~H, <p>⏎······a⏎····</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p><p>
+      a
+    </p>▮</p>"
+  end
+end
+
+=== 3, a one-line ~H, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p><p>
+
+  a
+</p>▮</p>"
+  end
+end
+
+=== 3, a one-line ~H, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p>
+<p>
+  a
+</p>▮</p>"
+  end
+end
+
+=== 3, a one-line ~H, <p>⏎->a⏎</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p><p>
+	a
+</p>▮</p>"
+  end
+end
+
+=== 3, a one-line ~H, ab⏎cd
+defmodule T do
+  def f(assigns) do
+    ~H"<p>ab
+cd▮</p>"
+  end
+end
+
+=== 3, a one-line ~H, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f(assigns) do
+    ~H"<p><%= if @a do %>
+  a
+<% end %>▮</p>"
+  end
+end
+
+=== 3, a one-line ~H, a⏎"""⏎b
+defmodule T do
+  def f(assigns) do
+    ~H"<p>a
+"""
+    b▮</p>"
+  end
+end
+
+=== 3, a one-line ~H, ab
+defmodule T do
+  def f(assigns) do
+    ~H"<p>ab▮</p>"
+  end
+end
+
+=== 3, a one-line ~H, ···
+defmodule T do
+  def f(assigns) do
+    ~H"<p>   ▮</p>"
+  end
+end
+
+=== 3, a one-line ~H, def·g·do⏎:ok⏎end
+defmodule T do
+  def f(assigns) do
+    ~H"<p>def g do
+:ok
+end▮</p>"
+  end
+end
+
+=== 3, an interpolation, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a #{<p>
+    a
+    </p>▮}
+    """
+  end
+end
+
+=== 3, an interpolation, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    x = """
+    a #{<p>
+    a
+    </p>
+▮}
+    """
+  end
+end
+
+=== 3, an interpolation, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = """
+    a #{    <p>
+    a
+    </p>▮}
+    """
+  end
+end
+
+=== 3, an interpolation, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = """
+    a #{<p>
+    a
+    </p>▮}
+    """
+  end
+end
+
+=== 3, an interpolation, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a #{<p>
+
+    a
+    </p>▮}
+    """
+  end
+end
+
+=== 3, an interpolation, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a #{
+    <p>
+    a
+    </p>▮}
+    """
+  end
+end
+
+=== 3, an interpolation, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a #{<p>
+    a
+    </p>▮}
+    """
+  end
+end
+
+=== 3, an interpolation, ab⏎cd
+defmodule T do
+  def f do
+    x = """
+    a #{ab
+      cd▮}
+    """
+  end
+end
+
+=== 3, an interpolation, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    x = """
+    a #{<%= if @a do %>
+                     a
+                     <% end %>▮}
+    """
+  end
+end
+
+=== 3, an interpolation, a⏎"""⏎b
+defmodule T do
+  def f do
+    x = """
+    a #{a
+    """
+    b▮}
+    """
+  end
+end
+
+=== 3, an interpolation, ab
+defmodule T do
+  def f do
+    x = """
+    a #{ab▮}
+    """
+  end
+end
+
+=== 3, an interpolation, ···
+defmodule T do
+  def f do
+    x = """
+    a #{   ▮}
+    """
+  end
+end
+
+=== 3, an interpolation, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    x = """
+    a #{def g do
+      :ok
+    end▮}
+    """
+  end
+end
+
+=== 3, an interpolation on one line, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{<p>
+    a
+    </p>▮b}
+    """
+  end
+end
+
+=== 3, an interpolation on one line, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{<p>
+    a
+    </p>
+      ▮b}
+    """
+  end
+end
+
+=== 3, an interpolation on one line, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{    <p>
+    a
+    </p>▮b}
+    """
+  end
+end
+
+=== 3, an interpolation on one line, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{<p>
+    a
+    </p>▮b}
+    """
+  end
+end
+
+=== 3, an interpolation on one line, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{<p>
+
+    a
+    </p>▮b}
+    """
+  end
+end
+
+=== 3, an interpolation on one line, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{
+    <p>
+    a
+    </p>▮b}
+    """
+  end
+end
+
+=== 3, an interpolation on one line, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{<p>
+    a
+    </p>▮b}
+    """
+  end
+end
+
+=== 3, an interpolation on one line, ab⏎cd
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{ab
+      cd▮b}
+    """
+  end
+end
+
+=== 3, an interpolation on one line, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{<%= if @a do %>
+                     a
+                     <% end %>▮b}
+    """
+  end
+end
+
+=== 3, an interpolation on one line, a⏎"""⏎b
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{a
+    """
+    b▮b}
+    """
+  end
+end
+
+=== 3, an interpolation on one line, ab
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{ab▮b}
+    """
+  end
+end
+
+=== 3, an interpolation on one line, ···
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{   ▮b}
+    """
+  end
+end
+
+=== 3, an interpolation on one line, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{def g do
+      :ok
+      end▮b}
+    """
+  end
+end
+
+=== 3, an interpolation in documentation, <p>⏎··a⏎</p>
+defmodule T do
+  @doc """
+  a #{
+  <p>
+  a
+  </p>▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 3, an interpolation in documentation, <p>⏎··a⏎</p>⏎
+defmodule T do
+  @doc """
+  a #{
+  <p>
+  a
+  </p>
+▮
+}
+  """
+  def f, do: 1
+end
+
+=== 3, an interpolation in documentation, ····<p>⏎······a⏎····</p>
+defmodule T do
+  @doc """
+  a #{
+  <p>
+  a
+  </p>▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 3, an interpolation in documentation, <p>⏎······a⏎····</p>
+defmodule T do
+  @doc """
+  a #{
+  <p>
+  a
+  </p>▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 3, an interpolation in documentation, <p>⏎⏎··a⏎</p>
+defmodule T do
+  @doc """
+  a #{
+  <p>
+
+  a
+  </p>▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 3, an interpolation in documentation, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  @doc """
+  a #{
+
+  <p>
+  a
+  </p>▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 3, an interpolation in documentation, <p>⏎->a⏎</p>
+defmodule T do
+  @doc """
+  a #{
+  <p>
+  a
+  </p>▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 3, an interpolation in documentation, ab⏎cd
+defmodule T do
+  @doc """
+  a #{
+    ab
+    cd▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 3, an interpolation in documentation, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  @doc """
+  a #{
+  <%= if @a do %>
+               a
+               <% end %>▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 3, an interpolation in documentation, a⏎"""⏎b
+defmodule T do
+  @doc """
+  a #{
+  a
+  """
+  b▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 3, an interpolation in documentation, ab
+defmodule T do
+  @doc """
+  a #{
+    ab▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 3, an interpolation in documentation, ···
+defmodule T do
+  @doc """
+  a #{
+       ▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 3, an interpolation in documentation, def·g·do⏎:ok⏎end
+defmodule T do
+  @doc """
+  a #{
+    def g do
+      :ok
+    end▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 4, the module's body, <p>⏎··a⏎</p>
+defmodule T do
+  <
+  p
+  >
+  a
+  < / p >▮
+end
+
+=== 4, the module's body, <p>⏎··a⏎</p>⏎
+defmodule T do
+  <
+  p
+  >
+  a
+  < / p >
+▮
+end
+
+=== 4, the module's body, ····<p>⏎······a⏎····</p>
+defmodule T do
+  <
+  p
+  >
+  a
+  < / p >▮
+end
+
+=== 4, the module's body, <p>⏎······a⏎····</p>
+defmodule T do
+  <
+  p
+  >
+  a
+  < / p >▮
+end
+
+=== 4, the module's body, <p>⏎⏎··a⏎</p>
+defmodule T do
+  <
+  p
+  >
+
+  a
+  < / p >▮
+end
+
+=== 4, the module's body, ⏎<p>⏎··a⏎</p>
+defmodule T do
+
+  <
+  p
+  >
+  a
+  < / p >▮
+end
+
+=== 4, the module's body, <p>⏎->a⏎</p>
+defmodule T do
+  <
+  p
+  >
+  a
+  < / p >▮
+end
+
+=== 4, the module's body, ab⏎cd
+defmodule T do
+  ab
+  cd▮
+end
+
+=== 4, the module's body, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  <
+  % = if @a
+  do % >
+     a
+     < % end
+  %
+  >▮
+end
+
+=== 4, the module's body, a⏎"""⏎b
+defmodule T do
+  a
+  """
+
+    b▮
+end
+
+=== 4, the module's body, ab
+defmodule T do
+  ab▮
+end
+
+=== 4, the module's body, ···
+defmodule T do
+     ▮
+end
+
+=== 4, the module's body, def·g·do⏎:ok⏎end
+defmodule T do
+  def g do
+    :ok
+  end▮
+end
+
+=== 4, a function, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    <
+    p
+    >
+    a
+    < / p >▮
+  end
+end
+
+=== 4, a function, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    <
+    p
+    >
+    a
+    < / p >
+▮
+  end
+end
+
+=== 4, a function, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    <
+    p
+    >
+    a
+    < / p >▮
+  end
+end
+
+=== 4, a function, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    <
+    p
+    >
+    a
+    < / p >▮
+  end
+end
+
+=== 4, a function, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    <
+    p
+    >
+
+    a
+    < / p >▮
+  end
+end
+
+=== 4, a function, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+
+    <
+    p
+    >
+    a
+    < / p >▮
+  end
+end
+
+=== 4, a function, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    <
+    p
+    >
+    a
+    < / p >▮
+  end
+end
+
+=== 4, a function, ab⏎cd
+defmodule T do
+  def f do
+    ab
+    cd▮
+  end
+end
+
+=== 4, a function, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    <
+    % = if @a
+    do % >
+       a
+       < % end
+    %
+    >▮
+  end
+end
+
+=== 4, a function, a⏎"""⏎b
+defmodule T do
+  def f do
+    a
+    """
+
+        b▮
+  end
+end
+
+=== 4, a function, ab
+defmodule T do
+  def f do
+    ab▮
+  end
+end
+
+=== 4, a function, ···
+defmodule T do
+  def f do
+       ▮
+  end
+end
+
+=== 4, a function, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    def g do
+      :ok
+    end▮
+  end
+end
+
+=== 4, after a heredoc, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    < p >
+      a
+    < / p >▮
+  end
+end
+
+=== 4, after a heredoc, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    < p >
+      a
+    < / p >
+▮
+  end
+end
+
+=== 4, after a heredoc, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    < p >
+      a
+    < / p >▮
+  end
+end
+
+=== 4, after a heredoc, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    < p >
+      a
+    < / p >▮
+  end
+end
+
+=== 4, after a heredoc, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    < p >
+
+      a
+    < / p >▮
+  end
+end
+
+=== 4, after a heredoc, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+
+    < p >
+      a
+    < / p >▮
+  end
+end
+
+=== 4, after a heredoc, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    < p >
+      a
+    < / p >▮
+  end
+end
+
+=== 4, after a heredoc, ab⏎cd
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    ab
+    cd▮
+  end
+end
+
+=== 4, after a heredoc, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    <
+    %
+    =
+    if @a
+    do % >
+       a
+       < % end
+    %
+    >▮
+  end
+end
+
+=== 4, after a heredoc, a⏎"""⏎b
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    a
+    """
+
+        b▮
+  end
+end
+
+=== 4, after a heredoc, ab
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    ab▮
+  end
+end
+
+=== 4, after a heredoc, ···
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+       ▮
+  end
+end
+
+=== 4, after a heredoc, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    x = """
+    a
+    """
+    def g do
+      :ok
+    end▮
+  end
+end
+
+=== 4, before the opening quotes, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = < p >
+      a
+    < / p >▮"""
+    a
+    """
+  end
+end
+
+=== 4, before the opening quotes, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    x = < p >
+      a
+    < / p >
+      ▮"""
+    a
+    """
+  end
+end
+
+=== 4, before the opening quotes, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = < p >
+      a
+    < / p >▮"""
+    a
+    """
+  end
+end
+
+=== 4, before the opening quotes, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = < p >
+      a
+    < / p >▮"""
+    a
+    """
+  end
+end
+
+=== 4, before the opening quotes, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = < p >
+
+      a
+    < / p >▮"""
+    a
+    """
+  end
+end
+
+=== 4, before the opening quotes, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x =
+    < p >
+      a
+    < / p >▮"""
+    a
+    """
+  end
+end
+
+=== 4, before the opening quotes, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    x = < p >
+      a
+    < / p >▮"""
+    a
+    """
+  end
+end
+
+=== 4, before the opening quotes, ab⏎cd
+defmodule T do
+  def f do
+    x = ab
+    cd▮"""
+    a
+    """
+  end
+end
+
+=== 4, before the opening quotes, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    x = <
+    %
+    =
+    if @a
+    do % >
+       a
+       < % end
+    %
+    >▮"""
+    a
+    """
+  end
+end
+
+=== 4, before the opening quotes, a⏎"""⏎b
+defmodule T do
+  def f do
+    x = a
+    """
+    b▮"""
+    a
+    """
+  end
+end
+
+=== 4, before the opening quotes, ab
+defmodule T do
+  def f do
+    x = ab▮"""
+    a
+    """
+  end
+end
+
+=== 4, before the opening quotes, ···
+defmodule T do
+  def f do
+    x =    ▮"""
+    a
+    """
+  end
+end
+
+=== 4, before the opening quotes, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    x = def g do
+      :ok
+    end▮"""
+    a
+    """
+  end
+end
+
+=== 4, a one-line string, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = "a<p>
+  a
+</p>▮b"
+  end
+end
+
+=== 4, a one-line string, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    x = "a<p>
+  a
+</p>
+▮b"
+  end
+end
+
+=== 4, a one-line string, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = "a    <p>
+      a
+    </p>▮b"
+  end
+end
+
+=== 4, a one-line string, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = "a<p>
+      a
+    </p>▮b"
+  end
+end
+
+=== 4, a one-line string, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = "a<p>
+
+  a
+</p>▮b"
+  end
+end
+
+=== 4, a one-line string, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = "a
+<p>
+  a
+</p>▮b"
+  end
+end
+
+=== 4, a one-line string, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    x = "a<p>
+	a
+</p>▮b"
+  end
+end
+
+=== 4, a one-line string, ab⏎cd
+defmodule T do
+  def f do
+    x = "aab
+cd▮b"
+  end
+end
+
+=== 4, a one-line string, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    x = "a<%= if @a do %>
+  a
+<% end %>▮b"
+  end
+end
+
+=== 4, a one-line string, a⏎"""⏎b
+defmodule T do
+  def f do
+    x = "aa
+"
+    "
+    "
+    b▮b"
+  end
+end
+
+=== 4, a one-line string, ab
+defmodule T do
+  def f do
+    x = "aab▮b"
+  end
+end
+
+=== 4, a one-line string, ···
+defmodule T do
+  def f do
+    x = "a   ▮b"
+  end
+end
+
+=== 4, a one-line string, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    x = "adef g do
+:ok
+end▮b"
+  end
+end
+
+=== 4, a one-line ~H, <p>⏎··a⏎</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p><p>
+  a
+</p>▮</p>"
+  end
+end
+
+=== 4, a one-line ~H, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f(assigns) do
+    ~H"<p><p>
+  a
+</p>
+▮</p>"
+  end
+end
+
+=== 4, a one-line ~H, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p>    <p>
+      a
+    </p>▮</p>"
+  end
+end
+
+=== 4, a one-line ~H, <p>⏎······a⏎····</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p><p>
+      a
+    </p>▮</p>"
+  end
+end
+
+=== 4, a one-line ~H, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p><p>
+
+  a
+</p>▮</p>"
+  end
+end
+
+=== 4, a one-line ~H, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p>
+<p>
+  a
+</p>▮</p>"
+  end
+end
+
+=== 4, a one-line ~H, <p>⏎->a⏎</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p><p>
+	a
+</p>▮</p>"
+  end
+end
+
+=== 4, a one-line ~H, ab⏎cd
+defmodule T do
+  def f(assigns) do
+    ~H"<p>ab
+cd▮</p>"
+  end
+end
+
+=== 4, a one-line ~H, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f(assigns) do
+    ~H"<p><%= if @a do %>
+  a
+<% end %>▮</p>"
+  end
+end
+
+=== 4, a one-line ~H, a⏎"""⏎b
+defmodule T do
+  def f(assigns) do
+    ~H"<p>a
+"
+    "
+    "
+    b▮</p>"
+  end
+end
+
+=== 4, a one-line ~H, ab
+defmodule T do
+  def f(assigns) do
+    ~H"<p>ab▮</p>"
+  end
+end
+
+=== 4, a one-line ~H, ···
+defmodule T do
+  def f(assigns) do
+    ~H"<p>   ▮</p>"
+  end
+end
+
+=== 4, a one-line ~H, def·g·do⏎:ok⏎end
+defmodule T do
+  def f(assigns) do
+    ~H"<p>def g do
+:ok
+end▮</p>"
+  end
+end
+
+=== 4, an interpolation, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a #{
+    <
+    p
+    >
+    a
+    < / p >▮}
+    """
+  end
+end
+
+=== 4, an interpolation, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    x = """
+    a #{
+    <
+    p
+    >
+    a
+    < / p >
+▮}
+    """
+  end
+end
+
+=== 4, an interpolation, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = """
+    a #{
+    <
+    p
+    >
+    a
+    < / p >▮}
+    """
+  end
+end
+
+=== 4, an interpolation, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = """
+    a #{
+    <
+    p
+    >
+    a
+    < / p >▮}
+    """
+  end
+end
+
+=== 4, an interpolation, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a #{
+    <
+    p
+    >
+
+    a
+    < / p >▮}
+    """
+  end
+end
+
+=== 4, an interpolation, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a #{
+    <
+    p
+    >
+    a
+    < / p >▮}
+    """
+  end
+end
+
+=== 4, an interpolation, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    x = """
+    a #{
+    <
+    p
+    >
+    a
+    < / p >▮}
+    """
+  end
+end
+
+=== 4, an interpolation, ab⏎cd
+defmodule T do
+  def f do
+    x = """
+    a #{
+      ab
+      cd▮}
+    """
+  end
+end
+
+=== 4, an interpolation, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    x = """
+    a #{
+    <
+    % = if @a
+    do % >
+       a
+       < % end
+    %
+    >▮}
+    """
+  end
+end
+
+=== 4, an interpolation, a⏎"""⏎b
+defmodule T do
+  def f do
+    x = """
+    a #{
+    a
+    """
+    b▮}
+    """
+  end
+end
+
+=== 4, an interpolation, ab
+defmodule T do
+  def f do
+    x = """
+    a #{ab▮}
+    """
+  end
+end
+
+=== 4, an interpolation, ···
+defmodule T do
+  def f do
+    x = """
+    a #{   ▮}
+    """
+  end
+end
+
+=== 4, an interpolation, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    x = """
+    a #{
+      def g do
+        :ok
+      end▮}
+    """
+  end
+end
+
+=== 4, an interpolation on one line, <p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{
+    <
+    p
+    >
+    a
+    < / p >▮b}
+    """
+  end
+end
+
+=== 4, an interpolation on one line, <p>⏎··a⏎</p>⏎
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{
+    <
+    p
+    >
+    a
+    < / p >
+      ▮b}
+    """
+  end
+end
+
+=== 4, an interpolation on one line, ····<p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{
+    <
+    p
+    >
+    a
+    < / p >▮b}
+    """
+  end
+end
+
+=== 4, an interpolation on one line, <p>⏎······a⏎····</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{
+    <
+    p
+    >
+    a
+    < / p >▮b}
+    """
+  end
+end
+
+=== 4, an interpolation on one line, <p>⏎⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{
+    <
+    p
+    >
+
+    a
+    < / p >▮b}
+    """
+  end
+end
+
+=== 4, an interpolation on one line, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{
+    <
+    p
+    >
+    a
+    < / p >▮b}
+    """
+  end
+end
+
+=== 4, an interpolation on one line, <p>⏎->a⏎</p>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{
+    <
+    p
+    >
+    a
+    < / p >▮b}
+    """
+  end
+end
+
+=== 4, an interpolation on one line, ab⏎cd
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{
+      ab
+      cd▮b}
+    """
+  end
+end
+
+=== 4, an interpolation on one line, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{
+    <
+    % = if @a
+    do % >
+       a
+       < % end
+    %
+    >▮b}
+    """
+  end
+end
+
+=== 4, an interpolation on one line, a⏎"""⏎b
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{
+    a
+    """
+    b▮b}
+    """
+  end
+end
+
+=== 4, an interpolation on one line, ab
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{ab▮b}
+    """
+  end
+end
+
+=== 4, an interpolation on one line, ···
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{   ▮b}
+    """
+  end
+end
+
+=== 4, an interpolation on one line, def·g·do⏎:ok⏎end
+defmodule T do
+  def f do
+    x = ~s"""
+    a #{
+      def g do
+        :ok
+
+        end▮b}
+    """
+  end
+end
+
+=== 4, an interpolation in documentation, <p>⏎··a⏎</p>
+defmodule T do
+  @doc """
+  a #{
+  <
+  p
+  >
+  a
+  < / p >▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 4, an interpolation in documentation, <p>⏎··a⏎</p>⏎
+defmodule T do
+  @doc """
+  a #{
+  <
+  p
+  >
+  a
+  < / p >
+▮
+}
+  """
+  def f, do: 1
+end
+
+=== 4, an interpolation in documentation, ····<p>⏎······a⏎····</p>
+defmodule T do
+  @doc """
+  a #{
+  <
+  p
+  >
+  a
+  < / p >▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 4, an interpolation in documentation, <p>⏎······a⏎····</p>
+defmodule T do
+  @doc """
+  a #{
+  <
+  p
+  >
+  a
+  < / p >▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 4, an interpolation in documentation, <p>⏎⏎··a⏎</p>
+defmodule T do
+  @doc """
+  a #{
+  <
+  p
+  >
+
+  a
+  < / p >▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 4, an interpolation in documentation, ⏎<p>⏎··a⏎</p>
+defmodule T do
+  @doc """
+  a #{
+
+  <
+  p
+  >
+  a
+  < / p >▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 4, an interpolation in documentation, <p>⏎->a⏎</p>
+defmodule T do
+  @doc """
+  a #{
+  <
+  p
+  >
+  a
+  < / p >▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 4, an interpolation in documentation, ab⏎cd
+defmodule T do
+  @doc """
+  a #{
+    ab
+    cd▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 4, an interpolation in documentation, <%=·if·@a·do·%>⏎··a⏎<%·end·%>
+defmodule T do
+  @doc """
+  a #{
+  <
+  % = if @a
+  do % >
+     a
+     < % end
+  %
+  >▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 4, an interpolation in documentation, a⏎"""⏎b
+defmodule T do
+  @doc """
+  a #{
+  a
+  """
+  b▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 4, an interpolation in documentation, ab
+defmodule T do
+  @doc """
+  a #{
+    ab▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 4, an interpolation in documentation, ···
+defmodule T do
+  @doc """
+  a #{
+       ▮
+  }
+  """
+  def f, do: 1
+end
+
+=== 4, an interpolation in documentation, def·g·do⏎:ok⏎end
+defmodule T do
+  @doc """
+  a #{
+    def g do
+      :ok
+    end▮
+  }
+  """
+  def f, do: 1
+end
+

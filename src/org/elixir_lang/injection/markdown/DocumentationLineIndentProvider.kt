@@ -27,6 +27,7 @@ import com.intellij.psi.impl.source.tree.injected.InjectedLanguageUtil
 import com.intellij.psi.util.PsiUtilCore
 import com.intellij.psi.util.parentOfType
 import com.intellij.psi.util.parentOfTypes
+import com.intellij.psi.util.parentsOfType
 import com.intellij.util.DocumentUtil
 import com.intellij.util.text.CharArrayUtil
 import org.elixir_lang.documentation.fenceLanguage
@@ -43,7 +44,7 @@ import org.intellij.plugins.markdown.settings.MarkdownCodeInsightSettings
 private fun isAutoWrapping(editor: Editor): Boolean =
     editor.getUserData(AutoHardWrapHandler.AUTO_WRAP_LINE_IN_PROGRESS_KEY) == true
 
-private fun isQuoted(fence: PsiElement): Boolean = fence.parentOfType<MarkdownBlockQuote>() != null
+private fun isQuoted(element: PsiElement): Boolean = element.parentOfType<MarkdownBlockQuote>() != null
 
 /** The column [documentation] closes at. A `"..."` string strips no indent, so it closes at column 0. */
 internal fun closingIndent(documentation: PsiElement): Int =
@@ -334,6 +335,13 @@ internal class DocumentationFenceEnterHandler : EnterHandlerDelegateAdapter() {
 }
 
 /**
+ * The host column [text], from a heredoc line's start, ends at: [closing], where the block's text has its column 0, and
+ * the columns Markdown counts past the indentation Elixir strips. A line left of [closing] counts from it too.
+ */
+private fun markdownHostColumn(text: CharSequence, closing: Int): Int =
+    closing + columns(text.subSequence(heredocLineTextStart(text, 0, closing), text.length))
+
+/**
  * Where the text of the line of [window] starting at [lineStart] starts: past the heredoc's indentation, which a line that
  * starts after an interpolation does not have. [context] is in the window's file.
  */
@@ -394,6 +402,92 @@ private fun fenceIndent(
     return if (kept.length < closing) " ".repeat(closing) else kept.toString()
 }
 
+/**
+ * The column that lines pasted after text at [offset] of the top-level editor [host] keep their own indent from, or
+ * `null` outside documentation and with only blanks before [offset], which the lines repeat. It is the column of the code
+ * block, fence or list item that [offset] is in, and elsewhere the closing indent, as text further right would be a code
+ * block of its own.
+ */
+internal fun documentationPasteColumn(project: Project, host: Editor, offset: Int): Int? {
+    val heredoc = documentationHeredocAt(project, host, offset) ?: return null
+    val closing = closingIndent(heredoc)
+    val lineStart = DocumentUtil.getLineStartOffset(offset, host.document)
+    val before = host.document.charsSequence.subSequence(lineStart, offset)
+
+    if (isBlankLine(before)) return null
+
+    // As Enter in a code block: a file line that an interpolation's end starts is still its heredoc line's
+    val line = heredocLineHolding(heredoc, offset) ?: return closing
+    // A code block's or fence's column stands even right of the caret, as it does for Enter
+    val codeLine = codeLineHostColumn(heredoc, line, newLineAfter = true)
+
+    if (codeLine != null) return closing + codeLine
+
+    val heredocLineStart = heredoc.heredocLineList[line].textRange.startOffset
+    // After an interpolation's end the caret is past where any block's text starts
+    val caret = if (heredocLineStart == lineStart) markdownHostColumn(before, closing) else Int.MAX_VALUE
+
+    return documentationMarkdownAt(project, host, heredocLineStart)?.let {
+        val indentEnd = markdownHostColumn(DocumentUtil.getIndent(host.document, heredocLineStart), closing)
+
+        blockColumn(it, offset, caret, indentEnd)
+    } ?: closing
+}
+
+private fun lastElementOnLine(file: PsiFile, window: DocumentWindow, line: Int): PsiElement? {
+    val start = window.getLineStartOffset(line)
+    val last = CharArrayUtil.shiftBackward(window.charsSequence, start, window.getLineEndOffset(line) - 1, " \t")
+
+    return if (last < start) null else PsiUtilCore.getElementAtOffset(file, last)
+}
+
+/** The element that tells which block [line] of [window] is in: its last text's, or where it has none its start's. */
+private fun elementOnLine(file: PsiFile, window: DocumentWindow, line: Int): PsiElement? =
+    lastElementOnLine(file, window, line) ?: file.findElementAt(window.getLineStartOffset(line))
+
+/** The host column of the fence's or list item's text at [hostOffset], or `null` in neither. */
+private fun blockColumn(markdown: DocumentationMarkdown, hostOffset: Int, caret: Int, indentEnd: Int): Int? {
+    val window = markdown.window.document
+    val file = markdown.window.injectedFile
+    val closing = closingIndent(markdown.heredoc)
+    val line = window.getLineNumber(window.hostToInjected(hostOffset))
+    val fence = elementOnLine(file, window, line)?.let(MarkdownCodeFenceUtils::getCodeFence)
+
+    if (fence != null) {
+        if (isQuoted(fence)) return null
+
+        return markdownHostColumn(fenceIndent(window, file, line, fence, markdown.heredoc), closing)
+    }
+
+    val last = CharArrayUtil.shiftBackward(window.charsSequence, window.getLineEndOffset(line) - 1, " \t\n")
+
+    if (last < 0) return null
+
+    // A line that is all interpolation is blank here, and its text starts where its indent ends, not at the caret
+    val textUpTo = if (last < window.getLineStartOffset(line)) indentEnd else caret
+
+    return PsiUtilCore.getElementAtOffset(file, last).parentsOfType<MarkdownListItem>()
+        .filterNot(::isQuoted)
+        .mapNotNull { contentColumn(window, it, closing) }
+        .firstOrNull { it <= textUpTo }
+}
+
+/** The host column [item]'s text starts at, after its marker. */
+private fun contentColumn(window: DocumentWindow, item: MarkdownListItem, closing: Int): Int? {
+    val marker = item.markerElement ?: return null
+    val markerEnd = marker.textRange.startOffset + marker.text.trimEnd().length
+    val line = window.getLineNumber(markerEnd)
+    val textStart = markdownTextStart(window, item, window.getLineStartOffset(line), closing)
+    // After the marker as written, as an interpolation there is not in the window
+    val host = window.delegate
+    val hostMarkerEnd =
+        InjectedLanguageManager.getInstance(item.project).injectedToHost(item, markerEnd - 1, false) + 1
+    val rest = host.charsSequence.subSequence(hostMarkerEnd, DocumentUtil.getLineEndOffset(hostMarkerEnd, host))
+    val text = window.charsSequence.substring(textStart, markerEnd) + rest
+
+    return closing + listContentColumn(text, markerEnd - textStart)
+}
+
 internal class DocumentationLineIndentProvider : FormatterBasedLineIndentProvider() {
     override fun getLineIndent(project: Project, editor: Editor, language: Language?, offset: Int): String? =
         PsiDocumentManager.getInstance(project).getCachedPsiFile(editor.document)?.let { claimedIndent(it, editor, offset) }
@@ -426,7 +520,7 @@ internal class DocumentationLineIndentProvider : FormatterBasedLineIndentProvide
 
         val typedLine = line - 1
         val lastOnTypedLine = lastElementOnLine(file, window, typedLine)
-        val onTypedLine = lastOnTypedLine ?: file.findElementAt(window.getLineStartOffset(typedLine))
+        val onTypedLine = elementOnLine(file, window, typedLine)
         val fence = onTypedLine?.let(MarkdownCodeFenceUtils::getCodeFence)
 
         // A quote's line is left to the platform and to Markdown's Enter handler, which from 2026.3 writes its `>`
@@ -473,11 +567,4 @@ internal class DocumentationLineIndentProvider : FormatterBasedLineIndentProvide
 
     private fun isBlank(window: DocumentWindow, line: Int): Boolean =
         line < 0 || isBlankLine(window.charsSequence.subSequence(window.getLineStartOffset(line), window.getLineEndOffset(line)))
-
-    private fun lastElementOnLine(file: PsiFile, window: DocumentWindow, line: Int): PsiElement? {
-        val start = window.getLineStartOffset(line)
-        val last = CharArrayUtil.shiftBackward(window.charsSequence, start, window.getLineEndOffset(line) - 1, " \t")
-
-        return if (last < start) null else PsiUtilCore.getElementAtOffset(file, last)
-    }
 }
