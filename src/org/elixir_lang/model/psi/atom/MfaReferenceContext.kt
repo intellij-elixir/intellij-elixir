@@ -1,10 +1,12 @@
 package org.elixir_lang.model.psi.atom
 
+import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager.getCachedValue
 import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.ElixirAccessExpression
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirList
@@ -19,15 +21,17 @@ import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
+import org.elixir_lang.psi.impl.keywordElements
 import org.elixir_lang.psi.impl.maybeModularNameToModulars
 import org.elixir_lang.psi.impl.quotedAtomValue
 import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.impl.toBigInteger
+import org.elixir_lang.psi.operation.Pipe
 
 internal data class MfaReferenceContext(
     val moduleElement: PsiElement,
-    /** `null` when the arity is not a literal, which Elixir does not check. */
+    /** `null` when the arity is not a literal, which Elixir does not check, or can't be told from the list of arguments. */
     val arity: Int?
 )
 
@@ -127,6 +131,17 @@ private fun moduleElement(element: PsiElement): PsiElement? =
 
 private fun extractArity(element: PsiElement): Int? = when (element) {
     is WholeNumber -> element.toBigInteger()?.toInt()
-    is ElixirList -> element.children.size
+    is ElixirList -> length(element)
     else -> null
+}
+
+/** The length of [list] after the elements [before] counts, or `null` where a tail or an `unquote_splicing` leaves it open. */
+private tailrec fun length(list: PsiElement, before: ArityInterval = ArityInterval.empty()): Int? {
+    ProgressManager.checkCanceled()
+
+    val elements = list.keywordElements() ?: return null
+    val tail = elements.lastOrNull() as? Pipe ?: return before.addArguments(elements.toTypedArray()).singleOrNull()
+    val written = elements.dropLast(1) + (tail.leftOperand() ?: return null)
+
+    return length(tail.rightOperand() ?: return null, before.addArguments(written.toTypedArray()))
 }
