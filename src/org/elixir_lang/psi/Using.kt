@@ -197,38 +197,27 @@ object Using {
                                     }
                                 }
 
+                                val walkApplied = { clause: PsiElement, clauseResolveState: ResolveState ->
+                                    val reached = clause is Call &&
+                                            CallDefinitionClause.capabilities(clause)?.remoteCallable == true
+
+                                    !reached || treeWalkUp(clause, useCall, clauseResolveState, keepProcessing)
+                                }
+
                                 accumlatedKeepProcessing = if (name != null) {
                                     Modular.callDefinitionClauseCallFoldWhile(
                                         modular,
                                         name,
                                         modularResolveState
-                                    ) { callDefinitionClauseCall, _, _, accResolveState ->
-                                        val finalContinue = treeWalkUp(
-                                            callDefinitionClauseCall,
-                                            useCall,
+                                    ) { clause, _, _, accResolveState ->
+                                        AccumulatorContinue(
                                             accResolveState,
-                                            keepProcessing
+                                            accResolveState.hasBeenVisited(clause) ||
+                                                    walkApplied(clause, accResolveState.putVisitedElement(clause))
                                         )
-                                        AccumulatorContinue(accResolveState, finalContinue)
                                     }.`continue`
                                 } else {
-                                    Modular.callDefinitionClauseCallWhile(
-                                        modular,
-                                        modularResolveState
-                                    ) { callDefinitionClauseCall, accResolveState ->
-                                        val capabilities = CallDefinitionClause.capabilities(callDefinitionClauseCall)
-
-                                        if (capabilities?.runtimeFunction == true) {
-                                            treeWalkUp(
-                                                callDefinitionClauseCall,
-                                                useCall,
-                                                accResolveState,
-                                                keepProcessing
-                                            )
-                                        } else {
-                                            true
-                                        }
-                                    }
+                                    Modular.callDefinitionClauseCallWhile(modular, modularResolveState, walkApplied)
                                 }
                             }
 
@@ -251,6 +240,7 @@ object Using {
                     val resolvedList: List<PsiElement> = if (reference is PsiPolyVariantReference) {
                         reference
                             .multiResolve(false)
+                            .filter { it.isValidResult }
                             .mapNotNull { it.element }
                     } else {
                         reference.resolve()?.let { listOf(it) } ?: emptyList()
