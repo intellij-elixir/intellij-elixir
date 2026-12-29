@@ -315,7 +315,7 @@
         <highlightErrorFilter implementation="org.elixir_lang.annotator.RejectedLetterErrorFilter"/>
         <highlightErrorFilter implementation="org.elixir_lang.file.TemplateDataErrorFilter"/>
         <daemon.highlightInfoFilter implementation="org.elixir_lang.injection.InterpolatedRegexErrorFilter"/>
-        <highlightErrorFilter implementation="org.elixir_lang.injection.InterpolatedRegexErrorFilter"/>
+        <defaultHighlightingSettingProvider implementation="org.elixir_lang.injection.InterpolatedRegexHighlightingSetting"/>
         <annotator implementationClass="org.elixir_lang.annotator.InvalidConstruct" language="Elixir"/>
         <annotator implementationClass="org.elixir_lang.annotator.VersionedSyntax" language="Elixir"/>
 

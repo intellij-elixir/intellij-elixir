@@ -8,6 +8,8 @@ import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.lang.injection.MultiHostInjector
 import com.intellij.lang.injection.MultiHostRegistrar
 import com.intellij.openapi.actionSystem.IdeActions
+import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiLanguageInjectionHost
@@ -402,7 +404,7 @@ class RegexSigilInjectionTest : InPlaceSymbolRenameTestCase() {
             "defmodule Test do\n  def test(c), do: ~r/aaaa#{\"b#{c}\"}d/\nend\n"
         )
 
-        assertEquals("aaaad", injectedRegExpText())
+        assertEquals("aaaainterpolation0d", injectedRegExpText())
     }
 
     fun testNestedInterpolationInRegexHeredocIsCutWhereItIs() {
@@ -411,7 +413,7 @@ class RegexSigilInjectionTest : InPlaceSymbolRenameTestCase() {
             "defmodule Test do\n  def test(c) do\n~r\"\"\"\naaaa#{\"b#{c}\"}d\n\"\"\"\n  end\nend\n"
         )
 
-        assertEquals("aaaad\n", injectedRegExpText())
+        assertEquals("aaaainterpolation0d\n", injectedRegExpText())
     }
 
     fun testPcreIsNotReported() = assertProblems(
@@ -437,7 +439,7 @@ class RegexSigilInjectionTest : InPlaceSymbolRenameTestCase() {
     }
 
     fun testASigilWithTextIsInjected() {
-        val wrong = listOf("~r/a#{y}/" to "a", "~L\"<p></p>\"" to "<p></p>").mapIndexedNotNull { index, (sigil, text) ->
+        val wrong = listOf("~r/a#{y}/" to "ainterpolation0", "~L\"<p></p>\"" to "<p></p>").mapIndexedNotNull { index, (sigil, text) ->
             myFixture.configureByText("w$index.ex", "x = $sigil\n")
             val injected = injectedTexts()
             if (injected == listOf(text)) null else "$sigil is filled with $injected"
@@ -475,13 +477,6 @@ class RegexSigilInjectionTest : InPlaceSymbolRenameTestCase() {
         assertTrue("Opened, then `x` typed and deleted twice:\n${wrong.joinToString("\n")}", wrong.isEmpty())
     }
 
-    fun testInterpolationInAClass() = assertNoErrors(
-        listOf(
-            "~r/[#{x}]+/", "~r/[^#{x}]/", "~r/#{x}+/", "~r/^[#{x}]+\\z/", "~r/\\x#{n}/", "~r\"\"\"\n[#{x}]+\n\"\"\"",
-            "~r/[a#{x}-z]/", "~r/(#{x})/",
-        )
-    )
-
     /** `\"""` is three quotes in the regex, each at its own place in the source. */
     fun testAnEscapedTerminatorInAHeredocClass() {
         enableRegExpInspections()
@@ -509,8 +504,90 @@ class RegexSigilInjectionTest : InPlaceSymbolRenameTestCase() {
         assertEmpty(failures.joinToString("\n"), failures)
     }
 
+    /**
+     * No error shows that the regex may not have: the platform reads a word for each interpolation, and where one can't
+     * stand for it the errors are hidden. No warning shows either: inspections don't run on such a regex.
+     */
+    fun testNoProblemBesideAnInterpolation() {
+        val regexes = listOf(
+            "foo #{x} bar", "(?:a|#{x})", "(?:#{x})", "(?:#{x})?", "(#{x})", "a|b#{x}", "#{x}|a", "#{x}|#{y}", "foo#{x}|foo#{y}",
+            "(a|#{x})", "(a#{x}|a)", "[#{x}]", "[^#{x}]", "[#{x}]+", "[.#{x}]", "[a\\-#{x}]", "[#{x}a]", "[#{x}#{y}]", "[a-#{x}]",
+            "[#{x}-a]", "[#{x}-z]", "[#{x}-#{y}]", "[a#{x}-z]", "[#{a}-#{b}#{c}-#{d}#{e}-#{f}#{g}-#{h}#{i}-z]", "[\\w#{x}a]#{x}",
+            "[\\\\#{x}]", "[[a]#{x}]", "[a[#{x}]]", "[#{x}\\s]", "[]#{x}]", "[^]#{x}]", "a{1,#{n}}", "a{#{n}}", "a{#{n},}",
+            "a{#{n},#{m}}", "a{#{n},5}", "a{#{n},1}", "a{0,#{n}}", "a{1,#{n}}b", ".{#{n}}", "[ab]{#{n}}", "(ab){#{n}}", "a\\{#{n}}",
+            "a{ #{n}}", "{#{x}}", "a|{#{x}}", "^{#{x}}", "({#{x}})", "(?:{#{x}})", "%{#{x}}", "(#{x})*", "(#{x})+", "^#{a}$", "(#{a})\\1", "#{a}\\1", "((a)#{x})", "#{x}+",
+            "#{x}*", "#{x}?", "#{x}{2}", "^[#{x}]+\\z", "\\x#{n}", "\\x{#{n}}", "\\p{#{c}}", "\\P{#{c}}", "\\p#{c}",
+            "\\\\#{m}", "\\\\x#{n}", "\\k<#{n}>", "\\k'#{n}'", "\\g{#{n}}", "(?<#{n}>a)", "(?'#{n}'a)",
+            "(?<#{n}>a)|(?<#{m}>b)", "(?P<#{n}>a)", "(?<n>a)\\k<#{n}>", "(?#{flags})a", "(?#{flags}:a)", "(?i)#{x}", "(?=#{x})",
+            "(?!#{x}).", "(?<=#{x})a", ".*#{x}.*", "#{x}.*?#{y}", "\\b#{x}\\b", "\\s+#{x}\\s+", "\\/#{x}\\/#{y}", "a|a#{x}",
+            "a#{x}|a#{x}", "#{x}{#{n}}", "^(#{a}|#{b})$", "(#{a}|b|#{c})",
+            // What the grammar wants inside a class, braces, an escape or a verb, only the running code knows
+            "[a-#{x}-z]", "[a-#{x}-]", "[\\x{4E00}-\\x{#{hi}}]", "[a-\\x{#{hi}}]", "[\\x{#{lo}}-9]", "[[:#{class}:]]",
+            "[[:^#{c}:]]", "a{1000,#{n}}", "\\x{4#{d}}", "\\p{L#{c}}", "\\u#{h}", "\\N{U+#{h}}", "\\o{#{n}}",
+            "(a)\\g#{n}", "(a)\\g{-#{n}}", "(a)\\g-#{n}", "(?(#{n})a|b)", "(?&#{name})", "(?P>#{name})", "(*#{verb})a",
+            "\\Q#{x}\\E",
+            // A `[` in a class opens none
+            "[[](?<#{n}>a)", "[^[](?<#{n}>a)", "[^[](?#{flags})a",
+            // The platform would warn about each of these
+            "foo  bar#{x}", "(foo  bar)#{x}", "(?:a|b)#{x}", "(a|b)#{x}", "(?:ab)#{x}", "[a#{x}a]", "[a]#{x}",
+            "a{0,1}#{n}", "a#{x}{0,1}", "foo\\-bar#{x}", "foo\\.bar#{x}\\-", "(foo\\-bar  z)#{x}", "^#{a}^b",
+            // and, where an element that starts on a placeholder holds the warning, would log an internal error
+            "x#{a}b  c", "(#{a}b  c)", "a|#{a}  c", "#{a}b#{c}d  e",
+        )
+        val sigils = regexes.map { "~r/$it/" } +
+            listOf("(?: #{x} | b )", "a  b # c #{x}", "  #{x}  # comment", "[#{x}]  # \\w", "a  #{x}", "a # [\n(?<#{n}>b)").map { "~r/$it/x" } +
+            // The sigil's `\]` is a `]` in the regex, which ends the class
+            listOf("~r[[a\\](?<#{n}>b)]") +
+            listOf("[#{x}]+", "a #{a}\nb  c", "a #{a} d\nb  c", "a #{a}\nb #{d}\ne  c").map { "~r\"\"\"\n$it\n\"\"\"" }
+
+        assertProblems(expected = false, sigils)
+    }
+
+    fun testATrueErrorBesideAnInterpolationShows() {
+        val wrong = listOf(
+            "~r/#{a}\\1[/", "~r/#{a}(b/", "~r/#{a}\\1[z-a]/", "~r/#{a}{3,2}/", "~r/\\1\\p{Nope}#{a}/",
+            // After these an interpolation is a part of its own
+            "~r/\\b#{x}(/", "~r/\\d#{x}(/", "~r/[a]#{x}(/", "~r/[{]#{x}(/", "~r/[^{]+#{x}(/", "~r/[(*]#{x}(/",
+            "~r\"\"\"\n(a)\\1\n#{x}(\n\"\"\"",
+        ).mapIndexedNotNull { index, sigil ->
+            myFixture.configureByText("t$index.ex", "x = $sigil\n")
+            val shown = errors()
+
+            "$sigil shows $shown".takeIf { shown.size != 1 || "reference" in shown.single() }
+        }
+
+        assertTrue("One error, on no reference:\n${wrong.joinToString("\n")}", wrong.isEmpty())
+    }
+
+    /** The regex annotator's warnings are no inspection's. This one is true whatever the value. */
+    fun testAnAnnotatorWarningBesideAnInterpolation() {
+        myFixture.configureByText("t.ex", "x = ~r/((#{x}))/\n")
+
+        assertEquals(listOf("Redundant group nesting", "Redundant group nesting"), problems())
+    }
+
+    /** Whether the inspections run is asked anew, as the platform updates the injected file it has. */
+    fun testWarningsFollowAnInterpolationThatIsTypedAndDeleted() {
+        enableRegExpInspections()
+        val plain = "x = ~r/a  b/\n"
+        val interpolated = "x = ~r/a  b#{y}/\n"
+        fun problemsAfter(text: String): Int {
+            WriteCommandAction.runWriteCommandAction(project) { myFixture.editor.document.setText(text) }
+            PsiDocumentManager.getInstance(project).commitAllDocuments()
+
+            return problems().size
+        }
+
+        val shown = listOf(plain to interpolated, interpolated to plain).mapIndexed { index, (first, second) ->
+            myFixture.configureByText("i$index.ex", first)
+            listOf(problems().size, problemsAfter(second), problemsAfter(first))
+        }
+
+        assertEquals("plain first, then interpolated first", listOf(listOf(1, 0, 1), listOf(0, 1, 0)), shown)
+    }
+
     fun testErrorsReturnWhenTheInterpolationIsDeleted() {
-        myFixture.configureByText("t.ex", "x = ~r/a(#{x}<caret>/\n")
+        myFixture.configureByText("t.ex", "x = ~r/\\1#{x}<caret>/\n")
         assertEmpty("With the interpolation", errors())
 
         repeat("#{x}".length) { myFixture.type('\b') }
