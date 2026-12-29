@@ -1247,7 +1247,7 @@ class SdkChoiceTest : HeavyTestCase() {
         val parent = object : JPanel() {
             override fun getParent(): Container? = if (open) window else null
         }
-        val chooser = SdkChoice { _, _, _, _, _ ->
+        val chooser = SdkChoice { _, _, _, _, _, _ ->
             open = false
             SdkRowsAnswer(null, emptyMap(), null, use = ToolManagerUseAnswer(toolManager, environment = false, listOf(PinsTarget.OfModule(module, pins))))
         }

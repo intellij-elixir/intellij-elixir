@@ -33,6 +33,7 @@ import kotlinx.coroutines.withContext
 import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkVersionsStore
+import org.elixir_lang.sdk.condition.ProjectSdkAnswer
 import org.elixir_lang.sdk.condition.ProjectSdkConditions
 import org.elixir_lang.sdk.condition.actingWindow
 import org.elixir_lang.sdk.condition.byName
@@ -459,25 +460,60 @@ sealed interface RowPick {
 @Suppress("UnstableApiUsage") // Project.getEelDescriptor is experimental.
 @Service
 class SdkChoice internal constructor(
-    private val dialog: Dialog = Dialog { project, modules, parent, focus, pinsFirst ->
-        SdkRowsDialog(project, project.getEelDescriptor(), parent, modules, focus, pinsFirst).showAndAnswer()
+    private val dialog: Dialog = Dialog { project, modules, parent, focus, pinsFirst, umbrellaRoots ->
+        SdkRowsDialog(project, project.getEelDescriptor(), umbrellaRoots, parent, modules, focus, pinsFirst).showAndAnswer()
     },
 ) {
     internal fun interface Dialog {
-        /** Shows the rows asked for [modules], focused by [focus], and answers what OK picked, or null on Cancel. */
-        fun show(project: Project, modules: List<Module>, parent: Component?, focus: Module?, pinsFirst: Boolean): SdkRowsAnswer?
+        /**
+         * Shows the rows asked for [modules], focused by [focus], with [umbrellaRoots] as [ProjectSdkAnswer.umbrellaRoots]
+         * holds them, and answers what OK picked, or null on Cancel.
+         */
+        fun show(
+            project: Project,
+            modules: List<Module>,
+            parent: Component?,
+            focus: Module?,
+            pinsFirst: Boolean,
+            umbrellaRoots: Map<String, String>,
+        ): SdkRowsAnswer?
     }
 
     /**
      * Asks for the Elixir SDK of every Elixir module, [modules] being those that asked, with [focus]'s row first and
      * focused, and writes the rows changed: the Project SDK row first, then each module's. With [pinsFirst], the rows
-     * [modules]' picks are made in open on their tool manager's entry, also over an SDK of their own.
+     * [modules]' picks are made in open on their tool manager's entry, also over an SDK of their own. Before the first
+     * scan has read which modules are an umbrella's apps, the chooser opens later, once it has, for the modules still
+     * there; a later ask takes the place of one that waits.
      */
     @RequiresEdt
     fun ask(project: Project, modules: List<Module>, parent: Component? = null, focus: Module? = null, pinsFirst: Boolean = false) {
+        val wait = project.service<SdkChoiceWait>()
+        wait.cancel()
+        val latest = project.service<ProjectSdkConditions>().latest.value
+        // An app and its root are two modules, so one module is in no umbrella.
+        if (latest != null || rowModules(project, modules, focus).size < 2) {
+            open(project, modules, parent, focus, pinsFirst, latest?.umbrellaRoots.orEmpty())
+            return
+        }
+        wait.start(parent) { answer ->
+            val left = modules.filterNot(Module::isDisposed).ifEmpty { return@start }
+            // A dialog can't open over a component that no longer shows.
+            open(project, left, parent?.takeIf(Component::isShowing), focus?.takeUnless(Module::isDisposed), pinsFirst, answer.umbrellaRoots)
+        }
+    }
+
+    private fun open(
+        project: Project,
+        modules: List<Module>,
+        parent: Component?,
+        focus: Module?,
+        pinsFirst: Boolean,
+        umbrellaRoots: Map<String, String>,
+    ) {
         // Read first, as the parent can have left its window by OK.
         val acting = actingWindow(project, parent)
-        writeAnswer(project, dialog.show(project, modules, parent, focus, pinsFirst) ?: return, acting)
+        writeAnswer(project, dialog.show(project, modules, parent, focus, pinsFirst, umbrellaRoots) ?: return, acting)
     }
 
     companion object {

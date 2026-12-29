@@ -32,7 +32,7 @@ internal class RecordedChooser(disposable: Disposable, answer: (SdkChoiceState) 
 
     init {
         val application = ApplicationManager.getApplication()
-        val chooser = SdkChoice { project, modules, parent, focus, pinsFirst ->
+        val chooser = SdkChoice { project, modules, parent, focus, pinsFirst, _ ->
             chooserAsked += modules
             chooserParents += parent
             chooserFocused += focus

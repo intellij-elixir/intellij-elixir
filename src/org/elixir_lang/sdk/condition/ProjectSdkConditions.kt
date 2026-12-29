@@ -87,7 +87,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * that runs whose classpath is broken, by its name; the folders not marked as Mix marks them, unless
  * the user asked not to be told in this project; while a module's condition [isElixirSdkNotValid],
  * [SdkConditions.onlyWorkingElixirSdk]; whom deleting an SDK left without one; [SdkConditions.subjects];
- * [SdkConditions.splits]; and the [PinDrift] each module is told of, by its name.
+ * [SdkConditions.umbrellaRoots], by name; [SdkConditions.splits]; and the [PinDrift] each module is told of, by its name.
  */
 data class ProjectSdkAnswer(
     val modules: Map<String, SdkCondition>,
@@ -96,6 +96,7 @@ data class ProjectSdkAnswer(
     val onlyWorkingElixirSdk: String?,
     val deletions: Deletions = Deletions(),
     val subjects: Map<String, String> = emptyMap(),
+    val umbrellaRoots: Map<String, String> = emptyMap(),
     val splits: List<UmbrellaSplit>,
     val drift: Map<String, PinDrift>,
 )
@@ -366,7 +367,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         withContext(Dispatchers.IO) { MixProject.refreshUmbrellaApps(project, mixRoots) }
         val previousMixFolders = publishedMixFolders
         val previousDepsChecked = publishedDepsChecked
-        val (modules, folderMarks, onlyWorkingElixirSdk, deletions, subjects, splits, drift) = readAction {
+        val (modules, folderMarks, onlyWorkingElixirSdk, deletions, subjects, umbrellaRoots, splits, drift) = readAction {
             // Whatever folder marks are asked: the deps sync reads it.
             mixFolders = Umbrellas.mixFoldersOf(project, project.validContentRoots())
             depsChecked = MixEventClassifier.depsCheckedOf(project)
@@ -397,6 +398,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
                 else SdkConditions.onlyWorkingElixirSdk(project),
                 deletions,
                 subjects,
+                roots.entries.associate { (app, root) -> app.name to root.name },
                 splits,
                 drift(modules, subjects, splits),
             )
@@ -408,6 +410,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             onlyWorkingElixirSdk,
             deletions,
             subjects,
+            umbrellaRoots,
             splits,
             drift,
         )
@@ -555,6 +558,7 @@ private data class Scanned(
     val onlyWorkingElixirSdk: String?,
     val deletions: Deletions,
     val subjects: Map<String, String>,
+    val umbrellaRoots: Map<String, String>,
     val splits: List<UmbrellaSplit>,
     val drift: Map<String, PinDrift>,
 )

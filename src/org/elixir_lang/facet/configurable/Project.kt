@@ -50,7 +50,6 @@ class Project(project: Project) :
         ElixirSdkAssignment.target(module) == ElixirSdkAssignment.Target.FACET && module !in roots
 
     override fun createComponent(): JComponent {
-        // Settings makes a page inside a read action, where the chooser's modal progress can't run.
         roots = ReadAction.computeBlocking<Map<Module, Module>, Throwable> {
             ElixirSdkAssignment.appRoots(ModuleManager.getInstance(project).modules.asList())
         }

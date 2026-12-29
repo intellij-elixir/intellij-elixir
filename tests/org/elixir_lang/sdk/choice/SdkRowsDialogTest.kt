@@ -1,6 +1,7 @@
 package org.elixir_lang.sdk.choice
 
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.ProjectJdkTable
@@ -39,8 +40,10 @@ import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.condition.OTP_MISMATCH
+import org.elixir_lang.sdk.condition.ProjectSdkConditions
 import org.elixir_lang.sdk.condition.otpMismatched
 import org.elixir_lang.sdk.condition.readOtpMismatch
+import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
 import org.elixir_lang.sdk.elixir.ProjectStructureSdkPage
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
@@ -2377,7 +2380,7 @@ class SdkRowsDialogSmallIdeTest : SmallIdeFacetHeavyTestCase() {
     }
 }
 
-/** The rows dialog over [project], on [machine], for [modules], focused by [focus], disposed with [disposable]. */
+/** The rows dialog over [project], on [machine], with its umbrellas, for [modules], focused by [focus], disposed with [disposable]. */
 @Suppress("UnstableApiUsage") // Project.getEelDescriptor is experimental.
 private fun rowsDialog(
     project: Project,
@@ -2386,7 +2389,12 @@ private fun rowsDialog(
     focus: Module?,
     pinsFirst: Boolean = false,
     machine: EelDescriptor = project.getEelDescriptor(),
-): SdkRowsDialog = SdkRowsDialog(project, machine, null, modules, focus, pinsFirst).also { Disposer.register(disposable, it.disposable) }
+    umbrellaRoots: Map<String, String> = umbrellaRootsOf(rowModules(project, modules, focus)),
+): SdkRowsDialog = SdkRowsDialog(project, machine, umbrellaRoots, null, modules, focus, pinsFirst).also { Disposer.register(disposable, it.disposable) }
+
+/** The umbrellas among [modules], as a scan now would hold them. */
+private fun umbrellaRootsOf(modules: List<Module>): Map<String, String> =
+    ElixirSdkAssignment.appRoots(modules).entries.associate { (app, root) -> app.name to root.name }
 
 /**
  * Asks [project]'s chooser for [modules], focused by [focus], its rows dialog driven by [gestures] then closed by OK, or
@@ -2402,8 +2410,10 @@ private fun askRows(
     gestures: SdkRowsDialog.() -> Unit = {},
 ): SdkRowsAnswer? {
     var answered: SdkRowsAnswer? = null
-    SdkChoice { _, askedFor, _, focused, onPins ->
-        rowsDialog(project, disposable, askedFor, focused, onPins).run {
+    // Until a scan has answered, the chooser opens later.
+    if (rowModules(project, modules, focus).size > 1) runSuspendOnPooledThread { project.service<ProjectSdkConditions>().rescan() }
+    SdkChoice { _, askedFor, _, focused, onPins, umbrellaRoots ->
+        rowsDialog(project, disposable, askedFor, focused, onPins, umbrellaRoots = umbrellaRoots).run {
             gestures()
             if (ok) clickOk() else doCancelAction()
             answer.also { answered = it }

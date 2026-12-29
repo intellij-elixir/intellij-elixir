@@ -66,6 +66,7 @@ class InspectionRefusalTest : InspectionTestCase() {
         val hub = app("hub")
         val alpha = app("alpha")
         val chooser = RecordedChooser(testRootDisposable)
+        rescan(project)
 
         val notice = runNotice(Credo::class)
 
