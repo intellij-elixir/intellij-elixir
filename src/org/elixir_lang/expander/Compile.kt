@@ -515,6 +515,10 @@ internal class BodyValues(
         (if (unit) null else ranGave(node, run))
             ?: recorded(Interpreter.body(node, bindings, state, env, run, declinesTooDeep = !unit, use), node, run)
 
+    /** [Interpreter.bindUncalled] of [patterns], of `fn`s in the body, into [bindings]. */
+    fun bindUncalled(patterns: List<ElixirAst>, bindings: HashMap<Binding, OtpErlangObject>, run: Run) =
+        Interpreter.bindUncalled(patterns, bindings, module, run)
+
     /**
      * The match [node], a statement of the body, run where the body runs it, binding into [bindings].
      */
@@ -1300,7 +1304,7 @@ internal fun compilePending(run: Run): Walked {
                 null
             }
             is Pending.Match -> run.stoppedIfTooDeep(pending.node, null) {
-                stepping.reached(reaching(pending, values, run, ::step, stopsAt) { matched(pending, values, run, bindings) }, pending.node)
+                stepping.reached(reaching(pending, values, run, bindings, ::step, stopsAt) { matched(pending, values, run, bindings) }, pending.node)
             }
             is Pending.Check -> {
                 ordered = pending.ordered
@@ -1308,7 +1312,7 @@ internal fun compilePending(run: Run): Walked {
                 pending.check()
             }
             is Pending.Statement -> run.stoppedIfTooDeep(pending.node, null) {
-                stepping.reached(reaching(pending, values, run, ::step, stopsAt) { ran(pending, values, run, bindings) }, pending.node)
+                stepping.reached(reaching(pending, values, run, bindings, ::step, stopsAt) { ran(pending, values, run, bindings) }, pending.node)
             }
             // The file has no table, so an effect here only holds what a macro's output queued, which runs in turn.
             is Pending.Effect -> {
@@ -1452,18 +1456,19 @@ private class Reached(private val evaluated: Evaluated?, val certain: Boolean, v
 }
 
 /**
- * [pending], a statement, [evaluate]d with each of its [Pending.inner] units registered for the evaluator to [step]
- * where it reaches the unit's node, from the bindings it has there: as a statement where [pending] is one, else as it
- * is, and a stop in one is at [stopsAt] where that is given, the statement whose run the walk didn't follow. A unit
- * the evaluator didn't reach is dropped where the statement gave a value or raised: Elixir never ran it, unless an
- * `fn` the evaluator never called holds it, which Elixir may call later, so the unit is stepped unordered from the
- * body's own bindings. A unit reached after the evaluator declined an iteration of a loop it went on with may never
- * run: the statement's outcome isn't Elixir's for certain.
+ * [pending], a statement, [evaluate]d from [bindings] with each of its [Pending.inner] units registered for the
+ * evaluator to [step] where it reaches the unit's node, from the bindings it has there: as a statement where [pending]
+ * is one, else as it is, and a stop in one is at [stopsAt] where that is given, the statement whose run the walk didn't
+ * follow. A unit the evaluator didn't reach is dropped where the statement gave a value or raised: Elixir never ran it,
+ * unless an `fn` the evaluator never called holds it, which Elixir may call later, so the unit is stepped unordered
+ * from the statement's bindings ([uncalled]). A unit reached after the evaluator declined an iteration of a loop it
+ * went on with may never run: the statement's outcome isn't Elixir's for certain.
  */
 private fun reaching(
     pending: Pending,
     values: BodyValues,
     run: Run,
+    bindings: HashMap<Binding, OtpErlangObject>,
     step: (Pending, HashMap<Binding, OtpErlangObject>, ElixirAst?) -> Stepped,
     stopsAt: ElixirAst?,
     evaluate: () -> Evaluated,
@@ -1487,7 +1492,7 @@ private fun reaching(
     for (unit in inner) {
         val site = unit.site
 
-        callbacks[unit] = { bindings ->
+        callbacks[unit] = { unitBindings ->
             // In a config read compiling no module, a unit runs: the read joins the config it writes. One that only
             // reads a variable writes nothing, so it runs in any code.
             if (!unit.readsVariable && (run.config == null || run.compiling.isNotEmpty())) run.unjoined("a unit")
@@ -1499,7 +1504,7 @@ private fun reaching(
             run.reached.remove(site)
 
             try {
-                val stepped = step(if (statement) unit.asStatement() else unit, bindings, stopsAt)
+                val stepped = step(if (statement) unit.asStatement() else unit, unitBindings, stopsAt)
 
                 // In code that may not run, the unit ends the code holding it ([Run.unjoined]), not the body's run.
                 if (stepped.ends) {
@@ -1622,7 +1627,7 @@ private fun reaching(
 
             if (pastRaise) run.pastRaise = true
             try {
-                !unit.runsOnlyWhereReached && step(unit, values.bindings, stopsAt ?: pending.site).ends
+                !unit.runsOnlyWhereReached && step(unit, uncalled(unit, unrun, bindings, values, run), stopsAt ?: pending.site).ends
             } catch (declined: Declined) {
                 // A unit the walk runs outside the evaluator, as a module is, declines there itself.
                 if (!pastRaise) throw declined
@@ -1635,6 +1640,28 @@ private fun reaching(
     }
 
     return if (ended) Reached(null, false) else Reached(evaluated, certain, raise)
+}
+
+/**
+ * What [unit] reads where no call runs the `fn` that holds it: [bindings], and a value not known for each parameter of
+ * its `fn`s, and for each variable a match binds that is another of [units] and runs only where a call reaches it.
+ */
+private fun uncalled(
+    unit: Pending,
+    units: List<Pending>,
+    bindings: HashMap<Binding, OtpErlangObject>,
+    values: BodyValues,
+    run: Run,
+): HashMap<Binding, OtpErlangObject> {
+    val fns = generateSequence(values.statements.holderOf(unit.site), values.statements::holderOf).toList()
+
+    if (fns.isEmpty()) return bindings
+
+    val own = unit.inner.nested()
+    val matches = units.filter { it is Pending.Match && it.runsOnlyWhereReached && it !in own }.map { (it.site as ElixirAst.Call).arguments!![0] }
+    val parameters = fns.flatMap { fn -> (fn as ElixirAst.Call).arguments!!.map { (it as ElixirAst.Call).arguments!![0] } }
+
+    return HashMap(bindings).also { values.bindUncalled(parameters + matches, it, run) }
 }
 
 /** Whether the unit is a statement of a body the walk follows that holds no unit: it runs only where the evaluator reaches it. */
@@ -1950,7 +1977,7 @@ private fun compile(
                 null
             } else {
                 run.stoppedIfTooDeep(pending.node, name) {
-                    stepping.reached(reaching(pending, values, run, ::reach, stopsAt) { matched(pending, values, run, bindings) }, pending.node)
+                    stepping.reached(reaching(pending, values, run, bindings, ::reach, stopsAt) { matched(pending, values, run, bindings) }, pending.node)
                 }
             }
             is Pending.Check -> {
@@ -1962,7 +1989,7 @@ private fun compile(
                 null
             } else {
                 run.stoppedIfTooDeep(pending.node, name) {
-                    stepping.reached(reaching(pending, values, run, ::reach, stopsAt) { ran(pending, values, run, bindings) }, pending.node)
+                    stepping.reached(reaching(pending, values, run, bindings, ::reach, stopsAt) { ran(pending, values, run, bindings) }, pending.node)
                 }
             }
             is Pending.Effect -> run.stoppedIfTooDeep(pending.node, name) {

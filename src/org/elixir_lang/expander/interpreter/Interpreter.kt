@@ -161,6 +161,14 @@ internal object Interpreter {
     }
 
     /**
+     * [patterns], of an `fn` in [module]'s body, or the file's top level where that is `null`, that no call has run:
+     * each variable they bind that [values] doesn't hold isn't known.
+     */
+    fun bindUncalled(patterns: List<ElixirAst>, values: HashMap<Binding, OtpErlangObject>, module: String?, run: Run) {
+        Frame(run.bodyClauses(module), values).bindUnknownOf(patterns.map(run::bodyTree), ModuleUnknown)
+    }
+
+    /**
      * [pattern], of the match [node] in a module body or the file's top level, matched against [value], binding into
      * [values].
      */

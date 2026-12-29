@@ -3467,7 +3467,7 @@ class ProjectModulesTest : PlatformTestCase() {
             // An `fn` a call ran and then kept, in its value or a binding, defines where it is called later, with a name the walk can't produce.
             Triple("fn-kept-expander-unreadable", "f = Enum.reduce([:a], fn x -> def unquote(x)(), do: 1 end, fn x, g -> g.(x); g end)\n  f.(:b)", "Unreadable Stopped"),
             // An `fn` a match in a followed body binds is kept, whether or not that run called it.
-            Triple("for-fn-entered-earlier-expander-unreadable", "for x <- [:a, :b] do\n    f = Enum.reduce(if(x == :a, do: [1], else: []), fn -> def unquote(x)(), do: 1 end, fn _, g -> g.(); g end)\n    f.()\n  end", "Unreadable Stopped"),
+            Triple("for-fn-entered-earlier-expander-unreadable", "for x <- [:a, :b] do\n    f = Enum.reduce(if(x == :a, do: [1], else: []), fn -> def unquote(x)(), do: 1 end, fn _, g -> g.(); g end)\n    f.()\n  end", "Unreadable Compiled"),
             // An `fn` a nested statement returns, kept by the statement around it, defines where it is called later.
             Triple("if-fn-kept-expander-unreadable", "f = if true, do: Enum.reduce([:a], fn y -> def unquote(y)(), do: 1 end, fn z, g -> g.(z); g end)\n  f.(:b)", "Unreadable Stopped"),
             Triple("for-fn-kept-expander-unreadable", "f = for _ <- [1], do: Enum.reduce([:a], fn y -> def unquote(y)(), do: 1 end, fn z, g -> g.(z); g end)\n  hd(f).(:b)", "Unreadable Stopped"),
@@ -3484,8 +3484,8 @@ class ProjectModulesTest : PlatformTestCase() {
             Triple("each-case-loaded", "Enum.each([:b], fn x -> case x do :a -> def g, do: 1; _ -> :ok end end)\n  def h, do: 1", "Present [h/0] Compiled"),
             Triple("reduce-clause-loaded", "Enum.reduce([1], fn :a -> :ok; :b -> def g, do: 1 end, fn _, acc -> acc.(:a); acc end)", "Present [] Compiled"),
             // An `fn` entered in an earlier run of the statement wasn't entered in this one, which kept it uncalled.
-            Triple("reduce-fn-entered-earlier-expander-unreadable", "Enum.reduce([{:a, [1]}, {:b, []}, :call], nil, fn\n    :call, g -> g.(); g\n    {n, l}, _ -> Enum.reduce(l, fn -> def unquote(n)(), do: 1 end, fn _, g -> g.(); g end)\n  end)", "Unreadable Stopped"),
-            Triple("reduce-for-fns-called-later-expander-unreadable", "Enum.reduce([1, 2], nil, fn\n    1, nil -> for x <- [:a, :b], do: Enum.reduce(if(x == :a, do: [1], else: []), fn -> def unquote(x)(), do: 1 end, fn _, g -> g.(); g end)\n    2, fs -> Enum.each(fs, fn f -> f.() end)\n  end)", "Unreadable Stopped"),
+            Triple("reduce-fn-entered-earlier-expander-unreadable", "Enum.reduce([{:a, [1]}, {:b, []}, :call], nil, fn\n    :call, g -> g.(); g\n    {n, l}, _ -> Enum.reduce(l, fn -> def unquote(n)(), do: 1 end, fn _, g -> g.(); g end)\n  end)", "Unreadable Compiled"),
+            Triple("reduce-for-fns-called-later-expander-unreadable", "Enum.reduce([1, 2], nil, fn\n    1, nil -> for x <- [:a, :b], do: Enum.reduce(if(x == :a, do: [1], else: []), fn -> def unquote(x)(), do: 1 end, fn _, g -> g.(); g end)\n    2, fs -> Enum.each(fs, fn f -> f.() end)\n  end)", "Unreadable Compiled"),
             // A match whose value the match around it takes keeps that value.
             Triple("nested-match-fn-kept-expander-unreadable", "y = (_ = Enum.reduce([:a], fn x -> def unquote(x)(), do: 1 end, fn x, g -> g.(x); g end))\n  y.(:b)", "Unreadable Stopped"),
             Triple("nested-match-if-fn-kept-expander-unreadable", "y = (_ = if true, do: Enum.reduce([:a], fn x -> def unquote(x)(), do: 1 end, fn x, g -> g.(x); g end))\n  y.(:b)", "Unreadable Stopped"),

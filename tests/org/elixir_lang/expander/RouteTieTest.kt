@@ -134,6 +134,18 @@ class RouteTieTest : HeavyTestCase() {
     /** A print in a router's body, before its `use` or in a macro it calls leaves every route known. */
     fun testARouterThatPrintsEndsAsElixirsCompileDoes() = assertEndsAsElixirsCompileDoes("routers/route_tie_printing_routers.ex")
 
+    /**
+     * Past a declined statement, the body of Phoenix's `add_resources`, an `fn` its `use` binds, runs with its `resource`
+     * unknown, as no call has given it one, so a module that Elixir compiles stops there.
+     */
+    fun testAnFnAfterADeclinedStatementRunsWithUnknownParameters() {
+        val compiled = routeTie.getOrThrow() ?: return
+        val corpus = ExpanderProgress.setUp(project, module, testRootDisposable, compiled.project).also { corpus = it }
+        val psi = corpus.psi(compiled.project, "routers/route_tie_declined_router.ex")
+
+        assertEquals("an unknown value in #Unknown.singleton", expansion(ProjectModules(project), psi).modules.single().written?.declined)
+    }
+
     /** Phoenix unquotes a pipeline's plugs, with their options, into the body of the function it defines for it. */
     fun testARouterWithAPlugOptionReadAtRunTimeEndsAsElixirsCompileDoes() =
         assertEndsAsElixirsCompileDoes("routers/route_tie_run_time_option_routers.ex")
