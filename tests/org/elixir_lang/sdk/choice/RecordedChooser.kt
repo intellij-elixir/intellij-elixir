@@ -19,11 +19,12 @@ import org.elixir_lang.sdk.elixir.SettingsPage
 import java.awt.Component
 
 /**
- * What the chooser was asked for, over what, the row it focused and whether it opened on the pins, answered by [answer]
- * for every module asked, Cancel unless given, and the settings pages opened, until [disposable] goes. [answer] picks from
- * the table's Elixir SDKs as a chooser's state lists them.
+ * What the chooser was asked for, over what, the row it focused and whether it opened on the pins, and the settings pages
+ * opened, until [disposable] goes. It is cancelled, or, given [pick], picks that Elixir SDK in the row of every module
+ * asked for and presses OK.
  */
-internal class RecordedChooser(disposable: Disposable, answer: (SdkChoiceState) -> SdkChoiceEntry? = { null }) {
+@Suppress("UnstableApiUsage") // Project.getEelDescriptor is experimental.
+internal class RecordedChooser(disposable: Disposable, var pick: String? = null) {
     val chooserAsked = mutableListOf<List<Module>>()
     val chooserParents = mutableListOf<Component?>()
     val chooserFocused = mutableListOf<Module?>()
@@ -32,16 +33,18 @@ internal class RecordedChooser(disposable: Disposable, answer: (SdkChoiceState) 
 
     init {
         val application = ApplicationManager.getApplication()
-        val chooser = SdkChoice { project, modules, parent, focus, pinsFirst, _ ->
+        val chooser = SdkChoice { project, modules, parent, focus, pinsFirst, umbrellaRoots ->
             chooserAsked += modules
             chooserParents += parent
             chooserFocused += focus
             chooserPinsFirst += pinsFirst
-            val state = inProjectState(project, project.getEelDescriptor(), emptyList())
-            try {
-                answer(state)?.let { entry -> SdkRowsAnswer(null, modules.associateWith { RowPick.Own(entry.sdk) }, null) }
-            } finally {
-                Disposer.dispose(state)
+            pick?.let { name ->
+                SdkRowsDialog(project, project.getEelDescriptor(), umbrellaRoots, null, modules, focus, pinsFirst).run {
+                    Disposer.register(disposable, this.disposable)
+                    for (row in sdkRows.moduleRows) if (row.module in modules) row.pick(name)
+                    clickOk()
+                    answer
+                }
             }
         }
         application.replaceService(SdkChoice::class.java, chooser, disposable)

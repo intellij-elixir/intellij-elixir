@@ -45,10 +45,10 @@ import org.elixir_lang.sdk.choice.pickAndNext
 import org.elixir_lang.sdk.choice.sdkRows
 import org.elixir_lang.sdk.choice.settingsChanges
 import org.elixir_lang.sdk.choice.takeTheEntry
+import org.elixir_lang.sdk.choice.toolManagerState
 import org.elixir_lang.sdk.choice.waitForEntry
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
-import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.elixirSdksAt
 import org.elixir_lang.trust.trustFolder
 import org.elixir_lang.trust.untrusted
@@ -144,7 +144,7 @@ class ElixirProjectStructureDetectorStepTest : HeavyTestCase() {
         builder.commit(project, null, null)
 
         assertEquals(listOf(elixirSdksAt(elixirHome)), heard)
-        assertTrue(ToolManagerSettings.getInstance(project).isChosen(toolManager))
+        assertEquals(toolManager.name, toolManagerState(project).chosen)
     }
 
     fun testInAnOpenProjectTheToolManagerAndItsEnvironmentAreSaved() {

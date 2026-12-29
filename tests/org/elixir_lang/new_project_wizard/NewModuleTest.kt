@@ -50,11 +50,11 @@ import org.elixir_lang.sdk.choice.listed
 import org.elixir_lang.sdk.choice.pick
 import org.elixir_lang.sdk.choice.replaceToolManagerEnvironments
 import org.elixir_lang.sdk.choice.settingsChanges
+import org.elixir_lang.sdk.choice.toolManagerState
 import org.elixir_lang.sdk.choice.waitFor
 import org.elixir_lang.sdk.condition.cantRunNotices
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
-import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.elixirSdksAt
 import org.elixir_lang.tool_manager.pairedElixir
 import org.elixir_lang.tool_manager.registeredErlang
@@ -395,7 +395,7 @@ class NewModuleTest : HeavyTestCase() {
         val made = wizard.commit()
 
         assertEquals(elixirSdksAt(elixirHome), listOfNotNull(ModuleRootManager.getInstance(made).sdk))
-        assertTrue(ToolManagerSettings.getInstance(project).isChosen(toolManager))
+        assertEquals(toolManager.name, toolManagerState(project).chosen)
     }
 
     /**
@@ -436,7 +436,7 @@ class NewModuleTest : HeavyTestCase() {
 
         assertTrue(lines.joinToString("\n"), TOOL_MANAGER_PROBE_LINE in lines)
         assertEquals(listOf(Path.of(wizard.location)), askedAbout)
-        assertFalse("adopted before the module is made", ToolManagerSettings.getInstance(project).isChosen(toolManager))
+        assertFalse("adopted before the module is made", toolManagerState(project).chosen == toolManager.name)
     }
 
     private fun newProject() = WizardContext(null, Disposer.newDisposable(testRootDisposable))

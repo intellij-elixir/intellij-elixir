@@ -20,8 +20,10 @@ import org.elixir_lang.junit.capturedNotifications
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.RecordedChooser
+import org.elixir_lang.sdk.choice.RowPick
 import org.elixir_lang.sdk.choice.ScriptedSdkDialog
-import org.elixir_lang.sdk.choice.writePick
+import org.elixir_lang.sdk.choice.SdkRowsAnswer
+import org.elixir_lang.sdk.choice.writeAnswer
 import org.elixir_lang.sdk.condition.click
 import org.elixir_lang.sdk.condition.rescan
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
@@ -788,7 +790,7 @@ class ConfigureFromPinsTest : HeavyTestCase() {
     }
 
     /** Gives [module] [picked], as the chooser does. */
-    private fun pick(module: Module) = writePick(project, listOf(module), picked, optIns = null)
+    private fun pick(module: Module) = writeAnswer(project, SdkRowsAnswer(null, mapOf(module to RowPick.Own(picked)), null))
 
     /** Configures [target], runs [meanwhile] before the flow can write, and waits for its end. */
     private fun configureWhile(target: PinsTarget, meanwhile: () -> Unit) {

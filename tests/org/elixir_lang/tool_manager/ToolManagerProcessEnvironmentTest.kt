@@ -15,8 +15,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * The environment the plugin's processes get from the tool managers: the project's settings, and the opt-ins a wizard's
- * chooser ticked but has not adopted yet, since a wizard starts `mix` before it adopts them.
+ * The environment the plugin's processes get from the tool managers: the project's settings, and a wizard's opt-ins,
+ * pending as it starts `mix` before the project adopts them.
  */
 class ToolManagerProcessEnvironmentTest : PlatformTestCase() {
     private lateinit var saved: ToolManagerSettingsState

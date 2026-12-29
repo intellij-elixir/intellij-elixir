@@ -1113,7 +1113,7 @@ internal class SdkRows @RequiresEdt constructor(
         while (holding.isNotEmpty()) {
             val pins = holding.first().heldPins!!
             val (same, rest) = holding.partition { it.heldPins!!.samePins(pins) }
-            val made = modelUnderProgress(project, rowsPanel, pins.displayName, pins)
+            val made = modelUnderProgress(project, rowsPanel, pins)
             // Making it can pair an SDK the table had, so the model's copy and its refusal are read afresh.
             val found = (made as? PinsModel.Found)?.sdk
             found?.let { followTable(setOf(it)) }
@@ -1235,10 +1235,7 @@ internal fun manageSdksLink() = AnActionLink("Manage SDKs...", object : DumbAwar
     override fun actionPerformed(e: AnActionEvent) = SdkSettingsOpener.getInstance().open(e, SettingsPage.SDKS)
 })
 
-/** The tool manager's box: "Keep the SDKs in step with mise". */
-internal fun inStepText(manager: String) = "Keep the SDKs in step with $manager"
-
-/** Its environment's box: "Use mise's environment for Mix and the build". */
+/** A tool manager's environment box: "Use mise's environment for Mix and the build". */
 internal fun environmentText(manager: String) = "Use $manager's environment for Mix and the build"
 
 /** "mise's Elixir 1.20.4 and Erlang 29.0.6": the tool manager [manager] and the versions [pins] names. */

@@ -35,10 +35,10 @@ import org.elixir_lang.sdk.choice.pickAndNext
 import org.elixir_lang.sdk.choice.picking
 import org.elixir_lang.sdk.choice.settingsChanges
 import org.elixir_lang.sdk.choice.takeTheEntry
+import org.elixir_lang.sdk.choice.toolManagerState
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.tool_manager.ToolManagerOptIns
-import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.elixirSdksAt
 
 /** What committing a Mix import gives the apps it imports, with what its step's rows gave `Builder`. */
@@ -110,7 +110,7 @@ class BuilderCommitTest : HeavyTestCase() {
         commit()
 
         assertEquals(listOf(sdk), heard)
-        assertTrue(ToolManagerSettings.getInstance(project).isChosen(toolManager))
+        assertEquals(toolManager.name, toolManagerState(project).chosen)
     }
 
     fun testEveryAppTakesTheRootRowsPick() {
@@ -148,7 +148,7 @@ class BuilderCommitTest : HeavyTestCase() {
         commit()
 
         assertEquals(elixirSdksAt(elixirHome), listOfNotNull(moduleSdk("alpha")))
-        assertTrue(ToolManagerSettings.getInstance(project).isChosen(toolManager))
+        assertEquals(toolManager.name, toolManagerState(project).chosen)
     }
 
     fun testInAnOpenProjectTheToolManagerAndItsEnvironmentAreSaved() {
@@ -208,7 +208,7 @@ class BuilderCommitTest : HeavyTestCase() {
         commit()
 
         assertEquals(0, heard.size)
-        assertFalse(ToolManagerSettings.getInstance(project).isChosen(toolManager))
+        assertFalse(toolManagerState(project).chosen == toolManager.name)
     }
 
     fun testCommitLeavesTheProjectsMixCompilerSettingAlone() {

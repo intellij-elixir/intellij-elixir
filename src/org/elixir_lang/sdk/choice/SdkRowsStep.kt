@@ -194,7 +194,7 @@ internal class WizardSdkRows @RequiresEdt constructor(
     /** What the rows' own check says, and a refusal of each other row that holds nothing. */
     private fun check(): List<ValidationInfo> {
         val checked = sdkRows.check()
-        return checked + sdkRows.rows.filter { it.holdsNothing && !checked.refuse(it) }.map { ValidationInfo(pickRefusal(null)!!, it.combo) }
+        return checked + sdkRows.rows.filter { it.holdsNothing && !checked.refuse(it) }.map { ValidationInfo(pickRefusal(), it.combo) }
     }
 
     private fun List<ValidationInfo>.refuse(row: SdkRows.Row): Boolean = any { !it.okEnabled && it.component === row.combo }
@@ -218,3 +218,10 @@ private fun rootOf(folder: String?): PlannedModule {
 }
 
 private fun targetOf(directory: String?) = directory?.let { SdkEnvironment.eelDescriptor(it) }
+
+/**
+ * The folder [context]'s wizard works in: [imported], the folder its builder imports, when there is one, as Project
+ * Structure's Import Module hands it only to the builder; else the wizard's project file directory.
+ */
+fun wizardFolder(context: WizardContext, imported: String?): String? =
+    imported?.takeUnless(String::isBlank) ?: context.projectFileDirectory.takeUnless(String::isBlank)

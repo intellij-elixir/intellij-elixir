@@ -27,10 +27,10 @@ import org.elixir_lang.sdk.choice.picking
 import org.elixir_lang.sdk.choice.sdkRows
 import org.elixir_lang.sdk.choice.settingsChanges
 import org.elixir_lang.sdk.choice.takeTheEntry
+import org.elixir_lang.sdk.choice.toolManagerState
 import org.elixir_lang.sdk.choice.waitForEntry
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
-import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.elixirSdksAt
 import org.elixir_lang.trust.untrusted
 import javax.swing.JComponent
@@ -106,7 +106,7 @@ class ElixirModuleTypeStepTest : HeavyTestCase() {
         val made = elixirSdksAt(elixirHome).single()
         assertSame(made, ProjectRootManager.getInstance(project).projectSdk)
         assertTrue("the module inherits it", ModuleRootManager.getInstance(module).isSdkInherited)
-        assertTrue(ToolManagerSettings.getInstance(project).isChosen(toolManager))
+        assertEquals(toolManager.name, toolManagerState(project).chosen)
     }
 
     fun testInANewProjectAtAnUntrustedLocationThePinsAreListed() {

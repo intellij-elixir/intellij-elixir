@@ -37,6 +37,7 @@ import org.elixir_lang.mix.sync.MixSyncTestHelpers.runSuspendOnPooledThread
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
+import org.elixir_lang.sdk.SdkFixtures.storedErlangName
 import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.condition.OTP_MISMATCH
@@ -1131,7 +1132,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         }
 
         assertEmpty(told)
-        assertTrue(ToolManagerSettings.getInstance(project).isChosen(toolManager))
+        assertEquals(toolManager.name, toolManagerState(project).chosen)
         assertSame(own, sdkOf(alpha))
         assertEquals(before, tableNames)
     }
@@ -1549,7 +1550,6 @@ class SdkRowsDialogTest : HeavyTestCase() {
 
         assertTrue(rows.rowsPanel.waitFor(ENVIRONMENT).isSelected)
         assertNotNull(rows.rowsPanel.shown { it.trim() == SAVED_FOR_YOU })
-        assertNull(rows.rowsPanel.shown { it == IN_STEP })
     }
 
     fun testOkOnAnEntryChoosesItsToolManagerWithTheBoxAsLeft() {
@@ -1953,6 +1953,20 @@ class SdkRowsDialogTest : HeavyTestCase() {
         assertEquals(listOf("Rows A", "Rows B"), row.listed.filter { it.startsWith("Rows ") })
         assertEquals("Rows A", row.shown)
         assertEquals(1, tableNames.count { it == "Rows B" })
+    }
+
+    fun testAddKeepsAPairingCommittedWhileTheChooserIsOpen() {
+        val alpha = inheriting("alpha")
+        val unpaired = broken()
+        val erlang = scriptTheAdd(testRootDisposable)
+        sdkDialog()
+        val rows = rows()
+
+        SdkFixtures.commitPairing(unpaired, erlang)
+        rows.row(alpha).addFromDisk()
+
+        assertEquals("the SDK added is in the table", 2, Facet.sdks().size)
+        assertEquals(erlang.name, storedErlangName(unpaired))
     }
 
     fun testRemovingAPickedSdkFromTheTableWritesNothing() {

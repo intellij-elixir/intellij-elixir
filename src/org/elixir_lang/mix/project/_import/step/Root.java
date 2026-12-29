@@ -17,7 +17,7 @@ import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironmentResolver;
 import org.elixir_lang.mix.project._import.Builder;
 import org.elixir_lang.mix.runner.ImportTasks;
 import org.elixir_lang.sdk.choice.PlannedSdks;
-import org.elixir_lang.sdk.choice.SdkChoiceStepKt;
+import org.elixir_lang.sdk.choice.SdkRowsStepKt;
 import org.elixir_lang.tool_manager.ToolManagerProcessEnvironmentKt;
 import org.elixir_lang.trust.ProcessStart;
 import org.elixir_lang.trust.ProjectProcesses;
@@ -64,7 +64,7 @@ public class Root extends ProjectImportWizardStep {
     @Override
     public void updateStep() {
         if (myProjectRootComponent.getText().isEmpty()) {
-            myProjectRootComponent.setText(SdkChoiceStepKt.wizardFolder(getWizardContext(), getBuilder().getFileToImport()));
+            myProjectRootComponent.setText(SdkRowsStepKt.wizardFolder(getWizardContext(), getBuilder().getFileToImport()));
         }
     }
 

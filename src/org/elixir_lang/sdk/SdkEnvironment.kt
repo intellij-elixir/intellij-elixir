@@ -16,7 +16,7 @@ import java.nio.file.Path
 
 /**
  * Execution-environment identity for SDK homes and wizard target directories, for the chooser
- * ([org.elixir_lang.sdk.choice.SdkChoiceState]).
+ * ([org.elixir_lang.sdk.choice.SdkRows]).
  *
  * ProjectSdksModel.reset() filters SDKs to the project's environment, but during import and New
  * Project the wizard supplies the default project, which always resolves to the local

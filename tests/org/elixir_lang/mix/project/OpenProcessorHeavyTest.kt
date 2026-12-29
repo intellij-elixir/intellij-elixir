@@ -49,8 +49,6 @@ import org.elixir_lang.mix.project.found.modulesXml
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.choice.RecordedChooser
-import org.elixir_lang.sdk.choice.SdkChoiceEntry
-import org.elixir_lang.sdk.choice.SdkChoiceState
 import org.elixir_lang.sdk.choice.picking
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.sdk
@@ -72,7 +70,6 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
     private lateinit var jdk: Sdk
     private lateinit var elixir: Sdk
     private lateinit var recorded: RecordedChooser
-    private var answer: (SdkChoiceState) -> SdkChoiceEntry? = { null }
 
     override fun setUp() {
         super.setUp()
@@ -80,7 +77,7 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
             jdk = SdkFixtures.register(ProjectJdkImpl("Open JDK", JavaSdk.getInstance()), testRootDisposable)
             elixir = SdkFixtures.register(SdkFixtures.elixirSdk("Open Elixir", fakeHome("elixir/open")), testRootDisposable)
         }
-        recorded = RecordedChooser(testRootDisposable) { state -> answer(state) }
+        recorded = RecordedChooser(testRootDisposable)
     }
 
     fun testAnEarlierImportPickIsNotGivenToTheOpenedModule() {
@@ -110,7 +107,7 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
     }
 
     fun testTheOpenWritesNoSdk() {
-        answer = { state -> state.entries.single { it.sdk.name == elixir.name } }
+        recorded.pick = elixir.name
         opened(::fileOpen) { project ->
             assertEquals("the opened module's Elixir SDK", null, read { ElixirSdkLookup.resolve(module(project)).sdk?.name })
             assertNoProjectSdk(project)

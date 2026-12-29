@@ -162,8 +162,8 @@ class MixTest : PlatformTestCase() {
     }
 
     /**
-     * A Mix import fetches the project's dependencies before it adopts what its chooser ticked, so the tasks take the
-     * environment of those pending opt-ins.
+     * A Mix import fetches the project's dependencies before the project adopts the wizard's opt-ins, so the tasks take the
+     * environment of the pending ones.
      */
     fun testTheImportsMixTasksGetThePendingOptInsEnvironment() {
         // The Erlang SDK's `erl.exe` cannot be a script that records the environment it was started with.
