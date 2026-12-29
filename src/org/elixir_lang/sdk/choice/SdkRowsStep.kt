@@ -121,22 +121,33 @@ internal class WizardSdkRows @RequiresEdt constructor(
         if (outlined) outline(check())
     }
 
-    /** Lists the Elixir SDKs that run in [directory], where the wizard works now, and opens Add...'s home chooser there. */
+    /**
+     * Lists the Elixir SDKs that run in [directory], where the wizard works now, and opens Add...'s home chooser there,
+     * with [folders] where its modules go now, in their rows' order.
+     */
     @RequiresEdt
-    fun follow(directory: String?) {
-        sdkRows.retarget(targetOf(directory), sdkRows.moduleRows.map { it.folder }, directory)
+    fun follow(directory: String?, folders: List<Path?> = sdkRows.moduleRows.map { it.folder }) {
+        sdkRows.retarget(targetOf(directory), folders, directory)
+        outlineAgain()
+    }
+
+    /** Calls the one module planned [name]. */
+    @RequiresEdt
+    fun rename(name: String) {
+        sdkRows.moduleRows.single().rename(name)
         outlineAgain()
     }
 
     /**
      * Why the wizard may not go on, one reason per row, each outlined on it: the row holds no SDK or a refused one, or
-     * the entry it held, made into an SDK now, made none the row takes. Empty when it may, a warning or not.
+     * the entry it held, made into an SDK now, made none the row takes. Empty when it may, a warning or not. An entry is
+     * made only when [restPasses], which says whether the rest of the page lets the wizard go on.
      */
     @RequiresEdt
-    fun refusals(): List<ValidationInfo> {
+    fun refusals(restPasses: () -> Boolean = { true }): List<ValidationInfo> {
         sdkRows.forgetRefusedEntries()
         var infos = check()
-        if (infos.all { it.okEnabled } && !sdkRows.makeEntries()) infos = check()
+        if (infos.all { it.okEnabled } && restPasses() && !sdkRows.makeEntries()) infos = check()
         val refused = infos.filterNot { it.okEnabled }
         outlined = refused.isNotEmpty()
         outline(infos)

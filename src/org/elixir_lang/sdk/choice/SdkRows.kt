@@ -99,6 +99,7 @@ import java.nio.file.Path
 import java.util.function.Predicate
 import javax.swing.JComponent
 import javax.swing.JEditorPane
+import javax.swing.JLabel
 import javax.swing.JPanel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -127,8 +128,8 @@ internal class RowModule(
     override val name: String get() = module.name
 }
 
-/** A module its host hasn't made yet, which goes in [folder]. [SdkRows.retarget] moves it. */
-internal class PlannedModule(override val name: String, var folder: Path?) : RowTarget
+/** A module its host hasn't made yet, which goes in [folder]. [SdkRows.retarget] moves it, and [SdkRows.Row.rename] renames it. */
+internal class PlannedModule(override var name: String, var folder: Path?) : RowTarget
 
 /** Where a module row's "Project SDK" comes from. */
 internal sealed interface ProjectSdkSource
@@ -333,6 +334,9 @@ internal class SdkRows @RequiresEdt constructor(
 
         val name: String get() = rowTarget?.name ?: "Project SDK"
 
+        /** The field's label. */
+        val label = JLabel()
+
         /** The row's latest check of its folder, which Check again cancels for a new one. */
         var check: Job? = null
 
@@ -341,7 +345,6 @@ internal class SdkRows @RequiresEdt constructor(
 
         val edit = ActionLink("Edit SDK...") { editGiven(this@Row) }.apply {
             isVisible = false
-            accessibleContext.accessibleName = "Edit SDK for ${this@Row.name}"
         }
 
         /** [edit] in a place kept while it is hidden: the dialog is sized once, so a link shown later would fall outside it. */
@@ -352,15 +355,37 @@ internal class SdkRows @RequiresEdt constructor(
             add(edit)
         }
 
+        /** What [say] says of the row by its name, or null with nothing. */
+        private var saying: ((String) -> String)? = null
+
+        /** What [refuseEntry] was given. */
+        private var refusedFor: ((String) -> String)? = null
+
         /** Why the entry the row held made no SDK it takes, until the row next gives another or [forgetRefusedEntry]. */
-        var entryRefusal: String? = null
-            private set
+        val entryRefusal: String? get() = refusedFor?.invoke(name)
 
         /** What [say] says of the row, under the rows. */
         val line = JPanel(HorizontalLayout(JBUI.scale(8))).apply {
             isVisible = false
             add(lineText)
             add(checkAgain)
+        }
+
+        init {
+            showName()
+        }
+
+        /** Calls the row's planned module [name]. */
+        fun rename(name: String) {
+            (rowTarget as PlannedModule).name = name
+            showName()
+        }
+
+        private fun showName() {
+            label.text = "$name:"
+            combo.accessibleContext.accessibleName = name
+            edit.accessibleContext.accessibleName = "Edit SDK for $name"
+            lineText.text = saying?.invoke(name)
         }
 
         /**
@@ -405,7 +430,7 @@ internal class SdkRows @RequiresEdt constructor(
          * Takes out the entry, which OK made no working SDK of, picking the model's copy of [instead], else what the row
          * opens on now, and says [why] under the rows.
          */
-        fun dropEntry(instead: Sdk?, why: String?) {
+        fun dropEntry(instead: Sdk?, why: ((String) -> String)?) {
             unlistEntries()
             bySelf {
                 val copy = instead?.let { model.projectSdks[it] }
@@ -415,13 +440,13 @@ internal class SdkRows @RequiresEdt constructor(
         }
 
         /** Says under the rows [why] the entry made no SDK the row takes, and holds it as [entryRefusal]. */
-        fun refuseEntry(why: String?) {
-            entryRefusal = why
+        fun refuseEntry(why: ((String) -> String)?) {
+            refusedFor = why
             say(why)
         }
 
         fun forgetRefusedEntry() {
-            entryRefusal = null
+            refusedFor = null
         }
 
         /** Takes the entries out of the list, leaving the row's selection. */
@@ -445,9 +470,10 @@ internal class SdkRows @RequiresEdt constructor(
             if (offerPicks) bySelf { combo.setSelectedSdk(copy) }
         }
 
-        /** Says [text] under the rows, or nothing when null, with Check again when [retry]. */
-        fun say(text: String?, retry: Boolean = false) {
-            lineText.text = text
+        /** Says under the rows what [text] makes of the row's name, or nothing when null, with Check again when [retry]. */
+        fun say(text: ((String) -> String)?, retry: Boolean = false) {
+            saying = text
+            lineText.text = text?.invoke(name)
             checkAgain.isVisible = retry
             line.isVisible = text != null
         }
@@ -494,8 +520,8 @@ internal class SdkRows @RequiresEdt constructor(
     /** Each row's field, labelled with its name, and under an umbrella root's its apps' lines. */
     private fun fields(): JComponent = panel {
         for (row in rows) {
-            row("${row.name}:") {
-                cell(row.combo).accessibleName(row.name)
+            row(row.label) {
+                cell(row.combo)
                 cell(row.editPlace)
             }
             for (line in row.appsLines) {
@@ -724,15 +750,15 @@ internal class SdkRows @RequiresEdt constructor(
         }
         for ((row, results) in answers) {
             val errors = results.filterIsInstance<ToolManagerResult.Error>()
-            row.say(errors.takeIf { it.isNotEmpty() }?.joinToString("<br>") { errorText(row, it) }?.let(XmlStringUtil::wrapInHtml))
+            row.say(errors.takeIf { it.isNotEmpty() }?.let { { name -> errorsText(name, it) } })
             row.offer(offers.getValue(row))
             if (row in askedRows) answered[row] = offers.getValue(row)
         }
         preselect(answers.keys)
     }
 
-    private fun errorText(row: Row, error: ToolManagerResult.Error): String =
-        "${StringUtil.escapeXmlEntities(row.name)}: ${error.description}"
+    private fun errorsText(name: String, errors: List<ToolManagerResult.Error>): String =
+        XmlStringUtil.wrapInHtml(errors.joinToString("<br>") { "${StringUtil.escapeXmlEntities(name)}: ${it.description}" })
 
     /** Runs [action] on the EDT in the chooser's own modality, so it can't land while [makeEntries] runs. */
     private suspend fun inChooser(action: () -> Unit) {
@@ -764,16 +790,16 @@ internal class SdkRows @RequiresEdt constructor(
                 when (plan) {
                     is PinsPlan.Paired -> row.offer(listOfNotNull(offer))
                     is PinsPlan.OnInstall -> row.preselect(plan.sdk)
-                    PinsPlan.NeedsErlang -> row.say(specified(row, pins!!, "Elixir ${pins.elixir?.version} but no Erlang"))
+                    PinsPlan.NeedsErlang -> row.say({ specified(it, pins!!, "Elixir ${pins.elixir?.version} but no Erlang") })
                     is PinsPlan.NotInstalled -> if (plan.tool == PinnedTool.ERLANG) {
-                        row.say(specified(row, pins!!, "Erlang ${plan.version}, which isn't installed"))
+                        row.say({ specified(it, pins!!, "Erlang ${plan.version}, which isn't installed") })
                     } else {
-                        val elixir = specified(row, pins!!, "Elixir ${plan.version}, which isn't installed")
-                        row.say("$elixir. Run `${pins.installCommand}`, then Check again.", retry = true)
+                        val elixir = "Elixir ${plan.version}, which isn't installed. Run `${pins!!.installCommand}`, then Check again."
+                        row.say({ specified(it, pins, elixir) }, retry = true)
                     }
                     is PinsPlan.Several -> {}
                     null -> (answer as? ToolManagerResult.Error)?.let { error ->
-                        row.say(XmlStringUtil.wrapInHtml(errorText(row, error)), retry = true)
+                        row.say({ errorsText(it, listOf(error)) }, retry = true)
                     }
                 }
                 answered[row] = listOfNotNull(offer)
@@ -801,7 +827,7 @@ internal class SdkRows @RequiresEdt constructor(
         agreedPins(answered.values.map { row -> row.find { it.pins.toolManagerName == offer.pins.toolManagerName }?.pins }) != null
     }
 
-    private fun specified(row: Row, pins: ToolManagerVersions, what: String): String = "${row.name}: ${pins.displayName} specifies $what"
+    private fun specified(name: String, pins: ToolManagerVersions, what: String): String = "$name: ${pins.displayName} specifies $what"
 
     /** The name of the tool manager whose entry [rows] hold: one, as [Row.listEntries] lists no other's beside it. */
     private fun managerHeldBy(rows: List<Row>): String? = rows.firstNotNullOfOrNull { it.heldPins }?.toolManagerName
@@ -1097,11 +1123,11 @@ internal class SdkRows @RequiresEdt constructor(
                 if (sdk != null) continue
                 when (made) {
                     is PinsModel.Found -> row.dropEntry(found, null)
-                    is PinsModel.Several -> row.dropEntry(null, "${severalSdks(row.name, pins)}; pick one")
+                    is PinsModel.Several -> row.dropEntry(null) { "${severalSdks(it, pins)}; pick one" }
                     // The entry stays, so picking it again makes its pins again.
                     PinsModel.Cancelled, PinsModel.Failed, PinsModel.NotInstalled -> {
                         bySelf(row.reopen)
-                        row.refuseEntry(madeNoSdk(row.name, pins))
+                        row.refuseEntry { madeNoSdk(it, pins) }
                     }
                 }
             }
