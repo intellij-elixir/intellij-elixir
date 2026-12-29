@@ -49,6 +49,7 @@ import junit.framework.TestCase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.jdom.Element
 import java.io.File
@@ -66,6 +67,7 @@ import java.util.concurrent.TimeUnit
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData as ElixirSdkAdditionalData
+import org.elixir_lang.util.ElixirCoroutineService
 
 internal object SdkFixtures {
     /** Writes [home]'s `elixir.app`, giving [vsn]. */
@@ -320,6 +322,14 @@ internal object SdkFixtures {
             ProjectJdkTable.getInstance().updateJdk(sdk, clone)
         }
         return ProjectJdkTable.getInstance().findJdk(newName)!!
+    }
+
+    /** Runs [block], then waits until the work it started in the open [project], such as a rename's repair, is done. */
+    @RequiresEdt
+    fun <T> waitingOutTheWorkStartedBy(project: Project, block: () -> T): T {
+        val jobs = project.service<ElixirCoroutineService>().scope.coroutineContext.job
+        val before = jobs.children.toSet()
+        return block().also { waitUntil("the work it started done") { jobs.children.none { it !in before } } }
     }
 
     /** Commits [elixirSdk]'s pairing with [erlangSdk], as picking it does, the name the plugin's when [namedByPlugin]. */

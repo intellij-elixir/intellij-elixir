@@ -5,19 +5,16 @@ import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.application.WriteAction
-import com.intellij.openapi.components.service
 import com.intellij.openapi.projectRoots.impl.SdkConfigurationUtil
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.testFramework.PlatformTestUtil
-import kotlinx.coroutines.job
 import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.mix.sync.MixSyncTestHelpers.runSuspendOnPooledThread
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.condition.namingMissing
-import org.elixir_lang.util.ElixirCoroutineService
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 
 /**
@@ -144,7 +141,7 @@ class SdkRenamesRepairHeavyTest : SdkRenamesHeavyTestCase() {
 
     fun testARepairAtOpenTellsOnceNamingEachHolderAndBothNames() {
         // Before the references are set, as when the project was closed: a repair reading them later would take them.
-        waitingOutTheWorkStartedBy {
+        SdkFixtures.waitingOutTheWorkStartedBy(project) {
             elixir("X")
             rename("X", "Y")
             elixir("V")
@@ -179,7 +176,7 @@ class SdkRenamesRepairHeavyTest : SdkRenamesHeavyTestCase() {
         WriteAction.run<Throwable> { ProjectRootManager.getInstance(project).projectSdk = x }
         val renamed = renamedNotices()
 
-        waitingOutTheWorkStartedBy { withThePlatformsRenameErrors { rename("X", "Y") } }
+        SdkFixtures.waitingOutTheWorkStartedBy(project) { withThePlatformsRenameErrors { rename("X", "Y") } }
         PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
 
         assertEquals("two's module SDK name", "Y", moduleSdkName())
@@ -188,14 +185,6 @@ class SdkRenamesRepairHeavyTest : SdkRenamesHeavyTestCase() {
     }
 
     private fun rename(old: String, new: String) = SdkFixtures.renameInTable(old, new)
-
-    /** Runs [block], then waits until the work it started in the open project, such as a rename's repair, is done. */
-    private fun waitingOutTheWorkStartedBy(block: () -> Unit) {
-        val jobs = project.service<ElixirCoroutineService>().scope.coroutineContext.job
-        val before = jobs.children.toSet()
-        block()
-        SdkFixtures.waitUntil("the work it started done") { jobs.children.none { it !in before } }
-    }
 
     /** The "Elixir SDK renamed" notices the project's bus publishes from now on, as they stand when called. */
     private fun renamedNotices(): () -> List<Notification> {

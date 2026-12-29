@@ -2000,6 +2000,40 @@ class SdkRowsDialogTest : HeavyTestCase() {
         assertSame(own, ModuleRootManager.getInstance(alpha).sdk)
     }
 
+    fun testARowOnAnSdkRenamedSinceOpensOnIt() {
+        val own = renamed("Rows own")
+        val alpha = inheriting("alpha")
+        ModuleRootModificationUtil.updateModel(alpha) { it.setInvalidSdk("Rows own", Type.instance.name) }
+
+        val answer = ask {
+            assertEquals("Rows own renamed", row(alpha).shown)
+            assertSame(own, row(alpha).sdk)
+        }
+
+        assertEmpty(answer!!.rows.keys)
+        assertEquals("Rows own", ModuleRootManager.getInstance(alpha).orderEntries.filterIsInstance<ModuleJdkOrderEntry>().single().jdkName)
+    }
+
+    fun testTheProjectSdkRowOnAnSdkRenamedSinceOpensOnIt() {
+        val sdk = renamed("Rows project")
+        working("Rows newer", "1.19.0")
+        WriteAction.run<Throwable> { ProjectRootManager.getInstance(project).setProjectSdkName("Rows project", Type.instance.name) }
+
+        val answer = ask {
+            assertEquals("Rows project renamed", projectRow!!.shown)
+            assertSame(sdk, projectRow!!.sdk)
+        }
+
+        assertEquals(SdkRowsAnswer(null, emptyMap(), null), answer)
+        assertEquals("Rows project", ProjectRootManager.getInstance(project).projectSdkName)
+    }
+
+    /** An Elixir SDK named [name] until its rename to "[name] renamed". */
+    private fun renamed(name: String): Sdk {
+        working(name)
+        return SdkFixtures.waitingOutTheWorkStartedBy(project) { SdkFixtures.renameInTable(name, "$name renamed") }
+    }
+
     /** The banner's row comes first, then the others by name, made here out of name order. */
     fun testBannerRowFirstAndFocused() {
         val gamma = inheriting("gamma")

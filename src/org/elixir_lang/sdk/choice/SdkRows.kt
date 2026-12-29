@@ -57,6 +57,7 @@ import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.SdkSettingsOpener
 import org.elixir_lang.sdk.elixir.SettingsPage
 import org.elixir_lang.sdk.elixir.Type
+import org.elixir_lang.sdk.elixir.sdk
 import org.elixir_lang.tool_manager.BuiltInToolManagers
 import org.elixir_lang.tool_manager.ElixirToolManager
 import org.elixir_lang.tool_manager.PinnedEntryName
@@ -570,7 +571,9 @@ internal class SdkRows @RequiresEdt constructor(
         // A facet-only row's field lists no SDK and offers no Add, only "Project SDK", so the user never changes it.
         val combo = field(facetOnly)
         val (entry, folder) = ReadAction.computeBlocking<Pair<ElixirSdkLookup.OwnSdk?, Path?>, Throwable> {
-            ElixirSdkLookup.ownSdk(module) to module.takeIf(SdkConditions::covers)?.toolManagerFolder
+            // A name stored before its SDK's rename is that SDK's still.
+            val stored = ElixirSdkLookup.ownSdk(module)?.copy(sdk = ElixirSdkLookup.resolve(module).sdk)
+            stored to module.takeIf(SdkConditions::covers)?.toolManagerFolder
         }
         val own = entry.takeUnless { facetOnly }
         val open = { openModuleRow(combo, own) }

@@ -14,6 +14,8 @@ import org.elixir_lang.isElixirModule
 import org.elixir_lang.sdk.ProcessOutput.isSmallIde
 import org.elixir_lang.sdk.condition.byName
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
+import org.elixir_lang.sdk.elixir.ElixirSdkLookup
+import org.elixir_lang.sdk.elixir.sdk
 import org.elixir_lang.trust.ProcessStart
 import org.jetbrains.annotations.VisibleForTesting
 import java.awt.Component
@@ -47,7 +49,7 @@ class SdkRowsDialog(
     internal val sdkRows = SdkRows(
         project,
         target = null,
-        projectSdk = if (isSmallIde) null else ProjectSdkRow(ProjectRootManager.getInstance(project).projectSdkName),
+        projectSdk = if (isSmallIde) null else ProjectSdkRow(projectSdkName()),
         umbrellaRows(),
         startOf = { ProcessStart.InProject(project) },
         handsOverOptIns = true,
@@ -89,6 +91,11 @@ class SdkRowsDialog(
                 val apps = appsByRoot[module].orEmpty()
                 RowModule(module, apps, splits.filterKeys(apps::contains))
             }
+    }
+
+    /** The project SDK's name now: the stored one's, or the one it was renamed to since. */
+    private fun projectSdkName(): String? = ReadAction.computeBlocking<String?, Throwable> {
+        ElixirSdkLookup.resolve(project).sdk?.name ?: ProjectRootManager.getInstance(project).projectSdkName
     }
 
     override fun createCenterPanel(): JComponent = sdkRows.rowsPanel
