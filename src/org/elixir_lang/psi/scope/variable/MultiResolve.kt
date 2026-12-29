@@ -132,18 +132,13 @@ class MultiResolve(private val name: String, private val incompleteCode: Boolean
             }
 
         /**
-         * The declarations of [name] that a read placed just before [declaration]'s match, or the macro that assigns it,
-         * resolves to: what an assignment there rebinds. Empty when neither binds [declaration].
+         * The declarations of [name] that a read placed just before [assignment], the outermost that binds [declaration],
+         * resolves to: what it rebinds. An inner match's first earlier binding may be in the same pattern.
          */
         @RequiresReadLock
-        fun earlierBindings(name: String, declaration: PsiElement): List<PsiElement> {
-            val match = ArgumentPattern.assigning(declaration)?.call
-                ?: PsiTreeUtil.getContextOfType(declaration, Match::class.java)
-                ?: return emptyList()
-
-            return resolveBefore(name, false, match, declaration, ResolveState.initial())
+        fun earlierBindings(name: String, declaration: PsiElement, assignment: BindingPattern.Assignment): List<PsiElement> =
+            resolveBefore(name, false, assignment.by, declaration, ResolveState.initial())
                 .mapNotNull { result -> result.element.takeIf { result.isValidResult } }
-        }
 
         @RequiresReadLock
         fun resolveInScope(name: String,

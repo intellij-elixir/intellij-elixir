@@ -330,13 +330,13 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
          */
         @RequiresReadLock
         @JvmStatic
-        fun variableUseScope(call: UnqualifiedNoArgumentsCall<*>): SearchScope =
-            if (DumbService.isDumb(call.project)) {
-                variableUseScope(call, call)
+        fun variableUseScope(name: PsiElement): SearchScope =
+            if (DumbService.isDumb(name.project)) {
+                variableUseScope(name, name)
             } else {
-                CachedValuesManager.getCachedValue(call) {
+                CachedValuesManager.getCachedValue(name) {
                     CachedValueProvider.Result.create(
-                        variableUseScopeWithBelongings(call),
+                        variableUseScopeWithBelongings(name),
                         PsiModificationTracker.MODIFICATION_COUNT
                     )
                 }
@@ -344,18 +344,18 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
 
         /** The walk's scope joined with each belonging's; a module scope joins the walk, never replaces it. */
         @RequiresReadLock
-        private fun variableUseScopeWithBelongings(call: UnqualifiedNoArgumentsCall<*>): SearchScope {
-            val belongsWith = if (VariableSymbol.isDeclaration(call)) {
-                listOfNotNull(VariableSymbol.fromDeclaration(call)?.chainRootDeclaration()?.takeIf { it !== call })
+        private fun variableUseScopeWithBelongings(name: PsiElement): SearchScope {
+            val belongsWith = if (VariableSymbol.isDeclaration(name)) {
+                listOfNotNull(VariableSymbol.fromDeclaration(name)?.chainRootDeclaration()?.takeIf { it !== name })
             } else {
-                declarationsRead(call)
+                declarationsRead(name)
             }
 
             // the scope of a variable around a sigil holds the sigil, and so every use in its template
-            val around = belongsWith.filter { VariableSymbol.isAroundTemplateOf(it, call) }
+            val around = belongsWith.filter { VariableSymbol.isAroundTemplateOf(it, name) }
             val scopes = around.ifEmpty { belongsWith }.map(UseScopeImpl::get)
 
-            return (if (around.isEmpty()) listOf(variableUseScope(call, call)) + scopes else scopes).reduce { scope, theirs ->
+            return (if (around.isEmpty()) listOf(variableUseScope(name, name)) + scopes else scopes).reduce { scope, theirs ->
                 // the platform's union of two local scopes replaces overlapping elements with their common parent
                 if (scope is LocalSearchScope && theirs is LocalSearchScope) {
                     scope.including(theirs)
@@ -385,7 +385,7 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
         )
 
         /** The declarations [use] reads, resolved as usage membership resolves them, and their chain roots. */
-        private fun declarationsRead(use: UnqualifiedNoArgumentsCall<*>): List<UnqualifiedNoArgumentsCall<*>> =
+        private fun declarationsRead(use: PsiElement): List<PsiElement> =
             VariableReference.resolveSymbols(use)
                 .flatMap { listOfNotNull(it.declaration(), it.chainRootDeclaration()) }
                 .distinct()

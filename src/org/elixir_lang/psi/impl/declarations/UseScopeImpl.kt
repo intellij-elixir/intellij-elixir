@@ -90,21 +90,20 @@ object UseScopeImpl {
     }
 
     /**
-     * Returns the scope in which references to this element are searched.
+     * The scope in which references to the variable that [name] may be are searched.
      *
-     * @return the search scope instance.
      * @see {@link com.intellij.psi.search.PsiSearchHelper.getUseScope
      */
     @RequiresReadLock
     @JvmStatic
-    fun get(unqualifiedNoArgumentsCall: UnqualifiedNoArgumentsCall<*>): SearchScope {
+    fun get(name: PsiElement): SearchScope {
         val useScope: SearchScope
 
-        if (isBitStreamSegmentOption(unqualifiedNoArgumentsCall)) {
+        if (isBitStreamSegmentOption(name)) {
             // Bit Stream Segment Options aren't variables, so no use scope
             useScope = LocalSearchScope.EMPTY
-        } else if (BindingPattern.of(unqualifiedNoArgumentsCall) != null) {
-            var ancestor: PsiElement = unqualifiedNoArgumentsCall.parent
+        } else if (BindingPattern.of(name) != null) {
+            var ancestor: PsiElement = name.parent
 
             while (true) {
                 ProgressManager.checkCanceled()
@@ -122,7 +121,7 @@ object UseScopeImpl {
                     } else if (DeclaringForm.shapedForm(ancestorCall) == Form.DELEGATION) {
                         break
                     } else if (bodyIsOwnScope(ancestorCall) ||
-                        ArgumentPattern.holding(ancestorCall, unqualifiedNoArgumentsCall) != null) {
+                        ArgumentPattern.holding(ancestorCall, name) != null) {
                         break
                     }
                 } else if (ancestor is ElixirStabOperation) {
@@ -137,18 +136,18 @@ object UseScopeImpl {
                     return TemplateBindings.useScope(ancestor)
                 } else if (ancestor is PsiFile) {
                     // a pattern with nothing to scope it, `x <- list` alone at the top level while typing
-                    return variableUseScope(unqualifiedNoArgumentsCall)
+                    return variableUseScope(name)
                 }
 
                 ancestor = ancestor.parent ?: return LocalSearchScope.EMPTY
             }
 
             useScope = LocalSearchScope(ancestor)
-        } else if (isVariable(unqualifiedNoArgumentsCall)) {
-            useScope = variableUseScope(unqualifiedNoArgumentsCall)
+        } else if (isVariable(name)) {
+            useScope = variableUseScope(name)
         } else {
             // if the type of callable isn't known, fallback to default scope
-            useScope = unqualifiedNoArgumentsCall.moduleWithDependentsScope()
+            useScope = name.moduleWithDependentsScope()
         }
 
         return useScope

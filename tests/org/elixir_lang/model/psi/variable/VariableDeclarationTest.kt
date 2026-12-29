@@ -12,9 +12,7 @@ import org.elixir_lang.psi.call.Call
 /**
  * Pins [VariableSymbol.isDeclaration], the predicate that decides whether a name binds a variable.
  *
- * "Is a variable" and "is a variable declaration" are separate questions: the first is
- * [VariableSymbol.classify], the second reaches `isVariableDeclaration` and asks whether the element
- * sits in the left operand of the nearest `Match`. The cases here are the shapes where the two
+ * "Is a variable", [VariableSymbol.classify], is a separate question. The cases here are the shapes where the two
  * answers were unasserted or could plausibly disagree.
  */
 class VariableDeclarationTest : PlatformTestCase() {
@@ -134,6 +132,14 @@ class VariableDeclarationTest : PlatformTestCase() {
         assertDeclarations("def f(x) do\n%{k => v} = x\nend", "x", "v")
         assertDeclarations("def f(x), do: for(%{k => v} <- x, do: 1)", "x", "v")
     }
+
+    fun testAQuoteOnTheLeftOfAMatchDeclaresNothingItReturns() {
+        assertDeclarations("def f(v) do\nquote do x end = v\nend", "v")
+        assertDeclarations("def f(v) do\nquote(do: x) = v\nend", "v")
+    }
+
+    fun testAMatchInAQuoteDeclaresItsLeft() =
+        assertDeclarations("def f(v) do\nquote do x = 1 end = v\nquote do y = 1 end\nend", "v", "x", "y")
 
     fun testANameInParenthesesAsAKeyWithNoValueYetIsNotADeclaration() =
         assertDeclarations("def f(k, %{(k) => }), do: 1", "k")

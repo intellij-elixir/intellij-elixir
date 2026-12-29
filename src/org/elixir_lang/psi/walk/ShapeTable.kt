@@ -677,11 +677,11 @@ object ShapeTable {
             destructure = Destructure.Bucket.OPAQUE,
             lowering = Lowering.Bucket.LITERAL,
         ),
-        // the token `isVariable` starts from; never an ancestor
+        // the token `isVariable` and `variableUseScope` start from; never an ancestor
         Row(
             ElixirVariable::class.java,
             variable = VariableWalk.Bucket.TRANSPARENT,
-            useScope = VariableUseScopeWalk.Bucket.LEAF,
+            useScope = VariableUseScopeWalk.Bucket.PARENT,
             parameter = ParameterWalk.Bucket.LEAF,
             unquote = UnquotedVariableWalk.Bucket.LEAF,
             descent = VariableDescent.Bucket.VARIABLE,

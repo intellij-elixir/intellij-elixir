@@ -316,7 +316,7 @@ abstract class Variable : PsiScopeProcessor {
         val operatorText = operator.text
         var keepProcessing = true
         if (operatorText == ElixirPsiImplUtil.DEFAULT_OPERATOR) {
-            executeLeftOperand(match, state)
+            keepProcessing = executeLeftOperand(match, state)
         } else if (operatorText == "<-") {
             val entrance = state.get(ElixirPsiImplUtil.ENTRANCE)
             val rightOperand: PsiElement? = match.rightOperand()
