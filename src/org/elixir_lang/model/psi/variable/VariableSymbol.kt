@@ -212,20 +212,9 @@ class VariableSymbol(
                 .any { it.isCalling(Module.KERNEL, Function.QUOTE) }
 
         @RequiresReadLock
-        fun fromDeclaration(call: Call): VariableSymbol? {
-            if (!isDeclaration(call)) return null
-            return fromElement(call)
-        }
-
-        @RequiresReadLock
         fun fromDeclaration(element: PsiElement): VariableSymbol? {
             if (!isDeclaration(element)) return null
             return fromElement(element)
-        }
-
-        @RequiresReadLock
-        fun fromCall(call: Call): VariableSymbol? {
-            return fromElement(call)
         }
 
         @RequiresReadLock
@@ -269,9 +258,6 @@ class VariableSymbol(
                 else -> null
             }
         }
-
-        @RequiresReadLock
-        fun isDeclaration(call: Call): Boolean = isDeclaration(call as PsiElement)
 
         @RequiresReadLock
         fun isDeclaration(element: PsiElement): Boolean {
