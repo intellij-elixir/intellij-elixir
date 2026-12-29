@@ -3,6 +3,7 @@ package org.elixir_lang.mix.project.found
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.application.readActionBlocking
 import com.intellij.openapi.components.Service
+import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.vfs.VirtualFile
@@ -39,6 +40,8 @@ class CreatedMixProjects(private val project: Project, private val scope: Corout
     private val told = AtomicLong()
     private val dealtWith = MutableStateFlow(-1L)
 
+    private val unread = UnreadModules(project)
+
     /** What [onceStarted] keeps until [startAfter]. */
     private val held = HeldUntilPublished<() -> Unit>()
 
@@ -55,6 +58,7 @@ class CreatedMixProjects(private val project: Project, private val scope: Corout
         // Read before the scan, which can miss a folder attached while it runs, and by URL, as on a first open the VFS
         // may hold none of them yet.
         val urls = readAction { ProjectRootManager.getInstance(project).contentRootUrls.toSet() }
+        unread.note()
         val made = openScan()
         seenRoots += made + contentRoots().filter { it.url in urls }
         scope.launch { serve() }
@@ -83,10 +87,12 @@ class CreatedMixProjects(private val project: Project, private val scope: Corout
 
     private suspend fun serve() {
         val waiting = HashMap<VirtualFile, FolderChange>()
+        var waitsFor: String? = null
         var last: TimeMark = TimeSource.Monotonic.markNow()
 
         while (true) {
             val target = told.get()
+            unread.note()
             val queued = generateSequence(queue::poll).toList()
             val scanned = foldersScanned(project, queued.mapTo(HashSet(), Queued::folder))
             val kept = queued.filter { it.folder in scanned } +
@@ -105,8 +111,16 @@ class CreatedMixProjects(private val project: Project, private val scope: Corout
                 }
                 left.isPositive() -> withTimeoutOrNull(left) { changed.receive() }
                 else -> {
-                    seenRoots += FoundProjects(project).makeNew(FolderChanges(waiting.toMap()))
-                    waiting.clear()
+                    val file = unread.first()
+                    if (file == null) {
+                        seenRoots += FoundProjects(project).makeNew(FolderChanges(waiting.toMap()))
+                        waiting.clear()
+                    } else {
+                        if (file != waitsFor) LOG.info("New Mix projects wait for the module in $file, which modules.xml lists, to load")
+                        dealtWith.value = target
+                        changed.receive()
+                    }
+                    waitsFor = file
                 }
             }
         }
@@ -115,7 +129,7 @@ class CreatedMixProjects(private val project: Project, private val scope: Corout
     private suspend fun contentRoots(): List<VirtualFile> =
         readAction { project.validContentRoots() }.filter { isOnDisk(it.url) }
 
-    /** Returns once the scan at open is done, and every change told of before the call is dealt with. */
+    /** Returns once the scan at open is done, and every change told of before the call is dealt with, or waits for a module to load. */
     @TestOnly
     internal suspend fun awaitIdle() {
         val target = told.get()
@@ -123,6 +137,8 @@ class CreatedMixProjects(private val project: Project, private val scope: Corout
     }
 
     private companion object {
+        val LOG = logger<CreatedMixProjects>()
+
         val SETTLE = 500.milliseconds
     }
 }

@@ -1,5 +1,6 @@
 package org.elixir_lang.mix.project.found
 
+import com.intellij.configurationStore.StoreReloadManager
 import com.intellij.facet.FacetManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
@@ -18,6 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.elixir_lang.Facet
+import org.elixir_lang.isElixirModule
 import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.notifiedOn
@@ -32,6 +34,7 @@ import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
+import kotlin.io.path.readText
 import kotlin.time.Duration.Companion.seconds
 
 /** Which Mix projects created, copied, moved, renamed or attached in an open project get modules on IntelliJ IDEA. */
@@ -72,6 +75,136 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
                 runBlocking { scope.coroutineContext.job.cancelAndJoin() }
                 Disposer.dispose(untilClosed)
             }
+        }
+    }
+
+    fun testAModuleFilePulledWithItsMixProjectIsKept() = assertPulledIsKept("extra/extra.iml", "extra")
+
+    fun testAModuleFileOfAnotherNamePulledWithItsMixProjectIsKept() = assertPulledIsKept("extra/web.iml", "web")
+
+    fun testAModuleFileInTheIdeaFolderPulledWithItsMixProjectIsKept() = assertPulledIsKept(".idea/extra.iml", "extra", contentRoot = "/extra")
+
+    fun testAModuleFilePulledBesideAMixProjectWithNoneIsKept() =
+        assertPulledIsKept("extra/extra.iml", "extra", beside = listOf("plain"))
+
+    fun testACopiedModuleFileModulesXmlDoesNotListStopsNothing() {
+        val folder = seeded("extra/mix.exs" to mixExs("extra"))
+        folder.opened { project ->
+            folder.write("copy/extra.iml" to moduleFile("JAVA_MODULE"), "copy/mix.exs" to mixExs("extra"))
+            folder.refreshed()
+
+            assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra"), "extra-copy" to listOf("copy")), folder.settledModules(project))
+        }
+    }
+
+    fun testAModuleRemovedByHandHoldsUpNothing() {
+        val folder = seeded("tools/a/mix.exs" to mixExs("a"))
+        folder.opened { project ->
+            removeModule(project, "a")
+            assertExtraGetsItsModule(folder, project)
+        }
+    }
+
+    fun testAnUnloadedModuleHoldsUpNothing() {
+        val folder = seeded("tools/a/mix.exs" to mixExs("a"))
+        folder.opened { project ->
+            @Suppress("UnstableApiUsage") runBlocking { ModuleManager.getInstance(project).setUnloadedModules(listOf("a")) }
+        }
+        folder.opened { project -> assertExtraGetsItsModule(folder, project) }
+    }
+
+    /** The Mix project `extra`, made now, gets its module beside `test_app`'s, though `modules.xml` lists `a`'s too. */
+    private fun assertExtraGetsItsModule(folder: ReopenedFolder, project: Project) {
+        assertTrue("a's file is listed", folder.moduleFiles().any { it.endsWith("/a.iml") })
+        folder.write("extra/mix.exs" to mixExs("extra"))
+        folder.refreshed()
+
+        assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.settledModules(project))
+    }
+
+    /**
+     * An Update Project that brings the Mix project `extra` with the file [moduleFile] of its module [name] gives the
+     * module what it lacks. One in each of [beside], which brings no file, gets its own.
+     */
+    private fun assertPulledIsKept(moduleFile: String, name: String, contentRoot: String = "", beside: List<String> = emptyList()) {
+        val folder = seeded()
+        val pulled = moduleFile("JAVA_MODULE", $$"""<excludeFolder url="file://$MODULE_DIR$/notes" />""")
+            .replace($$"$MODULE_DIR$", $$"$MODULE_DIR$$$contentRoot")
+        folder.opened { project ->
+            folder.write(
+                ".idea/modules.xml" to modulesXml(*listed(folder), moduleFile),
+                moduleFile to pulled,
+                "extra/mix.exs" to mixExs("extra"),
+                "extra/notes/a.txt" to "a",
+                *beside.map { "$it/mix.exs" to mixExs(it) }.toTypedArray(),
+            )
+
+            holdingSettingsReads(project) {
+                folder.refreshed()
+                settle(project)
+                assertEquals("$moduleFile while it is unread", pulled, folder.path.resolve(moduleFile).readText())
+            }
+            readSettingsFoundChanged(project)
+
+            val expected = mapOf("test_app" to listOf("."), name to listOf("extra")) + beside.associateWith(::listOf)
+            assertEquals(moduleFile, expected, folder.settledModules(project))
+            assertTrue("$name is an Elixir module", read { moduleNamed(project, name).isElixirModule() })
+            val extra = folder.inIde("extra")
+            assertEquals("seen", setOf(extra), project.service<SeenMixProjects>().heldAmong(listOf(extra)))
+        }
+        assertTrue("the mark in $moduleFile", "/notes\"" in folder.path.resolve(moduleFile).readText())
+    }
+
+    fun testAMixProjectPulledBesideAListedModuleWithNoFileKeepsItsModule() =
+        assertAMixProjectPulledBesideKeepsItsModule("extra", "extra/mix.exs" to mixExs("extra"))
+
+    fun testAMixProjectPulledBesideAModuleForAFolderAlreadyThereKeepsItsModule() =
+        assertAMixProjectPulledBesideKeepsItsModule("tools", "tools/tools.iml" to moduleFile("JAVA_MODULE"))
+
+    /** `plain`, pulled with no module file, keeps the module made for it when [files] come too and `modules.xml` lists [name]'s module. */
+    private fun assertAMixProjectPulledBesideKeepsItsModule(name: String, vararg files: Pair<String, String>) {
+        val folder = seeded("tools/a.txt" to "a")
+        folder.opened { project -> assertPlainKeepsItsModule(folder, project, name, modulesXml(*listed(folder), "$name/$name.iml"), *files) }
+    }
+
+    fun testAMixProjectPulledAsABranchIsSwitchedBackToKeepsItsModule() {
+        val folder = seeded("extra/mix.exs" to mixExs("extra"))
+        folder.opened { project ->
+            val files = listOf("extra/mix.exs", "extra/extra.iml").map { it to folder.path.resolve(it).readText() }
+            val bothListed = folder.path.resolve(".idea/modules.xml").readText()
+            folder.path.resolve("extra").toFile().deleteRecursively()
+            folder.write(".idea/modules.xml" to modulesXml(*listed(folder).filter { "extra" !in it }.toTypedArray()))
+            folder.refreshed()
+            readSettingsFoundChanged(project)
+            assertEquals("on the other branch", mapOf("test_app" to listOf(".")), folder.settledModules(project))
+
+            assertPlainKeepsItsModule(folder, project, "extra", bothListed, *files.toTypedArray())
+        }
+    }
+
+    private fun assertPlainKeepsItsModule(folder: ReopenedFolder, project: Project, name: String, modulesXml: String, vararg files: Pair<String, String>) {
+        folder.write(".idea/modules.xml" to modulesXml, "plain/mix.exs" to mixExs("plain"), *files)
+        holdingSettingsReads(project) {
+            folder.refreshed()
+            settle(project)
+        }
+        readSettingsFoundChanged(project)
+
+        assertEquals(mapOf("test_app" to listOf("."), name to listOf(name), "plain" to listOf("plain")), folder.settledModules(project))
+    }
+
+    /** The module files that [folder]'s `modules.xml` lists, by their paths in it. */
+    private fun listed(folder: ReopenedFolder): Array<String> = folder.moduleFiles().map { it.removePrefix($$"$PROJECT_DIR$/") }.toTypedArray()
+
+    /** Runs [body] with the settings files it changes unread until it ends, as an Update Project leaves them. */
+    private fun holdingSettingsReads(project: Project, body: () -> Unit) {
+        // Internal: nothing public holds the reading.
+        @Suppress("JetBrainsInternalApiUsage") val reads = StoreReloadManager.getInstance(project)
+        @Suppress("JetBrainsInternalApiUsage") reads.blockReloadingProjectOnExternalChanges()
+        try {
+            body()
+        } finally {
+            @Suppress("JetBrainsInternalApiUsage") reads.unblockReloadingProjectOnExternalChanges()
         }
     }
 
