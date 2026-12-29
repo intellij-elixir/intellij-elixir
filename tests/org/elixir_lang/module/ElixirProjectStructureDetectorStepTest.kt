@@ -21,6 +21,7 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.common.runAll
 import com.intellij.util.containers.MultiMap
 import org.elixir_lang.junit.HeavyTestCase
@@ -116,6 +117,7 @@ class ElixirProjectStructureDetectorStepTest : HeavyTestCase() {
         val detected = builder.commit(project, model, modulesOf(model)).single()
 
         WriteAction.run<Throwable> { model.commit() }
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
 
         assertPhoenixIsALibraryOf(project, detected, root)
     }

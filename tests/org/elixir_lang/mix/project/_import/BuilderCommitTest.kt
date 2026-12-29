@@ -88,6 +88,7 @@ class BuilderCommitTest : HeavyTestCase() {
         commit(model)
 
         WriteAction.run<Throwable> { model.commit() }
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
 
         assertPhoenixIsALibraryOf("alpha")
     }
