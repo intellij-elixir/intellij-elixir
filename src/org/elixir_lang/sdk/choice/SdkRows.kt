@@ -154,7 +154,9 @@ internal class SdkRows @RequiresEdt constructor(
     private var visible: (Sdk) -> Boolean = SdkEnvironment.visibleFor(target)
 
     /** Why a pick of each table SDK is refused, or null when it isn't, worked out once per SDK as the table holds it. */
-    private val refusals: MutableMap<Sdk, String?> = FactoryMap.create { sdk -> pairingRefusal(sdk)?.message }
+    private val refusals: MutableMap<Sdk, String?> = FactoryMap.create { sdk ->
+        ReadAction.computeBlocking<String?, Throwable> { pairingRefusal(sdk)?.message }
+    }
 
     /**
      * What a pick of each table SDK no refusal stops may fail on, or null with nothing, worked out as [refusals] is, and

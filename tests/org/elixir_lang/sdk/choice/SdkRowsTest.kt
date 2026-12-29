@@ -9,11 +9,13 @@ import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.roots.ui.configuration.SdkListItem
+import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.openapi.util.Disposer
 import com.intellij.platform.eel.EelDescriptor
 import com.intellij.platform.eel.EelMachine
 import com.intellij.platform.eel.EelOsFamily
 import com.intellij.platform.eel.provider.EelMachineResolver
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.common.runAll
 import com.intellij.testFramework.registerOrReplaceServiceInstance
 import org.elixir_lang.junit.HeavyTestCase
@@ -44,6 +46,7 @@ import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import javax.swing.SwingUtilities
 
 /** The rows a wizard asks with, for modules not made yet, in the environment their project goes in. */
 @Suppress("UnstableApiUsage") // EelDescriptor is the platform's only name for an environment.
@@ -118,6 +121,23 @@ class SdkRowsTest : HeavyTestCase() {
         val refusal = rows.check().singleOrNull { it.component === rows.moduleRows.single().combo }
         assertNotNull("the planned row is refused", refusal)
         assertFalse(refusal!!.okEnabled)
+    }
+
+    /** As on the welcome screen, whose New Project no dialog's lock surrounds. */
+    fun testTheRowsAreBuiltAndCheckedWithNoReadLockHeld() {
+        working("Rows newest")
+        var checked: Result<List<ValidationInfo>>? = null
+
+        SwingUtilities.invokeLater {
+            checked = runCatching {
+                check(!ApplicationManager.getApplication().isReadAccessAllowed) { "the EDT holds a lock" }
+                rows(null).check()
+            }
+        }
+        // It lets the test's write-intent lock go while it dispatches.
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+
+        assertEmpty(checked!!.getOrThrow())
     }
 
     fun testAPlannedRowPickingNoneOpensOnTheProjectSdk() {
