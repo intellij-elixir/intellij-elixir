@@ -38,6 +38,9 @@ internal class NameHead private constructor(
     /** Whether a form binds the head to [module], and so to what a rename makes of it. */
     fun isBoundTo(module: String): Boolean = binding != Binding.NONE && this.module == module
 
+    /** Whether a name that starts with the head stays as written where [module] is renamed. */
+    val isKept: Boolean get() = binding == Binding.KEPT || text.isEmpty()
+
     /** What stands for [module], the head's own, once it is renamed, when an alias of it binds [alias]. */
     fun textFor(alias: String): String = if (binding == Binding.LAST_SEGMENT) alias else text
 

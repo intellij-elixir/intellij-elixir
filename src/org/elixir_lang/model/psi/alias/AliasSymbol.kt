@@ -110,7 +110,8 @@ class AliasSymbol(
             PsiTreeUtil.getParentOfType(file.findElementAt(offset), Call::class.java)
 
         /** The Symbol of [directive]'s `as:`. */
-        private fun named(directive: Call): AliasSymbol? =
+        @RequiresReadLock
+        fun named(directive: Call): AliasSymbol? =
             Alias.asValue(directive)?.stripAccessExpression()?.let(::declaredBy)
 
         /** The Symbol [element] declares where it is the `as:` value of an `alias` or `require`, a one-segment alias. */

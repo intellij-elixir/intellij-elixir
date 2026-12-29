@@ -4,6 +4,7 @@ import com.intellij.model.Pointer
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.util.ThrowableComputable
+import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.refactoring.rename.api.ModifiableRenameUsage
@@ -20,27 +21,28 @@ import org.elixir_lang.expander.implicitAlias
 import org.elixir_lang.heex.isInHeex
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.alias.AliasSymbol
-import org.elixir_lang.model.psi.fragmentRange
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.Module
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
+import org.elixir_lang.psi.impl.enclosingMultipleAliases
 import org.elixir_lang.psi.impl.isOutermostQualifiableAlias
-import org.elixir_lang.psi.impl.multipleAliasesMember
-import org.elixir_lang.psi.outerMostQualifiableAlias
-import org.elixir_lang.Module as ModuleName
 
 /**
- * A [usage] of the module [target] that a rename writes, as [textByName] makes it of the new name, or the new name itself:
- * it warns where the text it writes would name another module, and where another name would then name the renamed one.
+ * A [usage] that a rename of the module [target] writes, as [textByName] makes it of the new name, or the new name itself: of
+ * [module], [target]'s or one [modules] has, which is renamed too where it [moves]. It warns where the text it writes would
+ * name another module, and where another name would then name the renamed one.
  */
 @Suppress("UnstableApiUsage")
 internal class ModuleRenameUsage(
     private val usage: PsiModifiableRenameUsage,
     private val target: Pointer<out ModuleSymbol>,
     private val textByName: ((String) -> String)?,
+    private val modules: RenamedModules,
+    private val module: String = modules.renamed,
+    private val moves: Boolean = true,
 ) : PsiModifiableRenameUsage {
     override val file: PsiFile get() = usage.file
     override val range: TextRange get() = usage.range
@@ -51,7 +53,12 @@ internal class ModuleRenameUsage(
     override fun createPointer(): Pointer<out PsiModifiableRenameUsage> {
         val target = this.target
         val textByName = this.textByName
-        return Pointer.delegatingPointer(usage.createPointer()) { ModuleRenameUsage(it, target, textByName) }
+        val modules = this.modules
+        val module = this.module
+        val moves = this.moves
+        return Pointer.delegatingPointer(usage.createPointer()) {
+            ModuleRenameUsage(it, target, textByName, modules, module, moves)
+        }
     }
 
     /** The preview's tooltip asks with no read action held. */
@@ -63,35 +70,37 @@ internal class ModuleRenameUsage(
     private fun descriptions(newName: String): List<String> {
         val symbol = target.dereference() ?: return emptyList()
         val name = nameAt(file, range) ?: return emptyList()
-        val old = ModuleName.atom(symbol.moduleName) ?: return emptyList()
-        val rename = LexicalAliases.Rename(old, symbol.renamed(newName) ?: return emptyList())
+        val rename = LexicalAliases.Rename(modules.renamed, symbol.renamed(newName) ?: return emptyList(), modules.moving)
+        val misnamed = misnamed(name, textByName?.invoke(newName) ?: newName, rename)
 
-        return listOfNotNull(misnamed(name, textByName?.invoke(newName) ?: newName, rename)) + takenOver(name, rename)
+        return listOfNotNull(misnamed) + if (module == rename.old && moves) takenOver(name, rename) else emptyList()
     }
 
-    /** What is wrong where [name], written as [written], would not name the renamed module. */
+    /** What is wrong where [name], written as [written], would not name the module it is of. */
     @RequiresReadLock
     private fun misnamed(name: Name, written: String, rename: LexicalAliases.Rename): String? {
         val named = when (name) {
-            is Name.Code -> if (name.alias.isReadThroughAliases()) LexicalAliases.namedAfter(rename, name.alias, written) else return null
+            is Name.Code -> if (name.element.isReadThroughAliases()) LexicalAliases.namedAfter(rename, name.element, written) else return null
             is Name.Tag -> LexicalAliases.namedAfter(rename, name.template, written)
         }
 
+        val meant = if (moves) rename.moved(module) else module
+
         return when {
-            named.module == null || named.module == rename.new.full -> null
+            named.module == null || named.module == meant -> null
             named.boundBy != null -> "`$written` names ${shown(named.module)} here, through `${shown(named.boundBy)}`"
-            named.known -> "`$written` doesn't name ${shown(rename.new.full)} here"
+            named.known -> "`$written` doesn't name ${shown(meant)} here"
             else -> null
         }
     }
 
     /**
-     * The names of the file, one for each text, that name another module once the form [name] is the module of binds the
-     * renamed module's new name.
+     * The names of the file the rename leaves, one for each text, that name another module once the form [name] is the
+     * module of binds the renamed module's new name.
      */
     @RequiresReadLock
     private fun takenOver(name: Name, rename: LexicalAliases.Rename): List<String> {
-        val alias = (name as? Name.Code)?.alias ?: return emptyList()
+        val alias = (name as? Name.Code)?.element ?: return emptyList()
         val level = ElixirLanguageLevelResolver.languageLevelFor(alias)
         // a call that stores no alias takes no name over, and the search below reads the whole file for each usage
         val form = (Alias.positionIn(alias) { true } as? Alias.Position.InFirstArgument)?.call
@@ -101,7 +110,7 @@ internal class ModuleRenameUsage(
         return PsiTreeUtil.collectElementsOfType(alias.containingFile, QualifiableAlias::class.java)
             .asSequence()
             .filter { it.isOutermostQualifiableAlias() && "Elixir.${chainNodes(it).last().text}" in heads }
-            .filter { AliasSymbol.declaredBy(it) == null && it.isReadThroughAliases() }
+            .filter { AliasSymbol.declaredBy(it) == null && it.isReadThroughAliases() && modules.written(it) == null }
             .mapNotNull { other ->
                 val today = LexicalAliases.named(other)?.module?.takeIf { it != rename.old } ?: return@mapNotNull null
 
@@ -116,7 +125,7 @@ internal class ModuleRenameUsage(
 
     /** A module's name, in code or as a component tag writes it. */
     private sealed interface Name {
-        class Code(val alias: QualifiableAlias) : Name
+        class Code(val element: PsiElement) : Name
         class Tag(val template: ElixirFile) : Name
     }
 
@@ -124,15 +133,12 @@ internal class ModuleRenameUsage(
         /** The name at [range] of [host], which an injected fragment may write. */
         @RequiresReadLock
         fun nameAt(host: PsiFile, range: TextRange): Name? {
-            val (file, place) = fragmentRange(host, range) ?: (host to range)
-            val code = file.viewProvider.getPsi(ElixirLanguage) as? ElixirFile ?: return null
-            val alias = code.viewProvider.findElementAt(place.startOffset, ElixirLanguage)
-                ?.let { PsiTreeUtil.getParentOfType(it, QualifiableAlias::class.java, false) }
-                ?.outerMostQualifiableAlias()
+            val (code, place) = codeAt(host, range) ?: return null
+            val name = code.viewProvider.findElementAt(place.startOffset, ElixirLanguage)?.let(::moduleNameAt)
 
             return when {
-                alias != null -> Name.Code(alias)
-                file.isInHeex() -> Name.Tag(code)
+                name != null -> Name.Code(name)
+                code.isInHeex() -> Name.Tag(code)
                 else -> null
             }
         }
@@ -142,8 +148,8 @@ internal class ModuleRenameUsage(
          * nested `defmodule` nests the name it is given.
          */
         @RequiresReadLock
-        fun QualifiableAlias.isReadThroughAliases(): Boolean {
-            if (multipleAliasesMember() != null) return false
+        fun PsiElement.isReadThroughAliases(): Boolean {
+            if (enclosingMultipleAliases() != null) return false
             val call = PsiTreeUtil.getParentOfType(this, Call::class.java)
                 ?.takeIf(Module::isDeclaration)
                 ?: return true

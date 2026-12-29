@@ -156,12 +156,20 @@ internal object LexicalAliases {
     }
 
     /**
-     * A rename of the module [old] by the text of its declaration, which then defines [new]: what [namedAfter] reads the
-     * aliases in scope under.
+     * A rename of the module [old] by the text of its declaration, which then defines [new], and of the modules [moving],
+     * each named under it: what [namedAfter] reads the aliases in scope under.
      */
-    class Rename(val old: String, val new: DefmoduleAlias) {
+    class Rename(val old: String, val new: DefmoduleAlias, private val moving: Set<String>) {
         /** The module [module] is once renamed. */
-        fun after(module: String): String = if (module == old) new.full else module
+        fun after(module: String): String = if (module == old || module in moving) moved(module) else module
+
+        /** [module], [old] or named under it, by the new name. */
+        fun moved(module: String): String = moved(module, old, new.full)
+
+        companion object {
+            /** What [module], [old] or named under it, is called once [old] is called [new]. */
+            fun moved(module: String, old: String, new: String): String = new + module.removePrefix(old)
+        }
     }
 
     /**

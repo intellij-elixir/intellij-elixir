@@ -90,6 +90,10 @@ object CanonicallyNamedImpl {
         }
     }
 
+    /** Whether [call], which declares a module or protocol, takes its name from the module around it, where there is one. */
+    @RequiresReadLock
+    fun isNamedFromAround(call: Call): Boolean = moduleName(SyntacticCall.of(call))?.absolute == false
+
     /** The module a name that [call] declares a module by is nested in, as [enclosingIdentity] gives it; `null` for none. */
     @RequiresReadLock
     fun nestingIdentity(call: Call): String? =
