@@ -157,7 +157,7 @@ gen_server_request.ex:2:37  psi  Callable  `pid`  ->  gen_server_request.ex:2:12
 gen_server_request.ex:2:37  symbol  FunctionCallReference  `pid`  ->  nothing
 gen_server_request.ex:2:37  symbol  VariableReference  `pid`  ->  gen_server_request.ex:2:12 VariableSymbol(pid, PARAMETER, (41,44))
 gen_server_request.ex:2:42  psi  GeneralAtomReference  `:ping`  ->  nothing
-gen_server_request.ex:2:43  symbol  GenServerRequestReference  `ping`  ->  gen_server_request.ex:4:7 GenServerHandlerTarget(def handle_call(:ping, _from, state))
+gen_server_request.ex:2:43  symbol  GenServerRequestReference  `ping`  ->  gen_server_request.ex:4:7 ClauseTarget(def handle_call(:ping, _from, state))
 gen_server_request.ex:3:3  definition  GenServerRequest  poke/1  clause  public function runtime
 gen_server_request.ex:3:12  psi  Callable  `pid`  ->  gen_server_request.ex:3:12 `pid`
 gen_server_request.ex:3:22  psi  Module  `GenServer`  ->  nothing
@@ -168,7 +168,7 @@ gen_server_request.ex:3:37  psi  Callable  `pid`  ->  gen_server_request.ex:3:12
 gen_server_request.ex:3:37  symbol  FunctionCallReference  `pid`  ->  nothing
 gen_server_request.ex:3:37  symbol  VariableReference  `pid`  ->  gen_server_request.ex:3:12 VariableSymbol(pid, PARAMETER, (89,92))
 gen_server_request.ex:3:42  psi  GeneralAtomReference  `:poke`  ->  nothing
-gen_server_request.ex:3:43  symbol  GenServerRequestReference  `poke`  ->  gen_server_request.ex:5:7 GenServerHandlerTarget(def handle_cast(:poke, state))
+gen_server_request.ex:3:43  symbol  GenServerRequestReference  `poke`  ->  gen_server_request.ex:5:7 ClauseTarget(def handle_cast(:poke, state))
 gen_server_request.ex:4:3  definition  GenServerRequest  handle_call/3  clause  public function runtime
 gen_server_request.ex:4:19  psi  GeneralAtomReference  `:ping`  ->  nothing
 gen_server_request.ex:4:26  psi  Callable  `_from`  ->  gen_server_request.ex:4:26 `_from`

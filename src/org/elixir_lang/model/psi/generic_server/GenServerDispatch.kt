@@ -10,16 +10,24 @@ import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.navigation.DeclarationHead
 import org.elixir_lang.psi.CallDefinitionClause
+import org.elixir_lang.psi.Destructure
 import org.elixir_lang.psi.ElixirAtom
+import org.elixir_lang.psi.Given
 import org.elixir_lang.psi.Modular
 import org.elixir_lang.psi.Module
+import org.elixir_lang.psi.Takes
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.quotedAtomValue
-import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.structure_view.element.CallDefinitionHead
+
+/**
+ * Whether a clause's parameter [takes] the value a call gives it, whether the clause [runs] for it, and whether the
+ * parameter [writes] it.
+ */
+internal class ClauseAnswer(val takes: Takes, val runs: Takes, val writes: Boolean)
 
 /**
  * Resolves GenServer / `Process` message send sites to the matching handler clause(s) in the enclosing
@@ -35,14 +43,17 @@ internal object GenServerDispatch {
     private const val GEN_SERVER = "GenServer"
     private const val PROCESS = "Process"
 
+    /** The index of a handler's message among its arguments. */
+    private const val MESSAGE = 0
+
     private data class Dispatch(val handlerName: String, val handlerArity: Int)
 
     /**
-     * Returns one [GenServerHandlerTarget] per handler clause whose atom matches [atom], or an empty list if [atom] is
+     * Returns one [ClauseTarget] per handler clause whose atom matches [atom], or an empty list if [atom] is
      * not the message argument of a supported send site, or no handler matches.
      */
     @RequiresReadLock
-    fun handlerTargetsForRequestAtom(atom: ElixirAtom): List<GenServerHandlerTarget> {
+    fun handlerTargetsForRequestAtom(atom: ElixirAtom): List<ClauseTarget> {
         val (sendCall, dispatch) = enclosingSendSite(atom) ?: return emptyList()
         val arguments = sendCall.finalArguments() ?: return emptyList()
         // The message is always the second argument (index 1) of the send site.
@@ -53,7 +64,9 @@ internal object GenServerDispatch {
 
         return Modular
             .callDefinitionClauseCallSequence(module)
-            .filter { clause -> clauseMatches(clause, dispatch, messageName) }
+            .filter { clause ->
+                clauseMatches(clause, dispatch.handlerName, dispatch.handlerArity, MESSAGE, Given.atom(messageName))?.writes == true
+            }
             .mapNotNull { clause -> targetFor(clause) }
             .distinct()
             .toList()
@@ -84,29 +97,44 @@ internal object GenServerDispatch {
     private fun calls(call: Call, module: String, name: String, arity: Int): Boolean =
         call.isCalling(module, name, arity) && confirms(call, module, name, arity)
 
+    /**
+     * How [clause] takes a call of [name]/[arity] whose argument at [index] is [given]; `null` where it is no clause of
+     * that function, as a head without a body is not.
+     */
     @RequiresReadLock
-    private fun clauseMatches(clause: Call, dispatch: Dispatch, messageName: String): Boolean {
-        if (CallDefinitionClause.nameArityInterval(clause, ResolveState.initial())?.name != dispatch.handlerName) return false
-        if (!FunctionSymbol.takes(clause, dispatch.handlerArity)) return false
-        if (CallDefinitionClause.capabilities(clause)?.quotesArguments == true) return false
+    internal fun clauseMatches(clause: Call, name: String, arity: Int, index: Int, given: Given): ClauseAnswer? {
+        if (CallDefinitionClause.nameArityInterval(clause, ResolveState.initial())?.name != name) return null
+        if (!FunctionSymbol.takes(clause, arity)) return null
+        if (CallDefinitionClause.capabilities(clause)?.quotesArguments == true) return null
+        if (!clause.hasDoBlockOrKeyword()) return null
+        val parameters = parameters(clause)
         val declaring = parameters(FunctionSymbol.arityClauses(clause).first()).map(PsiElement::getText)
-        // The message is the first argument, which a default before it leaves to a later parameter.
-        val position = ParameterText.positionsReaching(declaring, dispatch.handlerArity).firstOrNull() ?: return false
-        val paramAtom = parameters(clause).getOrNull(position)?.stripAccessExpression() as? ElixirAtom ?: return false
-        return quotedAtomValue(paramAtom) == messageName
+        // An argument's index is not always its parameter's: a default before it may be left out.
+        val parameter = ParameterText.positionsReaching(declaring, arity).getOrNull(index)?.let(parameters::getOrNull)
+            ?: return ClauseAnswer(Takes.CANT, Takes.CANT, writes = false)
+
+        return ClauseAnswer(
+            Destructure.takes(parameter, given),
+            runs = Destructure.runs(clause, parameters.map { it to if (it === parameter) given else Given.Unknown }) { Takes.MAY },
+            writes = writes(parameter, given),
+        )
     }
+
+    @RequiresReadLock
+    private fun writes(parameter: PsiElement, given: Given): Boolean =
+        Destructure.literal(Destructure.withoutDefault(parameter))?.let(Given::Literal) == given
 
     @RequiresReadLock
     private fun parameters(clause: Call): List<PsiElement> =
         (CallDefinitionClause.head(clause)?.let(CallDefinitionHead::strip) as? Call)?.let(CallDefinitionHead::parameters)?.toList().orEmpty()
 
     @RequiresReadLock
-    private fun targetFor(clause: Call): GenServerHandlerTarget? {
+    private fun targetFor(clause: Call): ClauseTarget? {
         val nameElement = CallDefinitionClause.nameIdentifier(clause) ?: return null
         val presentation =
             runCatching { CallDefinitionClause.declaration(clause, ResolveState.initial())?.let { DeclarationHead.text(it, clause) } }
                 .getOrElse { if (it is ProcessCanceledException) throw it else null }
                 ?: nameElement.text
-        return GenServerHandlerTarget(clause.containingFile, UseSymbols.nameRange(nameElement), presentation)
+        return ClauseTarget(clause.containingFile, UseSymbols.nameRange(nameElement), presentation)
     }
 }

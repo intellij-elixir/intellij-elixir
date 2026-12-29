@@ -23,7 +23,7 @@ import org.elixir_lang.model.psi.alias.AliasSymbol
 import org.elixir_lang.model.psi.callback.Callback
 import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.model.psi.function.NearMiss
-import org.elixir_lang.model.psi.generic_server.GenServerHandlerTarget
+import org.elixir_lang.model.psi.generic_server.ClauseTarget
 import org.elixir_lang.model.psi.module.ModuleSymbol
 import org.elixir_lang.model.psi.module_attribute.ModuleAttributeSymbol
 import org.elixir_lang.model.psi.protocol.ProtocolFunction
@@ -160,7 +160,7 @@ class DocumentationExampleUsagesTest : PlatformTestCase() {
     }
 
     fun testAGenServerHandlerPointerInADocumentationExampleRestoresAfterAnEdit() {
-        assertPointersRestore<GenServerHandlerTarget>(
+        assertPointersRestore<ClauseTarget>(
             "defmodule S{n} do\n  use GenServer\n  def get(pid), do: GenServer.call(pid, :g<caret>et)\n" +
                 "  def handle_call(:get, _from, s), do: {:reply, s, s}\nend"
         )
@@ -211,7 +211,7 @@ class DocumentationExampleUsagesTest : PlatformTestCase() {
     /** Where [symbol] is, which its equality leaves out. */
     private fun placeOf(symbol: Symbol): Pair<PsiFile, TextRange> = when (symbol) {
         is ElixirSymbolWithUsages -> symbol.file to symbol.range
-        is GenServerHandlerTarget -> symbol.file to symbol.range
+        is ClauseTarget -> symbol.file to symbol.range
         is NearMiss -> placeOf(symbol.renameTarget)
         else -> error("No place is known for $symbol")
     }
