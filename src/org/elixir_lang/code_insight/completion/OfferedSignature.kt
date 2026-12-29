@@ -89,7 +89,12 @@ class OfferedSignature internal constructor(
         val copy = Documented.copyOf(element, head)?.inOriginalFile()
         val original = element.inOriginalFile()
         val signature = signatures(
-            Resolved.step(Use.link(modular, modular, declaration.name, arity), incompleteCode = true, feature = Feature.PARAMETER_INFO, among = Resolved::inModule)
+            Resolved.step(
+                Use.link(modular, modular, declaration.name, arity, head?.module),
+                incompleteCode = true,
+                feature = Feature.PARAMETER_INFO,
+                among = Resolved::inModule,
+            )
                 // The link also finds the definition in each other copy of the module, as a second `.beam`, whose names may differ.
                 .filter { Documented.copy(it.found)?.inOriginalFile() == copy }
                 // A definition of no known identity is the one its own element declares.

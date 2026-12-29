@@ -2,6 +2,7 @@ package org.elixir_lang.code_insight
 
 import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.documentation.CompiledBuild
+import org.elixir_lang.documentation.KEPT_OR_HELD
 import org.elixir_lang.documentation.SAME_NAME_MACRO_LIB
 import org.elixir_lang.documentation.SAME_NAME_MACRO_SOURCE
 import org.elixir_lang.documentation.UNQUOTED_NAME_MACRO_LIB
@@ -268,6 +269,95 @@ class PlacedHeadParameterInfoTest : ExpanderSettingTestCase() {
                 )
             )
         }
+
+    /** `Outer.Inner`'s function is the one its own `use` injects, not `Outer`'s of its name. */
+    fun testAFunctionInjectedIntoAModuleAQuoteWritesShowsItsOwnParametersWithTheExpanderOn() =
+        withTheExpanderOn { assertEquals(listOf("greeted"), shown(quotedGreeter("use Greets"))) }
+
+    /** Where the module a `quote` writes redefines it, what the same module shows written outside a `quote`. */
+    fun testAFunctionAModuleAQuoteWritesRedefinesShowsWhatItWouldOutsideAQuoteWithTheExpanderOn() = withTheExpanderOn {
+        val body = "use Greets\n        defoverridable greet: 1\n        def greet(redefined), do: super(redefined)"
+
+        assertEquals(listOf("greeted"), shown(quotedGreeter(body).replace(Regex("(?s)defmodule Hooks do.*?\nend\n"), "").replace("use Hooks", "defmodule Inner do\n        $body\n      end")))
+        assertEquals(listOf("greeted"), shown(quotedGreeter(body)))
+    }
+
+    /** Each module a `quote` writes shows the head its own expansion chose. */
+    fun testAFunctionOfAModuleAQuoteWritesTwiceShowsItsOwnModulesParametersWithTheExpanderOn() = withTheExpanderOn {
+        for ((module, name) in listOf("A" to "kept", "B" to "held")) {
+            assertEquals(module, listOf(name), shown("$KEPT_OR_HELD\n\ndefmodule Caller do\n  def calls, do: $module.Inner.f(1<caret>)\nend"))
+        }
+    }
+
+    /** One call in a `quote` calls the function of each module the `quote` writes, whose parameters differ. */
+    fun testACallInAQuoteOfEachModulesOwnFunctionShowsTheParametersOfEachWithTheExpanderOn() = withTheExpanderOn {
+        assertEquals(
+            listOf("held", "kept"),
+            shown(
+                """
+                defmodule Gen do
+                  defmacro __using__(opts) do
+                    quote do
+                      defmodule Inner do
+                        if unquote(opts[:kept]) do
+                          def f(kept), do: kept
+                          defoverridable f: 1
+                          def f(y), do: super(y)
+                        else
+                          def f(held), do: held
+                          defoverridable f: 1
+                          def f(y), do: super(y)
+                        end
+                      end
+
+                      def g(x), do: Inner.f(<caret>x)
+                    end
+                  end
+                end
+
+                defmodule A do
+                  use Gen, kept: true
+                end
+
+                defmodule B do
+                  use Gen, kept: false
+                end
+                """.trimIndent()
+            ).sorted()
+        )
+    }
+
+    /** `Outer`, with its own `greet/1`, uses `Hooks`, whose `quote` writes an `Inner` holding [body]; then a call of `Inner`'s. */
+    private fun quotedGreeter(body: String): String =
+        """
+        defmodule Greets do
+          defmacro __using__(_) do
+            quote do
+              def greet(greeted), do: greeted
+            end
+          end
+        end
+
+        defmodule Hooks do
+          defmacro __using__(_) do
+            quote do
+              defmodule Inner do
+                BODY
+              end
+            end
+          end
+        end
+
+        defmodule Outer do
+          use Hooks
+
+          def greet(own), do: own
+        end
+
+        defmodule Caller do
+          def calls, do: Outer.Inner.greet(1<caret>)
+        end
+        """.trimIndent().replace("BODY", body)
 
     /** `Overridden`, whose unquote fragment's `f(a, b \\ 1)` has its `f/2` overridden, and whose `run(y)` calls [call]. */
     private fun overriddenFragmentDefaultHead(call: String): String =

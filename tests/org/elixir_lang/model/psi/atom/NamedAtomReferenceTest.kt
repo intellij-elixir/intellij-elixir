@@ -193,6 +193,43 @@ class NamedAtomReferenceTest : NamedAtomTestCase() {
     fun testACallOfADelegationIntoAModuleAMacroWritesAtTheTopOfAFileLeadsToTheAtom() =
         assertLeads(towersBell(), "do: <caret>greet(:host): tower.ex:6", off = "porch.ex:2")
 
+    /** One `quote`, called for two modules, writes each, and each uses another module's function of the atom's name. */
+    fun testAnAtomThatNamesAFunctionOfAModuleAQuoteWritesLeadsToThatModules() {
+        demo(DEMO_ROUTER) ?: return
+        for (name in listOf("A", "B")) {
+            caller(
+                "defmodule ${name}Actions do\n  defmacro __using__(_) do\n    quote do\n      def ring(), do: $name\n    end\n  end\nend",
+                "lib/laid/${name.lowercase()}_actions.ex",
+            )
+        }
+        caller(
+            "defmodule Gen do\n  defmacro gen(name, actions) do\n    quote do\n      defmodule unquote(name) do\n        use unquote(actions)\n      end\n    end\n  end\nend",
+            "lib/laid/gen.ex",
+        )
+        caller(
+            """
+            defmodule Calls do
+              defmacro defrung(name) do
+                quote do
+                  def unquote(name)(), do: apply(Top.B, unquote(name), [])
+                end
+              end
+            end
+
+            defmodule Top do
+            end
+
+            require Gen
+            Gen.gen(Top.A, AActions)
+            Gen.gen(Top.B, BActions)
+            """,
+            "lib/laid/top.ex",
+        )
+        val rings = caller("defmodule Rings do\n  require Calls\n\n  Calls.defrung(:ring)\nend", "lib/laid/rings.ex").virtualFile
+
+        assertLeads(rings, "Calls.defrung(:<caret>ring): b_actions.ex:4")
+    }
+
     /** A file that calls `Laid.Tower.Bell`, which a macro writes at the top of `tower.ex`, by itself and by a delegation. */
     private fun towersBell(): VirtualFile? {
         demo(DEMO_ROUTER) ?: return null

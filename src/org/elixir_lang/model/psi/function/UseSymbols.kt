@@ -198,7 +198,8 @@ internal object UseSymbols {
         }
 
     /** Whether [use] is written in the module it names, so it reaches that module's definitions as a local call does. */
-    private fun writtenIn(use: Use.Link): Boolean = use.entrance == use.context || use.entrance == linkModule(use.context)
+    private fun writtenIn(use: Use.Link): Boolean =
+        use.entrance != null && (use.entrance == use.context || use.entrance == linkModule(use.context))
 
     /**
      * The module a link in [context]'s documentation is written in: [context] itself where it is a module, as for a

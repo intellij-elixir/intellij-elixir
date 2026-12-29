@@ -156,7 +156,7 @@ object SourceFileDocsHelper {
         val name = DeclaringForm.shapedForm(declaring)?.let { declaredFunction(declaring, it) }?.declaration?.name ?: return null
         val modular = enclosingModularMacroCall(declaring) ?: return null
 
-        return defined(modular, name, 0).firstOrNull { it.head.placed && it.head.placedBy == declaring }
+        return defined(modular, null, name, 0).firstOrNull { it.head.placed && it.head.placedBy == declaring }
     }
 
     /** The form the documentation's source declares [call] with, where it declares a function: a `def*` clause, a `defdelegate`, a `defexception`, an EEx function or an embed. */
@@ -417,7 +417,7 @@ object SourceFileDocsHelper {
     @RequiresReadLock
     private fun kept(own: Found, name: String): Replaced {
         val modular = Documented.copy(own) ?: return Replaced.NONE
-        val replaced = sourceFor(Feature.DOCUMENTATION).replaced(modular, name)
+        val replaced = sourceFor(Feature.DOCUMENTATION).replaced(modular, own.declaringModuleName(), name)
             ?: return if (usesAnother(modular)) Replaced.UNKNOWN else Replaced.NONE
 
         return Replaced(
@@ -456,7 +456,7 @@ object SourceFileDocsHelper {
         val minimum = listed.arity.arityInterval()?.minimum ?: return null
         val modular = enclosingModularMacroCall(declaring) ?: return null
         // The source need walk no further than the first arity a use could call, unless the code is incomplete.
-        val defined = defined(used?.let(Documented::copy) ?: modular, listed.name, minimum)
+        val defined = defined(used?.let(Documented::copy) ?: modular, used?.declaringModuleName(), listed.name, minimum)
         val (own, candidates) = finds(declaring, declaringForm, listed, used, defined) ?: return null
         val written = Documented.inCopyOf(own, candidates).mapNotNull { found ->
             ProgressManager.checkCanceled()
@@ -506,7 +506,7 @@ object SourceFileDocsHelper {
         // a stop does, and is that clause; past a stop the module may define nothing the source knows.
         if (used != null) return used to if (defined.any { it.element == used.element && it.head == used.head }) defined else defined + used
 
-        return (own(declaring, listed, defined)?.let { it to defined })
+        return own(declaring, listed, defined)?.let { ownAmong(it, defined) }
             ?: atHead(declaring, form, listed)?.let { atHead -> own(declaring, listed, atHead)?.let { ownAmong(it, atHead) } }
     }
 
@@ -547,12 +547,13 @@ object SourceFileDocsHelper {
     }
 
     /**
-     * What the documentation source finds [modular], a module, defines of [name], at every arity, as a link to it at
-     * [arity] written in it would name them: what the module holds, or the name index finds, and not what it imports.
+     * What the documentation source finds [modular], as [module], its index name where that is known, defines of
+     * [name], at every arity, as a link to it at [arity] written in it would name them: what the module holds, or the
+     * name index finds, and not what it imports.
      */
     @RequiresReadLock
-    private fun defined(modular: PsiElement, name: String, arity: Int): List<Found> =
-        Resolved.candidates(Use.link(modular, modular, name, arity), incompleteCode = true, feature = Feature.DOCUMENTATION, among = Resolved::inModule)
+    private fun defined(modular: PsiElement, module: String?, name: String, arity: Int): List<Found> =
+        Resolved.candidates(Use.link(modular, modular, name, arity, module), incompleteCode = true, feature = Feature.DOCUMENTATION, among = Resolved::inModule)
 
     /**
      * [found] as one declaration [Written] of the function named [name], documented in the module that declares it;

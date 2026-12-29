@@ -1,5 +1,38 @@
 package org.elixir_lang.documentation
 
+/**
+ * `A` and `B` use `Gen`, whose `quote` writes each an `Inner`: `A`'s has "A's." and `f(kept)`, `B`'s "B's." and `f(held)`,
+ * and each defines `f/1` again with `super`.
+ */
+internal val KEPT_OR_HELD =
+    """
+    defmodule Gen do
+      defmacro __using__(opts) do
+        quote do
+          defmodule Inner do
+            @doc unquote(opts[:doc])
+            if unquote(opts[:kept]) do
+              def f(kept), do: kept
+            else
+              def f(held), do: held
+            end
+
+            defoverridable f: 1
+            def f(y), do: super(y)
+          end
+        end
+      end
+    end
+
+    defmodule A do
+      use Gen, doc: "A's.", kept: true
+    end
+
+    defmodule B do
+      use Gen, doc: "B's.", kept: false
+    end
+    """.trimIndent()
+
 /** A head a macro's output placed, with nothing written declaring it, has the names Elixir stored for it, none of the macro's. */
 class PlacedHeadQuickDocumentationTest : QuickDocumentationTestCase() {
     /** `use Application` defines `stop/1` at `def stop(_state)`, which names its parameter `state`. */
@@ -303,6 +336,51 @@ class PlacedHeadQuickDocumentationTest : QuickDocumentationTestCase() {
         assertFalse("Expected stop/1 left out, got: $documentation", "stop(state)" in documentation)
     }
 
+    fun testAFunctionOfAModuleAQuoteWritesTwiceShowsItsOwnModulesHeadAndDocWithTheExpanderOn() = withTheExpanderOn {
+        for ((module, title, doc, other) in listOf(listOf("A", "f(kept)", "A's.", "B's."), listOf("B", "f(held)", "B's.", "A's."))) {
+            val documentation = quickDocumentationIn("inner.ex", "$KEPT_OR_HELD\n\ndefmodule Caller do\n  def calls, do: $module.Inner.<caret>f(1)\nend")
+
+            assertEquals(title, titleOf(documentation))
+            assertTrue("Expected $doc, got: $documentation", doc in documentation)
+            assertFalse("Expected nothing of the other's, got: $documentation", other in documentation)
+        }
+    }
+
+    /** A link without a module, in the docs of a module a `quote` writes, opens that module's function. */
+    fun testALinkInTheDocsOfAModuleAQuoteWritesOpensItsFunctionWithTheExpanderOn() = withTheExpanderOn {
+        val documentation = quickDocumentationIn(
+            "inner.ex",
+            """
+            defmodule U do
+              defmacro __using__(_) do
+                quote do
+                  defmodule Inner do
+                    @doc "Fs."
+                    def f(value), do: value
+
+                    @doc "Use `f/1`."
+                    def g(x), do: x
+                  end
+                end
+              end
+            end
+
+            defmodule A do
+              use U
+            end
+
+            defmodule Caller do
+              def calls, do: A.Inner.<caret>g(1)
+            end
+            """.trimIndent()
+        )
+        val href = Regex("href=\"([^\"]*f/1)\"").find(documentation)?.groupValues?.get(1)
+        assertNotNull("Expected a link to f/1, got: $documentation", href)
+
+        assertEquals("f(value)", titleOf(myFixture.followedLinkAtCaret(project, href!!).orEmpty()))
+    }
+
+    /** A `@doc` above a call that places a `defdelegate` is the delegation's own, which its target's docs don't follow. */
     /** Quick Documentation at [call], as [documentationOf] gives it, shows [doc] exactly where [documented]. */
     private fun assertDocumented(doc: String, definitions: String?, call: String, documented: Boolean = true) {
         val documentation = documentationOf(definitions, call)

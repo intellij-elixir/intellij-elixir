@@ -247,7 +247,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      */
     private fun linked(at: At, use: Use.Link): List<Reached> {
         val remote = UseSymbols.remote(use)
-        val located = modules(use.entrance).associateWith(at::locate)
+        val located = modules(use, at).associateWith(at::locate)
         val read = located.flatMap { (module, located) ->
             val found = inModule(at, module, use.name, use.arity, imports = !remote, emptySet(), remote, located)
 
@@ -356,13 +356,31 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         return asItEnded(at, located, defined, fromItself = false)
     }
 
-    /** The modules [entrance] is, as atoms: a source module's names, or a `.beam`'s. */
-    private fun modules(entrance: PsiElement): List<String> =
-        when (entrance) {
-            is Call -> indexNames(entrance)
-            is BeamModule -> listOfNotNull(indexName(entrance))
+    /** The modules, as atoms, [use] links to: the one it names, else those its entrance is. */
+    private fun modules(use: Use.Link, at: At?): List<String> = modules(use.entrance, use.module, at)
+
+    /**
+     * The modules, as atoms, [entrance] is asked about as: the one [named], an index name; else those that [at] knows
+     * inject it, where a `quote` in its file writes it; else a source module's names, or a `.beam`'s.
+     */
+    private fun modules(entrance: PsiElement?, named: String?, at: At?): List<String> {
+        named?.let(Module::atom)?.let { return listOf(it) }
+
+        return when (entrance) {
+            is Call -> at?.let { injectedAs(it, entrance) }.orEmpty().ifEmpty { indexNames(entrance).mapNotNull(Module::atom) }
+            is BeamModule -> listOfNotNull(indexName(entrance)?.let(Module::atom))
             else -> emptyList()
-        }.mapNotNull(Module::atom)
+        }
+    }
+
+    /** The modules, as atoms, [modular], which a `quote` in [at]'s file writes, defines where that is injected. */
+    private fun injectedAs(at: At, modular: Call): List<String> {
+        if (modular.containingFile != at.file || enclosingQuote(modular) == null) return emptyList()
+        // The call itself is in the module that injects it, and each call of its body in the one it defines.
+        val inBody = CallDefinitionClause.modularChildCalls(modular).firstOrNull() ?: return emptyList()
+
+        return placements(at, inBody.textRange).mapNotNull { it.entry.module }.distinct()
+    }
 
     /**
      * With no SDK inputs no env is reached, so [use]'s finds are what the name index defines its name as: after a
@@ -415,7 +433,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * reads them.
      */
     private fun indexFound(use: Use.Link, readAt: PsiElement): List<Found> {
-        val named = modules(use.entrance).mapTo(HashSet(), Module::indexName)
+        val named = modules(use, at = null).mapTo(HashSet(), Module::indexName)
         val remote = UseSymbols.remote(use)
 
         return indexFound(use, readAt, use.name, use.arity, remote, { !remote }, named::contains)
@@ -1799,21 +1817,22 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /**
-     * The heads of [name] that [modular]'s table logged and no longer holds ([DefinitionTable.replaced]), each declared
-     * where [defined] declares a head, in the copy of each module [modular] is that its file loads, where that is source.
-     * `null` where it can't answer: [modular] is no call, nothing is expanded, the copy names no module, or one of its
-     * modules isn't located as source or its expansion didn't compile it.
+     * The heads of [name] that [modular]'s table logged and that a later definition replaced
+     * ([DefinitionTable.replaced]), each declared where [defined] declares a head, in the copy of each module [modular]
+     * is, asked as [module], that its file loads, where that is source. `null` where it can't answer: [modular] is no
+     * call, nothing is expanded, the copy names no module, or one of its modules isn't located as source or its
+     * expansion didn't compile it.
      */
     @RequiresReadLock
-    override fun replaced(modular: PsiElement, name: String): List<Found>? {
+    override fun replaced(modular: PsiElement, module: String?, name: String): List<Found>? {
         ThreadingAssertions.assertReadAccess()
 
         val call = modular as? Call ?: return null
         val at = atOwnNode(call) ?: return null
-        val modules = modules(call).ifEmpty { return null }
+        val modules = modules(call, module, at).ifEmpty { return null }
 
-        return modules.flatMap { module ->
-            val source = at.locate(module) as? ProjectModules.Located.Source ?: return null
+        return modules.flatMap { atom ->
+            val source = at.locate(atom) as? ProjectModules.Located.Source ?: return null
             val result = source.result ?: return null
 
             result.table.replaced(name).flatMap { (nameArity, heads) ->
@@ -3308,7 +3327,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         override fun indexed(file: ElixirFile, inputs: ProjectModules.Inputs): ProjectModules.Indexed =
             ProjectModules.getInstance(file.project).indexed(file, inputs)
 
-        override fun linkedFrom(link: Use.Link): PsiElement? = link.entrance.takeIf { it.containingFile is ElixirFile }
+        override fun linkedFrom(link: Use.Link): PsiElement? = link.entrance?.takeIf { it.containingFile is ElixirFile }
 
         override val landsOnNames get() = false
     }

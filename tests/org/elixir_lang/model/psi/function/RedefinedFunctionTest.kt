@@ -81,7 +81,7 @@ class RedefinedFunctionTest : WrappedDefinitionTestCase() {
                 read {
                     val module = myFixture.file.children.filterIsInstance<Call>().first()
 
-                    "${moduleOf(code)} ${sourceFor(Feature.DOCUMENTATION).replaced(module, name)?.map { locationOf(it.element) }}"
+                    "${moduleOf(code)} ${sourceFor(Feature.DOCUMENTATION).replaced(module, null, name)?.map { locationOf(it.element) }}"
                 }
             },
         )

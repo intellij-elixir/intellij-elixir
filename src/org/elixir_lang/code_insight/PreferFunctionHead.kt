@@ -16,6 +16,7 @@ import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.Preferred
+import org.elixir_lang.declaration.declaringModuleName
 import org.elixir_lang.declaration.definition
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.documentation.Documented
@@ -93,13 +94,19 @@ fun <T> eachNameOnce(
  */
 @RequiresReadLock
 fun signatures(preferred: List<Preferred>): List<Signature> {
-    // Each arity of a name is its own definition, and each asks its module's copy for the same replaced finds.
-    val replacedByCopy = mutableMapOf<Pair<PsiElement, String>, List<Found>>()
+    // Each arity of a name is its own definition, and each asks its module for the same replaced finds.
+    val replacedByModule = mutableMapOf<Triple<PsiElement, String?, String>, List<Found>>()
     val replacedOf = { found: Found ->
         val name = found.candidate.declaration.name
 
         Documented.copy(found)
-            ?.let { copy -> replacedByCopy.getOrPut(copy to name) { sourceFor(Feature.PARAMETER_INFO).replaced(copy, name).orEmpty() } }
+            ?.let { modular ->
+                val module = found.declaringModuleName()
+
+                replacedByModule.getOrPut(Triple(modular, module, name)) {
+                    sourceFor(Feature.PARAMETER_INFO).replaced(modular, module, name).orEmpty()
+                }
+            }
             .orEmpty()
     }
 

@@ -99,7 +99,8 @@ object LegacyWalkSource : CandidateSource {
             // A tag names what is reached from its entrance, imported or not.
             is Use.Tag -> walk(use.entrance, use.name, use.arity, incompleteCode).flatMap { found(it, use, remote) }
             // A link names what is reached from its entrance, as a tag does.
-            is Use.Link -> walk(use.entrance, use.name, use.arity, incompleteCode).flatMap { found(it, use, remote) }
+            is Use.Link ->
+                use.entrance?.let { walk(it, use.name, use.arity, incompleteCode) }.orEmpty().flatMap { found(it, use, remote) }
             is Use.Remote ->
                 use.module
                     .maybeModularNameToModulars(use.atom.containingFile, useCall = null, incompleteCode = false)

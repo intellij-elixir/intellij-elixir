@@ -184,7 +184,7 @@ internal object Documented {
         val declaration = found.candidate.declaration
         val arity = declaration.arity.passed() ?: return null
 
-        return Resolved.step(Use.link(modular, modular, declaration.name, arity), incompleteCode = false, feature = Feature.DOCUMENTATION)
+        return Resolved.step(Use.link(modular, modular, declaration.name, arity, found.declaringModuleName()), incompleteCode = false, feature = Feature.DOCUMENTATION)
     }
 
     /** The delegation [written] heads, as the step prefers it at the use [written] is, for documentation. */

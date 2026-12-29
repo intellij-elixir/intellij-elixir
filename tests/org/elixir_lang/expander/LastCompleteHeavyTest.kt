@@ -1385,7 +1385,7 @@ class LastCompleteHeavyTest : LegSdkHeavyTestCase() {
     private fun replaced(file: ElixirFile, module: String): String {
         val modular = modulars(file, "defmodule $module do").single()
 
-        return read { render(file, ExpanderSource.replaced(modular, "f") ?: error("no answer")) }
+        return read { render(file, ExpanderSource.replaced(modular, null, "f") ?: error("no answer")) }
     }
 
     private fun found(target: PsiFile, use: Use): String = read { render(target, ExpanderSource.candidates(use, false)) }
