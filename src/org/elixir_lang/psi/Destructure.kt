@@ -146,10 +146,10 @@ object Destructure {
         }
     }
 
-    /** The patterns that [pattern] matches one term with: both sides of a `=`, else [pattern] itself. */
+    /** The terms that [element], a pattern or an argument, holds as one: both sides of a `=`, else [element] itself. */
     @RequiresReadLock
-    internal fun matched(pattern: PsiElement): List<PsiElement> =
-        when (val stripped = pattern.stripAccessExpressionAndParentheses()) {
+    internal fun matched(element: PsiElement): List<PsiElement> =
+        when (val stripped = element.stripAccessExpressionAndParentheses()) {
             is Match -> listOfNotNull(stripped.leftOperand(), stripped.rightOperand()).flatMap(::matched)
             else -> listOf(stripped)
         }

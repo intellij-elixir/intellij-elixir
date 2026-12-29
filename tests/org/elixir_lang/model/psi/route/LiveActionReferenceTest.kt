@@ -221,6 +221,16 @@ class LiveActionReferenceTest : RouteReferenceTestCase() {
             "unequal" to """
                 def render(assigns), do: assigns.live_action != :edit
             """,
+            "bound-read" to """
+                def page(socket) do
+                  case action = socket.assigns.live_action do
+                    :edit -> action
+                  end
+                  :edit = action = socket.assigns.live_action
+                  title(action = socket.assigns.live_action)
+                end
+                defp title(:edit), do: "Edit"
+            """,
             "match" to """
                 def page(socket) do
                   :edit = socket.assigns.live_action
@@ -295,6 +305,7 @@ class LiveActionReferenceTest : RouteReferenceTestCase() {
             expected = """
                 equal: equal.ex:3, equal.ex:4
                 unequal: unequal.ex:2
+                bound-read: bound-read.ex:4, bound-read.ex:6, bound-read.ex:9
                 match: match.ex:3
                 in: in.ex:3, in.ex:4, in.ex:6
                 case: case.ex:5, case.ex:6, case.ex:7

@@ -10,6 +10,7 @@ import org.elixir_lang.model.psi.generic_server.GenServerDispatch
 import org.elixir_lang.psi.Arguments
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.Case
+import org.elixir_lang.psi.Destructure
 import org.elixir_lang.psi.ElixirComparisonInfixOperator
 import org.elixir_lang.psi.ElixirDoBlock
 import org.elixir_lang.psi.ElixirList
@@ -142,9 +143,11 @@ internal object LiveAction {
             GenServerDispatch.written(term, Given.atom(action))?.let { ClauseTarget(it.containingFile, it.textRange, code.text) }
         }
 
-    /** Whether [element] is `socket.assigns.live_action` or `assigns.live_action`. */
+    /** Whether [element] is `socket.assigns.live_action` or `assigns.live_action`, or matches one with `=`. */
     @RequiresReadLock
     private fun isRead(element: PsiElement): Boolean =
-        element is Qualified && element.functionName() == LIVE_ACTION && element.resolvedFinalArity() == 0 &&
-            (element.qualifier().stripAccessExpressionAndParentheses() as? Call)?.functionName() == ASSIGNS
+        Destructure.matched(element).any { term ->
+            term is Qualified && term.functionName() == LIVE_ACTION && term.resolvedFinalArity() == 0 &&
+                (term.qualifier().stripAccessExpressionAndParentheses() as? Call)?.functionName() == ASSIGNS
+        }
 }
