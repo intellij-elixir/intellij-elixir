@@ -5,7 +5,6 @@ import com.intellij.openapi.module.ModifiableModuleModel
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleType
 import com.intellij.openapi.options.ConfigurationException
-import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkTypeId
 import com.intellij.openapi.roots.ModifiableRootModel
 import com.intellij.openapi.roots.ui.configuration.ModulesProvider
@@ -15,10 +14,8 @@ import org.elixir_lang.mix.Project
 import org.elixir_lang.mix.project.ModuleShape
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.sdk.choice.PlannedSdks
-import org.elixir_lang.sdk.choice.TakesSdkPick
 import org.elixir_lang.sdk.choice.TakesSdkRows
 import org.elixir_lang.sdk.elixir.Type.Companion.instance
-import org.elixir_lang.tool_manager.ToolManagerOptIns
 import javax.swing.Icon
 import javax.swing.JComponent
 
@@ -26,9 +23,7 @@ import javax.swing.JComponent
  * Created by zyuyou on 2015/5/26.
  *
  */
-class ElixirModuleBuilder : JavaModuleBuilder(), ModuleBuilderListener, TakesSdkPick, TakesSdkRows {
-    override var elixirSdk: Sdk? = null
-    override var toolManagerOptIns: ToolManagerOptIns? = null
+class ElixirModuleBuilder : JavaModuleBuilder(), ModuleBuilderListener, TakesSdkRows {
     override var plannedSdks: PlannedSdks? = null
 
     /** The OTP app whose beams the module builds; the module's name when unset. */
@@ -40,7 +35,7 @@ class ElixirModuleBuilder : JavaModuleBuilder(), ModuleBuilderListener, TakesSdk
     @RequiresEdt
     override fun commit(project: com.intellij.openapi.project.Project, model: ModifiableModuleModel?, modulesProvider: ModulesProvider?): List<Module>? {
         val modules = super.commit(project, model, modulesProvider) ?: return null
-        plannedSdks?.writeTo(project, modules) ?: writePickTo(project, modules)
+        plannedSdks?.writeTo(project, modules)
         return modules
     }
 
@@ -65,7 +60,7 @@ class ElixirModuleBuilder : JavaModuleBuilder(), ModuleBuilderListener, TakesSdk
         ModuleShape.getInstance().projectSettings(module.project)
     }
 
-    /** No SDK row: the module type's [org.elixir_lang.sdk.choice.SdkChoiceStep], shown before this step, asks for it. */
+    /** No SDK row: the module type's [org.elixir_lang.sdk.choice.SdkRowsStep], shown before this step, asks for it. */
     override fun modifySettingsStep(settingsStep: SettingsStep): ModuleWizardStep = object : ModuleWizardStep() {
         override fun getComponent(): JComponent? = null
 

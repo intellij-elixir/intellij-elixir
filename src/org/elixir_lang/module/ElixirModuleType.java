@@ -6,7 +6,7 @@ import com.intellij.openapi.module.ModuleType;
 import com.intellij.openapi.module.ModuleTypeManager;
 import com.intellij.openapi.roots.ui.configuration.ModulesProvider;
 import org.elixir_lang.Icons;
-import org.elixir_lang.sdk.choice.SdkChoiceStep;
+import org.elixir_lang.sdk.choice.SdkRowsStep;
 import org.jetbrains.annotations.NotNull;
 
 import javax.swing.*;
@@ -52,6 +52,6 @@ final class ElixirModuleType extends ModuleType<ElixirModuleBuilder>{
   public ModuleWizardStep @NotNull [] createWizardSteps(@NotNull WizardContext wizardContext,
                                               @NotNull ElixirModuleBuilder moduleBuilder,
                                               @NotNull ModulesProvider modulesProvider) {
-    return new ModuleWizardStep[]{new SdkChoiceStep(wizardContext, moduleBuilder::takePick)};
+    return new ModuleWizardStep[]{new SdkRowsStep(wizardContext, moduleBuilder::setPlannedSdks)};
   }
 }

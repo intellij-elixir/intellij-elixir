@@ -41,6 +41,16 @@ class SdkRowsStep @RequiresEdt internal constructor(
             planned = { listOf(rootOf(wizardFolder(context, imported.get()))) },
         )
 
+    /** The step of a wizard that makes one module, where it creates it. */
+    @RequiresEdt
+    constructor(context: WizardContext, onNext: Consumer<PlannedSdks>) :
+        this(
+            context, onNext, ProcessStart::NewLocation,
+            directory = { wizardFolder(context, null) },
+            // A later step names it.
+            planned = { listOf(PlannedModule("New module", wizardFolder(context, null)?.toNioPathOrNull())) },
+        )
+
     private val panel = JPanel(BorderLayout())
 
     /** The rows shown, those of the modules planned when the step was last shown. */
