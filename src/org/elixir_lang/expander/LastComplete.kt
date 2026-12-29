@@ -96,7 +96,7 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
         entry.heads.all { head ->
             // The doc of the one it replaced may be the one recorded.
             head.injected != null && !takesFromAbove(head.injected.call.meta.origin) &&
-                (isCallbacks(head.injected) || result.table.replaced(nameArity).isEmpty())
+                (isCallbacks(head.injected) || result.table.taken(nameArity).isEmpty())
         }
     }.keys
 
@@ -113,7 +113,7 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
 
     /** The heads the module wrote for [nameArity] that another, as one a `@before_compile` callback injected, replaced. */
     private fun overridden(nameArity: NameArity): List<DefinitionTable.Written> =
-        result.table.replaced(nameArity).filter { it.head.injected == null }
+        result.table.taken(nameArity).filter { it.head.injected == null }
 
     /** Whether a `@before_compile` callback's output is what [injected] a head: its call is the module. */
     private fun isCallbacks(injected: DefinitionTable.Injected?): Boolean = injected?.call?.meta?.origin == result.origin
@@ -161,14 +161,27 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
         val held = ended ?: unreached(modular, level)
         val finder = Finder(Body(modular), structHeld = held.struct != null)
         val entries = LinkedHashMap<NameArity, DefinitionTable.Entry>()
+        val declaring = LinkedHashMap<NameArity, DefinitionTable.Entry>()
         for ((nameArity, entry) in result.table.entries) {
-            (finder.entry(nameArity, entry) ?: finder.overridden(nameArity, entry))
-                ?.let { entries[nameArity] = finder.beside(nameArity, it, held.table) }
+            val found = finder.entry(nameArity, entry)
+            val live = found ?: finder.overridden(nameArity, entry) ?: continue
+            val heldEntry = held.table[nameArity]
+            val beside = finder.beside(nameArity, live, heldEntry, held.table.taken(nameArity))
+            entries[nameArity] = beside
+
+            val declares = result.table.declaring(nameArity)!!
+            val heldDeclares = held.table.declaring(nameArity)
+            // The ended run's own entry is declared as that run declares it, and one both runs declare by itself, by
+            // [beside].
+            if (beside === heldEntry || declares === entry && heldDeclares === heldEntry) continue
+
+            val declared = if (found == null || declares === entry) live else finder.entry(nameArity, declares)
+            declaring[nameArity] = declared?.let { finder.beside(nameArity, it, heldDeclares, held.table.replaced(nameArity)) } ?: beside
         }
         val attributes = held.attributes
 
         return held.copy(
-            table = held.table.under(entries),
+            table = held.table.under(entries, declaring),
             attributes = attributes.copy(
                 definitions = result.attributes.definitions.filterKeys { it in entries && it in documented && finder.isWhole(it) } + attributes.definitions,
                 callbacks = finder.callbacks(result.attributes.callbacks, attributes.callbacks),
@@ -242,14 +255,19 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
         }
 
         /**
-         * [nameArity]'s [found] entry with the heads [ended] holds that the last complete run didn't, as a clause typed
-         * since, and without those [ended] replaced.
+         * [nameArity]'s [found] entry with the heads of [held], the entry the run a raise ended has for it, that the
+         * last complete run didn't have, as a clause typed since, and without those [gone] from it in that run.
          */
-        fun beside(nameArity: NameArity, found: DefinitionTable.Entry, ended: DefinitionTable): DefinitionTable.Entry {
-            val held = ended[nameArity] ?: return found
-            val replacedSince = ended.replaced(nameArity).mapTo(HashSet()) { it.head.at.meta.origin } - held.heads.mapTo(HashSet()) { it.at.meta.origin }
+        fun beside(
+            nameArity: NameArity,
+            found: DefinitionTable.Entry,
+            held: DefinitionTable.Entry?,
+            gone: List<DefinitionTable.Written>,
+        ): DefinitionTable.Entry {
+            if (held == null) return found
+            val replacedSince = gone.mapTo(HashSet()) { it.head.at.meta.origin } - held.heads.mapTo(HashSet()) { it.at.meta.origin }
             val kept = found.heads.filter { it.at.meta.origin !in replacedSince }.ifEmpty { return held }
-            val replaced = result.table.replaced(nameArity)
+            val replaced = result.table.taken(nameArity)
             val known = kept.mapTo(HashSet()) { it.at.meta.origin }
             replaced.mapNotNullTo(known) { range(nameArity, it.head.at, it.head.injected) }
             // One a call injects may be what the last complete run replaced, its call since edited.

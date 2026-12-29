@@ -14,6 +14,7 @@ import org.elixir_lang.declaration.CompletionPosition
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.RecordedDoc
+import org.elixir_lang.declaration.Uncertain
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.elixir_surface.LegManifest
 import org.elixir_lang.expander.ExpanderSourceRows.arity
@@ -23,6 +24,7 @@ import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderSourceRows.rows
 import org.elixir_lang.expander.ExpanderSourceRows.use
 import org.elixir_lang.junit.writtenFolder
+import org.elixir_lang.model.psi.function.PHOENIX_SHAPED_DEF
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.QualifiableAlias
@@ -936,8 +938,8 @@ class LastCompleteHeavyTest : LegSdkHeavyTestCase() {
         assertEquals("", beforeCompiled("  use Fx.Before, a: 1\n  @callback z() :: term\n", "  use Fx.Before, a: 1\n  @callback r() :: term\n"))
 
     /** As `Phoenix.Component` does each function component. */
-    fun testADefinitionABeforeCompileCallbackOverridesIsTheCallbacksWhileNothingIsEdited() =
-        assertEquals("input/1 USE VALID via line 6 STOP\ninput/1 USE VALID via line 6 STOP\ninput/1 INDEXED VALID line 11 INDEX", overridden(OVERRIDDEN))
+    fun testADefinitionABeforeCompileCallbackOverridesIsTheModulesOwnWhileNothingIsEdited() =
+        assertEquals("input/1 OWN VALID line 11 STOP\ninput/1 OWN VALID line 11 STOP", overridden(OVERRIDDEN))
 
     fun testADefinitionABeforeCompileCallbackOverridesIsTheModulesOwnOnceItsDocIsEdited() =
         assertEquals("input/1 OWN VALID line 11 STOP\ninput/1 OWN VALID line 11 STOP", overridden(OVERRIDDEN.replace("old", "new")))
@@ -956,6 +958,99 @@ class LastCompleteHeavyTest : LegSdkHeavyTestCase() {
 
     fun testADefinitionABeforeCompileCallbackOverridesIsNotFoundOnceItIsRenamed() =
         assertEquals("", held(overridden(OVERRIDDEN.replace("input(", "output("))))
+
+    fun testAComponentIsItsModulesOwn() =
+        assertEquals(
+            listOf("def input(assigns), do: {:own, assigns}", "def input(assigns), do: {:own, assigns}"),
+            redefined("  use Fx.Component\n  def input(assigns), do: {:own, assigns}\n", "input/1"),
+        )
+
+    /** `use Plug.ErrorHandler` defines `call/2` again over the module's. */
+    fun testACallUnderAnErrorHandlerIsItsModulesOwn() =
+        assertEquals(
+            listOf("def call(connection, options), do: {connection, options}", "def call(connection, options), do: {connection, options}"),
+            redefined("  use Fx.ErrorHandler\n  def call(connection, options), do: {connection, options}\n", "call/2"),
+        )
+
+    fun testADefinitionTwoMacrosRedefineIsItsModulesOwn() {
+        val body = "  require Fx.Redefines\n  def input(own), do: own\n  Fx.Redefines.input(1)\n  Fx.Redefines.input(2)\n"
+        val own = listOf("def input(own), do: own", "def input(own), do: own")
+
+        assertEquals(own, redefined(body, "input/1"))
+        assertEquals(own, redefined(body, "input/1", after = body.replace("input(1)", "input(3)")))
+    }
+
+    fun testADefinitionWithADefaultTwoMacrosRedefineIsItsModulesOwn() {
+        val own = "def input(own \\\\ %{}), do: own"
+
+        assertEquals(
+            listOf(own, own, own, own),
+            redefined(
+                "  require Fx.Redefines\n  $own\n  Fx.Redefines.input(1)\n  Fx.Redefines.input(2)\n",
+                "input/0",
+                "input/1",
+            ),
+        )
+    }
+
+    /** The definition that declares it is not found, so what is left of it is the macro's. */
+    fun testADefinitionAMacroRedefinesIsTheMacrosOnceTheModulesOwnIsRenamed() {
+        val body = "  require Fx.Redefines\n  def input(own), do: own\n  Fx.Redefines.input(1)\n"
+
+        assertEquals(
+            listOf("Fx.Redefines.input(1)", "Fx.Redefines.input(1)"),
+            redefined(body, "input/1", after = body.replace("def input(", "def output(")),
+        )
+    }
+
+    fun testAClauseTypedBeforeTheRaiseIsFoundBesideOneACallbackRedefines() {
+        val body = "  use Fx.Component\n  def input(:a), do: :a\n"
+        val clauses = listOf("def input(:a), do: :a", "def input(:b), do: :b")
+
+        assertEquals(
+            clauses + clauses,
+            redefined(body, "input/1", raise = "", after = "$body  def input(:b), do: :b\n$RAISES_AS_IT_RUNS"),
+        )
+    }
+
+    fun testAClauseTypedBeforeTheRaiseIsFoundBesideOneAMacroRedefines() {
+        val clauses = listOf("def input(:a), do: :a", "def input(:b), do: :b")
+        val typed = "  require Fx.Redefines\n  def input(:a), do: :a\n  def input(:b), do: :b\n"
+        val redefines = "  Fx.Redefines.input(1)\n"
+
+        for (after in listOf("$typed$RAISES_AS_IT_RUNS$redefines", "$typed$redefines$RAISES_AS_IT_RUNS")) {
+            assertEquals(
+                after,
+                clauses + clauses,
+                redefined("  require Fx.Redefines\n  def input(:a), do: :a\n$redefines", "input/1", raise = "", after = after),
+            )
+        }
+    }
+
+    /** What the raise ended ran the macro's call before the second clause. */
+    fun testAMacrosCallTypedBetweenClausesLeavesThemTheModulesOwn() {
+        val clauses = listOf("def input(:a), do: :a", "def input(:b), do: :b")
+
+        assertEquals(
+            clauses + clauses,
+            redefined(
+                "  require Fx.Redefines\n  def input(:a), do: :a\n  def input(:b), do: :b\n",
+                "input/1",
+                raise = "",
+                after = "  require Fx.Redefines\n  def input(:a), do: :a\n  Fx.Redefines.input(1)\n$RAISES_AS_IT_RUNS  def input(:b), do: :b\n",
+            ),
+        )
+    }
+
+    fun testADefinitionBeforeTheRaiseAMacroRedefinesIsNotReplaced() {
+        val macros = "defmodule Fx.Super do\n  defmacro f, do: quote(do: (defoverridable(f: 1); def(f(a), do: super(a))))\nend\n"
+        val file = raised(
+            "${macros}defmodule Fx.Redefined do\n  require Fx.Super\n  def f(own), do: own\n  Fx.Super.f()\n«$RAISES_AS_IT_RUNS»end\n",
+            "Fx.Redefined",
+        )
+
+        assertEquals("", replaced(file, "Fx.Redefined"))
+    }
 
     fun testADefinitionABeforeCompileAttributeInjectedIsFound() =
         assertEquals("ran/0 USE VALID via line 1 STOP", beforeCompiled(DIRECT, DIRECT))
@@ -1205,6 +1300,37 @@ class LastCompleteHeavyTest : LegSdkHeavyTestCase() {
         return file
     }
 
+    /**
+     * What another file, and then the module itself, open for `Fx.Redefined`'s [heads], compiled with [body] and then edited
+     * to [raise] at its start with the body [after]: the text at each.
+     */
+    private fun redefined(body: String, vararg heads: String, raise: String = "  1.f()\n", after: String = body): List<String> {
+        val file = write(
+            TARGET to "defmodule Fx.Redefined do\n${body}end\n",
+            "redefining.ex" to REDEFINING,
+            "wrap.ex" to PHOENIX_SHAPED_DEF,
+            "mix.exs" to MIX_EXS, // before 1.14.4 a kept quote's file is relative to it
+            ASKER to asker("Fx.Redefined", *heads),
+        ).getValue(TARGET)
+        run(file)
+        edit(TARGET, "# moved\ndefmodule Fx.Redefined do\n$raise${after}end\n")
+        val modular = modulars(file, "defmodule Fx.Redefined do").single()
+
+        fun opened(use: (String, Int) -> Use): List<String> = heads.flatMap { head ->
+            val (name, arity) = head.split('/')
+
+            read {
+                ExpanderSource.candidates(use(name, arity.toInt()), false).filterNot { it.uncertain == Uncertain.INDEX }
+                    .map { found -> (found.via.firstOrNull { it.containingFile == file } ?: found.element).text }
+            }
+        }
+
+        val asker = files.getValue(ASKER)
+
+        return opened { name, arity -> call("Fx.Redefined", "$name/$arity").let { use(asker, it, it) } } +
+            opened { name, arity -> Use.link(modular, modular, name, arity) }
+    }
+
     /** [text] in a file of the project, its module compiled and then edited to raise, beside a file calling [module]'s [heads]. */
     private fun raised(text: String, module: String, vararg heads: String): ElixirFile {
         val file = write(TARGET to text, "declines.ex" to DECLINING, ASKER to asker(module, *heads)).getValue(TARGET)
@@ -1347,6 +1473,60 @@ class LastCompleteHeavyTest : LegSdkHeavyTestCase() {
             "  defmacro names(names), do: quote(do: @names unquote(names))\n" +
             "  defmacro struct, do: quote(do: defstruct(Module.get_attribute(__MODULE__, :fields)))\nend\n"
         const val DIRECT = "  @before_compile Fx.Before\n  def own(a), do: a\n"
+        /** Macros that define a function again with `super`, in the shapes of Phoenix's components and `Plug.ErrorHandler`. */
+        val REDEFINING = """
+            defmodule Fx.Component do
+              defmacro __using__(_) do
+                quote do
+                  use Wrap
+                  @before_compile Fx.Component
+                end
+              end
+
+              defmacro __before_compile__(_env) do
+                def_body = quote(do: (case :ok do :ok -> super(assigns) end))
+
+                quote do
+                  defoverridable [{:input, 1}]
+
+                  Kernel.unquote(:def)(unquote(:input)(assigns)) do
+                    unquote(def_body)
+                  end
+                end
+              end
+            end
+
+            defmodule Fx.ErrorHandler do
+              defmacro __using__(_) do
+                quote do
+                  @before_compile Fx.ErrorHandler
+                end
+              end
+
+              defmacro __before_compile__(_env) do
+                quote location: :keep do
+                  defoverridable call: 2
+
+                  def call(conn, opts) do
+                    try do
+                      super(conn, opts)
+                    rescue
+                      e -> reraise e, __STACKTRACE__
+                    end
+                  end
+                end
+              end
+            end
+
+            defmodule Fx.Redefines do
+              defmacro input(n) do
+                quote do
+                  defoverridable input: 1
+                  def input(given), do: {unquote(n), super(given)}
+                end
+              end
+            end
+        """.trimIndent() + "\n"
         val INSERTED = Regex("«([^»]*)»")
 
         fun String.original(): String = replace(INSERTED, "")

@@ -2573,15 +2573,16 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /**
-     * [result]'s module's definitions of [name], or of every name when it is `null`, in [file]: one for each head, each
-     * with its arities. A head a macro's output injected is declared where the macro writes it, or, where the macro is
-     * one that declares with a [Form] of its own, at the call of it.
+     * [result]'s module's definitions of [name], or of every name when it is `null`, in [file]: one for each head that
+     * declares it ([DefinitionTable.declaring]), each with its arities. A head a macro's output injected is declared
+     * where the macro writes it, or, where the macro is one that declares with a [Form] of its own, at the call of it.
      */
     private fun defined(at: At, file: ElixirFile, result: ExpansionResult, name: String?): List<Defined> =
         NameIndex.of(result.table).named(name).flatMap { (nameArity, entry) ->
             val recordedDoc = recordedDoc(result, nameArity)
-            val heads = entry.heads.mapNotNull { head ->
-                defined(at, file, result, nameArity, entry.kind, entry.defaults, head, entry.heads, recordedDoc) ?: unplaced(at)
+            val declaring = result.table.declaring(nameArity)!!
+            val heads = declaring.heads.mapNotNull { head ->
+                defined(at, file, result, nameArity, entry.kind, declaring.defaults, head, declaring.heads, recordedDoc) ?: unplaced(at)
             }.withAllStored()
 
             if (entry.position == DefinitionTable.Position.UNCHOSEN) heads.map { it.marked(Uncertain.UNCHOSEN) } else heads
@@ -2708,7 +2709,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val arity = head.call?.arguments?.size?.takeIf { it > nameArity.arity } ?: return null
         val written = NameArity(nameArity.name, arity)
 
-        return sequenceOf(table.entries[written]?.heads, table.replaced(written).map { it.head })
+        return sequenceOf(table.entries[written]?.heads, table.taken(written).map { it.head })
             .firstOrNull { heads -> heads.orEmpty().any { it.at === head.at } }
     }
 
