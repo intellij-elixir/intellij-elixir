@@ -9,7 +9,7 @@ import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 
 /** `elixir_import:special_form/2`: whether [name]/[arity] is a special form, which an `import` can't bring in. */
 internal fun specialForm(name: String, arity: Int, level: ElixirLanguageLevel): Boolean =
-    specialFormArity(name, level)?.admits(arity) == true
+    specialFormArity(name) { level }?.admits(arity) == true
 
 /**
  * Whether [name] with nothing given to it is a special form, as `__MODULE__` is, and so no variable. `for`, `with` and
@@ -21,10 +21,13 @@ internal fun isSpecialFormName(name: String?): Boolean = SPECIFIC_ARITY[name]?.a
 internal fun isSpecialFormName(element: PsiElement): Boolean =
     element is UnqualifiedNoArgumentsCall<*> && isSpecialFormName(element.functionName())
 
-/** The arities `elixir_import:special_form/2` takes [name] at, `null` where it is no special form. */
-internal fun specialFormArity(name: String, level: ElixirLanguageLevel): ArityKnowledge? =
+/**
+ * The arities `elixir_import:special_form/2` takes [name] at, `null` where it is no special form. [level] is asked only for
+ * a name that is one at some levels.
+ */
+internal fun specialFormArity(name: String, level: () -> ElixirLanguageLevel): ArityKnowledge? =
     when (name) {
-        "__cursor__" -> ArityKnowledge.Open(0).takeIf { CURSOR_RAISES.isSufficient(level) }
+        "__cursor__" -> ArityKnowledge.Open(0).takeIf { CURSOR_RAISES.isSufficient(level()) }
         in ANY_ARITY -> ArityKnowledge.Open(0)
         else -> SPECIFIC_ARITY[name]
     }

@@ -41,12 +41,8 @@ internal class FunctionSymbolDeclarationProvider : PsiSymbolDeclarationProvider 
     }
 
     private fun clause(clause: Call): List<PsiSymbolDeclaration> {
-        // The walk's declaration, which a head with no atom value, such as `unquote(name)`, does not have.
-        val arity = Declarations.of(Form.CLAUSE, clause, ResolveState.initial())
-            .firstNotNullOfOrNull { it.declaration }
-            ?.let(UseSymbols::headArity)
-            ?: return emptyList()
-        val symbol = FunctionSymbol.fromClause(clause).firstOrNull { it.arity == arity } ?: return emptyList()
+        // The first is at the head's own arity, [UseSymbols.headArity].
+        val symbol = FunctionSymbol.fromClause(clause).firstOrNull() ?: return emptyList()
 
         return declarations(clause, Form.CLAUSE, symbol)
     }
@@ -56,7 +52,7 @@ internal class FunctionSymbolDeclarationProvider : PsiSymbolDeclarationProvider 
 
         return Declarations.of(form, call, ResolveState.initial()).mapNotNull { spelled ->
             val declaration = spelled.declaration ?: return@mapNotNull null
-            val arity = UseSymbols.headArity(declaration) ?: return@mapNotNull null
+            val arity = UseSymbols.headArity(declaration, call) ?: return@mapNotNull null
 
             UseSymbols.symbols(call, nameIdentifier, declaration, arity).firstOrNull()
         }.flatMap { declarations(call, form, it) }

@@ -41,11 +41,16 @@ interface CallDefinition : BeamSymbol, MaybeExported {
             Time.RUN -> if (isExported) Definer.DEF else Definer.DEFP
         }.capabilities
 
+    /** [nameArityInterval] at the arities a call of this definition may have, where the `.beam` stores the one its head has. */
+    @get:RequiresReadLock
+    val calledNameArityInterval: NameArityInterval
+        get() = nameArityInterval.adjusted(this) { parent.name }
+
     @RequiresReadLock
     fun declaration(): Declaration =
         Declaration(
             nameArityInterval.name,
-            nameArityInterval.arityInterval.arityKnowledge(),
+            calledNameArityInterval.arityInterval.arityKnowledge(),
             capabilities,
             Declared.Compiled(
                 CompiledOrigin(

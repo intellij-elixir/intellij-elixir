@@ -23,12 +23,14 @@ import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.declaration.Found
+import org.elixir_lang.declaration.Head
 import org.elixir_lang.declaration.Preferred
 import org.elixir_lang.declaration.RejectedCall
 import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.declaration.admits
 import org.elixir_lang.declaration.atItsHead
 import org.elixir_lang.declaration.decompiledHeads
+import org.elixir_lang.declaration.identity
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.passed
 import org.elixir_lang.declaration.sourceFor
@@ -74,7 +76,7 @@ internal object UseSymbols {
     fun of(use: Use.Specified?): List<Symbol> =
         use?.let { specified ->
             of(specified, remote(specified), specified.head, specified.name, specified.arity) { found ->
-                headArity(found.candidate.declaration) ?: specified.arity
+                headArity(found.candidate.declaration, found.element) ?: specified.arity
             }
         }.orEmpty()
 
@@ -110,7 +112,7 @@ internal object UseSymbols {
         val declaration = found.candidate.declaration
         val interval = declaration.arity.arityInterval() ?: return arity
 
-        return arity?.takeIf { it in interval } ?: headArity(declaration)
+        return arity?.takeIf { it in interval } ?: headArity(declaration, found.element)
     }
 
     /**
@@ -221,8 +223,20 @@ internal object UseSymbols {
     private fun admitted(found: List<Found>, bound: Boolean, arity: (Found) -> Int?): List<Symbol> =
         markedSymbols(found.filter(::admitted).map { it to arity(it) }, bound)
 
-    /** The arity of the one Symbol a head declares: its lowest, as a head with defaults declares one Symbol for its name. */
-    fun headArity(declaration: Declaration): Int? = declaration.arity.arityInterval()?.minimum
+    /**
+     * The arity of the one Symbol the head of [declaration], which [declaring] makes, declares: its lowest, as a head with
+     * defaults declares one Symbol for its name, or its function's ([Head.identity]) where a call may have any number of
+     * arguments, as `for/1`.
+     */
+    @RequiresReadLock
+    fun headArity(declaration: Declaration, declaring: PsiElement): Int? {
+        val arities = declaration.arity.arityInterval() ?: return null
+        if (arities.maximum != null) return arities.minimum
+
+        val head = Head(DeclaringForm.written(declaring, declaration), null, null, declaration.name, declaration.arity)
+
+        return head.identity(declaration, declaring)?.arity ?: arities.minimum
+    }
 
     @RequiresReadLock
     private fun step(use: Use, bound: Boolean = false): List<Preferred> =

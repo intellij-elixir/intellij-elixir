@@ -19,6 +19,7 @@ import org.elixir_lang.declaration.Form
 import org.elixir_lang.declaration.MacroRole
 import org.elixir_lang.declaration.SourceOrigin
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.CanonicallyNamed
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.call.name.Module.KERNEL_SPECIAL_FORMS
@@ -244,7 +245,9 @@ object CallDefinitionClause {
     @RequiresReadLock
     fun declaration(call: Call, state: ResolveState): Declaration? {
         val capabilities = capabilities(call) ?: return null
-        val (name, arityInterval) = writtenNameArityInterval(call, state) ?: return null
+        val (name, arityInterval) = writtenNameArityInterval(call, state)
+            ?.adjusted(call) { (enclosingModularMacroCall(call) as? CanonicallyNamed)?.canonicalName() }
+            ?: return null
 
         return Declaration(name, arityInterval.arityKnowledge(), capabilities, Declared.Source(Form.CLAUSE, sourceOrigin(call)))
     }
@@ -292,6 +295,11 @@ object CallDefinitionClause {
     fun writtenNameArityInterval(call: Call, state: ResolveState): NameArityInterval? =
             head(call)?.let { CallDefinitionHead.nameArityInterval(it, state) }
 
+    /** [writtenNameArityInterval], but none where [nameArityInterval] has none: a name known only when the code runs. */
+    @RequiresReadLock
+    fun knownWrittenNameArityInterval(call: Call): NameArityInterval? =
+            nameArityInterval(call, ResolveState.initial())?.let { writtenNameArityInterval(call, ResolveState.initial()) }
+
     /** A [putNameArityInterval] `write` policy that keeps the first clause seen for a repeated `(name, arity)`. */
     val firstWins: (byArity: MutableMap<Int, Call>, arity: Int, call: Call) -> Unit =
             { byArity, arity, call -> byArity.putIfAbsent(arity, call) }
@@ -308,7 +316,7 @@ object CallDefinitionClause {
             byArityByName: MutableMap<String, MutableMap<Int, Call>>,
             write: (byArity: MutableMap<Int, Call>, arity: Int, call: Call) -> Unit
     ) {
-        nameArityInterval(call, state)?.let { nameArityInterval ->
+        writtenNameArityInterval(call, state)?.let { nameArityInterval ->
             val byArity = byArityByName.getOrPut(nameArityInterval.name) { mutableMapOf() }
             nameArityInterval.arityInterval.closed().forEach { arity ->
                 ProgressManager.checkCanceled()

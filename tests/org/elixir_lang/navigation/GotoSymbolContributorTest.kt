@@ -86,6 +86,23 @@ class GotoSymbolContributorTest : PlatformTestCase() {
 
     fun testADefguardpIsListedAsCompileTime() = assertListedAsCompileTime("defguardp is_small(x) when x < 10")
 
+    /** A call of `over` may have one argument, and of `fragment` any number, but each is listed at the arity its head writes. */
+    fun testEctosQueryFunctionsAreListedAtTheAritiesTheirHeadsWrite() {
+        myFixture.configureByText(
+            "ecto.ex",
+            "defmodule Ecto.Query.API do\n  def fragment(fragments), do: fragments\nend\n\n" +
+                "defmodule Ecto.Query.WindowAPI do\n  def over(function, name), do: {function, name}\nend\n"
+        )
+
+        assertEquals(
+            listOf("fragment/1", "over/2"),
+            listOf("fragment", "over")
+                .flatMap { gotoSymbolContributor().getItemsByName(it, it, myFixture.project, false).toList() }
+                .filterIsInstance<CallDefinitionClause>()
+                .map { it.callDefinition.name }
+        )
+    }
+
     private fun assertListedAsCompileTime(definition: String) {
         myFixture.configureByText("guards.ex", "defmodule Guards do\n  $definition\nend\n")
 

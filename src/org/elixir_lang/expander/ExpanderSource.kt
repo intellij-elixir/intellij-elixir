@@ -2274,7 +2274,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      */
     private fun specialFormsDefined(at: At, name: String?): List<Defined> =
         ofModule(at, SPECIAL_FORMS, name).filter { it.declaration.capabilities.compileTime }.map { defined ->
-            val arity = specialFormArity(defined.declaration.name, at.inputs.level) ?: return@map defined
+            val arity = specialFormArity(defined.declaration.name) { at.inputs.level } ?: return@map defined
 
             defined.copy(declaration = defined.declaration.copy(arity = arity))
         }

@@ -3,7 +3,6 @@ package org.elixir_lang.code_insight
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
-import com.intellij.psi.ResolveState
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.NameArity
 import org.elixir_lang.beam.BeamReader
@@ -42,7 +41,7 @@ import java.util.TreeSet
  */
 fun preferFunctionHeads(clauses: Iterable<Call>, byArity: Boolean = false): Map<Offered, Call> =
     clauses
-        .mapNotNull { call -> CallDefinitionClause.nameArityInterval(call, ResolveState.initial())?.let { call to it } }
+        .mapNotNull { call -> CallDefinitionClause.knownWrittenNameArityInterval(call)?.let { call to it } }
         .groupBy { (_, nameArityInterval) -> Offered.of(nameArityInterval.name, nameArityInterval.arityInterval, byArity) }
         .mapValues { (_, group) ->
             preferHead(

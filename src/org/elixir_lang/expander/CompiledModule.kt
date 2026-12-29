@@ -87,7 +87,7 @@ internal fun mirroredRange(clause: CompiledClause, modular: Call, ranges: Map<Ma
 @RequiresReadLock
 private fun mirroredKey(call: Call): MacroNameArity? {
     val kind = CallDefinitionClause.definer(call)?.let { storedKind(it.keyword) } ?: return null
-    val (name, arities) = CallDefinitionClause.nameArityInterval(call, ResolveState.initial()) ?: return null
+    val (name, arities) = CallDefinitionClause.writtenNameArityInterval(call, ResolveState.initial()) ?: return null
 
     return MacroNameArity(kind.keyword, name, arities.maximum ?: arities.minimum)
 }

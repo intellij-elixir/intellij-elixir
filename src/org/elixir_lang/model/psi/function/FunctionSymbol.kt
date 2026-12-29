@@ -468,15 +468,18 @@ class FunctionSymbol(
             // Protocol function declarations are owned by ProtocolFunction, not FunctionSymbol.
             if (Protocol.`is`(enclosingModular)) return emptyList()
             val owner = owner(enclosingModular) ?: return emptyList()
-            val nameArity = CallDefinitionClause.nameArityInterval(clause, ResolveState.initial()) ?: return emptyList()
+            val declaration = Declarations.first(Form.CLAUSE, clause, ResolveState.initial()) ?: return emptyList()
+            val arities = declaration.arity.arityInterval() ?: return emptyList()
             val nameId = CallDefinitionClause.nameIdentifier(clause) ?: return emptyList()
-            val macro = CallDefinitionClause.capabilities(clause)?.let(::isMacro) == true
+            val macro = isMacro(declaration.capabilities)
             // For a decompiled beam function, this clause lives in an in-memory mirror file built from the `.beam`'s
             // decompiled text; its `originalFile` is the navigable compiled file whose virtual file opens the
             // decompiled editor at these offsets. For a source function `originalFile` is the file itself (no-op).
             val declarationFile = clause.containingFile.originalFile
-            return nameArity.arityInterval.closed().map { arity ->
-                FunctionSymbol(declarationFile, UseSymbols.nameRange(nameId), owner, nameArity.name, arity, macro)
+            val declared = if (arities.maximum != null) arities.closed() else listOfNotNull(UseSymbols.headArity(declaration, clause))
+
+            return declared.map { arity ->
+                FunctionSymbol(declarationFile, UseSymbols.nameRange(nameId), owner, declaration.name, arity, macro)
             }
         }
 
@@ -533,7 +536,7 @@ class FunctionSymbol(
         private fun isExportOf(definition: PsiElement, symbol: FunctionSymbol): Boolean =
             UseSymbols.declarations(definition).any { declaration ->
                 val beam = declaration.takeIf { it.name == symbol.name }?.compiledIn() ?: return@any false
-                val arity = UseSymbols.headArity(declaration)?.takeIf { it != symbol.arity } ?: return@any false
+                val arity = UseSymbols.headArity(declaration, definition)?.takeIf { it != symbol.arity } ?: return@any false
 
                 val function = CompiledIdentity.of(beam, symbol.name, symbol.arity)
 
@@ -588,7 +591,7 @@ class FunctionSymbol(
         /** The [defaultsClauses] of [clause] when [symbol] is at an arity below its own, which only they can cover. */
         @RequiresReadLock
         private fun defaultsClausesCovering(clause: Call, symbol: FunctionSymbol): List<Call> =
-            CallDefinitionClause.nameArityInterval(clause, ResolveState.initial())
+            CallDefinitionClause.knownWrittenNameArityInterval(clause)
                 ?.takeIf { it.name == symbol.name && symbol.arity < it.arityInterval.minimum }
                 ?.let { defaultsClauses(clause) }
                 .orEmpty()
@@ -601,7 +604,7 @@ class FunctionSymbol(
         @RequiresReadLock
         fun defaultsClauses(clause: Call): List<Call> {
             val modular = CallDefinitionClause.enclosingModularMacroCall(clause) ?: return emptyList()
-            val nameArity = CallDefinitionClause.nameArityInterval(clause, ResolveState.initial()) ?: return emptyList()
+            val nameArity = CallDefinitionClause.knownWrittenNameArityInterval(clause) ?: return emptyList()
             val kind = kind(clause)
 
             return declaringDefaults(modular)
@@ -632,7 +635,7 @@ class FunctionSymbol(
                 val declaring = Modular.callDefinitionClauseCallSequence(modular).mapNotNull { clause ->
                     ProgressManager.checkCanceled()
 
-                    CallDefinitionClause.nameArityInterval(clause, ResolveState.initial())
+                    CallDefinitionClause.knownWrittenNameArityInterval(clause)
                         ?.takeIf { it.arityInterval.defaults() > 0 }
                         ?.let { clause to it }
                 }.toList()

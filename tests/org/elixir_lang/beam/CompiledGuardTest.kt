@@ -108,7 +108,7 @@ class CompiledGuardTest : PlatformTestCase() {
         val mirror = compiled(ebin, beam).decompiledPsiFile as ElixirFile
         val definers = Modular.callDefinitionClauseCallSequence(mirror.modulars().single())
             .filter { call ->
-                CallDefinitionClause.nameArityInterval(call, ResolveState.initial())
+                CallDefinitionClause.writtenNameArityInterval(call, ResolveState.initial())
                     ?.let { it.name == name && arity in it.arityInterval.closed() } == true
             }
             .map { CallDefinitionClause.definer(it) }
