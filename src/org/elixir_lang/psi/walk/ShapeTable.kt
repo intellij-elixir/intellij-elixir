@@ -593,7 +593,7 @@ object ShapeTable {
             typeDescent = TypeDescent.Bucket.HALT,
             typeAscent = TypeAscent.Bucket.PARENT,
             // a struct's keys are a map's, but `%Foo{} = %Bar{}` raises, so pairing has to compare the names first
-            destructure = Destructure.Bucket.OPAQUE,
+            destructure = Destructure.Bucket.STRUCT,
             lowering = Lowering.Bucket.LITERAL,
         ),
         Row(

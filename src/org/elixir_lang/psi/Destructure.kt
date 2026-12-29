@@ -90,15 +90,21 @@ object Destructure {
      */
     @RequiresReadLock
     fun matches(pattern: PsiElement?, value: PsiElement?): Boolean {
-        val strippedPattern = pattern?.stripAccessExpression() ?: return true
-        val strippedValue = value?.stripAccessExpression() ?: return true
+        val strippedPattern = pattern?.stripAccessExpressionAndParentheses() ?: return true
+        val strippedValue = value?.stripAccessExpressionAndParentheses() ?: return true
+
+        if (strippedPattern is Match) {
+            return matches(strippedPattern.leftOperand(), strippedValue) && matches(strippedPattern.rightOperand(), strippedValue)
+        }
 
         if (disjoint(strippedPattern, strippedValue)) {
             return false
         }
 
         if (!sameShapeAs(strippedPattern, strippedValue)) {
-            return true
+            // a container's shape says it is no literal, without quoting all it holds
+            return bucket(strippedPattern).descends || bucket(strippedValue).descends ||
+                literal(strippedPattern)?.let { written -> sameLiteral(written, literal(strippedValue)) } != false
         }
 
         return when (bucket(strippedPattern)) {
@@ -141,14 +147,19 @@ object Destructure {
     }
 
     private fun takesLiteral(pattern: PsiElement, quoted: OtpErlangObject, value: OtpErlangObject): Takes =
-        when {
-            isLiteral(quoted) -> if (quoted == value) Takes.SURELY else Takes.CANT
-            TermKind.of(value)?.let { canBe(pattern, it) } != false -> Takes.MAY
-            else -> Takes.CANT
+        when (sameLiteral(quoted.takeIf(::isLiteral), value)) {
+            true -> Takes.SURELY
+            false -> Takes.CANT
+            null -> if (TermKind.of(value)?.let { canBe(pattern, it) } != false) Takes.MAY else Takes.CANT
         }
 
+    /** Whether two literals ([literal]) are one term; `null` where either side is none. */
+    private fun sameLiteral(pattern: OtpErlangObject?, value: OtpErlangObject?): Boolean? =
+        if (pattern == null || value == null) null else pattern == value
+
     private fun takesParams(pattern: PsiElement, keys: Set<String>): Takes {
-        if (!canBe(pattern, TermKind.MAP)) return Takes.CANT
+        // a struct asks for the atom key `__struct__`
+        if (!canBe(pattern, TermKind.MAP) || bucket(pattern) == Bucket.STRUCT) return Takes.CANT
         val entries = mapEntries(pattern)?.takeIf { it.errors.isEmpty() } ?: return Takes.MAY
         val pairs = entries.pairs
 
@@ -162,9 +173,8 @@ object Destructure {
     private fun isKeyOf(element: PsiElement, keys: Set<String>): Boolean =
         ((element as? Quotable)?.quote() as? OtpErlangBinary)?.let { String(it.binaryValue(), Charsets.UTF_8) } in keys
 
-    /** Whether [pattern] may match a term of [kind]; a struct is a map with the atom key `__struct__`. */
-    private fun canBe(pattern: PsiElement, kind: TermKind): Boolean =
-        pattern !is ElixirStructOperation && bucket(pattern).holds(kind)
+    /** Whether [pattern] may match a term of [kind]. */
+    private fun canBe(pattern: PsiElement, kind: TermKind): Boolean = bucket(pattern).holds(kind)
 
     /**
      * Whether [clause] runs for a call that gives its parameters what [given] says. A variable its head writes more than
@@ -315,6 +325,8 @@ object Destructure {
         TUPLE(setOf(TermKind.TUPLE), true),
         /** Keys, of which the pattern may name a subset. */
         MAP(setOf(TermKind.MAP), true),
+        /** A map whose name would have to be compared before its keys, so it isn't taken apart. */
+        STRUCT(setOf(TermKind.MAP), false),
         /** One key and its value, as a keyword list's elements are: a tuple of two. */
         KEYWORD_PAIR(setOf(TermKind.TUPLE), true),
         /** An atom. */
@@ -355,7 +367,7 @@ object Destructure {
             Bucket.LIST, Bucket.TUPLE -> byPosition(pattern, value, declaration)
             Bucket.KEYWORD_PAIR -> byPairedKey(pattern, value, declaration)
             // `sameShapeAs` has already answered false, so `valuesAt` never descends into one
-            Bucket.ATOM, Bucket.NUMBER, Bucket.BITSTRING, Bucket.QUOTE, Bucket.OPAQUE -> emptyList()
+            Bucket.STRUCT, Bucket.ATOM, Bucket.NUMBER, Bucket.BITSTRING, Bucket.QUOTE, Bucket.OPAQUE -> emptyList()
         }
 
     private fun byPosition(
