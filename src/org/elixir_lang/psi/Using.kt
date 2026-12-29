@@ -54,12 +54,9 @@ object Using {
         val statements = using.bodyStatements(forward = false)?.toList() ?: return true
 
         return when (val last = statements.firstOrNull()?.stripAccessExpression()) {
-            // `[conditional, imports]` - the fragments a `__using__` splices (Phoenix.Component.__using__/1). Read
-            // via `childExpressions`, not `unmatchedExpressionList`, which omits a nested container's accessExpression.
-            is ElixirList ->
-                treeWalkUpFragments(last, last.childExpressions().toList(), use, resolveState, keepProcessing)
-            // `{conditional, imports}` returned bare; without its own arm the `else` reads an earlier statement
-            is ElixirTuple -> treeWalkUpValue(last, use, resolveState, keepProcessing)
+            // `[conditional, imports]` - the fragments a `__using__` splices (Phoenix.Component.__using__/1) - or
+            // `{conditional, imports}` returned bare; without this arm the `else` reads an earlier statement
+            is ElixirList, is ElixirTuple -> treeWalkUpValue(last, use, resolveState, keepProcessing)
             // a `__using__` returns its last statement's value, so a match that raises defines nothing in the caller
             is Match ->
                 !Destructure.matches(last.leftOperand(), last.rightOperand()) ||
@@ -115,6 +112,7 @@ object Using {
                     .takeUnlessHasBeenVisited(resolveState)
                     ?.let { call -> treeWalkUpFromLastChildCall(call, use, resolveState, keepProcessing) }
                     ?: true
+            // `childExpressions`, not `unmatchedExpressionList`, which omits a nested container's accessExpression
             is ElixirList ->
                 treeWalkUpFragments(stripped, stripped.childExpressions().toList(), use, resolveState, keepProcessing)
             is ElixirTuple -> {
