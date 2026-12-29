@@ -6,6 +6,9 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.PsiTestUtil
 import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.expander.ECTO_API_STUB
+import org.elixir_lang.expander.ECTO_QUERY_STUB
+import org.elixir_lang.expander.ExpanderSourceRows
 import org.elixir_lang.expander.ExpanderSourceRows.withBeamLibrary
 import org.elixir_lang.expander.LegSdkFixtureTestCase
 import org.elixir_lang.expander.legBeam
@@ -95,6 +98,76 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
         myFixture.addFileToProject("lib/sums.ex", "defmodule Sums do\n  def sum(a, b), do: a + b\n  $after\nend\n")
 
         return reports("defmodule Caller do\n  def run, do: Sums.sum(1, 2)\nend")
+    }
+
+    /** `Ecto.Query`, not its `API`, decides how many arguments `fragment` takes. */
+    fun testAFragmentInAQueryIsNotReported() =
+        assertEquals(
+            emptyList<String>(),
+            queryReports("from(b in Book, where: fragment(\"lower(?)\", b.title))", "fragment("),
+        )
+
+    fun testAnOverOfOneArgumentInAQueryIsNotReported() =
+        assertEquals(emptyList<String>(), queryReports("from(b in Book, select: over(count(b.id)))", "over("))
+
+    fun testABareNamePipedIntoInAQueryIsNotReported() =
+        assertEquals(emptyList<String>(), queryReports("from(b in Book, select: b.id |> count)", "count"))
+
+    /** An `import` that brings in only `fragment/2` leaves the count of a `fragment/3` to `Ecto.Query`. */
+    fun testAFragmentAnImportLeavesOutIsNotReported() {
+        myFixture.addFileToProject(
+            "lib/sql.ex",
+            "defmodule Sql do\n  def fragment(a, b \\\\ nil, c \\\\ nil), do: {a, b, c}\nend\n",
+        )
+
+        assertEquals(
+            emptyList<String>(),
+            queryReports(
+                "from(b in Book, where: fragment(\"a\", b.title, b.id))",
+                "fragment(",
+                imports = "import Ecto.Query\n  import Sql, only: [fragment: 2]",
+            ),
+        )
+    }
+
+    /** The head of a `defdelegate` of `fragment/1` takes no `fragment` of three, so its count is still `Ecto.Query`'s. */
+    fun testAFragmentTheModulesOwnDelegationLeavesToEctoIsNotReported() =
+        assertEquals(emptyList<String>(), delegatedFragmentReports("fragment(a)"))
+
+    /** A delegation that takes the call's arguments is what Elixir calls, so `Ecto.Query`'s count stays wrong. */
+    fun testAFragmentADelegationTakesLeavesEctosCountWrong() {
+        delegatedFragmentReports("fragment(a, b, c)")
+
+        val ectos = ExpanderSourceRows.candidates(myFixture.file, FRAGMENT_OF_THREE).lines()
+            .filter { it.startsWith("Ecto.Query.API.fragment/1 ") }
+        assertTrue("$ectos", ectos.isNotEmpty() && ectos.all { "WRONG_ARITY" in it })
+    }
+
+    /** The reports on a `fragment` of three arguments in a query, in a module that writes `defdelegate` [head]. */
+    private fun delegatedFragmentReports(head: String): List<String> {
+        myFixture.addFileToProject(
+            "lib/other.ex",
+            "defmodule Other do\n  def fragment(a, b \\\\ nil, c \\\\ nil), do: {a, b, c}\nend\n",
+        )
+
+        return queryReports(
+            "from(b in Book, where: $FRAGMENT_OF_THREE)",
+            "fragment(",
+            imports = "import Ecto.Query\n  defdelegate $head, to: Other",
+        )
+    }
+
+    /** The reports on the calls starting [call] in [query], with stubs for Ecto's modules. */
+    private fun queryReports(query: String, call: String, imports: String = "import Ecto.Query"): List<String> {
+        myFixture.addFileToProject("lib/ecto/query.ex", ECTO_QUERY_STUB)
+        myFixture.addFileToProject("lib/ecto/query/api.ex", ECTO_API_STUB)
+        myFixture.addFileToProject(
+            "lib/ecto/query/window_api.ex",
+            "defmodule Ecto.Query.WindowAPI do\n  def over(window_function, window_name), do: {window_function, window_name}\nend\n",
+        )
+
+        return reports("defmodule Caller do\n  $imports\n  def run, do: $query\nend")
+            .filter { it.startsWith(call) }
     }
 
     /** `import Foo, only: [Foo, g: 1]` raises, as `only:` takes a keyword list, so the expansion stops there. */
@@ -1082,6 +1155,7 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
         const val REQ_MIX_PROJECT =
             "defmodule Req.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :req]\n\n" +
                 "  def legacy_headers_as_lists? do\n    Application.get_env(:req, :legacy_headers_as_lists, false)\n  end\nend\n"
+        const val FRAGMENT_OF_THREE = "fragment(\"a\", b.title, b.id)"
         const val UNRESOLVED = "Does not resolve to anything"
         const val INVALID = "Only resolves to invalid results"
     }

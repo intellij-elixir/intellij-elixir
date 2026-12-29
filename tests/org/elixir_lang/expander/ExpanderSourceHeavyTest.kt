@@ -1288,6 +1288,35 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
         assertEquals("Dir.Target.f/1 OWN VALID via [] line 2 STOP", candidates(inBody, "E.f(x)", "E.f(x)"))
     }
 
+    /** A `defdelegate f/1` passes its target one argument, so it is no `f` of two, and the index is asked for one. */
+    fun testADelegationPastAStopThatTakesFewerArgumentsLeavesTheCallToTheIndex() {
+        val file = file(
+            """
+            defmodule M do
+              defmacro m, do: $DECLINES
+            end
+
+            defmodule Target do
+              def f(a, b \\ nil), do: {a, b}
+            end
+
+            defmodule Delegator do
+              require M
+              defdelegate f(a), to: Target
+              M.m()
+              def f(a, b), do: {a, b}
+            end
+
+            defmodule Asker do
+              def go, do: Delegator.f(1, 2)
+            end
+            """
+        )
+        val found = candidates(file, "Delegator.f(1, 2)", "Delegator.f(1, 2)")
+
+        assertTrue(found, found.lines().any { it.startsWith("Delegator.f/2 INDEXED VALID ") })
+    }
+
     /**
      * A `defmodule` in a function body is compiled when the function runs, so its stop leaves the body's own expansion
      * going; a use after it reads the env at that stop, as code past any stop does.

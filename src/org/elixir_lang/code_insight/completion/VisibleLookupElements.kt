@@ -1,6 +1,7 @@
 package org.elixir_lang.code_insight.completion
 
 import com.intellij.codeInsight.completion.CompletionUtil
+import com.intellij.codeInsight.completion.PrioritizedLookupElement
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementBuilder
 import com.intellij.codeInsight.lookup.LookupElementRenderer
@@ -31,6 +32,7 @@ import org.elixir_lang.model.psi.ElixirUsageQueries
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
+import org.elixir_lang.psi.scope.module.isLibraryOnly
 import org.elixir_lang.structure_view.element.Delegation
 import org.elixir_lang.structure_view.element.EExFunctionFrom
 
@@ -70,7 +72,8 @@ internal fun Visible.callableWith(arity: Int): Boolean =
 /**
  * What unqualified completion offers from [visible]: one lookup for each name Elixir can write unquoted and what it
  * stands for ([offeredAs]), from the first entry of each. [appendParentheses] is `false` where the name is not a call, as in a
- * capture. [level] is the Elixir that reads the name.
+ * capture. [level] is the Elixir that reads the name. Of the names only the index gives, a project module's and one
+ * several modules define rank above a library module's.
  */
 @RequiresReadLock
 fun unqualifiedLookupElements(
@@ -80,11 +83,23 @@ fun unqualifiedLookupElements(
 ): List<LookupElement> {
     ThreadingAssertions.assertReadAccess()
 
+    val libraryOnly = HashMap<String, Boolean>()
+    fun aboveLibraries(entry: Visible): Boolean =
+        when (entry.indexOnly) {
+            IndexOnly.SEVERAL_MODULES -> true
+            IndexOnly.ONE_MODULE ->
+                entry.head?.module
+                    ?.let { module -> !libraryOnly.getOrPut(module) { isLibraryOnly(module, entry.element.project) } } == true
+            null -> false
+        }
+
     return visible
         .filter { callableUnqualified(it.lookupName, level) }
         .distinctBy(::offeredAs)
         .mapNotNull { entry ->
-            lookupElement(entry, appendParentheses)?.apply { putUserData(INDEX_ONLY, entry.indexOnly) }
+            lookupElement(entry, appendParentheses)
+                ?.apply { putUserData(INDEX_ONLY, entry.indexOnly) }
+                ?.let { if (aboveLibraries(entry)) PrioritizedLookupElement.withExplicitProximity(it, 1) else it }
         }
 }
 

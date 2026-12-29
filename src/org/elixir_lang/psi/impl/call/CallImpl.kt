@@ -808,7 +808,7 @@ object CallImpl {
      * @receiver the parent (or further ancestor) of a [Call] that may be piped.
      * @return `true` if `arrow` is using the `"|>"` operator token.
      */
-    private fun Arrow.isPipe(): Boolean =
+    internal fun Arrow.isPipe(): Boolean =
         operator().node.getChildren(ARROW_OPERATOR_TOKEN_SET).let { arrowOperatorChildren ->
             arrowOperatorChildren.size == 1 && arrowOperatorChildren[0].text == "|>"
         }

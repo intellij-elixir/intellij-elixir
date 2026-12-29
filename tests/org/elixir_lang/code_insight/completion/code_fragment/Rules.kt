@@ -88,10 +88,11 @@ class Judgement(val checks: Map<Check, Verdict>, val failed: List<String>)
 /**
  * Inside a literal Elixir's answers describe the literal's text, which completion does not complete.
  *
+ * @param plugin `null` where the caret is in an injected fragment, where nothing is judged
  * @param afterWhitespace whether the character before the caret is whitespace, or there is none
  */
-fun judge(elixir: Elixir, plugin: Plugin, scope: Scope, afterWhitespace: Boolean): Judgement {
-    if (elixir.literal) return Judgement(Check.entries.associateWith { Verdict.NO_RULE }, emptyList())
+fun judge(elixir: Elixir, plugin: Plugin?, scope: Scope, afterWhitespace: Boolean): Judgement {
+    if (plugin == null || elixir.literal) return Judgement(Check.entries.associateWith { Verdict.NO_RULE }, emptyList())
 
     val rule = rule(elixir.cursor, elixir.path, scope, elixir.atomStart)
     val items = plugin.items

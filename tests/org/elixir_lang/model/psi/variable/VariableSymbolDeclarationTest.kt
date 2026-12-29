@@ -29,6 +29,24 @@ class VariableSymbolDeclarationTest : PlatformTestCase() {
         assertEquals(VariableSymbol.Kind.VARIABLE, VariableSymbol.classify(receiver))
     }
 
+    fun testANameWrittenOnTheLineUnderItsPinIsNotADeclaration() =
+        assertDeclaration("x = 1\n^\n<caret>x = 2\n", false)
+
+    fun testANameInATupleUnderItsPinIsNotADeclaration() =
+        assertDeclaration("x = 1\n{^\n<caret>x, z} = y\n", false)
+
+    fun testACaseClausesNameUnderItsPinIsNotADeclaration() =
+        assertDeclaration("x = 1\ncase y do ^\n<caret>x -> x end\n", false)
+
+    fun testACaseClausesNameInATupleUnderItsPinIsNotADeclaration() =
+        assertDeclaration("x = 1\ncase y do {:ok, ^\n<caret>x} -> x end\n", false)
+
+    fun testAFnParameterUnderItsPinIsNotADeclaration() =
+        assertDeclaration("x = 1\nfn ^\n<caret>x -> x end\n", false)
+
+    fun testAWithClausesNameUnderItsPinIsNotADeclaration() =
+        assertDeclaration("x = 1\nwith {:ok, ^\n<caret>x} <- y, do: x\n", false)
+
     private fun assertDeclaration(text: String, expected: Boolean) {
         myFixture.configureByText("declaration.ex", text)
         val call = PsiTreeUtil.getParentOfType(

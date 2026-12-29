@@ -110,6 +110,9 @@ internal class QuotedIndex {
         return inFile[range] ?: innermost(file, inFile, range)
     }
 
+    /** Whether a node written at exactly [range] in [file] was entered; [placing] falls back to the node around it. */
+    fun entered(file: VirtualFile?, range: TextRange): Boolean = byPlace[file]?.containsKey(range) == true
+
     private fun innermost(file: VirtualFile?, inFile: Map<TextRange, List<Entry>>, range: TextRange): List<Entry> {
         val (origin, entries) = inFile.entries.asSequence().filter { (origin, _) -> origin.contains(range) }
             .minByOrNull { it.key.length } ?: return emptyList()

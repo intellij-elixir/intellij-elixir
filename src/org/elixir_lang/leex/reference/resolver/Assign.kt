@@ -21,6 +21,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.StubBased
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.KeywordEntry
+import org.elixir_lang.psi.impl.call.CallImpl.isPipe
 import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.call.keywordArgumentEntries
@@ -390,7 +391,8 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
         initial: List<ResolveResult>
     ): AccumulatorContinue<List<ResolveResult>> =
         when (expression) {
-            is Arrow -> {
+            // Only `|>` pipes: any other arrow is a call
+            is Arrow if expression.isPipe() -> {
                 val leftOperand = expression.leftOperand()
 
                 if (leftOperand != null) {

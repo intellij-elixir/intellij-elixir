@@ -85,11 +85,14 @@ import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Lowering
 import org.elixir_lang.mix.TestFinder
 import org.elixir_lang.model.psi.config.KeyAtom
+import org.elixir_lang.model.psi.config.Keys
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.AtOperation
 import org.elixir_lang.psi.CallDefinitionClause
+import org.elixir_lang.psi.ElixirAnonymousFunction
 import org.elixir_lang.psi.ElixirAtom
+import org.elixir_lang.psi.ElixirDoBlock
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.Implementation
 import org.elixir_lang.psi.Import
@@ -98,6 +101,7 @@ import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.Unquote
+import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 import org.elixir_lang.psi.__MODULE__
 import org.elixir_lang.psi.__module__.CompiledBy
 import org.elixir_lang.psi.__module__.compiledBy
@@ -108,9 +112,11 @@ import org.elixir_lang.psi.__module__.outermostQuote
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
+import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.definition
 import org.elixir_lang.psi.impl.MultipleAliasesMember
+import org.elixir_lang.psi.impl.call.CallImpl
 import org.elixir_lang.psi.impl.indexName
 import org.elixir_lang.psi.impl.multipleAliasesMember
 import org.elixir_lang.psi.impl.nameQualifier
@@ -118,6 +124,9 @@ import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.call.moduleRoot
 import org.elixir_lang.psi.impl.call.rootward
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
+import org.elixir_lang.psi.operation.In
+import org.elixir_lang.psi.operation.Operation
+import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.psi.stub.index.AllName
@@ -131,6 +140,10 @@ import java.util.EnumMap
 import java.util.concurrent.ConcurrentHashMap
 import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
+
+private const val ECTO_QUERY = "Elixir.Ecto.Query"
+private const val ECTO_API = "Elixir.Ecto.Query.API"
+private const val ECTO_WINDOW_API = "Elixir.Ecto.Query.WindowAPI"
 
 /**
  * Candidates from the expansion: the env each use was expanded in, the definition table of the module it is in, and
@@ -435,10 +448,173 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /**
-     * What a call [use] reaches at [at]: the module its qualifier names, else its own module, imports and special forms;
-     * where nothing places its body, what that body writes ([ownBodyDefined]) for a local call or one on `__MODULE__`.
+     * What a call [use] reaches at [at]: a name an Ecto query takes, what the query's modules ([queryModules]) define it
+     * as, alone where that takes the call's arguments; any other, what Elixir calls ([calledInEnv]).
      */
     private fun called(at: At, use: Use.OfCall): List<Reached> {
+        val call = use.entrance
+        val name = (use as? Use.Named)?.name
+        // In a query, a bare name is a variable, unless it takes an argument, as `count` in `b.id |> count`.
+        val variable = call is UnqualifiedNoArgumentsCall<*> && use.arity == 0
+        if (ectoName(call) == null || name == null || variable) return calledInEnv(at, use)
+
+        val reached = queryDefined(at, call, name, use.arity)
+            .flatMap { held(at, it, name, use.arity, remote = true, emptySet()) }
+            .map { it.copy(reach = Reach.IMPORT) }
+            .ifEmpty { return calledInEnv(at, use) }
+        if (reached.any { it.takes(use.arity) }) return reached
+
+        val inEnv = calledInEnv(at, use, readsIndex = false)
+        // Ecto, not a definition, says how many arguments a query's name takes, as for `fragment` and `over`.
+        val undecided = inEnv.none { it.takes(use.arity) }
+
+        return (if (undecided) reached.map { it.copy(countUndecided = true) } else reached) + inEnv
+    }
+
+    /**
+     * What the modules of the Ecto query [element] is written in ([queryModules]) define [name] as, or every name when it
+     * is `null`: each name's public definitions in the first module that has one. [arity] is as [definedIn] takes it.
+     */
+    private fun queryDefined(at: At, element: PsiElement, name: String?, arity: Int?): List<Defined> {
+        val defined = ArrayList<Defined>()
+        for (module in queryModules(at, element)) {
+            if (name != null && defined.isNotEmpty()) break
+            val names = defined.mapTo(HashSet()) { it.declaration.name }
+            definedIn(at, at.locate(module), module, name, arity).filterTo(defined) {
+                it.declaration.name !in names && Applicability.remotelyCallable(it.declaration.capabilities)
+            }
+        }
+
+        return defined
+    }
+
+    /**
+     * The modules that define the names of the Ecto query [element] is written in, the one that answers a name both
+     * define first: `WindowAPI` as `over`'s first argument, else `API`. None where [element] is the module's own code:
+     * where the expansion entered its own node; else where no call around it, outward to what [endsQuery] or a function
+     * of `Ecto.Query`, is a macro of `Ecto.Query`, or the nearest that is takes it in its source ([isInSource]).
+     */
+    private fun queryModules(at: At, element: PsiElement): List<String> {
+        // One lookup settles most names; it holds none a `quote` returns.
+        if (at.entered?.envs?.entered(element.textRange) == true) return emptyList()
+
+        val copies by lazy(LazyThreadSafetyMode.NONE) { queryCopies(at) }
+        fun defines(name: String, macro: Boolean) = copies.any { definesPublicly(it, name, macro) }
+        val around = ArrayList<Call>()
+        for (node in generateSequence(element.parent) { it.parent }) {
+            ProgressManager.checkCanceled()
+            if (node is PsiFile || endsQuery(node, element)) break
+            if (node !is Call || node is Operation) continue
+            val name = node.functionName() ?: continue
+            if (name == Function.UNQUOTE || defines(name, macro = true)) around.add(node)
+            // A function of `Ecto.Query`, as `subquery`, is called with its arguments.
+            else if (ectoName(node) != null && defines(name, macro = false)) break
+        }
+        if (around.isEmpty() || isQuoted(at, element) && enteredWhereInjected(at, element)) return emptyList()
+
+        val query = around.firstOrNull { isQueryMacro(at, it) }
+
+        return when {
+            query == null || isInSource(query, element) -> emptyList()
+            isOversFirstArgument(element) -> listOf(ECTO_WINDOW_API, ECTO_API)
+            else -> listOf(ECTO_API, ECTO_WINDOW_API)
+        }
+    }
+
+    /** Each copy of `Ecto.Query` that [at]'s file may load. */
+    private fun queryCopies(at: At): List<ProjectModules.Located> =
+        when (val located = at.locate(ECTO_QUERY)) {
+            is ProjectModules.Located.Several -> at.locateEach(located, ECTO_QUERY)
+            else -> listOf(located)
+        }
+
+    /** Whether the module [copy] holds defines a public macro, or with no [macro] a public function, named [name]. */
+    private fun definesPublicly(copy: ProjectModules.Located, name: String, macro: Boolean): Boolean =
+        when (copy) {
+            is ProjectModules.Located.Source ->
+                copy.result?.let { NameIndex.of(it.table).named(name) }.orEmpty()
+                    .any { it.value.kind.public && it.value.kind.macro == macro }
+            is ProjectModules.Located.Compiled ->
+                (copy.exports as? ModuleExports.Present)?.let { if (macro) it.macros else it.functions }.orEmpty()
+                    .any { it.name == name }
+            else -> false
+        }
+
+    /**
+     * Whether no query outside [around] takes [element], in it: a `^`, a `fn`, a `do` block, an `unquote` of it, or a
+     * `values`, whose arguments Ecto runs.
+     */
+    private fun endsQuery(around: PsiElement, element: PsiElement): Boolean =
+        around is ElixirDoBlock || around is ElixirAnonymousFunction || BindingPattern.isPin(around) ||
+            around is Call && (Unquote.isInUnquotedArgument(around, element) || ectoName(around) == "values")
+
+    /** Whether the expansion of a file injecting [element], which a `quote` returns, entered it. */
+    private fun enteredWhereInjected(at: At, element: PsiElement): Boolean {
+        val module = at.env.module ?: return false
+        val quoteFile = ProjectModules.fileOf(at.file) ?: return false
+
+        return injectors(at, module).any { (_, indexed) -> indexed?.quoted?.entered(quoteFile, element.textRange) == true }
+    }
+
+    /**
+     * Each file [QuoteInjectors] finds injecting [module]'s quotes, with what its pass holds, `null` where [Reads] doesn't
+     * hold it yet; each pass is read as it is asked for.
+     */
+    private fun injectors(at: At, module: String): Sequence<Pair<ElixirFile, ProjectModules.Indexed?>> =
+        at.injectorFiles(module).asSequence()
+            .map { it to at.reads.indexed(it, at.inputs) }
+
+    /** Whether [call], around a place in [at]'s file, reaches a macro of `Ecto.Query`, without the name index. */
+    private fun isQueryMacro(at: At, call: Call): Boolean {
+        val use = Use.of(call) ?: return false
+
+        return calledInEnv(at.at(call.textRange), use, readsIndex = false).any {
+            it.defined.module == Module.indexName(ECTO_QUERY) && it.reach != Reach.INDEXED &&
+                it.defined.declaration.capabilities.compileTime && it.takes(use.arity)
+        }
+    }
+
+    /**
+     * Whether [query], a macro of `Ecto.Query` around [element], takes it as ordinary code: in its first argument, the
+     * query, which runs as code. `from` alone reads that argument as syntax: there it is what is right of an `in`, or
+     * all of it, but for Ecto's `fragment` or `values`.
+     */
+    private fun isInSource(query: Call, element: PsiElement): Boolean {
+        val macro = query.functionName()
+        // The one macro whose first argument is no query.
+        if (macro == "dynamic") return false
+        val argument = SyntacticCall.firstPrimaryArgument(query)?.stripAccessExpressionAndParentheses() ?: return false
+        if (macro != "from") return PsiTreeUtil.isAncestor(argument, element, false)
+        val source = (if (argument is In) argument.rightOperand() else argument) ?: return false
+        if (!PsiTreeUtil.isAncestor(source, element, false)) return false
+        val outermost = generateSequence(element) { it.parent }
+            .takeWhile { it != source.parent }
+            .filterIsInstance<Call>()
+            .lastOrNull()
+
+        val read = outermost?.let(::ectoName)
+
+        return read != "fragment" && read != "values"
+    }
+
+    /** The name Ecto reads [call] as in a query: its own syntax and functions are written without a qualifier. */
+    private fun ectoName(call: Call): String? = if (call is Qualified) null else call.functionName()
+
+    /** Whether [element] is in the first argument of a call of `over`, written in its brackets or piped into it. */
+    private fun isOversFirstArgument(element: PsiElement): Boolean {
+        // A call piped into takes its pipe's place as an argument, as `count` in `b.id |> count() |> over()`.
+        val argument = if (element is Call && CallImpl.isPipedInto(element)) element.parent else element
+        val over = Keys.call(argument)?.takeIf { ectoName(it) == "over" } ?: return false
+
+        return SyntacticCall.firstPrimaryArgument(over)?.let { PsiTreeUtil.isAncestor(it, argument, false) } == true
+    }
+
+    /**
+     * What a call [use] reaches at [at] as Elixir calls it: the module its qualifier names, else its own module, imports
+     * and special forms, and where it [readsIndex], what [indexWanted] adds to those; where nothing places its body,
+     * what that body writes ([ownBodyDefined]) for a local call or one on `__MODULE__`.
+     */
+    private fun calledInEnv(at: At, use: Use.OfCall, readsIndex: Boolean = true): List<Reached> {
         val call = use.entrance
         val name = (use as? Use.Named)?.name
 
@@ -468,7 +644,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                     addAll(defined.flatMap { held(at, it, name, use.arity, remote = false, emptySet()) })
                 }
                 if (unplaced) addAll(inBody(false))
-                val wanted = indexWanted(at, isOwn, quoted)
+                val wanted = if (readsIndex) indexWanted(at, isOwn, quoted) else null
                 addAll(imported(at, at.file, at.env.imports, name, use.arity, emptySet()))
                 addAll(specialForms(at, name, use.arity))
                 if (name != null && wanted != null) {
@@ -545,8 +721,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val quoteFile = ProjectModules.fileOf(at.file) ?: return at.gap(Uncertain.OPAQUE)
 
         val placements = ArrayList<QuotePlacement>()
-        for (file in QuoteInjectors.files(at.file.project, Module.indexName(module))) {
-            val indexed = at.reads.indexed(file, at.inputs)
+        for ((file, indexed) in injectors(at, module)) {
             if (indexed == null) {
                 at.gap(Uncertain.MODULE)
                 continue
@@ -817,7 +992,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         ownModule: (String) -> Boolean = isOwn(at),
         everyClause: Boolean = false,
     ): List<Reached> {
-        if (name == null || (!everyClause && found.any { it.defined.declaration.name == name && it.defined.admits(arity) })) {
+        if (name == null || (!everyClause && found.any { it.defined.declaration.name == name && it.takes(arity) })) {
             return found
         }
         // At a call this lookup is the use's first, so a MODULE gap is one it met; a link through several modules may
@@ -965,7 +1140,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             .filter { callback ->
                 val arity = (callback.declaration.arity as? ArityKnowledge.Exact)?.arity
 
-                written.none { it.declaration.name == callback.declaration.name && it.admits(arity) }
+                written.none {
+                    it.declaration.name == callback.declaration.name && (arity == null || it.declaration.arity.admits(arity))
+                }
             }
 
         return eachNameOnce(written.filter(ofForm), injected.filter(ofForm) + callbacks).map { visible(it, null) }
@@ -1014,7 +1191,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * those of each module it is injected into, and its imports those there as well as the `quote`'s; where nothing
      * places [position]'s body, what that body writes ([ownBodyDefined]); and, where [prefix] is typed and [indexWanted]
      * reads the index, its definitions of each name starting with [prefix], as [called] reads one name, each
-     * [offeredOnce].
+     * [offeredOnce]. In an Ecto query, what its modules ([queryModules]) define comes first, and the index isn't read.
      */
     private fun visibleAt(position: PsiElement, basis: Basis, prefix: String = ""): List<Visible> {
         val at = at(position, basis, readsEnv = true) ?: return emptyList()
@@ -1024,7 +1201,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val own = (if (quoted) definedWhereQuoted(at, placed) else ownDefined(at, null)) +
             if (placesNothing(at, quoted, placed)) ownBodyDefined(position) { startsWithTyped(it, prefix, at.file) } else emptyList()
         val isOwn = isOwn(at)
-        val wanted = indexWanted(at, isOwn, quoted)
+        val query = queryDefined(at, position, name = null, arity = null)
+        val wanted = if (query.isEmpty()) indexWanted(at, isOwn, quoted) else null
         // Quoted code calls what an import where the `quote` is written brings in, else one where it is injected.
         val imported = importedDefined(at, at.file, at.env.imports, null).let { here ->
             if (quoted) here + importedWhereQuoted(at, placed) else here
@@ -1042,6 +1220,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         }
 
         return buildList {
+            query.mapTo(this) { visible(it, null) }
             own.mapTo(this) { visible(it, null, at.uncertain) }
             imported.mapTo(this) { (defined, _, _, arities) ->
                 visible(defined, importedArities(defined.declaration.arity) { it in arities }, at.uncertain)
@@ -1653,6 +1832,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val reads: Reads,
         val template: TemplateRun.Reading.In? = null,
         private val templateLowering: Lazy<Lowering>? = null,
+        private val injectorFiles: MutableMap<String, Set<ElixirFile>> = HashMap(),
     ) {
         val indexed: ProjectModules.Indexed by index
 
@@ -1668,6 +1848,25 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         /** The result of the module [env] is in; `null` outside a module. */
         val ownResult: ExpansionResult?
             get() = if (template != null) template.run.result else indexed.resultAt(range, env)
+
+        /** This reading for the node at [range] of the use's file; a template's keeps its own range, whichever node. */
+        fun at(range: TextRange): At =
+            At(
+                file,
+                if (template == null) range else this.range,
+                inputs,
+                holder,
+                lazyOf(indexed),
+                readsEnv = true,
+                reads,
+                template,
+                templateLowering,
+                injectorFiles,
+            )
+
+        /** The files [QuoteInjectors] finds for [module], searched for once in a lookup, whichever nodes it reads [at]. */
+        fun injectorFiles(module: String): Set<ElixirFile> =
+            injectorFiles.getOrPut(module) { QuoteInjectors.files(file.project, Module.indexName(module)) }
 
         /** Records [uncertain] as a gap, and finds nothing. */
         fun gap(uncertain: Uncertain): List<Nothing> {
@@ -1779,9 +1978,6 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         fun marked(uncertain: Uncertain): Defined = copy(uncertain = this.uncertain ?: uncertain)
 
-        /** Whether [declaration] takes [arity] arguments, which is not known past a head with no largest arity. */
-        fun admits(arity: Int?): Boolean = arity == null || declaration.arity.admits(arity)
-
         /** Its module, name and declared arity. */
         val function: Triple<String?, String, ArityKnowledge> get() = Triple(module, declaration.name, declaration.arity)
 
@@ -1807,23 +2003,67 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * @property remote whether a remote call reaches it, which a private definition refuses
      * @property arities the arities of [defined] that the `import` crossed brings in, `null` where none was crossed
      * @property unrequired whether a remote call reaches it from where its module isn't required, which a macro refuses
+     * @property countUndecided whether its declared arities don't say which argument counts it takes
      */
     private data class Reached(
         val defined: Defined,
         val reach: Reach,
         val paths: List<Call>,
         val delegations: List<Call>,
-        val heads: List<ArityKnowledge>,
+        private val heads: List<ArityKnowledge>,
         val through: Head?,
-        val searched: String?,
-        val named: Boolean,
-        val imported: Boolean,
-        val remote: Boolean,
+        private val searched: String?,
+        private val named: Boolean,
+        private val imported: Boolean,
+        private val remote: Boolean,
         val arities: Set<Int>? = null,
-        val unrequired: Boolean = false,
+        private val unrequired: Boolean = false,
+        private val countUndecided: Boolean = false,
     ) {
         /** A copy with its definition marked [uncertain] unless it already is. */
         fun marked(uncertain: Uncertain): Reached = copy(defined = defined.marked(uncertain))
+
+        /**
+         * Whether it takes [arity] arguments, any count where `null`, through each `import` and `defdelegate` head
+         * crossed, whether or not Elixir lets the caller make the call.
+         */
+        fun takes(arity: Int?): Boolean =
+            Applicability.of(defined.declaration, defined.declaration.name, imported, arity, heads, remote = false)
+                ?.admitted == true
+
+        /** As the walk decides it, where behind a delegation the name it calls is the name looked up. */
+        fun applicability(use: Use): Applicability? =
+            when (use) {
+                is Use.Named -> applicability(use.name, use.arity)
+                is Use.AnyName -> Applicability.ofAnyName(defined.declaration, searched, imported, use.arity, heads)
+                is Use.Specified -> applicability(use.name, use.arity)
+                is Use.Remote -> applicability(use.name, use.arity)
+                is Use.Tag -> applicability(use.name, use.arity)
+                is Use.Link -> applicability(use.name, use.arity)
+            }
+
+        /**
+         * How it applies at a use of [name]; a `null` [arity] is any arity, which leaves every definition undecided.
+         * It is reached remotely where the use is remote or the step to it is, as to what a delegation calls.
+         */
+        private fun applicability(name: String, arity: Int?): Applicability? =
+            Applicability.of(defined.declaration, searched ?: name, named, arity, heads, remote, unrequired)
+                .let { if (it == Applicability.WRONG_ARITY && countUndecided) Applicability.OPAQUE else it }
+
+        /** [target], which this delegation [head], written by [element] with [headArity], calls. */
+        fun to(target: Reached, element: Call, head: Head, headArity: ArityKnowledge): Reached =
+            Reached(
+                defined.uncertain?.let(target.defined::marked) ?: target.defined,
+                if (reach.held && target.reach.remote) Reach.DELEGATION_TARGET else Reach.UNHELD_DELEGATION_TARGET,
+                paths + target.paths,
+                listOf(element) + target.delegations,
+                listOf(headArity) + target.heads,
+                through ?: head,
+                target.searched,
+                named && target.named,
+                imported && target.imported,
+                target.remote,
+            )
     }
 
     /** [heldOnly], and what it reaches when it delegates. */
@@ -1986,7 +2226,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun andDelegated(at: At, reached: Reached, arity: Int?, crossed: Set<Head>): List<Reached> {
         ProgressManager.checkCanceled()
 
-        return listOf(reached) + throughDelegation(at, reached, reached.defined.admits(arity) && reached.imported, crossed)
+        return listOf(reached) + throughDelegation(at, reached, reached.takes(arity), crossed)
     }
 
     /**
@@ -2027,20 +2267,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         return inModule(at, target.module, target.function, arity, imports = true, within)
             .filter { it.defined.head !in within }
-            .map {
-                Reached(
-                    delegation.defined.uncertain?.let(it.defined::marked) ?: it.defined,
-                    if (delegation.reach.held && it.reach.remote) Reach.DELEGATION_TARGET else Reach.UNHELD_DELEGATION_TARGET,
-                    delegation.paths + it.paths,
-                    listOf(element) + it.delegations,
-                    listOf(headArity) + it.heads,
-                    delegation.through ?: head,
-                    it.searched,
-                    delegation.named && it.named,
-                    delegation.imported && it.imported,
-                    it.remote,
-                )
-            }
+            .map { delegation.to(it, element, head, headArity) }
     }
 
     /** The env at the end of [result]'s module body, where the body was expanded to its end. */
@@ -2784,7 +3011,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         EnvAtom.receiver(qualifier, at.entered, at.env, at.lowering, at.inputs, at.holder, at.file)
 
     private fun found(reached: Reached, use: Use, envUncertain: Uncertain?): Found? =
-        applicability(reached, use)?.let { applicability ->
+        reached.applicability(use)?.let { applicability ->
             Found(
                 Candidate(reached.defined.declaration, reached.reach, applicability),
                 reached.defined.element,
@@ -2797,33 +3024,6 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                 reached.defined.stored,
             )
         }
-
-    /** As the walk decides it, where behind a delegation the name it calls is the name looked up. */
-    private fun applicability(reached: Reached, use: Use): Applicability? =
-        when (use) {
-            is Use.Named -> named(reached, use.name, use.arity)
-            is Use.AnyName ->
-                Applicability.ofAnyName(reached.defined.declaration, reached.searched, reached.imported, use.arity, reached.heads)
-            is Use.Specified -> named(reached, use.name, use.arity)
-            is Use.Remote -> named(reached, use.name, use.arity)
-            is Use.Tag -> named(reached, use.name, use.arity)
-            is Use.Link -> named(reached, use.name, use.arity)
-        }
-
-    /**
-     * How [reached] applies at a use of [name]; a `null` [arity] is any arity, which leaves every definition undecided.
-     * It is reached remotely where the use is remote or the step to it is, as to what a delegation calls.
-     */
-    private fun named(reached: Reached, name: String, arity: Int?): Applicability? =
-        Applicability.of(
-            reached.defined.declaration,
-            reached.searched ?: name,
-            reached.named,
-            arity,
-            reached.heads,
-            reached.remote,
-            reached.unrequired,
-        )
 
     /**
      * [element]'s `def*` where it is a call of [name] at [arity], a macro where [macro] is: not the macro clause that

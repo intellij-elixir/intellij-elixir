@@ -1,5 +1,6 @@
 package org.elixir_lang.leex.reference.resolver
 
+import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.psi.PsiManager
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.ReferenceRange
@@ -134,6 +135,24 @@ class AssignTest : ExpanderSettingTestCase() {
     fun testAKeyReadResolvesAsTheAssign() =
         assertAssigns("assign(socket, :form, %{x: 1})", "form", read = "@form[:x]")
 
+    fun testTheSocketPipedInIsTheVariablePipedFrom() =
+        assertSocket("socket |> track() |> assign(:a, 1)", "socket) do", "socket")
+
+    /** Only `|>` pipes: any other arrow is the call that gives the socket. */
+    fun testTheSocketPipedInFromAnotherArrowIsThatCall() =
+        assertSocket("socket ~> track() |> assign(:a, 1)", "socket ~>", "socket ~> track()")
+
+    /** That `@socket`, with [assignment] in `mount`, opens [target], which starts where [anchor] does. */
+    private fun assertSocket(assignment: String, anchor: String, target: String) {
+        val results = resolveInMount(assignment, "@socket")
+        val view = myFixture.findFileInTempDir("lib/app_web/live/count_live.ex")
+
+        assertEquals(
+            listOf(VfsUtilCore.loadText(view).indexOf(anchor) to target),
+            results.filter { it.isValidResult }.map { it.element!!.textRange.startOffset to it.element!!.text },
+        )
+    }
+
     /** The keys that `@myself` resolves to when LiveView's `render_pending_components` holds [body]. */
     private fun assertMyself(body: String, vararg keys: String) {
         addPhoenixFunction("def render_pending_components(socket) do\n  $body\nend")
@@ -148,6 +167,15 @@ class AssignTest : ExpanderSettingTestCase() {
         read: String = "@$assign",
     ) {
         ElixirLanguageLevelResolver.overrideLanguageLevel(project, languageLevel)
+
+        assertTrue(
+            "@$assign should resolve to the name assigned by `$assignment`",
+            resolveInMount(assignment, read).any(ResolveResult::isValidResult)
+        )
+    }
+
+    /** What the `@` read in [read] resolves to, in the template of a LiveView whose `mount` holds [assignment]. */
+    private fun resolveInMount(assignment: String, read: String): Array<ResolveResult> {
         myFixture.addFileToProject(
             "lib/app_web/live/count_live.ex",
             "defmodule CountLive do\n  def mount(_params, _session, socket) do\n    $assignment\n  end\nend\n"
@@ -156,13 +184,9 @@ class AssignTest : ExpanderSettingTestCase() {
         myFixture.configureFromExistingVirtualFile(template.virtualFile)
         val elixirRoot = myFixture.file.viewProvider.allFiles.first { it.language.id == "Elixir" }
         val atOperation = PsiTreeUtil.findChildOfType(elixirRoot, AtOperation::class.java)
-        assertNotNull("`$read` holds no `@$assign`", atOperation)
-        val reference = atOperation!!.reference as PsiPolyVariantReference
+        assertNotNull("`$read` holds no `@`", atOperation)
 
-        assertTrue(
-            "@$assign should resolve to the name assigned by `$assignment`",
-            reference.multiResolve(false).any(ResolveResult::isValidResult)
-        )
+        return (atOperation!!.reference as PsiPolyVariantReference).multiResolve(false)
     }
 
     private fun assertInnerContentPut(path: String) {

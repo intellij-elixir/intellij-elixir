@@ -7,6 +7,7 @@ import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.enclosingCallAtCaret
 import org.elixir_lang.declaration.Reach
 import org.elixir_lang.declaration.Use
+import org.elixir_lang.declaration.eachExpanderSetting
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 import org.elixir_lang.psi.scope.call_definition_clause.LegacyWalkSource
 
@@ -30,6 +31,7 @@ class QueryTest : PlatformTestCase() {
             defmodule Ecto.Query do
               defmacro from(expr, kw \\ []), do: nil
               defmacro where(query, binding \\ [], expr), do: nil
+              defmacro select(query, binding \\ [], expr), do: nil
               defmacro join(query, qual, binding, expr, opts), do: nil
               defmacro with_cte(query, name, list), do: nil
             end
@@ -154,6 +156,117 @@ class QueryTest : PlatformTestCase() {
 
     fun testLiteralBindingDeclaresNothing() {
         resolveSilently("where(q, [\"p\"], <caret>x)")
+    }
+
+    fun testAParenthesizedInBindsItsName() =
+        assertBoundBy("from((p in Post), where: <caret>p.id == 1)", "p in Post")
+
+    fun testATwiceParenthesizedInBindsItsName() =
+        assertBoundBy("from(((p in Post)), where: <caret>p.id == 1)", "p in Post")
+
+    fun testAParenthesizedJoinArgumentBindsItsName() =
+        assertBoundBy("join(q, :inner, [p], (c in assoc(p, :x)), on: <caret>c.id == 1)", "c in assoc")
+
+    fun testAParenthesizedJoinKeywordBindsItsName() =
+        assertBoundBy("from(p in Post, join: (c in Comment), select: <caret>c)", "c in Comment")
+
+    fun testAParenthesizedNameBeforeInIsBound() =
+        assertBoundBy("from((p) in Post, select: <caret>p)", "p) in Post")
+
+    fun testAParenthesizedBindingListBindsItsNames() =
+        assertBoundBy("where(q, ([p]), <caret>p.id == 1)", "p]")
+
+    fun testAParenthesizedNameInABindingListIsBound() =
+        assertBoundBy("where(q, [(p)], <caret>p.id == 1)", "p)]")
+
+    fun testAParenthesizedWindowCallInAFunctionsArgumentReachesTheWindowApi() {
+        myFixture.addFileToProject(
+            "lib/ecto/query/window_api.ex",
+            """
+            defmodule Ecto.Query.WindowAPI do
+              def over(function, window), do: function
+            end
+            """.trimIndent()
+        )
+
+        assertReachesApi(
+            "select(q, [p], type((<caret>over(p.x, :w)), :integer))",
+            "def over(function, window), do: function",
+        )
+    }
+
+    fun testAParenthesizedNamedBindingIsBound() =
+        assertBoundBy("where(q, [posts: (p)], <caret>p.id == 1)", "p)]")
+
+    fun testEmptyParenthesesBindNothing() {
+        assertEmpty(resolveSilently("from((), select: <caret>p)").filter { it.isValidResult })
+    }
+
+    fun testParenthesesAroundTwoExpressionsBindNothing() {
+        assertEmpty(resolveSilently("from((p; q), select: <caret>p)").filter { it.isValidResult })
+    }
+
+    fun testAParenthesizedCallInASelectReachesTheApi() =
+        assertReachesApi("from(p in Post, select: (<caret>avg(p.x)))", "def avg(value), do: value")
+
+    fun testAParenthesizedCallInAWhereReachesTheApi() =
+        assertReachesApi("from(p in Post, where: (<caret>avg(p.x) > 1))", "def avg(value), do: value")
+
+    fun testAParenthesizedCallInASelectsMapReachesTheApi() =
+        assertReachesApi("from(p in Post, select: %{total: (<caret>avg(p.x))})", "def avg(value), do: value")
+
+    fun testAParenthesizedSelectArgumentReachesTheApi() =
+        assertReachesApi("select(q, [p], (<caret>avg(p.x)))", "def avg(value), do: value")
+
+    fun testAParenthesizedWhereArgumentReachesTheApi() =
+        assertReachesApi("where(q, [p], (<caret>avg(p.x) > 1))", "def avg(value), do: value")
+
+    fun testACallInASelectsArrowPairValueReachesTheApi() =
+        assertSelected("%{\"total\" => <caret>avg(p.x)}")
+
+    fun testACallInASelectsArrowPairKeyReachesTheApi() =
+        assertSelected("%{<caret>avg(p.x) => 1}")
+
+    fun testACallInASelectsStructReachesTheApi() =
+        assertSelected("%Data{total: <caret>avg(p.x)}")
+
+    fun testACallInASelectsMapUpdateReachesTheApi() =
+        assertSelected("%{p | total: <caret>avg(p.x)}")
+
+    /** That the call at `<caret>` in the `select:` [value] is `Ecto.Query.API`'s, with Run the expander off and on. */
+    private fun assertSelected(value: String) {
+        val api = "def avg(value), do: value"
+        assertReachesApi("from(p in q, select: $value)", api)
+        myFixture.addFileToProject(
+            "lib/data.ex",
+            """
+            defmodule Data do
+              defstruct [:total]
+            end
+            """.trimIndent()
+        )
+        val call = myFixture.enclosingCallAtCaret()!!
+
+        eachExpanderSetting(testRootDisposable) { setting ->
+            val results = (call.reference as PsiPolyVariantReference).multiResolve(false)
+
+            assertEquals(
+                "Run the expander $setting",
+                listOf(api),
+                results.filter { it.isValidResult }.map { it.element!!.text.lines().first() },
+            )
+        }
+    }
+
+    /** That the variable at `<caret>` in [query] is the one [binding] starts with, with Run the expander off and on. */
+    private fun assertBoundBy(query: String, binding: String) = eachExpanderSetting(testRootDisposable) { setting ->
+        val results = resolveSilently(query)
+
+        assertEquals(
+            "Run the expander $setting",
+            listOf(myFixture.file.text.indexOf(binding)),
+            results.filter { it.isValidResult }.map { it.element?.textOffset },
+        )
     }
 
     /** The callable walk reaches `Ecto.Query.API`'s function for the call at the caret, from inside the query. */

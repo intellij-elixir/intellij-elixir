@@ -37,6 +37,18 @@ class BindingPatternTest : PlatformTestCase() {
         assertTrue("a list in the value after it", binds(elements(ElixirList::class.java).last()))
     }
 
+    fun testAPinnedNameOnTheLineUnderItsPinDoesNotBind() {
+        configure("x = 1\n^\nx = 2\n")
+
+        assertFalse(binds(calls("x")[1]))
+    }
+
+    fun testACaseClausesPinnedNameOnTheLineUnderItsPinDoesNotBind() {
+        configure("x = 1\ncase y do ^\nx -> x end\n")
+
+        assertFalse(binds(calls("x")[1]))
+    }
+
     private fun configure(text: String) {
         myFixture.configureByText("m.ex", text)
     }

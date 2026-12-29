@@ -509,6 +509,35 @@ class VariableReferenceResolutionTest : PlatformTestCase() {
         )
     }
 
+    fun testAReadPastAPinInACaseClauseResolvesToTheEarlierAssignment() =
+        assertResolvesToTheFirstX("case y do ^\nx -> <caret>x end")
+
+    fun testAReadPastAPinInACaseClauseInATupleResolvesToTheEarlierAssignment() =
+        assertResolvesToTheFirstX("case y do {:ok, ^\nx} -> <caret>x end")
+
+    fun testAReadPastAPinInAFnParameterResolvesToTheEarlierAssignment() =
+        assertResolvesToTheFirstX("fn ^\nx -> <caret>x end")
+
+    fun testAReadPastAPinInAWithClauseResolvesToTheEarlierAssignment() =
+        assertResolvesToTheFirstX("with {:ok, ^\nx} <- y, do: <caret>x")
+
+    fun testAReadPastAPinInAMatchResolvesToTheEarlierAssignment() =
+        assertResolvesToTheFirstX("^\nx = <caret>x")
+
+    fun testAReadPastAPinInAMatchOnALaterLineResolvesToTheEarlierAssignment() =
+        assertResolvesToTheFirstX("^\nx = 2\n<caret>x")
+
+    /** That the read at `<caret>` in [body], below `x = 1`, resolves to that `x` alone. */
+    private fun assertResolvesToTheFirstX(body: String) {
+        myFixture.configureByText("m.ex", "x = 1\n$body\n")
+
+        val symbols = ApplicationManager.getApplication().runReadAction(Computable {
+            VariableReference.resolveSymbols(hostOf(myFixture.file.findElementAt(myFixture.caretOffset)!!)).toList()
+        })
+
+        assertEquals(listOf(0), symbols.map { it.range.startOffset })
+    }
+
     private fun hostOf(leaf: PsiElement): PsiElement =
         generateSequence(leaf) { it.parent }
             .firstOrNull { it is Call || it is ElixirVariable }
