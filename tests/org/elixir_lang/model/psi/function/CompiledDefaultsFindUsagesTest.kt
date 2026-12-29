@@ -37,6 +37,13 @@ class CompiledDefaultsFindUsagesTest : LegSdkFixtureTestCase() {
     fun testFunctionsWrittenApart() =
         assertUses(BUILDS.map { it.name }, 1 to "M.<caret>g(x)", 2 to "M.<caret>g(x, 3)") { arity, other -> arity == other }
 
+    /** The overrides take no default, so the arity they leave is the overridden function's still. */
+    fun testAnOverriddenFunction() =
+        assertUses(DEBUG_INFO_BUILDS, 1 to "M.<caret>o(x)", 2 to "M.<caret>o(x, 3)", 3 to "M.<caret>o(x, 3, 4)") { arity, other -> arity == other }
+
+    fun testAnOverriddenMacro() =
+        assertUses(DEBUG_INFO_BUILDS, 1 to "M.<caret>q(x)", 2 to "M.<caret>q(x, 3)", 3 to "M.<caret>q(x, 3, 4)") { arity, other -> arity == other }
+
     /** [uses], each at its arity, are one function's in every build whose `.beam` says so, and each arity's own in the other. */
     private fun assertDefaults(vararg uses: Pair<Int, String>) {
         val (one, apart) = BUILDS.map { it.name }.partition { it != NEITHER }
@@ -98,6 +105,9 @@ class CompiledDefaultsFindUsagesTest : LegSdkFixtureTestCase() {
             CompiledBuild(NEITHER, debugInfo = false, docs = false),
         )
 
+        /** Those that say which defaults an override took away. */
+        val DEBUG_INFO_BUILDS = BUILDS.filter { it.debugInfo }.map { it.name }
+
         val SOURCE =
             """
             defmodule Compiled do
@@ -115,6 +125,16 @@ class CompiledDefaultsFindUsagesTest : LegSdkFixtureTestCase() {
 
               def g(a), do: a
               def g(a, b), do: {a, b}
+
+              def o(a, b \\ 1, c \\ 2), do: {a, b, c}
+              defoverridable o: 2, o: 3
+              def o(a, b), do: {a, b}
+              def o(a, b, c), do: {a, b, c}
+
+              defmacro q(a, b \\ 1, c \\ 2), do: {a, b, c}
+              defoverridable q: 2, q: 3
+              defmacro q(a, b), do: {a, b}
+              defmacro q(a, b, c), do: {a, b, c}
             end
             """.trimIndent()
     }

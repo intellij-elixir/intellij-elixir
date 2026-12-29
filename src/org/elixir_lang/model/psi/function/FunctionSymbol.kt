@@ -24,16 +24,17 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module
 import org.elixir_lang.NameArityInterval
 import org.elixir_lang.beam.CompiledIdentity
-import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
 import org.elixir_lang.call.Visibility
 import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.code_insight.defaults
 import org.elixir_lang.code_insight.haveOneKey
 import org.elixir_lang.declaration.Capabilities
-import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.declaration.Presentation
+import org.elixir_lang.declaration.compiledIn
+import org.elixir_lang.declaration.keyedIdentity
+import org.elixir_lang.expander.CompiledDefaults
 import org.elixir_lang.model.psi.AsReason
 import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.model.psi.ElixirSymbolWithUsages
@@ -524,18 +525,24 @@ class FunctionSymbol(
             return !atOwnHead && isMadeFrom(symbol, call, head)
         }
 
-        /** Whether [definition] is a `.beam`'s export, at another arity, of the function [symbol] is one arity of. */
+        /**
+         * Whether [definition] is a `.beam`'s export, at another arity, of the function [symbol] is one arity of: a compiled
+         * definition, or its clause in the decompiled text.
+         */
         @RequiresReadLock
-        private fun isExportOf(definition: PsiElement, symbol: FunctionSymbol): Boolean {
-            val declaration = (definition as? BeamCallDefinition)?.declaration() ?: return false
-            val origin = (declaration.declared as? Declared.Compiled)?.origin
-                ?.takeIf { it.name == symbol.name && it.arity != symbol.arity } ?: return false
+        private fun isExportOf(definition: PsiElement, symbol: FunctionSymbol): Boolean =
+            UseSymbols.declarations(definition).any { declaration ->
+                val beam = declaration.takeIf { it.name == symbol.name }?.compiledIn() ?: return@any false
+                val arity = UseSymbols.headArity(declaration)?.takeIf { it != symbol.arity } ?: return@any false
 
-            return CompiledIdentity.of(origin.file, symbol.name, symbol.arity) == declaration.identity() &&
-                UseSymbols.symbols(definition, origin.name, origin.arity).any { own ->
-                    own is FunctionSymbol && own.sameApartFromArity(symbol)
-                }
-        }
+                val function = CompiledIdentity.of(beam, symbol.name, symbol.arity)
+
+                function == declaration.keyedIdentity() &&
+                    listOf(arity, symbol.arity).all { CompiledDefaults.cover(beam, function, it) } &&
+                    UseSymbols.symbols(definition, declaration.name, arity).any { own ->
+                        own is FunctionSymbol && own.sameApartFromArity(symbol)
+                    }
+            }
 
         /**
          * What tells two definitions apart where [matches] cannot rely on symbol equality: a clause's symbols, each with

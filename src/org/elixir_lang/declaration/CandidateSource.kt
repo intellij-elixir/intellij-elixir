@@ -619,6 +619,10 @@ fun Found.clauseOrder(placedBy: Call? = head.placedBy): ClauseOrder? = placedBy?
 internal fun Declaration.mirroredIn(): VirtualFile? =
     (declared as? Declared.Source)?.origin?.file?.takeIf { it.fileType is BeamFileType }
 
+/** The `.beam` that defines [this], read from it or from its decompiled mirror; `null` for a declaration written in source. */
+internal fun Declaration.compiledIn(): VirtualFile? =
+    (declared as? Declared.Compiled)?.origin?.file ?: mirroredIn()
+
 /** The function [this] is one definition of, as Elixir keys it: its head's [Head.identity]. */
 @RequiresReadLock
 fun Found.identity(): NameArity? = head.identity(candidate.declaration, element)

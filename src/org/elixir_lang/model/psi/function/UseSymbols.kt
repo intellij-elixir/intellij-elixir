@@ -346,6 +346,11 @@ internal object UseSymbols {
     /** The declarations [definition], a declaring call or a compiled definition, makes for [name] at an arity that admits [arity]. */
     @RequiresReadLock
     fun declarations(definition: PsiElement, name: String, arity: Int): List<Declaration> =
+        declarations(definition).filter { it.name == name && it.arity.admits(arity) }
+
+    /** The declarations [definition], a declaring call or a compiled definition, makes. */
+    @RequiresReadLock
+    fun declarations(definition: PsiElement): List<Declaration> =
         when (definition) {
             is BeamCallDefinition -> listOf(definition.declaration())
             is Call ->
@@ -353,7 +358,7 @@ internal object UseSymbols {
                     ?.let { form -> Declarations.of(form, definition, ResolveState.initial()).mapNotNull { it.declaration } }
                     .orEmpty()
             else -> emptyList()
-        }.filter { it.name == name && it.arity.admits(arity) }
+        }
 
     /** The Symbols of [declaration], which [definition] makes under its [written] head, at [arity]. */
     @RequiresReadLock
