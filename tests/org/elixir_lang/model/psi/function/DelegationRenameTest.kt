@@ -14,6 +14,7 @@ import com.intellij.openapi.util.Computable
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.testFramework.replaceService
 import com.intellij.util.concurrency.AppExecutorUtil
+import com.sun.management.ThreadMXBean
 import org.elixir_lang.annotator.line as lineOf
 import org.elixir_lang.code_insight.psiUsagesAtCaret
 import org.elixir_lang.code_insight.renamePreviewAsHeadingsAtCaret
@@ -416,17 +417,17 @@ class DelegationRenameTest : ExpanderSettingTestCase() {
     }
 
     /**
-     * Doubling the chain multiplies the rename closure's cost by less than [CLOSURE_GROWTH_BOUND]. The closure is not
-     * linear in the chain (5 to 6 times per doubling), and one more factor of the chain's length in its work
-     * doubles that again. A ratio of two costs on this run holds on a slow runner where a time would not.
+     * Doubling the chain multiplies the rename closure's work by less than [CLOSURE_GROWTH_BOUND]. It is about 6 times
+     * as it stands, and over 10 with one more factor of the chain's length. The work is counted in bytes allocated,
+     * which a busy or slow machine does not change as it does a time.
      */
     fun testRenameClosureGrowsBoundedlyAlongAChain() {
-        val short = closureCost(LONG_CHAIN_LENGTH)
-        val long = closureCost(2 * LONG_CHAIN_LENGTH)
+        val short = closureAllocation(LONG_CHAIN_LENGTH)
+        val long = closureAllocation(2 * LONG_CHAIN_LENGTH)
 
         assertTrue(
-            "the closure took ${long / 1_000_000} ms along ${2 * LONG_CHAIN_LENGTH} delegations, over " +
-                "$CLOSURE_GROWTH_BOUND times its ${short / 1_000_000} ms along $LONG_CHAIN_LENGTH",
+            "the closure allocated ${long / 1_000_000} MB along ${2 * LONG_CHAIN_LENGTH} delegations, over " +
+                "$CLOSURE_GROWTH_BOUND times its ${short / 1_000_000} MB along $LONG_CHAIN_LENGTH",
             long < CLOSURE_GROWTH_BOUND * short
         )
     }
@@ -513,8 +514,8 @@ class DelegationRenameTest : ExpanderSettingTestCase() {
         }
     }
 
-    /** The CPU time of the best of three computations of the closure of `M.x/1` along [length] delegations, once warm. */
-    private fun closureCost(length: Int): Long {
+    /** The bytes the closure of `M.x/1` along [length] delegations allocates: the least of three, once warm. */
+    private fun closureAllocation(length: Int): Long {
         val text = longChain(length)
         myFixture.configureByText("chain$length.ex", text)
         val virtualFile = myFixture.file.virtualFile
@@ -522,15 +523,19 @@ class DelegationRenameTest : ExpanderSettingTestCase() {
 
         try {
             val target = myFixture.renameTargetsAtCaret().single() as ElixirRenameTarget
-            val thread = ManagementFactory.getThreadMXBean()
+            val thread = ManagementFactory.getThreadMXBean() as ThreadMXBean
+            assertTrue(
+                "this JVM does not count the bytes a thread allocates",
+                thread.isThreadAllocatedMemorySupported && thread.isThreadAllocatedMemoryEnabled
+            )
 
             fun once(): Long {
-                val start = thread.currentThreadCpuTime
+                val start = thread.currentThreadAllocatedBytes
                 val closure = closureWithinCeiling(target)
-                val cost = thread.currentThreadCpuTime - start
+                val allocated = thread.currentThreadAllocatedBytes - start
 
                 assertEquals(length + 1, closure.members.size)
-                return cost
+                return allocated
             }
 
             once()
