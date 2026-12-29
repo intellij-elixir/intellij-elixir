@@ -39,7 +39,6 @@ import org.elixir_lang.psi.impl.declarations.selfAndFollowingSiblingsSearchScope
 import org.elixir_lang.psi.impl.selfOrEnclosingMacroCall
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Addition
-import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.Type
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
@@ -277,7 +276,7 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
                 // a detached element has nothing above it to declare a variable
                 VariableWalk.Bucket.TRANSPARENT -> isVariableFrom(ancestor.parent ?: return false, element)
                 VariableWalk.Bucket.STATEMENT ->
-                    if (BindingPattern.of(element)?.parent === ancestor) {
+                    if (BindingPattern.of(element) != null) {
                         true
                     } else {
                         isVariableFrom(ancestor.parent ?: return false, element)
@@ -393,13 +392,12 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
 
         /** Whether [type] is a bitstring's segment, as `b::binary-size(n)` is in `<<b::binary-size(n)>>`. */
         @RequiresReadLock
-        private fun isSegment(type: Type): Boolean =
-            PsiTreeUtil.getParentOfType(type, ElixirBitString::class.java)?.children.orEmpty().any { segment ->
-                val written = segment.stripAccessExpressionAndParentheses()
+        private fun isSegment(type: Type): Boolean {
+            val bitString = PsiTreeUtil.getParentOfType(type, ElixirBitString::class.java) ?: return false
 
-                // a generator's last segment is the left of its `<-`
-                ((written as? InMatch)?.leftOperand()?.stripAccessExpressionAndParentheses() ?: written) === type
-            }
+            return (bitString.children.toList() + listOfNotNull(BindingPattern.generator(bitString)?.leftOperand()))
+                .any { it.stripAccessExpressionAndParentheses() === type }
+        }
 
         /**
          * Searches downward from `ancestor`, only returning true if `element` is a type, unit, size or

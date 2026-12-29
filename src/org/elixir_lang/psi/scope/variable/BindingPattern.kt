@@ -10,6 +10,7 @@ import org.elixir_lang.heex.TemplateBindings
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAccessExpression
 import org.elixir_lang.psi.ElixirAnonymousFunction
+import org.elixir_lang.psi.ElixirBitString
 import org.elixir_lang.psi.ElixirBlockItem
 import org.elixir_lang.psi.ElixirDoBlock
 import org.elixir_lang.psi.ElixirEexTag
@@ -31,6 +32,7 @@ import org.elixir_lang.psi.call.name.Module
 import org.elixir_lang.psi.impl.hasKeywordKey
 import org.elixir_lang.psi.impl.operatorTokenNode
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
+import org.elixir_lang.psi.impl.withAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.Type
@@ -38,9 +40,10 @@ import org.elixir_lang.psi.operation.When
 
 /**
  * A pattern binds every name written in it afresh: a clause signature, a definition head, the left of `<-` and `\\`, a
- * tag's `:let`, or a macro's argument that doesn't assign ([ArgumentPattern]). What a pattern's `when` guard writes,
- * what it pins with `^`, what an `unquote` in it unquotes and what a string in it interpolates is read, not bound. Nor
- * is what a map's braces read ([MapEntries.reads]), what follows a `::`, nor `__MODULE__` or another special form.
+ * bitstring that is a [generator], a tag's `:let`, or a macro's argument that doesn't assign ([ArgumentPattern]). What a
+ * pattern's `when` guard writes, what it pins with `^`, what an `unquote` in it unquotes and what a string in it
+ * interpolates is read, not bound. Nor is what a map's braces read ([MapEntries.reads]), what follows a `::`, nor
+ * `__MODULE__` or another special form.
  */
 object BindingPattern {
     /** The pattern that binds [element] afresh, or `null` when [element] is a read or an assignment. */
@@ -59,7 +62,11 @@ object BindingPattern {
                 is ElixirStabNoParenthesesSignature, is ElixirStabParenthesesSignature ->
                     return ancestor.takeUnless { isReadClauseHead(it) }
                 is ElixirAnonymousFunction -> return ancestor
-                is InMatch -> ancestor.leftOperand()?.takeIf { it.holds(element) }?.let { return it }
+                is InMatch -> ancestor.leftOperand()?.takeIf { it.holds(element) }?.let { left ->
+                    return generatorOf(ancestor) ?: left
+                }
+                is ElixirBitString ->
+                    if (generator(ancestor)?.let { !it.rightOperand().holds(element) } == true) return ancestor
                 is Call -> {
                     if (CallDefinitionClause.`is`(ancestor)) {
                         return CallDefinitionClause.head(ancestor)?.takeIf { it.holds(element) }
@@ -98,6 +105,7 @@ object BindingPattern {
                 // on the right of a match, an enclosing pattern still binds: `%{a: t = {x, x}} = map`
                 is Match -> if (ancestor.leftOperand().holds(child)) return true
                 is InMatch -> return ancestor.leftOperand().holds(child)
+                is ElixirBitString -> if (generator(ancestor) != null) return true
                 is ElixirStabNoParenthesesSignature, is ElixirStabParenthesesSignature ->
                     return !isReadClauseHead(ancestor)
                 is ElixirAnonymousFunction -> return true
@@ -111,6 +119,19 @@ object BindingPattern {
 
         return false
     }
+
+    /**
+     * The `<-` that makes [bitString] a generator, `<<r::8, g::8 <- pixels>>`, written in its last segment: all before it is
+     * one pattern, with that segment's left side.
+     */
+    @RequiresReadLock
+    fun generator(bitString: ElixirBitString): InMatch? =
+        (bitString.children.lastOrNull()?.stripAccessExpressionAndParentheses() as? InMatch)
+            ?.takeIf { it.operator().operatorTokenNode().text == "<-" }
+
+    /** The bitstring that [arrow] makes a [generator]. */
+    private fun generatorOf(arrow: InMatch): ElixirBitString? =
+        (arrow.withAccessExpressionAndParentheses().parent as? ElixirBitString)?.takeIf { generator(it) === arrow }
 
     /**
      * What binds nothing yet for [read], where a `^` pins it: the whole pattern, or the whole match, around the pin. In
@@ -177,6 +198,7 @@ object BindingPattern {
                 // a body inside a match's value reads: `f = fn -> x end`
                 is Match -> if (ancestor.leftOperand().holds(child)) return false else onRight = true
                 is InMatch -> return !ancestor.leftOperand().holds(child)
+                is ElixirBitString -> if (generator(ancestor) != null) return false
                 // a clause pattern binds both sides of a match inside it
                 is ElixirStabNoParenthesesSignature, is ElixirStabParenthesesSignature ->
                     return isReadClauseHead(ancestor)

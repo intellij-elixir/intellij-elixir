@@ -152,9 +152,9 @@ class VariableSymbol(
          * earlier bindings and the reads that resolve to them. What an assignment rebinds is what a
          * read just before it resolves to, so the chain is followed with the resolver, which already
          * knows that a binding inside a preceding `if` branch does not leak out and that a top-level
-         * statement binds for the statements after it. The chain ends at a binding that starts afresh:
-         * a parameter, a clause pattern, or the left of `<-`. Companion functions, so the cached value's
-         * provider depends on the declaration alone and retains no symbol.
+         * statement binds for the statements after it. The chain ends at a binding that starts afresh.
+         * Companion functions, so the cached value's provider depends on the declaration alone and
+         * retains no symbol.
          */
         @RequiresReadLock
         private fun chainRootOf(declaration: UnqualifiedNoArgumentsCall<*>): UnqualifiedNoArgumentsCall<*> =

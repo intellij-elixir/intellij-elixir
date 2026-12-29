@@ -1,15 +1,12 @@
 package org.elixir_lang.model.psi.variable
 
-import com.intellij.ide.impl.HeadlessDataManager
-import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
 import org.elixir_lang.declaration.eachExpander
 
 /** A name that a macro's argument binds is a variable: Go To Declaration, Find Usages and Rename from its binding and each read. */
-class MacroArgumentVariableTest : PlatformTestCase() {
+class MacroArgumentVariableTest : MarkedVariablesTestCase() {
     override fun setUp() {
         super.setUp()
-        HeadlessDataManager.fallbackToProductionDataManager(myFixture.testRootDisposable)
         myFixture.addFileToProject("macros.ex", MACROS)
         myFixture.addFileToProject("ecto_query.ex", ECTO_QUERY)
         myFixture.addFileToProject("brings.ex", BRINGS)
@@ -185,30 +182,10 @@ class MacroArgumentVariableTest : PlatformTestCase() {
         }
     }
 
-    /** Checks each of [sources], a file name and its marked text, with the expander off and on. */
-    private fun assertRows(vararg sources: Pair<String, String>) {
-        val mismatches = mutableListOf<String>()
-
-        eachExpander(module, testRootDisposable) {
-            sources.flatMapTo(mismatches) { (fileName, marked) -> MarkedVariables(marked, ::nameOf).mismatches(myFixture, fileName) }
-        }
-
-        assertEquals("", mismatches.joinToString("\n"))
-    }
-
-    private fun nameOf(digit: Char): String =
-        when (digit) {
-            '2' -> "user"
-            '3' -> "rest"
-            else -> "task"
-        }
-
-    private fun inModule(body: String): Pair<String, String> = "demo.ex" to "defmodule Demo do\n${body.prependIndent("  ")}\nend\n"
-
     private fun inTest(body: String): Pair<String, String> =
         "demo_test.exs" to "defmodule DemoTest do\n  use ExUnit.Case\n\n${body.prependIndent("  ")}\nend\n"
 
-    private fun inFunction(head: String, body: String): Pair<String, String> = inModule(
+    override fun inFunction(head: String, body: String): Pair<String, String> = inModule(
         "import Macros\nimport Ecto.Query\nimport ExUnit.Assertions\n\ndef $head do\n${body.prependIndent("  ")}\nend"
     )
 
