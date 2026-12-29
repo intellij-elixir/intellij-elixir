@@ -41,9 +41,8 @@ class MultiResolve(private val name: String, private val incompleteCode: Boolean
         if (state.get(DECLARING_SCOPE) == false) return
 
         /* A pattern binds what it writes, so it answers for itself whatever match it sits under; the symbol model
-           applies the same rule, so what the resolver files is what Find Usages and rename call a declaration. A
-           `bind_quoted:` key is never a read, whatever match its quote sits on the right of. */
-        if (QuoteMacro.isBindQuotedKey(element) || !BindingPattern.isMatchRead(element)) {
+           applies the same rule, so what the resolver files is what Find Usages and rename call a declaration. */
+        if (!BindingPattern.isMatchRead(element)) {
             resolveResultList.add(VisitedElementSetResolveResult(element, validResult, state.visitedElementSet()))
             return
         }

@@ -42,16 +42,17 @@ import org.elixir_lang.psi.operation.When
 
 /**
  * A pattern binds every name written in it afresh: a clause signature, a definition head, the left of `<-`, a
- * bitstring that is a [generator], a tag's `:let`, or a macro's argument that doesn't assign ([ArgumentPattern]). What a
- * pattern's `when` guard writes, what it pins with `^`, what an `unquote` in it unquotes and what a string in it
- * interpolates is read, not bound. Nor is what a map's braces read ([MapEntries.reads]), what follows a `::`, nor
- * `__MODULE__` or another special form.
+ * bitstring that is a [generator], a tag's `:let`, a key of `quote`'s `bind_quoted:`, or a macro's argument that
+ * doesn't assign ([ArgumentPattern]). What a pattern's `when` guard writes, what it pins with `^`, what an `unquote` in
+ * it unquotes and what a string in it interpolates is read, not bound. Nor is what a map's braces read
+ * ([MapEntries.reads]), what follows a `::`, nor `__MODULE__` or another special form.
  */
 object BindingPattern {
     /** The pattern that binds [element] afresh, or `null` when [element] is a read or an assignment. */
     @RequiresReadLock
     fun of(element: PsiElement): PsiElement? {
         if (isSpecialFormName(element)) return null
+        if (QuoteMacro.isBindQuotedKey(element)) return element
 
         for (ancestor in generateSequence(element.parent) { it.parent }) {
             ProgressManager.checkCanceled()
@@ -215,6 +216,8 @@ object BindingPattern {
      */
     @RequiresReadLock
     fun isMatchRead(element: PsiElement): Boolean {
+        if (QuoteMacro.isBindQuotedKey(element)) return false
+
         var child: PsiElement = element
         var onRight = false
 

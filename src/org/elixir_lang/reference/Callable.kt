@@ -257,9 +257,11 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
                 )
         }
 
+        @RequiresReadLock
         @Contract(pure = true)
         fun isParameter(ancestor: PsiElement): Boolean =
-            !isSpecialFormName(ancestor) && Parameter(ancestor).let { Parameter.putParameterized(it).type != null }
+            !isSpecialFormName(ancestor) && !QuoteMacro.isBindQuotedKey(ancestor) &&
+                Parameter(ancestor).let { Parameter.putParameterized(it).type != null }
 
         @RequiresReadLock
         @Contract(pure = true)

@@ -20,10 +20,15 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.expander.isSpecialFormName
 import org.elixir_lang.heex.TemplateBindings
+import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.model.psi.ElixirRenameTarget
+import org.elixir_lang.model.psi.atom.contentElement
 import org.elixir_lang.model.psi.placeInAncestor
 import org.elixir_lang.model.psi.placePointer
+import org.elixir_lang.psi.ElixirAtom
+import org.elixir_lang.psi.ElixirKeywordKey
 import org.elixir_lang.psi.ElixirVariable
+import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.UnqualifiedBracketOperation
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
@@ -162,7 +167,7 @@ class VariableSymbol(
         private fun followChain(root: PsiElement, name: String): PsiElement {
             ProgressManager.checkCanceled()
             // a pattern binds a name once however often it writes it, so its first writing is the root
-            freshPattern(root)?.let { pattern -> return firstWritingIn(pattern, name) ?: root }
+            BindingPattern.of(root)?.let { pattern -> return firstWritingIn(pattern, name) ?: root }
             // what a pattern that assigns rebinds is bound before it, so no writing in it sees another there
             val assignment = BindingPattern.assigned(root) ?: return root
             firstWritingIn(assignment.pattern, name)?.takeIf { it !== root }?.let { return chainRootOf(it) }
@@ -196,15 +201,9 @@ class VariableSymbol(
                 .filter { (BindingPattern.of(it) ?: BindingPattern.assigned(it)?.pattern) === pattern }
                 .minByOrNull { it.textRange.startOffset }
 
-        /** Whether [element] is what a pattern may bind: a name alone, or the one in a struct's braces, `%name{}`. */
+        /** Whether [element] is what may be bound: a name alone, the one in a struct's braces, or a key of `bind_quoted:`. */
         private fun bindable(element: PsiElement): Boolean =
-            element is UnqualifiedNoArgumentsCall<*> || element is ElixirVariable
-
-        /**
-         * The pattern that binds [declaration] anew and so starts its chain. `null` for an assignment, which
-         * rebinds what the name already meant.
-         */
-        private fun freshPattern(declaration: PsiElement): PsiElement? = BindingPattern.of(declaration)
+            element is UnqualifiedNoArgumentsCall<*> || element is ElixirVariable || QuoteMacro.isBindQuotedKey(element)
 
         /** Whether [element] sits inside a `quote`, whose bindings are read wherever the quote is expanded. */
         private fun isQuoted(element: PsiElement): Boolean =
@@ -239,9 +238,10 @@ class VariableSymbol(
         }
 
         /**
-         * Whether [element] can be a variable: a bare name, a variable or the receiver of `m[k]`. A bare name piped into,
-         * given a `do` block or captured is a call, `x(v)` or `&x/1`, whatever variable shares its name. So is an option
-         * of a bitstring's segment, `<<x::x>>`, and `__MODULE__` is a special form.
+         * Whether [element] can be a variable: a bare name, a variable, the receiver of `m[k]` or a key of `quote`'s
+         * `bind_quoted:`. A bare name piped into, given a `do` block or captured is a call, `x(v)` or `&x/1`, whatever
+         * variable shares its name. So is an option of a bitstring's segment, `<<x::x>>`, and `__MODULE__` is a special
+         * form.
          */
         @RequiresReadLock
         fun isOccurrence(element: PsiElement): Boolean =
@@ -250,7 +250,7 @@ class VariableSymbol(
                     element.resolvedFinalArity() == 0 && CaptureNameArity.of(element) == null &&
                         !org.elixir_lang.reference.Callable.isBitStreamSegmentOption(element)
                 is ElixirVariable, is UnqualifiedBracketOperation -> true
-                else -> false
+                else -> QuoteMacro.isBindQuotedKey(element)
             } && !isSpecialFormName(variableName(element))
 
         @RequiresReadLock
@@ -293,6 +293,7 @@ class VariableSymbol(
             when (element) {
                 is Call -> element.functionName()
                 is ElixirVariable -> element.name
+                is ElixirKeywordKey, is ElixirAtom -> AtomName.of(element)
                 is UnqualifiedBracketOperation -> PsiNamedElementImpl.identifierAtom(element.identifier)
                 else -> null
             }
@@ -301,6 +302,7 @@ class VariableSymbol(
         fun nameIdentifierElement(element: PsiElement): PsiElement? =
             when (element) {
                 is Call -> element.functionNameElement()
+                is ElixirKeywordKey, is ElixirAtom -> contentElement(element)
                 is PsiNameIdentifierOwner -> element.nameIdentifier ?: element
                 is UnqualifiedBracketOperation -> element.identifier
                 else -> null
