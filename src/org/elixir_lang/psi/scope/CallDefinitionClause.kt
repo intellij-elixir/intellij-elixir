@@ -415,10 +415,10 @@ abstract class CallDefinitionClause : PsiScopeProcessor {
         val head = org.elixir_lang.psi.CallDefinitionClause.head(macroDefinition) as? Call ?: return true
         val block = head.keywordArgument("do") ?: return true
         val quote =
-            macroDefinition.stabBodyChildExpressions(forward = false)?.filterIsInstance<Call>()?.firstOrNull()
+            macroDefinition.bodyStatements(forward = false)?.filterIsInstance<Call>()?.firstOrNull()
                 ?.takeIf { QuoteMacro.`is`(it) } ?: return true
         val unquoteBlock =
-            quote.stabBodyChildExpressions()?.filterIsInstance<Call>()
+            quote.bodyStatements()?.filterIsInstance<Call>()
                 ?.singleOrNull { Unquote.`is`(it) && it.textMatches("unquote(${block.text})") } ?: return true
 
         return QuoteMacro.treeWalkUp(

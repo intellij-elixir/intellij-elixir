@@ -513,10 +513,19 @@ class ResolveTest : ExpanderSettingTestCase() {
     fun testACallInAMacrosDoBlockResolvesToTheFunctionItsQuoteDefinesWithABracketedHead() =
         assertResolvesToTheInjectedHelper("defmacro with_helpers(x, [do: block]) do")
 
-    private fun assertResolvesToTheInjectedHelper(head: String) {
+    /** The macro's body, and its `quote`'s, are read written with `do:` too. */
+    fun testACallInAMacrosDoBlockResolvesToTheFunctionItsQuoteDefinesWithAKeywordBody() =
+        assertResolvesToTheInjectedHelper("defmacro with_helpers(x, do: block), do: (", end = ")")
+
+    fun testACallInAMacrosDoBlockResolvesToTheFunctionItsKeywordQuoteDefines() =
+        assertResolvesToTheInjectedHelper("defmacro with_helpers(x, do: block) do", quote = "quote do: (", endQuote = ")")
+
+    private fun assertResolvesToTheInjectedHelper(
+        head: String, end: String = "end", quote: String = "quote do", endQuote: String = "end"
+    ) {
         myFixture.configureByText(
             "m.ex",
-            "defmodule Macros do\n  $head\n    quote do\n      def injected_helper(a), do: a\n      unquote(block)\n    end\n  end\nend\n\n" +
+            "defmodule Macros do\n  $head\n    $quote\n      def injected_helper(a), do: a\n      unquote(block)\n    $endQuote\n  $end\nend\n\n" +
                 "defmodule UsesMacro do\n  import Macros\n\n  with_helpers 1 do\n    def inside, do: <caret>injected_helper(1)\n  end\nend\n"
         )
 
