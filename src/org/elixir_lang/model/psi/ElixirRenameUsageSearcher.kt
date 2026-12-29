@@ -16,6 +16,8 @@ import com.intellij.util.Query
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.text.StringOperation
 import org.elixir_lang.code.InspectAtom
+import org.elixir_lang.model.psi.module.ModuleRenameUsage
+import org.elixir_lang.model.psi.module.ModuleSymbol
 import org.elixir_lang.structure_view.element.Delegation
 
 /**
@@ -40,14 +42,21 @@ internal class ElixirRenameUsageSearcher : RenameUsageSearcher {
             .mapNotNull { asInsertion(it, headings) }
             .map(::ElixirDirectUsageQuery)
 
+        val modulePointer = (target as? ModuleSymbol)?.createPointer()
+
         return ElixirUsageQueries.searchRequests(parameters.project, target, closure.members, parameters.searchScope)
             .map { query ->
                 query.filtering { (it as? ElixirPsiUsage)?.keptByRename != true }.mapping { usage ->
                     val psiUsage = usage as? PsiUsage
                         ?: error("ElixirUsageQueries produced a non-PsiUsage: ${usage::class.java.name}")
-                    (psiUsage as? ElixirPsiUsage)?.let { elixirUsage ->
-                        elixirUsage.usageTextByName?.let { AdjustedTextRenameUsage(elixirUsage, it) }
-                    } ?: PsiModifiableRenameUsage.defaultPsiModifiableRenameUsage(psiUsage)
+                    val textByName = (psiUsage as? ElixirPsiUsage)?.usageTextByName
+                    val written = if (textByName == null) {
+                        PsiModifiableRenameUsage.defaultPsiModifiableRenameUsage(psiUsage)
+                    } else {
+                        AdjustedTextRenameUsage(psiUsage, textByName)
+                    }
+
+                    if (modulePointer == null) written else ModuleRenameUsage(written, modulePointer, textByName)
                 }
             } + asInsertions
     }

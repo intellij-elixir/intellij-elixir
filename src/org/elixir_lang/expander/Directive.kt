@@ -539,7 +539,7 @@ internal fun storeAlias(
     val new = when (val option = opts.keyfind("as")) {
         null ->
             when {
-                includeByDefault -> last(module, level) ?: return AliasStored.Error("invalid_alias_module")
+                includeByDefault -> implicitAlias(module, level) ?: return AliasStored.Error("invalid_alias_module")
                 asNilRejected -> return AliasStored.Untouched
                 else -> module
             }
@@ -583,14 +583,8 @@ internal fun storedBy(
 ): AliasStored? {
     val ref = arguments.firstOrNull() ?: return null
     val written = arguments.getOrNull(1)
-    val multi = multiAliasCall(ref)
-    val modules = if (multi != null) {
-        if (multiAliasOptionsRaise(written) != null) return null
-
-        multiAliased(multi, table, level, enclosing) ?: return null
-    } else {
-        listOf(moduleOf(ref, table, level, enclosing) ?: return null)
-    }
+    if (multiAliasCall(ref) != null && multiAliasOptionsRaise(written) != null) return null
+    val modules = modulesNamed(ref, table, level, enclosing) ?: return null
     // Elixir reads the options as it expands each module, so a group of none reads none.
     if (modules.isEmpty()) return AliasStored.Untouched
 
@@ -614,6 +608,16 @@ internal fun storedBy(
 
     return result ?: AliasStored.Untouched
 }
+
+/**
+ * The modules [ref], a directive's first argument, names through [table] in the module [enclosing]: each member of a
+ * multi-alias; `null` where one can't be read.
+ */
+internal fun modulesNamed(ref: ElixirAst, table: AliasTable, level: ElixirLanguageLevel, enclosing: String?): List<String>? =
+    when (val multi = multiAliasCall(ref)) {
+        null -> moduleOf(ref, table, level, enclosing)?.let(::listOf)
+        else -> multiAliased(multi, table, level, enclosing)
+    }
 
 /**
  * What the `require` or `import` [directive] without `as:`, with the options [opts] as written, does whatever module it
@@ -682,8 +686,8 @@ private val READ_OPTIONS = setOf("as", "warn")
 /** [env] with [module], which `defmodule` is defining, first in its `context_modules`. */
 private fun defining(env: Env, module: String): Env = env.copy(contextModules = listOf(module) + env.contextModules)
 
-/** `elixir_aliases:last/1`: `Elixir.` and the text after [module]'s last dot. */
-private fun last(module: String, level: ElixirLanguageLevel): String? =
+/** `elixir_aliases:last/1`: the name an `alias` of [module] with no `as:` binds, `Elixir.` and its last segment. */
+internal fun implicitAlias(module: String, level: ElixirLanguageLevel): String? =
     if (IMPLICIT_ALIAS_NEEDS_ELIXIR_MODULE.isSufficient(level) && !isElixirAlias(module)) {
         null
     } else {

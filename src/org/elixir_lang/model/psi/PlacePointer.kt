@@ -82,7 +82,7 @@ internal fun <T : Any> fragmentPointer(
 }
 
 /** The fragment of [host] that has text at [hostRange], and where in the fragment that text is. */
-private fun fragmentRange(host: PsiFile, hostRange: TextRange): Pair<PsiFile, TextRange>? {
+internal fun fragmentRange(host: PsiFile, hostRange: TextRange): Pair<PsiFile, TextRange>? {
     val manager = InjectedLanguageManager.getInstance(host.project)
     val fragment = manager.findInjectedElementAt(host, hostRange.startOffset)?.containingFile ?: return null
     val window = PsiDocumentManager.getInstance(host.project).getDocument(fragment) as? DocumentWindow ?: return null

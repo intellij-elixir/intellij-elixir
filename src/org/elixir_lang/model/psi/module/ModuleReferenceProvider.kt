@@ -8,6 +8,7 @@ import com.intellij.model.psi.PsiSymbolReferenceProvider
 import com.intellij.model.search.SearchRequest
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.TextRange
+import com.intellij.psi.PsiElement
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.model.psi.alias.AliasSymbol
 import org.elixir_lang.psi.QualifiableAlias
@@ -58,8 +59,15 @@ internal fun chainNodes(alias: QualifiableAlias): List<QualifiableAlias> =
  * contains that declaration, so the reference would be discarded and Ctrl+Click on any segment word
  * would degrade to show-usages of the bogus declaration instead of navigating.
  */
-internal fun segmentRange(node: QualifiableAlias): TextRange =
-    when (node) {
-        is QualifiedAlias -> node.getAlias().textRange
-        else -> node.textRange
-    }
+internal fun segmentRange(node: QualifiableAlias): TextRange = segment(node).textRange
+
+private fun segment(node: QualifiableAlias): PsiElement = (node as? QualifiedAlias)?.getAlias() ?: node
+
+/** The name [alias] writes, without the space Elixir allows around its dots: `B.C` for `B . C`. */
+@RequiresReadLock
+internal fun writtenName(alias: QualifiableAlias): String {
+    val nodes = chainNodes(alias)
+    val qualifier = (nodes.last() as? QualifiedAlias)?.qualifier()
+
+    return (listOfNotNull(qualifier) + nodes.asReversed().map(::segment)).joinToString(".") { it.text }
+}
