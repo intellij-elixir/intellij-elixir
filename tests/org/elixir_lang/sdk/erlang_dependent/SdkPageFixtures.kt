@@ -92,7 +92,8 @@ internal fun assertFieldDoesNotAskForAnErlang(field: JComponent, labels: List<JL
 
 private fun noErlangShown(labels: List<JLabel>): Boolean = labels.any { it.isVisible && it.text == NO_ERLANG }
 
-private fun popupMessage(field: JComponent): String? = ComponentValidator.getInstance(field).orElse(null)?.validationInfo?.message
+/** What the popup of [field]'s outline says, null with none. */
+internal fun popupMessage(field: JComponent): String? = ComponentValidator.getInstance(field).orElse(null)?.validationInfo?.message
 
 /** The model's copy [erlang] picked in [field], whichever field a page has: the platform's or the plugin's combo. */
 internal fun pickInField(field: ComboBox<*>, erlang: Sdk) {

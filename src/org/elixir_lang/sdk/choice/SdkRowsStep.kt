@@ -1,0 +1,166 @@
+package org.elixir_lang.sdk.choice
+
+import com.intellij.ide.util.projectWizard.ModuleWizardStep
+import com.intellij.ide.util.projectWizard.WizardContext
+import com.intellij.openapi.Disposable
+import com.intellij.openapi.project.ProjectManager
+import com.intellij.openapi.ui.ComponentValidator
+import com.intellij.openapi.ui.ValidationInfo
+import com.intellij.openapi.util.Disposer
+import com.intellij.util.concurrency.annotations.RequiresEdt
+import org.elixir_lang.sdk.SdkEnvironment
+import org.elixir_lang.trust.ProcessStart
+import java.awt.BorderLayout
+import java.awt.event.ItemEvent
+import java.nio.file.Path
+import java.util.function.Consumer
+import javax.swing.Icon
+import javax.swing.JComponent
+import javax.swing.JPanel
+
+/**
+ * A wizard step that asks for the Elixir SDKs of the modules [context]'s wizard will make, which [planned] names, with
+ * [WizardSdkRows], working in [directory]. Next hands [onNext] what the rows give. The step writes nothing: the modules
+ * don't exist yet, so whoever [onNext] hands the answer to writes it once they do.
+ */
+class SdkRowsStep @RequiresEdt internal constructor(
+    private val context: WizardContext,
+    private val onNext: Consumer<PlannedSdks>,
+    private val withNoProject: (Path) -> ProcessStart,
+    private val directory: () -> String?,
+    private val planned: () -> List<PlannedModule>,
+) : ModuleWizardStep() {
+    private val panel = JPanel(BorderLayout())
+
+    /** The rows shown, those of the modules planned when the step was last shown. */
+    internal lateinit var rows: WizardSdkRows
+        private set
+
+    /** What [rows] go with, null until the step is first shown. */
+    private var rowsDisposable: Disposable? = null
+
+    override fun getComponent(): JComponent = panel
+    override fun getPreferredFocusedComponent(): JComponent? = if (rowsDisposable == null) null else rows.sdkRows.rows.first().combo
+    override fun getIcon(): Icon? = context.stepIcon
+
+    /**
+     * An earlier step may have changed the folder or the modules found in it, and Project Structure's Import Module hands
+     * the folder chosen to the builder only once the steps are built. The same modules keep their rows, and their picks.
+     */
+    override fun updateStep() {
+        val planned = planned()
+        if (rowsDisposable == null || planned.map { it.name to it.folder } != rows.sdkRows.moduleRows.map { it.name to it.folder }) {
+            show(planned)
+        } else {
+            rows.follow(directory())
+        }
+    }
+
+    private fun show(planned: List<PlannedModule>) {
+        rowsDisposable?.let(Disposer::dispose)
+        val disposable = Disposer.newDisposable(context.disposable, javaClass.simpleName).also { rowsDisposable = it }
+        rows = WizardSdkRows(context, directory(), planned, withNoProject, disposable)
+        panel.removeAll()
+        panel.add(rows.sdkRows.rowsPanel, BorderLayout.NORTH)
+        panel.revalidate()
+        panel.repaint()
+    }
+
+    override fun validate(): Boolean = rows.refusals().isEmpty()
+
+    override fun updateDataModel() = onNext.accept(rows.planned())
+
+    override fun disposeUIResources() {
+        rowsDisposable?.let(Disposer::dispose)
+        super.disposeUIResources()
+    }
+}
+
+/**
+ * The rows [context]'s wizard asks with, for the modules [planned] in it, over the table's Elixir SDKs that run where
+ * [directory] is: a Project SDK row when the wizard makes the project, else none, the modules inheriting the open
+ * project's Elixir SDK, if it has one that runs there. Their tool managers start in the open project, or, with none, as
+ * [withNoProject] says the wizard starts them in a folder. They go with [parent].
+ */
+internal class WizardSdkRows @RequiresEdt constructor(
+    context: WizardContext,
+    directory: String?,
+    planned: List<PlannedModule>,
+    withNoProject: (Path) -> ProcessStart,
+    parent: Disposable,
+) {
+    val sdkRows = SdkRows(
+        context.project ?: ProjectManager.getInstance().defaultProject,
+        targetOf(directory),
+        if (context.project == null) ProjectSdkRow(written = null) else InheritedSdk,
+        planned,
+        startOf = { ProcessStart.of(context.project, it, withNoProject) },
+        parent,
+    )
+
+    private val validators = sdkRows.rows.associateWith { ComponentValidator(parent).installOn(it.combo) }
+
+    /** Whether the wizard was last refused, so the outlines follow what the user changes since. */
+    private var outlined = false
+
+    init {
+        val alive = Disposer.newCheckedDisposable(parent)
+        for (row in sdkRows.rows) {
+            row.combo.addItemListener {
+                // Later: the rows take the selection in too, as listeners of their own.
+                if (it.stateChange == ItemEvent.SELECTED) {
+                    invokeLaterAtModalityOf(sdkRows.rowsPanel, alive::isDisposed, ::outlineAgain)
+                }
+            }
+        }
+        sdkRows.followed = ::outlineAgain
+        follow(directory)
+    }
+
+    private fun outlineAgain() {
+        if (outlined) outline(check())
+    }
+
+    /** Lists the Elixir SDKs that run in [directory], where the wizard works now, and opens Add...'s home chooser there. */
+    @RequiresEdt
+    fun follow(directory: String?) {
+        sdkRows.retarget(targetOf(directory), sdkRows.moduleRows.map { it.folder }, directory)
+        outlineAgain()
+    }
+
+    /**
+     * Why the wizard may not go on, one reason per row, each outlined on it: the row holds no SDK or a refused one, or
+     * the entry it held, made into an SDK now, made none the row takes. Empty when it may, a warning or not.
+     */
+    @RequiresEdt
+    fun refusals(): List<ValidationInfo> {
+        sdkRows.forgetRefusedEntries()
+        var infos = check()
+        if (infos.all { it.okEnabled } && !sdkRows.makeEntries()) infos = check()
+        val refused = infos.filterNot { it.okEnabled }
+        outlined = refused.isNotEmpty()
+        outline(infos)
+        return refused
+    }
+
+    /** What the rows' own check says, and a refusal of each other row that holds nothing. */
+    private fun check(): List<ValidationInfo> {
+        val checked = sdkRows.check()
+        return checked + sdkRows.rows.filter { it.holdsNothing && !checked.refuse(it) }.map { ValidationInfo(pickRefusal(null)!!, it.combo) }
+    }
+
+    private fun List<ValidationInfo>.refuse(row: SdkRows.Row): Boolean = any { !it.okEnabled && it.component === row.combo }
+
+    private fun outline(infos: List<ValidationInfo>) {
+        for ((row, validator) in validators) validator.updateInfo(infos.lastOrNull { it.component === row.combo })
+    }
+
+    /** What the rows give, once [refusals] has none. */
+    @RequiresEdt
+    fun planned(): PlannedSdks {
+        val answer = sdkRows.answer()
+        return PlannedSdks(answer.projectSdk, sdkRows.plannedPicks(), sdkRows.moduleRows.firstOrNull()?.given, answer.optIns)
+    }
+}
+
+private fun targetOf(directory: String?) = directory?.let { SdkEnvironment.eelDescriptor(it) }

@@ -14,6 +14,8 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.SdkConfigurationUtil
+import com.intellij.openapi.roots.ModuleRootEvent
+import com.intellij.openapi.roots.ModuleRootListener
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.util.Condition
 import com.intellij.openapi.util.Disposer
@@ -175,6 +177,14 @@ internal fun followTableAt(parent: Disposable, component: Component, body: (Coll
             }
         }
     }
+}
+
+/** Runs [body] by [invokeLaterAtModalityOf] after each change of [project]'s roots, which its SDK is one of. */
+internal fun followRootsAt(parent: Disposable, project: Project, component: Component, body: () -> Unit) {
+    val alive = Disposer.newCheckedDisposable(parent)
+    project.messageBus.connect(alive).subscribe(ModuleRootListener.TOPIC, object : ModuleRootListener {
+        override fun rootsChanged(event: ModuleRootEvent) = invokeLaterAtModalityOf(component, alive::isDisposed, body)
+    })
 }
 
 /** Runs [body] later on the EDT at [component]'s modality, read on the EDT whatever modality is up, unless [expired]. */

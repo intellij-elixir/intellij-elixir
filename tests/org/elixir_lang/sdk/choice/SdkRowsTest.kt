@@ -67,18 +67,14 @@ class SdkRowsTest : HeavyTestCase() {
         project: Project = this.project,
         target: EelDescriptor? = null,
         parent: Disposable = testRootDisposable,
-        written: String? = null,
+        projectSdk: ProjectSdkSource = ProjectSdkRow(written = null),
         startOf: (Path) -> ProcessStart = { ProcessStart.InProject(project) },
     ): SdkRows {
         val planned = folders.mapIndexed { index, folder -> PlannedModule("planned$index", folder) }
-        return SdkRows(project, target, ProjectSdkRow(written), planned, startOf, parent)
+        return SdkRows(project, target, projectSdk, planned, startOf, parent)
     }
 
     private fun folder(): Path = tempDir.createVirtualDir().toNioPath()
-
-    /** An Elixir SDK [vsn] paired with an installed Erlang SDK, which the rows take. */
-    private fun working(name: String, vsn: String = "1.18.4"): Sdk =
-        pairedElixir(name, elixirInstall(vsn, "27"), registeredErlang("$name Erlang", install("27", "27.3.4")))
 
     private fun waitForAsk() = SdkFixtures.waitUntil("the tool manager is asked") { toolManager.asked.isNotEmpty() }
 
@@ -185,7 +181,7 @@ class SdkRowsTest : HeavyTestCase() {
         WriteAction.run<Throwable> { ProjectJdkTable.getInstance().addJdk(later, testRootDisposable) }
         assertFalse("the table's event waits", "Rows later" in row.listed)
 
-        rows.retarget(Elsewhere, listOf(null))
+        rows.retarget(Elsewhere, listOf(null), directory = null)
 
         assertEquals(1, row.listed.count { it == "Rows later" })
     }
@@ -196,7 +192,51 @@ class SdkRowsTest : HeavyTestCase() {
         val row = rows.moduleRows.single()
         row.pick("Rows here")
 
-        rows.retarget(anotherMachine(testRootDisposable), listOf(null))
+        rows.retarget(anotherMachine(testRootDisposable), listOf(null), directory = null)
+
+        assertEquals(NONE, row.shown)
+        assertEmpty(rows.plannedPicks().keys)
+    }
+
+    fun testARowOnAnotherMachineThanTheSdkToInheritOpensOnNone() {
+        SdkFixtures.makeProjectSdk(project, working("Rows here"))
+
+        val rows = rows(null, target = anotherMachine(testRootDisposable), projectSdk = InheritedSdk)
+
+        val row = rows.moduleRows.single()
+        assertEquals(NONE, row.shown)
+        assertFalse(PROJECT_SDK in row.listed)
+        assertEmpty(rows.plannedPicks().keys)
+
+        rows.retarget(null, listOf(null), directory = null)
+
+        assertEquals("once it is on the SDK's machine", PROJECT_SDK, row.shown)
+    }
+
+    fun testAnInheritingRowInheritsOnlyWhereItsSdkRuns() {
+        SdkFixtures.makeProjectSdk(project, working("Rows here"))
+        val rows = rows(null, projectSdk = InheritedSdk)
+        val row = rows.moduleRows.single()
+        assertEquals(PROJECT_SDK, row.shown)
+
+        rows.retarget(anotherMachine(testRootDisposable), listOf(null), directory = null)
+
+        assertEquals(NONE, row.shown)
+        assertEmpty(rows.plannedPicks().keys)
+
+        rows.retarget(null, listOf(null), directory = null)
+
+        assertEquals(PROJECT_SDK, row.shown)
+        assertEquals(listOf<RowPick>(RowPick.Inherit), rows.plannedPicks().values.toList())
+    }
+
+    fun testAPickANewTargetHidesLeavesNothingToInheritThere() {
+        SdkFixtures.makeProjectSdk(project, working("Rows here"))
+        val rows = rows(null, projectSdk = InheritedSdk)
+        val row = rows.moduleRows.single()
+        row.pick("Rows here")
+
+        rows.retarget(anotherMachine(testRootDisposable), listOf(null), directory = null)
 
         assertEquals(NONE, row.shown)
         assertEmpty(rows.plannedPicks().keys)
@@ -237,7 +277,7 @@ class SdkRowsTest : HeavyTestCase() {
 
         row.pickDetected()
         assertNotNull(reason())
-        rows.retarget(null, listOf(null))
+        rows.retarget(null, listOf(null), directory = null)
         assertNull("at a new target", reason())
     }
 
@@ -261,9 +301,9 @@ class SdkRowsTest : HeavyTestCase() {
         toolManager.asked.clear()
         val typed = folder()
 
-        rows.retarget(null, listOf(folder()))
-        rows.retarget(null, listOf(folder()))
-        rows.retarget(null, listOf(typed))
+        rows.retarget(null, listOf(folder()), directory = null)
+        rows.retarget(null, listOf(folder()), directory = null)
+        rows.retarget(null, listOf(typed), directory = null)
 
         waitForAsk()
         dispatchForAWhile()
@@ -279,7 +319,7 @@ class SdkRowsTest : HeavyTestCase() {
         assertEquals(ENTRY, rows.projectRow!!.shown)
         assertEquals(PROJECT_SDK, unasked.shown)
 
-        rows.retarget(null, listOf(pinned, null))
+        rows.retarget(null, listOf(pinned, null), directory = null)
 
         assertFalse("the old folder's entry", ENTRY in row.listed || ENTRY in rows.projectRow.listed)
         SdkFixtures.waitUntil("the new folder's entry is listed") { FOLDER_ENTRY in row.listed }
@@ -311,7 +351,7 @@ class SdkRowsTest : HeavyTestCase() {
         val rows = rows(folder())
         val typed = folder()
 
-        rows.retarget(null, listOf(typed))
+        rows.retarget(null, listOf(typed), directory = null)
 
         assertEquals(typed, rows.plannedPicks().keys.single().folder)
     }
@@ -325,7 +365,7 @@ class SdkRowsTest : HeavyTestCase() {
         row.pick("Rows picked")
         toolManager.answer = { null }
 
-        rows.retarget(null, listOf(folder()))
+        rows.retarget(null, listOf(folder()), directory = null)
 
         assertEquals("Rows picked", row.shown)
         assertFalse(ENTRY in row.listed)
@@ -340,7 +380,7 @@ class SdkRowsTest : HeavyTestCase() {
         row.pick(PROJECT_SDK)
         row.pick(ENTRY)
 
-        rows.retarget(null, listOf(pinned))
+        rows.retarget(null, listOf(pinned), directory = null)
 
         SdkFixtures.waitUntil("the new folder's entry is listed") { FOLDER_ENTRY in row.listed }
         assertEquals(FOLDER_ENTRY, row.shown)
@@ -352,7 +392,7 @@ class SdkRowsTest : HeavyTestCase() {
         waitForEntry(rows.moduleRows.single())
         toolManager.answer = { null }
 
-        rows.retarget(null, listOf(folder()))
+        rows.retarget(null, listOf(folder()), directory = null)
 
         assertEquals(NONE, rows.moduleRows.single().shown)
         assertFalse(rows.projectRow!!.holdsEntry)
@@ -365,7 +405,7 @@ class SdkRowsTest : HeavyTestCase() {
         val projectRow = rows.projectRow!!
         SdkFixtures.waitUntil("the rows' pins are offered") { projectRow.shown == ENTRY }
 
-        rows.retarget(null, listOf(kept, null))
+        rows.retarget(null, listOf(kept, null), directory = null)
 
         assertEquals(ENTRY, projectRow.shown)
         assertEquals(listOf(ENTRY, PROJECT_SDK), rows.moduleRows.map { it.shown })
@@ -447,7 +487,7 @@ class SdkRowsTest : HeavyTestCase() {
         val pinned = folder()
         toolManager.pinsAnotherIn(pinned)
 
-        rows.retarget(null, listOf(pinned))
+        rows.retarget(null, listOf(pinned), directory = null)
 
         SdkFixtures.waitUntil("the new folder's entry is offered") { row.shown == FOLDER_ENTRY }
         assertNull(row.sdk)
@@ -625,7 +665,7 @@ class SdkRowsTest : HeavyTestCase() {
     fun testAProjectSdkRowEntryThatMakesNoSdkOpensOnTheSavedSdkAsTheTableNowHasIt() {
         working("Rows saved")
         toolManager.pinsWhoseErlangIsGone()
-        val rows = rows(folder(), written = "Rows saved")
+        val rows = rows(folder(), projectSdk = ProjectSdkRow(written = "Rows saved"))
         val projectRow = rows.projectRow!!
         waitForEntry(projectRow)
         projectRow.pick(ENTRY)
@@ -803,7 +843,7 @@ class SdkRowsTest : HeavyTestCase() {
         val rows = rows(null, target = anotherMachine(testRootDisposable))
         assertEquals(NONE, rows.moduleRows.single().shown)
 
-        rows.retarget(null, listOf(null))
+        rows.retarget(null, listOf(null), directory = null)
 
         assertEquals("Rows here", rows.projectRow!!.shown)
         assertEquals(PROJECT_SDK, rows.moduleRows.single().shown)
@@ -831,4 +871,8 @@ class SdkRowsTest : HeavyTestCase() {
     }
 }
 
-private const val NO_SDK_MADE = "no SDK could be made of mise's Elixir 1.18.4-otp-27 and Erlang 27.3.4"
+/** An Elixir SDK [vsn] paired with an installed Erlang SDK, which the rows take. */
+internal fun working(name: String, vsn: String = "1.18.4"): Sdk =
+    pairedElixir(name, elixirInstall(vsn, "27"), registeredErlang("$name Erlang", install("27", "27.3.4")))
+
+internal const val NO_SDK_MADE = "no SDK could be made of mise's Elixir 1.18.4-otp-27 and Erlang 27.3.4"

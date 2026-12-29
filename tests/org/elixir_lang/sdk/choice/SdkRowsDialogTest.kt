@@ -141,7 +141,7 @@ private fun SdkRows.Row.pickInPopup(matches: (SdkListItem) -> Boolean) {
 }
 
 /** Picks the row's "Add Elixir SDK from disk...", with the install scripted, then lets the SDK dialog open. */
-private fun SdkRows.Row.addFromDisk() = pickInPopup { it.isAdd() }
+internal fun SdkRows.Row.addFromDisk() = pickInPopup { it.isAdd() }
 
 /** Picks the row's Detected item, then lets the SDK dialog open. */
 internal fun SdkRows.Row.pickDetected() = pickInPopup { it is SdkListItem.SuggestedItem }
