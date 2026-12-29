@@ -1,0 +1,1221 @@
+=== ~H, EditorEnter, <p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p>ab
+▮cd</p>"
+  end
+end
+
+=== ~H, EditorStartNewLine, <p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p>abcd</p>"
+    ▮
+  end
+end
+
+=== ~H, EditorSplitLine, <p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p>ab▮
+    cd</p>"
+  end
+end
+
+=== ~H, EditorBackSpace, <p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p>a▮cd</p>"
+  end
+end
+
+=== ~H, EditorDelete, <p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p>ab▮d</p>"
+  end
+end
+
+=== ~H, EditorEnter, <b>⏎··<p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  <p>ab
+  ▮cd</p>"
+  end
+end
+
+=== ~H, EditorStartNewLine, <b>⏎··<p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  <p>abcd</p>"
+    ▮
+  end
+end
+
+=== ~H, EditorSplitLine, <b>⏎··<p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  <p>ab▮
+  cd</p>"
+  end
+end
+
+=== ~H, EditorBackSpace, <b>⏎··<p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  <p>a▮cd</p>"
+  end
+end
+
+=== ~H, EditorDelete, <b>⏎··<p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  <p>ab▮d</p>"
+  end
+end
+
+=== ~H, EditorEnter, <p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~H"<p>abcd</p>
+▮"
+  end
+end
+
+=== ~H, EditorStartNewLine, <p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~H"<p>abcd</p>"
+    ▮
+  end
+end
+
+=== ~H, EditorSplitLine, <p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~H"<p>abcd</p>▮
+"
+  end
+end
+
+=== ~H, EditorBackSpace, <p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~H"<p>abcd</p▮"
+  end
+end
+
+=== ~H, EditorDelete, <p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~H"<p>abcd</p>▮
+  end
+end
+
+=== ~H, EditorEnter, <b>⏎··<p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  <p>abcd</p>
+▮"
+  end
+end
+
+=== ~H, EditorStartNewLine, <b>⏎··<p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  <p>abcd</p>"
+    ▮
+  end
+end
+
+=== ~H, EditorSplitLine, <b>⏎··<p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  <p>abcd</p>▮
+"
+  end
+end
+
+=== ~H, EditorBackSpace, <b>⏎··<p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  <p>abcd</p▮"
+  end
+end
+
+=== ~H, EditorDelete, <b>⏎··<p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  <p>abcd</p>▮
+  end
+end
+
+=== ~H, EditorEnter, <p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p>
+  ▮
+</p>"
+  end
+end
+
+=== ~H, EditorStartNewLine, <p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p></p>"
+    ▮
+  end
+end
+
+=== ~H, EditorSplitLine, <p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p>▮
+    </p>"
+  end
+end
+
+=== ~H, EditorBackSpace, <p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p▮</p>"
+  end
+end
+
+=== ~H, EditorDelete, <p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<p>▮/p>"
+  end
+end
+
+=== ~H, EditorEnter, <b>⏎··<p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  <p>
+    ▮
+  </p>"
+  end
+end
+
+=== ~H, EditorStartNewLine, <b>⏎··<p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  <p></p>"
+    ▮
+  end
+end
+
+=== ~H, EditorSplitLine, <b>⏎··<p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  <p>▮
+  </p>"
+  end
+end
+
+=== ~H, EditorBackSpace, <b>⏎··<p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  <p▮</p>"
+  end
+end
+
+=== ~H, EditorDelete, <b>⏎··<p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  <p>▮/p>"
+  end
+end
+
+=== ~H, EditorEnter, <div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~H"<div id='a'
+ ▮class='b'>"
+  end
+end
+
+=== ~H, EditorStartNewLine, <div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~H"<div id='a' class='b'>"
+    ▮
+  end
+end
+
+=== ~H, EditorSplitLine, <div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~H"<div id='a'▮
+     class='b'>"
+  end
+end
+
+=== ~H, EditorBackSpace, <div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~H"<div id='a▮ class='b'>"
+  end
+end
+
+=== ~H, EditorDelete, <div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~H"<div id='a'▮class='b'>"
+  end
+end
+
+=== ~H, EditorEnter, <b>⏎··<div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  <div id='a'
+   ▮class='b'>"
+  end
+end
+
+=== ~H, EditorStartNewLine, <b>⏎··<div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  <div id='a' class='b'>"
+    ▮
+  end
+end
+
+=== ~H, EditorSplitLine, <b>⏎··<div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  <div id='a'▮
+   class='b'>"
+  end
+end
+
+=== ~H, EditorBackSpace, <b>⏎··<div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  <div id='a▮ class='b'>"
+  end
+end
+
+=== ~H, EditorDelete, <b>⏎··<div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  <div id='a'▮class='b'>"
+  end
+end
+
+=== ~H, EditorEnter, {f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~H"{f(
+▮@a)}"
+  end
+end
+
+=== ~H, EditorStartNewLine, {f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~H"{f(@a)}"
+    ▮
+  end
+end
+
+=== ~H, EditorSplitLine, {f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~H"{f(▮
+    @a)}"
+  end
+end
+
+=== ~H, EditorBackSpace, {f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~H"{f▮@a)}"
+  end
+end
+
+=== ~H, EditorDelete, {f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~H"{f(▮a)}"
+  end
+end
+
+=== ~H, EditorEnter, <b>⏎··{f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  {f(
+  ▮@a)}"
+  end
+end
+
+=== ~H, EditorStartNewLine, <b>⏎··{f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  {f(@a)}"
+    ▮
+  end
+end
+
+=== ~H, EditorSplitLine, <b>⏎··{f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  {f(▮
+  @a)}"
+  end
+end
+
+=== ~H, EditorBackSpace, <b>⏎··{f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  {f▮@a)}"
+  end
+end
+
+=== ~H, EditorDelete, <b>⏎··{f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~H"<b>
+  {f(▮a)}"
+  end
+end
+
+=== ~E, EditorEnter, <p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~E"<p>ab
+▮cd</p>"
+  end
+end
+
+=== ~E, EditorStartNewLine, <p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~E"<p>abcd</p>"
+    ▮
+  end
+end
+
+=== ~E, EditorSplitLine, <p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~E"<p>ab▮
+    cd</p>"
+  end
+end
+
+=== ~E, EditorBackSpace, <p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~E"<p>a▮cd</p>"
+  end
+end
+
+=== ~E, EditorDelete, <p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~E"<p>ab▮d</p>"
+  end
+end
+
+=== ~E, EditorEnter, <b>⏎··<p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  <p>ab
+  ▮cd</p>"
+  end
+end
+
+=== ~E, EditorStartNewLine, <b>⏎··<p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  <p>abcd</p>"
+    ▮
+  end
+end
+
+=== ~E, EditorSplitLine, <b>⏎··<p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  <p>ab▮
+  cd</p>"
+  end
+end
+
+=== ~E, EditorBackSpace, <b>⏎··<p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  <p>a▮cd</p>"
+  end
+end
+
+=== ~E, EditorDelete, <b>⏎··<p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  <p>ab▮d</p>"
+  end
+end
+
+=== ~E, EditorEnter, <p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~E"<p>abcd</p>
+▮"
+  end
+end
+
+=== ~E, EditorStartNewLine, <p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~E"<p>abcd</p>"
+    ▮
+  end
+end
+
+=== ~E, EditorSplitLine, <p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~E"<p>abcd</p>▮
+"
+  end
+end
+
+=== ~E, EditorBackSpace, <p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~E"<p>abcd</p▮"
+  end
+end
+
+=== ~E, EditorDelete, <p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~E"<p>abcd</p>▮
+  end
+end
+
+=== ~E, EditorEnter, <b>⏎··<p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  <p>abcd</p>
+▮"
+  end
+end
+
+=== ~E, EditorStartNewLine, <b>⏎··<p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  <p>abcd</p>"
+    ▮
+  end
+end
+
+=== ~E, EditorSplitLine, <b>⏎··<p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  <p>abcd</p>▮
+"
+  end
+end
+
+=== ~E, EditorBackSpace, <b>⏎··<p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  <p>abcd</p▮"
+  end
+end
+
+=== ~E, EditorDelete, <b>⏎··<p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  <p>abcd</p>▮
+  end
+end
+
+=== ~E, EditorEnter, <p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~E"<p>
+▮
+</p>"
+  end
+end
+
+=== ~E, EditorStartNewLine, <p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~E"<p></p>"
+    ▮
+  end
+end
+
+=== ~E, EditorSplitLine, <p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~E"<p>▮
+    </p>"
+  end
+end
+
+=== ~E, EditorBackSpace, <p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~E"<p▮</p>"
+  end
+end
+
+=== ~E, EditorDelete, <p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~E"<p>▮/p>"
+  end
+end
+
+=== ~E, EditorEnter, <b>⏎··<p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  <p>
+  ▮
+</p>"
+  end
+end
+
+=== ~E, EditorStartNewLine, <b>⏎··<p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  <p></p>"
+    ▮
+  end
+end
+
+=== ~E, EditorSplitLine, <b>⏎··<p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  <p>▮
+  </p>"
+  end
+end
+
+=== ~E, EditorBackSpace, <b>⏎··<p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  <p▮</p>"
+  end
+end
+
+=== ~E, EditorDelete, <b>⏎··<p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  <p>▮/p>"
+  end
+end
+
+=== ~E, EditorEnter, <div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~E"<div id='a'
+ ▮class='b'>"
+  end
+end
+
+=== ~E, EditorStartNewLine, <div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~E"<div id='a' class='b'>"
+    ▮
+  end
+end
+
+=== ~E, EditorSplitLine, <div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~E"<div id='a'▮
+     class='b'>"
+  end
+end
+
+=== ~E, EditorBackSpace, <div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~E"<div id='a▮ class='b'>"
+  end
+end
+
+=== ~E, EditorDelete, <div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~E"<div id='a'▮class='b'>"
+  end
+end
+
+=== ~E, EditorEnter, <b>⏎··<div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  <div id='a'
+   ▮class='b'>"
+  end
+end
+
+=== ~E, EditorStartNewLine, <b>⏎··<div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  <div id='a' class='b'>"
+    ▮
+  end
+end
+
+=== ~E, EditorSplitLine, <b>⏎··<div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  <div id='a'▮
+   class='b'>"
+  end
+end
+
+=== ~E, EditorBackSpace, <b>⏎··<div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  <div id='a▮ class='b'>"
+  end
+end
+
+=== ~E, EditorDelete, <b>⏎··<div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  <div id='a'▮class='b'>"
+  end
+end
+
+=== ~E, EditorEnter, {f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~E"{f(
+▮@a)}"
+  end
+end
+
+=== ~E, EditorStartNewLine, {f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~E"{f(@a)}"
+    ▮
+  end
+end
+
+=== ~E, EditorSplitLine, {f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~E"{f(▮
+    @a)}"
+  end
+end
+
+=== ~E, EditorBackSpace, {f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~E"{f▮@a)}"
+  end
+end
+
+=== ~E, EditorDelete, {f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~E"{f(▮a)}"
+  end
+end
+
+=== ~E, EditorEnter, <b>⏎··{f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  {f(
+  ▮@a)}"
+  end
+end
+
+=== ~E, EditorStartNewLine, <b>⏎··{f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  {f(@a)}"
+    ▮
+  end
+end
+
+=== ~E, EditorSplitLine, <b>⏎··{f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  {f(▮
+  @a)}"
+  end
+end
+
+=== ~E, EditorBackSpace, <b>⏎··{f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  {f▮@a)}"
+  end
+end
+
+=== ~E, EditorDelete, <b>⏎··{f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~E"<b>
+  {f(▮a)}"
+  end
+end
+
+=== ~L, EditorEnter, <p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~L"<p>ab
+▮cd</p>"
+  end
+end
+
+=== ~L, EditorStartNewLine, <p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~L"<p>abcd</p>"
+    ▮
+  end
+end
+
+=== ~L, EditorSplitLine, <p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~L"<p>ab▮
+    cd</p>"
+  end
+end
+
+=== ~L, EditorBackSpace, <p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~L"<p>a▮cd</p>"
+  end
+end
+
+=== ~L, EditorDelete, <p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~L"<p>ab▮d</p>"
+  end
+end
+
+=== ~L, EditorEnter, <b>⏎··<p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  <p>ab
+  ▮cd</p>"
+  end
+end
+
+=== ~L, EditorStartNewLine, <b>⏎··<p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  <p>abcd</p>"
+    ▮
+  end
+end
+
+=== ~L, EditorSplitLine, <b>⏎··<p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  <p>ab▮
+  cd</p>"
+  end
+end
+
+=== ~L, EditorBackSpace, <b>⏎··<p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  <p>a▮cd</p>"
+  end
+end
+
+=== ~L, EditorDelete, <b>⏎··<p>ab▮cd</p>
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  <p>ab▮d</p>"
+  end
+end
+
+=== ~L, EditorEnter, <p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~L"<p>abcd</p>
+▮"
+  end
+end
+
+=== ~L, EditorStartNewLine, <p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~L"<p>abcd</p>"
+    ▮
+  end
+end
+
+=== ~L, EditorSplitLine, <p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~L"<p>abcd</p>▮
+"
+  end
+end
+
+=== ~L, EditorBackSpace, <p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~L"<p>abcd</p▮"
+  end
+end
+
+=== ~L, EditorDelete, <p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~L"<p>abcd</p>▮
+  end
+end
+
+=== ~L, EditorEnter, <b>⏎··<p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  <p>abcd</p>
+▮"
+  end
+end
+
+=== ~L, EditorStartNewLine, <b>⏎··<p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  <p>abcd</p>"
+    ▮
+  end
+end
+
+=== ~L, EditorSplitLine, <b>⏎··<p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  <p>abcd</p>▮
+"
+  end
+end
+
+=== ~L, EditorBackSpace, <b>⏎··<p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  <p>abcd</p▮"
+  end
+end
+
+=== ~L, EditorDelete, <b>⏎··<p>abcd</p>▮
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  <p>abcd</p>▮
+  end
+end
+
+=== ~L, EditorEnter, <p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~L"<p>
+▮
+</p>"
+  end
+end
+
+=== ~L, EditorStartNewLine, <p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~L"<p></p>"
+    ▮
+  end
+end
+
+=== ~L, EditorSplitLine, <p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~L"<p>▮
+    </p>"
+  end
+end
+
+=== ~L, EditorBackSpace, <p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~L"<p▮</p>"
+  end
+end
+
+=== ~L, EditorDelete, <p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~L"<p>▮/p>"
+  end
+end
+
+=== ~L, EditorEnter, <b>⏎··<p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  <p>
+  ▮
+</p>"
+  end
+end
+
+=== ~L, EditorStartNewLine, <b>⏎··<p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  <p></p>"
+    ▮
+  end
+end
+
+=== ~L, EditorSplitLine, <b>⏎··<p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  <p>▮
+  </p>"
+  end
+end
+
+=== ~L, EditorBackSpace, <b>⏎··<p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  <p▮</p>"
+  end
+end
+
+=== ~L, EditorDelete, <b>⏎··<p>▮</p>
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  <p>▮/p>"
+  end
+end
+
+=== ~L, EditorEnter, <div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~L"<div id='a'
+ ▮class='b'>"
+  end
+end
+
+=== ~L, EditorStartNewLine, <div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~L"<div id='a' class='b'>"
+    ▮
+  end
+end
+
+=== ~L, EditorSplitLine, <div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~L"<div id='a'▮
+     class='b'>"
+  end
+end
+
+=== ~L, EditorBackSpace, <div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~L"<div id='a▮ class='b'>"
+  end
+end
+
+=== ~L, EditorDelete, <div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~L"<div id='a'▮class='b'>"
+  end
+end
+
+=== ~L, EditorEnter, <b>⏎··<div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  <div id='a'
+   ▮class='b'>"
+  end
+end
+
+=== ~L, EditorStartNewLine, <b>⏎··<div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  <div id='a' class='b'>"
+    ▮
+  end
+end
+
+=== ~L, EditorSplitLine, <b>⏎··<div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  <div id='a'▮
+   class='b'>"
+  end
+end
+
+=== ~L, EditorBackSpace, <b>⏎··<div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  <div id='a▮ class='b'>"
+  end
+end
+
+=== ~L, EditorDelete, <b>⏎··<div·id="a"▮·class="b">
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  <div id='a'▮class='b'>"
+  end
+end
+
+=== ~L, EditorEnter, {f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~L"{f(
+▮@a)}"
+  end
+end
+
+=== ~L, EditorStartNewLine, {f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~L"{f(@a)}"
+    ▮
+  end
+end
+
+=== ~L, EditorSplitLine, {f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~L"{f(▮
+    @a)}"
+  end
+end
+
+=== ~L, EditorBackSpace, {f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~L"{f▮@a)}"
+  end
+end
+
+=== ~L, EditorDelete, {f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~L"{f(▮a)}"
+  end
+end
+
+=== ~L, EditorEnter, <b>⏎··{f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  {f(
+  ▮@a)}"
+  end
+end
+
+=== ~L, EditorStartNewLine, <b>⏎··{f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  {f(@a)}"
+    ▮
+  end
+end
+
+=== ~L, EditorSplitLine, <b>⏎··{f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  {f(▮
+  @a)}"
+  end
+end
+
+=== ~L, EditorBackSpace, <b>⏎··{f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  {f▮@a)}"
+  end
+end
+
+=== ~L, EditorDelete, <b>⏎··{f(▮@a)}
+defmodule T do
+  def f(assigns) do
+    ~L"<b>
+  {f(▮a)}"
+  end
+end
+

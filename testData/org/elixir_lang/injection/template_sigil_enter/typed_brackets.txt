@@ -1,0 +1,408 @@
+=== ~H, closing indent 0, <div▮>
+defmodule T do
+  def f(assigns) do
+    ~H"""
+<div>▮
+"""
+  end
+end
+
+=== ~H, closing indent 2, <div▮>
+defmodule T do
+  def f(assigns) do
+    ~H"""
+  <div>▮
+  """
+  end
+end
+
+=== ~H, closing indent 4, <div▮>
+defmodule T do
+  def f(assigns) do
+    ~H"""
+    <div>▮
+    """
+  end
+end
+
+=== ~H, one line, <div▮>
+defmodule T do
+  def f(assigns) do
+    ~H"<div>▮"
+  end
+end
+
+=== ~H, closing indent 0, <div·id={@a▮}>
+defmodule T do
+  def f(assigns) do
+    ~H"""
+<div id={@a}▮}>
+"""
+  end
+end
+
+=== ~H, closing indent 2, <div·id={@a▮}>
+defmodule T do
+  def f(assigns) do
+    ~H"""
+  <div id={@a}▮}>
+  """
+  end
+end
+
+=== ~H, closing indent 4, <div·id={@a▮}>
+defmodule T do
+  def f(assigns) do
+    ~H"""
+    <div id={@a}▮}>
+    """
+  end
+end
+
+=== ~H, one line, <div·id={@a▮}>
+defmodule T do
+  def f(assigns) do
+    ~H"<div id={@a}▮}>"
+  end
+end
+
+=== ~H, closing indent 0, {@a▮}
+defmodule T do
+  def f(assigns) do
+    ~H"""
+{@a}▮}
+"""
+  end
+end
+
+=== ~H, closing indent 2, {@a▮}
+defmodule T do
+  def f(assigns) do
+    ~H"""
+  {@a}▮}
+  """
+  end
+end
+
+=== ~H, closing indent 4, {@a▮}
+defmodule T do
+  def f(assigns) do
+    ~H"""
+    {@a}▮}
+    """
+  end
+end
+
+=== ~H, one line, {@a▮}
+defmodule T do
+  def f(assigns) do
+    ~H"{@a}▮}"
+  end
+end
+
+=== ~H, closing indent 0, <p>a</p▮>
+defmodule T do
+  def f(assigns) do
+    ~H"""
+<p>a</p>▮
+"""
+  end
+end
+
+=== ~H, closing indent 2, <p>a</p▮>
+defmodule T do
+  def f(assigns) do
+    ~H"""
+  <p>a</p>▮
+  """
+  end
+end
+
+=== ~H, closing indent 4, <p>a</p▮>
+defmodule T do
+  def f(assigns) do
+    ~H"""
+    <p>a</p>▮
+    """
+  end
+end
+
+=== ~H, one line, <p>a</p▮>
+defmodule T do
+  def f(assigns) do
+    ~H"<p>a</p>▮"
+  end
+end
+
+=== ~E, closing indent 0, <div▮>
+defmodule T do
+  def f(assigns) do
+    ~E"""
+<div>▮
+"""
+  end
+end
+
+=== ~E, closing indent 2, <div▮>
+defmodule T do
+  def f(assigns) do
+    ~E"""
+  <div>▮
+  """
+  end
+end
+
+=== ~E, closing indent 4, <div▮>
+defmodule T do
+  def f(assigns) do
+    ~E"""
+    <div>▮
+    """
+  end
+end
+
+=== ~E, one line, <div▮>
+defmodule T do
+  def f(assigns) do
+    ~E"<div>▮"
+  end
+end
+
+=== ~E, closing indent 0, <div·id={@a▮}>
+defmodule T do
+  def f(assigns) do
+    ~E"""
+<div id={@a}▮}>
+"""
+  end
+end
+
+=== ~E, closing indent 2, <div·id={@a▮}>
+defmodule T do
+  def f(assigns) do
+    ~E"""
+  <div id={@a}▮}>
+  """
+  end
+end
+
+=== ~E, closing indent 4, <div·id={@a▮}>
+defmodule T do
+  def f(assigns) do
+    ~E"""
+    <div id={@a}▮}>
+    """
+  end
+end
+
+=== ~E, one line, <div·id={@a▮}>
+defmodule T do
+  def f(assigns) do
+    ~E"<div id={@a}▮}>"
+  end
+end
+
+=== ~E, closing indent 0, {@a▮}
+defmodule T do
+  def f(assigns) do
+    ~E"""
+{@a}▮}
+"""
+  end
+end
+
+=== ~E, closing indent 2, {@a▮}
+defmodule T do
+  def f(assigns) do
+    ~E"""
+  {@a}▮}
+  """
+  end
+end
+
+=== ~E, closing indent 4, {@a▮}
+defmodule T do
+  def f(assigns) do
+    ~E"""
+    {@a}▮}
+    """
+  end
+end
+
+=== ~E, one line, {@a▮}
+defmodule T do
+  def f(assigns) do
+    ~E"{@a}▮}"
+  end
+end
+
+=== ~E, closing indent 0, <p>a</p▮>
+defmodule T do
+  def f(assigns) do
+    ~E"""
+<p>a</p>▮
+"""
+  end
+end
+
+=== ~E, closing indent 2, <p>a</p▮>
+defmodule T do
+  def f(assigns) do
+    ~E"""
+  <p>a</p>▮
+  """
+  end
+end
+
+=== ~E, closing indent 4, <p>a</p▮>
+defmodule T do
+  def f(assigns) do
+    ~E"""
+    <p>a</p>▮
+    """
+  end
+end
+
+=== ~E, one line, <p>a</p▮>
+defmodule T do
+  def f(assigns) do
+    ~E"<p>a</p>▮"
+  end
+end
+
+=== ~L, closing indent 0, <div▮>
+defmodule T do
+  def f(assigns) do
+    ~L"""
+<div>▮
+"""
+  end
+end
+
+=== ~L, closing indent 2, <div▮>
+defmodule T do
+  def f(assigns) do
+    ~L"""
+  <div>▮
+  """
+  end
+end
+
+=== ~L, closing indent 4, <div▮>
+defmodule T do
+  def f(assigns) do
+    ~L"""
+    <div>▮
+    """
+  end
+end
+
+=== ~L, one line, <div▮>
+defmodule T do
+  def f(assigns) do
+    ~L"<div>▮"
+  end
+end
+
+=== ~L, closing indent 0, <div·id={@a▮}>
+defmodule T do
+  def f(assigns) do
+    ~L"""
+<div id={@a}▮}>
+"""
+  end
+end
+
+=== ~L, closing indent 2, <div·id={@a▮}>
+defmodule T do
+  def f(assigns) do
+    ~L"""
+  <div id={@a}▮}>
+  """
+  end
+end
+
+=== ~L, closing indent 4, <div·id={@a▮}>
+defmodule T do
+  def f(assigns) do
+    ~L"""
+    <div id={@a}▮}>
+    """
+  end
+end
+
+=== ~L, one line, <div·id={@a▮}>
+defmodule T do
+  def f(assigns) do
+    ~L"<div id={@a}▮}>"
+  end
+end
+
+=== ~L, closing indent 0, {@a▮}
+defmodule T do
+  def f(assigns) do
+    ~L"""
+{@a}▮}
+"""
+  end
+end
+
+=== ~L, closing indent 2, {@a▮}
+defmodule T do
+  def f(assigns) do
+    ~L"""
+  {@a}▮}
+  """
+  end
+end
+
+=== ~L, closing indent 4, {@a▮}
+defmodule T do
+  def f(assigns) do
+    ~L"""
+    {@a}▮}
+    """
+  end
+end
+
+=== ~L, one line, {@a▮}
+defmodule T do
+  def f(assigns) do
+    ~L"{@a}▮}"
+  end
+end
+
+=== ~L, closing indent 0, <p>a</p▮>
+defmodule T do
+  def f(assigns) do
+    ~L"""
+<p>a</p>▮
+"""
+  end
+end
+
+=== ~L, closing indent 2, <p>a</p▮>
+defmodule T do
+  def f(assigns) do
+    ~L"""
+  <p>a</p>▮
+  """
+  end
+end
+
+=== ~L, closing indent 4, <p>a</p▮>
+defmodule T do
+  def f(assigns) do
+    ~L"""
+    <p>a</p>▮
+    """
+  end
+end
+
+=== ~L, one line, <p>a</p▮>
+defmodule T do
+  def f(assigns) do
+    ~L"<p>a</p>▮"
+  end
+end
+

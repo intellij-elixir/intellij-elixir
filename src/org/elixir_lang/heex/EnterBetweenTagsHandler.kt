@@ -1,6 +1,7 @@
 package org.elixir_lang.heex
 
 import com.intellij.codeInsight.editorActions.enter.EnterHandlerDelegate
+import com.intellij.injected.editor.DocumentWindow
 import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.ScrollType
@@ -8,13 +9,16 @@ import com.intellij.openapi.editor.actionSystem.EditorActionHandler
 import com.intellij.openapi.editor.highlighter.HighlighterIterator
 import com.intellij.openapi.util.Ref
 import com.intellij.psi.PsiFile
+import com.intellij.psi.impl.source.tree.injected.InjectedLanguageEditorUtil
 import com.intellij.psi.xml.XmlTokenType
 import com.intellij.util.DocumentUtil
+import org.elixir_lang.injection.indentTemplateLine
+import org.elixir_lang.injection.isTemplateFragment
 
 /**
  * Enter between an opening tag and its own closing tag indents both as `mix format` does: the closing tag at the
- * indent of the line the opening tag starts on, and the caret between them, two columns further in. HEEx has no
- * formatter for the platform to ask.
+ * indent of the line the opening tag starts on, never left of a template's closing indent, and the caret between them,
+ * two columns further in. HEEx and a template sigil have no formatter for the platform to ask.
  */
 class EnterBetweenTagsHandler : EnterHandlerDelegate {
     override fun preprocessEnter(
@@ -25,16 +29,22 @@ class EnterBetweenTagsHandler : EnterHandlerDelegate {
         dataContext: DataContext,
         originalHandler: EditorActionHandler?,
     ): EnterHandlerDelegate.Result {
-        if (!file.isInHeex()) return EnterHandlerDelegate.Result.Continue
+        if (!file.isInHeex() && !isTemplateFragment(file)) return EnterHandlerDelegate.Result.Continue
 
         val offset = caretOffset.get()
         val openingTag = openingTagStart(editor, offset) ?: return EnterHandlerDelegate.Result.Continue
 
         val document = editor.document
-        val indent = DocumentUtil.getIndent(document, openingTag)
-        val caretLine = "\n$indent  "
+        // The closing tag's line goes in first, as the caret's is two columns further in than it ends up
+        document.insertString(offset, "\n${DocumentUtil.getIndent(document, openingTag)}")
 
-        document.insertString(offset, "$caretLine\n$indent")
+        val host = InjectedLanguageEditorUtil.getTopLevelEditor(editor)
+        val hostOffset = (document as? DocumentWindow)?.injectedToHost(offset + 1) ?: (offset + 1)
+        indentTemplateLine(file.project, host, host.document.getLineNumber(hostOffset))
+
+        val caretLine = "\n${DocumentUtil.getIndent(document, offset + 1)}  "
+
+        document.insertString(offset, caretLine)
         editor.caretModel.moveToOffset(offset + caretLine.length)
         editor.scrollingModel.scrollToCaret(ScrollType.RELATIVE)
 

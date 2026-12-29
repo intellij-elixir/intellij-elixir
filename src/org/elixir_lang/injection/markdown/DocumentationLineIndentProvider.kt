@@ -148,12 +148,25 @@ internal fun heredocAt(project: Project, editor: Editor, offset: Int): HeredocLi
 internal fun closingIndentHeredocAt(project: Project, editor: Editor, offset: Int): HeredocLiteral? {
     val document = InjectedLanguageEditorUtil.getTopLevelEditor(editor).document
     val hostOffset = (editor.document as? DocumentWindow)?.injectedToHost(offset) ?: offset
-    val lineStart = DocumentUtil.getLineStartOffset(hostOffset, document)
 
     return documentationHeredocAt(project, editor, offset)?.takeIf { heredoc ->
-        isClosingLine(heredoc, document, hostOffset) || heredoc.heredocLineList.any { it.textRange.startOffset == lineStart }
+        isClosingLine(heredoc, document, hostOffset) || heredocLineAt(heredoc, document, hostOffset) != null
     }
 }
+
+/**
+ * Which of [heredoc]'s lines, whose indent Elixir strips, starts the line at [offset] of the host's [document], or `null`
+ * on its opening and closing lines and on a line that starts inside an interpolation.
+ */
+internal fun heredocLineAt(heredoc: HeredocLiteral, document: Document, offset: Int): Int? {
+    val lineStart = DocumentUtil.getLineStartOffset(offset, document)
+
+    return heredoc.heredocLineList.indexOfFirst { it.textRange.startOffset == lineStart }.takeIf { it >= 0 }
+}
+
+/** Which of [heredoc]'s lines holds the text at [offset] of the host's document, its interpolations included. */
+internal fun heredocLineHolding(heredoc: HeredocLiteral, offset: Int): Int? =
+    heredoc.heredocLineList.indexOfFirst { it.textRange.contains(offset) }.takeIf { it >= 0 }
 
 /** A documentation heredoc and the window of the Markdown injected into it, in the top-level editor. */
 internal class DocumentationMarkdown(val heredoc: HeredocLiteral, val window: EditorWindow)

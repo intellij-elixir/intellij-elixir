@@ -1,0 +1,108 @@
+=== ~H""", closing indent 2
+defmodule T do
+  def f(assigns) do
+    ~H"""
+  <div>
+  """▮""
+  end
+end
+
+=== ~H""", closing indent 4
+defmodule T do
+  def f(assigns) do
+    ~H"""
+    <div>
+    """▮""
+  end
+end
+
+=== ~H''', closing indent 2
+defmodule T do
+  def f(assigns) do
+    ~H'''
+  <div>
+  '''▮''
+  end
+end
+
+=== ~H''', closing indent 4
+defmodule T do
+  def f(assigns) do
+    ~H'''
+    <div>
+    '''▮''
+  end
+end
+
+=== ~E""", closing indent 2
+defmodule T do
+  def f(assigns) do
+    ~E"""
+  <div>
+  """▮""
+  end
+end
+
+=== ~E""", closing indent 4
+defmodule T do
+  def f(assigns) do
+    ~E"""
+    <div>
+    """▮""
+  end
+end
+
+=== ~E''', closing indent 2
+defmodule T do
+  def f(assigns) do
+    ~E'''
+  <div>
+  '''▮''
+  end
+end
+
+=== ~E''', closing indent 4
+defmodule T do
+  def f(assigns) do
+    ~E'''
+    <div>
+    '''▮''
+  end
+end
+
+=== ~L""", closing indent 2
+defmodule T do
+  def f(assigns) do
+    ~L"""
+  <div>
+  """▮""
+  end
+end
+
+=== ~L""", closing indent 4
+defmodule T do
+  def f(assigns) do
+    ~L"""
+    <div>
+    """▮""
+  end
+end
+
+=== ~L''', closing indent 2
+defmodule T do
+  def f(assigns) do
+    ~L'''
+  <div>
+  '''▮''
+  end
+end
+
+=== ~L''', closing indent 4
+defmodule T do
+  def f(assigns) do
+    ~L'''
+    <div>
+    '''▮''
+  end
+end
+
