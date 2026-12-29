@@ -19,6 +19,7 @@ import com.intellij.openapi.util.Condition
 import com.intellij.openapi.util.Disposer
 import com.intellij.platform.eel.EelDescriptor
 import com.intellij.platform.eel.EelMachine
+import com.intellij.platform.eel.provider.getEelDescriptor
 import com.intellij.platform.ide.progress.ModalTaskOwner
 import com.intellij.platform.ide.progress.runWithModalProgressBlocking
 import com.intellij.ui.CollectionListModel
@@ -455,10 +456,11 @@ sealed interface RowPick {
  * [ElixirSdkAssignment]. It never pairs an SDK with an Erlang SDK; that is the SDK pages'. Its dialog is the internal
  * constructor's parameter, so a test builds the chooser with its own. A light service's class must be final.
  */
+@Suppress("UnstableApiUsage") // Project.getEelDescriptor is experimental.
 @Service
 class SdkChoice internal constructor(
     private val dialog: Dialog = Dialog { project, modules, parent, focus, pinsFirst ->
-        SdkRowsDialog(project, parent, modules, focus, pinsFirst).showAndAnswer()
+        SdkRowsDialog(project, project.getEelDescriptor(), parent, modules, focus, pinsFirst).showAndAnswer()
     },
 ) {
     internal fun interface Dialog {

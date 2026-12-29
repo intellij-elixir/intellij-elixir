@@ -17,6 +17,8 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
+import com.intellij.platform.eel.EelDescriptor
+import com.intellij.platform.eel.provider.getEelDescriptor
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.common.runAll
@@ -1630,6 +1632,19 @@ class SdkRowsDialogTest : HeavyTestCase() {
         save = if (saves) { sdk -> SdkFixtures.commitPairing(sdk, ProjectJdkTable.getInstance().findJdk(ADD_ERLANG)!!) } else null
     ).install(testRootDisposable)
 
+    fun testAnSdkAddedFromAnotherMachineOpensNoPageAndIsNotSaved() {
+        val alpha = inheriting("alpha")
+        scriptTheAdd(testRootDisposable)
+        val dialog = sdkDialog()
+        val rows = rowsDialog(project, testRootDisposable, emptyList(), focus = null, machine = anotherMachine(testRootDisposable))
+        val before = tableNames
+
+        rows.row(alpha).addFromDisk()
+
+        assertEmpty(dialog.opened)
+        assertEquals(before, tableNames)
+    }
+
     fun testCancelKeepsTheAddedSdk() {
         val alpha = inheriting("alpha")
         val erlangHome = scriptTheAdd(testRootDisposable).homePath!!
@@ -2362,14 +2377,16 @@ class SdkRowsDialogSmallIdeTest : SmallIdeFacetHeavyTestCase() {
     }
 }
 
-/** The rows dialog over [project] for [modules], focused by [focus], disposed with [disposable]. */
+/** The rows dialog over [project], on [machine], for [modules], focused by [focus], disposed with [disposable]. */
+@Suppress("UnstableApiUsage") // Project.getEelDescriptor is experimental.
 private fun rowsDialog(
     project: Project,
     disposable: Disposable,
     modules: List<Module>,
     focus: Module?,
     pinsFirst: Boolean = false,
-): SdkRowsDialog = SdkRowsDialog(project, null, modules, focus, pinsFirst).also { Disposer.register(disposable, it.disposable) }
+    machine: EelDescriptor = project.getEelDescriptor(),
+): SdkRowsDialog = SdkRowsDialog(project, machine, null, modules, focus, pinsFirst).also { Disposer.register(disposable, it.disposable) }
 
 /**
  * Asks [project]'s chooser for [modules], focused by [focus], its rows dialog driven by [gestures] then closed by OK, or

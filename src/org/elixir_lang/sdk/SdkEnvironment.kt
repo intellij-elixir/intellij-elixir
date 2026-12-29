@@ -1,6 +1,7 @@
 package org.elixir_lang.sdk
 
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.util.NlsContexts
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.registry.Registry
 import com.intellij.platform.eel.EelDescriptor
@@ -99,6 +100,18 @@ object SdkEnvironment {
 
     /** What a message calls the machine [home] is on: the machine's name, or [home] itself where the machine is unknown. */
     fun machineName(home: String): String = eelDescriptor(home)?.name ?: home
+
+    /**
+     * Why the Elixir SDK [sdk] isn't taken for a project on [target], another machine than its home's, which
+     * [machineName] names.
+     */
+    fun otherMachineReason(
+        sdk: Sdk,
+        target: EelDescriptor,
+        machineName: (home: String) -> String = ::machineName,
+    ): @NlsContexts.Label String =
+        "Elixir SDK '${sdk.name}' is on ${machineName(sdk.homePath.orEmpty())}, not ${target.name}, where this project is. " +
+            "An Elixir SDK on ${target.name} must be chosen."
 
     private fun modelMachine(home: String): EelMachine = machineOf(eelDescriptor(home)) ?: LocalEelMachine
 

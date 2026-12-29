@@ -8,6 +8,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.ValidationInfo
+import com.intellij.platform.eel.EelDescriptor
 import com.intellij.platform.ide.progress.ModalTaskOwner
 import com.intellij.platform.ide.progress.runWithModalProgressBlocking
 import org.elixir_lang.isElixirModule
@@ -22,13 +23,15 @@ import java.awt.Component
 import javax.swing.JComponent
 
 /**
- * The chooser of the Elixir SDKs of [project], asking with [SdkRows]: a row for each of its Elixir modules and each of
- * [modules], an umbrella's apps under its root's, [focus]'s first, the rest by name. OK answers the
- * rows that differ from what they opened on, a held entry's among them. With [pinsFirst], the rows of [modules] open on
+ * The chooser of the Elixir SDKs of [project], on [machine], asking with [SdkRows]: a row for each of its Elixir modules
+ * and each of [modules], an umbrella's apps under its root's, [focus]'s first, the rest by name. OK answers the rows that
+ * differ from what they opened on, a held entry's among them. With [pinsFirst], the rows of [modules] open on
  * their tool manager's entry, also over an SDK of their own.
  */
+@Suppress("UnstableApiUsage") // EelDescriptor is the platform's only name for an environment.
 class SdkRowsDialog(
     private val project: Project,
+    machine: EelDescriptor,
     parent: Component?,
     modules: List<Module>,
     focus: Module?,
@@ -48,7 +51,7 @@ class SdkRowsDialog(
 
     internal val sdkRows = SdkRows(
         project,
-        target = null,
+        target = machine,
         projectSdk = if (isSmallIde) null else ProjectSdkRow(projectSdkName()),
         umbrellaRows(),
         startOf = { ProcessStart.InProject(project) },

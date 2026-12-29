@@ -12,17 +12,23 @@ import com.intellij.openapi.roots.ui.configuration.SdkListItem
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.platform.eel.EelDescriptor
+import com.intellij.platform.eel.provider.getEelDescriptor
 import com.intellij.testFramework.common.runAll
 import com.intellij.testFramework.replaceService
 import org.elixir_lang.Facet
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.choice.NONE
 import org.elixir_lang.sdk.choice.PROJECT_SDK
+import org.elixir_lang.sdk.choice.anotherMachine
 import org.elixir_lang.sdk.choice.dispatchForAWhile
 import org.elixir_lang.sdk.choice.isAdd
 import org.elixir_lang.sdk.choice.openPopup
+import org.elixir_lang.sdk.choice.shown
+import org.elixir_lang.sdk.choice.waitFor
 import org.elixir_lang.sdk.condition.deleteOnDisk
 import org.elixir_lang.sdk.condition.paired
 import org.elixir_lang.sdk.condition.restoreOnDisk
@@ -90,10 +96,11 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
     }
 
     /**
-     * Concrete per-module configurable mirroring [org.elixir_lang.facet.configurable.Project], closed with the test as
-     * Settings closes its pages.
+     * Concrete per-module configurable mirroring [org.elixir_lang.facet.configurable.Project], for a project on [machine],
+     * closed with the test as Settings closes its pages.
      */
-    private fun moduleConfigurable(): Configurable = object : Configurable(module) {
+    @Suppress("UnstableApiUsage") // Project.getEelDescriptor is experimental.
+    private fun moduleConfigurable(machine: EelDescriptor = project.getEelDescriptor()): Configurable = object : Configurable(module, machine) {
         override fun applySdk(sdk: Sdk?) = setFacetSdk(sdk)
     }.also { Disposer.register(testRootDisposable) { it.disposeUIResources() } }
 
@@ -519,6 +526,29 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
         }
 
     private fun homedElixirSdk(name: String): Sdk = SdkFixtures.elixirSdk(name, SdkFixtures.elixirHome("1.18.4"))
+
+    fun testThePageSaysWhyAnSdkOfAnotherMachineIsNotTakenUntilTheNextPick() {
+        // With no home it is on no known machine, so every project lists it.
+        val homeless = registerElixirSdk("Elixir Module Test Homeless")
+        val machine = anotherMachine(testRootDisposable)
+        val component = moduleConfigurable(machine).createComponent()
+        val field = component.sdkField()
+        val added = homedElixirSdk("Elixir <b>Module</b> Test Added").also(SdkFixtures::loadHome)
+        val reason = SdkEnvironment.otherMachineReason(added, machine)
+        val status = "<html>No Elixir SDK configured</html>"
+        component.waitFor("the status") { it == status }
+
+        model().doAdd(added) { field.reloadModel() }
+
+        component.waitFor(reason) { it.trim() == reason }
+        assertNull("the status line beside it", component.shown { it == status })
+        assertFalse(added in model().projectSdks)
+
+        pickInField(field, model().projectSdks[homeless]!!)
+
+        assertNull("after a pick", component.shown { it.trim() == reason })
+        component.waitFor("the pick's status") { it == statusOf(homeless) }
+    }
 
     fun testListsAnSdkOnTheProjectsMachine() {
         val sdk = SdkFixtures.register(homedElixirSdk("Elixir Module Test Homed"), testRootDisposable)

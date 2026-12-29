@@ -97,6 +97,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.function.Predicate
 import javax.swing.JComponent
+import javax.swing.JEditorPane
 import javax.swing.JPanel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -419,10 +420,17 @@ internal class SdkRows @RequiresEdt constructor(
     /** The tool manager the environment box names. */
     private var environmentManager: ElixirToolManager? = null
 
-    /** The rows, scrolling past [SHOWN_ROWS], under them each row's line, the environment box, and Manage SDKs... */
+    /** Why the last pick, an SDK on another machine than [target], wasn't taken. */
+    private lateinit var notTakenLine: JEditorPane
+
+    /**
+     * The rows, scrolling past [SHOWN_ROWS], under them each row's line, [notTakenLine], the environment box, and Manage
+     * SDKs...
+     */
     val rowsPanel: JComponent = panel {
         row { cell(RowsScroll(fields(), rows.size)).align(AlignX.FILL) }
         row { cell(JPanel(VerticalLayout(0)).apply { for (row in rows) add(row.line) }) }
+        row { notTakenLine = text("").visible(false).component }
         row { cell(environment) }
         row { cell(manageSdksLink) }
     }
@@ -469,7 +477,10 @@ internal class SdkRows @RequiresEdt constructor(
                 }
                 if (it.stateChange != ItemEvent.SELECTED) return@addItemListener
                 if (row === projectRow) projectRowChanged()
-                if (!selecting) row.touched = true
+                if (!selecting) {
+                    row.touched = true
+                    notTakenLine.say(null)
+                }
                 // "<None>" stands in only while there is no project SDK; a module row picking it reads the project SDK.
                 if (row.showsNone && row.rowTarget != null && model.projectSdk != null) bySelf(row.reopen)
                 entriesFollow()
@@ -773,11 +784,13 @@ internal class SdkRows @RequiresEdt constructor(
     /**
      * Opens the SDK dialog at [sdk], whose page pairs it, while [copy]'s row stays on [copy]. Then the rows follow the
      * table, which takes the row to the saved SDK; the dialog's Cancel first puts the row back on what it held and takes
-     * [copy] out of the model. When the row was changed first, [copy] goes out of the model with no dialog.
+     * [copy] out of the model. When the row was changed first, or never took [copy] as on another machine than [target],
+     * [copy] goes out of the model with no dialog.
      */
     private fun openAdded(copy: Sdk, sdk: Sdk) {
         val row = rows.firstOrNull { (it.combo.selectedItem as? SdkListItem.SdkItem)?.sdk === copy }
         if (row != null && !SdkPageInDialog.getInstance().editInSdkDialog(project, sdk, rowsPanel, made = true)) putBack(row, copy)
+        if (row == null) target?.takeUnless { visible(copy) }?.let { notTakenLine.say(SdkEnvironment.otherMachineReason(sdk, it)) }
         followTable(setOf(sdk))
     }
 
@@ -922,6 +935,7 @@ internal class SdkRows @RequiresEdt constructor(
     /** Lists the SDKs of [target]'s environment instead: a row on an SDK that isn't in it opens again. */
     private fun listFor(target: EelDescriptor?) {
         this.target = target
+        notTakenLine.say(null)
         visible = SdkEnvironment.visibleFor(target)
         val hidden = rows.filter { row -> tableSdkOf(row.combo.selectedItem)?.let(visible) == false }
         bySelf {
@@ -1088,6 +1102,12 @@ internal fun noSdkToGive(splits: Collection<Module>, given: Boolean, name: (Modu
 
 /** [line], one of [umbrellaLines], as the field shows it. */
 internal fun umbrellaLabel(line: String): JBLabel = JBLabel(line, UIUtil.ComponentStyle.SMALL, UIUtil.FontColor.BRIGHTER)
+
+/** Shows [reason], plain text, in this line, or hides the line when null. */
+internal fun JEditorPane.say(reason: String?) {
+    text = reason?.let(StringUtil::escapeXmlEntities).orEmpty()
+    isVisible = reason != null
+}
 
 /** "Manage SDKs...", which opens the SDK pages: Project Structure > SDKs, or Settings > Elixir > SDKs on the small IDEs. */
 internal fun manageSdksLink() = AnActionLink("Manage SDKs...", object : DumbAwareAction() {

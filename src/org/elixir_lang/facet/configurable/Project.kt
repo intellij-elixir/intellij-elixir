@@ -12,6 +12,7 @@ import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.options.ex.Settings
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.platform.eel.provider.getEelDescriptor
 import com.intellij.platform.ide.progress.ModalTaskOwner
 import com.intellij.platform.ide.progress.TaskCancellation
 import com.intellij.platform.ide.progress.runWithModalProgressBlocking
@@ -93,8 +94,9 @@ class Project(project: Project) :
             }
         }
 
+    @Suppress("UnstableApiUsage") // Project.getEelDescriptor is experimental.
     override fun createModuleConfigurable(module: Module): Configurable {
-        val panel = object : Configurable(module, roots.filterValues(module::equals).keys.sortedWith(byName { it.name })) {
+        val panel = object : Configurable(module, project.getEelDescriptor(), roots.filterValues(module::equals).keys.sortedWith(byName { it.name })) {
             override fun applySdk(sdk: Sdk?) {
                 WriteAction.run<Throwable> {
                     if (sdk == null) FacetManager.getInstance(module).getFacetByType(Facet.ID)?.sdk = null

@@ -12,9 +12,7 @@ import com.intellij.openapi.roots.ui.configuration.SdkListItem
 import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.openapi.util.Disposer
 import com.intellij.platform.eel.EelDescriptor
-import com.intellij.platform.eel.EelMachine
 import com.intellij.platform.eel.EelOsFamily
-import com.intellij.platform.eel.provider.EelMachineResolver
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.common.runAll
 import com.intellij.testFramework.registerOrReplaceServiceInstance
@@ -41,7 +39,6 @@ import org.elixir_lang.tool_manager.sdkDialog
 import org.elixir_lang.tool_manager.twoSdksOnTheInstall
 import org.elixir_lang.trust.ProcessStart
 import org.elixir_lang.trust.untrusted
-import org.mockito.Mockito
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -175,7 +172,7 @@ class SdkRowsTest : HeavyTestCase() {
     fun testATargetOnAnotherMachineListsNoSdkOfThisOne() {
         working("Rows here")
 
-        val rows = rows(null, target = anotherMachine())
+        val rows = rows(null, target = anotherMachine(testRootDisposable))
 
         assertFalse("Rows here" in rows.moduleRows.single().listed)
         assertNull("the Project SDK row's offer", rows.projectRow!!.sdk)
@@ -200,10 +197,49 @@ class SdkRowsTest : HeavyTestCase() {
         val row = rows.moduleRows.single()
         row.pick("Rows here")
 
-        rows.retarget(anotherMachine(), listOf(null))
+        rows.retarget(anotherMachine(testRootDisposable), listOf(null))
 
         assertEquals(NONE, row.shown)
         assertEmpty(rows.plannedPicks().keys)
+    }
+
+    fun testAnSdkAddedFromAnotherMachineIsNotTakenAndTheRowsSayWhy() {
+        val target = anotherMachine(testRootDisposable)
+        val rows = rows(null, target = target)
+        val row = rows.moduleRows.single()
+        val dialog = sdkDialog(null, testRootDisposable)
+        val table = ProjectJdkTable.getInstance().allJdks.toList()
+        val held = rows.model.projectSdks.keys.toSet()
+        val added = SdkFixtures.elixirSdk("Rows <b>added</b>", elixirInstall("1.18.4", "27")).also(SdkFixtures::loadHome)
+
+        rows.model.doAdd(added) { row.combo.reloadModel() }
+        SdkFixtures.settle()
+
+        val reason = SdkEnvironment.otherMachineReason(added, target)
+        assertNotNull("not said: $reason", rows.rowsPanel.shown { it.trim() == reason })
+        assertEquals(NONE, row.shown)
+        assertEmpty(dialog.opened)
+        assertEquals(held, rows.model.projectSdks.keys)
+        assertEquals(table, ProjectJdkTable.getInstance().allJdks.toList())
+    }
+
+    fun testTheReasonGoesAtTheNextPickAndAtANewTarget() {
+        SdkFixtures.detectsElixir(elixirInstall("1.17.3", "27"), testRootDisposable)
+        // With no home it is on no known machine, so every target lists it.
+        SdkFixtures.register(ProjectJdkImpl("Rows homeless", Type.instance), testRootDisposable)
+        val rows = rows(null, target = anotherMachine(testRootDisposable))
+        val row = rows.moduleRows.single()
+        fun reason() = rows.rowsPanel.shown { it.trim().endsWith(" must be chosen.") }
+
+        row.pickDetected()
+        assertNotNull(reason())
+        row.pick("Rows homeless")
+        assertNull("after a pick", reason())
+
+        row.pickDetected()
+        assertNotNull(reason())
+        rows.retarget(null, listOf(null))
+        assertNull("at a new target", reason())
     }
 
     fun testARowAsksWithTheStartItsHostGives() {
@@ -767,7 +803,7 @@ class SdkRowsTest : HeavyTestCase() {
 
     fun testANewTargetOffersItsNewestInTheProjectSdkRow() {
         working("Rows here")
-        val rows = rows(null, target = anotherMachine())
+        val rows = rows(null, target = anotherMachine(testRootDisposable))
         assertEquals(NONE, rows.moduleRows.single().shown)
 
         rows.retarget(null, listOf(null))
@@ -789,22 +825,6 @@ class SdkRowsTest : HeavyTestCase() {
         )
         val target = SdkEnvironment.eelDescriptor("${MODERN_WSL_PREFIX}IntellijElixirWSLDistribution\\home\\user\\project")
         return rows(null, project = ProjectManager.getInstance().defaultProject, target = target)
-    }
-
-    /** An environment on a machine that no SDK's home in this test is on. */
-    private fun anotherMachine(): EelDescriptor {
-        val machine = Mockito.mock(EelMachine::class.java)
-        // Answered for whichever method asks, as the resolver's own are internal.
-        val resolver = Mockito.mock(EelMachineResolver::class.java) { call -> machine.takeIf { AnotherMachine in call.arguments } }
-        ApplicationManager.getApplication().extensionArea
-            .getExtensionPoint<EelMachineResolver>("com.intellij.eelMachineResolver")
-            .registerExtension(resolver, testRootDisposable)
-        return AnotherMachine
-    }
-
-    private object AnotherMachine : EelDescriptor {
-        override val name = "another machine"
-        override val osFamily = EelOsFamily.Posix
     }
 
     /** An environment no Eel resolver knows, so every SDK is visible for it. */

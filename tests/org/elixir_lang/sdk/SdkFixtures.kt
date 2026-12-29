@@ -156,7 +156,7 @@ internal object SdkFixtures {
     }
 
     /** Loads [sdk]'s home into the VFS, as the file chooser that picked it does. */
-    private fun loadHome(sdk: Sdk) {
+    fun loadHome(sdk: Sdk) {
         sdk.homePath?.let(LocalFileSystem.getInstance()::refreshAndFindFileByPath)
     }
 
