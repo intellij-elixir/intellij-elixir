@@ -29,12 +29,14 @@ class SigilHeredocPlacesTest : HeexHostTestCase() {
     fun testALineSigilIsUnchanged() = assertPlaces(listOf("~H\"<p>a</p>\"" to 1, "~r/a#{x}b/" to 2))
 
     fun testARegexLineThatStartsWithAnInterpolation() {
+        val first = "interpolation0"
+        val second = "interpolation1"
         val problems = listOf(
-            "    a\n    #{x}\n    bc\n" to "a\n\nbc\n",
-            "    #{x}bc\n    d\n" to "bc\nd\n",
-            "    a\n    #{x}\n    b\n    #{x}\n    c\n" to "a\n\nb\n\nc\n",
-            "    #{x}\n" to "\n",
-            "      #{x}\n" to "  \n",
+            "    a\n    #{x}\n    bc\n" to "a\n$first\nbc\n",
+            "    #{x}bc\n    d\n" to "${first}bc\nd\n",
+            "    a\n    #{x}\n    b\n    #{x}\n    c\n" to "a\n$first\nb\n$second\nc\n",
+            "    #{x}\n" to "$first\n",
+            "      #{x}\n" to "  $first\n",
         ).flatMap { (body, expected) ->
             listOf("", "x").mapNotNull { modifiers ->
                 problem("~r\"\"\"\n$body    \"\"\"$modifiers", expected)
@@ -46,7 +48,9 @@ class SigilHeredocPlacesTest : HeexHostTestCase() {
 
     /** Before Elixir 1.12 a `\` that ends a line decodes to nothing, so a run can be nothing but that. */
     fun testARegexRunThatIsOnlyAContinuedLine() {
-        assertNull(atLanguageLevel(project, "1.11.0") { problem("~r/a#{x}\\\n#{y}/", "a") })
+        val expected = "ainterpolation0interpolation1"
+
+        assertNull(atLanguageLevel(project, "1.11.0") { problem("~r/a#{x}\\\n#{y}/", expected) })
     }
 
     private fun assertPlaces(expected: List<Pair<String, Int>>) {

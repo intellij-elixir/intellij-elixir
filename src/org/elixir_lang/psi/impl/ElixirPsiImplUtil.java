@@ -7,6 +7,7 @@ import com.intellij.navigation.ItemPresentation;
 import com.intellij.openapi.util.Key;
 import com.intellij.psi.*;
 import com.intellij.psi.codeStyle.CodeStyleManager;
+import com.intellij.psi.impl.PsiDocumentManagerBase;
 import com.intellij.psi.scope.PsiScopeProcessor;
 import com.intellij.psi.search.SearchScope;
 import com.intellij.psi.tree.IElementType;
@@ -315,6 +316,13 @@ public class ElixirPsiImplUtil {
 
     /** Gives {@code parent} the text of a string of its own kind, as an edit of its injected file writes it back. */
     public static PsiLanguageInjectionHost updateText(@NotNull final Parent parent, @NotNull String text) {
+        // The platform is replaying a change this host already holds into another tree of the injected file, such as HEEx
+        // after HTML, and a write now would change the host's tree without its document
+        if (PsiDocumentManager.getInstance(parent.getProject()) instanceof PsiDocumentManagerBase manager
+                && manager.getSynchronizer().isIgnorePsiEvents()) {
+            return parent;
+        }
+
         // A sigil heredoc keeps the newline before a blank line that code follows, so code follows here too
         ElixirFile file = ElementFactory.createFile(parent.getProject(), text + "\nx");
         Parent replacement = PsiTreeUtil.findChildOfType(file, parent.getClass());
@@ -325,10 +333,40 @@ public class ElixirPsiImplUtil {
 
         // Formatting would re-indent the lines of a heredoc, whose indent is part of its text
         CodeStyleManager.getInstance(parent.getProject()).performActionWithFormatterDisabled(
-                (Runnable) () -> parent.getNode().replaceAllChildrenToChildrenOf(replacement.getNode())
+                (Runnable) () -> replaceChangedChildren(parent.getNode(), replacement.getNode())
         );
 
         return parent;
+    }
+
+    /**
+     * Child by child, so that a new last line of a heredoc is inserted before the closing indent. When all are replaced at
+     * once, the document's change starts after the indent, outside the range the platform keeps for the text it edits.
+     */
+    private static void replaceChangedChildren(@NotNull ASTNode node, @NotNull ASTNode replacement) {
+        List<ASTNode> before = new ArrayList<>(List.of(node.getChildren(null)));
+        List<ASTNode> after = new ArrayList<>(List.of(replacement.getChildren(null)));
+
+        while (!before.isEmpty() && !after.isEmpty() && isSame(before.getLast(), after.getLast())) {
+            before.removeLast();
+            after.removeLast();
+        }
+
+        ASTNode next = before.isEmpty() ? node.getFirstChildNode() : before.getLast().getTreeNext();
+        int common = Math.min(before.size(), after.size());
+
+        for (int i = 0; i < common; i++) {
+            if (!isSame(before.get(i), after.get(i))) {
+                node.replaceChild(before.get(i), after.get(i));
+            }
+        }
+
+        after.subList(common, after.size()).forEach(child -> node.addChild(child, next));
+        before.subList(common, before.size()).forEach(node::removeChild);
+    }
+
+    private static boolean isSame(@NotNull ASTNode before, @NotNull ASTNode after) {
+        return before.getElementType() == after.getElementType() && before.getText().equals(after.getText());
     }
 
     public static @NotNull LiteralTextEscaper<? extends PsiLanguageInjectionHost> createLiteralTextEscaper(@NotNull final Parent parent) {
