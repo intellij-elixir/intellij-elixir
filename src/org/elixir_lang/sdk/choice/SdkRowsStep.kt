@@ -7,6 +7,7 @@ import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.ui.ComponentValidator
 import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.io.toNioPathOrNull
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.trust.ProcessStart
@@ -14,6 +15,7 @@ import java.awt.BorderLayout
 import java.awt.event.ItemEvent
 import java.nio.file.Path
 import java.util.function.Consumer
+import java.util.function.Supplier
 import javax.swing.Icon
 import javax.swing.JComponent
 import javax.swing.JPanel
@@ -30,6 +32,15 @@ class SdkRowsStep @RequiresEdt internal constructor(
     private val directory: () -> String?,
     private val planned: () -> List<PlannedModule>,
 ) : ModuleWizardStep() {
+    /** The step of a wizard that imports the folder [imported] gives, whose modules all take the pick of that folder's one row. */
+    @RequiresEdt
+    constructor(context: WizardContext, onNext: Consumer<PlannedSdks>, imported: Supplier<String?>) :
+        this(
+            context, onNext, ProcessStart::InFolder,
+            directory = { wizardFolder(context, imported.get()) },
+            planned = { listOf(rootOf(wizardFolder(context, imported.get()))) },
+        )
+
     private val panel = JPanel(BorderLayout())
 
     /** The rows shown, those of the modules planned when the step was last shown. */
@@ -172,6 +183,12 @@ internal class WizardSdkRows @RequiresEdt constructor(
         val answer = sdkRows.answer()
         return PlannedSdks(answer.projectSdk, sdkRows.plannedPicks(), sdkRows.moduleRows.firstOrNull()?.given, answer.optIns)
     }
+}
+
+/** The one row of an import of [folder], named after it. */
+private fun rootOf(folder: String?): PlannedModule {
+    val path = folder?.toNioPathOrNull()
+    return PlannedModule(path?.fileName?.toString() ?: folder.orEmpty(), path)
 }
 
 private fun targetOf(directory: String?) = directory?.let { SdkEnvironment.eelDescriptor(it) }

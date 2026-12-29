@@ -8,11 +8,13 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.platform.eel.EelDescriptor
 import com.intellij.testFramework.PlatformTestUtil
 import junit.framework.TestCase.assertEquals
+import junit.framework.TestCase.assertTrue
 import org.elixir_lang.mix.project._import.Builder
 import org.elixir_lang.mix.project._import.Provider
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
+import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.ToolManagerSettingsListener
 import org.elixir_lang.trust.ProcessStart
@@ -26,10 +28,29 @@ internal fun inProjectState(project: Project, target: EelDescriptor?, folders: L
     SdkChoiceState(project, target, folders) { ProcessStart.InProject(project) }
 
 /** The Mix import's first step in [context], as `Provider` builds it over [builder]. */
-internal fun mixImportStep(context: WizardContext, builder: Builder): SdkChoiceStep =
+internal fun mixImportStep(context: WizardContext, builder: Builder): SdkRowsStep =
     object : Provider() {
         override fun doGetBuilder() = builder
-    }.createSteps(context).first() as SdkChoiceStep
+    }.createSteps(context).first() as SdkRowsStep
+
+/** What a wizard's rows give when its one module's row picks [sdk], with [optIns]. */
+internal fun picking(sdk: Sdk, optIns: ToolManagerOptIns? = null): PlannedSdks =
+    PlannedSdks(null, mapOf(PlannedModule("picked", null) to RowPick.Own(sdk)), sdk, optIns)
+
+/** Shows the step, picks the Elixir SDK named [name] in each module's row, and presses Next. */
+internal fun SdkRowsStep.pickAndNext(name: String) {
+    updateStep()
+    for (row in sdkRows.moduleRows) row.pick(name)
+    assertTrue(next())
+}
+
+/** Shows the step, waits until every row holds the tool manager's entry, ticks its [environment] if set, and presses Next. */
+internal fun SdkRowsStep.takeTheEntry(environment: Boolean = false) {
+    updateStep()
+    SdkFixtures.waitUntil("the rows hold the entry") { sdkRows.rows.all { it.holdsEntry } }
+    if (environment) component.waitFor(ENVIRONMENT).doClick()
+    assertTrue(next())
+}
 
 /** Picks the Elixir SDK named [name] in the chooser's list. */
 internal fun SdkChoicePanel.pickRow(name: String) = pick(state.entries.single { it.sdk.name == name })

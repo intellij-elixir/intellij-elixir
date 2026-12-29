@@ -17,6 +17,10 @@ import org.elixir_lang.mix.project._import.mixExs
 import org.elixir_lang.mix.runner.ImportTasks
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
+import org.elixir_lang.sdk.choice.PlannedModule
+import org.elixir_lang.sdk.choice.PlannedSdks
+import org.elixir_lang.sdk.choice.RowPick
+import org.elixir_lang.sdk.choice.picking
 import org.elixir_lang.trust.ProcessStart
 import org.elixir_lang.trust.TrustQuestion
 import org.elixir_lang.trust.trustFolder
@@ -32,11 +36,13 @@ import javax.swing.JTextField
 class RootTest : HeavyTestCase() {
     private val builder = Builder()
     private val tasks = RecordedTasks()
+    private lateinit var sdk: Sdk
 
     override fun setUp() {
         super.setUp()
         ApplicationManager.getApplication().replaceService(ImportTasks::class.java, tasks, testRootDisposable)
-        builder.elixirSdk = SdkFixtures.register(SdkFixtures.elixirSdk("Root Elixir", fakeHome("elixir/root")), testRootDisposable)
+        sdk = SdkFixtures.register(SdkFixtures.elixirSdk("Root Elixir", fakeHome("elixir/root")), testRootDisposable)
+        builder.plannedSdks = picking(sdk)
     }
 
     override fun tearDown() {
@@ -67,6 +73,15 @@ class RootTest : HeavyTestCase() {
         val root = root(null, chosen)
 
         untrusted(chosen.toNioPath()) { assertFetches(root, false) }
+    }
+
+    fun testTheFetchRunsOnTheSdkTheRootsRowInherits() {
+        builder.plannedSdks = PlannedSdks(sdk, mapOf(PlannedModule("chosen", null) to RowPick.Inherit), sdk, null)
+        val root = root(null, mixProject("chosen"))
+
+        assertFetches(root, true)
+
+        assertEquals(listOf(sdk), tasks.sdks)
     }
 
     fun testWithNoProjectATrustedRootFetches() = withTrustCheck {
@@ -187,12 +202,14 @@ class RootTest : HeavyTestCase() {
         return root
     }
 
-    /** Records the folder each of the import's task runs would work in, and runs none. */
+    /** Records the folder and the SDK of each of the import's task runs, and runs none. */
     private class RecordedTasks : ImportTasks() {
         val workingDirectories = CopyOnWriteArrayList<String>()
+        val sdks = CopyOnWriteArrayList<Sdk>()
 
         override fun run(toolManagerEnvironment: ToolManagerEnvironmentResolver?, workingDirectory: String, sdk: Sdk, start: ProcessStart) {
             workingDirectories.add(workingDirectory)
+            sdks.add(sdk)
         }
     }
 }

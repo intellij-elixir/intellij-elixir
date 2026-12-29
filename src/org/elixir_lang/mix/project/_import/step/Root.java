@@ -16,6 +16,7 @@ import com.intellij.ui.DocumentAdapter;
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironmentResolver;
 import org.elixir_lang.mix.project._import.Builder;
 import org.elixir_lang.mix.runner.ImportTasks;
+import org.elixir_lang.sdk.choice.PlannedSdks;
 import org.elixir_lang.sdk.choice.SdkChoiceStepKt;
 import org.elixir_lang.tool_manager.ToolManagerProcessEnvironmentKt;
 import org.elixir_lang.trust.ProcessStart;
@@ -132,14 +133,15 @@ public class Root extends ProjectImportWizardStep {
 
         String workingDirectory = myGetDepsCheckbox.isSelected() ? workingDirectory(projectRoot.getPath()) : null;
         if (workingDirectory != null) {
-            Sdk sdk = getBuilder().getElixirSdk();
+            PlannedSdks planned = getBuilder().getPlannedSdks();
+            Sdk sdk = planned == null ? null : planned.getSdk();
             ProcessStart start = start(workingDirectory);
 
             if (sdk != null && ProjectProcesses.ask(start)) {
-                // The project adopts the chooser's opt-ins only once the import commits.
+                // The project adopts the rows' opt-ins only once the import commits.
                 ToolManagerEnvironmentResolver environment = ToolManagerProcessEnvironmentKt.toolManagerEnvironment(
                         getWizardContext().getProject(),
-                        getBuilder().getToolManagerOptIns()
+                        planned.getOptIns()
                 );
 
                 // Errors are logged by MixTaskRunner

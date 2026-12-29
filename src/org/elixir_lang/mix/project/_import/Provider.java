@@ -7,7 +7,7 @@ import com.intellij.projectImport.ProjectImportBuilder;
 import com.intellij.projectImport.ProjectImportProvider;
 import org.elixir_lang.mix.project._import.step.Root;
 import org.elixir_lang.mix.project._import.step.SelectOtpApps;
-import org.elixir_lang.sdk.choice.SdkChoiceStep;
+import org.elixir_lang.sdk.choice.SdkRowsStep;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -16,7 +16,7 @@ public class Provider extends ProjectImportProvider {
     public ModuleWizardStep[] createSteps(@NotNull WizardContext context) {
         Builder builder = doGetBuilder();
         return new ModuleWizardStep[]{
-                new SdkChoiceStep(context, builder::takePick, builder::getFileToImport),
+                new SdkRowsStep(context, builder::setPlannedSdks, builder::getFileToImport),
                 new Root(context),
                 new SelectOtpApps(context)
         };

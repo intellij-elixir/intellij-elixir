@@ -10,8 +10,11 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.openapi.util.Disposer
+import com.intellij.testFramework.VfsTestUtil
 import com.intellij.testFramework.common.runAll
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.mix.project._import.Builder
+import org.elixir_lang.mix.project._import.mixExs
 import org.elixir_lang.sdk.SdkDetectionContext
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
@@ -167,6 +170,50 @@ class SdkRowsStepTest : HeavyTestCase() {
 
         assertEquals(NONE, step.moduleRow.shown)
         assertRefused(step, NO_SDK to step.moduleRow)
+    }
+
+    fun testTheImportInAnOpenElixirProjectOpensOnProjectSdk() {
+        SdkFixtures.makeProjectSdk(project, working("Step project"))
+        val step = importStep(openProject(), folder())
+
+        assertEquals("Project SDK Step project", step.moduleRow.drawn)
+    }
+
+    fun testTheImportShowsTheRootsRowOnly() {
+        val umbrella = tempDir.createVirtualDir()
+        for (app in listOf("alpha", "beta")) mixExs(VfsTestUtil.createDir(umbrella, "apps/$app"), app)
+        val root = umbrella.toNioPath()
+
+        assertEquals(listOf(umbrella.name), importStep(openProject(), root).sdkRows.rows.map { it.name })
+        assertEquals(listOf("Project SDK", umbrella.name), importStep(newProject(), root).sdkRows.rows.map { it.name })
+    }
+
+    @Suppress("KotlinMisorderedAssertEqualsArguments", "UsePropertyAccessSyntax")
+    fun testOnImportModuleTheRowIsTheFolderChosens() {
+        val (open, chosen) = folder() to folder()
+        toolManager.pinsAnotherIn(chosen)
+        val builder = Builder()
+        // Import Module's wizard works in the open project's folder, and hands the folder chosen to the builder once the steps are built.
+        val step = mixImportStep(openProject().apply { setProjectFileDirectory(open.toString()) }, builder)
+        builder.fileToImport = chosen.toString()
+
+        step.updateStep()
+
+        assertEquals(chosen.fileName.toString(), step.moduleRow.name)
+        assertEquals(chosen, SdkDetectionContext.resolve())
+        waitForEntry(step.moduleRow, FOLDER_ENTRY)
+    }
+
+    fun testOverAnUntrustedFolderTheImportAsksNoToolManager() {
+        toolManager.pinsTheOffer()
+        val folder = folder()
+
+        untrusted(folder) {
+            val row = importStep(newProject(), folder).moduleRow
+            SdkFixtures.waitUntil("the folder's check has ended") { row.check?.isCompleted == true }
+
+            assertEquals(emptyList<Path>(), toolManager.asked)
+        }
     }
 
     fun testNewModuleUnderAJdkProjectOpensOnNone() {
@@ -463,6 +510,11 @@ class SdkRowsStepTest : HeavyTestCase() {
     ): SdkRowsStep =
         SdkRowsStep(context, given::add, ProcessStart::InFolder, { folder.toString() }, planned).apply { updateStep() }
 
+    /** The Mix import's step in [context]'s wizard, shown, importing [folder]. */
+    @Suppress("UsePropertyAccessSyntax")
+    private fun importStep(context: WizardContext, folder: Path): SdkRowsStep =
+        mixImportStep(context.apply { setProjectFileDirectory(folder.toString()) }, Builder()).apply { updateStep() }
+
     private fun waitUntilBothHoldTheEntry(step: SdkRowsStep) =
         SdkFixtures.waitUntil("both rows hold the entry") { step.sdkRows.rows.all { it.holdsEntry } }
 
@@ -479,9 +531,9 @@ class SdkRowsStepTest : HeavyTestCase() {
     }
 }
 
-private val SdkRowsStep.sdkRows: SdkRows get() = rows.sdkRows
+internal val SdkRowsStep.sdkRows: SdkRows get() = rows.sdkRows
 
-private val SdkRowsStep.moduleRow: SdkRows.Row get() = sdkRows.moduleRows.single()
+internal val SdkRowsStep.moduleRow: SdkRows.Row get() = sdkRows.moduleRows.single()
 
 /** Presses Next, as `AbstractProjectWizard.commitStepData` does; whether the wizard goes on. */
 internal fun SdkRowsStep.next(): Boolean = validate().also { if (it) updateDataModel() }

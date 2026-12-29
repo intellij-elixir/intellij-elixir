@@ -17,11 +17,14 @@ class PlannedSdks internal constructor(
     val sdk: Sdk?,
     val optIns: ToolManagerOptIns?,
 ) {
-    /** Writes the project SDK and, for a wizard with one module's row, that row's pick to each of [modules]. */
+    /**
+     * Writes the project SDK and, for a wizard with one module's row, that row's pick to each of [modules]; and [optIns],
+     * unless told not to.
+     */
     @RequiresEdt
-    internal fun writeTo(project: Project, modules: List<Module>) {
+    internal fun writeTo(project: Project, modules: List<Module>, withOptIns: Boolean = true) {
         val pick = picks.values.singleOrNull()
-        writeAnswer(project, SdkRowsAnswer(projectSdk, pick?.let { modules.associateWith { pick } }.orEmpty(), optIns))
+        writeAnswer(project, SdkRowsAnswer(projectSdk, pick?.let { modules.associateWith { pick } }.orEmpty(), optIns.takeIf { withOptIns }))
     }
 }
 
