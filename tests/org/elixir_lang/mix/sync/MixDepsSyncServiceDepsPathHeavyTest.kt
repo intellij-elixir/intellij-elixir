@@ -17,7 +17,6 @@ import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiManager
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.registerOrReplaceServiceInstance
-import com.intellij.workspaceModel.ide.JpsProjectLoadingManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import org.elixir_lang.mix.library.CONSOLIDATED_LIBRARY_BASE_NAME
@@ -26,8 +25,8 @@ import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.reference.resolver.narrowedScope
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.condition.DisposedMidScan
-import org.elixir_lang.sdk.condition.HeldJpsLoad
 import org.elixir_lang.sdk.condition.ProjectSdkConditions
+import org.elixir_lang.sdk.condition.beforeTheFirstScan
 import org.elixir_lang.sdk.condition.rescan
 import org.elixir_lang.sdk.wsl.WslCompatService
 import org.elixir_lang.sdk.wsl.wslCompat
@@ -972,19 +971,13 @@ class MixDepsSyncServiceDepsPathHeavyTest : MixDepsSyncServiceHeavyTestBase() {
 
     /**
      * A dep fetched while nothing has published where the project keeps its deps, as at open, waits for that, and the
-     * deps sync is not idle meanwhile. The project's own deps sync and conditions have published by now, so, once those
-     * have nothing left to publish, new ones stand in for them, whose first scan waits for a JPS load held until after
-     * the fetch.
+     * deps sync is not idle meanwhile.
      */
     private fun fetchedBeforeTheFirstScan(depsPath: String?) {
         val solo = solo(depsPath)
-        rescan()
-        val jps = HeldJpsLoad()
-        project.registerOrReplaceServiceInstance(JpsProjectLoadingManager::class.java, jps, testRootDisposable)
-        val scope = scope()
-        project.registerOrReplaceServiceInstance(MixDepsSyncService::class.java, MixDepsSyncService(project, scope), testRootDisposable)
-        val conditions = conditions(scope)
-        project.registerOrReplaceServiceInstance(ProjectSdkConditions::class.java, conditions, testRootDisposable)
+        val jps = beforeTheFirstScan { scope ->
+            project.registerOrReplaceServiceInstance(MixDepsSyncService::class.java, MixDepsSyncService(project, scope), testRootDisposable)
+        }
         WriteAction.runAndWait<Throwable> { VfsUtil.createDirectoryIfMissing(solo, "${depsPath ?: "deps"}/jason/lib") }
 
         jps.release()
