@@ -10,7 +10,6 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.roots.ui.configuration.SdkListItem
 import com.intellij.openapi.util.Disposer
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.platform.eel.EelDescriptor
 import com.intellij.platform.eel.provider.getEelDescriptor
@@ -407,8 +406,8 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
     /** An Erlang SDK added on a sibling page and not yet applied is in the dialog's model only. */
     fun testAnSdkPairedWithAnErlangSdkNotYetAppliedReadsReady() {
         val erlangHome = SdkFixtures.erlangHome("27", "27.3.4")
-        LocalFileSystem.getInstance().refreshAndFindFileByPath(erlangHome)
         val erlang = SdkFixtures.erlangSdk("Elixir Module Test Unapplied Erlang", erlangHome)
+        SdkFixtures.loadHome(erlang)
         val elixir = SdkFixtures.commitPairing(
             SdkFixtures.register(SdkFixtures.elixirSdk("Elixir Module Test Paired", SdkFixtures.elixirHome("1.18.4")), testRootDisposable),
             erlang.name,
@@ -431,8 +430,8 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
 
     fun testAStatusReadThatEndsAfterALaterOneLeavesTheLatersLine() {
         val erlangHome = SdkFixtures.erlangHome("27", "27.3.4")
-        LocalFileSystem.getInstance().refreshAndFindFileByPath(erlangHome)
         val erlang = SdkFixtures.erlangSdk("Elixir Module Test Taken Back Erlang", erlangHome)
+        SdkFixtures.loadHome(erlang)
         val elixir = SdkFixtures.commitPairing(
             SdkFixtures.register(homedElixirSdk("Elixir Module Test Slow Read"), testRootDisposable),
             erlang.name,
