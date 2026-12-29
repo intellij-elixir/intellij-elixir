@@ -125,7 +125,11 @@ internal inline fun platformIndent(
  * The documentation heredoc at [offset] of [editor], which may be injected into the file holding it, committing the
  * file first.
  */
-internal fun documentationHeredocAt(project: Project, editor: Editor, offset: Int): HeredocLiteral? {
+internal fun documentationHeredocAt(project: Project, editor: Editor, offset: Int): HeredocLiteral? =
+    documentationHeredoc(heredocAt(project, editor, offset))
+
+/** The innermost heredoc at [offset] of [editor], which may be injected into the file holding it, committing the file first. */
+internal fun heredocAt(project: Project, editor: Editor, offset: Int): HeredocLiteral? {
     val hostDocument = InjectedLanguageEditorUtil.getTopLevelEditor(editor).document
     val hostOffset = (editor.document as? DocumentWindow)?.injectedToHost(offset) ?: offset
     val documentManager = PsiDocumentManager.getInstance(project)
@@ -133,7 +137,7 @@ internal fun documentationHeredocAt(project: Project, editor: Editor, offset: In
 
     documentManager.commitDocument(hostDocument)
 
-    return documentationHeredoc(file.findElementAt(hostOffset)?.parentOfType<HeredocLiteral>(withSelf = true))
+    return file.findElementAt(hostOffset)?.parentOfType<HeredocLiteral>(withSelf = true)
 }
 
 /**
@@ -315,6 +319,21 @@ internal class DocumentationFenceEnterHandler : EnterHandlerDelegateAdapter() {
     }
 }
 
+/** [line]'s indent, which the injected document has as the host does. */
+private fun indentOf(window: DocumentWindow, line: Int): String {
+    val start = window.getLineStartOffset(line)
+
+    return window.charsSequence.substring(start, CharArrayUtil.shiftForward(window.charsSequence, start, " \t"))
+}
+
+/** The indent of a line after [line] of [fence]: in a list item the fence's, in any other fence the line's own. */
+private fun fenceIndent(window: DocumentWindow, fence: PsiElement, line: Int): String =
+    if (fence.parentOfType<MarkdownListItem>() != null) {
+        " ".repeat(indentOf(window, window.getLineNumber(fence.textRange.startOffset)).length)
+    } else {
+        indentOf(window, line)
+    }
+
 internal class DocumentationLineIndentProvider : FormatterBasedLineIndentProvider() {
     override fun getLineIndent(project: Project, editor: Editor, language: Language?, offset: Int): String? =
         PsiDocumentManager.getInstance(project).getCachedPsiFile(editor.document)?.let { claimedIndent(it, editor, offset) }
@@ -353,12 +372,7 @@ internal class DocumentationLineIndentProvider : FormatterBasedLineIndentProvide
         if (fence != null) {
             if (isQuoted(fence)) return null
 
-            // A fence in a list item indents to the fence, any other fence keeps the line's indent
-            val kept = if (fence.parentOfType<MarkdownListItem>() != null) {
-                " ".repeat(indentOf(window, window.getLineNumber(fence.textRange.startOffset)).length)
-            } else {
-                indentOf(window, typedLine)
-            }
+            val kept = fenceIndent(window, fence, typedLine)
 
             return if (kept.length < closing) " ".repeat(closing) else kept
         }
@@ -397,13 +411,6 @@ internal class DocumentationLineIndentProvider : FormatterBasedLineIndentProvide
 
     private fun listItemOrBlockQuote(element: PsiElement): PsiElement? =
         element.parentOfTypes(MarkdownListItem::class, MarkdownBlockQuote::class, withSelf = true)
-
-    /** [line]'s indent, which the injected document has as the host does. */
-    private fun indentOf(window: DocumentWindow, line: Int): String {
-        val start = window.getLineStartOffset(line)
-
-        return window.charsSequence.substring(start, CharArrayUtil.shiftForward(window.charsSequence, start, " \t"))
-    }
 
     private fun isBlank(window: DocumentWindow, line: Int): Boolean =
         line < 0 || isBlankLine(window.charsSequence.subSequence(window.getLineStartOffset(line), window.getLineEndOffset(line)))
