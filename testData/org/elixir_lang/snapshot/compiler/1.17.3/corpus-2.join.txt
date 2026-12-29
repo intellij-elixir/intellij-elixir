@@ -1,7 +1,7 @@
-ref	matched	8442
+ref	matched	8452
 ref	no use	600
 ref	other	278
-ref	nothing	65
+ref	nothing	55
 alias	matched	2376
 alias	nothing	38
 def	matched	56
@@ -64,10 +64,6 @@ nothing	ref	:ets	info	2	2	elixir/registry_test.exs:1041:38
 nothing	alias	MissingModule	1	ex_unit/ex_unit_test.exs:303:10
 no use	ref	ExUnit	run	0	1	ex_unit/ex_unit_test.exs:373:33
 no use	ref	ExUnit.Server	add_sync_module	1	1	ex_unit/ex_unit_test.exs:1036:37
-nothing	ref	ExUnit.CaptureIO	capture_io	1	1	iex/iex/server_test.exs:10:14
-nothing	ref	IEx.Case	capture_iex	3	2	iex/iex/server_test.exs:16:14
-nothing	ref	IEx.Case	capture_iex	1	1	iex/iex/server_test.exs:22:14
-nothing	ref	ExUnit.CaptureIO	capture_io	2	6	iex/iex/server_test.exs:39:14
 nothing	ref	:erlang	trace	3	2	iex/iex/server_test.exs:200:13
 nothing	ref	:erlang	trace_pattern	3	1	iex/iex/server_test.exs:202:13
 nothing	def	CharlistTest	5	CharlistTest:3

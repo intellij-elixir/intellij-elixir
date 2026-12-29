@@ -477,7 +477,7 @@ object LegacyWalkSource : CandidateSource {
 
     /**
      * Whether [scope], a [maxScope], has a `use` whose target module can't be resolved or has no `__using__/1` the walk
-     * can trace: what it injects, such as the aliases of `ExUnit.CaseTemplate`'s `using` block, is invisible to the walk.
+     * can trace: what it injects is invisible to the walk.
      */
     private fun hasOpaqueUseCalls(scope: PsiElement): Boolean =
         CachedValuesManager.getCachedValue(scope, OPAQUE_USE_CALLS) {
@@ -486,7 +486,7 @@ object LegacyWalkSource : CandidateSource {
                 .filter { UseCall.`is`(it) }
                 .any { useCall ->
                     val modulars = Alias.modularsNamedBy(useCall)
-                    modulars.isEmpty() || modulars.any { modular -> Using.definers(modular).none() }
+                    modulars.isEmpty() || modulars.any { modular -> Using.definersReadFor(useCall, modular).none() }
                 }
 
             CachedValueProvider.Result.create(opaque, PsiModificationTracker.MODIFICATION_COUNT, scope)

@@ -45,6 +45,14 @@ class CallableHighlightingTest : BeamLibraryTestCase() {
         )
     }
 
+    fun testAVariableWhoseNameStartsWithAnUnderscoreIsIgnoredWhereItIsBoundAndRead() {
+        configure("defmodule Ignoring do\n  def f(_a), do: _a\n\n  def g do\n    _b = 1\n    _b\n  end\nend\n")
+        assertEquals(
+            List(4) { setOf(IGNORED_VARIABLE) },
+            listOf(keysAt("f(_a", "_a"), keysAt("do: _a", "_a"), keysAt("_b = 1", "_b"), keysAt("    _b\n", "_b"))
+        )
+    }
+
     fun testAnUnresolvedCallWithADoBlockIsAMacroCall() {
         configure(CODE)
         assertEquals(setOf(MACRO_CALL), keysAt("unresolved_macro do", "unresolved_macro"))

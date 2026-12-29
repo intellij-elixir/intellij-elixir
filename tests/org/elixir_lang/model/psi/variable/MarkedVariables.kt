@@ -25,7 +25,7 @@ internal fun CodeInsightTestFixture.configureAfresh(fileName: String, text: Stri
 /**
  * A source whose variables are marked with a digit each, `0` for a name that is no variable. `1!` binds and `1` reads it;
  * where a variable is bound more than once, a letter says which binding an occurrence is or reads: `1b!`, `1b`. On `0!`
- * Go To Declaration may stay.
+ * Go To Declaration may stay. A capture's `&1` is no mark.
  */
 internal class MarkedVariables(private val marked: String, private val nameOf: (Char) -> String) {
     private class Occurrence(val digit: Char, val binding: String, val binds: Boolean, val range: TextRange)
@@ -109,7 +109,7 @@ internal class MarkedVariables(private val marked: String, private val nameOf: (
     private fun shown(occurrence: Occurrence): String = "${occurrences.indexOf(occurrence) + 1}"
 
     private companion object {
-        val MARK = Regex("""(?<![\w.])([0-4])([a-z]?)(!?)(?!\w)""")
+        val MARK = Regex("""(?<![\w.&])([0-4])([a-z]?)(!?)(?!\w)""")
         const val NEW_NAME = "renamed"
     }
 }

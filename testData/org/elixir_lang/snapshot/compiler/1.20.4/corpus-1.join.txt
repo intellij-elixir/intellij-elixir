@@ -1,7 +1,7 @@
-ref	matched	6746
+ref	matched	6836
 ref	no use	1105
 ref	other	22
-ref	nothing	249
+ref	nothing	159
 alias	matched	1249
 alias	no use	1
 alias	other	4
@@ -87,7 +87,6 @@ no use	ref	IO	inspect	1	1	elixir/module/types/expr_test.exs:3437:26
 no use	ref	Function	identity	1	1	elixir/module/types/expr_test.exs:3439:32
 other	alias	Sample	2	iex/iex/autocomplete_test.exs:429:17
 no use	ref	String	to_charlist	1	1	iex/iex/autocomplete_test.exs:601:25
-nothing	ref	Logger.Case	capture_log	1	40	logger/logger/backends/handler_test.exs:56:12
 nothing	ref	:error_logger	info_msg	2	2	logger/logger/backends/handler_test.exs:57:28
 nothing	ref	:logger	info	2	5	logger/logger/backends/handler_test.exs:73:22
 nothing	ref	:logger	info	1	5	logger/logger/backends/handler_test.exs:81:22
@@ -104,7 +103,6 @@ no use	ref	Logger.Backends.HandlerTest	format_report	1	2	logger/logger/backends/
 no use	ref	Logger.Backends.HandlerTest	format_report	2	2	logger/logger/backends/handler_test.exs:183:66
 nothing	ref	:logger	add_handler_filter	3	1	logger/logger/translator_test.exs:172:13
 nothing	ref	:logger	remove_handler_filter	2	1	logger/logger/translator_test.exs:173:27
-nothing	ref	Logger.Case	capture_log	2	50	logger/logger/translator_test.exs:179:12
 nothing	ref	:gen_event	start	0	3	logger/logger/translator_test.exs:337:29
 nothing	ref	:gen_event	add_handler	3	4	logger/logger/translator_test.exs:338:22
 nothing	ref	:gen_event	call	3	5	logger/logger/translator_test.exs:341:25

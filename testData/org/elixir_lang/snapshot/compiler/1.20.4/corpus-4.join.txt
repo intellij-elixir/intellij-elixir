@@ -1,8 +1,8 @@
-ref	matched	3595
+ref	matched	3631
 ref	no use	523
 ref	arity	1
 ref	other	28
-ref	nothing	99
+ref	nothing	63
 alias	matched	941
 alias	nothing	42
 def	matched	22
@@ -61,7 +61,6 @@ nothing	ref	:sys	suspend	1	2	elixir/registry/unique_test.exs:79:10
 no use	ref	Kernel	raise	1	2	elixir/registry/unique_test.exs:173:54
 nothing	ref	:ets	all	0	1	elixir/registry/unique_test.exs:504:10
 nothing	ref	:ets	info	2	2	elixir/registry/unique_test.exs:505:38
-nothing	ref	ExUnit.SampleCase	hello	0	1	ex_unit/ex_unit/case_template_test.exs:65:12
 nothing	alias	SomethingElse	1	ex_unit/ex_unit/diff_test.exs:179:30
 no use	ref	Kernel	sigil_D	2	14	ex_unit/ex_unit/diff_test.exs:674:7
 no use	ref	ExUnit.DiffTest	sigil_HTML	2	4	ex_unit/ex_unit/diff_test.exs:692:7
@@ -73,7 +72,6 @@ nothing	ref	:erlang	term_to_binary	1	1	ex_unit/ex_unit/failures_manifest_test.ex
 nothing	alias	SomeMod	1	ex_unit/ex_unit/failures_manifest_test.exs:207:15
 nothing	ref	:gen_event	add_handler	3	1	logger/logger/backends/console_test.exs:47:27
 nothing	ref	Logger	debug	1	13	logger/logger/backends/console_test.exs:63:21
-nothing	ref	Logger.Case	capture_log	1	31	logger/logger/backends/console_test.exs:71:12
 nothing	ref	Logger	debug	2	2	logger/logger/backends/console_test.exs:93:37
 nothing	alias	Foo	1	logger/logger/backends/console_test.exs:93:67
 nothing	ref	Logger	info	1	3	logger/logger/backends/console_test.exs:184:37
@@ -90,9 +88,7 @@ nothing	ref	IO.ANSI	yellow	0	2	logger/logger/backends/console_test.exs:215:22
 nothing	ref	IO.ANSI	red	0	1	logger/logger/backends/console_test.exs:223:22
 nothing	alias	UnknownBackend	1	logger/logger/backends_test.exs:57:44
 nothing	ref	:gen_event	call	3	2	logger/logger/backends_test.exs:65:27
-nothing	ref	Logger.Case	wait_for_handler	2	3	logger/logger/backends_test.exs:66:16
 nothing	ref	:sys	resume	1	2	logger/logger/backends_test.exs:107:12
-nothing	ref	Logger.Case	wait_for_logger	0	1	logger/logger/backends_test.exs:127:7
 nothing	def	CalendarTest	47	CalendarTest:7
 nothing	def	Code.IdentifierTest	5	Code.IdentifierTest:7
 nothing	def	Code.Normalizer.QuotedASTTest	69	Code.Normalizer.QuotedASTTest:6

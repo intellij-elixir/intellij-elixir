@@ -15,6 +15,7 @@ import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.ModuleAttribute.isNonReferencing
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Function.*
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.call.CallImpl.hasDoBlockOrKeyword
@@ -23,6 +24,7 @@ import org.elixir_lang.psi.impl.call.macroDefinitionClauseForArgument
 import org.elixir_lang.psi.impl.moduleWithDependentsScope
 import org.elixir_lang.psi.operation.capture.NonNumeric
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
+import org.elixir_lang.psi.scope.variable.ArgumentPattern
 import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.psi.stub.type.call.Stub.isModular
 import org.elixir_lang.reference.Callable.Companion.isBitStreamSegmentOption
@@ -119,7 +121,8 @@ object UseScopeImpl {
                         break
                     } else if (DeclaringForm.shapedForm(ancestorCall) == Form.DELEGATION) {
                         break
-                    } else if (bodyIsOwnScope(ancestorCall)) {
+                    } else if (bodyIsOwnScope(ancestorCall) ||
+                        ArgumentPattern.holding(ancestorCall, unqualifiedNoArgumentsCall) != null) {
                         break
                     }
                 } else if (ancestor is ElixirStabOperation) {
@@ -152,12 +155,14 @@ object UseScopeImpl {
     }
 
     /**
-     * Whether [call]'s `do` block or block keywords are a scope of their own: it has some, and it isn't known to call a
-     * function at [level], else [call]'s own ([callsAFunction]), which is given them as values.
+     * Whether [call]'s `do` block or block keywords are a scope of their own: it has some, it is no head a definition
+     * writes, as in `defmacro m(a, do: b)`, and it isn't known to call a function at [level], else [call]'s own
+     * ([callsAFunction]), which is given them as values.
      */
     @RequiresReadLock
     internal fun bodyIsOwnScope(call: Call, level: ElixirLanguageLevel? = null): Boolean =
-        hasDoBlockOrKeyword(call) && !callsAFunction(call, level ?: ElixirLanguageLevelResolver.languageLevelFor(call))
+        hasDoBlockOrKeyword(call) && !CallDefinitionClause.isWrittenHead(SyntacticCall.of(call)) &&
+            !callsAFunction(call, level ?: ElixirLanguageLevelResolver.languageLevelFor(call))
 
     /**
      * Whether [element] runs in a scope of its own, which neither a variable it binds nor an `alias` it makes outlives:
@@ -181,8 +186,7 @@ object UseScopeImpl {
                     element.isCalling(KERNEL, COND) ||
                     (element.isCalling(KERNEL, IF) && confirms(element, KERNEL, IF)) ||
                     element.isCalling(KERNEL, RECEIVE) ||
-                    (element.isCalling(KERNEL, UNLESS) && confirms(element, KERNEL, UNLESS)) ||
-                    (element.isCalling(KERNEL, VAR_BANG) && confirms(element, KERNEL, VAR_BANG))) {
+                    (element.isCalling(KERNEL, UNLESS) && confirms(element, KERNEL, UNLESS))) {
                 useScopeSelector = UseScopeSelector.SELF_AND_FOLLOWING_SIBLINGS
             } else if (DeclaringForm.syntacticForm(element) == Form.CLAUSE || isModular(element) || bodyIsOwnScope(element)) {
                 useScopeSelector = UseScopeSelector.SELF

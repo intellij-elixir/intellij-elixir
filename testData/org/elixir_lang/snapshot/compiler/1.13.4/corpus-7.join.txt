@@ -1,7 +1,7 @@
-ref	matched	4747
+ref	matched	5064
 ref	no use	208
 ref	other	17
-ref	nothing	343
+ref	nothing	26
 alias	matched	1508
 alias	no use	5
 alias	nothing	21
@@ -10,13 +10,9 @@ def	nothing	927
 declaration	matched	63
 declaration	nothing	40
 no use	ref	Kernel	sigil_r	2	32	elixir/config/reader_test.exs:48:18
-nothing	ref	PathHelpers	tmp_path	1	193	elixir/file_test.exs:52:14
 no use	ref	Kernel	to_string	1	46	elixir/file_test.exs:165:32
-nothing	ref	PathHelpers	fixture_path	1	89	elixir/file_test.exs:340:13
 no use	ref	Kernel	is_binary	1	2	elixir/file_test.exs:635:33
-nothing	ref	PathHelpers	fixture_path	0	7	elixir/file_test.exs:749:27
 nothing	ref	:file	make_symlink	2	1	elixir/file_test.exs:1222:13
-nothing	ref	PathHelpers	windows?	0	4	elixir/file_test.exs:1224:36
 nothing	ref	:file	native_name_encoding	0	1	elixir/file_test.exs:1872:12
 nothing	ref	:erlang	universaltime	0	1	elixir/file_test.exs:1922:43
 nothing	alias	Foo	5	elixir/inspect_test.exs:28:20
@@ -66,11 +62,6 @@ other	ref	:erlang	unlink	1	1	iex/iex/info_test.exs:144:13
 other	ref	:erlang	exit	2	1	iex/iex/info_test.exs:151:13
 nothing	ref	:gen_udp	open	1	1	iex/iex/info_test.exs:156:28
 nothing	ref	:gen_udp	close	1	1	iex/iex/info_test.exs:158:20
-nothing	ref	ExUnit.CaptureIO	capture_io	2	1	iex/iex/interaction_test.exs:7:12
-nothing	ref	IEx.Case	capture_iex	1	16	iex/iex/interaction_test.exs:15:12
-nothing	ref	IEx.Case	capture_iex	4	2	iex/iex/interaction_test.exs:83:12
-nothing	ref	IEx.Case	capture_iex	2	2	iex/iex/interaction_test.exs:105:12
-nothing	ref	IEx.Case	capture_iex	3	3	iex/iex/interaction_test.exs:121:12
 nothing	def	AtomTest	10	AtomTest:3
 nothing	def	Collectable.Kernel.ComprehensionTest.Pdict	1	Collectable.Kernel.ComprehensionTest.Pdict:12
 nothing	def	EnumTest	340	EnumTest:3

@@ -102,7 +102,9 @@ class Used : FileStructureNodeProvider<TreeElement>, ActionShortcutProvider {
                                         if (org.elixir_lang.psi.Module.`is`(call)) {
                                             /* `use <ALIAS>` calls `__using__/1` with no argument that could select
                                                a clause, and a head without a body runs nothing. */
-                                            val matchingClause = Using.definers(call)
+                                            val matchingClause = Using.definersReadFor(child.call(), call)
+                                                .filterIsInstance<Call>()
+                                                .filter { org.elixir_lang.psi.CallDefinitionClause.`is`(it) }
                                                 .singleOrNull { it.body() != null }
                                                 ?.let { CallDefinitionClause.fromCall(it) }
 

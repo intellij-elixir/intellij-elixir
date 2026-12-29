@@ -1,13 +1,25 @@
 package org.elixir_lang.expander
 
+import com.intellij.psi.PsiElement
 import org.elixir_lang.declaration.ArityKnowledge
 import org.elixir_lang.declaration.admits
 import org.elixir_lang.language_level.ElixirLanguageFeature.CURSOR_RAISES
 import org.elixir_lang.language_level.ElixirLanguageLevel
+import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 
 /** `elixir_import:special_form/2`: whether [name]/[arity] is a special form, which an `import` can't bring in. */
 internal fun specialForm(name: String, arity: Int, level: ElixirLanguageLevel): Boolean =
     specialFormArity(name, level)?.admits(arity) == true
+
+/**
+ * Whether [name] with nothing given to it is a special form, as `__MODULE__` is, and so no variable. `for`, `with` and
+ * `super` are variables there.
+ */
+internal fun isSpecialFormName(name: String?): Boolean = SPECIFIC_ARITY[name]?.admits(0) == true
+
+/** Whether [element] is a call written as such a name. The `__MODULE__` of `%__MODULE__{}` is no call. */
+internal fun isSpecialFormName(element: PsiElement): Boolean =
+    element is UnqualifiedNoArgumentsCall<*> && isSpecialFormName(element.functionName())
 
 /** The arities `elixir_import:special_form/2` takes [name] at, `null` where it is no special form. */
 internal fun specialFormArity(name: String, level: ElixirLanguageLevel): ArityKnowledge? =

@@ -1,8 +1,7 @@
 # Elixir 1.12.3	shard 7
 kind	sub-kind	outcome	label	count
-ref	imported_function	matched	clause	1303
+ref	imported_function	matched	clause	1621
 ref	imported_function	no use	none	2
-ref	imported_function	nothing	none	318
 ref	imported_macro	matched	clause	1948
 ref	imported_macro	no use	none	88
 ref	local_function	matched	clause	162

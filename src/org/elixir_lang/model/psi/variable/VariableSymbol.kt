@@ -18,6 +18,7 @@ import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.expander.isSpecialFormName
 import org.elixir_lang.heex.TemplateBindings
 import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.model.psi.placeInAncestor
@@ -35,6 +36,7 @@ import org.elixir_lang.psi.impl.declarations.UseScopeImpl
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
+import org.elixir_lang.psi.scope.variable.ArgumentPattern
 import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.psi.scope.variable.MultiResolve
 import org.elixir_lang.reference.CaptureNameArity
@@ -240,33 +242,31 @@ class VariableSymbol(
         /**
          * Whether [element] can be a variable: a bare name, a variable or the receiver of `m[k]`. A bare name piped into,
          * given a `do` block or captured is a call, `x(v)` or `&x/1`, whatever variable shares its name. So is an option
-         * of a bitstring's segment, `<<x::x>>`.
+         * of a bitstring's segment, `<<x::x>>`, and `__MODULE__` is a special form.
          */
         @RequiresReadLock
         fun isOccurrence(element: PsiElement): Boolean =
-            (element is UnqualifiedNoArgumentsCall<*> && element.resolvedFinalArity() == 0 &&
-                CaptureNameArity.of(element) == null &&
-                !org.elixir_lang.reference.Callable.isBitStreamSegmentOption(element)) ||
-                element is ElixirVariable ||
-                element is UnqualifiedBracketOperation
+            when (element) {
+                is UnqualifiedNoArgumentsCall<*> ->
+                    element.resolvedFinalArity() == 0 && CaptureNameArity.of(element) == null &&
+                        !org.elixir_lang.reference.Callable.isBitStreamSegmentOption(element)
+                is ElixirVariable, is UnqualifiedBracketOperation -> true
+                else -> false
+            } && !isSpecialFormName(variableName(element))
 
         @RequiresReadLock
         fun classify(element: PsiElement): Kind? {
             if (!isOccurrence(element)) return null
-            val name = variableName(element) ?: return null
 
             return when {
-                // the receiver of `m[k]` reads `m`
-                element is UnqualifiedBracketOperation ->
-                    if (name == org.elixir_lang.reference.Callable.IGNORED) Kind.IGNORED else Kind.VARIABLE
                 org.elixir_lang.reference.Callable.isIgnored(element) ->
                     Kind.IGNORED
-                org.elixir_lang.reference.Callable.isParameter(element) || org.elixir_lang.reference.Callable.isParameterWithDefault(element) ->
+                // the receiver of `m[k]` reads `m`
+                element is UnqualifiedBracketOperation -> Kind.VARIABLE
+                org.elixir_lang.reference.Callable.isParameter(element) ->
                     Kind.PARAMETER
-                org.elixir_lang.reference.Callable.isVariable(element) ->
+                element is ElixirVariable || org.elixir_lang.reference.Callable.isVariable(element) ->
                     Kind.VARIABLE
-                element is ElixirVariable ->
-                    if ((variableName(element) ?: "").startsWith("_")) Kind.IGNORED else Kind.VARIABLE
                 else -> null
             }
         }
@@ -274,10 +274,6 @@ class VariableSymbol(
         @RequiresReadLock
         fun isDeclaration(call: Call): Boolean = isDeclaration(call as PsiElement)
 
-        /**
-         * A pattern binds what it writes; elsewhere only the left of a match binds, and then only when the
-         * nearest match does not read the name on its right.
-         */
         @RequiresReadLock
         fun isDeclaration(element: PsiElement): Boolean {
             if (classify(element) == null || DeclaringForm.named(element) != null) return false
@@ -287,13 +283,17 @@ class VariableSymbol(
             return isVariableDeclaration(element)
         }
 
-        /** A read of the match is already ruled out, so a match enclosing [element] within its definition binds it. */
+        /**
+         * A read of the match is already ruled out, so a match enclosing [element] within its definition binds it, as
+         * does a macro's argument that assigns.
+         */
         @RequiresReadLock
         private fun isVariableDeclaration(element: PsiElement): Boolean =
-            BindingPattern.pinOf(element) == null &&
+            BindingPattern.pinOf(element) == null && (
                 generateSequence(element) { it.parent }
                     .takeWhile { it !is PsiFile && !(it is Call && CallDefinitionClause.`is`(it)) }
-                    .any { it is Match }
+                    .any { it is Match } || ArgumentPattern.assigning(element) != null
+                )
 
         @RequiresReadLock
         fun isHead(element: PsiElement): Boolean {

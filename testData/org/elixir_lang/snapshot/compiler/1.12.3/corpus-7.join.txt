@@ -1,7 +1,7 @@
-ref	matched	4587
+ref	matched	4905
 ref	no use	205
 ref	other	16
-ref	nothing	342
+ref	nothing	24
 alias	matched	1465
 alias	no use	5
 alias	other	37
@@ -12,18 +12,14 @@ declaration	matched	62
 declaration	nothing	39
 no use	ref	Kernel	sigil_r	2	33	elixir/config/reader_test.exs:48:18
 other	alias	Rename	1	elixir/file_test.exs:23:13
-nothing	ref	PathHelpers	tmp_path	1	193	elixir/file_test.exs:52:14
 no use	ref	Kernel	to_string	1	41	elixir/file_test.exs:165:32
-nothing	ref	PathHelpers	fixture_path	1	89	elixir/file_test.exs:340:13
 other	alias	Cp	1	elixir/file_test.exs:374:13
 no use	ref	Kernel	is_binary	1	2	elixir/file_test.exs:635:33
 other	alias	Queries	1	elixir/file_test.exs:738:13
-nothing	ref	PathHelpers	fixture_path	0	7	elixir/file_test.exs:749:27
 other	alias	OpenReadWrite	1	elixir/file_test.exs:787:13
 other	alias	Mkdir	1	elixir/file_test.exs:940:13
 other	alias	Rm	1	elixir/file_test.exs:1093:13
 nothing	ref	:file	make_symlink	2	1	elixir/file_test.exs:1222:12
-nothing	ref	PathHelpers	windows?	0	4	elixir/file_test.exs:1224:36
 nothing	ref	:file	native_name_encoding	0	1	elixir/file_test.exs:1872:11
 nothing	ref	:erlang	universaltime	0	1	elixir/file_test.exs:1922:42
 nothing	alias	Foo	5	elixir/inspect_test.exs:28:20
@@ -102,11 +98,6 @@ other	ref	:erlang	unlink	1	1	iex/iex/info_test.exs:144:12
 other	ref	:erlang	exit	2	1	iex/iex/info_test.exs:151:12
 nothing	ref	:gen_udp	open	1	1	iex/iex/info_test.exs:156:27
 nothing	ref	:gen_udp	close	1	1	iex/iex/info_test.exs:158:19
-nothing	ref	ExUnit.CaptureIO	capture_io	2	1	iex/iex/interaction_test.exs:7:12
-nothing	ref	IEx.Case	capture_iex	1	16	iex/iex/interaction_test.exs:15:12
-nothing	ref	IEx.Case	capture_iex	4	2	iex/iex/interaction_test.exs:83:12
-nothing	ref	IEx.Case	capture_iex	2	2	iex/iex/interaction_test.exs:105:12
-nothing	ref	IEx.Case	capture_iex	3	4	iex/iex/interaction_test.exs:121:12
 other	alias	EchoParser	1	iex/iex/interaction_test.exs:162:15
 nothing	def	AtomTest	10	AtomTest:3
 nothing	def	Collectable.Kernel.ComprehensionTest.Pdict	1	Collectable.Kernel.ComprehensionTest.Pdict:12

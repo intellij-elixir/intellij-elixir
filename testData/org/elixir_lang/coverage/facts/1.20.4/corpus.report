@@ -1,9 +1,9 @@
 # Elixir 1.20.4
 kind	sub-kind	outcome	label	count
-ref	imported_function	matched	clause	29108
+ref	imported_function	matched	clause	29583
 ref	imported_function	matched	delegation	11
 ref	imported_function	no use	none	115
-ref	imported_function	nothing	none	487
+ref	imported_function	nothing	none	12
 ref	imported_macro	matched	clause	29676
 ref	imported_macro	no use	none	4929
 ref	imported_macro	other	none	391

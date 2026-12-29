@@ -2,7 +2,6 @@ package org.elixir_lang.model.psi.variable
 
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.PlatformTestCase
-import org.elixir_lang.psi.UnqualifiedBracketOperation
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 
 /** Which side of `<-` binds does not depend on a match enclosing the whole generator. */
@@ -18,16 +17,6 @@ class VariableSymbolDeclarationTest : PlatformTestCase() {
 
     fun testGeneratorEnumerableIsARead() =
         assertDeclaration("for item <- <caret>items, do: item\n", false)
-
-    fun testAnUnderscorePrefixedBracketReceiverIsAVariableLikeAnyOtherRead() {
-        myFixture.configureByText("declaration.ex", "_m = %{}\ny = <caret>_m[:k]\n")
-        val receiver = PsiTreeUtil.getParentOfType(
-            myFixture.file.findElementAt(myFixture.caretOffset),
-            UnqualifiedBracketOperation::class.java
-        )!!
-
-        assertEquals(VariableSymbol.Kind.VARIABLE, VariableSymbol.classify(receiver))
-    }
 
     fun testANameWrittenOnTheLineUnderItsPinIsNotADeclaration() =
         assertDeclaration("x = 1\n^\n<caret>x = 2\n", false)

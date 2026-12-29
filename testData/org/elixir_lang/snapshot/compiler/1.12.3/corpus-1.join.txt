@@ -1,7 +1,7 @@
-ref	matched	3970
+ref	matched	4017
 ref	no use	293
 ref	other	20
-ref	nothing	100
+ref	nothing	53
 alias	matched	870
 alias	other	33
 alias	nothing	18
@@ -83,12 +83,10 @@ other	alias	MyGenServer	1	logger/logger/translator_test.exs:4:13
 other	alias	MyGenEvent	1	logger/logger/translator_test.exs:30:13
 other	alias	MyBridge	1	logger/logger/translator_test.exs:58:13
 other	ref	:erlang	exit	2	9	logger/logger/translator_test.exs:67:14
-nothing	ref	Logger.Case	capture_log	2	39	logger/logger/translator_test.exs:105:12
 nothing	ref	:gen_event	start	0	2	logger/logger/translator_test.exs:255:28
 nothing	ref	:gen_event	add_handler	3	3	logger/logger/translator_test.exs:256:21
 nothing	ref	:gen_event	call	3	3	logger/logger/translator_test.exs:259:24
 nothing	ref	:gen_event	start	1	1	logger/logger/translator_test.exs:273:28
-nothing	ref	Logger.Case	capture_log	1	8	logger/logger/translator_test.exs:311:12
 nothing	ref	:proc_lib	spawn_link	3	4	logger/logger/translator_test.exs:520:20
 nothing	ref	:supervisor_bridge	start_link	2	2	logger/logger/translator_test.exs:959:45
 other	alias	WeirdFunctionNamesGenServer	3	logger/logger/translator_test.exs:1004:15

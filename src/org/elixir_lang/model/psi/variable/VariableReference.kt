@@ -6,7 +6,6 @@ import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElement
 import com.intellij.psi.util.PsiTreeUtil
-import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.UnqualifiedBracketOperation
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.operation.Match
@@ -45,13 +44,7 @@ class VariableReference(
                 if (symbols.isNotEmpty()) return symbols
             }
 
-            val parameterFallback = functionHeadParameterSymbols(element, name)
-            if (parameterFallback.isNotEmpty()) return parameterFallback
-
-            val matchFallback = pinMatchRightSideSymbols(element, name)
-            if (matchFallback.isNotEmpty()) return matchFallback
-
-            return emptyList()
+            return pinMatchRightSideSymbols(element, name)
         }
 
         @RequiresReadLock
@@ -60,22 +53,6 @@ class VariableReference(
                 ?: generateSequence(resolved) { it.parent }
                     .filterIsInstance<Call>()
                     .firstNotNullOfOrNull { call -> VariableSymbol.fromDeclaration(call) }
-
-        @RequiresReadLock
-        private fun functionHeadParameterSymbols(element: PsiElement, name: String): List<VariableSymbol> {
-            val definitionClause = generateSequence(element) { it.parent }
-                .filterIsInstance<Call>()
-                .firstOrNull { call -> CallDefinitionClause.`is`(call) }
-                ?: return emptyList()
-            val head = CallDefinitionClause.head(definitionClause) ?: return emptyList()
-
-            return PsiTreeUtil.findChildrenOfType(head, Call::class.java)
-                .asSequence()
-                .filter { call -> VariableSymbol.variableName(call) == name }
-                .mapNotNull { call -> VariableSymbol.fromDeclaration(call) }
-                .distinct()
-                .toList()
-        }
 
         @RequiresReadLock
         private fun pinMatchRightSideSymbols(element: PsiElement, name: String): List<VariableSymbol> {

@@ -11,8 +11,6 @@ import com.intellij.psi.stubs.StubIndex
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.*
-import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.ex_unit.Assertions
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.previousSiblingExpression
 import org.elixir_lang.psi.impl.ProcessDeclarationsImpl.DECLARING_SCOPE
@@ -49,6 +47,9 @@ class MultiResolve(private val name: String, private val incompleteCode: Boolean
             resolveResultList.add(VisitedElementSetResolveResult(element, validResult, state.visitedElementSet()))
             return
         }
+
+        // what a macro's argument reads is bound further out, where the walk goes on to
+        if (validResult && state.get(IS_ASSUMED) == true) return
 
         /* A read on the right of `=` declares its name only if nothing above binds it, so its earlier bindings are
            looked up: not when this is that lookup meeting the read again, and not for a prefix-named read, which is
@@ -102,11 +103,11 @@ class MultiResolve(private val name: String, private val incompleteCode: Boolean
         private fun resolveBefore(
             name: String,
             incompleteCode: Boolean,
-            match: Match,
+            match: PsiElement,
             element: PsiElement,
             state: ResolveState
         ): List<VisitedElementSetResolveResult> {
-            val expression = previousExpression(match, state)
+            val expression = previousExpression(match)
             val searchState = ResolveState.initial()
                 .put(ENTRANCE, match)
                 .putInitialVisitedElement(match)
@@ -131,15 +132,16 @@ class MultiResolve(private val name: String, private val incompleteCode: Boolean
             }
 
         /**
-         * The declarations of [name] that a read placed just before [declaration]'s match resolves to: what an
-         * assignment there rebinds. Empty when [declaration] is not bound by a match.
+         * The declarations of [name] that a read placed just before [declaration]'s match, or the macro that assigns it,
+         * resolves to: what an assignment there rebinds. Empty when neither binds [declaration].
          */
         @RequiresReadLock
         fun earlierBindings(name: String, declaration: PsiElement): List<PsiElement> {
-            val match = PsiTreeUtil.getContextOfType(declaration, Match::class.java) ?: return emptyList()
-            val state = ResolveState.initial().put(ENTRANCE, match).putInitialVisitedElement(match)
+            val match = ArgumentPattern.assigning(declaration)?.call
+                ?: PsiTreeUtil.getContextOfType(declaration, Match::class.java)
+                ?: return emptyList()
 
-            return resolveBefore(name, false, match, declaration, state)
+            return resolveBefore(name, false, match, declaration, ResolveState.initial())
                 .mapNotNull { result -> result.element.takeIf { result.isValidResult } }
         }
 
@@ -200,18 +202,18 @@ class MultiResolve(private val name: String, private val incompleteCode: Boolean
         }
 
         @Contract(pure = true)
-        private fun previousExpression(element: PsiElement, state: ResolveState): PsiElement =
-            previousSiblingExpression(element) ?: previousParentExpression(element, state)
+        private fun previousExpression(element: PsiElement): PsiElement =
+            previousSiblingExpression(element) ?: previousParentExpression(element)
 
         @Contract(pure = true)
-        private fun previousParentExpression(element: PsiElement, state: ResolveState): PsiElement {
+        private fun previousParentExpression(element: PsiElement): PsiElement {
             var expression = element
             do {
                 expression = expression.parent
             } while (expression is Arguments ||
                     expression is ElixirDoBlock ||
                     expression is ElixirStab ||
-                    expression is ElixirStabBody || (expression is Call && Assertions.isChild(expression, state)))
+                    expression is ElixirStabBody)
             return expression
         }
     }

@@ -1,7 +1,7 @@
-ref	matched	3260
+ref	matched	3505
 ref	no use	220
 ref	other	25
-ref	nothing	341
+ref	nothing	96
 alias	matched	876
 alias	other	10
 alias	nothing	65
@@ -39,9 +39,6 @@ other	ref	:erlang	time_offset	0	1	elixir/system_test.exs:205:29
 other	ref	:erlang	unique_integer	0	1	elixir/system_test.exs:219:29
 other	ref	:erlang	unique_integer	1	3	elixir/system_test.exs:220:18
 nothing	alias	Sample2	10	iex/iex/helpers_test.exs:8:51
-nothing	ref	IEx.Case	capture_iex	1	55	iex/iex/helpers_test.exs:12:14
-nothing	ref	IEx.Case	capture_iex	3	5	iex/iex/helpers_test.exs:16:18
-nothing	ref	ExUnit.CaptureIO	capture_io	1	85	iex/iex/helpers_test.exs:108:14
 nothing	ref	:code	lib_dir	2	1	iex/iex/helpers_test.exs:145:24
 nothing	alias	Foo	1	iex/iex/helpers_test.exs:271:24
 nothing	ref	:os	type	0	2	iex/iex/helpers_test.exs:294:15
@@ -58,7 +55,6 @@ nothing	alias	OptionalCallbacks	3	iex/iex/helpers_test.exs:827:37
 nothing	alias	HiddenCallbacks	3	iex/iex/helpers_test.exs:856:37
 nothing	alias	TypeSample	11	iex/iex/helpers_test.exs:884:37
 no use	ref	String	trim	1	1	iex/iex/helpers_test.exs:1021:23
-nothing	ref	ExUnit.CaptureIO	capture_io	2	4	iex/iex/helpers_test.exs:1043:9
 nothing	ref	Sample	run	0	14	iex/iex/helpers_test.exs:1117:15
 nothing	ref	Sample2	hello	0	3	iex/iex/helpers_test.exs:1149:23
 nothing	ref	:sample	hello	0	7	iex/iex/helpers_test.exs:1173:16
@@ -68,15 +64,11 @@ nothing	ref	:code	purge	1	1	iex/iex/helpers_test.exs:1467:12
 nothing	ref	:code	delete	1	1	iex/iex/helpers_test.exs:1468:19
 no use	ref	File	rm	1	1	iex/iex/helpers_test.exs:1480:24
 other	alias	MyBackend	1	logger/logger_test.exs:10:13
-nothing	ref	Logger.Case	msg	1	15	logger/logger_test.exs:39:5
-nothing	ref	Logger.Case	capture_log	1	56	logger/logger_test.exs:46:12
 nothing	ref	Logger	debug	2	9	logger/logger_test.exs:47:27
 nothing	alias	UnknownBackend	1	logger/logger_test.exs:62:34
 nothing	ref	:gen_event	call	3	4	logger/logger_test.exs:69:24
-nothing	ref	Logger.Case	wait_for_handler	2	5	logger/logger_test.exs:70:14
 other	alias	PerModuleLevels	1	logger/logger_test.exs:152:15
 nothing	ref	Logger	debug	1	2	logger/logger_test.exs:164:36
-nothing	ref	Logger.Case	capture_log	2	19	logger/logger_test.exs:169:12
 nothing	alias	CustomTest	1	logger/logger_test.exs:215:71
 nothing	ref	Logger	info	2	3	logger/logger_test.exs:374:29
 nothing	ref	Logger	warning	2	3	logger/logger_test.exs:388:29
@@ -93,7 +85,6 @@ nothing	ref	:logger	get_handler_config	1	1	logger/logger_test.exs:630:48
 nothing	ref	:sys	suspend	1	1	logger/logger_test.exs:646:13
 nothing	ref	Logger	warning	1	1	logger/logger_test.exs:647:35
 nothing	ref	:sys	resume	1	2	logger/logger_test.exs:648:13
-nothing	ref	Logger.Case	wait_for_logger	0	1	logger/logger_test.exs:668:5
 nothing	ref	:application_controller	config_change	1	1	logger/logger_test.exs:674:35
 nothing	ref	:logger	set_module_level	2	2	logger/logger_test.exs:691:14
 nothing	ref	Logger	info	1	3	logger/logger_test.exs:692:38

@@ -24,6 +24,17 @@ class VariableResolvesFromMatchRightOperandTest : PlatformTestCase() {
     fun testAPrefixNamedReadOnTheRightStaysACandidateWhenTheSearchedNameIsBound() =
         assertResolvesInIncompleteCode("x = 1\nw = xy\nz = <caret>x\n", "x in x = 1", "xy in w = xy (candidate)")
 
+    /** `__CALLER__` binds nothing in a `quote`, as it binds nothing anywhere else. */
+    fun testAnUnfinishedNameIsGivenNoSpecialFormThatAQuoteAssigns() {
+        myFixture.addFileToProject(
+            "macros.ex",
+            "defmodule Macros do\n  defmacro a, do: quote(do: env = __CALLER__)\n" +
+                "  defmacro b, do: quote(do: __CALLED = 1)\nend\n"
+        )
+
+        assertResolvesInIncompleteCode("<caret>__CALL\n", "__CALLED in __CALLED = 1 (candidate)")
+    }
+
     private fun assertResolvesToBinding(text: String) {
         myFixture.configureByText("match.ex", text)
         val reference = myFixture.file.findReferenceAt(myFixture.caretOffset) as PsiPolyVariantReference

@@ -1,7 +1,7 @@
-ref	matched	8871
+ref	matched	8881
 ref	no use	660
 ref	other	301
-ref	nothing	66
+ref	nothing	56
 alias	matched	2408
 alias	nothing	38
 def	matched	72
@@ -65,10 +65,6 @@ nothing	ref	:erlang	yield	0	1	elixir/registry_test.exs:244:13
 nothing	alias	MissingModule	1	ex_unit/ex_unit_test.exs:304:10
 no use	ref	ExUnit	run	0	1	ex_unit/ex_unit_test.exs:374:33
 nothing	ref	:proc_lib	get_label	1	1	ex_unit/ex_unit_test.exs:1264:23
-nothing	ref	ExUnit.CaptureIO	capture_io	1	1	iex/iex/server_test.exs:14:14
-nothing	ref	IEx.Case	capture_iex	3	2	iex/iex/server_test.exs:20:14
-nothing	ref	IEx.Case	capture_iex	1	1	iex/iex/server_test.exs:26:14
-nothing	ref	ExUnit.CaptureIO	capture_io	2	6	iex/iex/server_test.exs:43:14
 nothing	ref	:erlang	trace	3	2	iex/iex/server_test.exs:204:13
 nothing	ref	:erlang	trace_pattern	3	1	iex/iex/server_test.exs:206:13
 nothing	def	CharlistTest	6	CharlistTest:7

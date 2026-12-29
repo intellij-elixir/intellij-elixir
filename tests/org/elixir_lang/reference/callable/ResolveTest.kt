@@ -8,6 +8,7 @@ import com.intellij.psi.PsiReference
 import com.intellij.psi.impl.source.resolve.reference.impl.PsiMultiReference
 import org.elixir_lang.code_insight.lineAt
 import org.elixir_lang.declaration.ExpanderSettingTestCase
+import org.elixir_lang.declaration.eachExpander
 import org.elixir_lang.documentation.quickDocumentationAtCaret
 import org.elixir_lang.reference.CallDefinitionClause
 import org.elixir_lang.reference.Callable
@@ -462,6 +463,48 @@ class ResolveTest : ExpanderSettingTestCase() {
         assertNull(myFixture.quickDocumentationAtCaret(project))
     }
 
+    fun testAVariableBoundByAnAssignedMacroCallBesideAFunctionOfItsNameHasNoDocumentation() {
+        val bodies = listOf(
+            "y = destructure([x], [1])\n    <caret>x",
+            "msg = assert_receive {:m, x}\n    <caret>x",
+            "ok? = match?({:ok, x} when <caret>x > 1, v)\n    ok?",
+        )
+
+        eachExpander(module, testRootDisposable) {
+            val documented = bodies.filter { body ->
+                myFixture.configureByText(
+                    "m.ex",
+                    "defmodule M do\n  import ExUnit.Assertions\n\n  @doc \"Doc of x/0.\"\n  def x, do: 1\n\n  def run(v) do\n    $body\n  end\nend\n"
+                )
+                myFixture.quickDocumentationAtCaret(project) != null
+            }
+
+            assertEquals(emptyList<String>(), documented)
+        }
+    }
+
+    /** Elixir reads a segment's built-in type before any function of its name. */
+    fun testABitstringSegmentsTypeBesideAFunctionOfItsNameHasNoDocumentation() {
+        val bodies = listOf(
+            "fn <<b::<caret>binary>> -> b end",
+            "fn <<(b::<caret>binary)>> -> b end",
+            "for <<b::<caret>binary <- v>>, do: b",
+            "for <<(b::<caret>binary) <- v>>, do: b",
+        )
+
+        eachExpander(module, testRootDisposable) {
+            val documented = bodies.filter { body ->
+                myFixture.configureByText(
+                    "m.ex",
+                    "defmodule M do\n  @doc \"Doc of binary/0.\"\n  def binary, do: 1\n\n  def run(v) do\n    $body\n  end\nend\n"
+                )
+                myFixture.quickDocumentationAtCaret(project) != null
+            }
+
+            assertEquals(emptyList<String>(), documented)
+        }
+    }
+
     /** A call in a macro's `do` block resolves to a function the macro's `quote` defines before `unquote(block)`. */
     fun testACallInAMacrosDoBlockResolvesToTheFunctionItsQuoteDefinesControl() =
         assertResolvesToTheInjectedHelper("defmacro with_helpers(x, do: block) do")
@@ -470,10 +513,19 @@ class ResolveTest : ExpanderSettingTestCase() {
     fun testACallInAMacrosDoBlockResolvesToTheFunctionItsQuoteDefinesWithABracketedHead() =
         assertResolvesToTheInjectedHelper("defmacro with_helpers(x, [do: block]) do")
 
-    private fun assertResolvesToTheInjectedHelper(head: String) {
+    /** The macro's body, and its `quote`'s, are read written with `do:` too. */
+    fun testACallInAMacrosDoBlockResolvesToTheFunctionItsQuoteDefinesWithAKeywordBody() =
+        assertResolvesToTheInjectedHelper("defmacro with_helpers(x, do: block), do: (", end = ")")
+
+    fun testACallInAMacrosDoBlockResolvesToTheFunctionItsKeywordQuoteDefines() =
+        assertResolvesToTheInjectedHelper("defmacro with_helpers(x, do: block) do", quote = "quote do: (", endQuote = ")")
+
+    private fun assertResolvesToTheInjectedHelper(
+        head: String, end: String = "end", quote: String = "quote do", endQuote: String = "end"
+    ) {
         myFixture.configureByText(
             "m.ex",
-            "defmodule Macros do\n  $head\n    quote do\n      def injected_helper(a), do: a\n      unquote(block)\n    end\n  end\nend\n\n" +
+            "defmodule Macros do\n  $head\n    $quote\n      def injected_helper(a), do: a\n      unquote(block)\n    $endQuote\n  $end\nend\n\n" +
                 "defmodule UsesMacro do\n  import Macros\n\n  with_helpers 1 do\n    def inside, do: <caret>injected_helper(1)\n  end\nend\n"
         )
 

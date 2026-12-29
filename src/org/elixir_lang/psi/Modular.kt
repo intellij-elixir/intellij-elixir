@@ -28,7 +28,6 @@ object Modular {
     ): Boolean =
         when (modular) {
             is Call -> callDefinitionClauseCallWhile(modular, resolveState, function)
-            is BeamModule -> callDefinitionClauseCallWhile(modular, resolveState, function)
             else -> true
         }
 

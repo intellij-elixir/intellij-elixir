@@ -1,7 +1,7 @@
-ref	matched	2443
+ref	matched	2471
 ref	no use	446
 ref	other	4
-ref	nothing	79
+ref	nothing	51
 alias	matched	520
 alias	nothing	19
 def	matched	19
@@ -30,7 +30,6 @@ nothing	ref	:code	purge	1	1	elixir/module/types/integration_test.exs:728:13
 nothing	ref	:code	delete	1	1	elixir/module/types/integration_test.exs:729:13
 nothing	ref	:beam_lib	chunks	2	1	elixir/module/types/integration_test.exs:742:60
 nothing	ref	:erlang	binary_to_term	1	2	elixir/module/types/integration_test.exs:743:48
-nothing	ref	ExUnit.SampleCase	hello	0	1	ex_unit/ex_unit/case_template_test.exs:61:12
 nothing	alias	SomethingElse	1	ex_unit/ex_unit/diff_test.exs:147:30
 no use	ref	Kernel	sigil_D	2	14	ex_unit/ex_unit/diff_test.exs:618:7
 no use	ref	Kernel	sigil_U	2	1	ex_unit/ex_unit/diff_test.exs:638:12
@@ -43,7 +42,6 @@ other	ref	:erlang	unique_integer	0	1	ex_unit/ex_unit/failures_manifest_test.exs:
 other	ref	:erlang	unregister	1	1	logger/logger/backends/console_test.exs:26:15
 nothing	ref	:gen_event	add_handler	3	1	logger/logger/backends/console_test.exs:28:25
 nothing	ref	Logger	debug	1	13	logger/logger/backends/console_test.exs:41:21
-nothing	ref	Logger.Case	capture_log	1	27	logger/logger/backends/console_test.exs:49:12
 nothing	ref	Logger	debug	2	2	logger/logger/backends/console_test.exs:64:37
 nothing	alias	Foo	1	logger/logger/backends/console_test.exs:64:67
 nothing	ref	Logger	info	1	3	logger/logger/backends/console_test.exs:136:37

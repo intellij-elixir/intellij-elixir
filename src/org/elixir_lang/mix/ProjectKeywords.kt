@@ -14,7 +14,7 @@ import org.elixir_lang.NameArity
 import org.elixir_lang.beam.decompiler.ParameterText
 import org.elixir_lang.declaration.branchCandidates
 import org.elixir_lang.expander.LexicalAliases
-import org.elixir_lang.expander.specialForm
+import org.elixir_lang.expander.isSpecialFormName
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.AtomName
@@ -36,10 +36,9 @@ import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.bodyIsOwnScope
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.runsInOwnScope
 import org.elixir_lang.psi.operation.InMatch
-import org.elixir_lang.psi.operation.Infix
-import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.Two
 import org.elixir_lang.psi.operation.When
+import org.elixir_lang.psi.scope.variable.ArgumentPattern
 import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 
@@ -453,19 +452,16 @@ private fun isMixEnv(argument: PsiElement): Boolean =
 @RequiresReadLock
 private fun chosenEnv(clause: Call, arguments: List<Argument>): String? =
     given(clause, arguments, env = null)
-        ?.let { given -> envs(given, ElixirLanguageLevelResolver.languageLevelFor(clause)).singleOrNull() as? OtpErlangAtom }
+        ?.let { given -> envs(given).singleOrNull() as? OtpErlangAtom }
         ?.atomValue()
 
 /** What each parameter of [clause] that is a variable holds where it is called with [arguments] in [env], where that is known. */
 @RequiresReadLock
-private fun parameterValues(clause: Call, arguments: List<Argument>, env: String?): Map<String, Argument> {
-    val level = ElixirLanguageLevelResolver.languageLevelFor(clause)
-
-    return given(clause, arguments, env).orEmpty()
+private fun parameterValues(clause: Call, arguments: List<Argument>, env: String?): Map<String, Argument> =
+    given(clause, arguments, env).orEmpty()
         .filter { (_, argument) -> argument.atom || argument.value != null }
-        .mapNotNull { (parameter, argument) -> variableName(parameter, level)?.let { it to argument } }
+        .mapNotNull { (parameter, argument) -> variableName(parameter)?.let { it to argument } }
         .toMap()
-}
 
 /**
  * Each parameter of [clause] with what it is given where it is called with [arguments] in [env], `null` for one not known:
@@ -543,7 +539,7 @@ private fun held(element: PsiElement, known: Known): Argument? {
     val name = element.stripAccessExpressionAndParentheses() as? UnqualifiedNoArgumentsCall<*> ?: return null
     val definition = enclosingDefinition(name) ?: return null
 
-    return variableName(name, ElixirLanguageLevelResolver.languageLevelFor(definition))
+    return variableName(name)
         ?.let(known.parameters::get)
         ?.takeUnless { isBoundInBody(name, definition) }
 }
@@ -578,12 +574,11 @@ private fun reached(clauses: List<Call>, arguments: List<Argument>, env: String?
 @RequiresReadLock
 private fun matches(clause: Call, arguments: List<Argument>, env: String?): Boolean? {
     val given = given(clause, arguments, env) ?: return null
-    val level = ElixirLanguageLevelResolver.languageLevelFor(clause)
-    val matched = given.map { (parameter, argument) -> matches(parameter, argument, level) } +
-        byVariable(given, level).filter { it.size > 1 }.map(::areOneTerm)
+    val matched = given.map { (parameter, argument) -> matches(parameter, argument) } +
+        byVariable(given).filter { it.size > 1 }.map(::areOneTerm)
 
     return when {
-        false in matched || envs(given, level).size > 1 -> false
+        false in matched || envs(given).size > 1 -> false
         null in matched -> null
         else -> true
     }
@@ -591,8 +586,8 @@ private fun matches(clause: Call, arguments: List<Argument>, env: String?): Bool
 
 /** The arguments of [given] each variable is given, `_` aside, which binds nothing. */
 @RequiresReadLock
-private fun byVariable(given: List<Pair<PsiElement, Argument>>, level: ElixirLanguageLevel): Collection<List<Argument>> =
-    given.groupBy({ (parameter, _) -> variableName(parameter, level) }, { (_, argument) -> argument })
+private fun byVariable(given: List<Pair<PsiElement, Argument>>): Collection<List<Argument>> =
+    given.groupBy({ (parameter, _) -> variableName(parameter) }, { (_, argument) -> argument })
         .filterKeys { it != null && it != "_" }
         .values
 
@@ -601,9 +596,9 @@ private fun byVariable(given: List<Pair<PsiElement, Argument>>, level: ElixirLan
  * given to a variable it is given to as well.
  */
 @RequiresReadLock
-private fun envs(given: List<Pair<PsiElement, Argument>>, level: ElixirLanguageLevel): List<OtpErlangObject> =
+private fun envs(given: List<Pair<PsiElement, Argument>>): List<OtpErlangObject> =
     (given.mapNotNull { (parameter, argument) -> literal(parameter)?.takeIf { argument.isMixEnv } } +
-        byVariable(given, level).filter { held -> held.any { it.isMixEnv } }.flatten().mapNotNull { it.value }).distinct()
+        byVariable(given).filter { held -> held.any { it.isMixEnv } }.flatten().mapNotNull { it.value }).distinct()
 
 /** Whether [arguments] are equal, as two `Mix.env()`s are; `null` where that depends on one whose value isn't known. */
 private fun areOneTerm(arguments: List<Argument>): Boolean? = when {
@@ -613,26 +608,26 @@ private fun areOneTerm(arguments: List<Argument>): Boolean? = when {
 }
 
 /**
- * Whether [parameter] matches [argument], read at [level]: a literal compares by value, an atom fails a pattern that
+ * Whether [parameter] matches [argument]: a literal compares by value, an atom fails a pattern that
  * can't be one ([Destructure.canMatchAnAtom]), and a variable matches anything; `null` where that depends on what the
  * pattern or the argument is bound to.
  */
 @RequiresReadLock
-private fun matches(parameter: PsiElement, argument: Argument, level: ElixirLanguageLevel): Boolean? {
+private fun matches(parameter: PsiElement, argument: Argument): Boolean? {
     if (argument.atom && !Destructure.canMatchAnAtom(parameter)) return false
     val pattern = quoted(parameter) ?: return null
 
     return when {
         isLiteral(pattern) -> argument.value?.let { it == pattern }
-        isVariable(pattern, level) -> true
+        isVariable(pattern) -> true
         else -> null
     }
 }
 
-/** The name of the variable [parameter] is, read at [level]; `null` where it is no variable. */
+/** The name of the variable [parameter] is; `null` where it is no variable. */
 @RequiresReadLock
-private fun variableName(parameter: PsiElement, level: ElixirLanguageLevel): String? =
-    quoted(parameter)?.takeIf { isVariable(it, level) }?.let { ((it as OtpErlangTuple).elementAt(0) as OtpErlangAtom).atomValue() }
+private fun variableName(parameter: PsiElement): String? =
+    quoted(parameter)?.takeIf(::isVariable)?.let { ((it as OtpErlangTuple).elementAt(0) as OtpErlangAtom).atomValue() }
 
 /** The patterns of the parameters of a definition's [head], its guard and any default value (`env \\ :prod`) aside. */
 @RequiresReadLock
@@ -647,8 +642,8 @@ private fun writtenParameters(head: PsiElement?): List<PsiElement> =
 private fun default(parameter: PsiElement): PsiElement? = parameter.takeIf { it.isDefaultArgument() }?.let { (it as InMatch).rightOperand() }
 
 /** `_` and any other variable, but not `__MODULE__` or another special form written so, which is replaced by its value. */
-private fun isVariable(quoted: OtpErlangObject, level: ElixirLanguageLevel): Boolean =
-    Macro.isVariable(quoted) && !specialForm(((quoted as OtpErlangTuple).elementAt(0) as OtpErlangAtom).atomValue(), 0, level)
+private fun isVariable(quoted: OtpErlangObject): Boolean =
+    Macro.isVariable(quoted) && !isSpecialFormName(((quoted as OtpErlangTuple).elementAt(0) as OtpErlangAtom).atomValue())
 
 /** [element] quoted, where it is a literal this compares by value: an atom, an integer or a string. */
 @RequiresReadLock
@@ -676,28 +671,30 @@ private fun calledFunction(call: Call): NameArity? =
 
 /**
  * Whether the bare [name], in the function definition that holds it, is bound before it: by the definition's
- * parameters, by the head of a clause that holds it, as `else deps -> [deps: deps]` binds it, or by a match that every
- * clause or scope holding it also holds ([isClauseOrScope]), a `with` or `for` clause's `<-` binding as a match does,
- * and never in the `else` of a `with` whose clauses hold it ([withOfElse]) or in another element of a list
- * ([isInOneList]). A pattern binds at any depth (`{deps, _} = ...`, `a = deps = ...`). A name read, as a `cond`
- * clause's condition, a guard or a `^` pin reads it, binds nothing ([BindingPattern.binds]). [parameters] are all the
- * head binds in the body: Elixir expands a parameter's default value apart from it.
+ * parameters, by the head of a clause that holds it, as `else deps -> [deps: deps]` binds it, or by a match, or a
+ * macro's argument that reaches it ([ArgumentPattern]), that every clause or scope holding it also holds
+ * ([isClauseOrScope]), a `with` or `for` clause's `<-` binding as a match does, and never in the `else` of a `with`
+ * whose clauses hold it ([withOfElse]) or in another element of a list ([isInOneList]). A pattern binds at any depth
+ * (`{deps, _} = ...`, `a = deps = ...`). A name read, as a `cond` clause's condition, a guard or a `^` pin reads it,
+ * binds nothing ([BindingPattern.binds]). [parameters] are all the head binds in the body: Elixir expands a parameter's
+ * default value apart from it.
  */
 @RequiresReadLock
 private fun isBoundBefore(name: Call): Boolean {
     val definition = enclosingDefinition(name) ?: return false
 
-    return parameters(CallDefinitionClause.head(definition)).any { binds(it, name.functionName()) } || isBoundInBody(name, definition)
+    return parameters(CallDefinitionClause.head(definition))
+        .flatMap { PsiTreeUtil.collectElementsOfType(it, UnqualifiedNoArgumentsCall::class.java) }
+        .any { binds(it, name.functionName()) } || isBoundInBody(name, definition)
 }
 
 private fun enclosingDefinition(element: PsiElement): Call? =
     element.parents(withSelf = false).filterIsInstance<Call>().firstOrNull { CallDefinitionClause.`is`(it) }
 
-/** Whether [pattern] binds [variable], at any depth. */
+/** Whether [element] is [variable], written where that binds it. */
 @RequiresReadLock
-private fun binds(pattern: PsiElement?, variable: String?): Boolean =
-    PsiTreeUtil.collectElementsOfType(pattern, UnqualifiedNoArgumentsCall::class.java)
-        .any { it.functionName() == variable && BindingPattern.binds(it) }
+private fun binds(element: PsiElement, variable: String?): Boolean =
+    element is UnqualifiedNoArgumentsCall<*> && element.functionName() == variable && BindingPattern.binds(element)
 
 /** [isBoundBefore] in the body of [definition], whatever its parameters bind. */
 @RequiresReadLock
@@ -709,17 +706,21 @@ private fun isBoundInBody(name: Call, definition: Call): Boolean {
     val nameOffset = name.textOffset
     val head = CallDefinitionClause.head(definition)
 
-    return holdingName.filterIsInstance<ElixirStabOperation>().any { binds(it.leftOperand(), variable) } ||
-        definition.descendants { it !== head }
-            .filter { it is Match || it is InMatch }
-            .takeWhile { it.textOffset < nameOffset }
-            .any { match -> binds((match as Infix).leftOperand(), variable) && reaches(enclosing(match).toSet(), holdingName, level) }
+    return definition.descendants { it !== head }
+        .takeWhile { it.textRange.startOffset < nameOffset }
+        .filter { binds(it, variable) }
+        .any { bound ->
+            reaches(enclosing(bound).toSet(), holdingName, level) &&
+                enclosing(bound).filterIsInstance<Call>()
+                    .mapNotNull { ArgumentPattern.holding(it, bound) }
+                    .all { it.reaches(name) }
+        }
 }
 
 /**
- * Whether a match held by [holdingMatch] binds a name held by [holdingName]: no clause or scope holds the match but not
- * the name ([isClauseOrScope]), no `else` of a `with` holding the match holds the name ([withOfElse]), and the two
- * aren't in one list ([isInOneList]).
+ * Whether what [holdingMatch] holds binds a name held by [holdingName]: no clause or scope holds the one but not the
+ * other ([isClauseOrScope]), no `else` of a `with` holding the match holds the name ([withOfElse]), and the two aren't
+ * in one list ([isInOneList]).
  */
 private fun reaches(holdingMatch: Set<PsiElement>, holdingName: Set<PsiElement>, level: ElixirLanguageLevel): Boolean {
     val common = holdingName.firstOrNull { it in holdingMatch }
@@ -730,12 +731,14 @@ private fun reaches(holdingMatch: Set<PsiElement>, holdingName: Set<PsiElement>,
 }
 
 /**
- * Whether [common], the innermost element holding a match and a name, is in a list, with no call or block between them.
- * Elixir expands each element of a list from the variables before the list, so no element's match binds another's
- * name (`[{:b, a_dep = "~> 1.0"}, a_dep]`).
+ * Whether [common], the innermost element holding a match and a name, is in a list, with no call, clause or block
+ * between them. Elixir expands each element of a list from the variables before the list, so no element's match binds
+ * another's name (`[{:b, a_dep = "~> 1.0"}, a_dep]`).
  */
 private fun isInOneList(common: PsiElement): Boolean =
-    PsiTreeUtil.getParentOfType(common, ElixirList::class.java, false, Call::class.java, ElixirStabBody::class.java) != null
+    PsiTreeUtil.getParentOfType(
+        common, ElixirList::class.java, false, Call::class.java, ElixirStabOperation::class.java, ElixirStabBody::class.java
+    ) != null
 
 /**
  * The `with` whose `else` [element] is. Elixir runs that `else` where one of the `with`'s clauses failed to match, so
@@ -754,8 +757,8 @@ private fun withOfElse(element: PsiElement): Call? =
 /**
  * Whether variables bound under [element] stay there: an element that [runsInOwnScope], a `with` or `for` clause, or a
  * block keyword, or the body or a block after it, of a call whose body is its own scope at [level] ([bodyIsOwnScope]),
- * as a definition's is. A match in the arguments of a call that opens a body, as in `case deps = x do`, binds outside
- * it, as does one in the `do` block or `do:` of a call known to call a function, which it is given as values.
+ * as a definition's is. A match in the `do` block or `do:` of a call known to call a function, which it is given as
+ * values, binds outside it.
  */
 private fun isClauseOrScope(element: PsiElement, level: ElixirLanguageLevel): Boolean =
     runsInOwnScope(element) || when (element) {

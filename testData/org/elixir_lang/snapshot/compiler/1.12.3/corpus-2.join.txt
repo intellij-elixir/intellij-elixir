@@ -1,7 +1,7 @@
-ref	matched	7126
+ref	matched	7131
 ref	no use	515
 ref	other	131
-ref	nothing	60
+ref	nothing	55
 alias	matched	2026
 alias	other	49
 alias	nothing	34
@@ -114,9 +114,6 @@ other	alias	TestMaxFailuresAsync2	1	ex_unit/ex_unit_test.exs:751:17
 other	alias	TestMaxFailuresSync	1	ex_unit/ex_unit_test.exs:756:17
 other	alias	ContextTest	1	ex_unit/ex_unit_test.exs:778:26
 no use	ref	ExUnit.Server	add_sync_module	1	1	ex_unit/ex_unit_test.exs:798:22
-nothing	ref	ExUnit.CaptureIO	capture_io	1	2	iex/iex/server_test.exs:10:14
-nothing	ref	IEx.Case	capture_iex	3	1	iex/iex/server_test.exs:16:14
-nothing	ref	IEx.Case	capture_iex	1	2	iex/iex/server_test.exs:28:14
 nothing	ref	:erlang	trace	3	2	iex/iex/server_test.exs:150:12
 nothing	ref	:erlang	trace_pattern	3	1	iex/iex/server_test.exs:152:12
 nothing	def	CharlistTest	5	CharlistTest:3

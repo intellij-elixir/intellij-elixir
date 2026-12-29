@@ -9,15 +9,13 @@ import com.intellij.ui.JBColor;
 import org.elixir_lang.ElixirSyntaxHighlighter;
 import org.elixir_lang.Icons;
 import org.elixir_lang.annotator.Parameter;
+import org.elixir_lang.model.psi.variable.VariableSymbol;
 import org.elixir_lang.psi.operation.InMatch;
 import org.elixir_lang.psi.operation.Match;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.awt.*;
-
-import static org.elixir_lang.reference.Callable.*;
 
 public class Variable extends com.intellij.codeInsight.lookup.LookupElementRenderer<LookupElement> {
     /*
@@ -50,7 +48,7 @@ public class Variable extends com.intellij.codeInsight.lookup.LookupElementRende
 
         Parameter.Type parameterType = Parameter.putParameterized(new Parameter(psiElement)).type;
         presentation.setIcon(parameterType != null ? Icons.PARAMETER : Icons.VARIABLE);
-        presentation.setItemTextForeground(color(psiElement, parameterType));
+        presentation.setItemTextForeground(color(psiElement));
 
         PsiElement enclosingMatch = enclosingMatch(psiElement);
 
@@ -89,16 +87,11 @@ public class Variable extends com.intellij.codeInsight.lookup.LookupElementRende
      */
 
 
-    @Contract(pure = true)
     @NotNull
-    private Color color(@NotNull final PsiElement element, @Nullable final Parameter.Type parameterType) {
-        TextAttributesKey key;
+    private Color color(@NotNull final PsiElement element) {
+        TextAttributesKey key = ElixirSyntaxHighlighter.Companion.variableKey(VariableSymbol.Companion.classify(element));
 
-        if (parameterType == Parameter.Type.VARIABLE || parameterType == null && isParameterWithDefault(element)) {
-            key = ElixirSyntaxHighlighter.PARAMETER;
-        } else if (parameterType == null && isVariable(element)) {
-            key = ElixirSyntaxHighlighter.VARIABLE;
-        } else {
+        if (key == null) {
             return JBColor.foreground();
         }
 

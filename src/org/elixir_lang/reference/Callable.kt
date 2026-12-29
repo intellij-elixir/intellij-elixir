@@ -22,6 +22,7 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.annotator.Parameter
 import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.expander.ARGUMENTLESS_SPECS
+import org.elixir_lang.expander.isSpecialFormName
 import org.elixir_lang.heex.TemplateBindings
 import org.elixir_lang.model.psi.variable.VariableReference
 import org.elixir_lang.model.psi.variable.VariableSymbol
@@ -31,16 +32,18 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.Named
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module
-import org.elixir_lang.psi.impl.ElixirPsiImplUtil.DEFAULT_OPERATOR
 import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.selector
 import org.elixir_lang.psi.impl.declarations.selfAndFollowingSiblingsSearchScope
 import org.elixir_lang.psi.impl.selfOrEnclosingMacroCall
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Addition
 import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.Type
+import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
+import org.elixir_lang.psi.scope.variable.ArgumentPattern
 import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.psi.scope.variable.Variants
 import org.elixir_lang.resolvesToMacro
@@ -225,7 +228,7 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
         @Contract(pure = true)
         fun isBitStreamSegmentOption(element: PsiElement): Boolean =
             typeContext(element)
-                ?.takeIf { it.parent is ElixirBitString }
+                ?.takeIf(::isSegment)
                 ?.rightOperand()
                 ?.takeIf { PsiTreeUtil.isAncestor(it, element, false) }
                 ?.let { isBitStreamSegmentOptionDown(it, element) } == true
@@ -240,43 +243,27 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
                     org.elixir_lang.psi.Module.`is`(call) ||
                     Protocol.`is`(call)
 
-        @JvmStatic
+        /**
+         * Whether [element] is meant to be unused: `_`, or a variable whose name starts with it. A bare `_name` that
+         * nothing binds may call a function, and the name that a definition's head declares is no variable.
+         */
+        @RequiresReadLock
         @Contract(pure = true)
-        fun isIgnored(element: PsiElement): Boolean =
-            element is UnqualifiedNoArgumentsCall<*> && element.name == IGNORED
+        fun isIgnored(element: PsiElement): Boolean {
+            val name = VariableSymbol.variableName(element) ?: return false
 
-        @Contract(pure = true)
-        @JvmStatic
-        fun isParameter(ancestor: PsiElement): Boolean =
-            Parameter(ancestor).let { Parameter.putParameterized(it).type != null }
-
-        @JvmStatic
-        fun isParameterWithDefault(element: PsiElement): Boolean {
-            val parent = element.parent
-
-            return if (parent is InMatch) {
-                val operator = parent.operator()
-                val operatorText = operator.text
-
-                if (operatorText == DEFAULT_OPERATOR) {
-                    val defaulted = parent.leftOperand()
-
-                    if (defaulted != null && defaulted.isEquivalentTo(element)) {
-                        isParameter(parent)
-                    } else {
-                        false
-                    }
-                } else {
-                    false
-                }
-            } else {
-                false
-            }
+            return name.startsWith(IGNORED) && VariableSymbol.isOccurrence(element) && (
+                name == IGNORED || element !is Call ||
+                    DeclaringForm.named(element) == null && (isVariable(element) || isParameter(element))
+                )
         }
+
+        @Contract(pure = true)
+        fun isParameter(ancestor: PsiElement): Boolean =
+            !isSpecialFormName(ancestor) && Parameter(ancestor).let { Parameter.putParameterized(it).type != null }
 
         @RequiresReadLock
         @Contract(pure = true)
-        @JvmStatic
         fun isVariable(element: PsiElement): Boolean =
             /* The key of `quote bind_quoted: [name: value] do ... end` is the bound variable itself, so it answers
                before the walk; met as an ancestor, a quoted key `["#{name}": 1]` is looked through like a string. */
@@ -321,13 +308,6 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
                 } else {
                     null
                 } ?: "parameter"
-            } else {
-                null
-            }
-
-        fun parameterWithDefaultElementDescription(location: ElementDescriptionLocation): String? =
-            if (location === UsageViewTypeLocation.INSTANCE) {
-                "parameter with default"
             } else {
                 null
             }
@@ -411,6 +391,16 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
                 .flatMap { listOfNotNull(it.declaration(), it.chainRootDeclaration()) }
                 .distinct()
 
+        /** Whether [type] is a bitstring's segment, as `b::binary-size(n)` is in `<<b::binary-size(n)>>`. */
+        @RequiresReadLock
+        private fun isSegment(type: Type): Boolean =
+            PsiTreeUtil.getParentOfType(type, ElixirBitString::class.java)?.children.orEmpty().any { segment ->
+                val written = segment.stripAccessExpressionAndParentheses()
+
+                // a generator's last segment is the left of its `<-`
+                ((written as? InMatch)?.leftOperand()?.stripAccessExpressionAndParentheses() ?: written) === type
+            }
+
         /**
          * Searches downward from `ancestor`, only returning true if `element` is a type, unit, size or
          * modifier.
@@ -436,7 +426,7 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
                     val name = call.name
 
                     // _ is an "ignored" not a variable
-                    if (name == null || name != IGNORED) {
+                    if (name != IGNORED && !isSpecialFormName(name)) {
                         call.parent?.let { isVariableFrom(it, element) } ?: false
                     } else {
                         false
@@ -444,12 +434,12 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
                 }
                 // module attribute, so original may be a unqualified no argument type name
                 call is AtUnqualifiedNoParenthesesCall<*> -> false
-                call.isCalling(Module.KERNEL, Function.DESTRUCTURE) && confirms(call, Module.KERNEL, Function.DESTRUCTURE) -> true
+                ArgumentPattern.holding(call, element) != null -> true
                 call.isCallingMacro(Module.KERNEL, Function.FOR) -> true
                 call.isCalling(Module.KERNEL, Function.VAR_BANG) && confirms(call, Module.KERNEL, Function.VAR_BANG) -> true
                 /* A `def`'s arguments are values, so they cannot be declarations; a `defmacro`'s
-                   are quoted and may well be bound - the three `Kernel` names above are the built-in
-                   cases of exactly that. Which kind this is cannot be told from the syntax, so
+                   are quoted and may well be bound - the `Kernel` names above are built-in cases of
+                   exactly that. Which kind this is cannot be told from the syntax, so
                    resolve it. */
                 call is UnqualifiedParenthesesCall<*> -> resolvesToMacro(call)
                 else -> call.parent?.let { isVariableFrom(it, element) } ?: false

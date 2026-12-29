@@ -4,6 +4,7 @@ import com.intellij.lexer.Lexer
 import com.intellij.openapi.fileTypes.SyntaxHighlighterBase
 import com.intellij.openapi.editor.colors.TextAttributesKey
 import org.elixir_lang.declaration.Presentation
+import org.elixir_lang.model.psi.variable.VariableSymbol
 import org.elixir_lang.psi.ElixirTypes
 import com.intellij.openapi.editor.DefaultLanguageHighlighterColors
 import com.intellij.openapi.editor.HighlighterColors
@@ -244,6 +245,15 @@ class ElixirSyntaxHighlighter : SyntaxHighlighterBase() {
                 Presentation.FUNCTION -> FUNCTION_CALL
                 Presentation.MACRO -> MACRO_CALL
                 Presentation.GUARD -> GUARD_CALL
+                null -> null
+            }
+
+        /** The key a variable of [kind] is highlighted with, in the editor and in the completion popup alike. */
+        fun variableKey(kind: VariableSymbol.Kind?): TextAttributesKey? =
+            when (kind) {
+                VariableSymbol.Kind.IGNORED -> IGNORED_VARIABLE
+                VariableSymbol.Kind.PARAMETER -> PARAMETER
+                VariableSymbol.Kind.VARIABLE -> VARIABLE
                 null -> null
             }
 
