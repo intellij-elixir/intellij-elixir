@@ -2051,8 +2051,12 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         /** Its declaration and the PSI declaring it, which the exports or copies answered by one written head share. */
         val declaredAt: Pair<PsiElement, Declaration> get() = element to declaration
 
-        /** [declaredAt], and the atom that names it: one clause of a macro defines a function for each atom it is given. */
-        val foundAt: Triple<PsiElement, Declaration, ElixirAtom?> get() = Triple(element, declaration, namedBy)
+        /**
+         * [declaredAt], the atom that names it, as one clause of a macro defines a function for each atom it is given,
+         * and what it delegates to, as one `defdelegate` in a `quote` may delegate to another module in each that
+         * injects it.
+         */
+        val foundAt: List<Any?> get() = listOf(element, declaration, namedBy, delegation)
     }
 
     /**

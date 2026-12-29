@@ -499,6 +499,17 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
         }
     }
 
+    /** Two files define one module through one `quote`, whose one `defdelegate` is listed once. */
+    fun testWithTheExpanderOnACallOfADelegationOfAModuleTwoFilesDefineLandsOnItOnce() {
+        expanderOn()
+        val gen = "defmodule Gen do\n  defmacro __using__(opts) do\n    quote do\n      defdelegate fetch(k), to: unquote(opts[:to])\n    end\n  end\nend\n"
+        myFixture.addFileToProject("gen.ex", gen)
+        myFixture.addFileToProject("a_x.ex", "defmodule A do\n  use Gen, to: X\nend\n")
+        myFixture.configureByText("a_y.ex", "defmodule A do\n  use Gen, to: Y\n\n  def calls, do: <caret>fetch(1)\nend\n")
+
+        assertEquals(listOf("gen.ex" to gen.indexOf("fetch(k)")), destinations())
+    }
+
     /** Elixir raises there too where a macro's output makes the call in the body of the module that uses it. */
     fun testWithTheExpanderOnACallAQuoteRunsInAModuleBodyLandsOnNoneOfItsModulesFunctions() {
         expanderOn()

@@ -423,6 +423,55 @@ class UndocumentedDelegationQuickDocumentationTest : QuickDocumentationTestCase(
         assertTrue("Expected the target's docs, got: $shown", "Head target docs." in shown)
     }
 
+    /** A `quote` called for two modules writes a delegation in each, to a module under its own. */
+    fun testADelegationOfAModuleAQuoteWritesLinksItsOwnModulesTargetWithTheExpanderOn() {
+        expanderOn()
+        myFixture.addFileToProject(
+            "gen.ex",
+            "defmodule Gen do\n  defmacro gen(name) do\n    quote do\n      defmodule unquote(name) do\n        defdelegate fetch(k), to: __MODULE__.Impl\n      end\n    end\n  end\nend\n",
+        )
+        for ((module, other) in listOf("Top.A" to "Top.B", "Top.B" to "Top.A")) {
+            val shown = quickDocumentationIn(
+                "top.ex",
+                """
+                defmodule Top do
+                end
+
+                defmodule Top.A.Impl do
+                  def fetch(k), do: k
+                end
+
+                defmodule Top.B.Impl do
+                  def fetch(k), do: k
+                end
+
+                require Gen
+                Gen.gen(Top.A)
+                Gen.gen(Top.B)
+
+                defmodule Caller do
+                  def calls, do: $module.<caret>fetch(1)
+                end
+                """.trimIndent()
+            )
+
+            assertTrue("Expected $module's own target, got: $shown", "<code>$module.Impl.fetch/1</code>" in shown)
+            assertFalse("Expected nothing of $other's, got: $shown", "$other.Impl" in shown)
+        }
+    }
+
+    /** Two files define one module, each through a `use` that gives its delegation another target. */
+    fun testADelegationOfAModuleTwoFilesDefineLinksItsOwnFilesTargetWithTheExpanderOn() {
+        expanderOn()
+        myFixture.addFileToProject("gen.ex", "defmodule Gen do\n  defmacro __using__(opts) do\n    quote do\n      defdelegate fetch(k), to: unquote(opts[:to])\n    end\n  end\nend\n")
+        for (target in listOf("X", "Y")) myFixture.addFileToProject("${target.lowercase()}.ex", "defmodule $target do\n  def fetch(k), do: k\nend\n")
+        myFixture.addFileToProject("a_x.ex", "defmodule A do\n  use Gen, to: X\nend\n")
+        val shown = quickDocumentationIn("a_y.ex", "defmodule A do\n  use Gen, to: Y\n\n  def calls, do: <caret>fetch(1)\nend\n")
+
+        assertTrue("Expected this file's target, got: $shown", "<code>Y.fetch/1</code>" in shown)
+        assertFalse("Expected nothing of the other file's, got: $shown", "<code>X.fetch/1</code>" in shown)
+    }
+
     /** `as: @attr` delegates to the function the attribute names, so a call documents that target. */
     fun testACallOfADelegationAsAnAttributeDocumentsItsTargetWithTheExpanderOn() =
         assertAsAnAttributeDocumentsItsTarget("Attr.g<caret>o(a, a)")
