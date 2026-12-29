@@ -139,11 +139,7 @@ class ImportChooserTest {
             runCatching {
                 openInThisWindow(plain)
                 newModuleInProjectStructure(DROPPED, elixir)
-                ui.projectStructure {
-                    val listed = appears("'$DROPPED' in the module tree", 2.minutes) { DROPPED in moduleTree() }
-                    rows.check(STRUCTURE_NEW, "Project Structure lists '$DROPPED' before Cancel: ${moduleTree()}", listed)
-                    clickButtonText("Cancel")
-                }
+                ui.projectStructure { clickButtonText("Cancel") }
                 val dropped = !appears("module '$DROPPED'", 10.seconds) { DROPPED in moduleNames() }
                 rows.check(STRUCTURE_NEW, "Cancel leaves no module '$DROPPED': ${moduleNames()}", dropped)
                 newModuleInProjectStructure(KEPT, elixir)
@@ -156,7 +152,7 @@ class ImportChooserTest {
         rows.assertAllHeld()
     }
 
-    /** Project Structure > Modules > + > New Module, Elixir, named [name], with [elixir] picked and Create; the dialog stays open. */
+    /** Project Structure > Modules > + > New Module, Elixir, named [name], with [elixir] picked and Create, until the dialog, which stays open, lists it. */
     private fun Driver.newModuleInProjectStructure(name: String, elixir: String) {
         addInProjectStructure("New Module")
         newProjectDialog {
@@ -165,6 +161,10 @@ class ImportChooserTest {
             nameTextField.text = name
             chooserList().pickEntry(elixir)
             createButton.click()
+        }
+        // `mix new`'s progress blocks the dialog until the module is made, and a click on it then is lost.
+        ui.projectStructure {
+            check(appears("'$name' in the module tree", 2.minutes) { name in moduleTree() }) { "Project Structure lists no '$name': ${moduleTree()}" }
         }
     }
 
