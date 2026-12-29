@@ -117,7 +117,10 @@ class LiteralTextEscaper(parent: Parent, private val decodesTemplates: Boolean =
 
         for ((range, text) in parts) {
             copyTo(range.startOffset)
-            repeat(text.length) { offsets[offsetInDecoded++] = range.startOffset }
+            // The first character is at the `\`, and the others, which end the escape, at their own place
+            for (index in text.indices) {
+                offsets[offsetInDecoded++] = if (index > 0) range.endOffset - text.length + index else range.startOffset
+            }
             outChars.append(text)
             offset = range.endOffset
         }

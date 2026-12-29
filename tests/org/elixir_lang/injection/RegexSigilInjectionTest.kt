@@ -482,6 +482,23 @@ class RegexSigilInjectionTest : InPlaceSymbolRenameTestCase() {
         )
     )
 
+    /** `\"""` is three quotes in the regex, each at its own place in the source. */
+    fun testAnEscapedTerminatorInAHeredocClass() {
+        enableRegExpInspections()
+        val source = "x = ~r\"\"\"\n[\\\"\"\"]\n\"\"\"\n"
+        myFixture.configureByText("t.ex", source)
+
+        val duplicates = myFixture.doHighlighting(HighlightSeverity.WARNING)
+            .filter { it.description.startsWith("Duplicate character") }
+            .map { it.startOffset }
+
+        val quotes = source.indexOf('[') + 2
+        assertEquals("the second and third quotes", listOf(quotes + 1, quotes + 2), duplicates.sorted())
+
+        // Outside a class they are three quotes like any other
+        assertProblems(expected = false, listOf("~r\"\"\"\na\\\"\"\"b\n\"\"\""))
+    }
+
     fun testARegexWithNoInterpolationKeepsItsErrors() {
         val failures = listOf("~r/[a/", "~r/a(/", "~r/a{3,2}/", "~r\"\"\"\n[^a\n\"\"\"").mapIndexedNotNull { index, sigil ->
             myFixture.configureByText("k$index.ex", "x = $sigil\n")
