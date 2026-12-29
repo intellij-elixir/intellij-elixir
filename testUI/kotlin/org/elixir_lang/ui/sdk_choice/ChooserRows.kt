@@ -214,9 +214,6 @@ internal fun UiComponent.shows(): Boolean = present() && component.isShowing()
 /** The line under the rows holding [text], as a row's mise answer says it. */
 internal fun UiComponent.line(text: String): UiComponent = x("//div[contains(@visible_text, \"$text\") or contains(@accessiblename, \"$text\")]")
 
-/** The wizard chooser's box that chooses mise. */
-internal fun UiComponent.inStepBox(): JCheckBoxUi = checkBoxWithName("Keep the SDKs in step with mise")
-
 /** The box under the rows, and on Tool Managers, that applies mise's environment. */
 internal fun UiComponent.environmentBox(): JCheckBoxUi = checkBoxWithName("Use mise's environment for Mix and the build")
 

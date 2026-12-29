@@ -3,16 +3,15 @@ package org.elixir_lang.ui.sdk_choice
 import com.intellij.driver.client.Driver
 import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.ui.components.UiComponent
-import com.intellij.driver.sdk.ui.components.elements.JListUiComponent
 import com.intellij.driver.sdk.ui.components.elements.comboBox
 import com.intellij.driver.sdk.ui.components.elements.dialog
-import com.intellij.driver.sdk.ui.components.elements.jBlist
 import com.intellij.driver.sdk.ui.ui
 import com.intellij.driver.sdk.ui.xQuery
 import com.intellij.driver.sdk.waitFor
 import com.intellij.driver.sdk.waitForIndicators
 import com.intellij.driver.sdk.waitNotNull
 import org.elixir_lang.ui.framework.core.choosePath
+import org.elixir_lang.ui.framework.core.isSdk
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.appears
 import org.elixir_lang.ui.sdk_settings.projectAt
@@ -20,9 +19,6 @@ import java.nio.file.Path
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-
-/** The chooser's list, in whichever dialog or wizard page shows it. */
-internal fun UiComponent.chooserList(): JListUiComponent = jBlist("//div[@class='SdkChoicePanel']//div[@class='JBList']")
 
 /**
  * File > New > Project or Module from Existing Sources, run by [action] or, when there is none, by a gesture already
@@ -46,11 +42,11 @@ internal fun Driver.fromExistingSources(action: String?, path: Path, title: Stri
 }
 
 /**
- * Walks the wizard titled [title] page by page, pressing Next, then Create or Finish, and on the page showing the chooser
- * runs [atChooser] once. No page may show an SDK combo: one is a second ask, preselecting what it shows. True when the
- * wizard asked with the chooser.
+ * Walks the wizard titled [title] page by page, pressing Next, then Create or Finish, and on the page with [module]'s SDK
+ * row runs [atRows] once. No page may show an SDK combo of the platform's: one is a second ask, preselecting what it
+ * shows. [row] checks that a page has [module]'s row.
  */
-internal fun Driver.walkWizard(rows: Rows, row: String, title: String, atChooser: UiComponent.() -> Unit): Boolean {
+internal fun Driver.walkWizard(rows: Rows, row: String, title: String, module: String, atRows: UiComponent.() -> Unit) {
     val wizard = wizard(title)
     var asked = false
     for (page in 1..10) {
@@ -60,8 +56,8 @@ internal fun Driver.walkWizard(rows: Rows, row: String, title: String, atChooser
         if (combo.present()) {
             rows.check(row, "page $page asks with no SDK combo, here preselecting '${combo.getSelectedItem()}'", false)
         }
-        if (!asked && wizard.chooserList().present()) {
-            wizard.atChooser()
+        if (!asked && wizard.hasRow(module)) {
+            wizard.atRows()
             asked = true
         }
         val next = wizard.x(NEXT)
@@ -86,21 +82,21 @@ internal fun Driver.walkWizard(rows: Rows, row: String, title: String, atChooser
             break
         }
     }
+    rows.check(row, "a page has '$module''s row", asked)
     rows.check(row, "the wizard closed", closes(wizard))
-    return asked
 }
 
-/**
- * The wizard titled [title] asks with the chooser, listing [elixir] paired with [erlang], picking nothing and offering no
- * Set Default; [elixir] is picked.
- */
-internal fun Driver.asksWithTheChooser(rows: Rows, row: String, title: String, elixir: String, erlang: String) {
-    val asked = walkWizard(rows, row, title) {
-        rows.listsPairedWithNothingPicked(row, chooserList(), elixir, erlang)
-        rows.check(row, "there is no Set Default", !x("//div[@class='JButton' and @visible_text='Set Default']").present())
-        chooserList().pickEntry(elixir)
-    }
-    rows.check(row, "the wizard asks with the chooser", asked)
+/** The Project SDK row opens on [sdk], and [module]'s on inheriting it. */
+internal fun UiComponent.checkOpensInheriting(rows: Rows, row: String, module: String, sdk: String) {
+    val project = rowText(PROJECT_ROW)
+    rows.check(row, "the Project SDK row opens on '$sdk': '$project'", isSdk(sdk)(project))
+    checkInherits(rows, row, module, sdk)
+}
+
+/** [module]'s row is on "Project SDK", naming [sdk]. */
+internal fun UiComponent.checkInherits(rows: Rows, row: String, module: String, sdk: String) {
+    val text = rowText(module)
+    rows.check(row, "'$module''s row is on Project SDK, '$sdk': '$text'", showsProjectSdk(text, sdk))
 }
 
 /** The text [wizard] shows, or none once it has closed. */

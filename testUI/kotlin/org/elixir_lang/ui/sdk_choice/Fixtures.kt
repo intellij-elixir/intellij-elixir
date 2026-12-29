@@ -9,8 +9,6 @@ import com.intellij.driver.sdk.singleProject
 import com.intellij.driver.sdk.ui.components.UiComponent
 import com.intellij.driver.sdk.ui.components.common.ideFrame
 import com.intellij.driver.sdk.ui.components.common.welcomeScreen
-import com.intellij.driver.sdk.ui.components.elements.JCheckBoxUi
-import com.intellij.driver.sdk.ui.components.elements.JListUiComponent
 import com.intellij.driver.sdk.ui.components.elements.JTreeUiComponent
 import com.intellij.driver.sdk.ui.components.elements.radioButton
 import com.intellij.driver.sdk.ui.components.idea.ProjectStructureUI
@@ -26,7 +24,6 @@ import org.elixir_lang.ui.framework.core.addElixirSdkFromDisk
 import org.elixir_lang.ui.framework.core.addErlangSdkFromDisk
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.ensureWelcomeScreenInForeground
-import org.elixir_lang.ui.framework.core.isSdk
 import org.elixir_lang.ui.framework.core.projectStructure
 import org.elixir_lang.ui.framework.core.selectItemByAccessibleName
 import org.elixir_lang.ui.framework.core.waitUntilReady
@@ -254,21 +251,6 @@ internal fun Driver.inProjectStructureModule(name: String, body: ProjectStructur
     }
 }
 
-/** The chooser's [list] lists [elixir] paired with [erlang], and nothing is picked. */
-internal fun Rows.listsPairedWithNothingPicked(row: String, list: JListUiComponent, elixir: String, erlang: String) {
-    val entries = list.items
-    check(row, "the chooser lists '$elixir' paired with '$erlang': $entries", entries.entryOf(elixir)?.contains("Erlang SDK '$erlang'") == true)
-    check(row, "nothing is picked: ${list.selectedItems}", list.selectedItems.isEmpty())
-}
-
-/** Picks [elixir] in the chooser's list. */
-internal fun JListUiComponent.pickEntry(elixir: String) {
-    val entries = items
-    clickItemAtIndex(entries.indexOf(checkNotNull(entries.entryOf(elixir)) { "no entry '$elixir' in the chooser: $entries" }))
-}
-
-private fun List<String>.entryOf(elixir: String): String? = firstOrNull(isSdk(elixir))
-
 /** Cancels each dialog titled one of [titles] that is shown, in order. */
 internal fun Driver.cancelDialogs(vararg titles: String) {
     for (title in titles) {
@@ -336,15 +318,6 @@ internal fun pinWithRefusedMise(project: Path, install: String, erlang: Home) {
         config = "'${configLs(project, listOf("elixir", "erlang"))}'",
         trust = $$"""if [ "$2" = '$$config' ]; then : > '$$trusted'; else echo "mise ERROR no such file: $2" >&2; exit 1; fi""",
     )
-}
-
-/** The chooser here offers mise's Elixir at [install] and its [erlang], and the offer is taken; the box keeping the SDKs in step. */
-internal fun UiComponent.takeMisesOffer(rows: Rows, row: String, install: String, erlang: Home): JCheckBoxUi {
-    val text = "Use mise's Elixir ${Path.of(install).fileName} and Erlang ${erlang.bVersion}"
-    val offer = x(xQuery { byAccessibleName(text) })
-    rows.check(row, "the chooser offers '$text'", appears("the offer", 30.seconds) { offer.present() })
-    offer.click()
-    return inStepBox()
 }
 
 /**

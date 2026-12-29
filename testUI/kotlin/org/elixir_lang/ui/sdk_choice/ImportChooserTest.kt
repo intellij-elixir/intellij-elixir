@@ -8,13 +8,13 @@ import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.ui.components.common.dialogs.newProjectDialog
 import com.intellij.driver.sdk.ui.components.common.welcomeScreen
 import com.intellij.driver.sdk.ui.components.elements.JTreeUiComponent
-import com.intellij.driver.sdk.ui.components.elements.jBlist
 import com.intellij.driver.sdk.ui.components.idea.ProjectStructureUI
 import com.intellij.driver.sdk.ui.ui
 import com.intellij.driver.sdk.waitForIndicators
 import org.elixir_lang.ui.framework.core.INDEXING_TIMEOUT
 import org.elixir_lang.ui.framework.core.addElixirSdkFromDisk
 import org.elixir_lang.ui.framework.core.clickButtonText
+import org.elixir_lang.ui.framework.core.isSdk
 import org.elixir_lang.ui.framework.core.projectStructure
 import org.elixir_lang.ui.framework.core.sdksAt
 import org.elixir_lang.ui.framework.core.selectItemByAccessibleName
@@ -22,6 +22,7 @@ import org.elixir_lang.ui.framework.core.selectItemFromList
 import org.elixir_lang.ui.framework.core.waitUntilReady
 import org.elixir_lang.ui.sdk_proof.ExpectedSdk
 import org.elixir_lang.ui.sdk_proof.proveSdk
+import org.elixir_lang.ui.sdk_settings.ERROR_OUTLINE
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.appears
 import org.elixir_lang.ui.sdk_settings.failedRow
@@ -41,9 +42,9 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * IntelliJ IDEA's Mix import, from File > New > Project from Existing Sources and Module from Existing Sources and from
- * Project Structure, and Project Structure's New Module: each asks with the chooser, listing each Elixir SDK with its
- * Erlang SDK, selecting none and offering no "Set Default", and every module it makes gets the pick. Inside Project
- * Structure the module is made into the dialog's model, so Cancel drops it, and the tool manager boxes are disabled.
+ * Project Structure, and Project Structure's New Module: each asks with an SDK row for the module it makes, the import's
+ * for its root, whose pick every module it makes gets. Inside Project Structure the module is made into the dialog's
+ * model, so Cancel drops it, and OK saves the tool manager its row's entry chose.
  */
 class ImportChooserTest {
     @Test
@@ -55,11 +56,15 @@ class ImportChooserTest {
             val hub = mixNew(homes, HUB, umbrella = true)
             runCatching {
                 fromExistingSources("ImportProject", hub, IMPORT_PROJECT, EXTERNAL_MODEL, "Mix")
-                asksWithTheChooser(rows, IMPORT_PROJECT, IMPORT_PROJECT, elixir, erlang)
+                walkWizard(rows, IMPORT_PROJECT, IMPORT_PROJECT, HUB) {
+                    checkOpensInheriting(rows, IMPORT_PROJECT, HUB, elixir)
+                    for (app in listOf("alpha", "beta")) rows.check(IMPORT_PROJECT, "'$app' has no row", !hasRow(app))
+                    pickInRow(HUB, isSdk(elixir))
+                }
                 waitForProject(hub)
                 for (app in listOf(HUB, "alpha", "beta")) {
-                    val set = appears("$app's SDK", 30.seconds) { sdkOf(app) == elixir }
-                    rows.check(IMPORT_PROJECT, "'$app''s SDK '${sdkOf(app)}' is the pick '$elixir'", set)
+                    val set = appears("$app's SDK", 30.seconds) { hasOwnSdk(app, elixir) }
+                    rows.check(IMPORT_PROJECT, "'$app''s own SDK '${sdkOf(app)}' is the pick '$elixir'", set)
                     proveSdk(rows, IMPORT_PROJECT, app, folderOf(hub, app), ExpectedSdk(elixir, homes.elixir.a), ExpectedSdk(erlang, homes.erlang.a))
                 }
             }.onFailure { failure -> failed(rows, IMPORT_PROJECT, failure) }
@@ -82,7 +87,7 @@ class ImportChooserTest {
             runCatching {
                 openInThisWindow(plain)
                 fromExistingSources("ImportModule", other, IMPORT_MODULE, EXTERNAL_MODEL, "Mix")
-                asksWithTheChooser(rows, IMPORT_MODULE, IMPORT_MODULE, elixir, erlang)
+                walkWizard(rows, IMPORT_MODULE, IMPORT_MODULE, OTHER) { pickInRow(OTHER, isSdk(elixir)) }
                 val set = appears("$OTHER's SDK", 2.minutes) { sdkOf(OTHER) == elixir }
                 rows.check(IMPORT_MODULE, "'$OTHER''s SDK '${sdkOf(OTHER)}' is the pick '$elixir'", set)
                 proveSdk(rows, IMPORT_MODULE, OTHER, folderOf(other, OTHER), ExpectedSdk(elixir, homes.elixir.b), ExpectedSdk(erlang, homes.erlang.a))
@@ -99,7 +104,7 @@ class ImportChooserTest {
 
     @Test
     @EnabledOnOs(OS.LINUX)
-    fun `Project Structure's Import Module takes mise's offer with the boxes disabled`() {
+    fun `Project Structure's Import Module takes mise's entry, and its OK turns mise on`() {
         val rows = Rows()
         launchIdea("ImportChooserTest-structure-import", { withEnv("PATH", stubbedPath()) }) { homes ->
             val install = stageElixirInstall()
@@ -111,12 +116,12 @@ class ImportChooserTest {
                 val before = toolManagersShowMiseOn()
                 addInProjectStructure("Import Module")
                 fromExistingSources(null, hub, IMPORT_MODULE, EXTERNAL_MODEL, "Mix")
-                val asked = walkWizard(rows, STRUCTURE_IMPORT, IMPORT_MODULE) {
-                    val inStep = takeMisesOffer(rows, STRUCTURE_IMPORT, install, homes.erlang)
-                    rows.check(STRUCTURE_IMPORT, "its box shows once the offer is taken", appears("the box", 10.seconds) { inStep.present() })
-                    rows.check(STRUCTURE_IMPORT, "its box stays disabled", !appears("the box enabled", 10.seconds) { inStep.isEnabled() })
+                val entry = miseEntry(Path.of(install).fileName.toString(), homes.erlang.bVersion)
+                walkWizard(rows, STRUCTURE_IMPORT, IMPORT_MODULE, HUB) {
+                    val held = appears("the entry", 30.seconds) { holds(HUB, entry) }
+                    rows.check(STRUCTURE_IMPORT, "'$HUB''s row holds '$entry': '${rowText(HUB)}'", held)
+                    rows.check(STRUCTURE_IMPORT, "mise's environment box is enabled", environmentBox().run { shows() && isEnabled() })
                 }
-                rows.check(STRUCTURE_IMPORT, "the wizard asks with the chooser", asked)
                 ui.projectStructure { clickButtonText("OK") }
                 for (app in listOf(HUB, "alpha", "beta")) {
                     val set = appears("$app's SDK", 30.seconds) { sdkOf(app)?.let { it in sdksAt(install) } == true }
@@ -124,25 +129,25 @@ class ImportChooserTest {
                     proveAtMise(rows, STRUCTURE_IMPORT, app, folderOf(hub, app), sdkOf(app), install, homes.erlang.b)
                 }
                 val after = toolManagersShowMiseOn()
-                rows.check(STRUCTURE_IMPORT, "Tool Managers shows mise as it was, ${onOff(before)}: ${onOff(after)}", after == before)
+                rows.check(STRUCTURE_IMPORT, "Tool Managers shows mise on after OK, ${onOff(before)} before: ${onOff(after)}", after && !before)
             }.onFailure { failure -> failed(rows, STRUCTURE_IMPORT, failure) }
         }
         rows.assertAllHeld()
     }
 
     @Test
-    fun `Project Structure's New Module is dropped on Cancel and kept with the pick on OK`() {
+    fun `Project Structure's New Module wants a pick, and is dropped on Cancel and kept with the pick on OK`() {
         val rows = Rows()
         launchIdea("ImportChooserTest-structure-new") { homes ->
             val (erlang, elixir) = addSdksOnWelcomeScreen(homes.erlang.a, homes.elixir.a)
             val plain = stagePlain()
             runCatching {
                 openInThisWindow(plain)
-                newModuleInProjectStructure(DROPPED, elixir)
+                newModuleInProjectStructure(rows, DROPPED, elixir)
                 ui.projectStructure { clickButtonText("Cancel") }
                 val dropped = !appears("module '$DROPPED'", 10.seconds) { DROPPED in moduleNames() }
                 rows.check(STRUCTURE_NEW, "Cancel leaves no module '$DROPPED': ${moduleNames()}", dropped)
-                newModuleInProjectStructure(KEPT, elixir)
+                newModuleInProjectStructure(rows, KEPT, elixir)
                 ui.projectStructure { clickButtonText("OK") }
                 val set = appears("$KEPT's SDK", 2.minutes) { sdkOf(KEPT) == elixir }
                 rows.check(STRUCTURE_NEW, "OK leaves '$KEPT' with the pick '$elixir' as its SDK: '${sdkOf(KEPT)}'", set)
@@ -152,14 +157,20 @@ class ImportChooserTest {
         rows.assertAllHeld()
     }
 
-    /** Project Structure > Modules > + > New Module, Elixir, named [name], with [elixir] picked and Create, until the dialog, which stays open, lists it. */
-    private fun Driver.newModuleInProjectStructure(name: String, elixir: String) {
+    /**
+     * Project Structure > Modules > + > New Module, Elixir, named [name]: with no SDK to inherit, Create leaves the wizard
+     * open until [elixir] is picked. Project Structure stays open, listing it.
+     */
+    private fun Driver.newModuleInProjectStructure(rows: Rows, name: String, elixir: String) {
         addInProjectStructure("New Module")
         newProjectDialog {
-            // Not `chooseProjectType`: once Elixir is the remembered type, the chooser's list shows beside the type list.
-            jBlist("//div[@class='JBList' and not(ancestor::div[@class='SdkChoicePanel'])]").clickItem("Elixir")
+            chooseProjectType("Elixir")
             nameTextField.text = name
-            chooserList().pickEntry(elixir)
+            rows.check(STRUCTURE_NEW, "'$name''s row opens on no SDK: '${rowText(name)}'", isNoSdk(rowText(name)))
+            createButton.click()
+            val refused = appears("the row's outline", 10.seconds) { rowOutline(name) == ERROR_OUTLINE } && present()
+            rows.check(STRUCTURE_NEW, "Create with no pick outlines the row and leaves the wizard open", refused)
+            pickInRow(name, isSdk(elixir))
             createButton.click()
         }
         // `mix new`'s progress blocks the dialog until the module is made, and a click on it then is lost.
