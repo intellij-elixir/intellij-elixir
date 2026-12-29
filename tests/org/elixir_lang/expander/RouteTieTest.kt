@@ -8,6 +8,8 @@ import org.elixir_lang.coverage.ExpanderProgress
 import org.elixir_lang.expander.PhoenixRouterFixture.Compiled
 import org.elixir_lang.expander.PhoenixRouterFixture.MANY_TIED_ROUTER
 import org.elixir_lang.expander.PhoenixRouterFixture.MANY_TIED_ROUTES
+import org.elixir_lang.expander.PhoenixRouterFixture.compiledByElixir
+import org.elixir_lang.expander.PhoenixRouterFixture.ended
 import org.elixir_lang.expander.PhoenixRouterFixture.routeTie
 import org.elixir_lang.expander.PhoenixRouterFixture.routeTieCompileMode
 import org.elixir_lang.junit.HeavyTestCase
@@ -127,6 +129,23 @@ class RouteTieTest : HeavyTestCase() {
         """
             get /p7: call 15:3, module RouteTie.CarryController@15:14, action :p7@15:40; ties outside the call: none
         """
+    }
+
+    /** Phoenix unquotes a pipeline's plugs, with their options, into the body of the function it defines for it. */
+    fun testARouterWithAPlugOptionReadAtRunTimeEndsAsElixirsCompileDoes() =
+        assertEndsAsElixirsCompileDoes("routers/route_tie_run_time_option_routers.ex")
+
+    private fun assertEndsAsElixirsCompileDoes(path: String) {
+        val compiled = routeTie.getOrThrow() ?: return
+        val corpus = ExpanderProgress.setUp(project, module, testRootDisposable, compiled.project).also { corpus = it }
+        val psi = corpus.psi(compiled.project, path)
+        val routers = Regex("(?m)^defmodule (\\S+) do").findAll(corpus.read { psi.text }).map { it.groupValues[1] }.toList()
+        val results = expansion(ProjectModules(project), psi).modules.associateBy { it.module }
+
+        assertEquals(
+            routers.joinToString("\n") { compiledByElixir(compiled.routers, it) },
+            routers.joinToString("\n") { router -> results["Elixir.$router"]?.let { ended(router, it) } ?: "$router: no module" },
+        )
     }
 
     /** A term a native makes ties to nothing outside the write that holds it, in a module whose code hasn't met it before. */

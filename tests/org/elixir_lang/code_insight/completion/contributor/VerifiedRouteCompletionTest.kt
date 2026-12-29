@@ -421,6 +421,22 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         )
     }
 
+    /** Phoenix unquotes a pipeline's plugs, with their options, into the function it defines for it: one not known leaves the routes known. */
+    fun testARouterWithAPlugOptionReadAtRunTimeOffersItsRoutes() =
+        assertEditedRoutersRoutesAreOffered(
+            "  pipeline :browser do\n    plug Plug.RequestId, http_header: System.get_env(\"REQUEST_ID_HEADER\") || \"x-request-id\"\n  end\n\n",
+        )
+
+    /** `DemoWeb.EditedRouter`, with [statement] before the last of its routes, offers each of them. */
+    private fun assertEditedRoutersRoutesAreOffered(statement: String) {
+        demo(SHAPES_CALLER.replace(ROUTE_SHAPES_ROUTER, "DemoWeb.EditedRouter")) ?: return
+        demoFile("lib/edited_router.ex", editedRouter(statement))
+        val root = ROWS.first()
+        warm(root)
+
+        assertEquals("root: offers /users/first /users/last /users/second", row(root))
+    }
+
     /** With the expander off nothing is offered, as the route list is the expander's. */
     fun testWithTheExpanderOffNothingIsOffered() {
         demo(expander = false) ?: return
@@ -532,11 +548,11 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
     private fun ownerText(name: String, router: String, templates: String): String =
         "defmodule $name do\n  use Phoenix.Component\n  use Phoenix.VerifiedRoutes, endpoint: DemoWeb.Endpoint, router: $router\n\n  embed_templates \"$templates\"\nend\n"
 
-    /** `DemoWeb.EditedRouter`, with [raise] before the last of its routes. */
-    private fun editedRouter(raise: String): String =
+    /** `DemoWeb.EditedRouter`, with [statement] before the last of its routes. */
+    private fun editedRouter(statement: String): String =
         "defmodule DemoWeb.EditedRouter do\n  use Phoenix.Router, helpers: false\n\n" +
             "  get \"/users/first\", DemoWeb.PageController, :first\n  get \"/users/second\", DemoWeb.PageController, :second\n" +
-            "$raise  get \"/users/last\", DemoWeb.PageController, :last\nend\n"
+            "$statement  get \"/users/last\", DemoWeb.PageController, :last\nend\n"
 
     /** `lib/owner_user.ex`'s `OwnerUser`, held, requiring each of [required], which its run evaluates as dependencies. */
     private fun heldUser(vararg required: String) {

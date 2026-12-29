@@ -5,8 +5,10 @@ import com.ericsson.otp.erlang.OtpErlangBinary
 import com.ericsson.otp.erlang.OtpErlangList
 import com.ericsson.otp.erlang.OtpErlangMap
 import com.ericsson.otp.erlang.OtpErlangObject
+import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.openapi.util.io.FileUtil
 import org.elixir_lang.elixir_surface.LegManifest
+import org.elixir_lang.lowering.inspect
 import java.io.File
 
 /**
@@ -100,4 +102,23 @@ internal object PhoenixRouterFixture {
 
     /** Elixir's `__routes__/0` of [router], each route's verb, path, plug and options. */
     fun routesOf(routers: OtpErlangMap, router: String): List<OtpErlangObject> = (field(routers, router, "routes") as OtpErlangList).elements().toList()
+
+    /** [router] compiled, as Elixir's oracle gives it, in the form [ended] gives the expander's. */
+    fun compiledByElixir(routers: OtpErlangMap, router: String): String =
+        "$router compiled ${exported(entry(routers, router))}; routes: ${routesOf(routers, router).joinToString(", ", "[", "]", transform = ::inspect)}"
+
+    /** How [result], [router]'s, ended: compiled, with what it stores and its routes, or the ending's site. */
+    fun ended(router: String, result: ExpansionResult): String =
+        if (result.ended == ExpansionResult.Ended.Compiled) "$router compiled ${stored(result)}; routes: ${routes(result)}" else "$router ${ending(result)}"
+
+    /** The routes [result]'s `@phoenix_routes` holds once its body ends, oldest first, as [compiledByElixir] gives Elixir's. */
+    private fun routes(result: ExpansionResult): String =
+        when (val value = result.attributes.final["phoenix_routes"]) {
+            is AttributeValue.Held -> (value.value as OtpErlangList).elements().reversed().joinToString(", ", "[", "]") { route ->
+                val struct = route as OtpErlangMap
+
+                inspect(OtpErlangTuple(ROUTE_FIELDS.map { struct.get(OtpErlangAtom(it)) }.toTypedArray()))
+            }
+            else -> "$value"
+        }
 }

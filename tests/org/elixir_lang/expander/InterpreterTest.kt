@@ -3448,6 +3448,29 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             tables = true,
         )
 
+    /**
+     * An unknown body drops every error Elixir raises from it: here those of fragments that hold a value not known and
+     * are no code whatever it is, and of an undefined function a fragment calls at a line not known.
+     */
+    fun testAnUnknownBodyDropsAFragmentThatIsNoCode() {
+        val bodies = listOf(
+            "unquote({:a, :b, v})",
+            "unquote({:a, [], v})",
+            "unquote([v | :a])",
+            "[unquote_splicing([1]) | unquote(%{a: v})]",
+            "unquote({:a, [line: v], []})",
+        )
+        val modules = bodies.withIndex().joinToString("\n") { (index, body) ->
+            "defmodule A$index do\n  v = Application.get_env(:m2, :v, \"x\")\n  def f, do: $body\n  def after_it, do: 1\nend"
+        }
+
+        assertFile(
+            modules,
+            "top expanded\n" + bodies.indices.joinToString("\n") { "module Elixir.A$it compiled [after_it/0 def, f/0 def]" },
+            tables = true,
+        )
+    }
+
     fun testStringToCharlistEvaluates() =
         assertFile(
             "defmodule A do\n  defmacro n, do: length(String.to_charlist(\"a\\u00e9\"))\nend\n" +
@@ -14013,6 +14036,96 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             fragments(
                 "body:unknown-then-invalid-fragment",
                 "l = Application.get_env(:m2, :l, [2])\ndef f, do: [unquote_splicing(l), unquote({:a, :b, :c})]",
+                ends = { "stopped at `use {row}`" },
+            ),
+            // So does one whose value holds an unknown part, which has no code.
+            fragments(
+                "body:holding-call",
+                "v = Application.get_env(:m2, :v, \"x\")\ncode = quote(do: String.upcase(unquote(v)))\ndef f, do: unquote(code)\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-nested-call",
+                "v = Application.get_env(:m2, :v, \"x\")\ncode = quote(do: String.upcase(unquote(v)))\ndef f(x), do: if(x, do: {1, [unquote(code)]})\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-list",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f, do: unquote([1, v])\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-pair",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f, do: unquote({:a, v})\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-splice",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f, do: [1, unquote_splicing([v])]\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-file-splice",
+                "def f, do: [1, unquote_splicing([__ENV__.file])]\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-splice-before-tail",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f, do: [unquote_splicing([v]) | []]\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-splice-in-tail",
+                "def f, do: [unquote_splicing([1]) | unquote([__ENV__.file])]\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-uncalled-name",
+                "v = Application.get_env(:m2, :v, \"x\")\ncall = quote(do: foo(unquote(v)))\ndef f, do: Kernel.unquote(call)\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-rescue",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f do\n  raise \"x\"\nrescue\n  _ -> unquote([v])\nend\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-beside-code",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f(x), do: (y = x + 1; {y, unquote([v])})\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-macro",
+                "v = Application.get_env(:m2, :v, \"x\")\ndefmacro f, do: unquote([v])\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-local-call",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef a, do: 1\ndef f, do: unquote({:a, [line: v], []})\ndef after_it, do: 1",
+            ),
+            // A second fragment is read as it would be beside a known one.
+            fragments(
+                "body:holding-then-invalid-fragment",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f, do: [unquote([v]), unquote({:a, :b, :c})]\ndef after_it, do: 1",
+                ends = { "stopped at `use {row}`" },
+            ),
+            fragments(
+                "body:holding-after-invalid-splice",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f, do: [unquote_splicing(1), unquote([v])]\ndef after_it, do: 1",
+                ends = { "raised Elixir.ArgumentError" },
+            ),
+            // What Elixir raises at whatever the unknown part is, and a head, end the module as they did.
+            fragments(
+                "body:holding-invalid-splice",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f, do: [1, unquote_splicing({:a, v})]\ndef after_it, do: 1",
+                ends = { "raised Elixir.ArgumentError" },
+            ),
+            fragments(
+                "body:holding-then-invalid-splice",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f, do: [unquote_splicing([v]), unquote_splicing(1)]\ndef after_it, do: 1",
+                ends = { "raised Elixir.ArgumentError" },
+            ),
+            fragments(
+                "body:holding-head",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f(unquote([v])), do: 1\ndef after_it, do: 1",
+                ends = { "stopped at `use {row}`" },
+            ),
+            fragments(
+                "body:holding-default",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f(x \\\\ unquote([v])), do: x\ndef after_it, do: 1",
+                ends = { "stopped at `use {row}`" },
+            ),
+            fragments(
+                "body:holding-guard",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f(x) when x == unquote([v]), do: x\ndef after_it, do: 1",
                 ends = { "stopped at `use {row}`" },
             ),
             // The port doesn't have the body Elixir gives an `@on_definition` callback.

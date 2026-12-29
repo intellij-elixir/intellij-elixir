@@ -103,22 +103,22 @@ class DeepOutputTest : ExpanderTestCase() {
 
     /**
      * A `quote` too deep to write into the expanded function, after a macro nobody can run, so that its expansion never
-     * reached it: the function alone stops, as too deep.
+     * reached it: the function alone stops, as too deep, and the module runs on.
      */
     fun testAnOverflowInThePassEndsItsDefinitionOnly() {
         var depth = FIRST_DEPTH
 
         while (true) {
             val code = "defmodule A do\n  defmacro m, do: :no_such_module.f()\nend\n\n" +
-                "defmodule B do\n  require A\n\n  def x do\n    A.m()\n    quote([unquote: false], do: ${"1 + ".repeat(depth)}1)\n  end\n" +
-                "end\n"
+                "defmodule B do\n  require A\n\n  def x do\n    A.m()\n    quote([unquote: false], do: ${"1 + ".repeat(depth)}1)\n  end\n\n" +
+                "  def g, do: 1\nend\n"
             val result = expandedOnAFixedStack(code, depth).modules.single { it.module == "Elixir.B" }
             val unit = result.units.singleOrNull { (it.owner as? ExpansionResult.Owner.Definition)?.name == "x" }
             val stop = unit?.expansion
 
             if (stop !is Expansion.Opaque) {
                 assertEquals("at depth $depth, ended ${result.ended}", "nests too deeply to run", (stop as? Expansion.Unported)?.declined)
-                assertTrue("at depth $depth: ${result.table.entries.keys}", result.table.entries.keys.any { it.name == "x" && it.arity == 0 })
+                assertEquals("at depth $depth", listOf("g/0", "x/0"), result.table.entries.keys.map { "${it.name}/${it.arity}" }.sorted())
 
                 return
             }
