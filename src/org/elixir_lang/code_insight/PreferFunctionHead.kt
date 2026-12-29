@@ -99,7 +99,7 @@ fun signatures(preferred: List<Preferred>): List<Signature> {
     val replacedOf = { found: Found ->
         val name = found.candidate.declaration.name
 
-        Documented.copy(found)
+        Documented.modular(found)
             ?.let { modular ->
                 val module = found.declaringModuleName()
 

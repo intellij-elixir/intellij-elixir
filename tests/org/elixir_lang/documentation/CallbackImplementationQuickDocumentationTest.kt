@@ -832,6 +832,24 @@ class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase(
         }
     }
 
+    /** The nested module's own clause has no doc, and a hidden one its own `use` injects isn't its own. */
+    fun testAClauseANestedUseInjectsLeavesTheNestedModulesCallbackDocsWithTheExpanderOn() = withTheExpanderOn {
+        val inner = "defmodule Inner do\n  @behaviour Greeter\n  use Greets\n\n  @impl true\n  def greet(x), do: x\nend"
+
+        for ((outer, hooks) in listOf(
+            inner to "",
+            "use Hooks" to "defmodule Hooks do\n  defmacro __using__(_) do\n    quote do\n${inner.prependIndent("      ")}\n    end\n  end\nend\n\n",
+        )) {
+            val documentation = documentationOf(
+                "defmodule Greeter do\n  @doc \"Greets.\"\n  @callback greet(term) :: term\nend\n\n" +
+                    "defmodule Greets do\n  defmacro __using__(_) do\n    quote do\n      @doc false\n      def greet(:x), do: :x\n    end\n  end\nend\n\n" +
+                    "${hooks}defmodule Outer do\n${outer.prependIndent("  ")}\nend\n\ndefmodule User do\n  def u, do: Outer.Inner.gr<caret>eet(1)\nend\n"
+            )
+
+            assertStandsIn(documentation, "Outer.Inner.greet/1", "Greeter", "@callback greet(term) :: term", "Greets.")
+        }
+    }
+
     /** `A` and `B` each use a `quote` that delegates each of [heads] to their own `Impl`, whose body is [target]; then [call]. */
     private fun injectedInTwoModules(heads: List<String>, call: String, target: (String) -> String): String =
         "defmodule Worker do\n  @doc \"Fetches.\"\n  @callback fetch(term) :: term\nend\n\n" +

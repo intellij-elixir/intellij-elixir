@@ -289,7 +289,7 @@ object SourceFileDocsHelper {
             // A placed head's call isn't its clause: it may be the macro that defines it, with a callback of its own.
             .filterNot { it.found.head.placed }
             .distinctBy { FunctionSymbol.defaultsClauses(it.call) }
-            .flatMap { CallbackImplementation.implementedCallbacks(it.call, within = placingCall(it.found.head.placedBy, it.call)) }
+            .flatMap { CallbackImplementation.implementedCallbacks(it.call, within = it.placing) }
 
     /** The `@callback` that declares [callback]. */
     @RequiresReadLock
@@ -420,7 +420,7 @@ object SourceFileDocsHelper {
      */
     @RequiresReadLock
     private fun kept(own: Found, name: String): Replaced {
-        val modular = Documented.copy(own) ?: return Replaced.NONE
+        val modular = Documented.modular(own) ?: return Replaced.NONE
         val replaced = sourceFor(Feature.DOCUMENTATION).replaced(modular, own.declaringModuleName(), name)
             ?: return if (usesAnother(modular)) Replaced.UNKNOWN else Replaced.NONE
 
@@ -437,11 +437,16 @@ object SourceFileDocsHelper {
     /** Whether one of a function's declarations is public, as its module's docs hold only those. */
     private val List<Written>.exported: Boolean get() = any { Reach.OWN.exports(it.declaration.capabilities) }
 
-    /** Whether a call placed it in the module, as a `use` or another macro's does what it injects. */
-    private val Found.injected: Boolean get() = head.placedBy.let { it != null && it != element }
+    /**
+     * Whether another call placed it, as a `use` or another macro's does what it injects, so other modules may hold
+     * copies of it.
+     */
+    private val Found.mayHaveCopies: Boolean get() = head.placedBy.let { it != null && it != element }
 
-    /** The declarations of a function that no call placed, else, where it has none, all of them. */
-    private val List<Written>.own: List<Written> get() = filterNot { it.found.injected }.ifEmpty { this }
+    /** The declarations of a function that its module writes itself, else, where it has none, all of them. */
+    private val List<Written>.own: List<Written>
+        @RequiresReadLock
+        get() = filter { it.placing == it.call }.ifEmpty { this }
 
     /**
      * The declarations of a function whose `@doc`, a text or `false`, Elixir may keep: each replaces an earlier one's
@@ -478,7 +483,7 @@ object SourceFileDocsHelper {
         val minimum = listed.arity.arityInterval()?.minimum ?: return null
         val modular = enclosingModularMacroCall(declaring) ?: return null
         // The source need walk no further than the first arity a use could call, unless the code is incomplete.
-        val defined = defined(used?.let(Documented::copy) ?: modular, used?.declaringModuleName(), listed.name, minimum)
+        val defined = defined(used?.let(Documented::modular) ?: modular, used?.declaringModuleName(), listed.name, minimum)
         val (own, candidates) = finds(declaring, declaringForm, listed, used, defined) ?: return null
         val written = Documented.inCopyOf(own, candidates).mapNotNull { found ->
             ProgressManager.checkCanceled()
@@ -533,13 +538,13 @@ object SourceFileDocsHelper {
     }
 
     /**
-     * [own] with the finds at its head, [atHead]: where [own] is injected and those span several copies, as a head in a
-     * `quote` that modules inject with different definitions beside it, no copy's other definitions are the head's, so
-     * [own] is alone, in no module.
+     * [own] with the finds it is among, [atHead]: where [own] is another call's and those span several copies, as a
+     * head in a `quote` that modules inject with different definitions beside it, no copy's other definitions are the
+     * head's, so [own] is alone, in no module.
      */
     @RequiresReadLock
     private fun ownAmong(own: Found, atHead: List<Found>): Pair<Found, List<Found>> {
-        if (!own.injected || Documented.inCopyOf(own, atHead).size == atHead.size) return own to atHead
+        if (!own.mayHaveCopies || Documented.inCopyOf(own, atHead).size == atHead.size) return own to atHead
         val alone = own.copy(head = own.head.copy(module = null))
 
         return alone to listOf(alone)

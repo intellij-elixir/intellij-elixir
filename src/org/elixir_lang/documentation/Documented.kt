@@ -2,6 +2,7 @@ package org.elixir_lang.documentation
 
 import com.intellij.psi.PsiElement
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
 import org.elixir_lang.code_insight.Signature
 import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.DelegationPrecedence
@@ -17,6 +18,7 @@ import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.atItsHead
 import org.elixir_lang.declaration.declaringModuleName
 import org.elixir_lang.declaration.isDelegation
+import org.elixir_lang.declaration.modularPlacedIn
 import org.elixir_lang.declaration.passed
 import org.elixir_lang.declaration.placedIn
 import org.elixir_lang.model.psi.function.UseSymbols
@@ -129,17 +131,28 @@ internal object Documented {
         return candidates.filter { it.declaringModuleName() == module && copy(it) == copy }
     }
 
+    /** The modular that declares [found], in the copy of its module that [found] is in, else its file. */
+    @RequiresReadLock
+    fun modular(found: Found): PsiElement? = modular(found.element, found.head) ?: found.element.containingFile
+
     /**
-     * The copy of its module [found] is in: the `defmodule` that holds the call placing it there, a `use` for what the
-     * `use` injects, else its file.
+     * The modular that declares [element], a definition found under [head], in the copy of its module that it is in.
      */
+    @RequiresReadLock
+    fun modular(element: PsiElement, head: Head?): PsiElement? =
+        if (element is BeamCallDefinition) element.parent else placedIn(head?.placedBy, element)
+
+    /** The [copyOf] its module [found] is in. */
     @RequiresReadLock
     fun copy(found: Found): PsiElement? = copyOf(found.element, found.head)
 
-    /** The [copy] of its module [element], a definition found under [head], is in. */
+    /**
+     * What tells the copy of its module that [element], a definition found under [head], is in from the others: the
+     * modular that the call placing it is written in, which may inject the whole module, else its file.
+     */
     @RequiresReadLock
     fun copyOf(element: PsiElement, head: Head?): PsiElement? =
-        placedIn(head?.placedBy, element) ?: element.containingFile
+        (head?.placedBy ?: element as? Call)?.let(::modularPlacedIn) ?: element.containingFile
 
     /** As `RejectedCall` decides whether a private function is callable: an unqualified use of what the module holds. */
     private fun held(use: Use?, found: Found?): Boolean =
@@ -171,13 +184,15 @@ internal object Documented {
     fun delegating(found: Found): Preferred? {
         val written = found.head.written ?: return null
 
-        return inItsModule(found)?.firstOrNull { it.found.head.written == written } ?: headed(written)
+        return inItsModule(found)?.filter { it.found.head.written == written }
+            ?.let { heads -> heads.firstOrNull { copy(it.found) == copy(found) } ?: heads.firstOrNull() }
+            ?: headed(written)
     }
 
     /** The step at a use of [found]'s name, at the arity it passes on, from inside its module. */
     @RequiresReadLock
     private fun inItsModule(found: Found): List<Preferred>? {
-        val modular = copy(found) ?: return null
+        val modular = modular(found) ?: return null
         val declaration = found.candidate.declaration
         val arity = declaration.arity.passed() ?: return null
 

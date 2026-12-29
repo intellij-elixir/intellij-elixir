@@ -26,6 +26,7 @@ import org.elixir_lang.declaration.IndexOnly
 import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.declaration.Visible
 import org.elixir_lang.declaration.admits
+import org.elixir_lang.documentation.Documented
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.ElixirUsageQueries
@@ -112,7 +113,7 @@ fun unqualifiedLookupElements(
 internal fun offeredAs(visible: Visible): Pair<String, Any> {
     val clause = visible.declaration?.takeIf { (it.declared as? Declared.Source)?.form == Form.CLAUSE && visible.head?.placed != true }
     val definition = clause?.let { OfferedSignature.definitionOf(it, visible.head, visible.element) }?.let { identity ->
-        (visible.head?.module ?: OfferedSignature.modular(visible.element, visible.head))?.let { it to identity }
+        (visible.head?.module ?: Documented.modular(visible.element, visible.head))?.let { it to identity }
     }
 
     return visible.lookupName to (definition ?: visible.element)
