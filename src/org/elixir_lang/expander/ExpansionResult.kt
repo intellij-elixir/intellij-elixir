@@ -78,10 +78,12 @@ internal data class ExpansionResult(
 
         for (route in routes.orEmpty()) {
             val module = route.module ?: continue
-            for ((argument, action) in listOf(module to null, route.action to route.action?.name?.atomValue())) {
-                val origin = argument?.origin ?: continue
-                arguments.getOrPut(origin, ::HashSet) += RouteArgument(module.name.atomValue(), action, route.live)
-            }
+            val name = module.name.atomValue()
+            module.origin?.let { arguments.getOrPut(it, ::HashSet) += RouteArgument(name, action = null, route.live) }
+
+            val action = route.action ?: continue
+            val pathParams = if (route.live) route.pathParams else emptySet()
+            action.origin?.let { arguments.getOrPut(it, ::HashSet) += RouteArgument(name, action.name.atomValue(), route.live, pathParams) }
         }
 
         arguments

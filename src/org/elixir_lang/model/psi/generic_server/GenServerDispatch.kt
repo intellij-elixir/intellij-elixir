@@ -131,8 +131,9 @@ internal object GenServerDispatch {
     private fun parameters(clause: Call): List<PsiElement> =
         (CallDefinitionClause.head(clause)?.let(CallDefinitionHead::strip) as? Call)?.let(CallDefinitionHead::parameters)?.toList().orEmpty()
 
+    /** [clause] as a target, `null` where it names no function. */
     @RequiresReadLock
-    private fun targetFor(clause: Call): ClauseTarget? {
+    internal fun targetFor(clause: Call): ClauseTarget? {
         val nameElement = CallDefinitionClause.nameIdentifier(clause) ?: return null
         val presentation =
             runCatching { CallDefinitionClause.declaration(clause, ResolveState.initial())?.let { DeclarationHead.text(it, clause) } }

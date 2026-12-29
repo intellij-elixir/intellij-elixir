@@ -31,7 +31,7 @@ class RouteActionReferenceTest : RouteReferenceTestCase() {
             get "/", PageController, :<caret>home: page_controller.ex:4
             post "/users/log-in", UserSessionController, :<caret>create: user_session_controller.ex:11, user_session_controller.ex:7
             delete "/users/log-out", UserSessionController, :<caret>delete: user_session_controller.ex:62
-            live "/users/settings", UserLive.Settings, :<caret>edit: show usages
+            live "/users/settings", UserLive.Settings, :<caret>edit: settings.ex:86
             pipe_through [:browser, :<caret>require_authenticated_user]: user_auth.ex:271
             """
         ) { destinations(router, it) }

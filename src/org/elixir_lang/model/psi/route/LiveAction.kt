@@ -8,6 +8,7 @@ import org.elixir_lang.model.psi.config.Read
 import org.elixir_lang.model.psi.generic_server.ClauseTarget
 import org.elixir_lang.model.psi.generic_server.GenServerDispatch
 import org.elixir_lang.psi.Arguments
+import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.Case
 import org.elixir_lang.psi.ElixirComparisonInfixOperator
 import org.elixir_lang.psi.ElixirDoBlock
@@ -19,6 +20,7 @@ import org.elixir_lang.psi.EntryKey
 import org.elixir_lang.psi.Given
 import org.elixir_lang.psi.MapEntries
 import org.elixir_lang.psi.Modular
+import org.elixir_lang.psi.Takes
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.call.body
@@ -29,13 +31,19 @@ import org.elixir_lang.psi.operation.In
 import org.elixir_lang.psi.operation.Infix
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.NotIn
+import org.elixir_lang.psi.reached
 import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 
-/** Where a LiveView's code, as it is written, reads the action of the route that mounted it. */
+/** What a LiveView's code, as it is written, does with the action of the route that mounted it. */
 internal object LiveAction {
     private const val ASSIGNS = "assigns"
     private const val LIVE_ACTION = "live_action"
+    private const val MOUNT = "mount"
+    private const val MOUNT_ARITY = 3
+
+    /** The index of the request's params among `mount/3`'s arguments. */
+    private const val PARAMS = 0
 
     /** A term a live action is matched with, in the [code] that matches them. */
     private class Matched(val term: PsiElement, val code: PsiElement)
@@ -59,6 +67,22 @@ internal object LiveAction {
                 }
             }
             .toList()
+
+    /**
+     * The clauses of `mount/3` that [liveView] writes and may run for a route whose path names [pathParams]: those whose
+     * params the path is sure to fill, or where none is, those a query may.
+     */
+    @RequiresReadLock
+    fun mounts(liveView: Call, pathParams: Set<String>): List<ClauseTarget> {
+        val answers = Modular.callDefinitionClauseCallSequence(liveView)
+            // LiveView mounts through an exported function alone.
+            .filter { CallDefinitionClause.capabilities(it)?.remoteCallable == true }
+            .mapNotNull { clause -> GenServerDispatch.clauseMatches(clause, MOUNT, MOUNT_ARITY, PARAMS, Given.Params(pathParams))?.let { clause to it } }
+            .toMap()
+        val filled = answers.filterValues { it.takes == Takes.SURELY }.ifEmpty { answers }
+
+        return filled.keys.toList().reached { filled.getValue(it).runs }.mapNotNull(GenServerDispatch::targetFor)
+    }
 
     /** The clauses [liveView] writes for [action] of the function the unqualified [call] passes the live action to in its [arguments]. */
     @RequiresReadLock

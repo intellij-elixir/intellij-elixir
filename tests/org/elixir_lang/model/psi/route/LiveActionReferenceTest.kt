@@ -13,16 +13,155 @@ class LiveActionReferenceTest : RouteReferenceTestCase() {
         super.setUp()
     }
 
-    fun testAGeneratedLiveViewsActionLeadsToTheClausesItIsPassedTo() {
+    fun testAGeneratedLiveViewsActionLeadsToTheClausesItIsPassedToOrToItsMount() {
         val router = router(POSTS_ROUTER) ?: return
         enableExpander(myFixture.testRootDisposable)
 
         assertRows(
             """
+            live "/posts", PostLive.Index, :<caret>index: index.ex:45
+            live "/posts/:id", PostLive.Show, :<caret>show: show.ex:31
             live "/posts/new", PostLive.Form, :<caret>new: form.ex:47, form.ex:81
             live "/posts/:id/edit", PostLive.Form, :<caret>edit: form.ex:38, form.ex:66
             """
         ) { destinations(router, it) }
+    }
+
+    fun testAnActionTheLiveViewDoesNotReadLeadsToTheMountTheRouteRuns() {
+        val router = router(DEMO_ROUTER) ?: return
+        enableExpander(myFixture.testRootDisposable)
+
+        assertRows(
+            """
+            live "/users/settings", UserLive.Settings, :<caret>edit: settings.ex:86
+            live "/users/settings/confirm-email/:token", UserLive.Settings, :<caret>confirm_email: settings.ex:73
+            live "/users/register", UserLive.Registration, :<caret>new: registration.ex:46, registration.ex:51
+            """
+        ) { destinations(router, it) }
+    }
+
+    fun testTheMountThatRunsIsTheFirstTheRoutesParamsFill() {
+        assertMounts(
+            Triple("filled", "/:id", """
+                def mount(%{"id" => id}, _session, socket), do: {:ok, assign(socket, id: id)}
+                def mount(_params, _session, socket), do: {:ok, socket}
+            """),
+            Triple("may-one", "", """
+                def mount(%{"id" => id}, _session, socket), do: {:ok, assign(socket, id: id)}
+            """),
+            Triple("may-two", "", """
+                def mount(%{"id" => id}, _session, socket), do: {:ok, assign(socket, id: id)}
+                def mount(%{"tab" => "x"}, _session, socket), do: {:ok, socket}
+            """),
+            Triple("literal", "/:id", """
+                def mount(%{"id" => "new"}, _session, socket), do: {:ok, socket}
+                def mount(%{"id" => id}, _session, socket), do: {:ok, assign(socket, id: id)}
+            """),
+            Triple("guard", "/:id", """
+                def mount(%{"id" => id}, _session, socket) when id != "", do: {:ok, assign(socket, id: id)}
+                def mount(_, _, socket), do: {:ok, socket}
+            """),
+            Triple("session", "/:page", """
+                def mount(%{"page" => page} = params, %{"pages" => pages} = session, socket), do: {:ok, socket}
+                def mount(_params, _session, socket), do: {:ok, socket}
+            """),
+            Triple("not-routed", "", """
+                def mount(:not_mounted_at_router, _session, socket), do: {:ok, socket}
+                def mount(_params, _session, socket), do: {:ok, socket}
+            """),
+            Triple("none", "", """
+                def render(assigns), do: assigns
+            """),
+            Triple("private", "", """
+                defp mount(_params, _session, socket), do: {:ok, socket}
+            """),
+            Triple("no-body", "", """
+                def mount(_params, _session, _socket)
+            """),
+            Triple("helper", "", """
+                def mount(_params, _session, socket), do: {:ok, title(socket, socket.assigns.live_action)}
+                defp title(socket, action), do: assign(socket, title: action)
+            """),
+            Triple("template", "", """
+                def mount(_params, _session, socket), do: {:ok, socket}
+                def render(assigns), do: ~H"<%= case @live_action do %><% :edit -> %>Edit<% end %>"
+            """),
+            expected = """
+                filled: filled.ex:2
+                may-one: may-one.ex:2
+                may-two: may-two.ex:2, may-two.ex:3
+                literal: literal.ex:3
+                guard: guard.ex:2, guard.ex:3
+                session: session.ex:2, session.ex:3
+                not-routed: not-routed.ex:3
+                none: show usages
+                private: show usages
+                no-body: show usages
+                helper: helper.ex:2
+                template: template.ex:2
+            """,
+        )
+    }
+
+    /** One atom is the action of a route whose path fills the first clause's params and of one whose path doesn't. */
+    fun testAnActionOfRoutesMadeInALoopLeadsToTheMountEachRuns() {
+        router(DEMO_ROUTER) ?: return
+        enableExpander(myFixture.testRootDisposable)
+        caller(
+            """
+            defmodule LoopLive do
+              def mount(%{"id" => id}, _session, socket), do: {:ok, assign(socket, id: id)}
+              def mount(_params, _session, socket), do: {:ok, socket}
+            end
+            """,
+            "lib/loop.ex",
+        )
+        val router = caller(
+            """
+            defmodule LoopRouter do
+              use Phoenix.Router, helpers: false
+              import Phoenix.LiveView.Router
+
+              for path <- ["/a", "/b/:id"] do
+                live path, LoopLive, :edit
+              end
+            end
+            """
+        ).virtualFile
+
+        assertEquals("loop.ex:2, loop.ex:3", destinations(router, "LoopLive, :<caret>edit"))
+    }
+
+    fun testAnActionLeadsToWhereEachCopyOfTheLiveViewReadsItOrToItsMount() {
+        router(DEMO_ROUTER) ?: return
+        enableExpander(myFixture.testRootDisposable)
+        caller(
+            """
+            if System.get_env("OLD") do
+              defmodule CopiedLive do
+                def mount(_params, _session, socket), do: {:ok, socket}
+                def edit?(socket), do: socket.assigns.live_action == :edit
+              end
+            else
+              defmodule CopiedLive do
+                def mount(_params, _session, socket), do: {:ok, socket}
+              end
+            end
+            """,
+            "lib/copied.ex",
+        )
+        val router = caller(
+            """
+            defmodule CopiedRouter do
+              use Phoenix.Router, helpers: false
+              import Phoenix.LiveView.Router
+
+              live "/copied", CopiedLive, :edit
+            end
+            """
+        ).virtualFile
+
+        assertEquals("copied.ex:4, copied.ex:8", destinations(router, "CopiedLive, :<caret>edit"))
     }
 
     fun testAnActionLeadsToTheClauseWhoseParameterTheReadReaches() {
@@ -192,17 +331,21 @@ class LiveActionReferenceTest : RouteReferenceTestCase() {
     }
 
     /** Each of [views], a path's last part and the body of the LiveView there, with where `:edit` leads in its route. */
-    private fun assertActions(vararg views: Pair<String, String>, expected: String) {
-        val router = liveRouter(views.map { (name, body) -> Triple("/$name", name, body) }) ?: return
+    private fun assertActions(vararg views: Pair<String, String>, expected: String) =
+        assertMounts(*views.map { (name, body) -> Triple(name, "", body) }.toTypedArray(), expected = expected)
 
-        assertRows(expected) { name -> destinations(router, """live "/$name", ${module(name)}, :<caret>edit""") }
+    /** [assertActions], each of [views] with what its route's path has after the LiveView's name. */
+    private fun assertMounts(vararg views: Triple<String, String, String>, expected: String) {
+        val router = liveRouter(views.toList()) ?: return
+
+        assertRows(expected) { name -> destinations(router, "\", ${module(name)}, :<caret>edit") }
     }
 
-    /** A router of a `live` route for each of [views]: its path, and the file and body of its LiveView. */
+    /** A router of a `live` route for each of [views]: the file of its LiveView, the end of its path, and the LiveView's body. */
     private fun liveRouter(views: List<Triple<String, String, String>>): VirtualFile? {
         router(DEMO_ROUTER) ?: return null
         enableExpander(myFixture.testRootDisposable)
-        for ((_, name, body) in views) {
+        for ((name, _, body) in views) {
             caller("defmodule ${module(name)} do\n${body.trimIndent().prependIndent("  ").trim('\n')}\nend", "lib/$name.ex")
         }
 
@@ -211,7 +354,7 @@ class LiveActionReferenceTest : RouteReferenceTestCase() {
                 "\n",
                 "defmodule LiveRouter do\n  use Phoenix.Router, helpers: false\n  import Phoenix.LiveView.Router\n\n",
                 "\nend",
-            ) { (path, name) -> "  live \"$path\", ${module(name)}, :edit" },
+            ) { (name, path) -> "  live \"/$name$path\", ${module(name)}, :edit" },
         ).virtualFile
     }
 

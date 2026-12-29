@@ -179,6 +179,9 @@ internal object RouteReader {
     ) {
         /** The origin of the call whose expansion wrote it, `null` where no logged write holds it. */
         val call: TextRange? get() = tie?.call
+
+        /** The names of [path]'s dynamic parts, which are keys of the request's params; none where it isn't known. */
+        val pathParams: Set<String> get() = path?.let(::segments).orEmpty().mapNotNullTo(HashSet(), Segment::name)
     }
 
     /** @property origin the origin of the node a written argument made it from */

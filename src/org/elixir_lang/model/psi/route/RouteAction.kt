@@ -23,7 +23,7 @@ internal object RouteAction {
 
     /**
      * Each clause of the actions the controller routes made of [atom] call, and where the LiveViews of its `live`
-     * routes read it, navigable only: no usage search lists a route's action, so Find Usages and Rename don't start
+     * routes [read] it, navigable only: no usage search lists a route's action, so Find Usages and Rename don't start
      * from one.
      */
     @RequiresReadLock
@@ -33,15 +33,18 @@ internal object RouteAction {
 
         return UseSymbols.navigable(
             controllers.flatMap { route -> route.action?.let { reached(atom, route.module, it) }.orEmpty() }.map { it to ARITY },
-        ) + live.flatMap { route -> route.action?.let { read(atom, route.module, it) }.orEmpty() }.distinct()
+        ) + live.flatMap { route -> route.action?.let { read(atom, route, it) }.orEmpty() }.distinct()
     }
 
-    /** Where the code of the LiveView [module] reads [action]. */
+    /** Where each copy of the LiveView of [route] reads [action], and where it doesn't, the `mount/3` that runs for it. */
     @RequiresReadLock
-    private fun read(atom: ElixirAtom, module: String, action: String): List<Symbol> =
-        ModuleReference.declarations(atom, ModuleReference.moduleName(module))
-            .mapNotNull { it.element as? Call }
-            .flatMap { LiveAction.reads(it, action) }
+    private fun read(atom: ElixirAtom, route: RouteArgument, action: String): List<Symbol> {
+        val liveViews = ModuleReference.declarations(atom, ModuleReference.moduleName(route.module)).mapNotNull { it.element as? Call }
+
+        return liveViews.flatMap { liveView ->
+            LiveAction.reads(liveView, action).ifEmpty { LiveAction.mounts(liveView, route.pathParams) }
+        }
+    }
 
     /**
      * What [action] names in [module], as `apply(module, action, [conn, params])` reaches it. The link from one
