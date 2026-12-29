@@ -156,7 +156,7 @@ class AddUmbrellaDependencyTest : UndeclaredSiblingTestCase() {
 
         // The platform asks before it undoes a command that changed another file than the editor's.
         TestDialogManager.setTestDialog(TestDialog.OK, myFixture.testRootDisposable)
-        myFixture.configureFromExistingVirtualFile(mixExsFile())
+        myFixture.openFileInEditor(mixExsFile())
         myFixture.performEditorAction(IdeActions.ACTION_UNDO)
 
         assertEquals(mixExs("checkout", "[]"), mixExsText())
