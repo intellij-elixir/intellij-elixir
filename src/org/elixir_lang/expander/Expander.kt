@@ -254,8 +254,10 @@ object Expander {
         val observed = !ast.meta.built
         if (observed) {
             run.observer.entering(ast, state, env)
-            if (ast is ElixirAst.Call) {
-                run.writtenAt(ast)?.let { run.observer.placed(ast, it, doBody(ast)?.let(run::writtenAt), env) }
+            if (ast is ElixirAst.Call || ast is ElixirAst.Alias) {
+                val body = (ast as? ElixirAst.Call)?.let(::doBody)
+
+                run.writtenAt(ast)?.let { run.observer.placed(ast, it, body?.let(run::writtenAt), env) }
             }
         } else {
             run.observer.builtIn(ast, env)

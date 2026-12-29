@@ -167,7 +167,15 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             is Use.OfCall -> answerAt(use, readAt, withoutInputs = { indexFound(use) }) { at -> called(at, use) }
             is Use.Specified -> answerAt(use, readAt, withoutInputs = { indexFound(use) }) { at -> specified(at, use) }
             is Use.Remote ->
-                answerAt(use, readAt, withoutInputs = { indexFound(use) }) { at -> qualified(at, use.module, use.name, use.arity, use = null) }
+                answerAt(use, readAt, withoutInputs = { indexFound(use) }) { at ->
+                    if (isOpenQuoted(at, use.module)) {
+                        inModuleWhereQuoted(at, use.module, Reached::defined, Reached::marked) { injector, module ->
+                            inModule(injector, module, use.name, use.arity, imports = false, emptySet())
+                        }.orEmpty()
+                    } else {
+                        qualified(at, use.module, use.name, use.arity, use = null)
+                    }
+                }
             is Use.Link ->
                 answerAt(use, readAt, readsEnv = false, withoutInputs = { indexFound(use, readAt) }) { at -> linked(at, use) }
             is Use.Tag -> Answer(emptyList(), Uncertain.NO_EXPANSION)
@@ -780,12 +788,26 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * own among them, and `__MODULE__` as that module. Completion's copy of the qualifier is read where the file it
      * copies writes it. Where nothing places it, what [unplacedRemote] reads.
      */
-    private fun remoteWhereQuoted(at: At, qualifier: PsiElement): List<Defined> {
-        val quoted = quotedQualifier(at, qualifier)
-        if (quoted == null || placesNothing(at, quoted = true, quoted.placements)) return unplacedRemote(at, qualifier)
+    private fun remoteWhereQuoted(at: At, qualifier: PsiElement): List<Defined> =
+        inModuleWhereQuoted(at, qualifier, { it }, Defined::marked) { injector, module -> ofModule(injector, module, null) }
+            ?: unplacedRemote(at, qualifier)
 
-        return whereQuoted(at, quoted.placements, { it }, Defined::marked) { injector, _, entry ->
-            quoted.moduleAt(entry)?.let { ofModule(injector, it, null) }
+    /**
+     * What [reach] reads in the module [qualifier], code a `quote` returns that names a module the env here can't
+     * ([isOpenQuoted]), names where each module it is injected into expands it ([whereQuoted]); `null` where nothing
+     * places it.
+     */
+    private fun <T> inModuleWhereQuoted(
+        at: At,
+        qualifier: PsiElement,
+        defined: (T) -> Defined,
+        marked: (T, Uncertain) -> T,
+        reach: (injector: At, module: String) -> List<T>,
+    ): List<T>? {
+        val quoted = quotedQualifier(at, qualifier)?.takeUnless { placesNothing(at, quoted = true, it.placements) } ?: return null
+
+        return whereQuoted(at, quoted.placements, defined, marked) { injector, _, entry ->
+            quoted.moduleAt(entry)?.let { reach(injector, it) }
         }
     }
 

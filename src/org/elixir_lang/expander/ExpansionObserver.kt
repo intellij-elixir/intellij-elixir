@@ -16,10 +16,10 @@ internal fun interface ExpansionObserver {
     fun builtIn(node: ElixirAst, env: Env) {}
 
     /**
-     * [node], a call of a macro's output its clauses wrote at [place], its file named, is entered in [env], after
-     * [entering]; [body] is where they wrote its `do` body, where it has one.
+     * [node], a call or an alias of a macro's output its clauses wrote at [place], its file named, is entered in [env],
+     * after [entering]; [body] is where they wrote its `do` body, where it has one.
      */
-    fun placed(node: ElixirAst.Call, place: Place.Written, body: Place.Written?, env: Env) {}
+    fun placed(node: ElixirAst, place: Place.Written, body: Place.Written?, env: Env) {}
 
     /** [node]'s [expansion], as [Expander.expand] returns it. */
     fun left(node: ElixirAst, expansion: Expansion) {}
