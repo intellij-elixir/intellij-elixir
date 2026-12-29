@@ -51,6 +51,19 @@ class SdkRowsStep @RequiresEdt internal constructor(
             planned = { listOf(PlannedModule("New module", wizardFolder(context, null)?.toNioPathOrNull())) },
         )
 
+    /** The step of a wizard that makes, in the existing [directory], the modules [modules] names by their folders. */
+    @RequiresEdt
+    constructor(
+        context: WizardContext,
+        onNext: Consumer<PlannedSdks>,
+        directory: Supplier<String?>,
+        modules: Supplier<Map<Path, String>>,
+    ) : this(
+        context, onNext, ProcessStart::InFolder,
+        directory = directory::get,
+        planned = { modules.get().map { (folder, name) -> PlannedModule(name, folder) } },
+    )
+
     private val panel = JPanel(BorderLayout())
 
     /** The rows shown, those of the modules planned when the step was last shown. */
@@ -61,7 +74,7 @@ class SdkRowsStep @RequiresEdt internal constructor(
     private var rowsDisposable: Disposable? = null
 
     override fun getComponent(): JComponent = panel
-    override fun getPreferredFocusedComponent(): JComponent? = if (rowsDisposable == null) null else rows.sdkRows.rows.first().combo
+    override fun getPreferredFocusedComponent(): JComponent? = if (rowsDisposable == null) null else rows.sdkRows.rows.firstOrNull()?.combo
     override fun getIcon(): Icon? = context.stepIcon
 
     /**
@@ -86,6 +99,9 @@ class SdkRowsStep @RequiresEdt internal constructor(
         panel.revalidate()
         panel.repaint()
     }
+
+    /** With no Project SDK row and no module, the page would have no row. */
+    override fun isStepVisible(): Boolean = context.isCreatingNewProject || planned().isNotEmpty()
 
     override fun validate(): Boolean = rows.refusals().isEmpty()
 

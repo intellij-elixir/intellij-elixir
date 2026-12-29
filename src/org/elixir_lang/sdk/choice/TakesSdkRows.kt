@@ -5,6 +5,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import org.elixir_lang.tool_manager.ToolManagerOptIns
+import java.nio.file.Path
 
 /**
  * What a wizard's rows gave when it went on: the Project SDK row's SDK, null with no such row, each planned module's pick,
@@ -22,10 +23,19 @@ class PlannedSdks internal constructor(
      * unless told not to.
      */
     @RequiresEdt
-    internal fun writeTo(project: Project, modules: List<Module>, withOptIns: Boolean = true) {
-        val pick = picks.values.singleOrNull()
-        writeAnswer(project, SdkRowsAnswer(projectSdk, pick?.let { modules.associateWith { pick } }.orEmpty(), optIns.takeIf { withOptIns }))
-    }
+    internal fun writeTo(project: Project, modules: List<Module>, withOptIns: Boolean = true) =
+        write(project, picks.values.singleOrNull()?.let { pick -> modules.associateWith { pick } }.orEmpty(), withOptIns)
+
+    /**
+     * Writes the project SDK and each row's pick to the one of [modules], by the folder each was made in, planned there;
+     * and [optIns], unless told not to.
+     */
+    @RequiresEdt
+    fun writeByFolder(project: Project, modules: Map<Path, Module>, withOptIns: Boolean) =
+        write(project, picks.mapNotNull { (planned, pick) -> modules[planned.folder]?.let { it to pick } }.toMap(), withOptIns)
+
+    private fun write(project: Project, rows: Map<Module, RowPick>, withOptIns: Boolean) =
+        writeAnswer(project, SdkRowsAnswer(projectSdk, rows, optIns.takeIf { withOptIns }))
 }
 
 /** A builder that takes what a wizard's rows gave and writes it once it has made the modules. */

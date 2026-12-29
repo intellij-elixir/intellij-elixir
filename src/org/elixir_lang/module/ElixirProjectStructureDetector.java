@@ -12,19 +12,20 @@ import com.intellij.openapi.roots.ModuleRootManager;
 import com.intellij.openapi.roots.ui.configuration.ModulesProvider;
 import com.intellij.openapi.util.io.FileUtil;
 import com.intellij.openapi.vfs.VfsUtilCore;
+import com.intellij.util.ArrayUtil;
 import com.intellij.util.containers.ContainerUtil;
-import org.elixir_lang.sdk.choice.SdkChoiceKt;
-import org.elixir_lang.sdk.choice.SdkChoicePick;
-import org.elixir_lang.sdk.choice.SdkChoiceStep;
+import org.elixir_lang.sdk.choice.PlannedSdks;
+import org.elixir_lang.sdk.choice.SdkRowsStep;
 import org.jetbrains.annotations.NotNull;
 
 import javax.swing.*;
 import java.io.File;
+import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
@@ -63,16 +64,16 @@ public class ElixirProjectStructureDetector extends ProjectStructureDetector {
    * */
   @Override
   public void setupProjectStructure(@NotNull Collection<DetectedProjectRoot> roots, @NotNull ProjectDescriptor projectDescriptor, @NotNull ProjectFromSourcesBuilder builder) {
-    if(!roots.isEmpty() && !builder.hasRootsFromOtherDetectors(this) && projectDescriptor.getModules().isEmpty()){
-      projectDescriptor.setModules(ContainerUtil.map(
-        roots,
-        root -> new ModuleDescriptor(root.getDirectory(), ElixirModuleType.getInstance(), ContainerUtil.emptyList())
-      ));
-    }
+    // Runs again after Back, so it replaces the modules of the roots chosen before.
+    Collection<DetectedProjectRoot> modules = builder.hasRootsFromOtherDetectors(this) ? Collections.emptyList() : roots;
+    projectDescriptor.setModules(ContainerUtil.map(
+      modules,
+      root -> new ModuleDescriptor(root.getDirectory(), ElixirModuleType.getInstance(), ContainerUtil.emptyList())
+    ));
   }
 
   /**
-   * The chooser, asking for the Elixir SDK of this detector's modules, which an updater of the import writes once they
+   * The step asking for the Elixir SDK of each of this detector's modules, which an updater of the import writes once they
    * are made, and then syncs their Mix dependency libraries once they are in the project. Only
    * {@link ProjectFromSourcesBuilderImpl} takes updaters, so another builder gets no step.
    */
@@ -82,35 +83,49 @@ public class ElixirProjectStructureDetector extends ProjectStructureDetector {
       return Collections.emptyList();
     }
 
-    AtomicReference<SdkChoicePick> picked = new AtomicReference<>();
+    AtomicReference<PlannedSdks> planned = new AtomicReference<>();
     sourcesBuilder.addConfigurationUpdater((project, modelsProvider, modulesProvider) -> {
-      List<Module> modules = modulesOf(projectDescriptor, modulesProvider);
-      SdkChoicePick pick = picked.get();
-      if (pick != null) {
+      Map<Path, Module> modules = modulesByFolder(projectDescriptor, modulesProvider);
+      PlannedSdks sdks = planned.get();
+      if (sdks != null) {
         // An import that adds no module to an open project leaves its tool manager alone.
         boolean addsNone = modules.isEmpty() && !builder.getContext().isCreatingNewProject();
-        SdkChoiceKt.writePick(project, modules, pick.getEntry().getSdk(), addsNone ? null : pick.getOptIns());
+        sdks.writeByFolder(project, modules, !addsNone);
       }
       if (!modules.isEmpty()) {
-        org.elixir_lang.mix.Project.INSTANCE.syncDepsOnceAdded(project, modules);
+        org.elixir_lang.mix.Project.INSTANCE.syncDepsOnceAdded(project, List.copyOf(modules.values()));
       }
     });
 
-    return Collections.singletonList(new SdkChoiceStep(builder.getContext(), picked::set, builder::getBaseProjectPath));
+    return Collections.singletonList(
+      new SdkRowsStep(builder.getContext(), planned::set, builder::getBaseProjectPath, () -> namesByFolder(projectDescriptor))
+    );
   }
 
-  /** The modules of {@code modulesProvider} with a content root of one of {@code projectDescriptor}'s modules. */
-  private static @NotNull List<Module> modulesOf(@NotNull ProjectDescriptor projectDescriptor, @NotNull ModulesProvider modulesProvider) {
-    Set<String> contentRootUrls = new HashSet<>();
-    for (ModuleDescriptor moduleDescriptor : projectDescriptor.getModules()) {
-      for (File contentRoot : moduleDescriptor.getContentRoots()) {
-        contentRootUrls.add(VfsUtilCore.fileToUrl(contentRoot));
+  /** The name of each of {@code projectDescriptor}'s modules by the folder it goes in, in their order. */
+  private static @NotNull Map<Path, String> namesByFolder(@NotNull ProjectDescriptor projectDescriptor) {
+    Map<Path, String> names = new LinkedHashMap<>();
+    for (ModuleDescriptor module : projectDescriptor.getModules()) {
+      names.put(module.getContentRoots().iterator().next().toPath(), module.getName());
+    }
+
+    return names;
+  }
+
+  /** The module of {@code modulesProvider} made for each of {@code projectDescriptor}'s, by the folder it went in. */
+  private static @NotNull Map<Path, Module> modulesByFolder(@NotNull ProjectDescriptor projectDescriptor, @NotNull ModulesProvider modulesProvider) {
+    Map<Path, Module> modules = new LinkedHashMap<>();
+    for (Path folder : namesByFolder(projectDescriptor).keySet()) {
+      String url = VfsUtilCore.fileToUrl(folder.toFile());
+      Module made = ContainerUtil.find(
+        modulesProvider.getModules(),
+        module -> ArrayUtil.contains(url, ModuleRootManager.getInstance(module).getContentRootUrls())
+      );
+      if (made != null) {
+        modules.put(folder, made);
       }
     }
 
-    return ContainerUtil.filter(
-      modulesProvider.getModules(),
-      module -> ContainerUtil.exists(ModuleRootManager.getInstance(module).getContentRootUrls(), contentRootUrls::contains)
-    );
+    return modules;
   }
 }
