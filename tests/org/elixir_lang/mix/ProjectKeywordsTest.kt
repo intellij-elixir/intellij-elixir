@@ -707,6 +707,20 @@ class ProjectKeywordsTest : PlatformTestCase() {
     fun testAReceiveWithOnlyAnAfterGivesItsAfter() =
         assertEquals(ProjectKeywords.Reading.Written("a"), appReturning("receive do\nafter\n  0 -> [app: :a]\nend"))
 
+    /** Only one branch is compiled, and which isn't read. */
+    fun testAProjectInEachBranchOfAnIfGivesBothReadings() =
+        assertEquals(
+            ambiguousApps("a", "b"),
+            ProjectKeywords.app(
+                mixExs(
+                    projectModule(
+                        "use Mix.Project",
+                        "if x() do\n  def project, do: [app: :a]\nelse\n  def project, do: [app: :b]\nend",
+                    )
+                )
+            ),
+        )
+
     fun testABranchInsideABranchGivesEachOfItsReadings() =
         assertEquals(
             ambiguousApps("a", "b", "c"),

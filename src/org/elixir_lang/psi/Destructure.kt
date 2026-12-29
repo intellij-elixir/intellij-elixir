@@ -10,8 +10,7 @@ import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Macro
-import org.elixir_lang.expander.specialForm
-import org.elixir_lang.language_level.ElixirLanguageLevelResolver
+import org.elixir_lang.expander.isSpecialFormName
 import org.elixir_lang.lowering.TermKind
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.childExpressions
@@ -127,7 +126,7 @@ object Destructure {
 
         return when {
             quoted == null -> Takes.MAY
-            isVariable(quoted, stripped) -> Takes.SURELY
+            isVariable(quoted) -> Takes.SURELY
             stripped is Match -> minOf(
                 stripped.leftOperand()?.let { taken(it, given) } ?: Takes.MAY,
                 stripped.rightOperand()?.let { taken(it, given) } ?: Takes.MAY,
@@ -135,6 +134,7 @@ object Destructure {
             else -> when (given) {
                 is Given.Literal -> takesLiteral(stripped, quoted, given.value)
                 is Given.Params -> takesParams(stripped, given.keys)
+                Given.AnAtom -> if (canBe(stripped, TermKind.ATOM)) Takes.MAY else Takes.CANT
                 Given.Unknown -> Takes.MAY
             }
         }
@@ -187,7 +187,8 @@ object Destructure {
     }
 
     /** What each variable but `_`, which binds nothing, is [given] where it is a whole parameter, any default aside. */
-    private fun byVariable(given: List<Pair<PsiElement, Given>>): Map<String, List<Given>> =
+    @RequiresReadLock
+    internal fun byVariable(given: List<Pair<PsiElement, Given>>): Map<String, List<Given>> =
         given
             .mapNotNull { (parameter, value) -> variableName(withoutDefault(parameter))?.let { it to value } }
             .filter { (variable, _) -> variable != "_" }
@@ -211,15 +212,13 @@ object Destructure {
             .filterValues { it > 1 }
 
     /** The name of the variable [pattern] is; `null` where it is no variable. */
-    private fun variableName(pattern: PsiElement): String? {
-        val stripped = pattern.stripAccessExpressionAndParentheses()
-
-        return (stripped as? Quotable)?.quote()?.takeIf { isVariable(it, stripped) }?.let(::calledName)
-    }
+    @RequiresReadLock
+    internal fun variableName(pattern: PsiElement): String? =
+        (pattern.stripAccessExpressionAndParentheses() as? Quotable)?.quote()?.takeIf(::isVariable)?.let(::calledName)
 
     /** `_` and any other variable, but not `__MODULE__` or another special form written so, which is replaced by its value. */
-    private fun isVariable(quoted: OtpErlangObject, element: PsiElement): Boolean =
-        Macro.isVariable(quoted) && !specialForm(calledName(quoted), 0, ElixirLanguageLevelResolver.languageLevelFor(element))
+    private fun isVariable(quoted: OtpErlangObject): Boolean =
+        Macro.isVariable(quoted) && !isSpecialFormName(calledName(quoted))
 
     private fun calledName(quoted: OtpErlangObject): String = ((quoted as OtpErlangTuple).elementAt(0) as OtpErlangAtom).atomValue()
 
@@ -235,10 +234,6 @@ object Destructure {
     /** The pattern of [parameter], without the default value it may write (`env \\ :prod`). */
     internal fun withoutDefault(parameter: PsiElement): PsiElement =
         if (parameter.isDefaultArgument()) (parameter as InMatch).leftOperand() ?: parameter else parameter
-
-    /** Whether [pattern] may match an atom, as `Mix.env()` is: `false` only for a shape that can't be one. */
-    @RequiresReadLock
-    fun canMatchAnAtom(pattern: PsiElement): Boolean = !bucket(pattern.stripAccessExpression()).disjointFrom(Bucket.ATOM)
 
     private fun keysAgree(pattern: PsiElement, value: PsiElement): Boolean {
         val patternPair = pattern as? ElixirKeywordPair ?: return true
