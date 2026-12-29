@@ -85,7 +85,7 @@ data class Signature(
         }
 
         private fun headParameters(head: PsiElement): List<String> =
-            (CallDefinitionHead.strip(head) as? Call)?.let(CallDefinitionHead::parameters)?.map { it.text }.orEmpty()
+            CallDefinitionHead.writtenParameters(head)?.map { it.text }.orEmpty()
 
         /**
          * The head [definition] is written with, at each arity its defaults cover. A stub stores no parameters for a

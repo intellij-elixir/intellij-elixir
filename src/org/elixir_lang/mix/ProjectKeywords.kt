@@ -471,7 +471,8 @@ private fun given(clause: Call, arguments: List<Given>, env: String?): List<Pair
     if (parameters.size == arguments.size) return parameters.zip(arguments)
 
     val declared = FunctionSymbol.defaultsClauses(clause).singleOrNull()
-        ?.let { declaring -> writtenParameters(CallDefinitionClause.head(declaring)) }
+        ?.let(CallDefinitionClause::head)
+        ?.let(CallDefinitionHead::writtenParameters)
         .orEmpty()
     val binding = declared.map(PsiElement::getText)
     if (declared.size != parameters.size || arguments.size !in ParameterText.arities(binding)) return null
@@ -568,11 +569,7 @@ private fun areOneTerm(given: List<Given>): Takes = when {
 /** The patterns of the parameters of a definition's [head], its guard and any default value (`env \\ :prod`) aside. */
 @RequiresReadLock
 private fun parameters(head: PsiElement?): List<PsiElement> =
-    writtenParameters(head).map(Destructure::withoutDefault)
-
-@RequiresReadLock
-private fun writtenParameters(head: PsiElement?): List<PsiElement> =
-    (head?.let(CallDefinitionHead::strip) as? Call)?.let(CallDefinitionHead::parameters)?.toList().orEmpty()
+    head?.let(CallDefinitionHead::writtenParameters).orEmpty().map(Destructure::withoutDefault)
 
 /** The default value of [parameter], as written, `null` where it has none. */
 private fun default(parameter: PsiElement): PsiElement? = parameter.takeIf { it.isDefaultArgument() }?.let { (it as InMatch).rightOperand() }

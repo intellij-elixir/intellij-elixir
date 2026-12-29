@@ -193,7 +193,7 @@ class RecordedSignature(
             val order = found.clauseOrder() ?: return null
 
             found.head.written
-                ?.takeIf { found.stored.isEmpty() || parameters(it)?.any(::unquotes) != true }
+                ?.takeIf { found.stored.isEmpty() || CallDefinitionHead.writtenParameters(it)?.any(::unquotes) != true }
                 ?.let { return listOf(Clause(form, it, order)) }
             nameUnquoted(found.element, full, order)?.let { return listOf(it) }
 
@@ -225,12 +225,8 @@ class RecordedSignature(
         private fun nameUnquoted(element: PsiElement, arity: Int, order: ClauseOrder): Clause? {
             val head = nameUnquotedHead(element)?.takeIf { fullArity(it) == arity } ?: return null
 
-            return Clause(Form.CLAUSE, head, order).takeIf { parameters(head)?.none(::unquotes) == true }
+            return Clause(Form.CLAUSE, head, order).takeIf { CallDefinitionHead.writtenParameters(head)?.none(::unquotes) == true }
         }
-
-        /** The parameters [head] writes; `null` where it is no call. */
-        private fun parameters(head: PsiElement): List<PsiElement>? =
-            (CallDefinitionHead.strip(head) as? Call)?.let { CallDefinitionHead.parameters(it).orEmpty().toList() }
 
         /** [name] at [arity], declared [at], with the names `Macro.generate_arguments/2` gives, as a decompiled stub has them. */
         @RequiresReadLock
@@ -252,7 +248,7 @@ class RecordedSignature(
         private fun built(module: String?, name: String, clause: Clause): Built {
             val simplified = clause.stored?.run { arguments.orEmpty().map(Simplifier(module, clause.head)::stored) } ?: when (clause.form) {
                 Form.CLAUSE, Form.DELEGATION -> {
-                    val parameters = parameters(clause.head).orEmpty()
+                    val parameters = CallDefinitionHead.writtenParameters(clause.head).orEmpty()
                     if (parameters.any(::unquotes)) return Built.Unknown
 
                     parameters.map(Simplifier(module, clause.head)::argument)

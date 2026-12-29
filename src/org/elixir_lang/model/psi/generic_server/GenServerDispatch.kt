@@ -129,7 +129,7 @@ internal object GenServerDispatch {
 
     @RequiresReadLock
     private fun parameters(clause: Call): List<PsiElement> =
-        (CallDefinitionClause.head(clause)?.let(CallDefinitionHead::strip) as? Call)?.let(CallDefinitionHead::parameters)?.toList().orEmpty()
+        CallDefinitionClause.head(clause)?.let(CallDefinitionHead::writtenParameters).orEmpty()
 
     /** [clause] as a target, `null` where it names no function. */
     @RequiresReadLock
