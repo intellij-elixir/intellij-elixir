@@ -87,7 +87,9 @@ public class ElixirProjectStructureDetector extends ProjectStructureDetector {
       List<Module> modules = modulesOf(projectDescriptor, modulesProvider);
       SdkChoicePick pick = picked.get();
       if (pick != null) {
-        SdkChoiceKt.writePick(project, modules, pick.getEntry().getSdk(), pick.getOptIns());
+        // An import that adds no module to an open project leaves its tool manager alone.
+        boolean addsNone = modules.isEmpty() && !builder.getContext().isCreatingNewProject();
+        SdkChoiceKt.writePick(project, modules, pick.getEntry().getSdk(), addsNone ? null : pick.getOptIns());
       }
       if (!modules.isEmpty()) {
         org.elixir_lang.mix.Project.INSTANCE.syncDepsOnceAdded(project, modules);

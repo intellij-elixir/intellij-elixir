@@ -93,15 +93,14 @@ class SdkChoiceStepTest : PlatformTestCase() {
         assertTrue(step.component.waitFor(IN_STEP).isEnabled)
     }
 
-    fun testAddingToAnOpenProjectShowsTheBoxesDisabled() {
+    fun testAddingToAnOpenProjectShowsTheBoxEnabled() {
         toolManager.pinsTheOffer()
         val step = sdkStep(WizardContext(project, Disposer.newDisposable(testRootDisposable)))
         step.updateStep()
 
         step.component.waitFor(OFFER).doClick()
 
-        assertEquals(listOf(false, false), listOf(step.component.waitFor(IN_STEP), step.component.waitFor(ENVIRONMENT)).map { it.isEnabled })
-        step.component.waitFor(SETTINGS_PAGE) { SETTINGS_PAGE in it }
+        assertTrue(step.component.waitFor(IN_STEP).isEnabled)
     }
 
     fun testOnImportModuleTheOfferIsForTheFolderChosen() {
@@ -182,6 +181,5 @@ class SdkChoiceStepTest : PlatformTestCase() {
     private companion object {
         const val ELIXIR = "Step A"
         const val UNPAIRED = "Step unpaired"
-        const val SETTINGS_PAGE = "Settings > Languages & Frameworks > Elixir > Tool Managers"
     }
 }

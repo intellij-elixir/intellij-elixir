@@ -66,13 +66,12 @@ class SdkRowsTest : HeavyTestCase() {
         vararg folders: Path?,
         project: Project = this.project,
         target: EelDescriptor? = null,
-        handsOverOptIns: Boolean = true,
         parent: Disposable = testRootDisposable,
         written: String? = null,
         startOf: (Path) -> ProcessStart = { ProcessStart.InProject(project) },
     ): SdkRows {
         val planned = folders.mapIndexed { index, folder -> PlannedModule("planned$index", folder) }
-        return SdkRows(project, target, ProjectSdkRow(written), planned, startOf, handsOverOptIns, parent)
+        return SdkRows(project, target, ProjectSdkRow(written), planned, startOf, parent)
     }
 
     private fun folder(): Path = tempDir.createVirtualDir().toNioPath()
@@ -777,14 +776,6 @@ class SdkRowsTest : HeavyTestCase() {
         assertTrue(row.listsNoEntry)
         assertEquals(before, row.shown)
         assertNull(rows.rowsPanel.shown { it.startsWith("planned0: mise specifies") })
-    }
-
-    fun testTheEnvironmentBoxIsDisabledAndNotAnsweredWhereItsOptInsAreNotHandedOver() {
-        toolManager.pinsTheOffer()
-        val rows = rows(folder(), handsOverOptIns = false)
-
-        assertFalse(rows.rowsPanel.waitFor(ENVIRONMENT).isEnabled)
-        assertNull(rows.answer().optIns)
     }
 
     fun testAHeldEntryAnswersItsToolManagerWithTheEnvironmentBox() {

@@ -15,17 +15,16 @@ import com.intellij.openapi.util.io.FileUtil
 import com.intellij.testFramework.common.runAll
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.sdk.SdkFixtures
-import org.elixir_lang.sdk.choice.ENVIRONMENT
 import org.elixir_lang.sdk.choice.FakeToolManager
-import org.elixir_lang.sdk.choice.IN_STEP
-import org.elixir_lang.sdk.choice.OFFER
 import org.elixir_lang.sdk.choice.SdkChoiceStep
 import org.elixir_lang.sdk.choice.ToolManagerCheck
+import org.elixir_lang.sdk.choice.assertSavedNothing
+import org.elixir_lang.sdk.choice.assertSavedOnce
 import org.elixir_lang.sdk.choice.checked
 import org.elixir_lang.sdk.choice.pairedForNext
 import org.elixir_lang.sdk.choice.pickAndNext
+import org.elixir_lang.sdk.choice.settingsChanges
 import org.elixir_lang.sdk.choice.takeTheOfferInStep
-import org.elixir_lang.sdk.choice.waitFor
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.tool_manager.ToolManagerSettings
@@ -59,19 +58,22 @@ class ElixirModuleTypeStepTest : HeavyTestCase() {
         assertEquals(elixir.name, builder.elixirSdk?.name)
     }
 
-    fun testUnderProjectStructuresModulesTheBoxesAreDisabledAndNoOptInsReachTheBuilder() {
-        toolManager.pinsTheOffer()
-        val step = step(project, ModulesProvider.EMPTY_MODULES_PROVIDER)
-        step.updateStep()
+    fun testInProjectStructureOkSavesTheToolManagerAndItsEnvironmentOnce() {
+        val model = ModuleManager.getInstance(project).getModifiableModel()
+        val heard = tookTheOfferInProjectStructure(model)
 
-        step.component.waitFor(OFFER).doClick()
-        assertEquals(listOf(false, false), listOf(step.component.waitFor(IN_STEP), step.component.waitFor(ENVIRONMENT)).map { it.isEnabled })
-        step.component.waitFor(IN_STEP).doClick()
-        step.validate()
-        step.updateDataModel()
+        WriteAction.run<Throwable> { model.commit() }
 
-        assertNotNull(builder.elixirSdk)
-        assertNull(builder.toolManagerOptIns)
+        assertSavedOnce(project, toolManager, heard)
+    }
+
+    fun testInProjectStructureCancelSavesNeither() {
+        val model = ModuleManager.getInstance(project).getModifiableModel()
+        val heard = tookTheOfferInProjectStructure(model)
+
+        WriteAction.run<Throwable> { model.dispose() }
+
+        assertSavedNothing(heard)
     }
 
     fun testUnderTheProjectsOwnModulesTheTickedOptInsReachTheBuilder() {
@@ -143,6 +145,19 @@ class ElixirModuleTypeStepTest : HeavyTestCase() {
         context.setProjectFileDirectory(location)
         context.modulesProvider = modulesProvider
         return ElixirModuleType.getInstance().createWizardSteps(context, builder, modulesProvider).single() as SdkChoiceStep
+    }
+
+    /**
+     * The changes of the tool manager's settings heard since, in Project Structure's New Module over [model], the offer
+     * was taken with both boxes ticked and the module made in the model.
+     */
+    private fun tookTheOfferInProjectStructure(model: ModifiableModuleModel): List<*> {
+        toolManager.pinsTheOffer()
+        val heard = settingsChanges(project, testRootDisposable) {}
+        step(project, ModulesProvider.EMPTY_MODULES_PROVIDER).takeTheOfferInStep(environment = true)
+        commit(model)
+        assertSavedNothing(heard)
+        return heard
     }
 
     /** Commits the builder's module into [model], or into the project's own when null. */

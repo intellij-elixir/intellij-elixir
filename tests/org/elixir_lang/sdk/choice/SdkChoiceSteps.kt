@@ -7,6 +7,7 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.platform.eel.EelDescriptor
 import com.intellij.testFramework.PlatformTestUtil
+import junit.framework.TestCase.assertEquals
 import org.elixir_lang.mix.project._import.Builder
 import org.elixir_lang.mix.project._import.Provider
 import org.elixir_lang.sdk.SdkFixtures
@@ -17,11 +18,12 @@ import org.elixir_lang.tool_manager.ToolManagerSettingsListener
 import org.elixir_lang.trust.ProcessStart
 import java.awt.Component
 import java.nio.file.Path
+import javax.swing.JComponent
 import javax.swing.JPanel
 
-/** A chooser's state in the open [project], over [folders], whose host writes its pick. */
+/** A chooser's state in the open [project], over [folders]. */
 internal fun inProjectState(project: Project, target: EelDescriptor?, folders: List<Path>): SdkChoiceState =
-    SdkChoiceState(project, target, folders, hostCommits = true) { ProcessStart.InProject(project) }
+    SdkChoiceState(project, target, folders) { ProcessStart.InProject(project) }
 
 /** The Mix import's first step in [context], as `Provider` builds it over [builder]. */
 internal fun mixImportStep(context: WizardContext, builder: Builder): SdkChoiceStep =
@@ -43,13 +45,33 @@ internal fun SdkChoiceStep.pickAndNext(name: String) {
     updateDataModel()
 }
 
-/** Shows the step, takes the tool manager's offer with its first box ticked, and presses Next. */
-internal fun SdkChoiceStep.takeTheOfferInStep() {
+/** Shows the step, takes the tool manager's offer with its first box ticked, and [environment]'s, and presses Next. */
+internal fun SdkChoiceStep.takeTheOfferInStep(environment: Boolean = false) {
     updateStep()
-    component.waitFor(OFFER).doClick()
-    component.waitFor(IN_STEP).doClick()
+    component.takeTheOfferInStep(environment)
     validate()
     updateDataModel()
+}
+
+/** Takes the tool manager's offer in the chooser here with its first box ticked, and [environment]'s. */
+internal fun JComponent.takeTheOfferInStep(environment: Boolean) {
+    waitFor(OFFER).doClick()
+    waitFor(IN_STEP).doClick()
+    if (environment) waitFor(ENVIRONMENT).doClick()
+}
+
+/** Fails unless [project] saved [manager] and its environment as its choice, in the one change [heard] holds. */
+internal fun assertSavedOnce(project: Project, manager: FakeToolManager, heard: List<*>) {
+    SdkFixtures.waitUntil("the tool manager is saved") { heard.isNotEmpty() }
+    PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+    assertEquals("changes", 1, heard.size)
+    assertEquals(listOf(true, manager.name, true), toolManagerState(project).choice())
+}
+
+/** Fails if a change of the tool manager's settings is in [heard], or on its way. */
+internal fun assertSavedNothing(heard: List<*>) {
+    PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+    assertEquals("changes", 0, heard.size)
 }
 
 /** What [record] reads each time [project]'s tool manager settings publish a change, until [disposable] goes. */

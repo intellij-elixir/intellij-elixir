@@ -11,7 +11,7 @@ import kotlinx.coroutines.launch
 import org.elixir_lang.util.ElixirCoroutineService
 
 /** Whether [module] is in its project, not only in a model yet to be committed. */
-private fun isInProject(module: Module): Boolean =
+internal fun isInProject(module: Module): Boolean =
     ModuleManager.getInstance(module.project).findModuleByName(module.name) === module
 
 /**
@@ -19,7 +19,7 @@ private fun isInProject(module: Module): Boolean =
  * others is added, as the module model holding them commits, and no modal dialog is open. A model disposed instead, on
  * Cancel, leaves the wait to end at the next module added, or with the project.
  */
-internal fun onceInProject(project: Project, modules: List<Module>, action: () -> Unit) {
+internal fun onceInProject(project: Project, modules: Collection<Module>, action: () -> Unit) {
     val awaited = modules.filterNot(::isInProject)
     if (awaited.isEmpty()) {
         action()

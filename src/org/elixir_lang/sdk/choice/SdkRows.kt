@@ -138,7 +138,7 @@ internal class ProjectSdkRow(val written: String?)
  * fields read one [ProjectSdksModel], whose project SDK is the Project SDK row's Elixir pick, so a module row on
  * "Project SDK" shows that row's unsaved value. A row offers its folder's pins: a module's those of the latest analysis,
  * which OK hands over, and a planned module's those the tool managers answer where its [startOf] may start, made into an
- * SDK by [makeEntries]. The environment box can be ticked when [handsOverOptIns]. The rows go with [parent].
+ * SDK by [makeEntries]. The rows go with [parent].
  */
 @Suppress("UnstableApiUsage") // EelDescriptor is the platform's only name for an environment.
 internal class SdkRows @RequiresEdt constructor(
@@ -147,7 +147,6 @@ internal class SdkRows @RequiresEdt constructor(
     projectSdk: ProjectSdkRow?,
     rowTargets: List<RowTarget>,
     private val startOf: (Path) -> ProcessStart,
-    private val handsOverOptIns: Boolean,
     parent: Disposable,
 ) : Disposable {
     val model: ProjectSdksModel = RowsModel().apply { reset(project) }
@@ -412,7 +411,7 @@ internal class SdkRows @RequiresEdt constructor(
     private val rows: List<Row> = listOfNotNull(projectRow) + moduleRows
     val manageSdksLink = manageSdksLink()
 
-    private val environmentBox = JBCheckBox().apply { isEnabled = handsOverOptIns }
+    private val environmentBox = JBCheckBox()
 
     /** The environment box, shown while a row holds the entry of a tool manager that provides one. */
     private val environment = panel { row { cell(environmentBox).comment(SAVED_FOR_YOU) } }.apply { isVisible = false }
@@ -751,7 +750,7 @@ internal class SdkRows @RequiresEdt constructor(
 
     /** The tool manager whose entry a planned module's row holds, or the Project SDK row over them, chosen by OK. */
     private fun optIns(): ToolManagerOptIns? = heldManager
-        ?.takeIf { handsOverOptIns && moduleRows.any { it.rowTarget is PlannedModule } }
+        ?.takeIf { moduleRows.any { it.rowTarget is PlannedModule } }
         ?.let { ToolManagerOptIns(it.name, appliesEnvironment) }
 
     /**

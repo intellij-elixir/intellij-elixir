@@ -75,14 +75,11 @@ class SdkChoicePanel(
 
     private val inStepBox = JBCheckBox().apply { addActionListener { ticked() } }
     private val environmentBox = JBCheckBox().apply { addActionListener { ticked() } }
-    @Suppress("DialogTitleCapitalization") // Names the Settings pages as they are titled.
-    private val settingsPage = JBLabel("Change these in Settings > Languages & Frameworks > Elixir > Tool Managers.").apply { isVisible = !state.hostCommits }
     private val boxes = JPanel(VerticalLayout(0)).apply {
         isVisible = false
         border = JBUI.Borders.emptyLeft(20)
         add(inStepBox)
         add(environmentBox.apply { border = JBUI.Borders.emptyLeft(20) })
-        add(settingsPage)
     }
 
     private val severalLine = JBLabel("Several SDKs use this Elixir. Pick one in the list.").apply {

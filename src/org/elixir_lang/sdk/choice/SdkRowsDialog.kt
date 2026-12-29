@@ -56,7 +56,6 @@ class SdkRowsDialog(
         projectSdk = if (isSmallIde) null else ProjectSdkRow(projectSdkName()),
         umbrellaRows(),
         startOf = { ProcessStart.InProject(project) },
-        handsOverOptIns = true,
         disposable,
     )
 

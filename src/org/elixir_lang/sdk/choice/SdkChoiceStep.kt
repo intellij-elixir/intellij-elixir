@@ -90,7 +90,7 @@ internal fun wizardChooserPanel(
 ): SdkChoicePanel {
     val open = context.project
     val project = open ?: ProjectManager.getInstance().defaultProject
-    val state = SdkChoiceState(project, targetOf(directory), foldersOf(directory), takesOptIns(context)) {
+    val state = SdkChoiceState(project, targetOf(directory), foldersOf(directory)) {
         ProcessStart.of(open, it, withNoProject)
     }
     Disposer.register(parentDisposable, state)

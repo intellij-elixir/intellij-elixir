@@ -30,6 +30,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.elixir_lang.module.onceInProject
 import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkVersionsStore
@@ -78,7 +79,8 @@ internal fun writePick(project: Project, modules: List<Module>, sdk: Sdk, optIns
 /**
  * Writes [answer] through [ElixirSdkAssignment] in one write action, the project SDK first, then each module's pick,
  * then each umbrella root's entry to each of its apps split from it; then its tool manager opt-ins, if any, through
- * [ToolManagerSettings.adopt]; then hands the entries its rows held to [UseToolManager], over [acting].
+ * [ToolManagerSettings.adopt], once the modules are in [project]; then hands the entries its rows held to
+ * [UseToolManager], over [acting].
  */
 @RequiresEdt
 internal fun writeAnswer(project: Project, answer: SdkRowsAnswer, acting: Component? = null) {
@@ -95,7 +97,9 @@ internal fun writeAnswer(project: Project, answer: SdkRowsAnswer, acting: Compon
             for (app in apps) if (ElixirSdkAssignment.splitFrom(app, root) != null) ElixirSdkAssignment.copyRoot(app, entry)
         }
     }
-    answer.optIns?.let { ToolManagerSettings.adopt(project, it) }
+    answer.optIns?.let {
+        onceInProject(project, answer.rows.keys + answer.apps.values.flatten()) { ToolManagerSettings.adopt(project, it) }
+    }
     answer.use?.let {
         UseToolManager.use(project, it.manager, it.environment, it.targets, checkNotNull(acting), configureFromLink(it.manager.displayName))
     }
@@ -187,15 +191,13 @@ internal fun invokeLaterAtModalityOf(component: Component, expired: () -> Boolea
 /**
  * What the chooser shows and has picked: every Elixir SDK in the table that runs in [target]'s environment, by name,
  * paired as in [model]. Nothing is picked until the user picks. [folders] are where the modules are, or go, which
- * the [ToolManagerUse.pinReaders] of each folder's [startOf] are asked about. [hostCommits] when whoever shows the
- * chooser writes its pick at OK, so the opt-ins can be written with it.
+ * the [ToolManagerUse.pinReaders] of each folder's [startOf] are asked about.
  */
 @Suppress("UnstableApiUsage") // EelDescriptor is the platform's only name for an environment.
 class SdkChoiceState @RequiresEdt constructor(
     private val project: Project,
     private var target: EelDescriptor?,
     private var folders: List<Path>,
-    val hostCommits: Boolean,
     private val startOf: (Path) -> ProcessStart,
 ) : Disposable {
     private val model = ProjectSdksModel()
@@ -240,9 +242,9 @@ class SdkChoiceState @RequiresEdt constructor(
 
     private val settings get() = ToolManagerSettings.getInstance(project)
 
-    /** Whether the boxes hand over opt-ins: there is an offer, its manager isn't the choice, and the host writes the pick at OK. */
+    /** Whether the boxes hand over opt-ins: there is an offer, and its manager isn't the choice. */
     private val handsOverOptIns: Boolean
-        get() = hostCommits && offer?.let { !settings.isChosen(it.manager) } == true
+        get() = offer?.let { !settings.isChosen(it.manager) } == true
 
     /** Whether the boxes can be ticked: they hand over opt-ins, and the first radio is chosen. */
     val optInsOpen: Boolean get() = handsOverOptIns && offerChosen

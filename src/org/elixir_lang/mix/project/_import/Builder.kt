@@ -24,6 +24,7 @@ import org.elixir_lang.mix.project.ModuleShape
 import org.elixir_lang.mix.project.OtpApp
 import org.elixir_lang.mix.project.found.SeenMixProjects
 import org.elixir_lang.mix.project.found.Umbrellas
+import org.elixir_lang.module.isInProject
 import org.elixir_lang.sdk.choice.TakesSdkPick
 import org.elixir_lang.sdk.elixir.Type
 import org.elixir_lang.tool_manager.ToolManagerOptIns
@@ -121,6 +122,8 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkPick {
         // The unticked apps too, so no later open makes them modules.
         project.service<SeenMixProjects>().record(myFoundOtpApps.map(OtpApp::root))
 
+        // Project Structure's OK then has no module of this import to add, so none to save the opt-ins with.
+        if (moduleModel != null && modules.all(::isInProject)) toolManagerOptIns = null
         writePickTo(project, modules)
 
         ModuleShape.getInstance().projectSettings(project)

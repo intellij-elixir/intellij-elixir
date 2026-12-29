@@ -44,7 +44,11 @@ import org.elixir_lang.sdk.choice.IN_STEP
 import org.elixir_lang.sdk.choice.OFFER
 import org.elixir_lang.sdk.choice.TOOL_MANAGER_PROBE
 import org.elixir_lang.sdk.choice.TOOL_MANAGER_PROBE_LINE
+import org.elixir_lang.sdk.choice.assertSavedNothing
+import org.elixir_lang.sdk.choice.assertSavedOnce
 import org.elixir_lang.sdk.choice.replaceToolManagerEnvironments
+import org.elixir_lang.sdk.choice.settingsChanges
+import org.elixir_lang.sdk.choice.takeTheOfferInStep
 import org.elixir_lang.sdk.choice.waitFor
 import org.elixir_lang.sdk.condition.cantRunNotices
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
@@ -231,20 +235,22 @@ class NewModuleTest : HeavyTestCase() {
         assertEquals(listOf(false), onEdt)
     }
 
-    fun testProjectStructuresNewModuleShowsTheBoxesDisabledAndLeavesTheToolManagerAlone() {
-        val elixirHome = elixirInstall("1.18.4", "27")
-        toolManager.pins(elixirHome, install("27", "27.3.4"))
-        // Project Structure's wizard has its ModulesConfigurator, which is no DefaultModulesProvider.
-        val wizard = Wizard(WizardContext(project, Disposer.newDisposable(testRootDisposable)).apply { modulesProvider = ModulesProvider.EMPTY_MODULES_PROVIDER })
+    fun testInProjectStructureOkSavesTheToolManagerAndItsEnvironmentOnce() {
+        val model = ModuleManager.getInstance(project).getModifiableModel()
+        val heard = tookTheOfferInProjectStructure(model)
 
-        wizard.panel.waitFor(OFFER).doClick()
+        WriteAction.run<Throwable> { model.commit() }
 
-        assertEquals(listOf(false, false), listOf(wizard.panel.waitFor(IN_STEP), wizard.panel.waitFor(ENVIRONMENT)).map { it.isEnabled })
-        wizard.panel.waitFor(SETTINGS_PAGE) { SETTINGS_PAGE in it }
-        val made = wizard.commit()
+        assertSavedOnce(project, toolManager, heard)
+    }
 
-        assertEquals(elixirSdksAt(elixirHome), listOfNotNull(ModuleRootManager.getInstance(made).sdk))
-        assertFalse(ToolManagerSettings.getInstance(project).isChosen(toolManager))
+    fun testInProjectStructureCancelSavesNeither() {
+        val model = ModuleManager.getInstance(project).getModifiableModel()
+        val heard = tookTheOfferInProjectStructure(model)
+
+        WriteAction.run<Throwable> { model.dispose() }
+
+        assertSavedNothing(heard)
     }
 
     fun testInProjectStructuresModelCancelLeavesNoModule() {
@@ -310,6 +316,20 @@ class NewModuleTest : HeavyTestCase() {
     private fun projectStructure(model: ModifiableModuleModel) = WizardContext(project, Disposer.newDisposable(testRootDisposable)).apply {
         modulesProvider = ModulesProvider.EMPTY_MODULES_PROVIDER
         putUserData(NewProjectWizardStep.MODIFIABLE_MODULE_MODEL_KEY, model)
+    }
+
+    /**
+     * The changes of the tool manager's settings heard since, in Project Structure's New Module over [model], the offer
+     * was taken with both boxes ticked and the module made in the model.
+     */
+    private fun tookTheOfferInProjectStructure(model: ModifiableModuleModel): List<*> {
+        toolManager.pinsTheOffer()
+        val wizard = Wizard(projectStructure(model))
+        val heard = settingsChanges(project, testRootDisposable) {}
+        wizard.panel.takeTheOfferInStep(environment = true)
+        wizard.commit()
+        assertSavedNothing(heard)
+        return heard
     }
 
     /**
@@ -402,5 +422,3 @@ class NewModuleTest : HeavyTestCase() {
         fun made(): VirtualFile = writtenFolder(Path.of(location, "extra").toFile())
     }
 }
-
-private const val SETTINGS_PAGE = "Settings > Languages & Frameworks > Elixir > Tool Managers"

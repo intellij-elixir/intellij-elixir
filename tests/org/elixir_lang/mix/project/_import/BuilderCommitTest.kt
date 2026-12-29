@@ -24,6 +24,8 @@ import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.choice.FakeToolManager
+import org.elixir_lang.sdk.choice.assertSavedNothing
+import org.elixir_lang.sdk.choice.assertSavedOnce
 import org.elixir_lang.sdk.choice.mixImportStep
 import org.elixir_lang.sdk.choice.settingsChanges
 import org.elixir_lang.sdk.choice.takeTheOfferInStep
@@ -120,6 +122,55 @@ class BuilderCommitTest : HeavyTestCase() {
 
         assertEquals(elixirSdksAt(elixirHome), listOfNotNull(moduleSdk("alpha")))
         assertTrue(ToolManagerSettings.getInstance(project).isChosen(toolManager))
+    }
+
+    fun testInAnOpenProjectTheToolManagerAndItsEnvironmentAreSaved() {
+        importing(app("alpha"))
+        val heard = tookTheOffer()
+
+        commit()
+
+        assertSavedOnce(project, toolManager, heard)
+    }
+
+    fun testInProjectStructureOkSavesTheToolManagerAndItsEnvironmentOnce() {
+        importing(app("alpha"), app("beta", reused = true))
+        val heard = tookTheOffer()
+        val model = ModuleManager.getInstance(project).getModifiableModel()
+        commit(model)
+        assertSavedNothing(heard)
+
+        WriteAction.run<Throwable> { model.commit() }
+
+        assertSavedOnce(project, toolManager, heard)
+    }
+
+    fun testInProjectStructureCancelSavesNeither() {
+        importing(app("alpha"))
+        val heard = tookTheOffer()
+        val model = ModuleManager.getInstance(project).getModifiableModel()
+        commit(model)
+
+        WriteAction.run<Throwable> { model.dispose() }
+
+        assertSavedNothing(heard)
+    }
+
+    fun testAnImportInProjectStructureThatAddsNoModuleSavesNeither() {
+        importing(app("alpha"))
+        committedPlainModule("alpha", appRoot("alpha"))
+        val heard = tookTheOffer()
+
+        withModelHolding { model ->
+            assertSize(1, commit(model))
+            assertSavedNothing(heard)
+        }
+
+        builder.list = emptyList()
+        withModelHolding { model ->
+            assertEmpty(commit(model))
+            assertSavedNothing(heard)
+        }
     }
 
     fun testWithNoOptInsTheToolManagerSettingsAreLeftAlone() {
@@ -292,6 +343,21 @@ class BuilderCommitTest : HeavyTestCase() {
         } finally {
             WriteAction.run<Throwable>(model::dispose)
         }
+    }
+
+    /**
+     * The changes of the tool manager's settings heard since the offer was taken with both boxes ticked in the import's
+     * step, in the open project.
+     */
+    private fun tookTheOffer(): List<*> {
+        toolManager.pinsTheOffer()
+        val context = WizardContext(project, Disposer.newDisposable(testRootDisposable)).apply {
+            setProjectFileDirectory(umbrella.path)
+            projectBuilder = builder
+        }
+        val heard = settingsChanges(project, testRootDisposable) {}
+        mixImportStep(context, builder).takeTheOfferInStep(environment = true)
+        return heard
     }
 
     /** Committing an import of [names] with no module model gives each app, as `commit` returns it, the pick. */

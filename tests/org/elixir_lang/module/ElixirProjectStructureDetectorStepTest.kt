@@ -17,6 +17,8 @@ import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.roots.ui.configuration.DefaultModulesProvider
 import com.intellij.openapi.roots.ui.configuration.ModulesProvider
+import com.intellij.openapi.ui.Messages
+import com.intellij.openapi.ui.TestDialogManager
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
@@ -34,6 +36,8 @@ import org.elixir_lang.sdk.choice.FOLDER_OFFER
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.SdkChoiceStep
 import org.elixir_lang.sdk.choice.ToolManagerCheck
+import org.elixir_lang.sdk.choice.assertSavedNothing
+import org.elixir_lang.sdk.choice.assertSavedOnce
 import org.elixir_lang.sdk.choice.checked
 import org.elixir_lang.sdk.choice.pairedForNext
 import org.elixir_lang.sdk.choice.pickAndNext
@@ -97,6 +101,53 @@ class ElixirProjectStructureDetectorStepTest : HeavyTestCase() {
 
         assertEquals(listOf(elixirSdksAt(elixirHome)), heard)
         assertTrue(ToolManagerSettings.getInstance(project).isChosen(toolManager))
+    }
+
+    fun testInAnOpenProjectTheToolManagerAndItsEnvironmentAreSaved() {
+        val builder = builder(project, DefaultModulesProvider.createForProject(project))
+        val heard = tookTheOffer(builder)
+
+        builder.commit(project, null, null)
+
+        assertSavedOnce(project, toolManager, heard)
+    }
+
+    fun testInProjectStructureOkSavesTheToolManagerAndItsEnvironmentOnce() {
+        val builder = builder(project, DefaultModulesProvider.createForProject(project))
+        val heard = tookTheOffer(builder)
+        val model = ModuleManager.getInstance(project).getModifiableModel()
+        builder.commit(project, model, modulesOf(model))
+        assertSavedNothing(heard)
+
+        WriteAction.run<Throwable> { model.commit() }
+
+        assertSavedOnce(project, toolManager, heard)
+    }
+
+    fun testInProjectStructureCancelSavesNeither() {
+        val builder = builder(project, DefaultModulesProvider.createForProject(project))
+        val heard = tookTheOffer(builder)
+        val model = ModuleManager.getInstance(project).getModifiableModel()
+        builder.commit(project, model, modulesOf(model))
+
+        WriteAction.run<Throwable> { model.dispose() }
+
+        assertSavedNothing(heard)
+    }
+
+    fun testAnImportInProjectStructureThatAddsNoModuleSavesNeither() {
+        val builder = builder(project, DefaultModulesProvider.createForProject(project))
+        otherElixirModule(builder.getProjectDescriptor(detector).modules.single().name)
+        val heard = tookTheOffer(builder)
+        val model = ModuleManager.getInstance(project).getModifiableModel()
+        val errors = mutableListOf<String>()
+        TestDialogManager.setTestDialog({ errors += it; Messages.OK }, testRootDisposable)
+
+        assertEmpty(builder.commit(project, model, modulesOf(model)))
+
+        assertSize(1, errors)
+        assertSavedNothing(heard)
+        WriteAction.run<Throwable> { model.dispose() }
     }
 
     fun testTheMixAppsDependenciesBecomeItsLibraries() {
@@ -180,10 +231,18 @@ class ElixirProjectStructureDetectorStepTest : HeavyTestCase() {
     private fun step(builder: ProjectFromSourcesBuilderImpl): SdkChoiceStep =
         detector.createWizardSteps(builder, builder.getProjectDescriptor(detector), null).single() as SdkChoiceStep
 
-    /** An Elixir module named `other` already in the project, over its own directory, inheriting the project SDK. */
-    private fun otherElixirModule(): Module {
+    /** The changes of the tool manager's settings heard since the offer was taken with both boxes ticked in [builder]'s step. */
+    private fun tookTheOffer(builder: ProjectFromSourcesBuilderImpl): List<*> {
+        toolManager.pinsTheOffer()
+        val heard = settingsChanges(project, testRootDisposable) {}
+        step(builder).takeTheOfferInStep(environment = true)
+        return heard
+    }
+
+    /** An Elixir module [name] already in the project, over its own directory, inheriting the project SDK. */
+    private fun otherElixirModule(name: String = "other"): Module {
         val root = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(FileUtil.createTempDirectory("other", null))!!
-        return createModuleAt("other", project, ElixirModuleType.getInstance(), root.toNioPath()).also { module ->
+        return createModuleAt(name, project, ElixirModuleType.getInstance(), root.toNioPath()).also { module ->
             ModuleRootModificationUtil.updateModel(module) { it.addContentEntry(root); it.inheritSdk() }
         }
     }
