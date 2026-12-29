@@ -11,9 +11,10 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
 
     fun testAConfigPastARaise() = assertConfigPastARaise("System.fetch_env!(\"X\")")
 
+    /** Elixir raises `TryClauseError` out of the `try` wherever its body succeeds. */
     fun testAnElseWithNoClauseThatMatches() =
         assertEquals(
-            "k=2 k1=1",
+            "declined",
             keyBeside(
                 "(try do System.fetch_env!(\"X\") rescue TryClauseError -> 1; _ -> 0 else :never -> 2 end)",
             ),
@@ -291,9 +292,10 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
     fun testAConfigPastAForIntoAListOfAResultThatIsNoPair() =
         assertEquals("j=2 k1=1", configPast("for <<_ <- System.get_env(\"X\", \"a\")>>, into: [], do: :bad"))
 
+    /** Elixir raises `TryClauseError` out of the `try` wherever its body succeeds. */
     fun testAnElseWithNoClauseThatMatchesOfAnInteger() =
         assertEquals(
-            "k=2 k1=1",
+            "declined",
             keyBeside(
                 "(try do String.to_integer(System.get_env(\"X\")) rescue ArgumentError -> 0; TryClauseError -> 1 else :never -> 2 end)",
             ),

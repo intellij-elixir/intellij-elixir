@@ -679,14 +679,13 @@ internal class Natives(private val evaluation: Evaluation) {
 
     /**
      * The types [term] may be of, by the module `defimpl ... for:` names, that [code]'s protocol has no implementation in
-     * Elixir for: a known term's ([unimplementedType]), one of its type for a value not known whose type is ([sampled]),
-     * `Atom` for a boolean, and each of them for another value not known that came from no module.
+     * Elixir for: a known term's ([unimplementedType]), one of its type for a value not known whose type is
+     * ([typeSample]), and each of them for another value not known that came from no module.
      */
     fun unimplementedTypes(code: StructCode, term: OtpErlangObject): Collection<String> {
         if (code.unimplemented.isEmpty()) return code.unimplemented
-        if (term === UnknownBoolean) return listOfNotNull(unimplementedType(code, TRUE))
 
-        val sample = sampled(term)
+        val sample = typeSample(term)
 
         return if (sample is UnknownValue && sample.fromNoModule) code.unimplemented else listOfNotNull(unimplementedType(code, sample))
     }
@@ -3177,14 +3176,6 @@ internal class Natives(private val evaluation: Evaluation) {
      */
     private fun typed(term: OtpErlangObject): OtpErlangObject = seen(sampled(term))
 
-    /** [term], or a term of its type where it is a binary or an integer not known, whose type alone is known. */
-    private fun sampled(term: OtpErlangObject): OtpErlangObject =
-        when {
-            term === UnknownBinary -> SOME_BINARY
-            term === UnknownInteger -> SOME_INTEGER
-            else -> term
-        }
-
     private fun functionClause(module: String, function: String, args: List<OtpErlangObject>): Nothing =
         evaluation.functionClause(module, function, args)
 
@@ -5226,12 +5217,6 @@ internal class Range(val first: BigInteger, val last: BigInteger, val step: BigI
 
     private fun holds(value: BigInteger) = if (step.signum() > 0) value in first..last else value in last..first
 }
-
-/** A binary that stands for [UnknownBinary] in a type test. */
-private val SOME_BINARY = OtpErlangBinary(ByteArray(0))
-
-/** An integer that stands for [UnknownInteger] in a type test. */
-private val SOME_INTEGER = OtpErlangLong(0)
 
 /** What a `receive ... after` does with its timeout once nothing in the mailbox matches ([receiveTimeout]). */
 internal enum class ReceiveTimeout {

@@ -27,6 +27,7 @@ import org.elixir_lang.expander.termOrder
 import org.elixir_lang.expander.termsEqual
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
+import org.elixir_lang.lowering.TermKind
 import org.elixir_lang.lowering.fitsAnAtom
 import org.elixir_lang.psi.Import.Term
 import org.elixir_lang.unicode_util.isScalarValue
@@ -445,6 +446,26 @@ internal fun possibleValues(term: OtpErlangObject): List<OtpErlangObject>? =
         isUnknown(term) -> null
         else -> listOf(term)
     }
+
+/** A binary that stands for [UnknownBinary] in a type test. */
+private val SOME_BINARY = OtpErlangBinary(ByteArray(0))
+
+/** An integer that stands for [UnknownInteger] in a type test. */
+private val SOME_INTEGER = OtpErlangLong(0)
+
+/** [term], or a term of its type where it is a binary or an integer not known, whose type alone is known. */
+internal fun sampled(term: OtpErlangObject): OtpErlangObject =
+    when {
+        term === UnknownBinary -> SOME_BINARY
+        term === UnknownInteger -> SOME_INTEGER
+        else -> term
+    }
+
+/** As [sampled], and `true` for [UnknownBoolean]. */
+internal fun typeSample(term: OtpErlangObject): OtpErlangObject = possibleValues(term)?.first() ?: sampled(term)
+
+/** The kind [term] is of, whether or not its value is known, or `null` where that isn't known either. */
+internal fun kindOf(term: OtpErlangObject): TermKind? = TermKind.of(typeSample(term))
 
 /** Whether each of [values] is `true`, `false` or [UnknownBoolean]. */
 internal fun allBooleans(values: List<OtpErlangObject>): Boolean =

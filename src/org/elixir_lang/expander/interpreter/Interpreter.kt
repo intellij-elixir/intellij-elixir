@@ -92,6 +92,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.WITH_ELSE_CLAUSE_ERR
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Meta
 import org.elixir_lang.lowering.ParserOptions
+import org.elixir_lang.lowering.TermKind
 import org.elixir_lang.psi.Import.Term
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -3387,7 +3388,7 @@ internal class Evaluation(
         continuing: (Frame) -> Unit,
     ) {
         val bound = { frame.boundAfresh(patterns, value) }
-        val mayMatch = if (segments) bits.mayMatchUnknown(patterns, bound()) else patterns.all { mayMatchUnknown(it, bound) }
+        val mayMatch = if (segments) bits.mayMatchUnknown(patterns, bound()) else patterns.all { mayMatchUnknown(it, Unknown, bound) }
 
         if (!mayMatch) return
 
@@ -3947,7 +3948,7 @@ internal class Evaluation(
 
             return equal(bound, value, true, run.level)
         }
-        if (isUnknown(value) && !mayMatchUnknown(pattern) { if (pending.fresh) frame.boundAfresh(listOf(pattern), value) else frame }) return false
+        if (isUnknown(value) && !mayMatchUnknown(pattern, value) { if (pending.fresh) frame.boundAfresh(listOf(pattern), value) else frame }) return false
         seen(value)
 
         return when (pattern) {
@@ -4094,25 +4095,45 @@ internal class Evaluation(
      */
     private fun mayMatch(patterns: List<ElixirAst>, guards: List<ElixirAst>, value: OtpErlangObject, frame: Frame): Frame? =
         frame.also { it.bindUnknownOf(patterns, value) }.takeIf { scope ->
-            patterns.all { mayMatchUnknown(it) { scope } } && mayHold(guards, scope)
+            patterns.all { mayMatchUnknown(it, value) { scope } } && mayHold(guards, scope)
         }
 
     /**
-     * Whether [pattern] may match a value not known in the [frame] it gives: not where a bitstring it holds can match none
-     * ([Bits.mayMatchUnknown]), whatever the value is. Only a bitstring reads the frame.
+     * Whether [pattern] may match [value], not known or holding what isn't, in the [frame] it gives: not where its terms
+     * are of another kind than the value's ([kindOf]) or none of those it may be ([possibleValues]), nor where a
+     * bitstring it holds can match none ([Bits.mayMatchUnknown]).
      */
-    private fun mayMatchUnknown(pattern: ElixirAst, frame: () -> Frame): Boolean =
-        when (pattern) {
-            is ElixirAst.Tuple -> pattern.elements.all { mayMatchUnknown(it, frame) }
-            is ElixirAst.ListNode -> pattern.elements.all { mayMatchUnknown(it, frame) }
-            is ElixirAst.Call ->
+    private fun mayMatchUnknown(pattern: ElixirAst, value: OtpErlangObject, frame: () -> Frame): Boolean {
+        val kind = kindOf(value)
+
+        fun mayBeOf(patternKind: TermKind?) = kind == null || patternKind == null || kind == patternKind
+        fun mayEqual(term: OtpErlangObject): Boolean {
+            val values = possibleValues(value).takeUnless { isUnknown(term) } ?: return mayBeOf(kindOf(term))
+
+            return values.any { orOnDecline(true) { equal(term, it, true, run.level) } }
+        }
+        fun partsMayMatch(parts: List<ElixirAst>) = parts.all { mayMatchUnknown(it, Unknown, frame) }
+
+        return when (pattern) {
+            is ElixirAst.Literal, is ElixirAst.Alias, is ElixirAst.Value -> kind == null || mayEqual(eval(pattern, frame()))
+            is ElixirAst.Tuple -> mayBeOf(TermKind.TUPLE) && partsMayMatch(pattern.elements)
+            is ElixirAst.ListNode -> mayBeOf(TermKind.LIST) && partsMayMatch(pattern.elements)
+            is ElixirAst.Call -> {
+                val args = pattern.arguments.orEmpty()
+
                 when ((pattern.callee as? ElixirAst.Literal.Atom)?.name) {
-                    "<<>>" -> bits.mayMatchUnknown(pattern.arguments.orEmpty(), frame())
-                    "=", "{}", "|", "%{}", "%" -> pattern.arguments.orEmpty().all { mayMatchUnknown(it, frame) }
+                    "<<>>" -> mayBeOf(TermKind.BITSTRING) && bits.mayMatchUnknown(args, frame())
+                    "=" -> args.all { mayMatchUnknown(it, value, frame) }
+                    "{}" -> mayBeOf(TermKind.TUPLE) && partsMayMatch(args)
+                    "%{}", "%" -> mayBeOf(TermKind.MAP) && partsMayMatch(args)
+                    "|" -> partsMayMatch(args)
+                    "^" -> kind == null || mayEqual(orOnDecline(Unknown) { pinnedValue(pattern, frame()) })
                     else -> true
                 }
+            }
             else -> true
         }
+    }
 
     /** Whether a generator's [guards] may keep the element [frame] binds ([guardsKeep]), as where they decline. */
     private fun keeps(guards: List<ElixirAst>, frame: Frame): Boolean =

@@ -1517,7 +1517,6 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 $$"defmacro m, do: quote(do: <<unquote($b), var!(rest)::binary>> = \":xy\")" to "A.m()\n  def unquote(String.to_atom(rest))(), do: 1",
                 compiled("y/0 def") to "top expanded\nmodule Elixir.B stopped `unquote(String.to_atom(rest))` []",
             ),
-            // `defdelegate`'s `List.wrap/1` compares it with `nil`, which declines on a binary it can't read (#4508).
             Triple(
                 "macro-delegate",
                 $$"defmacro d, do: quote(do: defdelegate(unquote($b), to: X))" to "A.d()",
@@ -8802,6 +8801,23 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             macro("native:inspect-charlists-as-charlists", "defmacro m, do: is_binary(inspect([1], charlists: :as_charlists))", pins = DECLINED),
             macro("native:inspect-charlists-unknown-value", "defmacro m, do: is_binary(inspect([1], charlists: inspect(1)))", pins = DECLINED),
             macro("native:inspect-charlists-and-another", "defmacro m, do: is_binary(inspect([1], charlists: :as_lists, limit: 1))", pins = DECLINED),
+            // A value whose type alone is known matches no pattern of another type.
+            macro("native:binary-not-known-matched-list", "defmacro m, do: [case(inspect(12), do: ([_ | _] -> :list; _ -> :other)), case(inspect(12), do: ([] -> :list; _ -> :other))]"),
+            macro("native:binary-not-known-matched-tuple", "defmacro m, do: [case(inspect(12), do: ({_, _} -> :tuple; _ -> :other)), case(inspect(12), do: ({_, _, _} -> :tuple; _ -> :other))]"),
+            macro("native:binary-not-known-matched-map", "defmacro m, do: case(inspect(12), do: (%{} -> :map; _ -> :other))"),
+            macro("native:binary-not-known-matched-literal", "defmacro m, do: [case(inspect(12), do: (nil -> :atom; _ -> :other)), case(inspect(12), do: (1 -> :number; _ -> :other))]"),
+            macro("native:binary-not-known-matched-pin", "defmacro m, do: (y = nil; case(inspect(12), do: (^y -> :pin; _ -> :other)))"),
+            macro("native:binary-not-known-matched-binary", "defmacro m, do: case(inspect(12), do: (\"12\" -> :same; _ -> :other))", pins = DECLINED),
+            macro("native:binary-not-known-guarded", "defmacro m, do: [case(inspect(12), do: (x when is_list(x) -> :matched; _ -> :other)), case(inspect(12), do: (x when is_tuple(x) -> :matched; _ -> :other)), case(inspect(12), do: (x when is_map(x) -> :matched; _ -> :other)), case(inspect(12), do: (x when is_atom(x) -> :matched; _ -> :other)), case(inspect(12), do: (x when is_integer(x) -> :matched; _ -> :other))]"),
+            macro("native:binary-not-known-matched-pin-not-known", "defmacro m, do: (y = System.get_env(\"NAME\"); case(inspect(12), do: (^y -> :pin; _ -> :other)))", pins = DECLINED),
+            macro("native:value-holding-one-not-known-matched-pin", "defmacro m, do: (x = {:ok, 1}; with(^x <- {:ok, System.get_env(\"NAME\")}, do: :a, else: (_ -> :a)))"),
+            macro("native:binary-not-known-bound-to-a-list", "defmacro m do\n  try do\n    [_ | _] = inspect(12)\n    :bound\n  rescue\n    MatchError -> :raised\n  end\nend"),
+            macro("native:integer-not-known-matched", "defmacro m, do: [case(:erlang.phash2(:a), do: ([_ | _] -> :matched; _ -> :other)), case(:erlang.phash2(:a), do: ([] -> :matched; _ -> :other)), case(:erlang.phash2(:a), do: ({_, _} -> :matched; _ -> :other)), case(:erlang.phash2(:a), do: ({_, _, _} -> :matched; _ -> :other)), case(:erlang.phash2(:a), do: (%{} -> :matched; _ -> :other)), case(:erlang.phash2(:a), do: (<<_, _::binary>> -> :matched; _ -> :other)), case(:erlang.phash2(:a), do: (nil -> :matched; _ -> :other))]"),
+            macro("native:boolean-not-known-matched", "defmacro m, do: [case(:erlang.phash2(:a) >= 0, do: ([_ | _] -> :matched; _ -> :other)), case(:erlang.phash2(:a) >= 0, do: ([] -> :matched; _ -> :other)), case(:erlang.phash2(:a) >= 0, do: ({_, _} -> :matched; _ -> :other)), case(:erlang.phash2(:a) >= 0, do: ({_, _, _} -> :matched; _ -> :other)), case(:erlang.phash2(:a) >= 0, do: (%{} -> :matched; _ -> :other)), case(:erlang.phash2(:a) >= 0, do: (<<_, _::binary>> -> :matched; _ -> :other)), case(:erlang.phash2(:a) >= 0, do: (1 -> :matched; _ -> :other))]"),
+            macro("native:integer-not-known-matched-float", "defmacro m, do: case(:erlang.phash2(:a), do: (1.0 -> :float; _ -> :other))", pins = DECLINED),
+            macro("native:boolean-not-known-matched-atom", "defmacro m, do: [case(:erlang.phash2(:a) >= 0, do: (nil -> nil; _ -> :other)), case(:erlang.phash2(:a) >= 0, do: (:foo -> :foo; _ -> :other))]"),
+            macro("native:boolean-not-known-matched-true", "defmacro m, do: case(:erlang.phash2(:a) >= 0, do: (true -> :yes; _ -> :other))", pins = DECLINED),
+            macro("native:value-not-known-matched-list", "defmacro m, do: case(System.get_env(\"NAME\"), do: ([_ | _] -> :list; _ -> :other))", pins = DECLINED),
 
             // The natives: sorting
             macro("native:keysort", "defmacro m, do: Macro.escape(:lists.keysort(2, [{:a, 2}, {:b, 1}, {:c, 2}, {:d, 1.0}, {:e, :x}]))"),
