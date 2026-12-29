@@ -122,8 +122,9 @@ internal object GenServerDispatch {
         )
     }
 
+    /** Whether [parameter], any default of its own aside, is the atom [given]. */
     @RequiresReadLock
-    private fun writes(parameter: PsiElement, given: Given): Boolean =
+    internal fun writes(parameter: PsiElement, given: Given): Boolean =
         Destructure.literal(Destructure.withoutDefault(parameter))?.let(Given::Literal) == given
 
     @RequiresReadLock

@@ -13,7 +13,8 @@ import org.elixir_lang.model.psi.placePointer
 import java.util.Objects
 
 /**
- * One clause of a function that an atom selects, as `handle_call(:pop, _from, state)` is for `GenServer.call(pid, :pop)`.
+ * One clause of a function that an atom selects, as `handle_call(:pop, _from, state)` is for `GenServer.call(pid, :pop)`,
+ * or the atom where a comparison or a pattern selects by it.
  *
  * Neither a `SearchTarget` nor a `RenameTarget`, so Ctrl+Click reaches the clause without Find Usages or Rename.
  * Equal by `(file, range)`, so a clause found twice is one target.

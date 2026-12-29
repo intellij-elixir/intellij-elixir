@@ -10,10 +10,7 @@ import org.elixir_lang.psi.__module__.innermostQuoteOrModular
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 
-/**
- * The [functions] [atom] names: those a macro calls by the name it gives, as `plug :fetch_session` calls
- * `fetch_session/2`, or the clauses of a Phoenix route's action.
- */
+/** What [atom] leads to ([functions]), as `plug :fetch_session` leads to `fetch_session/2`. */
 @Suppress("UnstableApiUsage")
 internal class NamedAtomReference(
     private val atom: ElixirAtom,

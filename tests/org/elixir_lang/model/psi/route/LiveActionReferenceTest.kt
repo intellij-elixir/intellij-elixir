@@ -70,6 +70,90 @@ class LiveActionReferenceTest : RouteReferenceTestCase() {
         )
     }
 
+    fun testAnActionLeadsToWhatAReadIsComparedOrMatchedWith() {
+        assertActions(
+            "equal" to """
+                def page(socket) do
+                  if socket.assigns.live_action == :edit, do: 1
+                  if :edit == socket.assigns.live_action, do: 2
+                  if :edit == socket.assigns.other, do: 3
+                end
+            """,
+            "unequal" to """
+                def render(assigns), do: assigns.live_action != :edit
+            """,
+            "match" to """
+                def page(socket) do
+                  :edit = socket.assigns.live_action
+                  :new = socket.assigns.live_action
+                end
+            """,
+            "in" to """
+                def page(socket) do
+                  if socket.assigns.live_action in [:new, :edit], do: 1
+                  if socket.assigns.live_action not in [:edit], do: 2
+                  if :edit in [socket.assigns.live_action], do: 3
+                  if socket.assigns.live_action in [:new, :edit | @more], do: 4
+                end
+            """,
+            "case" to """
+                def page(socket) do
+                  case socket.assigns.live_action do
+                    :new -> :edit
+                    :edit -> 1
+                    (:edit) -> 2
+                    :edit when socket != nil -> 3
+                    action when action != :edit -> 4
+                    {:error, :edit} -> 5
+                  end
+                end
+            """,
+            "case-do-keyword" to """
+                def page(socket) do
+                  case socket.assigns.live_action, do: (:new -> 1; :edit -> 2)
+                end
+            """,
+            "piped-case" to """
+                def page(socket) do
+                  socket.assigns.live_action
+                  |> case do
+                    :edit -> 1
+                  end
+                end
+            """,
+            "head" to """
+                def render(%{live_action: :edit} = assigns), do: assigns
+                def render(%{assigns: %{:live_action => :edit}}), do: 1
+                def render(%{other: :edit}), do: 2
+                def render(%{live_action: [:edit]}), do: 3
+            """,
+            "map" to """
+                def page(socket), do: assign(socket, %{live_action: :edit})
+            """,
+            "map-update" to """
+                def page(assigns), do: %{assigns | live_action: :edit}
+            """,
+            "passed-and-compared" to """
+                def page(socket), do: title(socket.assigns.live_action)
+                defp title(:edit), do: "Edit"
+                def edit?(socket), do: socket.assigns.live_action == :edit
+            """,
+            expected = """
+                equal: equal.ex:3, equal.ex:4
+                unequal: unequal.ex:2
+                match: match.ex:3
+                in: in.ex:3, in.ex:4, in.ex:6
+                case: case.ex:5, case.ex:6, case.ex:7
+                case-do-keyword: case-do-keyword.ex:3
+                piped-case: piped-case.ex:5
+                head: head.ex:2, head.ex:3
+                map: show usages
+                map-update: show usages
+                passed-and-compared: passed-and-compared.ex:3, passed-and-compared.ex:4
+            """,
+        )
+    }
+
     fun testAnActionOfAControllerAndALiveViewLeadsToBoth() {
         router(DEMO_ROUTER) ?: return
         enableExpander(myFixture.testRootDisposable)
