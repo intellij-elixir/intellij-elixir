@@ -576,8 +576,7 @@ object SourceFileDocsHelper {
         val documentation = attributes.documentation(module, shownHead(call, form, head, name), arityDeclarations(call, declaration))
         val docFalse = Hiding.DOC_FALSE.takeIf { attributes.hidesDoc }
 
-        // A head a macro's quote writes takes the `@doc` above the macro's call, not one above itself.
-        if (found.recordedDoc != null && found.head.placedBy != call) {
+        if (found.recordedDoc is RecordedDoc.Text || (found.recordedDoc != null && found.head.placedBy != call)) {
             return recorded(found, form, arities, documentation, docFalse ?: Hiding.IMPL.takeIf { attributes.implemented == true } ?: Hiding.UNSTATED, attributes.implemented)
         }
 

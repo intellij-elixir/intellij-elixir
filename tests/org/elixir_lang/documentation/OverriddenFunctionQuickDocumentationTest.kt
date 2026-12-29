@@ -1,5 +1,8 @@
 package org.elixir_lang.documentation
 
+import com.intellij.lang.injection.InjectedLanguageManager
+import org.elixir_lang.injection.ElixirSigilInjector
+
 /**
  * A `defoverridable` function overridden by a `def` with no `@doc` keeps the original's: Elixir keys the docs by name
  * and arity, and `defoverridable` takes the definition, not its docs. An override's own `@doc` replaces it.
@@ -333,6 +336,40 @@ class OverriddenFunctionQuickDocumentationTest : QuickDocumentationTestCase() {
     fun testAnOverrideCallingSuperKeepsTheOriginalsDocWithTheExpanderOn() =
         withTheExpanderOn(::testAnOverrideCallingSuperKeepsTheOriginalsDoc)
 
+    /** What Elixir records for a function a macro defines again with `super`, under the caller's own names. */
+    fun testAFunctionAMacroRedefinesShowsTheRecordedDocWithTheExpanderOn() = withTheExpanderOn {
+        assertRecorded("Generated.", "cmp(assigns)", redefined("Wraps", ""), "cmp(b)", "def cmp(assigns)")
+        assertRecorded("Generated.", "cmp(assigns)", redefined("Wraps", "@doc \"Mine.\""), "cmp(b)", "def cmp(assigns)")
+        assertRecorded("Mine.", "cmp(assigns)", redefined("WrapsPlain", "@doc \"Mine.\""), "cmp(b)", "def cmp(assigns)")
+    }
+
+    fun testAnOverrideOfAFunctionAMacroInjectedKeepsTheDocAboveTheMacrosCallWithTheExpanderOn() = withTheExpanderOn {
+        assertRecorded("Injected.", "f(x)", OVER_AN_INJECTED, "f(y)", "def f(x), do: {")
+    }
+
+    /** Elixir hides it, as the macro writes `@doc false`; the caller's `@doc` is shown. */
+    fun testAFunctionAMacroRedefinesUnderFalseShowsTheCallersDocWithTheExpanderOn() = withTheExpanderOn {
+        assertRecorded("Mine.", "cmp(assigns)", redefined("WrapsHidden", "@doc \"Mine.\""), "cmp(b)", "def cmp(assigns)")
+    }
+
+    fun testAComponentAMacroRedefinesShowsTheRecordedDocAtItsTagWithTheExpanderOn() = withTheExpanderOn {
+        assertTagShows("Generated.", "@before_compile Wraps", "")
+    }
+
+    fun testADocumentedComponentAMacroRedefinesShowsTheRecordedDocAtItsTagWithTheExpanderOn() = withTheExpanderOn {
+        assertTagShows("Generated.", "@before_compile Wraps", "@doc \"Mine.\"")
+    }
+
+    fun testAComponentNoMacroRedefinesShowsItsOwnDocAtItsTagWithTheExpanderOn() = withTheExpanderOn {
+        assertTagShows("Mine.", "", "@doc \"Mine.\"")
+    }
+
+    private fun assertTagShows(shown: String, callback: String, doc: String) {
+        for ((place, documentation) in tagDocumentation(callback, doc)) {
+            assertTrue("Expected \"$shown\" in the $place, got: $documentation", "cmp(assigns)" in documentation && shown in documentation)
+        }
+    }
+
     private fun assertKeepsTheOriginalsDoc(module: String) {
         val documentation = documentationOf(module)
 
@@ -345,6 +382,45 @@ class OverriddenFunctionQuickDocumentationTest : QuickDocumentationTestCase() {
 
         assertTrue("Expected \"$shown\", got: $documentation", shown in documentation)
         assertFalse("Expected no \"$dropped\", got: $documentation", dropped in documentation)
+    }
+
+    /** Quick Documentation at the call [call] of [module] and at its [definition] each shows [doc] under [head]. */
+    private fun assertRecorded(doc: String, head: String, module: String, call: String, definition: String) {
+        val text = "$MACROS\n$module"
+        for (part in listOf("do: <caret>$call", definition.replaceFirst("def ", "def <caret>"))) {
+            val written = part.replace("<caret>", "")
+            check(written in text)
+            val documentation = quickDocumentationIn("redefined.ex", text.replaceFirst(written, part))
+
+            assertTrue("Expected \"$doc\" at $part, got: $documentation", head in documentation && doc in documentation)
+            for (other in listOf("Generated.", "Mine.", "Injected.") - doc) {
+                assertFalse("Expected no \"$other\" at $part, got: $documentation", other in documentation)
+            }
+        }
+    }
+
+    /** `Redefined`, whose `cmp/1` under [doc] the callback of [macro] defines again. */
+    private fun redefined(macro: String, doc: String) =
+        "defmodule Redefined do\n  @before_compile $macro\n\n  $doc\n  def cmp(assigns), do: assigns\n  def run(b), do: cmp(b)\nend\n"
+
+    /** Quick Documentation at `<.cmp />` in a `~H` of the module that defines it under [doc], and in a template beside it. */
+    private fun tagDocumentation(callback: String, doc: String): List<Pair<String, String>> {
+        InjectedLanguageManager.getInstance(project).registerMultiHostInjector(ElixirSigilInjector(), testRootDisposable)
+        myFixture.addFileToProject("macros.ex", MACROS + TILDE)
+        val sigil = quickDocumentationIn(
+            "sigil.ex",
+            "defmodule Sigil do\n  import Tilde\n  $callback\n\n  $doc\n  def cmp(assigns), do: assigns\n" +
+                "  def page(assigns), do: ~H\"<.c<caret>mp />\"\nend\n",
+        )
+        myFixture.addFileToProject(
+            "live/page_live.ex",
+            "defmodule Live.PageLive do\n  $callback\n\n  $doc\n  def cmp(assigns), do: assigns\nend\n",
+        )
+        myFixture.configureFromExistingVirtualFile(
+            myFixture.addFileToProject("live/page_live.html.heex", "<.c<caret>mp />").virtualFile
+        )
+
+        return listOf("~H" to sigil, "template" to quickDocumentationAtCaret().orEmpty())
     }
 
     /** `Overridden`, with a documented `f/1` and an `f/2` written `@doc false` and overridden by a `def` under [doc]. */
@@ -375,4 +451,71 @@ class OverriddenFunctionQuickDocumentationTest : QuickDocumentationTestCase() {
                 end
                 """.trimIndent()
         )
+
+    private companion object {
+        val MACROS = """
+            defmodule Wraps do
+              defmacro __before_compile__(_env) do
+                quote do
+                  defoverridable cmp: 1
+
+                  @doc "Generated."
+                  def cmp(given), do: super(given)
+                end
+              end
+            end
+
+            defmodule WrapsPlain do
+              defmacro __before_compile__(_env) do
+                quote do
+                  defoverridable cmp: 1
+
+                  def cmp(given), do: super(given)
+                end
+              end
+            end
+
+            defmodule WrapsHidden do
+              defmacro __before_compile__(_env) do
+                quote do
+                  defoverridable cmp: 1
+
+                  @doc false
+                  def cmp(given), do: super(given)
+                end
+              end
+            end
+
+            defmodule Gen do
+              defmacro inject do
+                quote do
+                  def f(x), do: x
+                  defoverridable f: 1
+                end
+              end
+            end
+        """.trimIndent() + "\n"
+
+        val TILDE = """
+            defmodule Tilde do
+              defmacro sigil_H({:<<>>, _, [text]}, _modifiers), do: text
+            end
+        """.trimIndent() + "\n"
+
+        /** #4760's module. */
+        val OVER_AN_INJECTED = """
+            defmodule Overridden do
+              require Gen
+
+              @doc "Injected."
+              Gen.inject()
+
+              def unrelated, do: 1
+
+              def f(x), do: {x}
+
+              def run(y), do: f(y)
+            end
+        """.trimIndent() + "\n"
+    }
 }
