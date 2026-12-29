@@ -214,6 +214,24 @@ internal object RouteReader {
         }
     }
 
+    /** A part of a path between its `/`s: [literal], then what the dynamic part [name] matches where it has one. */
+    data class Segment(val literal: String, val name: String?)
+
+    /**
+     * [path]'s segments, as `Plug.Router.Utils` reads them: each has at most one `:` or `*`, a dynamic part's name after it
+     * to the segment's end, or an escaped one.
+     */
+    fun segments(path: String): List<Segment> =
+        path.split('/').map { segment ->
+            val at = segment.indexOfFirst { it == ':' || it == '*' }
+
+            when {
+                at < 0 -> Segment(segment, null)
+                at > 0 && segment[at - 1] == '\\' -> Segment(segment.removeRange(at - 1, at), null)
+                else -> Segment(segment.substring(0, at), segment.substring(at + 1))
+            }
+        }
+
     /** A `live` route's LiveView, the first element of its `metadata.phoenix_live_view`. */
     private fun liveView(route: OtpErlangMap?): OtpErlangObject? =
         ((route?.get(METADATA) as? OtpErlangMap)?.get(PHOENIX_LIVE_VIEW) as? OtpErlangTuple)?.takeIf { it.arity() > 0 }?.elementAt(0)

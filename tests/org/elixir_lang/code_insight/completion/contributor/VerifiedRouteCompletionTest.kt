@@ -120,6 +120,24 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         assertEquals(expected, actual)
     }
 
+    /** An escaped `:` is written as the character it stands for, and a glob after a prefix as both. */
+    fun testAnEscapedColonAndAGlobAfterAPrefixAreWrittenAsTheyMatch() {
+        demo("defmodule Caret do\n  use Phoenix.VerifiedRoutes, router: DemoWeb.EscapedRouter\n\n  def colon, do: ~p\"/a\"\n  def glob, do: ~p\"/f\"\nend\n")
+            ?: return
+        demoFile(
+            "lib/escaped_router.ex",
+            "defmodule DemoWeb.EscapedRouter do\n  use Phoenix.Router, helpers: false\n\n" +
+                "  get \"/a\\\\:b\", DemoWeb.PageController, :a\n  get \"/f/pre*rest\", DemoWeb.PageController, :f\nend\n",
+        )
+        val colon = Row("an escaped colon", "~p\"/a<caret>\"")
+        warm(colon)
+
+        assertEquals(
+            "an escaped colon: inserted   def colon, do: ~p\"/a:b<caret>\"\na glob after a prefix: inserted   def glob, do: ~p\"/f/pre#{<caret>}\"",
+            "${row(colon)}\n${row(Row("a glob after a prefix", "~p\"/f<caret>\""))}",
+        )
+    }
+
     /**
      * A completion before the router's expansion is held offers nothing, so it runs no expansion of the router itself:
      * it warms the router in a read of its own, and the completion after that offers the routes.

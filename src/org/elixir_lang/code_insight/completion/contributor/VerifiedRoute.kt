@@ -18,6 +18,7 @@ import org.elixir_lang.expander.ExpanderThreads
 import org.elixir_lang.expander.ExpanderWarmUp
 import org.elixir_lang.expander.ExpansionResult
 import org.elixir_lang.expander.ProjectModules
+import org.elixir_lang.expander.RouteReader
 import org.elixir_lang.expander.SdkInputs
 import org.elixir_lang.expander.TemplateRun
 import org.elixir_lang.expander.routerOf
@@ -176,12 +177,8 @@ private fun lookup(path: String, soFar: PathSoFar): LookupElement {
 private fun written(path: String, terminator: Char?): String {
     fun escape(text: String) = if (terminator == null) text else text.replace("$terminator", "\\$terminator")
 
-    return path.split('/').joinToString(escape("/")) { segment ->
-        when {
-            segment.startsWith('*') -> INTERPOLATION
-            ':' in segment -> escape(segment.substringBefore(':')) + INTERPOLATION
-            else -> escape(segment)
-        }
+    return RouteReader.segments(path).joinToString(escape("/")) { (literal, name) ->
+        escape(literal) + if (name == null) "" else INTERPOLATION
     }
 }
 
