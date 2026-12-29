@@ -118,14 +118,14 @@ internal object GenServerDispatch {
         return ClauseAnswer(
             Destructure.takes(parameter, given),
             runs = Destructure.runs(clause, parameters.map { it to if (it === parameter) given else Given.Unknown }) { Takes.MAY },
-            writes = writes(parameter, given),
+            writes = written(parameter, given) != null,
         )
     }
 
-    /** Whether [parameter], any default of its own aside, is the atom [given]. */
+    /** The atom [given] where [parameter], any default of its own aside, is it or matches it with `=`. */
     @RequiresReadLock
-    internal fun writes(parameter: PsiElement, given: Given): Boolean =
-        Destructure.literal(Destructure.withoutDefault(parameter))?.let(Given::Literal) == given
+    internal fun written(parameter: PsiElement, given: Given): PsiElement? =
+        Destructure.matched(Destructure.withoutDefault(parameter)).firstOrNull { Destructure.literal(it)?.let(Given::Literal) == given }
 
     @RequiresReadLock
     private fun parameters(clause: Call): List<PsiElement> =

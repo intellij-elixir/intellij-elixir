@@ -266,6 +266,21 @@ class LiveActionReferenceTest : RouteReferenceTestCase() {
                 def render(%{other: :edit}), do: 2
                 def render(%{live_action: [:edit]}), do: 3
             """,
+            "alias" to """
+                def render(%{live_action: :edit = action}), do: action
+                def render(%{live_action: action = :edit}), do: action
+                def render(%{live_action: :new = action}), do: action
+                def page(socket) do
+                  case socket.assigns.live_action do
+                    :edit = action -> action
+                  end
+                end
+            """,
+            "alias-parameter" to """
+                def page(socket), do: title(socket.assigns.live_action)
+                defp title(:edit = action), do: action
+                defp title(action), do: action
+            """,
             "map" to """
                 def page(socket), do: assign(socket, %{live_action: :edit})
             """,
@@ -286,6 +301,8 @@ class LiveActionReferenceTest : RouteReferenceTestCase() {
                 case-do-keyword: case-do-keyword.ex:3
                 piped-case: piped-case.ex:5
                 head: head.ex:2, head.ex:3
+                alias: alias.ex:2, alias.ex:3, alias.ex:7
+                alias-parameter: alias-parameter.ex:3
                 map: show usages
                 map-update: show usages
                 passed-and-compared: passed-and-compared.ex:3, passed-and-compared.ex:4

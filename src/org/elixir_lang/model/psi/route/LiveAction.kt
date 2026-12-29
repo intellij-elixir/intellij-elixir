@@ -46,7 +46,7 @@ internal object LiveAction {
     private const val PARAMS = 0
 
     /** A term a live action is matched with, in the [code] that matches them. */
-    private class Matched(val term: PsiElement, val code: PsiElement)
+    private data class Matched(val term: PsiElement, val code: PsiElement)
 
     /** Each place [liveView] reads [action] in: a clause it passes the live action to, or [action] where one is matched with it. */
     @RequiresReadLock
@@ -135,12 +135,12 @@ internal object LiveAction {
             .filter { it.key == EntryKey.Atom(LIVE_ACTION) && BindingPattern.binds(it.value) }
             .map { Matched(it.value, map.parent) }
 
-    /** The terms of [matched] that are [action]. */
+    /** Each [action] the terms of [matched] write. */
     @RequiresReadLock
     private fun targets(matched: List<Matched>, action: String): List<ClauseTarget> =
-        matched
-            .filter { GenServerDispatch.writes(it.term, Given.atom(action)) }
-            .map { ClauseTarget(it.term.containingFile, it.term.textRange, it.code.text) }
+        matched.mapNotNull { (term, code) ->
+            GenServerDispatch.written(term, Given.atom(action))?.let { ClauseTarget(it.containingFile, it.textRange, code.text) }
+        }
 
     /** Whether [element] is `socket.assigns.live_action` or `assigns.live_action`. */
     @RequiresReadLock

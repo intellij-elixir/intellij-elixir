@@ -23,7 +23,7 @@ class ClauseTakingTest : PlatformTestCase() {
         assertAnswers(A, "@a" to "may", "^a" to "may", "m(:a)" to "may", "__MODULE__" to "may")
 
     fun testBothSidesOfAMatchTakeAnAtom() =
-        assertAnswers(A, ":a = x" to "surely", "x = :a" to "surely", ":b = x" to "can't", "x = @a" to "may", "x = x" to "may")
+        assertAnswers(A, ":a = x" to "surely, writes", "x = :a" to "surely, writes", ":b = x" to "can't", "x = @a" to "may", "x = x" to "may")
 
     fun testParamsWithTheKeysOfThePath() =
         assertAnswers(

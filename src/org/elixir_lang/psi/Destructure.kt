@@ -146,6 +146,14 @@ object Destructure {
         }
     }
 
+    /** The patterns that [pattern] matches one term with: both sides of a `=`, else [pattern] itself. */
+    @RequiresReadLock
+    internal fun matched(pattern: PsiElement): List<PsiElement> =
+        when (val stripped = pattern.stripAccessExpressionAndParentheses()) {
+            is Match -> listOfNotNull(stripped.leftOperand(), stripped.rightOperand()).flatMap(::matched)
+            else -> listOf(stripped)
+        }
+
     private fun takesLiteral(pattern: PsiElement, quoted: OtpErlangObject, value: OtpErlangObject): Takes =
         when (sameLiteral(quoted.takeIf(::isLiteral), value)) {
             true -> Takes.SURELY
