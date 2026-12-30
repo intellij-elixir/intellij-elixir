@@ -40,6 +40,20 @@ class RouteActionDocumentationTest : RouteReferenceTestCase() {
         assertRows("""live "/live", ActionsLive, :<caret>edit: undocumented""") { shownAt(router, it) }
     }
 
+    /** Each function the routes go to is shown, and one that several modules get from one macro once. */
+    fun testAnActionOfRoutesMadeInALoopShowsEachFunction() {
+        val router = actionsRouter() ?: return
+
+        assertRows(
+            """
+            get "/both", Both, :<caret>index: Docs of OneWeb.Both.index., Docs of TwoWeb.Both.index.
+            get "/half", Half, :<caret>index: Docs of OneWeb.Half.index.
+            get "/injected", Injected, :<caret>act: Docs of Injects.act.
+            for action <- [:<caret>show] do: Docs of Mixed.show.
+            """
+        ) { shownAt(router, it) }
+    }
+
     private fun shownAt(router: VirtualFile, marked: String): String {
         myFixture.caret(router, marked)
 

@@ -58,8 +58,9 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
     @RequiresReadLock
     fun render(element: PsiElement, originalElement: PsiElement?, followed: DocumentationLink.Followed? = null): Rendered? {
         val head = headAt(originalElement)
-        val used = DocumentedAt.useAt(originalElement)
-        val choice = (followed?.opened() ?: used?.choice())?.takeIf { it.element == element }
+        val uses = DocumentedAt.usesAt(originalElement)
+        val used = uses.firstOrNull { it.choice.element == element } ?: uses.firstOrNull()
+        val choice = (followed?.opened() ?: used?.choice)?.takeIf { it.element == element }
 
         // Where no use is known, the function is seen from outside its module, as from a link followed. Its signature is
         // made in the module the use or link found it declared in, as Parameter Info's is.
