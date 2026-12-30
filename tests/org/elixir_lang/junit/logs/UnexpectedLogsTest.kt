@@ -30,6 +30,8 @@ class UnexpectedLogsTest : UnitTestCase() {
         const val FILE_WATCHER_CATEGORY = "#com.intellij.openapi.vfs.impl.local.FileWatcher"
         const val ALARM_CATEGORY = "#com.intellij.util.Alarm"
         const val ERROR_PANE_CONFIGURABLE = "com.intellij.openapi.roots.ui.configuration.ErrorPaneConfigurable"
+        const val STRUCTURE_CHECK_CATEGORY =
+            "#com.intellij.openapi.roots.ui.configuration.projectRoot.daemon.ProjectStructureDaemonAnalyzer"
         const val PLATFORM_PROJECT = "com.intellij.openapi.project"
         const val DUMB_SERVICE = "$PLATFORM_PROJECT.DumbServiceImpl"
         const val DUMB_SERVICE_CATEGORY = "#$DUMB_SERVICE"
@@ -184,6 +186,16 @@ class UnexpectedLogsTest : UnitTestCase() {
         assertTrue(IgnoredLogs.matches(ALARM_CATEGORY, sidePanel, refreshing))
         assertFalse(IgnoredLogs.matches(ALARM_CATEGORY, "elixir check failed", refreshing))
         assertFalse(IgnoredLogs.matches(ALARM_CATEGORY, "", thrownThrough("org.elixir_lang.Elsewhere")))
+    }
+
+    fun testAStructureCheckRacingProjectStructuresCloseIsIgnored() {
+        val getModules = "Cannot invoke \"com.intellij.openapi.module.ModifiableModuleModel.getModules()\" because"
+
+        for (model in listOf("moduleModel", "this.myModuleModel")) {
+            assertTrue(model, IgnoredLogs.matches(STRUCTURE_CHECK_CATEGORY, "$getModules \"$model\" is null", NullPointerException()))
+        }
+        assertFalse(IgnoredLogs.matches(STRUCTURE_CHECK_CATEGORY, "$getModules \"elixirModel\" is null", NullPointerException()))
+        assertFalse(IgnoredLogs.matches(STRUCTURE_CHECK_CATEGORY, "elixir check failed", NullPointerException()))
     }
 
     fun testThePlatformsDoubleCloseOfADumbTaskIsIgnoredOnlyThroughItsExecutor() {

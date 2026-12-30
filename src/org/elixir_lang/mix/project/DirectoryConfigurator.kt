@@ -15,12 +15,12 @@ import com.intellij.platform.PlatformProjectOpenProcessor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.elixir_lang.mix.Project.createModulesForOtpApps
+import org.elixir_lang.mix.Project.elixirRootsOf
 import org.elixir_lang.mix.Project.findOtpApps
 import org.elixir_lang.mix.Project.makeElixirModule
 import org.elixir_lang.mix.Project.saveModules
 import org.elixir_lang.mix.Project.syncDepsOnceAdded
 import org.elixir_lang.mix.project.found.SeenMixProjects
-import org.elixir_lang.validContentRoots
 
 /**
  * Extends [DirectoryProjectConfigurator.AsyncDirectoryProjectConfigurator] because the scan for OTP
@@ -52,8 +52,8 @@ class DirectoryConfigurator : DirectoryProjectConfigurator.AsyncDirectoryProject
             changed = changed || appsBelow.isNotEmpty()
         }
 
-        val contentRoots = readAction { project.validContentRoots() }
-        project.service<SeenMixProjects>().seed(importedRoots.filter { it in contentRoots })
+        val elixirRoots = readAction { elixirRootsOf(project) }
+        project.service<SeenMixProjects>().seed(importedRoots.filter { it in elixirRoots })
 
         if (changed) {
             saveModules(project)

@@ -15,6 +15,7 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PlatformTestUtil
+import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.TestApplicationManager
 import com.intellij.testFramework.UsefulTestCase
 import com.intellij.testFramework.builders.EmptyModuleFixtureBuilder
@@ -35,6 +36,7 @@ import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderSourceRows.render
 import org.elixir_lang.junit.logs.UnexpectedLogs
 import org.elixir_lang.mix.Project.MIX_EXS
+import org.elixir_lang.mix.project.found.stopMakingModules
 import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.model.psi.config.caret
@@ -73,9 +75,11 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
         val builder = factory.createFixtureBuilder("${javaClass.name}.$name")
         myFixture = factory.createCodeInsightFixture(builder.fixture)
         val moduleBuilder = builder.addModule(EmptyModuleFixtureBuilder::class.java)
-        moduleBuilder.addSourceContentRoot(myFixture.tempDirPath)
         myFixture.setUp()
         module = moduleBuilder.fixture.module
+        stopMakingModules(project, myFixture.testRootDisposable)
+        // After the stop, which would otherwise wait out the quiet period a new content root starts.
+        PsiTestUtil.addSourceContentToRoots(module, LocalFileSystem.getInstance().refreshAndFindFileByPath(myFixture.tempDirPath)!!)
         // The fixture's own disposable, which goes before the fixture's check for leaked SDKs.
         disableMixDepsCheck(myFixture.testRootDisposable)
         setUpSdk(LegSdk.setUp(module, myFixture.testRootDisposable))

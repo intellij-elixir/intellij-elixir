@@ -47,10 +47,14 @@ class MixLibraryReconcilerTest : PlatformTestCase() {
 
     /** The common case, and the one the cost argument rests on. */
     fun testCurrentRootScopedLibraryWithLiveRootsNeedsNoResync() {
-        val root = MixTestFixtures.createMixRootWithDeps(myFixture, "reconcile_ok", "phoenix")
         val ebin = myFixture.tempDirFixture.findOrCreateDir("reconcile_ok/_build/dev/lib/phoenix/ebin")
+        myFixture.tempDirFixture.findOrCreateDir("reconcile_ok/deps/phoenix/lib")
+        val root = MixTestFixtures.createMixRootWithDeps(myFixture, "reconcile_ok", "phoenix")
 
-        createMixLibrary(scopedDepLibraryName(contentRootToken(project, root.url), "phoenix"), ebin.url)
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+        val library = LibraryTablesRegistrar.getInstance().getLibraryTable(project)
+            .getLibraryByName(scopedDepLibraryName(contentRootToken(project, root.url), "phoenix"))
+        assertEquals("the sync's library", listOf(ebin.url), library?.getUrls(OrderRootType.CLASSES)?.toList())
 
         assertFalse("A library scoped to a current root with live roots must not resync", reconcilerNeedsResync())
     }

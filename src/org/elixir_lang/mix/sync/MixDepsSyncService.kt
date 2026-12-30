@@ -2,7 +2,6 @@ package org.elixir_lang.mix.sync
 
 import com.google.common.annotations.VisibleForTesting
 import com.intellij.diagnostic.dumpCoroutines
-import com.intellij.ide.SaveAndSyncHandler
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.module.Module
@@ -14,6 +13,7 @@ import com.intellij.openapi.roots.impl.libraries.LibraryEx
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
+import com.intellij.platform.backend.workspace.workspaceModel
 import com.intellij.platform.ide.progress.withBackgroundProgress
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import kotlinx.coroutines.*
@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.elixir_lang.mix.Project.saveModules
 import org.elixir_lang.mix.library.CONSOLIDATED_LIBRARY_BASE_NAME
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.util.awaitJpsProjectLoaded
@@ -84,10 +85,12 @@ class MixDepsSyncService(private val project: Project, private val cs: Coroutine
     private val requested = AtomicLong()
     private val completed = MutableStateFlow(0L)
 
+    /** How many saves [saveOnceDrained] started are still running, for [awaitIdle]. */
+    private val saving = MutableStateFlow(0)
+
     // ------------------------------------------------------------------
     // Flow + debounce
-    // replay = 1 ensures the most-recent trigger emission survives until the collector subscribes,
-    // protecting against the startup-timing gap where cs.launch has not yet reached collect().
+    // replay = 1 ensures the most-recent trigger emission survives until [start]'s collector subscribes.
     // ------------------------------------------------------------------
     private val syncFlow = MutableSharedFlow<Unit>(
         replay = 1,
@@ -106,6 +109,19 @@ class MixDepsSyncService(private val project: Project, private val cs: Coroutine
             completed.value = Long.MAX_VALUE
             // Low enough that a file held after this still leaves nothing to wait for.
             unenqueued.value = Int.MIN_VALUE / 2
+        }
+    }
+
+    /**
+     * Has what is enqueued drained, and each reading of a module file that takes Mix entries away ask for a sync, as the
+     * file holds what it was last saved with, or what a branch switch brought. Called once, when the project is open:
+     * before, its model can't be read, and what a listener enqueues waits.
+     */
+    internal fun start() {
+        cs.launch(Dispatchers.IO) {
+            project.workspaceModel.eventLog.collect { change ->
+                if (losesToReading(project, change)) enqueue(SyncRequest.All)
+            }
         }
 
         @OptIn(FlowPreview::class)
@@ -186,23 +202,36 @@ class MixDepsSyncService(private val project: Project, private val cs: Coroutine
 
     /**
      * Returns once every request enqueued before the call, or raised by a file held for the first scan, has been through
-     * a drain, whether it finished, failed or was cancelled, or the service has stopped.
+     * a drain, whether it finished, failed or was cancelled, and what the drains changed is saved, or the service has
+     * stopped.
      */
     @TestOnly
     internal suspend fun awaitIdle() {
         unenqueued.first { it <= 0 }
         val target = requested.get()
         completed.first { it >= target }
+        awaitSaved()
     }
 
-    /** Whether every request enqueued so far has been through a drain, as [awaitIdle] counts it. */
+    /** Returns once what the drains so far changed is saved. */
+    @TestOnly
+    internal suspend fun awaitSaved() {
+        saving.first { it == 0 }
+    }
+
+    /** Whether every request enqueued so far has been through a drain, and is saved, as [awaitIdle] counts it. */
     @get:TestOnly
-    internal val isIdle: Boolean get() = unenqueued.value <= 0 && completed.value >= requested.get()
+    internal val isIdle: Boolean get() = unenqueued.value <= 0 && completed.value >= requested.get() && saving.value == 0
+
+    /** How many requests have been enqueued so far. */
+    @get:TestOnly
+    internal val requests: Long get() = requested.get()
 
     /** The counts [isIdle] compares, and the pending set's size, for a test that gave up waiting. */
     @get:TestOnly
     internal val counts: String
-        get() = "requested=${requested.get()}, completed=${completed.value}, pending=$pendingCount, unenqueued=${unenqueued.value}"
+        get() = "requested=${requested.get()}, completed=${completed.value}, pending=$pendingCount, unenqueued=${unenqueued.value}, " +
+            "saving=${saving.value}"
 
     /** This service's coroutines with their full stacks, for a test that gave up waiting. */
     @TestOnly
@@ -280,16 +309,7 @@ class MixDepsSyncService(private val project: Project, private val cs: Coroutine
             } ?: ApplyStats(0, 0)
         }
 
-        // The platform only flushes project settings at its own save points - frame
-        // deactivation, periodic autosave, project close - so a drain that runs in the
-        // background and is never followed by one leaves the rewritten .iml and
-        // .idea/libraries unwritten, and an IDE killed before the next save point loses them.
-        if (applyStats.librariesChanged > 0 || applyStats.modulesChanged > 0) {
-            // forceSavingAllSettings, because the default saves only components that report
-            // themselves changed and the module/library edits below do not, so the rewritten
-            // .iml and .idea/libraries were left on disk as they were.
-            SaveAndSyncHandler.getInstance().scheduleProjectSave(project, forceSavingAllSettings = true)
-        }
+        if (applyStats.librariesChanged > 0 || applyStats.modulesChanged > 0) saveOnceDrained()
 
         LOG.debug(
             "MixDepsSyncService: drain complete - ${requests.size} request(s) in " +
@@ -310,6 +330,16 @@ class MixDepsSyncService(private val project: Project, private val cs: Coroutine
                 "librariesChanged=${applyStats.librariesChanged}, " +
                 "modulesChanged=${applyStats.modulesChanged})"
         )
+    }
+
+    /**
+     * Saves the modules and libraries a drain changed: the platform reads a module file changed outside the IDE back over
+     * the module, which loses what isn't on disk. Not in the drain, as a save waits while a dialog is open, and the next
+     * sync shouldn't.
+     */
+    private fun saveOnceDrained() {
+        saving.update { it + 1 }
+        cs.launch { saveModules(project) }.invokeOnCompletion { saving.update { it - 1 } }
     }
 
     // ------------------------------------------------------------------

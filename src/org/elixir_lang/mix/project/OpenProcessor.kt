@@ -3,6 +3,7 @@ package org.elixir_lang.mix.project
 import com.intellij.ide.impl.OpenProjectTask
 import com.intellij.ide.impl.ProjectUtil
 import com.intellij.openapi.application.EDT
+import com.intellij.openapi.application.readAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ex.ProjectManagerEx
@@ -13,6 +14,7 @@ import kotlinx.coroutines.withContext
 import org.elixir_lang.mix.Icons
 import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.Project.createModulesForOtpApps
+import org.elixir_lang.mix.Project.elixirRootsOf
 import org.elixir_lang.mix.Project.findOtpApps
 import org.elixir_lang.mix.Project.isMixProject
 import org.elixir_lang.mix.Project.saveModules
@@ -53,7 +55,8 @@ class OpenProcessor : ProjectOpenProcessor() {
                 createModulesForOtpApps(project, otpApps, null, dir)
                 ModuleShape.getInstance().projectSettings(project)
             }
-            project.service<SeenMixProjects>().seed(otpApps.map(OtpApp::root))
+            val elixirRoots = readAction { elixirRootsOf(project) }
+            project.service<SeenMixProjects>().seed(otpApps.map(OtpApp::root).filter { it in elixirRoots })
             saveModules(project)
         }
 

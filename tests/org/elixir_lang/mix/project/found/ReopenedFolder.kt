@@ -1,12 +1,21 @@
 package org.elixir_lang.mix.project.found
 
+import com.intellij.configurationStore.StoreReloadManager
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.project.impl.ProjectServiceContainerCustomizer
+import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.roots.ui.configuration.DefaultModulesProvider
+import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VfsUtil
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.StartupActivityTestUtil
 import com.intellij.testFramework.closeProjectAsync
+import com.intellij.testFramework.runInEdtAndGet
 import com.intellij.testFramework.runInEdtAndWait
 import junit.framework.TestCase.assertEquals
 import junit.framework.TestCase.assertTrue
@@ -14,14 +23,19 @@ import kotlinx.coroutines.runBlocking
 import org.elixir_lang.isElixirModule
 import org.elixir_lang.junit.read
 import org.elixir_lang.junit.settleSdkNotices
+import org.elixir_lang.mix.Project.moduleFilePath
 import org.elixir_lang.mix.Project.saveModules
 import org.elixir_lang.mix.project.MIX_EXS
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
+import org.elixir_lang.mix.project._import.Builder
 import org.elixir_lang.mix.project.fileOpen
 import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.mix.project.mixExsReturning
+import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createParentDirectories
 import kotlin.io.path.deleteExisting
@@ -44,6 +58,13 @@ internal class ReopenedFolder(parent: Path, name: String = "work") {
         Files.createSymbolicLink(path.resolve(link).createParentDirectories(), Path.of(target))
     }
 
+    /** The file or folder at [path] from this folder, as the IDE holds it. */
+    fun inIde(path: String): VirtualFile =
+        LocalFileSystem.getInstance().refreshAndFindFileByNioFile(this.path.resolve(path).normalize()) ?: error("no $path in ${this.path}")
+
+    /** Has the IDE see what was written outside it, as when it is activated or by Reload All from Disk. */
+    fun refreshed() = VfsUtil.markDirtyAndRefresh(false, true, true, inIde(""))
+
     fun delete(vararg files: String) = files.forEach { path.resolve(it).deleteExisting() }
 
     /** What [body] gives of the project [open] opens here, its startup activities and SDK notices done; saved as it closes. */
@@ -53,6 +74,9 @@ internal class ReopenedFolder(parent: Path, name: String = "work") {
             @Suppress("DEPRECATION")
             StartupActivityTestUtil.waitForProjectActivitiesToComplete(project)
             settleSdkNotices(project)
+            // A late event for a module file the open saved would put back a module that [body] removes.
+            VfsUtil.markDirtyAndRefresh(false, false, false, *moduleFilesIn(project))
+            readSettingsFoundChanged(project)
             return body(project)
         } finally {
             closeSaved(project)
@@ -73,6 +97,16 @@ internal class ReopenedFolder(parent: Path, name: String = "work") {
         Regex("filepath=\"([^\"]+)\"").findAll(path.resolve(".idea/modules.xml").readText()).mapTo(sortedSetOf()) { it.groupValues[1] }
 }
 
+private fun moduleFilesIn(project: Project): Array<VirtualFile> =
+    read { ModuleManager.getInstance(project).modules.mapNotNull { LocalFileSystem.getInstance().findFileByPath(moduleFilePath(it)) } }.toTypedArray()
+
+/** Has the platform read the settings files a refresh found changed now, not 300 ms after the last save or refresh. */
+internal fun readSettingsFoundChanged(project: Project) {
+    // Internal and test-only: nothing public says a reading has ended.
+    @Suppress("JetBrainsInternalApiUsage")
+    runBlocking { StoreReloadManager.getInstance(project).reloadChangedStorageFiles() }
+}
+
 /** Closes [project] with its settings and modules on disk, as an exit of the IDE leaves them. */
 internal fun closeSaved(project: Project) = runBlocking {
     saveModules(project)
@@ -86,6 +120,37 @@ internal fun moduleNamed(project: Project, name: String): Module =
 /** Removes the module [name], as Project Structure does. */
 internal fun removeModule(project: Project, name: String) = runInEdtAndWait {
     ModuleManager.getInstance(project).disposeModule(moduleNamed(project, name))
+}
+
+/** Runs [act] as the next project opened before [disposable] goes hears of file changes, but can't read its settings yet. */
+@Suppress("JetBrainsInternalApiUsage") // Internal and test-only: nothing public runs code that early in an open.
+internal fun beforeTheNextOpenReadsSettings(disposable: Disposable, act: (Project) -> Unit) {
+    val acted = AtomicBoolean()
+    ProjectServiceContainerCustomizer.getEp().registerExtension(
+        object : ProjectServiceContainerCustomizer {
+            override fun serviceRegistered(project: Project) {
+                if (!acted.compareAndSet(false, true)) return
+                act(project)
+                // Time for what a change starts in the background to read too early.
+                Thread.sleep(200)
+            }
+        },
+        disposable,
+    )
+}
+
+/** An Elixir SDK for an umbrella's modules, there until [disposable] goes. */
+internal fun umbrellaElixirSdk(disposable: Disposable): Sdk = runInEdtAndGet {
+    SdkFixtures.register(SdkFixtures.elixirSdk("Umbrella Elixir", fakeHome("elixir/umbrella")), disposable)
+}
+
+/** Imports the Mix projects in [root] into [project], with only the apps [ticked]. */
+internal fun importTicked(project: Project, root: VirtualFile, vararg ticked: String) = runInEdtAndWait {
+    val builder = Builder()
+    builder.setProjectRoot(root)
+    builder.list = builder.list.filter { it.name in ticked }
+    assertEquals("the ticked apps", ticked.toSet(), builder.list.filter(builder::isMarked).map { it.name }.toSet())
+    builder.commit(project, null, DefaultModulesProvider.createForProject(project), null)
 }
 
 /** A `modules.xml` naming [files], each by its path from the project's folder. */

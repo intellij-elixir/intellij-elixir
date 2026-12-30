@@ -24,6 +24,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.elixir_lang.junit.hangDump
 import org.elixir_lang.mix.library.CONSOLIDATED_LIBRARY_BASE_NAME
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** The name a sync gives the consolidated library of the content root at [contentRootUrl]. */
@@ -97,13 +98,26 @@ internal object MixSyncTestHelpers {
         return result as T
     }
 
+    /** Whether [wait] ends within [timeout]. Called on the EDT, it pumps it, as what is waited for may need it. */
+    fun endsWithin(timeout: Duration, wait: suspend () -> Unit): Boolean {
+        val ends: suspend () -> Boolean = { withTimeoutOrNull(timeout) { wait() } != null }
+        return if (ApplicationManager.getApplication().isDispatchThread) {
+            runSuspendOnPooledThread(timeoutMillis = 2 * timeout.inWholeMilliseconds, ends)
+        } else {
+            runBlocking { ends() }
+        }
+    }
+
     /**
      * Calls [MixDepsSyncService.drain] directly on a pooled thread (bypassing the 250 ms debounce),
      * while pumping the IDE event queue from the EDT test thread so that
      * [com.intellij.openapi.application.edtWriteAction] blocks dispatched by the drain coroutine
-     * can execute.
+     * can execute. Returns once what it changed is saved.
      */
-    fun drainDirectly(service: MixDepsSyncService) = runSuspendOnPooledThread { service.drain() }
+    fun drainDirectly(service: MixDepsSyncService) = runSuspendOnPooledThread {
+        service.drain()
+        service.awaitSaved()
+    }
 
     /**
      * Waits for the Mix deps syncs queued so far, such as by a fixture's own `mix.exs`, `_build` and `deps` files, so
@@ -113,18 +127,10 @@ internal object MixSyncTestHelpers {
      */
     fun awaitMixDepsSyncs(project: Project) {
         val service = project.serviceIfCreated<MixDepsSyncService>()?.takeUnless { it.isIdle } ?: return
-        val awaitIdle: suspend () -> Boolean = {
-            withTimeoutOrNull(SYNC_TIMEOUT) {
-                // Runs what is pending now, not once the quiet period ends.
-                service.drain()
-                service.awaitIdle()
-            } != null
-        }
-        val idle = if (ApplicationManager.getApplication().isDispatchThread) {
-            // A drain commits on the EDT, which this pumps while it waits.
-            runSuspendOnPooledThread(timeoutMillis = 2 * SYNC_TIMEOUT.inWholeMilliseconds, awaitIdle)
-        } else {
-            runBlocking { awaitIdle() }
+        val idle = endsWithin(SYNC_TIMEOUT) {
+            // Runs what is pending now, not once the quiet period ends.
+            service.drain()
+            service.awaitIdle()
         }
         if (!idle) {
             throw AssertionError(

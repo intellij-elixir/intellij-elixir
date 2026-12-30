@@ -13,10 +13,8 @@ import org.elixir_lang.mix.library.Kind
  * Decides whether the Mix libraries a project was left with still describe what is on disk, and asks
  * for a full re-sync only when they do not.
  *
- * Nothing re-syncs an already-configured project at startup, and the service is otherwise driven
- * purely by VFS events - so a `deps/` directory removed while the IDE was closed leaves libraries
- * pointing at nothing, with order entries that stay *valid* (the library object still exists) and are
- * therefore invisible to stale-entry pruning.
+ * A `deps/` directory removed while the IDE was closed leaves libraries pointing at nothing, with order entries that
+ * stay *valid* (the library object still exists) and are therefore invisible to stale-entry pruning.
  *
  * Answering it by simply syncing everything would undo the pipeline's main cost saving: a full sync
  * canonicalises `_build/<env>/lib/<dep>/ebin` per dep per build environment, which is real

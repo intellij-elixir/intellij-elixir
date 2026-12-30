@@ -938,11 +938,11 @@ class MixDepsSyncServiceDepsPathHeavyTest : MixDepsSyncServiceHeavyTestBase() {
         File(solo.path, "mix.exs").appendText("\n")
         val batch = MixSyncTestHelpers.heardVfsEvents(testRootDisposable) { VfsUtil.markDirtyAndRefresh(false, true, true, solo) }
         val service = project.service<MixDepsSyncService>()
-        service.clearPendingForTesting()
+        val before = service.requests
 
         MixDepsBulkFileListener(project).after(batch.toMutableList())
 
-        assertEquals(2, service.pendingCount)
+        assertEquals(2, service.requests - before)
     }
 
     /** [deleted], under a project keeping its deps in [depsPath] (`deps` if null), takes the libraries it gave. */
@@ -976,7 +976,7 @@ class MixDepsSyncServiceDepsPathHeavyTest : MixDepsSyncServiceHeavyTestBase() {
     private fun fetchedBeforeTheFirstScan(depsPath: String?) {
         val solo = solo(depsPath)
         val jps = beforeTheFirstScan { scope ->
-            project.registerOrReplaceServiceInstance(MixDepsSyncService::class.java, MixDepsSyncService(project, scope), testRootDisposable)
+            project.registerOrReplaceServiceInstance(MixDepsSyncService::class.java, MixDepsSyncService(project, scope).apply { start() }, testRootDisposable)
         }
         WriteAction.runAndWait<Throwable> { VfsUtil.createDirectoryIfMissing(solo, "${depsPath ?: "deps"}/jason/lib") }
 

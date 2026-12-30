@@ -55,6 +55,7 @@ import org.elixir_lang.ui.framework.core.sdksAt
 import org.elixir_lang.ui.framework.core.selectItemFromList
 import org.elixir_lang.ui.framework.clickLink
 import org.elixir_lang.ui.sdk_choice.askTheChooser
+import org.elixir_lang.ui.sdk_choice.closes
 import org.elixir_lang.ui.sdk_choice.mendAtPage
 import org.elixir_lang.ui.sdk_choice.mixExs
 import org.elixir_lang.ui.sdk_choice.moduleIml
@@ -427,7 +428,7 @@ fun SettingsDialogUiComponent.openSdkPage(page: SdkPage) {
     Thread.sleep(1_000)
 }
 
-/** Modal Settings > Languages & Frameworks > Elixir > [page], [body] inside; the body closes the dialog. */
+/** Modal Settings > Languages & Frameworks > Elixir > [page], [body] inside; the body closes the dialog, which is waited for. */
 fun <T> Driver.inSettings(page: SdkPage, body: SettingsDialogUiComponent.() -> T): T = step("Settings > Elixir > ${page.label}") {
     openSettings()
     val result = mutableListOf<T>()
@@ -437,6 +438,7 @@ fun <T> Driver.inSettings(page: SdkPage, body: SettingsDialogUiComponent.() -> T
             result += body()
         }
     }
+    check(closes(modalSettings())) { "Settings stays open after ${page.label}" }
     result.single()
 }
 

@@ -35,6 +35,21 @@ class SeenMixProjects : SerializablePersistentStateComponent<SeenMixProjects.See
         updateState { withAdded(it, folders).copy(seeded = true) }
     }
 
+    /**
+     * Has the Mix projects below the folder that was at [oldPath] follow it to [newPath]. Its own keeps its path, so it is
+     * new at the other one.
+     */
+    fun move(oldPath: String, newPath: String) {
+        val own = Umbrellas.folderKey("$oldPath/$MIX_EXS")
+        updateState { seen ->
+            seen.copy(
+                mixExsPaths = seen.mixExsPaths.map { path ->
+                    if (Umbrellas.isAtOrUnder(path, oldPath) && Umbrellas.folderKey(path) != own) newPath + path.substring(oldPath.length) else path
+                }.sorted(),
+            )
+        }
+    }
+
     private fun withAdded(seen: Seen, folders: Collection<VirtualFile>): Seen {
         val keys = keys(seen)
         val added = folders.flatMap(::pathsOf).distinct().filter { Umbrellas.folderKey(it) !in keys }

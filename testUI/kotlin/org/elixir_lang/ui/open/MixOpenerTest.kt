@@ -220,9 +220,9 @@ private fun Driver.closeAllProjects(startProject: String?) {
 }
 
 /** A module's name and the path of its `.iml`. */
-private data class Module(val name: String, val iml: Path)
+internal data class Module(val name: String, val iml: Path)
 
-private fun Driver.modules(project: Project): List<Module> = withReadAction {
+internal fun Driver.modules(project: Project): List<Module> = withReadAction {
     utility(ModuleManagerRef::class).getInstance(project).getModules().map { Module(it.getName(), Path.of(it.getModuleFilePath())) }
 }
 
@@ -232,9 +232,16 @@ private fun Driver.moduleOutput(project: Project): Path? = withReadAction {
     utility(CompilerModuleRef::class).getInstance(module)?.getCompilerOutputUrl()?.removePrefix("file://")?.let(Path::of)
 }
 
-/** The title of every distinct modal dialog shown, polled from [start] until [stop]. */
-private class WindowWatcher(private val driver: Driver) {
+/**
+ * The title of every distinct modal window shown, polled from [start] until [stop], but [SAVE_ON_CLOSE]. A modal progress
+ * leaves its window's title blank, and is named by the title on its panel. One the IDE draws inside a project's frame is
+ * no window, and isn't seen.
+ */
+internal class WindowWatcher(private val driver: Driver) {
     private val modalTitles = CopyOnWriteArraySet<String?>()
+
+    /** The identities of the windows read with a name; only the poller uses it. */
+    private val named = mutableSetOf<Int>()
 
     @Volatile
     private var running = false
@@ -262,21 +269,57 @@ private class WindowWatcher(private val driver: Driver) {
         return modalTitles.toSet()
     }
 
-    private fun poll() = with(driver) {
+    /** In one session, so that a window that closes meanwhile can still be asked. */
+    private fun poll() = driver.withContext {
         for (window in utility(WindowRef::class).getWindows()) {
             if (!window.isShowing()) continue
             if (generateSequence(window.getClass()) { it.getSuperclass() }.none { it.getName() == "java.awt.Dialog" }) continue
             val dialog = cast(window, DialogRef::class)
-            if (dialog.isModal()) modalTitles += dialog.getTitle()
+            if (!dialog.isModal()) continue
+            val title = dialog.getTitle()
+            val name = if (title.isNullOrBlank()) runCatching { panelTitle(window) }.getOrNull() ?: title else title
+            // Closing takes the panel away, so a window read with a name can read blank after.
+            if (!name.isNullOrBlank()) named += window.hashCode() else if (window.hashCode() in named) continue
+            if (name == null || !SAVE_ON_CLOSE.matches(name)) modalTitles += name
         }
     }
+
+    /** The text of the first title panel in [component]; null when it has none. */
+    private fun Driver.panelTitle(component: ComponentRef): String? =
+        if (component.getClass().getName() == "com.intellij.ui.TitlePanel") {
+            cast(component, TitlePanelRef::class).getLabel().getText()
+        } else {
+            cast(component, ContainerRef::class).getComponents().firstNotNullOfOrNull { panelTitle(it) }
+        }
+}
+
+/** The modal progress of the platform's save of a project, or of the application, as a project closes. */
+private val SAVE_ON_CLOSE = Regex("Saving '.*' settings|Saving application settings")
+
+@Remote("java.awt.Component")
+private interface ComponentRef {
+    fun getClass(): ClassRef
+}
+
+@Remote("java.awt.Container")
+private interface ContainerRef {
+    fun getComponents(): Array<ComponentRef>
+}
+
+@Remote("com.intellij.ui.TitlePanel")
+private interface TitlePanelRef {
+    fun getLabel(): LabelRef
+}
+
+@Remote("javax.swing.JLabel")
+private interface LabelRef {
+    fun getText(): String?
 }
 
 @Remote("java.awt.Window")
-private interface WindowRef {
+private interface WindowRef : ComponentRef {
     fun getWindows(): Array<WindowRef>
     fun isShowing(): Boolean
-    fun getClass(): ClassRef
 }
 
 @Remote("java.awt.Dialog")

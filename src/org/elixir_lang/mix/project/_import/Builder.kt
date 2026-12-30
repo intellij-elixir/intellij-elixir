@@ -13,12 +13,14 @@ import com.intellij.openapi.projectRoots.SdkTypeId
 import com.intellij.openapi.roots.ui.configuration.ModulesProvider
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.text.StringUtil
+import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.packaging.artifacts.ModifiableArtifactModel
 import com.intellij.projectImport.ProjectImportBuilder
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import org.elixir_lang.mix.Icons
 import org.elixir_lang.mix.Project.createModulesForOtpApps
+import org.elixir_lang.mix.Project.stillThere
 import org.elixir_lang.mix.project.ModuleShape
 import org.elixir_lang.mix.project.OtpApp
 import org.elixir_lang.mix.project.found.SeenMixProjects
@@ -117,8 +119,9 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkRows {
         artifactModel: ModifiableArtifactModel?
     ): List<Module> {
         val modules = createModulesForOtpApps(project, mySelectedOtpApps, moduleModel, myProjectRoot)
-        // The unticked apps too, so no later open makes them modules.
-        project.service<SeenMixProjects>().record(myFoundOtpApps.map(OtpApp::root))
+        // The unticked apps too, so no later open makes them modules. A ticked one that has gone is new if it comes back.
+        val gone = mySelectedOtpApps - stillThere(mySelectedOtpApps).toSet()
+        project.service<SeenMixProjects>().record((myFoundOtpApps - gone.toSet()).map(OtpApp::root))
 
         // Project Structure's OK then has no module of this import to add, so none to save the opt-ins with.
         val addsNone = moduleModel != null && modules.all(::isInProject)
@@ -148,6 +151,7 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkRows {
                     Umbrellas.ownDepsPathsOf(projectRoot).forEach { projectRoot.fileSystem.refreshAndFindFileByPath(it) }
                 }
                 myFoundOtpApps = org.elixir_lang.mix.Project.findOtpApps(null, projectRoot, indicator)
+                refreshIdeaModuleFiles(myFoundOtpApps, projectRoot)
                 mySelectedOtpApps = myFoundOtpApps
             }
         }
@@ -178,12 +182,29 @@ private fun deleteIdeaModuleFiles(otpApps: List<OtpApp>) {
     failure?.let { throw it }
 }
 
+/**
+ * Reads from disk whether each of [otpApps] has a module file [findIdeaModuleFiles] looks for, which the scan leaves out,
+ * under either name it can have there: a smaller selection can free an app of its path name.
+ */
+private fun refreshIdeaModuleFiles(otpApps: List<OtpApp>, projectRoot: VirtualFile) {
+    val moduleNames = org.elixir_lang.mix.Project.moduleNameForOtpApps(otpApps, projectRoot)
+    val files = otpApps.flatMap { app ->
+        setOf(moduleNames.getValue(app), app.name).flatMap(::ideaModuleFileNames)
+            .mapNotNull { app.root.fileSystem.refreshAndFindFileByPath("${app.root.path}/$it") }
+    }
+    // One the VFS held is found though it is gone from disk.
+    VfsUtil.markDirtyAndRefresh(false, false, false, *files.toTypedArray())
+}
+
+/** The names a file of the module [name] can have, the one to take first. */
+private fun ideaModuleFileNames(name: String): List<String> = listOf("$name.iml", "$name.eml")
+
 private fun findIdeaModuleFiles(otpApps: List<OtpApp>, projectRoot: VirtualFile?): Boolean {
     val moduleNames = org.elixir_lang.mix.Project.moduleNameForOtpApps(otpApps, projectRoot)
     var ideaModuleFileExists = false
-    for (otpApp in otpApps) {
+    for (otpApp in stillThere(otpApps)) {
         val ideaModuleName = moduleNames[otpApp] ?: otpApp.name
-        val ideaModuleFile = otpApp.root.findChild("$ideaModuleName.iml") ?: otpApp.root.findChild("$ideaModuleName.eml")
+        val ideaModuleFile = ideaModuleFileNames(ideaModuleName).firstNotNullOfOrNull(otpApp.root::findChild)
         if (ideaModuleFile != null) {
             ideaModuleFileExists = true
             otpApp.ideaModuleFile = ideaModuleFile

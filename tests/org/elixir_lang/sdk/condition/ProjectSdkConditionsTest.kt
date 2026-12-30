@@ -754,7 +754,7 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
         rescan()
         val scope = project.service<ElixirCoroutineService>().supervisedChildScope("ProjectSdkConditionsTest")
         Disposer.register(testRootDisposable) { scope.cancel() }
-        val sync = MixDepsSyncService(project, scope)
+        val sync = MixDepsSyncService(project, scope).apply { start() }
         project.registerOrReplaceServiceInstance(MixDepsSyncService::class.java, sync, testRootDisposable)
         assertTrue("held before the first scan", sync.hold("file:///held/mix.exs"))
         val disposed = DisposedMidScan(wslCompat, elixir.homePath!!)

@@ -7,6 +7,7 @@ import com.intellij.facet.impl.FacetUtil
 import com.intellij.ide.projectView.impl.ProjectRootsUtil
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.fileTypes.FileTypeRegistry
@@ -24,14 +25,18 @@ import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectFileIndex
 import com.intellij.openapi.roots.ProjectRootManager
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VFileProperty
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.openapi.vfs.newvfs.NewVirtualFile
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.concurrency.annotations.RequiresWriteLock
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.elixir_lang.Facet
 import org.elixir_lang.isElixirModule
@@ -50,7 +55,15 @@ import org.elixir_lang.validContentRoots
 import org.elixir_lang.validRoots
 import java.io.EOFException
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.Path
 import java.util.concurrent.Callable
+
+/** The plugin's saves of a project, one at a time: the platform lets two write the same file at once, which fails on Windows. */
+@Service(Service.Level.PROJECT)
+private class Saving {
+    val mutex = Mutex()
+}
 
 object Project {
     const val MIX_EXS = "mix.exs"
@@ -67,8 +80,7 @@ object Project {
 
     /** The Mix projects at and under [root] that [ScanRule] lets through, in the open [project], or null before there is one. */
     fun findOtpApps(project: Project?, root: VirtualFile, indicator: ProgressIndicator): List<OtpApp> {
-        // synchronous and recursive
-        root.refresh(false, true)
+        refreshMixFolders(listOf(root), goingDown = true)
 
         val elixirRoots = project?.let(::elixirContentRoots).orEmpty()
         return otpAppsIn(project, walk(ScanRule(project, root, elixirRoots), indicator), elixirRoots)
@@ -83,18 +95,15 @@ object Project {
         withContext(Dispatchers.IO) {
             coroutineToIndicator { indicator ->
                 val elixirRoots = elixirContentRoots(project)
-                val entered = LinkedHashSet<VirtualFile>()
-                for (root in roots.sortedBy { it.path.length }) {
-                    if (root !in entered) entered += walk(ScanRule(project, root, elixirRoots), indicator, ::refreshThese)
-                }
+                val refresh = { level: List<VirtualFile> -> refreshMixFolders(level, goingDown = false) }
+                val entered = walkEach(project, roots, elixirRoots, indicator, refresh)
 
                 val projectFolder = project.folder()
                 val alsoInByRoot = alsoIn.filter { it !in entered }.groupBy { folder ->
                     projectFolder?.takeIf { VfsUtilCore.isAncestor(it, folder, false) } ?: folder.parent ?: folder
                 }
                 for ((root, folders) in alsoInByRoot) {
-                    val onTheWay = folders.flatMapTo(HashSet()) { generateSequence(it, VirtualFile::getParent).takeWhile { above -> above != root } }
-                    entered += walk(ScanRule(project, root, elixirRoots), indicator, ::refreshThese, onTheWay::contains)
+                    entered += walk(ScanRule(project, root, elixirRoots), indicator, refresh, onTheWay(root, folders)::contains)
                         .filter { it in folders && !isInDepsOfProjectAbove(it, projectFolder) }
                 }
 
@@ -102,11 +111,98 @@ object Project {
             }
         }
 
-    /** Reads each of [folders] again from disk: which files it holds, and its `mix.exs`. */
-    private fun refreshThese(folders: List<VirtualFile>) {
-        // Refreshing a folder reads no file it already knew.
-        VfsUtil.markDirtyAndRefresh(false, false, true, *(folders + folders.mapNotNull(::findMixExs)).toTypedArray())
+    /**
+     * Those of [folders] that a scan of the content root holding each goes into, in the open [project]. A content root is one
+     * itself, whatever its name.
+     */
+    suspend fun foldersScanned(project: Project, folders: Collection<VirtualFile>): Set<VirtualFile> =
+        if (folders.isEmpty()) emptySet() else withContext(Dispatchers.IO) {
+            coroutineToIndicator { indicator ->
+                val elixirRoots = elixirContentRoots(project)
+                byContentRoot(project, folders).flatMapTo(HashSet()) { (root, inRoot) ->
+                    walk(ScanRule(project, root, elixirRoots), indicator, among = onTheWay(root, inRoot)::contains).filter(inRoot::contains)
+                }
+            }
+        }
+
+    /**
+     * The Mix projects in the content roots that hold [changed] folders with a Mix project at or below them, none where no
+     * content root does. The folders at and below [created] ones are read again from disk first, as they may be only half
+     * written when the VFS first sees them.
+     */
+    suspend fun findOtpAppsBeside(project: Project, changed: Set<VirtualFile>, created: Set<VirtualFile>): List<OtpApp> =
+        withContext(Dispatchers.IO) {
+            coroutineToIndicator { indicator ->
+                val elixirRoots = elixirContentRoots(project)
+                val rootsWithProjects = byContentRoot(project, changed).filter { (root, inRoot) ->
+                    val onTheWay = onTheWay(root, inRoot)
+                    val refreshCreated = { level: List<VirtualFile> ->
+                        refreshMixFolders(level.filter { VfsUtilCore.isUnder(it, created) }, goingDown = false)
+                    }
+                    walk(ScanRule(project, root, elixirRoots), indicator, refreshCreated) { it in onTheWay || VfsUtilCore.isUnder(it, inRoot) }
+                        .any { VfsUtilCore.isUnder(it, inRoot) && isMixProject(it) }
+                }.keys
+                otpAppsIn(project, walkEach(project, rootsWithProjects, elixirRoots, indicator), elixirRoots)
+            }
+        }
+
+    /** The valid ones of [folders] in each content root of [project], the innermost where one is in another. */
+    private fun byContentRoot(project: Project, folders: Collection<VirtualFile>): Map<VirtualFile, Set<VirtualFile>> =
+        ReadAction.nonBlocking(Callable {
+            val index = ProjectFileIndex.getInstance(project)
+            folders.filter(VirtualFile::isValid).mapNotNull { folder -> index.getContentRootForFile(folder, false)?.let { it to folder } }
+        }).executeSynchronously().groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
+
+    /** [folders] and those above them, up to [root]. */
+    private fun onTheWay(root: VirtualFile, folders: Collection<VirtualFile>): Set<VirtualFile> =
+        folders.flatMapTo(HashSet()) { generateSequence(it, VirtualFile::getParent).takeWhile { above -> above != root } }
+
+    /**
+     * Reads [folders] again from disk, and, [goingDown], every folder below them that the VFS holds: which files each has,
+     * and its `mix.exs`. It leaves out module files and `.idea`: one the platform is writing as it saves the project would
+     * be taken for a change made outside the IDE and read back over the modules, losing what isn't saved yet. The platform
+     * lists any folder it is given, so it is given none that is still there.
+     *
+     * Blocks, so it must not be called under a read or write lock.
+     */
+    private fun refreshMixFolders(folders: Collection<VirtualFile>, goingDown: Boolean) {
+        val refreshed = mutableListOf<VirtualFile>()
+        var level = folders.toList()
+
+        while (level.isNotEmpty()) {
+            val new = mutableListOf<Path>()
+            level = level.flatMap { folder ->
+                ProgressManager.checkCanceled()
+                val path = folder.fileSystem.getNioPath(folder) ?: return@flatMap emptyList()
+                if (!goingDown) folder.children
+                // Read before the names below are looked up, which adds what it finds.
+                val held = (folder as? NewVirtualFile)?.cachedChildren.orEmpty().filterNot { isModuleFileOrIdea(it.name) }
+                val names = path.toFile().list()?.toSet()
+                if (names == null) {
+                    if (!Files.isDirectory(path)) refreshed += folder.also(::markDirty)
+                    return@flatMap emptyList()
+                }
+
+                val (there, gone) = held.partition { it.name in names }
+                val heldNames = there.mapTo(HashSet(), VirtualFile::getName)
+                names.filter { it !in heldNames && !isModuleFileOrIdea(it) && folder.findChild(it) == null }.mapTo(new, path::resolve)
+                gone.forEach(::markDirty)
+                val (heldFolders, heldFiles) = there.partition(VirtualFile::isDirectory)
+                heldFiles.find { it.name == MIX_EXS }?.let(::markDirty)
+                refreshed += gone + heldFiles
+
+                if (goingDown) heldFolders.filterNot(VirtualFile::isRecursiveOrCircularSymlink) else emptyList()
+            }
+            if (new.isNotEmpty()) LocalFileSystem.getInstance().refreshNioFiles(new, false, true, null)
+        }
+
+        // Recursive, as a refresh that isn't marks every file it is given, and so reads each again.
+        if (refreshed.isNotEmpty()) LocalFileSystem.getInstance().refreshFiles(refreshed, false, true, null)
     }
+
+    private fun isModuleFileOrIdea(name: String): Boolean = name.endsWith(".iml") || name == Project.DIRECTORY_STORE_FOLDER
+
+    private fun markDirty(file: VirtualFile) = VfsUtil.markDirty(false, false, file)
 
     /**
      * The root of [rule] and the folders under it that [rule] lets a scan into, only those that are [among], a level at a
@@ -134,6 +230,21 @@ object Project {
             }
         }
 
+        return entered
+    }
+
+    /** The folders a [walk] of each of [roots] goes into, outermost root first, leaving out a root an earlier one's went into. */
+    private fun walkEach(
+        project: Project,
+        roots: Collection<VirtualFile>,
+        elixirRoots: Set<VirtualFile>,
+        indicator: ProgressIndicator,
+        before: (List<VirtualFile>) -> Unit = {},
+    ): MutableSet<VirtualFile> {
+        val entered = LinkedHashSet<VirtualFile>()
+        for (root in roots.sortedBy { it.path.length }) {
+            if (root !in entered) entered += walk(ScanRule(project, root, elixirRoots), indicator, before)
+        }
         return entered
     }
 
@@ -193,7 +304,7 @@ object Project {
      * the project's is committed here. Each module gets the Elixir facet where its type takes one, one new in a handed
      * model into that model, and a reused one that takes it gets its Mix folders marked too.
      * The apps' Mix dependency libraries are synced once their model commits. An app of [replacing] is made in place of
-     * the module there, under its name and in its file.
+     * the module there, under its name and in its file. An app that isn't [stillThere] gets none.
      */
     @RequiresEdt
     fun createModulesForOtpApps(
@@ -202,45 +313,48 @@ object Project {
         handedModuleModel: ModifiableModuleModel?,
         projectRoot: VirtualFile?,
         replacing: Map<OtpApp, Module> = emptyMap(),
-    ): List<Module> =
-        if (otpApps.isNotEmpty()) {
-            val moduleModel = handedModuleModel ?: ModuleManager.getInstance(project).getModifiableModel()
-            val moduleNames = moduleNameForOtpApps(otpApps, projectRoot)
-            val importedRoots = otpApps.map(OtpApp::root)
-            val (modules, rootModels) = otpApps
-                .map { app ->
-                    replacing[app]?.let { replaceModule(app, it, moduleModel, importedRoots) }
-                        ?: createModuleForOtpApp(app, moduleModel, moduleNames.getValue(app), projectRoot, importedRoots)
-                }
-                .unzip()
+    ): List<Module> {
+        val apps = stillThere(otpApps)
+        if (apps.isEmpty()) return emptyList()
 
-            WriteAction.run<Throwable> {
-                for (rootModel in rootModels.filterNotNull()) {
-                    rootModel.commit()
-                }
-
-                if (handedModuleModel == null) {
-                    moduleModel.commit()
-                }
-
-                // A new module's root model already marked its folders; a reused one is marked as it converts.
-                for ((index, module) in modules.withIndex()) {
-                    if (rootModels[index] == null) makeElixirModule(module, listOf(otpApps[index].root), importedRoots) else addElixirFacet(module)
-                }
+        val moduleModel = handedModuleModel ?: ModuleManager.getInstance(project).getModifiableModel()
+        // Those gone too, so that the others have the names the import looked for their module files by.
+        val moduleNames = moduleNameForOtpApps(otpApps, projectRoot)
+        val importedRoots = apps.map(OtpApp::root)
+        val (modules, rootModels) = apps
+            .map { app ->
+                replacing[app]?.let { replaceModule(app, it, moduleModel, importedRoots) }
+                    ?: createModuleForOtpApp(app, moduleModel, moduleNames.getValue(app), projectRoot, importedRoots)
             }
-            syncDepsOnceAdded(project, modules)
+            .unzip()
 
-            modules
-        } else {
-            emptyList()
+        WriteAction.run<Throwable> {
+            for (rootModel in rootModels.filterNotNull()) {
+                rootModel.commit()
+            }
+
+            if (handedModuleModel == null) {
+                moduleModel.commit()
+            }
+
+            // A new module's root model already marked its folders; a reused one is marked as it converts.
+            for ((index, module) in modules.withIndex()) {
+                if (rootModels[index] == null) makeElixirModule(module, listOf(apps[index].root), importedRoots) else addElixirFacet(module)
+            }
         }
+        syncDepsOnceAdded(project, modules)
+
+        return modules
+    }
 
     /**
-     * Saves [project] once its modules are made or changed as it opens. Until then a close that cancels a running
-     * autosave loses their unsaved changes, and with them the module files.
+     * Saves [project] once its modules are made or changed. Until then a close that cancels a running autosave, or the
+     * platform reading a module file again, loses their unsaved changes. It isn't left to the platform's queue
+     * (`SaveAndSyncHandler`), which takes no project's save while a save of every project waits in it. Never awaited under
+     * a modal progress in a project already open: the save it waits its turn behind may need the EDT.
      */
     suspend fun saveModules(project: Project) {
-        saveSettings(project, forceSavingAllSettings = true)
+        project.service<Saving>().mutex.withLock { saveSettings(project, forceSavingAllSettings = true) }
     }
 
     /** Syncs the Mix dependency libraries once [modules] are in [project], as [onceInProject] waits for them. */
@@ -396,7 +510,7 @@ object Project {
      * before scanning; the folder-mark scans need the same.
      *
      * Looks the folder the umbrella's `apps_path:` names up on disk when the VFS doesn't hold it, so one written the same
-     * way is found, then refreshes it and its immediate sub-directories, rather than recursing, so the cost stays bounded
+     * way is found, then refreshes it and its immediate sub-directories, rather than going down, so the cost stays bounded
      * on umbrellas whose children carry `deps/` and `_build/`. A sub-app that appears after that folder was last
      * refreshed is therefore picked up on the following scan.
      *
@@ -405,9 +519,8 @@ object Project {
      */
     private fun refreshUmbrellaSubApps(root: VirtualFile, appsPath: String) {
         val appsDir = root.fileSystem.refreshAndFindFileByPath(appsPath) ?: return
-        val targets = (listOf(appsDir) + appsDir.children.filter(VirtualFile::isDirectory)).toTypedArray()
 
-        VfsUtil.markDirtyAndRefresh(false, false, true, *targets)
+        refreshMixFolders(listOf(appsDir) + appsDir.children.filter(VirtualFile::isDirectory), goingDown = false)
     }
 
     private fun createImportedOtpApp(appRoot: VirtualFile): OtpApp? = findMixExs(appRoot)?.let { OtpApp(appRoot, it) }
@@ -421,15 +534,22 @@ object Project {
 
     internal fun isMixProject(directory: VirtualFile?): Boolean = directory?.let(::findMixExs) != null
 
+    /** Those of [otpApps], found by an earlier scan, that are still Mix projects: a folder or its `mix.exs` may have gone since. */
+    internal fun stillThere(otpApps: List<OtpApp>): List<OtpApp> = otpApps.filter { it.root.isValid && isMixProject(it.root) }
+
     /** Whether [folder] is in the deps folder of a Mix project above it, and below [top] where that holds it. */
     private fun isInDepsOfProjectAbove(folder: VirtualFile, top: VirtualFile? = null): Boolean =
         generateSequence(folder, VirtualFile::getParent).takeWhile { it != top }.drop(1).filter(::isMixProject)
             .any { above -> Umbrellas.ownDepsPathsOf(above).any { Umbrellas.isAtOrUnder(folder.path, it) } }
 
     /** The content roots of [project]'s Elixir modules. */
-    private fun elixirContentRoots(project: Project): Set<VirtualFile> = ReadAction.nonBlocking(Callable {
+    @RequiresReadLock
+    internal fun elixirRootsOf(project: Project): Set<VirtualFile> =
         ModuleManager.getInstance(project).modules.filter { it.isElixirModule() }.flatMapTo(HashSet()) { it.validContentRoots() }
-    }).executeSynchronously()
+
+    /** [elixirRootsOf] in a read action of its own. */
+    private fun elixirContentRoots(project: Project): Set<VirtualFile> =
+        ReadAction.nonBlocking(Callable { elixirRootsOf(project) }).executeSynchronously()
 
     /**
      * Which folders under [root] hold no Mix project of their own, so a scan stops at them. [root] itself is never asked
@@ -477,11 +597,7 @@ object Project {
             val parent = directory.parent
 
             return when (directory.name) {
-                "assets" -> true
-                "config", "tests" -> parent == root
-                // The deps of a root that is no Mix project, and the deps and _build of root or of a Mix project below it, hold
-                // fetched dependencies and their builds.
-                Umbrellas.DEPS, "_build" -> parent == root || isMixProject(parent)
+                "assets", "config", "tests", Umbrellas.DEPS, "_build" -> parent == root || isMixProject(parent)
                 // Its `mix.exs` files are the templates of the project's generators.
                 "priv" -> isMixProject(parent)
                 else -> false

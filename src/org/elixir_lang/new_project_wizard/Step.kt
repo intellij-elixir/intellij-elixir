@@ -11,6 +11,7 @@ import com.intellij.ide.wizard.NewProjectWizardBaseData.Companion.baseData
 import com.intellij.ide.wizard.NewProjectWizardStep
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
+import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.observable.util.not
@@ -28,6 +29,7 @@ import com.intellij.ui.dsl.builder.*
 import com.intellij.util.ui.UIUtil
 import org.elixir_lang.Mix
 import org.elixir_lang.mix.Project.MIX_EXS
+import org.elixir_lang.mix.project.found.SeenMixProjects
 import org.elixir_lang.module.ElixirModuleBuilder
 import org.elixir_lang.sdk.choice.PlannedModule
 import org.elixir_lang.sdk.choice.PlannedSdks
@@ -244,8 +246,15 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
      * Project Structure's Cancel drops it; with none handed, into the project's.
      */
     @Suppress("DEPRECATION") // The key the wizard hands its model under; UIWizardUtil.setupProjectFromBuilder, its replacement, is @Internal.
-    internal fun commitModule(project: Project, planned: PlannedSdks): List<Module> =
-        moduleBuilder(planned).commit(project, context.getUserData(NewProjectWizardStep.MODIFIABLE_MODULE_MODEL_KEY))
+    internal fun commitModule(project: Project, planned: PlannedSdks): List<Module> {
+        val model = context.getUserData(NewProjectWizardStep.MODIFIABLE_MODULE_MODEL_KEY)
+        if (model != null) {
+            // Cancel keeps the folder, which would otherwise be a new Mix project that lacks a module.
+            val folder = LocalFileSystem.getInstance().findFileByNioFile(context.projectDirectory)
+            project.service<SeenMixProjects>().record(listOfNotNull(folder))
+        }
+        return moduleBuilder(planned).commit(project, model)
+    }
 
     /**
      * The builder of the module `mix new` made, which writes [planned]. It is named and placed from this

@@ -1,12 +1,17 @@
 package org.elixir_lang.sdk.choice
 
+import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.module.ModifiableModuleModel
 import com.intellij.openapi.module.Module
+import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.testFramework.common.runAll
+import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.mix.Project.moduleFilePath
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.SdkFixtures.storedErlangName
@@ -17,9 +22,12 @@ import org.mockito.Mockito
 import java.awt.Component
 import java.awt.Container
 import java.awt.Window
+import java.nio.file.Files
+import java.nio.file.Path
 import javax.swing.JPanel
+import kotlin.io.path.readText
 
-/** What the chooser's answer writes to modules that exist. */
+/** What the chooser's answer writes. */
 class WriteAnswerTest : HeavyTestCase() {
     private lateinit var table: SdkFixtures.TableSnapshot
     private val toolManager = FakeToolManager()
@@ -93,6 +101,42 @@ class WriteAnswerTest : HeavyTestCase() {
         assertNull(storedErlangName(unpaired))
     }
 
+    fun testAPickForModulesNotYetAddedIsSavedOnceTheyAre() {
+        val (model, added) = pickForAModuleNotYetAdded()
+        assertFalse("saved before the module is added", isTheOtherChangeSaved())
+
+        WriteAction.run<Throwable> { model.commit() }
+
+        SdkFixtures.waitUntil("the added module's file names the pick") { namesThePick(added) }
+    }
+
+    fun testAPickForModulesNeverAddedSavesNothing() {
+        val (model, _) = pickForAModuleNotYetAdded()
+
+        WriteAction.run<Throwable> { model.dispose() }
+
+        assertFalse("saved", isTheOtherChangeSaved())
+    }
+
+    /** Writes a pick for a module in a model not yet committed, beside a change to [module] that any save would write. */
+    private fun pickForAModuleNotYetAdded(): Pair<ModifiableModuleModel, Module> {
+        val pick = elixir(PICK)
+        ModuleRootModificationUtil.setModuleSdk(module, pick)
+        val model = ModuleManager.getInstance(project).getModifiableModel()
+        val added = model.newModule(tempDir.newPath("added.iml"), ELIXIR_MODULE_TYPE_ID)
+
+        write(pick, added)
+
+        return model to added
+    }
+
+    private fun isTheOtherChangeSaved(): Boolean {
+        dispatchForAWhile()
+        return namesThePick(module)
+    }
+
+    private fun namesThePick(module: Module): Boolean = Path.of(moduleFilePath(module)).let { Files.exists(it) && PICK in it.readText() }
+
     fun testTheEntriesHeldAreConfiguredOverTheWindowTheChooserOpenedOver() {
         val pins = toolManager.pins(elixirInstall("1.18.4", "27"), null)
         // No Erlang is pinned, so the new SDK's page opens.
@@ -111,5 +155,9 @@ class WriteAnswerTest : HeavyTestCase() {
         configureAndWait(project)
 
         assertEquals(listOf<Component>(window), page.parents)
+    }
+
+    private companion object {
+        const val PICK = "Written pick"
     }
 }

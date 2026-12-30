@@ -228,6 +228,37 @@ class ProjectFindOtpAppsTest : PlatformTestCase() {
         assertEquals(listOf("/", "/apps/web"), appPaths("umbrella"))
     }
 
+    fun testAnUmbrellaAppNamedAssetsIsAnApp() {
+        myFixture.addFileToProject("umbrella/mix.exs", UMBRELLA_MIX_EXS)
+        addMixExs("umbrella/apps/assets", "assets")
+
+        assertEquals(listOf("/", "/apps/assets"), appPaths("umbrella"))
+    }
+
+    fun testNestedTestsAndConfigHoldNoApp() {
+        addMixExs("repo/api", "api")
+        addMixExs("repo/api/tests/e2e", "e2e")
+        addMixExs("repo/api/config/x", "x")
+
+        assertEquals(listOf("/api"), appPaths("repo"))
+    }
+
+    fun testAProjectsAssetsHoldNoApp() {
+        addMixExs("proj", "proj")
+        addMixExs("proj/assets/x", "x")
+        addMixExs("repo/api", "api")
+        addMixExs("repo/api/assets/x", "x")
+
+        assertEquals(listOf("/") to listOf("/api"), appPaths("proj") to appPaths("repo"))
+    }
+
+    fun testAPlainRootsAssetsHoldNoApp() {
+        addMixExs("folder/backend", "backend")
+        addMixExs("folder/assets/x", "x")
+
+        assertEquals(listOf("/backend"), appPaths("folder"))
+    }
+
     /** An umbrella compiles and tests nothing of its own, so its `test` is a folder like any other. */
     fun testAMixProjectInAnUmbrellasOwnTestIsAnApp() {
         myFixture.addFileToProject("umbrella/mix.exs", UMBRELLA_MIX_EXS)

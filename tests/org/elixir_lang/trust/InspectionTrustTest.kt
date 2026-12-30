@@ -2,6 +2,7 @@ package org.elixir_lang.trust
 
 import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.sdk.condition.InspectionTestCase
+import org.elixir_lang.sdk.condition.rescan
 import org.elixir_lang.credo.inspection_tool.Global as Credo
 import org.elixir_lang.dialyzer.inspection.Global as Dialyzer
 
@@ -9,6 +10,7 @@ import org.elixir_lang.dialyzer.inspection.Global as Dialyzer
 class InspectionTrustTest : InspectionTestCase() {
     fun testStayingInSafeModeCredoRunsNothing() {
         app("app", sdk = true)
+        rescan()
         val question = TrustQuestion(TrustQuestion.STAY, testRootDisposable)
         val titles = notifiedOn(project.messageBus, testRootDisposable) { it.title }
 
@@ -56,6 +58,7 @@ class InspectionTrustTest : InspectionTestCase() {
 
     fun testOneRunOfCredoAndDialyzerAsksOnce() {
         app("app", sdk = true)
+        rescan()
         val question = TrustQuestion(TrustQuestion.STAY, testRootDisposable)
         val titles = notifiedOn(project.messageBus, testRootDisposable) { it.title }
 

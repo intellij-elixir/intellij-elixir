@@ -1,19 +1,17 @@
 package org.elixir_lang.mix.project.found
 
 import com.intellij.facet.FacetManager
+import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.ModuleType
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ex.ProjectManagerEx
-import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
-import com.intellij.openapi.roots.ui.configuration.DefaultModulesProvider
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.newvfs.NewVirtualFile
 import com.intellij.platform.PlatformProjectOpenProcessor.Companion.runDirectoryProjectConfigurators
 import com.intellij.testFramework.createTestOpenProjectOptions
-import com.intellij.testFramework.runInEdtAndGet
 import com.intellij.testFramework.runInEdtAndWait
 import kotlinx.coroutines.runBlocking
 import org.elixir_lang.Facet
@@ -24,12 +22,10 @@ import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.project.FolderMark
 import org.elixir_lang.mix.project.MIX_EXS
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
-import org.elixir_lang.mix.project._import.Builder
 import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.mix.project.mixExsReturning
 import org.elixir_lang.mix.project.phoenixMixExs
-import org.elixir_lang.sdk.SdkFixtures
-import org.elixir_lang.sdk.SdkFixtures.fakeHome
+import org.elixir_lang.mix.sync.MixSyncTestHelpers.heardVfsEvents
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.jetbrains.jps.model.java.JavaResourceRootType
 import java.nio.file.Files
@@ -56,6 +52,34 @@ class OpenScanHeavyTest : HeavyTestCase() {
             mapOf("test_app" to listOf("."), "x" to emptyList(), "extra" to listOf("extra")),
             folder.modulesOnceOpened(),
         )
+    }
+
+    fun testAMixProjectCreatedBeforeAnOpenReadsTheSettingsGetsItsModule() {
+        val folder = openedOnceWith()
+        beforeTheNextOpenReadsSettings(testRootDisposable) {
+            folder.write("extra/mix.exs" to mixExs("extra"))
+            folder.refreshed()
+        }
+
+        assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
+    }
+
+    fun testARemovedModuleStaysRemovedWhenAFolderAboveItIsRenamedBeforeAnOpenReadsTheSettings() {
+        val folder = ReopenedFolder(tempPath())
+        folder.write("mix.exs" to MIX_EXS, "group/backend/mix.exs" to mixExs("backend"))
+        folder.opened { project -> removeModule(project, "backend") }
+        val group = folder.inIde("group")
+        val renamed = heardVfsEvents(testRootDisposable) {
+            runInEdtAndWait { WriteAction.run<Throwable> { group.rename(this, "team") } }
+        }
+        beforeTheNextOpenReadsSettings(testRootDisposable) { project ->
+            // Told directly, as the Java plugin's own listener for artifacts throws at a rename this early.
+            runInEdtAndWait { WriteAction.run<Throwable> { CreatedMixProjectsListener(project).after(renamed.toMutableList()) } }
+        }
+
+        folder.write("extra/mix.exs" to mixExs("extra"))
+
+        assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
     }
 
     fun testARemovedModuleStaysRemoved() {
@@ -146,7 +170,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
     }
 
     fun testANewUmbrellaAppTakesItsUmbrellasSdk() {
-        val sdk = elixirSdk()
+        val sdk = umbrellaElixirSdk(testRootDisposable)
 
         assertANewUmbrellaAppTakes(
             tempPath(),
@@ -155,7 +179,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
     }
 
     fun testANewUmbrellaAppInheritsTheProjectSdkItsUmbrellaInherits() {
-        val sdk = elixirSdk()
+        val sdk = umbrellaElixirSdk(testRootDisposable)
 
         assertANewUmbrellaAppTakes(
             tempPath(),
@@ -700,10 +724,6 @@ class OpenScanHeavyTest : HeavyTestCase() {
 
     private fun tempPath(): Path = createTempDir("open_scan").toPath()
 
-    private fun elixirSdk(): Sdk = runInEdtAndGet {
-        SdkFixtures.register(SdkFixtures.elixirSdk("Umbrella Elixir", fakeHome("elixir/umbrella")), testRootDisposable)
-    }
-
     /** A folder holding `:test_app`'s `mix.exs` and [files], opened once. */
     private fun openedOnceWith(vararg files: Pair<String, String>): ReopenedFolder = ReopenedFolder(tempPath()).apply {
         write("mix.exs" to MIX_EXS, *files)
@@ -717,13 +737,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
 
     /** Imports [folder] with only the apps [ticked], as New Project from Existing Sources does before it opens the project. */
     private fun import(folder: ReopenedFolder, vararg ticked: String) = made(folder) { project ->
-        runInEdtAndWait {
-            val builder = Builder()
-            builder.setProjectRoot(writtenFolder(folder.path.toFile()))
-            builder.list = builder.list.filter { it.name in ticked }
-            assertEquals("the ticked apps", ticked.toSet(), builder.list.filter(builder::isMarked).map { it.name }.toSet())
-            builder.commit(project, null, DefaultModulesProvider.createForProject(project), null)
-        }
+        importTicked(project, writtenFolder(folder.path.toFile()), *ticked)
     }
 
     /** Makes [folder] a project as a small IDE's New Project wizard does over a folder with sources. */

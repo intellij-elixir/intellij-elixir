@@ -3,8 +3,8 @@ package org.elixir_lang.mix.sync
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * What a VFS listener heard before the SDK conditions scan first published what it matches against, for that scan to
- * match. Held with no lock, as a listener runs under the write lock.
+ * What a VFS listener heard before what it is read against was there, for whoever brings that to take. Held with no lock,
+ * as a listener runs under the write lock.
  */
 internal class HeldUntilPublished<T : Any> {
     private class Held<T>(val value: T?, val next: Held<T>?)
