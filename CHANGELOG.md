@@ -22,6 +22,8 @@
 
 ### Enhancements
 
+- [#5285](https://github.com/intellij-elixir/intellij-elixir/pull/5285) [@sh41](https://github.com/sh41)
+  - **The New Project, New Module, Mix import and Project from Existing Sources wizards ask for Elixir SDKs with the rows of "Choose Elixir SDK", "Use mise" included, and set a new project's SDK, preselecting the newest Elixir SDK that works.** Refs [#5040](https://github.com/intellij-elixir/intellij-elixir/issues/5040).
 - [#5269](https://github.com/intellij-elixir/intellij-elixir/pull/5269) [@sh41](https://github.com/sh41)
   - **Templates in `~H` are highlighted and completed with nothing to turn on.** Fixes [#4143](https://github.com/intellij-elixir/intellij-elixir/issues/4143), [#3678](https://github.com/intellij-elixir/intellij-elixir/issues/3678).
 - [#5262](https://github.com/intellij-elixir/intellij-elixir/pull/5262) [@sh41](https://github.com/sh41)
