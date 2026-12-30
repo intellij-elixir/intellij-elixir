@@ -555,7 +555,8 @@ private fun runs(clause: Call, arguments: List<Given>, env: String?): Takes {
  */
 @RequiresReadLock
 private fun envs(given: List<Pair<PsiElement, Given>>): List<OtpErlangObject> =
-    (given.mapNotNull { (parameter, argument) -> Destructure.literal(parameter)?.takeIf { argument == Given.AnAtom } } +
+    (given.filter { (_, argument) -> argument == Given.AnAtom }
+        .flatMap { (parameter, _) -> Destructure.matched(parameter).mapNotNull(Destructure::literal) } +
         Destructure.byVariable(given).values.filter { Given.AnAtom in it }.flatten().mapNotNull { (it as? Given.Literal)?.value }).distinct()
 
 /** Whether [given] are equal, as two `Mix.env()`s are. */

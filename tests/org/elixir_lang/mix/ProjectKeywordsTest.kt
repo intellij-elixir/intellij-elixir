@@ -873,6 +873,27 @@ class ProjectKeywordsTest : PlatformTestCase() {
         )
     }
 
+    /** A clause runs for the env its parameter matches with `=`, on either side of it, as for the env alone. */
+    fun testElixircPathsOfAnEnvClauseThatBindsItAreThatEnvs() {
+        for (parameter in listOf(":test = env", "env = :test", ":test = _env", "(:test = env)", "a = :test = b")) {
+            assertEquals(
+                parameter,
+                paths(compiled("lib"), testOnly("test/support")),
+                ProjectKeywords.elixircPaths(
+                    elixircPathsProject("defp elixirc_paths($parameter), do: [\"lib\", \"test/support\"]\ndefp elixirc_paths(_), do: [\"lib\"]")
+                ),
+            )
+        }
+    }
+
+    /** One env is not two atoms, so the clause never runs. */
+    fun testElixircPathsOfAClauseThatMatchesTwoEnvsAreNoEnvs() {
+        assertEquals(
+            paths(compiled("lib")),
+            ProjectKeywords.elixircPaths(elixircPathsProject("defp elixirc_paths(:test = :dev), do: [\"tools\"]\ndefp elixirc_paths(_), do: [\"lib\"]")),
+        )
+    }
+
     /** `++` joins the lists each side gives, and a path reached only through the `:test` clause is compiled only there. */
     fun testElixircPathsJoinedWithPlusPlusAreBothLists() {
         assertEquals(
