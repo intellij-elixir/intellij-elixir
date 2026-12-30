@@ -1,6 +1,7 @@
 package org.elixir_lang.tool_manager
 
 import com.intellij.openapi.progress.runBlockingMaybeCancellable
+import com.intellij.openapi.util.CheckedDisposable
 import com.intellij.testFramework.PsiTestUtil
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.sdk.SdkFixtures
@@ -20,7 +21,7 @@ class ToolManagerSdkCheckerServiceTest : HeavyTestCase() {
         super.setUp()
         a.install(testRootDisposable)
         a.pins("/a/installs/elixir/1.18.4", null)
-        PsiTestUtil.addContentRoot(elixirModule("app"), tempDir.createVirtualDir())
+        moduleIn("app")
         waitForScan = scanAfter(project, testRootDisposable)
         ToolManagerSettings.adopt(project, ToolManagerOptIns(a.name, environment = false))
         SdkFixtures.waitUntil("a scan installs A's trigger") { a.triggers.lastOrNull() == INSTALL }
@@ -69,6 +70,75 @@ class ToolManagerSdkCheckerServiceTest : HeavyTestCase() {
 
         assertEquals(emptyList<Pair<Path, String>>(), a.trusted)
     }
+
+    /** A trigger installed in place of the one there would be asked which files to watch, which mise can't say as it fails. */
+    fun testAFailedScanLeavesTheTriggerInstalled() {
+        watched()
+        a.fails()
+        watched()
+        val cycle = a.cycle!!
+        watched()
+
+        assertFalse("A's trigger is still the one installed", cycle.isDisposed)
+        assertSame(cycle, a.cycle)
+    }
+
+    fun testAFailedScanLeavesTheTriggerInstalledWhileAnotherFoldersPinsStayTheSame() {
+        val cycle = cycleOnceAppFails(moduleIn("web"))
+        watched()
+
+        assertSame(cycle, a.cycle)
+    }
+
+    /** The trigger there waits for the installs of the pins before. */
+    fun testAFailedScanInstallsATriggerForAnotherFoldersNewPins() {
+        val web = moduleIn("web")
+        val cycle = cycleOnceAppFails(web)
+
+        val newPins = a.success(ToolEntry("1.20.4", "/a/installs/elixir/1.20.4", false), null)
+        a.answer = { if (it == web) newPins else ToolManagerResult.Failed(a.name) }
+        scanned()
+
+        SdkFixtures.waitUntil("a trigger is installed for the new pins") { a.cycle !== cycle }
+    }
+
+    fun testAFailedScanOfOtherFoldersInstallsATrigger() {
+        watched()
+        a.fails()
+        watched()
+        val cycle = a.cycle!!
+
+        moduleIn("web")
+
+        SdkFixtures.waitUntil("a trigger is installed for the folder added") { a.cycle !== cycle }
+    }
+
+    fun testAFailedScanAfterASettingsChangeInstallsATrigger() {
+        watched()
+        a.fails()
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(a.name, environment = true))
+        SdkFixtures.waitUntil("A's trigger is installed again") { a.triggers.takeLast(2) == listOf(DISPOSE, INSTALL) }
+
+        waitForScan { a.changed() }
+    }
+
+    /** The cycle of the trigger there once A fails in [app] and still answers in [web], having answered in both. */
+    private fun cycleOnceAppFails(web: Path): CheckedDisposable {
+        val pins = { a.success("/a/installs/elixir/1.18.4", null) }
+        a.answer = { pins() }
+        watched()
+        a.answer = { if (it == web) pins() else ToolManagerResult.Failed(a.name) }
+        watched()
+
+        return a.cycle!!
+    }
+
+    /** Scans, twice so that what is watched after the first scan is by the time the second is told. */
+    private fun watched() = repeat(2) { scanned() }
+
+    /** The folder of a new Elixir module [name]. */
+    private fun moduleIn(name: String): Path =
+        tempDir.createVirtualDir().also { PsiTestUtil.addContentRoot(elixirModule(name), it) }.toNioPath()
 
     private val folder = Path.of("/project/hub")
 

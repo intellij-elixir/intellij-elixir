@@ -240,8 +240,8 @@ object MiseRefreshTrigger : ToolManagerRefreshTrigger {
         }
         return when {
             MiseInstallPoll.Check.INSTALLED in checks -> MiseInstallPoll.Check.INSTALLED
-            MiseInstallPoll.Check.FAILED in checks -> MiseInstallPoll.Check.FAILED
-            else -> MiseInstallPoll.Check.NOT_YET
+            MiseInstallPoll.Check.NOT_YET in checks -> MiseInstallPoll.Check.NOT_YET
+            else -> MiseInstallPoll.Check.FAILED
         }
     }
 

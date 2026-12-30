@@ -8,14 +8,19 @@ import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.process.CapturingProcessHandler
 import com.intellij.execution.process.ProcessOutput
 import com.intellij.openapi.diagnostic.logger
+import com.intellij.openapi.progress.runBlockingMaybeCancellable
 import com.intellij.util.SystemProperties
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import org.elixir_lang.jps.shared.tool_manager.mise.MiseEnvironment
+import org.elixir_lang.mix.stripColor
 import org.elixir_lang.sdk.wsl.wslCompat
+import org.elixir_lang.tool_manager.UnreadableConfig
 import org.elixir_lang.tool_manager.UntrustedConfig
+import org.elixir_lang.tool_manager.isOnPath
 import org.elixir_lang.util.checkNoReadLock
 import org.jetbrains.annotations.VisibleForTesting
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.InvalidPathException
 import java.nio.file.Path
@@ -47,15 +52,20 @@ data class MiseVersions(
 /**
  * The result of a [Mise.resolveVersions] call.
  *
- * `null` from [Mise.resolveVersions] means mise is not on PATH or a transient failure occurred.
+ * `null` from [Mise.resolveVersions] means mise is not on PATH.
  * A non-null result is one of:
  * - [Success]          - mise ran successfully and returned version data.
  * - [UntrustedConfig]  - mise exited non-zero because a config file in the project directory has
  *   not been trusted yet.  The user must run `mise trust` in the directory to fix this.
+ * - [UnreadableConfig] - mise can't read a config file past a mistake in it, for the reason mise gives, at the line,
+ *   from 1, where mise names one.
+ * - [Failed]           - mise gave no answer, and named no config file to mend: it timed out, say.
  */
 sealed interface MiseResult {
     data class Success(val versions: MiseVersions) : MiseResult
     data class UntrustedConfig(val configFilePath: String) : MiseResult
+    data class UnreadableConfig(val configFilePath: String, val line: Int?, val reason: String) : MiseResult
+    data object Failed : MiseResult
 }
 
 /**
@@ -92,8 +102,7 @@ private data class RawMiseDoctor(val dirs: RawMiseDoctorDirs?)
  * which causes mise to apply its normal walk-up resolution rules (.tool-versions, mise.toml, etc.)
  * for that directory.
  *
- * All failures (mise not installed, non-zero exit, unparseable output) are swallowed and return
- * `null` - the feature simply doesn't activate when mise is unavailable.
+ * No failure throws: [resolveVersions] says which it was.
  */
 object Mise {
     private const val TIMEOUT_MS = 10_000
@@ -101,9 +110,7 @@ object Mise {
     /**
      * Invokes `mise ls --current --json` in [workDir] and parses the result.
      *
-     * Returns `null` if mise is not on PATH, times out, or fails in a way that is not
-     * otherwise classified.  Returns [MiseResult.UntrustedConfig] if mise exits non-zero because
-     * a config file has not been trusted.  Returns [MiseResult.Success] on a clean run.
+     * Returns `null` if mise is not on PATH, else what its answer means: see [MiseResult].
      *
      * **Threading**: Must not be called on the EDT or under a read lock. This method spawns
      * a subprocess and blocks for up to [Mise.TIMEOUT_MS]ms. Callers must ensure they are running
@@ -116,52 +123,80 @@ object Mise {
         ThreadingAssertions.assertBackgroundThread()
         checkNoReadLock("Mise.resolveVersions()")
         LOG.trace("resolveVersions: invoked for workDir=$workDir")
-        return try {
+        val run = try {
             val commandLine = GeneralCommandLine("mise", "ls", "--current", "--json")
                 .withWorkDirectory(workDir.toFile())
             LOG.trace("resolveVersions: running '${commandLine.commandLineString}' in $workDir")
-            val handler = CapturingProcessHandler(commandLine)
-            val output = handler.runProcess(TIMEOUT_MS)
-
-            LOG.trace("resolveVersions: exit=${output.exitCode}, stdout.length=${output.stdout.length}, stderr.length=${output.stderr.length}")
-            if (output.exitCode != 0) {
-                val trustError = parseTrustError(output.stderr)
-                if (trustError != null) {
-                    LOG.warn(
-                        "mise config not trusted in $workDir: '${trustError.configFilePath}'. " +
-                                "Run `mise trust` in the project directory to allow mise to read it."
-                    )
-                    return trustError
-                }
-                LOG.debug("mise ls --current --json exited with ${output.exitCode} in $workDir: ${output.stderr.take(200)}")
-                return null
-            }
-
-            LOG.trace("resolveVersions: stdout=${output.stdout.take(500)}")
-            val result = parseOutput(output.stdout, workDir)
-            LOG.trace("resolveVersions: parsed result=$result")
-            result?.let { MiseResult.Success(it) }
+            Result.success(CapturingProcessHandler(commandLine).runProcess(TIMEOUT_MS))
         } catch (e: Exception) {
-            LOG.debug("mise ls --current --json failed in $workDir: ${e.message}")
-            LOG.trace("resolveVersions: exception class=${e::class.simpleName} message=${e.message}")
-            null
+            Result.failure(e)
         }
+        run.onSuccess { LOG.trace("resolveVersions: exit=${it.exitCode}, stdout=${it.stdout.take(500)}, stderr.length=${it.stderr.length}") }
+
+        val result = resultOf(run, workDir) { isInstalledFor(workDir) }
+        when (result) {
+            is MiseResult.Success -> Unit
+            is MiseResult.UntrustedConfig -> LOG.warn(
+                "mise config not trusted in $workDir: '${result.configFilePath}'. " +
+                        "Run `mise trust` in the project directory to allow mise to read it."
+            )
+            null, is MiseResult.UnreadableConfig, MiseResult.Failed -> LOG.debug(
+                "mise ls --current --json failed in $workDir: " +
+                        run.fold({ "exit ${it.exitCode}, timed out ${it.isTimeout}, ${it.stderr.take(200)}" }, Throwable::toString)
+            )
+        }
+        LOG.trace("resolveVersions: result=$result")
+        return result
+    }
+
+    /** Whether mise, which didn't start in [workDir], is there to start. */
+    private fun isInstalledFor(workDir: Path): Boolean =
+        try {
+            runBlockingMaybeCancellable { isOnPath("mise", workDir.toString()) }
+        } catch (_: IOException) {
+            // The folder's environment can't be asked, as when its WSL distribution doesn't start: nothing says mise is gone.
+            true
+        }
+
+    /** What [run], of `mise ls --current --json` in [workDir], means; [isInstalled] is asked when mise didn't start. */
+    @VisibleForTesting
+    internal fun resultOf(run: Result<ProcessOutput>, workDir: Path, isInstalled: () -> Boolean): MiseResult? {
+        val output = run.getOrElse { return if (isInstalled()) MiseResult.Failed else null }
+        return when {
+            output.isTimeout -> MiseResult.Failed
+            output.exitCode != 0 -> parseTrustError(output.stderr) ?: parseConfigError(output.stderr) ?: MiseResult.Failed
+            else -> parseOutput(output.stdout, workDir)?.let(MiseResult::Success) ?: MiseResult.Failed
+        }
+    }
+
+    /** The config [result] is of, given for [workDir]; one under a home that isn't known has no file, and its path as printed. */
+    @RequiresBackgroundThread
+    internal fun unreadableConfig(result: MiseResult.UnreadableConfig, workDir: Path): UnreadableConfig {
+        val path = expandHome(result.configFilePath, workDir)
+        return UnreadableConfig(path ?: result.configFilePath, path?.let { fileAt(it, workDir) }, result.line, result.reason)
     }
 
     /** The config mise, run in [workDir], refused as [printed]; null when that is under a home that isn't known. */
     @RequiresBackgroundThread
-    internal fun untrustedConfig(printed: String, workDir: Path): UntrustedConfig? {
-        // mise prints the home as `~`, which no shell is there to expand.
+    internal fun untrustedConfig(printed: String, workDir: Path): UntrustedConfig? =
+        expandHome(printed, workDir)?.let { UntrustedConfig(it, fileAt(it, workDir)) }
+
+    /** The path mise, run in [workDir], prints as [printed], with the home as `~`; null when that home isn't known. */
+    @RequiresBackgroundThread
+    private fun expandHome(printed: String, workDir: Path): String? {
         val underHome = printed.startsWith("~/") || printed.startsWith("~\\")
-        val path = if (underHome) (homeOn(workDir) ?: return null) + printed.substring(1) else printed
-        val file = try {
+        return if (underHome) homeOn(workDir)?.plus(printed.substring(1)) else printed
+    }
+
+    /** The file this machine opens for the config at [path] on the one mise runs on for [workDir]; null when there is none. */
+    @RequiresBackgroundThread
+    private fun fileAt(path: String, workDir: Path): Path? =
+        try {
             val config = Path.of(wslCompat.maybeConvertLinuxPathToWindowsUncFromContext(workDir.toString(), path))
             if (Files.isDirectory(config)) config.resolve("mise.toml").takeIf { Files.exists(it) } else config
         } catch (_: InvalidPathException) {
             null
         }
-        return UntrustedConfig(path, file)
-    }
 
     /**
      * Runs `mise trust` on [configFile], an [UntrustedConfig.path], in [workDir], whose mise refused it. Gives why that
@@ -185,9 +220,10 @@ object Mise {
     internal fun trustFailure(output: ProcessOutput): String? {
         if (output.isTimeout) return "mise didn't answer in time."
         if (output.exitCode == 0) return null
-        val lines = output.stderrLines.map(String::trim).filter(String::isNotEmpty)
-        val error = lines.firstOrNull { it.startsWith("mise ERROR ") } ?: lines.firstOrNull { !it.startsWith("mise WARN ") }
-        return error?.removePrefix("mise ERROR ") ?: "mise exited with code ${output.exitCode}."
+        val lines = output.stderr.stripColor().lines()
+        return errorsIn(lines).firstOrNull()
+            ?: lines.map(String::trim).firstOrNull { it.isNotEmpty() && !it.startsWith("mise WARN ") }
+            ?: "mise exited with code ${output.exitCode}."
     }
 
     @VisibleForTesting
@@ -322,8 +358,84 @@ object Mise {
     internal fun parseTrustError(stderr: String): MiseResult.UntrustedConfig? =
         MiseEnvironment.untrustedConfigPath(stderr)?.let { MiseResult.UntrustedConfig(it) }
 
+    /** The config file [stderr] says mise can't read past a mistake, or null when it names none. */
+    private fun parseConfigError(stderr: String): MiseResult.UnreadableConfig? {
+        val lines = stderr.stripColor().lines()
+        return parseErrorBlock(lines) ?: parseErrorList(lines)
+    }
+
     /**
-     * Parses the JSON output of `mise ls --local --json` into a [MiseVersions] result.
+     * The config of the block mise draws for a file that doesn't parse:
+     * ```
+     * mise WARN  Error loading settings file ~/hub/mise.toml: TOML parse error at line 2, column 17
+     *   |
+     * 2 | elixir = "1.20.4
+     *   |                 ^
+     * invalid basic string, expected `"`
+     *
+     * mise::config::parse_error
+     *
+     *   × Invalid TOML in config file
+     *    ╭─[~/hub/mise.toml:2:17]
+     *  1 │ [tools]
+     *  2 │ elixir = "1.20.4
+     *    ·                 ▲
+     *    ·                 ╰── invalid basic string, expected `"`
+     *    ╰────
+     * ```
+     * The warning, which isn't always there, is right where the block isn't: for a mistake at the end of the file, the block
+     * has no label, and can point at the empty line after the last.
+     */
+    private fun parseErrorBlock(lines: List<String>): MiseResult.UnreadableConfig? {
+        val block = lines.dropWhile { it.trim() != "mise::config::parse_error" }.drop(1).takeWhile { !BLOCK_END.matches(it) }
+        val (path, blockLine) = block.firstNotNullOfOrNull(BLOCK_POSITION::find)?.destructured ?: return null
+
+        val warning = "Error loading settings file $path: TOML parse error at line "
+        val warned = lines.dropWhile { warning !in it }
+        val warnedReason = warned.dropWhile { !WARNING_POINTER.matches(it) }.drop(1).firstOrNull()
+        if (warnedReason != null) {
+            val warnedLine = warned.first().substringAfter(warning).takeWhile(Char::isDigit)
+            return MiseResult.UnreadableConfig(path, warnedLine.toIntOrNull(), warnedReason)
+        }
+
+        val reason = block.firstNotNullOfOrNull(BLOCK_LABEL::find) ?: block.firstNotNullOfOrNull(BLOCK_TITLE::find) ?: return null
+        return MiseResult.UnreadableConfig(path, blockLine.toIntOrNull(), reason.groupValues[1])
+    }
+
+    /**
+     * The errors in [lines], without colours, of what mise prints as it fails: each as `mise ERROR ...`, its own version after
+     * them, or, as it debugs, numbered under `Error:`.
+     */
+    private fun errorsIn(lines: List<String>): List<String> =
+        lines.dropWhile { it.trim() != "Error:" }.takeWhile { it.trim() != "Location:" }
+            .mapNotNull { NUMBERED_ERROR.matchEntire(it)?.groupValues?.get(1) }
+            .ifEmpty {
+                lines.filter { it.startsWith(ERROR_PREFIX) }.map { it.removePrefix(ERROR_PREFIX) }.takeWhile { !it.startsWith("Version: ") }
+            }
+
+    /** The config the errors in [lines] name, and the last of them, which says why. */
+    private fun parseErrorList(lines: List<String>): MiseResult.UnreadableConfig? {
+        val errors = errorsIn(lines)
+        val naming = errors.indexOfFirst(NAMES_A_CONFIG::matches)
+        val reason = errors.drop(naming + 1).lastOrNull()?.takeIf { naming >= 0 } ?: return null
+        return MiseResult.UnreadableConfig(NAMES_A_CONFIG.matchEntire(errors[naming])!!.groupValues[1], null, reason)
+    }
+
+    private val BLOCK_POSITION = Regex("""╭─\[(.+):(\d+):\d+]""")
+    private val BLOCK_LABEL = Regex("""^\s*·.*╰─+\s+(\S.*)$""")
+    private val BLOCK_TITLE = Regex("""^\s*×\s+(.+)$""")
+    private val BLOCK_END = Regex("""\s*╰─+\s*""")
+    private val WARNING_POINTER = Regex("""\s*\|\s*\^+\s*""")
+    private const val ERROR_PREFIX = "mise ERROR "
+    private val NUMBERED_ERROR = Regex("""\s+\d+: (.*)""")
+
+    /** An absolute path ends each, which a template before it, or the path itself, can hold the word `in` of. */
+    private val NAMES_A_CONFIG = Regex(
+        """(?:error parsing config file:|failed to parse template .* in|invalid version for .*? in) ((?:~?[/\\]|[A-Za-z]:[/\\]).*)"""
+    )
+
+    /**
+     * Parses the JSON output of `mise ls --current --json` into a [MiseVersions] result.
      *
      * Takes the first entry for each tool key where `installed == true && active == true`.
      *

@@ -394,6 +394,25 @@ class MiseRefreshTriggerTest : PlatformTestCase() {
         assertEquals(listOf(first), asked)
     }
 
+    fun testCheck_aFolderMiseFailsInDoesNotEndThePollForAnother() {
+        val cycle = Disposer.newCheckedDisposable(testRootDisposable, "cycle")
+        val failing = Path.of("/failing")
+        val pending = listOf(failing, Path.of("/second")).map { InstallWatch(Tool.ELIXIR, it, "$elixirDir/1.20.5", installed = false) }
+
+        val check = MiseRefreshTrigger.checkPending(pending, cycle) { root ->
+            if (root == failing) null else mise(elixirInstalled = false)
+        }
+
+        assertEquals(Check.NOT_YET, check)
+    }
+
+    fun testCheck_miseFailingInEveryFolder() {
+        val cycle = Disposer.newCheckedDisposable(testRootDisposable, "cycle")
+        val pending = listOf("/first", "/second").map { InstallWatch(Tool.ELIXIR, Path.of(it), "$elixirDir/1.20.5", installed = false) }
+
+        assertEquals(Check.FAILED, MiseRefreshTrigger.checkPending(pending, cycle) { null })
+    }
+
     fun testInstall_aTriggerWhoseCycleGoesAsksAboutNoFurtherRoot() {
         val cycle = Disposer.newCheckedDisposable(testRootDisposable, "cycle")
         val first = Path.of("/first")

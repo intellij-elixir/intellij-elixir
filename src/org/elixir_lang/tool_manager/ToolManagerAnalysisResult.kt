@@ -9,11 +9,13 @@ import java.nio.file.Path
  * @param answers     Each root's answers, in the tool managers' order.
  * @param mainFolder  The answers for the project's main folder. Where it is no root, it is asked about only before a
  *                    choice, and only while a root's pin isn't installed; empty otherwise.
+ * @param keptAnswer  Whether a tool manager failed, and an answer of its own from the scan before stands in for it.
  */
 data class ToolManagerScan(
     val use: ToolManagerUse,
     val answers: Map<Path, List<ToolManagerResult>>,
     val mainFolder: List<ToolManagerResult> = emptyList(),
+    val keptAnswer: Boolean = false,
 ) {
     /** Each root's answer by the chosen tool manager; empty without one. */
     val chosenAnswers: Map<Path, ToolManagerResult?> =

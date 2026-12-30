@@ -11,6 +11,8 @@ import junit.framework.TestCase.assertEquals
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironmentResolver
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerSettingsState
 import org.elixir_lang.junit.hold
+import org.elixir_lang.junit.onPooledThread
+import org.elixir_lang.mise.MiseResult
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
@@ -87,8 +89,13 @@ internal class FakeToolManager(
     @Volatile
     var cycle: CheckedDisposable? = null
 
-    override fun createRefreshTrigger(): ToolManagerRefreshTrigger = ToolManagerRefreshTrigger { _, _, _, cycle, _ ->
+    /** Tells that something its refresh trigger, last installed, watches has changed: it watches nothing itself. */
+    @Volatile
+    var changed: () -> Unit = {}
+
+    override fun createRefreshTrigger(): ToolManagerRefreshTrigger = ToolManagerRefreshTrigger { _, _, _, cycle, onChangeDetected ->
         this.cycle = cycle
+        changed = onChangeDetected
         triggers.add(INSTALL)
         Disposable { triggers.add(DISPOSE) }
     }
@@ -168,6 +175,21 @@ internal class FakeToolManager(
     /** The error of [config], which mise won't read until it is trusted. */
     fun untrustedConfig(config: Path = Path.of("/project/mise.toml")): ToolManagerResult.Error =
         ToolManagerResult.Error(name, MiseToolManager.untrustedConfigDescription("$config"), UntrustedConfig("$config", config))
+
+    /** The error of [config], found for [folder], which mise can't read past [reason] at [line]. */
+    fun unreadableConfig(
+        config: Path,
+        line: Int? = 2,
+        reason: String = "invalid basic string, expected `\"`",
+        folder: Path = config.parent,
+    ): ToolManagerResult.Error =
+        onPooledThread { MiseToolManager.unreadableConfigError(MiseResult.UnreadableConfig("$config", line, reason), folder) }
+            .copy(toolManagerName = name)
+
+    /** Answers every folder with a failure that says nothing the user can act on, as a timeout. */
+    fun fails() {
+        answer = { ToolManagerResult.Failed(name) }
+    }
 
     /** In each folder, refuses its `mise.toml` until it is trusted, then answers [offeredPins]. */
     fun refusesUntilTrusted() {

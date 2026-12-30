@@ -2563,6 +2563,47 @@ class SdkNoticesTest : HeavyTestCase() {
         assertEquals(listOf(refusedConfig(folder)), drifts())
     }
 
+    /** The folder of a new module [name] on a working SDK. */
+    private fun workingFolder(name: String = "hub"): VirtualFile =
+        folderOf(elixirModule(name).also { on(it, paired("$name's").first) })
+
+    /** Has the user close the notice of a drifting hub; returns what mise answered. */
+    private fun closedDrift(): (Path) -> ToolManagerResult? {
+        mise.pinsTheOffer()
+        drifting("hub")
+        rescanPins()
+        pins().single().expire()
+        return mise.answer
+    }
+
+    fun testAClosedDriftStaysClosedOverAFailedScan() {
+        val reads = closedDrift()
+
+        mise.fails()
+        rescanPins()
+        mise.answer = reads
+        rescanPins()
+
+        assertEquals(emptyList<Shown>(), drifts())
+        assertEquals("notices posted", 1, pins().size)
+    }
+
+    fun testAClosedPermissionNoticeStaysClosedOverAFailedScan() {
+        mise.refusesUntilTrusted()
+        val refuses = mise.answer
+        workingFolder()
+        rescanPins()
+        pins().single().expire()
+
+        mise.fails()
+        rescanPins()
+        mise.answer = refuses
+        rescanPins()
+
+        assertEquals(emptyList<Shown>(), drifts())
+        assertEquals("notices posted", 1, pins().size)
+    }
+
     fun testToolManagerErrorsAloneAreToldWithNoElixirSdkAndOpenTheModuleSdksPage() {
         errorsIn(elixirModule("hub"))
 
@@ -3164,7 +3205,7 @@ class SdkNoticesTest : HeavyTestCase() {
     /** A notice as the user sees it: its title, its lines and its links. */
     private data class Shown(val title: String, val lines: List<String>, val links: List<String>) {
         constructor(notification: Notification) : this(
-            notification.title,
+            StringUtil.unescapeXmlEntities(notification.title),
             notification.content.split("<br>").map(StringUtil::unescapeXmlEntities),
             notification.actions.map { it.templateText.orEmpty() },
         )
