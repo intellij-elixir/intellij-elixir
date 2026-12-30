@@ -237,6 +237,14 @@ class ElixirProjectStructureDetectorStepTest : HeavyTestCase() {
         assertEquals(emptyList<Path>(), toolManager.asked)
     }
 
+    fun testWithNoProjectOverUntrustedSourcesThePinsAreListed() = untrusted(sources.toPath()) {
+        toolManager.pinsTheOffer()
+        val step = step(builder(null, ModulesProvider.EMPTY_MODULES_PROVIDER))
+        step.updateStep()
+
+        waitForEntry(step.moduleRow)
+    }
+
     fun testWithNoProjectOverTrustedSourcesThePinsAreListed() = withTrustCheck {
         toolManager.pinsTheOffer()
         trustFolder(sources.toPath())

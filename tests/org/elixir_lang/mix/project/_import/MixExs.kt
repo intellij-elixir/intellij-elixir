@@ -7,6 +7,7 @@ import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.UsefulTestCase.assertContainsElements
 import com.intellij.testFramework.VfsTestUtil
+import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.mix.sync.contentRootToken
 import org.elixir_lang.mix.sync.scopedDepLibraryName
@@ -14,6 +15,13 @@ import org.elixir_lang.mix.sync.scopedDepLibraryName
 /** The `mix.exs` of the Mix app [app] in [dir]. */
 internal fun mixExs(dir: VirtualFile, app: String): VirtualFile =
     VfsTestUtil.createFile(dir, "mix.exs", org.elixir_lang.mix.project.mixExs(app))
+
+/** The umbrella [name] in [parent], with [apps] under its `apps/`; its folder. */
+internal fun mixUmbrella(parent: VirtualFile, name: String, vararg apps: String): VirtualFile =
+    VfsTestUtil.createDir(parent, name).also { folder ->
+        VfsTestUtil.createFile(folder, "mix.exs", UMBRELLA_MIX_EXS)
+        for (app in apps) mixExs(VfsTestUtil.createDir(folder, "apps/$app"), app)
+    }
 
 /** The Mix app [app] in [dir], declaring `phoenix`, which it has fetched and built. */
 internal fun mixAppUsingPhoenix(project: Project, dir: VirtualFile, app: String) {

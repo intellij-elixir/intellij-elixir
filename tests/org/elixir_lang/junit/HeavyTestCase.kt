@@ -1,13 +1,17 @@
 package org.elixir_lang.junit
 
+import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.serviceIfCreated
 import com.intellij.openapi.module.Module
+import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.module.ModuleTypeManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.getProjectDataPath
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.testFramework.HeavyPlatformTestCase
 import com.intellij.testFramework.IndexingTestUtil
+import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.StartupActivityTestUtil
 import com.intellij.testFramework.common.runAll
 import com.intellij.util.ThrowableRunnable
@@ -64,6 +68,22 @@ abstract class HeavyTestCase : HeavyPlatformTestCase() {
     }
 
     /** A new `ELIXIR_MODULE` named [name] in the test's project. */
-    protected fun elixirModule(name: String): Module =
-        doCreateRealModuleIn(name, project, ModuleTypeManager.getInstance().findByID(ELIXIR_MODULE_TYPE_ID))
+    protected fun elixirModule(name: String): Module = module(name, ELIXIR_MODULE_TYPE_ID)
+
+    /** A new module [name] of the type [typeId] in the test's project, its file elsewhere, with the one content root [root]. */
+    protected fun moduleAt(name: String, root: VirtualFile, typeId: String = ELIXIR_MODULE_TYPE_ID): Module =
+        module(name, typeId).also { PsiTestUtil.addContentRoot(it, root) }
+
+    /** An Elixir module named for [folder], with no content root, whose file, not on disk, goes there. */
+    protected fun emptyModuleIn(folder: VirtualFile): Module = WriteAction.compute<Module, Throwable> {
+        ModuleManager.getInstance(project).newModule("${folder.path}/${folder.name}.iml", ELIXIR_MODULE_TYPE_ID)
+    }
+
+    private fun module(name: String, typeId: String): Module =
+        doCreateRealModuleIn(name, project, ModuleTypeManager.getInstance().findByID(typeId))
+
+    protected companion object {
+        /** The type of a Java module, which has no Elixir. */
+        const val JAVA_MODULE = "JAVA_MODULE"
+    }
 }

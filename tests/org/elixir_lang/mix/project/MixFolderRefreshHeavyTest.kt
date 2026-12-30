@@ -5,6 +5,7 @@ import com.intellij.openapi.progress.EmptyProgressIndicator
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
+import com.intellij.openapi.roots.ui.configuration.DefaultModulesProvider
 import com.intellij.testFramework.runInEdtAndGet
 import com.intellij.testFramework.runInEdtAndWait
 import kotlinx.coroutines.runBlocking
@@ -21,6 +22,10 @@ import org.elixir_lang.mix.project.found.moduleFile
 import org.elixir_lang.mix.project.found.moduleNamed
 import org.elixir_lang.mix.project.found.modulesXml
 import org.elixir_lang.mix.project.found.umbrellaElixirSdk
+import org.elixir_lang.sdk.choice.pairedForNext
+import org.elixir_lang.sdk.choice.picking
+import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
+import org.elixir_lang.sdk.elixir.ElixirSdkAssignment.Entry.Named
 import org.elixir_lang.validContentRoots
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
@@ -39,9 +44,21 @@ class MixFolderRefreshHeavyTest : UmbrellaHeavyTestCase() {
     fun testTheScanOfAnOpenedFolderKeepsSdkAndDependencies() =
         assertKeepsSdkAndDependencies { project, folder -> runBlocking { findOtpApps(project, folder.inIde("")) } }
 
-    /** An import scans before its project exists. */
-    fun testTheScanOfAnImportIntoAnOpenProjectKeepsSdkAndDependencies() =
-        assertKeepsSdkAndDependencies { _, folder -> findOtpApps(null, folder.inIde(""), EmptyProgressIndicator()) }
+    /** `extra` is written during the save, as the opener would make its module. */
+    fun testAnImportIntoAnOpenProjectKeepsSdkAndDependencies() {
+        val picked = runInEdtAndGet { pairedForNext("Import Elixir", "Import Erlang", testRootDisposable) }
+
+        assertKeepsSdkAndDependencies({ project -> assertEquals(Named(picked.name), read { ElixirSdkAssignment.entry(moduleNamed(project, "extra")) }) }) { project, folder ->
+            folder.write("extra/mix.exs" to mixExs("extra"))
+            runInEdtAndWait {
+                val builder = Builder()
+                builder.setProjectRoot(folder.inIde(""))
+                builder.list = builder.list.filter { it.name == "extra" }
+                builder.plannedSdks = picking(picked, folder = folder.path.resolve("extra"))
+                builder.commit(project, null, DefaultModulesProvider.createForProject(project), null)
+            }
+        }
+    }
 
     fun testADependencyFetchedAsAnUmbrellaOpensLeavesItsModulesTheirSdk() {
         val folder = hub()
@@ -149,7 +166,7 @@ class MixFolderRefreshHeavyTest : UmbrellaHeavyTestCase() {
     }
 
     /** [refresh] made in the save at open, once the module files are on disk and before the SDK and the dependencies are given, costs neither. */
-    private fun assertKeepsSdkAndDependencies(refresh: (Project, ReopenedFolder) -> Unit) {
+    private fun assertKeepsSdkAndDependencies(also: (Project) -> Unit = {}, refresh: (Project, ReopenedFolder) -> Unit) {
         val folder = hub()
         val sdk = umbrellaElixirSdk(testRootDisposable)
         val refreshed = DuringSave.ofNextOpened(testRootDisposable, moduleFile(folder, "beta")) { project ->
@@ -166,6 +183,7 @@ class MixFolderRefreshHeavyTest : UmbrellaHeavyTestCase() {
                 MODULES.associateWith { sdk.name } to setOf("alpha", "phoenix"),
                 sdks(project) to betasDependencies(project),
             )
+            also(project)
         }
     }
 }

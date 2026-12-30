@@ -19,5 +19,8 @@ sealed interface ProcessStart {
         @JvmStatic
         fun of(project: Project?, folder: Path, withNoProject: (Path) -> ProcessStart): ProcessStart =
             project?.let(::InProject) ?: withNoProject(folder)
+
+        /** A wizard's start at [folder]. */
+        fun of(project: Project?, folder: Path): ProcessStart = of(project, folder, ::InFolder)
     }
 }

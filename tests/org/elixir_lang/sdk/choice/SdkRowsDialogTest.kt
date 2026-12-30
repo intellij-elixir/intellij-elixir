@@ -115,6 +115,9 @@ internal fun waitForEntry(row: SdkRows.Row, entry: String = ENTRY) = SdkFixtures
 /** Whether [this] row lists no tool manager's entry. */
 internal val SdkRows.Row.listsNoEntry: Boolean get() = listed.none { it.startsWith("mise:") || it.startsWith("Use ") }
 
+/** The module row named [name]. */
+internal fun SdkRows.row(name: String): SdkRows.Row = moduleRows.single { it.name == name }
+
 /** Picks the item [text] in [this] row, as the user does. */
 internal fun SdkRows.Row.pick(text: String) {
     combo.selectedItem = combo.items().single { combo.text(it) == text }

@@ -7,27 +7,35 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.text.StringUtil
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.VfsTestUtil
 import com.intellij.testFramework.common.runAll
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.mix.project._import.Builder
+import org.elixir_lang.mix.project._import.ImportWizard
 import org.elixir_lang.mix.project._import.mixExs
+import org.elixir_lang.mix.project._import.mixUmbrella
+import org.elixir_lang.sdk.OpenedStructure
 import org.elixir_lang.sdk.SdkDetectionContext
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.SdkFixtures.storedErlangName
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.condition.OTP_MISMATCH
+import org.elixir_lang.sdk.condition.on
 import org.elixir_lang.sdk.condition.otpMismatched
+import org.elixir_lang.sdk.elixir.Type
 import org.elixir_lang.sdk.erlang_dependent.Asked
 import org.elixir_lang.sdk.erlang_dependent.ScriptedFileChooserFactory
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.sdk.erlang_dependent.popupMessage
+import org.elixir_lang.sdk.withProjectStructure
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.elixirSdksAt
 import org.elixir_lang.tool_manager.registeredErlang
@@ -45,6 +53,9 @@ class SdkRowsStepTest : HeavyTestCase() {
     private val asked = Asked()
     private var defaultProjectSdk: Sdk? = null
 
+    /** The folder the Mix import's wizard is opened on. */
+    private lateinit var workspace: VirtualFile
+
     /** What the step handed over at each Next. */
     private val given = mutableListOf<PlannedSdks>()
 
@@ -56,6 +67,7 @@ class SdkRowsStepTest : HeavyTestCase() {
         // The platform's own detection skips, warning, when run synchronously as in tests.
         SdkFixtures.detectsElixir(null, testRootDisposable)
         defaultProjectSdk = defaultProjectRoots().projectSdk
+        workspace = tempDir.createVirtualDir("workspace")
     }
 
     override fun tearDown() = runAll(
@@ -180,15 +192,6 @@ class SdkRowsStepTest : HeavyTestCase() {
         assertEquals("Project SDK Step project", step.moduleRow.drawn)
     }
 
-    fun testTheImportShowsTheRootsRowOnly() {
-        val umbrella = tempDir.createVirtualDir()
-        for (app in listOf("alpha", "beta")) mixExs(VfsTestUtil.createDir(umbrella, "apps/$app"), app)
-        val root = umbrella.toNioPath()
-
-        assertEquals(listOf(umbrella.name), importStep(openProject(), root).sdkRows.rows.map { it.name })
-        assertEquals(listOf("Project SDK", umbrella.name), importStep(newProject(), root).sdkRows.rows.map { it.name })
-    }
-
     @Suppress("KotlinMisorderedAssertEqualsArguments", "UsePropertyAccessSyntax")
     fun testOnImportModuleTheRowIsTheFolderChosens() {
         val (open, chosen) = folder() to folder()
@@ -215,6 +218,187 @@ class SdkRowsStepTest : HeavyTestCase() {
 
             assertEquals(emptyList<Path>(), toolManager.asked)
         }
+    }
+
+    fun testTheImportShowsARowPerTopLevelMixProject() {
+        mixUmbrella(workspace, "hub", "alpha", "beta")
+        mixUmbrella(workspace, "portal", "gate")
+        mixExs(VfsTestUtil.createDir(workspace, "solo"), "solo")
+
+        assertEquals(listOf("hub", "portal", "solo"), import(project).showRows().rows.map { it.name })
+        assertEquals(listOf("Project SDK", "hub", "portal", "solo"), import(null).showRows().rows.map { it.name })
+    }
+
+    fun testAnUmbrellasRowListsItsApps() {
+        mixUmbrella(workspace, "hub", "alpha", "beta", "gamma")
+
+        val all = import(project).apply { showRows() }
+        assertNotNull(all.rows.component.shown { it == "umbrella: alpha, beta, gamma use hub's SDK" })
+
+        val some = import(project).apply { showRows("hub", "beta") }
+        assertNotNull("the ticked ones only", some.rows.component.shown { it == "umbrella: beta uses hub's SDK" })
+    }
+
+    fun testAnUntickedAppHasNoRow() {
+        for (name in listOf("one", "other")) mixExs(VfsTestUtil.createDir(workspace, name), name)
+
+        assertEquals(listOf("other"), import(project).showRows("other").rows.map { it.name })
+    }
+
+    fun testCreatingAProjectOffersAnUntrustedFoldersPins() {
+        toolManager.pinsTheOffer()
+        mixExs(workspace, "app")
+
+        untrusted(workspace.toNioPath()) {
+            waitForEntry(import(null).showRows().moduleRows.single())
+        }
+    }
+
+    fun testAddingToATrustedProjectOffersAnOutsideFoldersPins() {
+        toolManager.pinsTheOffer()
+        mixExs(workspace, "app")
+
+        untrusted(workspace.toNioPath()) {
+            waitForEntry(import(project).showRows().moduleRows.single())
+        }
+    }
+
+    fun testImportingAModuleHasNoProjectSdkRow() {
+        mixExs(workspace, "app")
+
+        assertNull(import(project).showRows().projectRow)
+    }
+
+    fun testImportingAModuleUnderAJdkProjectOpensOnNone() {
+        SdkFixtures.projectJdk(project, "Step JDK", testRootDisposable)
+        working("Step working")
+        mixExs(workspace, "app")
+        val wizard = import(project)
+
+        val row = wizard.showRows().moduleRows.single()
+
+        assertTrue(row.showsNone)
+        assertRefused(wizard.rows, NO_SDK to row)
+    }
+
+    fun testAnAppWhoseUmbrellaHasAModuleTakesItsSdk() {
+        val hubs = working("Step hub")
+        SdkFixtures.makeProjectSdk(project, working("Step project"))
+        val umbrellas = mapOf<String, (VirtualFile) -> Unit>(
+            "inherits" to { moduleAt("inherits", it) },
+            "names" to { on(moduleAt("names", it), hubs) },
+            "java" to { moduleAt("java", it, JAVA_MODULE) },
+        )
+        for ((name, stage) in umbrellas) stage(mixUmbrella(workspace, name, "${name}_app"))
+        val wizard = import(project)
+
+        val rows = wizard.showRows("inherits_app", "names_app", "java_app")
+
+        assertEquals(
+            mapOf("inherits_app" to "Project SDK Step project", "java_app" to "Project SDK Step project", "names_app" to hubs.name),
+            rows.rows.associate { it.name to if (it.shown == PROJECT_SDK) it.drawn else it.shown }.toSortedMap(),
+        )
+        for (name in umbrellas.keys) {
+            assertNotNull(name, wizard.rows.component.shown { it == "umbrella: ${name}_app uses $name's SDK" })
+        }
+        assertTrue(wizard.rows.next())
+    }
+
+    fun testChangingThatAppsSdkIsRefused() {
+        on(moduleAt("hub", mixUmbrella(workspace, "hub", "gamma")), working("Step hub"))
+        working("Step other")
+        val wizard = import(project)
+        val row = wizard.showRows().moduleRows.single()
+
+        row.pick("Step other")
+
+        assertFalse(wizard.rows.next())
+        assertEquals(mapOf("gamma" to "gamma is an app of hub, so it uses hub's Elixir SDK."), wizard.rows.outlined())
+        row.pick("Step hub")
+        assertTrue("picked back", wizard.rows.next())
+    }
+
+    fun testAnAppShowsItsUmbrellasMissingSdkAndCreateGoesOn() {
+        val broken = SdkFixtures.register(SdkFixtures.elixirSdk("Step broken", elixirInstall("1.18.4", "27")))
+        moduleAt("none", mixUmbrella(workspace, "none", "none_app"))
+        on(moduleAt("broken", mixUmbrella(workspace, "broken", "broken_app")), broken)
+        val wizard = import(project)
+
+        val rows = wizard.showRows()
+
+        assertEquals(mapOf("broken_app" to broken.name, "none_app" to NONE), rows.rows.associate { it.name to it.shown }.toSortedMap())
+        for (condition in listOf("none has no Elixir SDK.", "Elixir SDK 'Step broken' has no Erlang SDK.")) {
+            assertNotNull(condition, wizard.rows.component.shown { it == condition })
+        }
+        assertTrue(wizard.rows.next())
+    }
+
+    fun testAppsOfAnUntickedUmbrellaWithNoModuleHaveARowEach() {
+        val sdks = listOf("Step one", "Step other").map(::working)
+        mixUmbrella(workspace, "hub", "alpha", "beta")
+        val wizard = import(project)
+
+        val rows = wizard.showRows("alpha", "beta")
+
+        assertEquals(listOf("alpha", "beta"), rows.rows.map { it.name })
+        for ((row, sdk) in rows.moduleRows zip sdks) row.pick(sdk.name)
+        assertTrue(wizard.rows.next())
+        assertEquals(sdks.map(RowPick::Own), wizard.builder.plannedSdks!!.picks.values.toList())
+    }
+
+    fun testProjectStructuresUnappliedProjectSdkIsOffered() {
+        mixExs(workspace, "app")
+        val forms = mapOf<String, OpenedStructure.() -> Sdk>(
+            "in the table" to { working("Step table") },
+            "only in the dialog" to {
+                val home = elixirInstall("1.18.4", "27")
+                val erlang = registeredErlang("Step dialog Erlang", install("27", "27.3.4"))
+                val added = SdkFixtures.commitPairing(SdkFixtures.elixirSdk("Step dialog", home), erlang)
+                added.also { structure.projectJdksModel.addSdk(it) }
+            },
+        )
+
+        for ((form, sdk) in forms) withProjectStructure {
+            val picked = sdk().also(::pickProjectSdk)
+            val wizard = import(project)
+
+            val row = wizard.showRows().moduleRows.single()
+
+            assertEquals(form, "Project SDK ${picked.name}", row.drawn)
+            assertTrue(form, wizard.rows.next())
+        }
+    }
+
+    fun testAJavaModulesRowOffersOnlyTheProjectSdkAndCreateGoesOn() {
+        val root = VfsTestUtil.createDir(workspace, "app").also { mixExs(it, "app") }
+        val java = moduleAt("java", root, JAVA_MODULE)
+        val other = working("Step other")
+        val projects = SdkFixtures.makeProjectSdk(project, working("Step project"))
+
+        val elixir = import(project)
+        val row = elixir.showRows().rows.single()
+        assertEquals("java", row.name)
+        assertEquals("Project SDK ${projects.name}", row.drawn)
+        assertEquals(listOf(PROJECT_SDK), row.listed)
+        assertTrue(elixir.rows.next())
+
+        SdkFixtures.projectJdk(project, "Step JDK", testRootDisposable)
+        val jdk = import(project)
+        assertTrue(jdk.showRows().rows.single().showsNone)
+        assertNotNull(jdk.rows.component.shown { it == "java has no Elixir SDK." })
+        assertTrue(jdk.rows.next())
+
+        ModuleRootModificationUtil.setModuleSdk(java, other)
+        val own = import(project)
+        own.showRows()
+        assertNull("it reads its own", own.rows.component.shown { "Elixir SDK" in it })
+        assertTrue(own.rows.next())
+
+        ModuleRootModificationUtil.updateModel(java) { it.setInvalidSdk("Step gone", Type.instance.name) }
+        val gone = import(project)
+        gone.showRows()
+        assertNotNull(gone.rows.component.shown { it == "java's Elixir SDK 'Step gone' doesn't exist." })
+        assertTrue(gone.rows.next())
     }
 
     fun testNewModuleUnderAJdkProjectOpensOnNone() {
@@ -507,6 +691,9 @@ class SdkRowsStepTest : HeavyTestCase() {
     }
 
     private fun defaultProjectRoots() = ProjectRootManager.getInstance(ProjectManager.getInstance().defaultProject)
+
+    /** The Mix import of the workspace into [project], or into a new one when null. */
+    private fun import(project: Project?) = ImportWizard(project, workspace, testRootDisposable)
 
     private fun folder(): Path = tempDir.createVirtualDir().toNioPath()
 

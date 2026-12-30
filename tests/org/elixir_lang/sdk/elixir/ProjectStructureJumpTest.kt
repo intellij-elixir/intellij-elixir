@@ -24,6 +24,8 @@ import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.isAdd
 import org.elixir_lang.sdk.erlang_dependent.*
+import org.elixir_lang.sdk.openIn
+import org.elixir_lang.sdk.projectField
 import org.elixir_lang.sdk.wsl.wslCompat
 import java.awt.BorderLayout
 import java.awt.Component
@@ -271,12 +273,7 @@ class ProjectStructureJumpTest : PlatformTestCase() {
         assertSame("the first arm ended", structure.projectConfig, page())
     }
 
-    /** Project Structure open in [window], as File | Project Structure... opens it. */
-    private fun open() {
-        window.add(structure.createComponent()!!, BorderLayout.CENTER)
-        structure.reset()
-        SdkFixtures.settle()
-    }
+    private fun open() = structure.openIn(window)
 
     /** Project Structure closed with Cancel. */
     private fun close() {
@@ -290,12 +287,7 @@ class ProjectStructureJumpTest : PlatformTestCase() {
     /** The SDK the SDKs list selects, whose page it shows. */
     private fun shown(): Any? = structure.jdkConfig.selectedObject
 
-    /** The Project page's SDK field. */
-    private fun projectField(): JdkComboBox {
-        structure.selectProjectGeneralSettings(false)
-        SdkFixtures.settle()
-        return UIUtil.uiTraverser(window).filter(JdkComboBox::class.java).single()!!
-    }
+    private fun projectField(): JdkComboBox = structure.projectField(window)
 
     /** The module's Module SDK field, on its Dependencies tab, whose page a headless tab strip leaves unparented. */
     private fun moduleField(): JdkComboBox {

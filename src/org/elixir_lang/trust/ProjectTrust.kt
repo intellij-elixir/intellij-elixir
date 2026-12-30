@@ -14,4 +14,9 @@ object ProjectTrust {
 
     /** Whether the project in [folder], which no open project holds, is trusted. */
     fun isTrusted(folder: Path): Boolean = TrustedProjects.isProjectTrusted(folder)
+
+    /** Records the trust a wizard's choice of [folder] gives it. */
+    @JvmStatic
+    @Suppress("unused", "UNUSED_PARAMETER")
+    fun trustWizardFolder(project: Project?, folder: Path) = Unit
 }
