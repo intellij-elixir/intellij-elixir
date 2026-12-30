@@ -361,7 +361,7 @@ internal class Thrown(val kind: String, val reason: OtpErlangObject, val stacktr
 
 /**
  * A value the evaluator doesn't know: an [Unknown], of any type, a [Holding], a [ModuleUnknown], an [UnknownBoolean],
- * an [UnknownInteger] or a [GuardUnknown].
+ * an [UnknownInteger], a [GuardUnknown] or a [CompiledRegex].
  */
 internal sealed class UnknownValue(
     /** Whether the value came from no module being compiled, so holds none ([holdsNoModule]). */
@@ -381,6 +381,13 @@ internal object Unknown : UnknownValue(fromNoModule = true) {
     // Java serialization calls it.
     @Suppress("unused")
     private fun readResolve(): Any = Unknown
+}
+
+/** What Elixir's compiler put in a regex it compiled: its bytes aren't known, but nothing refuses them. */
+internal object CompiledRegex : UnknownValue(fromNoModule = true) {
+    // Java serialization calls it.
+    @Suppress("unused")
+    private fun readResolve(): Any = CompiledRegex
 }
 
 /**

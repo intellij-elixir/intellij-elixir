@@ -4,6 +4,7 @@ import com.intellij.util.system.OS
 import org.elixir_lang.language_level.ElixirLanguageFeature.BITSTRING_SIZE_EXPANDED_AS_GUARD
 import org.elixir_lang.language_level.ElixirLanguageFeature.COMPILE_ENV_TAKES_ENV_FIRST
 import org.elixir_lang.language_level.ElixirLanguageFeature.ESCAPED_MAP_ENTRIES_QUOTED_APART
+import org.elixir_lang.language_level.ElixirLanguageFeature.ESCAPED_REGEX_IMPORTS_ON_OTP_28_1
 import org.elixir_lang.language_level.ElixirLanguageFeature.ESCAPED_REGEX_RECOMPILES_ON_OTP_28
 import org.elixir_lang.language_level.ElixirLanguageFeature.IO_WARN_OPTIONS_TAKE_A_COLUMN
 import org.elixir_lang.language_level.ElixirLanguageFeature.IO_WARN_READS_THE_MESSAGE_FIRST
@@ -1590,11 +1591,13 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
         val windows = OS.CURRENT == OS.Windows
         val root = if (windows) "c:/" else "/"
 
-        // Elixir raises for these matches. Where `~r` is a struct the raise is known. Where it is a call that builds the
-        // pattern it isn't, and where that call is `Regex.compile!` for run time it is taken not to happen.
+        // Elixir raises for these matches. Where `~r` is a struct, or imports a pattern the compiler made, the raise is known.
+        // Where it is a call that compiles the pattern again it isn't, and where that call is `Regex.compile!` for run time
+        // it is taken not to happen.
         val level = legLevel()
         val mismatch = when {
             REGEX_COMPILED_AT_RUN_TIME_ON_OTP_28.isSufficient(level) -> "k=1 k1=1"
+            ESCAPED_REGEX_IMPORTS_ON_OTP_28_1.isSufficient(level) -> "raised"
             ESCAPED_REGEX_RECOMPILES_ON_OTP_28.isSufficient(level) -> "declined"
             else -> "raised"
         }

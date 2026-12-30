@@ -193,6 +193,39 @@ class UnfinishedCallTest : PlatformTestCase() {
         )
     }
 
+    /** Elixir has just compiled the regex a module's attribute keeps, so keeping it can't raise. */
+    fun testARegexInAnAttributeLeavesNoDoubt() {
+        val rows = listOf(
+            "a struct" to "  @token ~r/b/\n  defstruct [:a]\n  def token, do: @token\n",
+            "a macro another file uses" to
+                "  @token ~r/b/\n  defstruct [:a]\n  defmacro __using__(_), do: quote(do: def(g, do: 1))\n  def token, do: @token\n",
+            "a module nested after it" to
+                "  @token ~r/b/\n  defstruct [:a]\n  defmodule S do\n    defstruct [:b]\n  end\n  def token, do: @token\n",
+        )
+
+        for ((index, row) in rows.withIndex()) {
+            val (label, body) = row
+            val results = results("lib/a$index.ex", "defmodule A$index do\n${body}end\n")
+            val uses = "__using__" in body
+            val reader = results("lib/b$index.ex", "defmodule B$index do\n${if (uses) "  use A$index\n" else ""}  def s, do: %A$index{}\nend\n").single()
+
+            assertEquals(label, emptyList<String>(), results.filter { it.assumed }.map { it.module })
+            assertEquals(label, ExpansionResult.Ended.Compiled, reader.ended)
+            assertEquals(label, if (uses) setOf("g", "s") else setOf("s"), reader.table.entries.keys.map { it.name }.toSet())
+        }
+    }
+
+    /** Elixir raises for the pattern, as its header isn't one, so the clause of the `try` may have written. */
+    fun testAPatternWrittenByHandMayRaise() {
+        val import = ":re.import({:re_exported_pattern, $TEXT, \"b\", [], \"e\"})"
+        val results = results(
+            "lib/a.ex",
+            "defmodule A do\n  @t (try do\n    $import\n    :ok\n  rescue\n    _ -> File.write!(\"written\", \"x\")\n  end)\n  def t, do: @t\nend\n",
+        )
+
+        assertTrue(results.single().assumed)
+    }
+
     /** `U`'s attribute is written by code the evaluator declines to run in `U`, so a reader of it doesn't know it, or stops. */
     fun testACodeEvalThatDeclinesMayHaveWrittenItsModule() {
         for ((index, eval) in listOf("Code.eval_quoted(quote(do: @g 7), [], __ENV__)", "Code.eval_string(\"@g 7\", [], __ENV__)").withIndex()) {

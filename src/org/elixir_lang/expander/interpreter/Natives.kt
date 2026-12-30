@@ -3675,7 +3675,7 @@ internal class Natives(private val evaluation: Evaluation) {
                 if (!RE_IMPORTS_EXPORTED_PATTERNS.isSufficient(level)) decline("re:import/1 before OTP 28.1")
                 if (!isTagged(args[0], "re_exported_pattern")) decline("re:import/1 of %s", args[0])
 
-                evaluation.unlessRaised(Unknown)
+                if (isCompiledRegex(args[0])) Unknown else evaluation.unlessRaised(Unknown)
             }
             else -> return RunsClauses
         })
@@ -3774,6 +3774,10 @@ internal class Natives(private val evaluation: Evaluation) {
 
     /** Whether `re` takes [term] as a regexp to compile: a binary of any bytes, which compiles or fails to, or [isRegexText]. */
     private fun isRegexPattern(term: OtpErlangObject, unicode: Boolean): Boolean = binaryBytes(term) != null || isRegexText(term, unicode)
+
+    /** Whether [pattern] holds the header and the code a compile exported, the two parts `re:import/1` checks. */
+    private fun isCompiledRegex(pattern: OtpErlangObject): Boolean =
+        (seen(pattern) as? OtpErlangTuple)?.let { it.elementAt(1) === CompiledRegex && it.elementAt(4) === CompiledRegex } == true
 
     /** Whether [term] is a 5-tuple tagged [tag], as `re`'s patterns are. */
     private fun isTagged(term: OtpErlangObject, tag: String): Boolean = isRecord(seen(term), 5, tag)

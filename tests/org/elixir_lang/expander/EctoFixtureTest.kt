@@ -211,6 +211,14 @@ class EctoFixtureTest : HeavyTestCase() {
         assertEquals(expected.joinToString("\n"), actual.joinToString("\n"))
     }
 
+    /** `Tag` keeps a regex in an attribute, `Author` embeds `Tag`, and `Book` belongs to `Author`. */
+    fun testASchemaWithARegexLeavesNoDoubt() {
+        val compiled = compiled ?: return
+        val results = expansion(ProjectModules(project), corpus!!.psi(compiled.project, "lib/schema.ex")).modules
+
+        assertEquals(emptyList<String>(), results.filter { it.assumed }.map { it.module })
+    }
+
     /** `__struct__/0`, `__changeset__/0` and `__schema__/1,2` as a macro's body calls them, so the expander's answer is a value. */
     fun testEachCallOfASchemasFunctionsIsElixirs() {
         val compiled = compiled ?: return
