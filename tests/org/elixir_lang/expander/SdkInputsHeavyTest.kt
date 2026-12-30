@@ -344,7 +344,7 @@ class SdkInputsHeavyTest : HeavyTestCase() {
     }
 
     private fun waitForVersions(home: String) =
-        SdkFixtures.waitUntil("the store reads $home", 30_000) { SdkVersionsStore.getInstance().elixirVersions(home) != null }
+        SdkFixtures.waitUntil("the store reads $home") { SdkVersionsStore.getInstance().elixirVersions(home) != null }
 
     private fun ebin(home: String): VirtualFile = writtenFolder(File(home, "lib/elixir/ebin"))
 

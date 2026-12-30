@@ -80,7 +80,7 @@ class SdkTableListenerTest : PlatformTestCase() {
         val home = install("26", "26.2.5")
         val elixirSdk = unpaired("Listener registered Elixir", home)
 
-        val registered = runSuspendOnPooledThread(60_000) { SdkRegistrar.registerOrUpdateErlangSdk(home) }
+        val registered = runSuspendOnPooledThread { SdkRegistrar.registerOrUpdateErlangSdk(home) }
             ?: throw AssertionError("the registrar registers the home")
         settle()
 

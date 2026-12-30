@@ -30,16 +30,10 @@ import org.elixir_lang.mix.watcher.TransitiveResolution.transitiveDepRoots
  */
 class TransitiveResolutionTest : PlatformTestCase() {
 
-    /**
-     * The dep applications reachable from [roots], which is what the sync pipeline consumes.
-     *
-     * The longer deadline is for the fixture, not the product: a case here walks a chain of
-     * `mix.exs` files and each one is parsed from scratch, where the helper's default assumes a
-     * single file.
-     */
+    /** The dep applications reachable from [roots], which is what the sync pipeline consumes. */
     private fun applicationsFrom(vararg roots: VirtualFile): Set<String> =
         MixSyncTestHelpers
-            .runSuspendOnPooledThread(timeoutMillis = 60_000L) {
+            .runSuspendOnPooledThread {
                 transitiveDepRoots(PsiManager.getInstance(project), EmptyProgressIndicator(), *roots).keys
             }
             .map(Dep::application)
@@ -48,7 +42,7 @@ class TransitiveResolutionTest : PlatformTestCase() {
     /** Each dep reachable from [root] by its application, with the path of the folder it resolved to, or null. */
     private fun rootsFrom(root: VirtualFile): Map<String, String?> =
         MixSyncTestHelpers
-            .runSuspendOnPooledThread(timeoutMillis = 60_000L) {
+            .runSuspendOnPooledThread {
                 transitiveDepRoots(PsiManager.getInstance(project), EmptyProgressIndicator(), root)
             }
             .entries.associate { (dep, folder) -> dep.application to folder?.path }

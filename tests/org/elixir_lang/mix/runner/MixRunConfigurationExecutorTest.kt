@@ -6,6 +6,7 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
+import org.elixir_lang.junit.HANG_LIMIT
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.mix.createInstallMixDependenciesRunConfiguration
 import org.elixir_lang.mix.createMixDepsStatusRunConfiguration
@@ -42,7 +43,7 @@ class MixRunConfigurationExecutorTest : HeavyTestCase() {
             )
         }
         val expected = listOf("Can't run '$name': hub has no Elixir SDK." to listOf("Choose Elixir SDK..."))
-        PlatformTestUtil.waitWithEventsDispatching({ "calls $calls, refusals ${refusals()}" }, { refusals() == expected }, 10)
+        PlatformTestUtil.waitWithEventsDispatching({ "calls $calls, refusals ${refusals()}" }, { refusals() == expected }, HANG_LIMIT.inWholeSeconds.toInt())
 
         assertEquals(emptyList<String>(), calls)
     }

@@ -206,7 +206,7 @@ class SdkVersionsPusherTest : HeavyTestCase() {
 
         SdkVersionsStore.getInstance().setElixirVersions(home, ElixirVersions("1.12.3", OtpMajor.Known("24")))
 
-        SdkFixtures.waitUntil("a store change that moves the module's version must push it", timeoutMillis = 30_000) {
+        SdkFixtures.waitUntil("a store change that moves the module's version must push it") {
             PushedVersions.KEY.getPersistentValue(file.parent) == "1.12.3|24" &&
                 PsiManager.getInstance(project).findFile(file) !== before
         }
@@ -273,7 +273,7 @@ class SdkVersionsPusherTest : HeavyTestCase() {
         )
         val directory = contentDirectory(module, "open")
         SdkVersionsStore.getInstance().setElixirVersions(home, ElixirVersions("1.12.3", OtpMajor.Known("24")))
-        SdkFixtures.waitUntil("precondition: the store and roots changes above push their own version", 30_000) {
+        SdkFixtures.waitUntil("precondition: the store and roots changes above push their own version") {
             PushedVersions.KEY.getPersistentValue(directory) == "1.12.3|24"
         }
         // What an earlier session left: nothing publishes, and nothing changes the roots.
@@ -281,7 +281,7 @@ class SdkVersionsPusherTest : HeavyTestCase() {
 
         runSuspendOnPooledThread { pusher.initExtra(project) }
 
-        SdkFixtures.waitUntil("opening a project must push a version that differs", timeoutMillis = 30_000) {
+        SdkFixtures.waitUntil("opening a project must push a version that differs") {
             PushedVersions.KEY.getPersistentValue(directory) == "1.12.3|24"
         }
     }
@@ -301,7 +301,7 @@ class SdkVersionsPusherTest : HeavyTestCase() {
         )
         val root = contentDirectory(module, "unfinished")
         SdkVersionsStore.getInstance().setElixirVersions(home, ElixirVersions("1.12.3", OtpMajor.Known("24")))
-        SdkFixtures.waitUntil("precondition: the store and roots changes above push their own version", 30_000) {
+        SdkFixtures.waitUntil("precondition: the store and roots changes above push their own version") {
             PushedVersions.KEY.getPersistentValue(root) == "1.12.3|24"
         }
         val subdirectory = WriteAction.computeAndWait<VirtualFile, Throwable> { root.createChildDirectory(this, "lib") }
@@ -311,7 +311,7 @@ class SdkVersionsPusherTest : HeavyTestCase() {
 
         runSuspendOnPooledThread { pusher.initExtra(project) }
 
-        SdkFixtures.waitUntil("a push the last session did not finish must run again", timeoutMillis = 30_000) {
+        SdkFixtures.waitUntil("a push the last session did not finish must run again") {
             PushedVersions.KEY.getPersistentValue(subdirectory) == "1.12.3|24"
         }
     }
@@ -327,7 +327,7 @@ class SdkVersionsPusherTest : HeavyTestCase() {
         )
         val root = contentDirectory(module, "finished")
         SdkVersionsStore.getInstance().setElixirVersions(home, ElixirVersions("1.12.3", OtpMajor.Known("24")))
-        SdkFixtures.waitUntil("precondition: the store and roots changes above push their own version", 30_000) {
+        SdkFixtures.waitUntil("precondition: the store and roots changes above push their own version") {
             PushedVersions.KEY.getPersistentValue(root) == "1.12.3|24"
         }
         SdkFixtures.pushesSettle(project)
@@ -337,7 +337,6 @@ class SdkVersionsPusherTest : HeavyTestCase() {
 
         SdkFixtures.waitUntil(
             "a push that ran to the end must not be pushed again at the next open",
-            timeoutMillis = 30_000,
         ) {
             !PropertiesComponent.getInstance(project).getBoolean(ElixirLanguageLevelPushes.PUSH_PENDING)
         }
@@ -656,14 +655,14 @@ class SdkVersionsPusherTest : HeavyTestCase() {
         )
         SdkVersionsStore.getInstance().setOtpVersion(fakeHome("erlang/otp-repush"), "27.3.4")
         val file = elixirFile(module, "otp-repush")
-        SdkFixtures.waitUntil("precondition: the store and roots changes above push their own versions", 30_000) {
+        SdkFixtures.waitUntil("precondition: the store and roots changes above push their own versions") {
             PushedVersions.KEY.getPersistentValue(file.parent) == "1.18.4|27.3.4"
         }
         val before = parsed(file)
 
         SdkVersionsStore.getInstance().setOtpVersion(fakeHome("erlang/otp-repush"), "26.2.5.21")
 
-        SdkFixtures.waitUntil("a new OTP version for the paired Erlang SDK must be pushed", timeoutMillis = 30_000) {
+        SdkFixtures.waitUntil("a new OTP version for the paired Erlang SDK must be pushed") {
             PushedVersions.KEY.getPersistentValue(file.parent) == "1.18.4|26.2.5.21" &&
                 PsiManager.getInstance(project).findFile(file) !== before
         }

@@ -763,7 +763,7 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
         ProjectSdkConditions(project, scope).also { Disposer.register(testRootDisposable, it) }
 
         SdkFixtures.waitUntil("the first scan's classpath read ended it") { disposed.thrown.get() }
-        SdkFixtures.waitUntil("the held file was published by a later scan", 30_000) { sync.isIdle }
+        SdkFixtures.waitUntil("the held file was published by a later scan") { sync.isIdle }
     }
 
     fun testRescanReturnsOnceTheBannersAreUpdated() {

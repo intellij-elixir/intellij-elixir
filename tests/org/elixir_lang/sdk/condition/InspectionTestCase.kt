@@ -82,7 +82,7 @@ abstract class InspectionTestCase : HeavyTestCase() {
 
         val context: GlobalInspectionContextBase = createGlobalContextForTool(scope, project, listOf(wrapper(tool)))
         context.doInspections(scope)
-        SdkFixtures.waitUntil("the inspection ends", 60_000, ended::get)
+        SdkFixtures.waitUntil("the inspection ends", condition = ended::get)
     }
 
     private fun wrapper(tool: KClass<out GlobalInspectionTool>) =

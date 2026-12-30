@@ -5,17 +5,18 @@ import com.intellij.codeInsight.hints.declarative.PsiPointerInlayActionNavigatio
 import com.intellij.codeInsight.hints.declarative.PsiPointerInlayActionPayload
 import com.intellij.codeInsight.hints.declarative.SymbolPointerInlayActionPayload
 import com.intellij.codeInsight.hints.declarative.impl.DeclarativeInlayHintsPassFactory
-import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.declaration.expanderAnswersChanged
 import org.elixir_lang.declaration.expanderFlagOn
+import org.elixir_lang.junit.HANG_LIMIT
+import org.elixir_lang.junit.onPooledThread
+import org.elixir_lang.junit.read
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.language_level.elixir
 import org.elixir_lang.model.psi.module.ModuleSymbol
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import java.util.concurrent.Callable
-import java.util.concurrent.TimeUnit
 
 @Suppress("UnstableApiUsage")
 class ModuleAttributeValueHintsProviderTest : InlayHintsTestCase() {
@@ -556,10 +557,9 @@ class ModuleAttributeValueHintsProviderTest : InlayHintsTestCase() {
         val factory = DeclarativeInlayHintsPassFactory()
         // The factory asserts a background thread.
         fun collects(): Boolean =
-            ApplicationManager.getApplication().executeOnPooledThread(Callable {
-                ReadAction.nonBlocking(Callable { factory.createHighlightingPass(myFixture.file, myFixture.editor) != null })
-                    .executeSynchronously()
-            }).get(30, TimeUnit.SECONDS)
+            onPooledThread(HANG_LIMIT.inWholeMilliseconds) {
+                read { factory.createHighlightingPass(myFixture.file, myFixture.editor) != null }
+            }
 
         assertFalse("collected again with nothing changed", collects())
         expanderAnswersChanged(project, "a test")

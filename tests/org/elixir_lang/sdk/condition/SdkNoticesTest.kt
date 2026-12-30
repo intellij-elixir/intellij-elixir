@@ -757,7 +757,7 @@ class SdkNoticesTest : HeavyTestCase() {
 
         DumbModeTestUtils.endEternalDumbModeTaskAndWaitForSmartMode(project, dumb!!)
         dumb = null
-        PlatformTestUtil.waitWithEventsDispatching("rescan returns", { rescan.isDone }, 10)
+        SdkFixtures.waitUntil("rescan returns", condition = rescan::isDone)
         rescan.get(0, TimeUnit.SECONDS)
 
         assertEquals(listOf(listOf("alpha and hub have no Elixir SDK.")), shown().map(Shown::lines))

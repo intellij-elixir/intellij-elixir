@@ -10,7 +10,7 @@ import java.util.concurrent.Future
 internal fun pendingBackgroundWrite(): Future<*> {
     val application = ApplicationManagerEx.getApplicationEx()
     val writing = application.executeOnPooledThread { runBlocking { backgroundWriteAction { } } }
-    val deadline = System.currentTimeMillis() + 30_000
+    val deadline = System.currentTimeMillis() + HANG_LIMIT.inWholeMilliseconds
     // Polled without dispatching, which would let the write run.
     while (!application.isWriteActionPending) {
         assertTrue("no background write action came", System.currentTimeMillis() < deadline)

@@ -21,11 +21,11 @@ import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import org.elixir_lang.junit.HANG_LIMIT
 import org.elixir_lang.junit.hangDump
 import org.elixir_lang.mix.library.CONSOLIDATED_LIBRARY_BASE_NAME
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /** The name a sync gives the consolidated library of the content root at [contentRootUrl]. */
 internal fun consolidatedLibraryName(project: Project, contentRootUrl: String): String =
@@ -69,7 +69,7 @@ internal object MixSyncTestHelpers {
      * [com.intellij.openapi.application.readAction] / [com.intellij.openapi.application.edtWriteAction])
      * and would deadlock if invoked via plain [runBlocking] from the EDT test thread.
      */
-    fun <T> runSuspendOnPooledThread(timeoutMillis: Long = 10_000L, block: suspend () -> T): T {
+    fun <T> runSuspendOnPooledThread(timeoutMillis: Long = HANG_LIMIT.inWholeMilliseconds, block: suspend () -> T): T {
         var result: T? = null
         var error: Throwable? = null
         val done = AtomicBoolean(false)
@@ -127,21 +127,19 @@ internal object MixSyncTestHelpers {
      */
     fun awaitMixDepsSyncs(project: Project) {
         val service = project.serviceIfCreated<MixDepsSyncService>()?.takeUnless { it.isIdle } ?: return
-        val idle = endsWithin(SYNC_TIMEOUT) {
+        val idle = endsWithin(HANG_LIMIT) {
             // Runs what is pending now, not once the quiet period ends.
             service.drain()
             service.awaitIdle()
         }
         if (!idle) {
             throw AssertionError(
-                "Mix deps syncs still running after $SYNC_TIMEOUT: ${service.counts}\n\n" +
+                "Mix deps syncs still running after $HANG_LIMIT: ${service.counts}\n\n" +
                     "Sync coroutines, unstripped:\n${service.coroutineDump() ?: "(coroutine debug probes are not installed)"}" +
                     "\n\n${hangDump()}"
             )
         }
     }
-
-    private val SYNC_TIMEOUT = 60.seconds
 
     /**
      * Removes every project-level library, whoever created it, unlike a sync, which removes only Mix-Kind ones, and

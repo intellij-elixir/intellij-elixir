@@ -98,8 +98,6 @@ internal fun awaitQuietCommonPool() {
     PlatformTestUtil.waitWithEventsDispatching(
         { "The common pool did not go quiet.\n${hangDump()}" },
         { ForkJoinPool.commonPool().isQuiescent },
-        COMMON_POOL_TIMEOUT_SECONDS,
+        HANG_LIMIT.inWholeSeconds.toInt(),
     )
 }
-
-private const val COMMON_POOL_TIMEOUT_SECONDS = 30

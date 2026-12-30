@@ -44,7 +44,7 @@ internal fun startConfiguring(project: Project, vararg targets: PinsTarget, acti
 /** Configures [targets] and waits for the end of the flow. */
 internal fun configureAndWait(project: Project, vararg targets: PinsTarget, acting: Component = JPanel()) {
     val job = startConfiguring(project, *targets, acting = acting)
-    SdkFixtures.waitUntil("the flow ends", timeoutMillis = 30_000) { job.isCompleted }
+    SdkFixtures.waitUntil("the flow ends") { job.isCompleted }
 }
 
 /** Configures each of [pins]' modules from its own pins, as "Configure from <tool>" does, and waits. */
@@ -612,7 +612,7 @@ class ConfigureFromPinsTest : HeavyTestCase() {
             second = startConfiguring(project, target)
         }
 
-        SdkFixtures.waitUntil("the second flow ends", timeoutMillis = 30_000) { second.isCompleted }
+        SdkFixtures.waitUntil("the second flow ends") { second.isCompleted }
         assertEquals(elixirSdksAt(elixirHome).single(), sdkOf(alpha))
     }
 
@@ -685,7 +685,7 @@ class ConfigureFromPinsTest : HeavyTestCase() {
         val told = cantRunNotices(project) {
             jobs += startConfiguring(project, PinsTarget.OfModule(alpha, pins(null)))
             jobs += startConfiguring(project, PinsTarget.OfModule(beta, betasPins))
-            SdkFixtures.waitUntil("the flows end", timeoutMillis = 30_000) { jobs.all { it.isCompleted } }
+            SdkFixtures.waitUntil("the flows end") { jobs.all { it.isCompleted } }
         }
 
         assertSize(2, told)
@@ -706,7 +706,7 @@ class ConfigureFromPinsTest : HeavyTestCase() {
         ).install(testRootDisposable)
 
         jobs += startConfiguring(project, PinsTarget.OfModule(alpha, pins(null)), PinsTarget.OfModule(beta, betasPins))
-        SdkFixtures.waitUntil("the flows end", timeoutMillis = 30_000) { jobs.all { it.isCompleted } }
+        SdkFixtures.waitUntil("the flows end") { jobs.all { it.isCompleted } }
 
         assertEquals(listOf("Elixir 1.18.4-otp-27", "Elixir 1.17.3-otp-26", "Elixir 1.18.4-otp-27"), opened)
     }
@@ -722,7 +722,7 @@ class ConfigureFromPinsTest : HeavyTestCase() {
                 pick(alpha)
                 jobs += startConfiguring(project, PinsTarget.OfModule(beta, pins(erlang26)))
             }
-            SdkFixtures.waitUntil("the flows end", timeoutMillis = 30_000) { jobs.all { it.isCompleted } }
+            SdkFixtures.waitUntil("the flows end") { jobs.all { it.isCompleted } }
         }
 
         assertEmpty(told)
@@ -797,13 +797,13 @@ class ConfigureFromPinsTest : HeavyTestCase() {
         picked // Registering it can run the EDT's queue, and the flow with it.
         val job = startConfiguring(project, target)
         meanwhile()
-        SdkFixtures.waitUntil("the flow ends", timeoutMillis = 30_000) { job.isCompleted }
+        SdkFixtures.waitUntil("the flow ends") { job.isCompleted }
     }
 
     /** Configures each of [clicks]' targets before the flow of the one before has begun, and waits for them all. */
     private fun clickTogether(vararg clicks: List<PinsTarget>) {
         val jobs = clicks.map { startConfiguring(project, *it.toTypedArray()) }
-        SdkFixtures.waitUntil("the flows end", timeoutMillis = 30_000) { jobs.all { it.isCompleted } }
+        SdkFixtures.waitUntil("the flows end") { jobs.all { it.isCompleted } }
     }
 
     /** With "alpha" pinned to [pins] and "beta" to an installed Erlang, both reading the project SDK, neither is given one. */

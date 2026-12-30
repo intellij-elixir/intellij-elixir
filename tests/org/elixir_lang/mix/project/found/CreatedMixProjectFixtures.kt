@@ -11,6 +11,7 @@ import junit.framework.TestCase.assertEquals
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
+import org.elixir_lang.junit.HANG_LIMIT
 import org.elixir_lang.junit.hangDump
 import org.elixir_lang.mix.project.MIX_EXS
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
@@ -18,7 +19,6 @@ import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.mix.sync.MixSyncTestHelpers.endsWithin
 import java.nio.file.Path
 import kotlin.io.path.invariantSeparatorsPathString
-import kotlin.time.Duration.Companion.seconds
 
 /** The modules of [project], opened from this folder, once it settles ([settle]). */
 internal fun ReopenedFolder.settledModules(project: Project): Map<String, List<String>> {
@@ -27,12 +27,10 @@ internal fun ReopenedFolder.settledModules(project: Project): Map<String, List<S
 }
 
 internal fun settle(project: Project) {
-    if (!endsWithin(SETTLE_TIMEOUT) { project.service<CreatedMixProjects>().awaitIdle() }) {
-        throw AssertionError("New Mix projects still without their modules after $SETTLE_TIMEOUT\n\n${hangDump()}")
+    if (!endsWithin(HANG_LIMIT) { project.service<CreatedMixProjects>().awaitIdle() }) {
+        throw AssertionError("New Mix projects still without their modules after $HANG_LIMIT\n\n${hangDump()}")
     }
 }
-
-private val SETTLE_TIMEOUT = 60.seconds
 
 /**
  * Has [project] make no module of a Mix project a test writes into its folder, neither as its scan at open, which can end

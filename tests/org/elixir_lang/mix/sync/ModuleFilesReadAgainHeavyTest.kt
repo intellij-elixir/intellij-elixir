@@ -16,10 +16,10 @@ import com.intellij.testFramework.runInEdtAndWait
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.TimeUnit
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kotlinx.coroutines.runBlocking
+import org.elixir_lang.junit.HANG_LIMIT
 import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.junit.read
 import org.elixir_lang.mix.Project.saveModules
@@ -50,9 +50,9 @@ class ModuleFilesReadAgainHeavyTest : UmbrellaHeavyTestCase() {
         }
 
         folder.opened { project ->
-            acted.get(15, TimeUnit.SECONDS)
+            await(acted)
             val (asked, lost) = synced.get()
-            lost.get(10, TimeUnit.SECONDS)
+            await(lost)
 
             awaitBetasDependencies(project, "beta's dependencies come back", "alpha", "phoenix")
             assertNoSyncAskedFor(project, asked + 1)
@@ -136,11 +136,11 @@ class ModuleFilesReadAgainHeavyTest : UmbrellaHeavyTestCase() {
             val lost = onceLost(project)
             val told = notifiedOn(project.messageBus, testRootDisposable) { it.content }
 
-            for ((file, text) in atOpen.get(15, TimeUnit.SECONDS)) file.writeText(text)
+            for ((file, text) in await(atOpen)) file.writeText(text)
             otherChange(folder)
             folder.refreshed()
 
-            lost.get(10, TimeUnit.SECONDS)
+            await(lost)
             awaitBetasDependencies(project, "beta's dependencies come back", "alpha", "phoenix")
             assertEquals("the SDK the branch says", emptyMap<String, String>(), sdks(project))
             await({ "the notice names the modules: $told" }) { synchronized(told) { told.any { "hub" in it && "no Elixir SDK" in it } } }
@@ -157,7 +157,7 @@ class ModuleFilesReadAgainHeavyTest : UmbrellaHeavyTestCase() {
 
             folder.write("apps/beta/mix.exs" to betaDependingOn("phoenix", "plug"))
             folder.refreshed()
-            picked.get(15, TimeUnit.SECONDS)
+            await(picked)
             assertTrue("the pick is saved after the sync: ${namesOnDisk(folder, sdk.name)}", isPickSaved(project, folder, sdk))
             val asked = project.service<MixDepsSyncService>().requests
             folder.refreshed()
@@ -182,7 +182,7 @@ class ModuleFilesReadAgainHeavyTest : UmbrellaHeavyTestCase() {
 
             pick(project, sdk)
 
-            acted.get(15, TimeUnit.SECONDS)
+            await(acted)
             assertFalse("the second save ended during the first", overlapped)
         }
     }
@@ -232,7 +232,7 @@ class ModuleFilesReadAgainHeavyTest : UmbrellaHeavyTestCase() {
             file.writeText(file.readText().lines().filterNot { "module-name=\"alpha\"" in it }.joinToString("\n"))
             folder.refreshed()
 
-            lost.get(10, TimeUnit.SECONDS)
+            await(lost)
             await({ "beta's entry for the app alpha comes back" }) { "alpha" in betasApps(project) }
         }
     }
@@ -247,7 +247,7 @@ class ModuleFilesReadAgainHeavyTest : UmbrellaHeavyTestCase() {
             val gone = onceModules(project) { "phoenix" !in betasDependencies(project) }
             Files.delete(file)
             folder.refreshed()
-            gone.get(10, TimeUnit.SECONDS)
+            await(gone)
 
             awaitBetasDependencies(project, "phoenix's library comes back", "alpha", "phoenix")
         }
@@ -288,7 +288,7 @@ class ModuleFilesReadAgainHeavyTest : UmbrellaHeavyTestCase() {
      * Whether a save puts the pick of [sdk] in every module file, once that save has ended: a refresh that overlaps the
      * save can miss a change made to the same file.
      */
-    private fun isPickSaved(project: Project, folder: ReopenedFolder, sdk: Sdk, timeoutMillis: Long = 10_000): Boolean =
+    private fun isPickSaved(project: Project, folder: ReopenedFolder, sdk: Sdk, timeoutMillis: Long = HANG_LIMIT.inWholeMilliseconds): Boolean =
         holdsWithin(timeoutMillis) { namesOnDisk(folder, sdk.name) == MODULES }.also { if (it) runBlocking { saveModules(project) } }
 
     /** The modules whose files on disk hold [text]. */

@@ -514,7 +514,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         SdkFixtures.waitUntil("the row follows the rename") { rows.projectRow!!.shown == "Rows renamed" }
 
         SdkFixtures.writeElixirApp(File(upgraded), "1.19.0")
-        runSuspendOnPooledThread(60_000) { SdkVersionsFiller.fill(upgraded) }
+        runSuspendOnPooledThread { SdkVersionsFiller.fill(upgraded) }
 
         SdkFixtures.waitUntil("the offer follows the upgrade") { rows.projectRow!!.shown == "Rows upgraded" }
     }
@@ -527,7 +527,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
 
         val newer = SdkFixtures.elixirHome("1.19.0")
         val page = Disposer.newDisposable(testRootDisposable, "SDK page")
-        runSuspendOnPooledThread(60_000) { SdkVersionsFiller.fillIfUnreadBlocking(newer, heldBy = page) }
+        runSuspendOnPooledThread { SdkVersionsFiller.fillIfUnreadBlocking(newer, heldBy = page) }
         SdkFixtures.settle()
         SdkFixtures.commitHome(moved, newer)
         SdkFixtures.settle()

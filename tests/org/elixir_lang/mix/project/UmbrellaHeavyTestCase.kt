@@ -8,6 +8,7 @@ import com.intellij.openapi.roots.ModuleOrderEntry
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.testFramework.runInEdtAndWait
 import kotlinx.coroutines.runBlocking
+import org.elixir_lang.junit.HANG_LIMIT
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.read
 import org.elixir_lang.mix.project.found.ReopenedFolder
@@ -18,6 +19,8 @@ import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import kotlin.io.path.createDirectories
 
 /** The umbrella `hub` on disk, whose app `beta` depends on its app `alpha` and on the fetched `phoenix`. */
@@ -98,8 +101,11 @@ abstract class UmbrellaHeavyTestCase : HeavyTestCase() {
     }
 
     protected fun await(message: () -> String, condition: () -> Boolean) {
-        if (!holdsWithin(10_000, condition)) fail(message())
+        if (!holdsWithin(HANG_LIMIT.inWholeMilliseconds, condition)) fail(message())
     }
+
+    /** What [future] gives, waited for as long. */
+    protected fun <T> await(future: CompletableFuture<T>): T = future.get(HANG_LIMIT.inWholeSeconds, TimeUnit.SECONDS)
 
     protected companion object {
         val MODULES = listOf("hub", "alpha", "beta")

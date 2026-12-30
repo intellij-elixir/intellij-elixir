@@ -21,7 +21,9 @@ import com.intellij.testFramework.PlatformTestUtil
 import org.elixir_lang.beam.BeamLibraryTestCase
 import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaretInScope
 import org.elixir_lang.declaration.disableExpander
+import org.elixir_lang.junit.HANG_LIMIT
 import org.elixir_lang.junit.awaitQuietCommonPool
+import org.elixir_lang.junit.hold
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ForkJoinPool
@@ -99,7 +101,7 @@ class HighlightUsagesInFileBeamTest : BeamLibraryTestCase() {
         editorTracker.setActiveEditorsInTests(listOf(myFixture.editor))
         Disposer.register(myFixture.testRootDisposable) { editorTracker.setActiveEditorsInTests(emptyList()) }
         myFixture.highlightUsagesInFileByAction()
-        PlatformTestUtil.waitWithEventsDispatching("no highlighting job was queued", { queued }, 30)
+        PlatformTestUtil.waitWithEventsDispatching("no highlighting job was queued", { queued }, HANG_LIMIT.inWholeSeconds.toInt())
     }
 
     /** Occupies every common-pool worker until the returned latch is counted down. */
@@ -111,10 +113,10 @@ class HighlightUsagesInFileBeamTest : BeamLibraryTestCase() {
         repeat(workers) {
             ForkJoinPool.commonPool().execute {
                 held.countDown()
-                release.await(60, TimeUnit.SECONDS)
+                release.hold()
             }
         }
-        assertTrue("The common pool's workers are busy", held.await(30, TimeUnit.SECONDS))
+        assertTrue("The common pool's workers are busy", held.await(HANG_LIMIT.inWholeSeconds, TimeUnit.SECONDS))
 
         return release
     }

@@ -10,6 +10,7 @@ import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
+import org.elixir_lang.junit.HANG_LIMIT
 import org.elixir_lang.sdk.SdkFixtures
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
@@ -26,7 +27,7 @@ internal fun cancelsMix(name: String, disposable: Disposable): () -> List<String
         titles += title
         val before = children().toSet()
         ApplicationManager.getApplication().executeOnPooledThread {
-            val deadline = System.currentTimeMillis() + 30_000
+            val deadline = System.currentTimeMillis() + HANG_LIMIT.inWholeMilliseconds
             while (started.isEmpty() && System.currentTimeMillis() < deadline) {
                 started += children().filter { it !in before }
                 Thread.sleep(5)

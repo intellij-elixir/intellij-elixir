@@ -9,7 +9,6 @@ import com.intellij.openapi.extensions.ExtensionPointName
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.ExtensionTestUtil
-import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.common.runAll
 import org.elixir_lang.Facet
 import org.elixir_lang.PlatformTestCase
@@ -17,6 +16,7 @@ import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.notification.setup_sdk.Notifier
 import org.elixir_lang.package_manager.*
 import org.elixir_lang.package_manager.DepGatherer
+import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.condition.ProjectSdkConditions
 import org.elixir_lang.sdk.erlang_dependent.ElixirSdkSnapshot
 import org.elixir_lang.settings.ElixirExperimentalSettings
@@ -164,24 +164,6 @@ abstract class DepsCheckerServiceTestBase : PlatformTestCase() {
     protected fun <T> runSuspendOnPooledThread(block: suspend () -> T): T =
         MixSyncTestHelpers.runSuspendOnPooledThread(block = block)
 
-    /**
-     * Polls [condition] in a tight loop, pumping the IDE event queue on each iteration
-     * and yielding briefly between polls.
-     *
-     * Pumping lets EDT-dispatched work from the `checkFlow` collector execute while the test
-     * thread waits. The short sleep reduces CPU spin while still reacting quickly enough for
-     * both topology-change (sub-second) and debounced (1.5 s+) scenarios.
-     *
-     * Fails with [message] if [condition] does not become `true` within [timeoutMs].
-     */
-    protected fun waitUntil(message: String, timeoutMs: Long = 10_000, condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (!condition()) {
-            if (System.currentTimeMillis() >= deadline) {
-                throw AssertionError(message)
-            }
-            PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
-            Thread.sleep(20)
-        }
-    }
+    /** Fails with [message] unless [condition] comes to hold, pumping the IDE event queue meanwhile. */
+    protected fun waitUntil(message: String, condition: () -> Boolean) = SdkFixtures.waitUntil(message, condition = condition)
 }

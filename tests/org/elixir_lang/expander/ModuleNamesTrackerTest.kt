@@ -17,6 +17,8 @@ import com.intellij.psi.util.CachedValuesManager
 import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.util.concurrency.AppExecutorUtil
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.junit.HANG_LIMIT
+import org.elixir_lang.junit.hold
 import org.elixir_lang.psi.ElixirFile
 import java.util.Collections
 import java.util.concurrent.Callable
@@ -372,7 +374,7 @@ class ModuleNamesTrackerTest : PlatformTestCase() {
 
         fun hold() {
             entered.countDown()
-            check(open.await(30, SECONDS)) { "the gate never opened" }
+            check(open.hold()) { "the gate never opened" }
         }
     }
 
@@ -411,7 +413,7 @@ class ModuleNamesTrackerTest : PlatformTestCase() {
             } catch (_: TimeoutException) {
             }
         }
-        second.get(10, SECONDS)
+        second.get(HANG_LIMIT.inWholeSeconds, SECONDS)
         count(tracker)
     }
 
@@ -423,7 +425,7 @@ class ModuleNamesTrackerTest : PlatformTestCase() {
         stillDoing: String = "naming a.ex",
     ) {
         whileAReadIsHeld(tracker, gate, doing) { first ->
-            read(tracker).get(10, SECONDS)
+            read(tracker).get(HANG_LIMIT.inWholeSeconds, SECONDS)
             assertFalse("the first reader is still $stillDoing", first.isDone)
         }
     }
@@ -437,12 +439,12 @@ class ModuleNamesTrackerTest : PlatformTestCase() {
     ) {
         val first = read(tracker)
         try {
-            assertTrue("the first reader $doing", gate.entered.await(10, SECONDS))
+            assertTrue("the first reader $doing", gate.entered.await(HANG_LIMIT.inWholeSeconds, SECONDS))
             body(first)
         } finally {
             gate.open.countDown()
         }
-        first.get(10, SECONDS)
+        first.get(HANG_LIMIT.inWholeSeconds, SECONDS)
     }
 
     /** A tracker naming each file by [naming], its PSI by [psiNaming], and walking each arrived directory by [walk]. */

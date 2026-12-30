@@ -15,6 +15,7 @@ import com.intellij.openapi.util.text.StringUtil
 import com.intellij.testFramework.PlatformTestUtil
 import org.elixir_lang.Elixir
 import org.elixir_lang.expander.LegSdk
+import org.elixir_lang.junit.HANG_LIMIT
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.junit.onPooledThread
@@ -110,14 +111,14 @@ class MixNewTest : HeavyTestCase() {
         val indicator = EmptyProgressIndicator()
         val outcome = ApplicationManager.getApplication()
             .executeOnPooledThread(Callable { MixNew.run(location, elixir, indicator, timeout = 60.seconds) })
-        SdkFixtures.waitUntil("Elixir started", 30_000) { Files.exists(pidFile) && Files.size(pidFile) > 0 }
+        SdkFixtures.waitUntil("Elixir started") { Files.exists(pidFile) && Files.size(pidFile) > 0 }
         val beam = ProcessHandle.of(Files.readString(pidFile).trim().toLong()).orElseThrow()
         val processes = listOf(beam) + beam.descendants().toList()
 
         indicator.cancel()
 
         SdkFixtures.waitUntil("a process is left 10 seconds after Cancel", 10_000) { processes.none { it.isAlive } }
-        assertEquals(Cancelled(), PlatformTestUtil.waitForFuture(outcome, 10_000))
+        assertEquals(Cancelled(), PlatformTestUtil.waitForFuture(outcome, HANG_LIMIT.inWholeMilliseconds))
     }
 
     fun testACancelWhileTheNewFilesAreReadIsCancelled() {
@@ -152,12 +153,12 @@ class MixNewTest : HeavyTestCase() {
         assertEquals(Failed("$location already has a Mix project"), run(standIn("made")))
     }
 
-    fun testAProcessThatReadsItsInputGetsItsEnd() = assertEquals(Made, run(standIn("read"), timeout = 10.seconds))
+    fun testAProcessThatReadsItsInputGetsItsEnd() = assertEquals(Made, run(standIn("read")))
 
     private fun run(
         commandLine: GeneralCommandLine,
         indicator: ProgressIndicator = EmptyProgressIndicator(),
-        timeout: Duration = 30.seconds,
+        timeout: Duration = HANG_LIMIT,
     ): MixNew.Outcome = onPooledThread { MixNew.run(location, commandLine, indicator, timeout) }
 
     /** What a user reads of [html]. */

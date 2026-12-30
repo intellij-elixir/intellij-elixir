@@ -3,6 +3,7 @@ package org.elixir_lang.tool_manager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.testFramework.PsiTestUtil
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.hold
 import org.elixir_lang.mix.sync.MixSyncTestHelpers.runSuspendOnPooledThread
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkVersionsFiller
@@ -13,7 +14,6 @@ import java.io.File
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 class ToolManagerSdkAnalyserTest : HeavyTestCase() {
     private val mise = FakeToolManager()
@@ -32,7 +32,7 @@ class ToolManagerSdkAnalyserTest : HeavyTestCase() {
 
         // Upgraded in place, and read again.
         SdkFixtures.writeElixirApp(File(home), "1.18.5")
-        runSuspendOnPooledThread(60_000) { SdkVersionsFiller.fill(home) }
+        runSuspendOnPooledThread { SdkVersionsFiller.fill(home) }
 
         SdkFixtures.waitUntil("the analysis shows the version read") { configured(analyser) == "1.18.5" }
     }
@@ -83,7 +83,7 @@ class ToolManagerSdkAnalyserTest : HeavyTestCase() {
         project.messageBus.connect(testRootDisposable)
             .subscribe(ToolManagerSdkAnalyser.ANALYSIS_TOPIC, ToolManagerAnalysisListener { uses += it.use })
         val release = CountDownLatch(1)
-        first.answer = { null.also { release.await(10, TimeUnit.SECONDS) } }
+        first.answer = { null.also { release.hold() } }
 
         ToolManagerSettings.adopt(project, ToolManagerOptIns(first.name, environment = false))
         SdkFixtures.register(SdkFixtures.elixirSdk("Analysed again", SdkFixtures.elixirHome("1.18.4")), testRootDisposable)

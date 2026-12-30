@@ -5,6 +5,7 @@ import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.testFramework.LoggedErrorProcessor
 import com.intellij.testFramework.PlatformTestUtil
+import org.elixir_lang.junit.HANG_LIMIT
 import org.elixir_lang.junit.logs.GuardedLoggedErrorProcessor
 import org.elixir_lang.sdk.SdkFixtures
 
@@ -21,7 +22,7 @@ class OpenProjectRenameHeavyTest : SdkRenamesHeavyTestCase() {
         PlatformTestUtil.waitWithEventsDispatching(
             { "the module's SDK name stayed ${moduleSdkName()}" },
             { moduleSdkName() == "Open project T" },
-            10,
+            HANG_LIMIT.inWholeSeconds.toInt(),
         )
         assertEquals("the project SDK name", "Open project T", ProjectRootManager.getInstance(project).projectSdkName)
     }

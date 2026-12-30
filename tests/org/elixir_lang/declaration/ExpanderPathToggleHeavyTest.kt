@@ -23,6 +23,7 @@ import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
 import org.elixir_lang.expander.ConfigHeavyTestCase
 import org.elixir_lang.expander.edit
+import org.elixir_lang.junit.HANG_LIMIT
 import org.elixir_lang.junit.pendingBackgroundWrite
 import org.elixir_lang.model.psi.config.ConfigReads
 import org.elixir_lang.model.psi.config.ConfigSettings
@@ -159,7 +160,7 @@ class ExpanderPathToggleHeavyTest : ConfigHeavyTestCase() {
         toggle(true, Through.PAGE)
 
         assertTrue("dropped", PsiModificationTracker.getInstance(project).modificationCount != count)
-        PlatformTestUtil.waitWithEventsDispatching("the background write action never finished", writing::isDone, 30)
+        PlatformTestUtil.waitWithEventsDispatching("the background write action never finished", writing::isDone, HANG_LIMIT.inWholeSeconds.toInt())
     }
 
     // Edits made while the setting is off
