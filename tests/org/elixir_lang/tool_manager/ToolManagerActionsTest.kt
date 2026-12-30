@@ -155,6 +155,37 @@ class ToolManagerActionsTest : LightTestCase() {
         )
     }
 
+    fun testAnUnreadableConfigAloneIsTold() {
+        val hub = mise.unreadableConfig(Path.of("/project/hub/mise.toml"))
+        val pins = "hub" to listOf(hub)
+        val clause = "mise can't read hub/mise.toml (line 2: invalid basic string, expected `\"`), so the plugin can't tell which versions"
+
+        for (actions in listOf(undecided(pins, named = listOf("hub")), chosen(pins, named = listOf("hub")))) {
+            assertEquals(mapOf("hub" to UnreadConfig(mise.name, hub.unreadableConfig!!, Path.of("/project/hub"))), actions.unreadable)
+            assertEquals(mapOf("hub" to PinsClause("$clause it needs.", explains = false, ofSeveral = "$clause they need.")), actions.clauses)
+        }
+    }
+
+    fun testAnUnreadableConfigsClauseWithNoLineHoldsTheReasonAlone() {
+        val hub = mise.unreadableConfig(Path.of("/project/hub/.tool-versions"), line = null, reason = "invalid tool version")
+
+        assertEquals(
+            listOf("mise can't read hub/.tool-versions (invalid tool version), so the plugin can't tell which versions it needs."),
+            chosen("hub" to listOf(hub), named = listOf("hub")).clauses.values.map { it.text },
+        )
+    }
+
+    /** A link gives web, split from its umbrella hub, hub's SDK, whatever another tool manager can't read. */
+    fun testASplitAppsUnreadableConfigIsToldBesideItsRootsPins() {
+        val hubs = pins(asdf)
+        val web = mise.unreadableConfig(Path.of("/project/web/mise.toml"))
+        val actions = undecided("hub" to listOf(hubs), "web" to listOf(web, pins(asdf)), named = listOf("hub", "web"), roots = mapOf("web" to "hub"))
+
+        assertEquals(mapOf("web" to hubs.versions), actions.rootPins)
+        assertEquals(setOf("web"), actions.unreadable.keys)
+        assertEquals(setOf("web"), actions.clauses.keys)
+    }
+
     /** Such as a WSL folder's, with a character Windows allows in no name. */
     fun testARefusedConfigThisMachineHasNoPathForIsToldByItsOwn() {
         val path = "/srv/hub\u0000/mise.toml"

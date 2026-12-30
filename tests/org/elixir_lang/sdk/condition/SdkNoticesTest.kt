@@ -2563,9 +2563,49 @@ class SdkNoticesTest : HeavyTestCase() {
         assertEquals(listOf(refusedConfig(folder)), drifts())
     }
 
+    /** [mise] can't read the `mise.toml` in any folder, for a mistake at [line], if any. */
+    private fun miseCantRead(line: Int? = 2, reason: String = "invalid basic string, expected `\"`") {
+        mise.answer = { mise.unreadableConfig(it.resolve("mise.toml"), line, reason) }
+    }
+
     /** The folder of a new module [name] on a working SDK. */
     private fun workingFolder(name: String = "hub"): VirtualFile =
         folderOf(elixirModule(name).also { on(it, paired("$name's").first) })
+
+    fun testTwoModulesWhoseOneConfigMiseCantReadShareALine() {
+        val config = folderOf(elixirModule("hub")).toNioPath().resolveSibling("mise.toml")
+        folderOf(elixirModule("alpha"))
+        mise.answer = { mise.unreadableConfig(config, line = null, reason = "Permission denied (os error 13)", folder = it) }
+        rescanPins()
+
+        val name = "${config.parent.fileName}/mise.toml"
+        assertEquals(
+            listOf(
+                Shown(
+                    ELIXIR_SDK_NOT_VALID,
+                    listOf(
+                        "alpha and hub have no Elixir SDK. mise can't read $name (Permission denied (os error 13)), " +
+                            "so the plugin can't tell which versions they need.",
+                    ),
+                    // It is in the project's main folder, which a link leaves out.
+                    listOf("Open mise.toml", CHOOSE_ELIXIR_SDK),
+                ),
+            ),
+            shown(),
+        )
+    }
+
+    fun testAConfigToTrustLeadsTheLinksOfOneMiseCantRead() {
+        val alphas = folderOf(elixirModule("alpha"))
+        val hubs = folderOf(elixirModule("hub"))
+        mise.answer = { folder ->
+            val config = folder.resolve("mise.toml")
+            if (folder == alphas.toNioPath()) mise.unreadableConfig(config) else mise.untrustedConfig(config)
+        }
+        rescanPins()
+
+        assertEquals(listOf(listOf(TRUST, openConfig(hubs), openConfig(alphas), CHOOSE_ELIXIR_SDK)), shown().map(Shown::links))
+    }
 
     /** Has the user close the notice of a drifting hub; returns what mise answered. */
     private fun closedDrift(): (Path) -> ToolManagerResult? {

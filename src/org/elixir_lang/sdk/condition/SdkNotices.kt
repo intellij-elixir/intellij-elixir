@@ -19,6 +19,7 @@ import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
@@ -60,6 +61,7 @@ import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.tool_manager.ToolManagerUse
 import org.elixir_lang.tool_manager.ToolManagerVersions
+import org.elixir_lang.tool_manager.UnreadConfig
 import org.elixir_lang.tool_manager.UseToolManager
 import org.elixir_lang.tool_manager.configureFromLink
 import org.elixir_lang.tool_manager.displayName
@@ -399,7 +401,7 @@ internal fun linksOf(
     ask: ((modules: List<Module>, pinsFirst: Boolean) -> Unit)? = null,
 ): List<SdkLink> {
     val choose = project?.let { choose(it, notice.modules, { now().modules }, pinsFirst = notice.cause == NoticeCause.PinDrift, ask) }
-    val toolManager = project?.let { toolManagerLinks(it, notice.toolManager) { now().toolManager.linked } }.orEmpty()
+    val toolManager = project?.let { toolManagerLinks(it, notice.toolManager) { now().toolManager } }.orEmpty()
 
     return when (val cause = notice.cause) {
         NoticeCause.ElixirSdkNotValid -> toolManager + listOfNotNull(
@@ -468,12 +470,13 @@ private fun refresh(project: Project, sdks: () -> List<String>) =
         project.service<ProjectSdkConditions>().request()
     }
 
-/** The links of what [actions] offers, those that use or configure acting, when clicked, on the pins [now] gives by module. */
-private fun toolManagerLinks(
-    project: Project,
-    actions: ToolManagerActions,
-    now: () -> Map<String, ToolManagerVersions>,
-): List<SdkLink> = pinLinks(project, actions, now) + actions.toTrust?.let { trustLinks(project, it) }.orEmpty()
+/**
+ * The links of what [actions] offers, those that use, configure or open an unreadable config acting, when clicked, on what
+ * [now] gives.
+ */
+private fun toolManagerLinks(project: Project, actions: ToolManagerActions, now: () -> ToolManagerActions): List<SdkLink> =
+    pinLinks(project, actions) { now().linked } + actions.toTrust?.let { trustLinks(project, it) }.orEmpty() +
+        listOfNotNull(actions.unreadable.values.firstOrNull()?.let { openLink(project, it) { now().unreadable.values } })
 
 private fun pinLinks(
     project: Project,
@@ -513,11 +516,28 @@ private fun trustLinks(project: Project, refused: RefusedConfig): List<SdkLink> 
     )
 }
 
-/** Opens [file] in [project]'s editor, if it is still there. */
-private fun open(project: Project, file: Path) {
+/**
+ * A link opening [unread] at its mistake, or, when clicked after that has moved, the first of [now] its label names at
+ * its own; none with no file to open.
+ */
+private fun openLink(project: Project, unread: UnreadConfig, now: () -> Collection<UnreadConfig>): SdkLink? {
+    if (unread.file == null) return null
+    val name = unread.nameIn(project)
+
+    return SdkLink("Open $name") {
+        val opened = now().firstOrNull { it.file != null && it.nameIn(project) == name } ?: unread
+        opened.file?.let { open(project, it, opened.config.line ?: 1) }
+    }
+}
+
+/** Opens [file] in [project]'s editor, if it is still there, at the start of [line], from 1, where given. */
+private fun open(project: Project, file: Path, line: Int? = null) {
     project.service<ElixirCoroutineService>().scope.launch {
         val found = withContext(Dispatchers.IO) { wslCompat.findFileByPath(file.toString(), refresh = true) } ?: return@launch
-        withContext(Dispatchers.EDT) { FileEditorManager.getInstance(project).openFile(found, true) }
+        withContext(Dispatchers.EDT) {
+            if (line == null) FileEditorManager.getInstance(project).openFile(found, true)
+            else OpenFileDescriptor(project, found, line - 1, 0).navigate(true)
+        }
     }
 }
 

@@ -111,6 +111,22 @@ class InspectionRefusalTest : InspectionTestCase() {
         assertPutsOn(listOf(hub, web), hubs.versions, { click(notice, "Configure from mise", project) })
     }
 
+    fun testCredoOverAModuleWhoseConfigMiseCantReadSaysWhy() {
+        val folder = ModuleRootManager.getInstance(app("hub")).contentRoots.single().name
+        val mise = FakeToolManager().install(testRootDisposable)
+        mise.answer = { mise.unreadableConfig(it.resolve("mise.toml")) }
+        analysed(project)
+
+        val notice = runNotice(Credo::class)
+
+        assertEquals(
+            "Can't run 'mix credo': hub has no Elixir SDK. mise can't read $folder/mise.toml (line 2: invalid basic string, expected `\"`), " +
+                "so the plugin can't tell which versions it needs.",
+            StringUtil.unescapeXmlEntities(notice.content),
+        )
+        assertEquals("links", listOf("Open $folder/mise.toml", "Choose Elixir SDK..."), notice.actions.map { it.templateText })
+    }
+
     fun testCredoOverModulesRefusedForTwoCausesOffersTheLinksOfEach() {
         app("hub")
         on(app("alpha"), unpaired("Unpaired"))

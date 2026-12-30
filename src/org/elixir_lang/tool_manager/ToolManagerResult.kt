@@ -51,20 +51,27 @@ sealed interface ToolManagerResult {
     data class Failed(override val toolManagerName: String) : ToolManagerResult
 }
 
-/**
- * A config a tool manager won't read until the user trusts it.
- *
- * @param path  Its absolute path on the machine the tool manager runs on, for [ElixirToolManager.trust].
- * @param file  The file to open to read it, on this machine; null when there is none.
- */
-data class UntrustedConfig(val path: String, val file: Path?)
+/** A config that keeps a tool manager from giving its versions. */
+sealed interface BlockingConfig {
+    /** Its absolute path on the machine the tool manager runs on. */
+    val path: String
+
+    /** The file to open to read it, on this machine; null when there is none. */
+    val file: Path?
+}
+
+/** A config a tool manager won't read until the user trusts it, [path] being what [ElixirToolManager.trust] takes. */
+data class UntrustedConfig(override val path: String, override val file: Path?) : BlockingConfig
 
 /**
  * A config with a mistake its tool manager can't read past.
  *
- * @param path    Its absolute path on the machine the tool manager runs on.
- * @param file    The file to open to mend it, on this machine; null when there is none.
  * @param line    The mistake's line in it, from 1; null when the tool manager names none.
- * @param reason  What the tool manager says is wrong, as plain text.
+ * @param reason  What the tool manager says is wrong, as plain text to stand in a sentence.
  */
-data class UnreadableConfig(val path: String, val file: Path?, val line: Int?, val reason: String)
+data class UnreadableConfig(
+    override val path: String,
+    override val file: Path?,
+    val line: Int?,
+    val reason: String,
+) : BlockingConfig

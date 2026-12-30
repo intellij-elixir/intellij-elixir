@@ -359,6 +359,16 @@ class ProviderTest : HeavyTestCase() {
         assertEquals(listOf("Trust folder in mise", "Open ${file.parent.name}/mise.toml", CHOOSE), panel.links)
     }
 
+    fun testAConfigMiseCantReadIsToldInTheBanner() {
+        val mise = FakeToolManager()
+        val file = filePinnedBy(mise) { answer = { unreadableConfig(it.resolve("mise.toml"), reason = "expected `<b>`") } }
+
+        val panel = banner(project, file)
+
+        assertEquals("hub has no Elixir SDK. mise can't read ${file.parent.name}/mise.toml (line 2: expected `<b>`), so the plugin can't tell which versions it needs.", panel.text)
+        assertEquals(listOf("Open ${file.parent.name}/mise.toml", CHOOSE), panel.links)
+    }
+
     fun testConfigureFromInAnUmbrellasFileConfiguresTheAppsSplitFromItToo() = assertConfiguresEveryAppFrom("banner.ex")
 
     fun testConfigureFromInAnUnsplitAppsFileConfiguresTheAppsSplitFromItsUmbrellaToo() =

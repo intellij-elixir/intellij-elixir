@@ -57,14 +57,23 @@ class MiseToolManager : ElixirToolManager {
         /** Stable persistence key - do not rename after first release. */
         const val NAME = MiseEnvironment.NAME
 
+        private const val ERROR_PREFIX = "error: "
+
+        /** A full stop, but not one inside a quoted version: an even number of quotes follows it. */
+        private val SENTENCE_END = Regex("""\.(?=\s|$)(?=(?:[^"]*"[^"]*")*[^"]*$)""")
+
+        /** [result] as an error of [contentRoot], its reason cut to the first sentence, without mise's mark or a full stop. */
         @VisibleForTesting
         @RequiresBackgroundThread
-        internal fun unreadableConfigError(result: MiseResult.UnreadableConfig, contentRoot: Path): ToolManagerResult.Error =
-            ToolManagerResult.Error(
+        internal fun unreadableConfigError(result: MiseResult.UnreadableConfig, contentRoot: Path): ToolManagerResult.Error {
+            val reason = result.reason.removePrefix(ERROR_PREFIX).split(SENTENCE_END, limit = 2).first()
+            val config = Mise.unreadableConfig(result.copy(reason = reason), contentRoot)
+            return ToolManagerResult.Error(
                 NAME,
-                StringUtil.escapeXmlEntities(result.reason),
-                unreadableConfig = Mise.unreadableConfig(result, contentRoot),
+                StringUtil.escapeXmlEntities(reason),
+                unreadableConfig = config,
             )
+        }
 
         internal fun untrustedConfigDescription(configFilePath: String): String =
             "Config file '${StringUtil.escapeXmlEntities(configFilePath)}' is not trusted. " +

@@ -1,10 +1,13 @@
 package org.elixir_lang.tool_manager.mise
 
-import com.intellij.testFramework.UsefulTestCase
-import com.intellij.util.ThrowableRunnable
-import org.elixir_lang.junit.logs.UnexpectedLogs
+import org.elixir_lang.junit.LightTestCase
+import org.elixir_lang.mise.MiseResult
+import java.nio.file.Path
 
-class MiseToolManagerTest : UsefulTestCase() {
+class MiseToolManagerTest : LightTestCase() {
+    /** [MiseToolManager] runs off the EDT. */
+    override fun runInDispatchThread(): Boolean = false
+
     /** The description is HTML the widget shows as is, so the config path it names is escaped here. */
     fun testTheUntrustedConfigHintEscapesItsPathAndKeepsItsMarkup() {
         val description = MiseToolManager.untrustedConfigDescription("/home/u/a<b>/mise.toml")
@@ -13,7 +16,20 @@ class MiseToolManagerTest : UsefulTestCase() {
         assertTrue(description, description.contains("<code>mise trust</code>"))
     }
 
-    override fun runBare(testRunnable: ThrowableRunnable<Throwable>) {
-        UnexpectedLogs.failOnUnexpectedLogs { super.runBare(testRunnable) }
+    /** A notice's words stand around the reason, which mise words as an error of its own. */
+    fun testAnUnreadableConfigsReasonIsItsFirstSentenceWithoutMisesMarkOrFullStop() {
+        val reasons = mapOf(
+            "invalid basic string, expected `\"`" to "invalid basic string, expected `\"`",
+            "error: Variable `nosuch` is not defined. Available variables: cwd, env" to "Variable `nosuch` is not defined",
+            "duplicate key." to "duplicate key",
+            "invalid tool version \"1.20.4 \": contains forbidden character ' '" to "invalid tool version \"1.20.4 \": contains forbidden character ' '",
+            "invalid tool version \"1. 20\": contains forbidden character ' '" to "invalid tool version \"1. 20\": contains forbidden character ' '",
+            "failed read_to_string: ~/hub/mise.toml: denied" to "failed read_to_string: ~/hub/mise.toml: denied",
+        )
+
+        assertEquals(reasons.values.toList(), reasons.keys.map { error(it).unreadableConfig?.reason })
     }
+
+    private fun error(reason: String) =
+        MiseToolManager.unreadableConfigError(MiseResult.UnreadableConfig("/project/hub/mise.toml", 2, reason), Path.of("/project/hub"))
 }
