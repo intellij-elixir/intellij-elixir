@@ -436,6 +436,10 @@
 
 ### Bug Fixes
 
+- [#5278](https://github.com/intellij-elixir/intellij-elixir/pull/5278) [@sh41](https://github.com/sh41)
+  - **A Mix project created, copied, moved or attached while a project is open gets its own module.** Fixes [#5157](https://github.com/intellij-elixir/intellij-elixir/issues/5157).
+  - As an umbrella opens, its apps keep their dependencies, and an SDK you pick for them is saved at once.
+  - An umbrella app in a folder named `assets` gets its own module, and an import no longer offers the Mix projects in a nested project's `tests` or `config`.
 - [#5283](https://github.com/intellij-elixir/intellij-elixir/pull/5283) [@sh41](https://github.com/sh41)
   - **Ctrl-Click on the action of a `live` route goes to where the LiveView handles it, with "Run the expander" on.** `:edit` in `live "/posts/:id/edit", PostLive.Form, :edit` leads to the `apply_action` and `save_post` clauses that take `:edit`, and to any `=`, `==`, `!=`, `in`, `case` or map pattern that checks `live_action` for it. Where the LiveView's code never reads the action, it leads to the `mount/3` that runs for the route. Refs [#5048](https://github.com/intellij-elixir/intellij-elixir/issues/5048).
   - **`~p` completion writes routes with an escaped `:` or `*`, or a glob after a prefix, as they match.** `/a\:b` is written `/a:b`, and `/f/pre*rest` is written `/f/pre#{}`. Refs [#5048](https://github.com/intellij-elixir/intellij-elixir/issues/5048).
