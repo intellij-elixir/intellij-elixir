@@ -24,7 +24,6 @@ import org.elixir_lang.psi.call.name.Function.UNQUOTE_SPLICING
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.identifierName
 import org.elixir_lang.psi.impl.stripAccessExpression
-import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.*
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 
@@ -216,8 +215,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
                         highlightTypesAndTypeParameterUsages(
                             rightOperand,
                             typeParameterNameSet,
-                            annotationHolder,
-                            ElixirSyntaxHighlighter.TYPE
+                            annotationHolder
                         )
                     } else {
                         null
@@ -262,8 +260,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
                         val quotableKeywordValue = quotableKeywordPair.keywordValue
                         highlightTypesAndTypeParameterUsages(
                             quotableKeywordValue, emptySet<String>(),
-                            annotationHolder,
-                            ElixirSyntaxHighlighter.TYPE
+                            annotationHolder
                         )
                     }
                     // Otherwise, allow the normal, non-type highlighting
@@ -302,8 +299,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
 
                     highlightTypesAndTypeParameterUsages(
                         argument.noParenthesesOneArgument, emptySet<String>(),
-                        annotationHolder,
-                        ElixirSyntaxHighlighter.TYPE
+                        annotationHolder
                     )
                 }
                 // typing like `@type S`
@@ -340,8 +336,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
                 highlightTypesAndTypeTypeParameterDeclarations(
                     arguments,
                     typeParameterNameSet,
-                    annotationHolder,
-                    ElixirSyntaxHighlighter.TYPE
+                    annotationHolder
                 )
             }
         } else {
@@ -367,14 +362,13 @@ internal class ModuleAttribute : Annotator, DumbAware {
         alias: ElixirAlias,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        typeTextAttributesKey: TextAttributesKey,
     ) {
         val name = alias.name
 
         val textAttributesKey = if (typeParameterNameSet.contains(name)) {
             ElixirSyntaxHighlighter.TYPE_PARAMETER
         } else {
-            typeTextAttributesKey
+            ElixirSyntaxHighlighter.TYPE
         }
 
         Highlighter.highlight(annotationHolder, alias.textRange, textAttributesKey)
@@ -384,14 +378,13 @@ internal class ModuleAttribute : Annotator, DumbAware {
         psiElement: ElixirUnmatchedUnqualifiedNoArgumentsCall,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        typeTextAttributesKey: TextAttributesKey,
     ) {
         val name = typeParameterName(psiElement)
 
         val textAttributesKey = if (typeParameterNameSet.contains(name)) {
             ElixirSyntaxHighlighter.TYPE_PARAMETER
         } else {
-            typeTextAttributesKey
+            ElixirSyntaxHighlighter.TYPE
         }
 
         Highlighter.highlight(annotationHolder, psiElement.textRange, textAttributesKey)
@@ -401,14 +394,12 @@ internal class ModuleAttribute : Annotator, DumbAware {
         typeOperation: ElixirUnmatchedTypeOperation,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        typeTextAttributesKey: TextAttributesKey,
     ) {
         typeOperation.leftOperand()?.let {
             highlightTypesAndTypeTypeParameterDeclarations(
                 it,
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
         }
     }
@@ -417,15 +408,13 @@ internal class ModuleAttribute : Annotator, DumbAware {
         psiElement: PsiElement,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        typeTextAttributesKey: TextAttributesKey,
     ) {
         when (psiElement) {
             is ElixirAccessExpression, is ElixirList, is ElixirTuple -> {
                 highlightTypesAndTypeTypeParameterDeclarations(
                     psiElement.children,
                     typeParameterNameSet,
-                    annotationHolder,
-                    typeTextAttributesKey
+                    annotationHolder
                 )
             }
 
@@ -433,8 +422,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
                 highlightTypesAndTypeTypeParameterDeclarations(
                     psiElement,
                     typeParameterNameSet,
-                    annotationHolder,
-                    typeTextAttributesKey
+                    annotationHolder
                 )
             }
 
@@ -442,8 +430,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
                 highlightTypesAndTypeTypeParameterDeclarations(
                     psiElement,
                     typeParameterNameSet,
-                    annotationHolder,
-                    typeTextAttributesKey
+                    annotationHolder
                 )
             }
 
@@ -451,8 +438,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
                 highlightTypesAndTypeTypeParameterDeclarations(
                     psiElement,
                     typeParameterNameSet,
-                    annotationHolder,
-                    typeTextAttributesKey
+                    annotationHolder
                 )
             }
 
@@ -462,8 +448,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
                 highlightTypesAndTypeParameterUsages(
                     psiElement,
                     typeParameterNameSet,
-                    annotationHolder,
-                    typeTextAttributesKey
+                    annotationHolder
                 )
             }
 
@@ -476,14 +461,12 @@ internal class ModuleAttribute : Annotator, DumbAware {
         psiElements: Array<PsiElement>,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        typeTextAttributesKey: TextAttributesKey,
     ) {
         for (psiElement in psiElements) {
             highlightTypesAndTypeTypeParameterDeclarations(
                 psiElement,
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
         }
     }
@@ -497,8 +480,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
             highlightTypesAndTypeTypeParameterDeclarations(
                 psiElement,
                 typeParameterNameSet,
-                annotationHolder,
-                ElixirSyntaxHighlighter.TYPE
+                annotationHolder
             )
         }
     }
@@ -515,79 +497,32 @@ internal class ModuleAttribute : Annotator, DumbAware {
         leftMostFunctionNameTextAttributesKey: TextAttributesKey,
     ) {
         atUnqualifiedNoParenthesesCall.argument?.let { argument ->
-            if (argument is When) {
-                val rightOperand: PsiElement? = argument.rightOperand()
-                val typeParameterNameSet: Set<String?> = rightOperand?.let { specificationTypeParameterNameSet(it) } ?: emptySet<String>()
+            val restrictions = (argument as? When)?.rightOperand()
+            val typeParameterNameSet = restrictions?.let(::specificationTypeParameterNameSet) ?: emptySet()
 
-                when (val leftOperand: PsiElement? = argument.leftOperand()) {
-                    is Type -> {
-                        leftOperand.leftOperand()?.let { typeOperationLeftOperand ->
-                            val strippedTypeOperationLeftOperand =
-                                typeOperationLeftOperand.stripAccessExpressionAndParentheses()
+            CallDefinitionSpecification.head(atUnqualifiedNoParenthesesCall)?.let { head ->
+                highlightSpecification(
+                    head,
+                    annotationHolder,
+                    leftMostFunctionNameTextAttributesKey,
+                    typeParameterNameSet
+                )
+            }
 
-                            if (strippedTypeOperationLeftOperand is Call) {
-                                highlightSpecification(
-                                    strippedTypeOperationLeftOperand,
-                                    annotationHolder,
-                                    leftMostFunctionNameTextAttributesKey,
-                                    leftMostFunctionNameTextAttributesKey,
-                                    typeParameterNameSet
-                                )
-                            }
-                        }
+            CallDefinitionSpecification.definition(atUnqualifiedNoParenthesesCall)?.let { returnType ->
+                highlightTypesAndTypeParameterUsages(
+                    returnType,
+                    typeParameterNameSet,
+                    annotationHolder
+                )
+            }
 
-                        leftOperand.rightOperand()?.let { matchedTypeOperationRightOperand ->
-                            highlightTypesAndTypeParameterUsages(
-                                matchedTypeOperationRightOperand,
-                                typeParameterNameSet,
-                                annotationHolder,
-                                ElixirSyntaxHighlighter.TYPE
-                            )
-                        }
-                    }
-
-                    is Call -> {
-                        highlightSpecification(
-                            leftOperand,
-                            annotationHolder,
-                            leftMostFunctionNameTextAttributesKey,
-                            leftMostFunctionNameTextAttributesKey,
-                            typeParameterNameSet
-                        )
-                    }
-
-                    // Anything else is not a specification head the annotator colours
-                    else -> Unit
-                }
-
-                if (rightOperand != null) {
-                    highlightTypesAndSpecificationTypeParameterDeclarations(
-                        rightOperand,
-                        typeParameterNameSet,
-                        annotationHolder,
-                        ElixirSyntaxHighlighter.TYPE
-                    )
-                } else {
-                    null
-                }
-            } else {
-                CallDefinitionSpecification.head(atUnqualifiedNoParenthesesCall)?.let { head ->
-                    highlightSpecification(
-                        head,
-                        annotationHolder,
-                        leftMostFunctionNameTextAttributesKey,
-                        ElixirSyntaxHighlighter.TYPE,
-                        emptySet()
-                    )
-                }
-                (argument as? Type)?.rightOperand()?.let { rightOperand ->
-                    highlightTypesAndTypeParameterUsages(
-                        rightOperand,
-                        emptySet<String>(),
-                        annotationHolder,
-                        ElixirSyntaxHighlighter.TYPE
-                    )
-                }
+            restrictions?.let {
+                highlightTypesAndSpecificationTypeParameterDeclarations(
+                    it,
+                    typeParameterNameSet,
+                    annotationHolder
+                )
             }
         }
     }
@@ -596,7 +531,6 @@ internal class ModuleAttribute : Annotator, DumbAware {
         call: Call,
         annotationHolder: AnnotationHolder,
         leftMostFunctionNameTextAttributesKey: TextAttributesKey,
-        leftMostFunctionArgumentsTextAttributesKey: TextAttributesKey,
         typeParameterNameSet: Set<String?>,
     ) {
         call.functionNameElement()?.let {
@@ -611,16 +545,14 @@ internal class ModuleAttribute : Annotator, DumbAware {
             highlightTypesAndTypeParameterUsages(
                 it.map { element -> element!! },
                 typeParameterNameSet,
-                annotationHolder,
-                leftMostFunctionArgumentsTextAttributesKey
+                annotationHolder
             )
         }
         call.secondaryArguments()?.let {
             highlightTypesAndTypeParameterUsages(
                 it.map { element -> element!! },
                 typeParameterNameSet,
-                annotationHolder,
-                leftMostFunctionArgumentsTextAttributesKey
+                annotationHolder
             )
         }
     }
@@ -629,7 +561,6 @@ internal class ModuleAttribute : Annotator, DumbAware {
         quotableKeywordPair: QuotableKeywordPair,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        typeTextAttributesKey: TextAttributesKey,
     ) {
         val keywordKey: PsiElement = quotableKeywordPair.keywordKey
 
@@ -639,16 +570,14 @@ internal class ModuleAttribute : Annotator, DumbAware {
             highlightTypesAndTypeParameterUsages(
                 keywordKey,
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
         }
 
         highlightTypesAndTypeParameterUsages(
             quotableKeywordPair.keywordValue,
             typeParameterNameSet,
-            annotationHolder,
-            typeTextAttributesKey
+            annotationHolder
         )
     }
 
@@ -660,7 +589,6 @@ internal class ModuleAttribute : Annotator, DumbAware {
         type: Type,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        typeTextAttributesKey: TextAttributesKey,
     ) {
         type.leftOperand()?.let {
             if (typeParameterNameSet.contains(typeParameterName(it))) {
@@ -669,8 +597,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
                 highlightTypesAndTypeParameterUsages(
                     it,
                     typeParameterNameSet,
-                    annotationHolder,
-                    typeTextAttributesKey
+                    annotationHolder
                 )
             }
         }
@@ -679,8 +606,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
             highlightTypesAndTypeParameterUsages(
                 it,
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
         }
     }
@@ -689,15 +615,13 @@ internal class ModuleAttribute : Annotator, DumbAware {
         psiElement: PsiElement,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        typeTextAttributesKey: TextAttributesKey,
     ) {
         when (psiElement) {
             is ElixirAccessExpression, is ElixirKeywords, is ElixirList, is ElixirNoParenthesesKeywords -> {
                 highlightTypesAndSpecificationTypeParameterDeclarations(
                     psiElement.children,
                     typeParameterNameSet,
-                    annotationHolder,
-                    typeTextAttributesKey
+                    annotationHolder
                 )
             }
 
@@ -705,8 +629,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
                 highlightTypesAndSpecificationTypeParameterDeclarations(
                     psiElement,
                     typeParameterNameSet,
-                    annotationHolder,
-                    typeTextAttributesKey
+                    annotationHolder
                 )
             }
 
@@ -714,8 +637,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
                 highlightTypesAndSpecificationTypeParameterDeclarations(
                     psiElement,
                     typeParameterNameSet,
-                    annotationHolder,
-                    typeTextAttributesKey
+                    annotationHolder
                 )
             }
 
@@ -736,14 +658,12 @@ internal class ModuleAttribute : Annotator, DumbAware {
         psiElements: Array<PsiElement>,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        typeTextAttributesKey: TextAttributesKey,
     ) {
         for (psiElement in psiElements) {
             highlightTypesAndSpecificationTypeParameterDeclarations(
                 psiElement,
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
         }
     }
@@ -767,13 +687,11 @@ internal class ModuleAttribute : Annotator, DumbAware {
         arguments: Arguments,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        textAttributesKey: TextAttributesKey,
     ) {
         highlightTypesAndTypeParameterUsages(
             arguments.arguments(),
             typeParameterNameSet,
-            annotationHolder,
-            textAttributesKey
+            annotationHolder
         )
     }
 
@@ -808,13 +726,11 @@ internal class ModuleAttribute : Annotator, DumbAware {
         mapOperation: ElixirMapOperation,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        typeTextAttributesKey: TextAttributesKey,
     ) {
         highlightTypesAndTypeParameterUsages(
             mapOperation.mapArguments,
             typeParameterNameSet,
-            annotationHolder,
-            typeTextAttributesKey
+            annotationHolder
         )
     }
 
@@ -822,15 +738,13 @@ internal class ModuleAttribute : Annotator, DumbAware {
         mapUpdateArguments: ElixirMapUpdateArguments,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        typeTextAttributesKey: TextAttributesKey,
     ) {
         for (child in mapUpdateArguments.children) {
             if (child !is Operator) {
                 highlightTypesAndTypeParameterUsages(
                     child,
                     typeParameterNameSet,
-                    annotationHolder,
-                    typeTextAttributesKey
+                    annotationHolder
                 )
             }
         }
@@ -840,7 +754,6 @@ internal class ModuleAttribute : Annotator, DumbAware {
         stabOperation: ElixirStabOperation,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        typeTextAttributesKey: TextAttributesKey,
     ) {
         val stabParenthesesSignature = stabOperation.stabParenthesesSignature
 
@@ -848,16 +761,14 @@ internal class ModuleAttribute : Annotator, DumbAware {
             highlightTypesAndTypeParameterUsages(
                 stabParenthesesSignature,
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
         } else {
             stabOperation.stabNoParenthesesSignature?.let {
                 highlightTypesAndTypeParameterUsages(
                     it,
                     typeParameterNameSet,
-                    annotationHolder,
-                    typeTextAttributesKey
+                    annotationHolder
                 )
             }
         }
@@ -866,8 +777,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
             highlightTypesAndTypeParameterUsages(
                 it,
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
         }
     }
@@ -876,7 +786,6 @@ internal class ModuleAttribute : Annotator, DumbAware {
         stabParenthesesSignature: ElixirStabParenthesesSignature,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        typeTextAttributesKey: TextAttributesKey,
     ) {
         val children = stabParenthesesSignature.children
 
@@ -884,8 +793,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
             highlightTypesAndTypeParameterUsages(
                 children[0],
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
         }
     }
@@ -894,10 +802,9 @@ internal class ModuleAttribute : Annotator, DumbAware {
         structOperation: ElixirStructOperation,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        typeTextAttributesKey: TextAttributesKey,
     ) {
         structOperation.mapArguments?.let {
-            highlightTypesAndTypeParameterUsages(it, typeParameterNameSet, annotationHolder, typeTextAttributesKey)
+            highlightTypesAndTypeParameterUsages(it, typeParameterNameSet, annotationHolder)
         }
     }
 
@@ -905,22 +812,19 @@ internal class ModuleAttribute : Annotator, DumbAware {
         infix: Infix,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        typeTextAttributesKey: TextAttributesKey,
     ) {
         infix.leftOperand()?.let {
             highlightTypesAndTypeParameterUsages(
                 it,
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
         }
         infix.rightOperand()?.let {
             highlightTypesAndTypeParameterUsages(
                 it,
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
         }
     }
@@ -929,14 +833,12 @@ internal class ModuleAttribute : Annotator, DumbAware {
         psiElement: PsiElement,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        typeTextAttributesKey: TextAttributesKey,
     ) {
         when (psiElement) {
             is Arguments -> highlightTypesAndTypeParameterUsages(
                 psiElement,
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
 
             is ElixirAccessExpression,
@@ -957,8 +859,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
             -> highlightTypesAndTypeParameterUsages(
                 psiElement.children,
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
 
             is ElixirDecimalFloat -> highlightTypesAndTypeParameterUsages(
@@ -969,15 +870,13 @@ internal class ModuleAttribute : Annotator, DumbAware {
             is ElixirMapOperation -> highlightTypesAndTypeParameterUsages(
                 psiElement,
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
 
             is ElixirMapUpdateArguments -> highlightTypesAndTypeParameterUsages(
                 psiElement,
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
 
             is ElixirRelativeIdentifier,
@@ -988,7 +887,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
                 val textAttributesKey: TextAttributesKey = if (typeParameterNameSet.contains(name)) {
                     ElixirSyntaxHighlighter.TYPE_PARAMETER
                 } else {
-                    typeTextAttributesKey
+                    ElixirSyntaxHighlighter.TYPE
                 }
                 Highlighter.highlight(annotationHolder, psiElement.textRange, textAttributesKey)
             }
@@ -996,22 +895,19 @@ internal class ModuleAttribute : Annotator, DumbAware {
             is ElixirStabParenthesesSignature -> highlightTypesAndTypeParameterUsages(
                 psiElement,
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
 
             is ElixirStabOperation -> highlightTypesAndTypeParameterUsages(
                 psiElement,
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
 
             is ElixirStructOperation -> highlightTypesAndTypeParameterUsages(
                 psiElement,
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
 
             is ElixirLine,
@@ -1045,43 +941,37 @@ internal class ModuleAttribute : Annotator, DumbAware {
             is Infix -> highlightTypesAndTypeParameterUsages(
                 psiElement,
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
 
             is QualifiedParenthesesCall<*> -> highlightTypesAndTypeParameterUsages(
                 psiElement,
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
 
             is QualifiedAlias -> highlightTypesAndTypeParameterUsages(
                 psiElement,
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
 
             is QualifiedNoArgumentsCall<*> -> highlightTypesAndTypeParameterUsages(
                 psiElement,
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
 
             is QualifiedNoParenthesesCall<*> -> highlightTypesAndTypeParameterUsages(
                 psiElement,
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
 
             is UnqualifiedNoParenthesesCall<*> -> highlightTypesAndTypeParameterUsages(
                 psiElement,
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
 
             is UnqualifiedParenthesesCall<*> -> {
@@ -1091,8 +981,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
                     highlightTypesAndTypeParameterUsages(
                         psiElement,
                         typeParameterNameSet,
-                        annotationHolder,
-                        typeTextAttributesKey
+                        annotationHolder
                     )
                 }
             }
@@ -1100,8 +989,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
             is DotCall<*> -> highlightTypesAndTypeParameterUsages(
                 psiElement,
                 typeParameterNameSet,
-                annotationHolder,
-                typeTextAttributesKey
+                annotationHolder
             )
 
             // Anything else is not a type the annotator colours
@@ -1113,10 +1001,9 @@ internal class ModuleAttribute : Annotator, DumbAware {
         psiElements: Array<PsiElement>,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        textAttributesKey: TextAttributesKey,
     ) {
         for (psiElement in psiElements) {
-            highlightTypesAndTypeParameterUsages(psiElement, typeParameterNameSet, annotationHolder, textAttributesKey)
+            highlightTypesAndTypeParameterUsages(psiElement, typeParameterNameSet, annotationHolder)
         }
     }
 
@@ -1124,10 +1011,9 @@ internal class ModuleAttribute : Annotator, DumbAware {
         psiElements: List<PsiElement>,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        textAttributesKey: TextAttributesKey,
     ) {
         for (psiElement in psiElements) {
-            highlightTypesAndTypeParameterUsages(psiElement, typeParameterNameSet, annotationHolder, textAttributesKey)
+            highlightTypesAndTypeParameterUsages(psiElement, typeParameterNameSet, annotationHolder)
         }
     }
 
@@ -1135,19 +1021,16 @@ internal class ModuleAttribute : Annotator, DumbAware {
         qualifiedAlias: QualifiedAlias,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        textAttributesKey: TextAttributesKey,
     ) {
         highlightTypesAndTypeParameterUsages(
             qualifiedAlias.firstChild,
             typeParameterNameSet,
-            annotationHolder,
-            textAttributesKey
+            annotationHolder
         )
         highlightTypesAndTypeParameterUsages(
             qualifiedAlias.lastChild,
             typeParameterNameSet,
-            annotationHolder,
-            textAttributesKey
+            annotationHolder
         )
     }
 
@@ -1155,19 +1038,16 @@ internal class ModuleAttribute : Annotator, DumbAware {
         qualifiedNoArgumentsCall: QualifiedNoArgumentsCall<*>,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        textAttributesKey: TextAttributesKey,
     ) {
         highlightTypesAndTypeParameterUsages(
             qualifiedNoArgumentsCall.firstChild,
             typeParameterNameSet,
-            annotationHolder,
-            textAttributesKey
+            annotationHolder
         )
         highlightTypesAndTypeParameterUsages(
             qualifiedNoArgumentsCall.relativeIdentifier,
             typeParameterNameSet,
-            annotationHolder,
-            textAttributesKey
+            annotationHolder
         )
     }
 
@@ -1175,25 +1055,21 @@ internal class ModuleAttribute : Annotator, DumbAware {
         qualifiedNoParenthesesCall: QualifiedNoParenthesesCall<*>,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        textAttributesKey: TextAttributesKey,
     ) {
         highlightTypesAndTypeParameterUsages(
             qualifiedNoParenthesesCall.firstChild,
             typeParameterNameSet,
-            annotationHolder,
-            textAttributesKey
+            annotationHolder
         )
         highlightTypesAndTypeParameterUsages(
             qualifiedNoParenthesesCall.relativeIdentifier,
             typeParameterNameSet,
-            annotationHolder,
-            textAttributesKey
+            annotationHolder
         )
         highlightTypesAndTypeParameterUsages(
             qualifiedNoParenthesesCall.primaryArguments(),
             typeParameterNameSet,
-            annotationHolder,
-            textAttributesKey
+            annotationHolder
         )
     }
 
@@ -1201,32 +1077,27 @@ internal class ModuleAttribute : Annotator, DumbAware {
         qualifiedParenthesesCall: QualifiedParenthesesCall<*>,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        textAttributesKey: TextAttributesKey,
     ) {
         highlightTypesAndTypeParameterUsages(
             qualifiedParenthesesCall.firstChild,
             typeParameterNameSet,
-            annotationHolder,
-            textAttributesKey
+            annotationHolder
         )
         highlightTypesAndTypeParameterUsages(
             qualifiedParenthesesCall.relativeIdentifier,
             typeParameterNameSet,
-            annotationHolder,
-            textAttributesKey
+            annotationHolder
         )
         highlightTypesAndTypeParameterUsages(
             qualifiedParenthesesCall.primaryArguments(),
             typeParameterNameSet,
-            annotationHolder,
-            textAttributesKey
+            annotationHolder
         )
         qualifiedParenthesesCall.secondaryArguments()?.let {
             highlightTypesAndTypeParameterUsages(
                 it.map { element -> element!! },
                 typeParameterNameSet,
-                annotationHolder,
-                textAttributesKey
+                annotationHolder
             )
         }
     }
@@ -1235,19 +1106,17 @@ internal class ModuleAttribute : Annotator, DumbAware {
         unqualifiedNoParenthesesCall: UnqualifiedNoParenthesesCall<*>,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        typeTextAttributesKey: TextAttributesKey,
     ) {
         val functionNameElement = unqualifiedNoParenthesesCall.functionNameElement()
 
         if (functionNameElement != null) {
-            Highlighter.highlight(annotationHolder, functionNameElement.textRange, typeTextAttributesKey)
+            Highlighter.highlight(annotationHolder, functionNameElement.textRange, ElixirSyntaxHighlighter.TYPE)
             for (psiElement in unqualifiedNoParenthesesCall.primaryArguments()) {
                 if (psiElement != null) {
                     highlightTypesAndTypeParameterUsages(
                         psiElement,
                         typeParameterNameSet,
-                        annotationHolder,
-                        typeTextAttributesKey
+                        annotationHolder
                     )
                 }
             }
@@ -1260,21 +1129,19 @@ internal class ModuleAttribute : Annotator, DumbAware {
         unqualifiedParenthesesCall: UnqualifiedParenthesesCall<*>,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        typeTextAttributesKey: TextAttributesKey,
     ) {
         if (!unqualifiedParenthesesCall.isCalling(KERNEL, Function.UNQUOTE, 1)) {
             val functionNameElement = unqualifiedParenthesesCall.functionNameElement()
 
             if (functionNameElement != null) {
-                Highlighter.highlight(annotationHolder, functionNameElement.textRange, typeTextAttributesKey)
+                Highlighter.highlight(annotationHolder, functionNameElement.textRange, ElixirSyntaxHighlighter.TYPE)
 
                 for (psiElement in unqualifiedParenthesesCall.primaryArguments()) {
                     if (psiElement != null) {
                         highlightTypesAndTypeParameterUsages(
                             psiElement,
                             typeParameterNameSet,
-                            annotationHolder,
-                            typeTextAttributesKey
+                            annotationHolder
                         )
                     }
                 }
@@ -1286,8 +1153,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
                         highlightTypesAndTypeParameterUsages(
                             it,
                             typeParameterNameSet,
-                            annotationHolder,
-                            typeTextAttributesKey
+                            annotationHolder
                         )
                     }
                     ?: return
@@ -1301,21 +1167,18 @@ internal class ModuleAttribute : Annotator, DumbAware {
         dotCall: DotCall<*>,
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
-        textAttributesKey: TextAttributesKey,
     ) {
         highlightTypesAndTypeParameterUsages(
             dotCall.firstChild,
             typeParameterNameSet,
-            annotationHolder,
-            textAttributesKey
+            annotationHolder
         )
 
         for (parenthesesArguments in dotCall.parenthesesArgumentsList) {
             highlightTypesAndTypeParameterUsages(
                 parenthesesArguments.arguments(),
                 typeParameterNameSet,
-                annotationHolder,
-                textAttributesKey
+                annotationHolder
             )
         }
     }

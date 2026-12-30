@@ -130,6 +130,11 @@ class CallDefinitionSpecification(
         @RequiresReadLock
         fun head(attribute: AtUnqualifiedNoParenthesesCall<*>): Call? = specification(attribute)?.let(::writtenHead)
 
+        /** What [attribute], a typespec, writes right of its `::`, `null` where that isn't typed yet. */
+        @RequiresReadLock
+        fun definition(attribute: AtUnqualifiedNoParenthesesCall<*>): PsiElement? =
+            (specification(attribute)?.let(::headOperation) as? Type)?.rightOperand()
+
         /** The `=` that [attribute], a typespec, writes where its `::` belongs, `null` where it writes none. */
         @RequiresReadLock
         fun matchForTypeOperator(attribute: AtUnqualifiedNoParenthesesCall<*>): Match? =
