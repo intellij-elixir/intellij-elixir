@@ -375,7 +375,7 @@ internal class ProjectModules(private val project: Project) {
         /** Each module whose body was running where the run read [file]. */
         fun modulesThatRead(file: VirtualFile): Set<CompiledIn> = fileReaders[file].orEmpty().mapTo(LinkedHashSet()) { it.module }
 
-        /** The code that read [file] and compiles it: a macro's call, which then parsed Elixir. */
+        /** The code that read [file] and compiles it: a macro's call, which then parsed Elixir or split a template's text. */
         fun compilersOf(file: VirtualFile): List<FileReader> =
             fileReaders[file].orEmpty().filter {
                 when (it.parser) {

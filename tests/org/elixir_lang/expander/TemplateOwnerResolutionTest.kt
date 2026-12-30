@@ -7,6 +7,7 @@ import com.intellij.openapi.project.RootsChangeRescanningInfo
 import com.intellij.openapi.roots.ex.ProjectRootManagerEx
 import com.intellij.openapi.util.EmptyRunnable
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
 import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
@@ -17,13 +18,14 @@ import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.heex.xml.HeexComponentTagNameProvider
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.config.caret
+import org.elixir_lang.psi.ElixirFile
 
 /**
  * A `.heex` template's components are the module's whose `embed_templates` read it, with "Run the expander" on and that
  * module's file held, wherever the template sits beside other modules' files. The modules are compiled against the
  * Phoenix project [PhoenixRouterFixture.demo]'s dependencies; on a leg other than its lock's these tests assert nothing.
  */
-class TemplateOwnerResolutionTest : LegSdkFixtureTestCase() {
+class TemplateOwnerResolutionTest : DemoTemplateTestCase() {
     /** A template embedded by a module nested in another, both defining its component, resolves it in the inner one. */
     fun testATemplateOfANestedModuleResolvesItsComponentInTheInnerModule() {
         demo() ?: return
@@ -163,8 +165,51 @@ class TemplateOwnerResolutionTest : LegSdkFixtureTestCase() {
         )
     }
 
-    /** The demo's dependencies as the module's, and the expander on; `null` on a leg other than its lock's. */
-    private fun demo(): PhoenixRouterFixture.Compiled? = phoenixDemo()?.also { enableExpander(myFixture.testRootDisposable) }
+    /** A template with no Elixir in it, an empty one too, is its module's as any other is. */
+    fun testATemplateWithNoElixirInItHasAModule() {
+        demo() ?: return
+
+        assertHaveModules({ path, text -> demoFile(path, text) }, "html.heex") { "use Phoenix.Component\n  embed_templates \"$it/*\"" }
+    }
+
+    fun testATemplateWithNoElixirInItHasAModuleWhereAFunctionIsMadeFromIt() {
+        enableExpander(myFixture.testRootDisposable)
+
+        assertHaveModules({ path, text -> addTemplate(path, text).let { psi(path) } }, "eex") {
+            "require EEx\n  EEx.function_from_file(:def, :page, Path.expand(\"$it/page.eex\", __DIR__))"
+        }
+    }
+
+    /**
+     * Each of [TEXTS], put in a template by [put], is `Compiles`' where [compiling] in its body compiles the template in a
+     * folder, and stays so beside a module that only digests the file.
+     */
+    private fun assertHaveModules(put: (String, String) -> PsiFile, extension: String, compiling: (String) -> String) {
+        val modules = TEXTS.withIndex().flatMap { (at, text) ->
+            listOf(false, true).map { digested ->
+                val folder = "t${at}_$digested"
+                val path = "lib/$folder/page.$extension"
+                val template = put(path, text).virtualFile
+                if (text.isEmpty()) WriteAction.runAndWait<Throwable> { template.setBinaryContent(ByteArray(0)) }
+                held(put("lib/c_$folder.ex", "defmodule Compiles$at$digested do\n  ${compiling(folder)}\nend\n"))
+                if (digested) {
+                    held(put("lib/d_$folder.ex", "defmodule Digests$at do\n  @digest File.read!(Path.expand(\"$folder/page.$extension\", __DIR__))\nend\n"))
+                }
+
+                "[$text] digested $digested: ${moduleOf(path)}"
+            }
+        }
+
+        assertEquals(
+            TEXTS.withIndex().flatMap { (at, text) -> listOf(false, true).map { "[$text] digested $it: defmodule Compiles$at$it do" } }.joinToString("\n"),
+            modules.joinToString("\n"),
+        )
+    }
+
+    /** The first line of the module the template at [path] is compiled in. */
+    private fun moduleOf(path: String): String? = read {
+        (psi(path).viewProvider.getPsi(ElixirLanguage) as ElixirFile).viewModular()?.text?.lineSequence()?.first()
+    }
 
     /** [NESTED], embedded by `Outer.Inner` in `lib/outer.ex`, held; `Outer` and `Outer.Inner` each define `badge/1`. */
     private fun nested() {
@@ -234,5 +279,6 @@ class TemplateOwnerResolutionTest : LegSdkFixtureTestCase() {
     private companion object {
         const val NESTED = "lib/inner/page.html.heex"
         const val TEMPLATE = "<.badge />"
+        val TEXTS = listOf("<.badge />", "", "<%!-- c --%>", "<p>hi</p>", "<%# c %>", "<%= 1 %>", "{1}")
     }
 }

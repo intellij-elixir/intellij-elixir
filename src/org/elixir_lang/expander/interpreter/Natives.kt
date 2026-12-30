@@ -575,6 +575,9 @@ internal class Natives(private val evaluation: Evaluation) {
             },
             "Elixir.File" to reading { key, args -> if (key == "exists?/1" || key == "exists?/2") Answered(fileExists(args[0])) else RunsClauses },
             "Elixir.Path" to reading(Natives::path),
+            // Every EEx compile splits its text here, whatever the text holds.
+            "Elixir.EEx.Compiler" to splitting("tokenize/2"),
+            "Elixir.EEx.Tokenizer" to splitting("tokenize/4"),
             "elixir_import" to reading { key, args ->
                 if (key == "special_form/2") Answered(isSpecialForm(args[0], args[1])) else RunsClauses
             },
@@ -593,6 +596,14 @@ internal class Natives(private val evaluation: Evaluation) {
         /** A row whose functions may write what later code reads. */
         private fun writing(answer: Natives.(key: String, args: List<OtpErlangObject>) -> RowResult) =
             Row { key, args, _ -> answer(key, args) }
+
+        /** The row of a module of EEx's whose [splitter] alone, by its `name/arity`, splits a template's text to compile it. */
+        private fun splitting(splitter: String) =
+            Row({ function, arity -> "$function/$arity" == splitter }) { key, _, _ ->
+                if (key == splitter) evaluation.parses()
+
+                RunsClauses
+            }
 
         /**
          * [module]'s row: [answer], and [write] where that runs the clauses. Each of its functions but those that

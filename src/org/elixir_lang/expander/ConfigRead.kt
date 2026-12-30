@@ -425,7 +425,7 @@ internal fun sameRead(left: ConfigRead.Snapshot?, right: ConfigRead.Snapshot?): 
  * @property call where the call or statement that runs the code is
  */
 internal class FileReader(val module: ProjectModules.CompiledIn, val env: Env, val call: TextRange) {
-    /** What first parsed Elixir at [call] after the read, as code that compiles a template does; `null` where nothing did. */
+    /** What first parsed Elixir, or split a template's text, at [call] after the read, as code that compiles a template does; `null` where nothing did. */
     var parser: Parser? = null
 
     enum class Parser {
