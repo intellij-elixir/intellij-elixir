@@ -217,6 +217,8 @@ class ElixirLanguageFeatureTest : LightTestCase() {
             GET_ATTRIBUTE_DEFAULT_ONLY_UNSET to ("1.15.0-rc.0" to "1.15.0-rc.1"),
             MODULE_GET_LAST_ATTRIBUTE to ("1.15.0-rc.0" to "1.15.0-rc.1"),
             OVERRIDABLE_GUARDS_MODULE to ("1.20.0-rc.3" to "1.20.0-rc.4"),
+            DEFINES_TYPE_GUARDS_MODULE to ("1.13.4" to "1.14.0-rc.0"),
+            DEFINES_TYPE_GUARDS_DEFINITION to ("1.20.0-rc.3" to "1.20.0-rc.4"),
             GET_ATTRIBUTE_DEFAULT_FOR_REGISTERED to ("1.16.3" to "1.17.0-rc.0"),
             SUPER_TRACES_LOCAL_FUNCTION to ("1.18.3" to "1.18.4"),
             DEFSTRUCT_BIND_QUOTED to ("1.13.4" to "1.14.0-rc.0"),

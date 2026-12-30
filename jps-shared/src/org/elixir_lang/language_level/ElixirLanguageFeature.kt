@@ -1059,6 +1059,21 @@ enum class ElixirLanguageFeature(
     OVERRIDABLE_GUARDS_MODULE(sinceElixir = "1.20.0-rc.4"),
 
     /**
+     * `Module.defines_type?/2` guards its module with `is_atom/1`, which `Kernel.Typespec.defines_type?/2` refused before.
+     *
+     * `elixir-lang/elixir@f7cbee5e7` ("Export types in Module", #11464), first released in v1.14.0-rc.0.
+     */
+    DEFINES_TYPE_GUARDS_MODULE(sinceElixir = "1.14.0-rc.0"),
+
+    /**
+     * `Module.defines_type?/2` guards the type's name and arity, which `Kernel.Typespec.defines_type?/2` refused before.
+     *
+     * `elixir-lang/elixir@b77e65dd8` ("Improve funcion signatures and guard consistency in Module", #15215), first
+     * released in v1.20.0-rc.4.
+     */
+    DEFINES_TYPE_GUARDS_DEFINITION(sinceElixir = "1.20.0-rc.4"),
+
+    /**
      * `Module.get_attribute/3` gives its default for an attribute registered and never written.
      *
      * `elixir-lang/elixir@fb0356372` ("Return default value for persisted attributes"), first released in v1.17.0-rc.0.

@@ -318,6 +318,27 @@ class InjectedDefinitionTest : ExpanderSettingTestCase() {
         assertEquals("p/0 b.ex line 5 `@typep p :: term` | o/1 b.ex line 4 `@opaque o(a) :: {a}`", types("defmodule A do\n  use U\nend\n"))
     }
 
+    /** Where a protocol stops, whether it writes a `@type t` isn't known. */
+    fun testAProtocolsDefaultTypeIsPlacedAtTheProtocol() {
+        val expected = if (protocolsCompile(legLevel())) "t/0 a.ex line 1 `defprotocol P do`" else "unknown"
+
+        assertEquals(expected, types("defprotocol P do\n  def f(t)\nend\n", "Elixir.P"))
+    }
+
+    fun testAProtocolThatWritesItsTypeHoldsOnlyThatOne() {
+        assertEquals(
+            "t/0 a.ex line 2 `@type t :: atom`" + if (protocolsCompile(legLevel())) "" else " | unknown",
+            types("defprotocol P do\n  @type t :: atom\n  def f(t)\nend\n", "Elixir.P"),
+        )
+    }
+
+    fun testATypeWrittenWhereNoneIsDefinedIsRecorded() {
+        assertEquals(
+            "t/0 a.ex line 3 `@type t :: term`",
+            types("defmodule A do\n  if not Module.defines_type?(__MODULE__, {:t, 0}) do\n    @type t :: term\n  end\nend\n"),
+        )
+    }
+
     fun testAStoppedModuleKeepsTheTypesAboveTheStop() {
         add(
             "b.ex",
@@ -819,11 +840,11 @@ class InjectedDefinitionTest : ExpanderSettingTestCase() {
         }.joinToString(" | ")
 
     /**
-     * The types `A` of `a.ex`, holding [code], defines, each as `<name>/<arity> <file> line <n> `<first line>``, `|`-separated, then `unknown`
+     * The types [name] of `a.ex`, holding [code], defines, each as `<name>/<arity> <file> line <n> `<first line>``, `|`-separated, then `unknown`
      * where it may define others.
      */
-    private fun types(code: String): String =
-        moduleOf(code).attributes.run {
+    private fun types(code: String, name: String = "Elixir.A"): String =
+        moduleOf(code, name).attributes.run {
             val known = types.map { head ->
                 val place = head.injected?.place ?: Place.Written(null, head.at.meta.origin)
 

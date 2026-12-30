@@ -11955,10 +11955,12 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                   def open(mod), do: Module.put_attribute(mod, :r_open, Module.open?(mod))
                   def definitions(mod), do: Module.put_attribute(mod, :r_definitions, Module.definitions_in(mod))
                   def overridable(mod), do: Module.put_attribute(mod, :r_overridable, Module.overridable?(mod, {:defined, 0}))
+                  def type(mod), do: Module.put_attribute(mod, :r_type, Module.defines_type?(mod, {:t, 0}))
                 end
 
                 defmodule {row}.U do
                   @g_put 5
+                  @type t :: integer
                   def defined, do: 1
                   {row}.W.get(__MODULE__)
                   {row}.W.has(__MODULE__)
@@ -11966,7 +11968,8 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                   {row}.W.open(__MODULE__)
                   {row}.W.definitions(__MODULE__)
                   {row}.W.overridable(__MODULE__)
-                  def r, do: {@r_get, @r_has, @r_defines, @r_open, @r_definitions, @r_overridable}
+                  {row}.W.type(__MODULE__)
+                  def r, do: {@r_get, @r_has, @r_defines, @r_open, @r_definitions, @r_overridable, @r_type}
                 end
                 """,
             ),
@@ -11976,19 +11979,131 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 pins = CALLS_A_STOPPED_MODULE,
                 helper = """
                 defmodule {row}.W do
-                  def type(mod), do: Module.put_attribute(mod, :r_type, Module.defines_type?(mod, {:t, 0}))
                   def callback(mod), do: Module.put_attribute(mod, :r_callback, Module.spec_to_callback(mod, {:defined, 0}))
                 end
 
                 defmodule {row}.U do
-                  @type t :: integer
                   @spec defined() :: integer
                   def defined, do: 1
-                  {row}.W.type(__MODULE__)
                   {row}.W.callback(__MODULE__)
-                  def r, do: {@r_type, @r_callback}
+                  def r, do: @r_callback
                 end
                 """,
+            ),
+            macro(
+                "called:defines-type",
+                "defmacro m, do: Macro.escape({row}.U.r())",
+                helper = """
+                defmodule {row}.U do
+                  before = Module.defines_type?(__MODULE__, {:t, 0})
+                  @type t :: term
+                  @type t(a) :: a
+                  @typep p :: term
+                  @opaque o :: term
+                  @type u :: p
+                  v = {
+                    before,
+                    Module.defines_type?(__MODULE__, {:t, 0}),
+                    Module.defines_type?(__MODULE__, {:t, 1}),
+                    Module.defines_type?(__MODULE__, {:t, 2}),
+                    Module.defines_type?(__MODULE__, {:p, 0}),
+                    Module.defines_type?(__MODULE__, {:o, 0})
+                  }
+                  def r, do: unquote(Macro.escape(v))
+                end
+                """,
+            ),
+            // The attribute is deleted, as a module that ends holding a typespec with no signature doesn't compile.
+            macro(
+                "called:defines-type-no-signature",
+                "defmacro m, do: Macro.escape({row}.U.r())",
+                helper = """
+                defmodule {row}.U do
+                  @type foo
+                  @type pair(a)
+                  @type 1 :: term
+                  @type w :: x when x: term
+                  @type bar :: term
+                  @type baz
+                  v = {
+                    Module.defines_type?(__MODULE__, {:foo, 0}),
+                    Module.defines_type?(__MODULE__, {:pair, 1}),
+                    Module.defines_type?(__MODULE__, {:w, 0}),
+                    Module.defines_type?(__MODULE__, {:bar, 0})
+                  }
+                  Module.delete_attribute(__MODULE__, :type)
+                  def r, do: unquote(Macro.escape(v))
+                end
+                """,
+            ),
+            // The name an `unquote` gives isn't read, so neither is whether the module defines another.
+            macro(
+                "called:defines-type-unquoted",
+                "defmacro m, do: Macro.escape({row}.U.r())",
+                pins = DECLINED_FROM_SOURCE,
+                helper = """
+                defmodule {row}.U do
+                  name = :u
+                  @type unquote(name)() :: term
+                  v = Module.defines_type?(__MODULE__, {:t, 0})
+                  def r, do: unquote(Macro.escape(v))
+                end
+                """,
+            ),
+            macro(
+                "called:defines-type-guards",
+                """
+                defmacro m do
+                  raised = fn f ->
+                    try do
+                      f.()
+                    rescue
+                      e in FunctionClauseError -> {e.module, e.function, e.arity}
+                    end
+                  end
+
+                  Macro.escape([
+                    raised.(fn -> Module.defines_type?("M", {:t, 0}) end),
+                    raised.(fn -> Module.defines_type?(__CALLER__.module, {"t", 0}) end),
+                    raised.(fn -> Module.defines_type?(__CALLER__.module, {:t, -1}) end),
+                    raised.(fn -> Module.defines_type?(__CALLER__.module, {:t, 256}) end)
+                  ])
+                end
+                """,
+            ),
+            macro(
+                "called:defines-type-compiled",
+                "defmacro m, do: Macro.escape({row}.U.r())",
+                helper = """
+                defmodule {row}.W do
+                  @type t :: term
+                end
+
+                defmodule {row}.U do
+                  v =
+                    try do
+                      Module.defines_type?({row}.W, {:t, 0})
+                    rescue
+                      _ in ArgumentError -> :argument
+                    end
+
+                  def r, do: unquote(v)
+                end
+                """,
+            ),
+            // Another file may be compiling a module this one doesn't, which `Module.open?/1` can't answer for either.
+            macro(
+                "called:defines-type-elsewhere",
+                """
+                defmacro m do
+                  try do
+                    Module.defines_type?(Enum, {:t, 0})
+                  rescue
+                    _ in ArgumentError -> :argument
+                  end
+                end
+                """,
+                pins = DECLINED,
             ),
             macro(
                 "called:readers-get-definition",

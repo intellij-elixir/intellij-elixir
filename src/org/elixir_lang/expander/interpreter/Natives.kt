@@ -84,6 +84,8 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.REGEX_ESCAPED_IN_FIX
 import org.elixir_lang.language_level.ElixirLanguageFeature.MODULE_ATTRIBUTES_IN
 import org.elixir_lang.language_level.ElixirLanguageFeature.MODULE_GET_LAST_ATTRIBUTE
 import org.elixir_lang.language_level.ElixirLanguageFeature.MODULE_OVERRIDABLES_IN
+import org.elixir_lang.language_level.ElixirLanguageFeature.DEFINES_TYPE_GUARDS_DEFINITION
+import org.elixir_lang.language_level.ElixirLanguageFeature.DEFINES_TYPE_GUARDS_MODULE
 import org.elixir_lang.language_level.ElixirLanguageFeature.OVERRIDABLE_GUARDS_MODULE
 import org.elixir_lang.language_level.ElixirLanguageFeature.SPLICE_EMPTY_BEFORE_TAIL_RAISES
 import org.elixir_lang.language_level.ElixirLanguageFeature.STATIC_OPTIONS_IN_PERSISTENT_TERM
@@ -234,6 +236,7 @@ private val RETURNABLE = mapOf(
     Triple("Elixir.Module", "has_attribute?", 2) to emptyList(),
     Triple("Elixir.Module", "defines?", 2) to emptyList(),
     Triple("Elixir.Module", "defines?", 3) to emptyList(),
+    Triple("Elixir.Module", "defines_type?", 2) to emptyList(),
     Triple("Elixir.Module", "get_last_attribute", 2) to listOf(0),
     Triple("Elixir.Module", "get_last_attribute", 3) to listOf(0, 2),
     Triple("Elixir.Module", "open?", 1) to emptyList(),
@@ -2506,6 +2509,7 @@ internal class Natives(private val evaluation: Evaluation) {
                 concat(list(args))
             }
             "defines?/2", "defines?/3" -> defines(args)
+            "defines_type?/2" -> definesType(args)
             "has_attribute?/2" -> hasAttribute(args)
             "__get_attribute__/3", "__get_attribute__/4" ->
                 if ((args.size == 4) == ATTRIBUTES_EXPANDED_LAZILY.isSufficient(level)) {
@@ -2964,6 +2968,29 @@ internal class Natives(private val evaluation: Evaluation) {
 
         return evaluation.compilingKnown(module.atomValue())?.defines(nameArity, kind)?.let(::bool)
             ?: decline("whether ${module.atomValue()} defines ${nameArity.name}/${nameArity.arity} isn't known")
+    }
+
+    /**
+     * `Module.defines_type?/2` (`Mod:996` at v1.11.4, `:1299–1303` at v1.20.4) and the `Kernel.Typespec.defines_type?/2`
+     * it calls (`Typespec:69–78`): the guards, whichever of the two has them, then the types the module being compiled
+     * has written so far, declining where one isn't known. The tables of one already compiled are gone.
+     */
+    private fun definesType(args: List<OtpErlangObject>): OtpErlangObject {
+        val module = seen(args[0]) as? OtpErlangAtom
+        val nameArity = definitionOf(args[1])
+
+        if (module == null || nameArity == null) {
+            val guarded = if (module == null) DEFINES_TYPE_GUARDS_MODULE else DEFINES_TYPE_GUARDS_DEFINITION
+            functionClause(if (guarded.isSufficient(level)) "Elixir.Module" else "Elixir.Kernel.Typespec", "defines_type?", args)
+        }
+        if (evaluation.run.isOpen(module.atomValue()) == false) {
+            badargOf("ets", "lookup_element", listOf(atom("elixir_modules"), module, integer(2)))
+        }
+
+        val attributes = attributesOf(module, args[0])
+        if (!attributes.typesKnown()) decline("the types of %s aren't known", args[0])
+
+        return bool(attributes.types().any { it.nameArity == nameArity })
     }
 
     /** `Module.open?/1` (`Mod:553` at v1.11.4, `:863` at v1.20.4), declining where another file may be compiling it. */
