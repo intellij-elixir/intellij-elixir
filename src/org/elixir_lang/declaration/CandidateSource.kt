@@ -707,6 +707,19 @@ fun Found.definition(): Found.Definition =
     identity().let { identity -> Found.Definition(identity, declaringModuleName(), takeIf { identity == null }) }
 
 /**
+ * Those of [found] a macro only placed whose definition another of [found] writes a head of, in the same copy of its
+ * module, which stands for them.
+ */
+@RequiresReadLock
+internal fun placedBesideWritten(found: List<Found>): Set<Found> {
+    val (placed, written) = found.partition { it.head.placed }
+    if (placed.isEmpty() || written.isEmpty()) return emptySet()
+    val byDefinition = written.groupBy { it.definition() }
+
+    return placed.filterTo(HashSet()) { byDefinition[it.definition()].orEmpty().any(it::inCopyOf) }
+}
+
+/**
  * What completion offers as [lookupName] at a position. [name] and [declaration] are `null` exactly when the name has
  * no atom value. [importedArities] are the arities of [declaration]'s closed interval that the `import` it was reached
  * through brings in, `null` when no `import` reached it, that `import` brings in every arity of the interval, or the

@@ -33,6 +33,7 @@ import org.elixir_lang.declaration.decompiledHeads
 import org.elixir_lang.declaration.identity
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.passed
+import org.elixir_lang.declaration.placedBesideWritten
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.atom.contentTextRange
@@ -184,11 +185,13 @@ internal object UseSymbols {
     /**
      * The Symbols of each of [found] at the arity beside it, none where that is `null`, as [mark] gives them; or, with none,
      * its [placed] Symbol. An atom that names definitions gives one, however many clauses its macro writes, as Go To lands
-     * on the atom, and a head gives one, however many copies of a module a `use` puts it in and arities it declares.
+     * on the atom, and a head gives one, however many copies of a module a `use` puts it in and arities it declares. A
+     * head a macro placed gives none where the same definition has a written one.
      */
     @RequiresReadLock
     private inline fun symbols(found: List<Pair<Found, Int?>>, mark: (Found, Symbol) -> Symbol): List<Symbol> =
-        found
+        placedBesideWritten(found.map { it.first })
+            .let { stoodFor -> found.filterNot { (each, _) -> each in stoodFor } }
             .distinctBy { (each, arity) -> each.head.namedBy ?: listOf(each.element, each.head.written, arity) }
             .flatMap { (each, arity) ->
                 arity?.let { symbols(each, it).map { symbol -> mark(each, symbol) }.ifEmpty { placed(each) } }.orEmpty()
