@@ -26,7 +26,6 @@ import org.elixir_lang.sdk.choice.picking
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment.Entry.Named
 import org.elixir_lang.validContentRoots
-import java.util.concurrent.TimeUnit
 import kotlin.io.path.createDirectories
 
 /** What the plugin's own refreshes of Mix folders find, and what they leave as it is. */
@@ -70,7 +69,7 @@ class MixFolderRefreshHeavyTest : UmbrellaHeavyTestCase() {
         }
 
         folder.opened { project ->
-            refreshed.get(15, TimeUnit.SECONDS)
+            await(refreshed)
             readChangedSettings(project)
 
             assertEquals(MODULES.associateWith { sdk.name }, sdks(project))
@@ -101,7 +100,7 @@ class MixFolderRefreshHeavyTest : UmbrellaHeavyTestCase() {
                 }
                 runInEdtAndWait { ModuleRootModificationUtil.updateModel(hub) { it.contentEntries.single().addExcludeFolder("${it.contentEntries.single().url}/tmp") } }
                 runBlocking { saveModules(project) }
-                refreshed.get(15, TimeUnit.SECONDS)
+                await(refreshed)
                 readChangedSettings(project)
                 read { ModuleRootManager.getInstance(hub).sdk?.name }
             }
@@ -153,7 +152,7 @@ class MixFolderRefreshHeavyTest : UmbrellaHeavyTestCase() {
         }
 
         folder.opened { project ->
-            refreshed.get(15, TimeUnit.SECONDS)
+            await(refreshed)
             readChangedSettings(project)
 
             assertEquals(

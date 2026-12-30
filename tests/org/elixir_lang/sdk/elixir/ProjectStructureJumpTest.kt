@@ -21,6 +21,7 @@ import com.intellij.ui.navigation.Place
 import com.intellij.util.ui.UIUtil
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
+import org.elixir_lang.junit.HANG_LIMIT
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.isAdd
 import org.elixir_lang.sdk.erlang_dependent.*
@@ -143,7 +144,7 @@ class ProjectStructureJumpTest : PlatformTestCase() {
         assertEquals("Yes made it the project SDK", saved.name, ProjectRootManager.getInstance(project).projectSdk?.name)
         // The module follows the rename a turn later (IJPL-263294).
         val moduleSdkName = { ModuleRootManager.getInstance(module).sdk?.name }
-        PlatformTestUtil.waitWithEventsDispatching({ "the module SDK stayed ${moduleSdkName()}" }, { moduleSdkName() == saved.name }, 10)
+        PlatformTestUtil.waitWithEventsDispatching({ "the module SDK stayed ${moduleSdkName()}" }, { moduleSdkName() == saved.name }, HANG_LIMIT.inWholeSeconds.toInt())
     }
 
     fun testAnElixirFromDiskInTheModuleSdkFieldOpensItsPage() {

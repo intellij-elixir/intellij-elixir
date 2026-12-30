@@ -24,7 +24,6 @@ import org.elixir_lang.mix.project.found.stopMakingModules
 import org.elixir_lang.mix.sync.MixSyncTestHelpers.awaitMixDepsSyncs
 import org.elixir_lang.mix.sync.MixSyncTestHelpers.endsWithin
 import org.elixir_lang.util.ElixirCoroutineService
-import kotlin.time.Duration.Companion.seconds
 
 /** A [HeavyPlatformTestCase] failed for any warning, error or uncaught exception it does not expect. */
 abstract class HeavyTestCase : HeavyPlatformTestCase() {
@@ -58,7 +57,7 @@ abstract class HeavyTestCase : HeavyPlatformTestCase() {
         // The job of a scope made for a component ends only with the component.
         fun running() = job.children.filterNot { it is CompletableJob }.toList()
         // A pick for a module still in a model launches its save from a job launched once the model commits.
-        val ended = endsWithin(30.seconds) { while (running().isNotEmpty()) running().joinAll() }
+        val ended = endsWithin(HANG_LIMIT) { while (running().isNotEmpty()) running().joinAll() }
         assertTrue("still running: ${running()}", ended)
     }
 
