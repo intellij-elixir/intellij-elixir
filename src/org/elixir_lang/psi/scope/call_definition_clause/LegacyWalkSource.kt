@@ -643,8 +643,8 @@ object LegacyWalkSource : CandidateSource {
      * `quote` is not.
      */
     private fun declaringModule(declaration: Declaration, element: PsiElement, placedBy: Call?): String? =
-        when (val declared = declaration.declared) {
-            is Declared.Compiled -> declared.origin.module
+        when (declaration.declared) {
+            is Declared.Compiled -> (element.parent as? BeamModule)?.let(::indexName)
             is Declared.Source ->
                 placedIn(placedBy, element)
                     ?.takeIf { Stub.isModular(it) }
