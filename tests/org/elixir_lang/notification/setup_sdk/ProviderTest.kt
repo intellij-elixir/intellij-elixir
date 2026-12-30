@@ -37,6 +37,7 @@ import org.elixir_lang.sdk.choice.ScriptedSdkDialog
 import org.elixir_lang.sdk.choice.analysed
 import org.elixir_lang.sdk.condition.OTP_MISMATCH
 import org.elixir_lang.sdk.condition.ProjectSdkConditions
+import org.elixir_lang.sdk.condition.assertPutsOn
 import org.elixir_lang.sdk.condition.awaitAnswer
 import org.elixir_lang.sdk.condition.breakClasspath
 import org.elixir_lang.sdk.condition.pairedWithABrokenClasspath
@@ -54,9 +55,12 @@ import org.elixir_lang.sdk.elixir.OtpMajor
 import org.elixir_lang.sdk.elixir.SettingsPage
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
+import org.elixir_lang.tool_manager.ToolEntry
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.ToolManagerSettings
+import org.elixir_lang.tool_manager.ToolManagerVersions
 import java.awt.BorderLayout
+import java.nio.file.Path
 import javax.swing.JComponent
 import javax.swing.JLabel
 import javax.swing.JPanel
@@ -353,6 +357,74 @@ class ProviderTest : HeavyTestCase() {
 
         assertEquals("hub has no Elixir SDK. mise won't use ${file.parent.name}/mise.toml until you trust its folder, so the plugin can't tell which versions it needs.", panel.text)
         assertEquals(listOf("Trust folder in mise", "Open ${file.parent.name}/mise.toml", CHOOSE), panel.links)
+    }
+
+    fun testConfigureFromInAnUmbrellasFileConfiguresTheAppsSplitFromItToo() = assertConfiguresEveryAppFrom("banner.ex")
+
+    fun testConfigureFromInAnUnsplitAppsFileConfiguresTheAppsSplitFromItsUmbrellaToo() =
+        assertConfiguresEveryAppFrom("apps/admin/banner.ex")
+
+    private fun assertConfiguresEveryAppFrom(file: String) {
+        val (modules, panel, pins) = driftingUmbrella(file)
+
+        assertPutsOn(modules, pins, { panel.click("Configure from mise") })
+    }
+
+    fun testDontWarnAboutAnUmbrellasDifferenceInItsFileQuietsTheAppsSplitFromItToo() = assertQuietsEveryAppFrom("banner.ex")
+
+    fun testDontWarnAboutAnUmbrellasDifferenceInAnUnsplitAppsFileQuietsTheAppsSplitFromItToo() =
+        assertQuietsEveryAppFrom("apps/admin/banner.ex")
+
+    private fun assertQuietsEveryAppFrom(file: String) {
+        val (_, panel) = driftingUmbrella(file)
+
+        panel.click(DONT_WARN_DIFFERENCE)
+        rescan(project)
+
+        assertEquals("differences told", emptyMap<String, Any>(), project.service<ProjectSdkConditions>().latest.value!!.drift)
+    }
+
+    fun testAnAppWhoseDifferenceNoLinkCanEndKeepsOutOfItsUmbrellasBanner() {
+        val (modules, panel, pins) = driftingUmbrella("banner.ex") { mise, web ->
+            val pinned = mise.answer
+            val erlang = mise.success(null, ToolEntry("26.2.5", install("26", "26.2.5"), true))
+            mise.answer = { if (it == web) erlang else pinned(it) }
+        }
+        val web = modules.single { it.name == "web" }
+        val own = ModuleRootManager.getInstance(web).sdk
+
+        assertPutsOn(modules.take(2), pins, { panel.click("Configure from mise") }) {
+            assertSame(own, ModuleRootManager.getInstance(web).sdk)
+        }
+    }
+
+    /**
+     * The umbrella `hub` and its apps, `web` and `api` split from it and `admin` not, none on the SDK mise, once [pin] has
+     * been given it and web's folder, pins: the modules, the banner on [file], and hub's pins.
+     */
+    private fun driftingUmbrella(
+        file: String,
+        pin: (FakeToolManager, Path) -> Unit = { _, _ -> },
+    ): Triple<List<Module>, EditorNotificationPanel, ToolManagerVersions> {
+        fun own(name: String) = paired(name, install("27", "27.3.4"), elixirInstall("1.17.3", "27")).first
+        val modules = listOf("hub", "admin", "api", "web").map(::elixirModule)
+        val folder = tempDir.createVirtualDir()
+        stageUmbrella(folder, modules.first(), modules.drop(1))
+        val hubs = own("Hub")
+        for (module in modules.take(2)) on(module, hubs)
+        for (module in modules.drop(2)) on(module, own(module.name))
+        val mise = FakeToolManager().install(testRootDisposable)
+        val pins = mise.pinsTheOffer()
+        pin(mise, folder.toNioPath().resolve("apps/web"))
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        val shown = VfsTestUtil.createFile(folder, file, "")
+        analysed(project)
+        rescan(project)
+
+        val panel = banner(project, shown)
+        assertEquals("hub's Elixir SDK is 1.17.3 (Erlang 27.3.4), but mise specifies Elixir 1.18.4-otp-27 and Erlang 27.3.4.", panel.text)
+        assertEquals(listOf("Configure from mise", CHOOSE, DONT_WARN_DIFFERENCE), panel.links)
+        return Triple(modules, panel, pins)
     }
 
     fun testAnSdkThatIsntThePinnedOneIsToldInItsModulesFilesAlone() {
