@@ -6,6 +6,7 @@ import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.testFramework.TestActionEvent
 import com.intellij.testFramework.common.runAll
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.junit.asShown
 import org.elixir_lang.junit.capturedNotifications
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
@@ -37,7 +38,7 @@ class RefreshAllElixirSdksActionTest : PlatformTestCase() {
                 "'refresh elixir b': Elixir 1.16.3 was built for Erlang/OTP 27, but its Erlang SDK is Erlang/OTP 25.3.",
                 "'Refresh Elixir C': Elixir 1.16.3 was built for Erlang/OTP 27, but its Erlang SDK is Erlang/OTP 25.3.",
             ),
-            notices.single { it.content.startsWith("OTP version mismatches") }.content.lines()
+            asShown(notices.single { it.content.startsWith("OTP version mismatches") }.content).lines()
                 .filter { it.startsWith("  • ") }.map { it.removePrefix("  • ") },
         )
     }

@@ -3,6 +3,7 @@ package org.elixir_lang.notification.setup_sdk
 import com.intellij.notification.Notification
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.junit.allowAgain
+import org.elixir_lang.junit.asShown
 import org.elixir_lang.junit.capturedNotifications
 import org.elixir_lang.sdk.condition.click
 
@@ -89,6 +90,53 @@ class NotifierMixDepsTest : PlatformTestCase() {
         allowAgain(project, OUTDATED)
 
         assertEquals(1, told { Notifier.mixDepsOutdated(project, root) }.size)
+    }
+
+    fun testANameReadsAsWrittenInEachTitle() {
+        val name = "a&amp;b"
+        val root = myFixture.tempDirFixture.findOrCreateDir(name)
+
+        assertEquals(
+            listOf(
+                "Mix deps outdated ($name)",
+                "Mix deps check failed ($name)",
+                "Mix deps installed ($name)",
+                "Mix deps installation failed ($name)",
+                "Mix deps error ($name)",
+            ),
+            told {
+                Notifier.mixDepsOutdated(project, root)
+                Notifier.mixDepsCheckFailed(project, name, "")
+                Notifier.mixDepsInstallSuccess(project, name)
+                Notifier.mixDepsInstallError(project, name, "")
+                Notifier.mixDepsError(project, name, "")
+            }.map { asShown(it.title) },
+        )
+    }
+
+    fun testAnErrorReadsAsWrittenOnItsLines() {
+        val error = "<b>x</b>\nsecond line"
+
+        assertEquals(
+            listOf(
+                error,
+                "Failed during local.hex, local.rebar, deps.get, or compilation. See Run Window for details: $error",
+                error,
+                "Failed to refresh SDK paths: $error",
+            ),
+            told {
+                Notifier.mixDepsCheckFailed(project, "hub", error)
+                Notifier.mixDepsInstallError(project, "hub", error)
+                Notifier.mixDepsError(project, "hub", error)
+                Notifier.sdkRefreshError(project, error)
+            }.map { asShown(it.content) },
+        )
+    }
+
+    fun testEachSdkOfARefreshWarningReadsAsWrittenOnItsLine() {
+        val message = "Elixir SDK 'a<b>b</b>' is for OTP 29.\nElixir SDK 'c' is for OTP 28."
+
+        assertEquals(message, asShown(told { Notifier.sdkRefreshWarning(project, message) }.single().content))
     }
 
     private fun told(tell: () -> Unit): List<Notification> = capturedNotifications(project, tell)

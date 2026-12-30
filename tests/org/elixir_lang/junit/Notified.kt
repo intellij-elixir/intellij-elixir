@@ -8,6 +8,7 @@ import com.intellij.openapi.application.impl.NonBlockingReadActionImpl
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.util.use
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.runInEdtAndWait
@@ -44,6 +45,9 @@ internal fun allowAgain(project: Project, id: String) {
     }
     manager.getMethod("clearDoNotAsk", String::class.java).invoke(project.getService(manager), id)
 }
+
+/** [html], a notification's title or content, as the notification shows it. */
+internal fun asShown(html: String): String = StringUtil.unescapeXmlEntities(StringUtil.stripHtml(html.replace('\n', ' '), "\n"))
 
 /** [project]'s SDK notices posted, indexing done, and then every read left for later back. */
 internal fun settleSdkNotices(project: Project) {
