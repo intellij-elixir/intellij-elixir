@@ -11,6 +11,7 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.module.ModifiableModuleModel
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
+import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.CompilerModuleExtension
 import com.intellij.openapi.roots.ModuleRootManager
@@ -351,11 +352,7 @@ class NewModuleTest : HeavyTestCase() {
     fun testAfterCancelTheFolderStaysAndGetsNoModule() {
         val extra = createdThenCancelled()
 
-        makeFound { makeNew(FolderChanges(mapOf(extra to FolderChange.CREATED, extra.parent to FolderChange.CREATED))) }
-
-        assertTrue("the folder stays", extra.isValid)
-        assertNull(ModuleManager.getInstance(project).findModuleByName("extra"))
-        assertNotNull("a Mix project beside it", ModuleManager.getInstance(project).findModuleByName("other"))
+        assertGetsNoModuleBesideOther(extra)
     }
 
     fun testAfterCancelTheFolderStaysAndGetsNoModuleAtTheNextOpen() {
@@ -405,6 +402,44 @@ class NewModuleTest : HeavyTestCase() {
         assertSame("what mix new runs on", elixir, wizard.step.plannedSdks?.sdk)
     }
 
+    fun testACancelAsTheNewFilesAreReadGetsNoModuleLater() = withLegSdk { sdk ->
+        val location = besideOther()
+        val cancelled = cancelsMixNewAsItsFilesAreRead(location, testRootDisposable)
+
+        create(location, sdk)
+
+        assertTrue("nothing was read", cancelled())
+        assertGetsNoModuleBesideOther(writtenFolder(location.toFile()))
+    }
+
+    fun testAMixNewThatFailsHalfwayGetsNoModuleLater() = withLegSdk { sdk ->
+        val location = halfMadeLocation()
+
+        create(location, sdk)
+
+        assertTrue("no mix.exs was left", Files.isRegularFile(location.resolve("mix.exs")))
+        assertGetsNoModuleBesideOther(writtenFolder(location.toFile()))
+    }
+
+    /** Opened later, it is a Mix project that lacks a module. */
+    fun testOnNewProjectAMixNewThatFailsHalfwayIsntRecordedAsSeen() = withLegSdk { sdk ->
+        val location = halfMadeLocation()
+
+        assertThrows(ProcessCanceledException::class.java) { create(location, sdk, newProject()) }
+
+        assertNotSeen(location)
+    }
+
+    fun testALocationRefusedForItsMixProjectIsntRecordedAsSeen() = withLegSdk { sdk ->
+        val location = besideOther()
+        write(location, mapOf("mix.exs" to mixExs("extra")))
+        writtenFolder(location.toFile())
+
+        create(location, sdk)
+
+        assertNotSeen(location)
+    }
+
     /** [block] with the leg's Elixir SDK, whose `mix new` runs. */
     private fun withLegSdk(block: (Sdk) -> Unit) {
         disableMixDepsCheck(testRootDisposable)
@@ -416,8 +451,8 @@ class NewModuleTest : HeavyTestCase() {
     }
 
     /** Creates a module at [location], as the wizard does after its last page, with this plugin's step [answered]. */
-    private fun create(location: Path, sdk: Sdk, answered: Step.() -> Unit = {}) {
-        val wizard = Wizard()
+    private fun create(location: Path, sdk: Sdk, context: WizardContext = newModule(), answered: Step.() -> Unit = {}) {
+        val wizard = Wizard(context)
         wizard.base.name = location.fileName.toString()
         wizard.base.path = location.parent.toString()
         wizard.moduleRow.pick(sdk.name)
@@ -425,6 +460,29 @@ class NewModuleTest : HeavyTestCase() {
         wizard.panel.apply()
         wizard.step.setupProject(project)
     }
+
+    /** A location not there yet, in a content root that also holds the Mix project `other`. */
+    private fun besideOther(): Path {
+        val root = FileUtil.createTempDirectory("newModule", null)
+        write(root.toPath(), mapOf("other/mix.exs" to mixExs("other")))
+        PsiTestUtil.addContentRoot(module, writtenFolder(root).also { it.children })
+        return root.toPath().resolve("extra")
+    }
+
+    /** [besideOther], now with a file where `mix new` makes a folder once it has written `mix.exs`. The IDE hasn't read it. */
+    private fun halfMadeLocation(): Path = besideOther().also { write(it, mapOf("lib" to "")) }
+
+    /** Asserts that the scan after [extra] and the folder it is in appeared makes no module of it, and one of `other`. */
+    private fun assertGetsNoModuleBesideOther(extra: VirtualFile) {
+        makeFound { makeNew(FolderChanges(mapOf(extra to FolderChange.CREATED, extra.parent to FolderChange.CREATED))) }
+
+        assertTrue("the folder stays", extra.isValid)
+        assertNull(ModuleManager.getInstance(project).findModuleByName("extra"))
+        assertNotNull("a Mix project beside it", ModuleManager.getInstance(project).findModuleByName("other"))
+    }
+
+    private fun assertNotSeen(location: Path) =
+        assertEmpty(project.service<SeenMixProjects>().heldAmong(listOf(writtenFolder(location.toFile()))))
 
     private fun write(directory: Path, textByPath: Map<String, String>) {
         for ((path, text) in textByPath) {
@@ -540,13 +598,13 @@ class NewModuleTest : HeavyTestCase() {
         assertFalse("adopted before the module is made", toolManagerState(project).chosen == toolManager.name)
     }
 
+    private fun newModule() = WizardContext(project, Disposer.newDisposable(testRootDisposable))
+        .apply { modulesProvider = DefaultModulesProvider.createForProject(project) }
+
     private fun newProject() = WizardContext(null, Disposer.newDisposable(testRootDisposable))
 
     /** The wizard's name and location step, then this plugin's, on one panel, for File > New > Module unless [context] is given. */
-    private inner class Wizard(
-        private val context: WizardContext = WizardContext(project, Disposer.newDisposable(testRootDisposable))
-            .apply { modulesProvider = DefaultModulesProvider.createForProject(project) },
-    ) {
+    private inner class Wizard(private val context: WizardContext = newModule()) {
         val base = NewProjectWizardBaseStep(RootNewProjectWizardStep(context))
         val step = Step(base)
         val panel: DialogPanel = panel {

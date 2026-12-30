@@ -12,10 +12,6 @@ import com.intellij.openapi.ui.TestDialogManager
 import com.intellij.openapi.util.Computable
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.text.StringUtil
-import com.intellij.openapi.vfs.VfsUtil
-import com.intellij.openapi.vfs.VirtualFileManager
-import com.intellij.openapi.vfs.newvfs.BulkFileListener
-import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.testFramework.PlatformTestUtil
 import org.elixir_lang.Elixir
 import org.elixir_lang.expander.LegSdk
@@ -85,6 +81,9 @@ class MixNewTest : HeavyTestCase() {
 
     fun testAFailureThatPrintsNothingGivesTheExitCode() = assertEquals(Failed("mix new exited with code 3."), run(standIn("silent")))
 
+    fun testAFailureThatLeavesAMixProjectSaysSo() =
+        assertEquals(Failed("mix new exited with code 3.", leftMixProject = true), run(standIn("half made")))
+
     fun testATimeoutIsAFailure() =
         assertEquals(Failed("mix new didn't finish in 2 seconds."), run(standIn("sleep"), timeout = 2.seconds))
 
@@ -118,28 +117,19 @@ class MixNewTest : HeavyTestCase() {
         indicator.cancel()
 
         SdkFixtures.waitUntil("a process is left 10 seconds after Cancel", 10_000) { processes.none { it.isAlive } }
-        assertEquals(Cancelled, PlatformTestUtil.waitForFuture(outcome, 10_000))
+        assertEquals(Cancelled(), PlatformTestUtil.waitForFuture(outcome, 10_000))
     }
 
     fun testACancelWhileTheNewFilesAreReadIsCancelled() {
-        // A new file is an event only in a folder whose children are loaded.
-        VfsUtil.findFile(location.parent, true)!!.children
         val indicator = ProgressIndicatorBase()
-        ApplicationManager.getApplication().messageBus.connect(testRootDisposable).subscribe(
-            VirtualFileManager.VFS_CHANGES,
-            object : BulkFileListener {
-                override fun after(events: List<VFileEvent>) {
-                    if (events.any { FileUtil.isAncestor(location.toString(), it.path, false) }) indicator.cancel()
-                }
-            },
-        )
+        whenFilesAreRead(location, testRootDisposable, indicator::cancel)
 
         val outcome = onPooledThread {
             ProgressManager.getInstance().runProcess(Computable { MixNew.run(location, standIn("made"), indicator) }, indicator)
         }
 
         assertTrue("nothing was read", indicator.isCanceled)
-        assertEquals(Cancelled, outcome)
+        assertEquals(Cancelled(leftMixProject = true), outcome)
     }
 
     fun testCancelSaysNothing() {
@@ -149,7 +139,7 @@ class MixNewTest : HeavyTestCase() {
         val outcome = run(standIn("fail"), indicator)
         MixNew.say(outcome)
 
-        assertEquals(Cancelled, outcome)
+        assertEquals(Cancelled(), outcome)
         assertEmpty(applicationNotices)
         assertEmpty(dialogs)
     }
@@ -203,6 +193,10 @@ class MixNewTest : HeavyTestCase() {
                         case "sleep" -> Thread.sleep(60_000);
                         case "read" -> System.in.readAllBytes();
                         case "made" -> java.nio.file.Files.createFile(java.nio.file.Path.of("mix.exs"));
+                        case "half made" -> {
+                            java.nio.file.Files.createFile(java.nio.file.Path.of("mix.exs"));
+                            System.exit(3);
+                        }
                     }
                 }
             }

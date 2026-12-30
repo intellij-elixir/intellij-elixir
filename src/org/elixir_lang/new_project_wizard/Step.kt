@@ -172,6 +172,8 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
                 }
             })
         MixNew.say(outcome)
+        // New Project's project is dropped.
+        if (outcome.leftMixProject && !context.isCreatingNewProject) recordAsSeen(project)
 
         return outcome == MixNew.Outcome.Made
     }
@@ -200,12 +202,17 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
     @Suppress("DEPRECATION") // The key the wizard hands its model under; UIWizardUtil.setupProjectFromBuilder, its replacement, is @Internal.
     internal fun commitModule(project: Project, planned: PlannedSdks): List<Module> {
         val model = context.getUserData(NewProjectWizardStep.MODIFIABLE_MODULE_MODEL_KEY)
-        if (model != null) {
-            // Cancel keeps the folder, which would otherwise be a new Mix project that lacks a module.
-            val folder = LocalFileSystem.getInstance().findFileByNioFile(context.projectDirectory)
-            project.service<SeenMixProjects>().record(listOfNotNull(folder))
-        }
+        if (model != null) recordAsSeen(project)
         return moduleBuilder(planned).commit(project, model)
+    }
+
+    /**
+     * Records the location's Mix project as one [project] has seen: Cancel, or a `mix new` that fails halfway, keeps the
+     * folder, which would otherwise be a new Mix project that lacks a module.
+     */
+    private fun recordAsSeen(project: Project) {
+        val folder = LocalFileSystem.getInstance().findFileByNioFile(context.projectDirectory)
+        project.service<SeenMixProjects>().record(listOfNotNull(folder))
     }
 
     /**

@@ -28,20 +28,23 @@ import kotlin.time.Duration.Companion.seconds
 /** Runs `mix new`, and says why it made nothing. */
 internal object MixNew {
     sealed interface Outcome {
+        /** Whether a run that wasn't [Made] left a `mix.exs` at the location. */
+        val leftMixProject: Boolean get() = false
+
         data object Made : Outcome
 
         /** [reason] is plain text. */
-        data class Failed(val reason: String) : Outcome {
+        data class Failed(val reason: String, override val leftMixProject: Boolean = false) : Outcome {
             /** The process, or its command line, couldn't be made. */
             constructor(e: ExecutionException) : this(e.message ?: e.toString())
         }
 
-        data object Cancelled : Outcome
+        data class Cancelled(override val leftMixProject: Boolean = false) : Outcome
     }
 
     /**
-     * Runs [commandLine], a `mix new`, in [location], which may already exist, and loads what it made into the VFS.
-     * Nothing at [location] is deleted, whatever the outcome.
+     * Runs [commandLine], a `mix new`, in [location], which may already exist, and deletes nothing there. A Mix project it
+     * leaves there is loaded into the VFS, whatever the outcome.
      */
     fun run(
         location: Path,
@@ -59,15 +62,15 @@ internal object MixNew {
             handler.processInput.close()
             val output = handler.runProcessWithProgressIndicator(indicator, timeout.inWholeMilliseconds.toInt())
 
-            val outcome = when {
-                output.isCancelled -> Outcome.Cancelled
-                output.isTimeout -> Outcome.Failed("mix new didn't finish in ${timeout.inWholeSeconds} seconds.")
-                output.exitCode != 0 -> Outcome.Failed(output.mixMessage() ?: "mix new exited with code ${output.exitCode}.")
+            val wroteMixExs = location.resolve(MIX_EXS).exists()
+            if (wroteMixExs) refresh(location)
+
+            when {
+                output.isCancelled || indicator.isCanceled -> Outcome.Cancelled(wroteMixExs)
+                output.isTimeout -> Outcome.Failed("mix new didn't finish in ${timeout.inWholeSeconds} seconds.", wroteMixExs)
+                output.exitCode != 0 -> Outcome.Failed(output.mixMessage() ?: "mix new exited with code ${output.exitCode}.", wroteMixExs)
                 else -> Outcome.Made
             }
-            if (outcome == Outcome.Made) refresh(location)
-
-            if (indicator.isCanceled) Outcome.Cancelled else outcome
         } catch (e: ExecutionException) {
             Outcome.Failed(e)
         } catch (e: IOException) {
@@ -102,9 +105,9 @@ internal object MixNew {
     }
 
     /**
-     * `mix new` wrote the whole project from an external process, so none of it is in the VFS. The folder-mark scans that
-     * run once the module is configured use `findChild`, which answers from the cached child list rather than going to
-     * disk, and would otherwise never see this project's `mix.exs`.
+     * `mix new` writes from an external process, so the VFS doesn't have what it left. What looks there next, the
+     * folder-mark scans of a module made or [Step] recording a Mix project left behind, can answer from a cached child list
+     * and would never see it.
      *
      * Not cancellable: a Cancel pressed while it runs would end it with an exception, where [run] answers.
      */
