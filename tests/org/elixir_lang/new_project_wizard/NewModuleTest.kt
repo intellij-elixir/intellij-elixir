@@ -12,6 +12,7 @@ import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.CompilerModuleExtension
 import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.roots.ui.configuration.DefaultModulesProvider
 import com.intellij.openapi.roots.ui.configuration.ModulesProvider
 import com.intellij.openapi.ui.DialogPanel
@@ -40,17 +41,23 @@ import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.choice.ENVIRONMENT
 import org.elixir_lang.sdk.choice.FakeToolManager
-import org.elixir_lang.sdk.choice.IN_STEP
-import org.elixir_lang.sdk.choice.OFFER
+import org.elixir_lang.sdk.choice.SdkRows
 import org.elixir_lang.sdk.choice.TOOL_MANAGER_PROBE
 import org.elixir_lang.sdk.choice.TOOL_MANAGER_PROBE_LINE
+import org.elixir_lang.sdk.choice.assertSavedNothing
+import org.elixir_lang.sdk.choice.assertSavedOnce
+import org.elixir_lang.sdk.choice.listed
+import org.elixir_lang.sdk.choice.pick
 import org.elixir_lang.sdk.choice.replaceToolManagerEnvironments
+import org.elixir_lang.sdk.choice.settingsChanges
+import org.elixir_lang.sdk.choice.toolManagerState
 import org.elixir_lang.sdk.choice.waitFor
 import org.elixir_lang.sdk.condition.cantRunNotices
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
-import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.elixirSdksAt
+import org.elixir_lang.tool_manager.pairedElixir
+import org.elixir_lang.tool_manager.registeredErlang
 import org.elixir_lang.trust.TrustQuestion
 import org.elixir_lang.trust.untrusted
 import java.io.IOException
@@ -86,6 +93,32 @@ class NewModuleTest : HeavyTestCase() {
             wizard.panel.validateAll().map { it.message },
             UIBundle.message("label.project.wizard.new.module.name.exists.error", module.name),
         )
+    }
+
+    fun testACreateTheAppsNameRefusesMakesNoSdkAndTheNextMakesOne() {
+        val home = toolManager.pinsTheOffer().elixir!!.installPath
+        val wizard = Wizard(newProject())
+        SdkFixtures.waitUntil("both rows hold the entry") { wizard.rows.rows.all { it.holdsEntry } }
+
+        wizard.base.name = "my-app"
+        assertSize(1, wizard.panel.validateAll())
+        assertEmpty("made by a Create that was refused", elixirSdksAt(home))
+
+        wizard.base.name = "my_app"
+        assertEmpty(wizard.panel.validateAll())
+        assertSize(1, elixirSdksAt(home))
+    }
+
+    fun testACreateTheModulesNameRefusesMakesNoSdk() {
+        val home = toolManager.pinsTheOffer().elixir!!.installPath
+        val wizard = Wizard()
+        SdkFixtures.waitUntil("the row holds the entry") { wizard.moduleRow.holdsEntry }
+
+        wizard.base.name = module.name
+        wizard.step.mixNewApp = "app"
+
+        assertSize(1, wizard.panel.validateAll())
+        assertEmpty(elixirSdksAt(home))
     }
 
     fun testTheNewModulesFileIsUnderItsNameAtItsLocation() {
@@ -127,21 +160,19 @@ class NewModuleTest : HeavyTestCase() {
     fun testTheOffersModelWithTheToolManagerTickedTurnsItOnInTheProject() = assertTakingTheOfferTickedTurnsTheToolManagerOn { Wizard() }
 
     fun testOnNewProjectTheOffersModelWithTheToolManagerTickedTurnsItOnInTheProjectMade() =
-        assertTakingTheOfferTickedTurnsTheToolManagerOn { Wizard(WizardContext(null, Disposer.newDisposable(testRootDisposable))) }
+        assertTakingTheOfferTickedTurnsTheToolManagerOn { Wizard(newProject()) }
 
     fun testMixNewGetsTheTickedEnvironmentOfTheToolManagerAskedAboutTheLocation() =
         assertMixNewGetsTheTickedEnvironment { Wizard() }
 
     fun testOnNewProjectMixNewGetsTheTickedEnvironmentOfTheToolManagerAskedAboutTheLocation() =
-        assertMixNewGetsTheTickedEnvironment { Wizard(WizardContext(null, Disposer.newDisposable(testRootDisposable))) }
+        assertMixNewGetsTheTickedEnvironment { Wizard(newProject()) }
 
     fun testInAnUntrustedProjectStayingInSafeModeStartsNothing() {
         val sdk = fakeSdk()
         val question = TrustQuestion(TrustQuestion.STAY, testRootDisposable)
         val wizard = Wizard()
-        wizard.step.sdk = sdk
-        val directory = Path.of(wizard.location, "extra").also(Files::createDirectories)
-        wizard.step.context.setProjectFileDirectory(directory.toString())
+        val directory = wizard.answer(sdk)
 
         val failure = untrusted(project) { runCatching { wizard.step.setupProject(project) }.exceptionOrNull() }
 
@@ -155,9 +186,7 @@ class NewModuleTest : HeavyTestCase() {
         val refusals = cantRunNotices(project.messageBus, testRootDisposable)
         val applicationRefusals = cantRunNotices(ApplicationManager.getApplication().messageBus, testRootDisposable)
         val wizard = Wizard()
-        wizard.step.sdk = fakeSdk()
-        val directory = Path.of(wizard.location, "extra").also(Files::createDirectories)
-        wizard.step.context.setProjectFileDirectory(directory.toString())
+        val directory = wizard.answer(fakeSdk())
 
         val failure = runCatching { wizard.step.setupProject(project) }.exceptionOrNull()
 
@@ -231,20 +260,22 @@ class NewModuleTest : HeavyTestCase() {
         assertEquals(listOf(false), onEdt)
     }
 
-    fun testProjectStructuresNewModuleShowsTheBoxesDisabledAndLeavesTheToolManagerAlone() {
-        val elixirHome = elixirInstall("1.18.4", "27")
-        toolManager.pins(elixirHome, install("27", "27.3.4"))
-        // Project Structure's wizard has its ModulesConfigurator, which is no DefaultModulesProvider.
-        val wizard = Wizard(WizardContext(project, Disposer.newDisposable(testRootDisposable)).apply { modulesProvider = ModulesProvider.EMPTY_MODULES_PROVIDER })
+    fun testInProjectStructureOkSavesTheToolManagerAndItsEnvironmentOnce() {
+        val model = ModuleManager.getInstance(project).getModifiableModel()
+        val heard = tookTheOfferInProjectStructure(model)
 
-        wizard.panel.waitFor(OFFER).doClick()
+        WriteAction.run<Throwable> { model.commit() }
 
-        assertEquals(listOf(false, false), listOf(wizard.panel.waitFor(IN_STEP), wizard.panel.waitFor(ENVIRONMENT)).map { it.isEnabled })
-        wizard.panel.waitFor(SETTINGS_PAGE) { SETTINGS_PAGE in it }
-        val made = wizard.commit()
+        assertSavedOnce(project, toolManager, heard)
+    }
 
-        assertEquals(elixirSdksAt(elixirHome), listOfNotNull(ModuleRootManager.getInstance(made).sdk))
-        assertFalse(ToolManagerSettings.getInstance(project).isChosen(toolManager))
+    fun testInProjectStructureCancelSavesNeither() {
+        val model = ModuleManager.getInstance(project).getModifiableModel()
+        val heard = tookTheOfferInProjectStructure(model)
+
+        WriteAction.run<Throwable> { model.dispose() }
+
+        assertSavedNothing(heard)
     }
 
     fun testInProjectStructuresModelCancelLeavesNoModule() {
@@ -269,6 +300,31 @@ class NewModuleTest : HeavyTestCase() {
         assertSame(sdk, ModuleManager.getInstance(project).findModuleByName("extra")?.let { ModuleRootManager.getInstance(it).sdk })
     }
 
+    fun testCreateSetsTheProjectSdkAndTheModuleInherits() {
+        val erlang = registeredErlang("New project Erlang", install("27", "27.3.4"))
+        val elixir = pairedElixir("New project Elixir", elixirInstall("1.18.4", "27"), erlang)
+        val wizard = Wizard(newProject())
+
+        assertEmpty(wizard.panel.validateAll())
+        val made = wizard.commit()
+
+        assertSame(elixir, ProjectRootManager.getInstance(project).projectSdk)
+        assertTrue("the module inherits", ModuleRootManager.getInstance(made).isSdkInherited)
+        assertSame("what mix new runs on", elixir, wizard.step.plannedSdks?.sdk)
+    }
+
+    fun testAModuleInheritingTheOpenProjectsSdkIsMadeInheriting() {
+        val erlang = registeredErlang("Project Erlang", install("27", "27.3.4"))
+        val elixir = SdkFixtures.makeProjectSdk(project, pairedElixir("Project Elixir", elixirInstall("1.18.4", "27"), erlang))
+        val wizard = Wizard()
+
+        assertEmpty(wizard.panel.validateAll())
+        val made = wizard.commit()
+
+        assertTrue("the module inherits", ModuleRootManager.getInstance(made).isSdkInherited)
+        assertSame("what mix new runs on", elixir, wizard.step.plannedSdks?.sdk)
+    }
+
     /** [block] with the leg's Elixir SDK, whose `mix new` runs. */
     private fun withLegSdk(block: (Sdk) -> Unit) {
         disableMixDepsCheck(testRootDisposable)
@@ -284,8 +340,8 @@ class NewModuleTest : HeavyTestCase() {
         val wizard = Wizard()
         wizard.base.name = location.fileName.toString()
         wizard.base.path = location.parent.toString()
-        wizard.step.sdk = sdk
-        wizard.step.context.setProjectFileDirectory(location, false)
+        wizard.moduleRow.pick(sdk.name)
+        wizard.panel.apply()
         wizard.step.setupProject(project)
     }
 
@@ -313,26 +369,39 @@ class NewModuleTest : HeavyTestCase() {
     }
 
     /**
-     * In the wizard [opened] once mise pins an installed Elixir and Erlang, the offer taken with the tool manager's box
-     * ticked gives the module made the offer's Model and turns the tool manager on.
+     * The changes of the tool manager's settings heard since, in Project Structure's New Module over [model], the offer
+     * was taken with its environment ticked and the module made in the model.
+     */
+    private fun tookTheOfferInProjectStructure(model: ModifiableModuleModel): List<*> {
+        toolManager.pinsTheOffer()
+        val wizard = Wizard(projectStructure(model))
+        val heard = settingsChanges(project, testRootDisposable) {}
+        wizard.takeTheEntry(environment = true)
+        wizard.commit()
+        assertSavedNothing(heard)
+        return heard
+    }
+
+    /**
+     * In the wizard [opened] once mise pins an installed Elixir and Erlang, the offer taken gives the module made the offer's
+     * Model and turns the tool manager on.
      */
     private fun assertTakingTheOfferTickedTurnsTheToolManagerOn(opened: () -> Wizard) {
         val elixirHome = elixirInstall("1.18.4", "27")
         toolManager.pins(elixirHome, install("27", "27.3.4"))
         val wizard = opened()
 
-        wizard.panel.waitFor(OFFER).doClick()
-        wizard.panel.waitFor(IN_STEP).doClick()
+        wizard.takeTheEntry()
         val made = wizard.commit()
 
         assertEquals(elixirSdksAt(elixirHome), listOfNotNull(ModuleRootManager.getInstance(made).sdk))
-        assertTrue(ToolManagerSettings.getInstance(project).isChosen(toolManager))
+        assertEquals(toolManager.name, toolManagerState(project).chosen)
     }
 
     /**
      * In the wizard [opened] once mise pins an installed Elixir and Erlang, the offer taken with mise's environment
      * ticked gives `mix new` that environment, which mise reads for the location, as the offer did, before the project
-     * adopts the boxes.
+     * adopts it.
      */
     private fun assertMixNewGetsTheTickedEnvironment(opened: () -> Wizard) {
         val askedAbout = mutableListOf<Path>()
@@ -345,16 +414,14 @@ class NewModuleTest : HeavyTestCase() {
         )
         toolManager.pinsTheOffer()
         val wizard = opened()
-        wizard.panel.waitFor(OFFER).doClick()
-        wizard.panel.waitFor(IN_STEP).doClick()
-        wizard.panel.waitFor(ENVIRONMENT).doClick()
+        wizard.takeTheEntry(environment = true)
         wizard.base.name = "extra"
         wizard.panel.apply()
         // A process can't start in a missing folder.
         Files.createDirectories(wizard.step.context.projectDirectory)
 
         val lines = onPooledThread(60_000) {
-            val commandLine = wizard.step.mixNewCommandLine(project, wizard.step.sdk!!).apply {
+            val commandLine = wizard.step.mixNewCommandLine(project, wizard.step.plannedSdks!!).apply {
                 parametersList.clearAll()
                 if (OS.CURRENT == OS.Windows) {
                     exePath = "cmd.exe"
@@ -369,8 +436,10 @@ class NewModuleTest : HeavyTestCase() {
 
         assertTrue(lines.joinToString("\n"), TOOL_MANAGER_PROBE_LINE in lines)
         assertEquals(listOf(Path.of(wizard.location)), askedAbout)
-        assertFalse("adopted before the module is made", ToolManagerSettings.getInstance(project).isChosen(toolManager))
+        assertFalse("adopted before the module is made", toolManagerState(project).chosen == toolManager.name)
     }
+
+    private fun newProject() = WizardContext(null, Disposer.newDisposable(testRootDisposable))
 
     /** The wizard's name and location step, then this plugin's, on one panel, for File > New > Module unless [context] is given. */
     private inner class Wizard(
@@ -387,20 +456,35 @@ class NewModuleTest : HeavyTestCase() {
         /** A new folder, set as the location before any pick: a changed location takes the offer away. */
         val location: String = FileUtil.createTempDirectory("newModule", null).path.also { base.path = it }
 
-        /**
-         * Takes the step's answers for a module "extra" at [location] with [sdk], and makes it there as `mix new` and
-         * the wizard do.
-         */
-        fun commit(sdk: Sdk = step.sdk!!): Module {
+        val rows: SdkRows get() = step.rows.sdkRows
+        val moduleRow: SdkRows.Row get() = rows.moduleRows.single()
+
+        /** Waits for the tool manager's entry, which the rows then hold, and makes its SDK, with [environment] ticked if set. */
+        fun takeTheEntry(environment: Boolean = false) {
+            SdkFixtures.waitUntil("the first row holds the entry") { rows.rows.first().holdsEntry }
+            if (environment) panel.waitFor(ENVIRONMENT).doClick()
+            assertEmpty(panel.validateAll())
+        }
+
+        /** Takes the step's answers for a module "extra" at [location], with [sdk] picked in its row if given; its folder, made. */
+        fun answer(sdk: Sdk? = null): Path {
             base.name = "extra"
+            sdk?.let { picked ->
+                // The rows follow the table in a later event.
+                SdkFixtures.waitUntil("the row lists the SDK") { picked.name in moduleRow.listed }
+                moduleRow.pick(picked.name)
+            }
             panel.apply()
-            Files.createDirectories(Path.of(location, "extra"))
-            return step.commitModule(project, sdk).single()
+            return Path.of(location, "extra").also(Files::createDirectories)
+        }
+
+        /** [answer]s, and makes the module as the wizard does once `mix new` has run. */
+        fun commit(sdk: Sdk? = null): Module {
+            answer(sdk)
+            return step.commitModule(project, step.plannedSdks!!).single()
         }
 
         /** The folder [commit] made the module in. */
         fun made(): VirtualFile = writtenFolder(Path.of(location, "extra").toFile())
     }
 }
-
-private const val SETTINGS_PAGE = "Settings > Languages & Frameworks > Elixir > Tool Managers"

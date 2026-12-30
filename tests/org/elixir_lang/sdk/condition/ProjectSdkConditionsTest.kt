@@ -17,6 +17,7 @@ import com.intellij.testFramework.registerOrReplaceServiceInstance
 import com.intellij.ui.EditorNotificationProvider
 import com.intellij.ui.EditorNotifications
 import com.intellij.workspaceModel.ide.JpsProjectLoadingManager
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
@@ -117,6 +118,18 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
             ),
             conditions.latest.value?.splits?.toSet(),
         )
+    }
+
+    /** An app split from its root is under it too. */
+    fun testTheAnswerHoldsEachUmbrellaAppsRoot() {
+        val (own, _) = paired("Own")
+        val apps = listOf(elixirModule("alpha"), elixirModule("beta").also { on(it, own) })
+        stageUmbrella(tempDir.createVirtualDir(), elixirModule("hub"), apps)
+        elixirModule("other")
+
+        rescan()
+
+        assertEquals(mapOf("alpha" to "hub", "beta" to "hub"), conditions.latest.value?.umbrellaRoots)
     }
 
     fun testAnUmbrellaAppIsNamedByItsUmbrellaUnlessItIsSplit() {
@@ -800,6 +813,22 @@ internal class HeldJpsLoad : JpsProjectLoadingManager {
     }
 
     fun release() = synchronized(this) { released = true; held.toList() }.forEach(Runnable::run)
+}
+
+/**
+ * The test's project as at open: its own conditions have published by now, so, once those have nothing left to publish,
+ * new ones stand in for them, whose first scan waits for the JPS load returned. [replaceReaders] first replaces the
+ * services that read them, in the new ones' scope.
+ */
+internal fun HeavyTestCase.beforeTheFirstScan(replaceReaders: (CoroutineScope) -> Unit = {}): HeldJpsLoad {
+    rescan()
+    val jps = HeldJpsLoad()
+    project.registerOrReplaceServiceInstance(JpsProjectLoadingManager::class.java, jps, testRootDisposable)
+    val scope = project.service<ElixirCoroutineService>().supervisedChildScope(javaClass.simpleName)
+    Disposer.register(testRootDisposable) { scope.cancel() }
+    replaceReaders(scope)
+    project.registerOrReplaceServiceInstance(ProjectSdkConditions::class.java, ProjectSdkConditions(project, scope), testRootDisposable)
+    return jps
 }
 
 /**

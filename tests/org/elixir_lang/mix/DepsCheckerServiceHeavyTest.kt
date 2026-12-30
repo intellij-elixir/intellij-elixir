@@ -2,23 +2,19 @@ package org.elixir_lang.mix
 
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
-import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.registerOrReplaceServiceInstance
-import com.intellij.workspaceModel.ide.JpsProjectLoadingManager
-import kotlinx.coroutines.cancel
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.package_manager.DepState
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.condition.HeldJpsLoad
-import org.elixir_lang.sdk.condition.ProjectSdkConditions
+import org.elixir_lang.sdk.condition.beforeTheFirstScan
 import org.elixir_lang.sdk.condition.rescan
 import org.elixir_lang.settings.ElixirExperimentalSettings
-import org.elixir_lang.util.ElixirCoroutineService
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -79,18 +75,8 @@ class DepsCheckerServiceHeavyTest : HeavyTestCase() {
         assertFalse("no check is asked for", service.cachedOnlyMode)
     }
 
-    /**
-     * The project as at open: the project's own deps check and conditions have published by now, so, once those have
-     * nothing left to publish, new ones stand in for them, whose first scan waits for the JPS load returned.
-     */
-    private fun beforeTheFirstScan(): HeldJpsLoad {
-        rescan()
-        val jps = HeldJpsLoad()
-        project.registerOrReplaceServiceInstance(JpsProjectLoadingManager::class.java, jps, testRootDisposable)
-        val scope = project.service<ElixirCoroutineService>().supervisedChildScope("DepsCheckerServiceHeavyTest")
-        Disposer.register(testRootDisposable) { scope.cancel() }
+    /** [beforeTheFirstScan], with a new deps check, as the project's own has published by now too. */
+    private fun beforeTheFirstScan(): HeldJpsLoad = beforeTheFirstScan { scope ->
         project.registerOrReplaceServiceInstance(DepsCheckerService::class.java, DepsCheckerService(project, scope), testRootDisposable)
-        project.registerOrReplaceServiceInstance(ProjectSdkConditions::class.java, ProjectSdkConditions(project, scope), testRootDisposable)
-        return jps
     }
 }

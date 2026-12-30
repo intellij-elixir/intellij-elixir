@@ -100,7 +100,7 @@ internal class FakeToolManager(
         return answer.versions
     }
 
-    /** The pins [OFFER] names, at installs made for them. */
+    /** The pins [ENTRY] names, at installs made for them. */
     fun offeredPins(): ToolManagerResult.Success = success(elixirInstall("1.18.4", "27"), install("27", "27.3.4"))
 
     /** Answers [offeredPins] in every folder, or only in [onlyIn] when given; returns those pins. */
@@ -150,7 +150,7 @@ internal class FakeToolManager(
         return release
     }
 
-    /** Answers [pins]' pins everywhere but [folder], which pins another Elixir, as [FOLDER_OFFER] names it. */
+    /** Answers [pins]' pins everywhere but [folder], which pins another Elixir, as [FOLDER_ENTRY] names it. */
     fun pinsAnotherIn(folder: Path) {
         val erlang = install("27", "27.3.4")
         val there = success(ToolEntry("1.17.3-otp-27", elixirInstall("1.17.3", "27"), true), ToolEntry("27.3.4", erlang, true))
@@ -158,7 +158,7 @@ internal class FakeToolManager(
         answer = { if (it == folder) there else elsewhere }
     }
 
-    /** Pins of the Elixir at [elixirHome] as [OFFER] names it, and of the Erlang at [erlangHome] unless it is null. */
+    /** Pins of the Elixir at [elixirHome] as [ENTRY] names it, and of the Erlang at [erlangHome] unless it is null. */
     fun success(elixirHome: String, erlangHome: String?): ToolManagerResult.Success =
         success(ToolEntry("1.18.4-otp-27", elixirHome, true), erlangHome?.let { ToolEntry("27.3.4", it, true) })
 
@@ -200,11 +200,7 @@ private const val MISSING = "elixir-plugin-test-tool-manager-on-no-path"
 internal const val INSTALL = "install"
 internal const val DISPOSE = "dispose"
 
-/** The chooser's texts for the pins [FakeToolManager.pins] answers. */
-internal const val OFFER = "Use mise's Elixir 1.18.4-otp-27 and Erlang 27.3.4"
-internal const val FOLDER_OFFER = "Use mise's Elixir 1.17.3-otp-27 and Erlang 27.3.4"
-internal const val ELIXIR_ONLY_OFFER = "Use mise's Elixir 1.18.4-otp-27"
-internal const val IN_STEP = "Keep the SDKs in step with mise"
+/** The chooser's environment box, for a [FakeToolManager] named mise. */
 internal const val ENVIRONMENT = "Use mise's environment for Mix and the build"
 
 /** Until [disposable] goes, the environment of each tool manager that applies one, by name. */

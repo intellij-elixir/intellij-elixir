@@ -644,6 +644,7 @@ class SdkNoticesTest : HeavyTestCase() {
         namingMissing(hub, "Cancelled Elixir")
         rescan()
         val cancelled = SdkFixtures.commitPairing(SdkFixtures.elixirSdk("Cancelled Elixir", SdkFixtures.elixirHome("1.18.4")), erlang)
+        SdkFixtures.loadHome(cancelled)
 
         takenInFor(cancelled, made = true) {
             rescan()

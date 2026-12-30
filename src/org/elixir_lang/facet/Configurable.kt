@@ -24,7 +24,7 @@ import com.intellij.openapi.ui.DialogPanel
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
-import com.intellij.platform.eel.provider.getEelDescriptor
+import com.intellij.platform.eel.EelDescriptor
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.panels.VerticalLayout
 import com.intellij.ui.dsl.builder.panel
@@ -39,6 +39,7 @@ import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.choice.invokeLaterAtModalityOf
 import org.elixir_lang.sdk.choice.noSdkToGive
 import org.elixir_lang.sdk.choice.pairingHomes
+import org.elixir_lang.sdk.choice.say
 import org.elixir_lang.sdk.choice.umbrellaLabel
 import org.elixir_lang.sdk.choice.umbrellaLines
 import org.elixir_lang.sdk.condition.SdkConditions
@@ -54,6 +55,7 @@ import org.elixir_lang.sdk.elixir.summaryHtml
 import org.elixir_lang.util.ElixirCoroutineService
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.swing.JComponent
+import javax.swing.JEditorPane
 import javax.swing.JPanel
 
 /**
@@ -70,8 +72,13 @@ internal class CapturedSdkModel(private val live: SdkModel, private val captured
         live.addListener(listener, parentDisposable)
 }
 
-/** [module]'s Elixir SDK, which its umbrella's apps, [umbrellaApps], take too. */
-abstract class Configurable(val module: Module, private val umbrellaApps: List<Module> = emptyList()) : UnnamedConfigurable {
+/** [module]'s Elixir SDK, on its project's [machine], which its umbrella's apps, [umbrellaApps], take too. */
+@Suppress("UnstableApiUsage") // EelDescriptor is the platform's only name for an environment.
+abstract class Configurable(
+    val module: Module,
+    private val machine: EelDescriptor,
+    private val umbrellaApps: List<Module> = emptyList(),
+) : UnnamedConfigurable {
     abstract fun applySdk(sdk: Sdk?)
 
     /** [umbrellaApps] without those removed from the project while the page is open. */
@@ -90,6 +97,14 @@ abstract class Configurable(val module: Module, private val umbrellaApps: List<M
 
     /** Live status line under the selector, mirroring the status-bar widget's per-module state. */
     private lateinit var statusLabel: JBLabel
+
+    /** Why the last pick, an SDK on another machine than [machine], wasn't taken, shown in place of the status. */
+    private lateinit var notTakenLine: JEditorPane
+
+    private fun sayNotTaken(reason: String?) {
+        notTakenLine.say(reason)
+        statusLabel.isVisible = reason == null
+    }
 
     /** The [umbrellaLines] of [module] as last read. */
     private val umbrellaPanel = JPanel(VerticalLayout(0))
@@ -111,7 +126,7 @@ abstract class Configurable(val module: Module, private val umbrellaApps: List<M
     internal val selected: Sdk?
         get() = shown?.sdk?.let { key -> projectSdksModel.projectSdks[key]?.let { copy -> key.takeIf(sdksService::inTable) ?: copy } }
 
-    /** The shared model's Elixir SDKs that the field left out as on another machine than [project]'s. */
+    /** The shared model's Elixir SDKs that the field left out as on another machine than [machine]. */
     private val unlisted = mutableSetOf<Sdk>()
 
     /** The status line's latest read. */
@@ -150,7 +165,10 @@ abstract class Configurable(val module: Module, private val umbrellaApps: List<M
         val dialogPanel = panel {
             row("Elixir SDK:") { cell(sdkField) }
             if (apps.isNotEmpty()) row("") { cell(umbrellaPanel) }
-            row { cell(statusLabel) }
+            row {
+                cell(statusLabel)
+                notTakenLine = text("").visible(false).component
+            }
         }
         rootPanel = dialogPanel
 
@@ -204,10 +222,9 @@ abstract class Configurable(val module: Module, private val umbrellaApps: List<M
         })
     }
 
-    /** The platform's field over the shared model's Elixir SDKs on [project]'s machine, with "None" always listed. */
-    @Suppress("UnstableApiUsage") // Project.getEelDescriptor is experimental.
+    /** The platform's field over the shared model's Elixir SDKs on [machine], with "None" always listed. */
     private fun elixirField(): SdkComboBox {
-        val visible = SdkEnvironment.visibleFor(project.getEelDescriptor())
+        val visible = SdkEnvironment.visibleFor(machine)
         val model = SdkComboBoxModel.createSdkComboBoxModel(project, projectSdksModel, { it === Type.instance }) { sdk ->
             visible(sdk).also { if (!it) unlisted += sdk }
         }
@@ -252,7 +269,10 @@ abstract class Configurable(val module: Module, private val umbrellaApps: List<M
             is SdkListItem.InvalidSdkItem -> opened
             else -> null
         }
-        if (!sameSdk(picked, shown)) previous = shown
+        if (!sameSdk(picked, shown)) {
+            previous = shown
+            sayNotTaken(null)
+        }
         shown = picked
         updateStatusLabel()
         updateUmbrellaPanel()
@@ -273,7 +293,11 @@ abstract class Configurable(val module: Module, private val umbrellaApps: List<M
                 if (SdkPageInDialog.getInstance().editInSdkDialog(project, added, sdkField, made = true)) return@invokeLater
                 show(if (edited) before else opened)
             }
-            if (!sdksService.inTable(added)) sdksService.takeOut(listOfNotNull(projectSdksModel.projectSdks[added]))
+            if (!sdksService.inTable(added)) {
+                val copy = projectSdksModel.projectSdks[added]
+                if (scope.isActive && copy in unlisted) sayNotTaken(SdkEnvironment.otherMachineReason(added, machine))
+                sdksService.takeOut(listOfNotNull(copy))
+            }
         }, ModalityState.stateForComponent(sdkField))
     }
 
@@ -354,6 +378,7 @@ abstract class Configurable(val module: Module, private val umbrellaApps: List<M
 
     override fun reset() {
         if (rootPanel == null) return
+        sayNotTaken(null)
         opened = savedEntry()
         show(opened)
     }

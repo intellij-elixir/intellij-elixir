@@ -18,7 +18,6 @@ import com.intellij.openapi.module.ModuleUtilCore
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.coroutineToIndicator
-import com.intellij.openapi.project.ModuleListener
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ModifiableRootModel
 import com.intellij.openapi.roots.ModuleRootManager
@@ -45,8 +44,8 @@ import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.mix.project.found.folder
 import org.elixir_lang.mix.sync.MixDepsSyncService
 import org.elixir_lang.mix.sync.SyncRequest
+import org.elixir_lang.module.onceInProject
 import org.elixir_lang.sdk.condition.byName
-import org.elixir_lang.util.ElixirCoroutineService
 import org.elixir_lang.validContentRoots
 import org.elixir_lang.validRoots
 import java.io.EOFException
@@ -244,30 +243,9 @@ object Project {
         saveSettings(project, forceSavingAllSettings = true)
     }
 
-    /**
-     * Syncs the Mix dependency libraries once [modules] are in [project]: at once when they all are, and otherwise once
-     * any of them is added, as the module model holding them commits. A model disposed instead, on Cancel, leaves the
-     * wait to end at the next module added, or with the project.
-     */
-    fun syncDepsOnceAdded(project: Project, modules: List<Module>) {
-        val moduleManager = ModuleManager.getInstance(project)
-        if (modules.all { moduleManager.findModuleByName(it.name) === it }) {
-            project.service<MixDepsSyncService>().enqueue(SyncRequest.All)
-            return
-        }
-
-        val connection = project.messageBus.connect(project.service<ElixirCoroutineService>().scope)
-        connection.subscribe(ModuleListener.TOPIC, object : ModuleListener {
-            override fun modulesAdded(project: Project, added: List<Module>) {
-                if (added.any(modules::contains)) {
-                    connection.disconnect()
-                    project.service<MixDepsSyncService>().enqueue(SyncRequest.All)
-                } else if (modules.all(Module::isDisposed)) {
-                    connection.disconnect()
-                }
-            }
-        })
-    }
+    /** Syncs the Mix dependency libraries once [modules] are in [project], as [onceInProject] waits for them. */
+    fun syncDepsOnceAdded(project: Project, modules: List<Module>) =
+        onceInProject(project, modules) { project.service<MixDepsSyncService>().enqueue(SyncRequest.All) }
 
     /**
      * Gives [module] the Elixir facet when its module type takes one and it has none, and then marks the Mix folders of

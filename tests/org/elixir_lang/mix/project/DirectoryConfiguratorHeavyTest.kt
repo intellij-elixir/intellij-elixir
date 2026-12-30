@@ -33,8 +33,6 @@ import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.sdk.ProcessOutput
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.choice.RecordedChooser
-import org.elixir_lang.sdk.choice.SdkChoiceEntry
-import org.elixir_lang.sdk.choice.SdkChoiceState
 import java.io.File
 import java.nio.file.Path
 import kotlin.io.path.exists
@@ -51,12 +49,11 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
 
     private lateinit var sdk: Sdk
     private lateinit var recorded: RecordedChooser
-    private var answer: (SdkChoiceState) -> SdkChoiceEntry? = { null }
 
     override fun setUp() {
         super.setUp()
         sdk = runInEdtAndGet { models.register("Configured Elixir", home = fakeHome("elixir/configured")) }
-        recorded = RecordedChooser(testRootDisposable) { state -> answer(state) }
+        recorded = RecordedChooser(testRootDisposable)
     }
 
     fun testConfiguresTheRootModule() {
@@ -318,7 +315,7 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
     }
 
     fun testTheOpenWritesNoFacetSdk() {
-        answer = { state -> state.entries.single { it.sdk.name == sdk.name } }
+        recorded.pick = sdk.name
 
         configureDirectory(umbrella())
         settleSdkNotices(project)
@@ -347,7 +344,7 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
 
     fun testOnIntelliJIdeaTheOpenWritesNoModuleSdk() {
         onIntelliJIdea()
-        answer = { state -> state.entries.single { it.sdk.name == sdk.name } }
+        recorded.pick = sdk.name
 
         configureDirectory(appsBelow())
         settleSdkNotices(project)

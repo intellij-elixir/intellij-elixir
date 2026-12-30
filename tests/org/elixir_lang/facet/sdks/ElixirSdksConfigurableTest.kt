@@ -16,6 +16,7 @@ import com.intellij.openapi.ui.Splitter
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.registry.Registry
+import com.intellij.platform.eel.provider.getEelDescriptor
 import com.intellij.testFramework.LeakHunter
 import com.intellij.testFramework.TestActionEvent
 import com.intellij.testFramework.common.runAll
@@ -107,7 +108,8 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
         service().projectJdkImplList(ElixirSdkType::class.java).map { it.name }
 
     /** The Elixir SDK field of Settings > Elixir's panel for the module. */
-    private fun chooser(): SdkComboBox = object : ModuleConfigurable(module) {
+    @Suppress("UnstableApiUsage") // Project.getEelDescriptor is experimental.
+    private fun chooser(): SdkComboBox = object : ModuleConfigurable(module, project.getEelDescriptor()) {
         override fun applySdk(sdk: Sdk?) = Unit
     }.also { Disposer.register(testRootDisposable) { it.disposeUIResources() } }.createComponent().sdkField()
 

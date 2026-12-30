@@ -8,8 +8,7 @@ import com.intellij.openapi.module.Module
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootManager
 import org.elixir_lang.junit.HeavyTestCase
-import org.elixir_lang.sdk.SdkFixtures
-import org.elixir_lang.sdk.SdkFixtures.fakeHome
+import org.elixir_lang.sdk.condition.rescan
 
 /** Choose Elixir SDK... asks the chooser for the context's Elixir module, else for every Elixir module. */
 class ChooseElixirSdkActionTest : HeavyTestCase() {
@@ -18,8 +17,8 @@ class ChooseElixirSdkActionTest : HeavyTestCase() {
 
     override fun setUp() {
         super.setUp()
-        pick = SdkFixtures.register(SdkFixtures.elixirSdk("Choose pick", fakeHome("elixir/choose-pick")), testRootDisposable)
-        recorded = RecordedChooser(testRootDisposable) { state -> state.entries.single { it.sdk.name == pick.name } }
+        pick = pairedForNext("Choose pick", "Choose pick Erlang", testRootDisposable)
+        recorded = RecordedChooser(testRootDisposable, pick.name)
     }
 
     private val action: AnAction get() = ActionManager.getInstance().getAction("Elixir.ChooseElixirSdk")
@@ -31,6 +30,7 @@ class ChooseElixirSdkActionTest : HeavyTestCase() {
     fun testTheContextModuleIsWritten() {
         val context = elixirModule("context")
         val other = elixirModule("other")
+        rescan(project)
 
         ActionUtil.performAction(action, event(context))
 
@@ -42,6 +42,7 @@ class ChooseElixirSdkActionTest : HeavyTestCase() {
     fun testWithNoContextModuleEveryElixirModuleIsWritten() {
         val first = elixirModule("first")
         val second = elixirModule("second")
+        rescan(project)
 
         ActionUtil.performAction(action, event(null))
 

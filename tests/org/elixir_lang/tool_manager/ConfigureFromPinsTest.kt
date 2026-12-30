@@ -20,9 +20,12 @@ import org.elixir_lang.junit.capturedNotifications
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.RecordedChooser
+import org.elixir_lang.sdk.choice.RowPick
 import org.elixir_lang.sdk.choice.ScriptedSdkDialog
-import org.elixir_lang.sdk.choice.writePick
+import org.elixir_lang.sdk.choice.SdkRowsAnswer
+import org.elixir_lang.sdk.choice.writeAnswer
 import org.elixir_lang.sdk.condition.click
+import org.elixir_lang.sdk.condition.rescan
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
@@ -143,6 +146,7 @@ class ConfigureFromPinsTest : HeavyTestCase() {
         assertNull(sdkOf(several))
         assertEquals(elixirSdksAt(decidedHome).single(), sdkOf(decided))
 
+        rescan(project)
         click(told, "Choose Elixir SDK...", project)
 
         assertEquals("over the click", "Choose Elixir SDK...", (recorded.chooserParents.single() as JLabel).text)
@@ -283,6 +287,7 @@ class ConfigureFromPinsTest : HeavyTestCase() {
             "Can't run 'Configure from mise': alpha: the SDK for mise's Elixir 1.18.4 and Erlang pinned was removed.",
             textOf(told),
         )
+        rescan(project)
         click(told, "Choose Elixir SDK...", project)
         assertEquals(listOf(listOf(alpha)), recorded.chooserAsked)
     }
@@ -785,7 +790,7 @@ class ConfigureFromPinsTest : HeavyTestCase() {
     }
 
     /** Gives [module] [picked], as the chooser does. */
-    private fun pick(module: Module) = writePick(project, listOf(module), picked, optIns = null)
+    private fun pick(module: Module) = writeAnswer(project, SdkRowsAnswer(null, mapOf(module to RowPick.Own(picked)), null))
 
     /** Configures [target], runs [meanwhile] before the flow can write, and waits for its end. */
     private fun configureWhile(target: PinsTarget, meanwhile: () -> Unit) {

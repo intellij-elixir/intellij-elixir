@@ -7,16 +7,16 @@ import com.intellij.driver.sdk.ui.components.common.dialogs.NewProjectDialogUI
 import com.intellij.driver.sdk.ui.components.common.dialogs.newProjectDialog
 import com.intellij.driver.sdk.ui.components.common.welcomeScreen
 import com.intellij.driver.sdk.ui.components.elements.textField
+import org.elixir_lang.jps.shared.ElixirSdkTypeId.ELIXIR_SDK_TYPE_ID
+import org.elixir_lang.ui.framework.core.addElixirSdkFromDisk
+import org.elixir_lang.ui.framework.core.isSdk
 import org.elixir_lang.ui.sdk_proof.ExpectedSdk
 import org.elixir_lang.ui.sdk_proof.proveSdk
-import org.elixir_lang.ui.sdk_settings.CONFIGURE_SDK
 import org.elixir_lang.ui.sdk_settings.Rows
-import org.elixir_lang.ui.sdk_settings.SdkPage
 import org.elixir_lang.ui.sdk_settings.appears
 import org.elixir_lang.ui.sdk_settings.failedRow
 import org.elixir_lang.ui.sdk_settings.launchIdea
 import org.elixir_lang.ui.sdk_settings.openInThisWindow
-import org.elixir_lang.ui.sdk_settings.stored
 import org.junit.jupiter.api.Test
 import java.nio.file.Path
 import javax.swing.JTextField
@@ -26,55 +26,53 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * IntelliJ IDEA's New Project and New Module wizards, Elixir generator: the "Elixir SDK:" row is the chooser, listing each
- * Elixir SDK with its Erlang SDK and selecting none, and Create is refused until there is a pick. Add... opens the
- * new SDK's page, where its Erlang SDK is chosen, and selects the SDK it makes, which New Project creates with. The
- * pick becomes the SDK of the module the wizard makes: New Project's, or New Module's own module, with the project's
- * module left as it was.
+ * IntelliJ IDEA's New Project and New Module wizards, Elixir generator, ask with the SDK rows. New Project's Project SDK
+ * row opens on the newest Elixir SDK, and its module's row on inheriting it, which Create makes so. New Module has a row
+ * for its module only, opening on the open project's Elixir SDK, and leaves the project's module as it was.
  */
 class WizardChooserTest {
     @Test
-    fun `New Project asks with the chooser`() {
+    fun `New Project gives the project the newest Elixir SDK and the module inherits it`() {
         val rows = Rows()
         launchIdea("WizardChooserTest-project") { homes ->
-            val (erlang, elixir) = addSdksOnWelcomeScreen(homes.erlang.a, homes.elixir.a)
+            val (erlang, newest) = addSdksOnWelcomeScreen(homes.erlang.a, homes.elixir.b)
+            lateinit var older: String
+            welcomeScreen { older = addElixirSdkFromDisk(homes.elixir.a, erlang) }
             val location = stageSources(PROJECT, mapOf(".git/HEAD" to "ref: refs/heads/main", "README.md" to "# Mine"))
             val before = usersFiles(location)
-            var made: String? = null
-            welcomeScreen { createNewProjectButton.click() }
-            newProjectDialog {
-                chooseProjectType("Elixir")
-                nameTextField.text = PROJECT
-                locationField.text = location.parent.toString()
-                runCatching { refusedUntilPicked(rows, NEW_PROJECT, elixir, erlang) { project(PROJECT) != null } }
-                    .onFailure { failure -> failedKeepingWizard(rows, NEW_PROJECT, failure) }
-                made = runCatching { addSelectsWhatItMakes(rows, homes.elixir.b, erlang, homes.erlang.aVersion) }
-                    .onFailure { failure -> failedKeepingWizard(rows, ADD, failure) }.getOrNull()
-                runCatching { createButton.click() }.onFailure { failure -> failedKeepingWizard(rows, NEW_PROJECT, failure) }
-            }
             runCatching {
+                welcomeScreen { createNewProjectButton.click() }
+                newProjectDialog {
+                    chooseProjectType("Elixir")
+                    nameTextField.text = PROJECT
+                    locationField.text = location.parent.toString()
+                    checkOpensInheriting(rows, NEW_PROJECT, PROJECT, newest)
+                    val items = rowItems(PROJECT_ROW)
+                    rows.check(NEW_PROJECT, "the Project SDK row lists '$older' too: $items", items.any(isSdk(older)))
+                    createButton.click()
+                }
                 val created = appears("the created project", 3.minutes) {
                     project(PROJECT)?.let { Path.of(it.getBasePath(), "mix.exs").exists() } == true
                 }
                 rows.check(NEW_PROJECT, "the created project opens with the mix.exs `mix new` wrote", created)
                 val after = usersFiles(location)
                 rows.check(NEW_PROJECT, "the files already in the location keep their text $before: $after", after == before)
-                val set = appears("the module's SDK", 30.seconds) { made != null && moduleSdk() == made }
-                rows.check(NEW_PROJECT, "the new module's SDK '${moduleSdk()}' is the SDK Add... made '$made'", set)
-                val paired = made?.let { stored(it).pairedErlang }
-                rows.check(NEW_PROJECT, "'$made' is paired with the pick '$erlang': '$paired'", paired == erlang)
-                made?.let { proveSdk(rows, NEW_PROJECT, PROJECT, "", ExpectedSdk(it, homes.elixir.b), ExpectedSdk(erlang, homes.erlang.a)) }
+                val set = appears("the project SDK", 30.seconds) { projectSdk() == newest }
+                rows.check(NEW_PROJECT, "the project SDK '${projectSdk()}' is '$newest'", set)
+                rows.check(NEW_PROJECT, "the module inherits it: '${moduleSdk()}'", moduleInheritsSdk() && moduleSdk() == newest)
+                proveSdk(rows, NEW_PROJECT, PROJECT, "", ExpectedSdk(newest, homes.elixir.b), ExpectedSdk(erlang, homes.erlang.a))
             }.onFailure { failure -> failedClosingWizard(rows, NEW_PROJECT, failure) }
         }
         rows.assertAllHeld()
     }
 
     @Test
-    fun `New Module makes its own module with the pick`() {
+    fun `New Module makes its own module, inheriting the project's Elixir SDK`() {
         val rows = Rows()
         launchIdea("WizardChooserTest-module") { homes ->
             val (erlang, elixir) = addSdksOnWelcomeScreen(homes.erlang.a, homes.elixir.a)
-            val project = stageProject(PLAIN, moduleIml("ELIXIR_MODULE"), mapOf("lib/$PLAIN.ex" to "defmodule Plain do\nend"))
+            val files = mapOf(".idea/misc.xml" to projectSdkXml(elixir, ELIXIR_SDK_TYPE_ID), "lib/$PLAIN.ex" to "defmodule Plain do\nend")
+            val project = stageProject(PLAIN, moduleIml("ELIXIR_MODULE"), files)
             val plainIml = project.resolve("$PLAIN.iml")
             val before = rootEntries(plainIml)
             runCatching {
@@ -83,14 +81,14 @@ class WizardChooserTest {
                 newProjectDialog {
                     chooseProjectType("Elixir")
                     nameTextField.text = EXTRA
-                    refusedUntilPicked(rows, NEW_MODULE, elixir, erlang) { EXTRA in moduleNames() }
-                    pick(elixir)
+                    checkInherits(rows, NEW_MODULE, EXTRA, elixir)
+                    rows.check(NEW_MODULE, "there is no Project SDK row", !hasRow(PROJECT_ROW))
                     createButton.click()
                 }
                 val made = appears("module '$EXTRA'", 3.minutes) { EXTRA in moduleNames() }
                 rows.check(NEW_MODULE, "the project has module '$EXTRA' beside '$PLAIN': ${moduleNames()}", made && PLAIN in moduleNames())
-                val set = appears("the module's SDK", 30.seconds) { moduleSdk(EXTRA) == elixir }
-                rows.check(NEW_MODULE, "'$EXTRA''s SDK '${moduleSdk(EXTRA)}' is the pick '$elixir'", set)
+                val inherits = appears("the module to inherit", 30.seconds) { moduleInheritsSdk(EXTRA) && moduleSdk(EXTRA) == elixir }
+                rows.check(NEW_MODULE, "'$EXTRA' inherits the project's '$elixir': '${moduleSdk(EXTRA)}'", inherits)
                 // The save writes both module files, so once the new one is there the project's is as the route left it.
                 invokeAction("SaveAll", now = false)
                 val iml = project.resolve("$EXTRA/$EXTRA.iml")
@@ -102,32 +100,6 @@ class WizardChooserTest {
         }
         rows.assertAllHeld()
     }
-
-    /**
-     * The chooser lists [elixir] paired with [erlang] and selects nothing, and Create, pressed, leaves the wizard open with
-     * nothing [made].
-     */
-    private fun NewProjectDialogUI.refusedUntilPicked(rows: Rows, row: String, elixir: String, erlang: String, made: () -> Boolean) {
-        rows.listsPairedWithNothingPicked(row, chooserList(), elixir, erlang)
-        createButton.click()
-        val refused = !appears("Create to go ahead", 10.seconds) { made() } && present()
-        rows.check(row, "Create with no pick leaves the wizard open", refused)
-    }
-
-    /**
-     * Add... with the Elixir home [home]: the new SDK's page opens with [erlang] preselected, whose OK saves it. The
-     * chooser selects the SDK it made, which is answered.
-     */
-    private fun NewProjectDialogUI.addSelectsWhatItMakes(rows: Rows, home: String, erlang: String, erlangVersion: String): String {
-        x("//div[@class='SdkChoicePanel']//div[@class='JButton' and @text='Add...']").click()
-        val made = driver.addFromDiskOnItsPage(rows, ADD, driver.sdkDialog(), home, erlang)
-        val selected = appears("the chooser to select '$made'", 10.seconds) { chooserList().selectedItems.singleOrNull()?.startsWith("$made ") == true }
-        rows.check(ADD, "the chooser selects '$made': ${chooserList().selectedItems}", selected)
-        rows.check(ADD, "'$made' is named after its Erlang, at $erlangVersion", made.endsWith("(Erlang $erlangVersion)"))
-        return made
-    }
-
-    private fun NewProjectDialogUI.pick(elixir: String) = chooserList().pickEntry(elixir)
 
     private val NewProjectDialogUI.locationField
         get() = textField { and(byType(JTextField::class.java), byAccessibleName("Location:")) }
@@ -141,9 +113,6 @@ class WizardChooserTest {
 
     private fun Driver.project(name: String) = getOpenProjects().firstOrNull { it.getName() == name }
 
-    private fun NewProjectDialogUI.failedKeepingWizard(rows: Rows, row: String, failure: Throwable) =
-        driver.failedRow(rows, row, failure) { cancelDialogs(SdkPage.ELIXIR.chooserTitle, CONFIGURE_SDK) }
-
     private fun Driver.failedClosingWizard(rows: Rows, row: String, failure: Throwable) =
         failedRow(rows, row, failure) { cancelDialogs("New Project", "New Module") }
 
@@ -153,6 +122,5 @@ class WizardChooserTest {
         const val EXTRA = "extra"
         const val NEW_PROJECT = "New Project"
         const val NEW_MODULE = "New Module"
-        const val ADD = "Add..."
     }
 }

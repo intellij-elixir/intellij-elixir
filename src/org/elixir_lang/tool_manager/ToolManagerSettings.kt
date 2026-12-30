@@ -10,7 +10,7 @@ import com.intellij.util.messages.Topic
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerSettingsState
 
 /**
- * What a chooser's boxes ask of the tool manager named [manager]: to make it the project's tool manager, with its
+ * What is asked of the tool manager named [manager]: to make it the project's tool manager, with its
  * environment when [environment], or, when not [enabled], to choose none.
  */
 data class ToolManagerOptIns(val manager: String, val environment: Boolean, val enabled: Boolean = true) {
@@ -57,8 +57,6 @@ internal class ToolManagerSettings : PersistentStateComponent<ToolManagerSetting
         state.migrate()
         myState = state
     }
-
-    fun isChosen(manager: ElixirToolManager): Boolean = manager.name == myState.chosen
 
     /** The registered tool manager the user chose, or null when none is. */
     val chosen: ElixirToolManager? get() = BuiltInToolManagers.getInstance().named(myState.chosen)

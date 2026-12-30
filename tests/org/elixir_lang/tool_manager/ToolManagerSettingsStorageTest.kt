@@ -35,7 +35,7 @@ class ToolManagerSettingsStorageTest : PlatformTestCase() {
 
         val project = PlatformTestUtil.loadAndOpenProject(projectDir, testRootDisposable)
 
-        assertTrue(ToolManagerSettings.getInstance(project).isChosen(MiseToolManager()))
+        assertEquals(MiseToolManager.NAME, toolManagerState(project).chosen)
 
         PlatformTestUtil.saveProject(project, true)
 
@@ -71,7 +71,7 @@ class ToolManagerSettingsStorageTest : PlatformTestCase() {
         val project = PlatformTestUtil.loadAndOpenProject(projectDir, testRootDisposable)
 
         assertEquals(listOf(false, null), toolManagerState(project).choice().take(2))
-        assertFalse(ToolManagerSettings.getInstance(project).isChosen(MiseToolManager()))
+        assertFalse(toolManagerState(project).chosen == MiseToolManager.NAME)
     }
 
     fun testAnOldEnvironmentAloneLeavesItUndecided() {
@@ -94,7 +94,7 @@ class ToolManagerSettingsStorageTest : PlatformTestCase() {
 
         val settings = ToolManagerSettings.getInstance(project)
         val mise = MiseToolManager()
-        assertEquals(listOf(false, null, false), listOf(settings.isChosen(mise), settings.chosen, settings.isEnvironmentEnabled(mise)))
+        assertEquals(listOf(false, null, false), listOf(toolManagerState(project).chosen == mise.name, settings.chosen, settings.isEnvironmentEnabled(mise)))
     }
 
     fun testAChosenToolManagerSurvivesASaveAndALoad() {

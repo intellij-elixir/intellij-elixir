@@ -47,7 +47,7 @@ class UseToolManagerTest : HeavyTestCase() {
         val told = cantRunNotices(project) { use(environment = false, PinsTarget.OfModule(app, pins)) }
 
         assertEmpty(told)
-        assertTrue(ToolManagerSettings.getInstance(project).isChosen(toolManager))
+        assertEquals(toolManager.name, toolManagerState(project).chosen)
         assertEmpty(elixirSdksAt(pins.elixir!!.installPath))
     }
 }

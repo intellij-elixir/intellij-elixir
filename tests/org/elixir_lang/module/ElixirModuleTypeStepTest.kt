@@ -8,6 +8,7 @@ import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.roots.ui.configuration.DefaultModulesProvider
 import com.intellij.openapi.roots.ui.configuration.ModulesProvider
 import com.intellij.openapi.util.Disposer
@@ -15,20 +16,21 @@ import com.intellij.openapi.util.io.FileUtil
 import com.intellij.testFramework.common.runAll
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.sdk.SdkFixtures
-import org.elixir_lang.sdk.choice.ENVIRONMENT
 import org.elixir_lang.sdk.choice.FakeToolManager
-import org.elixir_lang.sdk.choice.IN_STEP
-import org.elixir_lang.sdk.choice.OFFER
-import org.elixir_lang.sdk.choice.SdkChoiceStep
-import org.elixir_lang.sdk.choice.ToolManagerCheck
-import org.elixir_lang.sdk.choice.checked
+import org.elixir_lang.sdk.choice.SdkRowsStep
+import org.elixir_lang.sdk.choice.assertSavedNothing
+import org.elixir_lang.sdk.choice.assertSavedOnce
+import org.elixir_lang.sdk.choice.moduleRow
 import org.elixir_lang.sdk.choice.pairedForNext
 import org.elixir_lang.sdk.choice.pickAndNext
-import org.elixir_lang.sdk.choice.takeTheOfferInStep
-import org.elixir_lang.sdk.choice.waitFor
+import org.elixir_lang.sdk.choice.picking
+import org.elixir_lang.sdk.choice.sdkRows
+import org.elixir_lang.sdk.choice.settingsChanges
+import org.elixir_lang.sdk.choice.takeTheEntry
+import org.elixir_lang.sdk.choice.toolManagerState
+import org.elixir_lang.sdk.choice.waitForEntry
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
-import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.elixirSdksAt
 import org.elixir_lang.trust.untrusted
 import javax.swing.JComponent
@@ -50,48 +52,61 @@ class ElixirModuleTypeStepTest : HeavyTestCase() {
         { super.tearDown() },
     )
 
+    fun testTheStepShowsARowForTheNewModule() {
+        val open = step(project, DefaultModulesProvider.createForProject(project)).apply { updateStep() }
+        val new = step(null, ModulesProvider.EMPTY_MODULES_PROVIDER).apply { updateStep() }
+
+        assertEquals(listOf("New module"), open.sdkRows.rows.map { it.name })
+        assertEquals(listOf("Project SDK", "New module"), new.sdkRows.rows.map { it.name })
+    }
+
     fun testTheStepSetsTheBuildersElixirSdk() {
         val elixir = pairedForNext("Module Elixir", "Module Erlang", testRootDisposable)
         val step = step(project, DefaultModulesProvider.createForProject(project))
 
         step.pickAndNext(elixir.name)
 
-        assertEquals(elixir.name, builder.elixirSdk?.name)
+        assertSame(elixir, builder.plannedSdks?.sdk)
     }
 
-    fun testUnderProjectStructuresModulesTheBoxesAreDisabledAndNoOptInsReachTheBuilder() {
-        toolManager.pinsTheOffer()
-        val step = step(project, ModulesProvider.EMPTY_MODULES_PROVIDER)
-        step.updateStep()
+    fun testInProjectStructureOkSavesTheToolManagerAndItsEnvironmentOnce() {
+        val model = ModuleManager.getInstance(project).getModifiableModel()
+        val heard = tookTheEntryInProjectStructure(model)
 
-        step.component.waitFor(OFFER).doClick()
-        assertEquals(listOf(false, false), listOf(step.component.waitFor(IN_STEP), step.component.waitFor(ENVIRONMENT)).map { it.isEnabled })
-        step.component.waitFor(IN_STEP).doClick()
-        step.validate()
-        step.updateDataModel()
+        WriteAction.run<Throwable> { model.commit() }
 
-        assertNotNull(builder.elixirSdk)
-        assertNull(builder.toolManagerOptIns)
+        assertSavedOnce(project, toolManager, heard)
     }
 
-    fun testUnderTheProjectsOwnModulesTheTickedOptInsReachTheBuilder() {
+    fun testInProjectStructureCancelSavesNeither() {
+        val model = ModuleManager.getInstance(project).getModifiableModel()
+        val heard = tookTheEntryInProjectStructure(model)
+
+        WriteAction.run<Throwable> { model.dispose() }
+
+        assertSavedNothing(heard)
+    }
+
+    fun testUnderTheProjectsOwnModulesTheEntrysToolManagerReachesTheBuilder() {
         toolManager.pinsTheOffer()
         val step = step(project, DefaultModulesProvider.createForProject(project))
 
-        step.takeTheOfferInStep()
+        step.takeTheEntry()
 
-        assertEquals(toolManager.name, builder.toolManagerOptIns?.manager)
+        assertEquals(toolManager.name, builder.plannedSdks?.optIns?.manager)
     }
 
-    fun testInANewProjectTheTickedOptInsAreWrittenAtCommit() {
+    fun testInANewProjectTheEntrysSdkAndToolManagerAreWrittenAtCommit() {
         val elixirHome = elixirInstall("1.18.4", "27")
         toolManager.pins(elixirHome, install("27", "27.3.4"))
-        step(null, ModulesProvider.EMPTY_MODULES_PROVIDER).takeTheOfferInStep()
+        step(null, ModulesProvider.EMPTY_MODULES_PROVIDER).takeTheEntry()
 
         val module = commit()
 
-        assertEquals(elixirSdksAt(elixirHome), listOfNotNull(ModuleRootManager.getInstance(module).sdk))
-        assertTrue(ToolManagerSettings.getInstance(project).isChosen(toolManager))
+        val made = elixirSdksAt(elixirHome).single()
+        assertSame(made, ProjectRootManager.getInstance(project).projectSdk)
+        assertTrue("the module inherits it", ModuleRootManager.getInstance(module).isSdkInherited)
+        assertEquals(toolManager.name, toolManagerState(project).chosen)
     }
 
     fun testInANewProjectAtAnUntrustedLocationThePinsAreListed() {
@@ -102,13 +117,13 @@ class ElixirModuleTypeStepTest : HeavyTestCase() {
         untrusted(location.toPath()) {
             step.updateStep()
 
-            assertTrue(step.panel.checked() is ToolManagerCheck.Offer)
+            waitForEntry(step.moduleRow)
         }
     }
 
     fun testInProjectStructuresModelThePickIsTheModuleSdkOnceThatModelCommits() {
         val elixir = pairedForNext("Module Elixir", "Module Erlang", testRootDisposable)
-        builder.elixirSdk = elixir
+        builder.plannedSdks = picking(elixir)
         val model = ModuleManager.getInstance(project).getModifiableModel()
 
         val module = commit(model)
@@ -138,11 +153,24 @@ class ElixirModuleTypeStepTest : HeavyTestCase() {
         project: Project?,
         modulesProvider: ModulesProvider,
         location: String = FileUtil.createTempDirectory("moduleType", null).path,
-    ): SdkChoiceStep {
+    ): SdkRowsStep {
         val context = WizardContext(project, Disposer.newDisposable(testRootDisposable))
         context.setProjectFileDirectory(location)
         context.modulesProvider = modulesProvider
-        return ElixirModuleType.getInstance().createWizardSteps(context, builder, modulesProvider).single() as SdkChoiceStep
+        return ElixirModuleType.getInstance().createWizardSteps(context, builder, modulesProvider).single() as SdkRowsStep
+    }
+
+    /**
+     * The changes of the tool manager's settings heard since, in Project Structure's New Module over [model], its
+     * entry was taken with its environment and the module made in the model.
+     */
+    private fun tookTheEntryInProjectStructure(model: ModifiableModuleModel): List<*> {
+        toolManager.pinsTheOffer()
+        val heard = settingsChanges(project, testRootDisposable) {}
+        step(project, ModulesProvider.EMPTY_MODULES_PROVIDER).takeTheEntry(environment = true)
+        commit(model)
+        assertSavedNothing(heard)
+        return heard
     }
 
     /** Commits the builder's module into [model], or into the project's own when null. */

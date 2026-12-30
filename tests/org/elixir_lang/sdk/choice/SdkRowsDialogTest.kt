@@ -1,7 +1,9 @@
 package org.elixir_lang.sdk.choice
 
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
+import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
@@ -17,6 +19,8 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
+import com.intellij.platform.eel.EelDescriptor
+import com.intellij.platform.eel.provider.getEelDescriptor
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.common.runAll
@@ -34,11 +38,14 @@ import org.elixir_lang.mix.sync.MixSyncTestHelpers.runSuspendOnPooledThread
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
+import org.elixir_lang.sdk.SdkFixtures.storedErlangName
 import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.condition.OTP_MISMATCH
+import org.elixir_lang.sdk.condition.ProjectSdkConditions
 import org.elixir_lang.sdk.condition.otpMismatched
 import org.elixir_lang.sdk.condition.readOtpMismatch
+import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
 import org.elixir_lang.sdk.elixir.ProjectStructureSdkPage
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
@@ -70,6 +77,7 @@ import org.elixir_lang.trust.untrusted
 import java.io.File
 import java.nio.file.Path
 import javax.swing.JComponent
+import javax.swing.JLabel
 import javax.swing.JList
 import javax.swing.JPanel
 import kotlin.io.path.createDirectories
@@ -136,7 +144,7 @@ private fun SdkRows.Row.pickInPopup(matches: (SdkListItem) -> Boolean) {
 }
 
 /** Picks the row's "Add Elixir SDK from disk...", with the install scripted, then lets the SDK dialog open. */
-private fun SdkRows.Row.addFromDisk() = pickInPopup { it.isAdd() }
+internal fun SdkRows.Row.addFromDisk() = pickInPopup { it.isAdd() }
 
 /** Picks the row's Detected item, then lets the SDK dialog open. */
 internal fun SdkRows.Row.pickDetected() = pickInPopup { it is SdkListItem.SuggestedItem }
@@ -1126,7 +1134,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         }
 
         assertEmpty(told)
-        assertTrue(ToolManagerSettings.getInstance(project).isChosen(toolManager))
+        assertEquals(toolManager.name, toolManagerState(project).chosen)
         assertSame(own, sdkOf(alpha))
         assertEquals(before, tableNames)
     }
@@ -1544,7 +1552,6 @@ class SdkRowsDialogTest : HeavyTestCase() {
 
         assertTrue(rows.rowsPanel.waitFor(ENVIRONMENT).isSelected)
         assertNotNull(rows.rowsPanel.shown { it.trim() == SAVED_FOR_YOU })
-        assertNull(rows.rowsPanel.shown { it == IN_STEP })
     }
 
     fun testOkOnAnEntryChoosesItsToolManagerWithTheBoxAsLeft() {
@@ -1629,6 +1636,19 @@ class SdkRowsDialogTest : HeavyTestCase() {
     private fun sdkDialog(saves: Boolean = true): ScriptedSdkDialog = ScriptedSdkDialog(
         save = if (saves) { sdk -> SdkFixtures.commitPairing(sdk, ProjectJdkTable.getInstance().findJdk(ADD_ERLANG)!!) } else null
     ).install(testRootDisposable)
+
+    fun testAnSdkAddedFromAnotherMachineOpensNoPageAndIsNotSaved() {
+        val alpha = inheriting("alpha")
+        scriptTheAdd(testRootDisposable)
+        val dialog = sdkDialog()
+        val rows = rowsDialog(project, testRootDisposable, emptyList(), focus = null, machine = anotherMachine(testRootDisposable))
+        val before = tableNames
+
+        rows.row(alpha).addFromDisk()
+
+        assertEmpty(dialog.opened)
+        assertEquals(before, tableNames)
+    }
 
     fun testCancelKeepsTheAddedSdk() {
         val alpha = inheriting("alpha")
@@ -1937,6 +1957,20 @@ class SdkRowsDialogTest : HeavyTestCase() {
         assertEquals(1, tableNames.count { it == "Rows B" })
     }
 
+    fun testAddKeepsAPairingCommittedWhileTheChooserIsOpen() {
+        val alpha = inheriting("alpha")
+        val unpaired = broken()
+        val erlang = scriptTheAdd(testRootDisposable)
+        sdkDialog()
+        val rows = rows()
+
+        SdkFixtures.commitPairing(unpaired, erlang)
+        rows.row(alpha).addFromDisk()
+
+        assertEquals("the SDK added is in the table", 2, Facet.sdks().size)
+        assertEquals(erlang.name, storedErlangName(unpaired))
+    }
+
     fun testRemovingAPickedSdkFromTheTableWritesNothing() {
         val own = working("Rows own")
         val picked = working("Rows picked")
@@ -1998,6 +2032,384 @@ class SdkRowsDialogTest : HeavyTestCase() {
 
         assertFalse(alpha in rows.answer!!.rows)
         assertSame(own, ModuleRootManager.getInstance(alpha).sdk)
+    }
+
+    /** Manage SDKs... opens Project Structure, whose pages change the SDKs the rows opened on. */
+    fun testAnSdkTheProjectIsGivenWhileTheChooserIsOpenIsNotWrittenOver() {
+        working("Rows newer", "1.19.0")
+        val given = working("Rows given")
+
+        ask {
+            assertEquals("Rows newer", projectRow!!.shown)
+            projectSdk(given)
+            SdkFixtures.settle()
+        }
+
+        assertSame(given, projectSdk)
+    }
+
+    fun testAnSdkTheProjectIsGivenWhileItsRowHoldsAnEntryIsNotWrittenOver() {
+        inheriting("alpha").also(::folder)
+        val given = working("Rows given")
+        toolManager.pinsTheOffer()
+        analysed(project)
+
+        ask {
+            waitForEntry(projectRow!!)
+            assertEquals(ENTRY, projectRow!!.shown)
+            projectSdk(given)
+            SdkFixtures.settle()
+            assertEquals("Rows given", projectRow!!.shown)
+        }
+
+        assertSame(given, projectSdk)
+    }
+
+    fun testAskedForItsPinsARowKeepsThemOverAnotherSdkItsModuleIsGiven() {
+        projectSdk(working("Rows project"))
+        val alpha = owning("alpha", working("Rows own")).also(::folder)
+        val other = working("Rows other")
+        toolManager.pinsTheOffer()
+        analysed(project)
+
+        ask(modules = listOf(alpha), ok = false, pinsFirst = true) {
+            waitForEntry(row(alpha))
+            assertEquals(ENTRY, row(alpha).shown)
+            ModuleRootModificationUtil.setModuleSdk(alpha, other)
+            SdkFixtures.settle()
+            assertEquals(ENTRY, row(alpha).shown)
+        }
+    }
+
+    fun testARowWhoseModulesSdkIsTakenAwayWhileTheChooserIsOpenLeavesItInheriting() {
+        projectSdk(working("Rows project"))
+        val alpha = owning("alpha", working("Rows own")).also(::folder)
+        toolManager.pinsTheOffer()
+        analysed(project)
+
+        val answer = ask {
+            waitForEntry(row(alpha))
+            assertEquals("Rows own", row(alpha).shown)
+            ModuleRootModificationUtil.setSdkInherited(alpha)
+            SdkFixtures.settle()
+            assertEquals(PROJECT_SDK, row(alpha).shown)
+        }
+
+        assertEquals(SdkRowsAnswer(null, emptyMap(), null), answer)
+    }
+
+    fun testTheProjectSdkRowShowsAnotherSdkTheProjectIsGivenWhileTheChooserIsOpen() {
+        projectSdk(working("Rows project"))
+        val other = working("Rows other")
+
+        ask {
+            projectSdk(other)
+            SdkFixtures.settle()
+            assertEquals("Rows other", projectRow!!.shown)
+        }
+    }
+
+    fun testAnSdkTheProjectIsGivenIsShownOverANewerOne() {
+        val given = working("Rows given")
+
+        ask {
+            assertEquals("Rows given", projectRow!!.shown)
+            projectSdk(given)
+            SdkFixtures.settle()
+            working("Rows newer", "1.19.0")
+            SdkFixtures.settle()
+            assertEquals("Rows given", projectRow!!.shown)
+        }
+
+        assertSame(given, projectSdk)
+    }
+
+    fun testAModuleRowShowsAnotherSdkItsModuleIsGivenWhileTheChooserIsOpen() {
+        val alpha = owning("alpha", working("Rows own"))
+        val other = working("Rows other")
+
+        ask {
+            ModuleRootModificationUtil.setModuleSdk(alpha, other)
+            SdkFixtures.settle()
+            assertEquals("Rows other", row(alpha).shown)
+        }
+    }
+
+    fun testAModuleRowThatShowedAnotherSdkShowsTheNextOnceThatOneIsRemoved() {
+        val alpha = owning("alpha", working("Rows own"))
+        val other = working("Rows other")
+        val next = working("Rows next")
+
+        ask {
+            ModuleRootModificationUtil.setModuleSdk(alpha, other)
+            SdkFixtures.settle()
+            removeFromTable(other)
+            ModuleRootModificationUtil.setModuleSdk(alpha, next)
+            SdkFixtures.settle()
+            assertEquals("Rows next", row(alpha).shown)
+        }
+    }
+
+    fun testTheProjectSdkRowThatShowedAnotherSdkShowsTheNextOnceThatOneIsRemoved() {
+        projectSdk(working("Rows project"))
+        val other = working("Rows other")
+        val next = working("Rows next")
+
+        ask {
+            projectSdk(other)
+            SdkFixtures.settle()
+            removeFromTable(other)
+            projectSdk(next)
+            SdkFixtures.settle()
+            assertEquals("Rows next", projectRow!!.shown)
+        }
+    }
+
+    fun testARowPickedBackToItsModulesSdkShowsTheNextOnesItsModuleIsGiven() {
+        val alpha = owning("alpha", working("Rows own"))
+        val other = working("Rows other")
+        val next = working("Rows next")
+
+        ask {
+            row(alpha).pick("Rows next")
+            row(alpha).pick("Rows own")
+            ModuleRootModificationUtil.setModuleSdk(alpha, other)
+            SdkFixtures.settle()
+            assertEquals("Rows other", row(alpha).shown)
+            removeFromTable(other)
+            ModuleRootModificationUtil.setModuleSdk(alpha, next)
+            SdkFixtures.settle()
+            assertEquals("Rows next", row(alpha).shown)
+        }
+    }
+
+    fun testARowPickedBackToAnSdkThatIsThenRemovedShowsTheOneItsModuleIsGiven() {
+        val own = working("Rows own")
+        val alpha = owning("alpha", own)
+        val next = working("Rows next")
+
+        ask {
+            row(alpha).pick("Rows next")
+            row(alpha).pick("Rows own")
+            removeFromTable(own)
+            ModuleRootModificationUtil.setModuleSdk(alpha, next)
+            SdkFixtures.settle()
+            assertEquals("Rows next", row(alpha).shown)
+        }
+    }
+
+    fun testARowWhosePickIsRemovedShowsAnotherSdkItsModuleIsGiven() {
+        val alpha = owning("alpha", working("Rows own"))
+        val picked = working("Rows picked")
+        val next = working("Rows next")
+
+        ask {
+            row(alpha).pick("Rows picked")
+            removeFromTable(picked)
+            ModuleRootModificationUtil.setModuleSdk(alpha, next)
+            SdkFixtures.settle()
+            assertEquals("Rows next", row(alpha).shown)
+        }
+    }
+
+    fun testARowPickedToNothingShowsAnSdkTheProjectIsGiven() {
+        inheriting("alpha").also(::folder)
+        toolManager.pinsTheOffer()
+        analysed(project)
+
+        ask {
+            waitForEntry(projectRow!!)
+            projectRow!!.pick(NONE)
+            projectSdk(working("Rows given"))
+            SdkFixtures.settle()
+            assertEquals("Rows given", projectRow!!.shown)
+        }
+    }
+
+    fun testARowLeftWithNothingToInheritShowsAnSdkItsModuleIsGivenNext() {
+        projectSdk(working("Rows project"))
+        val alpha = owning("alpha", working("Rows own"))
+        val next = working("Rows next")
+
+        ask {
+            SdkFixtures.projectJdk(project, "JDK 25", testRootDisposable)
+            ModuleRootModificationUtil.setSdkInherited(alpha)
+            SdkFixtures.settle()
+            assertEquals(NONE, row(alpha).shown)
+            ModuleRootModificationUtil.setModuleSdk(alpha, next)
+            SdkFixtures.settle()
+            assertEquals("Rows next", row(alpha).shown)
+        }
+    }
+
+    fun testAPickStaysAndIsWrittenOverAnotherSdkItsModuleIsGiven() {
+        val alpha = owning("alpha", working("Rows own"))
+        val picked = working("Rows picked")
+        val other = working("Rows other")
+
+        ask {
+            row(alpha).pick("Rows picked")
+            ModuleRootModificationUtil.setModuleSdk(alpha, other)
+            SdkFixtures.settle()
+            assertEquals("Rows picked", row(alpha).shown)
+        }
+
+        assertSame(picked, ModuleRootManager.getInstance(alpha).sdk)
+    }
+
+    fun testAPickToInheritStaysAndIsWrittenOverAnotherSdkItsModuleIsGiven() {
+        projectSdk(working("Rows project"))
+        val alpha = owning("alpha", working("Rows own"))
+        val other = working("Rows other")
+
+        ask {
+            row(alpha).pick(PROJECT_SDK)
+            ModuleRootModificationUtil.setModuleSdk(alpha, other)
+            SdkFixtures.settle()
+            assertEquals(PROJECT_SDK, row(alpha).shown)
+        }
+
+        assertTrue(ModuleRootManager.getInstance(alpha).isSdkInherited)
+    }
+
+    fun testAPickBackOfTheSdkTheModuleHadIsWrittenOverTheOneItIsGiven() {
+        val own = working("Rows own")
+        val alpha = owning("alpha", own)
+        val other = working("Rows other")
+
+        ask {
+            ModuleRootModificationUtil.setModuleSdk(alpha, other)
+            SdkFixtures.settle()
+            row(alpha).pick("Rows own")
+        }
+
+        assertSame(own, ModuleRootManager.getInstance(alpha).sdk)
+    }
+
+    fun testAPickTheModuleIsGivenMeanwhileIsNoChange() {
+        val alpha = owning("alpha", working("Rows own"))
+        val picked = working("Rows picked")
+
+        val answer = ask {
+            row(alpha).pick("Rows picked")
+            ModuleRootModificationUtil.setModuleSdk(alpha, picked)
+            SdkFixtures.settle()
+        }
+
+        assertEmpty(answer!!.rows.keys)
+    }
+
+    fun testARootsChangeThatLeavesTheSdksLeavesTheRows() {
+        projectSdk(working("Rows project"))
+        val alpha = owning("alpha", working("Rows own"))
+        working("Rows picked")
+
+        ask(ok = false) {
+            projectRow!!.pick("Rows picked")
+            row(alpha).pick(PROJECT_SDK)
+            folder(alpha)
+            SdkFixtures.settle()
+            assertEquals(listOf("Rows picked", PROJECT_SDK), listOf(projectRow!!, row(alpha)).map { it.shown })
+        }
+    }
+
+    fun testAJdkTheProjectIsGivenWhileTheChooserIsOpenIsKept() {
+        SdkFixtures.projectJdk(project, "JDK 21", testRootDisposable)
+        working("Rows Elixir")
+        lateinit var given: Sdk
+
+        ask {
+            assertEquals("Rows Elixir", projectRow!!.shown)
+            given = SdkFixtures.projectJdk(project, "JDK 25", testRootDisposable)
+            SdkFixtures.settle()
+            assertEquals(listOf("Keep JDK 25"), projectRow!!.listed.filter { it.startsWith("Keep ") })
+            assertEquals("Keep JDK 25", projectRow!!.shown)
+        }
+
+        assertSame(given, projectSdk)
+    }
+
+    fun testASplitMadeWhileTheChooserIsOpenIsShownAndMadeWhole() {
+        projectSdk(working("Rows Elixir"))
+        val own = working("Elixir 1.19.5", "1.19.5")
+        val (hub, alpha, beta) = umbrella()
+
+        val answer = ask {
+            ModuleRootModificationUtil.setModuleSdk(alpha, own)
+            SdkFixtures.settle()
+            assertTrue(row(hub).changed)
+            rowsPanel.waitForLine("alpha uses Elixir 1.19.5; OK gives it hub's")
+        }
+
+        assertEquals(mapOf(hub to listOf(alpha, beta)), answer!!.apps)
+        assertTrue(ModuleRootManager.getInstance(alpha).isSdkInherited)
+    }
+
+    fun testAModuleRemovedWhileTheChooserIsOpenLosesItsRow() {
+        working("Rows picked")
+        val (alpha, beta) = listOf("alpha", "beta").map(::inheriting)
+
+        val answer = ask {
+            row(alpha).pick("Rows picked")
+            row(beta).pick("Rows picked")
+            remove(alpha)
+            assertEquals(listOf(beta), moduleRows.map { it.module })
+            assertNull(UIUtil.uiTraverser(rowsPanel).filter(JLabel::class.java).find { it.isVisible && it.text == "alpha:" })
+        }
+
+        assertEquals(setOf(beta), answer!!.rows.keys)
+    }
+
+    fun testAnUmbrellasAppRemovedWhileTheChooserIsOpenIsNotWritten() {
+        working("Rows picked")
+        val (hub, alpha, beta) = umbrella()
+
+        val answer = ask {
+            row(hub).pick("Rows picked")
+            remove(alpha)
+            rowsPanel.waitForLine("umbrella: beta uses hub's SDK")
+        }
+
+        assertEquals(mapOf(hub to listOf(beta)), answer!!.apps)
+    }
+
+    private fun remove(module: Module) {
+        WriteAction.run<Throwable> { ModuleManager.getInstance(project).disposeModule(module) }
+        SdkFixtures.settle()
+    }
+
+    fun testARowOnAnSdkRenamedSinceOpensOnIt() {
+        val own = renamed("Rows own")
+        val alpha = inheriting("alpha")
+        ModuleRootModificationUtil.updateModel(alpha) { it.setInvalidSdk("Rows own", Type.instance.name) }
+
+        val answer = ask {
+            assertEquals("Rows own renamed", row(alpha).shown)
+            assertSame(own, row(alpha).sdk)
+        }
+
+        assertEmpty(answer!!.rows.keys)
+        assertEquals("Rows own", ModuleRootManager.getInstance(alpha).orderEntries.filterIsInstance<ModuleJdkOrderEntry>().single().jdkName)
+    }
+
+    fun testTheProjectSdkRowOnAnSdkRenamedSinceOpensOnIt() {
+        val sdk = renamed("Rows project")
+        working("Rows newer", "1.19.0")
+        WriteAction.run<Throwable> { ProjectRootManager.getInstance(project).setProjectSdkName("Rows project", Type.instance.name) }
+
+        val answer = ask {
+            assertEquals("Rows project renamed", projectRow!!.shown)
+            assertSame(sdk, projectRow!!.sdk)
+        }
+
+        assertEquals(SdkRowsAnswer(null, emptyMap(), null), answer)
+        assertEquals("Rows project", ProjectRootManager.getInstance(project).projectSdkName)
+    }
+
+    /** An Elixir SDK named [name] until its rename to "[name] renamed". */
+    private fun renamed(name: String): Sdk {
+        working(name)
+        return SdkFixtures.waitingOutTheWorkStartedBy(project) { SdkFixtures.renameInTable(name, "$name renamed") }
     }
 
     /** The banner's row comes first, then the others by name, made here out of name order. */
@@ -2290,6 +2702,22 @@ class SdkRowsDialogSmallIdeTest : SmallIdeFacetHeavyTestCase() {
         assertEquals("Rows gone", FacetModelFixtures.storedName(module))
     }
 
+    /** Settings, which Manage SDKs... opens on a small IDE, has the module's facet too. */
+    fun testARowShowsAnotherSdkItsFacetIsGivenWhileTheChooserIsOpen() {
+        val before = models.register("Rows before")
+        val other = models.register("Rows other")
+        FacetModelFixtures.assign(module, before)
+
+        askRows(project, testRootDisposable) {
+            assertEquals("Rows before", row(module).shown)
+            FacetModelFixtures.assign(module, other)
+            SdkFixtures.settle()
+            assertEquals("Rows other", row(module).shown)
+        }
+
+        assertEquals("Rows other", FacetModelFixtures.storedName(module))
+    }
+
     fun testAnAddOpensTheNewSdksPage() {
         val erlang = scriptTheAdd(testRootDisposable)
         val dialog = ScriptedSdkDialog(takesIn = false) { sdk -> SdkFixtures.commitPairing(SdkFixtures.register(sdk, testRootDisposable), erlang) }
@@ -2328,14 +2756,21 @@ class SdkRowsDialogSmallIdeTest : SmallIdeFacetHeavyTestCase() {
     }
 }
 
-/** The rows dialog over [project] for [modules], focused by [focus], disposed with [disposable]. */
+/** The rows dialog over [project], on [machine], with its umbrellas, for [modules], focused by [focus], disposed with [disposable]. */
+@Suppress("UnstableApiUsage") // Project.getEelDescriptor is experimental.
 private fun rowsDialog(
     project: Project,
     disposable: Disposable,
     modules: List<Module>,
     focus: Module?,
     pinsFirst: Boolean = false,
-): SdkRowsDialog = SdkRowsDialog(project, null, modules, focus, pinsFirst).also { Disposer.register(disposable, it.disposable) }
+    machine: EelDescriptor = project.getEelDescriptor(),
+    umbrellaRoots: Map<String, String> = umbrellaRootsOf(rowModules(project, modules, focus)),
+): SdkRowsDialog = SdkRowsDialog(project, machine, umbrellaRoots, null, modules, focus, pinsFirst).also { Disposer.register(disposable, it.disposable) }
+
+/** The umbrellas among [modules], as a scan now would hold them. */
+private fun umbrellaRootsOf(modules: List<Module>): Map<String, String> =
+    ElixirSdkAssignment.appRoots(modules).entries.associate { (app, root) -> app.name to root.name }
 
 /**
  * Asks [project]'s chooser for [modules], focused by [focus], its rows dialog driven by [gestures] then closed by OK, or
@@ -2351,8 +2786,10 @@ private fun askRows(
     gestures: SdkRowsDialog.() -> Unit = {},
 ): SdkRowsAnswer? {
     var answered: SdkRowsAnswer? = null
-    SdkChoice { _, askedFor, _, focused, onPins ->
-        rowsDialog(project, disposable, askedFor, focused, onPins).run {
+    // Until a scan has answered, the chooser opens later.
+    if (rowModules(project, modules, focus).size > 1) runSuspendOnPooledThread { project.service<ProjectSdkConditions>().rescan() }
+    SdkChoice { _, askedFor, _, focused, onPins, umbrellaRoots ->
+        rowsDialog(project, disposable, askedFor, focused, onPins, umbrellaRoots = umbrellaRoots).run {
             gestures()
             if (ok) clickOk() else doCancelAction()
             answer.also { answered = it }

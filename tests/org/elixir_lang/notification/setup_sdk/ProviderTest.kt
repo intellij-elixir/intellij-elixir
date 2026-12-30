@@ -181,8 +181,10 @@ class ProviderTest : HeavyTestCase() {
     fun testAnUmbrellaAppsFileWithNoSdkNamesItsUmbrella() {
         val hub = elixirModule("hub")
         val alpha = elixirModule("alpha")
+        val file = fileOfAlpha(hub, alpha)
+        rescan(project)
 
-        val panel = banner(project, fileOfAlpha(hub, alpha))
+        val panel = banner(project, file)
 
         assertEquals("hub has no Elixir SDK.", panel.text)
         assertEquals(listOf(CHOOSE), panel.links)

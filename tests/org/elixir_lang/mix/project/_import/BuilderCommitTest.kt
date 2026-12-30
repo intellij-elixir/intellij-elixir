@@ -6,9 +6,11 @@ import com.intellij.openapi.module.ModifiableModuleModel
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.module.ModuleTypeManager
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
+import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.roots.ui.configuration.DefaultModulesProvider
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.VirtualFile
@@ -24,16 +26,22 @@ import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.choice.FakeToolManager
+import org.elixir_lang.sdk.choice.assertSavedNothing
+import org.elixir_lang.sdk.choice.assertSavedOnce
 import org.elixir_lang.sdk.choice.mixImportStep
+import org.elixir_lang.sdk.choice.next
+import org.elixir_lang.sdk.choice.pairedForNext
+import org.elixir_lang.sdk.choice.pickAndNext
+import org.elixir_lang.sdk.choice.picking
 import org.elixir_lang.sdk.choice.settingsChanges
-import org.elixir_lang.sdk.choice.takeTheOfferInStep
+import org.elixir_lang.sdk.choice.takeTheEntry
+import org.elixir_lang.sdk.choice.toolManagerState
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.tool_manager.ToolManagerOptIns
-import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.elixirSdksAt
 
-/** What committing a Mix import gives the apps it imports, with the SDK and opt-ins its step handed `Builder`. */
+/** What committing a Mix import gives the apps it imports, with what its step's rows gave `Builder`. */
 class BuilderCommitTest : HeavyTestCase() {
     private lateinit var table: SdkFixtures.TableSnapshot
     private val toolManager = FakeToolManager()
@@ -74,7 +82,7 @@ class BuilderCommitTest : HeavyTestCase() {
 
     fun testTheAppsDependenciesBecomeTheirLibraries() {
         importing(appUsingPhoenix("alpha"))
-        builder.elixirSdk = elixirSdk()
+        builder.plannedSdks = picking(elixirSdk())
 
         commit()
 
@@ -83,11 +91,12 @@ class BuilderCommitTest : HeavyTestCase() {
 
     fun testOnceAHandedModelCommitsTheAppsDependenciesBecomeTheirLibraries() {
         importing(appUsingPhoenix("alpha"))
-        builder.elixirSdk = elixirSdk()
+        builder.plannedSdks = picking(elixirSdk())
         val model = ModuleManager.getInstance(project).getModifiableModel()
         commit(model)
 
         WriteAction.run<Throwable> { model.commit() }
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
 
         assertPhoenixIsALibraryOf("alpha")
     }
@@ -95,52 +104,111 @@ class BuilderCommitTest : HeavyTestCase() {
     fun testTheOptInsAreWrittenOnceAfterThePick() {
         val sdk = elixirSdk()
         importing(app("alpha"))
-        builder.elixirSdk = sdk
-        builder.toolManagerOptIns = ToolManagerOptIns(toolManager.name, false)
+        builder.plannedSdks = picking(sdk, ToolManagerOptIns(toolManager.name, false))
         val heard = settingsChanges(project, testRootDisposable) { moduleSdk("alpha") }
 
         commit()
 
         assertEquals(listOf(sdk), heard)
-        assertTrue(ToolManagerSettings.getInstance(project).isChosen(toolManager))
+        assertEquals(toolManager.name, toolManagerState(project).chosen)
     }
 
-    fun testInANewProjectTickingTheStepsFirstBoxTurnsTheToolManagerOn() {
+    fun testEveryAppTakesTheRootRowsPick() {
+        val (project, older) = pairedForNext("Import project", "Project Erlang", testRootDisposable) to
+            pairedForNext("Import older", "Older Erlang", testRootDisposable)
+        SdkFixtures.makeProjectSdk(this.project, project)
+        importing(app("alpha"), app("beta"))
+
+        mixImportStep(wizard(this.project), builder).pickAndNext(older.name)
+        commit()
+
+        assertEquals(listOf(older, older), listOf("alpha", "beta").map(::moduleSdk))
+        assertSame("the project's", project, ProjectRootManager.getInstance(this.project).projectSdk)
+    }
+
+    fun testInANewProjectEveryAppInheritsTheProjectSdkRowsPick() {
+        val sdk = pairedForNext("Import Elixir", "Import Erlang", testRootDisposable)
+        importing(app("alpha"), app("beta"))
+        val step = mixImportStep(wizard(null), builder).apply { updateStep() }
+
+        assertTrue(step.next())
+        val modules = commit()
+
+        assertSame(sdk, ProjectRootManager.getInstance(project).projectSdk)
+        assertSize(2, modules)
+        for (module in modules) assertTrue("${module.name} inherits", ModuleRootManager.getInstance(module).isSdkInherited)
+    }
+
+    fun testInANewProjectTakingTheEntryTurnsTheToolManagerOn() {
         val elixirHome = elixirInstall("1.18.4", "27")
         toolManager.pins(elixirHome, install("27", "27.3.4"))
         importing(app("alpha"))
-        val context = WizardContext(null, Disposer.newDisposable(testRootDisposable)).apply {
-            setProjectFileDirectory(umbrella.path)
-            projectBuilder = builder
-        }
-        mixImportStep(context, builder).takeTheOfferInStep()
+        mixImportStep(wizard(null), builder).takeTheEntry()
 
         commit()
 
         assertEquals(elixirSdksAt(elixirHome), listOfNotNull(moduleSdk("alpha")))
-        assertTrue(ToolManagerSettings.getInstance(project).isChosen(toolManager))
+        assertEquals(toolManager.name, toolManagerState(project).chosen)
+    }
+
+    fun testInAnOpenProjectTheToolManagerAndItsEnvironmentAreSaved() {
+        importing(app("alpha"))
+        val heard = tookTheEntry()
+
+        commit()
+
+        assertSavedOnce(project, toolManager, heard)
+    }
+
+    fun testInProjectStructureOkSavesTheToolManagerAndItsEnvironmentOnce() {
+        importing(app("alpha"), app("beta", reused = true))
+        val heard = tookTheEntry()
+        val model = ModuleManager.getInstance(project).getModifiableModel()
+        commit(model)
+        assertSavedNothing(heard)
+
+        WriteAction.run<Throwable> { model.commit() }
+
+        assertSavedOnce(project, toolManager, heard)
+    }
+
+    fun testInProjectStructureCancelSavesNeither() {
+        importing(app("alpha"))
+        val heard = tookTheEntry()
+        val model = ModuleManager.getInstance(project).getModifiableModel()
+        commit(model)
+
+        WriteAction.run<Throwable> { model.dispose() }
+
+        assertSavedNothing(heard)
+    }
+
+    fun testAnImportInProjectStructureThatAddsNoModuleSavesNeither() {
+        importing(app("alpha"))
+        committedPlainModule("alpha", appRoot("alpha"))
+        val heard = tookTheEntry()
+
+        withModelHolding { model ->
+            assertSize(1, commit(model))
+            assertSavedNothing(heard)
+        }
+
+        builder.list = emptyList()
+        withModelHolding { model ->
+            assertEmpty(commit(model))
+            assertSavedNothing(heard)
+        }
     }
 
     fun testWithNoOptInsTheToolManagerSettingsAreLeftAlone() {
         importing(app("alpha"))
-        builder.elixirSdk = elixirSdk()
+        builder.plannedSdks = picking(elixirSdk())
         val heard = settingsChanges(project, testRootDisposable) {}
 
         commit()
 
         assertEquals(0, heard.size)
-        assertFalse(ToolManagerSettings.getInstance(project).isChosen(toolManager))
-    }
-
-    fun testWithOptInsAndNoPickNoOptInIsWritten() {
-        importing(app("alpha"))
-        builder.toolManagerOptIns = ToolManagerOptIns(toolManager.name, true)
-        val heard = settingsChanges(project, testRootDisposable) {}
-
-        commit()
-
-        assertEquals(0, heard.size)
-        assertFalse(ToolManagerSettings.getInstance(project).isChosen(toolManager))
+        assertFalse(toolManagerState(project).chosen == toolManager.name)
     }
 
     fun testCommitLeavesTheProjectsMixCompilerSettingAlone() {
@@ -293,11 +361,28 @@ class BuilderCommitTest : HeavyTestCase() {
         }
     }
 
+    /**
+     * The changes of the tool manager's settings heard since its entry was taken with its environment in the import's
+     * step, in the open project.
+     */
+    private fun tookTheEntry(): List<*> {
+        toolManager.pinsTheOffer()
+        val heard = settingsChanges(project, testRootDisposable) {}
+        mixImportStep(wizard(project), builder).takeTheEntry(environment = true)
+        return heard
+    }
+
+    /** The import wizard over the umbrella, in [project], or making one when null. */
+    private fun wizard(project: Project?) = WizardContext(project, Disposer.newDisposable(testRootDisposable)).apply {
+        setProjectFileDirectory(umbrella.path)
+        projectBuilder = builder
+    }
+
     /** Committing an import of [names] with no module model gives each app, as `commit` returns it, the pick. */
     private fun assertEachAppGetsThePick(vararg names: String) {
         val sdk = elixirSdk()
         importing(*names)
-        builder.elixirSdk = sdk
+        builder.plannedSdks = picking(sdk)
 
         val modules = commit()
 
@@ -308,7 +393,7 @@ class BuilderCommitTest : HeavyTestCase() {
     private fun assertAHandedModelIsLeftForItsCallerThenEachAppGetsThePick(vararg names: String) {
         val sdk = elixirSdk()
         importing(*names)
-        builder.elixirSdk = sdk
+        builder.plannedSdks = picking(sdk)
         val model = ModuleManager.getInstance(project).getModifiableModel()
 
         commit(model)

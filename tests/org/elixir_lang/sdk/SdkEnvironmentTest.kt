@@ -4,6 +4,8 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.registry.Registry
+import com.intellij.platform.eel.EelDescriptor
+import com.intellij.platform.eel.EelOsFamily
 import com.intellij.platform.eel.provider.getEelDescriptor
 import com.intellij.testFramework.common.runAll
 import com.intellij.testFramework.registerOrReplaceServiceInstance
@@ -136,6 +138,21 @@ class SdkEnvironmentTest : PlatformTestCase() {
         val target = SdkEnvironment.eelDescriptor("${MODERN_WSL_PREFIX}IntellijElixirWSLDistribution\\home\\user\\project")
 
         assertTrue(SdkEnvironment.visibleFor(target)(sdk))
+    }
+
+    fun testTheReasonNamesTheSdkAndBothMachines() {
+        val target = object : EelDescriptor {
+            override val name = "Local: Windows 11"
+            override val osFamily = EelOsFamily.Windows
+        }
+
+        val reason = SdkEnvironment.otherMachineReason(SdkFixtures.elixirSdk("Elixir 1.20.4", "/elixir"), target) { "WSL: Ubuntu-24.04" }
+
+        assertEquals(
+            "Elixir SDK 'Elixir 1.20.4' is on WSL: Ubuntu-24.04, not Local: Windows 11, where this project is. " +
+                "An Elixir SDK on Local: Windows 11 must be chosen.",
+            reason,
+        )
     }
 
     private fun installWslCompatService(service: WslCompatService) {

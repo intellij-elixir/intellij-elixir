@@ -5,7 +5,6 @@ import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.process.CapturingProcessHandler
 import com.intellij.execution.process.ProcessOutput
 import com.intellij.ide.highlighter.ModuleFileType
-import com.intellij.ide.util.projectWizard.WizardContext
 import com.intellij.ide.wizard.AbstractNewProjectWizardStep
 import com.intellij.ide.wizard.NewProjectWizardBaseData
 import com.intellij.ide.wizard.NewProjectWizardBaseData.Companion.baseData
@@ -14,29 +13,27 @@ import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.module.Module
-import com.intellij.openapi.observable.properties.ObservableMutableProperty
-import com.intellij.openapi.observable.properties.ObservableProperty
 import com.intellij.openapi.observable.util.not
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.Task
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.ui.DialogPanel
+import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.util.io.toNioPathOrNull
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.ui.dsl.builder.*
-import com.intellij.util.concurrency.annotations.RequiresEdt
+import com.intellij.util.ui.UIUtil
 import org.elixir_lang.Mix
 import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.module.ElixirModuleBuilder
-import org.elixir_lang.sdk.choice.SdkChoicePanel
-import org.elixir_lang.sdk.choice.follow
-import org.elixir_lang.sdk.choice.pickRefusal
-import org.elixir_lang.sdk.choice.wizardChooserPanel
+import org.elixir_lang.sdk.choice.PlannedModule
+import org.elixir_lang.sdk.choice.PlannedSdks
+import org.elixir_lang.sdk.choice.WizardSdkRows
 import org.elixir_lang.sdk.condition.SdkRefusals
 import org.elixir_lang.sdk.condition.SdkRefused
-import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.toolManagerEnvironment
 import org.elixir_lang.trust.ProcessStart
 import org.elixir_lang.trust.ProjectProcesses
@@ -52,14 +49,19 @@ import kotlin.io.path.exists
 class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
                                            NewProjectWizardBaseData by parent.baseData!!,
                                            Data {
-    override val sdkProperty = propertyGraph.property<Sdk?>(null)
-    private val optInsProperty = propertyGraph.property<ToolManagerOptIns?>(null)
+    /** The SDK rows, once the page is built. */
+    internal lateinit var rows: WizardSdkRows
+        private set
+
+    /** What [rows] gave at Create. */
+    internal var plannedSdks: PlannedSdks? = null
+        private set
+
     override val mixNewAppProperty = propertyGraph.property("")
     override val mixNewModuleProperty = propertyGraph.property("")
     override val mixNewSupProperty = propertyGraph.property(false)
     override val mixNewUmbrellaProperty = propertyGraph.property(false)
 
-    override var sdk by sdkProperty
     override var mixNewApp by mixNewAppProperty
     override var mixNewModule by mixNewModuleProperty
     override var mixNewSup by mixNewSupProperty
@@ -72,9 +74,14 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
     // Based on [IntelliJNewProjectWizardStep.setupUI](https://github.com/JetBrains/intellij-community/blob/dcb0ce2edd2c3b1dffb7e60103898acd5b913cfb/java/idea-ui/src/com/intellij/ide/projectWizard/generators/IntelliJNewProjectWizardStep.kt#L77-L124)
     override fun setupUI(builder: Panel) {
         with(builder) {
-            row("Elixir SDK:") {
-                elixirSdkChooser(context, sdkProperty, optInsProperty, pathProperty).align(AlignX.FILL)
+            rows = sdkRows()
+            row {
+                cell(rows.sdkRows.rowsPanel)
+                    .align(AlignX.FILL)
+                    // The rows outline their own fields.
+                    .validationOnApply { rows.refusals(::otherFieldsPass).firstOrNull()?.let { ValidationInfo(it.message) } }
             }
+            onApply { plannedSdks = rows.planned() }
             @Suppress("DialogTitleCapitalization")
             collapsibleGroup("mix new Options") {
                 row("--app") {
@@ -113,13 +120,36 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
         }
     }
 
+    /** The rows for the module `mix new` makes, which follow this wizard's name and location. */
+    private fun sdkRows(): WizardSdkRows {
+        // Its pins are its location's, as its own folder isn't made yet.
+        fun location(): String? = path.takeUnless(String::isBlank)
+        fun folder(): Path? = location()?.toNioPathOrNull()
+
+        val rows = WizardSdkRows(context, location(), listOf(PlannedModule(name, folder())), ProcessStart::NewLocation, context.disposable)
+        pathProperty.afterChange(context.disposable) { rows.follow(location(), listOf(folder())) }
+        nameProperty.afterChange(context.disposable) { rows.rename(it) }
+        return rows
+    }
+
+    /**
+     * Whether every other field of the page passes Create, those of the steps it shares the page with included. The
+     * platform checks every field whichever refuses, so an entry made for a refused Create would outlive a Cancel.
+     */
+    private fun otherFieldsPass(): Boolean {
+        val rowsPanel = rows.sdkRows.rowsPanel
+        return UIUtil.uiParents(rowsPanel, true).filter(DialogPanel::class.java).all { page ->
+            page.validationsOnApply.filterKeys { it !== rowsPanel }.values.flatten().all { it.validate()?.okEnabled != false }
+        }
+    }
+
     override fun setupProject(project: Project) {
         if (!ProjectProcesses.ask(project)) return
 
         try {
-            val sdk = this.sdk!!
+            val planned = plannedSdks!!
             val projectDirectory = context.projectDirectory
-            val commandLine = mixNewCommandLine(project, sdk)
+            val commandLine = mixNewCommandLine(project, planned)
 
             // Modal: the wizard needs the project made by the time this returns.
             val processOutput = ProgressManager
@@ -157,7 +187,7 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
 
             super.setupProject(project)
 
-            commitModule(project, sdk)
+            commitModule(project, planned)
         } catch (e: SdkRefused) {
             SdkRefusals.report(project, "mix new", listOf(e.refusal))
         } catch (e: ExecutionException) {
@@ -193,16 +223,16 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
     }
 
     /**
-     * `mix new` for this step's answers, with [sdk]. [project] adopts the tool manager opt-ins the chooser ticked only
-     * once the module is made, so `mix new` takes their environment as pending. The tool manager is asked about the
+     * `mix new` for this step's answers, with [planned]'s SDK. [project] adopts the tool manager [planned] chose only once
+     * the module is made, so `mix new` takes its environment as pending. The tool manager is asked about the
      * location, as the offer was, not about `mix new`'s working directory.
      */
-    internal fun mixNewCommandLine(project: Project, sdk: Sdk): GeneralCommandLine {
-        val environment = toolManagerEnvironment(project, optInsProperty.get(), Paths.get(path))
+    internal fun mixNewCommandLine(project: Project, planned: PlannedSdks): GeneralCommandLine {
+        val environment = toolManagerEnvironment(project, planned.optIns, Paths.get(path))
 
         val commandLine =
             Mix.commandLine(
-                emptyMap(), context.projectDirectory.toString(), sdk, project = project, toolManagerEnvironment = environment
+                emptyMap(), context.projectDirectory.toString(), planned.sdk!!, project = project, toolManagerEnvironment = environment
             )
         commandLine.addParameters(MixNewOptions.parameters(mixNewApp, mixNewModule, mixNewSup, mixNewUmbrella))
 
@@ -210,26 +240,25 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
     }
 
     /**
-     * Commits the module `mix new` made, with [sdk] as its Elixir SDK, into the module model the wizard hands over, so
+     * Commits the module `mix new` made, with the SDKs [planned], into the module model the wizard hands over, so
      * Project Structure's Cancel drops it; with none handed, into the project's.
      */
     @Suppress("DEPRECATION") // The key the wizard hands its model under; UIWizardUtil.setupProjectFromBuilder, its replacement, is @Internal.
-    internal fun commitModule(project: Project, sdk: Sdk): List<Module> =
-        moduleBuilder(sdk).commit(project, context.getUserData(NewProjectWizardStep.MODIFIABLE_MODULE_MODEL_KEY))
+    internal fun commitModule(project: Project, planned: PlannedSdks): List<Module> =
+        moduleBuilder(planned).commit(project, context.getUserData(NewProjectWizardStep.MODIFIABLE_MODULE_MODEL_KEY))
 
     /**
-     * The builder of the module `mix new` made, which writes [sdk] as its Elixir SDK. It is named and placed from this
+     * The builder of the module `mix new` made, which writes [planned]. It is named and placed from this
      * step's name and location, as `IntelliJNewProjectWizardStep.configureModuleBuilder` does: left unset, New Module
      * would write the project's own module file.
      */
-    private fun moduleBuilder(sdk: Sdk): ElixirModuleBuilder {
+    private fun moduleBuilder(planned: PlannedSdks): ElixirModuleBuilder {
         val projectDirectory = context.projectDirectory.toString()
         val builder = ElixirModuleBuilder()
         builder.name = name
         builder.moduleFilePath = FileUtil.toSystemDependentName(Paths.get(projectDirectory, name + ModuleFileType.DOT_DEFAULT_EXTENSION).toString())
         builder.contentEntryPath = FileUtil.toSystemDependentName(projectDirectory)
-        builder.elixirSdk = sdk
-        builder.toolManagerOptIns = optInsProperty.get()
+        builder.plannedSdks = planned
 
         // Set the source paths even when there are none: JavaModuleBuilder.getSourcePaths()
         // creates and returns <contentRoot>/src when they were never set at all, which would
@@ -246,29 +275,3 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
 }
 
 private val APPLICATION_NAME_REGEX: Regex = Regex("[a-z]([a-z0-9_])*")
-
-/**
- * The chooser's panel over the table's Elixir SDKs that run where [locationProperty]'s directory is. The pick is
- * [sdkProperty], and the tool manager opt-ins handed over with it are [optInsProperty]. Create is refused until there is
- * a pick, and for one with no Erlang SDK, which `mix new` needs.
- */
-@RequiresEdt
-fun Row.elixirSdkChooser(
-    context: WizardContext,
-    sdkProperty: ObservableMutableProperty<Sdk?>,
-    optInsProperty: ObservableMutableProperty<ToolManagerOptIns?>,
-    locationProperty: ObservableProperty<String>,
-): Cell<SdkChoicePanel> {
-    fun locationDirectory(): String? = locationProperty.get().takeUnless(String::isBlank)
-
-    val panel = wizardChooserPanel(context, context.disposable, locationDirectory(), ProcessStart::NewLocation) {
-        sdkProperty.set(it?.entry?.sdk)
-        optInsProperty.set(it?.optIns)
-    }
-
-    // Add...'s home chooser opens where the project goes.
-    panel.follow(locationDirectory())
-    locationProperty.afterChange(context.disposable) { panel.follow(locationDirectory()) }
-
-    return cell(panel).validationOnApply { pickRefusal(sdkProperty.get())?.let { error(it) } }
-}

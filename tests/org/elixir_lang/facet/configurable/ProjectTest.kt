@@ -93,6 +93,7 @@ class ProjectTest : SmallIdeFacetHeavyTestCase() {
         val page = OnePage()
         val erlang = erlang("its Erlang", SdkFixtures.erlangHomeWithEbin("27", "27.3.4"))
         val added = SdkFixtures.commitPairing(SdkFixtures.elixirSdk("not yet applied", SdkFixtures.elixirHome("1.18.4")), erlang)
+        SdkFixtures.loadHome(added)
 
         SdksService.getInstance()!!.getModel().addSdk(added)
         page.field.pick(added)

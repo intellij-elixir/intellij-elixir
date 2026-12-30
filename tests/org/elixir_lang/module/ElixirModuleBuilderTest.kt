@@ -13,6 +13,7 @@ import org.elixir_lang.mix.project.assertBuildsUnder
 import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
+import org.elixir_lang.sdk.choice.picking
 
 class ElixirModuleBuilderTest : HeavyTestCase() {
     private lateinit var table: SdkFixtures.TableSnapshot
@@ -36,7 +37,7 @@ class ElixirModuleBuilderTest : HeavyTestCase() {
             name = "built"
             moduleFilePath = "$directory/built.iml"
             contentEntryPath = directory
-            elixirSdk = copy
+            plannedSdks = picking(copy)
         }
 
         val module = builder.commit(project).single()
