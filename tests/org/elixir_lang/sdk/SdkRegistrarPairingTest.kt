@@ -150,7 +150,7 @@ class SdkRegistrarPairingTest : PlatformTestCase() {
         val mine = register(SdkFixtures.erlangSdk("My Erlang", home))
         val roots = roots(mine)
 
-        val again = runSuspendOnPooledThread(60_000) { SdkRegistrar.registerOrUpdateErlangSdk(home) }!!
+        val again = runSuspendOnPooledThread { SdkRegistrar.registerOrUpdateErlangSdk(home) }!!
         SdkFixtures.waitForRegistrationFills()
 
         assertSame(mine, again)
@@ -165,7 +165,7 @@ class SdkRegistrarPairingTest : PlatformTestCase() {
         val sdkHome = mine.homePath
         val roots = roots(mine)
 
-        val again = runSuspendOnPooledThread(60_000) { SdkRegistrar.registerOrUpdateErlangSdk(home) }!!
+        val again = runSuspendOnPooledThread { SdkRegistrar.registerOrUpdateErlangSdk(home) }!!
         SdkFixtures.waitForRegistrationFills()
 
         assertSame(mine, again)
@@ -217,6 +217,6 @@ class SdkRegistrarPairingTest : PlatformTestCase() {
         JDOMUtil.write(Element("additional").also(data::writeExternal))
 
     private fun registerElixir(homePath: String, erlangSdk: Sdk): Sdk =
-        runSuspendOnPooledThread(60_000) { SdkRegistrar.registerOrUpdateElixirSdk(homePath, erlangSdk) }!!
+        runSuspendOnPooledThread { SdkRegistrar.registerOrUpdateElixirSdk(homePath, erlangSdk) }!!
             .also { SdkFixtures.waitForRegistrationFills() }
 }

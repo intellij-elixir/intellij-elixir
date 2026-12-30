@@ -5,10 +5,10 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.testFramework.registerOrReplaceServiceInstance
+import org.elixir_lang.junit.hold
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Records the thread and the lock of each check of a path before it is read, which it can hold until released. */
@@ -58,7 +58,7 @@ internal class RecordedReads : WslCompatService by MockWslCompatService() {
 
         fun arrive() {
             if (arrivals.getAndIncrement() >= count) return
-            check(released.await(60, TimeUnit.SECONDS)) { "the read of $path was never released" }
+            check(released.hold()) { "the read of $path was never released" }
         }
 
         fun release() = released.countDown()

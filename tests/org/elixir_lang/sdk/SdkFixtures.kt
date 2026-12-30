@@ -54,6 +54,8 @@ import kotlinx.coroutines.runBlocking
 import org.jdom.Element
 import java.io.File
 import org.elixir_lang.facet.FacetModelFixtures
+import org.elixir_lang.junit.HANG_LIMIT
+import org.elixir_lang.junit.hold
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.elixir.ElixirSdkPathFlow
 import org.elixir_lang.sdk.elixir.ElixirSdkValidation
@@ -63,7 +65,6 @@ import org.elixir_lang.sdk.elixir.SdkRenames
 import org.elixir_lang.sdk.wsl.WslCompatService
 import org.elixir_lang.sdk.wsl.wslCompat
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData as ElixirSdkAdditionalData
@@ -277,7 +278,7 @@ internal object SdkFixtures {
     fun pushesSettle(project: Project) {
         val pushes = project.service<ElixirLanguageLevelPushes>()
         val properties = PropertiesComponent.getInstance(project)
-        waitUntil("precondition: the requests and pushes above finish and clear the flag", 30_000) {
+        waitUntil("precondition: the requests and pushes above finish and clear the flag") {
             pushes.isIdle && !properties.getBoolean(ElixirLanguageLevelPushes.PUSH_PENDING)
         }
     }
@@ -488,7 +489,7 @@ internal object SdkFixtures {
         val released = CountDownLatch(1)
         val held = object : WslCompatService by real {
             override fun canonicalizePath(path: String): String {
-                if (path == home && !ApplicationManager.getApplication().isDispatchThread) released.await(30, TimeUnit.SECONDS)
+                if (path == home && !ApplicationManager.getApplication().isDispatchThread) released.hold()
                 return real.canonicalizePath(path)
             }
         }
@@ -498,7 +499,7 @@ internal object SdkFixtures {
     }
 
     @RequiresEdt
-    fun waitUntil(message: String, timeoutMillis: Long = 10_000, condition: () -> Boolean) {
+    fun waitUntil(message: String, timeoutMillis: Long = HANG_LIMIT.inWholeMilliseconds, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMillis
         while (!condition()) {
             if (System.currentTimeMillis() > deadline) {

@@ -18,6 +18,7 @@ import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.common.runAll
 import com.intellij.testFramework.registerOrReplaceServiceInstance
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.hold
 import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
@@ -47,7 +48,6 @@ import org.elixir_lang.trust.untrusted
 import java.nio.file.Path
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.swing.SwingUtilities
 
@@ -851,7 +851,7 @@ class SdkRowsTest : HeavyTestCase() {
         toolManager.answer = {
             when (calls.incrementAndGet()) {
                 1 -> toolManager.untrustedConfig()
-                2 -> toolManager.untrustedConfig().also { release.await(10, TimeUnit.SECONDS) }
+                2 -> toolManager.untrustedConfig().also { release.hold() }
                 else -> pins
             }
         }

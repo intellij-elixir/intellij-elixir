@@ -5,6 +5,7 @@ import com.intellij.execution.ExecutionException
 import com.intellij.execution.process.CapturingProcessAdapter
 import com.intellij.execution.process.OSProcessHandler
 import com.intellij.execution.process.ProcessEvent
+import com.intellij.execution.process.ProcessOutput
 import com.intellij.formatting.service.AsyncDocumentFormattingService
 import com.intellij.formatting.service.AsyncFormattingRequest
 import com.intellij.formatting.service.FormattingService.Feature
@@ -17,8 +18,10 @@ import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiFile
 import com.intellij.psi.codeStyle.CodeStyleManager
 import org.elixir_lang.Mix
+import org.elixir_lang.annotator.offset
 import org.elixir_lang.code_style.CodeStyleSettings
 import org.elixir_lang.mix.Project as MixProject
+import org.elixir_lang.mix.mixMessage
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.sdk.condition.SdkCondition
 import org.elixir_lang.sdk.condition.SdkConditions
@@ -76,25 +79,28 @@ internal class MixFormatFormattingService : AsyncDocumentFormattingService() {
             private var handler: OSProcessHandler? = null
 
             override fun run() {
+                // Read here: in sync mode the EDT holds the write lock until the process ends, so a listener can't.
+                val text = request.documentText
                 val h = try {
                     OSProcessHandler(commandLine.withCharset(StandardCharsets.UTF_8))
                 } catch (e: ExecutionException) {
-                    request.onError("Mix format", e.message ?: e.toString())
+                    request.onError("Mix format", (e.message ?: e.toString()).toNotificationHtml())
                     return
                 }
                 handler = h
 
                 h.addProcessListener(object : CapturingProcessAdapter() {
                     override fun processTerminated(event: ProcessEvent) {
+                        super.processTerminated(event)
                         if (event.exitCode == 0) {
                             request.onTextReady(output.stdout)
                         } else {
-                            val error = extractFormatError(output.stderr, psiFile.name)
+                            val error = extractFormatError(output, psiFile.name)
                             val htmlMessage = error.message.toNotificationHtml()
                             if (error.line != null) {
                                 // onError(title, message, offset) calls reportErrorAndNavigate -
                                 // the platform shows the balloon and moves the caret.
-                                val offset = textOffset(request.documentText, error.line, error.column ?: 1)
+                                val offset = offset(text, error.line, error.column ?: 1)
                                 request.onError("Mix format", htmlMessage, offset)
                             } else {
                                 request.onError("Mix format", htmlMessage)
@@ -106,7 +112,7 @@ internal class MixFormatFormattingService : AsyncDocumentFormattingService() {
 
                 // Write the document text to stdin after starting the process
                 h.processInput.use { stdin ->
-                    stdin.write(request.documentText.toByteArray(StandardCharsets.UTF_8))
+                    stdin.write(text.toByteArray(StandardCharsets.UTF_8))
                     stdin.flush()
                 }
 
@@ -167,30 +173,25 @@ private fun String.toNotificationHtml(): String =
     "<pre>${StringUtil.escapeXmlEntities(this)}</pre>"
 
 /**
- * Parsed result of `mix format` stderr when formatting fails.
+ * What a failed `mix format` said.
  *
  * @param message  Human-readable error: the exception line + source snippet, with
  *                 "stdin" replaced by the real filename. Stack frames are stripped.
  * @param line     1-based line number of the error, or null if not parseable.
- * @param column   1-based column number of the error, or null if not parseable.
+ * @param column   1-based column number of the error, or null if Mix gave none.
  */
-private data class FormatError(val message: String, val line: Int?, val column: Int?)
+internal data class FormatError(val message: String, val line: Int?, val column: Int?)
+
+// Stack frames look like: "    (module version) path/file.ex:123: Module.function/2"
+private val STACK_FRAME_REGEX = Regex("""^\s+\(\S+ \S+\) .+""")
+// Location encoded by mix format when reading from stdin: "stdin:line:col", since Elixir 1.14 "stdin.exs:line:col".
+// Some syntax errors have no column.
+private val STDIN_LOCATION_REGEX = Regex("""stdin(?:\.exs)?(:(\d+)(?::(\d+))?)""")
 
 /**
- * Computes the character offset in [documentText] for a 1-based [line] and [column].
+ * Extracts the actionable error from what a failed `mix format` said.
  *
- * Uses [String.lineSequence] to sum the lengths of preceding lines (each plus its
- * terminating `\n`), then adds the column offset.
- */
-private fun textOffset(documentText: String, line: Int, column: Int): Int {
-    val lineStart = documentText.lineSequence().take(line - 1).sumOf { it.length + 1 }
-    return (lineStart + (column - 1).coerceAtLeast(0)).coerceAtMost(documentText.length)
-}
-
-/**
- * Extracts the actionable error from `mix format` stderr output.
- *
- * The full stderr contains:
+ * For a syntax error that is:
  *  1. Zero or more deprecation/warning lines
  *  2. "mix format failed for stdin" header
  *  3. The Elixir exception: `** (ErrorType) message` with source-context snippet
@@ -207,24 +208,20 @@ private fun textOffset(documentText: String, line: Int, column: Int): Int {
  *     |          ^
  * ```
  */
-// Stack frames look like: "    (module version) path/file.ex:123: Module.function/2"
-private val STACK_FRAME_REGEX = Regex("""^\s+\(\S+ \S+\) .+""")
-// Location encoded by mix format when reading from stdin: "stdin:line:col"
-private val STDIN_LOCATION_REGEX = Regex("""stdin:(\d+):(\d+)""")
-
-private fun extractFormatError(stderr: String, fileName: String): FormatError {
-    val exceptionIndex = stderr.indexOf("** (")
-    val errorSection = if (exceptionIndex != -1) stderr.substring(exceptionIndex) else stderr
+internal fun extractFormatError(output: ProcessOutput, fileName: String): FormatError {
+    val said = output.mixMessage() ?: "mix format exited with code ${output.exitCode}."
+    val exceptionIndex = said.indexOf("** (")
+    val errorSection = if (exceptionIndex != -1) said.substring(exceptionIndex) else said
 
     val locationMatch = STDIN_LOCATION_REGEX.find(errorSection)
-    val line = locationMatch?.groupValues?.get(1)?.toIntOrNull()
-    val column = locationMatch?.groupValues?.get(2)?.toIntOrNull()
+    val line = locationMatch?.groupValues?.get(2)?.toIntOrNull()
+    val column = locationMatch?.groupValues?.get(3)?.toIntOrNull()
 
     val message = errorSection
         .lines()
         .takeWhile { !STACK_FRAME_REGEX.matches(it) }
         .joinToString("\n")
-        .replace("stdin:", "$fileName:")
+        .replace(STDIN_LOCATION_REGEX) { fileName + it.groupValues[1] }
         .trim()
 
     return FormatError(message, line, column)

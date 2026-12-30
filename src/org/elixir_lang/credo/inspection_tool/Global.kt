@@ -4,7 +4,6 @@ import com.intellij.analysis.AnalysisScope
 import com.intellij.codeInspection.*
 import com.intellij.execution.ExecutionException
 import com.intellij.execution.process.ProcessOutput
-import com.intellij.execution.util.ExecUtil
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.ApplicationManager
@@ -19,6 +18,8 @@ import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.Task
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.util.text.HtmlChunk
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.psi.PsiManager
 import com.intellij.util.concurrency.annotations.RequiresReadLock
@@ -26,9 +27,13 @@ import org.elixir_lang.Mix
 import org.elixir_lang.credo.Action
 import org.elixir_lang.jps.shared.ParametersList
 import org.elixir_lang.mix.Project
+import org.elixir_lang.mix.mixMessage
 import org.elixir_lang.mix.project.found.Umbrellas
+import org.elixir_lang.mix.stripColor
 import org.elixir_lang.mix.sync.MixEventClassifier
+import org.elixir_lang.mix.waitForOutput
 import org.elixir_lang.mixContentRoots
+import org.elixir_lang.run.ElixirCapturingProcessHandler
 import org.elixir_lang.sdk.condition.SdkRefusals
 import org.elixir_lang.sdk.condition.SdkRefused
 import org.elixir_lang.trust.ProjectProcesses
@@ -96,6 +101,16 @@ internal fun parseFlycheckFinding(line: String): FlycheckFinding? {
         column = null,
         message = message,
     )
+}
+
+private const val FAILURE_LINE_LENGTH = 280
+
+/** The one line said of a `mix credo` that failed: its last exception, as warnings can come before it, else its first line. */
+internal fun ProcessOutput.failureLine(fallback: String): String {
+    val lines = (mixMessage() ?: fallback).lines().map(String::trim)
+    val line = lines.lastOrNull { it.startsWith("** (") } ?: lines.first()
+
+    return StringUtil.shortenTextWithEllipsis(line, FAILURE_LINE_LENGTH, 0)
 }
 
 private val LOG = logger<Global>()
@@ -267,27 +282,20 @@ internal class Global : GlobalInspectionTool() {
                         )
                     }
 
-                    return ExecUtil.execAndGetOutput(commandLine)
+                    return waitForOutput(ElixirCapturingProcessHandler(commandLine), 0)
                 }
             })
 
         if (LOG.isDebugEnabled) {
             LOG.debug(
                 "Credo process completed workingDirectory='${workingDirectory}' exitCode=${processOutput.exitCode} " +
-                    "stdoutLines=${processOutput.stdoutLines.size} stderrLines=${processOutput.stderrLines.size} " +
-                    "timeout=${processOutput.isTimeout} cancelled=${processOutput.isCancelled}"
+                    "stdoutLines=${processOutput.stdoutLines.size} stderrLines=${processOutput.stderrLines.size}"
             )
         }
 
         val stdout = processOutput.stdout.stripColor()
         val stderr = processOutput.stderr.stripColor()
         val combinedOutput = listOf(stdout, stderr).filter { it.isNotBlank() }.joinToString("\n")
-
-        if (processOutput.isCancelled || processOutput.isTimeout) {
-            return CredoRunOutcome(
-                failureSummary = summarizeCredoOutput(combinedOutput.ifBlank { "Credo process did not complete." })
-            )
-        }
 
         if (stderr.isNotEmpty()) {
             LOG.warn("Credo STDERR:\n$stderr")
@@ -468,24 +476,12 @@ internal class Global : GlobalInspectionTool() {
             }
         }
 
-        val fatalExecutionFailure = isFatalCredoExecutionFailure(processOutput.exitCode, combinedOutput)
+        if (!isFatalCredoExecutionFailure(processOutput.exitCode, combinedOutput)) return CredoRunOutcome()
 
-        return when {
-            fatalExecutionFailure && findingCount == 0 -> {
-                CredoRunOutcome(
-                    failureSummary = summarizeCredoOutput(
-                        combinedOutput.ifBlank { "Credo failed with exit code ${processOutput.exitCode}." }
-                    )
-                )
-            }
+        val summary = processOutput.failureLine("Credo failed with exit code ${processOutput.exitCode}.")
 
-            fatalExecutionFailure -> {
-                // Keep findings, but warn that mix/compile errors may have made results incomplete.
-                CredoRunOutcome(warningSummary = summarizeCredoOutput(combinedOutput))
-            }
-
-            else -> CredoRunOutcome()
-        }
+        // Keep findings, but warn that mix/compile errors may have made results incomplete.
+        return if (findingCount == 0) CredoRunOutcome(failureSummary = summary) else CredoRunOutcome(warningSummary = summary)
     }
 
     private fun registerCredoExecutionFailureProblem(
@@ -516,9 +512,6 @@ internal class Global : GlobalInspectionTool() {
         }
     }
 
-    private fun String.stripColor(): String = this.replace(Regex("\u001B\\[[;\\d]*m"), "")
-    private fun String.toHTML(): String = this.replace("\n", "<br/>\n")
-
     private fun isFatalCredoExecutionFailure(exitCode: Int, output: String): Boolean {
         if (output.isBlank()) return exitCode != 0
 
@@ -547,7 +540,7 @@ internal class Global : GlobalInspectionTool() {
             .getNotificationGroup("Elixir")
             .createNotification(
                 title,
-                cleanMessage.toHTML(),
+                HtmlChunk.text(cleanMessage).toString(),
                 type
             )
             .addAction(Action(project))
@@ -571,20 +564,6 @@ internal class Global : GlobalInspectionTool() {
         }
 
         return lines.joinToString("\n")
-    }
-
-    private fun summarizeCredoOutput(output: String, maxLength: Int = 280): String {
-        val firstLine = output
-            .lineSequence()
-            .map(String::trim)
-            .firstOrNull { it.isNotEmpty() }
-            ?: "Unknown Credo error"
-
-        return if (firstLine.length <= maxLength) {
-            firstLine
-        } else {
-            firstLine.take(maxLength - 3) + "..."
-        }
     }
 
     private fun debugSkip(

@@ -2,6 +2,7 @@ package org.elixir_lang
 
 import com.intellij.openapi.application.ReadAction
 import com.intellij.testFramework.PlatformTestUtil
+import org.elixir_lang.junit.HANG_LIMIT
 import org.elixir_lang.junit.pendingBackgroundWrite
 
 class OnAStackTest : PlatformTestCase() {
@@ -17,7 +18,7 @@ class OnAStackTest : PlatformTestCase() {
         }
 
         read!!.getOrThrow()
-        PlatformTestUtil.waitForFuture(writing, 10_000)
+        PlatformTestUtil.waitForFuture(writing, HANG_LIMIT.inWholeMilliseconds)
     }
 
     private fun failTheStuckRead() {

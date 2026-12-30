@@ -16,6 +16,7 @@ import com.intellij.testFramework.registerOrReplaceServiceInstance
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.beam.BeamBytes
+import org.elixir_lang.junit.hold
 import org.elixir_lang.mix.sync.MixSyncTestHelpers.runSuspendOnPooledThread
 import org.elixir_lang.sdk.SdkFixtures.elixirHome
 import org.elixir_lang.sdk.SdkFixtures.erlangHome
@@ -30,7 +31,6 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 
 class SdkVersionWatchServiceTest : PlatformTestCase() {
@@ -876,7 +876,7 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
         // A watch live before this test's own would rebuild only after the write and settle before the preconditions,
         // so one fails them on every run, not only on a slow runner.
         val written = CountDownLatch(1)
-        SdkVersionWatchService.beforeWatchRebuiltForTests = { written.await(10, TimeUnit.SECONDS) }
+        SdkVersionWatchService.beforeWatchRebuiltForTests = { written.hold() }
         hold(alias)
         runSuspendOnPooledThread { SdkVersionsFiller.fillIfUnread(alias) }
         otpVersionOnDisk(home.path).writeText("27.3.5\n")

@@ -25,7 +25,7 @@ class UseToolManagerTest : HeavyTestCase() {
 
     private fun use(environment: Boolean, target: PinsTarget) {
         val job = UseToolManager.use(project, toolManager, environment, listOf(target), JPanel(), "Use mise")
-        SdkFixtures.waitUntil("the flow ends", timeoutMillis = 30_000) { job.isCompleted }
+        SdkFixtures.waitUntil("the flow ends") { job.isCompleted }
     }
 
     fun testItChoosesTheToolManagerOnceAndConfiguresTheTargets() {

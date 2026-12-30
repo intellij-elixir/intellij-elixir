@@ -74,7 +74,7 @@ class SdkRegistrarVersionsTest : PlatformTestCase() {
     fun testRegisteringAnErlangSdkWhoseOtpVersionCarriesAPackagingSuffix() {
         val home = erlangHome("25", "25.3.2.7-1")
 
-        val erlangSdk = runSuspendOnPooledThread(60_000) { SdkRegistrar.registerOrUpdateErlangSdk(home) }
+        val erlangSdk = runSuspendOnPooledThread { SdkRegistrar.registerOrUpdateErlangSdk(home) }
 
         assertNotNull("an OTP_VERSION a distribution wrote must still register", erlangSdk)
         erlangSdk!!.also(registered::add)
@@ -143,7 +143,7 @@ class SdkRegistrarVersionsTest : PlatformTestCase() {
         // A transient failure to read the home, as a WSL distro that is not responding gives.
         assertTrue(File(home, "releases/27/OTP_VERSION").delete())
 
-        val again = runSuspendOnPooledThread(60_000) {
+        val again = runSuspendOnPooledThread {
             SdkRegistrar.registerOrUpdateErlangSdk(home)
         }
 
@@ -226,7 +226,7 @@ class SdkRegistrarVersionsTest : PlatformTestCase() {
     }
 
     fun testANewUnpairedSdkWhoseNameIsTakenBeforeItIsAddedLeavesTheOther() {
-        val made = runSuspendOnPooledThread(60_000) { SdkRegistrar.unpairedElixirSdk(elixirHome("1.18.4")) }!!
+        val made = runSuspendOnPooledThread { SdkRegistrar.unpairedElixirSdk(elixirHome("1.18.4")) }!!
         val other = SdkFixtures.register(SdkFixtures.elixirSdk(made.name, elixirHome("1.18.4"))).also { registered.add(it) }
 
         WriteAction.run<Throwable> {
@@ -241,10 +241,10 @@ class SdkRegistrarVersionsTest : PlatformTestCase() {
     }
 
     private fun registerErlang(homePath: String): Sdk =
-        runSuspendOnPooledThread(60_000) { SdkRegistrar.registerOrUpdateErlangSdk(homePath) }!!
+        runSuspendOnPooledThread { SdkRegistrar.registerOrUpdateErlangSdk(homePath) }!!
             .also { registered.add(it); SdkFixtures.waitForRegistrationFills() }
 
     private fun registerElixir(homePath: String, erlangSdk: Sdk): Sdk =
-        runSuspendOnPooledThread(60_000) { SdkRegistrar.registerOrUpdateElixirSdk(homePath, erlangSdk) }!!
+        runSuspendOnPooledThread { SdkRegistrar.registerOrUpdateElixirSdk(homePath, erlangSdk) }!!
             .also { registered.add(it); SdkFixtures.waitForRegistrationFills() }
 }

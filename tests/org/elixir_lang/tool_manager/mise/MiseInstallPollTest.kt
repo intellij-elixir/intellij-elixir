@@ -9,6 +9,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.junit.HANG_LIMIT
 import org.elixir_lang.tool_manager.mise.MiseInstallPoll.Check
 import org.elixir_lang.tool_manager.mise.MiseInstallPoll.Outcome
 import java.io.File
@@ -332,7 +333,7 @@ class MiseInstallPollTest : PlatformTestCase() {
         assertFalse(poll.start(immediately(2)))
         gate.complete(Unit)
 
-        runBlocking { withTimeout(10.seconds) { installed.await() } }
+        runBlocking { withTimeout(HANG_LIMIT) { installed.await() } }
     }
 
     fun testAnInstallDirectoryAlreadyThereStartsOnePollASession() {

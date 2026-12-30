@@ -5,12 +5,15 @@ import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.Key
+import com.intellij.testFramework.registerServiceInstance
 import com.intellij.testFramework.replaceService
 import com.intellij.testFramework.runInEdtAndWait
 import junit.framework.TestCase.assertEquals
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
+import org.elixir_lang.junit.HANG_LIMIT
 import org.elixir_lang.junit.hangDump
 import org.elixir_lang.mix.project.MIX_EXS
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
@@ -18,7 +21,6 @@ import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.mix.sync.MixSyncTestHelpers.endsWithin
 import java.nio.file.Path
 import kotlin.io.path.invariantSeparatorsPathString
-import kotlin.time.Duration.Companion.seconds
 
 /** The modules of [project], opened from this folder, once it settles ([settle]). */
 internal fun ReopenedFolder.settledModules(project: Project): Map<String, List<String>> {
@@ -27,12 +29,10 @@ internal fun ReopenedFolder.settledModules(project: Project): Map<String, List<S
 }
 
 internal fun settle(project: Project) {
-    if (!endsWithin(SETTLE_TIMEOUT) { project.service<CreatedMixProjects>().awaitIdle() }) {
-        throw AssertionError("New Mix projects still without their modules after $SETTLE_TIMEOUT\n\n${hangDump()}")
+    if (!endsWithin(HANG_LIMIT) { project.service<CreatedMixProjects>().awaitIdle() }) {
+        throw AssertionError("New Mix projects still without their modules after $HANG_LIMIT\n\n${hangDump()}")
     }
 }
-
-private val SETTLE_TIMEOUT = 60.seconds
 
 /**
  * Has [project] make no module of a Mix project a test writes into its folder, neither as its scan at open, which can end
@@ -40,10 +40,23 @@ private val SETTLE_TIMEOUT = 60.seconds
  */
 internal fun stopMakingModules(project: Project, until: Disposable) {
     settle(project)
-
-    val stopped = CoroutineScope(Job().apply { cancel() })
-    project.replaceService(CreatedMixProjects::class.java, CreatedMixProjects(project, stopped), until)
+    project.replaceService(CreatedMixProjects::class.java, makingNoModules(project), until)
 }
+
+/**
+ * As [stopMakingModules], for as long as the light [project] lives. The platform closes it after each test and reopens it
+ * for the next with the same services, and from 2026.3 a read of its modules while it is closed ends the service that reads them.
+ */
+internal fun stopMakingModulesForGood(project: Project) {
+    if (project.getUserData(STOPPED_FOR_GOOD) == true) return
+    settle(project)
+    project.registerServiceInstance(CreatedMixProjects::class.java, makingNoModules(project))
+    project.putUserData(STOPPED_FOR_GOOD, true)
+}
+
+private val STOPPED_FOR_GOOD = Key.create<Boolean>("org.elixir_lang.mix.project.found.STOPPED_FOR_GOOD")
+
+private fun makingNoModules(project: Project) = CreatedMixProjects(project, CoroutineScope(Job().apply { cancel() }))
 
 /** [change] as one command of the IDE makes it. */
 internal fun changeInIde(change: () -> Unit) = runInEdtAndWait { WriteAction.run<Throwable> { change() } }

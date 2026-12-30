@@ -22,13 +22,12 @@ import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.TestApplicationManager
 import com.intellij.testFramework.TestDataProvider
 import com.intellij.util.concurrency.annotations.RequiresEdt
-import kotlinx.coroutines.withTimeoutOrNull
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.junit.HANG_LIMIT
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.library.CONSOLIDATED_LIBRARY_BASE_NAME
 import org.elixir_lang.mix.library.Kind as MixLibraryKind
 import java.io.File
-import kotlin.time.Duration.Companion.seconds
 
 // WritePlan, ModuleWriteOp, LibraryRootsPlan, DeleteAllPlan, ModuleDepsPlan, buildWritePlan,
 // applyWritePlan are internal to the sync package. Tests in the same package access them directly.
@@ -254,9 +253,7 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
             application.setDataProvider(TestDataProvider(project))
         }
 
-        val idle = MixSyncTestHelpers.runSuspendOnPooledThread(timeoutMillis = 20_000) {
-            withTimeoutOrNull(10.seconds) { service.awaitIdle() } != null
-        }
+        val idle = MixSyncTestHelpers.endsWithin(HANG_LIMIT) { service.awaitIdle() }
         assertTrue("awaitIdle must return once the project is reopened: ${service.counts}", idle)
         assertEquals("requests held while the project was closed must not carry over to the next test", 0, service.pendingCount)
     }

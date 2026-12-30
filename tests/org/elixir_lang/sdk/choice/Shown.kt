@@ -2,6 +2,7 @@ package org.elixir_lang.sdk.choice
 
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.util.ui.UIUtil
+import org.elixir_lang.junit.HANG_LIMIT
 import java.awt.Component
 import java.util.concurrent.TimeUnit
 import javax.swing.AbstractButton
@@ -15,7 +16,11 @@ internal fun JComponent.waitFor(text: String): AbstractButton = waitFor(text) { 
 /** The component under this one whose text [matches], once it shows, failing the test as "not found: [what]". */
 internal fun JComponent.waitFor(what: String, matches: (String) -> Boolean): JComponent {
     var found: JComponent? = null
-    PlatformTestUtil.waitWithEventsDispatching("not found: $what", { shown(matches)?.also { found = it } != null }, 10)
+    PlatformTestUtil.waitWithEventsDispatching(
+        "not found: $what",
+        { shown(matches)?.also { found = it } != null },
+        HANG_LIMIT.inWholeSeconds.toInt(),
+    )
     return found!!
 }
 

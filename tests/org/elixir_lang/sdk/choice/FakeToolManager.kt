@@ -10,6 +10,7 @@ import com.intellij.util.ui.EDT
 import junit.framework.TestCase.assertEquals
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironmentResolver
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerSettingsState
+import org.elixir_lang.junit.hold
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
@@ -34,7 +35,6 @@ import org.elixir_lang.tool_manager.versions
 import java.nio.file.Path
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
@@ -144,7 +144,7 @@ internal class FakeToolManager(
         val answer = offeredPins()
         val release = CountDownLatch(1)
         this.answer = {
-            release.await(10, TimeUnit.SECONDS)
+            release.hold()
             answer
         }
         return release

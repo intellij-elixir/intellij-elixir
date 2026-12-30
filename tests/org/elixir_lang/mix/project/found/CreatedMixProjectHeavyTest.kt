@@ -21,6 +21,7 @@ import kotlinx.coroutines.runBlocking
 import org.elixir_lang.Facet
 import org.elixir_lang.isElixirModule
 import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
+import org.elixir_lang.junit.HANG_LIMIT
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.junit.read
@@ -543,7 +544,7 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
             whileADialogHoldsExtra(folder.inIde("../tools"), { scan.completeAsync { runBlocking { FoundProjects(project).makeAtOpen() } } }) {
                 removeModule(project, "tools")
             }
-            scan.get(1, TimeUnit.MINUTES)
+            scan.get(HANG_LIMIT.inWholeSeconds, TimeUnit.SECONDS)
 
             assertEquals(mapOf("test_app" to listOf(".")), folder.settledModules(project))
         }

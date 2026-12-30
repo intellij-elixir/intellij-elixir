@@ -18,7 +18,11 @@ import org.elixir_lang.sdk.erlang_dependent.ElixirSdkSnapshot
 private val LOG = logger<PackageManager>()
 private val ANSI_REGEX = Regex("\u001B\\[[;\\d]*m")
 
-private fun String.stripColor(): String = replace(ANSI_REGEX, "")
+internal fun String.stripColor(): String = replace(ANSI_REGEX, "")
+
+/** What a failed `mix` said: its error output, else its other output, without colours; null when it said nothing. */
+internal fun ProcessOutput.mixMessage(): String? =
+    listOf(stderr, stdout).map { it.stripColor().trim() }.firstOrNull(String::isNotEmpty)
 
 internal class PackageManager : org.elixir_lang.PackageManager {
     override val fileName: String = org.elixir_lang.mix.Project.MIX_EXS
@@ -55,10 +59,7 @@ internal class PackageManager : org.elixir_lang.PackageManager {
             }
 
             if (output.exitCode != 0) {
-                val message = output.stderr.stripColor().trim().ifEmpty {
-                    output.stdout.stripColor().trim().ifEmpty { "mix deps failed" }
-                }
-                return DepsStatusResult.Error(message)
+                return DepsStatusResult.Error(output.mixMessage() ?: "mix deps failed")
             }
 
             val status = MixDepsStatusParser.parse(output.stdout)
@@ -74,9 +75,9 @@ internal class PackageManager : org.elixir_lang.PackageManager {
 private const val DEPS_TIMEOUT_MS = 120_000
 
 /**
- * Runs [handler]'s process to completion, destroying it on timeout or once the calling thread's progress is cancelled -
- * under `coroutineToIndicator`, once the calling coroutine is, such as by its project closing - and then rethrowing
- * that cancellation.
+ * Runs [handler]'s process to completion, destroying it on timeout (none for 0) or once the calling thread's progress
+ * is cancelled - under `coroutineToIndicator`, once the calling coroutine is, such as by its project closing - and then
+ * rethrowing that cancellation.
  */
 internal fun waitForOutput(handler: CapturingProcessHandler, timeoutMs: Int): ProcessOutput {
     val indicator = ProgressManager.getGlobalProgressIndicator() ?: EmptyProgressIndicator()

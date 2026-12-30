@@ -22,7 +22,7 @@ import org.elixir_lang.sdk.condition.SdkNotices
  * No assertion couples to internal coroutine scheduling order or exact timing.
  *
  * The real 1500 ms debounce fires in wall time; [waitUntil] (from [DepsCheckerServiceTestBase])
- * absorbs any CI jitter with a 10 s deadline while continuously pumping the IDE event queue.
+ * absorbs any CI jitter while continuously pumping the IDE event queue.
  *
  * Shared infrastructure (fake package manager, [runSuspendOnPooledThread], [waitUntil],
  * [withMixDepsCheckEnabled], etc.) lives in [DepsCheckerServiceTestBase].

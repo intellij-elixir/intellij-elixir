@@ -14,6 +14,7 @@ import com.intellij.util.concurrency.AppExecutorUtil
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.future.asCompletableFuture
+import org.elixir_lang.junit.HANG_LIMIT
 import org.elixir_lang.junit.LightTestCase
 import org.elixir_lang.junit.hangDump
 import org.elixir_lang.psi.ElixirFile
@@ -115,7 +116,7 @@ class NavigationTest : LightTestCase() {
             PlatformTestUtil.waitWithEventsDispatching(
                 "${element.javaClass.simpleName} must navigate by $route to the offset of its target",
                 { FileEditorManager.getInstance(project).selectedTextEditor?.caretModel?.offset == target.textOffset },
-                10
+                HANG_LIMIT.inWholeSeconds.toInt()
             )
         }
     }

@@ -7,7 +7,6 @@ import org.elixir_lang.package_manager.DepsStatus
 internal object MixDepsStatusParser {
     private const val DEP_PREFIX = "* "
     private const val LOCKED_AT_PREFIX = "locked at "
-    private val ANSI_REGEX = Regex("\u001B\\[[;\\d]*m")
 
     fun parse(output: String): DepsStatus {
         val dependencies = mutableListOf<DepStatus>()
@@ -56,6 +55,4 @@ internal object MixDepsStatusParser {
             else -> DepStatus(name, DepState.OUTDATED, nonLockedLines.last())
         }
     }
-
-    private fun String.stripColor(): String = replace(ANSI_REGEX, "")
 }

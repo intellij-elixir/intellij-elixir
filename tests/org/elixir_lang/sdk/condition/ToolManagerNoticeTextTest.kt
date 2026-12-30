@@ -1,6 +1,6 @@
 package org.elixir_lang.sdk.condition
 
-import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import org.elixir_lang.junit.LightTestCase
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.tool_manager.ModuleSdk
@@ -14,7 +14,7 @@ import org.elixir_lang.tool_manager.versions
 import java.nio.file.Path
 
 /** The tool manager's notices' texts: how SDKs differ from its pins, errors, and the open notice. */
-class ToolManagerNoticeTextTest : BasePlatformTestCase() {
+class ToolManagerNoticeTextTest : LightTestCase() {
     /** A tool manager's description is its own HTML, such as mise's `<code>mise trust</code>`; only its name is text. */
     fun testAToolManagerErrorKeepsItsMarkupAndEscapesItsName() {
         val lines = toolManagerErrorLines(

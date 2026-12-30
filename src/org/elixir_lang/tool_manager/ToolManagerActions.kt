@@ -11,7 +11,7 @@ import kotlin.io.path.invariantSeparatorsPathString
 /**
  * What an analysis offers a notice naming some modules, and why their pins can't be used.
  *
- * @param use      The analysis's.
+ * @param use      The analysis's, or `None` where there are no pins.
  * @param pins     By module, the pins, all of one tool manager: before a choice, the first registered one
  *                 to pin any of the modules; after it, the chosen one's, where they are installed.
  * @param rootPins By umbrella app split from its root, the root's of [pins], which the links give it in place of its own.
@@ -69,7 +69,8 @@ internal data class ToolManagerActions(
                     refusedConfigs,
                 )
             }
-            val manager = actions.pins.values.firstOrNull()?.toolManagerName ?: return actions
+            // With no pins it says nothing, and a notice on screen would be replaced by one that reads the same.
+            val manager = actions.pins.values.firstOrNull()?.toolManagerName ?: return actions.copy(use = ToolManagerUse.None)
             val rootPins = pinned.filterValues { pins -> pins.any { it.toolManagerName == manager } }.keys.mapNotNull { module ->
                 SdkConditions.rootGiven(module, roots, actions.pins.keys)?.let { module to actions.pins.getValue(it) }
             }.toMap()

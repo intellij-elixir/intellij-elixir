@@ -757,7 +757,7 @@ class SdkNoticesTest : HeavyTestCase() {
 
         DumbModeTestUtils.endEternalDumbModeTaskAndWaitForSmartMode(project, dumb!!)
         dumb = null
-        PlatformTestUtil.waitWithEventsDispatching("rescan returns", { rescan.isDone }, 10)
+        SdkFixtures.waitUntil("rescan returns", condition = rescan::isDone)
         rescan.get(0, TimeUnit.SECONDS)
 
         assertEquals(listOf(listOf("alpha and hub have no Elixir SDK.")), shown().map(Shown::lines))
@@ -913,6 +913,20 @@ class SdkNoticesTest : HeavyTestCase() {
         SdkFixtures.waitUntil("mise's offer added") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
         assertTrue("the first expired", first.isExpired)
         assertEquals(listOf(listOf("hub has no Elixir SDK.")), shown().map(Shown::lines))
+    }
+
+    /** Replaced, it would lose a click made as it goes. */
+    fun testAToolManagerWithNothingToOfferLeavesAnOpenNoticeAsItIs() {
+        mise.answer = { null }
+        folderOf(elixirModule("hub"))
+        rescan()
+        val first = posted().single()
+        onScreen(first)
+
+        rescanPins()
+
+        assertFalse("the notice stays open", first.isExpired)
+        assertEquals(listOf(first), posted())
     }
 
     fun testElixirSdkNotValidsChooseAsksTheChooserForItsModulesOnlyOnceClicked() {
@@ -1807,6 +1821,24 @@ class SdkNoticesTest : HeavyTestCase() {
         rescanOnceTheToolManagerAnswers()
         assertEquals(listOf("Can't run 'Trust folder in mise': Path does not exist: /srv/<hub>/mise.toml" to emptyList<String>()), failures())
         assertFalse("the user can try again", refused.isExpired)
+    }
+
+    fun testMiseChosenLeavesARefusedConfigsOpenNoticeAsItIs() {
+        mise.refusesUntilTrusted()
+        val hub = elixirModule("hub")
+        folderOf(hub)
+        on(hub, paired("Working").first)
+        rescanOnceTheToolManagerAnswers()
+
+        assertStaysOnceMiseIsChosen(::pins)
+    }
+
+    fun testMiseChosenLeavesAnOpenElixirSdkNotValidWithOnlyARefusedConfigAsItIs() {
+        mise.refusesUntilTrusted()
+        folderOf(elixirModule("hub"))
+        rescanOnceTheToolManagerAnswers()
+
+        assertStaysOnceMiseIsChosen(::posted)
     }
 
     fun testARefusedConfigIsToldOnceBesideErlangSdkMissing() {
@@ -3039,6 +3071,18 @@ class SdkNoticesTest : HeavyTestCase() {
     /** Gives [module] a content root, the user having chosen mise. */
     private fun toolManagerRoot(module: Module): VirtualFile =
         folderOf(module).also { ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false)) }
+
+    /** Asserts that the one notice of [notices], on screen, isn't replaced when the user chooses mise. */
+    private fun assertStaysOnceMiseIsChosen(notices: () -> List<Notification>) {
+        val notice = notices().single()
+        onScreen(notice)
+
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        rescanPins()
+
+        assertFalse("the notice stays open", notice.isExpired)
+        assertEquals(listOf(notice), notices())
+    }
 
     /** Gives [module] a content root; returns it. */
     private fun folderOf(module: Module): VirtualFile = tempDir.createVirtualDir().also { PsiTestUtil.addContentRoot(module, it) }

@@ -32,6 +32,7 @@ import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderSourceRows.rows
 import org.elixir_lang.expander.ExpanderSourceRows.use
 import org.elixir_lang.intellij_elixir.Quoter
+import org.elixir_lang.junit.HANG_LIMIT
 import org.elixir_lang.junit.onPooledThread
 import org.elixir_lang.model.psi.config.ConfigKeySymbol
 import org.elixir_lang.model.psi.config.caret
@@ -199,7 +200,7 @@ class ExpanderOffTheEdtTest : LegSdkFixtureTestCase() {
     }
 
     /** [block]'s value, run on a pooled thread, as the IDE runs what it runs off the EDT. */
-    private fun <T> offTheEdt(block: () -> T): T = onPooledThread(30.seconds.inWholeMilliseconds, block)
+    private fun <T> offTheEdt(block: () -> T): T = onPooledThread(HANG_LIMIT.inWholeMilliseconds, block)
 
     /**
      * Rename at the caret to [NEW_NAME], as Shift+F6 runs it: the action updated off the EDT, as it declares, then
@@ -239,7 +240,7 @@ class ExpanderOffTheEdtTest : LegSdkFixtureTestCase() {
         val how = if (inPlace) "in place" else dialog?.let { "dialog $it" } ?: "nothing"
 
         if (inPlace || dialog != null) {
-            PlatformTestUtil.waitWithEventsDispatching({ "rename $how never edited the file" }, { document.text != before }, 30)
+            PlatformTestUtil.waitWithEventsDispatching({ "rename $how never edited the file" }, { document.text != before }, HANG_LIMIT.inWholeSeconds.toInt())
             PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
         }
 

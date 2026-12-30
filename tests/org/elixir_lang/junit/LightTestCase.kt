@@ -15,7 +15,7 @@ abstract class LightTestCase : BasePlatformTestCase() {
     @Throws(Exception::class)
     override fun setUp() {
         super.setUp()
-        guard.setUp(project, module, testRootDisposable, ::resetSharedState)
+        guard.setUp(project, module, ::resetSharedState)
     }
 
     /** For a test that needs the shared state emptied, not merely restored: runs before it is recorded. */

@@ -37,7 +37,7 @@ internal object LegSdk {
         }
         SdkFixtures.commit(elixir, SdkAdditionalData(erlang, elixir))
         SdkVersionsFiller.fillIfUnreadBlocking(listOf(erlangHome, elixirHome))
-        SdkFixtures.waitUntil("the store reads the leg's homes", 30_000) {
+        SdkFixtures.waitUntil("the store reads the leg's homes") {
             SdkVersionsStore.getInstance().elixirVersions(elixirHome) != null &&
                 SdkVersionsStore.getInstance().otpRelease(erlangHome) != null
         }
