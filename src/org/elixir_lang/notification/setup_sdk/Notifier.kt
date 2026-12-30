@@ -1,6 +1,7 @@
 package org.elixir_lang.notification.setup_sdk
 
 import com.intellij.notification.Notification
+import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.project.Project
@@ -13,6 +14,7 @@ object Notifier {
     private data class ActiveMixDeps(val rootUrl: String, val notification: Notification)
 
     const val MIX_DEPS_OUTDATED_TITLE: String = "Mix deps outdated"
+    private const val MIX_DEPS_CHECK_FAILED_TITLE: String = "Mix deps check failed"
     private const val MIX_DEPS_GROUP_ID: String = "Elixir Mix Deps"
     private val mixDepsNotifications: MutableMap<Project, ActiveMixDeps> =
         Collections.synchronizedMap(WeakHashMap())
@@ -86,6 +88,7 @@ object Notifier {
 
     // Mix Dependencies notification methods
     fun mixDepsOutdated(project: Project, root: VirtualFile) {
+        if (DontAskAgain.isAsked(project, MIX_DEPS_OUTDATED_TITLE)) return
         val oldNotification = synchronized(mixDepsNotifications) {
             val existing = mixDepsNotifications[project] ?: return@synchronized null
 
@@ -109,6 +112,7 @@ object Notifier {
             )
             .addAction(org.elixir_lang.notification.mix_deps.InstallAction(root))
             .addAction(org.elixir_lang.notification.mix_deps.ShowStatusAction(root))
+            .addDontAskAgain(project, MIX_DEPS_OUTDATED_TITLE)
             .whenExpired {
                 synchronized(mixDepsNotifications) {
                     if (mixDepsNotifications[project]?.notification === notification) {
@@ -123,15 +127,23 @@ object Notifier {
     }
 
     fun mixDepsCheckFailed(project: Project, moduleName: String, message: String) {
+        if (DontAskAgain.isAsked(project, MIX_DEPS_CHECK_FAILED_TITLE)) return
         NotificationGroupManager
             .getInstance()
             .getNotificationGroup("Elixir")
             .createNotification(
-                "Mix deps check failed ($moduleName)",
+                "$MIX_DEPS_CHECK_FAILED_TITLE ($moduleName)",
                 message,
                 NotificationType.INFORMATION
             )
+            .addDontAskAgain(project, MIX_DEPS_CHECK_FAILED_TITLE)
             .notify(project)
+    }
+
+    /** Adds "Don't ask again", which silences what [id] names in [project] and closes this notification. */
+    private fun Notification.addDontAskAgain(project: Project, id: String): Notification {
+        configureDoNotAskOption(id, id)
+        return addAction(NotificationAction.createSimpleExpiring(DontAskAgain.LABEL) { DontAskAgain.ask(project, id) })
     }
 
     fun clearMixDepsOutdated(project: Project) {

@@ -60,6 +60,7 @@ import org.elixir_lang.mix.project.found.stageUmbrella
 import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.mix.project.mixExsReturning
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
+import org.elixir_lang.notification.setup_sdk.Notifier
 import org.elixir_lang.notification.setup_sdk.banner
 import org.elixir_lang.notification.setup_sdk.elixirFile
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
@@ -2908,6 +2909,23 @@ class SdkNoticesTest : HeavyTestCase() {
 
         assertEquals(emptyList<Shown>(), drifts())
         assertEquals("notices posted", 1, pins().size)
+    }
+
+    fun testMixDepsSilencedStaySilentOnceTheProjectReopens() {
+        val root = createTempDir("silenced").toPath()
+        var opened = openProject(root)
+        fun told() = synchronized(openedNotices) { openedNotices.filter { it.title == "Mix deps check failed (hub)" } }
+        Notifier.mixDepsCheckFailed(opened, "hub", "no mix")
+        SdkFixtures.waitUntil("the failure is told") { told().size == 1 }
+        click(told().single(), DONT_ASK_AGAIN, opened)
+        PlatformTestUtil.saveProject(opened, true)
+        close(opened)
+
+        opened = openProject(root)
+        Notifier.mixDepsCheckFailed(opened, "hub", "no mix")
+        dispatchForAWhile()
+
+        assertEquals(emptyList<Shown>(), told().map(::Shown))
     }
 
     fun testToolManagerErrorsAloneAreToldWithNoElixirSdkAndOpenTheModuleSdksPage() {

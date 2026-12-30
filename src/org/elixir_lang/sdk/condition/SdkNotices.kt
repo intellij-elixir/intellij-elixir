@@ -35,6 +35,7 @@ import kotlinx.coroutines.withContext
 import org.elixir_lang.action.refreshElixirSdks
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator.FolderMarkIssue
 import org.elixir_lang.mix.project.found.newestMade
+import org.elixir_lang.notification.setup_sdk.DontAskAgain
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.choice.RowPick
 import org.elixir_lang.sdk.choice.SdkChoice
@@ -451,7 +452,7 @@ private fun reconfigureNow(project: Project) =
 
 /** A link telling [cause] no more in [project] for this user when clicked. */
 private fun dontAskAgain(project: Project, cause: NoticeCause) =
-    SdkLink("Don't ask again") { project.service<ProjectSdkConditions>().dontAskAgain(cause) }
+    SdkLink(DontAskAgain.LABEL) { project.service<ProjectSdkConditions>().dontAskAgain(cause) }
 
 /**
  * A link quieting what [notice] quiets in [project] when clicked, then scanning again; none when all it tells is what to
@@ -783,17 +784,12 @@ internal class SdkNotices(private val project: Project) {
     }
 
     /** Whether the user asked not to be told [cause], in this project or in any. */
-    @Suppress("UnstableApiUsage") // `Notification.isDoNotAskFor` is `@Experimental`
-    fun isSilenced(cause: NoticeCause): Boolean = Notification.isDoNotAskFor(project, cause.doNotAskId)
+    fun isSilenced(cause: NoticeCause): Boolean = DontAskAgain.isAsked(project, cause.doNotAskId)
 
     /** Silences [cause] in this project for this user, and expires its notice. Called on the EDT. */
-    @Suppress("UnstableApiUsage") // `Notification.setDoNotAskFor` is `@Experimental`
     fun dontAskAgain(cause: NoticeCause) {
         ThreadingAssertions.assertEventDispatchThread()
-        // A notification writes the flag under its own id, which only showing it would otherwise set.
-        Notification(cause.title, cause.title, "", NotificationType.WARNING)
-            .apply { configureDoNotAskOption(cause.doNotAskId, cause.doNotAskId) }
-            .setDoNotAskFor(project)
+        DontAskAgain.ask(project, cause.doNotAskId)
         told[cause]?.notification?.expire()
     }
 
