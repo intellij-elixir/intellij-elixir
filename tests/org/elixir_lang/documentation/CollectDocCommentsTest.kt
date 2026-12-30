@@ -208,6 +208,10 @@ class CollectDocCommentsTest : PlatformTestCase() {
         )
     }
 
+    fun testTypeDocumentationAboveAnUnfinishedTypeIsOwnedByTheNextOne() {
+        assertOwner("@type t :: 2", "@typedoc \"T.\"\n  @type p\n  @type t :: 2")
+    }
+
     /** The first documentation comment in a module of [body] is owned by the declaration written [owner]. */
     private fun assertOwner(owner: String, body: String) {
         myFixture.configureByText("owned.ex", "defmodule Owned do\n  $body\nend\n")

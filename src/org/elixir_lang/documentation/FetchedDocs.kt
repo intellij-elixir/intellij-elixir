@@ -40,6 +40,7 @@ import org.elixir_lang.psi.impl.identifierName
 import org.elixir_lang.psi.impl.keywordAtom
 import org.elixir_lang.psi.impl.prevSiblingSequence
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification
+import org.elixir_lang.structure_view.element.Type as TypeElement
 
 /**
  * What hides a function or macro from its module's docs, where Quick Documentation can say: [because] is the reason the
@@ -325,10 +326,14 @@ internal fun takesDoc(element: PsiElement): Boolean =
 private fun isDefinition(element: PsiElement): Boolean =
     element is Call && SourceFileDocsHelper.functionForm(element) != null
 
-/** Whether [element] declares a type, which takes the `@typedoc` written above it (`Kernel.Typespec`). */
+/**
+ * Whether [element] declares a type, which takes the `@typedoc` written above it (`Kernel.Typespec`). An unfinished `@type foo`
+ * declares none; `@type unquote(ast)` may.
+ */
 @RequiresReadLock
 internal fun takesTypedoc(element: PsiElement): Boolean =
-    element is AtUnqualifiedNoParenthesesCall<*> && isTypeName(element.atIdentifier.identifierName())
+    element is AtUnqualifiedNoParenthesesCall<*> && isTypeName(element.atIdentifier.identifierName()) &&
+        (TypeElement.head(element) != null || CallDefinitionSpecification.head(element) == null)
 
 private fun callDefinitionAttributeListByName(callDefinitionCall: Call): Map<String, List<AtUnqualifiedNoParenthesesCall<*>>> =
     attributesAbove(callDefinitionCall, setOf(DOC), ::takesDoc) +

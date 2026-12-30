@@ -13,6 +13,33 @@ class TypeQuickDocumentationTest : QuickDocumentationTestCase() {
     fun testATypedocAboveAPrivateTypeIsNotTheNextTypes() =
         assertUndocumented("Private.", "t", "@typedoc \"Private.\"\n  @typep p :: 1\n  @type t :: p")
 
+    /** An unfinished `@type` defines nothing, so the `@typedoc` above it is still the next type's (`Kernel.Typespec`). */
+    fun testATypedocReachesItsTypePastAnUnfinishedOne() {
+        for (unfinished in listOf("@type a", "@typep a(b)", "@opaque a")) {
+            assertDocumented("Text.", "t", "@typedoc \"Text.\"\n  $unfinished\n  @type t :: 1")
+        }
+    }
+
+    fun testATypedocReachesItsTypePastAnUnfinishedOneWithTheExpanderOn() = withTheExpanderOn(::testATypedocReachesItsTypePastAnUnfinishedOne)
+
+    /** So the unfinished one, which the caret is on, isn't shown with it. */
+    fun testAnUnfinishedTypeHasNoTypedoc() {
+        myFixture.configureByText("typing.ex", "defmodule Typing do\n  @typedoc \"Text.\"\n  @type fo<caret>o\n  @type t :: 1\nend\n")
+
+        val documentation = quickDocumentationAtCaret().orEmpty()
+
+        assertFalse("Expected no typedoc, got: $documentation", "Text." in documentation)
+    }
+
+    fun testAnUnfinishedTypeHasNoTypedocWithTheExpanderOn() = withTheExpanderOn(::testAnUnfinishedTypeHasNoTypedoc)
+
+    /** `ast` may be a whole type, `::` included, which takes the `@typedoc`. */
+    fun testATypedocAboveATypeOnlyRunningGivesIsNotTheNextTypes() =
+        assertUndocumented("Text.", "t", "@typedoc \"Text.\"\n  @type unquote(ast)\n  @type t :: 1")
+
+    fun testATypedocAboveATypeOnlyRunningGivesIsNotTheNextTypesWithTheExpanderOn() =
+        withTheExpanderOn(::testATypedocAboveATypeOnlyRunningGivesIsNotTheNextTypes)
+
     /** A keyword list sets metadata beside the text written before it. */
     fun testMetadataAfterATypedocDoesNotHideIt() =
         assertDocumented("Text.", "t", "@typedoc \"Text.\"\n  @typedoc since: \"1.0.0\"\n  @type t :: 1")
