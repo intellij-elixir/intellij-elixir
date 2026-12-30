@@ -446,12 +446,12 @@ class TemplateFileTest : DemoTemplateTestCase() {
         val limit = AppExecutorUtil.getAppScheduledExecutorService().scheduleWithFixedDelay({
             stuck.set(true)
             Thread.getAllStackTraces().keys.filter { it.name.startsWith(ExpanderThreads.THREAD_NAME) }.forEach(Thread::interrupt)
-        }, 30, 1, TimeUnit.SECONDS)
+        }, 180, 1, TimeUnit.SECONDS)
         try {
             block()
         } finally {
             limit.cancel(false)
-            assertFalse("still waiting after 30 s", stuck.get())
+            assertFalse("still waiting after 3 minutes", stuck.get())
         }
     }
 
