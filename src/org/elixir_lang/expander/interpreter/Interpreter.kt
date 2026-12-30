@@ -92,7 +92,6 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.WITH_ELSE_CLAUSE_ERR
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Meta
 import org.elixir_lang.lowering.ParserOptions
-import org.elixir_lang.lowering.TermKind
 import org.elixir_lang.psi.Import.Term
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -995,11 +994,12 @@ internal class Evaluation(
     fun error(reason: OtpErlangObject, args: OtpErlangObject, errorInfo: OtpErlangMap?): Nothing {
         val (module, function, arity, location) = stack.firstOrNull()?.elements()
             ?: throw Thrown("error", reason, list(listOf(Unknown)))
+        val givesArgs = if (isUnknown(args)) mayBeOf(args, EMPTY) else isList(args)
         val top = OtpErlangTuple(
             arrayOf(
                 module,
                 function,
-                if (args is UnknownValue || isList(args)) args else arity,
+                if (givesArgs) args else arity,
                 errorInfo?.let { list((location as OtpErlangList).elements().toList() + tuple(atom("error_info"), it)) }
                     ?: location,
             ),
@@ -1089,6 +1089,13 @@ internal class Evaluation(
         run.assumptions++
         run.config?.let { it.assumed++ }
     }
+
+    /** Whether [value], not known, may be of the type of one of [terms] ([mayBe]). */
+    fun mayBeOf(value: OtpErlangObject, vararg terms: OtpErlangObject): Boolean = terms.any { mayBe(value, it, exact = true) }
+
+    /** Whether [term] is neither `false` nor `nil`, which declines where it isn't known and may be either. */
+    fun truthy(term: OtpErlangObject): Boolean =
+        isUnknown(term) && !mayBeOf(term, FALSE, NIL) || seen(term) != FALSE && term != NIL
 
     /** Raises [module]'s exception, its struct with [fields] put. */
     fun raise(module: String, vararg fields: Pair<String, OtpErlangObject>): Nothing =
@@ -1590,6 +1597,8 @@ internal class Evaluation(
                 // `andalso` and `orelse` read their left, whatever reads their value.
                 val left = using(ValueUse.READ) { once(args[0], frame) }
 
+                if (isUnknown(left) && !mayBeOf(left, TRUE)) return@selecting left
+
                 // Outside a guard, whose test declines on it, a left not known may run the right, and may raise where
                 // it may not be a boolean.
                 if (!frame.guard && isUnknown(left)) {
@@ -1967,7 +1976,7 @@ internal class Evaluation(
     }
 
     /**
-     * A `cond` of [arrows]. Where a test's value isn't known, its arm may be taken, and so may the rest of the `cond`, the
+     * A `cond` of [arrows]. Where a test's truth isn't known, its arm may be taken, and so may the rest of the `cond`, the
      * later tests' code included, as arms that may not run ([joined]).
      */
     private fun cond(arrows: List<ElixirAst>, frame: Frame, tail: Boolean): OtpErlangObject {
@@ -2647,10 +2656,15 @@ internal class Evaluation(
                 run.unjoined("$module:$function/${args.size} writes a module")
             }
 
-            val struct = natives.dispatches(module, function, args.size)?.let { givenAStruct(it, args, marks) { null } } == true
+            val dispatch = natives.dispatches(module, function, args.size)
+            val struct = dispatch?.let { givenAStruct(it, args, marks) { null } } == true
             val before = entered
 
-            if (!struct) overPossible(module, function, args, guard)?.let { return@marking Answered(it) }
+            if (!struct) {
+                // `concat/2` enumerates its second argument after the first, whose code may have written.
+                if (dispatch?.code == StructCode.Enumerable) enumerated(args[dispatch.arguments.first()])
+                overPossible(module, function, args, guard)?.let { return@marking Answered(it) }
+            }
 
             try {
                 natives.call(module, function, args, tail)
@@ -2732,6 +2746,14 @@ internal class Evaluation(
 
         // Whether it may run any module's code; a protocol's has declined above.
         return true in runs.values
+    }
+
+    /**
+     * Raises what Elixir does on enumerating [value], where it isn't known and is of a type Elixir doesn't implement
+     * `Enumerable` for. Asked where [givenAStruct] finds that the project doesn't either.
+     */
+    private fun enumerated(value: OtpErlangObject) {
+        if (isUnknown(value) && !mayBeOf(value, *StructCode.Enumerable.implemented)) natives.undefinedProtocol("Enumerable", value)
     }
 
     /**
@@ -3488,6 +3510,7 @@ internal class Evaluation(
                     if (givenAStruct(ENUMERABLE, listOf(value), marks = true) { Origin.Enumerable(value) }) {
                         decline("Enumerable of %s", value)
                     }
+                    enumerated(value)
                 }
 
                 assume()
@@ -3524,7 +3547,7 @@ internal class Evaluation(
             val heads = segments + comprehended.patterns
             val value = comprehended.qualifying(rest, heads, emptyList(), frame) { using(ValueUse.READ) { eval(bitstring, frame) } }
 
-            if (isUnknown(value)) {
+            if (isUnknown(value) && mayBeOf(value, UnknownBinary)) {
                 // A bitstring generator takes any binary, which segments that match none skip.
                 if (value !== UnknownBinary) assume()
 
@@ -3537,7 +3560,7 @@ internal class Evaluation(
                 }
             }
         } else {
-            // A filter tests truthiness, so a value not known may keep the element, and raises on none.
+            // A filter tests truthiness, so it raises on no value.
             val keep = comprehended.qualifying(rest, comprehended.patterns, emptyList(), frame) {
                 val value = using(ValueUse.READ) { eval(qualifier, frame) }
 
@@ -4048,9 +4071,7 @@ internal class Evaluation(
 
                 allMatch(2) {
                     if (it == 0) {
-                        val module = seen(struct)
-
-                        module is OtpErlangAtom && match(name, module, frame, pending)
+                        (!isUnknown(struct) || mayBeOf(struct, TRUE)) && seen(struct) is OtpErlangAtom && match(name, struct, frame, pending)
                     } else {
                         matchMap((fields as? ElixirAst.Call)?.arguments ?: decline("a struct pattern's fields"), value, frame, pending)
                     }
@@ -4078,7 +4099,7 @@ internal class Evaluation(
         return allMatch(pairs.size) { index ->
             val (key, valuePattern) = (pairs[index] as? ElixirAst.Tuple)?.elements?.takeIf { it.size == 2 } ?: decline("a map pattern pair")
             val keyValue = if (isCall(key, "^", 1)) pinnedValue(key as ElixirAst.Call, frame) else eval(key, frame)
-            val found = valueAt(map, keyValue, run.level)
+            val found = if (isUnknown(keyValue) && !mayBeOf(keyValue, *map.keys())) null else valueAt(map, keyValue, run.level)
 
             found != null && match(valuePattern, found, frame, pending)
         }
@@ -4089,9 +4110,7 @@ internal class Evaluation(
         guards.isEmpty() || guards.any { guard ->
             val value = guardValue(guard, frame) ?: FALSE
 
-            seen(value)
-
-            value == TRUE
+            (!isUnknown(value) || mayBeOf(value, TRUE)) && seen(value) == TRUE
         }
 
     /**
@@ -4110,38 +4129,27 @@ internal class Evaluation(
         }
 
     /**
-     * Whether [pattern] may match [value], not known or holding what isn't, in the [frame] it gives: not where its terms
-     * are of another kind than the value's ([kindOf]) or none of those it may be ([possibleValues]), nor where a
-     * bitstring it holds can match none ([Bits.mayMatchUnknown]).
+     * Whether [pattern] may match [value], not known or holding what isn't, in the [frame] it gives: not where it is of
+     * another type ([mayBe]), nor where a bitstring it holds can match none ([Bits.mayMatchUnknown]).
      */
     private fun mayMatchUnknown(pattern: ElixirAst, value: OtpErlangObject, frame: () -> Frame): Boolean {
-        val kind = kindOf(value)
-
-        fun mayBeOf(patternKind: TermKind?) = kind == null || patternKind == null || kind == patternKind
-        fun mayEqual(term: OtpErlangObject): Boolean {
-            val values = possibleValues(value).takeUnless { isUnknown(term) } ?: return mayBeOf(kindOf(term))
-
-            return values.any { orOnDecline(true) { equal(term, it, true, run.level) } }
-        }
-        fun partsMayMatch(parts: List<ElixirAst>) = parts.all { mayMatchUnknown(it, Unknown, frame) }
+        val parts = { nodes: List<ElixirAst> -> nodes.all { mayMatchUnknown(it, Unknown, frame) } }
+        val mayBeOf = { term: OtpErlangObject -> mayBeOf(value, term) }
 
         return when (pattern) {
-            is ElixirAst.Literal, is ElixirAst.Alias, is ElixirAst.Value -> kind == null || mayEqual(eval(pattern, frame()))
-            is ElixirAst.Tuple -> mayBeOf(TermKind.TUPLE) && partsMayMatch(pattern.elements)
-            is ElixirAst.ListNode -> mayBeOf(TermKind.LIST) && partsMayMatch(pattern.elements)
-            is ElixirAst.Call -> {
-                val args = pattern.arguments.orEmpty()
-
+            is ElixirAst.Literal, is ElixirAst.Alias, is ElixirAst.Value -> mayBeOf(eval(pattern, frame()))
+            is ElixirAst.Tuple -> mayBeOf(tuple()) && parts(pattern.elements)
+            is ElixirAst.ListNode -> mayBeOf(EMPTY) && parts(pattern.elements)
+            is ElixirAst.Call ->
                 when ((pattern.callee as? ElixirAst.Literal.Atom)?.name) {
-                    "<<>>" -> mayBeOf(TermKind.BITSTRING) && bits.mayMatchUnknown(args, frame())
-                    "=" -> args.all { mayMatchUnknown(it, value, frame) }
-                    "{}" -> mayBeOf(TermKind.TUPLE) && partsMayMatch(args)
-                    "%{}", "%" -> mayBeOf(TermKind.MAP) && partsMayMatch(args)
-                    "|" -> partsMayMatch(args)
-                    "^" -> kind == null || mayEqual(orOnDecline(Unknown) { pinnedValue(pattern, frame()) })
+                    "<<>>" -> mayBeOf(UnknownBinary) && bits.mayMatchUnknown(pattern.arguments.orEmpty(), frame())
+                    "=" -> pattern.arguments.orEmpty().all { mayMatchUnknown(it, value, frame) }
+                    "{}" -> mayBeOf(tuple()) && parts(pattern.arguments.orEmpty())
+                    "%{}", "%" -> mayBeOf(OtpErlangMap()) && parts(pattern.arguments.orEmpty())
+                    "^" -> mayBeOf(orOnDecline(Unknown) { pinnedValue(pattern, frame()) })
+                    "|" -> parts(pattern.arguments.orEmpty())
                     else -> true
                 }
-            }
             else -> true
         }
     }
@@ -4176,7 +4184,7 @@ internal class Evaluation(
                 // A guard after one not known runs only where that one gave `false`.
                 value == TRUE -> return Keep.YES
                 value == FALSE -> {}
-                isUnknown(value) -> {
+                isUnknown(value) && mayBeOf(value, TRUE) -> {
                     if (mayBeOtherThanBoolean(value)) assume()
                     maybe = true
                 }

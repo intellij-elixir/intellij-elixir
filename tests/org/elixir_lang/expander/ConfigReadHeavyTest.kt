@@ -443,6 +443,13 @@ class ConfigReadHeavyTest : ConfigHeavyTestCase() {
         assertEquals("a body that declines", "declined", read(project(CONFIG to "defmodule A do\n  File.write!(\"written\", \"x\")\nend\n")))
     }
 
+    /** The config is `[]` where the last value is no list, which a value not known may be unless its type is another. */
+    fun testAFileThatEndsInAValueNotKnown() {
+        assertEquals("a text", "[] [config/config.exs]", read(project(CONFIG to "name = System.get_env(\"NAME\", \"a\")\n")))
+        assertEquals("an integer", "[] [config/config.exs]", read(project(CONFIG to "System.system_time()\n")))
+        assertEquals("any", "declined", read(project(CONFIG to "Application.get_env(:app, :k)\n")))
+    }
+
     fun testAnImportedFileStartsWithAnEmptyBinding() {
         val root = project(
             CONFIG to "import Config\n\nx = 1\nconfig :app, k: x\nimport_config \"dev.exs\"\n",

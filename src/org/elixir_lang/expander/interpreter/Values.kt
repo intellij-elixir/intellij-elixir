@@ -451,7 +451,10 @@ internal fun possibleValues(term: OtpErlangObject): List<OtpErlangObject>? =
 private val SOME_BINARY = OtpErlangBinary(ByteArray(0))
 
 /** An integer that stands for [UnknownInteger] in a type test. */
-private val SOME_INTEGER = OtpErlangLong(0)
+internal val SOME_INTEGER = OtpErlangLong(0)
+
+/** A function that stands for any in a type test. */
+internal val SOME_FUNCTION = OtpErlangExternalFun("erlang", "self", 0)
 
 /** [term], or a term of its type where it is a binary or an integer not known, whose type alone is known. */
 internal fun sampled(term: OtpErlangObject): OtpErlangObject =
@@ -1037,9 +1040,24 @@ internal fun equal(left: OtpErlangObject, right: OtpErlangObject, exact: Boolean
     }
 
 /**
+ * Whether [value], not known or holding what isn't, may be [term], by the type each is known to have: under Erlang's
+ * `=:=` where [exact], else `==`, by which an integer may be a float.
+ */
+internal fun mayBe(value: OtpErlangObject, term: OtpErlangObject, exact: Boolean): Boolean {
+    val ofItsType: (OtpErlangObject) -> Boolean = when (value) {
+        UnknownInteger -> { it -> it === UnknownInteger || it is OtpErlangLong || !exact && it is OtpErlangDouble }
+        UnknownBinary -> ::isBinaryValue
+        UnknownBoolean -> { it -> it === UnknownBoolean || it in BOOLEANS }
+        else -> return kindOf(value)?.let { kind -> kindOf(term)?.let(kind::equals) } ?: true
+    }
+
+    return ofItsType(term) || term is UnknownValue && term !== UnknownInteger && term !== UnknownBoolean
+}
+
+/**
  * Whether [left] and [right] are unequal whatever their unknown parts are: at one place they differ in a tuple's size, a
- * map's size, a proper list's length or the kind of term, or hold two known terms that aren't [equal]. Two closures,
- * which only the VM orders, aren't taken to differ.
+ * map's size, a proper list's length or the kind of term, hold two known terms that aren't [equal], or a value not known
+ * whose type isn't the other's ([mayBe]). Two closures, which only the VM orders, aren't taken to differ.
  */
 private fun surelyDiffer(left: OtpErlangObject, right: OtpErlangObject, exact: Boolean, level: ElixirLanguageLevel): Boolean {
     val looked = Pairs<Boolean>(root = left)
@@ -1047,7 +1065,8 @@ private fun surelyDiffer(left: OtpErlangObject, right: OtpErlangObject, exact: B
     fun differ(left: OtpErlangObject, right: OtpErlangObject): Boolean {
         ProgressManager.checkCanceled()
 
-        if (isUnknown(left) || isUnknown(right)) return false
+        if (isUnknown(left)) return !mayBe(left, right, exact)
+        if (isUnknown(right)) return !mayBe(right, left, exact)
 
         looked[left, right]?.let { return it }
 
@@ -1071,7 +1090,11 @@ private fun surelyDiffer(left: OtpErlangObject, right: OtpErlangObject, exact: B
                                 val tail = if (leftElements.size < rightElements.size) leftTail else rightTail
 
                                 // Where the longer list goes on, the shorter has `[]` or a term that isn't a list.
-                                tail == null || !isUnknown(tail) && cells(tail) == null
+                                when {
+                                    tail == null -> true
+                                    isUnknown(tail) -> !mayBe(tail, EMPTY, exact)
+                                    else -> cells(tail) == null
+                                }
                             }
                     }
                     isContainer(left) || isContainer(right) -> true
@@ -1168,12 +1191,6 @@ internal inline fun <T> orOnDecline(fallback: T, block: () -> T): T =
     } catch (_: Declined) {
         fallback
     }
-
-internal fun truthy(term: OtpErlangObject): Boolean {
-    if (term is UnknownValue) unknown(term)
-
-    return term != FALSE && term != NIL
-}
 
 /**
  * The code [value] is, as [ElixirAst.fromOtp] reads it, or `null` where it isn't code or the code would hold more than

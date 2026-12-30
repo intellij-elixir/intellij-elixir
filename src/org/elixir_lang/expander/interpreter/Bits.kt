@@ -95,6 +95,7 @@ internal class Bits(private val evaluation: Evaluation) {
                 if (isUnknown(segmentValue) && takesWhole(spec, size, null)) {
                     // A value not known may not be a binary, nor, where the unit takes bits, a whole number of bytes:
                     // the write may raise, here, before any later segment's.
+                    if (!evaluation.mayBeOf(segmentValue, UnknownBinary)) evaluation.error(atom("badarg"))
                     if (segmentValue !== UnknownBinary) {
                         if (evaluation.unlessRaisedIn(frame.guard) { segmentValue } === GuardUnknown) {
                             failsTheGuard = true
@@ -167,7 +168,7 @@ internal class Bits(private val evaluation: Evaluation) {
                 val size = spec.size ?: return@all true
                 val value = sizeIn(size, frame)
 
-                value != null && (isUnknown(value) || value is OtpErlangLong && bits(value, spec) != null)
+                value != null && if (isUnknown(value)) evaluation.mayBeOf(value, SOME_INTEGER) else value is OtpErlangLong && bits(value, spec) != null
             }
         }
     }
@@ -190,8 +191,6 @@ internal class Bits(private val evaluation: Evaluation) {
         outer: Frame,
         emit: (Frame) -> Unit,
     ) {
-        seen(value)
-
         val segments = spliced(written, frame)
         val bitstring = value as? OtpErlangBitstr
             ?: evaluation.error(tuple(atom(if (comprehension) "bad_generator" else "badarg"), value))

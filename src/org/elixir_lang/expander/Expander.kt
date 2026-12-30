@@ -22,6 +22,7 @@ import org.elixir_lang.expander.interpreter.ValueUse
 import org.elixir_lang.expander.interpreter.atom
 import org.elixir_lang.expander.interpreter.decline
 import org.elixir_lang.expander.interpreter.isUnknown
+import org.elixir_lang.expander.interpreter.mayBe
 import org.elixir_lang.expander.interpreter.tuple
 import org.elixir_lang.language_level.ElixirLanguageFeature.DEFMODULE_FAST_PATH
 import org.elixir_lang.language_level.ElixirLanguageFeature.FAILED_COMPILE_PURGES_MODULE
@@ -404,7 +405,7 @@ internal class Run(
      */
     fun wroteEnv(app: OtpErlangObject, key: OtpErlangObject? = null, write: EnvWrite = EnvWrite.Unknown) {
         val name = when {
-            isUnknown(app) -> null
+            isUnknown(app) -> if (mayBe(app, atom("true"), exact = true)) null else return
             app is OtpErlangAtom -> app.atomValue()
             else -> return
         }
@@ -413,9 +414,12 @@ internal class Run(
 
         if (config != null) return
 
+        val mayBeRead = key == null || if (isUnknown(key)) mayBe(key, atom("true"), exact = true) else key is OtpErlangAtom
+
         when {
-            name == null || key == null || isUnknown(key) -> shared.envWrites.takeOut(name)
-            key is OtpErlangAtom -> shared.envWrites[name, key] = if (joinsOnly) EnvWrite.Unknown else write
+            !mayBeRead -> {}
+            name == null || key !is OtpErlangAtom -> shared.envWrites.takeOut(name)
+            else -> shared.envWrites[name, key] = if (joinsOnly) EnvWrite.Unknown else write
         }
     }
 

@@ -25,6 +25,7 @@ import org.elixir_lang.expander.interpreter.isUnknown
 import org.elixir_lang.expander.interpreter.joinedUnknown
 import org.elixir_lang.expander.interpreter.keyValue
 import org.elixir_lang.expander.interpreter.list
+import org.elixir_lang.expander.interpreter.mayBe
 import org.elixir_lang.expander.interpreter.properElements
 import org.elixir_lang.expander.interpreter.sameKnownTerm
 import org.elixir_lang.expander.interpreter.sameTerm
@@ -207,16 +208,17 @@ internal class ConfigRead(val env: String, val target: String, val directory: St
 
     /**
      * The read's outcome, as `Config.__eval__!/3` takes it: where no `config` call wrote any, a list [result] validated. A
-     * [result] that isn't known is declined, as whether it is that list isn't known, and so is one that is or may be a
-     * list with entries where the config [Shape.mayBeEmpty], as which of them Elixir takes isn't known.
+     * [result] that isn't known and may be a list is declined, as whether Elixir takes it isn't known, and so is a list
+     * with entries where the config [Shape.mayBeEmpty], as which of them Elixir takes isn't known.
      */
     fun table(level: ElixirLanguageLevel): ConfigTable {
         val result = result
         val empty = properElements(config)?.isEmpty()
-        val undecided = when (empty) {
-            true -> isUnknown(result)
-            false -> shape.mayBeEmpty && (isUnknown(result) || result is OtpErlangString || result is OtpErlangList && result.arity() > 0)
-            null -> false
+        // Whether Elixir may take the result.
+        val mayBeTaken = empty == true || empty == false && shape.mayBeEmpty
+        val undecided = mayBeTaken && when {
+            isUnknown(result) -> mayBe(result, EMPTY, exact = true)
+            else -> !empty && (result is OtpErlangString || result is OtpErlangList && result.arity() > 0)
         }
 
         if (undecided) unitDeclined()
