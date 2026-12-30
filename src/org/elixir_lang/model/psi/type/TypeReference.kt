@@ -36,36 +36,27 @@ class TypeReference(
 
     companion object {
         /**
-         * Resolves [call] to the [TypeSymbol]s of the `@type`/`@typep`/`@opaque` definition(s) it names. Both source
-         * definitions and decompiled BEAM definitions (`:queue.queue/0` from the Erlang stdlib, or a built-in like
-         * `integer/0` faked onto `:erlang`) are covered: a source definition is already a `@type` [Call], while a
-         * decompiled [BeamTypeDefinition] exposes the equivalent `@type` [Call] as its
-         * [navigationElement][com.intellij.psi.PsiElement.getNavigationElement] (the decompiled `.beam` mirror), so
-         * both flow through the same [TypeSymbol.fromTypeAttribute] pipeline and compare equal by module/name/arity.
-         * A qualified [call] resolves in the modulars [source] holds its module at.
+         * Resolves [call] to the [TypeSymbol]s of the types it names, each once: for a qualified [call], those [source]
+         * finds in the module it holds; for any other, the `@type`/`@typep`/`@opaque`s in scope, a decompiled
+         * [BeamTypeDefinition]'s as its
+         * [navigationElement][com.intellij.psi.PsiElement.getNavigationElement], the decompiled `.beam` mirror's `@type`.
          */
         @RequiresReadLock
         fun resolveSymbols(call: Call, source: CandidateSource): List<TypeSymbol> {
-            val resolved = if (call is Qualified) {
-                when (val module = source.qualifiedModule(call)) {
-                    is QualifiedModule.Held -> resolveQualified(call, source.modulars(module))
+            if (call is Qualified) {
+                val name = call.functionName() ?: return emptyList()
+
+                return when (val module = source.qualifiedModule(call)) {
+                    is QualifiedModule.Held ->
+                        source.types(module, name, call.resolvedFinalArity()).found.mapNotNull(TypeSymbol::of).distinct()
                     is QualifiedModule.Absent, QualifiedModule.Unknown -> emptyList()
                 }
-            } else {
-                resolveUnqualified(call)
             }
 
-            return resolved
+            return resolveUnqualified(call)
                 .asSequence()
                 .filter(ResolveResult::isValidResult)
-                .mapNotNull { result ->
-                    when (val element = result.element) {
-                        is Call -> element
-                        is BeamTypeDefinition -> element.navigationElement as? Call
-                        else -> null
-                    }
-                }
-                .mapNotNull(TypeSymbol::fromDeclaration)
+                .mapNotNull { it.element?.let(TypeSymbol::fromDeclaration) }
                 .distinct()
                 .toList()
         }

@@ -8,12 +8,15 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.platform.backend.navigation.NavigationRequest
 import com.intellij.platform.backend.navigation.NavigationTarget
 import com.intellij.platform.backend.presentation.TargetPresentation
+import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.search.SearchScope
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module
+import org.elixir_lang.beam.psi.TypeDefinition as BeamTypeDefinition
 import org.elixir_lang.code.InspectAtom
+import org.elixir_lang.declaration.TypeFound
 import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.anchoredPlace
@@ -26,6 +29,7 @@ import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.call.OwnIdentity
 import org.elixir_lang.structure_view.element.Type as TypeElement
 import java.util.*
+import org.elixir_lang.psi.impl.headAtomValue
 
 @Suppress("UnstableApiUsage")
 class TypeSymbol(
@@ -63,17 +67,21 @@ class TypeSymbol(
         return anchoredPlace(attribute, file) { nameRange(it) }
     }
 
-    /** The `@type` that writes this type's name, `null` where another macro's call declares it. */
+    /** The `@type` that writes this type's name; `null` where none does. */
     private fun attribute(): AtUnqualifiedNoParenthesesCall<*>? =
         generateSequence(file.findElementAt(range.startOffset)) { it.parent }
             .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
             .firstOrNull { TypeElement.`is`(it) && nameRange(it) == range }
 
+    /** The modules a type is injected into aren't known from the `quote` that writes it, so nor are all of its uses. */
     @get:RequiresReadLock
     override val declaringMacro: String?
-        get() =
-            if (attribute() != null) null
-            else PsiTreeUtil.getParentOfType(file.findElementAt(range.startOffset), Call::class.java)?.functionName()
+        get() = when {
+            attribute() == null ->
+                PsiTreeUtil.getParentOfType(file.findElementAt(range.startOffset), Call::class.java)?.functionName()
+            moduleNameAt(file, range) != moduleName -> "quote"
+            else -> null
+        }
 
     override fun computePresentation(): TargetPresentation = presentation()
 
@@ -119,9 +127,18 @@ class TypeSymbol(
             return listOf(TypeSymbol(declarationFile, range, moduleName, shownModuleName, name, arity))
         }
 
-        /** The Symbol of the type that [call], a `@type`, `@typep`, `@opaque` or `defprotocol`, declares; `null` for any other call. */
+        /**
+         * The Symbol of the type that [element], a `@type`, `@typep`, `@opaque` or `defprotocol`, or a `.beam`'s type
+         * definition, declares; `null` for any other element.
+         */
         @RequiresReadLock
-        fun fromDeclaration(call: Call): TypeSymbol? = fromTypeAttribute(call).firstOrNull() ?: fromProtocol(call)
+        fun fromDeclaration(element: PsiElement): TypeSymbol? =
+            declaringCall(element)?.let { fromTypeAttribute(it).firstOrNull() ?: fromProtocol(it) }
+
+        /** The call that declares the type [element] is: a `.beam`'s type definition's is in its decompiled text. */
+        @RequiresReadLock
+        private fun declaringCall(element: PsiElement): Call? =
+            (if (element is BeamTypeDefinition) element.navigationElement else element) as? Call
 
         /** The Symbol of the `t/0` that [protocol], a `defprotocol`, defines, at its name; `null` for any other call. */
         @RequiresReadLock
@@ -134,6 +151,17 @@ class TypeSymbol(
             val (name, arity) = Protocol.DEFAULT_TYPE
 
             return TypeSymbol(protocol.containingFile.originalFile, range, moduleName, shownModuleName, name, arity)
+        }
+
+        /** The Symbol of [found], at the name its `@type` writes, else at what declares it. */
+        @RequiresReadLock
+        fun of(found: TypeFound): TypeSymbol? {
+            // A module whose name has no value has an identity of its own, which only its `defmodule` gives.
+            val module = found.module?.let(Module::indexName) ?: return fromDeclaration(found.element)
+            val call = declaringCall(found.element) ?: return null
+            val range = writtenNameRange(call) ?: TypeElement.head(call)?.textRange ?: call.functionNameElement()?.textRange ?: return null
+
+            return TypeSymbol(call.containingFile.originalFile, range, module, Module.inspect(module), found.name, found.arity)
         }
 
         /** The Symbol a pointer restores at [range] in [file], its [moduleName] as [OwnIdentity.restored] gives it. */
@@ -154,6 +182,13 @@ class TypeSymbol(
 
             return modular?.let(CanonicallyNamedImpl::identityOrName)
         }
+
+        /** [nameRange], `null` for a head with no atom value, as `unquote(name)`, which names no type until `name` is bound. */
+        @RequiresReadLock
+        private fun writtenNameRange(call: Call): TextRange? =
+            (call as? AtUnqualifiedNoParenthesesCall<*>)
+                ?.takeIf { TypeElement.head(it)?.let(::headAtomValue) != null }
+                ?.let(::nameRange)
 
         /** The text a rename of the type [typeAttribute] declares replaces, read from its head as a definition's is. */
         @RequiresReadLock
