@@ -564,6 +564,8 @@ internal class Natives(private val evaluation: Evaluation) {
             "file" to reading { key, args ->
                 when (key) {
                     "get_cwd/0" -> Answered(workingDirectory())
+                    "list_dir/1", "list_dir_all/1", "read_file_info/1", "read_file_info/2", "read_link_info/1", "read_link_info/2",
+                    "read_link/1", "read_link_all/1" -> Answered(Unknown)
                     "read_file/1" -> Answered(readFile(args[0]))
                     "read_file/2" ->
                         if (READ_FILE_TAKES_OPTIONS.isSufficient(level)) Answered(readFile(args[0], args[1])) else RunsClauses

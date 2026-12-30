@@ -74,11 +74,15 @@ abstract class ConfigHeavyTestCase : LegSdkHeavyTestCase() {
      * [keys] as [config] and the [extra] files beside it set them, from a content root of their own, which is removed
      * once read.
      */
-    protected fun keysInOwnRoot(config: String, keys: List<String>, extra: Array<Pair<String, String>> = emptyArray()): String {
+    protected fun keysInOwnRoot(config: String, keys: List<String>, extra: Array<Pair<String, String>> = emptyArray()): String =
+        inOwnRoot { keys(config, *keys.toTypedArray(), extra = extra) }
+
+    /** What [read] gives, with the content roots it adds removed. */
+    protected fun <T> inOwnRoot(read: () -> T): T {
         val roots = ModuleRootManager.getInstance(module).contentRoots.toSet()
 
         try {
-            return keys(config, *keys.toTypedArray(), extra = extra)
+            return read()
         } finally {
             ModuleRootManager.getInstance(module).contentRoots
                 .filterNot(roots::contains)
