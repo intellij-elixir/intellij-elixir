@@ -10,9 +10,16 @@ internal object ConfigSettings {
     /** Where [app]'s [key] is set: each setting's key, as written. */
     @RequiresReadLock
     fun of(project: Project, app: String, key: String, scope: GlobalSearchScope = ConfigFiles.counted(project)): List<PsiElement> =
-        settings(project, app, scope)
-            .filter { it.key.atom(it.element) == key }
-            .map { it.element }
+        settingsOf(project, app, key, scope).map { it.element }
+
+    /** The settings at [of], as the index has each. */
+    @RequiresReadLock
+    fun settingsOf(
+        project: Project,
+        app: String,
+        key: String,
+        scope: GlobalSearchScope = ConfigFiles.counted(project),
+    ): List<ConfigIndexing.Written> = settings(project, app, scope).filter { it.key.atom(it.element) == key }
 
     /**
      * Whether config in [scope] that can't be read may set [app]'s keys: a setting or write of [app], or of an app that

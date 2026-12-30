@@ -2,6 +2,7 @@ package org.elixir_lang.documentation
 
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.lang.documentation.ide.IdeDocumentationTargetProvider
+import com.intellij.lang.documentation.ide.impl.injectedThenHost
 import com.intellij.model.Pointer
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.project.Project
@@ -11,6 +12,7 @@ import com.intellij.openapi.progress.runBlockingMaybeCancellable
 import com.intellij.platform.backend.documentation.impl.computeDocumentationBlocking
 import com.intellij.platform.backend.documentation.impl.resolveLinkToTarget
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture
+import org.elixir_lang.junit.readOnPooledThread
 
 /**
  * Renders Quick Documentation for the fixture's caret exactly as pressing Ctrl+Q would, or returns
@@ -32,6 +34,22 @@ fun CodeInsightTestFixture.quickDocumentationAtCaret(project: Project): String? 
 /** The documentation of each target Quick Documentation offers at the caret, `null` for one that has none. */
 fun CodeInsightTestFixture.quickDocumentationsAtCaret(project: Project): List<String?> =
     documentationTargetsAtCaret(project).map(::renderedDocumentation)
+
+/**
+ * [quickDocumentationsAtCaret] asked as the popup asks in an injected fragment: in the injected file, else in its host.
+ */
+fun CodeInsightTestFixture.injectedQuickDocumentationsAtCaret(project: Project): List<String?> {
+    val editor = editor
+    val offset = editor.caretModel.offset
+
+    return readOnPooledThread {
+        injectedThenHost(project, editor, offset) { injectedEditor, file, injectedOffset ->
+            IdeDocumentationTargetProvider.getInstance(project)
+                .documentationTargets(injectedEditor, file, injectedOffset)
+                .takeIf { it.isNotEmpty() }
+        }.orEmpty()
+    }.map(::renderedDocumentation)
+}
 
 /** Quick Documentation at the caret in [text], opened as [fileName]; empty where there is none. */
 fun CodeInsightTestFixture.quickDocumentationIn(project: Project, fileName: String, text: String): String {
@@ -131,8 +149,16 @@ fun linkedHeads(documentation: String, name: String): List<Pair<String, String>>
 fun CodeInsightTestFixture.documentationTargetAtCaret(project: Project): DocumentationTarget? =
     documentationTargetsAtCaret(project).firstOrNull()
 
-private fun CodeInsightTestFixture.documentationTargetsAtCaret(project: Project): List<DocumentationTarget> =
-    IdeDocumentationTargetProvider.getInstance(project).documentationTargets(editor, file, editor.caretModel.offset)
+private fun CodeInsightTestFixture.documentationTargetsAtCaret(project: Project): List<DocumentationTarget> {
+    val editor = editor
+    val file = file
+    val offset = editor.caretModel.offset
+
+    // Off the EDT, as the popup asks: a symbol's targets assert it.
+    return readOnPooledThread {
+        IdeDocumentationTargetProvider.getInstance(project).documentationTargets(editor, file, offset)
+    }
+}
 
 /** [target] dereferenced from its pointer in a later read action, once [between] has run. */
 @Suppress("OverrideOnly", "UnstableApiUsage")

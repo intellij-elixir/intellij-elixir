@@ -703,6 +703,10 @@
                 implementation="org.elixir_lang.documentation.ElixirPsiDocumentationTargetProvider"/>
         <platform.backend.documentation.linkHandler
                 implementation="org.elixir_lang.documentation.ElixirDocumentationLinkHandler"/>
+        <platform.backend.documentation.symbolTargetProvider
+                implementation="org.elixir_lang.model.psi.config.ConfigKeyDocumentationTargetProvider"/>
+        <platform.backend.documentation.linkHandler
+                implementation="org.elixir_lang.model.psi.config.ConfigKeyDocumentationLinkHandler"/>
 
         <!-- Dialyzer -->
         <globalInspection displayName="Dialyzer based inspections (Elixir)" shortName="Dialyzer"

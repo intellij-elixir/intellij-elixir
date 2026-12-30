@@ -34,7 +34,7 @@ data class ConfigKeySymbol(val app: String, val key: String) : NavigatableSymbol
     data class FromSetting(private val symbol: ConfigKeySymbol) : SearchTargetSymbol {
         override fun createPointer(): Pointer<FromSetting> = Pointer.hardPointer(this)
 
-        override val searchTarget: SearchTarget get() = symbol
+        override val searchTarget: ConfigKeySymbol get() = symbol
     }
 
     /** A config line setting the key, labelled by its file. */
