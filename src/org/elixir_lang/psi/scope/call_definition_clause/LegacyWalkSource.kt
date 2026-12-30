@@ -390,6 +390,9 @@ object LegacyWalkSource : CandidateSource {
                     else -> emptyList()
                 }
             is CompletionPosition.At -> visibleByWalk(position.element, null)
+            is CompletionPosition.Component ->
+                position.alias?.let { callDefinitionClauseVisible(modulars(position.element, it), byArity = true) }
+                    ?: visibleByWalk(position.element, null, maxScope(position.element))
             is CompletionPosition.AfterDot -> visibleAfterQualifier(position)
             is CompletionPosition.Capture, is CompletionPosition.Mfa -> visibleAfterModule(position)
             // The walk reads no behaviour.
@@ -590,8 +593,15 @@ object LegacyWalkSource : CandidateSource {
     @RequiresReadLock
     override fun declaredForm(call: Call): Form? = DeclaringForm.declaredBy(call)
 
-    /** What the walk finds visible at [position], whose own clause, if it is a call, is [entranceCallDefinitionClause]. */
-    private fun visibleByWalk(position: PsiElement, entranceCallDefinitionClause: Call?): List<Visible> {
+    /**
+     * What the walk up to [boundary] finds visible at [position], whose own clause, if it is a call, is
+     * [entranceCallDefinitionClause].
+     */
+    private fun visibleByWalk(
+        position: PsiElement,
+        entranceCallDefinitionClause: Call?,
+        boundary: PsiElement = position.containingFile,
+    ): List<Visible> {
         val variants = Variants()
         val resolveState = ResolveState
             .initial()
@@ -603,7 +613,7 @@ object LegacyWalkSource : CandidateSource {
             resolveState.putVisitedElement(entranceCallDefinitionClause)
         }
 
-        PsiTreeUtil.treeWalkUp(variants, position, position.containingFile, resolveState)
+        PsiTreeUtil.treeWalkUp(variants, position, boundary, resolveState)
 
         return variants.visible()
     }

@@ -5,8 +5,8 @@ import com.intellij.codeInspection.htmlInspections.XmlEntitiesInspection
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.xml.XmlTag
 import org.elixir_lang.code_insight.assertGotoDeclarationLandsIn
+import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.heex.inspections.HTMLInspectionSuppressor
-import org.elixir_lang.heex.xml.HeexComponentResolver
 import org.elixir_lang.heex.xml.HeexComponentTagNameProvider
 import org.elixir_lang.psi.CallDefinitionClause
 
@@ -249,10 +249,7 @@ class HeexComponentReferenceTest : HeexHostTestCase() {
     }
 
     /**
-     * The candidate list [HeexComponentTagNameProvider] offers is the view module's arity-1 defs,
-     * and only those - tested directly against [HeexComponentResolver], not through the completion
-     * popup: tag-name completion does not fire inside a `.heex` file even for built-in HTML tags,
-     * a separate gap in the multi-root HTML wiring.
+     * [HeexComponentTagNameProvider] offers no function of another arity than 1.
      */
     fun testLocalComponentDefinitionsAreArity1Defs() {
         myFixture.configureByFiles("completion/page_live.html.heex", "completion/page_live.ex")
@@ -261,11 +258,11 @@ class HeexComponentReferenceTest : HeexHostTestCase() {
             XmlTag::class.java
         )!!
 
-        val names = HeexComponentResolver.localComponentDefinitions(tag).mapNotNull { CallDefinitionClause.nameIdentifier(it)?.text }
+        val names = tagNameVariants(tag)
 
-        assertTrue("names=$names", "button" in names)
-        assertTrue("icon" in names)
-        assertFalse("wrong_arity" in names)
+        assertTrue("names=$names", ".button" in names)
+        assertTrue(".icon" in names)
+        assertFalse(".wrong_arity" in names)
     }
 
     fun testLocalComponentDefinitionsIncludeDefInIf() {
@@ -275,9 +272,9 @@ class HeexComponentReferenceTest : HeexHostTestCase() {
             XmlTag::class.java
         )!!
 
-        val names = HeexComponentResolver.localComponentDefinitions(tag).mapNotNull { CallDefinitionClause.nameIdentifier(it)?.text }
+        val names = tagNameVariants(tag)
 
-        assertEquals(listOf("button"), names)
+        assertEquals(listOf(".button"), names)
     }
 
     fun testLocalComponentDefinitionsIncludeDefInKeywordElse() {
@@ -287,9 +284,9 @@ class HeexComponentReferenceTest : HeexHostTestCase() {
             XmlTag::class.java
         )!!
 
-        val names = HeexComponentResolver.localComponentDefinitions(tag).mapNotNull { CallDefinitionClause.nameIdentifier(it)?.text }
+        val names = tagNameVariants(tag)
 
-        assertEquals(listOf("button"), names)
+        assertEquals(listOf(".button"), names)
     }
 
     /** A component is offered by the atom its definition names. */
@@ -303,11 +300,16 @@ class HeexComponentReferenceTest : HeexHostTestCase() {
             myFixture.file.viewProvider.getPsi(com.intellij.lang.html.HTMLLanguage.INSTANCE),
             XmlTag::class.java
         )!!
-        val variants = mutableListOf<LookupElement>()
+        val variants = tagNameVariants(tag)
 
-        HeexComponentTagNameProvider().addTagNameVariants(variants, tag, "")
+        assertTrue("$expected in $variants", expected in variants)
+    }
 
-        assertTrue("$expected in ${variants.map { it.lookupString }}", expected in variants.map { it.lookupString })
+    /** With "Run the expander" on, a template no module compiles lists no names before a letter is typed. */
+    private fun tagNameVariants(tag: XmlTag): List<String> {
+        disableExpander(testRootDisposable)
+
+        return mutableListOf<LookupElement>().also { HeexComponentTagNameProvider().addTagNameVariants(it, tag, "") }.map { it.lookupString }
     }
 
     /**

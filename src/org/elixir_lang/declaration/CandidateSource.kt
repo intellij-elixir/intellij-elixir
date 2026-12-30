@@ -470,6 +470,14 @@ sealed class CompletionPosition {
     }
 
     /**
+     * The name of a component's tag, written at [element] in its template's Elixir and typed up to the caret as [prefix]:
+     * a local one, or, after [alias] as the tag writes it, one of the module that names.
+     */
+    data class Component(override val element: PsiElement, val alias: String?, val prefix: String = "") : CompletionPosition() {
+        override val module: PsiElement? get() = null
+    }
+
+    /**
      * The name of the `def`, `defp`, `defmacro` or `defmacrop` [call] being written: the module's own definitions of
      * that form, and the callbacks of its `@behaviour`s a clause written in it may define.
      */
@@ -726,7 +734,8 @@ internal fun placedBesideWritten(found: List<Found>): Set<Found> {
  * interval is not closed; [declaration]'s arity stays the whole interval. [head] is the head that declares it, where the
  * source gives one. [uncertain] is why it may not be what Elixir defines, `null` where it is: the walk marks nothing.
  * [indexOnly] is set where only the name index gives the name, from a module other than the use's own; where it is
- * [IndexOnly.SEVERAL_MODULES], [declaration] and [element] are one of those modules'.
+ * [IndexOnly.SEVERAL_MODULES], [declaration] and [element] are one of those modules'. [stored] are the heads Elixir
+ * stored for it, as [Found.stored]'s are.
  */
 data class Visible(
     val lookupName: String,
@@ -737,6 +746,7 @@ data class Visible(
     val head: Head? = null,
     val uncertain: Uncertain? = null,
     val indexOnly: IndexOnly? = null,
+    val stored: List<StoredHead> = emptyList(),
 )
 
 /** How many modules, other than the use's own, define a name that only the name index gives. */

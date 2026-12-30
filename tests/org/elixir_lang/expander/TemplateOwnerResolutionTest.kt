@@ -101,11 +101,7 @@ class TemplateOwnerResolutionTest : DemoTemplateTestCase() {
         assertEquals("lib/shared.exs:6", resolved("lib/shared/page.html.heex"))
     }
 
-    /**
-     * A template written on disk, as a save writes it with no PSI change, is no longer its owner's as held before: until
-     * the owner is warmed again it offers the components of where it sits, which here names no module, and then the
-     * owner's.
-     */
+    /** A template written on disk, as a save writes it with no PSI change, is no longer its owner's as held before. */
     fun testATemplateWrittenOnDiskOffersItsOwnersComponentsOnceTheOwnerIsWarmedAgain() {
         demo() ?: return
         writtenOnDisk()

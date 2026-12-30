@@ -748,13 +748,16 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             return unqualified(at, use.place, use.name, use.arity, quoted, placed, takes = ::isComponent)
         }
 
-        val module = moduleOf(LexicalAliases.spelled(alias), at.env.aliasTable, at.inputs.level, at.env.module)
-            ?: return at.gap(Uncertain.MODULE)
+        val module = namedInTag(at, alias) ?: return at.gap(Uncertain.MODULE)
 
         return remotely(at, module, at.locate(module), use.name, use.arity) { aliasNames(ModuleReference.writtenName(alias)) }
             // Phoenix compiles the tag to a capture.
             .markUnrequired { requires(at, module, null, Use.OfCall.Kind.CAPTURE, use.place) }
     }
+
+    /** The module the [alias] of a component's tag names at [at]. */
+    private fun namedInTag(at: At, alias: String): String? =
+        moduleOf(LexicalAliases.spelled(alias), at.env.aliasTable, at.inputs.level, at.env.module)
 
     /**
      * What [use], code a `quote` returns ([isQuoted]), reaches in each module the quote's code is expanded in, read
@@ -1239,22 +1242,32 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     override fun visible(position: CompletionPosition): List<Visible> {
         ThreadingAssertions.assertReadAccess()
 
-        return basis(position.element, name = position.module)
+        return basis(position.element, name = position.module, inTag = (position as? CompletionPosition.Component)?.alias != null)
             ?.let { visibleWith(position, it) }
             ?: visibleWithoutInputs(position)
     }
 
     /**
-     * With no SDK inputs no env is reached, so at an unqualified call with a prefix typed, what the name index defines
-     * under it, a private one only in the module the call is in, as [indexFound] reads a call's name, each
+     * With no SDK inputs no env is reached, so at an unqualified call or a component's tag with a prefix typed, what the
+     * name index defines under it, a private one only in the module the use is in, as [indexFound] reads its name, each
      * [offeredOnce] beside what every module has in scope; elsewhere, and in dumb mode, nothing.
      */
-    private fun visibleWithoutInputs(position: CompletionPosition): List<Visible> {
-        val call = (position as? CompletionPosition.OfCall)?.call?.takeUnless { it is Qualified } ?: return emptyList()
-        val file = indexReadIn(call) ?: return emptyList()
-        val isOwn = inModuleOf(call)
+    private fun visibleWithoutInputs(position: CompletionPosition): List<Visible> =
+        when (position) {
+            is CompletionPosition.OfCall ->
+                if (position.call is Qualified) emptyList() else indexVisible(position.call, position.prefix) { true }
+            is CompletionPosition.Component ->
+                if (position.alias == null) indexVisible(position.element, position.prefix, ::isComponent) else emptyList()
+            is CompletionPosition.AfterDot, is CompletionPosition.At, is CompletionPosition.Capture,
+            is CompletionPosition.DefinitionHead, is CompletionPosition.Mfa -> emptyList()
+        }
+
+    private fun indexVisible(use: PsiElement, prefix: String, takes: (Defined) -> Boolean): List<Visible> {
+        val file = indexReadIn(use) ?: return emptyList()
+        val isOwn = inModuleOf(use)
         val unqualified = UNQUALIFIED_MODULES.map(Module::indexName)
-        val (inScope, others) = indexedByPrefix(file, position.prefix, isOwn, { true }, emptyList())
+        val (inScope, others) = indexedByPrefix(file, prefix, isOwn, { true }, emptyList())
+            .filter(takes)
             .partition { it.module in unqualified }
 
         return inScope.map { visible(it, null) } + offeredOnce(others, inScope, isOwn)
@@ -1278,6 +1291,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                     visibleAt(position.call, basis, position.prefix)
                 }
             is CompletionPosition.At -> visibleAt(position.element, basis)
+            is CompletionPosition.Component ->
+                position.alias?.let { visibleInTag(position.element, it, basis) }
+                    ?: visibleAt(position.element, basis, position.prefix, ::isComponent)
             is CompletionPosition.AfterDot, is CompletionPosition.Capture, is CompletionPosition.Mfa ->
                 visibleAfterQualifier(position, basis)
             is CompletionPosition.DefinitionHead -> visibleAtDefinitionHead(position.call, basis)
@@ -1339,20 +1355,35 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             else -> receiver(at, qualifier)?.let { ofModule(at, it, null) } ?: return emptyList()
         }
 
-        return eachNameOnce(
-            defined.filter { Applicability.remotelyCallable(it.declaration.capabilities) },
-            byArity = captured(position.element),
-        ).map { visible(it, null) }
+        return visibleRemotely(defined, byArity = captured(position.element))
+    }
+
+    /** What completion offers of a module's [defined] after that module's name. */
+    private fun visibleRemotely(defined: List<Defined>, byArity: Boolean): List<Visible> =
+        eachNameOnce(defined.filter { Applicability.remotelyCallable(it.declaration.capabilities) }, byArity = byArity)
+            .map { visible(it, null) }
+
+    /** The public definitions of the module the [alias] of a component's tag at [place] names there. */
+    private fun visibleInTag(place: PsiElement, alias: String, basis: Basis): List<Visible> {
+        val at = at(place, basis, readsEnv = true) ?: return emptyList()
+        val module = namedInTag(at, alias) ?: return emptyList()
+
+        return visibleRemotely(ofModule(at, module, null), byArity = true)
     }
 
     /**
      * What the env at [position] sees, each marked as the env is, the module's own definitions being, in quoted code,
      * those of each module it is injected into, and its imports those there as well as the `quote`'s; where nothing
      * places [position]'s body, what that body writes ([ownBodyDefined]); and, where [prefix] is typed and [indexWanted]
-     * reads the index, its definitions of each name starting with [prefix], as [called] reads one name, each
-     * [offeredOnce]. In an Ecto query, what its modules ([queryModules]) define comes first, and the index isn't read.
+     * reads the index, those it [takes] of its definitions of each name starting with [prefix], as [called] reads one
+     * name, each [offeredOnce]. In an Ecto query, what its modules ([queryModules]) define comes first, and the index isn't read.
      */
-    private fun visibleAt(position: PsiElement, basis: Basis, prefix: String = ""): List<Visible> {
+    private fun visibleAt(
+        position: PsiElement,
+        basis: Basis,
+        prefix: String = "",
+        takes: (Defined) -> Boolean = { true },
+    ): List<Visible> {
         val at = at(position, basis, readsEnv = true) ?: return emptyList()
         // Quoted code sees what each module it is injected into defines, as [called] reads it, and no index.
         val quoted = isQuoted(at, position)
@@ -1379,7 +1410,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                 imported.mapTo(this, Imported::defined)
                 addAll(specialForms)
             }
-            offeredOnce(indexedByPrefix(at.file, prefix, isOwn, wanted, known), known, isOwn)
+            offeredOnce(indexedByPrefix(at.file, prefix, isOwn, wanted, known).filter(takes), known, isOwn)
         } else {
             emptyList()
         }
@@ -1464,6 +1495,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             importedArities,
             defined.head,
             (envUncertain?.let(defined::marked) ?: defined).uncertain,
+            stored = defined.stored,
         )
 
     /**

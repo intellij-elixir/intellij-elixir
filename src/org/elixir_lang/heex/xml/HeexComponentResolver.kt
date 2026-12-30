@@ -2,7 +2,6 @@ package org.elixir_lang.heex.xml
 
 import com.intellij.model.Symbol
 import com.intellij.psi.PsiElement
-import com.intellij.psi.ResolveState
 import com.intellij.psi.xml.XmlTag
 import com.intellij.psi.xml.XmlTokenType
 import com.intellij.util.concurrency.annotations.RequiresReadLock
@@ -20,7 +19,6 @@ import org.elixir_lang.model.psi.alias.AliasSymbol
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.psi.CallDefinitionClause
-import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.call.Call
 import java.util.Optional
 
@@ -69,19 +67,6 @@ object HeexComponentResolver {
             ?.let { ModuleReference.declared(it, ModuleReference.writtenName(alias)) }
             .orEmpty()
             .mapNotNull(ModuleReference::declaration)
-
-    /** The module's arity-1 call definitions, local-component candidates for tag-name completion. */
-    @RequiresReadLock
-    fun localComponentDefinitions(tag: XmlTag): List<Call> {
-        val module = (place(tag)?.containingFile as? ElixirFile)?.viewModular() as? Call ?: return emptyList()
-
-        return CallDefinitionClause.modularChildCalls(module)
-            .filter { CallDefinitionClause.capabilities(it)?.runtimeFunction == true }
-            .filter { call -> arity1(call) }
-    }
-
-    private fun arity1(call: Call): Boolean =
-        CallDefinitionClause.nameArityInterval(call, ResolveState.initial())?.arityInterval?.let { 1 in it } == true
 
     /**
      * The template's Elixir where [tag] is written, whose scope its name is read in. `.originalFile` recovers the real,

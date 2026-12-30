@@ -104,7 +104,7 @@ abstract class HeexShopTestCase : DemoTemplateTestCase() {
             "  attr :label, :string\n  def told(%{label: _} = given), do: given\n" +
             "  defdelegate passed(assigns), to: Shop.Other, as: :card\n  defdelegate gone(socket), to: Shop.Other, as: :card\nend\n"
         const val OTHER = "defmodule Shop.Other do\n  use Phoenix.Component\n  def card(assigns), do: ~H\"<i></i>\"\n" +
-            "  defmacro mac(assigns), do: assigns\nend\n"
+            "  defmacro mac(assigns), do: assigns\n  def helper(assigns), do: assigns\nend\n"
 
         /** `own/1` on line 5, and `dflt`'s head and clauses on 6, 7 and 8. */
         const val OWN = "  @doc \"Mine.\"\n  attr :kind, :string\n  def own(assigns), do: ~H\"<b></b>\"\n" +
