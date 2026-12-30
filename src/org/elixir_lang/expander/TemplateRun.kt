@@ -61,6 +61,9 @@ internal class TemplateRun private constructor(
         /** In [placed]'s env, in [run], in which a macro compiled the template. */
         class In(val run: TemplateRun, val placed: EnvIndex.Placed) : Reading
 
+        /** What compiles the template isn't held yet. */
+        data object NotHeld : Reading
+
         /** Nothing is known to have compiled the template: no run is read, or no macro compiled it in that run. */
         data object NotCompiled : Reading
 
@@ -260,8 +263,14 @@ internal class TemplateRun private constructor(
         @RequiresReadLock
         fun of(sigil: Sigil): TemplateRun? {
             val written = sigil.inOriginalFile()
+
+            return KeyAtom.expanded(written)?.let { of(written, it) }
+        }
+
+        /** The run of the file [written], a sigil in no copy of its file, is in, whose expansion [expanded] is. */
+        private fun of(written: PsiElement, expanded: KeyAtom.Expanded): TemplateRun? {
             // Where the sigil is in a template's file, that file's own code isn't what the run's offsets are of.
-            val expanded = KeyAtom.expanded(written)?.takeIf { it.template == null } ?: return null
+            if (expanded.template != null) return null
             val placed = expanded.indexed.envs.placed(written.textRange)
             val result = lazy { expanded.indexed.resultAt(written.textRange, placed.env) }
 
@@ -312,10 +321,14 @@ internal class TemplateRun private constructor(
         fun reading(element: PsiElement, sigil: Sigil?, name: PsiElement? = element): Reading {
             val written = name?.stripAccessExpressionAndParentheses()
             if (written !is ElixirAtom && isElsewhere(element)) return Reading.ChangedByTemplate
-            val run = if (sigil == null) {
-                KeyAtom.expanded(element)?.template
+            val host = sigil?.inOriginalFile()
+            val expansion = KeyAtom.expansionAt(host ?: element)
+            if (expansion == KeyAtom.NotHeld) return Reading.NotHeld
+            val expanded = expansion as? KeyAtom.Expanded ?: return Reading.NotCompiled
+            val run = if (host == null) {
+                expanded.template
             } else {
-                of(sigil)?.takeIf { it.indexed.envs.expandedAsMacro(it.range) }
+                of(host, expanded)?.takeIf { it.indexed.envs.expandedAsMacro(it.range) }
             } ?: return Reading.NotCompiled
             if (run.keepsNames || isNamedAlone(written)) return Reading.In(run, run.placed)
             val own = ownElixir(element.containingFile, run)
@@ -329,7 +342,7 @@ internal class TemplateRun private constructor(
 
         /**
          * Whether the template's own Elixir may change what [element] names, by its text alone, where [reading] gives
-         * [Reading.NotCompiled]. That doesn't say so, as this reads every call in the template.
+         * [Reading.NotCompiled] or [Reading.NotHeld]. Neither says so, as this reads every call in the template.
          */
         @RequiresReadLock
         fun mayRename(element: PsiElement): Boolean {

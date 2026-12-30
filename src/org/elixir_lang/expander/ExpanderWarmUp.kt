@@ -56,16 +56,19 @@ internal class ExpanderWarmUp(private val project: Project) {
         }
 
     /**
-     * [template]'s owner as [ProjectModules.ownerHeld] answers it, or `null` where it isn't held yet. The warm-up keeps
-     * the files whose runs read [template], and then warms the router the owner names, so one wait covers both.
+     * [template]'s owner as [ProjectModules.ownerHeld] answers it, or `null` where it isn't held yet. The warm-up finds
+     * or confirms it ([ProjectModules.warmOwner]), and then warms the router the owner names, so one wait covers both.
      */
     @RequiresReadLock
-    fun ownerHeld(template: PsiFile): ProjectModules.TemplateOwner? =
-        heldOrWarm(template, { holder.ownerHeld(template, ::inputsOf) }) {
+    fun ownerHeld(template: PsiFile): ProjectModules.TemplateOwner? {
+        val missing = { held: ProjectModules.HeldOwner -> if (held.owner == null) 2 else if (held.isConfirmed) 0 else 1 }
+
+        return heldOrWarm(template, { holder.ownerHeld(template, ::inputsOf) }, missing) {
             if (!template.isValid) return@heldOrWarm
             val owner = holder.warmOwner(template, ::inputsOf) as? ProjectModules.TemplateOwner.Module ?: return@heldOrWarm
             owner.router?.let { holder.warm(template, it, owner.inputs) }
-        }
+        }.owner
+    }
 
     private fun inputsOf(file: ElixirFile): ProjectModules.Inputs? =
         (SdkInputs.getInstance(project).inputsFor(file) as? SdkInputs.Answer.Ready)?.inputs

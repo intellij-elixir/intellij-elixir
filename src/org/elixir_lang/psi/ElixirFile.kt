@@ -4,8 +4,9 @@ import com.intellij.extapi.psi.PsiFileBase
 import com.intellij.openapi.fileTypes.FileType
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.DumbService
+import com.intellij.openapi.vfs.VfsUtilCore
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.FileViewProvider
-import com.intellij.psi.PsiDirectory
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.ResolveState
@@ -90,51 +91,27 @@ class ElixirFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, Eli
      * `null` where this isn't a template file's Elixir, which Elixir compiles in another file's module. An injected
      * fragment (e.g. the Elixir root inside a ~H sigil) is a light window file, compiled where its host is.
      */
-    private fun walk(): (() -> ElixirFile?)? =
-        virtualFile?.takeUnless { it is com.intellij.injected.editor.VirtualFileWindow }
-            ?.fileType
-            ?.let { type -> VIEW_FILES.firstOrNull { it.first == type } }
-            ?.let { (_, find) -> { find(this) } }
+    private fun walk(): (() -> ElixirFile?)? = convention()?.let { { fileAtFirst(conventionalPaths().orEmpty()) ?: fileThatUsesEEx() } }
 
-    private fun eexViewFile(): ElixirFile? =
-            containingFile.parent?.let { directory -> templatesViewFile(directory) ?: findUsesEExFile(directory.files) }
+    /**
+     * Where those conventions put the file, likeliest first, whether or not there is one; `null` where this isn't a
+     * template file's Elixir.
+     */
+    internal fun conventionalPaths(): List<String>? =
+        convention()?.let { (template, paths) -> template.parent?.let { paths(template, it) }.orEmpty() }
 
-    private fun leexViewFile(): ElixirFile? =
-            containingFile.parent?.let { directory ->
-                val nameWithoutExtension = containingFile.name.removeSuffix(".html.leex")
-                val liveName = "${nameWithoutExtension}.ex"
+    /** The template file this is the Elixir of, and its type's of [CONVENTIONS]; asked by every [getContext], so it makes no path. */
+    private fun convention(): Pair<VirtualFile, (VirtualFile, VirtualFile) -> List<String>>? {
+        val template = virtualFile?.takeUnless { it is com.intellij.injected.editor.VirtualFileWindow } ?: return null
 
-                directory.findFile(liveName) as? ElixirFile
-            }
-
-    private fun heexViewFile(): ElixirFile? =
-            containingFile.parent?.let { directory ->
-                heexSiblingFile(directory) ?: heexEmbedTemplatesFile(directory) ?: templatesViewFile(directory)
-            }
-
-    // `foo_live.html.heex` -> `foo_live.ex` in the same directory (LiveView colocated convention).
-    private fun heexSiblingFile(directory: PsiDirectory): ElixirFile? {
-        val nameWithoutExtension = containingFile.name.removeSuffix(".html.heex")
-        return directory.findFile("${nameWithoutExtension}.ex") as? ElixirFile
+        return CONVENTIONS.firstOrNull { it.first == template.fileType }?.let { (_, paths) -> template to paths }
     }
 
-    // Phoenix 1.7+ `embed_templates` convention: `controllers/page_html/index.html.heex` ->
-    // `controllers/page_html.ex` (the template's parent directory name, in the grandparent directory).
-    private fun heexEmbedTemplatesFile(directory: PsiDirectory): ElixirFile? =
-            directory.parentDirectory?.findFile("${directory.name}.ex") as? ElixirFile
+    private fun fileAtFirst(paths: List<String>): ElixirFile? =
+        paths.firstNotNullOfOrNull { path -> virtualFile.fileSystem.findFileByPath(path)?.let(manager::findFile) as? ElixirFile }
 
-    // Phoenix 1.6 `templates/` -> `views/` convention.
-    private fun templatesViewFile(directory: PsiDirectory): ElixirFile? =
-            directory.parentDirectory?.let { directoryDirectory ->
-                if (directoryDirectory.name == "templates") {
-                    directoryDirectory
-                            .parentDirectory
-                            ?.findSubdirectory("views")
-                            ?.findFile("${directory.name}_view.ex") as? ElixirFile
-                } else {
-                    null
-                }
-            }
+    private fun fileThatUsesEEx(): ElixirFile? =
+        containingFile.takeIf { virtualFile.fileType == org.elixir_lang.eex.file.Type.INSTANCE }?.parent?.let { findUsesEExFile(it.files) }
 
     private fun findUsesEExFile(files: Array<PsiFile>): ElixirFile? =
             files.filterIsInstance<ElixirFile>().find { elixirFile ->
@@ -207,13 +184,32 @@ class ElixirFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, Eli
     }
 
     companion object {
-        private val VIEW_FILES: List<Pair<FileType, (ElixirFile) -> ElixirFile?>> = listOf(
-            org.elixir_lang.eex.file.Type.INSTANCE to ElixirFile::eexViewFile,
-            org.elixir_lang.leex.file.Type.INSTANCE to ElixirFile::leexViewFile,
-            org.elixir_lang.heex.file.Type.INSTANCE to ElixirFile::heexViewFile,
+        /** For each type of template, the paths [conventionalPaths] gives a file of it in a directory. */
+        private val CONVENTIONS: List<Pair<FileType, (VirtualFile, VirtualFile) -> List<String>>> = listOf(
+            org.elixir_lang.eex.file.Type.INSTANCE to { _, directory -> listOfNotNull(viewPath(directory)) },
+            org.elixir_lang.leex.file.Type.INSTANCE to { template, directory -> listOf(siblingPath(template, directory, ".html.leex")) },
+            org.elixir_lang.heex.file.Type.INSTANCE to { template, directory ->
+                listOfNotNull(siblingPath(template, directory, ".html.heex"), embedTemplatesPath(directory), viewPath(directory))
+            },
         )
 
+        // `foo_live.html.heex` -> `foo_live.ex` in the same directory (LiveView colocated convention).
+        private fun siblingPath(template: VirtualFile, directory: VirtualFile, extension: String): String =
+            "${directory.path}/${template.name.removeSuffix(extension)}.ex"
+
+        // Phoenix 1.7+ `embed_templates` convention: `controllers/page_html/index.html.heex` ->
+        // `controllers/page_html.ex` (the template's parent directory name, in the grandparent directory).
+        private fun embedTemplatesPath(directory: VirtualFile): String? = directory.parent?.let { "${it.path}/${directory.name}.ex" }
+
+        // Phoenix 1.6 convention: `templates/a/b/` -> `views/a/b_view.ex`.
+        private fun viewPath(directory: VirtualFile): String? {
+            val templates = generateSequence(directory) { it.parent }.firstOrNull { it.name == "templates" } ?: return null
+            val folders = VfsUtilCore.getRelativePath(directory, templates).orEmpty().ifEmpty { return null }
+
+            return templates.parent?.let { "${it.path}/views/${folders}_view.ex" }
+        }
+
         /** The file types of the files that are [isTemplate]. */
-        internal val TEMPLATE_TYPES: List<FileType> = VIEW_FILES.map { it.first }
+        internal val TEMPLATE_TYPES: List<FileType> = CONVENTIONS.map { it.first }
     }
 }

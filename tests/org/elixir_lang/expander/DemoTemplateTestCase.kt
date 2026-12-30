@@ -5,11 +5,13 @@ import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
+import com.intellij.psi.xml.XmlTag
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture
 import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
 import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl.SelectionAndCaretMarkupApplyPolicy.UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY
 import org.elixir_lang.code_insight.completion.INDEX_ONLY
 import org.elixir_lang.code_insight.completion.shownLookup
+import org.elixir_lang.code_insight.completion.shownLookupStrings
 import org.elixir_lang.code_insight.lineAt
 import org.elixir_lang.code_insight.location
 import org.elixir_lang.code_insight.usageViewUsagesAtCaret
@@ -43,7 +45,24 @@ abstract class DemoTemplateTestCase : LegSdkFixtureTestCase() {
     /** Writes `Formats`, whose `fmt/1` is on line 2. */
     protected fun formats(): PsiFile = demoFile(FORMATS, "defmodule Formats do\n  def fmt(item), do: item\nend\n")
 
+    /**
+     * Where Go To Declaration at the caret lands: each target's file and line, `itself` for a tag that names nothing, and
+     * what is written there for a decompiled `.beam`'s.
+     */
+    protected fun landed(): String =
+        destinationsAtCaret({ target ->
+            when {
+                target is XmlTag || target.parent is XmlTag -> "itself"
+                ".beam" in target.containingFile.name ->
+                    "${target.containingFile.name.substringBefore(".decompiled")} ${target.text.lineSequence().first()}"
+                else -> locationOf(target)
+            }
+        }).replace("\n", ", ")
+
     protected fun lineOfFmt(file: PsiFile): String = lineAt(file, file.text.indexOf("def fmt")).location
+
+    /** What completion offers at the caret, its list then closed. */
+    protected fun shown(): List<String> = myFixture.shownLookupStrings().also { LookupManager.hideActiveLookup(project) }
 
     /** The items named [name] completion offers at the caret, each `in scope` or `index only`, with where it is defined. */
     protected fun offered(name: String): List<String> =

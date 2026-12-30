@@ -37,6 +37,7 @@ import com.intellij.util.containers.CollectionFactory
 import com.intellij.util.system.OS
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.ElixirFileType
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.beam.MacroNameArity
 import org.elixir_lang.beam.psi.BeamFileImpl
@@ -375,15 +376,9 @@ internal class ProjectModules(private val project: Project) {
         /** Each module whose body was running where the run read [file]. */
         fun modulesThatRead(file: VirtualFile): Set<CompiledIn> = fileReaders[file].orEmpty().mapTo(LinkedHashSet()) { it.module }
 
-        /** The code that read [file] and compiles it: a macro's call, which then parsed Elixir or split a template's text. */
+        /** The code that read [file] and [compiles][FileReader.compiles] it. */
         fun compilersOf(file: VirtualFile): List<FileReader> =
-            fileReaders[file].orEmpty().filter {
-                when (it.parser) {
-                    FileReader.Parser.MACRO -> true
-                    FileReader.Parser.BODY -> envs.expandedAsMacro(it.call)
-                    null -> false
-                }
-            }
+            fileReaders[file].orEmpty().filter { it.compiles(envs) }
     }
 
     /** [file] expanded afresh, with [observer] told what the expansion reaches. Nothing is held. */
@@ -470,7 +465,7 @@ internal class ProjectModules(private val project: Project) {
 
     /** The module a template belongs to, as [ownerHeld] answers it. */
     sealed interface TemplateOwner {
-        /** No current run read the template, or the modules it may belong to name different routers. */
+        /** Each file that may compile the template has run and none read it, or the modules it may belong to name different routers. */
         data object None : TemplateOwner
 
         /**
@@ -484,29 +479,132 @@ internal class ProjectModules(private val project: Project) {
     data class CompiledIn(val file: VirtualFile?, val atom: String)
 
     /**
+     * A template's [owner], `null` where it isn't known.
+     *
+     * @property isConfirmed whether each file that may compile the template has run as it is now
+     */
+    class HeldOwner(val owner: TemplateOwner?, val isConfirmed: Boolean)
+
+    /**
      * The module [template] belongs to, as Elixir expands its code in it: the innermost module whose body was running
      * where a file's run read it through `file:read_file`, and compiled it where any run did, from those files' held
-     * expansions under the inputs [inputsOf] gives each. `null` where one of those files' expansions isn't held, or isn't
-     * current; this expands nothing.
+     * expansions under the inputs [inputsOf] gives each. This expands nothing.
+     *
+     * It isn't known until each file that may compile the template has run once ([seekOwner]), nor where the held
+     * expansion of one that compiled it isn't current. Where none compiled it, each must have run as it is now.
      */
     @RequiresReadLock
-    fun ownerHeld(template: PsiFile, inputsOf: (ElixirFile) -> Inputs?): TemplateOwner? = owner(template, inputsOf, ::current)
+    fun ownerHeld(template: PsiFile, inputsOf: (ElixirFile) -> Inputs?): HeldOwner = owner(template, inputsOf, ::current)
 
     /**
      * [ownerHeld], keeping the expansion of each file whose run read [template], so that [ownerHeld] finds it while it is
-     * current.
+     * current; each file that may compile it is run first ([seekOwner]).
      */
     @RequiresReadLock
-    fun warmOwner(template: PsiFile, inputsOf: (ElixirFile) -> Inputs?): TemplateOwner? =
-        owner(template, inputsOf) { file, inputs -> kept(file, inputs).takeIf { it.transient.isNone } }
+    fun warmOwner(template: PsiFile, inputsOf: (ElixirFile) -> Inputs?): TemplateOwner? {
+        seekOwner(template, inputsOf)
 
-    private fun owner(template: PsiFile, inputsOf: (ElixirFile) -> Inputs?, hold: (ElixirFile, Inputs) -> Held?): TemplateOwner? {
-        val read = fileOf(template) ?: return TemplateOwner.None
+        return owner(template, inputsOf) { file, inputs -> kept(file, inputs).takeIf { it.transient.isNone } }.owner
+    }
+
+    /**
+     * Runs each file that may compile [template] ([Search.candidates]), again only once anything its last run read or
+     * looked for has changed, whether or not that run can be kept.
+     */
+    private fun seekOwner(template: PsiFile, inputsOf: (ElixirFile) -> Inputs?) {
+        val sought = fileOf(template) ?: return
+        if (isSought(sought, inputsOf) == true) return
+        val search = searches[sought]?.takeIf { it.stamps.isCurrent() } ?: search(template, sought)
+
+        for ((file, inputs) in withInputs(search.candidates, inputsOf)) {
+            if (tried[file.virtualFile]?.isCurrent(inputs) == true) continue
+            tried[file.virtualFile] = kept(file, inputs).loaded
+        }
+        searches[sought] = search
+        // That each has run is an answer too, where no run was stored.
+        stored.incModificationCount()
+    }
+
+    /**
+     * Whether each file that may compile [sought] has run, and nothing its run read or looked for has changed; `null`
+     * where one has never run, or none was looked for.
+     */
+    private fun isSought(sought: VirtualFile, inputsOf: (ElixirFile) -> Inputs?): Boolean? {
+        val search = searches[sought] ?: return null
+        val runs = withInputs(search.candidates, inputsOf).map { (file, inputs) -> tried[file.virtualFile]?.isCurrent(inputs) }.toList()
+        if (null in runs) return null
+
+        // The few candidates first: the stamps are of every file the search read.
+        return false !in runs && search.stamps.isCurrent()
+    }
+
+    /**
+     * The files that may compile [template], at [sought]: those its file's name gives, by the conventions of where
+     * templates sit, then each Elixir file in its folder and those above that writes a string naming it.
+     */
+    private fun search(template: PsiFile, sought: VirtualFile): Search {
+        val stamps = Stamps()
+        val named = TemplateNames(sought.path, OS.CURRENT)
+        val candidates = LinkedHashSet<VirtualFile>()
+        (template.viewProvider.getPsi(ElixirLanguage) as? ElixirFile)?.conventionalPaths().orEmpty()
+            .mapNotNullTo(candidates) { stamps.find(sought.fileSystem, it) }
+        stamps.track(ProjectRootManager.getInstance(project))
+        // A `mix.exs` created or deleted above a file moves the directory it is compiled in.
+        stamps.track(names.above(sought.path))
+        val root = ProjectFileIndex.getInstance(project).getContentRootForFile(sought)
+        val folders = if (root == null) emptySequence() else generateSequence(sought.parent) { folder -> folder.parent.takeIf { folder != root } }
+
+        for (folder in folders) {
+            stamps.track(names.listing(folder.path))
+            for (file in folder.children.filter { it.fileType is ElixirFileType }.sortedBy { it.name }) {
+                ProgressManager.checkCanceled()
+                stamps.source(file)
+                val strings = stringsIn(file).ifEmpty { continue }
+                val directories = sequence {
+                    yield(folder.path)
+                    // A path not made from `__DIR__` is read from the working directory.
+                    compileDirectory(file, stamps)?.let { yield(it) }
+                }
+                if (directories.any { from -> strings.any { named.isNamedBy(it, from) } }) candidates += file
+            }
+        }
+
+        return Search(stamps, candidates.toList())
+    }
+
+    private fun stringsIn(file: VirtualFile): Set<String> {
+        strings[file]?.takeIf { (stamps, _) -> stamps.isCurrent() }?.let { return it.second }
+        val stamps = Stamps().apply { source(file) }
+        val text = PsiManager.getInstance(project).findViewProvider(file)?.contents ?: return emptySet()
+
+        return writtenStrings(text).also { strings[file] = stamps to it }
+    }
+
+    /** @property candidates the files that may compile a template, as [stamps] stamp what they were found by */
+    private class Search(val stamps: Stamps, val candidates: List<VirtualFile>)
+
+    /** The last [Search] for each template. */
+    private val searches = ByFile<Search>()
+
+    /** The last run [seekOwner] made of each file. */
+    private val tried = ByFile<Loaded>()
+
+    /** The strings each file writes ([writtenStrings]), held softly as [warmed] is. */
+    private val strings = ByFile<Pair<Stamps, Set<String>>>(CollectionFactory.createConcurrentSoftValueMap())
+
+    private fun owner(template: PsiFile, inputsOf: (ElixirFile) -> Inputs?, hold: (ElixirFile, Inputs) -> Held?): HeldOwner {
+        val read = fileOf(template) ?: return HeldOwner(TemplateOwner.None, isConfirmed = true)
+        var confirmed = isSought(read, inputsOf) ?: return HeldOwner(null, isConfirmed = false)
         val compiling = ArrayList<TemplateOwner.Module>()
         val reading = ArrayList<TemplateOwner.Module>()
 
         for ((reader, inputs) in readersOf(read, inputsOf)) {
-            val indexed = (hold(reader, inputs) ?: return null).indexed!!
+            val indexed = hold(reader, inputs)?.indexed
+            if (indexed == null) {
+                if (files[reader.virtualFile]?.compiled?.contains(read) == true) return HeldOwner(null, isConfirmed = false)
+                confirmed = false
+                continue
+            }
             val compilers = indexed.compilersOf(read).mapTo(HashSet()) { it.module }
             // A run that no longer reads the template, as after an edit, names no owner of it.
             for (module in indexed.modulesThatRead(read)) {
@@ -514,7 +612,12 @@ internal class ProjectModules(private val project: Project) {
                     TemplateOwner.Module(inputs, indexed.resultOf(module.atom)?.let(::routerOf), module)
             }
         }
-        val owners = compiling.ifEmpty { reading }
+        if (compiling.isEmpty() && !confirmed) return HeldOwner(null, isConfirmed = false)
+
+        return HeldOwner(ownerAmong(compiling.ifEmpty { reading }), confirmed)
+    }
+
+    private fun ownerAmong(owners: List<TemplateOwner.Module>): TemplateOwner {
         val first = owners.firstOrNull() ?: return TemplateOwner.None
         if (owners.any { it.router != first.router }) return TemplateOwner.None
 
@@ -523,7 +626,10 @@ internal class ProjectModules(private val project: Project) {
 
     /** The files whose stored runs read [read], each with the inputs [inputsOf] gives it, where it gives any. */
     private fun readersOf(read: VirtualFile, inputsOf: (ElixirFile) -> Inputs?): Sequence<Pair<ElixirFile, Inputs>> =
-        readers[read].orEmpty().asSequence().mapNotNull { virtualFile ->
+        withInputs(readers[read].orEmpty(), inputsOf)
+
+    private fun withInputs(files: Collection<VirtualFile>, inputsOf: (ElixirFile) -> Inputs?): Sequence<Pair<ElixirFile, Inputs>> =
+        files.asSequence().mapNotNull { virtualFile ->
             val file = psi(virtualFile) as? ElixirFile
 
             file?.let(inputsOf)?.let { file to it }
@@ -1101,7 +1207,8 @@ internal class ProjectModules(private val project: Project) {
 
         // A copy: the map's own keys would hold each reader's env for as long as [loaded] is.
         val read = HashSet(fileReaders.keys)
-        val loaded = Loaded(inputs, modules, uncompiled, expansion.unfollowedRan, stamps, followedBy(expansion, modules), read)
+        val compiled = read.filterTo(HashSet()) { file -> fileReaders.getValue(file).any { it.compiles(envs) } }
+        val loaded = Loaded(inputs, modules, uncompiled, expansion.unfollowedRan, stamps, followedBy(expansion, modules), read, compiled)
 
         val indexed = if (records) {
             Indexed(expansion, envs!!.apply { seal() }, receivers!!, lowering, quoted!!.apply { seal() }, fileReaders, results)
@@ -1852,6 +1959,7 @@ internal class ProjectModules(private val project: Project) {
      * @property followed the modules the file's follows loaded, which a module that ensures one of its own is compiled
      *   then sees, with their clauses in [clauseCache]
      * @property read each file the run read through `file:read_file` while a module's body ran
+     * @property compiled those of [read] that code which read them compiles ([FileReader.compiles])
      */
     private class Loaded(
         val inputs: Inputs,
@@ -1861,6 +1969,7 @@ internal class ProjectModules(private val project: Project) {
         val stamps: Stamps,
         val followed: List<FollowedModule>,
         val read: Set<VirtualFile>,
+        val compiled: Set<VirtualFile>,
     ) {
         fun isCurrent(inputs: Inputs): Boolean = inputs == this.inputs && stamps.isCurrent()
 

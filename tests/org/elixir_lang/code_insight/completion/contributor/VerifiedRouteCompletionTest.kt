@@ -291,7 +291,7 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
             )
         )
 
-        assertEquals("$NAME: $SHAPES_ROUTES", rowHeld(row))
+        assertEquals("$NAME: $SHAPES_ROUTES", row(row))
     }
 
     /** The template was compiled, and its other names are read in that module's run. */
@@ -301,7 +301,7 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         warm(ROWS[1])
         held(demoFile("lib/owner.ex", ownerText("Owner", ROUTE_SHAPES_ROUTER, "owner/*").removeSuffix("end\n") + "  raise \"no\"\nend\n"))
 
-        assertEquals("$NAME: $SHAPES_ROUTES", rowHeld(row))
+        assertEquals("$NAME: $SHAPES_ROUTES", row(row))
     }
 
     /** A LiveView with no `render/1` compiles the template beside it, wherever in its file the LiveView is. */
@@ -341,17 +341,18 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         )
     }
 
-    /** A template no evaluated module has read has no owner, so it offers nothing and warms nothing. */
-    fun testATemplateNoModuleHasReadOffersNothingAndWarmsNothing() {
+    /** A template no module compiles has no owner, so it offers nothing, and once that is known warms nothing. */
+    fun testATemplateNoModuleCompilesOffersNothingAndWarmsNothing() {
         demo() ?: return
         val row = template("orphan")
         warm(ROWS[1])
+        val searched = row(row)
         val warmUp = ExpanderWarmUp.getInstance(project)
         val pending = warmUp.pending
 
         val offered = rowHeld(row)
 
-        assertEquals("$NAME: none\nwarmed: false", "$offered\nwarmed: ${warmUp.pending !== pending}")
+        assertEquals("$NAME: none\n$NAME: none\nwarmed: false", "$searched\n$offered\nwarmed: ${warmUp.pending !== pending}")
     }
 
     /** A template two modules embed, whose routers differ, offers neither's routes. */
@@ -379,7 +380,7 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
             )
         )
 
-        assertEquals("$NAME: $SHAPES_ROUTES", rowHeld(row))
+        assertEquals("$NAME: $SHAPES_ROUTES", row(row))
     }
 
     /** A template whose owner has no `@router` offers nothing. */

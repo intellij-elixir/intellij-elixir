@@ -64,6 +64,14 @@ class TemplateModuleNavigationTest : TemplateModuleTestCase() {
         assertDestinations("in a .ex" to answers(Place.SOURCE, "", "{Repo.al<caret>l()}") to both("top_repo.ex:2"))
     }
 
+    fun testFunctionWithNoSdk() {
+        assertDestinations(
+            *listOf(Place.TEMPLATE, Place.SIGIL).map {
+                "in ${it.shown}" to answers(it, "", "{MyApp.Repo.al<caret>l()}", sdk = false) to both("repo.ex:2")
+            }.toTypedArray()
+        )
+    }
+
     fun testNameOnlyAUseCouldBind() {
         val web = WEB.changed(WEB_EX) { it.replace("use Phoenix.LiveView", "alias MyApp.Repo") }
         val head = "use MyAppWeb, :live_view"
@@ -118,6 +126,7 @@ class TemplateModuleNavigationTest : TemplateModuleTestCase() {
         template: String,
         others: Map<String, String> = emptyMap(),
         topLevel: Boolean = true,
+        sdk: Boolean = place != Place.SOURCE,
     ): List<String> {
         val body = head.lines().joinToString("\n") { "  $it" }
         val source = { code: String -> "defmodule MyAppWeb.PageLive do\n$body\n  def page(assigns), do: $code\nend\n" }
@@ -130,7 +139,7 @@ class TemplateModuleNavigationTest : TemplateModuleTestCase() {
             (if (topLevel) mapOf("lib/top_repo.ex" to defining("Repo")) else emptyMap()) +
             written + others.mapValues { (path, text) -> if (path == PAGE_EX) written.getValue(path) + text else text }
 
-        return offAndOn(files, sdk = place != Place.SOURCE) {
+        return offAndOn(files, sdk) {
             val targets = myFixture.gotoDeclarationTargetsAtCaret().orEmpty()
 
             read { targets.map { it.destinationLine().location }.sorted().joinToString(" ") }

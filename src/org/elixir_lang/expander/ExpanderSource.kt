@@ -209,7 +209,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * [use]'s answer: what [reach] reaches where [element] is, its file expanded with its SDK's inputs; marked by the env
-     * there only where the use [readsEnv]. With no inputs, what [withoutInputs] finds.
+     * there only where the use [readsEnv].
      */
     private fun answerAt(
         use: Use,
@@ -2179,8 +2179,11 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             reads.locateEach(file, several, module, inputs).also { if (null in it) gap(Uncertain.MODULE) }.filterNotNull()
     }
 
-    /** What an element is read on: its file expanded with [inputs], or, in a template, how [template] reads it. */
-    private class Basis(val inputs: ProjectModules.Inputs, val template: TemplateRun.Reading.In? = null)
+    /**
+     * What an element is read on: its file expanded with [inputs], or, in a template, how [template] reads it; neither
+     * where what compiles the template isn't held yet, so that nothing is known there.
+     */
+    private class Basis(val inputs: ProjectModules.Inputs?, val template: TemplateRun.Reading.In? = null)
 
     /**
      * What [element] is read on, where [name] is what is read there, as [TemplateRun.reading] takes it; `null` where its
@@ -2192,8 +2195,11 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         return when (val answer = SdkInputs.getInstance(file.project).inputsFor(file)) {
             is SdkInputs.Answer.Ready -> Basis(answer.inputs)
             SdkInputs.Answer.Template ->
-                (TemplateRun.reading(element, KeyAtom.injectedSigil(element), name) as? TemplateRun.Reading.In)
-                    ?.let { Basis(it.run.inputs, it) }
+                when (val reading = TemplateRun.reading(element, KeyAtom.injectedSigil(element), name)) {
+                    is TemplateRun.Reading.In -> Basis(reading.run.inputs, reading)
+                    TemplateRun.Reading.NotHeld -> Basis(inputs = null)
+                    TemplateRun.Reading.NotCompiled, TemplateRun.Reading.ChangedByTemplate -> null
+                }
             else -> null
         }
     }
@@ -2202,7 +2208,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val file = element.containingFile as? ElixirFile ?: return null
         if (DumbService.isDumb(file.project)) return null
         val holder = ProjectModules.getInstance(file.project)
-        val inputs = basis.inputs
+        val inputs = basis.inputs ?: return null
 
         basis.template?.let { reading ->
             val run = reading.run
