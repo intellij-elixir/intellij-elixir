@@ -175,6 +175,66 @@ class PlacedHeadCompletionTest : ExpanderSettingTestCase() {
             assertFalse("Expected one argument, got: $document", "arg2" in call)
         }
 
+    /** Elixir names the module a `quote` writes under the one its `use` injects it into. */
+    fun testAFunctionOfAModuleAQuoteWritesIsInsertedWithItsParametersWithTheExpanderOn() = withTheExpanderOn {
+        assertEquals("def calls, do: A.Inner.f(value)", lineInserted(quotedInner("Inner", "A.Inner.<caret>"), "f"))
+    }
+
+    fun testAFunctionOfAModuleAQuoteWritesInFullIsInsertedWithItsParametersWithTheExpanderOn() = withTheExpanderOn {
+        assertEquals("def calls, do: A.Inner.f(value)", lineInserted(quotedInner("Elixir.A.Inner", "A.Inner.<caret>"), "f"))
+    }
+
+    fun testAFunctionOfAModuleAQuoteWritesIsInsertedInItWithItsParametersWithTheExpanderOn() = withTheExpanderOn {
+        myFixture.configureByText("placed.ex", quotedInner("Inner", "A.Inner.f(1)", "\n\n      def g(x), do: __MODULE__.f<caret>"))
+
+        assertNull("the one name offered is inserted", myFixture.completeBasic())
+        assertEquals("def g(x), do: __MODULE__.f(value)", myFixture.file.text.lines().map(String::trim).last { it.startsWith("def g") })
+    }
+
+    /** `Outer.Inner`'s function is the one its own `use` injects, whether or not `Outer` has one of its name. */
+    fun testAFunctionInjectedIntoAModuleAQuoteWritesIsInsertedWithItsOwnParametersWithTheExpanderOn() = withTheExpanderOn {
+        for (own in listOf("", "\n\n  def greet(own), do: own")) {
+            val text = """
+                defmodule Greets do
+                  defmacro __using__(_) do
+                    quote do
+                      def greet(greeted), do: greeted
+                    end
+                  end
+                end
+
+                defmodule Hooks do
+                  defmacro __using__(_) do
+                    quote do
+                      defmodule Inner do
+                        use Greets
+                      end
+                    end
+                  end
+                end
+
+                defmodule Outer do
+                  use Hooks
+                end
+
+                defmodule Caller do
+                  def calls, do: Outer.Inner.gree<caret>
+                end
+            """.trimIndent().replace("  use Hooks", "  use Hooks$own")
+
+            assertEquals("Outer has$own", "def calls, do: Outer.Inner.greet(greeted)", lineInserted(text, "greet"))
+        }
+    }
+
+    /** `A` uses `U`, whose `quote` writes `defmodule [module]` with `f(value)` and [more]; `Caller.calls/0` is [call]. */
+    private fun quotedInner(module: String, call: String, more: String = ""): String =
+        "defmodule U do\n  defmacro __using__(_) do\n    quote do\n      defmodule $module do\n        def f(value), do: value$more\n      end\n    end\n  end\nend\n\n" +
+            "defmodule A do\n  use U\nend\n\ndefmodule Caller do\n  def calls, do: $call\nend"
+
+    /** The `def calls` line of [text] once [name] is inserted at its caret. */
+    private fun lineInserted(text: String, name: String): String =
+        inserted(text, name).lines().map(String::trim).last { it.startsWith("def calls") }
+
     private fun assertInserted(inserted: String, text: String) {
         val document = inserted(text, "hello")
 

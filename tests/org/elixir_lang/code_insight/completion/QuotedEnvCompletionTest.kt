@@ -1,6 +1,7 @@
 package org.elixir_lang.code_insight.completion
 
 import org.elixir_lang.declaration.ExpanderSettingTestCase
+import org.elixir_lang.declaration.QuotedGreet
 
 /**
  * In code a `quote` returns, completion offers what the code sees where it is injected, as Elixir expands it there: what
@@ -203,6 +204,64 @@ class QuotedEnvCompletionTest : ExpanderSettingTestCase() {
 
     fun testAFunctionAQuoteInAQuoteDefinesInsertsItsParametersWithTheExpanderOn() = withTheExpanderOn {
         assertEquals("def run(a, b), do: own_snoc(q, x)", insertedInQuotedModule(IN_QUOTE_IN_QUOTE))
+    }
+
+    /** One head a `quote` writes for two modules is one item, whatever else either defines of its name. */
+    fun testAHeadTwoModulesInjectIsOfferedOnceWhereTheFirstDefinesAnotherArityWithTheExpanderOn() = withTheExpanderOn {
+        assertEquals(listOf("(name)", "(name, title)"), greetTails(first = QuotedGreet.OTHER_ARITY))
+    }
+
+    fun testAHeadTwoModulesInjectIsOfferedOnceWhereTheSecondDefinesAnotherArityWithTheExpanderOn() = withTheExpanderOn {
+        assertEquals(listOf("(name)", "(name, title)"), greetTails(second = QuotedGreet.OTHER_ARITY))
+    }
+
+    fun testAHeadTwoModulesInjectIsOfferedOnceWhereTheFirstWritesAClauseAboveItsUseWithTheExpanderOn() = withTheExpanderOn {
+        assertEquals(listOf("(name)"), greetTails(first = QuotedGreet.CLAUSE, ownFirst = true))
+    }
+
+    fun testAHeadTwoModulesInjectIsOfferedOnceWhereTheSecondWritesAClauseAboveItsUseWithTheExpanderOn() = withTheExpanderOn {
+        assertEquals(listOf("(name)"), greetTails(second = QuotedGreet.CLAUSE, ownFirst = true))
+    }
+
+    /** `Third` holds the head of `First` and that of `Second`. */
+    fun testHeadsThatAThirdModuleAlsoInjectsAreOfferedOnceWithTheExpanderOn() = withTheExpanderOn {
+        QuotedGreet.addSharing(myFixture)
+
+        assertEquals(listOf("(name)"), greetTailsIn(QuotedGreet.quoted("gree<caret>", greet = "")))
+    }
+
+    /** The head the loop runs is a clause of `greet/1` and the one of `greet/2`. */
+    fun testAnArityThatALoopRunsAHeadAtIsOfferedBesideOneWithAClauseOfItsOwnWithTheExpanderOn() = withTheExpanderOn {
+        assertEquals(
+            2,
+            greetTailsIn(
+                """
+                defmodule Greets do
+                  def greet(nil), do: nil
+
+                  for arity <- 1..2 do
+                    args = Macro.generate_arguments(arity, __MODULE__)
+                    def greet(unquote_splicing(args)), do: :ok
+                  end
+
+                  def run, do: gree<caret>
+                end
+                """.trimIndent()
+            ).size
+        )
+    }
+
+    /** The parameters of each `greet` completion shows in the `quote`. */
+    private fun greetTails(first: String = "", second: String = "", ownFirst: Boolean = false): List<String> {
+        QuotedGreet.addInjecting(myFixture, first, second, ownFirst)
+
+        return greetTailsIn(QuotedGreet.quoted("gree<caret>"))
+    }
+
+    private fun greetTailsIn(quoted: String): List<String> {
+        myFixture.configureByText("greets.ex", quoted)
+
+        return myFixture.shownLookup().items.filter { it.lookupString == "greet" }.map(::parameterTail).sorted()
     }
 
     /** The line `own_snoc` is completed on in [text]. */

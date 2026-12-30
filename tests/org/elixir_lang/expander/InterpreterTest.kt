@@ -729,6 +729,13 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 "re:run(#Bin<3>,{re_exported_pattern,#Bin<1>,#Bin<1>,#Bin<1>,[]},[])",
         )
 
+    fun testAPutCharsToAnotherDeviceDeclines() = assertDeclines(":io.put_chars(:other, \"x\")", "the result isn't quoted or is too large to copy in 'Elixir.M':m()")
+
+    fun testAPersistentTermGetOfAnotherKeyDeclines() =
+        assertDeclines(":persistent_term.get(:other, :none)", "persistent_term.get/2's clauses aren't known in persistent_term:get(other,none)")
+
+    fun testAProcessDictionaryGetOfAnotherKeyDeclines() = assertDeclines(":erlang.get(:other)", "erlang:get/1 isn't a native in erlang:get(other)")
+
     fun testASystemInfoOfAnotherItemDeclines() = assertDeclines(":erlang.system_info(:wordsize)", "erlang:system_info/1 of wordsize in erlang:system_info(wordsize)")
 
     fun testAReImportOfAnotherTagDeclines() =
@@ -1517,7 +1524,6 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 $$"defmacro m, do: quote(do: <<unquote($b), var!(rest)::binary>> = \":xy\")" to "A.m()\n  def unquote(String.to_atom(rest))(), do: 1",
                 compiled("y/0 def") to "top expanded\nmodule Elixir.B stopped `unquote(String.to_atom(rest))` []",
             ),
-            // `defdelegate`'s `List.wrap/1` compares it with `nil`, which declines on a binary it can't read (#4508).
             Triple(
                 "macro-delegate",
                 $$"defmacro d, do: quote(do: defdelegate(unquote($b), to: X))" to "A.d()",
@@ -3447,6 +3453,29 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             "top expanded\nmodule Elixir.A compiled [f/0 def]",
             tables = true,
         )
+
+    /**
+     * An unknown body drops every error Elixir raises from it: here those of fragments that hold a value not known and
+     * are no code whatever it is, and of an undefined function a fragment calls at a line not known.
+     */
+    fun testAnUnknownBodyDropsAFragmentThatIsNoCode() {
+        val bodies = listOf(
+            "unquote({:a, :b, v})",
+            "unquote({:a, [], v})",
+            "unquote([v | :a])",
+            "[unquote_splicing([1]) | unquote(%{a: v})]",
+            "unquote({:a, [line: v], []})",
+        )
+        val modules = bodies.withIndex().joinToString("\n") { (index, body) ->
+            "defmodule A$index do\n  v = Application.get_env(:m2, :v, \"x\")\n  def f, do: $body\n  def after_it, do: 1\nend"
+        }
+
+        assertFile(
+            modules,
+            "top expanded\n" + bodies.indices.joinToString("\n") { "module Elixir.A$it compiled [after_it/0 def, f/0 def]" },
+            tables = true,
+        )
+    }
 
     fun testStringToCharlistEvaluates() =
         assertFile(
@@ -8779,6 +8808,30 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             macro("native:inspect-charlists-as-charlists", "defmacro m, do: is_binary(inspect([1], charlists: :as_charlists))", pins = DECLINED),
             macro("native:inspect-charlists-unknown-value", "defmacro m, do: is_binary(inspect([1], charlists: inspect(1)))", pins = DECLINED),
             macro("native:inspect-charlists-and-another", "defmacro m, do: is_binary(inspect([1], charlists: :as_lists, limit: 1))", pins = DECLINED),
+            macro("native:inspect-as-dbg", "defmacro m, do: is_binary(inspect([1], width: 80, pretty: true, syntax_colors: []))"),
+            macro("native:inspect-as-dbg-as-charlists", "defmacro m, do: is_binary(inspect([1], width: 80, pretty: true, charlists: :as_charlists))", pins = DECLINED),
+            macro("native:inspect-width-infinity", "defmacro m, do: is_binary(inspect([1], width: :infinity, pretty: false))"),
+            macro("native:inspect-width-negative", "defmacro m, do: is_binary(inspect([1], width: -1, pretty: true))", pins = DECLINED),
+            macro("native:inspect-pretty-no-boolean", "defmacro m, do: is_binary(inspect([1], pretty: :x))", pins = DECLINED),
+            macro("native:inspect-syntax-colors", "defmacro m, do: is_binary(inspect([1], syntax_colors: [number: :red]))", pins = DECLINED),
+            // A value whose type alone is known matches no pattern of another type.
+            macro("native:binary-not-known-matched-list", "defmacro m, do: [case(inspect(12), do: ([_ | _] -> :list; _ -> :other)), case(inspect(12), do: ([] -> :list; _ -> :other))]"),
+            macro("native:binary-not-known-matched-tuple", "defmacro m, do: [case(inspect(12), do: ({_, _} -> :tuple; _ -> :other)), case(inspect(12), do: ({_, _, _} -> :tuple; _ -> :other))]"),
+            macro("native:binary-not-known-matched-map", "defmacro m, do: case(inspect(12), do: (%{} -> :map; _ -> :other))"),
+            macro("native:binary-not-known-matched-literal", "defmacro m, do: [case(inspect(12), do: (nil -> :atom; _ -> :other)), case(inspect(12), do: (1 -> :number; _ -> :other))]"),
+            macro("native:binary-not-known-matched-pin", "defmacro m, do: (y = nil; case(inspect(12), do: (^y -> :pin; _ -> :other)))"),
+            macro("native:binary-not-known-matched-binary", "defmacro m, do: case(inspect(12), do: (\"12\" -> :same; _ -> :other))", pins = DECLINED),
+            macro("native:binary-not-known-guarded", "defmacro m, do: [case(inspect(12), do: (x when is_list(x) -> :matched; _ -> :other)), case(inspect(12), do: (x when is_tuple(x) -> :matched; _ -> :other)), case(inspect(12), do: (x when is_map(x) -> :matched; _ -> :other)), case(inspect(12), do: (x when is_atom(x) -> :matched; _ -> :other)), case(inspect(12), do: (x when is_integer(x) -> :matched; _ -> :other))]"),
+            macro("native:binary-not-known-matched-pin-not-known", "defmacro m, do: (y = System.get_env(\"NAME\"); case(inspect(12), do: (^y -> :pin; _ -> :other)))", pins = DECLINED),
+            macro("native:value-holding-one-not-known-matched-pin", "defmacro m, do: (x = {:ok, 1}; with(^x <- {:ok, System.get_env(\"NAME\")}, do: :a, else: (_ -> :a)))"),
+            macro("native:binary-not-known-bound-to-a-list", "defmacro m do\n  try do\n    [_ | _] = inspect(12)\n    :bound\n  rescue\n    MatchError -> :raised\n  end\nend"),
+            macro("native:integer-not-known-matched", "defmacro m, do: [case(:erlang.phash2(:a), do: ([_ | _] -> :matched; _ -> :other)), case(:erlang.phash2(:a), do: ([] -> :matched; _ -> :other)), case(:erlang.phash2(:a), do: ({_, _} -> :matched; _ -> :other)), case(:erlang.phash2(:a), do: ({_, _, _} -> :matched; _ -> :other)), case(:erlang.phash2(:a), do: (%{} -> :matched; _ -> :other)), case(:erlang.phash2(:a), do: (<<_, _::binary>> -> :matched; _ -> :other)), case(:erlang.phash2(:a), do: (nil -> :matched; _ -> :other))]"),
+            macro("native:boolean-not-known-matched", "defmacro m, do: [case(:erlang.phash2(:a) >= 0, do: ([_ | _] -> :matched; _ -> :other)), case(:erlang.phash2(:a) >= 0, do: ([] -> :matched; _ -> :other)), case(:erlang.phash2(:a) >= 0, do: ({_, _} -> :matched; _ -> :other)), case(:erlang.phash2(:a) >= 0, do: ({_, _, _} -> :matched; _ -> :other)), case(:erlang.phash2(:a) >= 0, do: (%{} -> :matched; _ -> :other)), case(:erlang.phash2(:a) >= 0, do: (<<_, _::binary>> -> :matched; _ -> :other)), case(:erlang.phash2(:a) >= 0, do: (1 -> :matched; _ -> :other))]"),
+            macro("native:integer-not-known-matched-float", "defmacro m, do: case(:erlang.phash2(:a), do: (1.0 -> :float; _ -> :other))", pins = DECLINED),
+            macro("native:boolean-not-known-matched-atom", "defmacro m, do: [case(:erlang.phash2(:a) >= 0, do: (nil -> nil; _ -> :other)), case(:erlang.phash2(:a) >= 0, do: (:foo -> :foo; _ -> :other))]"),
+            macro("native:boolean-not-known-matched-true", "defmacro m, do: case(:erlang.phash2(:a) >= 0, do: (true -> :yes; _ -> :other))", pins = DECLINED),
+            macro("native:value-not-known-matched-list", "defmacro m, do: case(System.get_env(\"NAME\"), do: ([_ | _] -> :list; _ -> :other))", pins = DECLINED),
+            macro("native:ansi-write-binary-not-known", "defmacro m, do: IO.write(IO.ANSI.format([inspect(12), 10], true))"),
 
             // The natives: sorting
             macro("native:keysort", "defmacro m, do: Macro.escape(:lists.keysort(2, [{:a, 2}, {:b, 1}, {:c, 2}, {:d, 1.0}, {:e, :x}]))"),
@@ -14013,6 +14066,96 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             fragments(
                 "body:unknown-then-invalid-fragment",
                 "l = Application.get_env(:m2, :l, [2])\ndef f, do: [unquote_splicing(l), unquote({:a, :b, :c})]",
+                ends = { "stopped at `use {row}`" },
+            ),
+            // So does one whose value holds an unknown part, which has no code.
+            fragments(
+                "body:holding-call",
+                "v = Application.get_env(:m2, :v, \"x\")\ncode = quote(do: String.upcase(unquote(v)))\ndef f, do: unquote(code)\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-nested-call",
+                "v = Application.get_env(:m2, :v, \"x\")\ncode = quote(do: String.upcase(unquote(v)))\ndef f(x), do: if(x, do: {1, [unquote(code)]})\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-list",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f, do: unquote([1, v])\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-pair",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f, do: unquote({:a, v})\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-splice",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f, do: [1, unquote_splicing([v])]\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-file-splice",
+                "def f, do: [1, unquote_splicing([__ENV__.file])]\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-splice-before-tail",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f, do: [unquote_splicing([v]) | []]\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-splice-in-tail",
+                "def f, do: [unquote_splicing([1]) | unquote([__ENV__.file])]\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-uncalled-name",
+                "v = Application.get_env(:m2, :v, \"x\")\ncall = quote(do: foo(unquote(v)))\ndef f, do: Kernel.unquote(call)\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-rescue",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f do\n  raise \"x\"\nrescue\n  _ -> unquote([v])\nend\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-beside-code",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f(x), do: (y = x + 1; {y, unquote([v])})\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-macro",
+                "v = Application.get_env(:m2, :v, \"x\")\ndefmacro f, do: unquote([v])\ndef after_it, do: 1",
+            ),
+            fragments(
+                "body:holding-local-call",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef a, do: 1\ndef f, do: unquote({:a, [line: v], []})\ndef after_it, do: 1",
+            ),
+            // A second fragment is read as it would be beside a known one.
+            fragments(
+                "body:holding-then-invalid-fragment",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f, do: [unquote([v]), unquote({:a, :b, :c})]\ndef after_it, do: 1",
+                ends = { "stopped at `use {row}`" },
+            ),
+            fragments(
+                "body:holding-after-invalid-splice",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f, do: [unquote_splicing(1), unquote([v])]\ndef after_it, do: 1",
+                ends = { "raised Elixir.ArgumentError" },
+            ),
+            // What Elixir raises at whatever the unknown part is, and a head, end the module as they did.
+            fragments(
+                "body:holding-invalid-splice",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f, do: [1, unquote_splicing({:a, v})]\ndef after_it, do: 1",
+                ends = { "raised Elixir.ArgumentError" },
+            ),
+            fragments(
+                "body:holding-then-invalid-splice",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f, do: [unquote_splicing([v]), unquote_splicing(1)]\ndef after_it, do: 1",
+                ends = { "raised Elixir.ArgumentError" },
+            ),
+            fragments(
+                "body:holding-head",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f(unquote([v])), do: 1\ndef after_it, do: 1",
+                ends = { "stopped at `use {row}`" },
+            ),
+            fragments(
+                "body:holding-default",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f(x \\\\ unquote([v])), do: x\ndef after_it, do: 1",
+                ends = { "stopped at `use {row}`" },
+            ),
+            fragments(
+                "body:holding-guard",
+                "v = Application.get_env(:m2, :v, \"x\")\ndef f(x) when x == unquote([v]), do: x\ndef after_it, do: 1",
                 ends = { "stopped at `use {row}`" },
             ),
             // The port doesn't have the body Elixir gives an `@on_definition` callback.

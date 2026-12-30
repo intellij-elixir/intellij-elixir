@@ -252,6 +252,41 @@ class RouteActionReferenceTest : RouteReferenceTestCase() {
         )
     }
 
+    /** One `quote`, called for two modules, writes each, and each uses another module's action. */
+    fun testAnActionOfAModuleAQuoteWritesLeadsToItsOwnModules() {
+        router(DEMO_ROUTER) ?: return
+        enableExpander(myFixture.testRootDisposable)
+        for (name in listOf("A", "B")) {
+            caller(
+                "defmodule ${name}Actions do\n  defmacro __using__(_) do\n    quote do\n      def index(conn, _params), do: conn\n    end\n  end\nend",
+                "lib/${name.lowercase()}_actions.ex",
+            )
+        }
+        caller(
+            "defmodule Gen do\n  defmacro gen(name, actions) do\n    quote do\n      defmodule unquote(name) do\n        use unquote(actions)\n      end\n    end\n  end\nend",
+            "lib/gen.ex",
+        )
+        caller(
+            """
+            defmodule Top do
+            end
+
+            require Gen
+            Gen.gen(Top.A, AActions)
+            Gen.gen(Top.B, BActions)
+            """,
+            "lib/top.ex",
+        )
+        val router = caller("defmodule TopRouter do\n  use Phoenix.Router, helpers: false\n\n  get \"/a\", Top.A, :index\n  get \"/b\", Top.B, :index\nend").virtualFile
+
+        assertRows(
+            """
+            get "/a", Top.A, :<caret>index: a_actions.ex:4
+            get "/b", Top.B, :<caret>index: b_actions.ex:4
+            """
+        ) { destinations(router, it) }
+    }
+
     /** Completion asks the atom at the caret for its references in a copy of the file it fills a list for. */
     fun testAnActionInACopyOfItsRouterHasNoReference() {
         val router = router(DEMO_ROUTER) ?: return

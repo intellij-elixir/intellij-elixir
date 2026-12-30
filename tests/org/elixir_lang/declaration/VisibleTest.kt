@@ -18,7 +18,7 @@ import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.code_insight.completion.insert_handler.QualifiedName
 import org.elixir_lang.code_insight.completion.callableUnqualified
-import org.elixir_lang.code_insight.completion.offeredAs
+import org.elixir_lang.code_insight.completion.eachOffered
 import org.elixir_lang.code_insight.completion.qualifiedLookupElements
 import org.elixir_lang.code_insight.completion.unqualifiedLookupElements
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
@@ -206,8 +206,8 @@ class VisibleTest : ExpanderSettingTestCase() {
     }
 
     /**
-     * Unqualified completion offers only the names Elixir can write unquoted, one for what each [offeredAs]; qualified
-     * completion offers each.
+     * Unqualified completion offers only the names Elixir can write unquoted, one for each definition ([eachOffered]);
+     * qualified completion offers each.
      */
     private fun assertEveryLookupIsVisible(call: Call) {
         val lookups = offered(call).map { it.lookupString to it.psiElement!! }.toSet()
@@ -215,7 +215,7 @@ class VisibleTest : ExpanderSettingTestCase() {
         val visible = visibleAt(call)
             .let { entries ->
                 if (call is Unqualified) {
-                    entries.filter { callableUnqualified(it.lookupName, level) }.distinctBy(::offeredAs)
+                    eachOffered(entries.filter { callableUnqualified(it.lookupName, level) })
                 } else {
                     entries
                 }

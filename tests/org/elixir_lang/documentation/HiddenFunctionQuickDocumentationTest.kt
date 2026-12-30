@@ -6,7 +6,7 @@ import java.io.File
 
 /**
  * Elixir hides a function from its docs when its doc is `false`, or when it has none and `@impl` marks it a callback, or
- * its name starts with an underscore (`Module.compile_doc/6`, `Code.fetch_docs/1` gives `:hidden`). Quick Documentation
+ * its name starts with an underscore (`Module.compile_doc`, `Code.fetch_docs/1` gives `:hidden`). Quick Documentation
  * still shows a hidden function a call names, with its head and a line saying it isn't part of the public API, and
  * leaves it out of the listing of another module's functions. One hidden only by `@impl` shows, in place of that line, the
  * docs of the callback it implements, where one is found.
@@ -99,7 +99,7 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
 
     fun testAFunctionWhoseFirstClauseIsImplShowsItsCallbacksDocsWithTheExpanderOn() = withTheExpanderOn(::testAFunctionWhoseFirstClauseIsImplShowsItsCallbacksDocs)
 
-    /** `Module.compile_doc/6` runs for each clause, so a later one's `@impl` marks the function too. */
+    /** `Module.compile_doc` runs for each clause, so a later one's `@impl` marks the function too. */
     fun testAFunctionWhoseLaterClauseIsImplShowsItsCallbacksDocs() = assertStandsIn("N.<caret>c1(1)", "N.c1/1", "@callback c1(integer) :: any")
 
     fun testAFunctionWhoseLaterClauseIsImplShowsItsCallbacksDocsWithTheExpanderOn() = withTheExpanderOn(::testAFunctionWhoseLaterClauseIsImplShowsItsCallbacksDocs)

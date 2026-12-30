@@ -1,6 +1,7 @@
 package org.elixir_lang.code_insight
 
 import org.elixir_lang.declaration.ExpanderSettingTestCase
+import org.elixir_lang.declaration.OverriddenDefaults
 
 /** A function a module overrides keeps the parameters Elixir recorded from the clauses it overrides. */
 class OverriddenParameterInfoTest : ExpanderSettingTestCase() {
@@ -53,6 +54,47 @@ class OverriddenParameterInfoTest : ExpanderSettingTestCase() {
                 end
                 """.trimIndent()
             )
+        )
+    }
+
+    fun testAFunctionBetweenTheAritiesOfAnotherIsListedBesideIt() = onTheWalk { assertGaps(OverriddenDefaults.Place.PROJECT) }
+
+    fun testAFunctionBetweenTheAritiesOfAnotherIsListedBesideItWithTheExpanderOn() =
+        withTheExpanderOn { assertGaps(OverriddenDefaults.Place.PROJECT) }
+
+    fun testACompiledFunctionBetweenTheAritiesOfAnotherIsListedBesideIt() =
+        onTheWalk { assertGaps(OverriddenDefaults.Place.COMPILED_WITH_SOURCE) }
+
+    fun testACompiledFunctionBetweenTheAritiesOfAnotherIsListedBesideItWithTheExpanderOn() =
+        withTheExpanderOn { assertGaps(OverriddenDefaults.Place.COMPILED_WITH_SOURCE) }
+
+    fun testACompiledFunctionWithNoSourceIsListedBesideTheOneItsArityIsBetween() =
+        onTheWalk { assertGaps(OverriddenDefaults.Place.COMPILED) }
+
+    fun testACompiledFunctionWithNoSourceIsListedBesideTheOneItsArityIsBetweenWithTheExpanderOn() =
+        withTheExpanderOn { assertGaps(OverriddenDefaults.Place.COMPILED) }
+
+    fun testAFunctionOverAUsesDefaultIsListedBesideIt() = onTheWalk(::assertItems)
+
+    fun testAFunctionOverAUsesDefaultIsListedBesideItWithTheExpanderOn() = withTheExpanderOn(::assertItems)
+
+    /** A call may still get another argument, so each function of its name is listed at each arity, as Elixir records it. */
+    private fun assertGaps(place: OverriddenDefaults.Place) {
+        OverriddenDefaults.addGaps(myFixture, place)
+
+        assertEachShows(setOf("a, b \\\\ 1, c \\\\ 2", "x, y"), "Gaps.f(1<caret>)", "Gaps.f(1, 2<caret>)", "Gaps.f(1, 2, 3<caret>)")
+    }
+
+    private fun assertItems() {
+        myFixture.addFileToProject("items.ex", OverriddenDefaults.ITEMS)
+
+        assertEachShows(setOf("struct, opts \\\\ []", "only"), "Items.insert(1<caret>)", "Items.insert(1, <caret>)", "Items.insert(1, 2<caret>)")
+    }
+
+    private fun assertEachShows(signatures: Set<String>, vararg calls: String) {
+        assertEquals(
+            calls.joinToString("\n") { "$it $signatures" },
+            calls.joinToString("\n") { "$it ${shown(OverriddenDefaults.caller(it)).sortedBy(signatures.toList()::indexOf)}" },
         )
     }
 

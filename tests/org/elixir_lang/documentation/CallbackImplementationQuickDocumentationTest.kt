@@ -690,7 +690,7 @@ class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase(
     fun testADelegationOverAUsesHiddenDefaultShowsItsDeprecationAndNoHidingLineWithTheExpanderOn() =
         withTheExpanderOn(::testADelegationOverAUsesHiddenDefaultShowsItsDeprecationAndNoHidingLine)
 
-    /** `run/1` keeps the deprecation written last, as Elixir does (`Module.compile_doc/6`). */
+    /** `run/1` keeps the deprecation written last, as Elixir does (`Module.compile_doc`). */
     fun testADelegationOverAUsesDeprecatedDefaultShowsItsOwnDeprecation() {
         val documentation = documentationOf(
             "defmodule Impl do\n  @doc \"The target's.\"\n  def run(x), do: x\nend\n\n" +
@@ -829,6 +829,24 @@ class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase(
             )
 
             assertStandsIn(documentation, "$used.fetch/1", "Worker", "@callback fetch(term) :: term", "Fetches.")
+        }
+    }
+
+    /** The nested module's own clause has no doc, and a hidden one its own `use` injects isn't its own. */
+    fun testAClauseANestedUseInjectsLeavesTheNestedModulesCallbackDocsWithTheExpanderOn() = withTheExpanderOn {
+        val inner = "defmodule Inner do\n  @behaviour Greeter\n  use Greets\n\n  @impl true\n  def greet(x), do: x\nend"
+
+        for ((outer, hooks) in listOf(
+            inner to "",
+            "use Hooks" to "defmodule Hooks do\n  defmacro __using__(_) do\n    quote do\n${inner.prependIndent("      ")}\n    end\n  end\nend\n\n",
+        )) {
+            val documentation = documentationOf(
+                "defmodule Greeter do\n  @doc \"Greets.\"\n  @callback greet(term) :: term\nend\n\n" +
+                    "defmodule Greets do\n  defmacro __using__(_) do\n    quote do\n      @doc false\n      def greet(:x), do: :x\n    end\n  end\nend\n\n" +
+                    "${hooks}defmodule Outer do\n${outer.prependIndent("  ")}\nend\n\ndefmodule User do\n  def u, do: Outer.Inner.gr<caret>eet(1)\nend\n"
+            )
+
+            assertStandsIn(documentation, "Outer.Inner.greet/1", "Greeter", "@callback greet(term) :: term", "Greets.")
         }
     }
 

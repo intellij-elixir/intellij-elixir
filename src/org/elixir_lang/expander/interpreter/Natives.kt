@@ -129,6 +129,12 @@ internal sealed interface RowResult {
 /** The frames a stacktrace `erlang:raise/3` stores holds at most: the default `backtrace_depth`, which Elixir keeps. */
 private const val BACKTRACE_DEPTH = 8
 
+/** The persistent term only `Inspect.Opts.default_inspect_fun/1` puts, so none is set where a build doesn't call it. */
+private val DEFAULT_INSPECT_FUN = OtpErlangTuple(arrayOf(OtpErlangAtom("Elixir.Inspect.Opts"), OtpErlangAtom("inspect_fun")))
+
+/** The process dictionary's key for the function `dbg/2` calls in place of the configured one, which IEx puts. */
+private val DBG_CALLBACK = OtpErlangTuple(arrayOf(OtpErlangAtom("elixir"), OtpErlangAtom("dbg_callback")))
+
 /** Each native whose every result is an integer, whatever it is given, by receiver, name and arity. */
 private val RETURNS_INTEGER = setOf(
     Triple("erlang", "tuple_size", 1),
@@ -246,6 +252,10 @@ private val RETURNABLE = mapOf(
     Triple("elixir_def", "take_definition", 2) to emptyList(),
     Triple("Elixir.IO", "warn", 1) to emptyList(),
     Triple("Elixir.IO", "warn", 2) to emptyList(),
+    Triple("io", "put_chars", 2) to emptyList(),
+    Triple("persistent_term", "get", 2) to listOf(1),
+    Triple("elixir_env", "trace", 2) to emptyList(),
+    Triple("erlang", "get", 1) to emptyList(),
     Triple("erlang", "whereis", 1) to emptyList(),
     Triple("Elixir.System", "get_env", 1) to emptyList(),
     Triple("Elixir.System", "get_env", 2) to emptyList(),
@@ -486,6 +496,17 @@ internal class Natives(private val evaluation: Evaluation) {
             "Elixir.Access" to reading(Natives::access),
             "Elixir.Macro.Env" to reading(Natives::env),
             "Elixir.IO" to reading(Natives::io),
+            // What every Elixir print ends at.
+            "io" to Row({ function, _ -> function != "put_chars" }) { key, args, _ ->
+                if (key == "put_chars/2" && isStandardDevice(args[0]) && isCharacters(args[1], takesUnknown = true)) Answered(atom("ok")) else RunsClauses
+            },
+            "persistent_term" to Row({ function, _ -> function != "get" }) { key, args, _ ->
+                if (key == "get/2" && args[0] == DEFAULT_INSPECT_FUN) Answered(args[1]) else RunsClauses
+            },
+            // A tracer the env names records the event, and writes no module.
+            "elixir_env" to Row({ function, _ -> function != "trace" }) { key, args, _ ->
+                if (key == "trace/2" && (args[1] as? OtpErlangMap)?.get(atom("tracers"))?.let(::isUnknown) == true) Answered(atom("ok")) else RunsClauses
+            },
             writtenByRow("Elixir.Module", Natives::module),
             writtenByRow("elixir_def"),
             "Elixir.Application" to reading(Natives::application),
@@ -679,14 +700,13 @@ internal class Natives(private val evaluation: Evaluation) {
 
     /**
      * The types [term] may be of, by the module `defimpl ... for:` names, that [code]'s protocol has no implementation in
-     * Elixir for: a known term's ([unimplementedType]), one of its type for a value not known whose type is ([sampled]),
-     * `Atom` for a boolean, and each of them for another value not known that came from no module.
+     * Elixir for: a known term's ([unimplementedType]), one of its type for a value not known whose type is
+     * ([typeSample]), and each of them for another value not known that came from no module.
      */
     fun unimplementedTypes(code: StructCode, term: OtpErlangObject): Collection<String> {
         if (code.unimplemented.isEmpty()) return code.unimplemented
-        if (term === UnknownBoolean) return listOfNotNull(unimplementedType(code, TRUE))
 
-        val sample = sampled(term)
+        val sample = typeSample(term)
 
         return if (sample is UnknownValue && sample.fromNoModule) code.unimplemented else listOfNotNull(unimplementedType(code, sample))
     }
@@ -887,6 +907,7 @@ internal class Natives(private val evaluation: Evaluation) {
             "unique_integer/1" -> readGiven(args[0], { isListOf(it, UNIQUE_MODIFIERS) }, badarg)
             "nodes/1" -> readGiven(args[0], { isOneOf(it, NODE_TYPES) || isListOf(it, NODE_TYPES) }, badarg)
             "make_ref/0" -> newRef()
+            "get/1" -> if (args[0] == DBG_CALLBACK) atom("undefined") else return RunsClauses
             "</2" -> forAnyTerm { bool(compare(args[0], args[1], level) < 0) }
             ">/2" -> forAnyTerm { bool(compare(args[0], args[1], level) > 0) }
             "=</2" -> forAnyTerm { bool(compare(args[0], args[1], level) <= 0) }
@@ -3122,25 +3143,33 @@ internal class Natives(private val evaluation: Evaluation) {
         binary(InspectAtom.literal(atom.atomValue(), level) ?: decline("inspect/1 of %s, which this release writes otherwise", atom))
 
     /**
-     * `Kernel.inspect/2`, `when is_list(opts)`: with no options, or `:charlists` with a value that only chooses how a list
-     * reads, a binary whose bytes aren't known. `:as_charlists` and other options decline: which of them raise is
-     * `Inspect.Opts`' and `Inspect.Algebra`'s to say, and those aren't read.
+     * `Kernel.inspect/2`, `when is_list(opts)`: a binary whose bytes aren't known, with no options or ones that
+     * [only choose how it reads][onlyChoosesText]. Any other may raise, so it declines.
      */
     private fun inspect(options: OtpErlangObject, args: List<OtpErlangObject>): OtpErlangObject =
         when {
-            options == EMPTY || choosesOnlyCharlists(options) -> UnknownBinary
+            onlyChoosesText(options) -> UnknownBinary
             !isUnknown(options) && !isList(options) -> functionClause("Elixir.Kernel", "inspect", args)
             else -> decline("Kernel.inspect/2 with options %s", options)
         }
 
-    private fun choosesOnlyCharlists(options: OtpErlangObject): Boolean {
+    /**
+     * Whether each of [options] only chooses how the text of any value reads, as those `dbg/2` gives do: `inspect/2` passes
+     * them to `Inspect.Opts.new/1` and the layout alone.
+     */
+    private fun onlyChoosesText(options: OtpErlangObject): Boolean {
         val (elements, tail) = options.takeUnless(::isUnknown)?.let(::cells) ?: return false
 
         return tail == null && elements.all { element ->
-            val option = (element as? OtpErlangTuple)?.takeIf { it.arity() == 2 && it.elementAt(0) == atom("charlists") }
-                ?: return@all false
+            val (name, value) = (element as? OtpErlangTuple)?.takeIf { it.arity() == 2 }?.elements() ?: return@all false
 
-            !isUnknown(option.elementAt(1)) && option.elementAt(1) != atom("as_charlists")
+            !isUnknown(value) && when (name) {
+                atom("charlists") -> value != atom("as_charlists")
+                atom("pretty") -> value == TRUE || value == FALSE
+                atom("syntax_colors") -> value == EMPTY
+                atom("width") -> value == atom("infinity") || isNonNegativeInt(value)
+                else -> false
+            }
         }
     }
 
@@ -3176,14 +3205,6 @@ internal class Natives(private val evaluation: Evaluation) {
      * as only reading their value declines.
      */
     private fun typed(term: OtpErlangObject): OtpErlangObject = seen(sampled(term))
-
-    /** [term], or a term of its type where it is a binary or an integer not known, whose type alone is known. */
-    private fun sampled(term: OtpErlangObject): OtpErlangObject =
-        when {
-            term === UnknownBinary -> SOME_BINARY
-            term === UnknownInteger -> SOME_INTEGER
-            else -> term
-        }
 
     private fun functionClause(module: String, function: String, args: List<OtpErlangObject>): Nothing =
         evaluation.functionClause(module, function, args)
@@ -3540,12 +3561,19 @@ internal class Natives(private val evaluation: Evaluation) {
      * Whether [term] is iodata, or where it is [unicode] text chardata of code points and UTF-8 binaries, as `re` takes
      * a regexp or a subject. A binary not known may not be UTF-8.
      */
-    private fun isRegexText(term: OtpErlangObject, unicode: Boolean): Boolean {
-        if (!unicode) return isIodata(term, unknownBinary = {})
+    private fun isRegexText(term: OtpErlangObject, unicode: Boolean): Boolean =
+        if (unicode) isCharacters(term, takesUnknown = false) else isIodata(term, unknownBinary = {})
 
+    /** Whether [device] is one `IO` maps `:stdio` or `:stderr` to. */
+    private fun isStandardDevice(device: OtpErlangObject): Boolean = device == atom("standard_io") || device == atom("standard_error")
+
+    /**
+     * Whether [term] is chardata of code points and UTF-8 binaries, one not known read as UTF-8 where [takesUnknown].
+     */
+    private fun isCharacters(term: OtpErlangObject, takesUnknown: Boolean): Boolean {
         var characters = true
         val bytes = Built()
-        val text = utf8Leaves(term, bytes, { characters = false }) { characters = false }
+        val text = utf8Leaves(term, bytes, { if (!takesUnknown) characters = false }) { characters = false }
 
         return text && characters && decodeUtf8(bytes.toByteArray()) != null
     }
@@ -5226,12 +5254,6 @@ internal class Range(val first: BigInteger, val last: BigInteger, val step: BigI
 
     private fun holds(value: BigInteger) = if (step.signum() > 0) value in first..last else value in last..first
 }
-
-/** A binary that stands for [UnknownBinary] in a type test. */
-private val SOME_BINARY = OtpErlangBinary(ByteArray(0))
-
-/** An integer that stands for [UnknownInteger] in a type test. */
-private val SOME_INTEGER = OtpErlangLong(0)
 
 /** What a `receive ... after` does with its timeout once nothing in the mailbox matches ([receiveTimeout]). */
 internal enum class ReceiveTimeout {

@@ -464,6 +464,34 @@ class MfaTupleReferenceTest : ExpanderSettingTestCase() {
         assertEquals(emptyList<String>(), mfaAtomInAQuoteTargets())
     }
 
+    /** Where a `use` injects the `quote`, its `alias` names the module the MFA calls there. */
+    fun testWithTheExpanderOnGoToAtAnMfaAtomInAnInjectedQuoteReadsTheQuotesAlias() {
+        expanderOn()
+
+        for (mfa in listOf("apply(Foo, :f, [])", "{Foo, :f, 0}")) {
+            val text = "defmodule Foo do\n  def f, do: 0\nend\n\ndefmodule Other.Foo do\n  def f, do: 1\nend\n\n" +
+                "defmodule L do\n  defmacro __using__(_) do\n    quote do\n      alias Other.Foo\n      def run, do: $mfa\n" +
+                "    end\n  end\nend\n\ndefmodule U do\n  use L\nend\n"
+
+            assertEquals(mfa, listOf("def f, do: 1"), mfaAtomTargets(text))
+        }
+    }
+
+    /** An MFA in the `quote` of a macro another module calls, its module written in full where the macro's module aliases it. */
+    fun testWithTheExpanderOnGoToAtAnMfaAtomInACalledMacrosQuoteLandsOnItsFunction() {
+        expanderOn()
+
+        for (mfa in listOf("apply(Src.M, :f, [])", "{Src.M, :f, 0}", "{Src.M, :\"f\", 0}")) {
+            val text = "defmodule Src.M do\n  def f, do: 1\nend\n\n" +
+                "defmodule L do\n  alias Src.M\n\n  defmacro m do\n    quote do\n      $mfa\n    end\n  end\nend\n\n" +
+                "defmodule U do\n  require L\n\n  def run, do: L.m()\nend\n"
+            myFixture.configureByText("m.ex", text)
+            myFixture.editor.caretModel.moveToOffset(text.indexOf(mfa) + mfa.indexOf(":") + if ('"' in mfa) 2 else 1)
+
+            assertEquals(mfa, listOf("def f, do: 1"), myFixture.gotoDeclarationTargetsAtCaret().orEmpty().map { it.destinationLine().text })
+        }
+    }
+
     /** The lines Go To lands on from `:f` in `apply(Foo, :f, [])` in a `quote` after `alias Other.Foo`. */
     private fun mfaAtomInAQuoteTargets(): List<String> =
         mfaAtomTargets(

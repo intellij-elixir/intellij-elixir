@@ -97,7 +97,7 @@ internal object FunctionLink {
                         RejectedCall.nearMiss(it.candidate, remote)
                     }
                 }
-                ?.let { Documented.choice(step, it.element, use = null) }
+                ?.let { Documented.choice(step, it, use = null) }
         }
 
         val target = Resolved.target(results)?.let { documentedCallback(it, results) ?: it } ?: return null
@@ -105,9 +105,10 @@ internal object FunctionLink {
         val delegatedTo = preferred?.admittedDelegatedTo.orEmpty()
         val one = Resolved.target(Resolved.results(delegatedTo, contracts = true))
         val throughOne = delegatedTo.filter { found -> found.element == one || one in found.via }
-        val element = preferred?.let { Documented.documented(listOf(it.found) + throughOne) } ?: target
+        val documented = preferred?.let { Documented.documented(listOf(it.found) + throughOne) }
+            ?: Resolved.projection(step, Feature.DOCUMENTATION).firstOrNull { it.element == target }
 
-        return Documented.choice(step, element, use = null)
+        return Documented.choice(step, documented, use = null)
     }
 
     /**

@@ -15,7 +15,8 @@ import org.elixir_lang.declaration.Head
 import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.identity
-import org.elixir_lang.declaration.placedIn
+import org.elixir_lang.declaration.moduleCopy
+import org.elixir_lang.declaration.moduleCopyOf
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.documentation.Documented
 import org.elixir_lang.expander.ExpanderSource
@@ -85,13 +86,18 @@ class OfferedSignature internal constructor(
         val identity = definitionOf(declaration, head, element)
         val arity = identity?.arity ?: declaration.arity.arityInterval()?.minimum ?: return Read(null)
         // Completion's copy of the file is no module the expander reads.
-        val modular = modular(element, head)?.inOriginalFile() ?: return Read(null)
-        val copy = Documented.copyOf(element, head)?.inOriginalFile()
+        val modular = Documented.modular(element, head)?.inOriginalFile() ?: return Read(null)
+        val copy = moduleCopyOf(element, head)?.inOriginalFile()
         val original = element.inOriginalFile()
         val signature = signatures(
-            Resolved.step(Use.link(modular, modular, declaration.name, arity), incompleteCode = true, feature = Feature.PARAMETER_INFO, among = Resolved::inModule)
+            Resolved.step(
+                Use.link(modular, modular, declaration.name, arity, head?.module),
+                incompleteCode = true,
+                feature = Feature.PARAMETER_INFO,
+                among = Resolved::inModule,
+            )
                 // The link also finds the definition in each other copy of the module, as a second `.beam`, whose names may differ.
-                .filter { Documented.copy(it.found)?.inOriginalFile() == copy }
+                .filter { it.found.moduleCopy()?.inOriginalFile() == copy }
                 // A definition of no known identity is the one its own element declares.
                 .filter { if (identity != null) it.found.identity() == identity else it.found.element == original }
         ).firstOrNull() ?: return Read(null)
@@ -108,11 +114,6 @@ class OfferedSignature internal constructor(
         @RequiresReadLock
         internal fun definitionOf(declaration: Declaration, head: Head?, element: PsiElement): NameArity? =
             head?.identity(declaration, element) ?: declaration.identity()
-
-        /** The module [element], a definition found under [head], is declared in. */
-        @RequiresReadLock
-        internal fun modular(element: PsiElement, head: Head?): PsiElement? =
-            if (element is BeamCallDefinition) element.parent else placedIn(head?.placedBy, element)
 
         /**
          * The `@callback`/`@macrocallback` spec head's own arguments, stripped of a `name :: type` annotation down to

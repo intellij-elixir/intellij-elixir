@@ -307,7 +307,7 @@ internal class Fragment(
 
         /**
          * An uncalled name's expression, `Left.unquote(x)`, which `elixir_quote:dot/5` checks and builds a call from
-         * that the walk doesn't port: the definition stops there, while what comes after it still runs.
+         * that the walk doesn't port.
          */
         STOP,
 
@@ -340,8 +340,8 @@ internal class Fragment(
  * @property unnamedAt the name's fragment, when its value isn't an atom, or the first fragment that stops a head whose
  *   name or argument count a fragment decides
  * @property stop the first other fragment whose value isn't code, or is placed nowhere
- * @property bodyUnknown whether a body fragment has no value ([Held.leavesBodyUnknown]), so the body isn't expanded:
- *   each such fragment stands in [body] as [Unknown]
+ * @property bodyUnknown whether a body fragment has no value ([Held.leavesBodyUnknown]), or one with no code for the
+ *   unknown part it holds, so the body isn't expanded: each such fragment stands in [body] as [Unknown]
  * @property raised what the escape raises, which ends the module body before the definition is stored
  */
 internal class Unquoted(
@@ -358,8 +358,9 @@ internal class Unquoted(
  * evaluator gives from [bindings], the values [compiling]'s body has bound or those the
  * evaluator has where it reaches the `def` inside a statement. A value a helper checks ([Fragment.check]) is checked
  * once the fragments the helper's arguments hold are evaluated. A body fragment with no value leaves the body unknown
- * ([Held.leavesBodyUnknown]). Otherwise the definition stops at the first value that isn't placed, or that it places
- * nowhere, and a fragment or helper raises only where nothing before it stopped the definition.
+ * ([Held.leavesBodyUnknown]), as does one whose value isn't placed and holds an unknown part. Otherwise the definition
+ * stops at the first value that isn't placed, or that it places nowhere, and a fragment or helper raises only where
+ * nothing before it stopped the definition.
  */
 internal fun unquoted(
     definition: Pending.Definition,
@@ -399,11 +400,17 @@ internal fun unquoted(
         return node in unknownResults || children(node).any(::readsUnknown)
     }
 
-    fun place(holding: Held, placed: Any?) {
+    // Whether [value], a body fragment's, holds an unknown part, for which it has no code; one too deep to read isn't
+    // known to.
+    fun holdsUnknownInBody(fragment: Fragment, value: OtpErlangObject?): Boolean =
+        fragment.inBody && value != null && unlessTooDeep({ false }) { holdsUnknown(value) }
+
+    // [value] is what the walk tried to place, and [placed] what it placed, if it did.
+    fun place(holding: Held, value: OtpErlangObject?, placed: Any?) {
         val fragment = holding.fragment
 
         when {
-            holding.leavesBodyUnknown -> {
+            holding.leavesBodyUnknown || placed == null && holdsUnknownInBody(fragment, value) -> {
                 bodyUnknown = true
                 replacements[fragment.call] = ElixirAst.Value(fragment.call.meta, Unknown)
                 unknownResults += listOfNotNull(fragment.escaped, fragment.helper)
@@ -476,9 +483,9 @@ internal fun unquoted(
             when {
                 fragment.check != null -> held.addLast(holding)
                 fragment.kind == Fragment.Kind.UNQUOTE ->
-                    place(holding, (known ?: holding.term?.let { valueNode(it, fragment.call, run, fragment.isName) })
+                    place(holding, holding.term, (known ?: holding.term?.let { valueNode(it, fragment.call, run, fragment.isName) })
                         ?.let { replacements[fragment.call] = it })
-                else -> place(holding, nowhere(fragment, holding.term))
+                else -> place(holding, holding.term, nowhere(fragment, holding.term))
             }
         }
 
@@ -505,11 +512,12 @@ internal fun unquoted(
                 checking.fragment.helper?.let { escapedValues[it] = ElixirAst.Value(it.meta, value) }
             }
 
+            // Before a tail a splice stands, at its `|`, for the whole list `tail_list/3` gives; elsewhere for the
+            // value the helper took, as the elements beside it are placed by their own nodes.
+            val tried = value?.let { if (checking.fragment.kind == Fragment.Kind.SPLICE && checking.fragment.list == null) checking.term else it }
             val placed = when (checking.fragment.kind) {
                 Fragment.Kind.SPLICE ->
-                    // Before a tail the splice stands, at its `|`, for the whole list `tail_list/3` gives; elsewhere for
-                    // the value the helper took, as the elements beside it are placed by their own nodes.
-                    value?.let { if (checking.fragment.list != null) it else checking.term }
+                    tried
                         ?.takeUnless(::holdsUnknown)
                         ?.let(::properElements)
                         ?.map { valueNode(it, call, run) }
@@ -517,10 +525,11 @@ internal fun unquoted(
                         ?.let { elements -> splices[checking.fragment.list?.last() ?: call] = elements.filterNotNull() }
                 Fragment.Kind.NAME -> value?.let { dotted(checking.fragment, it, left!!, leftTerm!!, run) }
                     ?.let { (at, node) -> replacements[at] = node }
+                Fragment.Kind.STOP -> if (holdsUnknownInBody(checking.fragment, value)) null else nowhere(checking.fragment, value)
                 else -> nowhere(checking.fragment, value)
             }
 
-            place(checking, placed)
+            place(checking, tried, placed)
         }
     }
 

@@ -7,8 +7,14 @@ import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Meta
 
-/** What a module defines, as `Module.definitions_in/2` lists it, on Elixir at [level]. */
-internal class DefinitionTable(private val level: ElixirLanguageLevel) {
+/**
+ * What a module defines, as `Module.definitions_in/2` lists it, on Elixir at [level].
+ *
+ * @property given what `super` reaches, for a table made of two others' entries; `null` where its own entries say it
+ */
+internal class DefinitionTable private constructor(private val level: ElixirLanguageLevel, private val given: Reached?) {
+    constructor(level: ElixirLanguageLevel) : this(level, given = null)
+
     /** The four kinds Elixir's definition table holds. */
     enum class Kind {
         DEF,
@@ -148,28 +154,85 @@ internal class DefinitionTable(private val level: ElixirLanguageLevel) {
     private val written = mutableMapOf<NameArity, MutableList<Written>>()
 
     /**
-     * The heads [define] stored for [name] that their entry no longer holds, by name and arity, in the order it stored
-     * them: `defoverridable` or `Module.delete_definition/2` took them and a later definition replaced them. Elixir
-     * keeps the docs row they wrote (`Module.compile_doc/6`).
+     * What `super` reaches from the definitions whose every head a macro's output injected, by name and arity: from
+     * each, down to the first with a head the caller wrote.
+     *
+     * @property declaring that first one
+     * @property heads the heads of every one on the way to it, its own included
+     */
+    private class Reached(val declaring: Map<NameArity, Entry>, val heads: Map<NameArity, List<Head>>)
+
+    /** Read only once the module's run has ended, as its entries change until then. */
+    private val reached: Reached by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        given ?: entries.keys
+            .associateWith(::reachedFrom)
+            .filterValues(List<*>::isNotEmpty)
+            .let { reached -> Reached(reached.mapValues { it.value.last() }, reached.mapValues { it.value.flatMap(Entry::heads) }) }
+    }
+
+    /**
+     * The definitions `super` runs from [nameArity]'s, in order, down to the first with a head the caller wrote: none
+     * where [nameArity]'s has one itself, or none of them has.
+     */
+    private fun reachedFrom(nameArity: NameArity): List<Entry> {
+        val reached = mutableListOf<Entry>()
+        var entry = entries.getValue(nameArity)
+
+        while (entry.heads.all { it.injected != null }) {
+            entry = overridden(nameArity, entry) ?: return emptyList()
+            reached += entry
+        }
+
+        return reached
+    }
+
+    /**
+     * The definition of [nameArity] that [entry] overrode and calls with `super`, which Elixir stores under a hidden
+     * name: the entry that holds the head stored before [entry]'s. One nothing calls with `super` is in no entry.
+     */
+    private fun overridden(nameArity: NameArity, entry: Entry): Entry? {
+        val heads = written[nameArity].orEmpty()
+        val before = heads.getOrNull(heads.indexOfFirst { it.head === entry.heads.first() } - 1)?.head ?: return null
+
+        return entries.values.firstOrNull { hidden -> hidden.heads.any { it === before } }
+    }
+
+    /**
+     * The entry whose heads and defaults declare [nameArity]: its own, or, where macros' output redefined with `super`
+     * a definition the caller wrote, the caller's.
+     */
+    fun declaring(nameArity: NameArity): Entry? = reached.declaring[nameArity] ?: entries[nameArity]
+
+    /**
+     * The heads [define] stored for [name] that are no part of its definition any more, by name and arity, in the order
+     * it stored them: [taken], and not reached by `super` on the way to the one that [declares][declaring] it. Elixir
+     * keeps the docs row they wrote (`Module.compile_doc`).
      */
     fun replaced(name: String): Map<NameArity, List<Written>> =
-        written.filterKeys { it.name == name }.mapValues { (nameArity) -> replaced(nameArity) }.filterValues(List<*>::isNotEmpty)
+        written.keys.filter { it.name == name }.associateWith(::replaced).filterValues(List<*>::isNotEmpty)
 
     fun replaced(nameArity: NameArity): List<Written> =
+        taken(nameArity).filter { one -> reached.heads[nameArity].orEmpty().none { it === one.head } }
+
+    /**
+     * The heads [define] stored for [nameArity] that its entry no longer holds, in the order it stored them:
+     * `defoverridable` or `Module.delete_definition/2` took them and a later definition replaced them.
+     */
+    fun taken(nameArity: NameArity): List<Written> =
         entries[nameArity]?.heads?.let { held ->
             written[nameArity].orEmpty().filter { one -> held.none { it === one.head } }
         }.orEmpty()
 
     /**
-     * [found], and past those this table's entries under each other name and arity, as a table that says of the heads
-     * [replaced] what this one does.
+     * [found], each declared by its entry in [declaring] where that has one, and past those this table's entries under
+     * each other name and arity, as a table that says of the heads [taken] and [replaced] what this one does.
      */
-    fun under(found: Map<NameArity, Entry>): DefinitionTable {
-        val merged = DefinitionTable(level)
+    fun under(found: Map<NameArity, Entry>, declaring: Map<NameArity, Entry>): DefinitionTable {
+        val merged = DefinitionTable(level, Reached(reached.declaring + declaring, reached.heads))
         merged.entries += found
         entries.forEach(merged.entries::putIfAbsent)
         merged.unnamed += unnamed
-        for (nameArity in written.keys) merged.written[nameArity] = replaced(nameArity).toMutableList()
+        for (nameArity in written.keys) merged.written[nameArity] = taken(nameArity).toMutableList()
 
         return merged
     }

@@ -8,7 +8,9 @@ import org.elixir_lang.code_insight.assertNoNavigationAtCaret
 import org.elixir_lang.code_insight.destinationLine
 import org.elixir_lang.code_insight.enclosingCallAtCaret
 import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
+import org.elixir_lang.code_insight.gotoDeclarationLinesAtCaret
 import org.elixir_lang.declaration.ExpanderSettingTestCase
+import org.elixir_lang.declaration.OverriddenDefaults
 import org.elixir_lang.language_level.ElixirLanguageFeature.STEP_OPERATOR
 import org.elixir_lang.expander.legLevel
 import org.elixir_lang.model.psi.config.caret
@@ -482,6 +484,118 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
     }
 
     /**
+     * Elixir raises at a call in a module's body of a function the module defines, whether it is written above or below, as
+     * at one of a function nothing defines.
+     */
+    fun testWithTheExpanderOnACallInAModuleBodyLandsOnNoneOfItsModulesFunctions() {
+        expanderOn()
+
+        for (body in listOf("  if true, do: sn<caret>oc([], 1)\n\n$SNOC", "$SNOC\n  IO.inspect(sn<caret>oc([], 1))\n")) {
+            fun destinationsOf(name: String): List<Pair<String?, Int?>> {
+                myFixture.configureByText("m.ex", "defmodule Queue do\n${body.replace("sn<caret>oc", name)}end\n")
+
+                return destinations().orEmpty()
+            }
+
+            assertEquals(body, destinationsOf("no<caret>ne"), destinationsOf("sn<caret>oc"))
+        }
+    }
+
+    /** Two files define one module through one `quote`, whose one `defdelegate` is listed once. */
+    fun testWithTheExpanderOnACallOfADelegationOfAModuleTwoFilesDefineLandsOnItOnce() {
+        expanderOn()
+        val gen = "defmodule Gen do\n  defmacro __using__(opts) do\n    quote do\n      defdelegate fetch(k), to: unquote(opts[:to])\n    end\n  end\nend\n"
+        myFixture.addFileToProject("gen.ex", gen)
+        myFixture.addFileToProject("a_x.ex", "defmodule A do\n  use Gen, to: X\nend\n")
+        myFixture.configureByText("a_y.ex", "defmodule A do\n  use Gen, to: Y\n\n  def calls, do: <caret>fetch(1)\nend\n")
+
+        assertEquals(listOf("gen.ex" to gen.indexOf("fetch(k)")), destinations())
+    }
+
+    fun testACallOfAFunctionWithDefaultsLandsOnTheDefinitionThatTakesItsArity() = onTheWalk { assertLandsOnWhatTakesTheArity(OverriddenDefaults.Place.PROJECT) }
+
+    fun testACallOfAFunctionWithDefaultsLandsOnTheDefinitionThatTakesItsArityWithTheExpanderOn() =
+        withTheExpanderOn { assertLandsOnWhatTakesTheArity(OverriddenDefaults.Place.PROJECT) }
+
+    fun testACallOfACompiledFunctionWithDefaultsLandsOnTheDefinitionThatTakesItsArity() =
+        onTheWalk { assertLandsOnWhatTakesTheArity(OverriddenDefaults.Place.COMPILED_WITH_SOURCE) }
+
+    fun testACallOfACompiledFunctionWithDefaultsLandsOnTheDefinitionThatTakesItsArityWithTheExpanderOn() =
+        withTheExpanderOn { assertLandsOnWhatTakesTheArity(OverriddenDefaults.Place.COMPILED_WITH_SOURCE) }
+
+    fun testACallOfACompiledFunctionWithNoSourceLandsOnTheDefinitionThatTakesItsArity() =
+        onTheWalk { assertLandsOnWhatTakesTheArity(OverriddenDefaults.Place.COMPILED) }
+
+    fun testACallOfACompiledFunctionWithNoSourceLandsOnTheDefinitionThatTakesItsArityWithTheExpanderOn() =
+        withTheExpanderOn { assertLandsOnWhatTakesTheArity(OverriddenDefaults.Place.COMPILED) }
+
+    private fun assertLandsOnWhatTakesTheArity(place: OverriddenDefaults.Place) {
+        OverriddenDefaults.addGaps(myFixture, place)
+        val landed = listOf("Gaps.<caret>f(1)", "Gaps.<caret>f(1, 2)", "Gaps.<caret>f(1, 2, 3)").map { call ->
+            myFixture.configureByText("caller.ex", OverriddenDefaults.caller(call))
+            myFixture.gotoDeclarationLinesAtCaret().map { it.trim().substringBefore(", do:").substringBefore(" do") }
+        }
+
+        // A `.beam` holds no default, only the function of that arity it makes.
+        val first = if (place == OverriddenDefaults.Place.COMPILED) "def f(x)" else "def f(a, b \\\\ 1, c \\\\ 2)"
+
+        assertEquals(listOf(listOf(first), listOf("def f(x, y)"), listOf("def f(x, y, z)")), landed)
+    }
+
+    /** Elixir raises there too where a macro's output makes the call in the body of the module that uses it. */
+    fun testWithTheExpanderOnACallAQuoteRunsInAModuleBodyLandsOnNoneOfItsModulesFunctions() {
+        expanderOn()
+
+        fun destinationsOf(name: String): List<Pair<String?, Int?>> {
+            myFixture.configureByText("m.ex", using("if true, do: $name([], 1)"))
+
+            return destinations().orEmpty()
+        }
+
+        assertEquals(destinationsOf("no<caret>ne"), destinationsOf("sn<caret>oc"))
+    }
+
+    /** A capture there of a function the module defines is as undefined. */
+    fun testWithTheExpanderOnACaptureInAModuleBodyLandsOnNoneOfItsModulesFunctions() {
+        expanderOn()
+
+        val captures = listOf<(String) -> String>({ "&$it/2" }, { "&$it(&1, &2)" }, { "&$it(&1, 1)" }, { "&max($it(&1, 1), &2)" })
+        val answered = captures.flatMap { capture ->
+            listOf<(String) -> String>({ "defmodule Queue do\n$SNOC\n  IO.inspect(${capture(it)})\nend\n" }, { using("IO.inspect(${capture(it)})") }).map { text ->
+                fun destinationsOf(name: String): List<Pair<String?, Int?>> {
+                    myFixture.configureByText("m.ex", text(name))
+
+                    return destinations().orEmpty()
+                }
+
+                text("snoc") to (destinationsOf("sn<caret>oc") - destinationsOf("no<caret>ne").toSet())
+            }
+        }
+
+        assertEquals(answered.map { (text, _) -> text to emptyList<Pair<String?, Int?>>() }, answered)
+    }
+
+    /** What a `quote` writes that the module's body doesn't run still names its function: a `@spec`, and a `def`'s body, though the module raises before Elixir expands it. */
+    fun testWithTheExpanderOnWhatAQuoteWritesOutsideTheModulesBodyLandsOnItsFunction() {
+        expanderOn()
+
+        for (quoted in listOf(
+            "@spec sn<caret>oc(list, term) :: list",
+            "def run, do: sn<caret>oc([], 1)",
+            "def run, do: sn<caret>oc([], 1)\n      missing()",
+        )) {
+            assertLandsOn("  def snoc", using(quoted), shift = "  def ".length)
+        }
+    }
+
+    /** A `@spec` above its function, in the module's body, names it. */
+    fun testWithTheExpanderOnASpecAboveItsFunctionLandsOnIt() {
+        expanderOn()
+
+        assertLandsOn("  def snoc", "defmodule Queue do\n  @spec sn<caret>oc(list, term) :: list\n$SNOC\nend\n", shift = "  def ".length)
+    }
+
+    /**
      * As `Enum.to_list(1..arity//1)` (Elixir v1.20.4 `exception.ex:2696`): Elixir parses `first..last//step` as one call
      * of `Kernel`'s `..//`, so Go To Declaration at its `//` lands on `defmacro first..last//step`.
      */
@@ -523,5 +637,14 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
             listOf("m.ex" to expected),
             destinations()
         )
+    }
+
+    /** `Queue`, which defines `snoc/2`, using a macro that returns [quoted]. */
+    private fun using(quoted: String): String =
+        "defmodule Gen do\n  defmacro __using__(_) do\n    quote do\n      $quoted\n    end\n  end\nend\n\n" +
+            "defmodule Queue do\n${SNOC}\n  use Gen\nend\n"
+
+    private companion object {
+        const val SNOC = "  def snoc(queue, item), do: [item | queue]\n"
     }
 }

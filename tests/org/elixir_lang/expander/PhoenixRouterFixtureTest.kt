@@ -1,25 +1,20 @@
 package org.elixir_lang.expander
 
-import com.ericsson.otp.erlang.OtpErlangAtom
-import com.ericsson.otp.erlang.OtpErlangList
 import com.ericsson.otp.erlang.OtpErlangMap
-import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.openapi.util.io.FileUtil
 import org.elixir_lang.coverage.ExpanderProgress
 import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.declaringModuleName
 import org.elixir_lang.expander.PhoenixRouterFixture.Compiled
 import org.elixir_lang.expander.PhoenixRouterFixture.FIXTURE
-import org.elixir_lang.expander.PhoenixRouterFixture.ROUTE_FIELDS
 import org.elixir_lang.expander.PhoenixRouterFixture.SHAPES
 import org.elixir_lang.expander.PhoenixRouterFixture.compile
+import org.elixir_lang.expander.PhoenixRouterFixture.compiledByElixir
 import org.elixir_lang.expander.PhoenixRouterFixture.demo
-import org.elixir_lang.expander.PhoenixRouterFixture.entry
+import org.elixir_lang.expander.PhoenixRouterFixture.ended
 import org.elixir_lang.expander.PhoenixRouterFixture.field
 import org.elixir_lang.expander.PhoenixRouterFixture.router
-import org.elixir_lang.expander.PhoenixRouterFixture.routesOf
 import org.elixir_lang.junit.HeavyTestCase
-import org.elixir_lang.lowering.inspect
 import org.elixir_lang.psi.call.qualification.Qualified
 import java.io.File
 
@@ -189,24 +184,5 @@ class PhoenixRouterFixtureTest : HeavyTestCase() {
                 }
             }
         }
-
-        /** [router] compiled, as Elixir's oracle gives it, in the form [ended] gives the expander's. */
-        fun compiledByElixir(routers: OtpErlangMap, router: String): String =
-            "$router compiled ${exported(entry(routers, router))}; routes: ${routesOf(routers, router).joinToString(", ", "[", "]", transform = ::inspect)}"
-
-        /** How [result], [router]'s, ended: compiled, with what it stores and its routes, or the ending's site. */
-        fun ended(router: String, result: ExpansionResult): String =
-            if (result.ended == ExpansionResult.Ended.Compiled) "$router compiled ${stored(result)}; routes: ${routes(result)}" else "$router ${ending(result)}"
-
-        /** The routes [result]'s `@phoenix_routes` holds once its body ends, oldest first, as [compiledByElixir] gives Elixir's. */
-        fun routes(result: ExpansionResult): String =
-            when (val value = result.attributes.final["phoenix_routes"]) {
-                is AttributeValue.Held -> (value.value as OtpErlangList).elements().reversed().joinToString(", ", "[", "]") { route ->
-                    val struct = route as OtpErlangMap
-
-                    inspect(OtpErlangTuple(ROUTE_FIELDS.map { struct.get(OtpErlangAtom(it)) }.toTypedArray()))
-                }
-                else -> "$value"
-            }
     }
 }

@@ -17,12 +17,26 @@ object CallSignatures {
      * typed yet resolves at all: complete code keeps only the arity that fits what is typed.
      */
     @RequiresReadLock
-    fun of(call: Call): List<Signature> {
+    fun of(call: Call): List<Signature> = of(call, incompleteCode = true)
+
+    /**
+     * The one signature the finished [call], of [arity], is described by. Where a default's arity is taken by another
+     * definition, two signatures have it, and complete code keeps the one Elixir calls.
+     */
+    @RequiresReadLock
+    fun called(call: Call, arity: Int): Signature? {
+        fun taking(signatures: List<Signature>) = signatures.filter { signature -> signature.arities.any { arity in it } }
+        val taking = taking(of(call))
+
+        return if (taking.size > 1) taking(of(call, incompleteCode = false)).singleOrNull() else taking.firstOrNull()
+    }
+
+    private fun of(call: Call, incompleteCode: Boolean): List<Signature> {
         // What is written as a call but calls nothing, as a spec's head, describes no function.
         if (!call.isCallSite()) return emptyList()
 
         return when (val use = Use.of(call)) {
-            is Use.Named -> signatures(Resolved.step(use, true, feature = Feature.PARAMETER_INFO))
+            is Use.Named -> signatures(Resolved.step(use, incompleteCode, feature = Feature.PARAMETER_INFO))
             // A name-less use can be any function of the module, so it describes none.
             is Use.AnyName, null -> emptyList()
         }

@@ -15,10 +15,73 @@ import org.elixir_lang.documentation.quickDocumentationAtCaret
 import org.elixir_lang.expander.LegSdk
 import org.elixir_lang.snapshot.LegElixirProjectDescriptor
 
-/** Functions a module writes through another module's `def`, as a LiveView module does through Phoenix's. */
-class WrappedDefinitionTest : ExpanderSettingTestCase() {
+/** What Go To Declaration, Find Usages and Rename give at a caret in a module written through another's macros. */
+abstract class WrappedDefinitionTestCase : ExpanderSettingTestCase() {
     override fun getProjectDescriptor(): LightProjectDescriptor = LegElixirProjectDescriptor
 
+    protected fun underTheSwitch(test: () -> Unit) {
+        LegSdk.heldUntil(module, testRootDisposable)
+        expanderSwitch(true, testRootDisposable)
+        test()
+    }
+
+    protected fun gestures(code: String, caret: String) =
+        "goto ${goTo(code, caret)} | usages ${usages(code, caret)} | rename ${renamed(code, caret)}"
+
+    /** `a.ex` holding [code], the caret at the `|` of [caret], a part of [code] that occurs once. */
+    protected fun open(code: String, caret: String) {
+        val part = caret.replace("|", "")
+        val start = code.indexOf(part)
+        check(start >= 0 && code.indexOf(part, start + 1) < 0) { "`$part` does not occur once in\n$code" }
+
+        myFixture.configureByText("a.ex", code)
+        myFixture.editor.caretModel.moveToOffset(start + caret.indexOf('|'))
+    }
+
+    /** The lines of `a.ex` Go To Declaration offers, and `<file>:<line>` for another file's. */
+    protected fun goTo(code: String, caret: String): String {
+        open(code, caret)
+
+        return myFixture.gotoDeclarationTargetsAtCaret().orEmpty()
+            .map { it.destinationLine() }
+            .sortedWith(compareBy({ it.file }, { it.number }))
+            .joinToString(",") { if (it.file == "a.ex") "${it.number}" else it.location }
+    }
+
+    @Suppress("UnstableApiUsage")
+    protected fun usages(code: String, caret: String): String {
+        open(code, caret)
+        val targets = myFixture.searchTargetsAtCaret(project).size
+        if (targets != 1) return "$targets targets"
+
+        return myFixture.singleTargetPsiUsagesAtCaret(project)
+            .filterNot { it.declaration }
+            .map { usage -> lineAt(usage.file, usage.range.startOffset).number }
+            .sorted()
+            .joinToString(",")
+    }
+
+    /** The lines of `a.ex` that Rename at [caret] writes, or why it is refused. */
+    @Suppress("UnstableApiUsage")
+    protected fun renamed(code: String, caret: String): String {
+        open(code, caret)
+        val targets = myFixture.renameTargetsAtCaret()
+        val target = targets.singleOrNull() ?: return "${targets.size} targets"
+
+        runCatching { myFixture.renameTarget(target, "renamed") }.exceptionOrNull()?.let { failure ->
+            return "refused: " + generateSequence(failure) { it.cause }.joinToString { it.message.orEmpty() }
+        }
+
+        return code.lines().zip(myFixture.editor.document.text.lines())
+            .mapIndexedNotNull { index, (before, after) -> (index + 1).takeIf { before != after } }
+            .joinToString(",")
+    }
+
+    protected class Row(val code: String, val caret: String, val goto: String, val usages: String, val rename: String?)
+}
+
+/** Functions a module writes through another module's `def`, as a LiveView module does through Phoenix's. */
+class WrappedDefinitionTest : WrappedDefinitionTestCase() {
     override fun setUp() {
         super.setUp()
         myFixture.addFileToProject("wrap.ex", PHOENIX_SHAPED_DEF)
@@ -57,12 +120,6 @@ class WrappedDefinitionTest : ExpanderSettingTestCase() {
     fun testAUsedModulesOwnDefinitionUnderTheSwitch() = underTheSwitch {
         assertAUsedModulesOwnDefinition()
         assertAUsedWrappingModulesDefinition()
-    }
-
-    private fun underTheSwitch(test: () -> Unit) {
-        LegSdk.heldUntil(module, testRootDisposable)
-        expanderSwitch(true, testRootDisposable)
-        test()
     }
 
     private fun assertDeclaredAtItsDef(on: Boolean) {
@@ -191,60 +248,6 @@ class WrappedDefinitionTest : ExpanderSettingTestCase() {
     private fun wrapped(body: String) = "defmodule W do\n  use Wrap\n\n${body}end\n"
 
     private fun plain(code: String) = code.replace("  use Wrap\n", "\n")
-
-    private fun gestures(code: String, caret: String) =
-        "goto ${goTo(code, caret)} | usages ${usages(code, caret)} | rename ${renamed(code, caret)}"
-
-    /** `a.ex` holding [code], the caret at the `|` of [caret], a part of [code] that occurs once. */
-    private fun open(code: String, caret: String) {
-        val part = caret.replace("|", "")
-        val start = code.indexOf(part)
-        check(start >= 0 && code.indexOf(part, start + 1) < 0) { "`$part` does not occur once in\n$code" }
-
-        myFixture.configureByText("a.ex", code)
-        myFixture.editor.caretModel.moveToOffset(start + caret.indexOf('|'))
-    }
-
-    /** The lines of `a.ex` Go To Declaration offers, and `<file>:<line>` for another file's. */
-    private fun goTo(code: String, caret: String): String {
-        open(code, caret)
-
-        return myFixture.gotoDeclarationTargetsAtCaret().orEmpty()
-            .map { it.destinationLine() }
-            .sortedWith(compareBy({ it.file }, { it.number }))
-            .joinToString(",") { if (it.file == "a.ex") "${it.number}" else it.location }
-    }
-
-    @Suppress("UnstableApiUsage")
-    private fun usages(code: String, caret: String): String {
-        open(code, caret)
-        val targets = myFixture.searchTargetsAtCaret(project).size
-        if (targets != 1) return "$targets targets"
-
-        return myFixture.singleTargetPsiUsagesAtCaret(project)
-            .filterNot { it.declaration }
-            .map { usage -> lineAt(usage.file, usage.range.startOffset).number }
-            .sorted()
-            .joinToString(",")
-    }
-
-    /** The lines of `a.ex` that Rename at [caret] writes, or why it is refused. */
-    @Suppress("UnstableApiUsage")
-    private fun renamed(code: String, caret: String): String {
-        open(code, caret)
-        val targets = myFixture.renameTargetsAtCaret()
-        val target = targets.singleOrNull() ?: return "${targets.size} targets"
-
-        runCatching { myFixture.renameTarget(target, "renamed") }.exceptionOrNull()?.let { failure ->
-            return "refused: " + generateSequence(failure) { it.cause }.joinToString { it.message.orEmpty() }
-        }
-
-        return code.lines().zip(myFixture.editor.document.text.lines())
-            .mapIndexedNotNull { index, (before, after) -> (index + 1).takeIf { before != after } }
-            .joinToString(",")
-    }
-
-    private class Row(val code: String, val caret: String, val goto: String, val usages: String, val rename: String?)
 }
 
 /** `Phoenix.Component.Declarative`'s `def` and `defp`, under other module names. */

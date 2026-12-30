@@ -2,6 +2,7 @@ package org.elixir_lang.model.psi.route
 
 import com.intellij.model.Symbol
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.Module
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.Resolved
@@ -54,10 +55,9 @@ internal object RouteAction {
     private fun reached(atom: ElixirAtom, module: String, action: String): List<Found> {
         val controller = ModuleReference.declarations(atom, ModuleReference.moduleName(module))
             .firstNotNullOfOrNull { it.element }
-            ?: return emptyList()
 
         return Resolved
-            .step(Use.link(atom, controller, action, ARITY), incompleteCode = false) { found ->
+            .step(Use.link(atom, controller, action, ARITY, Module.indexName(module)), incompleteCode = false) { found ->
                 val declaration = found.candidate.declaration
 
                 !isContract(found) && found.candidate.reach.remotelyReaches(declaration.capabilities, runtime = true)

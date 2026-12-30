@@ -146,13 +146,14 @@ interface CandidateSource {
     fun modulars(held: QualifiedModule.Held): Set<PsiElement>
 
     /**
-     * The definitions of [name] that [modular], a module, wrote and no longer holds, because `defoverridable` took them and
-     * a later definition of their name and arity replaced them, in the order it defined them: Elixir's docs row takes
-     * what each documents in turn (`Module.compile_doc`, `module.ex:1880-1912`). `null` where the source can't answer,
-     * as the default does, and empty where it answered and nothing was replaced.
+     * The definitions of [name] that [modular], as [module], its index name where that is known, wrote and no longer
+     * holds, because `defoverridable` took them and a later definition of their name and arity replaced them, in the
+     * order it defined them: Elixir's docs row takes what each documents in turn (`Module.compile_doc`,
+     * `module.ex:1880-1912`). `null` where the source can't answer, as the default does, and empty where it answered
+     * and nothing was replaced.
      */
     @RequiresReadLock
-    fun replaced(modular: PsiElement, name: String): List<Found>? = null
+    fun replaced(modular: PsiElement, module: String?, name: String): List<Found>? = null
 
     /** The value [read], an `@name` with no argument, takes, or `null` where the source can't say, as the default does. */
     @RequiresReadLock
@@ -563,6 +564,23 @@ internal fun modularPlacedIn(placedBy: Call): Call? =
     placedBy.takeIf { Stub.isModular(it) } ?: CallDefinitionClause.enclosingModularMacroCall(placedBy)
 
 /**
+ * What tells the copy of its module that [element], a definition found under [head], is in from the others: the
+ * modular that the call placing it is written in, which may inject the whole module, else its file.
+ */
+@RequiresReadLock
+internal fun moduleCopyOf(element: PsiElement, head: Head?): PsiElement? =
+    (head?.placedBy ?: element as? Call)?.let(::modularPlacedIn) ?: element.containingFile
+
+/** The [moduleCopyOf] [this]. */
+@RequiresReadLock
+internal fun Found.moduleCopy(): PsiElement? = moduleCopyOf(element, head)
+
+/** Whether one module declares [this] and [other], in one copy of it. */
+@RequiresReadLock
+internal fun Found.inCopyOf(other: Found): Boolean =
+    declaringModuleName() == other.declaringModuleName() && moduleCopy() == other.moduleCopy()
+
+/**
  * A use's [found], and why their holding nothing Elixir reaches may not prove the use reaches nothing, [absence],
  * `null` where it does.
  */
@@ -690,10 +708,13 @@ enum class IndexOnly { ONE_MODULE, SEVERAL_MODULES }
 
 /** A use of a callable. */
 sealed class Use {
+    /** The arity it names, `null` where it can be any. */
+    abstract val arity: Int?
+
     /** A call, used at [arity]: a capture's name is used at the capture's arity. */
     sealed class OfCall : Use() {
         abstract val entrance: Call
-        abstract val arity: Int
+        abstract override val arity: Int
         abstract val kind: Kind
 
         /** How the use calls: Elixir requires a module differently for a call and a capture. */
@@ -715,7 +736,7 @@ sealed class Use {
 
     /** A `@spec` [head], which names only what its own [modular] declares. */
     @ConsistentCopyVisibility
-    data class Specified internal constructor(val head: Call, val modular: Call, val name: String, val arity: Int) : Use()
+    data class Specified internal constructor(val head: Call, val modular: Call, val name: String, override val arity: Int) : Use()
 
     /**
      * An MFA [atom] naming [name] in the modules [module] names, from outside them. [arity] `null` is any arity: Elixir
@@ -726,7 +747,7 @@ sealed class Use {
         val atom: ElixirAtom,
         val module: PsiElement,
         val name: String,
-        val arity: Int?
+        override val arity: Int?
     ) : Use()
 
     /**
@@ -735,19 +756,22 @@ sealed class Use {
      */
     @ConsistentCopyVisibility
     data class Tag internal constructor(val tag: XmlTag, val entrance: PsiElement, val name: String) : Use() {
-        val arity: Int get() = 1
+        override val arity: Int get() = 1
     }
 
     /**
-     * A link in [context] to [name], an atom value, used as a call of [arity] arguments from [entrance]:
-     * the module the link names, or the one it is written in.
+     * A link in [context] to [name], an atom value, used as a call of [arity] arguments from [entrance]: the module the
+     * link names, or the one it is written in. [module] is that module's index name where the asker knows it, as
+     * [Head.module] is: a `defmodule` in a `quote` is a module for each one that injects it. [entrance] is `null` where
+     * nothing declares [module] by its name, as where a macro names it.
      */
     @ConsistentCopyVisibility
     data class Link internal constructor(
         val context: PsiElement,
-        val entrance: PsiElement,
+        val entrance: PsiElement?,
         val name: String,
-        val arity: Int
+        override val arity: Int,
+        val module: String?,
     ) : Use()
 
     companion object {
@@ -755,10 +779,13 @@ sealed class Use {
         @RequiresReadLock
         fun tag(tag: XmlTag, entrance: PsiElement, name: String): Tag = Tag(tag, entrance, name)
 
-        /** The use of the function a link in [context] names, from [entrance]. */
+        /**
+         * The use of the function a link in [context] names, from [entrance], the one named [module] where that is
+         * known.
+         */
         @RequiresReadLock
-        fun link(context: PsiElement, entrance: PsiElement, name: String, arity: Int): Link =
-            Link(context, entrance, name, arity)
+        fun link(context: PsiElement, entrance: PsiElement?, name: String, arity: Int, module: String? = null): Link =
+            Link(context, entrance, name, arity, module)
 
         /**
          * `null` when [call] names nothing, as when its name has no atom value, or is the name `@` reads, the `x` of
@@ -810,11 +837,11 @@ sealed class Use {
 
             val call = PsiTreeUtil.getParentOfType(atom, Call::class.java)?.takeIf { runsInModuleBody(atom) } ?: return emptyList()
 
-            return sourceFor(feature).calledByName(atom).mapNotNull { (module, name, arity) ->
+            return sourceFor(feature).calledByName(atom).map { (module, name, arity) ->
                 val modules = ModuleReference.declarations(atom, ModuleReference.moduleName(module)).mapNotNull { it.element }
                 val around = UseSymbols.linkModule(call)
 
-                (modules.firstOrNull { it == around } ?: modules.firstOrNull())?.let { link(call, it, name, arity) }
+                link(call, modules.firstOrNull { it == around } ?: modules.firstOrNull(), name, arity, ElixirModule.indexName(module))
             }
         }
 

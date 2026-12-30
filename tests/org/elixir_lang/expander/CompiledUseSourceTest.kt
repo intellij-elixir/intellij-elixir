@@ -19,6 +19,7 @@ import org.elixir_lang.documentation.BeamDocsHelper
 import org.elixir_lang.documentation.CompiledBuild
 import org.elixir_lang.documentation.FetchedDocs
 import org.elixir_lang.documentation.LIBRARY_SOURCE
+import org.elixir_lang.documentation.addCompiledCopies
 import org.elixir_lang.documentation.addCompiledLibrary
 import org.elixir_lang.documentation.addCompiledSource
 import org.elixir_lang.documentation.quickDocumentationAtCaret
@@ -216,12 +217,23 @@ class CompiledUseSourceTest : LegSdkFixtureTestCase() {
         shop("Shop.insert(1)", "Shop.insert(1, [])")
         myFixture.caret(CALLER, "Shop.<caret>insert(1)")
 
-        val usages = myFixture.usageViewUsagesAtCaret(project).map { (file, range) -> lineAt(file, range.startOffset).text }
-
-        assertEquals(listOf("Shop.insert(1)", "Shop.insert(1, [])"), usages.sorted())
+        assertEquals(listOf("Shop.insert(1)", "Shop.insert(1, [])"), usages())
     }
 
-    /** As with the library as source in the project, the bodiless head is listed for each arity it declares. */
+    fun testFindUsagesFromACallOfAHeadWithBothAritiesOverridableListsItsCalls() {
+        myFixture.addCompiledSource(MAIL)
+        caller("defmodule Mailer do\n  use Mail\nend", "lib/mailer.ex")
+        call("Mailer.deliver(1)", "Mailer.deliver(1, [])")
+        myFixture.caret(CALLER, "Mailer.<caret>deliver(1)")
+
+        assertEquals(listOf("Mailer.deliver(1)", "Mailer.deliver(1, [])"), usages())
+    }
+
+    /** The line of each usage Find Usages lists at the caret. */
+    private fun usages(): List<String> =
+        myFixture.usageViewUsagesAtCaret(project).map { (file, range) -> lineAt(file, range.startOffset).text }.sorted()
+
+    /** The bodiless head is one place to go to, though each arity it declares can be overridden. */
     fun testAHeadWithADefaultAndItsClauseAreFoundBothOverridable() {
         myFixture.addCompiledSource(MAIL)
         caller("defmodule Mailer do\n  use Mail\n  def go(one), do: deliver(one)\nend")
@@ -229,7 +241,7 @@ class CompiledUseSourceTest : LegSdkFixtureTestCase() {
         val head = "def deliver(email, config \\\\ [])"
         assertEquals(
             rows(
-                "go to" to listOf(source(head, MAIL), source(head, MAIL), source("def deliver(email, config), do: {email, config}", MAIL)).joinToString("\n"),
+                "go to" to listOf(source(head, MAIL), source("def deliver(email, config), do: {email, config}", MAIL)).joinToString("\n"),
                 "parameters" to "email, config \\\\ []",
             ),
             rows("go to" to goTo("<caret>deliver(one)"), "parameters" to parameters("deliver(<caret>one)")),
@@ -260,7 +272,7 @@ class CompiledUseSourceTest : LegSdkFixtureTestCase() {
         call("Mailer.deliver(1)")
 
         val head = source("def deliver(email, config \\\\ [])", MAIL)
-        assertFound("Mailer.<caret>deliver(1)" to listOf(head, head, source("def deliver(email, config), do: {email, config}", MAIL)).joinToString("\n"))
+        assertFound("Mailer.<caret>deliver(1)" to listOf(head, source("def deliver(email, config), do: {email, config}", MAIL)).joinToString("\n"))
     }
 
     /** Runs [file], then types a call that raises before [text]. */
@@ -442,6 +454,29 @@ class CompiledUseSourceTest : LegSdkFixtureTestCase() {
         assertTrue("Expected the callback's docs, got: $documentation", "Contracted." in documentation)
     }
 
+    /** Two builds of one library, of which one is older and lacks `f/2`: each `def` of the source is in one place. */
+    fun testAFunctionTwoBuildsHoldAtOtherAritiesIsOfferedOnce() {
+        val source = "defmodule Twin do\n  @doc \"Of one.\"\n  def f(a), do: a\n\n  @doc \"Of two.\"\n  def f(a, b), do: {a, b}\nend"
+        myFixture.addCompiledCopies(listOf(source, "defmodule Twin do\n  def f(a), do: a\nend"), source)
+        call("Twin.f(1)")
+
+        assertEquals(
+            rows(
+                "go to" to source("def f(a), do: a", source),
+                "parameters" to "a\na, b",
+                "documentation" to "The expander could not confirm that this is the definition used here. " +
+                    "module Twin f(a) def f(a) f(a, b) def f(a, b) f(a) Of one. f(a, b) Of two.",
+                "completion" to "(a)",
+            ),
+            rows(
+                "go to" to goTo("Twin.<caret>f(1)"),
+                "parameters" to parameters("Twin.f(<caret>1)"),
+                "documentation" to documentation("Twin.<caret>f(1)"),
+                "completion" to offeredTails(),
+            ),
+        )
+    }
+
     /** The `Docs` chunk's own answer, which Quick Documentation reads after the decompiled source. */
     fun testTheDocsChunkGivesAFunctionNoArityOfAnother() {
         val root = myFixture.addCompiledLibrary(GAPS, CompiledBuild("Gaps", debugInfo = false))
@@ -501,6 +536,14 @@ class CompiledUseSourceTest : LegSdkFixtureTestCase() {
         myFixture.caret(CALLER, "$typed<caret>")
 
         return tails("finished")
+    }
+
+    /** The parameters of each `f` completion offers after `Twin.`. */
+    private fun offeredTails(): String {
+        call("Twin.f")
+        myFixture.caret(CALLER, "Twin.f<caret>")
+
+        return myFixture.shownLookup().items.filter { it.lookupString == "f" }.joinToString("\n", transform = ::parameterTail)
     }
 
     /** The parameters completion shows for [name], each once. */

@@ -346,6 +346,39 @@ class PreferredTest : PlatformTestCase() {
         }
     }
 
+    /** Overridden: a head with defaults goes at each arity a later definition takes, and keeps the one none does. */
+    fun testAHeadWithDefaultsGoesAtTheArityAUsersDeclarationTakes() {
+        val first = gapsLine("def f(a")
+        val two = gapsLine("def f(x, y),")
+        val three = gapsLine("def f(x, y, z)")
+        val kept = listOf("Gaps.f(1<caret>)", "Gaps.f(1, 2<caret>)", "Gaps.f(1, 2, 3<caret>)").map { call ->
+            myFixture.configureByText("preferred.ex", OverriddenDefaults.GAPS + "\n" + OverriddenDefaults.caller(call))
+            assertEquals(lines(first, two, three), candidateLines())
+
+            preferredLines(incompleteCode = false)
+        }
+
+        assertEquals(listOf(listOf("$first -> []"), listOf("$two -> []"), listOf("$three -> []")), kept)
+    }
+
+    /** Overridden inside `delegatedTo`: at the arity the delegation passes, which a default of its own adds to. */
+    fun testAHeadWithDefaultsGoesAtTheArityADelegationPasses() {
+        val delegations =
+            "\ndefmodule DelG do\n  defdelegate f(a, b, c \\\\ 9), to: Gaps\nend\n\ndefmodule Chain do\n  defdelegate f(a, b), to: DelG\nend\n\n"
+        val three = gapsLine("def f(x, y, z)")
+        val delegation = OverriddenDefaults.GAPS.lines().size + 2
+        val chain = delegation + 4
+        val kept = listOf("DelG.f(1, 2<caret>)", "Chain.f(1, 2<caret>)").map { call ->
+            myFixture.configureByText("preferred.ex", OverriddenDefaults.GAPS + delegations + OverriddenDefaults.caller(call))
+
+            preferredLines(incompleteCode = false)
+        }
+
+        assertEquals(listOf(listOf("$delegation -> [$three]"), listOf("$chain -> [$delegation, $three]")), kept)
+    }
+
+    private fun gapsLine(part: String): Int = OverriddenDefaults.GAPS.lines().indexOfFirst { part in it } + 1
+
     private fun configure(text: String) {
         myFixture.configureByText("preferred.ex", text.trimIndent())
     }

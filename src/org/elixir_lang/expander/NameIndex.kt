@@ -161,8 +161,9 @@ internal class NameIndex<T> private constructor(byName: Map<String, List<T>>) {
          */
         fun of(table: DefinitionTable): NameIndex<Map.Entry<NameArity, DefinitionTable.Entry>> =
             tables.computeIfAbsent(table) {
-                val throughDefaults = it.entries.flatMapTo(HashSet()) { (nameArity, entry) ->
-                    DefinitionTable.defaultArities(nameArity.arity, entry.defaults).map { arity -> NameArity(nameArity.name, arity) }
+                val throughDefaults = it.entries.keys.flatMapTo(HashSet()) { nameArity ->
+                    DefinitionTable.defaultArities(nameArity.arity, it.declaring(nameArity)!!.defaults)
+                        .map { arity -> NameArity(nameArity.name, arity) }
                 }
 
                 of(it.entries.entries.filterNot { (nameArity, entry) -> entry.default && nameArity in throughDefaults }) { (nameArity, _) ->

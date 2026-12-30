@@ -169,13 +169,15 @@ internal object UseSymbols {
     /**
      * The Symbols of each of [found] at the arity beside it, none where that is `null`, as [mark] gives them; or, with none,
      * its [placed] Symbol. An atom that names definitions gives one, however many clauses its macro writes, as Go To lands
-     * on the atom.
+     * on the atom, and a head gives one, however many copies of a module a `use` puts it in and arities it declares.
      */
     @RequiresReadLock
     private inline fun symbols(found: List<Pair<Found, Int?>>, mark: (Found, Symbol) -> Symbol): List<Symbol> =
-        found.distinctBy { it.first.head.namedBy ?: it }.flatMap { (each, arity) ->
-            arity?.let { symbols(each, it).map { symbol -> mark(each, symbol) }.ifEmpty { placed(each) } }.orEmpty()
-        }
+        found
+            .distinctBy { (each, arity) -> each.head.namedBy ?: listOf(each.element, each.head.written, arity) }
+            .flatMap { (each, arity) ->
+                arity?.let { symbols(each, it).map { symbol -> mark(each, symbol) }.ifEmpty { placed(each) } }.orEmpty()
+            }
 
     /**
      * The Symbol of [found], which has none of its own, where it is placed: Go To lands on the atom that names it, else on
@@ -198,7 +200,8 @@ internal object UseSymbols {
         }
 
     /** Whether [use] is written in the module it names, so it reaches that module's definitions as a local call does. */
-    private fun writtenIn(use: Use.Link): Boolean = use.entrance == use.context || use.entrance == linkModule(use.context)
+    private fun writtenIn(use: Use.Link): Boolean =
+        use.entrance != null && (use.entrance == use.context || use.entrance == linkModule(use.context))
 
     /**
      * The module a link in [context]'s documentation is written in: [context] itself where it is a module, as for a

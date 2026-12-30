@@ -34,7 +34,9 @@ import org.elixir_lang.declaration.Uncertain
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.Visible
 import org.elixir_lang.declaration.WrittenName
+import org.elixir_lang.declaration.declaringModuleName
 import org.elixir_lang.declaration.isBodyArgument
+import org.elixir_lang.declaration.moduleCopy
 import org.elixir_lang.declaration.placedIn
 import org.elixir_lang.errorreport.Logger
 import org.elixir_lang.expander.LexicalAliases
@@ -75,6 +77,8 @@ import org.elixir_lang.reference.resolver.Callable
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
 import org.elixir_lang.structure_view.element.Delegation
 import org.jetbrains.annotations.TestOnly
+import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -99,7 +103,8 @@ object LegacyWalkSource : CandidateSource {
             // A tag names what is reached from its entrance, imported or not.
             is Use.Tag -> walk(use.entrance, use.name, use.arity, incompleteCode).flatMap { found(it, use, remote) }
             // A link names what is reached from its entrance, as a tag does.
-            is Use.Link -> walk(use.entrance, use.name, use.arity, incompleteCode).flatMap { found(it, use, remote) }
+            is Use.Link ->
+                use.entrance?.let { walk(it, use.name, use.arity, incompleteCode) }.orEmpty().flatMap { found(it, use, remote) }
             is Use.Remote ->
                 use.module
                     .maybeModularNameToModulars(use.atom.containingFile, useCall = null, incompleteCode = false)
@@ -141,18 +146,29 @@ object LegacyWalkSource : CandidateSource {
 
     /**
      * [found] with one find per written head: where routes reach the same head, as an `import` of a module inside it
-     * and the module's own body do, the first admitted, else the first. A delegation target stays for pairing.
+     * and the module's own body do, the first admitted, else the first. A `use` puts the head in each copy of a module
+     * that has it, and each copy keeps a find, as another definition may override it there. A delegation target stays for
+     * pairing.
      */
     private fun onePerHead(found: List<Found>): List<Found> {
         if (found.size < 2) return found
 
-        val kept = found
-            .filterNot { it.candidate.reach.delegationTarget }
-            .groupBy(::writtenHead)
-            .mapValues { (_, routes) -> Resolver.preferValid(routes) { it.candidate.applicability.admitted }.first() }
+        fun first(routes: List<Found>): Found = Resolver.preferValid(routes) { it.candidate.applicability.admitted }.first()
 
         // By identity: a `Found` is a data class, so routes equal by value would all match an `==` test.
-        return found.filter { it.candidate.reach.delegationTarget || kept[writtenHead(it)] === it }
+        val kept = Collections.newSetFromMap(IdentityHashMap<Found, Boolean>())
+        found.filterNot { it.candidate.reach.delegationTarget }.groupBy(::writtenHead).values.forEach { routes ->
+            // Its copy is a walk up the PSI, which one route alone doesn't need.
+            if (routes.size == 1) {
+                kept += routes.single()
+            } else {
+                val module = first(routes).declaringModuleName()
+
+                routes.filter { it.declaringModuleName() == module }.groupBy(Found::moduleCopy).values.mapTo(kept, ::first)
+            }
+        }
+
+        return found.filter { it.candidate.reach.delegationTarget || it in kept }
     }
 
     /** The head [found] is a find of: its element and the declaration there. */
@@ -160,15 +176,17 @@ object LegacyWalkSource : CandidateSource {
 
     /**
      * [found] with each delegation target's [Found.delegatedThrough]: the head of the delegation the use reached it
-     * through, the first `defdelegate` in its `via`, as the walk found that delegation. The walk finds one candidate
-     * for each declaring element, so the first found at that element is the delegation.
+     * through, the first `defdelegate` in its `via`, as the walk found that delegation. Where a `use` puts it in several
+     * copies of a module, it is the find the target's own `via` places.
      */
     private fun delegatedThrough(found: List<Found>): List<Found> {
-        val heads = found.filterNot { it.candidate.reach.delegationTarget }.distinctBy(Found::element).associate { it.element to it.head }
+        val heads = found.filterNot { it.candidate.reach.delegationTarget }.groupBy(Found::element, Found::head)
 
         return found.map { target ->
             if (target.candidate.reach.delegationTarget) {
-                target.copy(delegatedThrough = target.via.firstOrNull { Delegation.`is`(it) }?.let { heads[it] })
+                val delegations = target.via.firstOrNull { Delegation.`is`(it) }?.let(heads::get).orEmpty()
+
+                target.copy(delegatedThrough = delegations.firstOrNull { it.placedBy in target.via } ?: delegations.firstOrNull())
             } else {
                 target
             }

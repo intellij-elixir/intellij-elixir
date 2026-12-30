@@ -1017,7 +1017,7 @@ internal class ProjectModules(private val project: Project) {
                     observer.entering(node, state, env)
                 }
 
-                override fun placed(node: ElixirAst.Call, place: Place.Written, body: Place.Written?, env: Env) {
+                override fun placed(node: ElixirAst, place: Place.Written, body: Place.Written?, env: Env) {
                     quoted?.placed(node, place, body, env)
                     observer.placed(node, place, body, env)
                 }

@@ -102,7 +102,7 @@ object BeamDocsHelper {
                             }
                             val entries = documentation?.docs
                                 ?.documentedNamed(kindForElement(element), name)
-                                ?.mapNotNull { entry(reader, module, name, it)?.takeIf { entry -> visible(entry, own) } }
+                                ?.mapNotNull { entry(reader, element, module, name, it)?.takeIf { entry -> visible(entry, own) } }
                                 .orEmpty()
 
                             entries.takeIf(List<*>::isNotEmpty)?.let { FetchedDocs.Arities(module, it) }
@@ -122,7 +122,7 @@ object BeamDocsHelper {
             used = own != null && entry.full == own.arity
         )
 
-    private fun entry(reader: BeamReader, module: String, name: String, documented: Documented): FetchedDocs.Arities.Entry? {
+    private fun entry(reader: BeamReader, element: PsiElement, module: String, name: String, documented: Documented): FetchedDocs.Arities.Entry? {
         val signatures = signatures(documented)
         val deprecated = documented.deprecated()
         val doc = documented.doc
@@ -140,7 +140,8 @@ object BeamDocsHelper {
                     // The chunk holds no head as written; the decompiled source does, and it is read first.
                     heads = emptyList(),
                     titles = signatures
-                )
+                ),
+                declaredBy = setOf(element.containingFile)
             )
         } else {
             null

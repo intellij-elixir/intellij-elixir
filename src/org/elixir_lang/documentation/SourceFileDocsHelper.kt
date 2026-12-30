@@ -156,7 +156,7 @@ object SourceFileDocsHelper {
         val name = DeclaringForm.shapedForm(declaring)?.let { declaredFunction(declaring, it) }?.declaration?.name ?: return null
         val modular = enclosingModularMacroCall(declaring) ?: return null
 
-        return defined(modular, name, 0).firstOrNull { it.head.placed && it.head.placedBy == declaring }
+        return defined(modular, null, name, 0).firstOrNull { it.head.placed && it.head.placedBy == declaring }
     }
 
     /** The form the documentation's source declares [call] with, where it declares a function: a `def*` clause, a `defdelegate`, a `defexception`, an EEx function or an embed. */
@@ -215,7 +215,8 @@ object SourceFileDocsHelper {
 
             FetchedDocs.Arities.Entry(
                 function.map { it.arities }.distinct(),
-                documentation.copy(titles = titles)
+                documentation.copy(titles = titles),
+                declaredBy = function.mapTo(HashSet()) { it.call }
             )
         }
 
@@ -249,7 +250,11 @@ object SourceFileDocsHelper {
         @RequiresReadLock
         fun documentation(function: List<Written>, targetHasDocs: () -> Boolean = { false }): FetchedDocs.FunctionOrMacroDocumentation {
             val kept = replaced.of(function)
-            val documentation = kept.then(function, function.map(Written::documentation).reduce(FetchedDocs.FunctionOrMacroDocumentation::merge)).documentation
+            val standing = function.standingDocs
+            val written = function
+                .map { if (it in standing) it.documentation else it.documentation.copy(doc = null) }
+                .reduce(FetchedDocs.FunctionOrMacroDocumentation::merge)
+            val documentation = kept.then(function, written).documentation
             val callbacks = implementedCallbacks(function).groupBy { it }.map { (callback, declared) -> callback to documentedCallback(declared.mapNotNull(::attribute))?.second }
             val hides = kept.hides(function)
             val standIn = if (hides.standsIn) {
@@ -285,7 +290,7 @@ object SourceFileDocsHelper {
             // A placed head's call isn't its clause: it may be the macro that defines it, with a callback of its own.
             .filterNot { it.found.head.placed }
             .distinctBy { FunctionSymbol.defaultsClauses(it.call) }
-            .flatMap { CallbackImplementation.implementedCallbacks(it.call, within = placingCall(it.found.head.placedBy, it.call)) }
+            .flatMap { CallbackImplementation.implementedCallbacks(it.call, within = it.placing) }
 
     /** The `@callback` that declares [callback]. */
     @RequiresReadLock
@@ -341,7 +346,7 @@ object SourceFileDocsHelper {
     /**
      * What Elixir's docs row holds of the definitions a function replaced, taken in definition order: each one's doc,
      * `@doc false` included, where it writes one, else the earlier's, and its metadata over the earlier's
-     * (`Module.compile_doc/6`). [hiding] is what hides the function so far, [unknown] whether what was replaced is not
+     * (`Module.compile_doc`). [hiding] is what hides the function so far, [unknown] whether what was replaced is not
      * known, and [unread] whether a definition's doc is not, so that a doc it may write is not read as none.
      */
     internal class Kept(
@@ -363,11 +368,11 @@ object SourceFileDocsHelper {
             )
 
         /**
-         * What hides [function], replacing these: its own `@doc false`, or no doc of its own where these are hidden, or a
-         * clause injected into it is, as only the function's own `@doc` replaces it; else, with no doc written or kept, a
-         * truthy `@impl`, or a name with a leading underscore (`Module.compile_doc/6`); else, with a kept doc unread, what
-         * the expansion recorded of [function], whose own docs are known. Nothing where it is not hidden, or a doc it may
-         * write is unknown, and for a private function, which Elixir's docs don't hold.
+         * What hides [function], replacing these: an `@doc false` that [stands][standingDocs], or no doc of its own
+         * where it or these are hidden; else, with no doc written or kept, a truthy `@impl`, or a name
+         * with a leading underscore (`Module.compile_doc`); else, with a kept doc unread, what the expansion recorded
+         * of [function], whose own docs are known. Nothing where it is not hidden, or a doc it may write is unknown,
+         * and for a private function, which Elixir's docs don't hold.
          *
          * A callback's docs may stand in where no doc is written, kept or unread, unless its own `@doc false` hides it. A
          * kept doc that is unread is none where the expansion recorded what Elixir keeps for [function] as hidden.
@@ -380,8 +385,8 @@ object SourceFileDocsHelper {
             val hasNone = writesNone && documentation.doc == null && (!unread || recordedHidden) && function.all { it.docKnown }
 
             return Hides(
-                own ?: if (writesNone) {
-                    hiding ?: function.firstNotNullOfOrNull { it.hiding } ?: implicitly(function) ?: Hiding.UNSTATED.takeIf { recordedHidden && hasNone }
+                function.standingDocs.firstOrNull(Written::writesFalse)?.hiding ?: if (writesNone) {
+                    own ?: hiding ?: implicitly(function) ?: Hiding.UNSTATED.takeIf { recordedHidden && hasNone }
                 } else {
                     null
                 },
@@ -416,8 +421,8 @@ object SourceFileDocsHelper {
      */
     @RequiresReadLock
     private fun kept(own: Found, name: String): Replaced {
-        val modular = Documented.copy(own) ?: return Replaced.NONE
-        val replaced = sourceFor(Feature.DOCUMENTATION).replaced(modular, name)
+        val modular = Documented.modular(own) ?: return Replaced.NONE
+        val replaced = sourceFor(Feature.DOCUMENTATION).replaced(modular, own.declaringModuleName(), name)
             ?: return if (usesAnother(modular)) Replaced.UNKNOWN else Replaced.NONE
 
         return Replaced(
@@ -433,11 +438,34 @@ object SourceFileDocsHelper {
     /** Whether one of a function's declarations is public, as its module's docs hold only those. */
     private val List<Written>.exported: Boolean get() = any { Reach.OWN.exports(it.declaration.capabilities) }
 
-    /** Whether a call placed it in the module, as a `use` or another macro's does what it injects. */
-    private val Found.injected: Boolean get() = head.placedBy.let { it != null && it != element }
+    /**
+     * Whether another call placed it, as a `use` or another macro's does what it injects, so other modules may hold
+     * copies of it.
+     */
+    private val Found.mayHaveCopies: Boolean get() = head.placedBy.let { it != null && it != element }
 
-    /** The declarations of a function that no call placed, else, where it has none, all of them. */
-    private val List<Written>.own: List<Written> get() = filterNot { it.found.injected }.ifEmpty { this }
+    /** The declarations of a function that its module writes itself, else, where it has none, all of them. */
+    private val List<Written>.own: List<Written>
+        @RequiresReadLock
+        get() = filter { it.placing == it.call }.ifEmpty { this }
+
+    /**
+     * The declarations of a function whose `@doc`, a text or `false`, Elixir may keep: each replaces an earlier one's
+     * (`Module.compile_doc`), but where only one of the two runs.
+     */
+    private val List<Written>.standingDocs: List<Written>
+        @RequiresReadLock
+        get() = filter { it.documentation.doc != null || it.writesFalse }.let { writers ->
+            writers.filterIndexed { index, earlier -> writers.drop(index + 1).all { later -> inDifferentBranches(earlier, later) } }
+        }
+
+    /**
+     * Whether only one of [first] and [second] is defined, by the calls that place them, or their own where one call
+     * places both.
+     */
+    @RequiresReadLock
+    private fun inDifferentBranches(first: Written, second: Written): Boolean =
+        if (first.placing == second.placing) inDifferentBranches(first.call, second.call) else inDifferentBranches(first.placing, second.placing)
 
     /** Whether [modular] calls `use` itself: not a module nested in it, nor a `quote` in it. */
     @RequiresReadLock
@@ -456,7 +484,7 @@ object SourceFileDocsHelper {
         val minimum = listed.arity.arityInterval()?.minimum ?: return null
         val modular = enclosingModularMacroCall(declaring) ?: return null
         // The source need walk no further than the first arity a use could call, unless the code is incomplete.
-        val defined = defined(used?.let(Documented::copy) ?: modular, listed.name, minimum)
+        val defined = defined(used?.let(Documented::modular) ?: modular, used?.declaringModuleName(), listed.name, minimum)
         val (own, candidates) = finds(declaring, declaringForm, listed, used, defined) ?: return null
         val written = Documented.inCopyOf(own, candidates).mapNotNull { found ->
             ProgressManager.checkCanceled()
@@ -506,18 +534,18 @@ object SourceFileDocsHelper {
         // a stop does, and is that clause; past a stop the module may define nothing the source knows.
         if (used != null) return used to if (defined.any { it.element == used.element && it.head == used.head }) defined else defined + used
 
-        return (own(declaring, listed, defined)?.let { it to defined })
+        return own(declaring, listed, defined)?.let { ownAmong(it, defined) }
             ?: atHead(declaring, form, listed)?.let { atHead -> own(declaring, listed, atHead)?.let { ownAmong(it, atHead) } }
     }
 
     /**
-     * [own] with the finds at its head, [atHead]: where [own] is injected and those span several copies, as a head in a
-     * `quote` that modules inject with different definitions beside it, no copy's other definitions are the head's, so
-     * [own] is alone, in no module.
+     * [own] with the finds it is among, [atHead]: where [own] is another call's and those span several copies, as a
+     * head in a `quote` that modules inject with different definitions beside it, no copy's other definitions are the
+     * head's, so [own] is alone, in no module.
      */
     @RequiresReadLock
     private fun ownAmong(own: Found, atHead: List<Found>): Pair<Found, List<Found>> {
-        if (!own.injected || Documented.inCopyOf(own, atHead).size == atHead.size) return own to atHead
+        if (!own.mayHaveCopies || Documented.inCopyOf(own, atHead).size == atHead.size) return own to atHead
         val alone = own.copy(head = own.head.copy(module = null))
 
         return alone to listOf(alone)
@@ -547,12 +575,13 @@ object SourceFileDocsHelper {
     }
 
     /**
-     * What the documentation source finds [modular], a module, defines of [name], at every arity, as a link to it at
-     * [arity] written in it would name them: what the module holds, or the name index finds, and not what it imports.
+     * What the documentation source finds [modular], as [module], its index name where that is known, defines of
+     * [name], at every arity, as a link to it at [arity] written in it would name them: what the module holds, or the
+     * name index finds, and not what it imports.
      */
     @RequiresReadLock
-    private fun defined(modular: PsiElement, name: String, arity: Int): List<Found> =
-        Resolved.candidates(Use.link(modular, modular, name, arity), incompleteCode = true, feature = Feature.DOCUMENTATION, among = Resolved::inModule)
+    private fun defined(modular: PsiElement, module: String?, name: String, arity: Int): List<Found> =
+        Resolved.candidates(Use.link(modular, modular, name, arity, module), incompleteCode = true, feature = Feature.DOCUMENTATION, among = Resolved::inModule)
 
     /**
      * [found] as one declaration [Written] of the function named [name], documented in the module that declares it;
@@ -576,8 +605,7 @@ object SourceFileDocsHelper {
         val documentation = attributes.documentation(module, shownHead(call, form, head, name), arityDeclarations(call, declaration))
         val docFalse = Hiding.DOC_FALSE.takeIf { attributes.hidesDoc }
 
-        // A head a macro's quote writes takes the `@doc` above the macro's call, not one above itself.
-        if (found.recordedDoc != null && found.head.placedBy != call) {
+        if (found.recordedDoc is RecordedDoc.Text || (found.recordedDoc != null && found.head.placedBy != call)) {
             return recorded(found, form, arities, documentation, docFalse ?: Hiding.IMPL.takeIf { attributes.implemented == true } ?: Hiding.UNSTATED, attributes.implemented)
         }
 
@@ -637,9 +665,16 @@ object SourceFileDocsHelper {
 
         val declaration: Declaration get() = found.candidate.declaration
 
-        /** Whether it is a `defdelegate` that writes no doc, which links what it delegates to. */
+        /** Whether it is a `defdelegate` with no doc of its own, which links what it delegates to. */
         @get:RequiresReadLock
-        val linksTargets: Boolean get() = form == Form.DELEGATION && !writesDoc(call)
+        val linksTargets: Boolean get() = form == Form.DELEGATION && !writesDoc(found)
+
+        /** The call that places it in its module, its own where the module writes it. */
+        @get:RequiresReadLock
+        val placing: Call by lazy(LazyThreadSafetyMode.NONE) { placingCall(found.head.placedBy, call) }
+
+        val writesFalse: Boolean
+            get() = hiding == Hiding.DOC_FALSE || hiding != null && found.recordedDoc == RecordedDoc.Hidden
 
         /** Whether `defexception` defines it, not a declaration written in the module. */
         val generated: Boolean get() = form == Form.EXCEPTION
