@@ -5,6 +5,9 @@ import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.io.toNioPathOrNull
 import com.intellij.openapi.vfs.LocalFileSystem
 import org.elixir_lang.sdk.condition.SdkConditions
+import org.elixir_lang.sdk.condition.byName
+import org.elixir_lang.util.MOST_NAMED
+import org.elixir_lang.util.firstInSentence
 import java.nio.file.Path
 import kotlin.io.path.invariantSeparatorsPathString
 
@@ -36,11 +39,22 @@ internal data class ToolManagerActions(
     /** The versions every module of [pins] pins, or null where they differ or none pins any. */
     val agreedVersions: String? get() = pins.values.agreedOnVersions?.versionsText
 
-    /** What each module pins, when a tool manager is still to be chosen and the modules' pins differ. */
+    /**
+     * What each module pins, when a tool manager is still to be chosen and the modules' pins differ; of more than
+     * [MOST_NAMED] modules, what most of them pin, and which pin other versions.
+     */
     val difference: String?
         get() {
             if (use != ToolManagerUse.Undecided || pins.isEmpty() || agreedVersions != null) return null
-            return "${pins.values.first().displayName} specifies different versions for them: ${pins.entries.joinToString("; ") { (module, pins) -> "$module ${pins.versionsText}" }}."
+            val specifies = "${pins.values.first().displayName} specifies"
+            if (pins.size <= MOST_NAMED) {
+                return "$specifies different versions for them: ${pins.entries.joinToString("; ") { (module, pins) -> "$module ${pins.versionsText}" }}."
+            }
+            val byVersions = pins.entries.groupBy { it.value.versions }.values
+                .sortedWith(compareByDescending<List<Map.Entry<String, ToolManagerVersions>>> { it.size }.then(byName { it.first().key }))
+            val (most, others) = byVersions.first() to byVersions.drop(1)
+            return "$specifies ${most.first().value.versionsText} for them, but " +
+                others.joinToString("; ", postfix = ".") { "${it.first().value.versionsText} for ${it.map { (module, _) -> module }.firstInSentence()}" }
         }
 
     companion object {

@@ -944,6 +944,39 @@ class SdkNoticesTest : HeavyTestCase() {
         assertEquals(listOf(listOf(alpha, hub)), chooser.chooserAsked)
     }
 
+    /** Modules "m01" and on, [count] of them. */
+    private fun modules(count: Int): List<Module> = (1..count).map { elixirModule("m%02d".format(it)) }
+
+    fun testElixirSdkNotValidNamesFiveModules() {
+        modules(5)
+        rescan()
+
+        assertEquals(listOf("m01, m02, m03, m04 and m05 have no Elixir SDK."), shown().single().lines)
+    }
+
+    fun testElixirSdkNotValidCountsASixthModuleWhateverItsReason() {
+        val modules = modules(12)
+        modules.drop(6).forEach { namingMissing(it, "Elixir 1.19.5") }
+        rescan()
+
+        assertEquals(
+            listOf(
+                "m01, m02, m03, m04, m05 and 1 more have no Elixir SDK.",
+                "m07, m08, m09, m10, m11 and 1 more use Elixir SDK 'Elixir 1.19.5', which doesn't exist on this machine.",
+            ),
+            shown().single().lines,
+        )
+    }
+
+    fun testElixirSdkNotValidOfManyModulesNamesFiveAndItsLinkActsOnAll() {
+        val modules = modules(62)
+        rescan()
+
+        assertEquals(listOf("m01, m02, m03, m04, m05 and 57 more have no Elixir SDK."), shown().single().lines)
+        click(posted().single(), CHOOSE_ELIXIR_SDK, project)
+        assertEquals(listOf(modules), chooser.chooserAsked)
+    }
+
     fun testChooseElixirSdkFocusesTheNewestMadeModule() {
         val folder = tempDir.createVirtualDir()
         PsiTestUtil.addContentRoot(elixirModule("hub"), folder)

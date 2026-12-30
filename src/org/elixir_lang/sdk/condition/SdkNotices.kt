@@ -70,6 +70,7 @@ import org.elixir_lang.tool_manager.providesEnvironment
 import org.elixir_lang.tool_manager.toolManager
 import org.elixir_lang.util.ElixirCoroutineService
 import org.elixir_lang.util.WriteActions
+import org.elixir_lang.util.firstInSentence
 import org.elixir_lang.util.inSentence
 import java.awt.Component
 import java.nio.file.Path
@@ -253,12 +254,13 @@ internal fun SdkRefusal.sentenceIn(notices: List<Notice>): String {
 }
 
 private fun elixirLine(reason: ElixirReason, modules: List<String>): String {
-    val subject = modules.inSentence()
+    val subject = modules.firstInSentence()
     val uses = if (modules.size == 1) "uses" else "use"
+    val noSdk = noSdk(subject, modules.size, "Elixir")
 
     return when (reason) {
-        is ElixirReason.Deleted -> "Elixir SDK '${reason.name}' was deleted. ${noSdk(modules, "Elixir")}"
-        ElixirReason.None -> noSdk(modules, "Elixir")
+        is ElixirReason.Deleted -> "Elixir SDK '${reason.name}' was deleted. $noSdk"
+        ElixirReason.None -> noSdk
         is ElixirReason.NotFound -> "$subject $uses Elixir SDK '${reason.name}', which doesn't exist on this machine."
         is ElixirReason.HomeGone -> "$subject $uses Elixir SDK '${reason.sdk}', " +
             when {
@@ -303,13 +305,13 @@ private sealed class ErlangReason(val order: Int) {
 /** An [elixirSdk] the "Erlang SDK missing" notice names, for [reason]. */
 private data class ErlangMember(val reason: ErlangReason, val elixirSdk: String)
 
-/** "[holders] has no <[language]> SDK.", or "have" for several. */
-private fun noSdk(holders: List<String>, language: String): String =
-    "${holders.inSentence()} ${if (holders.size == 1) "has" else "have"} no $language SDK."
+/** "[subject] has no <[language]> SDK.", or "have" where it is [count] holders. */
+private fun noSdk(subject: String, count: Int, language: String): String =
+    "$subject ${if (count == 1) "has" else "have"} no $language SDK."
 
 private fun erlangLine(reason: ErlangReason, elixirSdks: List<String>): String =
     when (reason) {
-        is ErlangReason.Deleted -> "Erlang SDK '${reason.name}' was deleted. ${noSdk(elixirSdks, "Erlang")}"
+        is ErlangReason.Deleted -> "Erlang SDK '${reason.name}' was deleted. ${noSdk(elixirSdks.inSentence(), elixirSdks.size, "Erlang")}"
         is ErlangReason.Refused -> erlangLine(reason.reason, elixirSdks)
     }
 
@@ -317,7 +319,7 @@ private fun erlangLine(reason: NoErlangSdk.Reason, elixirSdks: List<String>): St
     val subject = elixirSdks.inSentence()
 
     return when (reason) {
-        NoErlangSdk.Reason.Unpaired -> noSdk(elixirSdks, "Erlang")
+        NoErlangSdk.Reason.Unpaired -> noSdk(subject, elixirSdks.size, "Erlang")
         is NoErlangSdk.Reason.NotFound -> "$subject's Erlang SDK '${reason.erlang}' doesn't exist."
         is NoErlangSdk.Reason.FilesGone -> "$subject's Erlang SDK '${reason.erlang}' has no files" +
             when {
