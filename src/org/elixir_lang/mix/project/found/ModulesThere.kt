@@ -116,6 +116,13 @@ internal class ModulesThere(
     }
 }
 
+/** Those of [folders] with an Elixir module, as [project] is saved. */
+@RequiresReadLock
+internal fun withElixirModule(project: Project, folders: Collection<VirtualFile>): Set<VirtualFile> {
+    val there = HeldModules(ModuleManager.getInstance(project).modules.toList()).there(missingFiles = emptyMap())
+    return folders.filterTo(LinkedHashSet()) { there.at(it) == ModuleThere.Elixir }
+}
+
 /**
  * The modules of [apps], none of which has an Elixir one: a module that [there] has at an app's root gets the facet and the
  * Mix folders' marks, an empty one is made again as the app's, and each other app's is made in [handedModel] or else the

@@ -18,7 +18,6 @@ import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.elixir_lang.mix.Project.elixirRootsOf
 import org.elixir_lang.mix.Project.findOtpApps
 import org.elixir_lang.mix.Project.findOtpAppsBeside
 import org.elixir_lang.mix.Project.saveModules
@@ -126,8 +125,8 @@ internal class FoundProjects(private val project: Project) {
         if (changes == null) {
             seen.seed(folders)
         } else {
-            val elixirRootsNow = elixirRoots()
-            seen.record(folders.filter { it in elixirRootsNow || isSeeded && it in new })
+            val haveModule = ReadAction.computeBlocking<Set<VirtualFile>, Throwable> { withElixirModule(project, folders) }
+            seen.record(folders.filter { it in haveModule || isSeeded && it in new })
         }
         return wanted.map(OtpApp::root)
     }
@@ -143,8 +142,6 @@ internal class FoundProjects(private val project: Project) {
             for ((app, root) in roots) ElixirSdkAssignment.copyRoot(app, ElixirSdkAssignment.entry(root))
         }
     }
-
-    private fun elixirRoots(): Set<VirtualFile> = ReadAction.computeBlocking<Set<VirtualFile>, Throwable> { elixirRootsOf(project) }
 
     private fun modules(): List<Module> = ModuleManager.getInstance(project).modules.toList()
 

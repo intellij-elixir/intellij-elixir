@@ -50,9 +50,6 @@ class UmbrellasTest : HeavyTestCase() {
     private fun umbrella(body: String = UMBRELLA) =
         writeMixExs(hubFolder, body).also { PsiDocumentManager.getInstance(project).commitAllDocuments() }
 
-    /** A module [name] whose folder is [folder]. */
-    private fun moduleAt(name: String, folder: VirtualFile): Module = elixirModule(name).also { PsiTestUtil.addContentRoot(it, folder) }
-
     /** A module [name] whose folder is [path] under [parent], the umbrella's by default, holding a `mix.exs` when [mixExs]. */
     private fun app(name: String, path: String = "apps/$name", mixExs: Boolean = true, parent: VirtualFile = hubFolder): Module =
         moduleAt(name, stageApp(parent, name, path, mixExs))

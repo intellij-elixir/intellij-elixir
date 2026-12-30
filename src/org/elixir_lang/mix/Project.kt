@@ -535,13 +535,10 @@ object Project {
             .any { above -> Umbrellas.ownDepsPathsOf(above).any { Umbrellas.isAtOrUnder(folder.path, it) } }
 
     /** The content roots of [project]'s Elixir modules. */
-    @RequiresReadLock
-    internal fun elixirRootsOf(project: Project): Set<VirtualFile> =
-        ModuleManager.getInstance(project).modules.filter { it.isElixirModule() }.flatMapTo(HashSet()) { it.validContentRoots() }
-
-    /** [elixirRootsOf] in a read action of its own. */
     private fun elixirContentRoots(project: Project): Set<VirtualFile> =
-        ReadAction.nonBlocking(Callable { elixirRootsOf(project) }).executeSynchronously()
+        ReadAction.nonBlocking(
+            Callable { ModuleManager.getInstance(project).modules.filter { it.isElixirModule() }.flatMapTo(HashSet()) { it.validContentRoots() } },
+        ).executeSynchronously()
 
     /**
      * Which folders under [root] hold no Mix project of their own, so a scan stops at them. [root] itself is never asked
