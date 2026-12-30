@@ -75,9 +75,9 @@ internal class PackageManager : org.elixir_lang.PackageManager {
 private const val DEPS_TIMEOUT_MS = 120_000
 
 /**
- * Runs [handler]'s process to completion, destroying it on timeout or once the calling thread's progress is cancelled -
- * under `coroutineToIndicator`, once the calling coroutine is, such as by its project closing - and then rethrowing
- * that cancellation.
+ * Runs [handler]'s process to completion, destroying it on timeout (none for 0) or once the calling thread's progress
+ * is cancelled - under `coroutineToIndicator`, once the calling coroutine is, such as by its project closing - and then
+ * rethrowing that cancellation.
  */
 internal fun waitForOutput(handler: CapturingProcessHandler, timeoutMs: Int): ProcessOutput {
     val indicator = ProgressManager.getGlobalProgressIndicator() ?: EmptyProgressIndicator()

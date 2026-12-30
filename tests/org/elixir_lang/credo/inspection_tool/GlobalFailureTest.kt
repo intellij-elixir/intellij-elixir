@@ -8,9 +8,12 @@ import com.intellij.testFramework.VfsTestUtil
 import org.elixir_lang.expander.LegSdk
 import org.elixir_lang.junit.capturedNotifications
 import org.elixir_lang.junit.logs.expectWarnings
+import org.elixir_lang.new_project_wizard.cancelsMix
 import org.elixir_lang.sdk.condition.InspectionTestCase
+import org.elixir_lang.sdk.condition.on
+import java.nio.file.Files
 
-/** What a `mix credo` that failed says of itself: one line, in a notice and beside the results. */
+/** What a `mix credo` that failed says of itself: one line, in a notice and beside the results. A cancelled one says nothing. */
 class GlobalFailureTest : InspectionTestCase() {
     fun testADependencyThatDoesNotCompileIsSaidByItsError() = assertEquals(
         "** (CompileError) lib/b_e.ex: cannot compile module B.E (errors have been logged)",
@@ -49,6 +52,22 @@ class GlobalFailureTest : InspectionTestCase() {
         val notice = notices.single { it.title == "Credo inspection failed in 1 working directory" }
         val shown = StringUtil.removeHtmlTags(notice.content).trimEnd()
         assertTrue(shown, shown.endsWith("- ${root.path}: ** (RuntimeError) got <name> & </name>"))
+    }
+
+    fun testCancelStopsCredoAndTheInspectionAndSaysNothing() {
+        val modules = listOf(app("alpha"), app("beta"))
+        val roots = modules.map { ModuleRootManager.getInstance(it).contentRoots.single() }
+        for ((module, root) in modules.zip(roots)) {
+            VfsTestUtil.createFile(root, "lib/${module.name}.ex", "Process.sleep(15_000)\nFile.write!(\"finished\", \"\")\n")
+        }
+        on(modules.last(), LegSdk.heldUntil(modules.first(), testRootDisposable))
+        val ended = cancelsMix("mix credo", testRootDisposable)
+
+        val notices = capturedNotifications(project) { inspectCancelled(Global::class) }.filter { "Credo" in it.title }
+
+        assertEquals("runs ${ended()}", 1, ended().size)
+        assertEmpty("runs that weren't stopped", roots.filter { Files.exists(it.toNioPath().resolve("finished")) })
+        assertEmpty(notices.map { it.content })
     }
 
     private fun failureLine(stdout: String, stderr: String): String =

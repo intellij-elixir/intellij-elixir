@@ -4,7 +4,6 @@ import com.intellij.analysis.AnalysisScope
 import com.intellij.codeInspection.*
 import com.intellij.execution.ExecutionException
 import com.intellij.execution.process.ProcessOutput
-import com.intellij.execution.util.ExecUtil
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.ApplicationManager
@@ -32,7 +31,9 @@ import org.elixir_lang.mix.mixMessage
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.mix.stripColor
 import org.elixir_lang.mix.sync.MixEventClassifier
+import org.elixir_lang.mix.waitForOutput
 import org.elixir_lang.mixContentRoots
+import org.elixir_lang.run.ElixirCapturingProcessHandler
 import org.elixir_lang.sdk.condition.SdkRefusals
 import org.elixir_lang.sdk.condition.SdkRefused
 import org.elixir_lang.trust.ProjectProcesses
@@ -281,27 +282,20 @@ internal class Global : GlobalInspectionTool() {
                         )
                     }
 
-                    return ExecUtil.execAndGetOutput(commandLine)
+                    return waitForOutput(ElixirCapturingProcessHandler(commandLine), 0)
                 }
             })
 
         if (LOG.isDebugEnabled) {
             LOG.debug(
                 "Credo process completed workingDirectory='${workingDirectory}' exitCode=${processOutput.exitCode} " +
-                    "stdoutLines=${processOutput.stdoutLines.size} stderrLines=${processOutput.stderrLines.size} " +
-                    "timeout=${processOutput.isTimeout} cancelled=${processOutput.isCancelled}"
+                    "stdoutLines=${processOutput.stdoutLines.size} stderrLines=${processOutput.stderrLines.size}"
             )
         }
 
         val stdout = processOutput.stdout.stripColor()
         val stderr = processOutput.stderr.stripColor()
         val combinedOutput = listOf(stdout, stderr).filter { it.isNotBlank() }.joinToString("\n")
-
-        if (processOutput.isCancelled || processOutput.isTimeout) {
-            return CredoRunOutcome(
-                failureSummary = processOutput.failureLine("Credo process did not complete.")
-            )
-        }
 
         if (stderr.isNotEmpty()) {
             LOG.warn("Credo STDERR:\n$stderr")

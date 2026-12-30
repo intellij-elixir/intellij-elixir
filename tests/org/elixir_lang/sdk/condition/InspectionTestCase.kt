@@ -3,8 +3,12 @@ package org.elixir_lang.sdk.condition
 import com.intellij.analysis.AnalysisScope
 import com.intellij.codeInspection.GlobalInspectionTool
 import com.intellij.codeInspection.InspectionEP
+import com.intellij.codeInspection.ex.GlobalInspectionContextBase
 import com.intellij.codeInspection.ex.GlobalInspectionToolWrapper
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.module.Module
+import com.intellij.openapi.progress.ProgressManagerListener
+import com.intellij.openapi.progress.Task
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.testFramework.InspectionTestUtil
 import com.intellij.testFramework.PsiTestUtil
@@ -18,6 +22,8 @@ import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.mix.maskMixPackageManager
 import org.elixir_lang.mix.project._import.mixExs
 import org.elixir_lang.package_manager.DepsStatusResult
+import org.elixir_lang.sdk.SdkFixtures
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.reflect.KClass
 
@@ -53,12 +59,32 @@ abstract class InspectionTestCase : HeavyTestCase() {
 
     /** Inspect Code over the project with only [tools] enabled, [runs] times in the same results, as Rerun does. */
     protected fun inspect(vararg tools: KClass<out GlobalInspectionTool>, runs: Int = 1) {
-        val wrappers = tools.map { tool ->
-            GlobalInspectionToolWrapper(InspectionEP.GLOBAL_INSPECTION.extensionList.single { it.implementationClass == tool.java.name })
-        }
+        val wrappers = tools.map(::wrapper)
         val scope = AnalysisScope(project)
         val context = createGlobalContextForTool(scope, project, wrappers)
 
         repeat(runs) { InspectionTestUtil.runTool(wrappers.first(), scope, context) }
     }
+
+    /** Inspect Code over the project with only [tool] enabled, where the test cancels it: [inspect] waits for a finish that never comes. */
+    protected fun inspectCancelled(tool: KClass<out GlobalInspectionTool>) {
+        val scope = AnalysisScope(project)
+        val ended = AtomicBoolean()
+        // Internal: nothing public tells of a cancelled inspection's end.
+        ApplicationManager.getApplication().messageBus.connect(testRootDisposable).subscribe(
+            ProgressManagerListener.TOPIC,
+            object : ProgressManagerListener {
+                override fun afterTaskFinished(task: Task) {
+                    if (task.javaClass.enclosingClass == GlobalInspectionContextBase::class.java) ended.set(true)
+                }
+            },
+        )
+
+        val context: GlobalInspectionContextBase = createGlobalContextForTool(scope, project, listOf(wrapper(tool)))
+        context.doInspections(scope)
+        SdkFixtures.waitUntil("the inspection ends", 60_000, ended::get)
+    }
+
+    private fun wrapper(tool: KClass<out GlobalInspectionTool>) =
+        GlobalInspectionToolWrapper(InspectionEP.GLOBAL_INSPECTION.extensionList.single { it.implementationClass == tool.java.name })
 }
