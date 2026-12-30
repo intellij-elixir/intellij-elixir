@@ -42,8 +42,11 @@ import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.beam.MacroNameArity
 import org.elixir_lang.beam.psi.BeamFileImpl
 import org.elixir_lang.declaration.NamedFunction
+import org.elixir_lang.expander.interpreter.ANY_STRUCT
 import org.elixir_lang.expander.interpreter.Declined
 import org.elixir_lang.expander.interpreter.Filename
+import org.elixir_lang.expander.interpreter.Unknown
+import org.elixir_lang.expander.interpreter.UnknownValue
 import org.elixir_lang.expander.interpreter.equal
 import org.elixir_lang.expander.interpreter.reserveBits
 import org.elixir_lang.facet.FacetModels
@@ -172,6 +175,7 @@ internal class ProjectModules(private val project: Project) {
     ): ReadClauses {
         val stamps = Stamps()
         var transient = Transient.NONE
+        val inPart = InPart()
         val choice = chosen(asker, atom, stamps) { transient = it }
 
         fun read(choice: Choice): ModuleClauses? =
@@ -181,8 +185,7 @@ internal class ProjectModules(private val project: Project) {
                     when (val copy = choice.copy) {
                         is Copy.Compiled -> compiledClauses(copy.virtualFile, inputs.level)
                         is Copy.Source if copy.virtualFile in inProgress -> {
-                            val running = runningAnswer(inProgress, copy.virtualFile, atom)
-                            transient = Transient(mapOf(copy.virtualFile to mapOf(atom to running)), false)
+                            val running = readRunning(asker, inProgress, copy.virtualFile, atom, inPart) { transient = it }
 
                             if (running == null) choice.whileRunning()?.let(::read) else null
                         }
@@ -190,6 +193,7 @@ internal class ProjectModules(private val project: Project) {
                         is Copy.Source -> {
                             val run = sourceClauses(copy, inputs, inProgress, memo)
                             transient = run.transient
+                            inPart.take(run.loaded.inPart)
                             stamps.addAll(run.loaded.stamps)
 
                             run.modules[atom] ?: if (run.loaded.answer(atom, choice.parents) == null) read(choice.fallingThrough()) else null
@@ -197,7 +201,7 @@ internal class ProjectModules(private val project: Project) {
                     }
             }
 
-        return ReadClauses(read(choice), stamps, transient)
+        return ReadClauses(read(choice), stamps, transient, inPart)
     }
 
     /** Where Elixir loads a module from for a file that asks. */
@@ -659,6 +663,7 @@ internal class ProjectModules(private val project: Project) {
     ): Looked {
         val stamps = Stamps()
         var transient = Transient.NONE
+        val inPart = InPart()
         val choice = chosen(asker, atom, stamps) { transient = it }
 
         fun answer(choice: Choice): Answer =
@@ -670,8 +675,7 @@ internal class ProjectModules(private val project: Project) {
                         is Copy.Compiled -> compiled(copy.virtualFile)
                         // Elixir loads each module as its own `defmodule` compiles, so one still compiling isn't loaded yet.
                         is Copy.Source if copy.virtualFile in inProgress -> {
-                            val running = runningAnswer(inProgress, copy.virtualFile, atom)
-                            transient = Transient(mapOf(copy.virtualFile to mapOf(atom to running)), false)
+                            val running = readRunning(asker, inProgress, copy.virtualFile, atom, inPart) { transient = it }
 
                             running ?: choice.whileRunning()?.let(::answer) ?: UNREADABLE
                         }
@@ -680,6 +684,7 @@ internal class ProjectModules(private val project: Project) {
                         is Copy.Source -> {
                             val (loaded, below) = loaded(copy, inputs, inProgress, memo)
                             transient = below
+                            inPart.take(loaded.inPart)
                             stamps.addAll(loaded.stamps)
 
                             loaded.answer(atom, choice.parents) ?: answer(choice.fallingThrough())
@@ -687,7 +692,7 @@ internal class ProjectModules(private val project: Project) {
                     }
             }
 
-        return Looked(answer(choice), stamps, transient)
+        return Looked(answer(choice), stamps, transient, inPart)
     }
 
     /**
@@ -1071,9 +1076,11 @@ internal class ProjectModules(private val project: Project) {
         // A re-read answer joins the one it supersedes, as the expansion used both.
         val used = ArrayList<Looked>()
         val transients = ArrayList<Transient>()
+        val shared = config?.shared ?: RunShared()
+        val took = shared.inPart::take
         // The config read the file's build runs after, whose follows loaded modules the file then sees. A read reads none.
         val buildRead by lazy(LazyThreadSafetyMode.NONE) {
-            if (config != null) null else readOf(written, buildTarget, inputs, stamps) { transients += it }
+            if (config != null) null else readOf(written, buildTarget, inputs, stamps) { transients += it }?.also { took(it.table.inPart) }
         }
         // Which copy the index holds of each module the read followed, asked once for its exports, struct and clauses.
         val copies = HashMap<String, Boolean?>()
@@ -1099,13 +1106,13 @@ internal class ProjectModules(private val project: Project) {
         }
         val ask = { atom: String ->
             seenFromRead(atom, false)?.module?.let { Answer(it.exports, it.struct) }
-                ?: looked[atom]
-                    ?.takeIf { it.transient.holdsWhile(within) }
-                    ?.answer
-                ?: lookup(file, atom, inputs, within, memo, config != null).also {
-                    looked[atom] = it
-                    used += it
-                }.answer
+                ?: (
+                    looked[atom]?.takeIf { it.transient.holdsWhile(within) }
+                        ?: lookup(file, atom, inputs, within, memo, config != null).also {
+                            looked[atom] = it
+                            used += it
+                        }
+                    ).also { took(it.inPart) }.answer
         }
         val top = Env.empty(inputs.level, inputs.kernel)
         val envs = if (records) EnvIndex(top) else null
@@ -1183,7 +1190,7 @@ internal class ProjectModules(private val project: Project) {
             os = inputs.os,
             buildTarget = buildTarget,
             config = config,
-            files = runFiles(written, inputs, within, memo, stamps, reading = config != null, script = buildTarget?.script == true, { buildRead }, fileReaders) { transients += it },
+            files = runFiles(written, inputs, within, memo, stamps, reading = config != null, script = buildTarget?.script == true, { buildRead }, fileReaders, took) { transients += it },
             unregistered = { atom ->
                 buildTarget?.app != null && unregisteredNames.getOrPut(atom) { unregistered(file, atom, stamps) { transients += it } }
             },
@@ -1201,9 +1208,11 @@ internal class ProjectModules(private val project: Project) {
                     clauses(file, atom, inputs, within, memo, config != null).also { read ->
                         stamps.addAll(read.stamps)
                         transients += read.transient
+                        took(read.inPart)
                     }.clauses
                 }
             },
+            shared = shared,
         )
         used.forEach { stamps.addAll(it.stamps) }
 
@@ -1213,7 +1222,8 @@ internal class ProjectModules(private val project: Project) {
         // A copy: the map's own keys would hold each reader's env for as long as [loaded] is.
         val read = HashSet(fileReaders.keys)
         val compiled = read.filterTo(HashSet()) { file -> fileReaders.getValue(file).any { it.compiles(envs) } }
-        val loaded = Loaded(inputs, modules, uncompiled, expansion.unfollowedRan, stamps, followedBy(expansion, modules), read, compiled)
+        val loaded =
+            Loaded(inputs, modules, uncompiled, expansion.unfollowedRan, stamps, followedBy(expansion, modules), read, compiled, shared.inPart.kept())
 
         val indexed = if (records) {
             Indexed(expansion, envs!!.apply { seal() }, receivers!!, lowering, quoted!!.apply { seal() }, fileReaders, results)
@@ -1271,7 +1281,7 @@ internal class ProjectModules(private val project: Project) {
      * read made expanding [file], a config file that counts or one a config [read] evaluates, is configured: Mix loads the
      * config before the dependencies' `.app` files. So is one made while a config file's expansion runs above [file]'s
      * ([inProgress]), which holds only while it runs. [stamps] gain what each answer read, and [transient] what holds
-     * only for this run: in dumb mode nothing can be read, and each answer is unreadable. Where an app has several
+     * only for this run: in dumb mode nothing can be read, and no answer is known. Where an app has several
      * `.app` copies, [asker] chooses among them as it does among a module's `.beam`s ([Module.loads]); it moves no other
      * answer.
      */
@@ -1328,23 +1338,41 @@ internal class ProjectModules(private val project: Project) {
             { app -> ConfigSettings.unread(project, app, config) },
             declaration,
         )
-        return AppEnv { app, key ->
-            when {
-                DumbService.isDumb(project) -> {
-                    transient(Transient.DUMB)
-                    AppEnvValue.Unreadable
-                }
-                read != null || file != null && scope.contains(file) || configRunning() -> AppEnvValue.Configured
-                compiling != null && app == "logger" && (key as? OtpErlangAtom)?.atomValue() == "compile_time_application" ->
-                    AppEnvValue.Declared(OtpErlangAtom(compiling))
-                else -> buildRead()?.table?.finished()?.let { table ->
-                    table.of(app, key) ?: AppEnv.declared(declaration(app), key)
-                } ?: env.of(app, key).also {
-                    // Whether a config file's call sets or writes a key rests on the module its expansion names, so on
-                    // what that expansion read.
-                    configFiles.forEach { file -> files[file]?.stamps?.takeIf { it.isCurrent() }?.let(stamps::addAll) }
+        return object : AppEnv {
+            override fun of(app: String, key: OtpErlangObject): AppEnvValue {
+                beforeTheTable()?.let { return AppEnvValue.Configured(it) }
+
+                return when {
+                    compiling != null && app == "logger" && (key as? OtpErlangAtom)?.atomValue() == "compile_time_application" ->
+                        AppEnvValue.Declared(OtpErlangAtom(compiling))
+                    else -> table()?.let { table ->
+                        AppEnv.of(table.of(app, key)) { AppEnv.declared(declaration(app), key) }
+                    } ?: env.of(app, key).also {
+                        // Whether a config file's call sets or writes a key rests on the module its expansion names, so on
+                        // what that expansion read.
+                        configFiles.forEach { file -> files[file]?.stamps?.takeIf { it.isCurrent() }?.let(stamps::addAll) }
+                    }
                 }
             }
+
+            override fun values(): List<OtpErlangObject> =
+                beforeTheTable()?.let { listOf(it) } ?: table()?.values() ?: env.values()
+
+            /** What any key may hold where the table isn't asked, `null` where it is. */
+            private fun beforeTheTable(): UnknownValue? =
+                when {
+                    DumbService.isDumb(project) -> {
+                        transient(Transient.DUMB)
+                        ANY_STRUCT
+                    }
+                    // What the read itself wrote, its run knows.
+                    read != null -> Unknown
+                    file != null && scope.contains(file) || configRunning() -> ANY_STRUCT
+                    else -> null
+                }
+
+            /** The config's table, where it answers. */
+            private fun table() = buildRead()?.table?.finished()
         }
     }
 
@@ -1368,7 +1396,7 @@ internal class ProjectModules(private val project: Project) {
     class ConfigEnvironment(val name: String, private val table: ConfigTable, val files: List<VirtualFile>) {
         /** [app]'s [key], [AppEnvValue.Configured] where the read didn't finish. */
         fun of(app: String, key: OtpErlangObject): AppEnvValue? {
-            val answers = table.finished() ?: return AppEnvValue.Configured
+            val answers = table.finished() ?: return AppEnvValue.Configured(ANY_STRUCT)
 
             return answers.of(app, key)
         }
@@ -1602,7 +1630,8 @@ internal class ProjectModules(private val project: Project) {
 
     /**
      * The project's files [from]'s run reaches by path, through [from]'s file system, with [stamps] gaining each read,
-     * and [fileReaders] the code that read each file's bytes; where it is [reading] config, it runs no file of the build.
+     * and [fileReaders] the code that read each file's bytes, and [took] how partial what another run left is ([InPart]);
+     * where it is [reading] config, it runs no file of the build.
      */
     private fun runFiles(
         from: VirtualFile?,
@@ -1614,6 +1643,7 @@ internal class ProjectModules(private val project: Project) {
         script: Boolean,
         buildRead: () -> BuildRead?,
         fileReaders: MutableMap<VirtualFile, MutableList<FileReader>>,
+        took: (InPart) -> Unit,
         transient: (Transient) -> Unit,
     ): RunFiles {
         // A path means what it does on the SDK's machine, which this file system is only where `runPath` says.
@@ -1709,6 +1739,7 @@ internal class ProjectModules(private val project: Project) {
 
                 stamps.addAll(run.loaded.stamps)
                 transient(run.transient)
+                took(run.loaded.inPart)
                 if (run.loaded.followed.isNotEmpty()) reaching()
                 reachedFiles += copy.virtualFile
 
@@ -1948,10 +1979,11 @@ internal class ProjectModules(private val project: Project) {
 
     private data class Answer(val exports: ModuleExports, val struct: ModuleStruct)
 
-    private class Looked(val answer: Answer, val stamps: Stamps, val transient: Transient)
+    /** @property inPart whether the run that gave [answer] gave one in part ([Loaded.inPart]) or, another file's, is still going */
+    private class Looked(val answer: Answer, val stamps: Stamps, val transient: Transient, val inPart: InPart)
 
     /** A module's clauses as [clauses] read them, with what they were read from. */
-    private class ReadClauses(val clauses: ModuleClauses?, val stamps: Stamps, val transient: Transient)
+    private class ReadClauses(val clauses: ModuleClauses?, val stamps: Stamps, val transient: Transient, val inPart: InPart)
 
     /**
      * A source file's modules as its expansion compiled them.
@@ -1959,8 +1991,8 @@ internal class ProjectModules(private val project: Project) {
      * @property uncompiled the answer for a module the index names in the file, or whose nearest parent name the file
      *   defines, that its expansion didn't compile: unreadable where the run stopped short of one Elixir may have
      *   compiled, and `null` where the file leaves the name no module, so it answers as it would without the file
-     * @property unfollowedRan whether code the expander doesn't follow ran in the file's run, which may have created a
-     *   module under a name no `defmodule` in the file names ([FileExpansion.unfollowedRan])
+     * @property unfollowedRan the file's [FileExpansion.unfollowedRan]: where it is true, the run may have created a
+     *   module under a name no `defmodule` in the file names
      * @property followed the modules the file's follows loaded, which a module that ensures one of its own is compiled
      *   then sees, with their clauses in [clauseCache]
      * @property read each file the run read through `file:read_file` while a module's body ran
@@ -1975,12 +2007,13 @@ internal class ProjectModules(private val project: Project) {
         val followed: List<FollowedModule>,
         val read: Set<VirtualFile>,
         val compiled: Set<VirtualFile>,
+        val inPart: InPart,
     ) {
         fun isCurrent(inputs: Inputs): Boolean = inputs == this.inputs && stamps.isCurrent()
 
         /**
          * The file's answer for [atom]: the module it compiled under the name, [uncompiled] where it didn't, unknown for
-         * a name found through its [parents][Choice.One.parents] where code the expander doesn't follow ran, and `null`
+         * a name found through its [parents][Choice.One.parents] where [unfollowedRan], and `null`
          * where it leaves the name no module. Code the expander doesn't follow is taken not to create a module a
          * `defmodule` names.
          */
@@ -2281,6 +2314,26 @@ internal class ProjectModules(private val project: Project) {
             file: VirtualFile,
             atom: String,
         ): Answer? = inProgress.getValue(file)[atom]
+
+        /**
+         * [runningAnswer], read for [asker]'s run: it holds for that run alone ([transient]), and, unless the file is
+         * [asker]'s, whose run marks itself, is an answer in part.
+         */
+        private fun readRunning(
+            asker: PsiFile,
+            inProgress: Map<VirtualFile, Map<String, Answer>>,
+            file: VirtualFile,
+            atom: String,
+            inPart: InPart,
+            transient: (Transient) -> Unit,
+        ): Answer? {
+            val running = runningAnswer(inProgress, file, atom)
+
+            transient(Transient(mapOf(file to mapOf(atom to running)), false))
+            if (file != fileOf(asker)) inPart.answered()
+
+            return running
+        }
     }
 }
 

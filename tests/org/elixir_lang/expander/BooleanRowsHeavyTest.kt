@@ -185,13 +185,17 @@ class BooleanRowsHeavyTest : ConfigHeavyTestCase() {
             // Each arm only raises, so neither runs, and `r` isn't known. Before 1.14 on OTP 25, Elixir's frames name no line
             // of the file, so every read gives the same.
             Row("t6.value", "k=Configured k1=1", Before(EVAL_STACKTRACE_NAMES_THE_FILE, elixir = "k=erl_eval's frames k1=1")),
-            raisesInElixir("t7.value", "k=absent k1=1", "k=1 k1=1"),
-            raisesInElixir("t8.value", "k=absent k1=1", "k=1 k1=1"),
+            // The `rescue` writes `k` and may have run, which declines.
+            Row("t7.value", "declined", elixir = "k=1 k1=1"),
+            // The `rescue` writes `k` and may have run, which declines.
+            Row("t8.value", "declined", elixir = "k=1 k1=1"),
             Row("t9.value", "k=1 k1=1"),
             Row("t10.value", "k=1 k1=1"),
-            raisesInElixir("t11.value", "k=absent k1=1", "k=1 k1=1"),
+            // The `catch` writes `k` and may have run, which declines.
+            Row("t11.value", "declined", elixir = "k=1 k1=1"),
             Row("t12.value", "k=1 k1=1"),
-            raisesInElixir("t13.value", "k=1 k1=1", "k=2 k1=1"),
+            // The `rescue` writes `k` and may have run, which declines.
+            Row("t13.value", "declined", elixir = "k=2 k1=1"),
             Row("v3.value", "k=true k1=1"),
             Row("v5.value", "k=true k1=1"),
             // Elixir's `returns_boolean` doesn't name the native, so its value is not known to be a boolean.

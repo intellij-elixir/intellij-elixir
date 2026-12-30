@@ -69,7 +69,7 @@ internal class ConfigKeyDocumentationGroups(private val project: Project, privat
 
         return when (val value = environment.of(key.app, atom(key.key))) {
             null, AppEnvValue.Unset -> ConfigKeyDocumentationRow(env, "not set in config", emptyList(), false, emptyList())
-            AppEnvValue.Configured, AppEnvValue.Unreadable -> row(env, "not known", files, lines, asWritten = true)
+            is AppEnvValue.Configured, is AppEnvValue.Unreadable -> row(env, "not known", files, lines, asWritten = true)
             is AppEnvValue.Declared -> {
                 val shown = InspectTerm.shown(value.term, level)
 

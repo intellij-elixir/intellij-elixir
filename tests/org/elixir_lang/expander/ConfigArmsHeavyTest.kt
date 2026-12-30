@@ -245,10 +245,9 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
-    /** A native running a function over a list not known declines. */
-    fun testAFunctionMappedOverAnUnknownListDeclines() =
+    fun testAFunctionMappedOverAnUnknownList() =
         assertEquals(
-            "declined",
+            "k=Configured k1=1",
             keyBeside("Enum.map(String.split(System.get_env(\"X\", \"\"), \",\"), fn x -> x end)"),
         )
 
@@ -1521,6 +1520,10 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
     fun testArmsGivingZerosOfTwoSigns() =
         assertConfiguredBeside("(if System.get_env(\"X\"), do: 0.0, else: -0.0)")
 
+    /** And so are they where a `try`'s body gives one, past a call that may raise, and its `rescue` the other. */
+    fun testATryGivingZerosOfTwoSigns() =
+        assertConfiguredBeside("(try do (Base.decode64!(System.get_env(\"X\", \"a\")); -0.0) rescue _ -> 0.0 end)")
+
     /** `k`'s first value, then [statements], whose `inspect/2` declines. */
     private fun assertInspectionDeclines(statements: String) =
         assertEquals("declined", keys("config :app, k: 0\n$statements", "k", "k1"))
@@ -1602,9 +1605,9 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
             "declined",
             "Path.expand($ENV, 1)",
             "Path.expand(byte_size($ENV))",
-            "Path.expand([$ENV, :a])",
             "import_config($ENV)",
         )
+        assertEachBeside(if (legExpandsPathsLazily()) "declined" else "k=Configured k1=1", "Path.expand([$ENV, :a])")
         assertEachBeside("k=\"${root}b\" k1=1", "Path.expand(\"${root}a/../b\")")
         assertEachBeside(
             "k=\"${root}a\" k1=1",

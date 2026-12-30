@@ -937,20 +937,17 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
         clauses: ModuleClauses.Lookup = sdk,
     ): String? = macroModule(call, level, os, exports, clauses).opaque.singleOrNull()?.declined
 
-    /**
-     * `io_lib:format/2` of a control over a value not known gives `io_lib_format:count_small/2` a list not known, whose
-     * recursion stops at the budget.
-     */
+    /** What `io_lib_format:count_small/2` counts of a value not known isn't known, and `build/2` recurs on it to the budget. */
     fun testIoLibFormatOverAValueNotKnownDeclines() =
-        assertStopsAtTheBudgetIn(":io_lib.format(~c\"~c\", [Process.whereis(:init)])", "io_lib_format:count_small")
+        assertStopsAtTheBudgetIn(":io_lib.format(~c\"~c\", [Process.whereis(:init)])", "io_lib_format:build")
 
-    /** `filename:join/1` of a path not known gives `filename:unix_pathtype/1` it, whose recursion stops at the budget. */
+    /** `filename:join/1` of a list whose tail isn't known calls itself on it to the budget. */
     fun testFilenameJoinOfAPathNotKnownDeclines() =
-        assertStopsAtTheBudgetIn(":filename.join([~c\"/lib\" | Process.whereis(:init)])", "filename:unix_pathtype", OS.Linux)
+        assertStopsAtTheBudgetIn(":filename.join([~c\"/lib\" | Process.whereis(:init)])", "filename:join", OS.Linux)
 
-    /** `lists:seq/3` from a start not known gives `lists:seq_loop/4` a count not known, whose recursion stops at the budget. */
+    /** `lists:seq/3` from a start not known isn't known, and a macro that gives such a value declines. */
     fun testListsSeqFromAStartNotKnownDeclines() =
-        assertStopsAtTheBudgetIn(":lists.seq(Process.whereis(:init), 10, 1)", "lists:seq_loop")
+        assertDeclines(":lists.seq(Process.whereis(:init), 10, 1)", "the result isn't quoted or is too large to copy in 'Elixir.M':m()")
 
     /**
      * `Code.string_to_quoted/1` of a text that tokenizes declines where `elixir:string_to_quoted/5` keeps the parser's
@@ -3144,12 +3141,13 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
         assertFile("defmodule A do\n  $loop\nend", "top expanded\nmodule Elixir.A stopped `$loop` []", tables = true)
     }
 
+    /** Elixir's module compiles. The `rescue` writes `r/0` and is taken as one that may have run, so the module stops there. */
     fun testAnErrorFromTheTablesInCodeThatMayNotHaveRunPassesToTheTryAroundIt() {
         val outer = "try do\n    try do\n      defoverridable missing: 0\n    after\n      Application.fetch_env!(:nope, \"k\")\n    end\n  rescue\n    ArgumentError -> def r, do: 1\n  end"
 
         assertFile(
             "defmodule A do\n  $outer\n  def f, do: 1\nend",
-            "top expanded\nmodule Elixir.A compiled [f/0 def, r/0 def]",
+            "top expanded\nmodule Elixir.A stopped `$outer` [f/0 def, r/0 def]",
             tables = true,
         )
     }

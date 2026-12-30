@@ -1,8 +1,5 @@
 package org.elixir_lang.expander
 
-import org.elixir_lang.language_level.ElixirLanguageFeature.DEFSTRUCT_ESCAPES_STRUCT
-import org.elixir_lang.language_level.ElixirLanguageFeature.RAISE_ERROR_INFO
-
 /** A `try` whose body may raise on an unknown: the body is taken to succeed, as outside a `try`. */
 class ConfigTryHeavyTest : ConfigHeavyTestCase() {
     fun testARescueOfAFetchThatMayRaise() = assertRescued("System.fetch_env!(\"X\")")
@@ -361,13 +358,10 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
     fun testARescueOfTheStacktraceOfARaiseThatMayComeIsNotTaken() =
         assertEquals("k=Configured k1=1", keyBound("k =\n  try do\n    System.fetch_env!(\"X\")\n  rescue\n    _ -> __STACKTRACE__\n  end\n\n"))
 
-    /**
-     * Inside a rescue, a rescue of a raise that may come isn't taken, so `k` keeps the outer stacktrace, which before
-     * `raise/1` gives its error info is `[]`.
-     */
-    fun testARescueInARescueOfARaiseThatMayComeIsNotTaken() =
+    /** The inner `rescue` may have run, and it writes `k`. */
+    fun testARescueInARescueOfARaiseThatMayComeDeclines() =
         assertEquals(
-            onLeg("k=Configured k1=1", arrayOf(Before(RAISE_ERROR_INFO, "k=[] k1=1"))),
+            "declined",
             keys(
                 "try do\n  raise \"outer\"\nrescue\n  _ ->\n    config :app, k: __STACKTRACE__\n\n" +
                     "    try do\n      System.fetch_env!(\"X\")\n    rescue\n      _ -> config :app, k: __STACKTRACE__\n    end\nend\n\n" +
@@ -377,9 +371,10 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
-    fun testARescueOfAnExceptionOfAModuleTheFileDefinesThatMayBeRaised() =
+    /** The `rescue` may have run, and its `to_string` writes `k`. */
+    fun testARescueOfAnExceptionOfAModuleTheFileDefinesThatMayBeRaisedDeclines() =
         assertEquals(
-            "k=0 k1=1",
+            "declined",
             structKeys(
                 "defmodule E do\n  defexception [:message]\nend\n\ndefimpl String.Chars, for: E do\n  def to_string(_) do\n$WRITES",
                 "try do\n  if System.get_env(\"X\"), do: raise(E, \"m\")\n  :ok\nrescue\n  e -> config(:app, j: to_string(e))\nend\n\n" +
@@ -388,10 +383,10 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
-    /** Before `__struct__/0` returns the struct escaped, `struct(S)` isn't known, and the read declines. */
-    fun testARescueOfAStacktraceThatMayHoldAStructOfAModuleTheFileDefines() =
+    /** The call always raises, and the `rescue`'s `to_string` writes `k`. */
+    fun testARescueOfAStacktraceThatMayHoldAStructOfAModuleTheFileDefinesDeclines() =
         assertEquals(
-            onLeg("k=0 k1=1", arrayOf(Before(DEFSTRUCT_ESCAPES_STRUCT, "declined"))),
+            "declined",
             structKeys(
                 CHARS + "defmodule F do\n  def f(:x), do: :ok\nend\n\n",
                 "try do\n  F.f(max(System.get_env(\"X\"), struct(S)))\nrescue\n" +
@@ -796,9 +791,13 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
-    fun testAnAtomMadeAndLookedUpInAnArmThatMayNotBeTaken() =
+    /**
+     * The atom exists by the time it is looked up, so Elixir gives `k=0 k1=1`. The plugin takes the lookup as one that may
+     * raise, and the `rescue` writes, which declines.
+     */
+    fun testAnAtomMadeAndLookedUpInAnArmThatMayNotBeTakenDeclines() =
         assertEquals(
-            "k=0 k1=1",
+            "declined",
             keys(
                 "config :app, k: 0\n\ntry do\n  if System.get_env(\"X\") do\n    String.to_atom(\"made_and_found_here\")\n" +
                     "    String.to_existing_atom(\"made_and_found_here\")\n  end\nrescue\n  _ -> config :app, k: 2\nend\n\nconfig :app, k1: 1\n",

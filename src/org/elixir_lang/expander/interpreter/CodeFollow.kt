@@ -250,14 +250,13 @@ internal class CodeFollow(private val evaluation: Evaluation) {
     /**
      * `get_compiler_option/1` of `:parser_options`: what the project's `elixirc_options` give the compile
      * ([parserOptions][org.elixir_lang.expander.RunFiles.parserOptions]), where they give none from
-     * [COMPILER_PARSES_COLUMNS] `[columns: true]`, before `[]`, and not known once a write of the options was reached or
-     * code the expander doesn't follow may have run, which may have written them
-     * ([mayHaveRunUnfollowed][org.elixir_lang.expander.Run.mayHaveRunUnfollowed]). The clauses answer any other option,
+     * [COMPILER_PARSES_COLUMNS] `[columns: true]`, before `[]`, and not known once one may have been written
+     * ([compilerOptionsAreTheBuilds][org.elixir_lang.expander.Run.compilerOptionsAreTheBuilds]). The clauses answer any other option,
      * which varies with how Elixir runs.
      */
     private fun compilerOption(key: OtpErlangObject): RowResult {
         if (seen(key) != atom("parser_options")) return RunsClauses
-        if (run.shared.compilerOptionsWritten || run.mayHaveRunUnfollowed) return Answered(Unknown)
+        if (!run.compilerOptionsAreTheBuilds()) return Answered(Unknown)
 
         return Answered(
             when (val project = run.files.parserOptions()) {

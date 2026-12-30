@@ -13,8 +13,13 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.SyntaxTraverser
 import com.intellij.psi.util.PsiUtilCore
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.expander.interpreter.ANY_STRUCT
+import org.elixir_lang.expander.interpreter.ARM_BUDGET
 import org.elixir_lang.expander.interpreter.CounterArray
+import org.elixir_lang.expander.interpreter.Declined
 import org.elixir_lang.expander.interpreter.EMPTY
+import org.elixir_lang.expander.interpreter.LeftToAppFile
+import org.elixir_lang.expander.interpreter.UnfinishedCalls
 import org.elixir_lang.expander.interpreter.Unknown
 import org.elixir_lang.expander.interpreter.atom
 import org.elixir_lang.expander.interpreter.holdsAlready
@@ -25,7 +30,6 @@ import org.elixir_lang.expander.interpreter.isUnknown
 import org.elixir_lang.expander.interpreter.joinedUnknown
 import org.elixir_lang.expander.interpreter.keyValue
 import org.elixir_lang.expander.interpreter.list
-import org.elixir_lang.expander.interpreter.mayBe
 import org.elixir_lang.expander.interpreter.properElements
 import org.elixir_lang.expander.interpreter.sameKnownTerm
 import org.elixir_lang.expander.interpreter.sameTerm
@@ -72,8 +76,8 @@ internal class ConfigRead(val env: String, val target: String, val directory: St
     /** The files in [imports] that only code that may not have run read, so a later import of one may or may not raise. */
     val maybeImports = HashSet<String>()
 
-    /** How many answers the read's files assumed, across every file it imports (`Run.assumptions`). */
-    var assumed = 0
+    /** What the read's files assumed, across every file it imports. */
+    val assumptions = Assumptions()
 
     /** The arms that may not be taken the read's files have run, every file it imports counted toward one bound. */
     val arms = ArmsTaken()
@@ -85,6 +89,9 @@ internal class ConfigRead(val env: String, val target: String, val directory: St
 
     /** The value of the last file evaluated's last expression: the top file's, as it finishes last. */
     var result: OtpErlangObject = Unknown
+
+    /** Whether [result] is what the file is known to give though no statement of it ran last: a module's, or an empty file's. */
+    var resultNotRun = false
 
     /** Whether a unit declining marks nothing: a statement run again for its value, whose first run marked it. */
     var muted = false
@@ -209,7 +216,8 @@ internal class ConfigRead(val env: String, val target: String, val directory: St
     /**
      * The read's outcome, as `Config.__eval__!/3` takes it: where no `config` call wrote any, a list [result] validated. A
      * [result] that isn't known and may be a list is declined, as whether Elixir takes it isn't known, and so is a list
-     * with entries where the config [Shape.mayBeEmpty], as which of them Elixir takes isn't known.
+     * with entries where the config [Shape.mayBeEmpty], as which of them Elixir takes isn't known. One no statement gave
+     * ([resultNotRun]) is an answer in part.
      */
     fun table(level: ElixirLanguageLevel): ConfigTable {
         val result = result
@@ -217,24 +225,25 @@ internal class ConfigRead(val env: String, val target: String, val directory: St
         // Whether Elixir may take the result.
         val mayBeTaken = empty == true || empty == false && shape.mayBeEmpty
         val undecided = mayBeTaken && when {
-            isUnknown(result) -> mayBe(result, EMPTY, exact = true)
+            isUnknown(result) -> shared.inPart.mayBeOf(result, EMPTY)
             else -> !empty && (result is OtpErlangString || result is OtpErlangList && result.arity() > 0)
         }
 
-        if (undecided) unitDeclined()
+        if (undecided || resultNotRun && mayBeTaken && !shared.inPart.tryAnswer()) unitDeclined()
 
         return when {
             declined || empty != true || result !is OtpErlangList && result !is OtpErlangString -> outcome(config)
-            holdsUnknown(result) || !isValid(result, level) -> raised()
+            holdsUnknown(result) -> outcome(result, unknown = true)
+            !isValid(result, level) -> raised()
             else -> outcome(result)
         }
     }
 
-    /** The read's outcome where it raised, or its result holds a value not known. */
+    /** The read's outcome where it raised. */
     fun raised(): ConfigTable = outcome(EMPTY, WrittenApps(), unknown = true)
 
     private fun outcome(config: OtpErlangObject, written: WrittenApps = shared.written.copy(), unknown: Boolean = false) =
-        ConfigTable(config, imports.toList(), declined, written, unknown, shared.required.toSet(), followed.mapValues { it.value.module })
+        ConfigTable(config, imports.toList(), declined || shared.inPart.inDoubt, written, shared.reachedFrom(emptyList()), unknown, shared.required.toSet(), followed.mapValues { it.value.module }, shared.inPart.kept())
 
     /** Whether `Config.validate!/2` lets [result] by: before [CONFIG_VALIDATES_EVERY_ENTRY], the first entry not `{atom, _}` ends its check. */
     private fun isValid(result: OtpErlangObject, level: ElixirLanguageLevel): Boolean {
@@ -249,9 +258,39 @@ internal class ConfigRead(val env: String, val target: String, val directory: St
     }
 }
 
-/** How many arms that may not be taken evaluations have run ([Run.takeArm]). */
+/** The arms that may not be taken evaluations have run ([Run.takeArm]). */
 internal class ArmsTaken {
-    var count = 0
+    private var count = 0
+
+    /** Those of [count] that calls the evaluator gave up on took. */
+    private var givenUp = 0
+    private var running = 0
+
+    /** Counts an arm, declining past [ARM_BUDGET] of them. */
+    fun take() {
+        if (++count > ARM_BUDGET) throw Declined("more arms over values not known than a run takes")
+    }
+
+    fun enter(): Call = Call().also { running++ }
+
+    /** A call running. */
+    inner class Call {
+        private val countBefore = count
+        private val givenUpBefore = givenUp
+
+        /** The evaluator gives up on the call: once no call is running, the arms it took no longer count. */
+        fun giveUp() {
+            // Not before: each call round it could take as many again.
+            givenUp = givenUpBefore + count - countBefore
+        }
+
+        fun leave() {
+            if (--running > 0) return
+
+            count -= givenUp
+            givenUp = 0
+        }
+    }
 }
 
 /** The apps whose env evaluations wrote: every app once one wrote an app that isn't known. */
@@ -305,6 +344,21 @@ internal class RunShared {
 
     /** The keys of apps' envs an evaluation wrote, as later reads give them, outside a config read. */
     val envWrites = EnvWrites()
+
+    private val envValues = ArrayList<OtpErlangObject>()
+
+    /** An evaluation wrote [value] to an app's env, in a config read too. */
+    fun wrote(value: OtpErlangObject) {
+        envValues += value
+    }
+
+    /** What code given [values] can reach: they, and every value written to an app's env. */
+    fun reachedFrom(values: Collection<OtpErlangObject>): List<OtpErlangObject> = values + envValues
+
+    val inPart = InPart()
+
+    /** The calls running the evaluator may give up on, in every file: one's closure runs in another's call. */
+    val unfinished = UnfinishedCalls(inPart)
 }
 
 /** What a run wrote an app's key as. */
@@ -587,7 +641,10 @@ internal class FollowedFile(val forms: ElixirAst, val virtualFile: VirtualFile)
 private fun joinedConfig(left: OtpErlangObject, right: OtpErlangObject, shapeless: MutableSet<OtpErlangObject>): OtpErlangObject =
     joinedPerKey(left, right) { app, settings, other ->
         settings?.let { other?.let { pairwise(settings, other) } }
-            ?: joinedPerKey(settings ?: EMPTY, other ?: EMPTY) { _, value, otherValue -> joinedValue(value, otherValue) }.also { shapeless += app }
+            ?: joinedPerKey(settings ?: EMPTY, other ?: EMPTY) { _, value, otherValue ->
+                // Where one doesn't set the key, the app's `.app` answers.
+                joinedValue(value ?: LeftToAppFile, otherValue ?: LeftToAppFile)
+            }.also { shapeless += app }
     }
 
 /** [left] and [right], keyword lists, each key's first value in either joined by [joined]; else [joinedValue]. */
@@ -626,16 +683,15 @@ private fun bothKeywords(left: OtpErlangObject, right: OtpErlangObject): Boolean
     !isUnknown(left) && !isUnknown(right) && isKeyword(left) && isKeyword(right)
 
 /**
- * [value] where [other] is the same term, else what isn't known of whichever of them is set ([unknownOf]), kept as it is
+ * [value] where [other] is the same term, else a value not known that may be either ([joinedUnknown]), kept as it is
  * where it already holds the other, so a loop's joins meet the same read again ([sameRead]).
  */
-private fun joinedValue(value: OtpErlangObject?, other: OtpErlangObject?): OtpErlangObject =
+private fun joinedValue(value: OtpErlangObject, other: OtpErlangObject): OtpErlangObject =
     when {
-        value != null && other != null && sameKnownTerm(value, other) -> value
-        other != null && holdsAlready(other, value) -> other
-        value != null && holdsAlready(value, other) -> value
-        value != null && other != null -> joinedUnknown(listOf(value, other))
-        else -> unknownOf(listOfNotNull(value, other))
+        sameKnownTerm(value, other) -> value
+        holdsAlready(other, value) -> other
+        holdsAlready(value, other) -> value
+        else -> joinedUnknown(listOf(value, other))
     }
 
 /** [keywords]' first value under each key. */
@@ -654,6 +710,7 @@ private fun firstPairs(keywords: OtpErlangObject): Map<OtpErlangObject, OtpErlan
  *
  * @property declined whether a unit of the read declined, so [config] isn't what Elixir's is
  * @property written the apps whose env the read wrote
+ * @property writtenValues the values it wrote there
  * @property required the paths the read required with `Code.require_file/1,2`, which the build's own files then don't
  * @property followed the modules the read's follows loaded, by name, which the build's files then see
  */
@@ -662,35 +719,45 @@ internal class ConfigTable(
     val files: List<String>,
     val declined: Boolean = false,
     private val written: WrittenApps = WrittenApps(),
+    private val writtenValues: List<OtpErlangObject> = emptyList(),
     val unknown: Boolean = false,
     val required: Set<String> = emptySet(),
     val followed: Map<String, FollowedModule> = emptyMap(),
+    val inPart: InPart = InPart(),
 ) {
     /**
      * [app]'s [key]: [AppEnvValue.Declared] with its value where the table knows it, [AppEnvValue.Configured] where it
      * sets the key to a value not known, or one holding a function the read made, which runs in the read's run and not its
      * caller's, [AppEnvValue.Unreadable] where the read wrote the app, whose env is what loading
-     * it makes of the write, and `null` where the read leaves the key alone, so the app's `.app` answers.
+     * it makes of the write, and `null` where the read leaves the key alone, so the app's `.app` answers. Where it may
+     * leave it alone, the value holds [LeftToAppFile].
      */
     fun of(app: String, key: OtpErlangObject): AppEnvValue? {
-        if (unknown || isUnknown(key)) return AppEnvValue.Configured
+        val wrote = if (app in written) writtenValues else emptyList()
+        if (unknown) return AppEnvValue.Configured(unknownOf(wrote + listOf(config, LeftToAppFile)))
 
         val value = valueOf(config, atom(app))?.let { settings -> valueOf(settings, key) }
 
         return when {
-            value == null -> if (app in written) AppEnvValue.Unreadable else null
-            holdsUnknown(value) || holdsClosure(value) -> AppEnvValue.Configured
+            value == null -> if (app in written) AppEnvValue.Unreadable(unknownOf(wrote + LeftToAppFile)) else null
+            holdsUnknown(value) || holdsClosure(value) -> AppEnvValue.Configured(unknownOf(wrote + value))
             else -> AppEnvValue.Declared(value)
         }
     }
 
-    /** `Keyword.get/2`'s first value under [key], `null` where there is none; where an unknown comes first, unknown. */
-    private fun valueOf(keywords: OtpErlangObject, key: OtpErlangObject): OtpErlangObject? {
-        if (isUnknown(keywords)) return keywords
+    /** What every app's env may hold: what the read sets, and what an app's `.app` does. */
+    fun values(): List<OtpErlangObject> = writtenValues + listOf(config, AppEnv.APP_FILE_VALUE)
 
-        val elements = properElements(keywords) ?: return Unknown
-        return keyValue(elements, { if (isUnknown(it)) return Unknown else it }) { first ->
-            if (isUnknown(first)) return Unknown
+    /**
+     * `Keyword.get/2`'s first value under [key], `null` where there is none; where an unknown comes first, unknown, as is
+     * whether the key is set, so the app's `.app` may answer.
+     */
+    private fun valueOf(keywords: OtpErlangObject, key: OtpErlangObject): OtpErlangObject? {
+        val elements = keywords.takeUnless(::isUnknown)?.let(::properElements) ?: return unknownOf(listOf(keywords, LeftToAppFile))
+        val unknown by lazy { unknownOf(elements + LeftToAppFile) }
+
+        return keyValue(elements, { if (isUnknown(it)) return unknown else it }) { first ->
+            if (isUnknown(first)) return unknown
 
             first == key
         }
@@ -698,6 +765,6 @@ internal class ConfigTable(
 
     companion object {
         val EMPTY = ConfigTable(OtpErlangList(), emptyList())
-        val UNKNOWN = ConfigTable(OtpErlangList(), emptyList(), unknown = true)
+        val UNKNOWN = ConfigTable(ANY_STRUCT, emptyList(), unknown = true)
     }
 }

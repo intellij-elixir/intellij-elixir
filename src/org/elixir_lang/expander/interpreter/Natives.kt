@@ -54,6 +54,7 @@ import org.elixir_lang.expander.decodeUtf8
 import org.elixir_lang.expander.defines
 import org.elixir_lang.expander.interpreter.RowResult.Answered
 import org.elixir_lang.expander.interpreter.RowResult.RunsClauses
+import org.elixir_lang.expander.keyOf
 import org.elixir_lang.expander.keystore
 import org.elixir_lang.expander.otp
 import org.elixir_lang.expander.specialFormArity
@@ -96,6 +97,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.PATH_WILDCARD_READS_
 import org.elixir_lang.language_level.ElixirLanguageFeature.TERM_TO_BINARY_UTF8_ATOMS
 import org.elixir_lang.language_level.ElixirLanguageFeature.UNQUOTE_SHALLOW_VALIDATED
 import org.elixir_lang.language_level.ElixirLanguageLevel
+import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.fitsAnAtom
 import org.elixir_lang.model.psi.config.ConfigFiles
 import org.elixir_lang.psi.Import.Term
@@ -381,14 +383,15 @@ private val OPTIONS = mapOf(Triple("Elixir.Kernel", "inspect", 2) to (1 to atom(
 
 /**
  * How a native calls the [code] of a struct's module, for the arguments at [arguments]: for each struct one holds where
- * it is [nested], as `inspect/1` does, else for the argument itself. A native that calls it only from a version does so
- * from [since] on.
+ * it is [nested], as `inspect/1` does, else for the argument itself, and where [returned] for what its function returns.
+ * A native that calls it only from a version does so from [since] on.
  */
 internal class StructDispatch(
     val arguments: List<Int>,
     val code: StructCode,
     val nested: Boolean = false,
     val since: ElixirLanguageFeature? = null,
+    val returned: Boolean = false,
 )
 
 /** Where `IO.warn`'s second argument says its warning is. */
@@ -400,7 +403,19 @@ private sealed interface WarnedAt {
     object Place : WarnedAt
 }
 
-/** The code of a struct's module a native calls ([Natives.runsCodeOf]). */
+/** What holds values a native reads and no code gives it ([Natives.storeOf]). */
+internal enum class Store {
+    /** The keys the config read has set so far. */
+    CONFIG,
+
+    /** Every app's env. */
+    APP_ENV,
+
+    /** What `project/0` in `mix.exs` gives. */
+    MIX_PROJECT,
+}
+
+/** The code of a struct's module a native calls ([Natives.mayRunCodeOf]). */
 internal sealed interface StructCode {
     /**
      * The types, by the module `defimpl ... for:` names, Elixir implements this code's protocol for none of, where it is
@@ -438,12 +453,18 @@ internal sealed interface StructCode {
 private fun builtInTypesBut(vararg implemented: String): Set<String> =
     BUILT_IN.map { (type, _) -> type }.filterNot(implemented::contains).mapTo(LinkedHashSet()) { "Elixir.$it" }
 
+/** The types `defprotocol` tells apart, by the module `defimpl ... for:` names. */
+private val BUILT_IN_TYPES = builtInTypesBut()
+
 private val STRING_CHARS = StructCode.Protocol("String.Chars", builtInTypesBut("Atom", "BitString", "Integer", "Float", "List"))
 private val FETCH = StructDispatch(listOf(0), StructCode.Fetch)
 private val TO_STRING = StructDispatch(listOf(0), STRING_CHARS)
 private val ESCAPE = StructDispatch(listOf(0), StructCode.Escape, nested = true, since = REGEX_ESCAPED_IN_FIXED_FIELD_ORDER)
 private val INSPECT = StructDispatch(listOf(0), StructCode.Protocol("Inspect"), nested = true)
 internal val ENUMERABLE = StructDispatch(listOf(0), StructCode.Enumerable)
+
+/** How a `for` calls its `into:`'s `Collectable` implementation. */
+internal val COLLECTABLE = StructDispatch(listOf(0), StructCode.Protocol("Collectable", builtInTypesBut("BitString", "List", "Map")))
 
 /** Each native that calls a struct's implementation, by receiver, name and arity, to how ([Natives.dispatches]). */
 private val DISPATCHES = mapOf(
@@ -458,7 +479,7 @@ private val DISPATCHES = mapOf(
     Triple("Elixir.Kernel", "inspect", 1) to INSPECT,
     Triple("Elixir.Kernel", "inspect", 2) to INSPECT,
     Triple("Elixir.Enum", "map", 2) to ENUMERABLE,
-    Triple("Elixir.Enum", "flat_map", 2) to ENUMERABLE,
+    Triple("Elixir.Enum", "flat_map", 2) to StructDispatch(listOf(0), StructCode.Enumerable, returned = true),
     Triple("Elixir.Enum", "filter", 2) to ENUMERABLE,
     Triple("Elixir.Enum", "reject", 2) to ENUMERABLE,
     Triple("Elixir.Enum", "reduce", 3) to ENUMERABLE,
@@ -480,11 +501,17 @@ internal class Natives(private val evaluation: Evaluation) {
          */
         val ROW_MODULES = setOf("erlang", "lists", "maps", "elixir_quote")
 
+        /** The classes `erlang:raise/3` raises with; it returns `badarg` for any other. */
+        val CLASSES = setOf("error", "exit", "throw")
+
         /** `Path`'s functions whose clauses read a path a character at a time ([Natives.path]). */
         private val PATHS_BY_CHARACTER = setOf("absname/1", "absname/2", "expand/1", "expand/2")
 
         /** The [Row.writes] of a row none of whose functions writes what later code reads. */
         private val READS: Natives.(function: String, arity: Int) -> Boolean = { _, _ -> false }
+
+        /** `Config`'s functions that write nothing. */
+        private val CONFIG_READS = setOf("read_config", "__env__!", "__target__!", "__merge__")
 
         /** Each module whose functions are answered here, to its [Row]. */
         private val ROWS = mapOf(
@@ -565,7 +592,7 @@ internal class Natives(private val evaluation: Evaluation) {
                 when (key) {
                     "get_cwd/0" -> Answered(workingDirectory())
                     "list_dir/1", "list_dir_all/1", "read_file_info/1", "read_file_info/2", "read_link_info/1", "read_link_info/2",
-                    "read_link/1", "read_link_all/1" -> Answered(Unknown)
+                    "read_link/1", "read_link_all/1" -> if (evaluation.run.shared.inPart.tryAnswer()) Answered(Unknown) else RunsClauses
                     "read_file/1" -> Answered(readFile(args[0]))
                     "read_file/2" ->
                         if (READ_FILE_TAKES_OPTIONS.isSufficient(level)) Answered(readFile(args[0], args[1])) else RunsClauses
@@ -578,7 +605,7 @@ internal class Natives(private val evaluation: Evaluation) {
             "elixir_config" to Row({ function, _ -> function == "static" }) { key, args, _ -> config(key, args) },
             "Elixir.Mix" to reading { key, _ -> mix(key) },
             "Elixir.Mix.Project" to reading(Natives::mixProject),
-            "Elixir.Config" to writing(Natives::configure),
+            "Elixir.Config" to Row({ function, _ -> function !in CONFIG_READS }) { key, args, _ -> configure(key, args) },
             "Elixir.Mix.Config" to writing { key, args ->
                 if (key == "__import__!/2") Answered(mixConfigImport(args[0], args[1])) else RunsClauses
             },
@@ -684,20 +711,33 @@ internal class Natives(private val evaluation: Evaluation) {
         DISPATCHES[Triple(module, function, arity)]?.takeIf { it.since?.isSufficient(level) != false }
 
     /**
-     * Whether a native that calls [code] ([StructDispatch.code]) may call it for a struct of [module], or for a term of
-     * the type [module] names ([unimplementedType]).
+     * Whether a native that calls [code] ([StructDispatch.code]) may run some for a map whose `__struct__` is [module],
+     * which needn't define a struct, or exist, or for a term of the type [module] names ([unimplementedType]).
      */
-    fun runsCodeOf(code: StructCode, module: String): Boolean =
+    fun mayRunCodeOf(code: StructCode, module: String): Boolean =
         when (code) {
-            StructCode.Fetch -> true
-            StructCode.Enumerable -> if (module in code.unimplemented) mayImplement("Enumerable", module) else enumeratesItself(atom(module))
+            StructCode.Fetch -> evaluation.run.exports.of(module).mayExport(NameArity("fetch", 2))
+            StructCode.Enumerable -> enumeratesItself(atom(module)) && mayImplement("Enumerable", module)
             StructCode.Escape -> QuoteEscape.escapesItself(evaluation.run.exports.of(module))
             is StructCode.Protocol -> mayImplement(code.protocol, module)
         }
 
+    /**
+     * Whether a native that calls [code] may run some that changes something for a value not known, whose struct may be of
+     * [module]. An implementation for a built-in type is Elixir's own, or asked for by the type ([unimplementedTypes]).
+     */
+    fun mayRunCodeForUnknownOf(code: StructCode, module: String): Boolean = module !in BUILT_IN_TYPES && mayRunCodeOf(code, module)
+
     /** Whether [protocol] may have an implementation for [module]: the module that implementation is may exist. */
-    private fun mayImplement(protocol: String, module: String): Boolean =
-        implementationName(level, "Elixir.$protocol", module)?.let { evaluation.run.exports.of(it) != ModuleExports.Absent } == true
+    private fun mayImplement(protocol: String, module: String): Boolean {
+        val itself = "Elixir.$protocol"
+
+        val name = implementationName(level, itself, module) ?: return false
+        val exports = evaluation.run.exports.of(name)
+
+        // Where the name drops a `nil`, that atom gives the protocol itself, unless a `defimpl` for `nil` replaced it.
+        return if (name == itself) exports.mayExport(NameArity("__impl__", 1)) else exports != ModuleExports.Absent
+    }
 
     /**
      * [term]'s type, by the module `defimpl ... for:` names, where it is one [code]'s protocol has no implementation in
@@ -724,41 +764,59 @@ internal class Natives(private val evaluation: Evaluation) {
     /**
      * The types [term] may be of, by the module `defimpl ... for:` names, that [code]'s protocol has no implementation in
      * Elixir for: a known term's ([unimplementedType]), one of its type for a value not known whose type is
-     * ([typeSample]), and each of them for another value not known that came from no module.
+     * ([typeSample]), and each of them for another value not known.
      */
     fun unimplementedTypes(code: StructCode, term: OtpErlangObject): Collection<String> {
         if (code.unimplemented.isEmpty()) return code.unimplemented
 
         val sample = typeSample(term)
 
-        return if (sample is UnknownValue && sample.fromNoModule) code.unimplemented else listOfNotNull(unimplementedType(code, sample))
+        return if (sample is UnknownValue) code.unimplemented else listOfNotNull(unimplementedType(code, sample))
     }
+
+    /** The indices of the arguments of [module]'s [function] of [arity] that name a function it runs ([RUNS]). */
+    fun functionsRun(module: String, function: String, arity: Int): List<Int> = RUNS[Triple(module, function, arity)].orEmpty()
 
     /** Whether [module]'s [function] of [arity] runs a function it is given ([RUNS]). */
     fun runsAFunction(module: String, function: String, arity: Int): Boolean = Triple(module, function, arity) in RUNS
 
     /**
      * Whether [module]'s [function], given [args], runs a function they name ([RUNS]), or options that may name one
-     * ([OPTIONS]): options not known, or holding that option, an element or a key not known.
+     * ([OPTIONS]).
      */
     fun runsAFunction(module: String, function: String, args: List<OtpErlangObject>): Boolean {
-        val (options, option) = optionsOf(module, function, args) ?: return runsAFunction(module, function, args.size)
-        if (isUnknown(options)) return true
+        return runsAFunction(module, function, args.size) || optionsNameAFunction(module, function, args)
+    }
+
+    /** Whether the options [module]'s [function] is given in [args] ([OPTIONS]) may name a function it runs. */
+    fun optionsNameAFunction(module: String, function: String, args: List<OtpErlangObject>): Boolean {
+        val (options, option) = optionsOf(module, function, args) ?: return false
+        if (isUnknown(options)) return evaluation.mayBeOf(options, EMPTY)
         val elements = cells(options)?.first ?: return false
 
-        return elements.any { element -> isUnknown(element) || pairKey(element)?.let { isUnknown(it) || it == option } == true }
+        return elements.any { element ->
+            mayBe(element, tuple()) { pair -> pairKey(pair)?.let { key -> mayBe(key, option) { it == option } } == true }
+        }
+    }
+
+    /** As [optionsNameAFunction], of a call of [arity] in code not run, its [args] as written, `null` for a capture's. */
+    fun optionsMayNameAFunction(module: String, function: String, arity: Int, args: List<ElixirAst>?): Boolean {
+        val (index, option) = OPTIONS[Triple(module, function, arity)] ?: return false
+        val elements = (args?.get(index) as? ElixirAst.ListNode)?.elements ?: return true
+
+        return elements.any { keyOf(it).let { key -> key == null || key == option.atomValue() } }
     }
 
     /**
      * Whether Elixir raises on [args] whatever the values not known in them are: [module]'s [function] is given options
-     * ([OPTIONS]) that are a list with a tail, which [cons] leaves not known only where it is a binary, or holding a known
-     * element that isn't a pair.
+     * ([OPTIONS]) that are a list with a tail, which [cons] leaves not known only where it is a binary, or holding an
+     * element that can't be a pair.
      */
     fun alwaysRaises(module: String, function: String, args: List<OtpErlangObject>): Boolean {
         val options = optionsOf(module, function, args)?.first ?: return false
         val (elements, tail) = options.takeUnless(::isUnknown)?.let(::cells) ?: return false
 
-        return tail != null || elements.any { !isUnknown(it) && pairKey(it) == null }
+        return tail != null || elements.any { element -> !mayBe(element, tuple()) { pairKey(it) != null } }
     }
 
     /**
@@ -776,11 +834,53 @@ internal class Natives(private val evaluation: Evaluation) {
         listOfNotNull(ModuleEffects.target(module, function, args.size, level)?.let(args::get))
 
     /**
-     * Whether [module]'s [function] of [arity] may write what later code reads ([Row.writes]), as one that isn't answered
-     * here may.
+     * Whether [module]'s [function] is one of [CONFIG_READS]. One given up on is an answer in part, `__merge__/2` too, though
+     * its value rests on its arguments alone.
      */
-    fun writesTheRun(module: String, function: String, arity: Int): Boolean =
-        ROWS[module]?.writes?.invoke(this, function, arity) ?: true
+    fun readsTheConfig(module: String, function: String): Boolean = module == "Elixir.Config" && function in CONFIG_READS
+
+    /** Where [module]'s [function] reads a value that no code gave it. */
+    fun storeOf(module: String, function: String): Store? =
+        when (module) {
+            "Elixir.Config" -> Store.CONFIG.takeIf { function == "read_config" }
+            "Elixir.Application", "application" -> Store.APP_ENV
+            "Elixir.Mix.Project" -> Store.MIX_PROJECT.takeIf { function == "config" }
+            else -> null
+        }
+
+    /** What [store] may hold. */
+    fun held(store: Store): List<OtpErlangObject> =
+        when (store) {
+            Store.CONFIG -> listOfNotNull(evaluation.run.config?.config)
+            Store.APP_ENV -> evaluation.run.appEnv.values()
+            Store.MIX_PROJECT -> listOf(ANY_STRUCT)
+        }
+
+    /** Whether [module]'s [function] of [arity] is a native that may write what later code reads, a module being compiled included. */
+    fun changes(module: String, function: String, arity: Int): Boolean =
+        ModuleEffects.target(module, function, arity, level) != null || ROWS[module]?.writes?.invoke(this, function, arity) == true
+
+    /**
+     * Whether a native answers [module]'s [function] of [arity], one that [changes] nothing, so its clauses don't run. Its
+     * row is asked, given values not known, whose answer, or decline, counts for nothing ([Evaluation.probing]).
+     */
+    fun answers(module: String, function: String, arity: Int): Boolean {
+        val row = ROWS[module] ?: return false
+
+        return answered.getOrPut(Triple(module, function, arity)) {
+            evaluation.probing {
+                try {
+                    row.answer(this, "$function/$arity", List(arity) { Unknown }, false) is Answered
+                } catch (_: Declined) {
+                    true
+                } catch (_: Thrown) {
+                    true
+                }
+            }
+        }
+    }
+
+    private val answered = HashMap<Triple<String, String, Int>, Boolean>()
 
     /** Whether [module]'s [function] of [arity] is a `Module` native that only reads its tables. */
     fun onlyReads(module: String, function: String, arity: Int): Boolean =
@@ -806,6 +906,14 @@ internal class Natives(private val evaluation: Evaluation) {
     fun neverReturns(module: String, function: String, arity: Int): Boolean =
         Triple(module, function, arity) in NEVER_RETURNS
 
+    /** Whether [module]'s [function] of [arity] is what `reraise` lowers to, which may return where its stacktrace is invalid. */
+    fun raisesAgain(module: String, function: String, arity: Int): Boolean =
+        module == "erlang" && function == "raise" && arity == 3
+
+    /** Whether [module]'s [function] of [arity] makes a function of the names it is given. */
+    fun makesAFunction(module: String, function: String, arity: Int): Boolean =
+        module == "erlang" && function == "make_fun" && arity == 3
+
     /** `erlang:map_get/2`, as a guard's `map.key` reads it. */
     fun mapGet(key: OtpErlangObject, map: OtpErlangObject): OtpErlangObject = erlang("map_get/2", listOf(key, map)).answer
 
@@ -822,7 +930,11 @@ internal class Natives(private val evaluation: Evaluation) {
                     tuple(key, value)
                 }
             }
-            ?: decline("enumerates %s", enumerable)
+            ?: run {
+                // Its `Enumerable` implementation is code the `for` calls, which isn't followed.
+                if (evaluation.mayChangeEnumerated(enumerable)) evaluation.run.unfinished.changing()
+                decline("enumerates %s", enumerable)
+            }
 
     /**
      * `Module.__info__(:module)`, and `(:attributes)` (`elixir_erl.erl:364-366`) from the attributes its `.beam` persists,
@@ -900,17 +1012,17 @@ internal class Natives(private val evaluation: Evaluation) {
                 for (element in properElements(args[1]) ?: badarg()) {
                     ProgressManager.checkCanceled()
 
-                    val index = left.indexOfFirst { equal(it, element, true, level) }
+                    val index = left.indexOfFirst { evaluation.equal(it, element, true) }
 
                     if (index >= 0) left.removeAt(index)
                 }
 
                 list(left)
             }
-            "==/2" -> forAnyTerm { bool(equal(args[0], args[1], false, level)) }
-            "/=/2" -> forAnyTerm { bool(!equal(args[0], args[1], false, level)) }
-            "=:=/2" -> forAnyTerm { bool(equal(args[0], args[1], true, level)) }
-            "=/=/2" -> forAnyTerm { bool(!equal(args[0], args[1], true, level)) }
+            "==/2" -> forAnyTerm { bool(evaluation.equal(args[0], args[1], false)) }
+            "/=/2" -> forAnyTerm { bool(!evaluation.equal(args[0], args[1], false)) }
+            "=:=/2" -> forAnyTerm { bool(evaluation.equal(args[0], args[1], true)) }
+            "=/=/2" -> forAnyTerm { bool(!evaluation.equal(args[0], args[1], true)) }
             "self/0" -> SELF
             // Of the processes the build runs, only the absence of one `mix compile` doesn't start is answered.
             "whereis/1" -> {
@@ -1107,10 +1219,12 @@ internal class Natives(private val evaluation: Evaluation) {
             "list_to_atom/1" -> madeAtom(atomListText(args[0], badarg))
             "binary_to_existing_atom/1", "binary_to_existing_atom/2" -> {
                 val atom = atom(atomText(args) ?: badarg())
+                val run = evaluation.run
 
                 when (atom.atomValue()) {
-                    in evaluation.run.atoms -> atom
-                    in evaluation.run.atomsThatMayExist -> evaluation.unlessRaised(atom)
+                    // Code that was seen, but may not have run, may be what made it.
+                    in run.atoms -> if (run.shared.inPart.leavesOut()) evaluation.unlessRaised(atom) else atom
+                    in run.atomsThatMayExist -> evaluation.unlessRaised(atom)
                     // Every atom the VM has loaded exists, where the evaluation knows only those it has seen.
                     else -> decline("whether the atom %s exists", atom)
                 }
@@ -1145,7 +1259,7 @@ internal class Natives(private val evaluation: Evaluation) {
             "throw/1" -> evaluation.raiseAs("throw", args[0])
             "exit/1" -> evaluation.raiseAs("exit", args[0])
             "raise/3" -> {
-                val kind = (seen(args[0]) as? OtpErlangAtom)?.atomValue()?.takeIf { it in setOf("error", "exit", "throw") }
+                val kind = (seen(args[0]) as? OtpErlangAtom)?.atomValue()?.takeIf { it in CLASSES }
 
                 // `erlang:raise/3` returns `badarg` where its class or stacktrace is invalid.
                 if (kind == null || !isStacktrace(args[2])) return Answered(atom("badarg"))
@@ -1261,7 +1375,7 @@ internal class Natives(private val evaluation: Evaluation) {
                 val (elements, tail) = cells(args[1]) ?: badarg("member")
 
                 when {
-                    elements.any { equal(it, args[0], true, level) } -> TRUE
+                    elements.any { evaluation.equal(it, args[0], true) } -> TRUE
                     tail != null -> badarg("member")
                     else -> FALSE
                 }
@@ -1421,7 +1535,7 @@ internal class Natives(private val evaluation: Evaluation) {
 
                     val (left, right) = sorted[index - 1] to sorted[index]
 
-                    if (compare(left, right, level) == 0 && !equal(left, right, true, level)) {
+                    if (compare(left, right, level) == 0 && !evaluation.equal(left, right, true)) {
                         decline("lists:sort/1 of elements that compare equal before OTP 29")
                     }
                 }
@@ -1709,7 +1823,7 @@ internal class Natives(private val evaluation: Evaluation) {
 
     /** [keyIndex] of a tuple whose element [n] is `==` [key]; an [n] past a `Long` is no tuple's. */
     private fun keyIndexOf(elements: List<OtpErlangObject>, n: BigInteger, key: OtpErlangObject): Int =
-        if (n.bitLength() >= Long.SIZE_BITS) -1 else keyIndex(elements, n.toLong(), ::seen) { equal(it, key, false, level) }
+        if (n.bitLength() >= Long.SIZE_BITS) -1 else keyIndex(elements, n.toLong(), ::seen) { evaluation.equal(it, key, false) }
 
     /** The list of [elements] ending in [tail], `[]` where `null`, without the element at [index]. */
     private fun withoutAt(elements: List<OtpErlangObject>, index: Int, tail: OtpErlangObject?): OtpErlangObject =
@@ -1721,7 +1835,7 @@ internal class Natives(private val evaluation: Evaluation) {
         val n = small(args[1])?.takeIf { it > 0 } ?: badarg()
         val (elements, tail) = cells(args[2]) ?: badarg()
 
-        keyFound(elements, n, ::seen) { equal(it, args[0], false, level) }?.let { return it }
+        keyFound(elements, n, ::seen) { evaluation.equal(it, args[0], false) }?.let { return it }
 
         if (tail != null) badarg()
 
@@ -1792,7 +1906,7 @@ internal class Natives(private val evaluation: Evaluation) {
      */
     private fun sets(key: String, args: List<OtpErlangObject>): RowResult {
         fun version2(options: OtpErlangObject): Boolean =
-            properElements(seen(options))?.singleOrNull()?.let { equal(it, VERSION_2, true, level) } == true
+            properElements(seen(options))?.singleOrNull()?.let { evaluation.equal(it, VERSION_2, true) } == true
         // The version 2 set each of the other functions is given last.
         fun onSet(answer: (OtpErlangMap) -> RowResult): RowResult {
             val set = seen(args.last()) as? OtpErlangMap ?: return RunsClauses
@@ -1819,7 +1933,7 @@ internal class Natives(private val evaluation: Evaluation) {
 
     /** [map] without [key], as `maps:remove/2` gives it. */
     private fun without(map: OtpErlangMap, key: OtpErlangObject): OtpErlangMap =
-        mapOf(entries(map).filterNot { equal(it.first, key, true, level) }, level)
+        mapOf(entries(map).filterNot { evaluation.equal(it.first, key, true) }, level)
 
     private fun maps(key: String, args: List<OtpErlangObject>): RowResult =
         Answered(when (key) {
@@ -2243,7 +2357,7 @@ internal class Natives(private val evaluation: Evaluation) {
             val pair = (seen(element) as? OtpErlangTuple)?.takeIf { it.arity() == 2 }
                 ?: functionClause("Elixir.Keyword", "delete_key", listOf(cons(elements.subList(index, elements.size), tail ?: EMPTY), key))
 
-            element.takeUnless { equal(pair.elementAt(0), key, true, level) }
+            element.takeUnless { evaluation.equal(pair.elementAt(0), key, true) }
         }
 
         if (tail != null) functionClause("Elixir.Keyword", "delete_key", listOf(tail, key))
@@ -2320,7 +2434,7 @@ internal class Natives(private val evaluation: Evaluation) {
                 when {
                     isList(enumerable) -> return lists("member/2", listOf(args[1], enumerable))
                     range != null -> bool(range.has(args[1]))
-                    else -> bool(elements().any { equal(it, args[1], true, level) })
+                    else -> bool(elements().any { evaluation.equal(it, args[1], true) })
                 }
             }
             "concat/2" ->
@@ -2808,7 +2922,8 @@ internal class Natives(private val evaluation: Evaluation) {
             atom("error") -> default ?: argumentError()
             else -> {
                 if (default == null || raisesOnUnknown) evaluation.assume()
-                unfetched((app as? OtpErlangAtom)?.atomValue())
+                // `nil`, which `get_env/2` gives, runs no code of a struct's.
+                unfetched((app as? OtpErlangAtom)?.atomValue(), unknownOf(listOfNotNull(read, default.takeUnless { it == NIL })))
             }
         }
 
@@ -2833,9 +2948,10 @@ internal class Natives(private val evaluation: Evaluation) {
     /**
      * What the env of the app named [app], or, `null`, of an app not known, holds where [fetched] doesn't know it: where
      * the run wrote it, a value that may be or hold one of the modules being compiled ([ModuleUnknown]), as what the run
-     * wrote may.
+     * wrote may; else [value].
      */
-    private fun unfetched(app: String?): UnknownValue = if (evaluation.run.wroteEnvOf(app)) ModuleUnknown else Unknown
+    private fun unfetched(app: String?, value: UnknownValue): UnknownValue =
+        if (evaluation.run.wroteEnvOf(app)) ModuleUnknown else value
 
     /**
      * `fetch_env/2`'s answer for [app]'s [key]: what the run wrote it as
@@ -2848,15 +2964,15 @@ internal class Natives(private val evaluation: Evaluation) {
      */
     private fun fetched(app: OtpErlangObject, key: OtpErlangObject): OtpErlangObject {
         val name = (app as? OtpErlangAtom)?.atomValue()
-        if (name == null || key !is OtpErlangAtom) return unfetched(name)
+        if (name == null || key !is OtpErlangAtom) return unfetched(name, unknownOf(held(Store.APP_ENV)))
 
         evaluation.run.envWritten(name, key)?.let { written ->
             val answer = when (written) {
                 is EnvWrite.Value -> tuple(atom("ok"), written.term)
                 EnvWrite.Unset -> atom("error")
-                EnvWrite.Unknown -> return unfetched(name)
+                EnvWrite.Unknown -> return ModuleUnknown
             }
-            if (!evaluation.run.sequential) evaluation.assume()
+            if (!evaluation.run.sequential) evaluation.assumeUnchanged()
 
             return answer
         }
@@ -2864,9 +2980,10 @@ internal class Natives(private val evaluation: Evaluation) {
         val answer = when (val value = evaluation.run.appEnv.of(name, key)) {
             is AppEnvValue.Declared -> tuple(atom("ok"), value.term)
             AppEnvValue.Unset -> atom("error")
-            AppEnvValue.Configured, AppEnvValue.Unreadable -> return unfetched(name)
+            is AppEnvValue.Configured -> return unfetched(name, value.value)
+            is AppEnvValue.Unreadable -> return unfetched(name, value.value)
         }
-        evaluation.assume()
+        evaluation.assumeUnchanged()
 
         return answer
     }
@@ -3359,13 +3476,16 @@ internal class Natives(private val evaluation: Evaluation) {
         }
 
     /** The arity of the `fun` [term], `null` for any other term. */
-    private fun arity(term: OtpErlangObject): Int? =
+    fun arity(term: OtpErlangObject): Int? =
         when (val function = typed(term)) {
             is Closure -> function.arity
             is OtpErlangExternalFun -> function.arity
             is OtpErlangFun -> decline("a fun the evaluator didn't make")
             else -> null
         }
+
+    /** Whether `Enumerable` calls a function of [arity], `null` where it isn't known: one of two arguments, as it raises for any other. */
+    fun enumerates(arity: Int?): Boolean = arity == null || arity == 2
 
     private fun interface Function {
         fun call(vararg values: OtpErlangObject): OtpErlangObject
@@ -3722,7 +3842,7 @@ internal class Natives(private val evaluation: Evaluation) {
             "target/0" -> build.target
             else -> return RunsClauses
         }
-        if (evaluation.run.config == null) evaluation.assume()
+        if (evaluation.run.config == null) evaluation.assumeUnchanged()
 
         return Answered(atom(answer))
     }
@@ -3737,7 +3857,8 @@ internal class Natives(private val evaluation: Evaluation) {
         if (args.any { !isUnknown(it) }) return RunsClauses
 
         return Answered(when (key) {
-            "config/0" -> Unknown
+            // `project/0` may give a function. It may give a struct too, but its version, a text, is what code reads.
+            "config/0" -> unknownOf(listOf(ProtocolCaller))
             "build_path/0", "build_path/1", "deps_path/0", "deps_path/1", "app_path/0", "app_path/1" -> {
                 // Each reads keys of the config it is given (`config[key]`), as `Access.get/2` does, which may run a
                 // struct's `fetch/2`. Which keys differs by version, so one read of a key not known stands for them.
@@ -4134,16 +4255,19 @@ internal class Natives(private val evaluation: Evaluation) {
 
     /**
      * Whether [term] is or may be a keyword list, without declining: a value not known that may be a list, or a proper
-     * list whose elements each are or may be `{atom, _}` pairs.
+     * list whose elements each are or may be `{atom, _}` pairs. That a binary not known is none of them isn't an answer in
+     * part, as configs set such a key again too often to count it as one.
      */
     private fun mayBeKeyword(term: OtpErlangObject): Boolean {
-        if (isUnknown(term)) return evaluation.mayBeOf(term, EMPTY)
+        val mayBeOf = { value: OtpErlangObject, of: OtpErlangObject -> value !== UnknownBinary && evaluation.mayBeOf(value, of) }
+
+        if (isUnknown(term)) return mayBeOf(term, EMPTY)
 
         return properElements(term)?.all { element ->
             if (isUnknown(element)) {
-                evaluation.mayBeOf(element, tuple())
+                mayBeOf(element, tuple())
             } else {
-                pairKey(element)?.let { key -> if (isUnknown(key)) evaluation.mayBeOf(key, TRUE) else key is OtpErlangAtom } == true
+                pairKey(element)?.let { key -> if (isUnknown(key)) mayBeOf(key, TRUE) else key is OtpErlangAtom } == true
             }
         } == true
     }

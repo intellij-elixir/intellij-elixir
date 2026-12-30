@@ -10,6 +10,14 @@ fun interface Exports {
 }
 
 sealed class ModuleExports {
+    /** Whether the module may export [function], as one whose exports can't be read may. */
+    internal fun mayExport(function: NameArity): Boolean =
+        when (this) {
+            is Present -> function in exported
+            Absent -> false
+            Unreadable -> true
+        }
+
     /** No such module: `ensure_loaded` raises `unloaded_module`. */
     data object Absent : ModuleExports()
 

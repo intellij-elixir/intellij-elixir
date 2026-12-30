@@ -161,6 +161,24 @@ class UnfinishedCallTest : PlatformTestCase() {
         )
     }
 
+    /** An option of a type `inspect/2` doesn't take raises, which the evaluator doesn't follow, so the `rescue` may have run. */
+    fun testAnInspectOptionOfATypeThatIsNotTaken() = assertAnswers(
+        "try do inspect(1, [$INTEGER]); :ok rescue _ -> :error end" to UNKNOWN,
+    )
+
+    /** What a value is by the one way through a `try` that is followed doesn't say what type it is by the other. */
+    fun testATypeThatRestsOnATryIsNotAnswered() = assertAnswers(
+        "(t = try do String.to_integer($TEXT); :ok rescue _ -> :error end)" to "ok",
+        "is_binary(Path.expand(if t == :ok, do: $INTEGER, else: \"a\"))" to "true",
+        "is_binary(Path.expand([if(t == :ok, do: $BOOLEAN, else: \"a\")]))" to "true",
+    )
+
+    /** A text a config sets again doesn't make a `try` after it less certain. */
+    fun testATextSetAgainLeavesATryItsValue() = assertAnswers(
+        "is_binary(${merged(TEXT)})" to "true",
+        "try do String.to_integer(System.get_env(\"Y\", \"1\")); :ok rescue _ -> :error end" to "ok",
+    )
+
     /** What `Config` gives for a key set to `[a: 1]`, then to [value]. */
     private fun merged(value: String) = "Config.__merge__([app: [k: [a: 1]]], [app: [k: $value]])[:app][:k]"
 
