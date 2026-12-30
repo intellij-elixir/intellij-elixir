@@ -9,7 +9,6 @@ import com.intellij.openapi.util.CheckedDisposable
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
 import com.intellij.openapi.vfs.newvfs.events.VFileContentChangeEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileCreateEvent
@@ -20,8 +19,8 @@ import org.elixir_lang.mise.Mise
 import org.elixir_lang.mise.MiseResult
 import org.elixir_lang.tool_manager.ToolManagerRefreshTrigger
 import org.elixir_lang.tool_manager.ToolManagerResult
+import org.elixir_lang.tool_manager.watchAndLoad
 import org.elixir_lang.util.WslFlatWatchRefresh
-import org.elixir_lang.util.loadForEvents
 import org.jetbrains.annotations.VisibleForTesting
 import java.nio.file.Files
 import java.nio.file.Path
@@ -251,17 +250,7 @@ object MiseRefreshTrigger : ToolManagerRefreshTrigger {
         paths: Collection<String>,
         watchRequests: MutableSet<LocalFileSystem.WatchRequest>,
     ) {
-        for (path in paths) watchAndLoad(lfs, path, watchRequests)
-    }
-
-    @VisibleForTesting
-    internal fun watchAndLoad(
-        lfs: LocalFileSystem,
-        dir: String,
-        watchRequests: MutableSet<LocalFileSystem.WatchRequest>,
-    ): VirtualFile? {
-        lfs.addRootToWatch(dir, /* watchRecursively = */ false)?.let(watchRequests::add)
-        return lfs.loadForEvents(dir)
+        for (path in paths) lfs.watchAndLoad(path, watchRequests)
     }
 
     /**
@@ -273,7 +262,7 @@ object MiseRefreshTrigger : ToolManagerRefreshTrigger {
         lfs: LocalFileSystem,
         dir: String,
         watchRequests: MutableSet<LocalFileSystem.WatchRequest>,
-    ): Boolean = watchAndLoad(lfs, dir, watchRequests)?.children?.any { !it.isDirectory } == true
+    ): Boolean = lfs.watchAndLoad(dir, watchRequests)?.children?.any { !it.isDirectory } == true
 
     internal enum class Tool { ELIXIR, ERLANG }
 

@@ -23,8 +23,8 @@ import org.elixir_lang.sdk.wsl.wslCompat
  * a flat root on `\\wsl.localhost` is never watched. Fixed in 2026.2 by intellij-community `d5bde6ac4cd0` (IJPL-223816,
  * IJPL-223563) and not backported to 2026.1.
  *
- * Delete this file and its calls in `SdkVersionFileWatcher` and `MiseRefreshTrigger` once `pluginSinceBuild` is 262
- * or later.
+ * Delete this file and its calls in `SdkVersionFileWatcher`, `MiseRefreshTrigger` and `watchFiles` once
+ * `pluginSinceBuild` is 262 or later.
  */
 @Service
 internal class WslFlatWatchRefresh(private val scope: CoroutineScope) {

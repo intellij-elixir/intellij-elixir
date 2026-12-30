@@ -2,13 +2,14 @@ package org.elixir_lang.tool_manager.mise
 
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
 import com.intellij.openapi.vfs.newvfs.events.VFileContentChangeEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileCreateEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.reportedByTheFileWatcher
+import org.elixir_lang.tool_manager.watchAndLoad
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
@@ -40,7 +41,7 @@ class MiseWatchTest : HeavyTestCase() {
     fun testAVersionDirectoryCreatedInAWatchedToolDirStartsAnInstall() {
         val elixir = Files.createDirectories(installs.resolve("elixir"))
         Files.createDirectories(elixir.resolve("1.20.5-otp-27"))
-        MiseRefreshTrigger.watchAndLoad(lfs, path(elixir), watchRequests)
+        lfs.watchAndLoad(path(elixir), watchRequests)
 
         val events = events { Files.createDirectories(elixir.resolve("1.20.5-otp-28/bin")) }
 
@@ -51,7 +52,7 @@ class MiseWatchTest : HeavyTestCase() {
         val elixir = Files.createDirectories(installs.resolve("elixir"))
         val version = Files.createDirectories(elixir.resolve("1.20.5-otp-28"))
         Files.writeString(version.resolve("VERSION"), "1.20.5")
-        MiseRefreshTrigger.watchAndLoad(lfs, path(elixir), watchRequests)
+        lfs.watchAndLoad(path(elixir), watchRequests)
 
         val events = events { version.toFile().deleteRecursively() }
 
@@ -61,7 +62,7 @@ class MiseWatchTest : HeavyTestCase() {
     fun testDeletingAToolDirIsReported() {
         val elixir = Files.createDirectories(installs.resolve("elixir"))
         val version = Files.createDirectories(elixir.resolve("1.20.5-otp-28"))
-        MiseRefreshTrigger.watchAndLoad(lfs, path(elixir), watchRequests)
+        lfs.watchAndLoad(path(elixir), watchRequests)
 
         val events = events { elixir.toFile().deleteRecursively() }
 
@@ -69,12 +70,12 @@ class MiseWatchTest : HeavyTestCase() {
     }
 
     fun testAVersionDirectoryCreatedInAToolDirThatAppearedLaterIsReported() {
-        MiseRefreshTrigger.watchAndLoad(lfs, path(installs), watchRequests)
+        lfs.watchAndLoad(path(installs), watchRequests)
         val elixir = installs.resolve("elixir")
-        MiseRefreshTrigger.watchAndLoad(lfs, path(elixir), watchRequests)
+        lfs.watchAndLoad(path(elixir), watchRequests)
         val created = events { Files.createDirectories(elixir) }
         assertTrue("precondition: $created", created.any { it is VFileCreateEvent && it.path == path(elixir) })
-        MiseRefreshTrigger.watchAndLoad(lfs, path(elixir), watchRequests)
+        lfs.watchAndLoad(path(elixir), watchRequests)
 
         val events = events { Files.createDirectories(elixir.resolve("1.20.5-otp-28")) }
 
@@ -121,10 +122,7 @@ class MiseWatchTest : HeavyTestCase() {
 
     private fun path(path: Path): String = FileUtil.toSystemIndependentName(path.toString())
 
-    /**
-     * What the file watcher does with a changed path: it marks the path dirty if the VFS has it, and otherwise the
-     * nearest ancestor it has, then refreshes.
-     */
+    /** The events under [root] once the file watcher has reported what [change] did there. */
     private fun events(change: () -> Unit): List<VFileEvent> {
         val events = mutableListOf<VFileEvent>()
         project.messageBus.connect(testRootDisposable).subscribe(
@@ -138,14 +136,8 @@ class MiseWatchTest : HeavyTestCase() {
         val before = Files.walk(root).use { paths -> paths.toList().toSet() }
         change()
         val after = Files.walk(root).use { paths -> paths.toList().toSet() }
-        // A path still there is reported itself; a deleted one through the nearest ancestor still there.
-        val changed = after.filter { it !in before || Files.isRegularFile(it) } +
-            (before - after).mapNotNull { deleted -> generateSequence(deleted) { it.parent }.firstOrNull { it in after } }
-        for (path in changed) {
-            generateSequence(path) { it.parent }
-                .firstNotNullOfOrNull { lfs.findFileByPathIfCached(path(it)) }
-                ?.let { VfsUtil.markDirtyAndRefresh(false, false, false, it) }
-        }
+        val changed = after.filter { it !in before || Files.isRegularFile(it) } + (before - after)
+        changed.forEach(::reportedByTheFileWatcher)
         return events
     }
 }

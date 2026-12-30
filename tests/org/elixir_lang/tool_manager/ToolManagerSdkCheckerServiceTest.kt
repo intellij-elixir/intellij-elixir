@@ -1,27 +1,37 @@
 package org.elixir_lang.tool_manager
 
+import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.progress.runBlockingMaybeCancellable
 import com.intellij.openapi.util.CheckedDisposable
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.PsiTestUtil
+import org.elixir_lang.jps.shared.tool_manager.ToolManagerSettingsState
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.reportedByTheFileWatcher
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.DISPOSE
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.INSTALL
 import org.elixir_lang.sdk.choice.scanAfter
 import org.elixir_lang.trust.untrusted
+import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.FileTime
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** The scan service follows the project's trust: it scans once trusted, and stops watching once untrusted. It trusts a config where asked to. */
 class ToolManagerSdkCheckerServiceTest : HeavyTestCase() {
     private val a = FakeToolManager("a", "A")
     private lateinit var waitForScan: (() -> Unit) -> Unit
 
+    /** The folder the tool managers are asked about. */
+    private lateinit var app: Path
+
     override fun setUp() {
         super.setUp()
         a.install(testRootDisposable)
         a.pins("/a/installs/elixir/1.18.4", null)
-        moduleIn("app")
+        app = moduleIn("app")
         waitForScan = scanAfter(project, testRootDisposable)
         ToolManagerSettings.adopt(project, ToolManagerOptIns(a.name, environment = false))
         SdkFixtures.waitUntil("a scan installs A's trigger") { a.triggers.lastOrNull() == INSTALL }
@@ -69,6 +79,77 @@ class ToolManagerSdkCheckerServiceTest : HeavyTestCase() {
         runBlockingMaybeCancellable { trust(a).join() }
 
         assertEquals(emptyList<Pair<Path, String>>(), a.trusted)
+    }
+
+    fun testMendingAnUnreadableConfigStartsAScan() = assertScansOnceUnreadable(::mend)
+
+    fun testDeletingAnUnreadableConfigStartsAScan() = assertScansOnceUnreadable(::delete)
+
+    fun testRenamingAnUnreadableConfigStartsAScan() = assertScansOnceUnreadable { config ->
+        val file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(config)!!
+        WriteAction.runAndWait<Throwable> { file.rename(this, "mise.toml.bak") }
+    }
+
+    fun testGivingAnUnreadableConfigItsPermissionsBackStartsAScan() {
+        val config = write(app.resolve("mise.toml"))
+        config.toFile().setWritable(false)
+        a.answer = { a.unreadableConfig(config) }
+        watched()
+
+        waitForScan {
+            config.toFile().setWritable(true)
+            reportedByTheFileWatcher(config)
+        }
+    }
+
+    fun testMendingAnUnreadableConfigStartsAScanBeforeAToolManagerIsChosen() {
+        chooseNone()
+        assertScansOnceUnreadable(::mend)
+    }
+
+    fun testDeletingAnUnreadableConfigStartsAScanBeforeAToolManagerIsChosen() {
+        chooseNone()
+        assertScansOnceUnreadable(::delete)
+    }
+
+    /** Nothing listens for its change by then, as no scan has said which config to watch. */
+    fun testAnUnreadableConfigMendedDuringTheScanThatFindsItIsReadAgain() {
+        chooseNone()
+        val config = write(app.resolve("mise.toml"))
+        LocalFileSystem.getInstance().refreshAndFindFileByNioFile(config)
+        val answers = CopyOnWriteArrayList<ToolManagerResult>()
+        a.answer = {
+            val answer = if (answers.isEmpty()) a.unreadableConfig(config) else a.success("/a/installs/elixir/1.20.4", null)
+            if (answers.isEmpty()) mend(config)
+            answer.also(answers::add)
+        }
+        scanned()
+
+        SdkFixtures.waitUntil("A is asked again, and can read it") { answers.lastOrNull() is ToolManagerResult.Success }
+    }
+
+    /** Without what needed the permission, it is read untrusted. */
+    fun testEditingAnUntrustedConfigStartsAScan() = assertScansOnce(a::untrustedConfig, ::mend)
+
+    fun testDeletingAnUntrustedConfigStartsAScan() = assertScansOnce(a::untrustedConfig, ::delete)
+
+    fun testEditingAnUntrustedConfigStartsAScanBeforeAToolManagerIsChosen() {
+        chooseNone()
+        assertScansOnce(a::untrustedConfig, ::mend)
+    }
+
+    fun testDeletingAnUntrustedConfigStartsAScanBeforeAToolManagerIsChosen() {
+        chooseNone()
+        assertScansOnce(a::untrustedConfig, ::delete)
+    }
+
+    fun testMendingAnUnreadableConfigStartsAScanWhileAnotherFoldersScanFails() {
+        val web = moduleIn("web")
+        val config = write(web.resolve("mise.toml"))
+        a.answer = { if (it == web) a.unreadableConfig(config) else ToolManagerResult.Failed(a.name) }
+        watched()
+
+        waitForScan { mend(config) }
     }
 
     /** A trigger installed in place of the one there would be asked which files to watch, which mise can't say as it fails. */
@@ -133,12 +214,43 @@ class ToolManagerSdkCheckerServiceTest : HeavyTestCase() {
         return a.cycle!!
     }
 
+    private fun assertScansOnceUnreadable(change: (Path) -> Unit) = assertScansOnce({ a.unreadableConfig(it) }, change)
+
+    /** Asserts that [change] to a config A gives [error] for starts a scan; A's own trigger watches nothing. */
+    private fun assertScansOnce(error: (Path) -> ToolManagerResult.Error, change: (Path) -> Unit) {
+        val config = write(app.resolve("mise.toml"))
+        a.answer = { error(config) }
+        watched()
+
+        waitForScan { change(config) }
+    }
+
     /** Scans, twice so that what is watched after the first scan is by the time the second is told. */
     private fun watched() = repeat(2) { scanned() }
+
+    private fun chooseNone() {
+        ToolManagerSettings.getInstance(project).loadState(ToolManagerSettingsState())
+    }
 
     /** The folder of a new Elixir module [name]. */
     private fun moduleIn(name: String): Path =
         tempDir.createVirtualDir().also { PsiTestUtil.addContentRoot(elixirModule(name), it) }.toNioPath()
+
+    /** Writes a config at [config] behind the IDE's back; returns it. */
+    private fun write(config: Path): Path = Files.writeString(config, "[tools]\nelixir = \"1.20.4\n")
+
+    /** Mends [config] in another editor. */
+    private fun mend(config: Path) {
+        Files.writeString(config, "[tools]\nelixir = \"1.20.4\"\n")
+        // A file system whose times are coarse would tell no change.
+        Files.setLastModifiedTime(config, FileTime.fromMillis(System.currentTimeMillis() + 5_000))
+        reportedByTheFileWatcher(config)
+    }
+
+    private fun delete(config: Path) {
+        Files.delete(config)
+        reportedByTheFileWatcher(config)
+    }
 
     private val folder = Path.of("/project/hub")
 

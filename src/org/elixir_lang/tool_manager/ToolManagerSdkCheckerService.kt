@@ -115,6 +115,8 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
         @OptIn(FlowPreview::class)
         scope.launch {
             var previous: ToolManagerScan? = null
+            var watched = emptySet<Path>()
+            var blockingWatch: Disposable? = null
             scanRequests
                 .debounce(500.milliseconds)
                 .collect {
@@ -132,6 +134,12 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
                     project.messageBus.syncPublisher(SCAN_TOPIC).scanCompleted(scan)
 
                     withContext(Dispatchers.IO) {
+                        val blocking = blockingFiles(scan)
+                        // First, as installing a trigger runs the tool manager for each content root.
+                        blockingWatch = watchBlocking(blocking, blockingWatch)
+                        // One found by this scan may have changed since it was read, with nothing listening.
+                        if (!watched.containsAll(blocking)) requestScan()
+                        watched = blocking
                         installRefreshTrigger(contentRoots, scan)
                     }
                 }
@@ -168,6 +176,25 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
         }
         synchronized(triggerLock) { if (triggerLifetime === newLifetime) triggerAnswers = scan.chosenAnswers }
     }
+
+    /**
+     * Scans again once one of [files], a scan's [blockingFiles], changes or goes, whether its tool manager is chosen
+     * or not, and stops doing so for [old], the last scan's; gives what stops this one's. The refresh trigger can't:
+     * there is none before a choice, and a tool manager lists no files to watch while it can't read one.
+     */
+    private fun watchBlocking(files: Set<Path>, old: Disposable?): Disposable? {
+        val watch = if (files.isEmpty()) null else Disposer.newDisposable("ToolManagerSdkCheckerService.blocking")
+        if (watch != null) {
+            if (Disposer.tryRegister(this, watch)) watchFiles(files, watch, ::requestScan) else Disposer.dispose(watch)
+        }
+        old?.let(Disposer::dispose)
+        return watch
+    }
+
+    /** The configs that keep [scan] from its pins ([BlockingConfig]). */
+    private fun blockingFiles(scan: ToolManagerScan): Set<Path> =
+        scan.answers.values.flatten().filterIsInstance<ToolManagerResult.Error>()
+            .mapNotNullTo(mutableSetOf()) { (it.unreadableConfig ?: it.untrustedConfig)?.file }
 
     /** Stops watching for the tool manager that ran until now, and scans again, after [reason]. */
     private fun rescan(reason: String) {
