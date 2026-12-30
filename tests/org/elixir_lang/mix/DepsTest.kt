@@ -648,6 +648,23 @@ class DepsTest : PlatformTestCase() {
             "defp deps(env \\\\ :prod)\n\ndefp deps(:prod), do: [{:p, \"~> 1.0\"}]\n\ndefp deps(_), do: [{:o, \"~> 1.0\"}]",
         )
 
+    /** Each branch's head declares the defaults, and the argument is the clause's first parameter under both. */
+    fun testAClauseUnderHeadsWithDefaultsInTwoBranchesIsSkippedForAnotherValue() =
+        assertClauses(
+            setOf("t"),
+            "deps(:test)",
+            "if A.b() do\n  defp deps(env, extra \\\\ [:a])\nelse\n  defp deps(env, extra \\\\ [:b])\nend\n\n" +
+                "defp deps(:dev, _extra), do: [{:d, \"~> 1.0\"}]\n\ndefp deps(:test, _extra), do: [{:t, \"~> 1.0\"}]",
+        )
+
+    /** How many parameters the splice brings isn't known. */
+    fun testAClauseWithASpliceIsTakenAndTheSearchGoesOn() =
+        assertClauses(
+            setOf("t", "o"),
+            "deps(:test)",
+            "defp deps(:test, unquote_splicing(rest)), do: [{:t, \"~> 1.0\"}]\n\ndefp deps(_), do: [{:o, \"~> 1.0\"}]",
+        )
+
     /** Mix compiles only one of the two, and which isn't known. */
     fun testAClauseInAnIfIsTakenAndTheSearchGoesOn() =
         assertClauses(

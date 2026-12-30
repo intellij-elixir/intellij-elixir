@@ -80,6 +80,7 @@ internal object LiveAction {
             .filter { CallDefinitionClause.capabilities(it)?.remoteCallable == true }
             .mapNotNull { clause -> GenServerDispatch.clauseMatches(clause, MOUNT, MOUNT_ARITY, PARAMS, Given.Params(pathParams))?.let { clause to it } }
             .toMap()
+            .filterValues { it.runs != Takes.CANT }
         val filled = answers.filterValues { it.takes == Takes.SURELY }.ifEmpty { answers }
 
         return filled.keys.toList().reached { filled.getValue(it).runs }.mapNotNull(GenServerDispatch::targetFor)

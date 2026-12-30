@@ -5,10 +5,10 @@ import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
 import com.intellij.util.concurrency.annotations.RequiresReadLock
-import org.elixir_lang.beam.decompiler.ParameterText
-import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.navigation.DeclarationHead
+import org.elixir_lang.psi.ArgumentPlace
+import org.elixir_lang.psi.ArgumentPlaces
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.Destructure
 import org.elixir_lang.psi.ElixirAtom
@@ -21,7 +21,6 @@ import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.quotedAtomValue
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
-import org.elixir_lang.structure_view.element.CallDefinitionHead
 
 /**
  * Whether a clause's parameter [takes] the value a call gives it, whether the clause [runs] for it, and whether the
@@ -101,24 +100,31 @@ internal object GenServerDispatch {
 
     /**
      * How [clause] takes a call of [name]/[arity] whose argument at [index] is [given]; `null` where it is no clause of
-     * that function, as a head without a body is not.
+     * that function, as a head without a body is not. It may take one whose parameter can't be told ([ArgumentPlaces]).
      */
     @RequiresReadLock
     internal fun clauseMatches(clause: Call, name: String, arity: Int, index: Int, given: Given): ClauseAnswer? {
         if (CallDefinitionClause.nameArityInterval(clause, ResolveState.initial())?.name != name) return null
-        if (!FunctionSymbol.takes(clause, arity)) return null
         if (CallDefinitionClause.capabilities(clause)?.quotesArguments == true) return null
         if (!clause.hasDoBlockOrKeyword()) return null
-        val parameters = parameters(clause)
-        val declaring = parameters(FunctionSymbol.arityClauses(clause).first()).map(PsiElement::getText)
-        // An argument's index is not always its parameter's: a default before it may be left out.
-        val parameter = ParameterText.positionsReaching(declaring, arity).getOrNull(index)?.let(parameters::getOrNull)
-            ?: return ClauseAnswer(Takes.CANT, Takes.CANT, writes = false)
+        val places = ArgumentPlaces.of(clause, arity) ?: return null
+        val parameters = ArgumentPlaces.parameters(clause)
+        val parameter = parameters.getOrNull(places.indexOf(ArgumentPlace.Argument(index)))
+
+        if (parameter == null && ArgumentPlace.NotTold !in places) return ClauseAnswer(Takes.CANT, Takes.CANT, writes = false)
+
+        val held = parameters.zip(places) { each, place ->
+            each to when (place) {
+                is ArgumentPlace.Argument -> if (each === parameter) given else Given.Unknown
+                is ArgumentPlace.Defaulted -> place.value?.let(Destructure::literal)?.let(Given::Literal) ?: Given.Unknown
+                ArgumentPlace.NotTold -> Given.Unknown
+            }
+        }
 
         return ClauseAnswer(
-            Destructure.takes(parameter, given),
-            runs = Destructure.runs(clause, parameters.map { it to if (it === parameter) given else Given.Unknown }) { Takes.MAY },
-            writes = written(parameter, given) != null,
+            takes = parameter?.let { Destructure.takes(it, given) } ?: Takes.MAY,
+            runs = ArgumentPlaces.runs(clause, places, held) { Takes.MAY },
+            writes = parameter != null && written(parameter, given) != null,
         )
     }
 
@@ -126,10 +132,6 @@ internal object GenServerDispatch {
     @RequiresReadLock
     internal fun written(parameter: PsiElement, given: Given): PsiElement? =
         Destructure.matched(Destructure.withoutDefault(parameter)).firstOrNull { Destructure.literal(it)?.let(Given::Literal) == given }
-
-    @RequiresReadLock
-    private fun parameters(clause: Call): List<PsiElement> =
-        CallDefinitionClause.head(clause)?.let(CallDefinitionHead::writtenParameters).orEmpty()
 
     /** [clause] as a target, `null` where it names no function. */
     @RequiresReadLock

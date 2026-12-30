@@ -140,5 +140,6 @@ internal fun PsiElement.isDefaultArgument(): Boolean {
     return defaultArgument
 }
 
-private fun PsiElement.isUnquoteSplicingArgument(): Boolean =
+/** Whether the given element is an `unquote_splicing`, which may stand for any number of arguments. */
+internal fun PsiElement.isUnquoteSplicingArgument(): Boolean =
         this is Call && isCalling(Module.KERNEL, "unquote_splicing", 1)

@@ -56,9 +56,11 @@ import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.call.OwnIdentity
+import org.elixir_lang.psi.isDefaultArgument
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.psi.stub.type.call.Stub
+import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.Delegation
 import java.util.*
 
@@ -607,8 +609,10 @@ class FunctionSymbol(
             val nameArity = CallDefinitionClause.knownWrittenNameArityInterval(clause) ?: return emptyList()
             val kind = kind(clause)
 
-            return declaringDefaults(modular)
-                .filter { (declaring, declared) -> haveOneKey(declared, nameArity) && kind(declaring) == kind }
+            return defaultedOrSpliced(modular)
+                .filter { (declaring, declared) ->
+                    declared.arityInterval.defaults() > 0 && haveOneKey(declared, nameArity) && kind(declaring) == kind
+                }
                 .map { (declaring, _) -> declaring }
         }
 
@@ -624,24 +628,45 @@ class FunctionSymbol(
         /** Whether [definition]'s function takes [arity] arguments, at one of the arities its [arityClauses] give it. */
         @RequiresReadLock
         fun takes(definition: Call, arity: Int): Boolean =
-            arityClauses(definition).any {
-                CallDefinitionClause.nameArityInterval(it, ResolveState.initial())?.arityInterval?.contains(arity) == true
-            }
+            arityClauses(definition).any { headTakes(it, arity) }
 
-        /** Each clause of [modular] that declares defaults, in source order. */
+        /** Whether [clause]'s own head takes [arity] arguments, whatever defaults another head declares. */
         @RequiresReadLock
-        private fun declaringDefaults(modular: Call): List<Pair<Call, NameArityInterval>> =
+        fun headTakes(clause: Call, arity: Int): Boolean =
+            CallDefinitionClause.nameArityInterval(clause, ResolveState.initial())?.arityInterval?.contains(arity) == true
+
+        /**
+         * The heads of [clause]'s name and kind, whatever their arities, that declare a default, where one of that name and
+         * kind writes an `unquote_splicing`: which of them are then one function's depends on what the splice brings.
+         */
+        @RequiresReadLock
+        fun defaultsBesideSplices(clause: Call): List<Call> {
+            val modular = CallDefinitionClause.enclosingModularMacroCall(clause) ?: return emptyList()
+            val name = CallDefinitionClause.knownWrittenNameArityInterval(clause)?.name ?: return emptyList()
+            val kind = kind(clause)
+            val heads = defaultedOrSpliced(modular).filter { (head, written) -> written.name == name && kind(head) == kind }
+
+            if (heads.none { (_, written) -> written.arityInterval.maximum == null }) return emptyList()
+
+            return heads.map { (head, _) -> head }.filter { head ->
+                CallDefinitionClause.head(head)?.let(CallDefinitionHead::writtenParameters).orEmpty().any { it.isDefaultArgument() }
+            }
+        }
+
+        /** Each clause of [modular] whose head declares defaults or writes an `unquote_splicing`, in source order. */
+        @RequiresReadLock
+        private fun defaultedOrSpliced(modular: Call): List<Pair<Call, NameArityInterval>> =
             CachedValuesManager.getCachedValue(modular) {
-                val declaring = Modular.callDefinitionClauseCallSequence(modular).mapNotNull { clause ->
+                val clauses = Modular.callDefinitionClauseCallSequence(modular).mapNotNull { clause ->
                     ProgressManager.checkCanceled()
 
                     CallDefinitionClause.knownWrittenNameArityInterval(clause)
-                        ?.takeIf { it.arityInterval.defaults() > 0 }
+                        ?.takeIf { it.arityInterval.defaults() > 0 || it.arityInterval.maximum == null }
                         ?.let { clause to it }
                 }.toList()
 
                 // The file as well: a non-physical file's edits do not move MODIFICATION_COUNT.
-                CachedValueProvider.Result.create(declaring, PsiModificationTracker.MODIFICATION_COUNT, modular.containingFile)
+                CachedValueProvider.Result.create(clauses, PsiModificationTracker.MODIFICATION_COUNT, modular.containingFile)
             }
 
         @RequiresReadLock
