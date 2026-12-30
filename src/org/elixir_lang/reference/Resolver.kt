@@ -2,7 +2,6 @@ package org.elixir_lang.reference
 
 import com.intellij.openapi.module.Module as IdeModule
 import com.intellij.openapi.module.ModuleManager
-import com.intellij.openapi.module.ModuleUtil
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ProjectFileIndex
 import com.intellij.openapi.vfs.VfsUtilCore
@@ -12,6 +11,7 @@ import com.intellij.psi.ResolveResult
 import org.elixir_lang.declaration.DelegationPrecedence
 import org.elixir_lang.navigation.isDecompiled
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.reference.resolver.moduleOf
 import org.elixir_lang.structure_view.element.Delegation
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 
@@ -99,9 +99,8 @@ object Resolver {
         list
     }
 
-    // `ModuleUtil.findModuleForPsiElement` returns `null` for library source, so need to find module a different way if a library
     private fun moduleForSourceOrLibrary(element: PsiElement): IdeModule? =
-        ModuleUtil.findModuleForPsiElement(element) ?: element
+        moduleOf(element) ?: element
             .containingFile
             .virtualFile
             ?.takeIf { ProjectFileIndex.getInstance(element.project).isInLibrary(it) }

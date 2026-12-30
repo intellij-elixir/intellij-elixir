@@ -1,10 +1,11 @@
 package org.elixir_lang.run
 
-import com.intellij.openapi.module.ModuleUtilCore
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.io.OSAgnosticPathUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
+import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.reference.resolver.moduleOf
 import java.io.File
 
 /** A test argument's path, and the `:<line>` after it when it has one. */
@@ -17,8 +18,9 @@ internal object ContextPath {
      * holding its working directory, and the project folder a file outside a Mix project works in may be in none, so
      * the configuration could not start.
      */
+    @RequiresReadLock
     fun nameModule(configuration: Configuration, element: PsiElement) {
-        configuration.configurationModule.module = ModuleUtilCore.findModuleForPsiElement(element)
+        configuration.configurationModule.module = moduleOf(element)
     }
 
     /**
