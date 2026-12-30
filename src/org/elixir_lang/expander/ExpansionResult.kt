@@ -1,6 +1,7 @@
 package org.elixir_lang.expander
 
 import com.intellij.openapi.util.TextRange
+import org.elixir_lang.declaration.NamedFunction
 import org.elixir_lang.declaration.RouteArgument
 import org.elixir_lang.lowering.ElixirAst
 
@@ -185,6 +186,17 @@ internal data class FileExpansion(
     val assumed: Boolean,
     val names: NameTies,
 ) {
+    /** The functions each atom of a route's `pipe_through` names, by its origin, kept once read. */
+    private val piped: Map<TextRange, Set<NamedFunction>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        ProjectModules.results(this)
+            .flatMap { RouteReader.piped(it.routes.orEmpty(), names).entries }
+            .groupingBy { it.key }
+            .fold(emptySet()) { functions, (_, more) -> functions + more }
+    }
+
+    /** The functions the file's run called or applied by a name made from [atom], or from the atom Phoenix read in its place. */
+    fun calledAt(atom: TextRange): Set<NamedFunction> = names.at(atom) + piped[atom].orEmpty()
+
     /** The result of [module] whose module body holds [range], nested modules included. */
     fun resultAt(module: String, range: TextRange): ExpansionResult? =
         ProjectModules.results(this).firstOrNull { result ->

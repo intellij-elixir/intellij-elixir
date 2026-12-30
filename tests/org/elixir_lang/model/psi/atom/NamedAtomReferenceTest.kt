@@ -39,6 +39,33 @@ class NamedAtomReferenceTest : NamedAtomTestCase() {
         """,
     )
 
+    /** Phoenix makes one function of equal lists, from the first. */
+    fun testAPipeThroughEqualToAnEarlierOneLeadsWhereThatDoes() {
+        assertLeads(
+            demo(DEMO_ROUTER),
+            """
+            pipe_through :<caret>browser\n\n      live_dashboard: router.ex:6
+            pipe_through [:<caret>browser]: router.ex:6
+            """,
+        )
+        assertLeads(
+            laid(SCOPES),
+            """
+            pipe_through [:<caret>open, :knock]\n    get "/first": scopes.ex:6
+            pipe_through [:open, :<caret>knock]\n    get "/first": scopes.ex:37
+            pipe_through [:<caret>open, :knock]\n    get "/second": scopes.ex:6
+            pipe_through [:open, :<caret>knock]\n    get "/second": scopes.ex:37
+            pipe_through :<caret>open\n\n    scope "/inner": scopes.ex:6
+            pipe_through :<caret>knock\n      get "/third": scopes.ex:37
+            pipe_through [:<caret>open, :knock]\n    get "/fourth": scopes.ex:43
+            pipe_through [:open, :<caret>knock]\n    get "/fourth": scopes.ex:52
+            """,
+        )
+    }
+
+    fun testAPipeThroughOfAScopeWithNoRouteKeepsItsOwnUsages() =
+        assertLeads(laid(SCOPES), "pipe_through :<caret>shut: show usages")
+
     fun testAUsesOptionLeadsToTheFunctionItsMacroApplies() {
         assertLeads(demo(DEMO_ROUTER), "use DemoWeb, :<caret>router: demo_web.ex:22")
         assertLeads(demo(PAGE_CONTROLLER), "use DemoWeb, :<caret>controller: demo_web.ex:39")
