@@ -8,6 +8,7 @@ import org.elixir_lang.injection.interpolationRanges
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirTypes
 import org.elixir_lang.psi.impl.isInterpolatedWithin
+import org.elixir_lang.psi.impl.writtenAtom
 
 /**
  * The stretch of [quote]'s content holding [offset]: from its opening delimiter or an interpolation to the next
@@ -42,7 +43,7 @@ internal fun atomNameAt(atom: ElixirAtom, offset: Int): TextRange? {
     val line = atom.line
 
     return if (line == null) {
-        atom.node.findChildByType(ElixirTypes.ATOM_FRAGMENT)?.textRange?.takeIf { offset in it.startOffset..it.endOffset }
+        writtenAtom(atom).textRange.takeIf { offset in it.startOffset..it.endOffset }
     } else {
         contentAt(line, offset)
     }
