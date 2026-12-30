@@ -27,6 +27,7 @@ import org.elixir_lang.credo.Action
 import org.elixir_lang.jps.shared.ParametersList
 import org.elixir_lang.mix.Project
 import org.elixir_lang.mix.project.found.Umbrellas
+import org.elixir_lang.mix.stripColor
 import org.elixir_lang.mix.sync.MixEventClassifier
 import org.elixir_lang.mixContentRoots
 import org.elixir_lang.sdk.condition.SdkRefusals
@@ -516,7 +517,6 @@ internal class Global : GlobalInspectionTool() {
         }
     }
 
-    private fun String.stripColor(): String = this.replace(Regex("\u001B\\[[;\\d]*m"), "")
     private fun String.toHTML(): String = this.replace("\n", "<br/>\n")
 
     private fun isFatalCredoExecutionFailure(exitCode: Int, output: String): Boolean {

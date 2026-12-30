@@ -18,7 +18,7 @@ import org.elixir_lang.sdk.erlang_dependent.ElixirSdkSnapshot
 private val LOG = logger<PackageManager>()
 private val ANSI_REGEX = Regex("\u001B\\[[;\\d]*m")
 
-private fun String.stripColor(): String = replace(ANSI_REGEX, "")
+internal fun String.stripColor(): String = replace(ANSI_REGEX, "")
 
 /** What a failed `mix` said: its error output, else its other output, without colours; null when it said nothing. */
 internal fun ProcessOutput.mixMessage(): String? =
