@@ -436,6 +436,14 @@
 
 ### Bug Fixes
 
+- [#5289](https://github.com/intellij-elixir/intellij-elixir/pull/5289) [@sh41](https://github.com/sh41)
+  - **Renaming a module warns when its new name clashes with another alias or a built-in module.** Refs [#5169](https://github.com/intellij-elixir/intellij-elixir/issues/5169).
+  - **Renaming a module keeps the names written under it working, such as `Accounts.User` after `alias MyApp.Accounts`.** Refs [#5170](https://github.com/intellij-elixir/intellij-elixir/issues/5170).
+  - **Find Usages of a dependency's function with default arguments lists its uses at every arity.** Refs [#4456](https://github.com/intellij-elixir/intellij-elixir/issues/4456).
+  - **Find Usages from `import`, `alias`, `require` and `quote` lists their uses.**
+  - **Every name in a bitstring generator, as in `for <<r::8, g::8 <- pixels>>`, is a variable: Go To Declaration, Find Usages and Rename work from each.** Refs [#5248](https://github.com/intellij-elixir/intellij-elixir/issues/5248).
+  - **Rename and Find Usages take every use of a variable written twice in a pattern, or in a struct's braces as in `%module{} = value`.**
+  - **Go To Declaration, Find Usages and Rename work for the variables that `quote bind_quoted:` binds.**
 - [#5291](https://github.com/intellij-elixir/intellij-elixir/pull/5291) [@sh41](https://github.com/sh41)
   - **Cancel stops `mix new` and `mix credo` at once, New Project opens no empty project and New Module makes no module when `mix new` is cancelled, fails or can't run with the chosen Elixir SDK, and a failure of either is reported with Mix's own error.** Refs [#5198](https://github.com/intellij-elixir/intellij-elixir/issues/5198).
   - **When `mix format` can't format a file with a syntax error, the caret goes to the error again on Elixir 1.14 and later, and the notification names the file and shows no colour codes.** Refs [#5198](https://github.com/intellij-elixir/intellij-elixir/issues/5198).
