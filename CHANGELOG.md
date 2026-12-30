@@ -436,6 +436,10 @@
 
 ### Bug Fixes
 
+- [#5291](https://github.com/intellij-elixir/intellij-elixir/pull/5291) [@sh41](https://github.com/sh41)
+  - **Cancel stops `mix new` and `mix credo` at once, New Project opens no empty project and New Module makes no module when `mix new` is cancelled, fails or can't run with the chosen Elixir SDK, and a failure of either is reported with Mix's own error.** Refs [#5198](https://github.com/intellij-elixir/intellij-elixir/issues/5198).
+  - **When `mix format` can't format a file with a syntax error, the caret goes to the error again on Elixir 1.14 and later, and the notification names the file and shows no colour codes.** Refs [#5198](https://github.com/intellij-elixir/intellij-elixir/issues/5198).
+  - **An SDK notice no longer disappears and comes back unchanged a few seconds after a project opens, which could lose a click on its links.** Refs [#5198](https://github.com/intellij-elixir/intellij-elixir/issues/5198).
 - [#5286](https://github.com/intellij-elixir/intellij-elixir/pull/5286) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, a function component in a LiveView or component module is declared at its own `def`, not in Phoenix's source.** The same goes for any function a macro defines again with `super`, also while the module doesn't compile. Fixes [#5166](https://github.com/intellij-elixir/intellij-elixir/issues/5166).
   - **With "Run the expander" on, Quick Documentation shows the `@doc` Elixir records for a function that a macro injects or defines again.** Fixes [#4760](https://github.com/intellij-elixir/intellij-elixir/issues/4760).
