@@ -16,7 +16,6 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.identifierName
-import org.elixir_lang.psi.impl.whileInChildExpressions
 import org.elixir_lang.psi.operation.When
 import org.elixir_lang.psi.scope.WhileIn.whileIn
 import org.elixir_lang.psi.stub.index.ModularName
@@ -28,8 +27,6 @@ abstract class Type : PsiScopeProcessor {
             TypeDescent.Bucket.AT_OPERATION -> execute(element as AtOperation, state)
             TypeDescent.Bucket.CALL -> execute(element as Call, state)
             TypeDescent.Bucket.PARAMETER -> executeOnParameter(element, state)
-            TypeDescent.Bucket.CHILDREN -> executeOnChildren(element, state)
-            TypeDescent.Bucket.HALT -> false
             TypeDescent.Bucket.BEAM_MODULE -> execute(element as BeamModule, state)
             TypeDescent.Bucket.BEAM_TYPE_DEFINITION -> execute(element as BeamTypeDefinition, state)
             TypeDescent.Bucket.BEAM_CALL_DEFINITION, TypeDescent.Bucket.PASS, TypeDescent.Bucket.LEAF -> true
@@ -89,11 +86,6 @@ abstract class Type : PsiScopeProcessor {
             true
         }
     }
-
-    private fun executeOnChildren(parent: PsiElement, state: ResolveState): Boolean =
-        parent.whileInChildExpressions {
-            execute(it, state)
-        }
 
     private fun executeOnDecompiledProtocol(call: Call): Boolean {
         val project = call.project

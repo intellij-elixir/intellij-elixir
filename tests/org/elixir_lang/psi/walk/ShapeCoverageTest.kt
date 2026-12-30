@@ -95,24 +95,6 @@ class ShapeCoverageTest : UnitTestCase() {
         listOf(PsiErrorElementImpl::class.java, DummyBlockType.DummyBlock::class.java)
     )
 
-    /** What the type descent reads through, the type ascent must climb, or a type variable inside loses its spec. */
-    fun testTypeAscentClimbsWhatTheTypeDescentReads() {
-        val exceptions = listOf<Class<*>>()
-        val shapes = GrammarShapes.CONCRETE.filter { TypeDescent.classifier.classify(it) == TypeDescent.Bucket.CHILDREN }
-        val (excepted, checked) = shapes.partition { shape -> exceptions.any { it.isAssignableFrom(shape) } }
-
-        val disagreeing = checked.filter { TypeAscent.classifier.classify(it) != TypeAscent.Bucket.PARENT }
-            .map { GrammarShapes.name(it) }
-        assertTrue(
-            "the type descent reads through these but the type ascent stops:\n  ${disagreeing.joinToString("\n  ")}",
-            disagreeing.isEmpty()
-        )
-
-        val stale = excepted.filter { TypeAscent.classifier.classify(it) == TypeAscent.Bucket.PARENT }
-            .map { GrammarShapes.name(it) }
-        assertTrue("no longer exceptions:\n  ${stale.joinToString("\n  ")}", stale.isEmpty())
-    }
-
     /** Each arm casts to its bucket's type, so a shape filed in the wrong bucket must fail here, not at resolve. */
     fun testEveryVariableWalkBucketReceivesWhatItsArmCastsTo() =
         assertBucketsReceiveWhatTheirArmsCastTo(VariableWalk.classifier) { it.reads }

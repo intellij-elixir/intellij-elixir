@@ -136,7 +136,7 @@ end
     fun inBothArms(condition: String) =
         "if $condition do\n  defmodule Both do\n    @type a :: term\n  end\nelse\n  defmodule Both do\n    @type b :: term\n  end\nend"
 
-    /** [module], whose `use` injects `t/0`. */
-    fun using(module: String) =
-        "defmodule $module do\n  defmacro __using__(_) do\n    quote do\n      @type t :: term\n    end\n  end\nend"
+    /** [module], whose `use` injects [quoted]. */
+    fun using(module: String, quoted: String = "@type t :: term") =
+        "defmodule $module do\n  defmacro __using__(_) do\n    quote do\n      $quoted\n    end\n  end\nend"
 }

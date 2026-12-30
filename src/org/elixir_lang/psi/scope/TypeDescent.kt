@@ -20,10 +20,6 @@ object TypeDescent {
         CALL(Call::class.java),
         /** The key of `when key: type` is a type variable. */
         PARAMETER(PsiElement::class.java),
-        /** A container whose child expressions are read in turn. */
-        CHILDREN(PsiElement::class.java),
-        /** A shape no type is written in, and past which none will be found, so the search ends. */
-        HALT(PsiElement::class.java),
         /** A decompiled module: its type definitions are read when it encloses the entrance. */
         BEAM_MODULE(BeamModule::class.java),
         BEAM_TYPE_DEFINITION(BeamTypeDefinition::class.java),

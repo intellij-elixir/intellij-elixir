@@ -223,6 +223,27 @@ class UnresolvableTypeTest : BeamLibraryTestCase() {
         assertEmpty(reports("_ = use Q\n  @spec f(t()) :: t()"))
     }
 
+    /** No value in an `if` a `use` writes hides the types written with it, nor makes an undefined one pass. */
+    fun testATypeOfAUseWithAnIfNotFlagged() {
+        val quotes = listOf(":ok", "1", "[1]", "{:ok, 1}", "\"s\"", "Foo", "%Foo{}").flatMap { value ->
+            listOf(
+                "if true do\n        $value\n      end\n      @type t :: term",
+                "if true do\n        $value\n        @type t :: term\n      end"
+            )
+        }
+        quotes.forEachIndexed { index, quoted -> myFixture.addFileToProject("q$index.ex", using("Q$index", quoted)) }
+
+        val wrong = mutableMapOf<String, List<String>>()
+        eachExpanderSetting(testRootDisposable) { setting ->
+            quotes.forEachIndexed { index, quoted ->
+                val reports = reports("use Q$index\n  @spec f(t(), M.t()) :: nope()")
+                if (reports != listOf("nope: Type 'nope/0' is not defined")) wrong["$setting: $quoted"] = reports
+            }
+        }
+
+        assertEquals(emptyMap<String, List<String>>(), wrong)
+    }
+
     /** An unfinished `@type` defines no type, as in Elixir. */
     fun testAUseOfAnUnfinishedTypeFlagged() {
         assertEquals(listOf("foo: Type 'foo/0' is not defined"), reports("@type foo\n  @spec add(foo()) :: integer"))
