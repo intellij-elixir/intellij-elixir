@@ -25,6 +25,7 @@ import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.clauseOrder
 import org.elixir_lang.declaration.declaringModuleName
 import org.elixir_lang.declaration.definition
+import org.elixir_lang.declaration.identity
 import org.elixir_lang.declaration.indexName as beamIndexName
 import org.elixir_lang.declaration.placingCall
 import org.elixir_lang.declaration.sourceFor
@@ -592,7 +593,9 @@ object SourceFileDocsHelper {
         val call = found.element as? Call ?: return null
         val declaration = found.candidate.declaration.takeIf { it.name == name } ?: return null
         val form = (declaration.declared as? Declared.Source)?.form?.takeUnless { it == Form.CALLBACK } ?: return null
-        val arities = declaration.arity.arityInterval() ?: return null
+        val called = declaration.arity.arityInterval() ?: return null
+        // A form that takes any number of arguments is documented under the arity its head writes.
+        val arities = if (called.maximum != null) called else found.identity()?.let { ArityInterval(it.arity, it.arity) } ?: called
         val module = found.declaringModuleName()?.let(Module::inspect)
         // What `defexception` defines is `@impl` with no doc, which Elixir hides.
         if (form == Form.EXCEPTION) return Written(found, form, arities, undocumented(module), Hiding.IMPL)

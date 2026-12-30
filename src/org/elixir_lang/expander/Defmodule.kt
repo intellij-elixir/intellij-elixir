@@ -48,7 +48,7 @@ internal fun defmoduleAliasHead(name: ElixirAst): String? {
 }
 
 /** Whether `alias_defmodule/3` takes an alias of [size] segments headed by [head] as written: `Elixir` with more after it. */
-internal fun isRootedDefmodule(head: String, size: Int): Boolean = head == "Elixir" && size > 1
+private fun isRootedDefmodule(head: String, size: Int): Boolean = head == "Elixir" && size > 1
 
 /**
  * `Kernel`'s `alias_defmodule/3` (`expand_module/3` before 1.13): what `defmodule` with [name], which expanded to
@@ -71,7 +71,7 @@ internal fun aliasDefmodule(name: ElixirAst, expanded: String, enclosing: String
  * `alias_defmodule/3` for an alias with the head [head] and the segments [tail] after it, defined inside [enclosing]:
  * the head nests under [enclosing]. `null` where a name it builds is past an atom's length.
  */
-internal fun nestedDefmodule(enclosing: String, head: String, tail: List<String>): DefmoduleAlias? {
+private fun nestedDefmodule(enclosing: String, head: String, tail: List<String>): DefmoduleAlias? {
     val module = concat(listOf(enclosing, head)) ?: return null
     val full = (listOf(module) + tail).joinToString(".").takeIf(::fitsAnAtom) ?: return null
 

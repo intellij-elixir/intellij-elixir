@@ -48,11 +48,13 @@ import com.intellij.testFramework.utils.parameterInfo.MockCreateParameterInfoCon
 import com.intellij.testFramework.utils.parameterInfo.MockParameterInfoUIContext
 import com.intellij.usages.UsageInfo2UsageAdapter
 import com.intellij.util.DocumentUtil
+import junit.framework.TestCase.assertEquals
 import junit.framework.TestCase.assertNotNull
 import junit.framework.TestCase.assertNull
 import junit.framework.TestCase.assertTrue
 import org.elixir_lang.annotator.line as lineOf
 import org.elixir_lang.junit.onPooledThread
+import org.elixir_lang.model.psi.describeRange
 import kotlinx.coroutines.runBlocking
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
@@ -656,6 +658,26 @@ fun CodeInsightTestFixture.renamePreviewHeadingsAtCaret(): List<Pair<Int, String
     }
 
     return read.map { (line, type) -> line to type?.toString() }
+}
+
+/**
+ * What a rename of the single target at the caret to [newName] warns of: for each conflict of a usage, where the usage is, as
+ * [describeRange], and the conflict's text, sorted. Fails where the usage its pointer gives back, asked with no read action
+ * held as the preview's tooltip asks it, answers otherwise.
+ */
+@Suppress("UnstableApiUsage")
+fun CodeInsightTestFixture.renameConflictsAtCaret(newName: String): List<String> {
+    fun conflicts(usage: PsiRenameUsage) = usage.conflicts(newName).map { it.description() }
+
+    val read = renameUsagesAtCaret { usage ->
+        Triple(describeRange(usage.file, usage.range), conflicts(usage), usage.createPointer().dereference()!!)
+    }
+
+    for ((place, conflicts, again) in read) {
+        assertEquals("the conflicts of $place when the preview reads it again", conflicts, onPooledThread { conflicts(again) })
+    }
+
+    return read.flatMap { (place, conflicts, _) -> conflicts.map { "$place: $it" } }.sorted()
 }
 
 /** The [renamePreviewHeadingsAtCaret] that head an `as:` insertion. */

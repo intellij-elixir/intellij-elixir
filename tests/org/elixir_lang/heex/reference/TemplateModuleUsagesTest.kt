@@ -40,9 +40,25 @@ abstract class TemplateModuleTestCase : HeexHostTestCase() {
         }
     }
 
+    /** Rename from the caret in [files] to [newName] leaves the files as in [expected], whatever "Run the expander" is. */
+    protected fun assertRename(files: Map<String, String>, newName: String, expected: Map<String, String>) {
+        val written = offAndOn(files) {
+            myFixture.renameTargetAtCaret(newName)
+
+            files.keys.map { path -> "$path\n${documentText(path)}" }
+        }
+
+        val whole = files.keys.map { path -> "$path\n${expected.getValue(path).replace(CARET, "")}" }
+        assertEquals(listOf(whole, whole).joinToString("\n") { it.joinToString("\n") }, written.joinToString("\n") { it.joinToString("\n") })
+    }
+
+    private fun documentText(path: String): String =
+        read { FileDocumentManager.getInstance().getDocument(myFixture.findFileInTempDir(path))!!.text }
+
     protected companion object {
         const val CARET = "<caret>"
         const val PAGE_EX = "lib/page_live.ex"
+        const val PAGE_HEEX = "lib/page_live.html.heex"
         const val WEB_EX = "lib/web.ex"
 
         /** `use MyAppWeb, :live_view`'s module. */
@@ -65,6 +81,20 @@ abstract class TemplateModuleTestCase : HeexHostTestCase() {
 
         /** The text of a module [name] with the function `all/0`. */
         fun defining(name: String): String = "defmodule $name do\n  def all, do: [1, 2, 3]\nend\n"
+
+        /** The text of a module [name] with the component `show/1`. */
+        fun component(name: String): String =
+            "defmodule $name do\n  use Phoenix.Component\n\n  def show(assigns), do: ~H\"<b>{render_slot(@inner_block)}</b>\"\nend\n"
+
+        /** The LiveView `MyAppWeb.PageLive`, with [head] in its body, a `~H` of [template] and a template file of it, then [tail]. */
+        fun page(head: String, template: String, tail: String = ""): Map<String, String> {
+            val body = head.lines().joinToString("\n") { if (it.isEmpty()) it else "  $it" }
+
+            return mapOf(
+                PAGE_EX to "defmodule MyAppWeb.PageLive do\n$body\n  def count(assigns), do: ~H\"$template\"\n${tail}end\n",
+                PAGE_HEEX to "$template\n",
+            )
+        }
 
         /** [this] with the caret in the file at [path] where [marked] has it, in the first place it is written there. */
         fun Map<String, String>.at(path: String, marked: String): Map<String, String> =
@@ -447,21 +477,6 @@ class TemplateModuleUsagesTest : TemplateModuleTestCase() {
         assertEquals(listOf(sorted, sorted).joinToString("\n"), found.joinToString("\n"))
     }
 
-    /** Rename from the caret in [files] to [newName] leaves the files as in [expected], whatever "Run the expander" is. */
-    private fun assertRename(files: Map<String, String>, newName: String, expected: Map<String, String>) {
-        val written = offAndOn(files) {
-            myFixture.renameTargetAtCaret(newName)
-
-            files.keys.map { path -> "$path\n${documentText(path)}" }
-        }
-
-        val whole = files.keys.map { path -> "$path\n${expected.getValue(path).replace(CARET, "")}" }
-        assertEquals(listOf(whole, whole).joinToString("\n") { it.joinToString("\n") }, written.joinToString("\n") { it.joinToString("\n") })
-    }
-
-    private fun documentText(path: String): String =
-        read { FileDocumentManager.getInstance().getDocument(myFixture.findFileInTempDir(path))!!.text }
-
     private companion object {
         const val QUOTES = "\"\"\""
         const val REPO_EX = "lib/repo.ex"
@@ -469,24 +484,9 @@ class TemplateModuleUsagesTest : TemplateModuleTestCase() {
         const val QUERY_EX = "lib/query.ex"
         const val BADGE_EX = "lib/badge.ex"
         const val DOCS_EX = "lib/docs.ex"
-        const val PAGE_HEEX = "lib/page_live.html.heex"
-
-        /** The text of a module [name] with the component `show/1`. */
-        fun component(name: String): String =
-            "defmodule $name do\n  use Phoenix.Component\n\n  def show(assigns), do: ~H\"<b>{render_slot(@inner_block)}</b>\"\nend\n"
 
         val REPO = mapOf(REPO_EX to defining("MyApp.Repo"))
         val BADGE = mapOf(BADGE_EX to component("MyApp.Badge"))
-
-        /** The LiveView `MyAppWeb.PageLive`, with [head] in its body, a `~H` of [template] and a template file of it, then [tail]. */
-        fun page(head: String, template: String, tail: String = ""): Map<String, String> {
-            val body = head.lines().joinToString("\n") { if (it.isEmpty()) it else "  $it" }
-
-            return mapOf(
-                PAGE_EX to "defmodule MyAppWeb.PageLive do\n$body\n  def count(assigns), do: ~H\"$template\"\n${tail}end\n",
-                PAGE_HEEX to "$template\n",
-            )
-        }
 
         val PAGE = REPO + BADGE + mapOf(
             PAGE_EX to

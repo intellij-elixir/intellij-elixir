@@ -21,7 +21,6 @@ import org.elixir_lang.psi.ElixirUnmatchedExpression
 import org.elixir_lang.psi.ElixirUnmatchedGreaterThanOrEqualToOnePointSixCaptureNonNumericOperation
 import org.elixir_lang.psi.ElixirUnmatchedLessThanOnePointSixCaptureNonNumericOperation
 import org.elixir_lang.psi.impl.ElixirTupleImpl
-import org.elixir_lang.psi.ElixirVariable
 import org.elixir_lang.annotator.ParameterWalk
 import org.elixir_lang.lowering.Lowering
 import org.elixir_lang.psi.UnquotedVariableWalk
@@ -199,26 +198,20 @@ class ShapeCoverageTest : UnitTestCase() {
     /** A shape `isVariable` looks through must carry the use scope walk too, or Find Usages loses the variable. */
     fun testUseScopeWalksThroughWhatIsVariableLooksThrough() = assertAgree(
         VariableWalk.Bucket.TRANSPARENT,
-        setOf(VariableUseScopeWalk.Bucket.PARENT),
-        listOf(
-            // an element `isVariable` starts from, never an ancestor
-            ElixirVariable::class.java
-        )
+        setOf(VariableUseScopeWalk.Bucket.PARENT)
     )
 
     /** What a statement of a template binds is seen where the template lets it be. */
     fun testUseScopeScopesAStatementOfATemplate() = assertAgree(
         VariableWalk.Bucket.STATEMENT,
-        setOf(VariableUseScopeWalk.Bucket.STATEMENT),
-        emptyList()
+        setOf(VariableUseScopeWalk.Bucket.STATEMENT)
     )
 
     /** A shape that makes an identifier a variable must give it a scope. */
     fun testUseScopeScopesWhatIsVariableDeclares() = assertAgree(
         VariableWalk.Bucket.DECLARES,
         VariableUseScopeWalk.Bucket.entries.toSet() -
-            setOf(VariableUseScopeWalk.Bucket.EMPTY, VariableUseScopeWalk.Bucket.LEAF),
-        emptyList()
+            setOf(VariableUseScopeWalk.Bucket.EMPTY, VariableUseScopeWalk.Bucket.LEAF)
     )
 
     /** An unquote container left unfollowed is only open if a variable can be declared through it. */
@@ -231,25 +224,15 @@ class ShapeCoverageTest : UnitTestCase() {
         assertTrue("stops, not unfollowed:\n  ${closed.joinToString("\n  ")}", closed.isEmpty())
     }
 
-    private fun assertAgree(
-        variable: VariableWalk.Bucket,
-        useScope: Set<VariableUseScopeWalk.Bucket>,
-        exceptions: List<Class<*>>
-    ) {
-        val shapes = GrammarShapes.CONCRETE.filter { VariableWalk.classifier.classify(it) == variable }
-        val (excepted, checked) = shapes.partition { shape -> exceptions.any { it.isAssignableFrom(shape) } }
-
-        val disagreeing = checked.filter { VariableUseScopeWalk.classifier.classify(it) !in useScope }
+    private fun assertAgree(variable: VariableWalk.Bucket, useScope: Set<VariableUseScopeWalk.Bucket>) {
+        val disagreeing = GrammarShapes.CONCRETE
+            .filter { VariableWalk.classifier.classify(it) == variable && VariableUseScopeWalk.classifier.classify(it) !in useScope }
             .map { GrammarShapes.name(it) }
         val expected = useScope.joinToString("/")
         assertTrue(
             "$variable in isVariable but not $expected in variableUseScope:\n  ${disagreeing.joinToString("\n  ")}",
             disagreeing.isEmpty()
         )
-
-        val stale = excepted.filter { VariableUseScopeWalk.classifier.classify(it) in useScope }
-            .map { GrammarShapes.name(it) }
-        assertTrue("no longer exceptions:\n  ${stale.joinToString("\n  ")}", stale.isEmpty())
     }
 
     private val lookedThrough =

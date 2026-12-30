@@ -50,7 +50,9 @@ abstract class Variable : PsiScopeProcessor {
             } else {
                 when (VariableDescent.classify(element)) {
                     VariableDescent.Bucket.NON_DECLARING_INFIX -> executeNonDeclaringScopeInfix(element as Infix, state)
-                    VariableDescent.Bucket.CHILDREN -> execute(readingOrder(element.children, element), state)
+                    VariableDescent.Bucket.CHILDREN ->
+                        (element as? ElixirBitString)?.let(BindingPattern::generator)?.let { executeGenerator(element, it, state) }
+                            ?: execute(readingOrder(element.children, element), state)
                     /* A bare identifier inside a string is a read even when the string is a macro argument, so the
                        pass stops declaring; a match inside starts it again for its own operands. A part with no `#`
                        cannot hold an interpolation, so a long heredoc costs one visit. */
@@ -314,7 +316,7 @@ abstract class Variable : PsiScopeProcessor {
         val operatorText = operator.text
         var keepProcessing = true
         if (operatorText == ElixirPsiImplUtil.DEFAULT_OPERATOR) {
-            executeLeftOperand(match, state)
+            keepProcessing = executeLeftOperand(match, state)
         } else if (operatorText == "<-") {
             val entrance = state.get(ElixirPsiImplUtil.ENTRANCE)
             val rightOperand: PsiElement? = match.rightOperand()
@@ -327,6 +329,11 @@ abstract class Variable : PsiScopeProcessor {
         }
         return keepProcessing
     }
+
+    /** Reads the names [bitString] binds, less for a read in the value of its [arrow], which runs before them. */
+    private fun executeGenerator(bitString: ElixirBitString, arrow: InMatch, state: ResolveState): Boolean =
+        arrow.rightOperand()?.let { isEnteredFrom(it, state) } == true ||
+            execute(bitString.children, state.put(DECLARING_SCOPE, true))
 
     private fun execute(match: Match, state: ResolveState): Boolean {
         /* ensure DECLARING_SCOPE is `true` to counter `DECLARING_SCOPE` being `false` for -> signature under

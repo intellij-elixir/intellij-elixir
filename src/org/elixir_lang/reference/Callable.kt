@@ -39,7 +39,6 @@ import org.elixir_lang.psi.impl.declarations.selfAndFollowingSiblingsSearchScope
 import org.elixir_lang.psi.impl.selfOrEnclosingMacroCall
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Addition
-import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.Type
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
@@ -258,9 +257,11 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
                 )
         }
 
+        @RequiresReadLock
         @Contract(pure = true)
         fun isParameter(ancestor: PsiElement): Boolean =
-            !isSpecialFormName(ancestor) && Parameter(ancestor).let { Parameter.putParameterized(it).type != null }
+            !isSpecialFormName(ancestor) && !QuoteMacro.isBindQuotedKey(ancestor) &&
+                Parameter(ancestor).let { Parameter.putParameterized(it).type != null }
 
         @RequiresReadLock
         @Contract(pure = true)
@@ -277,7 +278,7 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
                 // a detached element has nothing above it to declare a variable
                 VariableWalk.Bucket.TRANSPARENT -> isVariableFrom(ancestor.parent ?: return false, element)
                 VariableWalk.Bucket.STATEMENT ->
-                    if (BindingPattern.of(element)?.parent === ancestor) {
+                    if (BindingPattern.of(element) != null) {
                         true
                     } else {
                         isVariableFrom(ancestor.parent ?: return false, element)
@@ -331,13 +332,13 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
          */
         @RequiresReadLock
         @JvmStatic
-        fun variableUseScope(call: UnqualifiedNoArgumentsCall<*>): SearchScope =
-            if (DumbService.isDumb(call.project)) {
-                variableUseScope(call, call)
+        fun variableUseScope(name: PsiElement): SearchScope =
+            if (DumbService.isDumb(name.project)) {
+                variableUseScope(name, name)
             } else {
-                CachedValuesManager.getCachedValue(call) {
+                CachedValuesManager.getCachedValue(name) {
                     CachedValueProvider.Result.create(
-                        variableUseScopeWithBelongings(call),
+                        variableUseScopeWithBelongings(name),
                         PsiModificationTracker.MODIFICATION_COUNT
                     )
                 }
@@ -345,18 +346,18 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
 
         /** The walk's scope joined with each belonging's; a module scope joins the walk, never replaces it. */
         @RequiresReadLock
-        private fun variableUseScopeWithBelongings(call: UnqualifiedNoArgumentsCall<*>): SearchScope {
-            val belongsWith = if (VariableSymbol.isDeclaration(call)) {
-                listOfNotNull(VariableSymbol.fromDeclaration(call)?.chainRootDeclaration()?.takeIf { it !== call })
+        private fun variableUseScopeWithBelongings(name: PsiElement): SearchScope {
+            val belongsWith = if (VariableSymbol.isDeclaration(name)) {
+                listOfNotNull(VariableSymbol.fromDeclaration(name)?.chainRootDeclaration()?.takeIf { it !== name })
             } else {
-                declarationsRead(call)
+                declarationsRead(name)
             }
 
             // the scope of a variable around a sigil holds the sigil, and so every use in its template
-            val around = belongsWith.filter { VariableSymbol.isAroundTemplateOf(it, call) }
+            val around = belongsWith.filter { VariableSymbol.isAroundTemplateOf(it, name) }
             val scopes = around.ifEmpty { belongsWith }.map(UseScopeImpl::get)
 
-            return (if (around.isEmpty()) listOf(variableUseScope(call, call)) + scopes else scopes).reduce { scope, theirs ->
+            return (if (around.isEmpty()) listOf(variableUseScope(name, name)) + scopes else scopes).reduce { scope, theirs ->
                 // the platform's union of two local scopes replaces overlapping elements with their common parent
                 if (scope is LocalSearchScope && theirs is LocalSearchScope) {
                     scope.including(theirs)
@@ -386,20 +387,19 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
         )
 
         /** The declarations [use] reads, resolved as usage membership resolves them, and their chain roots. */
-        private fun declarationsRead(use: UnqualifiedNoArgumentsCall<*>): List<UnqualifiedNoArgumentsCall<*>> =
+        private fun declarationsRead(use: PsiElement): List<PsiElement> =
             VariableReference.resolveSymbols(use)
                 .flatMap { listOfNotNull(it.declaration(), it.chainRootDeclaration()) }
                 .distinct()
 
         /** Whether [type] is a bitstring's segment, as `b::binary-size(n)` is in `<<b::binary-size(n)>>`. */
         @RequiresReadLock
-        private fun isSegment(type: Type): Boolean =
-            PsiTreeUtil.getParentOfType(type, ElixirBitString::class.java)?.children.orEmpty().any { segment ->
-                val written = segment.stripAccessExpressionAndParentheses()
+        private fun isSegment(type: Type): Boolean {
+            val bitString = PsiTreeUtil.getParentOfType(type, ElixirBitString::class.java) ?: return false
 
-                // a generator's last segment is the left of its `<-`
-                ((written as? InMatch)?.leftOperand()?.stripAccessExpressionAndParentheses() ?: written) === type
-            }
+            return (bitString.children.toList() + listOfNotNull(BindingPattern.generator(bitString)?.leftOperand()))
+                .any { it.stripAccessExpressionAndParentheses() === type }
+        }
 
         /**
          * Searches downward from `ancestor`, only returning true if `element` is a type, unit, size or

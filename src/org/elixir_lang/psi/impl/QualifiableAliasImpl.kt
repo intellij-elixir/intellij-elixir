@@ -115,12 +115,12 @@ fun QualifiableAlias.namesAModule(): Boolean =
  * of `alias Foo.{A}`, which is only the prefix of the members' names.
  */
 @RequiresReadLock
-fun QualifiableAlias.moduleMustExist(): Boolean = namesAModule() && !isMultipleAliasesQualifier()
+fun QualifiableAlias.moduleMustExist(): Boolean = namesAModule() && qualifiedMultipleAliases() == null
 
-/** Whether this alias is the `Foo` of `Foo.{A, B}`, as written. */
-private fun QualifiableAlias.isMultipleAliasesQualifier(): Boolean =
+/** The `Foo.{A, B}` whose `Foo` this element is, as written. */
+internal fun PsiElement.qualifiedMultipleAliases(): QualifiedMultipleAliases? =
     (PsiTreeUtil.skipParentsOfType(this, ElixirAccessExpression::class.java) as? QualifiedMultipleAliases)
-        ?.qualifier() === this
+        ?.takeIf { it.qualifier() === this }
 
 /** The `Foo.{A, B}` whose braces this element is written in, past access expressions. */
 internal fun PsiElement.enclosingMultipleAliases(): QualifiedMultipleAliases? =

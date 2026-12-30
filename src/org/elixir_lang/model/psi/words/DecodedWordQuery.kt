@@ -19,6 +19,7 @@ import com.intellij.util.Processor
 import com.intellij.util.indexing.DumbModeAccessType
 import com.intellij.util.indexing.FileBasedIndex
 import org.elixir_lang.ElixirLanguage
+import org.elixir_lang.model.psi.atom.contentElement
 
 /**
  * The occurrences of the atom [atom] that the platform's literal word search for it misses (`M."fo\x6f"(1)` for `foo`,
@@ -88,7 +89,7 @@ internal class DecodedWordQuery<T : Any>(
             ProgressManager.checkCanceled()
 
             if (occurrence.name == atom && !Spellings.isFoundLiterally(occurrence, global)) {
-                results += mapper.map(PsiTreeUtil.getDeepestFirst(occurrence.element), 0)
+                results += mapper.map(PsiTreeUtil.getDeepestFirst(contentElement(occurrence.element)), 0)
             }
         }
     }

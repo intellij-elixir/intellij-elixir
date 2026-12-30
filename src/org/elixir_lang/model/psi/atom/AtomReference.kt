@@ -6,6 +6,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.*
 import com.intellij.psi.impl.source.resolve.ResolveCache
+import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.code_insight.completion.qualifiedLookupElements
 import org.elixir_lang.code_insight.completion.insert_handler.QualifiedName
@@ -14,7 +15,9 @@ import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.ElixirAtom
+import org.elixir_lang.psi.ElixirLine
 import org.elixir_lang.psi.impl.quotedAtomValue
+import org.elixir_lang.psi.impl.writtenAtom
 
 @Suppress("UnstableApiUsage")
 class AtomReference(
@@ -63,11 +66,14 @@ class AtomReference(
     }
 }
 
-internal fun contentTextRange(atom: ElixirAtom): TextRange {
-    val atomNode = atom.node
-    val nameRange = atom.line?.body?.textRange
-        ?: atomNode.lastChildNode?.textRange
-        ?: return TextRange(0, atom.textLength)
+/** The part of [element], an atom, a keyword key or a call's name, that is its name, without its `:` or quotes. */
+internal fun contentElement(element: PsiElement): PsiElement {
+    val written = (element as? ElixirAtom)?.let(::writtenAtom)
+        ?: PsiTreeUtil.getChildOfType(element, ElixirLine::class.java)
+        ?: element
 
-    return nameRange.shiftLeft(atomNode.startOffset)
+    return (written as? ElixirLine)?.body ?: written
 }
+
+internal fun contentTextRange(atom: ElixirAtom): TextRange =
+    contentElement(atom).textRange.shiftLeft(atom.textRange.startOffset)

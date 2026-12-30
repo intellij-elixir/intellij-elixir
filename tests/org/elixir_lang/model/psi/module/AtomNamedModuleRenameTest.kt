@@ -63,6 +63,16 @@ class AtomNamedModuleRenameTest : PlatformTestCase() {
         )
     }
 
+    fun testNestedElixirHeadedDeclarationWithSpaceAroundItsDots() {
+        assertRename(
+            "A.E",
+            declaration = NESTED_ELIXIR_HEADED.replace("defmodule Elixir.A.<caret>D", "defmodule Elixir . A . <caret>D"),
+            caller = OUTSIDE_CALLER_OF_AD,
+            expectedDeclaration = nestedElixirHeaded("Elixir.A.E"),
+            expectedCaller = "defmodule Outside do\n  def run, do: A.E.f()\nend\n",
+        )
+    }
+
     fun testNestedElixirHeadedDeclarationGivenAnAbsoluteName() {
         assertRename(
             "Elixir.A.E",

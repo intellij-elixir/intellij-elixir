@@ -138,7 +138,7 @@ open class ChooseByNameContributor(private val stubIndexKey: StubIndexKey<String
         callDefinitionByTuple: MutableMap<CallDefinition.Tuple, CallDefinition>,
         call: Call
     ) {
-        org.elixir_lang.psi.CallDefinitionClause.nameArityInterval(call, ResolveState.initial())
+        org.elixir_lang.psi.CallDefinitionClause.knownWrittenNameArityInterval(call)
             ?.let { (name, arityInterval) ->
                 val time = CallDefinitionClause.time(call)
                 val modular = enclosingModularByCall.putNew(call)

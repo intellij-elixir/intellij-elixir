@@ -41,9 +41,8 @@ class MultiResolve(private val name: String, private val incompleteCode: Boolean
         if (state.get(DECLARING_SCOPE) == false) return
 
         /* A pattern binds what it writes, so it answers for itself whatever match it sits under; the symbol model
-           applies the same rule, so what the resolver files is what Find Usages and rename call a declaration. A
-           `bind_quoted:` key is never a read, whatever match its quote sits on the right of. */
-        if (QuoteMacro.isBindQuotedKey(element) || !BindingPattern.isMatchRead(element)) {
+           applies the same rule, so what the resolver files is what Find Usages and rename call a declaration. */
+        if (!BindingPattern.isMatchRead(element)) {
             resolveResultList.add(VisitedElementSetResolveResult(element, validResult, state.visitedElementSet()))
             return
         }
@@ -132,18 +131,13 @@ class MultiResolve(private val name: String, private val incompleteCode: Boolean
             }
 
         /**
-         * The declarations of [name] that a read placed just before [declaration]'s match, or the macro that assigns it,
-         * resolves to: what an assignment there rebinds. Empty when neither binds [declaration].
+         * The declarations of [name] that a read placed just before [assignment], the outermost that binds [declaration],
+         * resolves to: what it rebinds. An inner match's first earlier binding may be in the same pattern.
          */
         @RequiresReadLock
-        fun earlierBindings(name: String, declaration: PsiElement): List<PsiElement> {
-            val match = ArgumentPattern.assigning(declaration)?.call
-                ?: PsiTreeUtil.getContextOfType(declaration, Match::class.java)
-                ?: return emptyList()
-
-            return resolveBefore(name, false, match, declaration, ResolveState.initial())
+        fun earlierBindings(name: String, declaration: PsiElement, assignment: BindingPattern.Assignment): List<PsiElement> =
+            resolveBefore(name, false, assignment.by, declaration, ResolveState.initial())
                 .mapNotNull { result -> result.element.takeIf { result.isValidResult } }
-        }
 
         @RequiresReadLock
         fun resolveInScope(name: String,

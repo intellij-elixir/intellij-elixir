@@ -658,7 +658,7 @@ class EctoQueryNameTest : LegSdkFixtureTestCase() {
     private fun definitionAt(element: PsiElement): String {
         val clause = generateSequence(element) { it.parent }.filterIsInstance<Call>()
             .firstOrNull { CallDefinitionClause.`is`(it) } ?: return "no definition at `${element.text.lines().first()}`"
-        val nameArity = CallDefinitionClause.nameArityInterval(clause, ResolveState.initial())!!
+        val nameArity = CallDefinitionClause.writtenNameArityInterval(clause, ResolveState.initial())!!
         val module = (CallDefinitionClause.enclosingModularMacroCall(clause) as CanonicallyNamed).canonicalName()
 
         return "$module.${nameArity.name}/${nameArity.arityInterval.maximum}"

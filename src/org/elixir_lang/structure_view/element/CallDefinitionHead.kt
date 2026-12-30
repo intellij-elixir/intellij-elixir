@@ -27,6 +27,7 @@ import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Normalized.operatorIndex
 import org.elixir_lang.psi.operation.Ternary
 import org.elixir_lang.psi.operation.When
+import org.elixir_lang.psi.scope.CallDefinitionClause.Companion.MODULAR_CANONICAL_NAME
 
 class CallDefinitionHead(val callDefinition: CallDefinition, private val visibility: Visibility, call: Call) :
     Element<Call>(call), Presentable, Visible {
@@ -109,7 +110,7 @@ class CallDefinitionHead(val callDefinition: CallDefinition, private val visibil
                 headAtomValue(head)?.let { NameArityInterval(it, ArityInterval(1, 1)) }
             } else when (val stripped = strip(head)) {
                 is ElixirNullaryRangeOperation ->
-                    headAtomValue(head)?.let { NameArityInterval(it, ArityInterval(0, 0)).adjusted(state) }
+                    headAtomValue(head)?.let { NameArityInterval(it, ArityInterval(0, 0)).adjusted(head) { state.get(MODULAR_CANONICAL_NAME) } }
                 is Call -> stripped.functionName()?.let { functionName ->
                     val name = headAtomValue(stripped) ?: unquoteName(stripped, functionName)
                     // `MacroKey`, not [parameters], so `first..last//` is `..//`/3 while its step is still being typed.
@@ -119,7 +120,7 @@ class CallDefinitionHead(val callDefinition: CallDefinition, private val visibil
                         ArityInterval.fromArguments(parameters(stripped))
                     }
 
-                    NameArityInterval(name, arityInterval).adjusted(state)
+                    NameArityInterval(name, arityInterval).adjusted(head) { state.get(MODULAR_CANONICAL_NAME) }
                 }
                 else -> null
             }

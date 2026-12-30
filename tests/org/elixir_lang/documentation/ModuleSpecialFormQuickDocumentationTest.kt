@@ -1,6 +1,10 @@
 package org.elixir_lang.documentation
 
+import com.intellij.openapi.application.WriteAction
 import org.elixir_lang.code_insight.gotoDeclarationDestinationAtCaret
+import org.elixir_lang.declaration.eachExpanderSetting
+import org.elixir_lang.expander.LegSdk
+import org.elixir_lang.expander.attachSdkSources
 
 /** `__MODULE__` is the special form `Kernel.SpecialForms.__MODULE__/0`, wherever it is written as a call. */
 class ModuleSpecialFormQuickDocumentationTest : QuickDocumentationTestCase() {
@@ -371,5 +375,34 @@ class ModuleSpecialFormQuickDocumentationTest : QuickDocumentationTestCase() {
 
         assertTrue("Expected the special form, got: $documentation", documentation?.contains("<b>Kernel.SpecialForms</b>") == true)
         assertTrue("Expected its @doc, got: $documentation", documentation?.contains("The current module name as an atom.") == true)
+    }
+
+    /** A form that takes any number of arguments is documented once, whether the SDK has its sources or not. */
+    fun testAFormOfAnyArityIsShownOnce() {
+        WriteAction.runAndWait<Throwable> { myFixture.findFileInTempDir("special_forms.ex").delete(this) }
+        LegSdk.heldUntil(module, testRootDisposable)
+        val entries = mutableListOf<String>()
+
+        for (sources in listOf("without sources", "with sources")) {
+            if (sources == "with sources") attachSdkSources(module)
+
+            eachExpanderSetting(testRootDisposable) { setting ->
+                for (use in listOf("f<caret>or x <- l, do: x", "wi<caret>th a <- l, do: a", "su<caret>per(l)")) {
+                    val documentation = quickDocumentationIn(
+                        "forms.ex",
+                        "defmodule Forms do\n  def f(l), do: l\n  defoverridable f: 1\n\n  def f(l) do\n    $use\n  end\nend\n",
+                    )
+
+                    entries += "$sources, $setting: ${titleOf(documentation)}, linked entries: ${linkedIds(documentation)}"
+                }
+            }
+        }
+
+        assertEquals(
+            listOf("without sources", "with sources").flatMap { sources ->
+                listOf("off", "on").flatMap { setting -> listOf("for", "with", "super").map { "$sources, $setting: $it(args), linked entries: []" } }
+            }.joinToString("\n"),
+            entries.joinToString("\n"),
+        )
     }
 }

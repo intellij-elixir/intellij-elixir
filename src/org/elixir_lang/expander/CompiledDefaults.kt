@@ -1,8 +1,11 @@
 package org.elixir_lang.expander
 
+import com.intellij.openapi.util.Key
+import com.intellij.openapi.vfs.VirtualFile
 import org.elixir_lang.NameArity
 import org.elixir_lang.beam.BeamReader
 import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.V1
+import org.elixir_lang.beam.keptUntilChanged
 import org.elixir_lang.psi.call.name.Function.DEF
 import org.elixir_lang.psi.call.name.Function.DEFMACRO
 
@@ -13,6 +16,13 @@ import org.elixir_lang.psi.call.name.Function.DEFMACRO
  * [org.elixir_lang.beam.CompiledIdentity]'s question.
  */
 internal object CompiledDefaults {
+    /** Whether the definition the `.beam` [file] stores at [function] answers to [arity], its own or one its defaults give. */
+    fun cover(file: VirtualFile, function: NameArity, arity: Int): Boolean =
+        arity == function.arity ||
+            file.keptUntilChanged(KEPT) { BeamReader.read(file, ::of) }
+                ?.get(function)
+                ?.let { defaults -> arity in DefinitionTable.defaultArities(function.arity, defaults) } == true
+
     /**
      * From the debug info's definitions, or from `Docs` for a module compiled without them; null for a module with
      * neither, as an Erlang module has.
@@ -43,6 +53,8 @@ internal object CompiledDefaults {
             }
         }.toMap()
     }
+
+    private val KEPT = Key.create<Pair<Long, Map<NameArity, Int>>>("org.elixir_lang.expander.CompiledDefaults")
 
     /** `Docs`' kind for each kind of exported definition. */
     private val KINDS = listOf(DEF to "function", DEFMACRO to "macro")

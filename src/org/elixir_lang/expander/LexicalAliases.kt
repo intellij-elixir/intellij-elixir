@@ -22,6 +22,7 @@ import org.elixir_lang.psi.__module__.compiledBy
 import org.elixir_lang.psi.__module__.isInBody
 import org.elixir_lang.psi.__module__.outermostQuote
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.name.Function.__MODULE__
 import org.elixir_lang.psi.impl.call.body
 import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.enclosingMultipleAliases
@@ -143,11 +144,7 @@ internal object LexicalAliases {
         template: ElixirFile,
         name: String,
         level: ElixirLanguageLevel = ElixirLanguageLevelResolver.languageLevelFor(template),
-    ): Named? {
-        val segments = name.split('.').map { ElixirAst.Literal.Atom(LIST_META, it) }
-
-        return named(start(template, level), ElixirAst.Alias(LIST_META, segments), null, level)
-    }
+    ): Named? = named(start(template, level), spelled(name), null, level)
 
     /** [named] of [name] through the aliases and module of [env], in place of those in scope at it. */
     @RequiresReadLock
@@ -156,6 +153,65 @@ internal object LexicalAliases {
 
         return moduleOf(ElementLowering.lower(member?.multi ?: name), member, env.aliasTable, level, env.module)
             ?.let { Named(it, known = true) }
+    }
+
+    /**
+     * A rename of the module [old] by the text of its declaration, which then defines [new], and of the modules [moving],
+     * each named under it: what [namedAfter] reads the aliases in scope under.
+     */
+    class Rename(val old: String, val new: DefmoduleAlias, private val moving: Set<String>) {
+        /** The module [module] is once renamed. */
+        fun after(module: String): String = if (module == old || module in moving) moved(module) else module
+
+        /** [module], [old] or named under it, by the new name. */
+        fun moved(module: String): String = moved(module, old, new.full)
+
+        companion object {
+            /** What [module], [old] or named under it, is called once [old] is called [new]. */
+            fun moved(module: String, old: String, new: String): String = new + module.removePrefix(old)
+        }
+    }
+
+    /**
+     * The [module] a name names once a [Rename] is written, `null` where it names none, whether every form before it was
+     * [known], and the form whose alias binds its head, `null` where none does.
+     */
+    class NamedAfter(val module: String?, val known: Boolean, val boundBy: Call?)
+
+    /** What the name [written] names where [name] is written, once [rename] is. No reading of a [rename]'s is kept. */
+    @RequiresReadLock
+    fun namedAfter(rename: Rename, name: PsiElement, written: String): NamedAfter {
+        val level = ElixirLanguageLevelResolver.languageLevelFor(name)
+        val root = spelled(written)
+
+        return namedAfter(at(name, level, quoted(name, root, level), rename), rename, root, level)
+    }
+
+    /** [namedAfter] of the name [written] in the markup of [template], as [named] reads one there. */
+    @RequiresReadLock
+    fun namedAfter(rename: Rename, template: ElixirFile, written: String): NamedAfter {
+        val level = ElixirLanguageLevelResolver.languageLevelFor(template)
+
+        return namedAfter(start(template, level, rename), rename, spelled(written), level)
+    }
+
+    private fun namedAfter(scope: Scope, rename: Rename, root: ElixirAst, level: ElixirLanguageLevel): NamedAfter =
+        NamedAfter(
+            moduleOf(root, scope.read, level, scope.module?.let(rename::after)),
+            scope.known,
+            if (bindsHead(root, scope.read, level)) scope.renamed?.boundBy?.get("Elixir.${head(root)}") else null,
+        )
+
+    /** The name of a module spelled [name]: an atom, as `:foo` is, or an alias, which `__MODULE__` may lead. */
+    fun spelled(name: String): ElixirAst {
+        Module.nonElixirAtom(name)?.let { return ElixirAst.Literal.Atom(LIST_META, it) }
+        val segments = name.split('.').map {
+            val atom = ElixirAst.Literal.Atom(LIST_META, it)
+
+            if (it == __MODULE__) ElixirAst.Call(LIST_META, atom, null) else atom
+        }
+
+        return ElixirAst.Alias(LIST_META, segments)
     }
 
     /** [named], read anew. */
@@ -253,7 +309,7 @@ internal object LexicalAliases {
          * Whether the aliases of [scope], the scope at [quote], bind [base]'s head, as [aliasExpansion] reads them, so
          * the name is read there.
          */
-        fun binds(scope: Scope): Boolean = bindsHead(base, scope.table, level)
+        fun binds(scope: Scope): Boolean = bindsHead(base, scope.read, level)
     }
 
     /** Whether an alias of [table] binds the head of the name [base]. */
@@ -297,6 +353,7 @@ internal object LexicalAliases {
      * it: a nested name, or one that [readsOnlyTheModule], where the module around it does, and any other where every form
      * before its `defmodule` was known or its name [isCertain]. [asValues] holds, under each name an `alias` or `require`
      * bound with `as:`, that `as:`'s value. [implementing] is whether [module] is the one a `defimpl` around it defines.
+     * [renamed] is the aliases there once a [Rename] is written, where one is asked about.
      */
     private class Scope(
         val table: AliasTable,
@@ -308,10 +365,17 @@ internal object LexicalAliases {
         val injected: String?,
         val asValues: Map<String, PsiElement>,
         val implementing: Boolean,
-    )
+        val renamed: Renamed?,
+    ) {
+        /** The aliases a name written in the scope is read through. */
+        val read: AliasTable get() = renamed?.table ?: table
+    }
+
+    /** The aliases in scope once [rename] is written, and the form that bound each. */
+    private class Renamed(val rename: Rename, val table: AliasTable, val boundBy: Map<String, Call>)
 
     /** The scope at the top of a file, where every form before it is [known] or none is. */
-    private fun outermost(known: Boolean): Scope =
+    private fun outermost(known: Boolean, rename: Rename?): Scope =
         Scope(
             AliasTable.EMPTY,
             known,
@@ -322,34 +386,36 @@ internal object LexicalAliases {
             injected = null,
             asValues = emptyMap(),
             implementing = false,
+            renamed = rename?.let { Renamed(it, AliasTable.EMPTY, emptyMap()) },
         )
 
     /**
      * The scope the first form of [element]'s file is read in: the one where [compiledBy] says a template is compiled,
      * kept with the file as [named]'s reading is, with nothing known where that isn't found, and [outermost] in any other
-     * file.
+     * file. One read under a [rename] isn't kept.
      */
     @RequiresReadLock
-    private fun start(element: PsiElement, level: ElixirLanguageLevel): Scope {
-        val compiledBy = compiledBy(element) ?: return outermost(known = true)
-
-        return cached(element.containingFile, START, level) {
+    private fun start(element: PsiElement, level: ElixirLanguageLevel, rename: Rename? = null): Scope {
+        val compiledBy = compiledBy(element) ?: return outermost(known = true, rename)
+        val read = {
             when (compiledBy) {
-                is CompiledBy.Sigil -> at(compiledBy.sigil, level)
-                is CompiledBy.Modular -> atEnd(compiledBy.modular, level)
-                CompiledBy.Unfound -> outermost(known = false)
+                is CompiledBy.Sigil -> at(compiledBy.sigil, level, rename = rename)
+                is CompiledBy.Modular -> atEnd(compiledBy.modular, level, rename)
+                CompiledBy.Unfound -> outermost(known = false, rename)
             }
         }
+
+        return if (rename == null) cached(element.containingFile, START, level, read) else read()
     }
 
     private val START = LevelCache<Scope>("org.elixir_lang.expander.LexicalAliases.start")
 
     /** The aliases in scope after the last statement of [modular]'s body, as [at] reads them. */
     @RequiresReadLock
-    private fun atEnd(modular: Call, level: ElixirLanguageLevel): Scope {
-        val body = modular.body() ?: return outermost(known = false)
+    private fun atEnd(modular: Call, level: ElixirLanguageLevel, rename: Rename?): Scope {
+        val body = modular.body() ?: return outermost(known = false, rename)
 
-        return fold(body, aliasingFormsAtEnd(modular, body, level), null, level)
+        return fold(body, aliasingFormsAtEnd(modular, body, level), null, level, rename)
     }
 
     /**
@@ -362,10 +428,15 @@ internal object LexicalAliases {
      * is the module the code is injected into, `__MODULE__` isn't read, until a module written there whose name isn't
      * nested, as `defmodule Elixir.Generated`'s, which is read ([defining]). Code an `unquote` escapes is read where its
      * `quote` is ([Unquote.escaped]). Where [quoted] is given, and the aliases at its `quote` bind its head, they are the
-     * scope instead.
+     * scope instead. Where [rename] is given, the scope holds the aliases there once it is written ([Scope.renamed]) too.
      */
     @RequiresReadLock
-    private fun at(element: PsiElement, level: ElixirLanguageLevel, quoted: QuotedName? = null): Scope {
+    private fun at(
+        element: PsiElement,
+        level: ElixirLanguageLevel,
+        quoted: QuotedName? = null,
+        rename: Rename? = null,
+    ): Scope {
         val runs = Unquote.escaped(element) ?: element
         // The forms before the `quote` are those the fold meets first, unless it or [element] is read elsewhere.
         var quote = quoted
@@ -374,11 +445,11 @@ internal object LexicalAliases {
             (runs !== element || Unquote.escaped(quote.quote) != null ||
                 quote.quote.containingFile != element.containingFile)
         ) {
-            at(quote.quote, level).takeIf(quote::binds)?.let { return it }
+            at(quote.quote, level, rename = rename).takeIf(quote::binds)?.let { return it }
             quote = null
         }
 
-        return fold(runs, aliasingForms(runs, level), quote, level)
+        return fold(runs, aliasingForms(runs, level), quote, level, rename)
     }
 
     /**
@@ -386,7 +457,13 @@ internal object LexicalAliases {
      * written.
      */
     @RequiresReadLock
-    private fun fold(runs: PsiElement, formsBefore: Sequence<Call>, quoted: QuotedName?, level: ElixirLanguageLevel): Scope {
+    private fun fold(
+        runs: PsiElement,
+        formsBefore: Sequence<Call>,
+        quoted: QuotedName?,
+        level: ElixirLanguageLevel,
+        rename: Rename?,
+    ): Scope {
         var quote = quoted
         val holders = runs.parents(false).toSet()
         val quotes = holders.filterIsInstance<Call>()
@@ -400,7 +477,7 @@ internal object LexicalAliases {
             .map { it to it.textRange.startOffset }
             .sortedBy { (_, start) -> start }
         val quoteStart = quote?.quote?.textRange?.startOffset ?: Int.MAX_VALUE
-        val start = start(runs, level)
+        val start = start(runs, level, rename)
         var table = start.table
         // The module `__MODULE__` names, `null` outside one, and whether it is read.
         var module = start.module
@@ -411,8 +488,9 @@ internal object LexicalAliases {
         var known = start.known
         var certain = start.certain
         var asValues = start.asValues
+        var renamed = start.renamed
         val scope = {
-            Scope(table, known, certain, module, moduleRead, moduleKnown, injected, asValues, moduleImplementing)
+            Scope(table, known, certain, module, moduleRead, moduleKnown, injected, asValues, moduleImplementing, renamed)
         }
         // Each `quote` around [runs] reads `__MODULE__` no more from where it starts, and keeps the module around it.
         val enterQuotesBefore = { offset: Int ->
@@ -465,6 +543,9 @@ internal object LexicalAliases {
                 certain = emptySet()
             } else {
                 if (!known) certain = certainAfter(form, after, certain, level)
+                if (after.keys.isNotEmpty()) {
+                    renamed = renamed?.let { renamedAfter(form, defined?.first, it, table, module, level) }
+                }
                 table = after.table
                 asValues = asValuesAfter(form, store, after, asValues)
             }
@@ -479,6 +560,49 @@ internal object LexicalAliases {
         enterQuotesBefore(Int.MAX_VALUE)
 
         return scope()
+    }
+
+    /**
+     * [renamed] after [form], which binds or unbinds a name, read through [table] in the module [enclosing], and defines
+     * [defined]. It stores each module it names under the name that has once the rename is written; the renamed module's
+     * own `defmodule` adds the alias its new name gives it.
+     */
+    @RequiresReadLock
+    private fun renamedAfter(
+        form: Call,
+        defined: DefmoduleAlias?,
+        renamed: Renamed,
+        table: AliasTable,
+        enclosing: String?,
+        level: ElixirLanguageLevel,
+    ): Renamed {
+        val rename = renamed.rename
+        val directives = if (defined == null) {
+            val lowered = ElementLowering.lower(form) as? ElixirAst.Call ?: return renamed
+            val name = lowered.arguments?.firstOrNull() ?: return renamed
+
+            modulesNamed(name, table, level, enclosing).orEmpty().map { module ->
+                val atom = ElixirAst.Literal.Atom(name.meta, rename.after(module))
+
+                ElixirAst.Call(lowered.meta, lowered.callee, listOf(atom) + lowered.arguments.drop(1))
+            }
+        } else {
+            // The name alone, as lowering the form lowers its body.
+            val name = ElementLowering.lower(Alias.firstArgument(form) ?: return renamed)
+            val after = if (defined.full == rename.old) {
+                rename.new
+            } else {
+                aliasDefmodule(name, defined.full, enclosing?.let(rename::after)) ?: defined
+            }
+
+            listOf(definingDirective(name, after, enclosing, level))
+        }
+
+        return directives.fold(renamed) { before, directive ->
+            directive(directive, before.table, level, null)
+                ?.let { Renamed(rename, it.table, before.boundBy + it.keys.associateWith { form }) }
+                ?: before
+        }
     }
 
     /** The one module the `defimpl` [call] defines in [scope], as [implementations] reads it; `null` for a list of others. */

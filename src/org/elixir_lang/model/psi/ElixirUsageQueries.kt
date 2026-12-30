@@ -55,7 +55,12 @@ import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.model.psi.module.ModuleSymbol
-import org.elixir_lang.model.psi.module.chainNodes
+import org.elixir_lang.model.psi.module.NameHead
+import org.elixir_lang.model.psi.module.RenamedModules
+import org.elixir_lang.model.psi.module.RenamedModulesByFile
+import org.elixir_lang.model.psi.module.currentModuleAt
+import org.elixir_lang.model.psi.module.moduleNameAt
+import org.elixir_lang.model.psi.module.outermostAlias
 import org.elixir_lang.model.psi.module_attribute.ModuleAttributeReference
 import org.elixir_lang.model.psi.module_attribute.ModuleAttributeSymbol
 import org.elixir_lang.model.psi.protocol.ProtocolFunction
@@ -78,7 +83,7 @@ import org.elixir_lang.psi.call.name.Module.ELIXIR_PREFIX
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.moduleAttributeName
 import org.elixir_lang.psi.impl.call.isCallSite
 import org.elixir_lang.psi.impl.identifierTextRange
-import org.elixir_lang.psi.impl.multipleAliasesMember
+import org.elixir_lang.psi.impl.qualifiedMultipleAliases
 import org.elixir_lang.psi.scope.ancestorTypeSpec
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.reference.Callable
@@ -89,6 +94,7 @@ import org.elixir_lang.psi.operation.capture.NonNumeric as CaptureNonNumeric
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 import org.elixir_lang.structure_view.element.Delegation
+import org.elixir_lang.Module as ModuleName
 import java.text.Normalizer
 import java.util.concurrent.Callable as JCallable
 
@@ -307,8 +313,8 @@ internal object ElixirUsageQueries {
             }
 
             is ModuleSymbol -> {
-                queries += moduleUsageQuery(project, target, searchScope)
-                queries += currentModuleUsageQuery(project, target, searchScope)
+                queries += moduleQuery(project, target, searchScope, ModuleUsageMapper(target.createPointer()))
+                queries += currentModuleQuery(project, target, searchScope, CurrentModuleUsageMapper(target.createPointer()))
             }
 
             is TypeSymbol -> {
@@ -329,7 +335,7 @@ internal object ElixirUsageQueries {
             }
 
             is AliasSymbol -> {
-                queries += aliasUsageQuery(project, target, searchScope)
+                queries += asNameQuery(project, target, searchScope, AliasUsageMapper(target.createPointer()))
             }
         }
         return queries
@@ -699,16 +705,18 @@ internal object ElixirUsageQueries {
             injections = true
         )
 
-    private fun aliasUsageQuery(
+    /** Each place the name [symbol] declares may be written, mapped by [mapper]. */
+    private fun <T : Any> asNameQuery(
         project: Project,
         symbol: AliasSymbol,
-        searchScope: SearchScope
-    ): Query<out PsiUsage> =
+        searchScope: SearchScope,
+        mapper: WordOccurrenceMapper<T>
+    ): Query<out T> =
         wordQuery(
             project,
             symbol.searchText,
             symbol.maximalSearchScope.intersectWith(searchScope),
-            AliasUsageMapper(symbol.createPointer()),
+            mapper,
             injections = true
         )
 
@@ -728,51 +736,47 @@ internal object ElixirUsageQueries {
         ModuleAttributeWriteUsageQuery(symbol.createPointer())
 
     /**
-     * Finds every reference to this module using the word index (efficient) and then resolves
-     * each occurrence via the existing PSI reference infrastructure. This handles all forms:
+     * Each place [symbol]'s module may be written by its name, found by the word index and mapped by [mapper]:
      * - `alias MyApp.Module` / `use MyApp.Module` / `import MyApp.Module`
      * - `alias MyApp.{Module, AnotherModule}` (multi-alias)
      * - Bare references in code: `Supervisor.init(\[MyApp.Module])`
      * - Aliased short-name references: `Module.function()` where `alias MyApp.Module` is in scope
      * - Component tags: `<Module.component>` and `<MyApp.Module.component>`
      */
-    private fun moduleUsageQuery(
+    private fun <T : Any> moduleQuery(
         project: Project,
         symbol: ModuleSymbol,
-        searchScope: SearchScope
-    ): Query<out PsiUsage> =
-        bySpelling(symbol.searchText) { word ->
-            literalWordQuery(project, word, searchScope, ModuleUsageMapper(symbol.createPointer()), injections = true)
-        }
+        searchScope: SearchScope,
+        mapper: WordOccurrenceMapper<T>
+    ): Query<out T> =
+        bySpelling(symbol.searchText) { word -> literalWordQuery(project, word, searchScope, mapper, injections = true) }
 
-    /**
-     * The `__MODULE__` sites in the file declaring [symbol] that name it. Each names the module it is written in, not
-     * [symbol] by name, so a rename leaves it ([ElixirPsiUsage.keptByRename]).
-     */
-    private fun currentModuleUsageQuery(
+    /** Each `__MODULE__` that may name [symbol]'s module, in the file declaring it, mapped by [mapper]. */
+    private fun <T : Any> currentModuleQuery(
         project: Project,
         symbol: ModuleSymbol,
-        searchScope: SearchScope
-    ): Query<out PsiUsage> =
+        searchScope: SearchScope,
+        mapper: WordOccurrenceMapper<T>
+    ): Query<out T> =
         literalWordQuery(
             project,
             Function.__MODULE__,
             LocalSearchScope(symbol.file).intersectWith(searchScope),
-            CurrentModuleUsageMapper(symbol.createPointer()),
+            mapper,
             injections = false
         )
 
-    /** A `__MODULE__` whose reference resolves to the module. */
+    /**
+     * A `__MODULE__` whose reference resolves to the module. It names the module it is written in, not that module by
+     * name, so a rename leaves it ([ElixirPsiUsage.keptByRename]).
+     */
     private class CurrentModuleUsageMapper(
         private val symbolPointer: Pointer<out ModuleSymbol>
     ) : WordOccurrenceMapper<PsiUsage> {
         @RequiresReadLock
         override fun map(leaf: PsiElement, offsetInLeaf: Int): Collection<PsiUsage> {
             val symbol = symbolPointer.dereference() ?: return emptyList()
-            val site = generateSequence(leaf) { it.parent }
-                .firstOrNull { it is Call || it is ElixirVariable }
-                ?.takeIf(__MODULE__::isUse)
-                ?: return emptyList()
+            val site = currentModuleAt(leaf) ?: return emptyList()
 
             return if (PsiSymbolReferenceService.getService().getReferences(site).any { it.resolvesTo(symbol) }) {
                 listOf(
@@ -788,11 +792,6 @@ internal object ElixirUsageQueries {
             }
         }
     }
-
-    /** The outermost node of the alias [leaf] is in. */
-    @RequiresReadLock
-    private fun outermostAlias(leaf: PsiElement): QualifiableAlias? =
-        PsiTreeUtil.getParentOfType(leaf, QualifiableAlias::class.java, false)?.outerMostQualifiableAlias()
 
     private class ModuleUsageMapper(
         private val symbolPointer: Pointer<out ModuleSymbol>
@@ -819,7 +818,7 @@ internal object ElixirUsageQueries {
 
             // A name no alias in scope applies to is the module it says ([ModuleResolver.writtenName]).
             if (ModuleResolver.writtenName(alias).absolute) {
-                return if (fqn == symbol.moduleName) listOf(moduleNameUsage(alias, symbol, short = false)) else emptyList()
+                return if (fqn == symbol.moduleName) listOf(moduleNameUsage(alias, symbol, aliased = false)) else emptyList()
             }
 
             val named = LexicalAliases.named(alias)
@@ -831,23 +830,14 @@ internal object ElixirUsageQueries {
 
             // Where they name no module for it, or name another after a form that may store any alias, such as a `use`
             // whose `__using__` aliases it, which module it names is the resolver's answer.
-            return if (namesIt || named?.known != true && symbol in ModuleReference.resolve(alias, fqn)) {
-                listOf(moduleNameUsage(alias, symbol, short = isShort(fqn, named, symbol)))
-            } else {
-                emptyList()
-            }
+            if (!namesIt && (named?.known == true || symbol !in ModuleReference.resolve(alias, fqn))) return emptyList()
+
+            return listOf(moduleNameUsage(alias, symbol, aliased = namesIt && named?.aliased == true))
         }
 
         /** Whether [named], what the aliases in lexical scope make a name, is [symbol]'s module. */
         private fun isNamed(symbol: ModuleSymbol, named: LexicalAliases.Named?): Boolean =
             named?.module?.removePrefix(ELIXIR_PREFIX) == symbol.moduleName
-
-        /**
-         * Whether [name] is only the last segment of [symbol]'s module, and the aliases in lexical scope at it make it
-         * that module, as [named] says: `Module` after `alias MyApp.Module`.
-         */
-        private fun isShort(name: String, named: LexicalAliases.Named?, symbol: ModuleSymbol): Boolean =
-            isNamed(symbol, named) && name == symbol.searchText && name != symbol.moduleName
 
         /**
          * The alias chain of [tag], a remote component tag whose chain names [symbol]'s module at the occurrence, its last
@@ -858,75 +848,190 @@ internal object ElixirUsageQueries {
             val chain = (tag.component as? ComponentTagName.Remote)?.aliasChain ?: return null
             val lastSegment = chain.lastIndexOf('.') + 1
             if (tag.offsetInName !in lastSegment..<chain.length) return null
-            val head = chain.substringBefore('.')
-            if (head == chain && tag.boundHead() != null) return null
+            if ('.' !in chain && tag.boundHead() != null) return null
             if (HeexComponentResolver.resolveModules(tag.tag, chain).none { ModuleReference.symbol(it) == symbol }) return null
-            val named = HeexComponentResolver.elixirRoot(tag.tag)?.let { LexicalAliases.named(it, chain) }
+            val template = HeexComponentResolver.elixirRoot(tag.tag) ?: return null
+            val named = LexicalAliases.named(template, chain)
+            val head = NameHead.of(template, chain, symbol.shownName, isNamed(symbol, named) && named?.aliased == true)
 
             return ElixirPsiUsage.create(
                 tag.name,
                 TextRange(0, chain.length),
                 usageType = MODULE_REFERENCE,
-                usageTextByName = newText(chain, head, symbol, isShort(chain, named, symbol))
+                usageTextByName = newTextOf(head, symbol)
             )
         }
 
         /**
-         * [alias] naming [symbol], [short] as [newText] reads it. A member of a group, `Sub` in `Inner.{Sub}`, has no head
-         * of its own.
+         * [alias] naming [symbol], through a written alias in scope where it is [aliased]. A rename leaves the base of a
+         * group whose members keep their names, or writes it as one of [namesUnderQuery]'s.
          */
-        private fun moduleNameUsage(alias: QualifiableAlias, symbol: ModuleSymbol, short: Boolean): PsiUsage {
-            val head = if (alias.multipleAliasesMember() == null) chainNodes(alias).last() else alias
-
-            return ElixirPsiUsage.create(
+        @RequiresReadLock
+        private fun moduleNameUsage(alias: QualifiableAlias, symbol: ModuleSymbol, aliased: Boolean): PsiUsage =
+            ElixirPsiUsage.create(
                 alias,
                 TextRange(0, alias.textLength),
                 declaration = false,
                 usageType = MODULE_REFERENCE,
-                usageTextByName = newText(alias.text, head.text, symbol, short)
+                usageTextByName = newTextOf(NameHead.ofUse(alias, symbol.shownName, aliased), symbol),
+                keptByRename = keepsItsName(alias, symbol)
             )
+
+        /** Whether [alias], a name of [symbol]'s module, is the base of a group that still names it once it is renamed. */
+        @RequiresReadLock
+        private fun keepsItsName(alias: QualifiableAlias, symbol: ModuleSymbol): Boolean {
+            val group = alias.qualifiedMultipleAliases() ?: return false
+            val renamed = ModuleName.atom(symbol.moduleName) ?: return false
+
+            return RenamedModules.of(renamed, group).baseMoves(group, renamed) == false
         }
 
         /**
-         * What a rename writes for its new name at [written], a name of [symbol]'s module whose first alias is [head], in
-         * code or in a component tag; `null` where the new name goes in as typed.
-         *
-         * A [short] name stays one: the `alias` line it rides on is renamed in the same pass, so only the new name's last
-         * segment belongs there.
-         *
-         * A rename's new name replaces the name as declared ([ModuleSymbol.targetName]), so the module's new name is
-         * the rest of the old one, `Outer.` for `Renamee` declared in `Outer`, then the new name. Where [written]
-         * spells only a suffix - `Renamee` in `alias Grouped.{Renamee, Sibling}`, or inside `Outer` - the qualifier
-         * it leaves out is left out of the new text too, or the member would become `Grouped.Fresh`. A rename
-         * that moves the module out of that qualifier cannot be written there, so the full name is.
-         *
-         * Where [written] goes on after [head], [head] stands for the module less the rest of [written], and stays written
-         * as the head: `Inner.Sub` after `alias A.Inner` becomes `Inner.Other` for `A.Inner.Other`, and `R.Sub` after
-         * `alias Foo.Bar, as: R` becomes `R.Other` for `Foo.Bar.Other`.
+         * What a rename writes for its new name at a name of [symbol]'s module that starts with [head]. Only the last
+         * segment of a new name belongs where an alias binds one: the `alias` line it rides on is renamed in the same
+         * pass. A new name typed from `Elixir.` goes in as typed anywhere else.
          */
-        private fun newText(written: String, head: String, symbol: ModuleSymbol, short: Boolean): ((String) -> String)? {
-            if (short) return { newName -> newName.substringAfterLast('.') }
+        private fun newTextOf(head: NameHead, symbol: ModuleSymbol): ((String) -> String)? {
+            val newText = newText(head, symbol) { it }
+            val asTyped = head.text.isEmpty() && head.module == symbol.declaredPrefix.removeSuffix(".")
 
-            val moduleName = symbol.shownName
-            val declaredPrefix = symbol.declaredPrefix
-            val tail = written.removePrefix(head)
-            val (qualifierPrefix, writtenPrefix) =
-                if (tail.isNotEmpty() && moduleName.endsWith(tail)) {
-                    "${moduleName.removeSuffix(tail)}." to "$head."
-                } else {
-                    (if (moduleName.endsWith(written)) moduleName.removeSuffix(written) else "") to ""
-                }
-            val usageTextByName: ((String) -> String)? =
-                if (declaredPrefix == qualifierPrefix && writtenPrefix.isEmpty()) {
-                    null
-                } else {
-                    { newName ->
-                        val name = declaredPrefix + newName
-                        if (name.startsWith(qualifierPrefix)) writtenPrefix + name.removePrefix(qualifierPrefix) else name
-                    }
-                }
+            return if (head.isBoundTo(symbol.shownName)) newText else head.textAt(newText.takeUnless { asTyped })
+        }
+    }
 
-            return ModuleSymbol.textAt(written, usageTextByName)
+    /**
+     * A [usage] that a rename of a module writes, as [textByName] makes it of the new name, and Find Usages of it doesn't
+     * list: [written], as [modules] has it.
+     */
+    class NameUnder(
+        val usage: ElixirPsiUsage,
+        val textByName: (String) -> String,
+        val written: RenamedModules.Written,
+        val modules: RenamedModules
+    )
+
+    /**
+     * The names a rename of [symbol]'s module writes that aren't uses of it: each name under it that would no longer reach
+     * its module, and each group's base that would not. Every such name has the module's last segment, `__MODULE__` or an
+     * `as:` name of the module's in it.
+     */
+    @RequiresReadLock
+    fun namesUnderQuery(
+        project: Project,
+        symbol: ModuleSymbol,
+        modules: RenamedModulesByFile,
+        searchScope: SearchScope
+    ): Query<out NameUnder> {
+        val names = NameUnderMapper(symbol.createPointer(), modules)
+        // One search finds the names and the `as:` names, whose own uses are then searched for.
+        val mapper = WordOccurrenceMapper { leaf, offsetInLeaf ->
+            names.map(leaf, offsetInLeaf).map { ElixirDirectUsageQuery(it) } +
+                listOfNotNull(asNameOf(embeddedElixir(leaf, offsetInLeaf) ?: leaf, modules.renamed))
+                    .map { asNameQuery(project, it, searchScope, names) }
+        }
+        val found = MergeQuery(
+            moduleQuery(project, symbol, searchScope, mapper),
+            currentModuleQuery(project, symbol, searchScope, mapper)
+        ).flatMapping { it }
+
+        return UniqueResultsQuery(found) { it.usage.file to it.usage.range }
+    }
+
+    /** The Symbol of the `as:` of the `alias` or `require` whose first argument is the name [leaf] is in, of [module]. */
+    @RequiresReadLock
+    private fun asNameOf(leaf: PsiElement, module: String): AliasSymbol? {
+        val name = moduleNameAt(leaf) ?: return null
+        val position = Alias.positionIn(name) { true } as? Alias.Position.InFirstArgument ?: return null
+        if (position.firstArgument !== name) return null
+
+        return AliasSymbol.named(position.call)?.takeIf { LexicalAliases.named(name)?.module == module }
+    }
+
+    /** Maps an occurrence in a name to that name where [RenamedModules.written] has it. */
+    private class NameUnderMapper(
+        private val symbolPointer: Pointer<out ModuleSymbol>,
+        private val modules: RenamedModulesByFile
+    ) : WordOccurrenceMapper<NameUnder> {
+        @RequiresReadLock
+        override fun map(leaf: PsiElement, offsetInLeaf: Int): Collection<NameUnder> {
+            val symbol = symbolPointer.dereference() ?: return emptyList()
+
+            val tag = componentTag(leaf, offsetInLeaf)
+
+            return listOfNotNull(if (tag == null) name(embeddedElixir(leaf, offsetInLeaf) ?: leaf, symbol) else tag(tag, symbol))
+        }
+
+        @RequiresReadLock
+        private fun name(leaf: PsiElement, symbol: ModuleSymbol): NameUnder? {
+            val name = moduleNameAt(leaf) ?: return null
+            // Most files with the word name no such module.
+            if (LexicalAliases.named(name)?.module?.let { RenamedModules.concerns(modules.renamed, it) } != true) return null
+            val inFile = modules.at(name.containingFile as? ElixirFile ?: return null)
+
+            return inFile.written(name)?.let { nameUnder(name, name.textLength, it, inFile, symbol) }
+        }
+
+        @RequiresReadLock
+        private fun tag(tag: ComponentTag, symbol: ModuleSymbol): NameUnder? {
+            val chain = (tag.component as? ComponentTagName.Remote)?.aliasChain ?: return null
+            if (tag.offsetInName >= chain.length) return null
+            val template = HeexComponentResolver.elixirRoot(tag.tag) ?: return null
+            val module = LexicalAliases.named(template, chain)?.module ?: return null
+            if (!RenamedModules.concerns(modules.renamed, module)) return null
+            val inFile = modules.at(template).with(module, template)
+
+            return inFile.written(template, chain)?.let { nameUnder(tag.name, chain.length, it, inFile, symbol) }
+        }
+
+        /** The usage of the name that is the first [length] characters of [element], which is [written]. */
+        private fun nameUnder(
+            element: PsiElement,
+            length: Int,
+            written: RenamedModules.Written,
+            inFile: RenamedModules,
+            symbol: ModuleSymbol
+        ): NameUnder {
+            val name = ModuleName.indexName(written.module)
+            val newText = newText(written.head, symbol) { renamed ->
+                if (written.moves) LexicalAliases.Rename.moved(written.module, inFile.renamed, renamed) else name
+            }
+            val usage = ElixirPsiUsage.create(
+                element,
+                TextRange(0, length),
+                usageType = if (written.moves) MODULE_REFERENCE else KEPT_MODULE
+            )
+            val textByName = written.head.textAt(null)?.let { rooted -> { newName -> rooted(newText(newName)) } } ?: newText
+
+            return NameUnder(usage, textByName, written, inFile)
+        }
+    }
+
+    /**
+     * What a rename of [symbol]'s module writes for its new name where a module's name starts with [head], in code or in a
+     * component tag. [module] gives the name that module then has, from the renamed module's.
+     *
+     * [head] stays written before the rest of the new name where that is still under what [head] then stands for:
+     * `Inner.Sub` after `alias A.Inner` becomes `Inner.Other` for `A.Inner.Other`, and `R.Sub` after `alias Foo.Bar, as: R`
+     * becomes `R.Other` for `Foo.Bar.Other`. A member of a group, `Renamee` in `alias Grouped.{Renamee, Sibling}`, leaves
+     * the same qualifier out, or it would become `Grouped.Grouped.Fresh`. Any other new name is written in full.
+     */
+    private fun newText(head: NameHead, symbol: ModuleSymbol, module: (String) -> String): (String) -> String {
+        val follows = head.isBoundTo(symbol.shownName)
+        val nameByNewName = symbol.shownNameByNewName()
+        val aliasByNewName = symbol.aliasByNewName()
+
+        return { newName ->
+            val renamed = nameByNewName(newName)
+            val headModule = if (follows) renamed else head.module
+            val headText = if (follows) head.textFor(aliasByNewName(newName) ?: renamed) else head.text
+            val name = module(renamed)
+
+            when {
+                follows && name == headModule -> headText
+                headModule.isNotEmpty() && name.startsWith("$headModule.") ->
+                    (if (headText.isEmpty()) "" else "$headText.") + name.removePrefix("$headModule.")
+                else -> name
+            }
         }
     }
 
@@ -1550,6 +1655,8 @@ private val IMPLEMENTATION = UsageType { "Implementation" }
 private val CALL = UsageType { "Function call" }
 
 private val MODULE_REFERENCE = UsageType { "Module reference" }
+
+private val KEPT_MODULE = UsageType { "Module that keeps its name" }
 
 private val SPECIFICATION = UsageType { "Specification" }
 

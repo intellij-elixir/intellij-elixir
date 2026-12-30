@@ -295,7 +295,7 @@ object SdkStdlibSweep {
         val clauses = mutableMapOf<String, MutableMap<Int, MutableList<Call>>>()
 
         for (call in Modular.callDefinitionClauseCallSequence(moduleMirror)) {
-            CallDefinitionClause.nameArityInterval(call, ResolveState.initial())?.let { (name, arityInterval) ->
+            CallDefinitionClause.writtenNameArityInterval(call, ResolveState.initial())?.let { (name, arityInterval) ->
                 val byArity = clauses.getOrPut(name) { mutableMapOf() }
                 arityInterval.closed().forEach { byArity.getOrPut(it) { mutableListOf() } += call }
             }

@@ -1,6 +1,6 @@
 package org.elixir_lang.ecto.query
 
-import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.ArityInterval
 
 // `Ecto.Query.API` in Elixir
 object API: Nested(
@@ -47,8 +47,7 @@ object API: Nested(
                 "type" to 2..2
         )
 ) {
-    override fun hasNameArity(call: Call, functionName: String): Boolean =
-        functionName == FRAGMENT || super.hasNameArity(call, functionName)
+    override fun arities(name: String): ArityInterval? = if (name == FRAGMENT) ArityInterval(0) else super.arities(name)
 
     private const val FRAGMENT = "fragment"
 }

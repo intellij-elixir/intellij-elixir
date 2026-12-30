@@ -275,8 +275,10 @@ object ProcessDeclarationsImpl {
         lastParent: PsiElement,
         place: PsiElement
     ): Boolean {
-        // a `:for`'s value is the only `<-` that is a statement
-        val pattern = TemplateBindings.letPattern(statement) ?: statement.childExpressions().singleOrNull() as? InMatch
+        // a `:for`'s value is the only generator that is a statement
+        val pattern = TemplateBindings.letPattern(statement) ?: statement.childExpressions().singleOrNull()?.takeIf {
+            it is InMatch || (it.stripAccessExpressionAndParentheses() as? ElixirBitString)?.let(BindingPattern::generator) != null
+        }
         if (pattern != null) return processor.execute(pattern, state.put(DECLARING_SCOPE, true))
 
         return processDeclarations(

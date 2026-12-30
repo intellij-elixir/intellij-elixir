@@ -11,6 +11,7 @@ import org.elixir_lang.ecto.Query
 import org.elixir_lang.model.psi.config.Keys
 import org.elixir_lang.model.psi.variable.VariableSymbol
 import org.elixir_lang.psi.DefinitionDeclaration
+import org.elixir_lang.psi.ModuleWalker
 import org.elixir_lang.psi.QuotableKeywordList
 import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.call.Call
@@ -18,6 +19,7 @@ import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module
 import org.elixir_lang.psi.ex_unit.Assertions
+import org.elixir_lang.psi.ex_unit.Refutations
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.impl.call.CallImpl.hasDoBlockOrKeyword
 import org.elixir_lang.psi.impl.call.blockKeywordPairs
@@ -26,7 +28,6 @@ import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl
 import org.elixir_lang.psi.operation.In
 import org.elixir_lang.psi.operation.Infix
-import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.putInitialVisitedElement
 import org.elixir_lang.psi.scope.Variable
 import org.elixir_lang.psi.scope.ancestorTypeSpec
@@ -34,9 +35,12 @@ import org.elixir_lang.psi.scope.ancestorTypeSpec
 /**
  * An argument in which a macro's [call] binds names: the one place that says which calls do, and how far the names reach.
  */
-class ArgumentPattern private constructor(val pattern: PsiElement, val call: Call, private val reach: Reach) {
+class ArgumentPattern private constructor(val pattern: PsiElement, private val call: Call, private val reach: Reach) {
     private enum class Reach {
-        /** Only itself, for its guard: `match?/2`, which is `case value do pattern -> true; _ -> false end`. */
+        /**
+         * Only itself, for its guard: `match?/2`, which is `case value do pattern -> true; _ -> false end`, `refute_receive`
+         * and `refute_received`.
+         */
         ITSELF,
         /** Itself and the code after the call: `destructure/2`, `assert_receive` and `assert_received`. */
         AFTER,
@@ -108,14 +112,17 @@ class ArgumentPattern private constructor(val pattern: PsiElement, val call: Cal
                 }
                 Query.isChild(macro, state) ->
                     Query.bindings(macro, state).filter { written.holds(it) }.map { ArgumentPattern(it, call, Reach.CALL) }
-                Assertions.isChild(macro, state) -> buildList {
-                    Assertions.walkChild(macro, state) { pattern, _ ->
-                        if (written.holds(pattern)) add(ArgumentPattern(pattern, call, Reach.AFTER))
-                        true
-                    }
-                }
+                Assertions.isChild(macro, state) ->
+                    asserted(Assertions, macro, state).filter { written.holds(it) }.map { ArgumentPattern(it, call, Reach.AFTER) }
+                Refutations.isChild(macro, state) ->
+                    asserted(Refutations, macro, state).filter { written.holds(it) }.map { ArgumentPattern(it, call, Reach.ITSELF) }
                 else -> emptyList()
             }
+        }
+
+        /** The pattern that [macro], one of [assertions], is given. */
+        private fun asserted(assertions: ModuleWalker, macro: Call, state: ResolveState): List<PsiElement> = buildList {
+            assertions.walkChild(macro, state) { pattern, _ -> add(pattern) }
         }
 
         /** The pattern of [call] that [element] is in, and not in a body there, which binds its own names. */
@@ -126,18 +133,6 @@ class ArgumentPattern private constructor(val pattern: PsiElement, val call: Cal
             } else {
                 null
             }
-
-        /** The pattern that binds [element] for the code after its call, or `null`. */
-        @RequiresReadLock
-        fun assigning(element: PsiElement): ArgumentPattern? {
-            for (ancestor in generateSequence(element.parent) { it.parent }) {
-                if (BindingPattern.isBody(ancestor)) return null
-                if (ancestor is Match && ancestor.leftOperand().holds(element)) return null
-                if (ancestor is Call) holding(ancestor, element)?.let { return it.takeIf(ArgumentPattern::isAssignment) }
-            }
-
-            return null
-        }
 
         /** Whether something before [call], the nearest one whose pattern holds [element], binds its name. */
         private fun isBoundOutside(element: PsiElement, call: Call): Boolean {

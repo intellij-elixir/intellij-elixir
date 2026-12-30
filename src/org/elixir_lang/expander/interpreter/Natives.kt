@@ -4602,7 +4602,7 @@ internal class Natives(private val evaluation: Evaluation) {
      * at any arity is one whatever [arity] is, and any other term `false`, as its clauses match them.
      */
     private fun isSpecialForm(name: OtpErlangObject, arity: OtpErlangObject): OtpErlangObject {
-        val arities = (seen(name) as? OtpErlangAtom)?.let { specialFormArity(it.atomValue(), level) } ?: return FALSE
+        val arities = (seen(name) as? OtpErlangAtom)?.let { specialFormArity(it.atomValue()) { level } } ?: return FALSE
 
         if (arities == ArityKnowledge.Open(0)) return TRUE
 

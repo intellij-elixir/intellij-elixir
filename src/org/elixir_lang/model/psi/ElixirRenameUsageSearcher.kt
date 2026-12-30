@@ -16,12 +16,15 @@ import com.intellij.util.Query
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.text.StringOperation
 import org.elixir_lang.code.InspectAtom
+import org.elixir_lang.model.psi.module.ModuleRenameUsage
+import org.elixir_lang.model.psi.module.ModuleSymbol
+import org.elixir_lang.model.psi.module.RenamedModulesByFile
+import org.elixir_lang.model.psi.module.codeAt
 import org.elixir_lang.structure_view.element.Delegation
+import org.elixir_lang.Module as ModuleName
 
 /**
- * Shared [RenameUsageSearcher] for Elixir [ElixirSymbolWithUsages] targets. A thin shim: it
- * unwraps [RenameUsageSearchParameters], delegates to [ElixirUsageQueries] (the same queries as
- * Find Usages), and maps each [PsiUsage] to a modifiable rename usage.
+ * Shared [RenameUsageSearcher] for Elixir [ElixirSymbolWithUsages] targets.
  */
 @Suppress("UnstableApiUsage")
 internal class ElixirRenameUsageSearcher : RenameUsageSearcher {
@@ -40,16 +43,47 @@ internal class ElixirRenameUsageSearcher : RenameUsageSearcher {
             .mapNotNull { asInsertion(it, headings) }
             .map(::ElixirDirectUsageQuery)
 
+        val module = (target as? ModuleSymbol)?.let(RenamedModule::of)
+        val namesUnder = module?.let { (symbol, pointer, modules) ->
+            ElixirUsageQueries.namesUnderQuery(parameters.project, symbol, modules, parameters.searchScope).mapping { name ->
+                val written = AdjustedTextRenameUsage(name.usage, name.textByName)
+
+                ModuleRenameUsage(written, pointer, name.textByName, name.modules, name.written.module, name.written.moves)
+            }
+        }
+
         return ElixirUsageQueries.searchRequests(parameters.project, target, closure.members, parameters.searchScope)
             .map { query ->
                 query.filtering { (it as? ElixirPsiUsage)?.keptByRename != true }.mapping { usage ->
                     val psiUsage = usage as? PsiUsage
                         ?: error("ElixirUsageQueries produced a non-PsiUsage: ${usage::class.java.name}")
-                    (psiUsage as? ElixirPsiUsage)?.let { elixirUsage ->
-                        elixirUsage.usageTextByName?.let { AdjustedTextRenameUsage(elixirUsage, it) }
-                    } ?: PsiModifiableRenameUsage.defaultPsiModifiableRenameUsage(psiUsage)
+                    val textByName = (psiUsage as? ElixirPsiUsage)?.usageTextByName
+                    val written = if (textByName == null) {
+                        PsiModifiableRenameUsage.defaultPsiModifiableRenameUsage(psiUsage)
+                    } else {
+                        AdjustedTextRenameUsage(psiUsage, textByName)
+                    }
+
+                    module?.let { (_, pointer, modules) ->
+                        codeAt(written.file, written.range)?.first?.let(modules::at)
+                            ?.let { ModuleRenameUsage(written, pointer, textByName, it) }
+                    } ?: written
                 }
-            } + asInsertions
+            } + listOfNotNull(namesUnder) + asInsertions
+    }
+
+    /** The module a rename renames, and what that does in each file. */
+    private data class RenamedModule(
+        val symbol: ModuleSymbol,
+        val pointer: Pointer<out ModuleSymbol>,
+        val modules: RenamedModulesByFile
+    ) {
+        companion object {
+            /** [symbol]'s module, or `null` where its name is no atom. */
+            fun of(symbol: ModuleSymbol): RenamedModule? =
+                ModuleName.atom(symbol.moduleName)
+                    ?.let { RenamedModule(symbol, symbol.createPointer(), RenamedModulesByFile(it)) }
+        }
     }
 
     /**

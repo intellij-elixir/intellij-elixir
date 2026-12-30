@@ -63,11 +63,14 @@ internal constructor(
                     }
                     ?: true
 
-    override fun execute(element: BeamCallDefinition, state: ResolveState): Boolean =
-        addIfNameOrArityToResolveResults(
-            element, element.nameArityInterval, state,
-            importAdmits(state, element.nameArityInterval) { element.capabilities.compileTime }
+    override fun execute(element: BeamCallDefinition, state: ResolveState): Boolean {
+        val nameArityInterval = element.calledNameArityInterval
+
+        return addIfNameOrArityToResolveResults(
+            element, nameArityInterval, state,
+            importAdmits(state, nameArityInterval) { element.capabilities.compileTime }
         )
+    }
 
     override fun executeOnCallback(element: AtUnqualifiedNoParenthesesCall<*>, state: ResolveState): Boolean =
             Callback.headCall(element)

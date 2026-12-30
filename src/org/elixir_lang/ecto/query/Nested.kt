@@ -5,6 +5,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
 import org.elixir_lang.ArityRange
 import org.elixir_lang.declaration.Reach
+import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
@@ -19,15 +20,12 @@ open class Nested(val name: String, private val arityRangesByName: Map<String, A
 
     private fun hasNameArity(call: Call): Boolean =
             call.functionName()
-                    ?.let { functionName ->
-                        hasNameArity(call, functionName)
-                    }
+                    ?.let(::arities)
+                    ?.let { arities -> call.resolvedFinalArity() in arities }
                     ?: false
 
-    protected open fun hasNameArity(call: Call, functionName: String): Boolean =
-                arityRangesByName[functionName]?.let { arityRange ->
-                    call.resolvedFinalArity() in arityRange
-                } == true
+    /** The arities Ecto's macros take [name] at, `null` where they take no such name. */
+    open fun arities(name: String): ArityInterval? = arityRangesByName[name]?.let(::ArityInterval)
 
     fun treeWalkUp(call: Call,
                    state: ResolveState,

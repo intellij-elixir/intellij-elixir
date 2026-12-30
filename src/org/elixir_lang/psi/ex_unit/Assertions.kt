@@ -16,6 +16,16 @@ private abstract class Pattern(name: String, arityRange: ArityRange): NameArityR
 
 private object AssertReceive: Pattern("assert_receive", 1..3)
 private object AssertReceived: Pattern("assert_received", 1..2)
+private object RefuteReceive: Pattern("refute_receive", 1..3)
+private object RefuteReceived: Pattern("refute_received", 1..2)
 
-/** The assertions that are given a pattern; `assert` is given a value, whose matches bind as any do. */
-object Assertions: ModuleWalker("ExUnit.Assertions", AssertReceive, AssertReceived)
+private const val MODULE = "ExUnit.Assertions"
+
+/**
+ * The assertions that are given a pattern and bind its names for the code after them; `assert` is given a value, whose
+ * matches bind as any do.
+ */
+object Assertions: ModuleWalker(MODULE, AssertReceive, AssertReceived)
+
+/** The assertions that are given a pattern no message may match, so nothing after them has its names. */
+object Refutations: ModuleWalker(MODULE, RefuteReceive, RefuteReceived)

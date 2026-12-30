@@ -40,19 +40,12 @@ class VariableReference(
                 val symbols = MultiResolve.resolveResultList(name, false, entrance)
                     .filter { it.isValidResult }
                     .map { it.element }
-                    .mapNotNull { resolved -> declarationSymbol(resolved) }
+                    .mapNotNull(VariableSymbol::fromDeclaration)
                 if (symbols.isNotEmpty()) return symbols
             }
 
             return pinMatchRightSideSymbols(element, name)
         }
-
-        @RequiresReadLock
-        private fun declarationSymbol(resolved: PsiElement): VariableSymbol? =
-            VariableSymbol.fromDeclaration(resolved)
-                ?: generateSequence(resolved) { it.parent }
-                    .filterIsInstance<Call>()
-                    .firstNotNullOfOrNull { call -> VariableSymbol.fromDeclaration(call) }
 
         @RequiresReadLock
         private fun pinMatchRightSideSymbols(element: PsiElement, name: String): List<VariableSymbol> {

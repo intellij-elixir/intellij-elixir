@@ -8,10 +8,10 @@ import com.intellij.psi.PsiElement;
 import com.intellij.ui.JBColor;
 import org.elixir_lang.ElixirSyntaxHighlighter;
 import org.elixir_lang.Icons;
-import org.elixir_lang.annotator.Parameter;
 import org.elixir_lang.model.psi.variable.VariableSymbol;
 import org.elixir_lang.psi.operation.InMatch;
 import org.elixir_lang.psi.operation.Match;
+import org.elixir_lang.reference.Callable;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 
@@ -46,8 +46,7 @@ public class Variable extends com.intellij.codeInsight.lookup.LookupElementRende
 
         assert psiElement != null;
 
-        Parameter.Type parameterType = Parameter.putParameterized(new Parameter(psiElement)).type;
-        presentation.setIcon(parameterType != null ? Icons.PARAMETER : Icons.VARIABLE);
+        presentation.setIcon(Callable.Companion.isParameter(psiElement) ? Icons.PARAMETER : Icons.VARIABLE);
         presentation.setItemTextForeground(color(psiElement));
 
         PsiElement enclosingMatch = enclosingMatch(psiElement);

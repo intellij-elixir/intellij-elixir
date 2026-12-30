@@ -8,6 +8,7 @@ import org.elixir_lang.Name
 import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.model.psi.module.ModuleSymbol
+import org.elixir_lang.model.psi.module.writtenName
 import org.elixir_lang.module.PutAttribute
 import org.elixir_lang.module.RegisterAttribute
 import org.elixir_lang.psi.*
@@ -138,7 +139,7 @@ object PsiNamedElementImpl {
 
     /** [newName] written in place of [written], a module's declared name, as a rename writes it at the module's usages. */
     private fun moduleText(written: PsiElement, newName: String): String =
-        ModuleSymbol.textAt(written.text, null)?.invoke(newName) ?: newName
+        ModuleSymbol.textAt(writtenName(written))?.invoke(newName) ?: newName
 
     /**
      * [newName] written as an atom in place of [atom], read back as [name] reads [atom]: a module's name where [name] is

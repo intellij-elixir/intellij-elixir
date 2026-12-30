@@ -52,8 +52,8 @@ object Alias {
 
     /** Which part of an enclosing `alias` call an element is in. */
     sealed interface Position {
-        /** [firstArgument] is the element or holds it. */
-        class InFirstArgument(val firstArgument: PsiElement) : Position
+        /** [firstArgument], [call]'s, is the element or holds it. */
+        class InFirstArgument(val firstArgument: PsiElement, val call: Call) : Position
 
         /** [asValue] is the element or holds it. */
         class InAsValue(val asValue: PsiElement, val firstArgument: PsiElement?) : Position
@@ -76,7 +76,7 @@ object Alias {
         PsiTreeUtil.getParentOfType(element, Call::class.java)?.takeIf(isDirective)?.let { call ->
             val firstArgument = firstArgument(call)
 
-            firstArgument?.takeIf { it.holds(element) }?.let { Position.InFirstArgument(it) }
+            firstArgument?.takeIf { it.holds(element) }?.let { Position.InFirstArgument(it, call) }
                 ?: asValue(call)?.takeIf { it.holds(element) }?.let { Position.InAsValue(it, firstArgument) }
                 ?: Position.Elsewhere
         }

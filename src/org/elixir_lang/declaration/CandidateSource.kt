@@ -619,6 +619,10 @@ fun Found.clauseOrder(placedBy: Call? = head.placedBy): ClauseOrder? = placedBy?
 internal fun Declaration.mirroredIn(): VirtualFile? =
     (declared as? Declared.Source)?.origin?.file?.takeIf { it.fileType is BeamFileType }
 
+/** The `.beam` that defines [this], read from it or from its decompiled mirror; `null` for a declaration written in source. */
+internal fun Declaration.compiledIn(): VirtualFile? =
+    (declared as? Declared.Compiled)?.origin?.file ?: mirroredIn()
+
 /** The function [this] is one definition of, as Elixir keys it: its head's [Head.identity]. */
 @RequiresReadLock
 fun Found.identity(): NameArity? = head.identity(candidate.declaration, element)
@@ -626,10 +630,10 @@ fun Found.identity(): NameArity? = head.identity(candidate.declaration, element)
 /**
  * The function [this], a head of [declaration] found at [element], is one definition of, as Elixir keys it:
  * [Declaration.identity], unless the head written for it declares a larger full arity, as a head with defaults does
- * where its find is one of the arities they add. One a macro's output injected is at its [Head.storedArity]. A head
- * written in a `.beam`'s decompiled mirror is its
- * [keyedIdentity]. A placed head is read from [element] where that is a clause whose name is unquoted
- * ([nameUnquotedHead]); another placed head, or a compiled find, keeps [Declaration.identity].
+ * where its find is one of the arities they add, or a call of it may have any number of arguments, as one of the special
+ * form `for` may. One a macro's output injected is at its [Head.storedArity]. A head written in a `.beam`'s decompiled
+ * mirror is its [keyedIdentity], where it has one. A placed head is read from [element] where that is a clause whose
+ * name is unquoted ([nameUnquotedHead]); another placed head, or a compiled find, keeps [Declaration.identity].
  */
 @RequiresReadLock
 fun Head.identity(declaration: Declaration, element: PsiElement): NameArity? {
@@ -637,13 +641,13 @@ fun Head.identity(declaration: Declaration, element: PsiElement): NameArity? {
     val declared = declaration.declared as? Declared.Source ?: return identity
     val full = storedArity ?: run {
         val written = written ?: nameUnquotedHead(element) ?: return identity
-        if (declaration.mirroredIn() != null) return declaration.keyedIdentity()
+        if (declaration.mirroredIn() != null) declaration.keyedIdentity()?.let { return it }
         // Only these forms write a head of their own; another's written element is the call of its form.
         if (declared.form != Form.CLAUSE && declared.form != Form.DELEGATION) return identity
         fullArity(written) ?: return identity
     }
 
-    return if (identity != null && full > identity.arity) NameArity(declaration.name, full) else identity
+    return if (identity == null || full > identity.arity) NameArity(declaration.name, full) else identity
 }
 
 /**
