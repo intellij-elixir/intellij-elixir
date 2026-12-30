@@ -2,10 +2,12 @@ package org.elixir_lang.generic_server
 
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.expander.ExpanderSourceRows
 import org.elixir_lang.model.psi.generic_server.ClauseAnswer
 import org.elixir_lang.model.psi.generic_server.GenServerDispatch
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.Given
+import org.elixir_lang.psi.Modular
 import org.elixir_lang.psi.Takes
 import org.elixir_lang.psi.call.Call
 
@@ -220,6 +222,33 @@ class ClauseTakingTest : PlatformTestCase() {
             assertEquals(last, "may, may run", answer(clause, 1, 0, A))
             assertEquals(last, "surely", answer(clause, 2, 0, A)?.replace(RUNS, ""))
         }
+    }
+
+    // The clauses a value reaches.
+
+    fun testTheClausesReachedEndAtTheFirstThatSurelyRuns() {
+        assertReached(listOf(2), "def f(x, _), do: 1", "def f(:a, _), do: 1")
+        assertReached(listOf(2, 4, 5), "def f(:a, 1), do: 1", "def f(:b, _), do: 1", "def f(x, _) when x, do: 1", "def f(x, _), do: 1", "def f(:a, _), do: 1")
+        assertReached(listOf(2, 3), "def f(x, x), do: 1", "def f(_, _), do: 1")
+    }
+
+    fun testAClauseThatMayNotBeCompiledDoesntEndTheClausesReached() =
+        assertReached(listOf(3, 5), "if A.b() do\n    def f(:a, _), do: 1\n  end\n  def f(value, _), do: 1")
+
+    /** A clause left out doesn't end the list. */
+    fun testOfTheClausesReachedOnlyThoseThatWriteTheValue() =
+        assertReached(listOf(3), "def f(x, _), do: 1", "def f(:a, _), do: 1", onlyWriting = true)
+
+    /** The lines of the clauses of `f/2` in a module of [definitions] that `:a`, its first argument, reaches. */
+    private fun assertReached(expected: List<Int>, vararg definitions: String, onlyWriting: Boolean = false) {
+        myFixture.configureByText("m.ex", module(definitions.joinToString("\n  ")))
+        val clauses = Modular.callDefinitionClauseCallSequence(PsiTreeUtil.findChildOfType(myFixture.file, Call::class.java)!!)
+
+        assertEquals(
+            definitions.joinToString("\n"),
+            expected,
+            GenServerDispatch.clausesReached(clauses, "f", 2, 0, A, onlyWriting).map(ExpanderSourceRows::lineOf),
+        )
     }
 
     /** A module with [one] and [other] in the branches of an `if`, and [after] below it. */

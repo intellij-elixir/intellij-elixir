@@ -103,7 +103,7 @@ class LiveActionReferenceTest : RouteReferenceTestCase() {
                 none: show usages
                 private: show usages
                 no-body: show usages
-                helper: helper.ex:2
+                helper: helper.ex:3
                 template: template.ex:2
             """,
         )
@@ -207,7 +207,7 @@ class LiveActionReferenceTest : RouteReferenceTestCase() {
                 default: default.ex:4
                 assigns: assigns.ex:3
                 piped: piped.ex:3
-                elsewhere: show usages
+                elsewhere: elsewhere.ex:3
                 remote: show usages
                 no-body: show usages
                 set: show usages

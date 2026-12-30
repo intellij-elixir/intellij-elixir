@@ -86,14 +86,27 @@ internal object LiveAction {
         return filled.keys.toList().reached { filled.getValue(it).runs }.mapNotNull(GenServerDispatch::targetFor)
     }
 
-    /** The clauses [liveView] writes for [action] of the function the unqualified [call] passes the live action to in its [arguments]. */
+    /**
+     * The clauses [liveView] writes that [action] reaches, of the function the unqualified [call] passes the live action to
+     * in its [arguments].
+     */
     @RequiresReadLock
     private fun clausesTaking(call: Call, arguments: List<PsiElement>, liveView: Call, action: String): List<ClauseTarget> {
         val name = call.functionName() ?: return emptyList()
 
         return arguments.withIndex()
             .filter { (_, argument) -> isRead(argument) }
-            .flatMap { (index) -> GenServerDispatch.clausesWriting(action, liveView, name, call.resolvedFinalArity(), index) }
+            .flatMap { (index) ->
+                GenServerDispatch.clausesReached(
+                    Modular.callDefinitionClauseCallSequence(liveView),
+                    name,
+                    call.resolvedFinalArity(),
+                    index,
+                    Given.atom(action),
+                    onlyWriting = false,
+                )
+            }
+            .mapNotNull(GenServerDispatch::targetFor)
     }
 
     /** What [call], where it is a `=`, a comparison, an `in` or a `case`, matches the live action in its [arguments] with. */
