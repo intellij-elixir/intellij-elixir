@@ -23,14 +23,12 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.elixir_lang.mix.Dep
-import org.elixir_lang.mix.ProjectKeywords
-import org.elixir_lang.mix.ProjectKeywords.Reading
+import org.elixir_lang.mix.MixExs
 import org.elixir_lang.mix.library.Kind
 import org.elixir_lang.mix.watcher.Resolution
 import org.elixir_lang.mix.watcher.TransitiveResolution.transitiveDepRoots
 import org.elixir_lang.mix.Project as MixProject
 import org.elixir_lang.mix.project.found.Umbrellas
-import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.takeIfValidRoot
 import org.elixir_lang.validContentRoots
 import org.elixir_lang.validRoots
@@ -330,13 +328,12 @@ internal suspend fun buildSyncPlan(project: Project, requests: CoalescedRequests
     // A checkout gives the library of the fetched dep resolved at or under it, read from where Mix reads it, as a `subdir:`
     // one is; a checkout no module plan reaches keeps the library its folder, named for its app, gives.
     val requestedLibraryPlans = readAction {
-        val psiManager = PsiManager.getInstance(project)
         val fetchedByCheckout = fetchedByCheckout(fetchedDeps, planner)
         // Deleted since they were read, as by `mix deps.clean`.
         holdersByCheckout.filterKeys(VirtualFile::isValid).flatMap { (checkout, depsProjects) ->
             val fetched = fetchedByCheckout[checkout].orEmpty()
             depsProjects.validRoots().map { depsProject ->
-                val (folder, app) = checkoutLibrary(psiManager, checkout, depsProject, fetched, declaredApps[depsProject.url].orEmpty())
+                val (folder, app) = checkoutLibrary(project, checkout, depsProject, fetched, declaredApps[depsProject.url].orEmpty())
                 planner.plan(folder, depsProject, app)
             }
         }
@@ -443,7 +440,7 @@ internal suspend fun strandedDepsOwnerUrls(project: Project): List<String> {
         // A library is named for its dep's `application`, as the sync that plans it names it.
         val declaredApps = deps.keys.mapTo(HashSet()) { it.application }
         val undeclared = candidate.buildOnlyApps.filter { it !in declaredApps }
-        undeclared.isNotEmpty() && !undeclaredCheckoutApps(project, candidate, psiManager, planner, depsOf).containsAll(undeclared)
+        undeclared.isNotEmpty() && !undeclaredCheckoutApps(project, candidate, planner, depsOf).containsAll(undeclared)
     }.map { it.depsProject.url }
 }
 
@@ -454,7 +451,6 @@ internal suspend fun strandedDepsOwnerUrls(project: Project): List<String> {
 private suspend fun undeclaredCheckoutApps(
     project: Project,
     candidate: StrandedCandidate,
-    psiManager: PsiManager,
     planner: LibraryRootsPlanner,
     depsOf: suspend (VirtualFile) -> Map<Dep, VirtualFile?>,
 ): Set<String> {
@@ -465,7 +461,7 @@ private suspend fun undeclaredCheckoutApps(
     return readAction {
         val fetchedByCheckout = fetchedByCheckout(fetchedDeps, planner)
         candidate.checkouts.filter(VirtualFile::isValid).mapTo(HashSet()) { checkout ->
-            checkoutLibrary(psiManager, checkout, candidate.depsProject, fetchedByCheckout[checkout].orEmpty(), declaredApps).second
+            checkoutLibrary(project, checkout, candidate.depsProject, fetchedByCheckout[checkout].orEmpty(), declaredApps).second
         }
     }
 }
@@ -533,7 +529,6 @@ private suspend fun buildConsolidatedLibraryPlans(
         }
 
         val basePath = project.basePath?.let(FileUtil::toSystemIndependentName)
-        val psiManager = PsiManager.getInstance(project)
         contentRoots.map { contentRoot ->
             ProgressManager.checkCanceled()
             val token = contentRootToken(basePath, contentRoot.url)
@@ -545,7 +540,7 @@ private suspend fun buildConsolidatedLibraryPlans(
             // `_build/<env>/lib/<app>/consolidated`. `lib/<app>/consolidated` is used only when
             // `_build/<env>/consolidated` is absent: an umbrella child compiled on its own leaves a copy there too.
             // Deps never consolidate. An app building in another project's `_build` takes only its own app's.
-            val apps = if (build.parent == contentRoot) null else listOf(Dep.builtAppOf(contentRoot) { appOfMixExs(psiManager, it) })
+            val apps = if (build.parent == contentRoot) null else listOf(Dep.builtAppOf(contentRoot) { MixExs.app(it, project) })
             val consolidatedDirs = build.children
                 .filter { it.isDirectory }
                 .flatMap { env ->
@@ -627,11 +622,6 @@ private suspend fun declaredAppsAt(project: Project, depsProjectUrls: Set<String
     }
 }
 
-/** The `app:` [mixExs] writes, `null` where it writes none. */
-@RequiresReadLock
-private fun appOfMixExs(psiManager: PsiManager, mixExs: VirtualFile): String? =
-    (psiManager.findFile(mixExs) as? ElixirFile)?.let { (ProjectKeywords.app(it) as? Reading.Written)?.value }
-
 /**
  * The folder and app of each of [fetchedDeps] by the checkout holding it, then by its deps project, the first each reaches,
  * as each reads its own `subdir:`.
@@ -657,19 +647,19 @@ private fun fetchedByCheckout(
  */
 @RequiresReadLock
 private fun checkoutLibrary(
-    psiManager: PsiManager,
+    project: Project,
     checkout: VirtualFile,
     depsProject: VirtualFile,
     fetched: Map<VirtualFile, Pair<VirtualFile, String>>,
     declaredApps: Map<String, String>,
 ): Pair<VirtualFile, String> =
     fetched[depsProject] ?: fetched.values.firstOrNull()
-        ?: (checkout to depAppOf(psiManager, checkout, declaredApps[Umbrellas.folderKey(checkout.path)]))
+        ?: (checkout to depAppOf(project, checkout, declaredApps[Umbrellas.folderKey(checkout.path)]))
 
 /** The app Mix builds the dependency at [folder] as ([Dep.builtAppOf], with [declaredApp] as its fallback). */
 @RequiresReadLock
-private fun depAppOf(psiManager: PsiManager, folder: VirtualFile, declaredApp: String?): String =
-    Dep.builtAppOf(folder, declaredApp = { declaredApp }) { appOfMixExs(psiManager, it) }
+private fun depAppOf(project: Project, folder: VirtualFile, declaredApp: String?): String =
+    Dep.builtAppOf(folder, declaredApp = { declaredApp }) { MixExs.app(it, project) }
 
 @Suppress("UnstableApiUsage") // Nothing stable tells of an unloaded module.
 private suspend fun hasUnloadedModules(project: Project): Boolean =
