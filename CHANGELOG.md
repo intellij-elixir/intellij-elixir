@@ -434,6 +434,11 @@
 
 ### Bug Fixes
 
+- [#5283](https://github.com/intellij-elixir/intellij-elixir/pull/5283) [@sh41](https://github.com/sh41)
+  - **Ctrl-Click on the action of a `live` route goes to where the LiveView handles it, with "Run the expander" on.** `:edit` in `live "/posts/:id/edit", PostLive.Form, :edit` leads to the `apply_action` and `save_post` clauses that take `:edit`, and to any `=`, `==`, `!=`, `in`, `case` or map pattern that checks `live_action` for it. Where the LiveView's code never reads the action, it leads to the `mount/3` that runs for the route. Refs [#5048](https://github.com/intellij-elixir/intellij-elixir/issues/5048).
+  - **`~p` completion writes routes with an escaped `:` or `*`, or a glob after a prefix, as they match.** `/a\:b` is written `/a:b`, and `/f/pre*rest` is written `/f/pre#{}`. Refs [#5048](https://github.com/intellij-elixir/intellij-elixir/issues/5048).
+  - **Dependencies are read from the right clauses of a function in `mix.exs`.** `defp deps(:dev = _env)` is no longer taken for another environment's clause, and a `deps` function defined in both branches of an `if` gives the dependencies of both. Refs [#5048](https://github.com/intellij-elixir/intellij-elixir/issues/5048).
+  - **Ctrl-Click on the message of a GenServer call, cast or send goes to a handler that also names it as a variable.** `GenServer.call(pid, :get)` leads to `def handle_call(:get = message, _from, state)`, with "Run the expander" on or off. Refs [#5048](https://github.com/intellij-elixir/intellij-elixir/issues/5048).
 - [#5276](https://github.com/intellij-elixir/intellij-elixir/pull/5276) [@sh41](https://github.com/sh41)
   - **A name that a macro's argument binds is a variable: a test's context (`test "a", %{user: user} do`), `setup`, `destructure`, `assert_receive`, `match?`, an Ecto query's `t in Token`, and any other macro with a `do` block.** Go To Declaration, Find Usages and Rename work from the binding and from each read. Refs [#4734](https://github.com/intellij-elixir/intellij-elixir/issues/4734).
   - **Find Usages and Rename follow a variable bound by `var!(name) = value` in a function.** Refs [#846](https://github.com/intellij-elixir/intellij-elixir/issues/846).
