@@ -6,7 +6,6 @@ import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModifiableRootModel
-import com.intellij.openapi.roots.ModuleOrderEntry
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VfsUtil
@@ -353,7 +352,7 @@ class DependencyInContentTest : LegSdkFixtureTestCase() {
 
         val modules = modules(layout)
         settle()
-        removeWhatTheSyncMade(modules.values)
+        MixSyncTestHelpers.removeAllLibraries(project)
         for (consumer in layout.consumers) {
             BeamLibraryFixture.addLibrary(
                 project,
@@ -412,16 +411,6 @@ class DependencyInContentTest : LegSdkFixtureTestCase() {
         }
 
         return module
-    }
-
-    /** The libraries, and entries for `shared`, that a sync of the new modules made. */
-    private fun removeWhatTheSyncMade(modules: Collection<Module>) {
-        MixSyncTestHelpers.removeAllLibraries(project)
-        for (module in modules) {
-            ModuleRootModificationUtil.updateModel(module) { model ->
-                model.orderEntries.filterIsInstance<ModuleOrderEntry>().forEach(model::removeOrderEntry)
-            }
-        }
     }
 
     private fun settle() {

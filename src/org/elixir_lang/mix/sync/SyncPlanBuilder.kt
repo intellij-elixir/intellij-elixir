@@ -812,20 +812,17 @@ private suspend fun buildModuleDepsPlan(
     if (deps.isEmpty()) return null
 
     val folders = readAction { depFoldersOf(project, depRoots.values, planner) }
-    val ownPlansByDir = buildOwnLibraryPlans(depRoots, depsProjects, folders, planner)
+    val wirings = deps.associateWith { dep -> wiringOf(dep, depRoots[dep]?.let(folders::get), depsProjects.getValue(dep), moduleName) }
+    val ownPlansByDir = buildOwnLibraryPlans(depRoots, depsProjects, wirings, planner)
 
-    // A dep whose folder a module's content holds, and no deps folder does, is that module's sources: this
-    // module's own take nothing, another's a dependency on it. Any other dep, fetched or not, takes its deps project's
-    // library: the one that project's deps folder gives it, or the one this module plans for it.
-    val modulesByDep = deps.associateWith { dep -> depRoots[dep]?.let(folders::get)?.takeIf { it.holders == null }?.module }
     val libraryDeps: Set<String> = readAction {
         val basePath = project.basePath?.let { FileUtil.toSystemIndependentName(it) }
-        deps.filter { modulesByDep[it] == null }.mapTo(LinkedHashSet()) { dep ->
+        deps.filter { wirings[it] is Wiring.Library }.mapTo(LinkedHashSet()) { dep ->
             depRoots[dep]?.let(ownPlansByDir::get)?.libraryName
                 ?: scopedDepLibraryName(contentRootToken(basePath, depsProjects.getValue(dep).url), dep.application)
         }
     }
-    val moduleDeps: Set<String> = modulesByDep.values.mapNotNullTo(LinkedHashSet()) { it?.name?.takeIf { name -> name != moduleName } }
+    val moduleDeps: Set<String> = wirings.values.filterIsInstance<Wiring.OnModule>().mapTo(LinkedHashSet()) { it.name }
 
     return ModuleDepsPlan(
         moduleName = moduleName,
@@ -839,10 +836,7 @@ private suspend fun buildModuleDepsPlan(
 private fun fetchedDepsOf(depRoots: Map<Dep, VirtualFile?>, depsProjectOf: (Dep) -> VirtualFile): List<FetchedDep> =
     depRoots.mapNotNull { (dep, folder) -> folder?.takeIf { dep.fetched }?.let { FetchedDep(it, depsProjectOf(dep), dep.application) } }
 
-/**
- * Where a dep's folder sits: the [module] whose content holds it, null outside every content root or excluded from it;
- * whether it is in a library; and the deps projects whose deps folder holds its checkout, the [holders].
- */
+/** Where a dep's folder sits. [holders] are the deps projects whose deps folder holds its checkout. */
 private class DepFolder(val module: Module?, val inLibrary: Boolean, val holders: List<VirtualFile>?)
 
 /** The [DepFolder] of each of [dirs] that is a directory. */
@@ -859,34 +853,48 @@ private fun depFoldersOf(project: Project, dirs: Collection<VirtualFile?>, plann
     }
 }
 
+/** What a module takes for a dep. */
+private sealed interface Wiring {
+    /** The dep is the module's own sources. */
+    data object Nothing : Wiring
+
+    /** A dependency on the module [name]. */
+    data class OnModule(val name: String) : Wiring
+
+    /** The library of the dep's deps project: [planned] by the module itself, or as that project's deps folder gives it. */
+    data class Library(val planned: Boolean) : Wiring
+}
+
+/** What the module [moduleName] takes for [dep], which [depsProject] builds and whose folder, where it is there, is [folder]. */
+private fun wiringOf(dep: Dep, folder: DepFolder?, depsProject: VirtualFile, moduleName: String): Wiring = when {
+    folder == null -> Wiring.Library(planned = false)
+    folder.holders != null -> Wiring.Library(planned = depsProject !in folder.holders || !dep.fetched)
+    folder.module == null -> Wiring.Library(planned = !folder.inLibrary)
+    folder.module.name == moduleName -> Wiring.Nothing
+    dep.type == Dep.Type.MODULE -> Wiring.OnModule(folder.module.name)
+    else -> Wiring.Library(planned = !dep.fetched)
+}
+
 /**
- * The plans this module builds itself, keyed by the dep's directory: for a dep outside every content root, for a
- * checkout only other projects' deps folders hold, as a `path:` into one gives, and for a written `path:` into a deps
- * folder, which is read as written, below a checkout as one app of a fetched umbrella is. Each is built from its deps
- * project's `_build`, where Mix builds it.
+ * The plans this module builds itself, keyed by the dep's directory, each from its deps project's `_build`, where Mix builds
+ * it.
  *
  * @param depRoots each dep's directory, as dep resolution found it: resolved outside any read lock, since a dep outside
  *   the VFS is found by a synchronous refresh.
  * @param depsProjects each dep's deps project.
- * @param folders where each of [depRoots]' directories sits.
  */
 private suspend fun buildOwnLibraryPlans(
     depRoots: Map<Dep, VirtualFile?>,
     depsProjects: Map<Dep, VirtualFile>,
-    folders: Map<VirtualFile, DepFolder>,
+    wirings: Map<Dep, Wiring>,
     planner: LibraryRootsPlanner,
 ): Map<VirtualFile, LibraryRootsPlan> = readAction {
     val plans = LinkedHashMap<VirtualFile, LibraryRootsPlan>()
     for ((dep, dir) in depRoots) {
         ProgressManager.checkCanceled()
-        val folder = dir?.let(folders::get)
-        if (folder == null || dir in plans || !dir.isValid) continue
+        if (dir == null || wirings[dep] != Wiring.Library(planned = true) || dir in plans || !dir.isValid) continue
         val depsProject = depsProjects.getValue(dep).takeIfValidRoot() ?: continue
-        // Excluded too, as a folder in the `deps` left beside a deps path is.
-        val external = folder.module == null && !folder.inLibrary && folder.holders == null
-        if (external || folder.holders != null && (depsProject !in folder.holders || !dep.fetched)) {
-            plans[dir] = planner.plan(dir, depsProject, dep.application)
-        }
+        plans[dir] = planner.plan(dir, depsProject, dep.application)
     }
     plans
 }
