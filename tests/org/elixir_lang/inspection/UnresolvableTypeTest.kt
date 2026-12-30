@@ -5,6 +5,7 @@ import com.intellij.testFramework.fixtures.InjectionTestFixture
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.beam.BeamLibraryTestCase
 import org.elixir_lang.declaration.disableExpander
+import org.elixir_lang.declaration.eachExpanderSetting
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.expander.TypeQualifierShapes.using
 import org.elixir_lang.injection.checkHighlightingAfterInjecting
@@ -205,6 +206,29 @@ class UnresolvableTypeTest : BeamLibraryTestCase() {
     /** An unfinished `@type` defines no type, as in Elixir. */
     fun testAUseOfAnUnfinishedTypeFlagged() {
         assertEquals(listOf("foo: Type 'foo/0' is not defined"), reports("@type foo\n  @spec add(foo()) :: integer"))
+    }
+
+    fun testAFunctionTypesParameterNotFlagged() {
+        val typespecs = listOf(
+            "@type acc :: term\n  @type reducer :: (acc -> term)",
+            "@type acc :: term\n  @type reducer :: (atom, acc -> acc)",
+            "@type acc :: term\n  @type reducer :: ((acc) -> acc)",
+            "@type reducer(acc) :: (acc -> acc)",
+            "@spec map((a -> b)) :: b when a: term, b: term",
+            "@type thunk :: (-> term)",
+            "@type any_arity :: (... -> term)",
+            "@type any_arity :: ((...) -> term)"
+        )
+
+        eachExpanderSetting(testRootDisposable) { setting ->
+            assertEquals(setting, emptyMap<String, List<String>>(), typespecs.associateWith(::reports).filterValues { it.isNotEmpty() })
+        }
+    }
+
+    fun testAnUndefinedTypeOfAFunctionTypesParameterFlagged() = eachExpanderSetting(testRootDisposable) { setting ->
+        listOf("(nope -> term)", "((nope) -> term)").forEach { type ->
+            assertEquals("$setting $type", listOf("nope: Type 'nope/0' is not defined"), reports("@type reducer :: $type"))
+        }
     }
 
     /** The inspection's reports in a module of [typespec], each as `<reported text>: <message>`. */

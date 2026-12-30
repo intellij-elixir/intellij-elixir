@@ -99,17 +99,6 @@ private constructor(private val name: String,
 
         return when (parameter) {
                 is ElixirAccessExpression -> executeOnParameter(parameter.stripAccessExpression(), state)
-                is ElixirParentheticalStab ->
-                    parameter.stab?.stabOperationList?.singleOrNull()
-                            ?.leftOperand().let { it as? ElixirStabNoParenthesesSignature }
-                            ?.noParenthesesArguments?.noParenthesesOneArgument
-                            ?.children
-                            ?.let { anonymousFunctionParameters ->
-
-                                whileIn(anonymousFunctionParameters) {
-                                    executeOnParameter(it, state)
-                                }
-                            } ?: true
                 is UnqualifiedNoArgumentsCall<*> -> executeOnParameter(parameter, parameter.name, state)
                 // A qualified type cannot be declared here
                 is Qualified,

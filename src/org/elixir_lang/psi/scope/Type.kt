@@ -27,9 +27,6 @@ abstract class Type : PsiScopeProcessor {
         when (TypeDescent.classify(element)) {
             TypeDescent.Bucket.AT_OPERATION -> execute(element as AtOperation, state)
             TypeDescent.Bucket.CALL -> execute(element as Call, state)
-            TypeDescent.Bucket.STAB_PARENTHESES_SIGNATURE -> execute(element as ElixirStabParenthesesSignature, state)
-            TypeDescent.Bucket.STAB_NO_PARENTHESES_SIGNATURE ->
-                execute(element as ElixirStabNoParenthesesSignature, state)
             TypeDescent.Bucket.PARAMETER -> executeOnParameter(element, state)
             TypeDescent.Bucket.CHILDREN -> executeOnChildren(element, state)
             TypeDescent.Bucket.HALT -> false
@@ -93,12 +90,6 @@ abstract class Type : PsiScopeProcessor {
         }
     }
 
-    private fun execute(stabParenthesesSignature: ElixirStabParenthesesSignature, state: ResolveState): Boolean =
-        executeOnChildren(stabParenthesesSignature.parenthesesArguments, state)
-
-    private fun execute(stabNoParenthesesSignature: ElixirStabNoParenthesesSignature, state: ResolveState): Boolean =
-        executeOnChildren(stabNoParenthesesSignature.noParenthesesArguments, state)
-
     private fun executeOnChildren(parent: PsiElement, state: ResolveState): Boolean =
         parent.whileInChildExpressions {
             execute(it, state)
@@ -147,18 +138,27 @@ private tailrec fun PsiElement.typeSpecAbove(): AtUnqualifiedNoParenthesesCall<*
         TypeAscent.Bucket.NONE, TypeAscent.Bucket.LEAF -> null
     }
 
-val OPTIONALITIES = arrayOf("optional", "required")
+private val OPTIONALITIES = arrayOf("optional", "required")
 
 fun Call.isTypeSpecPseudoFunction(): Boolean =
-    hasMapFieldOptionalityName() || hasListRepetitionName() || isNoTypeRestriction()
+    hasMapFieldOptionalityName() || hasListRepetitionName() || isAnyArity() || isNoTypeRestriction()
 
 private fun Call.hasMapFieldOptionalityName(): Boolean =
     parent is ElixirContainerAssociationOperation && functionName() in OPTIONALITIES && resolvedFinalArity() == 1
 
-fun Call.hasListRepetitionName(): Boolean =
+private fun Call.hasListRepetitionName(): Boolean =
     parent is ElixirList && functionName() == "..."
 
-fun Call.isNoTypeRestriction(): Boolean =
+/** Whether this is the `...` of `(... -> term)`, a function of any arity. */
+private fun Call.isAnyArity(): Boolean =
+    functionName() == "..." && when (val arguments = parent) {
+        is ElixirNoParenthesesOneArgument -> arguments.parent?.parent is ElixirStabNoParenthesesSignature
+        is ElixirParenthesesArguments ->
+            arguments.parent is ElixirStabParenthesesSignature && arguments.arguments().singleOrNull() === this
+        else -> false
+    }
+
+private fun Call.isNoTypeRestriction(): Boolean =
     functionName() == "var" && parent.isTypeRestriction()
 
 fun PsiElement.isTypeRestriction(): Boolean =

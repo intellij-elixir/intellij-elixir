@@ -6,6 +6,7 @@ import org.elixir_lang.code_insight.assertShowUsagesChosenAtCaret
 import org.elixir_lang.code_insight.nonDeclarationUsageCountAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.code_insight.searchTargetCountAtCaret
+import org.elixir_lang.declaration.eachExpanderSetting
 
 class TypeVariableFindUsagesTest : PlatformTestCase() {
     override fun getTestDataPath(): String = "testData/org/elixir_lang/model/psi/type"
@@ -55,6 +56,12 @@ class TypeVariableFindUsagesTest : PlatformTestCase() {
         myFixture.configureByText("m.ex", inModule("@spec id(%s) = %s when %s: term", listOf("a", "a", "<caret>a")))
         myFixture.renameTargetAtCaret("c")
         myFixture.checkResult(inModule("@spec id(%s) = %s when %s: term", listOf("c", "c", "c")))
+    }
+
+    fun testRenameOfATypeVariableRenamesAFunctionTypesParameters() = eachExpanderSetting(testRootDisposable) {
+        myFixture.configureByText("m.ex", inModule("@type reducer(%s) :: (atom, %s -> %s)", listOf("a", "<caret>a", "a")))
+        myFixture.renameTargetAtCaret("c")
+        myFixture.checkResult(inModule("@type reducer(%s) :: (atom, %s -> %s)", listOf("c", "c", "c")))
     }
 
     private fun inModule(type: String, names: List<String>): String =

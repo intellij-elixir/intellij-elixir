@@ -98,7 +98,7 @@ class ShapeCoverageTest : UnitTestCase() {
     /** What the type descent reads through, the type ascent must climb, or a type variable inside loses its spec. */
     fun testTypeAscentClimbsWhatTheTypeDescentReads() {
         val exceptions = listOf<Class<*>>()
-        val shapes = GrammarShapes.CONCRETE.filter { TypeDescent.classifier.classify(it) in typeReadThrough }
+        val shapes = GrammarShapes.CONCRETE.filter { TypeDescent.classifier.classify(it) == TypeDescent.Bucket.CHILDREN }
         val (excepted, checked) = shapes.partition { shape -> exceptions.any { it.isAssignableFrom(shape) } }
 
         val disagreeing = checked.filter { TypeAscent.classifier.classify(it) != TypeAscent.Bucket.PARENT }
@@ -240,12 +240,6 @@ class ShapeCoverageTest : UnitTestCase() {
 
     private val passedOver =
         setOf(VariableDescent.Bucket.STOP, VariableDescent.Bucket.LEAF, VariableDescent.Bucket.FILE)
-
-    private val typeReadThrough = setOf(
-        TypeDescent.Bucket.CHILDREN,
-        TypeDescent.Bucket.STAB_PARENTHESES_SIGNATURE,
-        TypeDescent.Bucket.STAB_NO_PARENTHESES_SIGNATURE
-    )
 
     private fun <B : Enum<B>> assertCovers(classifier: Classifier<B>, alsoMet: List<Class<*>> = emptyList()) {
         val shapes = buildList {

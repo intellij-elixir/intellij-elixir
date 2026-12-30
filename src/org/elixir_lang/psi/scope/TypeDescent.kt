@@ -18,9 +18,6 @@ object TypeDescent {
         AT_OPERATION(AtOperation::class.java),
         /** A call decides by what it is: a type-spec attribute, a module, `use` or a type variable's bare name. */
         CALL(Call::class.java),
-        /** An anonymous function type's signature. */
-        STAB_PARENTHESES_SIGNATURE(ElixirStabParenthesesSignature::class.java),
-        STAB_NO_PARENTHESES_SIGNATURE(ElixirStabNoParenthesesSignature::class.java),
         /** The key of `when key: type` is a type variable. */
         PARAMETER(PsiElement::class.java),
         /** A container whose child expressions are read in turn. */
@@ -32,7 +29,7 @@ object TypeDescent {
         BEAM_TYPE_DEFINITION(BeamTypeDefinition::class.java),
         /** A decompiled function defines no type; the search continues. */
         BEAM_CALL_DEFINITION(PsiElement::class.java),
-        /** Holds no type definition, so the search continues past it. */
+        /** Holds no type definition, so the search continues past it. A function type's parameters are types it uses. */
         PASS(PsiElement::class.java),
         /** Cannot hold an expression at all, so also passed. */
         LEAF(PsiElement::class.java)

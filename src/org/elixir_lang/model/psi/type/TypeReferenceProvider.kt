@@ -46,8 +46,7 @@ internal fun isTypeNameUsage(call: Call): Boolean {
     if (CallDefinitionSpecification.attributeOfHead(call) != null) return false
     if (isNamedTypeLabel(call)) return false
     if (isQualifierOfQualifiedType(call)) return false
-    // `required(...)`/`optional(...)` map-field markers, `...` list repetition, and `var` no-type-restriction
-    // are typespec syntax, not references to a named type, so they never resolve and must not be treated as usages.
+    // Typespec syntax, which names no type, so it never resolves and must not be treated as a usage.
     if (call.isTypeSpecPseudoFunction()) return false
     if (TypeVariableSymbol.isDeclaration(call)) return false
     return true

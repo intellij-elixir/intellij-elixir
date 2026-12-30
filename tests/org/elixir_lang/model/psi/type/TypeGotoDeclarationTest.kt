@@ -11,6 +11,7 @@ import org.elixir_lang.code_insight.enclosingCallAtCaret
 import org.elixir_lang.code_insight.gotoDeclarationDestinationAtCaret
 import org.elixir_lang.code_insight.gtduNavigationAtCaret
 import org.elixir_lang.declaration.disableExpander
+import org.elixir_lang.declaration.eachExpanderSetting
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.structure_view.element.Type as TypeElement
 
@@ -34,6 +35,14 @@ class TypeGotoDeclarationTest : PlatformTestCase() {
             "user_id",
             "a @type/@typep/@opaque declaration"
         ) { TypeElement.`is`(it) }
+    }
+
+    fun testGoToDeclarationAtAFunctionTypesParameterLandsOnTheType() = eachExpanderSetting(testRootDisposable) { setting ->
+        myFixture.configureByText("m.ex", "defmodule M do\n  @type acc :: term\n  @type reducer :: (<caret>acc -> term)\nend\n")
+
+        val type = myFixture.gotoDeclarationDestinationAtCaret()?.enclosingCall { TypeElement.`is`(it) }
+
+        assertEquals(setting, "@type acc :: term", type?.text)
     }
 
     /** `@type unquote(:t)()` defines `t/0`. */
