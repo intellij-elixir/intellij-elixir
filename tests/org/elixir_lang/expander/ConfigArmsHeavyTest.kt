@@ -292,6 +292,18 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
             keys("config :app, k1: 1, k: System.get_env(\"X\") || raise(\"no\")\nconfig :app, k2: 2\n", "k1", "k", "k2"),
         )
 
+    /** A capture of a function that never returns is a value, not a raise. */
+    fun testAnArmThatCapturesARaise() = assertEachBeside(
+        "k=Configured k1=1",
+        *listOf("error", "throw", "exit").flatMap { listOf("&:erlang.$it/1", "&:erlang.$it(&1)") }.flatMap { captured ->
+            listOf(
+                "is_function(case System.get_env(\"X\") do nil -> $captured; _ -> 1 end)",
+                "is_function(if System.get_env(\"X\"), do: 1, else: $captured)",
+                "is_function(cond do System.get_env(\"X\") -> 1; true -> $captured end)",
+            )
+        }.toTypedArray(),
+    )
+
     fun testARaiseInACondArm() =
         assertEquals(
             "k1=1 k2=2",

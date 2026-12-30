@@ -3931,8 +3931,9 @@ internal class Evaluation(
     /** Whether [declined] leaves nothing a pass-over would drop: it neither stops nor ended, and was given no module. */
     private fun passable(declined: Declined) = !declined.stops && !declined.ended && declined.given.none
 
-    /** The module and function [call] runs, where it is a remote call of a module its code names. */
+    /** The module and function [call] runs, where it is a remote call of a module its code names: a capture runs none. */
     fun remoteOf(call: ElixirAst.Call, frame: Frame): Pair<String, String>? {
+        if (isCall(call, "&", 1)) return null
         if (frame.source) return (frame.module.dispatches.of(call) as? Dispatched.Remote)?.let { it.module to it.name }
 
         val callee = call.callee as? ElixirAst.Call ?: return null
