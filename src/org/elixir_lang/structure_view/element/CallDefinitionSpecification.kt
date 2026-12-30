@@ -12,13 +12,18 @@ import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.SameFunction
 import org.elixir_lang.navigation.item_presentation.Parent
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
+import org.elixir_lang.psi.ElixirNoParenthesesOneArgument
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.arityKnowledge
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.impl.headAtomValue
+import org.elixir_lang.psi.impl.withAccessExpressionAndParentheses
+import org.elixir_lang.psi.operation.Match
+import org.elixir_lang.psi.operation.Pipe
 import org.elixir_lang.psi.operation.Type
 import org.elixir_lang.psi.operation.When
+import org.elixir_lang.psi.scope.ancestorTypeSpec
 import org.elixir_lang.structure_view.element.modular.Modular
 import org.jetbrains.annotations.Contract
 
@@ -93,16 +98,9 @@ class CallDefinitionSpecification(
             atUnqualifiedNoParenthesesCall.argument as? Call
 
         fun specificationType(specification: Call): Call? =
-                when (specification) {
-                    is Type -> type(specification)
-                    is When -> type(specification)
-                    else -> null
-                }
+                (headOperation(specification) as? Type)?.let { type(it) }
 
-        fun type(typeOperation: Type): Call? = (typeOperation.leftOperand() as? Call)
-
-        fun type(whenOperation: When): Call? =
-                (whenOperation.leftOperand() as? Type)?.let { type(it) }
+        private fun type(typeOperation: Type): Call? = (typeOperation.leftOperand() as? Call)
 
         /**
          * `null` when [type] has no function name, as for the `foo.()` and `bar not in baz` heads
@@ -125,12 +123,45 @@ class CallDefinitionSpecification(
             head(spec)?.let(::headAtomValue)
 
         /**
-         * The head [spec], a `@spec`, writes, whether or not its `::` is typed yet; `null` for `@spec unquote(spec)`,
-         * which computes the `::` too.
+         * The head [attribute], a typespec, writes, whether or not its `::` is typed yet; `null` for
+         * `@spec unquote(spec)`, which computes the `::` too. An unfinished typespec defines nothing: what one defines is
+         * named by its [specificationType].
          */
-        private fun head(spec: AtUnqualifiedNoParenthesesCall<*>): Call? =
-            specification(spec)?.let {
-                if (it is Type || it is When) specificationType(it) else it.takeIf(CallDefinitionHead::writesArity)
+        @RequiresReadLock
+        fun head(attribute: AtUnqualifiedNoParenthesesCall<*>): Call? = specification(attribute)?.let(::writtenHead)
+
+        /** The `=` that [attribute], a typespec, writes where its `::` belongs, `null` where it writes none. */
+        @RequiresReadLock
+        fun matchForTypeOperator(attribute: AtUnqualifiedNoParenthesesCall<*>): Match? =
+            specification(attribute)?.let(::headOperation) as? Match
+
+        private tailrec fun writtenHead(specification: Call): Call? =
+            when (val operation = headOperation(specification)) {
+                is Type -> type(operation)
+                is Match -> writtenHead(operation.leftOperand() as? Call ?: return null)
+                else -> operation?.takeIf(CallDefinitionHead::writesArity)
+            }
+
+        /** What [specification] writes its head in: its `::`, a `=` typed for it, or the head alone. */
+        private tailrec fun headOperation(specification: Call): Call? =
+            when (specification) {
+                is When -> headOperation(specification.leftOperand() as? Call ?: return null)
+                // `|` binds looser than a `=` typed for the `::`: `head = a | b` is `(head = a) | b`.
+                is Pipe -> specification.leftOperand() as? Match
+                else -> specification
+            }
+
+        /** The typespec around [call] whose [head] it is, `null` where it is none's. */
+        @RequiresReadLock
+        fun attributeOfHead(call: Call): AtUnqualifiedNoParenthesesCall<*>? =
+            // Every call asks, so the ones whose place rules a head out are turned away first.
+            call.takeIf(::isWhereAHeadIsWritten)?.ancestorTypeSpec()?.takeIf { head(it)?.isEquivalentTo(call) == true }
+
+        /** Whether [call] is where [writtenHead] looks. */
+        private fun isWhereAHeadIsWritten(call: Call): Boolean =
+            call.withAccessExpressionAndParentheses().parent.let {
+                it is Type || it is When || it is Match ||
+                    it is ElixirNoParenthesesOneArgument && it.parent is AtUnqualifiedNoParenthesesCall<*>
             }
 
         /**

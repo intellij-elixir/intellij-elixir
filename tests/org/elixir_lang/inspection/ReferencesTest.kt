@@ -139,6 +139,25 @@ class ReferencesTest : ExpanderSettingBeamLibraryTestCase() {
         )
     }
 
+    /** A `@spec` names its function before its `::` is typed too. */
+    fun testAnUnfinishedSpecHeadWithNoDefinitionDoesNotResolve() {
+        assertEquals(
+            listOf("f(integer) => $UNRESOLVED"),
+            reports("defmodule M do\n  @spec f(integer)\n  def g(a), do: a\nend\n")
+        )
+    }
+
+    fun testAnUnfinishedSpecHeadAtAnArityNothingDefinesOnlyResolvesToInvalidResults() {
+        assertEquals(
+            listOf("f(integer) => $INVALID; defined as f/2"),
+            reports("defmodule M do\n  @spec f(integer)\n  def f(a, b), do: a + b\nend\n")
+        )
+    }
+
+    fun testAnUnfinishedSpecHeadWithItsDefinitionIsSilent() {
+        assertEquals(emptyList<String>(), reports("defmodule M do\n  @spec f(integer)\n  def f(a), do: a\nend\n"))
+    }
+
     fun testAnUnquotedModuleQualifierInAModuleBodyIsSilent() {
         assertEquals(
             emptyList<String>(),

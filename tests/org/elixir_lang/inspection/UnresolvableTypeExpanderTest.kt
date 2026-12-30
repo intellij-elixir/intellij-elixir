@@ -20,6 +20,7 @@ import org.elixir_lang.expander.TypeQualifierShapes.STRING_TYPES
 import org.elixir_lang.expander.addOtpErts
 import org.elixir_lang.expander.addOtpStdlib
 import org.elixir_lang.expander.attachSdkSources
+import org.elixir_lang.inspection.UnresolvableTypeTest.Companion.UNFINISHED_TYPESPECS
 
 /**
  * With Run the expander on, the undefined-type inspection reports a qualified type only where the module the expander
@@ -120,6 +121,30 @@ class UnresolvableTypeExpanderTest : LegSdkFixtureTestCase() {
         assertEmpty(
             reports("lib/m.ex" to STOPS, "lib/actual.ex" to ACTUAL, "lib/fallback.ex" to FALLBACK, "lib/caller.ex" to PAST_A_STOP),
         )
+
+    /** The name a typespec declares or specifies is no type it uses, whether or not its `::` is typed yet. */
+    fun testAnUnfinishedTypespecsNameIsNotReported() =
+        assertEquals(
+            emptyMap<String, List<String>>(),
+            UNFINISHED_TYPESPECS.associateWith(::reportsIn).filterValues { it.isNotEmpty() },
+        )
+
+    fun testAFinishedTypespecsNameIsNotReported() {
+        assertEmpty(reportsIn("@spec add(integer, integer) :: integer"))
+        assertEmpty(reportsIn("@type pair(a) :: {a, a}"))
+    }
+
+    fun testAnUndefinedTypeInAnUnfinishedTypespecIsReported() {
+        assertEquals(listOf(undefined("nope", "nope/0")), reportsIn("@spec add(nope)"))
+        assertEquals(listOf(undefined("nope", "nope/0")), reportsIn("@type foo = nope"))
+    }
+
+    /** An unfinished `@type` defines no type, as in Elixir. */
+    fun testAUseOfAnUnfinishedTypeIsReported() =
+        assertEquals(listOf(undefined("foo", "foo/0")), reportsIn("@type foo\n  @spec add(foo()) :: integer"))
+
+    /** The inspection's reports in a module of [typespec]. */
+    private fun reportsIn(typespec: String): List<String> = reports("lib/m.ex" to "defmodule M do\n  $typespec\nend\n")
 
     /** [block] with Run the expander off, then on, told which. */
     private fun underEitherSetting(block: (setting: String) -> Unit) = eachExpanderSetting(myFixture.testRootDisposable, block)

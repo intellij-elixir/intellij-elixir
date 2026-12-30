@@ -26,6 +26,7 @@ import org.elixir_lang.psi.impl.identifierName
 import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.*
+import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 
 /**
  * Annotates module attributes.
@@ -514,44 +515,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
         leftMostFunctionNameTextAttributesKey: TextAttributesKey,
     ) {
         atUnqualifiedNoParenthesesCall.argument?.let { argument ->
-            if (argument is Type) {
-                val infix = argument as Infix
-                val leftOperand: PsiElement? = infix.leftOperand()
-
-                if (leftOperand is Call) {
-                    leftOperand.functionNameElement()?.let { functionNameElement ->
-                        Highlighter.highlight(
-                            annotationHolder,
-                            functionNameElement.textRange,
-                            leftMostFunctionNameTextAttributesKey
-                        )
-                    }
-
-                    leftOperand.primaryArguments()?.let { primaryArguments ->
-                        highlightTypesAndTypeParameterUsages(
-                            primaryArguments.map { it!! }, emptySet<String>(),
-                            annotationHolder,
-                            ElixirSyntaxHighlighter.TYPE
-                        )
-                    }
-
-                    leftOperand.secondaryArguments()?.let { secondaryArguments ->
-                        highlightTypesAndTypeParameterUsages(
-                            secondaryArguments.map { it!! }, emptySet<String>(),
-                            annotationHolder,
-                            ElixirSyntaxHighlighter.TYPE
-                        )
-                    }
-                }
-
-                infix.rightOperand()?.let { rightOperand ->
-                    highlightTypesAndTypeParameterUsages(
-                        rightOperand, emptySet<String>(),
-                        annotationHolder,
-                        ElixirSyntaxHighlighter.TYPE
-                    )
-                }
-            } else if (argument is When) {
+            if (argument is When) {
                 val rightOperand: PsiElement? = argument.rightOperand()
                 val typeParameterNameSet: Set<String?> = rightOperand?.let { specificationTypeParameterNameSet(it) } ?: emptySet<String>()
 
@@ -607,7 +571,23 @@ internal class ModuleAttribute : Annotator, DumbAware {
                     null
                 }
             } else {
-                null
+                CallDefinitionSpecification.head(atUnqualifiedNoParenthesesCall)?.let { head ->
+                    highlightSpecification(
+                        head,
+                        annotationHolder,
+                        leftMostFunctionNameTextAttributesKey,
+                        ElixirSyntaxHighlighter.TYPE,
+                        emptySet()
+                    )
+                }
+                (argument as? Type)?.rightOperand()?.let { rightOperand ->
+                    highlightTypesAndTypeParameterUsages(
+                        rightOperand,
+                        emptySet<String>(),
+                        annotationHolder,
+                        ElixirSyntaxHighlighter.TYPE
+                    )
+                }
             }
         }
     }

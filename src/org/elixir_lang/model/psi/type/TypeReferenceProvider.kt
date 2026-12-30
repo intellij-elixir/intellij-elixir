@@ -9,13 +9,10 @@ import com.intellij.model.search.SearchRequest
 import com.intellij.openapi.project.Project
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.psi.util.PsiTreeUtil
-import org.elixir_lang.model.psi.enclosingSpecAttributeIfHead
-import org.elixir_lang.model.psi.enclosingTypeDeclarationIfHead
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.ElixirAccessExpression
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
-import org.elixir_lang.psi.impl.ElixirPsiImplUtil.moduleAttributeName
 import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.operation.Operation
 import org.elixir_lang.psi.operation.Type as TypeOperation
@@ -46,7 +43,7 @@ internal fun isTypeNameUsage(call: Call): Boolean {
     if (call is AtUnqualifiedNoParenthesesCall<*>) return false
     if (call is Operation) return false
     if (call.ancestorTypeSpec() == null) return false
-    if (isTypespecHeadFunction(call) || call.enclosingTypeDeclarationIfHead() != null || call.enclosingSpecAttributeIfHead() != null) return false
+    if (CallDefinitionSpecification.attributeOfHead(call) != null) return false
     if (isNamedTypeLabel(call)) return false
     if (isQualifierOfQualifiedType(call)) return false
     // `required(...)`/`optional(...)` map-field markers, `...` list repetition, and `var` no-type-restriction
@@ -80,17 +77,4 @@ private fun isQualifierOfQualifiedType(call: Call): Boolean {
         .firstOrNull()
         ?: return false
     return qualified.qualifier() === call
-}
-
-@RequiresReadLock
-private fun isTypespecHeadFunction(call: Call): Boolean {
-    val moduleAttribute = generateSequence(call.parent) { it.parent }
-        .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
-        .firstOrNull()
-        ?: return false
-    val attributeName = moduleAttributeName(moduleAttribute)
-    if (attributeName != "@callback" && attributeName != "@macrocallback") return false
-    val specification = CallDefinitionSpecification.specification(moduleAttribute) ?: return false
-    val head = CallDefinitionSpecification.specificationType(specification) ?: return false
-    return head.isEquivalentTo(call)
 }

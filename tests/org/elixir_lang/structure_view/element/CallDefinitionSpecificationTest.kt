@@ -105,6 +105,22 @@ class CallDefinitionSpecificationTest : PlatformTestCase() {
         )
     }
 
+    /** A `when` leaves the `@spec` naming the function its head does, before its `::` is typed too. */
+    fun testAnUnfinishedSpecWithAWhenIsListedWithTheFunctionItNamesOnly() {
+        myFixture.configureByText(
+            "unfinished_spec.ex",
+            "defmodule A do\n  @spec f(a) when a: term\n  def f(x), do: x\n  def g(x), do: x\nend\n"
+        )
+        val module = Model(myFixture.file as ElixirFile, null).root.children.single()
+
+        assertEquals(
+            mapOf("f/1" to 1, "g/1" to 0),
+            module.children.filterIsInstance<CallDefinition>().associate { function ->
+                function.presentation.presentableText to function.children.count { it is CallDefinitionSpecification }
+            },
+        )
+    }
+
     /** `@spec unquote(spec)` computes its `::` too, so it names no function to list it under. */
     fun testAWhollyComputedSpecIsListedUnderNoFunction() {
         myFixture.configureByText(

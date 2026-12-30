@@ -12,7 +12,6 @@ import org.elixir_lang.navigation.item_presentation.Parent
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil
-import org.elixir_lang.psi.operation.When
 import org.elixir_lang.structure_view.element.modular.Modular
 
 class Type(
@@ -36,13 +35,11 @@ class Type(
     override fun getPresentation(): ItemPresentation {
         val parentPresentation = modular.presentation as Parent
         val location = parentPresentation.locatedPresentableText
+        val attribute = navigationItem!!
+        // The body of an `@opaque` isn't shown.
+        val shown = if (kind.isOpaque) CallDefinitionSpecification.head(attribute) else type(attribute)
 
-        return org.elixir_lang.navigation.item_presentation.Type(
-            location,
-            type(navigationItem!!),
-            kind.isOpaque,
-            kind.visibility
-        )
+        return org.elixir_lang.navigation.item_presentation.Type(location, shown, kind.visibility)
     }
 
     override fun visibility(): Visibility = kind.visibility
@@ -96,7 +93,7 @@ class Type(
                 ?: return false
             if (!`is`(attribute)) return false
             val spec = specification(attribute) ?: return false
-            val head = specificationType(spec) ?: return false
+            val head = CallDefinitionSpecification.specificationType(spec) ?: return false
 
             return PsiTreeUtil.isAncestor(head, element, false) || PsiTreeUtil.isAncestor(element, head, false)
         }
@@ -114,13 +111,6 @@ class Type(
 
         fun specification(atUnqualifiedNoParenthesesCall: AtUnqualifiedNoParenthesesCall<*>): Call? =
             atUnqualifiedNoParenthesesCall.argument as? Call
-
-        private fun specificationType(specification: Call): Call? =
-            when (specification) {
-                is org.elixir_lang.psi.operation.Type -> CallDefinitionSpecification.type(specification)
-                is When -> CallDefinitionSpecification.type(specification)
-                else -> null
-            }
 
         fun type(atUnqualifiedNoParenthesesCall: AtUnqualifiedNoParenthesesCall<*>): Call? =
             atUnqualifiedNoParenthesesCall.argument as? Call

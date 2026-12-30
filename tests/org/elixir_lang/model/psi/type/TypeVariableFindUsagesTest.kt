@@ -4,6 +4,7 @@ import com.intellij.ide.impl.HeadlessDataManager
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.assertShowUsagesChosenAtCaret
 import org.elixir_lang.code_insight.nonDeclarationUsageCountAtCaret
+import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.code_insight.searchTargetCountAtCaret
 
 class TypeVariableFindUsagesTest : PlatformTestCase() {
@@ -33,6 +34,31 @@ class TypeVariableFindUsagesTest : PlatformTestCase() {
     fun testFindUsagesOnSpecWhenVariableDeclarationFindsParameterAndReturnUsages() {
         assertEquals(2, nonDeclarationUsageCount("usages_spec_type_variable_when_declaration.ex"))
     }
+
+    /** A `=` typed for the `::` leaves the variable's uses its uses. */
+    fun testRenameOfAnUnfinishedTypesVariableRenamesItsUses() {
+        val renamed = listOf("type", "typep", "opaque").flatMap { attribute ->
+            listOf("pair(%s) = {%s, %s}", "pair(%s) = {%s, %s} when b: term", "pair(b, %s) = %%{b => [%s]}", "pair(%s) = %s | nil").map {
+                "@$attribute $it"
+            }
+        }.associateWith { type ->
+            val uses = type.split("%s").size - 2
+            myFixture.configureByText("m.ex", inModule(type, listOf("<caret>a") + List(uses) { "a" }))
+            myFixture.renameTargetAtCaret("c")
+            myFixture.file.text to inModule(type, List(uses + 1) { "c" })
+        }
+
+        assertEquals(renamed.mapValues { it.value.second }, renamed.mapValues { it.value.first })
+    }
+
+    fun testRenameOfAnUnfinishedSpecsVariableRenamesItsUses() {
+        myFixture.configureByText("m.ex", inModule("@spec id(%s) = %s when %s: term", listOf("a", "a", "<caret>a")))
+        myFixture.renameTargetAtCaret("c")
+        myFixture.checkResult(inModule("@spec id(%s) = %s when %s: term", listOf("c", "c", "c")))
+    }
+
+    private fun inModule(type: String, names: List<String>): String =
+        "defmodule M do\n  ${type.format(*names.toTypedArray())}\nend\n"
 
     private fun nonDeclarationUsageCount(vararg files: String): Int {
         myFixture.configureByFiles(*files)

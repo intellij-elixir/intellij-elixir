@@ -24,6 +24,7 @@ import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.impl.call.macroChildCallSequence
 import org.elixir_lang.psi.putInitialVisitedElement
 import org.elixir_lang.structure_view.element.CallDefinitionHead
+import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 import org.elixir_lang.structure_view.element.Type
 import org.jetbrains.annotations.Contract
 import org.jetbrains.annotations.NonNls
@@ -189,7 +190,7 @@ class ModuleImpl<T : ModuleStub<*>?>(private val stub: T) : ModuleElementImpl(),
                 for (typeDefinition in typeDefinitions) {
                     Type
                         .type(typeDefinition)
-                        ?.let { org.elixir_lang.navigation.item_presentation.Type.head(it) }
+                        ?.let { CallDefinitionSpecification.specificationType(it) }
                         ?.let { CallDefinitionHead.nameArityInterval(it, ResolveState.initial()) }
                         ?.let { nameArityInterval ->
                             val typeByArity = typeByArityByName.getOrPut(nameArityInterval.name) {
