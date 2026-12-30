@@ -368,17 +368,16 @@ If you've already created a `mix` project, you can load it as an Elixir project 
 
    ![File > New Project > From Existing Sources > Import project from external model > Mix](/screenshots/features/project/from_existing_sources/import_project_from_external_model/Mix.png?raw=true "Import Mix Project")
 5. Click Next
-6. Pick an Elixir SDK from the list, which shows each with its Erlang SDK and picks none for you, or click **Add...** to add one. Next is refused until you pick one.
-7. Click Next
-8. The "Mix project root" will be filled in with the selected directory.
-9. (Optional) Uncheck "Fetch deps with mix" if you don't want to run `mix deps.get` when importing the project
-    * If "Fetch deps with mix" is checked, `mix local.hex --force`, `mix local.rebar --force` and `mix deps.get` run with the Elixir SDK you picked, and with mise's environment if you ticked "Use mise's environment for Mix and the build" when you picked it.
-10. Click Next
-11. The Mix projects found in the directory will be selected as "Mix projects to import".  Fetched dependencies, test fixtures and `priv` templates aren't listed.  To import just the main project, click Unselect All.
-12. Check the box next to the project root to use only its `mix.exs`.  (It will likely be the first checkbox at the top.)
-13. Click Finish. Every module the import makes gets the Elixir SDK you picked.
+6. The "Mix project root" will be filled in with the selected directory. Click Next.
+7. The Mix projects found in the directory will be selected as "Mix projects to import".  Fetched dependencies, test fixtures and `priv` templates aren't listed.  To import just the main project, click Unselect All, then check the box next to the project root.  Click Next.
+8. Choose the Elixir SDKs. The Project SDK row opens on your newest working Elixir SDK, and there is a row for each Mix project you import, which uses the Project SDK unless you pick another. If mise specifies a project's versions and they are installed, its row opens on those instead, and so does the Project SDK row when they are the same for every project. An umbrella has one row, and its apps get the same SDK. If no Elixir SDK is set up yet, pick a detected one or **Add Elixir SDK from disk...**. Create is refused while a row has no working SDK.
+9. Click Create. If Mix dependencies are missing, the plugin offers to install them once the project is open.
 
-File > New > Module from Existing Sources... and Project Structure's + > Import Module take the same steps, and add the modules to the open project.
+Selecting the project's `mix.exs` in step 2 imports its directory, and goes straight to step 6.
+
+File > New > Module from Existing Sources... and Project Structure's + > Import Module take the same steps, without the Project SDK row, and add the modules to the open project. Mix projects that already have an Elixir module are greyed out; in Project Structure, so are those with any other module. An app imported on its own, when its umbrella already has a module, uses the umbrella's Elixir SDK. Create isn't refused for a row that only shows what an existing module has, such as an app's row under its umbrella's module, or a Java module's row.
+
+To work on a Mix project in the directory of a module that isn't Elixir's, such as a Java module, import it with File > New > Module from Existing Sources.... The module gets an Elixir facet, and reads the Project SDK unless it already has an Elixir SDK of its own.
 
 ##### Create project from existing sources
 If you've already created a (non-`mix`) project, you can load it as an Elixir project into the plugin.
