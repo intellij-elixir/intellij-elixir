@@ -1,5 +1,6 @@
 package org.elixir_lang.tool_manager.mise
 
+import com.intellij.openapi.util.text.StringUtil
 import org.elixir_lang.junit.LightTestCase
 import org.elixir_lang.mise.MiseResult
 import java.nio.file.Path
@@ -28,6 +29,17 @@ class MiseToolManagerTest : LightTestCase() {
         )
 
         assertEquals(reasons.values.toList(), reasons.keys.map { error(it).unreadableConfig?.reason })
+    }
+
+    /** The chooser shows it as is. */
+    fun testAnUnreadableConfigIsDescribedAsHtml() {
+        val description = error("expected `<b>`").description
+
+        assertTrue(description, description.contains("`&lt;b&gt;`"))
+        assertEquals(
+            "mise can't read hub/mise.toml (line 2: expected `<b>`), so the plugin can't tell which versions it needs.",
+            StringUtil.unescapeXmlEntities(description),
+        )
     }
 
     private fun error(reason: String) =

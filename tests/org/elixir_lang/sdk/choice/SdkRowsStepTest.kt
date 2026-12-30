@@ -10,6 +10,7 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.testFramework.VfsTestUtil
 import com.intellij.testFramework.common.runAll
 import org.elixir_lang.junit.HeavyTestCase
@@ -365,6 +366,19 @@ class SdkRowsStepTest : HeavyTestCase() {
 
         assertTrue(step.moduleRow.listsNoEntry)
         assertFalse(step.next())
+    }
+
+    fun testAConfigMiseCantReadIsSaidUnderThePlannedModulesRow() {
+        toolManager.answer = { toolManager.unreadableConfig(it.resolve("mise.toml")) }
+        val step = step(newProject())
+
+        step.component.waitFor("why mise can't read demo's config") { line ->
+            toolManager.asked.toList().any {
+                "demo: mise can't read ${it.fileName}/mise.toml (line 2: invalid basic string, expected `\"`), " +
+                    "so the plugin can't tell which versions it needs." in StringUtil.unescapeXmlEntities(line)
+            }
+        }
+        assertTrue(step.moduleRow.listsNoEntry)
     }
 
     fun testAModulesOwnPinsShowInItsRow() {

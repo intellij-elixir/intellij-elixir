@@ -8,6 +8,7 @@ import org.elixir_lang.mise.MiseResult
 import org.elixir_lang.tool_manager.ElixirToolManager
 import org.elixir_lang.tool_manager.ToolManagerRefreshTrigger
 import org.elixir_lang.tool_manager.ToolManagerResult
+import org.elixir_lang.tool_manager.UnreadConfig
 import org.jetbrains.annotations.VisibleForTesting
 import java.nio.file.Path
 
@@ -70,7 +71,7 @@ class MiseToolManager : ElixirToolManager {
             val config = Mise.unreadableConfig(result.copy(reason = reason), contentRoot)
             return ToolManagerResult.Error(
                 NAME,
-                StringUtil.escapeXmlEntities(reason),
+                StringUtil.escapeXmlEntities(UnreadConfig(NAME, config, contentRoot).clause.text),
                 unreadableConfig = config,
             )
         }

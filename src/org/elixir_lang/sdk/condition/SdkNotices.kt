@@ -97,6 +97,9 @@ internal sealed class NoticeCause(val title: String, val doNotAskId: String = ti
 
     data object ToolManagerConfigRefused : NoticeCause("Elixir SDK tool manager", "Elixir tool manager needs permission")
 
+    data object ToolManagerConfigUnreadable :
+        NoticeCause("Elixir SDK tool manager", "Elixir tool manager can't read its config")
+
     /** Told once per project session, even after it clears. */
     data object ToolManagerOffer : NoticeCause("Elixir", "Elixir tool manager offer")
 }
@@ -106,9 +109,10 @@ internal sealed class NoticeCause(val title: String, val doNotAskId: String = ti
  * its reason for [NoticeCause.ErlangSdkMissing], a module for [NoticeCause.OtpVersionMismatch], an [UmbrellaSplit] for
  * [NoticeCause.UmbrellaSdksDiffer], an Elixir SDK for [NoticeCause.ElixirSdkWarning], a folder for
  * [NoticeCause.ProjectStructureSuboptimal], an error for [NoticeCause.ToolManager], a [PinDifference] for
- * [NoticeCause.PinDrift], a config's path for [NoticeCause.ToolManagerConfigRefused], itself for
- * [NoticeCause.ToolManagerOffer]), its [lines], the [modules] its links act on, what the [toolManager] offers them, the
- * tool managers the open notice [offers], the Elixir SDK whose [page] its links open, if any.
+ * [NoticeCause.PinDrift], a config's path for [NoticeCause.ToolManagerConfigRefused] and
+ * [NoticeCause.ToolManagerConfigUnreadable], itself for [NoticeCause.ToolManagerOffer]), its [lines], the [modules] its
+ * links act on, what the [toolManager] offers them, the tool managers the open notice [offers], the Elixir SDK whose
+ * [page] its links open, if any.
  * An Elixir SDK warning's links refresh its [members]. An OTP mismatch's links open its cause's Elixir SDK, so it has
  * no [page]. A [title] and an HTML [body], already escaped, replace its cause's title and its [lines]. An Elixir SDK
  * not valid offers [use], the one working Elixir SDK, if there is one. A pin drift's link quiets [quiets]: the
@@ -419,7 +423,8 @@ internal fun linksOf(
         NoticeCause.ProjectStructureSuboptimal -> project?.let { listOf(reconfigureNow(it), dontAskAgain(it, cause)) }.orEmpty()
         NoticeCause.ToolManager -> listOf(openModuleSdks())
         NoticeCause.PinDrift -> toolManager + listOfNotNull(choose, project?.let { dontWarn(it, notice) })
-        NoticeCause.ToolManagerConfigRefused -> toolManager + listOfNotNull(project?.let { dontAskAgain(it, cause) })
+        NoticeCause.ToolManagerConfigRefused, NoticeCause.ToolManagerConfigUnreadable ->
+            toolManager + listOfNotNull(project?.let { dontAskAgain(it, cause) })
         NoticeCause.ToolManagerOffer -> project?.let { offerLinks(it, notice.offers) { now().offers } + dontAskAgain(it, cause) }.orEmpty()
     }
 }
@@ -710,10 +715,29 @@ private fun dontWarn(elixirSdk: String) =
  * Tells each cause once per project session: a cause gaining a member is told again, dismissed or not; one that clears
  * is expired and forgotten, but for the tool managers' offer, which is told once; one whose config to trust is out of
  * date is told again, dismissed or not; one whose notice otherwise changes replaces it only while its balloon is on screen.
+ * A pin drift dismissed for a module whose config then can't be read stays dismissed.
  */
 internal class SdkNotices(private val project: Project) {
-    /** A cause's latest [notice], and the [notification] that told it, whose links are those of the notice it was [made] with. */
-    private class Told(val notice: Notice, val notification: Notification, val made: Notice = notice) {
+    /**
+     * A cause's latest [notice], and the [notification] that told it, whose links are those of the notice it was [made] with;
+     * and the [dismissed] differences of modules whose config can't be read, which the notice leaves out meanwhile.
+     */
+    private class Told(
+        val notice: Notice,
+        val notification: Notification,
+        val dismissed: Set<PinDifference>,
+        val made: Notice = notice,
+    ) {
+        /** Whether each of [now]'s members was told, or is one of [dismissed]. */
+        fun holds(now: Notice): Boolean = (notice.members + dismissed).containsAll(now.members)
+
+        /** The differences the user has dismissed of [unreadable], the modules whose config can't be read. */
+        fun dismissedOf(unreadable: Set<String>): Set<PinDifference> {
+            // Closed, timed out or never shown, it was dismissed.
+            val told = if (notification.balloon == null) notice.members.filterIsInstance<PinDifference>() else emptyList()
+            return (dismissed + told).filterTo(mutableSetOf()) { it.module in unreadable }
+        }
+
         /**
          * Whether [now] has another config to trust than [notification], or has none and, of some module, offers pins or says a
          * version isn't installed where it doesn't.
@@ -731,23 +755,29 @@ internal class SdkNotices(private val project: Project) {
 
     /**
      * Posts and expires notices for [notices], the causes the latest scan found, neither telling nor expiring those
-     * [held]. Called on the EDT.
+     * [held]; [unreadable] are the modules whose pins aren't known, for a mistake in their config. Called on the EDT.
      */
-    fun post(notices: List<Notice>, held: Set<NoticeCause> = emptySet()) {
+    fun post(notices: List<Notice>, unreadable: Set<String>, held: Set<NoticeCause> = emptySet()) {
         ThreadingAssertions.assertEventDispatchThread()
         val now = notices.associateBy(Notice::cause) - held
         for (cause in told.keys.filter { it !in now && it !in held }) {
-            told.getValue(cause).notification.expire()
-            if (cause != NoticeCause.ToolManagerOffer) told -= cause
+            val old = told.getValue(cause)
+            val dismissed = old.dismissedOf(unreadable)
+            old.notification.expire()
+            when {
+                dismissed.isNotEmpty() -> told[cause] = Told(old.notice.copy(members = emptySet()), old.notification, dismissed, old.made)
+                cause != NoticeCause.ToolManagerOffer -> told -= cause
+            }
         }
         for ((cause, notice) in now) {
             val old = told[cause]
+            val dismissed = old?.dismissedOf(unreadable).orEmpty()
             when {
-                old == null || !old.notice.members.containsAll(notice.members) || old.isTrustOutOfDate(notice) -> tell(notice, old)
-                old.notice == notice -> Unit
+                old == null || !old.holds(notice) || old.isTrustOutOfDate(notice) -> tell(notice, old, dismissed)
                 // Closed, timed out or never shown, it was dismissed.
-                old.notification.balloon == null -> told[cause] = Told(notice, old.notification, old.made)
-                else -> tell(notice, old)
+                old.notice == notice || old.notification.balloon == null ->
+                    told[cause] = Told(notice, old.notification, dismissed, old.made)
+                else -> tell(notice, old, dismissed)
             }
         }
     }
@@ -786,7 +816,7 @@ internal class SdkNotices(private val project: Project) {
         renamedNotice(lines).notify(project)
     }
 
-    private fun tell(notice: Notice, old: Told?) {
+    private fun tell(notice: Notice, old: Told?, dismissed: Set<PinDifference>) {
         old?.notification?.expire()
         val group = notice.cause.title
         val title = notice.title?.let(StringUtil::escapeXmlEntities) ?: group
@@ -799,7 +829,7 @@ internal class SdkNotices(private val project: Project) {
             }
         notification.configureDoNotAskOption(notice.cause.doNotAskId, notice.cause.doNotAskId)
         notification.setRemoveWhenExpired(true).addLinks(linksOf(project, notice, now = { told[notice.cause]?.notice ?: notice }))
-        told[notice.cause] = Told(notice, notification)
+        told[notice.cause] = Told(notice, notification, dismissed)
         notification.notify(project)
     }
 
