@@ -2,10 +2,10 @@ package org.elixir_lang.new_project_wizard
 
 import com.intellij.execution.ExecutionException
 import com.intellij.execution.configurations.GeneralCommandLine
-import com.intellij.execution.process.CapturingProcessHandler
 import com.intellij.notification.Notification
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.progress.ProgressIndicator
+import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.ui.Messages
@@ -15,6 +15,7 @@ import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.ui.IoErrorText
 import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.mixMessage
+import org.elixir_lang.run.ElixirCapturingProcessHandler
 import org.elixir_lang.sdk.condition.SdkRefusal
 import org.elixir_lang.sdk.condition.SdkRefusals
 import java.io.IOException
@@ -45,7 +46,7 @@ internal object MixNew {
     fun run(
         location: Path,
         commandLine: GeneralCommandLine,
-        @Suppress("unused") indicator: ProgressIndicator,
+        indicator: ProgressIndicator,
         timeout: Duration = 30.seconds,
     ): Outcome {
         ThreadingAssertions.assertBackgroundThread()
@@ -53,19 +54,20 @@ internal object MixNew {
 
         return try {
             location.createDirectories()
-            val handler = CapturingProcessHandler(commandLine)
+            val handler = ElixirCapturingProcessHandler(commandLine)
             // `mix new` asks before it overwrites a file, and keeps the file when there is no answer to read.
             handler.processInput.close()
-            val output = handler.runProcess(timeout.inWholeMilliseconds.toInt())
+            val output = handler.runProcessWithProgressIndicator(indicator, timeout.inWholeMilliseconds.toInt())
 
             val outcome = when {
+                output.isCancelled -> Outcome.Cancelled
                 output.isTimeout -> Outcome.Failed("mix new didn't finish in ${timeout.inWholeSeconds} seconds.")
                 output.exitCode != 0 -> Outcome.Failed(output.mixMessage() ?: "mix new exited with code ${output.exitCode}.")
                 else -> Outcome.Made
             }
             if (outcome == Outcome.Made) refresh(location)
 
-            outcome
+            if (indicator.isCanceled) Outcome.Cancelled else outcome
         } catch (e: ExecutionException) {
             Outcome.Failed(e)
         } catch (e: IOException) {
@@ -103,8 +105,10 @@ internal object MixNew {
      * `mix new` wrote the whole project from an external process, so none of it is in the VFS. The folder-mark scans that
      * run once the module is configured use `findChild`, which answers from the cached child list rather than going to
      * disk, and would otherwise never see this project's `mix.exs`.
+     *
+     * Not cancellable: a Cancel pressed while it runs would end it with an exception, where [run] answers.
      */
-    private fun refresh(location: Path) {
+    private fun refresh(location: Path) = ProgressManager.getInstance().executeNonCancelableSection {
         VfsUtil.markDirtyAndRefresh(false, true, true, location.toFile())
     }
 }
