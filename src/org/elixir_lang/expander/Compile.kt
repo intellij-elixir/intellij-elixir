@@ -1347,11 +1347,16 @@ internal fun compilePending(run: Run): Walked {
 }
 
 /**
- * A unit of the body whose values are [values] raised: the run of that body ends there, once the code Elixir runs as
- * the raise passes has run, as code before the raise where a module's ending was [mark] before it.
+ * The unit at [site] of the body whose values are [values] raised: the run of that body ends there, once the code
+ * Elixir runs as the raise passes has run, as code before the raise where a module's ending was [mark] before it.
  */
-private class RunEnded(val values: BodyValues, stepped: Stepped) : Passing(stepped.raise) {
+private class RunEnded(val values: BodyValues, private val site: ElixirAst, stepped: Stepped) : Passing(stepped.raise) {
     private val mark = stepped.mark
+
+    /** Records what the `after`s run as the raise passed may have written, where the run it ends stops it. */
+    fun recordDeclined(run: Run) {
+        declined?.let { values.declinedAt(it, site, run) }
+    }
 
     override fun aside(after: () -> Unit) {
         if (mark == null) after() else mark.passing(after)
@@ -1512,13 +1517,13 @@ private fun reaching(
                 if (stepped.ends) {
                     // Under a `try` that catches, the raise is that `try`'s, which the arms around the unit join; one known
                     // only by its exception passes to that `try`, which puts back what it ended.
-                    if (run.mayNotRun && run.catching > 0 && stepped.raise.known) throw stepped.raise.thrown ?: RunEnded(values, stepped)
+                    if (run.mayNotRun && run.catching > 0 && stepped.raise.known) throw stepped.raise.thrown ?: RunEnded(values, site, stepped)
                     run.unjoined("a raise", ends = true)
-                    throw RunEnded(values, stepped)
+                    throw RunEnded(values, site, stepped)
                 }
                 // A raise a unit passes inside a `try`'s `do` ends the body's run too: the unit is never run outside that
                 // `try`, which may catch its raise.
-                if (stepped.passes && inOwnTry) throw RunEnded(values, stepped)
+                if (stepped.passes && inOwnTry) throw RunEnded(values, site, stepped)
                 // The evaluator ends the loop or block holding the unit, as it does where it ran the raise itself.
                 stepped.endedDecline?.let { throw it }
                 // A match on the statement path whose value code takes declines that code, as one the walk ran before it
@@ -1551,6 +1556,7 @@ private fun reaching(
     } catch (ended: RunEnded) {
         // A unit of the module around this one, reached inside it, ends that module's run, not this one's.
         if (ended.values !== values) throw ended
+        ended.recordDeclined(run)
         raise = ended.raise
         null
     } finally {
@@ -2079,6 +2085,7 @@ private fun compile(
             leave()
             throw ended
         }
+        ended.recordDeclined(run)
     }
 
     storeNotOverridden(compiling, checked = compiling.ended == null)?.let { compiling.ended = ended(it, sure(), compiling, run, compiling.tablesCertain()) }

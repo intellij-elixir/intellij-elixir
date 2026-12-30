@@ -2853,6 +2853,10 @@ internal class Evaluation(
     private inline fun <T> calling(args: List<OtpErlangObject>, crossinline callee: () -> Origin?, call: () -> T): T =
         marking(callee, { calledGave(it, args) }, call)
 
+    /** What [code], run in the env of [module], gives: a decline in it may have written that module. */
+    internal fun <T> runningIn(module: String?, code: () -> T): T =
+        if (module == null) code() else calling(listOf(atom(module)), { null }, code)
+
     /**
      * [call]'s value, where a decline in it escaped [callee] ([Declined.from]) and makes the marks [gives] makes: where
      * its value is a tail call ([TailCall]), or a row's answer that is one, a decline in that call does both too, after

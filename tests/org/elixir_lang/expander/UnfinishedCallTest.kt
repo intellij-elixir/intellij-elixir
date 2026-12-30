@@ -6,7 +6,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature
 import org.elixir_lang.psi.Import.Term
 import org.elixir_lang.snapshot.LegElixirProjectDescriptor
 
-/** What a module's body knows of a value it can't work out. */
+/** What a module's body knows of a value it can't work out, and of what a call given one leaves in doubt. */
 class UnfinishedCallTest : PlatformTestCase() {
     override fun getProjectDescriptor(): LightProjectDescriptor = LegElixirProjectDescriptor
 
@@ -173,6 +173,59 @@ class UnfinishedCallTest : PlatformTestCase() {
             rows.joinToString("\n") { (code, expected) -> "$code: $expected" },
             rows.withIndex().joinToString("\n") { (row, it) -> "${it.first}: ${answer(attributes["a$row"])}" },
         )
+    }
+
+    /** `U`'s attribute is written by code the evaluator declines to run in `U`, so a reader of it doesn't know it, or stops. */
+    fun testACodeEvalThatDeclinesMayHaveWrittenItsModule() {
+        for ((index, eval) in listOf("Code.eval_quoted(quote(do: @g 7), [], __ENV__)", "Code.eval_string(\"@g 7\", [], __ENV__)").withIndex()) {
+            results("lib/u$index.ex", "defmodule U$index do\n  $eval\n  def r, do: @g\nend\n")
+            val reader = results("lib/r$index.ex", "defmodule R$index do\n  @t U$index.r()\n  def t, do: @t\nend\n").single()
+
+            val read = answer(reader.attributes.final["t"])
+
+            // A reader that stops at the call sets nothing.
+            assertTrue("$eval: $read", read == UNKNOWN || read == UNSET && !reader.certain)
+        }
+    }
+
+    /** `W.go/2` declines in an `after` that has written `@g`, once `W`'s caller has a raise pass it. */
+    fun testAnAfterARaisePassesMayHaveWrittenTheModule() {
+        results(
+            "lib/w.ex",
+            """
+            defmodule W do
+              def go(f, {m, n}) do
+                try do
+                  f.()
+                after
+                  String.to_integer(System.get_env("K", "1"))
+                  put(System.get_env("K2", "a"), [], m, n)
+                end
+              end
+
+              defp put(<<c, rest::binary>>, acc, m, n), do: put(rest, [c | acc], m, n)
+              defp put(<<>>, _acc, m, n), do: Module.put_attribute(m, n, 1)
+            end
+            """.trimIndent(),
+        )
+        val reader = results(
+            "lib/a.ex",
+            """
+            defmodule A do
+              try do
+                W.go(fn -> defmodule(X, do: raise("x")) end, {__MODULE__, :g})
+              rescue
+                ArgumentError -> :ok
+                RuntimeError -> :ok
+              end
+
+              @t Module.get_attribute(__MODULE__, :g)
+              def t, do: @t
+            end
+            """.trimIndent(),
+        ).single { it.module == "Elixir.A" }
+
+        assertEquals(UNKNOWN, answer(reader.attributes.final["t"]))
     }
 
     /**

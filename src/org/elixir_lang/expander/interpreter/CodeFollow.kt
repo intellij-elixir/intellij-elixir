@@ -161,7 +161,7 @@ internal class CodeFollow(private val evaluation: Evaluation) {
         val binding = EvalBinding.of(args.getOrNull(1)) ?: return RunsClauses
         val env = evalEnv(args.getOrNull(2)) ?: return RunsClauses
 
-        return Answered(evaluate(parsed(text, env.line ?: 1, 1, 0, "eval_string/3"), binding, env))
+        return Answered(evaluate(binding, env) { parsed(text, env.line ?: 1, 1, 0, "eval_string/3") })
     }
 
     /**
@@ -272,15 +272,21 @@ internal class CodeFollow(private val evaluation: Evaluation) {
     private fun evalQuoted(args: List<OtpErlangObject>): RowResult {
         val binding = EvalBinding.of(args.getOrNull(1)) ?: return RunsClauses
         val env = evalEnv(args.getOrNull(2)) ?: return RunsClauses
-        val forms = evaluation.code(args[0]) ?: decline("eval_quoted/3 of what isn't quoted, or is too large to copy")
 
-        return Answered(evaluate(forms, binding, env))
+        return Answered(
+            evaluate(binding, env) {
+                evaluation.code(args[0]) ?: decline("eval_quoted/3 of what isn't quoted, or is too large to copy")
+            },
+        )
     }
 
     /**
      * `elixir:eval_forms/4` of [forms] in [env] with [binding], each variable assigned before them: `{value, binding}`,
-     * the binding as [bindingOut] gives it.
+     * the binding as [bindingOut] gives it. Where it declines, the code may have written [env]'s module.
      */
+    private fun evaluate(binding: EvalBinding, env: EvalEnv, forms: () -> ElixirAst): OtpErlangObject =
+        evaluation.runningIn(env.env.module) { evaluate(forms(), binding, env) }
+
     private fun evaluate(forms: ElixirAst, binding: EvalBinding, env: EvalEnv): OtpErlangObject {
         val pairs = if (EVAL_BINDING_DESCENDS.isSufficient(level)) binding.pairs else binding.pairs.distinctBy { it.first }
         val prefixed =
