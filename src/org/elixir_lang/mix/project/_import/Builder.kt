@@ -23,6 +23,7 @@ import org.elixir_lang.mix.project.found.SeenMixProjects
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.mix.project.found.makeModules
 import org.elixir_lang.module.isInProject
+import org.elixir_lang.module.onceInProject
 import org.elixir_lang.sdk.choice.PlannedSdks
 import org.elixir_lang.sdk.choice.TakesSdkRows
 import org.elixir_lang.sdk.elixir.Type
@@ -124,11 +125,10 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkRows {
         val gone = mySelectedOtpApps - stillThere(mySelectedOtpApps).toSet()
         project.service<SeenMixProjects>().record((myFoundOtpApps - gone.toSet()).map(OtpApp::root))
 
-        // Project Structure's OK then has no module of this import to add, so none to save the opt-ins with.
-        val addsNone = moduleModel != null && modules.all(::isInProject)
-        plannedSdks?.writeByFolder(project, byFolder(HeldModules(modules)), withOptIns = !addsNone)
-
-        ModuleShape.getInstance().projectSettings(project)
+        // With none still to come, Project Structure's OK has no module of this import to add, so none to save its settings with.
+        val saves = moduleModel == null || !modules.all(::isInProject)
+        plannedSdks?.writeByFolder(project, byFolder(HeldModules(modules)), withOptIns = saves)
+        if (saves) onceInProject(project, modules) { ModuleShape.getInstance().projectSettings(project) }
 
         return modules
     }
