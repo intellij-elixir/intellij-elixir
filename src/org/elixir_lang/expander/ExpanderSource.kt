@@ -2999,7 +2999,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val definer = declaringDefiner(call, nameArity.name, arity, stored.compileTime)
         val capabilities = (definer?.capabilities ?: stored).copy(visibility = stored.visibility)
         val form = placement.form ?: Form.CLAUSE
-        val declared = Declared.Source(form, CallDefinitionClause.sourceOrigin(call))
+        val declared = Declared.Source(form, CallDefinitionClause.sourceOrigin(call), head.file)
         // A head placed at its macro's clause, or at the call that injected it, is written by neither.
         val written = call.takeIf { form != Form.CLAUSE || definer != null }
             ?.let { DeclaringForm.head(it, form, nameArity.name, arity) }

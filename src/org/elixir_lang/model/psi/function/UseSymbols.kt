@@ -5,10 +5,12 @@ import com.intellij.model.Symbol
 import com.intellij.navigation.NavigatableSymbol
 import com.intellij.navigation.SymbolNavigationService
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.roots.ProjectFileIndex
 import com.intellij.openapi.util.TextRange
 import com.intellij.platform.backend.navigation.NavigationTarget
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiManager
 import com.intellij.psi.ResolveState
 import com.intellij.psi.SmartPointerManager
 import com.intellij.psi.util.PsiTreeUtil
@@ -199,10 +201,23 @@ internal object UseSymbols {
 
     /**
      * The Symbol of [found], which has none of its own, where it is placed: Go To lands on the atom that names it, else on
-     * where it is placed, navigable only.
+     * the file it is made from, else on where it is placed, navigable only.
      */
+    @RequiresReadLock
     private fun placed(found: Found): List<Symbol> =
-        if (found.head.placed) listOf(Placed(found.head.namedBy ?: found.element)) else emptyList()
+        if (found.head.placed) listOf(Placed(found.head.namedBy ?: madeFrom(found) ?: found.element)) else emptyList()
+
+    /** The file of the project or of a library that the `@file` of [found]'s definition names. */
+    @RequiresReadLock
+    private fun madeFrom(found: Found): PsiFile? {
+        val path = (found.candidate.declaration.declared as? Declared.Source)?.file ?: return null
+        val project = found.element.project
+
+        return found.element.containingFile.originalFile.virtualFile?.fileSystem
+            ?.findFileByPath(path)
+            ?.takeIf(ProjectFileIndex.getInstance(project)::isInProject)
+            ?.let(PsiManager.getInstance(project)::findFile)
+    }
 
     /**
      * Whether [use] reaches a module from outside it, as a qualified call, an MFA atom or a link to another module
@@ -482,6 +497,8 @@ internal object UseSymbols {
 @Suppress("UnstableApiUsage")
 internal data class Placed(private val element: PsiElement) : NavigatableSymbol {
     override fun createPointer(): Pointer<out Placed> {
+        if (element is PsiFile) return Pointer.delegatingPointer(SmartPointerManager.createPointer(element), ::Placed)
+
         val elementClass = element.javaClass
 
         return fragmentPointer(element.containingFile, element.textRange) { restoredFile, restoredRange ->

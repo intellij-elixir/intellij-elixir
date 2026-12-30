@@ -51,7 +51,8 @@ enum class Form { CLAUSE, CALLBACK, DELEGATION, EXCEPTION, EEX_FUNCTION_FROM, GE
 
 /** Where a declaration came from. */
 sealed class Declared {
-    data class Source(val form: Form, val origin: SourceOrigin) : Declared()
+    /** [file] is the path of the file its `@file` names, where the source reads one and it isn't the one it is defined in. */
+    data class Source(val form: Form, val origin: SourceOrigin, val file: String? = null) : Declared()
 
     data class Compiled(val origin: CompiledOrigin) : Declared()
 }

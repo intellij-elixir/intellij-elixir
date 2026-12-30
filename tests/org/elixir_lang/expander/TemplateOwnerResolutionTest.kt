@@ -11,6 +11,7 @@ import com.intellij.openapi.project.RootsChangeRescanningInfo
 import com.intellij.openapi.roots.ex.ProjectRootManagerEx
 import com.intellij.openapi.util.EmptyRunnable
 import com.intellij.openapi.util.registry.Registry
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
@@ -31,6 +32,8 @@ import org.elixir_lang.model.psi.config.caret
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.__module__.CompiledBy
 import org.elixir_lang.psi.__module__.compiledBy
+import java.nio.file.Files
+import kotlin.io.path.invariantSeparatorsPathString
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -634,6 +637,60 @@ class TemplateOwnerResolutionTest : DemoTemplateTestCase() {
 
     private fun expander(on: Boolean) {
         if (on) enableExpander(myFixture.testRootDisposable) else disableExpander(myFixture.testRootDisposable)
+    }
+
+    /** A function a macro makes under an `@file` in the project goes to the file; one a source writes, to where it is written. */
+    fun testADefinitionMadeFromAFileGoesToTheFile() {
+        demo() ?: return
+        val outside = Files.createTempDirectory("outside").resolve("outside.txt").also { Files.writeString(it, "out") }
+        LocalFileSystem.getInstance().refreshAndFindFileByNioFile(outside)
+        demoFile("lib/notes/inside.txt", "made")
+        demoFile("lib/notes/page.html.eex", "<%= a %>")
+        demoFile("lib/item_html/show.html.heex", "<.row />{row(%{})}<p></p>")
+        demoFile(
+            "lib/item_html.ex",
+            "defmodule ItemHTML do\n  use Phoenix.Component\n  embed_templates \"item_html/*\"\n  def row(assigns), do: assigns\n" +
+                "  def calls(assigns), do: show(assigns)\nend\n",
+        )
+        demoFile(
+            "lib/maker.ex",
+            "defmodule Maker do\n  defmacro make(path) do\n    quote bind_quoted: [path: path] do\n      @file path\n" +
+                "      def unquote(path |> Path.basename() |> Path.rootname() |> String.to_atom())(a), do: a\n    end\n  end\nend\n",
+        )
+        demoFile(
+            "lib/made.ex",
+            "defmodule Made do\n  require Maker\n  require EEx\n  Maker.make(Path.join(__DIR__, \"notes/inside.txt\"))\n" +
+                "  Maker.make(\"${outside.invariantSeparatorsPathString}\")\n  Maker.make(Path.join(__DIR__, \"notes/missing.txt\"))\n" +
+                "  EEx.function_from_file(:def, :page, Path.join(__DIR__, \"notes/page.html.eex\"), [:a])\n\n" +
+                "  @file \"lib/notes/inside.txt\"\n  def written(a), do: a\n\n" +
+                "  def calls(x), do: {inside(x), outside(x), missing(x), page(x), written(x)}\nend\n",
+        )
+        val landed = listOf(
+            "lib/item_html.ex" to "do: sho<caret>w(assigns)",
+            "lib/made.ex" to "{ins<caret>ide(x)",
+            "lib/made.ex" to " out<caret>side(x)",
+            "lib/made.ex" to " mis<caret>sing(x)",
+            "lib/made.ex" to " pa<caret>ge(x)",
+            "lib/made.ex" to " writ<caret>ten(x)}",
+            "lib/item_html/show.html.heex" to "<.ro<caret>w />",
+        ).joinToString("\n") { (path, marked) ->
+            caretIn(path, marked)
+
+            "${marked.replace("<caret>", "").trim()} ${landed()}"
+        }
+
+        assertEquals(
+            """
+            do: show(assigns) show.html.heex:1
+            {inside(x) inside.txt:1
+            outside(x) maker.ex:5
+            missing(x) maker.ex:5
+            page(x) made.ex:7
+            written(x)} made.ex:10
+            <.row /> item_html.ex:4
+            """.trimIndent(),
+            landed,
+        )
     }
 
     /** [FRESH], its module `Zz`, `Aa` with a function of the name it calls, and `Bb`, which has one too and only reads the file. */

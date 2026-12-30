@@ -991,8 +991,11 @@ internal fun orGuards(node: ElixirAst): List<ElixirAst> {
     return whenArguments(node)?.takeIf { it.size == 2 }?.let { (guard, rest) -> listOf(guard) + orGuards(rest) } ?: listOf(node)
 }
 
-/** A file `run_with_location_change/3` moved a definition into: [file], `null` where it isn't known. */
-internal class MovedTo(val file: String?)
+/**
+ * A file `run_with_location_change/3` moved a definition into: [file], `null` where it isn't known, and [taken], the
+ * same made absolute, where an `@file` named it.
+ */
+internal class MovedTo(val file: String?, val taken: String? = null)
 
 /**
  * Where `run_with_location_change/3` moves a definition, `null` where it stays in [env]'s file: the file
@@ -1016,12 +1019,12 @@ private fun movedTo(file: AttributeValue?, head: ElixirAst, env: Env, run: Run):
         val absname = { absolute: String -> Filename.join(absolute, "", os) }
         val absolute = run.absolute(path, os)?.let(absname) ?: return MovedTo(null)
 
-        return MovedTo(absolute).takeIf { absolute != envFile(run, env, absname) }
+        return MovedTo(absolute, absolute.takeIf { file != null }).takeIf { absolute != envFile(run, env, absname) }
     }
 
     val relative = run.relativeToCwd(path, os) ?: return MovedTo(null)
 
-    return MovedTo(relative).takeIf { relative != envFile(run, env) }
+    return MovedTo(relative, run.absolute(path, os).takeIf { file != null }).takeIf { relative != envFile(run, env) }
 }
 
 /** `meta_keep/1`: [meta]'s first `keep:`, where that is `{File, Line}` with a binary and an integer. */
@@ -1192,6 +1195,7 @@ private fun store(
         definition.delegatesTo,
         definition.injectedBy?.let { Injected(it, run.placedAt[definition.node]) },
         definition.env.aliasTable,
+        compiling.definitionMovedTo?.taken,
     )
 
 /** `assert_valid_name/5`: the error a definition of [name] and [arity] raises, as one the compiler defines. */
