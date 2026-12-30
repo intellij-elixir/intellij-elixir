@@ -146,6 +146,13 @@ interface CandidateSource {
     fun modulars(held: QualifiedModule.Held): Set<PsiElement>
 
     /**
+     * The types [name]/[arity] of the module [held], this source's answer from [qualifiedModule] or [module]. A
+     * [QualifiedModule.Held] from another source is an error.
+     */
+    @RequiresReadLock
+    fun types(held: QualifiedModule.Held, name: String, arity: Int): ModuleTypes
+
+    /**
      * The definitions of [name] that [modular], as [module], its index name where that is known, wrote and no longer
      * holds, because `defoverridable` took them and a later definition of their name and arity replaced them, in the
      * order it defined them: Elixir's docs row takes what each documents in turn (`Module.compile_doc`,

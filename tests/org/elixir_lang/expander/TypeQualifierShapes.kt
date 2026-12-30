@@ -125,4 +125,18 @@ end
   @type t :: Fallback.t()
 end
 """
+
+    /** A condition that the project's config decides, which the expansion assumes. */
+    const val ASSUMED = "Application.get_env(:elixir, :which)"
+
+    /** A condition that each compilation decides. */
+    const val NOT_KNOWN = ":rand.uniform(2) == 1"
+
+    /** `Both`, with `a/0` where [condition] holds, else with `b/0`. */
+    fun inBothArms(condition: String) =
+        "if $condition do\n  defmodule Both do\n    @type a :: term\n  end\nelse\n  defmodule Both do\n    @type b :: term\n  end\nend"
+
+    /** [module], whose `use` injects `t/0`. */
+    fun using(module: String) =
+        "defmodule $module do\n  defmacro __using__(_) do\n    quote do\n      @type t :: term\n    end\n  end\nend"
 }

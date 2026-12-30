@@ -6,6 +6,7 @@ import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.beam.BeamLibraryTestCase
 import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.expander.TypeQualifierShapes.using
 import org.elixir_lang.injection.checkHighlightingAfterInjecting
 import org.elixir_lang.injection.expectedHighlighting
 import org.elixir_lang.model.psi.config.withSigilInjection
@@ -198,10 +199,7 @@ class UnresolvableTypeTest : BeamLibraryTestCase() {
 
     /** `_ =` before a `use` leaves the types it writes. */
     fun testATypeOfAUseWhoseValueIsMatchedNotFlagged() {
-        myFixture.addFileToProject(
-            "q.ex",
-            "defmodule Q do\n  defmacro __using__(_) do\n    quote do\n      @type t :: term\n    end\n  end\nend\n"
-        )
+        myFixture.addFileToProject("q.ex", using("Q"))
 
         assertEmpty(reports("_ = use Q\n  @spec f(t()) :: t()"))
     }

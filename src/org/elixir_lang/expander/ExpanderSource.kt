@@ -49,12 +49,14 @@ import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.Head
 import org.elixir_lang.declaration.IndexOnly
+import org.elixir_lang.declaration.ModuleTypes
 import org.elixir_lang.declaration.Reach
 import org.elixir_lang.declaration.RecordedDoc
 import org.elixir_lang.declaration.RouteArgument
 import org.elixir_lang.declaration.SameFunction
 import org.elixir_lang.declaration.StoredHead
 import org.elixir_lang.declaration.StructField
+import org.elixir_lang.declaration.TypeFound
 import org.elixir_lang.declaration.Uncertain
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.Visible
@@ -102,6 +104,7 @@ import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.Unquote
+import org.elixir_lang.psi.Protocol
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 import org.elixir_lang.psi.__MODULE__
 import org.elixir_lang.psi.__module__.CompiledBy
@@ -137,6 +140,7 @@ import org.elixir_lang.psi.stub.type.Named
 import org.elixir_lang.psi.stub.type.call.Stub
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.Delegation
+import org.elixir_lang.structure_view.element.Type as TypeElement
 import org.jetbrains.annotations.TestOnly
 import java.util.EnumMap
 import java.util.concurrent.ConcurrentHashMap
@@ -339,12 +343,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             (attributes.macrocallbacks ?: return at.gap(Uncertain.MODULE)).map { it to Definer.DEFMACRO }
 
         val defined = heads.filter { (head, _) -> name == null || head.nameArity.name == name }.mapNotNull { (head, definer) ->
-            val macro = definer.capabilities.compileTime
-            val sought = { call: Call?, clause: CompiledClause ->
-                val shape = QuotedShape(head.nameArity.name, head.nameArity.arity, macro, callback = true, nested(call, result.module), keptLine(head.at))
-
-                SoughtHead(listOf(shape), 0, clause)
-            }
+            val sought = sought(head, QuotedHead.Kind.of(definer.capabilities.compileTime, callback = true), result.module)
             val placement = placement(at.reads, located.file, head.at, head.injected, sought) ?: return@mapNotNull unplaced(at)
             val call = placement.call
             val declared = Declared.Source(Form.CALLBACK, CallDefinitionClause.sourceOrigin(call))
@@ -1724,10 +1723,87 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     @RequiresReadLock
     override fun modulars(held: QualifiedModule.Held): Set<PsiElement> {
         ThreadingAssertions.assertReadAccess()
-        val heldAt = requireNotNull(held as? HeldAt) { "$held is not the expander's" }
+        val heldAt = ownHeld(held)
 
         return modulars(heldAt.at, heldAt.module, heldAt.located)
     }
+
+    private fun ownHeld(held: QualifiedModule.Held): HeldAt = requireNotNull(held as? HeldAt) { "$held is not the expander's" }
+
+    /** The types [held]'s module defines where its [At] found it, in every copy where it has several. */
+    @RequiresReadLock
+    override fun types(held: QualifiedModule.Held, name: String, arity: Int): ModuleTypes {
+        ThreadingAssertions.assertReadAccess()
+        val heldAt = ownHeld(held)
+
+        return types(heldAt.at, heldAt.module, heldAt.located, NameArity(name, arity))
+    }
+
+    private fun types(at: At, module: String, located: ProjectModules.Located, type: NameArity): ModuleTypes =
+        when (located) {
+            is ProjectModules.Located.Compiled -> types(at, module, located, type)
+            is ProjectModules.Located.Source -> types(at, module, located, type)
+            is ProjectModules.Located.Several -> {
+                val copies = at.reads.locateEach(at.file, located, module, at.inputs)
+                    .map { copy -> if (copy == null) ModuleTypes.Partial(emptyList()) else types(at, module, copy, type) }
+                val found = copies.flatMap(ModuleTypes::found).distinctBy(TypeFound::element)
+
+                if (copies.all { it is ModuleTypes.Known }) ModuleTypes.Known(found) else ModuleTypes.Partial(found)
+            }
+            ProjectModules.Located.None, ProjectModules.Located.Assumed, ProjectModules.Located.Unknown ->
+                ModuleTypes.Partial(emptyList())
+        }
+
+    /** The [type]s the `.beam` defines, each declared at the attached source's typespec, else at the `.beam`'s definition. */
+    private fun types(at: At, module: String, located: ProjectModules.Located.Compiled, type: NameArity): ModuleTypes {
+        val beam = compiledModule(at, located, module)?.takeIf(BeamModule::typesRead)
+            ?: return located.source?.let { written(module, it, type) } ?: ModuleTypes.Partial(emptyList())
+        val defined = beam.typeDefinitions().filter { it.name == type.name && it.arity == type.arity }
+            .ifEmpty { return ModuleTypes.Known(emptyList()) }
+        val written = located.source?.let { typesWritten(it, module, type) }.orEmpty()
+
+        return ModuleTypes.Known(written.ifEmpty { defined }.map { TypeFound(module, type.name, type.arity, it) })
+    }
+
+    /**
+     * The [type]s in [located]'s bag when its body ends, each declared at the typespec that writes it, else at the call
+     * whose output injects it.
+     */
+    private fun types(at: At, module: String, located: ProjectModules.Located.Source, type: NameArity): ModuleTypes {
+        val result = located.result ?: return written(module, located.file, type)
+        val declaring = result.attributes.types.filter { it.nameArity == type }.map { head ->
+            val sought = sought(head, QuotedHead.Kind.TYPE, result.module)
+
+            placement(at.reads, located.file, head.at, head.injected, sought, declares = TypeElement::`is`)?.call
+        }
+        val found = declaring.filterNotNull().distinct().map { TypeFound(result.module, type.name, type.arity, it) }
+        val known = result.definitionsKnown && !result.assumed && result.attributes.typesKnown && null !in declaring
+
+        return when {
+            known -> ModuleTypes.Known(found)
+            found.isEmpty() -> written(module, located.file, type)
+            else -> ModuleTypes.Partial(found)
+        }
+    }
+
+    /**
+     * The [type]s [file] writes for [module], as where the expander stops above them, which may not be all of them, else
+     * the `defprotocol` that defines `t/0`.
+     */
+    private fun written(module: String, file: ElixirFile, type: NameArity): ModuleTypes {
+        val declaring = typesWritten(file, module, type).ifEmpty {
+            if (type != Protocol.DEFAULT_TYPE) return@ifEmpty emptyList()
+
+            NameIndex.modulars(file.project, GlobalSearchScope.fileScope(file), Module.indexName(module))
+                .filterIsInstance<Call>()
+                .filter(Protocol::`is`)
+        }
+
+        return ModuleTypes.Partial(declaring.map { TypeFound(module, type.name, type.arity, it) })
+    }
+
+    private fun typesWritten(file: ElixirFile, module: String, type: NameArity): List<Call> =
+        NameIndex.types(file, Module.indexName(module)).named(type.name).filter { it.nameArity == type }.map(WrittenType::call)
 
     private fun modulars(at: At, module: String, located: ProjectModules.Located): Set<PsiElement> =
         when (located) {
@@ -2773,11 +2849,19 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             val name = (sibling.call?.callee as? ElixirAst.Literal.Atom)?.name ?: nameArity.name
             val arity = sibling.call?.arguments.orEmpty().size
 
-            QuotedShape(name, arity, kind.macro, callback = false, nested, sibling.call?.let(::keptLine))
+            QuotedShape(name, arity, QuotedHead.Kind.of(kind.macro, callback = false), nested, sibling.call?.let(::keptLine))
         }
 
         return SoughtHead(shapes, siblings.indexOfFirst { it.at === head.at }, clause)
     }
+
+    /** What [placement] asks for [head], a typespec's of [kind] in [module]'s bag. */
+    private fun sought(head: TypespecHead, kind: QuotedHead.Kind, module: String): (Call?, CompiledClause) -> SoughtHead =
+        { injectedBy, clause ->
+            val shape = QuotedShape(head.nameArity.name, head.nameArity.arity, kind, nested(injectedBy, module), keptLine(head.at))
+
+            SoughtHead(listOf(shape), 0, clause)
+        }
 
     /** The line `quote location: :keep` stored for [node]. */
     private fun keptLine(node: ElixirAst): Int? = kept(node.meta)?.second?.toInt()
@@ -2827,7 +2911,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * macro writes it; else at the declaring call at its origin. A head written in the module's own body places itself.
      * `null` where it is placed nowhere, as where the `.beam` whose macro writes it has a mirror that [reads] finds not
      * built yet, so not where a node of its macro's output is, the macro's call. For one a `.beam`'s clause injected,
-     * [sought] says what its source has to write, given the macro's call.
+     * [sought] says what its source has to write, given the macro's call. [declares] tells a call that declares such a head.
      */
     private fun placement(
         reads: Reads,
@@ -2836,9 +2920,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         injected: DefinitionTable.Injected?,
         sought: (Call?, CompiledClause) -> SoughtHead,
         injectedBy: Call? = injected?.call?.let { injectingCall(file, it) },
+        declares: (Call) -> Boolean = ::hasDeclaringForm,
     ): Placement? {
-        val call = injected?.place?.let { place -> placed(reads, file, place, { sought(injectedBy, it) }) { return null } }
-            ?: declaringCall(file, head.meta.origin)
+        val call = injected?.place?.let { place -> placed(reads, file, place, { sought(injectedBy, it) }, declares) { return null } }
+            ?: declaringCall(file, head.meta.origin, declares)
             ?: return null
 
         return Placement(call, injected != null, injectedBy)
@@ -3187,18 +3272,19 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         expanded: PsiFile,
         place: Place,
         sought: (CompiledClause) -> SoughtHead?,
+        noinline declares: (Call) -> Boolean = ::hasDeclaringForm,
         notHeld: () -> Nothing,
     ): Call? =
         when (place) {
             is Place.Written ->
                 (if (place.file == null) expanded else ProjectModules.getInstance(expanded.project).read(place.file))
-                    ?.let { declaringCall(it, place.origin) }
+                    ?.let { declaringCall(it, place.origin, declares) }
             is Place.Compiled ->
                 ProjectModules.getInstance(expanded.project).placed(
                     place.clause,
                     inSource = { sourced(expanded, place.clause, sought) { notHeld() } },
                     mirror = { reads.mirror(expanded.project, place.clause) ?: notHeld() },
-                    inMirror = ::declaringCall,
+                    inMirror = { mirror, origin -> declaringCall(mirror, origin, declares) },
                 )
         }
 
@@ -3226,12 +3312,14 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun importCall(file: PsiFile, origin: TextRange): Call? =
         enclosing(file, origin).firstOrNull { it.functionName() == "import" }
 
-    /** The call whose head or whole the expander's node at [origin] is: the innermost covering it of a declaring form. */
-    private fun declaringCall(file: PsiFile, origin: TextRange): Call? {
+    /** The call whose head or whole the expander's node at [origin] is: the innermost covering it that [declares], else the innermost. */
+    private fun declaringCall(file: PsiFile, origin: TextRange, declares: (Call) -> Boolean): Call? {
         val calls = enclosing(file, origin)
 
-        return calls.firstOrNull { DeclaringForm.shapedForm(it) != null } ?: calls.firstOrNull()
+        return calls.firstOrNull(declares) ?: calls.firstOrNull()
     }
+
+    private fun hasDeclaringForm(call: Call): Boolean = DeclaringForm.shapedForm(call) != null
 
     /** The calls covering [origin] in [file], innermost first. */
     internal fun enclosing(file: PsiFile, origin: TextRange): Sequence<Call> =
