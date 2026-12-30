@@ -28,8 +28,8 @@ import org.elixir_lang.psi.impl.completeKeywordEntries
 import org.elixir_lang.psi.impl.keywordEntries
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 
-/** A first-level [key] of [app] that a `config/2,3` call sets, written at [element]. */
-class Set(val app: String, val key: WrittenKey, val element: PsiElement) {
+/** A first-level [key] of [app] that a `config/2,3` call sets to [value], the key written at [element]. */
+class Set(val app: String, val key: WrittenKey, val element: PsiElement, val value: PsiElement) {
     companion object {
         /** The keys [call] sets where it is `Config`'s or `Mix.Config`'s `config/2,3` ([isConfigCall]). */
         @RequiresReadLock
@@ -48,7 +48,7 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement) {
             val element = arguments[1]
 
             return when (val key = WrittenKey.of(element)) {
-                is WrittenKey.Atom, WrittenKey.Alias -> listOf(Set(app, key, element))
+                is WrittenKey.Atom, WrittenKey.Alias -> listOf(Set(app, key, element, arguments[2]))
                 WrittenKey.Module, WrittenKey.Unknown, WrittenKey.All -> emptyList()
             }
         }
@@ -240,7 +240,7 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement) {
             val arguments = arguments(call) ?: return null
             val app = app(arguments[0]) ?: return null
             val entries = arguments[1].keywordEntries() ?: return null
-            val sets = entries.filterNotNull().map { Set(app, WrittenKey.Atom(it.name), it.key) }
+            val sets = entries.filterNotNull().map { Set(app, WrittenKey.Atom(it.name), it.key, it.value) }
 
             return Options(app, sets, complete = null !in entries)
         }

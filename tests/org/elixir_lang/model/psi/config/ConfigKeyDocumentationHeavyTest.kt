@@ -19,7 +19,9 @@ import org.elixir_lang.documentation.quickDocumentationAtCaret
 import org.elixir_lang.documentation.quickDocumentationsAtCaret
 import org.elixir_lang.documentation.renderedAfterPointerRoundTrip
 import org.elixir_lang.expander.LegSdkFixtureTestCase
+import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
 import org.elixir_lang.mix.project.mixExs
+import org.elixir_lang.mix.project.mixExsReturning
 import org.elixir_lang.settings.ElixirExperimentalSettings
 
 /**
@@ -29,6 +31,24 @@ import org.elixir_lang.settings.ElixirExperimentalSettings
 class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
     override fun setUpSdk(sdk: Sdk) {
         enableExpander(myFixture.testRootDisposable)
+    }
+
+    fun testAValueInOneEnvironment() {
+        fixture()
+
+        assertDocumentation(
+            """
+            config :my_app, :dev_routes
+            dev
+            true
+            config/dev.exs:3
+            test
+            not set in config
+            prod
+            not set in config
+            """,
+            READS to "compile_env(:my_app, :dev_<caret>routes)",
+        )
     }
 
     fun testBothEndsAnswerAlike() {
@@ -41,15 +61,137 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
         assertEquals(RETRIES, documentationAt("config/config.exs", "ret<caret>ries: 3"))
     }
 
+    fun testAKeySetTwice() {
+        fixture()
+
+        assertDocumentation(RETRIES, READS to "def retries, do: Application.fetch_env!(:my_app, :ret<caret>ries)")
+    }
+
+    fun testKeywordListsMerge() {
+        fixture()
+
+        val expected =
+            """
+            config :my_app, :limits
+            dev
+            [daily: 10, hourly: 60]
+            config/config.exs:3
+            config/dev.exs:5
+            test
+            [daily: 10, hourly: 2]
+            config/config.exs:3
+            prod
+            [daily: 10, hourly: 2]
+            config/config.exs:3
+            """
+
+        assertDocumentation(expected, READS to "get_env(:my_app, :lim<caret>its)")
+        assertDocumentation(expected, READS to "[:lim<caret>its, :daily]")
+    }
+
     fun testAModuleKey() {
         fixture(configEnd = "config :my_app, :my_app_cache, size: 1\n")
 
-        val repo = "config :my_app, MyApp.Repo\nconfig/config.exs:4\nconfig/test.exs:3"
+        val cut = "[pool_size: 10, pool: Ecto.Adapters.SQL${Typography.ellipsis}"
+        val repo =
+            """
+            config :my_app, MyApp.Repo
+            dev
+            [pool_size: 10]
+            config/config.exs:4
+            test
+            $cut
+            config/config.exs:4
+            config/test.exs:3
+            prod
+            [pool_size: 10]
+            config/config.exs:4
+            """.trimIndent()
         assertPages(repo, "Stores what the app keeps.", READS to "get_env(:my_app, MyApp.Re<caret>po)")
         assertPages(repo, "Stores what the app keeps.", "config/config.exs" to "MyApp.Re<caret>po, pool_size: 10")
 
-        val cache = "config :my_app, :my_app_cache\nconfig/config.exs:12"
+        val cache =
+            """
+            config :my_app, :my_app_cache
+            dev
+            [size: 1]
+            config/config.exs:12
+            test
+            [size: 1]
+            config/config.exs:12
+            prod
+            [size: 1]
+            config/config.exs:12
+            """.trimIndent()
         assertPages(cache, "Keeps what was asked for.", READS to "get_env(:my_app, :my_app_ca<caret>che)")
+    }
+
+    fun testAnEnvironmentVariable() {
+        fixture()
+
+        val row = "not known\nconfig/config.exs:5 System.get_env(\"MY_APP_TOKEN\")"
+
+        assertDocumentation(
+            "config :my_app, :token\ndev\n$row\ntest\n$row\nprod\n$row",
+            READS to "get_env(:my_app, :tok<caret>en)",
+        )
+    }
+
+    fun testRuntimeConfig() {
+        fixture()
+
+        val row = "\"hello\"\nconfig/config.exs:3"
+
+        assertDocumentation(
+            "config :my_app, :greeting\ndev\n$row\ntest\n$row\nprod\n$row\n" +
+                "when the app starts\n" +
+                "config/runtime.exs:4 System.fetch_env!(\"GREETING\") in if config_env() == :prod",
+            READS to "get_env(:my_app, :greet<caret>ing)",
+        )
+    }
+
+    fun testALineInABlock() {
+        fixture()
+
+        assertDocumentation(
+            """
+            config :my_app, :sandbox
+            dev
+            not set in config
+            test
+            true
+            config/config.exs:8 in if config_env() == :test
+            prod
+            not set in config
+            """,
+            READS to "get_env(:my_app, :sand<caret>box)",
+        )
+    }
+
+    fun testAnEnvironmentWithNoFile() {
+        fixture()
+        val prod = myFixture.findFileInTempDir("config/prod.exs")!!
+        WriteAction.runAndWait<Throwable> { prod.delete(this) }
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+
+        assertDocumentation(
+            """
+            config :my_app, :retries
+            dev
+            5
+            config/config.exs:3
+            config/dev.exs:4
+            test
+            3
+            config/config.exs:3
+            prod
+            not known
+            config/config.exs:3 3
+            other lines
+            config/staging.exs:3
+            """,
+            READS to "def retries, do: Application.fetch_env!(:my_app, :ret<caret>ries)",
+        )
     }
 
     fun testASetInLinkShowsTheLine() {
@@ -58,6 +200,35 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
         val html = myFixture.quickDocumentationAtCaret(project).orEmpty()
 
         assertEquals("config :my_app, :retries, 5\nconfig/dev.exs:4", followed(html, "config/dev.exs:4"))
+    }
+
+    fun testAMayAlsoSetLinkShowsItsLine() {
+        fixture(
+            configEnd = "config :my_app, workers: 1\n" +
+                "if config_env() == :test do\n  Application.put_env(:my_app, :workers, 9)\nend\n" +
+                "opts = [workers: 5]\nconfig :my_app, opts\n",
+        )
+        write("lib/workers.ex", "defmodule Workers do\n  def count, do: Application.get_env(:my_app, :workers)\nend\n")
+        myFixture.caret("lib/workers.ex", "get_env(:my_app, :work<caret>ers)")
+        val html = myFixture.quickDocumentationAtCaret(project).orEmpty()
+
+        assertEquals(
+            "Application.put_env(:my_app, :workers, 9)\nconfig/config.exs:14",
+            followed(html, "config/config.exs:14"),
+        )
+        assertEquals("config :my_app, opts\nconfig/config.exs:17", followed(html, "config/config.exs:17"))
+    }
+
+    fun testALinkToAConfigLineShowsTheConfigCallAroundItsArgument() {
+        fixture(configEnd = "config :my_app, workers: 1\nconfig :my_app, Application.put_env(:other_app, :workers, 9)\n")
+        write("lib/workers.ex", "defmodule Workers do\n  def count, do: Application.get_env(:my_app, :workers)\nend\n")
+        myFixture.caret("lib/workers.ex", "get_env(:my_app, :work<caret>ers)")
+        val html = myFixture.quickDocumentationAtCaret(project).orEmpty()
+
+        assertEquals(
+            "config :my_app, Application.put_env(:other_app, :workers, 9)\nconfig/config.exs:13",
+            followed(html, "config/config.exs:13"),
+        )
     }
 
     fun testALinkToALineThatHasSinceMovedOpensNothing() {
@@ -84,7 +255,38 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
         ElixirExperimentalSettings.instance.state.enableExpander = false
         fixture(configEnd = "opts = [pool: 5]\nconfig :my_app, opts\n")
 
-        assertDocumentation(RETRIES, READS to "def retries, do: Application.fetch_env!(:my_app, :ret<caret>ries)")
+        assertDocumentation(
+            """
+            config :my_app, :retries
+            config/config.exs:3
+            config/dev.exs:4
+            config/prod.exs:3
+            config/staging.exs:3
+            """,
+            READS to "def retries, do: Application.fetch_env!(:my_app, :ret<caret>ries)",
+        )
+    }
+
+    fun testAnUnfinishedReadIsNotKnown() {
+        fixture()
+        write(
+            "config/config.exs",
+            read("config/config.exs").replace(
+                "import_config",
+                "config String.to_atom(System.get_env(\"APP\")), k: 1\n\nimport_config",
+            ),
+        )
+
+        val alsoMay = "May also set it:\nconfig/config.exs:11"
+
+        assertDocumentation(
+            "config :my_app, :retries\n" +
+                "dev\nnot known\nconfig/config.exs:3 3\n$alsoMay\n" +
+                "test\nnot known\nconfig/config.exs:3 3\n$alsoMay\n" +
+                "prod\nnot known\nconfig/config.exs:3 3\n$alsoMay\n" +
+                "other lines\nconfig/dev.exs:4\nconfig/prod.exs:3\nconfig/staging.exs:3",
+            READS to "def retries, do: Application.fetch_env!(:my_app, :ret<caret>ries)",
+        )
     }
 
     fun testSiblingProjectsAreNamedFromTheProjectFolder() {
@@ -101,6 +303,45 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
         )
     }
 
+    fun testTwoProjects() {
+        for (name in listOf("one", "two")) {
+            write("$name/mix.exs", mixExs("my_app"))
+            write("$name/config/config.exs", "import Config\n\nconfig :my_app, :level, :$name\n")
+        }
+        write("one/lib/reader.ex", "defmodule Reader do\n  def level, do: Application.get_env(:my_app, :level)\nend\n")
+        write("shop/mix.exs", UMBRELLA_MIX_EXS)
+        for (app in listOf("a", "b")) {
+            write("shop/apps/$app/mix.exs", mixExsReturning("[app: :$app, config_path: \"../../config/config.exs\"]"))
+        }
+        write("shop/config/config.exs", "import Config\n\nconfig :shop, root: Path.basename(File.cwd!())\n")
+        write("shop/apps/a/lib/a.ex", "defmodule A do\n  def root, do: Application.get_env(:shop, :root)\nend\n")
+
+        val one = ":one\none/config/config.exs:3"
+        val two = ":two\ntwo/config/config.exs:3"
+
+        assertDocumentation(
+            "config :my_app, :level\n" +
+                "one/config/config.exs\ndev\n$one\ntest\n$one\nprod\n$one\n" +
+                "two/config/config.exs\ndev\n$two\ntest\n$two\nprod\n$two",
+            "one/lib/reader.ex" to "get_env(:my_app, :lev<caret>el)",
+        )
+        val shop = "\"shop\"\nshop/config/config.exs:3"
+        assertDocumentation(
+            "config :shop, :root\ndev\n$shop\ntest\n$shop\nprod\n$shop",
+            "shop/apps/a/lib/a.ex" to "get_env(:shop, :ro<caret>ot)",
+        )
+    }
+
+    fun testAChangedFile() {
+        fixture()
+        val read = READS to "def retries, do: Application.fetch_env!(:my_app, :ret<caret>ries)"
+        assertDocumentation(RETRIES, read)
+
+        write("config/dev.exs", read("config/dev.exs").replace("config :my_app, :retries, 5", "config :my_app, :retries, 6"))
+
+        assertDocumentation(RETRIES.replaceFirst("dev\n5", "dev\n6"), read)
+    }
+
     fun testTheTargetFromItsPointerGivesTheSameText() {
         fixture()
         myFixture.caret(READS, "def retries, do: Application.fetch_env!(:my_app, :ret<caret>ries)")
@@ -115,10 +356,12 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
     fun testALineInElse() {
         fixture(configEnd = "if config_env() == :prod do\n  config :my_app, mode: :live\nelse\n  config :my_app, mode: :local\nend\n")
         write("lib/mode.ex", "defmodule Mode do\n  def mode, do: Application.get_env(:my_app, :mode)\nend\n")
+        val inElse = "config/config.exs:15 in if config_env() == :prod, else"
+        val inThen = "config/config.exs:13 in if config_env() == :prod"
+        val local = ":local\n$inThen\n$inElse"
 
         assertDocumentation(
-            "config :my_app, :mode\nconfig/config.exs:13 in if config_env() == :prod\n" +
-                "config/config.exs:15 in if config_env() == :prod, else",
+            "config :my_app, :mode\ndev\n$local\ntest\n$local\nprod\n:live\n$inThen\n$inElse",
             "lib/mode.ex" to "get_env(:my_app, :mo<caret>de)",
         )
     }
@@ -128,9 +371,10 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
             configEnd = "case config_env() do\n  :dev -> config :my_app, level: :debug\n  _ -> config :my_app, level: :info\nend\n",
         )
         write("lib/level.ex", "defmodule Level do\n  def level, do: Application.get_env(:my_app, :level)\nend\n")
+        val lines = "config/config.exs:13 in case config_env(), :dev\nconfig/config.exs:14 in case config_env(), _"
 
         assertDocumentation(
-            "config :my_app, :level\nconfig/config.exs:13 in case config_env(), :dev\nconfig/config.exs:14 in case config_env(), _",
+            "config :my_app, :level\ndev\n:debug\n$lines\ntest\n:info\n$lines\nprod\n:info\n$lines",
             "lib/level.ex" to "get_env(:my_app, :lev<caret>el)",
         )
     }
@@ -140,7 +384,16 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
         write("lib/cached.ex", "defmodule Cached do\n  def cached, do: Application.get_env(:my_app, :cache)\nend\n")
 
         assertDocumentation(
-            "config :my_app, :cache\nconfig/config.exs:12 in if config_env() == :prod",
+            """
+            config :my_app, :cache
+            dev
+            not set in config
+            test
+            not set in config
+            prod
+            true
+            config/config.exs:12 in if config_env() == :prod
+            """,
             "lib/cached.ex" to "get_env(:my_app, :ca<caret>che)",
         )
     }
@@ -150,7 +403,16 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
         write("lib/nest.ex", "defmodule Nest do\n  def nest, do: Application.get_env(:my_app, :nested)\nend\n")
 
         assertDocumentation(
-            "config :my_app, :nested\nconfig/config.exs:14 in if config_env() == :dev › if true",
+            """
+            config :my_app, :nested
+            dev
+            1
+            config/config.exs:14 in if config_env() == :dev › if true
+            test
+            not set in config
+            prod
+            not set in config
+            """,
             "lib/nest.ex" to "get_env(:my_app, :nes<caret>ted)",
         )
     }
@@ -158,10 +420,59 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
     fun testALineInAFunction() {
         fixture(configEnd = "Enum.each([:a], fn name -> config :my_app, each: name end)\n")
         write("lib/each.ex", "defmodule Each do\n  def each, do: Application.get_env(:my_app, :each)\nend\n")
+        val row = ":a\nconfig/config.exs:12 in fn name"
 
         assertDocumentation(
-            "config :my_app, :each\nconfig/config.exs:12 in fn name",
+            "config :my_app, :each\ndev\n$row\ntest\n$row\nprod\n$row",
             "lib/each.ex" to "get_env(:my_app, :ea<caret>ch)",
+        )
+    }
+
+    fun testALineThatCannotBeRead() {
+        fixture(configEnd = "config :my_app, workers: 1\nopts = [workers: 5]\nconfig :my_app, opts\n")
+        write("lib/workers.ex", "defmodule Workers do\n  def count, do: Application.get_env(:my_app, :workers)\nend\n")
+        val row = "5\nconfig/config.exs:12\nMay also set it:\nconfig/config.exs:14"
+
+        assertDocumentation(
+            "config :my_app, :workers\ndev\n$row\ntest\n$row\nprod\n$row",
+            "lib/workers.ex" to "get_env(:my_app, :work<caret>ers)",
+        )
+        assertDocumentation(
+            """
+            config :my_app, :dev_routes
+            dev
+            true
+            config/dev.exs:3
+            May also set it:
+            config/config.exs:14
+            test
+            not set in config
+            prod
+            not set in config
+            """,
+            READS to "compile_env(:my_app, :dev_<caret>routes)",
+        )
+
+        write("config/runtime.exs", read("config/runtime.exs") + "opts = [workers: 5]\nconfig :my_app, opts\n")
+
+        assertDocumentation(
+            "config :my_app, :workers\ndev\n$row\ntest\n$row\nprod\n$row\n" +
+                "when the app starts\nMay also set it:\nconfig/runtime.exs:7",
+            "lib/workers.ex" to "get_env(:my_app, :work<caret>ers)",
+        )
+    }
+
+    fun testASoleEnvWriteInABlockMayAlsoSet() {
+        fixture(
+            configEnd = "config :my_app, workers: 1\n" +
+                "if config_env() == :prod do\n  Application.put_env(:my_app, :workers, 9)\nend\n",
+        )
+        write("lib/workers.ex", "defmodule Workers do\n  def count, do: Application.get_env(:my_app, :workers)\nend\n")
+        val row = "1\nconfig/config.exs:12\nMay also set it:\nconfig/config.exs:14 in if config_env() == :prod"
+
+        assertDocumentation(
+            "config :my_app, :workers\ndev\n$row\ntest\n$row\nprod\n$row",
+            "lib/workers.ex" to "get_env(:my_app, :work<caret>ers)",
         )
     }
 
@@ -171,7 +482,14 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
         myFixture.caret(READS, "get_env(app, :ret<caret>ries)")
         val pages = myFixture.quickDocumentationsAtCaret(project).map { popupText(it.orEmpty()) }.sorted()
 
-        assertEquals(listOf(RETRIES, "config :other_app, :retries\nconfig/config.exs:12").sorted(), pages)
+        val one = "1\nconfig/config.exs:12"
+        assertEquals(
+            listOf(
+                RETRIES,
+                "config :other_app, :retries\ndev\n$one\ntest\n$one\nprod\n$one",
+            ).sorted(),
+            pages,
+        )
     }
 
     fun testAPipedRead() {
@@ -294,9 +612,18 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
         val RETRIES =
             """
             config :my_app, :retries
+            dev
+            5
             config/config.exs:3
             config/dev.exs:4
+            test
+            3
+            config/config.exs:3
+            prod
+            10
+            config/config.exs:3
             config/prod.exs:3
+            other lines
             config/staging.exs:3
             """.trimIndent()
     }

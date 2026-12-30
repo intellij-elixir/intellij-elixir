@@ -1228,7 +1228,7 @@ internal class ProjectModules(private val project: Project) {
                 read != null || file != null && scope.contains(file) || configRunning() -> AppEnvValue.Configured
                 compiling != null && app == "logger" && (key as? OtpErlangAtom)?.atomValue() == "compile_time_application" ->
                     AppEnvValue.Declared(OtpErlangAtom(compiling))
-                else -> buildRead()?.table?.takeUnless { it.declined }?.let { table ->
+                else -> buildRead()?.table?.finished()?.let { table ->
                     table.of(app, key) ?: AppEnv.declared(declaration(app), key)
                 } ?: env.of(app, key).also {
                     // Whether a config file's call sets or writes a key rests on the module its expansion names, so on
@@ -1250,10 +1250,34 @@ internal class ProjectModules(private val project: Project) {
 
     /**
      * The config files the `:dev`, `:test` and `:prod` reads of each content `mix.exs` import, its config file included.
-     * Only this asks for `:prod`. A file only a unit a read declined may have imported isn't among them.
+     * A file only a unit a read declined may have imported isn't among them.
      */
     @RequiresReadLock
     fun reachedConfigFiles(inputs: Inputs): Set<VirtualFile> = reached(inputs) { evaluated(it, Stamps()) {} }!!
+
+    /** What a config read under [name] gives: the [files] it reached, in the order it read them, and [of] a key. */
+    class ConfigEnvironment(val name: String, private val table: ConfigTable, val files: List<VirtualFile>) {
+        /** [app]'s [key], [AppEnvValue.Configured] where the read didn't finish. */
+        fun of(app: String, key: OtpErlangObject): AppEnvValue? {
+            val answers = table.finished() ?: return AppEnvValue.Configured
+
+            return answers.of(app, key)
+        }
+    }
+
+    /** The environments [config] is read in: `:dev`, `:test` and `:prod`. */
+    @RequiresReadLock
+    fun environments(config: ConfigFiles.ConfigFile, inputs: Inputs): List<ConfigEnvironment> {
+        val mixExs = config.mixExs
+        val read = { env: String ->
+            val build = buildRead(mixExs, config.written, env, BuildTarget.HOST, inputs, Stamps()) { evaluated(it, Stamps()) {} }
+            val table = build!!.table
+
+            ConfigEnvironment(env, table, table.files.asReversed().mapNotNull(mixExs.fileSystem::findFileByPath))
+        }
+
+        return REACHED_ENVS.map(read)
+    }
 
     /** [reachedConfigFiles] where each table it reads is held, else `null`; this evaluates nothing. */
     @RequiresReadLock
@@ -2131,6 +2155,9 @@ internal class ProjectModules(private val project: Project) {
 /** The router module [result] names in `@router` as its body leaves it, `null` where it names none or isn't known. */
 internal fun routerOf(result: ExpansionResult): String? =
     ((result.attributes.final["router"] as? AttributeValue.Known)?.term as? Term.Atom)?.name
+
+/** This table where the read finished, else `null`, as no value it holds can be relied on. */
+private fun ConfigTable.finished(): ConfigTable? = takeUnless { it.declined }
 
 /** [file]'s bytes, or `null` where it can't be read. */
 private fun contents(file: VirtualFile): ByteArray? =

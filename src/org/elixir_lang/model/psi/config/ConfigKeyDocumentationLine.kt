@@ -5,9 +5,11 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.beam.decompiler.ParameterText
+import org.elixir_lang.code.InspectTerm
 import org.elixir_lang.psi.impl.locationString
 
-/** The config line that sets a key, [written] there. */
+/** The config line that sets, or may set, a key, [written] there. */
 internal class ConfigKeyDocumentationLine @RequiresReadLock constructor(project: Project, written: ConfigIndexing.Written) {
     val element: PsiElement = written.element
     val file: PsiFile = element.containingFile
@@ -19,6 +21,11 @@ internal class ConfigKeyDocumentationLine @RequiresReadLock constructor(project:
     val path: String = file.locationString(project)
 
     val location: String = location(project, file, range.startOffset)
+
+    /** The value the line sets as written, in one short line, or `null` where there is none to show. */
+    @RequiresReadLock
+    fun written(): String? =
+        Keys.setAt(element)?.value?.let { InspectTerm.shown(ParameterText.normalised(it.text)) }
 
     companion object {
         /** [file]'s path and the number of the line at [offset]. */
