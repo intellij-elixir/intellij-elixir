@@ -7,6 +7,7 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.psi.*
+import org.elixir_lang.psi.impl.completeElements
 import org.elixir_lang.psi.impl.completeKeywordEntries
 import org.elixir_lang.psi.impl.elements
 import org.elixir_lang.psi.impl.quotedAtomValue
@@ -191,7 +192,7 @@ data class Dep(val application: String, val path: String, val fetched: Boolean, 
             when (keywordValue) {
                 is ElixirAtom -> keywordValue.name?.let { listOf(it) }
                 is ElixirList ->
-                    keywordValue.elements().map { element ->
+                    keywordValue.completeElements()?.map { element ->
                         (element as? ElixirAtom)?.name ?: return null
                     }
                 else -> null

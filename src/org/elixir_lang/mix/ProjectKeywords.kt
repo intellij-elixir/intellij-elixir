@@ -112,7 +112,7 @@ object ProjectKeywords {
         read: (PsiElement) -> T?
     ): Reading<List<T>>? {
         if (value is ElixirAtomKeyword && AtomName.of(value) == "nil") return nil
-        val elements = (value as? ElixirList)?.elements() ?: return null
+        val elements = (value as? ElixirList)?.completeElements() ?: return null
 
         return Reading.Written(elements.map { element -> read(element) ?: return null })
     }
@@ -340,10 +340,10 @@ object ProjectKeywords {
 /**
  * The lists [value], which `project/0` gives a key, may be made of, `null` for one that may be something else: a
  * literal list is itself, a call of one of its module's own functions each list the clauses it may run ([definers]) may
- * return, and `a ++ b` the lists of each side ([joined]). `null` where [value] is none of these. A clause that reaches
- * itself gives none. A clause is read once for each [Known] it may run with and each set of the clauses running that
- * its reading meets, as only those decide its lists, however many calls reach it. Mix calls `project` with no argument,
- * so its parameters hold their defaults.
+ * return, and `a ++ b`, or `[a | b]`, the lists of each side ([joined]). `null` where [value] is none of these. A
+ * clause that reaches itself gives none. A clause is read once for each [Known] it may run with and each set of the
+ * clauses running that its reading meets, as only those decide its lists, however many calls reach it. Mix calls
+ * `project` with no argument, so its parameters hold their defaults.
  */
 @RequiresReadLock
 internal fun lists(value: PsiElement): List<Listed?>? {
@@ -367,7 +367,7 @@ private class ClauseReads {
  */
 private class ClauseRead(val met: Set<Call>, val running: Set<Call>, val lists: List<Listed?>)
 
-/** A list's [elements], whether it is read only where the env is `:test`, and the list [written] where it is no side of a `++`. */
+/** A list's [elements], whether it is read only where the env is `:test`, and the list [written] where it is not joined to another. */
 internal data class Listed(val elements: List<PsiElement>, val testOnly: Boolean, val written: ElixirList?)
 
 /**
@@ -379,9 +379,19 @@ private fun lists(value: PsiElement?, running: Set<Call>, known: Known, reads: C
     ProgressManager.checkCanceled()
 
     return when (val stripped = value?.stripAccessExpressionAndParentheses()) {
-        is ElixirList -> listOf(Listed(stripped.elements(), known.env == "test", stripped))
+        is ElixirList -> {
+            val written = stripped.written()
+            val listed = Listed(written.elements.map { it.stripAccessExpressionAndParentheses() }, known.env == "test", stripped)
+
+            // `[a | b]` is `[a] ++ b`.
+            if (written.cons == null) listOf(listed) else joined(listOf(listed), lists(written.cons.rightOperand(), running, known, reads))
+        }
         is Two ->
-            if (stripped.functionName() == "++" && confirms(stripped, "Kernel", "++", 2)) joined(stripped, running, known, reads) else null
+            if (stripped.functionName() == "++" && confirms(stripped, "Kernel", "++", 2)) {
+                joined(lists(stripped.leftOperand(), running, known, reads), lists(stripped.rightOperand(), running, known, reads))
+            } else {
+                null
+            }
         is Call -> {
             val arguments = arguments(stripped, known)
 
@@ -415,26 +425,24 @@ private fun lists(value: PsiElement?, running: Set<Call>, known: Known, reads: C
 }
 
 /**
- * What `a ++ b` may be, read as its two sides' lists rather than every pair of them, which grows as the product of each
- * side's: an element of each list either side may be, compiled outside the test env where both a list holding it and
- * one the other side may be are, and `null` where either side may be something other than a list. Each side's lists
- * are its elements wherever the other side has a list to join, as no reader asks for a whole joined list.
+ * What `a ++ b` may be, given what [left] and [right] may be, read as its two sides' lists rather than every pair of
+ * them, which grows as the product of each side's: an element of each list either side may be, compiled outside the test
+ * env where both a list holding it and one the other side may be are, and `null` where either side may be something other
+ * than a list. No reader asks for a whole joined list.
  */
-@RequiresReadLock
-private fun joined(join: Two, running: Set<Call>, known: Known, reads: ClauseReads): List<Listed?> {
-    val left = lists(join.leftOperand(), running, known, reads) ?: return listOf(null)
-    val right = lists(join.rightOperand(), running, known, reads) ?: return listOf(null)
-    if (left.isEmpty() || right.isEmpty()) return emptyList()
+private fun joined(left: List<Listed?>?, right: List<Listed?>?): List<Listed?> {
+    val leftLists = left ?: listOf(null)
+    val rightLists = right ?: listOf(null)
+    if (leftLists.isEmpty() || rightLists.isEmpty()) return emptyList()
 
-    return (beside(left, right) + beside(right, left)).distinct()
+    return (beside(leftLists, rightLists) + beside(rightLists, leftLists)).distinct()
 }
 
-/** Each of [lists] as joined to one of [others]: `null` where there is none to join it to, test-only where only those are. */
+/** Each of [lists] as joined to one of [others]: test-only where only those are. */
 private fun beside(lists: List<Listed?>, others: List<Listed?>): List<Listed?> {
-    val joinable = others.any { it != null }
-    val outsideTest = others.any { it != null && !it.testOnly }
+    val outsideTest = others.any { it == null || !it.testOnly }
 
-    return lists.map { listed -> listed?.takeIf { joinable }?.let { Listed(it.elements, it.testOnly || !outsideTest, written = null) } }
+    return lists.map { listed -> listed?.let { Listed(it.elements, it.testOnly || !outsideTest, written = null) } }
 }
 
 /** Whether [argument] is `Mix.env()`. */

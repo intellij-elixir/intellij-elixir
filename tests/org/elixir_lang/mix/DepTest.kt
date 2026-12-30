@@ -425,6 +425,13 @@ class DepTest : PlatformTestCase() {
         assertNull("The single-atom `only:` form must drop the dep too", deps.single())
     }
 
+    /** What a tail adds isn't read, and it could hold `:prod`. */
+    fun testDepOfADepIsKeptWhenOnlyHasATail() {
+        val (deps, _) = depsFrom("{:d, \"~> 1.0\", only: [:test | envs()]}", isDependency = true)
+
+        assertEquals("deps/d", deps.single()?.path)
+    }
+
     fun testOptionalDepOfADepIsDropped() {
         val (deps, _) = depsFrom("{:d, \"~> 1.0\", optional: true}", isDependency = true)
 

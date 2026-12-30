@@ -11,6 +11,7 @@ import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.call.CallImpl
 import org.elixir_lang.psi.operation.Infix
+import org.elixir_lang.psi.operation.Pipe
 
 /** The setting or read, if any, whose key is written at an element, and the part of that element naming the key. */
 internal object Keys {
@@ -32,10 +33,13 @@ internal object Keys {
             else -> TextRange(0, element.textLength)
         }
 
-    /** The call whose argument [element] is: its nearest enclosing call, or the call a pipe's left side is piped into. */
+    /**
+     * The call whose argument [element] is: its nearest enclosing call, past the `|` of a list, or the call a `|>`'s left
+     * side is piped into.
+     */
     @RequiresReadLock
     fun call(element: PsiElement): Call? {
-        val call = generateSequence(element.parent) { it.parent }.filterIsInstance<Call>().firstOrNull()
+        val call = generateSequence(element.parent) { it.parent }.filterIsInstance<Call>().firstOrNull { it !is Pipe }
         val pipe = call as? Infix ?: return call
         val piped = pipedInto(pipe)
 

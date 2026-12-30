@@ -67,6 +67,11 @@ fun ElixirList.written(): WrittenList {
     return WrittenList(elements.dropLast(1) + (cons.leftOperand() ?: cons), cons)
 }
 
+/** The elements of this list, each read through parentheses; `null` where it has a tail, as what that adds isn't among them. */
+@RequiresReadLock
+fun ElixirList.completeElements(): List<PsiElement>? =
+    written().takeIf { it.cons == null }?.elements?.map { it.stripAccessExpressionAndParentheses() }
+
 /** The elements of this list as written, each pair of a keyword list one. */
 private fun ElixirList.countedElements(): List<PsiElement> =
     children.flatMap { (it.stripAccessExpressionAndParentheses() as? QuotableKeywordList)?.quotableKeywordPairList() ?: listOf(it) }
@@ -81,10 +86,6 @@ fun PsiElement.keywordOptions(): List<KeywordEntry> = keywordElements()?.mapNotN
  */
 @RequiresReadLock
 fun PsiElement.completeKeywordEntries(): List<KeywordEntry>? = keywordEntries()?.map { it ?: return null }
-
-/** The elements of this list, each read through parentheses. */
-@RequiresReadLock
-fun ElixirList.elements(): List<PsiElement> = children.map { it.stripAccessExpressionAndParentheses() }
 
 /** The elements of this tuple, each read through parentheses. */
 @RequiresReadLock

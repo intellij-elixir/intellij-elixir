@@ -46,6 +46,18 @@ class ConfigKeyNavigationTest : PlatformTestCase() {
         assertEquals(listOf("config/config.exs:3"), myFixture.destinations())
     }
 
+    /** Elixir reads `[a | rest]` as `[a] ++ rest`, so the first key is still the one the setting is under. */
+    fun testCompileEnvKeyPathHeadBeforeATailGoesToSetting() {
+        myFixture.addFileToProject(
+            TAILED,
+            "defmodule MyApp.Tailed do\n  @rest [:nested]\n  @value Application.compile_env(:my_app, [:greeting | @rest])\n\n" +
+                "  def value, do: @value\nend\n",
+        )
+        myFixture.caret(TAILED, "[:gree<caret>ting | @rest]")
+
+        assertEquals(listOf("config/config.exs:3"), myFixture.destinations())
+    }
+
     /** The `\` Elixir drops before a terminator is no part of the template, so the key is read from inside the fragment. */
     fun testEscapedTerminatorKeyInAnInjectedTemplateGoesToSetting() {
         myFixture.addFileToProject(
@@ -359,6 +371,7 @@ class ConfigKeyNavigationTest : PlatformTestCase() {
         const val DEV = "config/dev.exs"
         const val REPO = "lib/my_app/repo.ex"
         const val RUNTIME = "config/runtime.exs"
+        const val TAILED = "lib/my_app/tailed.ex"
         const val TEMPLATES = "lib/my_app_web/templates.ex"
         const val WORKER = "lib/my_app/worker.ex"
     }

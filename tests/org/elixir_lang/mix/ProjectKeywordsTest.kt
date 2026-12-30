@@ -763,6 +763,9 @@ class ProjectKeywordsTest : PlatformTestCase() {
     fun testAppsListWithANonAtomIsUnknown() =
         assertEquals(ProjectKeywords.Reading.Unknown, ProjectKeywords.apps(keywordsProject("[apps_path: \"apps\", apps: [:alpha, \"beta\"]]")))
 
+    fun testAppsListWithATailIsUnknown() =
+        assertEquals(ProjectKeywords.Reading.Unknown, ProjectKeywords.apps(keywordsProject("[apps_path: \"apps\", apps: [:alpha | more()]]")))
+
     private fun ambiguousApps(vararg apps: String): ProjectKeywords.Reading<String> =
         ProjectKeywords.Reading.Ambiguous(apps.map { ProjectKeywords.Reading.Written(it) })
 
@@ -902,6 +905,26 @@ class ProjectKeywordsTest : PlatformTestCase() {
                 elixircPathsProject("defp elixirc_paths(:test), do: elixirc_paths(:dev) ++ [\"test/support\"]\ndefp elixirc_paths(_), do: [\"lib\"]")
             ),
         )
+    }
+
+    /** Elixir reads `[a | rest]` as `[a] ++ rest`. */
+    fun testElixircPathsWrittenWithATailAreBothLists() {
+        assertEquals(
+            paths(testOnly("test/support"), compiled("lib")),
+            ProjectKeywords.elixircPaths(
+                elixircPathsProject("defp elixirc_paths(:test), do: [\"test/support\" | elixirc_paths(:dev)]\ndefp elixirc_paths(_), do: [\"lib\"]")
+            ),
+        )
+    }
+
+    fun testElixircPathsBesideAListThatCantBeReadAreUnknown() {
+        listOf("[\"lib\" | Other.paths()]", "[\"lib\"] ++ Other.paths()", "Other.paths() ++ [\"lib\"]").forEach { paths ->
+            assertEquals(
+                paths,
+                ProjectKeywords.Reading.Unknown,
+                ProjectKeywords.elixircPaths(elixircPathsProject("defp elixirc_paths(_), do: $paths")),
+            )
+        }
     }
 
     /** A list joined with `++` to the `:test` clause's is reached only through that clause, as each side keeps its own env. */
