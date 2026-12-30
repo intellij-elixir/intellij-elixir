@@ -83,6 +83,10 @@ internal object UseSymbols {
             }
         }.orEmpty()
 
+    @RequiresReadLock
+    fun of(use: Use.Tag?): List<Symbol> =
+        use?.let { tag -> admitted(step(tag).map { it.found }, bound = false) { headArity(it.candidate.declaration, it.element) } }.orEmpty()
+
     /**
      * An MFA atom names one Symbol of each definition the step gives it, at the arity [namedArity] picks, navigable only
      * where rename and Find Usages don't take it.

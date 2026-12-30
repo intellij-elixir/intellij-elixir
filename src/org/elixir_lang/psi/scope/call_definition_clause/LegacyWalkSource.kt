@@ -397,13 +397,10 @@ object LegacyWalkSource : CandidateSource {
         }
     }
 
-    /** The source modules [alias], as a tag at [place] writes it, names. */
+    /** The modules [alias], as a tag at [place] writes it, names. */
     @RequiresReadLock
     private fun modulars(place: PsiElement, alias: String): List<PsiElement> =
-        ModuleResolver.resolve(place, alias, false)
-            .filter { it.isValidResult }
-            .mapNotNull { it.element }
-            .filter { it is Call && Stub.isModular(it) }
+        ModuleReference.declared(place, ModuleReference.writtenName(alias))
 
     @RequiresReadLock
     override fun writtenNames(call: Call): List<WrittenName> = emptyList()

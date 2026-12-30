@@ -18,6 +18,7 @@ import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.expander.ExpanderSource
+import org.elixir_lang.heex.xml.HeexComponentResolver
 import org.elixir_lang.model.psi.alias.AliasSymbol
 import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.psi.ElixirAtom
@@ -105,13 +106,14 @@ internal object DocumentedAt {
 
     /**
      * The uses written at [original]: those an atom there writes, else the functions captured beside the atom, which take
-     * it, else the call whose name is there.
+     * it, else a component's tag, else the call whose name is there.
      */
     @RequiresReadLock
     fun usesAt(original: PsiElement?): List<UseAt> =
         atomAt(original)
             ?.let { Use.atom(it, Feature.DOCUMENTATION).ifEmpty { Use.besideAtom(it, Feature.DOCUMENTATION) } }
             .orEmpty()
+            .ifEmpty { listOfNotNull(original?.let(HeexComponentResolver::useAt)) }
             .map { UseAt(it, bound = false) }
             .ifEmpty { listOfNotNull(callAt(original)?.let(::useOf)) }
 
@@ -207,8 +209,9 @@ internal object DocumentedAt {
 
     /** The modular [alias] declares, else the one modular its reference resolves to. */
     private fun moduleOf(alias: QualifiableAlias): PsiElement? =
-        declaringModuleCall(alias)
-            ?: (AliasSymbol.modulesNamedAt(alias) ?: validTargets(alias.reference))
-                .filterIsInstance<Call>()
-                .singleOrNull { isModular(it) }
+        declaringModuleCall(alias) ?: moduleAmong(AliasSymbol.modulesNamedAt(alias) ?: validTargets(alias.reference))
+
+    /** What an alias that names [modules] documents: the one modular among them, nothing where there are several. */
+    @RequiresReadLock
+    fun moduleAmong(modules: List<PsiElement>): PsiElement? = modules.filterIsInstance<Call>().singleOrNull { isModular(it) }
 }

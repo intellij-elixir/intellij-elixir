@@ -1,9 +1,8 @@
 package org.elixir_lang.heex.xml
 
+import com.intellij.model.Symbol
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
-import com.intellij.psi.util.CachedValueProvider
-import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.xml.XmlTag
 import com.intellij.psi.xml.XmlTokenType
 import com.intellij.util.concurrency.annotations.RequiresReadLock
@@ -13,50 +12,63 @@ import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.declaration.Use
-import org.elixir_lang.expander.ProjectModules
+import org.elixir_lang.expander.HeldAnswer
 import org.elixir_lang.heex.isInHeex
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver.languageLevelFor
 import org.elixir_lang.lowering.identifierAtomName
+import org.elixir_lang.model.psi.alias.AliasSymbol
+import org.elixir_lang.model.psi.function.UseSymbols
+import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.model.psi.function.FunctionSymbol
-import org.elixir_lang.reference.resolver.Module as ModuleResolver
+import java.util.Optional
 
 /**
  * Resolves a `<.button>` / `<MyAppWeb.CoreComponents.button>` component tag to the `def`/`defp` it names, as a call of
- * one argument written where the tag is ([Use.Tag]) is resolved.
+ * one argument written where the tag is ([Use.Tag]) is resolved, for each feature by its own source and rule.
  */
 object HeexComponentResolver {
-    /** Go To Declaration target: the def's name identifier, like a regular Elixir call site. */
-    fun resolveDeclaration(tag: XmlTag): PsiElement? = resolveCall(tag)?.let(::declarationTarget)
+    /** Go To Declaration target: the def's name identifier, like a regular Elixir call site, or where a macro placed it. */
+    @RequiresReadLock
+    fun resolveDeclaration(tag: XmlTag, feature: Feature): PsiElement? =
+        resolve(tag, feature)?.let { found -> if (found.head.placed) found.element else source(found)?.let(::declarationTarget) }
 
-    /**
-     * The resolved `def`/`defp` clause, for Find Usages, Rename and Quick Docs. The module the expander names for a
-     * template file may change with no PSI change, so it is kept until [ProjectModules.heldAnswers] moves.
-     */
-    fun resolveCall(tag: XmlTag): Call? =
-        CachedValuesManager.getCachedValue(tag) {
-            CachedValueProvider.Result.create(use(tag)?.let(::target)?.let(::source), ProjectModules.getInstance(tag.project).heldAnswers)
-        }
-
-    /** The [FunctionSymbol]s of the resolved clause - one per arity a clause with defaults declares. */
-    fun resolveFunctionSymbols(tag: XmlTag): List<FunctionSymbol> =
-        resolveCall(tag)?.takeIf(CallDefinitionClause::`is`)?.let(FunctionSymbol::fromClause).orEmpty()
+    /** The Symbols [tag] names. */
+    @RequiresReadLock
+    @Suppress("UnstableApiUsage")
+    fun resolveSymbols(tag: XmlTag): List<Symbol> = UseSymbols.of(use(tag))
 
     /** The tag of a template whose name [leaf] writes, at either of its ends. */
     @RequiresReadLock
     fun tagNamedBy(leaf: PsiElement): XmlTag? =
         (leaf.parent as? XmlTag)?.takeIf { leaf.node.elementType == XmlTokenType.XML_NAME && it.isInHeex() }
 
-    /** The modules [aliasChain], the remote component tag [tag]'s, names, `MyApp.Badge` of `<MyApp.Badge.show>`. */
+    /** The call the component's tag [leaf] writes the name of stands for. */
     @RequiresReadLock
-    fun resolveModules(tag: XmlTag, aliasChain: String): List<PsiElement> =
+    fun useAt(leaf: PsiElement): Use.Tag? = tagNamedBy(leaf)?.let(::use)
+
+    /**
+     * What [part] of the name of [tag] names: its function, as [resolveSymbols] gives it, else the module its alias names,
+     * or, for the first segment, the `as:` that binds it.
+     */
+    @RequiresReadLock
+    @Suppress("UnstableApiUsage")
+    fun resolveSymbols(tag: XmlTag, part: ComponentTagName.Part): List<Symbol> {
+        val alias = part.alias ?: return resolveSymbols(tag)
+        val place = place(tag) ?: return emptyList()
+        val bound = if (part.range.startOffset == 0) AliasSymbol.usedInTag(place, alias) else null
+
+        return bound?.let(::listOf) ?: ModuleReference.resolve(place, alias)
+    }
+
+    /** Each `defmodule`, in source or a `.beam`'s mirror, of the modules [alias], as [tag] writes it, names. */
+    @RequiresReadLock
+    fun resolveModules(tag: XmlTag, alias: String): List<Call> =
         place(tag)
-            ?.let { ModuleResolver.resolve(it, aliasChain, false) }
+            ?.let { ModuleReference.declared(it, ModuleReference.writtenName(alias)) }
             .orEmpty()
-            .filter { it.isValidResult }
-            .mapNotNull { it.element }
+            .mapNotNull(ModuleReference::declaration)
 
     /** The module's arity-1 call definitions, local-component candidates for tag-name completion. */
     @RequiresReadLock
@@ -84,20 +96,25 @@ object HeexComponentResolver {
 
     /** The call [tag] stands for; none for a slot, which the `slot` macro declares, not a def/defp. */
     private fun use(tag: XmlTag): Use.Tag? {
-        val component = ComponentTagName.parse(tag.name) ?: return null
+        val component = ComponentTagName.parse(tag.name) as? ComponentTagName.Component ?: return null
         val place = place(tag) ?: return null
-        val name = { written: String -> identifierAtomName(written) { languageLevelFor(place) } }
 
-        return when (component) {
-            is ComponentTagName.Local -> Use.tag(tag, place, null, name(component.functionName))
-            is ComponentTagName.Remote -> Use.tag(tag, place, component.aliasChain, name(component.functionName))
-            is ComponentTagName.Slot -> null
-        }
+        return Use.tag(tag, place, component.alias, identifierAtomName(component.functionName) { languageLevelFor(place) })
     }
 
-    /** What [use] resolves to, as a call of one argument at the same place does. */
-    private fun target(use: Use.Tag): Found? {
-        val projection = Resolved.projection(use, false, feature = Feature.HEEX_COMPONENTS)
+    /**
+     * What [feature] resolves [tag] to. The module the expander names for a template file may change with no PSI change, so
+     * it is a [HeldAnswer].
+     */
+    private fun resolve(tag: XmlTag, feature: Feature): Found? =
+        TARGETS.getValue(feature).of(tag) { Optional.ofNullable(use(tag)?.let { target(it, feature) }) }?.orElse(null)
+
+    private val TARGETS =
+        Feature.entries.associateWith { HeldAnswer<Optional<Found>>("org.elixir_lang.heex.xml.HeexComponentResolver.target.$it") }
+
+    /** What [use] resolves to for [feature], as a call of one argument at the same place does. */
+    private fun target(use: Use.Tag, feature: Feature): Found? {
+        val projection = Resolved.projection(use, false, feature = feature)
         val target = Resolved.target(Resolved.results(projection)) ?: return null
 
         return projection.first { it.element == target }
@@ -106,13 +123,13 @@ object HeexComponentResolver {
     /** The call that declares [found], which a compiled definition is not. */
     private fun source(found: Found): Call? =
         when (found.candidate.declaration.declared) {
-            is Declared.Source -> found.element as Call
+            is Declared.Source -> found.element as? Call
             is Declared.Compiled -> null
         }
 
-    private fun declarationTarget(element: PsiElement): PsiElement =
-        (element as? Call)
-            ?.takeIf { CallDefinitionClause.capabilities(it)?.runtimeFunction == true }
+    private fun declarationTarget(call: Call): PsiElement =
+        call
+            .takeIf { CallDefinitionClause.capabilities(it)?.runtimeFunction == true }
             ?.let { CallDefinitionClause.nameIdentifier(it) }
-            ?: element
+            ?: call
 }

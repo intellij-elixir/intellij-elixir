@@ -54,7 +54,7 @@ class TemplateOwnerResolutionTest : DemoTemplateTestCase() {
         demo() ?: return
         nested()
 
-        assertEquals(".badge .inner", offered())
+        assertEquals(INNERS, offered())
     }
 
     /** A template in `lib/a/`, beside `lib/a.ex`'s `A`, that `B` embeds resolves its component in `B`. */
@@ -111,7 +111,7 @@ class TemplateOwnerResolutionTest : DemoTemplateTestCase() {
         writtenOnDisk()
 
         assertEquals("", withWarmUpsInTheBackground { offered() })
-        assertEquals(".badge .inner", offered())
+        assertEquals(INNERS, offered())
     }
 
     /**
@@ -136,7 +136,7 @@ class TemplateOwnerResolutionTest : DemoTemplateTestCase() {
 
     /**
      * `lib/a/page.html.heex`, beside `A` but embedded by `B`, each aliasing `Repo` and `Badge` to modules of its own: read
-     * before `B` is held, the call goes nowhere, and once it is, with nothing edited, the names are `B`'s.
+     * before `B` is held, neither goes anywhere, and once it is, with nothing edited, the names are `B`'s.
      */
     fun testATemplatesAliasesAreItsOwners() {
         demo() ?: return
@@ -175,7 +175,7 @@ class TemplateOwnerResolutionTest : DemoTemplateTestCase() {
 
         assertEquals(before, changes())
         assertEquals(
-            listOf(listOf("none", "lib/badge_One.ex:2"), listOf("lib/repo_Two.ex:2", "lib/badge_Two.ex:2")),
+            listOf(listOf("none", "lib/a/page.html.heex:1"), listOf("lib/repo_Two.ex:2", "lib/badge_Two.ex:2")),
             listOf(unheld, held)
         )
     }
@@ -235,6 +235,8 @@ class TemplateOwnerResolutionTest : DemoTemplateTestCase() {
     fun testACallInATemplateNothingHasRead() = assertFirstAsk("{ba<caret>dge(", "none, then z_fresh.ex:4") { landed() }
 
     fun testRoutesInATemplateNothingHasRead() = assertFirstAsk("~p\"/<caret>", "0, then 14") { "${shown().size}" }
+
+    fun testTagNamesInATemplateNothingHasRead() = assertFirstAsk("<.bad<caret> />", "[], then [badge]") { "${shown()}" }
 
     fun testCallNamesInATemplateNothingHasRead() =
         assertFirstAsk("{bad<caret>ge(", "[], then [in scope z_fresh.ex:4]") { shownBadges() }
@@ -364,6 +366,47 @@ class TemplateOwnerResolutionTest : DemoTemplateTestCase() {
         assertEquals("null [b_fresh.ex]", first)
         assertTrue(second, second.endsWith("[z_fresh.ex]"))
         assertEquals("defmodule Zz do", moduleOf(FRESH))
+    }
+
+    /**
+     * That no module compiles a template is kept, through an edit of it and a new file that doesn't name it: a tag then
+     * goes to the one component of its name. A module that compiles it, once added, answers.
+     */
+    fun testATemplateNoModuleCompiles() {
+        demo() ?: return
+        val path = "lib/nobody/page.html.heex"
+        demoFile("lib/a_other.ex", "defmodule AOther do\n  use Phoenix.Component\n  def badge(assigns), do: ~H\"<i></i>\"\nend\n")
+        val template = demoFile(path, FRESH_TEXT)
+        demoFile("lib/b_nobody.ex", "defmodule Nobody do\n  def path, do: \"nobody/page.html.heex\"\n  def badge(socket), do: socket\nend\n")
+        val asked = {
+            val ran = searched(path)
+            caretIn(path, "<.ba<caret>dge")
+
+            "$ran ${landed()}"
+        }
+
+        val opened = asked()
+        val again = asked()
+        WriteCommandAction.runWriteCommandAction(project) {
+            PsiDocumentManager.getInstance(project).getDocument(template)!!.insertString(0, "<p>1</p>\n")
+            PsiDocumentManager.getInstance(project).commitAllDocuments()
+        }
+        val edited = asked()
+        demoFile("lib/a_new.ex", "defmodule New do\nend\n")
+        val besideANewFile = asked()
+        demoFile("lib/z_nobody.ex", "defmodule Embeds do\n  use DemoWeb, :html\n  embed_templates \"nobody/*\"\n  def badge(assigns), do: assigns\nend\n")
+        val compiled = asked()
+
+        assertEquals(
+            """
+            [b_nobody.ex] a_other.ex:3
+            [] a_other.ex:3
+            [] a_other.ex:3
+            [] a_other.ex:3
+            [z_nobody.ex] z_nobody.ex:4
+            """.trimIndent(),
+            listOf(opened, again, edited, besideANewFile, compiled).joinToString("\n"),
+        )
     }
 
     /** A module whose `use` names none yet compiles no template, and does once the module it uses is added. */
@@ -635,6 +678,25 @@ class TemplateOwnerResolutionTest : DemoTemplateTestCase() {
             ProjectModules.TemplateOwner.None -> "none"
         }
 
+    /**
+     * Directly in `templates/`, a template no module compiles has no view: with "Run the expander" on, a tag goes to a
+     * component of any module; off, nothing is found.
+     */
+    fun testATemplateDirectlyInTemplates() {
+        demo() ?: return
+        demoFile("lib/demo_web/a_other.ex", OTHER_BADGE)
+        demoFile("lib/demo_web/b_other.ex", "defmodule DemoWeb.BOther do\n  def badge(socket), do: socket\nend\n")
+        val path = "lib/demo_web/templates/page.html.heex"
+        demoFile(path, "<.badge />{badge(%{})}")
+
+        val landed = listOf(false, true).map { on ->
+            expander(on)
+            listOf("<.ba<caret>dge", "{ba<caret>dge(").map { marked -> caretIn(path, marked).let { landed() } }
+        }
+
+        assertEquals(listOf(listOf("itself", "none"), listOf("a_other.ex:3", "a_other.ex:3, b_other.ex:2")), landed)
+    }
+
     private fun expander(on: Boolean) {
         if (on) enableExpander(myFixture.testRootDisposable) else disableExpander(myFixture.testRootDisposable)
     }
@@ -651,7 +713,7 @@ class TemplateOwnerResolutionTest : DemoTemplateTestCase() {
         held(demoFile("lib/x_above.ex", "defmodule Above do\n$card${page("above")}end\n"))
         held(demoFile("lib/x_below.ex", "defmodule Below do\n${page("below")}${card}end\n"))
         val landed = listOf("above", "below").map { folder ->
-            listOf("<Card.sh<caret>ow", "{Ca<caret>rd.show", "{Card.sh<caret>ow")
+            listOf("<Ca<caret>rd.show", "<Card.sh<caret>ow", "{Ca<caret>rd.show", "{Card.sh<caret>ow")
                 .joinToString(" ") { marked -> caretIn("lib/$folder/page.html.heex", marked).let { landed() } }
         }
         val used = listOf("card", "x_above", "x_below").map { file ->
@@ -661,8 +723,8 @@ class TemplateOwnerResolutionTest : DemoTemplateTestCase() {
 
         assertEquals(
             """
-            x_above.ex:3 x_above.ex:2 x_above.ex:3
-            card.ex:2 card.ex:1 card.ex:2
+            x_above.ex:2 x_above.ex:3 x_above.ex:2 x_above.ex:3
+            card.ex:1 card.ex:2 card.ex:1 card.ex:2
             card [below, below]
             x_above [above, above]
             x_below []
@@ -775,7 +837,7 @@ class TemplateOwnerResolutionTest : DemoTemplateTestCase() {
      */
     private fun writtenOnDisk(alongside: () -> Unit = {}): VirtualFile {
         nested()
-        assertEquals(".badge .inner", offered())
+        assertEquals(INNERS, offered())
         val template = myFixture.findFileInTempDir(NESTED)
         WriteAction.runAndWait<Throwable> {
             template.setBinaryContent(template.contentsToByteArray())
@@ -810,6 +872,9 @@ class TemplateOwnerResolutionTest : DemoTemplateTestCase() {
         }
 
     private companion object {
+        /** `Outer.Inner`'s components and those `use Phoenix.Component` imports. */
+        const val INNERS = ".async_result .badge .dynamic_tag .focus_wrap .form .inner .inputs_for .intersperse .link " +
+            ".live_component .live_file_input .live_img_preview .live_title .page .portal"
         const val NESTED = "lib/inner/page.html.heex"
         const val TEMPLATE = "<.badge />"
         const val FRESH = "lib/fresh/page.html.heex"

@@ -162,7 +162,6 @@ object Resolved {
             Feature.IMPORT_INSPECTION,
             Feature.COMPLETION,
             Feature.STRUCTURE_VIEW,
-            Feature.HEEX_COMPONENTS,
             Feature.IMPLEMENTATIONS,
             Feature.EX_UNIT_TESTS,
             Feature.BEHAVIOURS,

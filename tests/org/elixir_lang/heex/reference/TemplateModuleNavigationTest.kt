@@ -108,6 +108,7 @@ class TemplateModuleNavigationTest : TemplateModuleTestCase() {
     fun testNamesakeOfANestedModule() {
         val top = mapOf("lib/card.ex" to CARD.trimIndent() + "\n")
         val names = listOf(
+            "<Ca<caret>rd.show />" to 1,
             "<Card.sh<caret>ow />" to 2,
             "{Ca<caret>rd.show(1)}" to 1,
             "{Card.sh<caret>ow(1)}" to 2,
@@ -142,7 +143,7 @@ class TemplateModuleNavigationTest : TemplateModuleTestCase() {
             "all of a full name" to unowned("{MyApp.Repo.al<caret>l()}") to both("repo.ex:2"),
             "a name" to unowned("{Re<caret>po.all()}") to both("top_repo.ex:1"),
             "a full name" to unowned("{MyApp.Re<caret>po.all()}") to both("repo.ex:1"),
-            "a tag's function" to unowned("<Badge.sh<caret>ow />") to both("page_live.html.heex:1"),
+            "a tag's function" to unowned("<Badge.sh<caret>ow />") to listOf("page_live.html.heex:1", "badge.ex:2"),
             "a full tag's function" to unowned("<MyApp.Badge.sh<caret>ow />") to both("badge.ex:2"),
         )
     }

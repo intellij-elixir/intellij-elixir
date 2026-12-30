@@ -3,6 +3,7 @@ package org.elixir_lang.heex.reference
 import com.intellij.psi.PsiManager
 import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.code_insight.renameTargetsAtCaret
+import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.model.psi.function.FunctionSymbol
 
 /**
@@ -12,6 +13,12 @@ import org.elixir_lang.model.psi.function.FunctionSymbol
  */
 class HeexComponentRenameFromTagTest : HeexHostTestCase() {
     override fun getTestDataPath(): String = "testData/org/elixir_lang/heex/reference/rename_from_tag"
+
+    /** No fixture here compiles as Elixir, so with "Run the expander" on Rename isn't offered from their tags. */
+    override fun setUp() {
+        super.setUp()
+        disableExpander(testRootDisposable)
+    }
 
     /** A resolved local component tag (`<.button>`) has exactly one rename target: its `FunctionSymbol`. */
     fun testLocalTagResolvesRenameTarget() {

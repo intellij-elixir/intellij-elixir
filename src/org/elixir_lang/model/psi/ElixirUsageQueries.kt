@@ -23,7 +23,6 @@ import com.intellij.psi.search.SearchScope
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.xml.XmlTag
 import com.intellij.psi.xml.XmlToken
-import com.intellij.psi.xml.XmlTokenType
 import com.intellij.usages.impl.rules.UsageType
 import com.intellij.util.AbstractQuery
 import com.intellij.util.EmptyQuery
@@ -43,7 +42,6 @@ import org.elixir_lang.expander.LexicalAliases
 import org.elixir_lang.heex.HeexLanguage
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.identifierAtomName
-import org.elixir_lang.heex.isInHeex
 import org.elixir_lang.heex.xml.ComponentTagName
 import org.elixir_lang.heex.xml.HeexComponentResolver
 import org.elixir_lang.injection.PsiLanguageInjectionHost
@@ -304,10 +302,9 @@ internal object ElixirUsageQueries {
             is ProtocolFunction -> {
                 val callSites = protocolCallSiteQuery(project, target, searchScope)
                 val implemented = protocolImplementedQuery(project, target, searchScope)
-                val atoms = protocolAtomQuery(project, target, searchScope)
                 queries += protocolImplementationQuery(project, target, searchScope)
                 // `Size.size(x)` is a dispatching call and, by its module, a call of an implementation.
-                queries += eachRangeOnce(MergeQuery(MergeQuery(callSites, implemented), atoms))
+                queries += eachRangeOnce(MergeQuery(callSites, implemented))
             }
 
             is FunctionSymbol -> {
@@ -438,29 +435,13 @@ internal object ElixirUsageQueries {
         project: Project,
         pf: ProtocolFunction,
         searchScope: SearchScope
-    ): Query<out PsiUsage> =
-        MergeQuery(
+    ): Query<out PsiUsage> {
+        val calls = MergeQuery(
             wordQuery(project, pf.name, searchScope, ProtocolCallSiteMapper(pf.createPointer()), injections = true),
             wordQuery(project, pf.name, searchScope, DelegationHeadMapper(pf.createPointer()))
         )
 
-    /** Each atom naming [pf], as in `apply(Size, :size, [x])`. */
-    private fun protocolAtomQuery(
-        project: Project,
-        pf: ProtocolFunction,
-        searchScope: SearchScope
-    ): Query<out PsiUsage> {
-        val pointer = pf.createPointer()
-
-        return wordQuery(project, pf.name, searchScope, { leaf, offsetInLeaf ->
-            listOfNotNull(
-                pointer.dereference()?.let { protocolFunction ->
-                    atomUsage(embeddedElixir(leaf, offsetInLeaf) ?: leaf) { definition, _ ->
-                        protocolFunction.matches(definition)
-                    }
-                }
-            )
-        }, injections = true)
+        return withOtherSpellings(calls, project, pf.name, searchScope, ProtocolCallSiteMapper(pf.createPointer(), unreachedOnly = true))
     }
 
     private fun protocolImplementationQuery(
@@ -521,20 +502,32 @@ internal object ElixirUsageQueries {
 
     /**
      * Maps each occurrence of a protocol function name to a **call site** that dispatches to it, if any.
-     * A call site is a call whose definitions include the protocol function, and an import key is one that names it.
+     * A call site is a call or a component's tag whose definitions include the protocol function, and an import key or an
+     * atom is one that names it. [unreachedOnly] is as [FunctionCallSiteMapper]'s.
      */
     private class ProtocolCallSiteMapper(
-        private val protocolFunctionPointer: Pointer<out ProtocolFunction>
+        private val protocolFunctionPointer: Pointer<out ProtocolFunction>,
+        private val unreachedOnly: Boolean = false
     ) : WordOccurrenceMapper<PsiUsage> {
         @RequiresReadLock
         override fun map(leaf: PsiElement, offsetInLeaf: Int): Collection<PsiUsage> {
             val protocolFunction = protocolFunctionPointer.dereference() ?: return emptyList()
+
+            if (unreachedOnly && !isInDocumentation(leaf)) {
+                return listOfNotNull(componentTagUsage(leaf, offsetInLeaf) { definition, _ -> protocolFunction.matches(definition) })
+            }
+
             val name = embeddedElixir(leaf, offsetInLeaf) ?: leaf
+
+            atomUsage(name) { definition, _ -> protocolFunction.matches(definition) }?.let { return listOf(it) }
 
             keywordKeyUsage(name) { definition, _ -> protocolFunction.matches(definition) }
                 ?.let { return listOf(it) }
 
             captureUsage(name) { definition, _ -> protocolFunction.matches(definition) }?.let { return listOf(it) }
+
+            componentTagUsage(leaf, offsetInLeaf) { definition, _ -> protocolFunction.matches(definition) }
+                ?.let { return listOf(it) }
 
             val call = name.enclosingCalls().firstOrNull() ?: return emptyList()
             // The head of a `@spec` names the function, and is in a typespec.
@@ -655,10 +648,8 @@ internal object ElixirUsageQueries {
     /**
      * Builds a word-index query that finds every source token whose text matches the function name,
      * then hands each occurrence to [FunctionCallSiteMapper]. `includeInjections()` is required for
-     * [FunctionCallSiteMapper.heexComponentTagUsage] to see a `~H` sigil's injected HTML PSI - an
-     * injected fragment is a separate file from its host `.ex`, invisible to a plain word search. A component tag
-     * is markup, not an atom, so each other spelling of the name is also searched, for tags and documentation code
-     * alone.
+     * [componentTagUsage] to see a `~H` sigil's injected HTML PSI - an
+     * injected fragment is a separate file from its host `.ex`, invisible to a plain word search.
      */
     private fun functionCallSiteQuery(
         project: Project,
@@ -670,15 +661,24 @@ internal object ElixirUsageQueries {
             wordQuery(project, symbol.name, searchScope, mapper, injections = true),
             wordQuery(project, symbol.name, searchScope, DelegationHeadMapper(symbol.createPointer()))
         )
-        // The decoded search cannot reach `<.src_µ>` or a call in a documentation code block, and lists every other use
-        // itself, so these find those two only.
-        val unreached = FunctionCallSiteMapper(symbol.createPointer(), unreachedOnly = true)
-        val others = (spellings(symbol.name) - symbol.name).map { spelling ->
-            literalWordQuery(project, spelling, searchScope, unreached, injections = true)
-        }
 
-        return others.fold(calls) { merged, next -> MergeQuery(merged, next) }
+        return withOtherSpellings(calls, project, symbol.name, searchScope, FunctionCallSiteMapper(symbol.createPointer(), unreachedOnly = true))
     }
+
+    /**
+     * [calls] of [name], and what [unreached] maps of each other spelling of it: the decoded search can't reach `<.src_µ>`,
+     * which is markup and not an atom, or a call in a documentation code block, and lists every other use itself.
+     */
+    private fun withOtherSpellings(
+        calls: Query<out PsiUsage>,
+        project: Project,
+        name: String,
+        searchScope: SearchScope,
+        unreached: WordOccurrenceMapper<PsiUsage>
+    ): Query<out PsiUsage> =
+        (spellings(name) - name)
+            .map { spelling -> literalWordQuery(project, spelling, searchScope, unreached, injections = true) }
+            .fold(calls) { merged, next -> MergeQuery(merged, next) }
 
     private fun typeUsageQuery(
         project: Project,
@@ -898,11 +898,9 @@ internal object ElixirUsageQueries {
          */
         @RequiresReadLock
         private fun tagUsage(tag: ComponentTag, symbol: ModuleSymbol): PsiUsage? {
-            val chain = (tag.component as? ComponentTagName.Remote)?.aliasChain ?: return null
-            val lastSegment = chain.lastIndexOf('.') + 1
-            if (tag.offsetInName !in lastSegment..<chain.length) return null
-            if ('.' !in chain && tag.boundHead() != null) return null
-            if (HeexComponentResolver.resolveModules(tag.tag, chain).none { ModuleReference.symbol(it) == symbol }) return null
+            val chain = tag.component.alias ?: return null
+            val part = tag.component.parts.first { it.alias == chain }
+            if (tag.offsetInName !in part.range || symbol !in HeexComponentResolver.resolveSymbols(tag.tag, part)) return null
             val place = HeexComponentResolver.place(tag.tag) ?: return null
             val named = LexicalAliases.named(place, chain)
             val head = NameHead.of(place, chain, symbol.shownName, isNamed(symbol, named) && named?.aliased == true)
@@ -1026,7 +1024,7 @@ internal object ElixirUsageQueries {
 
         @RequiresReadLock
         private fun tag(tag: ComponentTag, symbol: ModuleSymbol): NameUnder? {
-            val chain = (tag.component as? ComponentTagName.Remote)?.aliasChain ?: return null
+            val chain = tag.component.alias ?: return null
             if (tag.offsetInName >= chain.length) return null
             val place = HeexComponentResolver.place(tag.tag) ?: return null
             val module = LexicalAliases.named(place, chain)?.module ?: return null
@@ -1132,23 +1130,14 @@ internal object ElixirUsageQueries {
             .buildQueryFromLeaves(mapper)
 
     /**
-     * A [tag] that names a [component] or slot, and an occurrence at [offsetInName] of [name], the name one of its ends
-     * writes.
+     * A [tag] that names a [component], and an occurrence at [offsetInName] of [name], the name one of its ends writes.
      */
     private class ComponentTag(
         val tag: XmlTag,
-        val component: ComponentTagName,
+        val component: ComponentTagName.Component,
         val name: XmlToken,
         val offsetInName: Int,
-    ) {
-        /** The Symbol of the `as:` that binds the head of a remote component's alias chain. */
-        @RequiresReadLock
-        fun boundHead(): AliasSymbol? {
-            val head = (component as? ComponentTagName.Remote)?.aliasChain?.substringBefore('.') ?: return null
-
-            return HeexComponentResolver.place(tag)?.let { AliasSymbol.usedInTag(it, head) }
-        }
-    }
+    )
 
     /**
      * The component tag whose name [offsetInLeaf] of [leaf] is in, else `null`.
@@ -1160,17 +1149,40 @@ internal object ElixirUsageQueries {
      */
     @RequiresReadLock
     private fun componentTag(leaf: PsiElement, offsetInLeaf: Int): ComponentTag? {
-        val leafFile = leaf.containingFile ?: return null
-        if (!leafFile.isInHeex()) return null
         if (!leaf.language.isKindOf(HeexLanguage.INSTANCE)) return null
 
         val absoluteOffset = leaf.textRange.startOffset + offsetInLeaf
-        val name = (leafFile.viewProvider.findElementAt(absoluteOffset, HTMLLanguage.INSTANCE) as? XmlToken)
-            ?.takeIf { it.node.elementType == XmlTokenType.XML_NAME }
-            ?: return null
-        val tag = name.parent as? XmlTag ?: return null
+        val name = leaf.containingFile?.viewProvider?.findElementAt(absoluteOffset, HTMLLanguage.INSTANCE) as? XmlToken ?: return null
+        val tag = HeexComponentResolver.tagNamedBy(name) ?: return null
 
-        return ComponentTagName.parse(tag.name)?.let { ComponentTag(tag, it, name, absoluteOffset - name.textRange.startOffset) }
+        return (ComponentTagName.parse(tag.name) as? ComponentTagName.Component)
+            ?.let { ComponentTag(tag, it, name, absoluteOffset - name.textRange.startOffset) }
+    }
+
+    /**
+     * The name of the component tag at [offsetInLeaf] of [leaf] (`<.button>`, `<MyAppWeb.CoreComponents.button>`), when
+     * [matches] accepts one of the definitions it names, at that tag. A tag has no enclosing [Call];
+     * [HeexComponentResolver] says which call it stands for. A `<:slot>` tag is never a usage.
+     */
+    @RequiresReadLock
+    private fun componentTagUsage(
+        leaf: PsiElement,
+        offsetInLeaf: Int,
+        matches: (definition: PsiElement, tag: PsiElement) -> Boolean
+    ): PsiUsage? {
+        val componentTag = componentTag(leaf, offsetInLeaf) ?: return null
+        if (definitions(HeexComponentResolver.useAt(componentTag.name)).none { matches(it, componentTag.tag) }) return null
+
+        // The `.` is part of a local name's token.
+        val prefix = if (componentTag.component.alias == null) "." else ""
+
+        return ElixirPsiUsage.create(
+            componentTag.name,
+            componentTag.component.parts.last().range,
+            declaration = false,
+            usageType = CALL,
+            usageTextByName = { newName -> "$prefix$newName" }
+        )
     }
 
     /**
@@ -1312,7 +1324,9 @@ internal object ElixirUsageQueries {
             val symbol = symbolPointer.dereference() ?: return emptyList()
 
             if (unreachedOnly && !isInDocumentation(leaf)) {
-                return heexComponentTagUsage(leaf, offsetInLeaf, symbol)?.let { listOf(it) }.orEmpty()
+                return componentTagUsage(leaf, offsetInLeaf) { definition, tag -> FunctionSymbol.matches(definition, symbol, tag) }
+                    ?.let { listOf(it) }
+                    .orEmpty()
             }
 
             val name = embeddedElixir(leaf, offsetInLeaf) ?: leaf
@@ -1325,7 +1339,8 @@ internal object ElixirUsageQueries {
             captureUsage(name) { definition, capture -> FunctionSymbol.matches(definition, symbol, capture) }
                 ?.let { return listOf(it) }
 
-            heexComponentTagUsage(leaf, offsetInLeaf, symbol)?.let { return listOf(it) }
+            componentTagUsage(leaf, offsetInLeaf) { definition, tag -> FunctionSymbol.matches(definition, symbol, tag) }
+                ?.let { return listOf(it) }
 
             val call = name.enclosingCalls().firstOrNull() ?: return emptyList()
 
@@ -1348,48 +1363,11 @@ internal object ElixirUsageQueries {
             )
         }
 
-        /** Whether [leaf] is in the Elixir injected into a documentation code block. */
-        private fun isInDocumentation(leaf: PsiElement): Boolean {
-            val file = leaf.containingFile ?: return false
-            val host = InjectedLanguageManager.getInstance(file.project).getInjectionHost(file) ?: return false
-
-            return PsiLanguageInjectionHost.isDocumentation(host)
-        }
-
         /** Whether [call] is a call site for [symbol]: one of whose definitions [FunctionSymbol.matches] it. */
         @RequiresReadLock
         private fun matchesCallSite(call: Call, symbol: FunctionSymbol): Boolean =
             definitions(Use.of(call), CallableResolver.bound(call, false)).any { FunctionSymbol.matches(it, symbol, call) }
 
-        /**
-         * A HEEx component tag name (`<.button>`, `<MyAppWeb.CoreComponents.button>`) at
-         * [offsetInLeaf] that resolves to [symbol], else `null`. A tag has no enclosing [Call], so
-         * the ordinary walk never reaches it; resolution is [HeexComponentResolver]'s, the same as
-         * Go To Declaration. A `<:slot>` tag is never a usage.
-         */
-        @RequiresReadLock
-        private fun heexComponentTagUsage(leaf: PsiElement, offsetInLeaf: Int, symbol: FunctionSymbol): PsiUsage? {
-            val componentTag = componentTag(leaf, offsetInLeaf) ?: return null
-            val tag = componentTag.tag
-
-            val prefix = when (val component = componentTag.component) {
-                is ComponentTagName.Local -> "."
-                is ComponentTagName.Remote -> "${component.aliasChain}."
-                is ComponentTagName.Slot -> return null
-            }
-
-            val clause = HeexComponentResolver.resolveCall(tag)?.takeIf(CallDefinitionClause::`is`) ?: return null
-            if (!FunctionSymbol.matches(clause, symbol, tag)) return null
-
-            return ElixirPsiUsage.create(
-                componentTag.name,
-                TextRange(0, componentTag.name.textLength),
-                declaration = false,
-                usageType = CALL,
-                // Keep the `.`/alias prefix on rename: `<.button>` becomes `<.newName>`.
-                usageTextByName = { newName -> "$prefix$newName" }
-            )
-        }
         @RequiresReadLock
         private fun specUsage(call: Call, leaf: PsiElement, symbol: FunctionSymbol): PsiUsage? {
             val moduleAttribute = call.enclosingSpecAttributeIfHead() ?: return null
@@ -1408,6 +1386,14 @@ internal object ElixirUsageQueries {
                 usageTextByName = UseSymbols.nameText(nameElement)
             )
         }
+    }
+
+    /** Whether [leaf] is in the Elixir injected into a documentation code block. */
+    private fun isInDocumentation(leaf: PsiElement): Boolean {
+        val file = leaf.containingFile ?: return false
+        val host = InjectedLanguageManager.getInstance(file.project).getInjectionHost(file) ?: return false
+
+        return PsiLanguageInjectionHost.isDocumentation(host)
     }
 
     /**
@@ -1528,7 +1514,7 @@ internal object ElixirUsageQueries {
 
     /**
      * A use of the name [AliasSymbol] declares: the head of a name that [AliasSymbol.usedAt] says that `as:` binds, or of a
-     * component tag's that [AliasSymbol.usedInTag] does.
+     * component tag's that [HeexComponentResolver.resolveSymbols] does.
      */
     private class AliasUsageMapper(
         private val symbolPointer: Pointer<out AliasSymbol>
@@ -1537,8 +1523,10 @@ internal object ElixirUsageQueries {
         override fun map(leaf: PsiElement, offsetInLeaf: Int): Collection<PsiUsage> {
             val symbol = symbolPointer.dereference() ?: return emptyList()
             componentTag(leaf, offsetInLeaf)?.let { tag ->
-                return if (tag.offsetInName < symbol.name.length && tag.boundHead() == symbol) {
-                    listOf(ElixirPsiUsage.create(tag.name, TextRange(0, symbol.name.length), usageType = MODULE_REFERENCE))
+                val head = tag.component.parts.first()
+
+                return if (tag.offsetInName in head.range && symbol in HeexComponentResolver.resolveSymbols(tag.tag, head)) {
+                    listOf(ElixirPsiUsage.create(tag.name, head.range, usageType = MODULE_REFERENCE))
                 } else {
                     emptyList()
                 }

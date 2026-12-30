@@ -63,13 +63,7 @@ object SourceFileDocsHelper {
             else -> documentedCallDefinitionClause(element)?.let { fetchDocs(it, remote, used) }
         }
 
-    /**
-     * The `def`/`defp` clause [element] names, when [element] is that clause's own name identifier.
-     *
-     * Resolution hands out the name identifier rather than the clause where a `PsiNamedElement` is
-     * wanted - `HeexComponentResolver.declarationTarget` does, so Rename and Go To Declaration land
-     * on the name - and the resulting element reaches Quick Docs unchanged.
-     */
+    /** The `def`/`defp` clause [element] names, when [element] is that clause's own name identifier. */
     private fun documentedCallDefinitionClause(element: PsiElement): Call? =
         CallDefinitionClause.namedAt(element)?.takeIf { CallDefinitionClause.nameIdentifier(it) == element }
 

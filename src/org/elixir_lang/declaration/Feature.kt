@@ -18,7 +18,6 @@ enum class Feature {
     COMPLETION,
     FIND_USAGES_AND_RENAME,
     STRUCTURE_VIEW,
-    HEEX_COMPONENTS,
 
     /**
      * The pairing of a `defimpl` and its protocol, both ways: the `defimpl`s that implement a protocol, and the protocol a
@@ -50,7 +49,6 @@ enum class Feature {
             IMPORT_INSPECTION,
             FIND_USAGES_AND_RENAME,
             STRUCTURE_VIEW,
-            HEEX_COMPONENTS,
             EX_UNIT_TESTS,
             BEHAVIOURS,
             INLAY_HINTS -> false
@@ -69,7 +67,6 @@ enum class Feature {
             COMPLETION,
             FIND_USAGES_AND_RENAME,
             STRUCTURE_VIEW,
-            HEEX_COMPONENTS,
             EX_UNIT_TESTS,
             BEHAVIOURS,
             INLAY_HINTS -> false
@@ -109,8 +106,7 @@ fun sourceFor(feature: Feature): CandidateSource =
             Feature.COMPLETION,
             Feature.INLAY_HINTS -> if (expanderFlagOn()) expanderFor(feature) else LegacyWalkSource
             Feature.FIND_USAGES_AND_RENAME,
-            Feature.STRUCTURE_VIEW,
-            Feature.HEEX_COMPONENTS -> LegacyWalkSource
+            Feature.STRUCTURE_VIEW -> LegacyWalkSource
         }
     }
 

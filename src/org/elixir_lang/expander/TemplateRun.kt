@@ -221,11 +221,15 @@ internal class TemplateRun private constructor(
         @RequiresReadLock
         fun changedBefore(written: PsiElement?, offset: Int): Boolean =
             when (val root = written?.let(::innermost)) {
-                is QualifiableAlias -> aliasesChange.isBefore(offset)
+                is QualifiableAlias -> changesAliasesBefore(offset)
                 is Call -> !__MODULE__.`is`(root) && namesBroughtIn.isBefore(offset)
                 null -> namesBroughtIn.isBefore(offset)
                 else -> false
             }
+
+        /** Whether it may change what an alias names at [offset], other than as [placedAt] has it. */
+        @RequiresReadLock
+        fun changesAliasesBefore(offset: Int): Boolean = aliasesChange.isBefore(offset)
 
         /** The innermost qualifier of [written], or itself where it has none. */
         private tailrec fun innermost(written: PsiElement): PsiElement =
@@ -315,10 +319,11 @@ internal class TemplateRun private constructor(
 
         /**
          * How [element], in the template [sigil] holds, or in a template's file where that is `null`, is read: the one
-         * place that is decided. [name] is what is read there: an alias, a call, or `null` for every name in scope.
+         * place that is decided. [name] is what is read there: an alias, a call, or `null` for every name in scope, or,
+         * [inTag], for the alias of a component's tag, which no element writes.
          */
         @RequiresReadLock
-        fun reading(element: PsiElement, sigil: Sigil?, name: PsiElement? = element): Reading {
+        fun reading(element: PsiElement, sigil: Sigil?, name: PsiElement? = element, inTag: Boolean = false): Reading {
             val written = name?.stripAccessExpressionAndParentheses()
             if (written !is ElixirAtom && isElsewhere(element)) return Reading.ChangedByTemplate
             val host = sigil?.inOriginalFile()
@@ -332,8 +337,9 @@ internal class TemplateRun private constructor(
             } ?: return Reading.NotCompiled
             if (run.keepsNames || isNamedAlone(written)) return Reading.In(run, run.placed)
             val own = ownElixir(element.containingFile, run)
+            val offset = element.textRange.startOffset
 
-            return if (own.changedBefore(written, element.textRange.startOffset)) {
+            return if (if (inTag) own.changesAliasesBefore(offset) else own.changedBefore(written, offset)) {
                 Reading.ChangedByTemplate
             } else {
                 own.placedAt(element)?.let { Reading.In(run, it) } ?: Reading.ChangedByTemplate
