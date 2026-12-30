@@ -38,9 +38,9 @@ class ProjectModulesKeptQuoteHeavyTest : HeavyTestCase() {
      * umbrella app's own, and unknown outside any.
      */
     fun testAKeptQuotesFileIsRelativeToItsOwnMixProject() {
-        add("umbrella/mix.exs", MIX_EXS)
-        add("umbrella/apps/a/mix.exs", MIX_EXS)
-        add("umbrella/apps/b/mix.exs", MIX_EXS)
+        add("umbrella/mix.exs", mixExs("apps_path: \"apps\""))
+        add("umbrella/apps/a/mix.exs", mixExs("app: :a"))
+        add("umbrella/apps/b/mix.exs", mixExs("app: :b, deps: [{:a, in_umbrella: true}]"))
         val files = listOf(
             "a" to add("umbrella/apps/a/lib/a.ex", kept("A") + caller("A")),
             "b" to add("umbrella/apps/b/lib/nested/b.ex", kept("B") + caller("B")),
@@ -55,9 +55,9 @@ class ProjectModulesKeptQuoteHeavyTest : HeavyTestCase() {
 
     /** A macro's clauses read for a sibling umbrella app keep its file relative to the macro's own app. */
     fun testAKeptQuoteReadFromASiblingAppIsRelativeToItsOwnApp() {
-        add("umbrella/mix.exs", MIX_EXS)
-        add("umbrella/apps/a/mix.exs", MIX_EXS)
-        add("umbrella/apps/b/mix.exs", MIX_EXS)
+        add("umbrella/mix.exs", mixExs("apps_path: \"apps\""))
+        add("umbrella/apps/a/mix.exs", mixExs("app: :a"))
+        add("umbrella/apps/b/mix.exs", mixExs("app: :b, deps: [{:a, in_umbrella: true}]"))
         add("umbrella/apps/a/lib/a.ex", kept("A"))
         val b = add("umbrella/apps/b/lib/b.ex", caller("A"))
 
@@ -69,7 +69,7 @@ class ProjectModulesKeptQuoteHeavyTest : HeavyTestCase() {
         val a = add("later/lib/a.ex", kept("A"))
         val before = expansion(holder, a, inputs)
 
-        add("later/mix.exs", MIX_EXS)
+        add("later/mix.exs", mixExs("app: :a"))
         val after = expansion(holder, a, inputs)
 
         assertEquals("a mix.exs added above", render(a, freshExpansion(project, a, inputs)), render(a, after))
@@ -100,7 +100,5 @@ class ProjectModulesKeptQuoteHeavyTest : HeavyTestCase() {
         return files.distinct().joinToString().ifEmpty { "none" }
     }
 
-    private companion object {
-        const val MIX_EXS = "defmodule MixProject do\nend\n"
-    }
+    private fun mixExs(keywords: String) = "defmodule MixProject do\n  use Mix.Project\n  def project, do: [version: \"0.1.0\", $keywords]\nend\n"
 }

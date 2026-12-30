@@ -3974,7 +3974,7 @@ class ProjectModulesTest : PlatformTestCase() {
 
     private companion object {
         const val A_CALLS_B = "defmodule A do\n  require B\n  B.m()\nend\n"
-        const val MIX_EXS = "defmodule MixProject do\nend\n"
+        const val MIX_EXS = "defmodule MixProject do\n  use Mix.Project\n  def project, do: [app: :a, version: \"0.1.0\"]\nend\n"
 
         /** `J`, defining a function for each `Mix.env/0` branch it may take. */
         const val MIX_ENV_BRANCHES =

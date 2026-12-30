@@ -1271,11 +1271,11 @@ internal class ProjectModules(private val project: Project) {
     fun appEnv(inputs: Inputs, asker: PsiFile): AppEnv = appEnv(inputs, Stamps(), null, asker, { null }, null, emptyMap(), null) {}
 
     /**
-     * The app env a default build of the project sees: the config table [file]'s build reads where its read declined
-     * nothing ([ConfigTable.of]), else, where there is no table or it did, as [AppEnv.of] orders it: a key a config file
-     * that counts sets, or may set where one of its settings can't be read. Past either, what the app's `.app` file
-     * declares, read from a class root of the libraries and the SDK outside the project's content, as the `.beam`
-     * fallback is. The project's own apps are built from the sources being expanded, so their `.app` files aren't read.
+     * The app env a default build of the project sees: the config table [file]'s build reads ([ConfigTable.of]),
+     * else, as [AppEnv.of] orders it: a key a config file that counts sets, or may set where one of its settings can't
+     * be read. Past either, what the app's `.app` file declares, read from a class root of the libraries and the SDK
+     * outside the project's content, as the `.beam` fallback is. The project's own apps are built from the sources being
+     * expanded, so their `.app` files aren't read.
      * Mix loads [compiling], the app whose compile [file] is part of, only after it, so only config sets its keys, and
      * sets `:logger, :compile_time_application` to it around the compile, over what config sets. A
      * read made expanding [file], a config file that counts or one a config [read] evaluates, is configured: Mix loads the
@@ -1372,13 +1372,13 @@ internal class ProjectModules(private val project: Project) {
                 }
 
             /** The config's table, where it answers. */
-            private fun table() = buildRead()?.table?.finished()
+            private fun table() = buildRead()?.table?.let { if (it.unknown) it else it.finished() }
         }
     }
 
     /**
      * The config table [file]'s build reads under [env], from the config path of the project that builds it
-     * ([BuildTarget.mixExs]), `null` where that path isn't known.
+     * ([BuildTarget.mixExs]), `null` where no project is known to build it.
      */
     @TestOnly
     @RequiresReadLock
@@ -1464,7 +1464,7 @@ internal class ProjectModules(private val project: Project) {
 
         return when (val configPath = read(mixExs)?.let(ProjectKeywords::configPath)) {
             is Reading.Written -> buildRead(mixExs, configPath.value, env, target, inputs, stamps) { evaluated(it, stamps, transient) }
-            null, Reading.Absent, Reading.Unknown, is Reading.Ambiguous -> null
+            null, Reading.Absent, Reading.Unknown, is Reading.Ambiguous -> BuildRead(ConfigTable.UNFOUND)
         }
     }
 
@@ -1548,7 +1548,7 @@ internal class ProjectModules(private val project: Project) {
     ): ConfigTable {
         // The file created or deleted moves the table.
         stamps.track(names.path(configFile.path))
-        val psi = read(configFile) ?: return ConfigTable.UNKNOWN
+        val psi = read(configFile) ?: return ConfigTable.UNREAD
         read.imports.add(runPath(configFile, inputs.os, OS.CURRENT) ?: configFile.path)
         val computed = compute(psi, inputs, emptyMap(), Memo(), config = read)
         stamps.addAll(computed.loaded.stamps)

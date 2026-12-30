@@ -706,9 +706,11 @@ private fun firstPairs(keywords: OtpErlangObject): Map<OtpErlangObject, OtpErlan
 
 /**
  * A config read's outcome: the merged [config] and the [files] it read, newest first. [unknown] where the read raised,
- * as the build then fails, or its result was a list holding a value not known, so no key's value is known.
+ * as the build then fails, its result was a list holding a value not known, or its file isn't read, so no key's value is
+ * known.
  *
- * @property declined whether a unit of the read declined, so [config] isn't what Elixir's is
+ * @property declined whether a unit of the read declined, the read is in doubt ([InPart.inDoubt]) or its file isn't known or
+ *   read, so [config] may not be what Elixir's is
  * @property written the apps whose env the read wrote
  * @property writtenValues the values it wrote there
  * @property required the paths the read required with `Code.require_file/1,2`, which the build's own files then don't
@@ -766,5 +768,11 @@ internal class ConfigTable(
     companion object {
         val EMPTY = ConfigTable(OtpErlangList(), emptyList())
         val UNKNOWN = ConfigTable(ANY_STRUCT, emptyList(), unknown = true)
+
+        /** That of a config whose file isn't known, which may run anything. */
+        val UNFOUND = ConfigTable(OtpErlangList(), emptyList(), declined = true)
+
+        /** That of a config file that isn't read, which may set any key and run anything. */
+        val UNREAD = ConfigTable(ANY_STRUCT, emptyList(), declined = true, unknown = true)
     }
 }
