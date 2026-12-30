@@ -120,7 +120,7 @@ private const val TAB_WIDTH = 4
 private fun advance(column: Int, char: Char): Int =
     if (char == '\t') column + TAB_WIDTH - column % TAB_WIDTH else column + 1
 
-private fun columns(text: CharSequence): Int = text.fold(0, ::advance)
+internal fun columns(text: CharSequence): Int = text.fold(0, ::advance)
 
 /**
  * The offset in [text] where Markdown column [column] begins: that of the character a tab reaching past it starts at,

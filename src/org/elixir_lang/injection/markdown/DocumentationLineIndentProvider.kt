@@ -32,6 +32,7 @@ import com.intellij.util.text.CharArrayUtil
 import org.elixir_lang.documentation.fenceLanguage
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.HeredocLiteral
+import org.elixir_lang.psi.heredocLineTextStart
 import org.intellij.plugins.markdown.injection.MarkdownCodeFenceUtils
 import org.intellij.plugins.markdown.lang.MarkdownTokenTypes
 import org.intellij.plugins.markdown.lang.psi.impl.MarkdownBlockQuote
@@ -332,20 +333,66 @@ internal class DocumentationFenceEnterHandler : EnterHandlerDelegateAdapter() {
     }
 }
 
-/** [line]'s indent, which the injected document has as the host does. */
-private fun indentOf(window: DocumentWindow, line: Int): String {
-    val start = window.getLineStartOffset(line)
+/**
+ * Where the text of the line of [window] starting at [lineStart] starts: past the heredoc's indentation, which a line that
+ * starts after an interpolation does not have. [context] is in the window's file.
+ */
+private fun markdownTextStart(window: DocumentWindow, context: PsiElement, lineStart: Int, closing: Int): Int {
+    // Where an interpolation was, the right side is where the line's text is
+    val host = InjectedLanguageManager.getInstance(context.project).injectedToHost(context, lineStart, false)
 
-    return window.charsSequence.substring(start, CharArrayUtil.shiftForward(window.charsSequence, start, " \t"))
+    return if (host == DocumentUtil.getLineStartOffset(host, window.delegate)) {
+        lineStart + heredocLineTextStart(window.charsSequence, lineStart, closing)
+    } else {
+        lineStart
+    }
 }
 
-/** The indent of a line after [line] of [fence]: in a list item the fence's, in any other fence the line's own. */
-private fun fenceIndent(window: DocumentWindow, fence: PsiElement, line: Int): String =
+/**
+ * The host column of [offset] of [window]: [closing], where the block's text has its column 0, and the columns Markdown
+ * counts to it.
+ */
+private fun windowColumn(window: DocumentWindow, context: PsiElement, offset: Int, closing: Int): Int {
+    val lineStart = window.getLineStartOffset(window.getLineNumber(offset))
+
+    return closing + columns(window.charsSequence.subSequence(markdownTextStart(window, context, lineStart, closing), offset))
+}
+
+/**
+ * The indent of a new line after line [line] of [window] in [fence], a fence in [documentation]'s Markdown, whose file
+ * [context] is in: in a list item the fence's column, past the item's marker where the fence opens on its line, and
+ * elsewhere the indent written where the line starts, at least the closing indent.
+ */
+private fun fenceIndent(
+    window: DocumentWindow,
+    context: PsiElement,
+    line: Int,
+    fence: PsiElement,
+    documentation: PsiElement
+): String {
+    val closing = closingIndent(documentation)
+
     if (fence.parentOfType<MarkdownListItem>() != null) {
-        " ".repeat(indentOf(window, window.getLineNumber(fence.textRange.startOffset)).length)
-    } else {
-        indentOf(window, line)
+        // The element can start at the item's text column, before the fence
+        val opener = CharArrayUtil.shiftForward(window.charsSequence, fence.textRange.startOffset, " \t")
+
+        return " ".repeat(windowColumn(window, fence, opener, closing))
     }
+
+    val lineStart = window.getLineStartOffset(line)
+    // The left side, as an interpolation that starts the line can end on a later line of the file
+    val hostStart = InjectedLanguageManager.getInstance(context.project).injectedToHost(context, lineStart, true)
+    // A `"..."` string's first line follows its quote, so its indent is the one in the window. Any other line's is the
+    // host's, which has it whole where an interpolation starts the text
+    val followsQuote = DocumentUtil.getLineStartOffset(hostStart, window.delegate) < documentation.textRange.startOffset
+    val kept = if (followsQuote) {
+        DocumentUtil.getIndent(window, lineStart)
+    } else {
+        DocumentUtil.getIndent(window.delegate, hostStart)
+    }
+
+    return if (kept.length < closing) " ".repeat(closing) else kept.toString()
+}
 
 internal class DocumentationLineIndentProvider : FormatterBasedLineIndentProvider() {
     override fun getLineIndent(project: Project, editor: Editor, language: Language?, offset: Int): String? =
@@ -363,17 +410,18 @@ internal class DocumentationLineIndentProvider : FormatterBasedLineIndentProvide
 
         // Auto-wrap, which `MarkdownListEnterHandlerDelegate` marks on the editor, keeps the platform's indent
         return if (window != null && host != null && !isAutoWrapping(editor)) {
-            indent(file, window, window.getLineNumber(offset), closingIndent(host))
+            indent(file, window, window.getLineNumber(offset), host)
         } else {
             null
         }
     }
 
     /**
-     * The indent [line] gets in documentation closed at column [closing], before Markdown's own Enter adds to it, or
-     * `null` for a quote's line.
+     * The indent [line] gets in [documentation], before Markdown's own Enter adds to it, or `null` for a quote's line.
      */
-    private fun indent(file: PsiFile, window: DocumentWindow, line: Int, closing: Int): String? {
+    private fun indent(file: PsiFile, window: DocumentWindow, line: Int, documentation: PsiElement): String? {
+        val closing = closingIndent(documentation)
+
         if (line == 0) return " ".repeat(closing)
 
         val typedLine = line - 1
@@ -385,9 +433,7 @@ internal class DocumentationLineIndentProvider : FormatterBasedLineIndentProvide
         if (fence != null) {
             if (isQuoted(fence)) return null
 
-            val kept = fenceIndent(window, fence, typedLine)
-
-            return if (kept.length < closing) " ".repeat(closing) else kept
+            return fenceIndent(window, file, typedLine, fence, documentation)
         }
 
         if (onTypedLine?.let(::listItemOrBlockQuote) is MarkdownBlockQuote) return null
@@ -395,7 +441,7 @@ internal class DocumentationLineIndentProvider : FormatterBasedLineIndentProvide
         val item = itemMarkdownWritesAMarkerFor(file, window, line, lastOnTypedLine) ?: return " ".repeat(closing)
 
         // Markdown writes the item line's own indent, so only what that lacks of the closing indent is added
-        val itemIndent = indentOf(window, window.getLineNumber(item.textRange.startOffset))
+        val itemIndent = DocumentUtil.getIndent(window, item.textRange.startOffset)
 
         return " ".repeat((closing - itemIndent.length).coerceAtLeast(0))
     }
