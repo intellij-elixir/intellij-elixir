@@ -120,6 +120,41 @@ class ConfigKeyUsagesTest : PlatformTestCase() {
         assertContainsElements(usages(), "worker.ex:7 Application.get_all_env(:my_app)")
     }
 
+    fun testUsagesIncludeAGetAllEnvThatIsABlocksOnlyStatement() {
+        myFixture.addFileToProject(
+            "lib/my_app/sole.ex",
+            "defmodule Sole do\n  def all do\n    Application.get_all_env(:my_app)\n  end\nend\n",
+        )
+        myFixture.caret(DEV, ":retr<caret>ies, 5")
+
+        assertContainsElements(usages(), "sole.ex:3 Application.get_all_env(:my_app)")
+    }
+
+    fun testUsagesIncludeAGetAllEnvThatIsTheOnlyArgumentWithoutParentheses() {
+        myFixture.addFileToProject(
+            "lib/my_app/sole.ex",
+            "defmodule Sole do\n  @env Application.get_all_env(:my_app)\n\n  def all do\n" +
+                "    case Application.get_all_env(:my_app) do\n      env -> env\n    end\n  end\nend\n",
+        )
+        myFixture.caret(DEV, ":retr<caret>ies, 5")
+
+        assertContainsElements(
+            usages(),
+            "sole.ex:2 Application.get_all_env(:my_app)",
+            "sole.ex:5 Application.get_all_env(:my_app)",
+        )
+    }
+
+    fun testUsagesIncludeAGetEnvThatIsABlocksOnlyStatement() {
+        myFixture.addFileToProject(
+            "lib/my_app/sole.ex",
+            "defmodule Sole do\n  def one do\n    Application.get_env(:my_app, :retries)\n  end\nend\n",
+        )
+        myFixture.caret(DEV, ":retr<caret>ies, 5")
+
+        assertContainsElements(usages(), "sole.ex:3 retries")
+    }
+
     fun testUsagesIncludeANonLiteralKeyReadOfTheApp() {
         myFixture.caret(DEV, ":retr<caret>ies, 5")
 

@@ -73,11 +73,7 @@ object ConfigFiles {
      * which only `Mix.Config` expanded, and an escape aren't read.
      */
     private fun countsImport(argument: PsiElement, directories: kotlin.collections.Set<VirtualFile>): Boolean {
-        // The index gives back the outermost element of the argument's range, which may wrap the string.
-        val line = generateSequence(argument) { it.firstChild?.takeIf { child -> child.textRange == argument.textRange } }
-            .firstNotNullOfOrNull { it as? ElixirLine }
-            ?.takeUnless { it.isCharList }
-            ?: return false
+        val line = (argument as? ElixirLine)?.takeUnless { it.isCharList } ?: return false
         val body = line.lineBody ?: return false
         val path = StringBuilder(body.text)
         for (interpolation in PsiTreeUtil.getChildrenOfTypeAsList(body, ElixirInterpolation::class.java)) {

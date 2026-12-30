@@ -24,12 +24,16 @@ import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.mix.DepGatherer
 import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.ProjectKeywords
+import org.elixir_lang.psi.ElixirAccessExpression
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirFile
+import org.elixir_lang.psi.ElixirNoParenthesesManyStrictNoParenthesesExpression
+import org.elixir_lang.psi.ElixirNoParenthesesOneArgument
+import org.elixir_lang.psi.ElixirStab
+import org.elixir_lang.psi.ElixirStabBody
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.__MODULE__
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.sdk.PARSED_AS_ELIXIR
 import java.io.DataInput
 import java.io.DataOutput
@@ -208,14 +212,29 @@ internal object ConfigIndexing {
     fun apps(project: Project): List<String> =
         FileBasedIndex.getInstance().getAllKeys(NAME, project).filterIsInstance<ConfigIndexKey.App>().map { it.atom }
 
-    /** The element [file] holds at [range], as an entry's range names it. */
+    /**
+     * The expression [file] holds at [range], as an entry's range names it. A block, a file or another node that only
+     * holds it has the same range, and is not it.
+     */
     @RequiresReadLock
     fun element(file: PsiFile, range: TextRange): PsiElement? =
         generateSequence(file.findElementAt(range.startOffset)) { it.parent }
+            .takeWhile { it !is ElixirStab && it !is ElixirStabBody && it !is PsiFile }
             .takeWhile { it.textRange.startOffset == range.startOffset && it.textRange.endOffset <= range.endOffset }
             .lastOrNull()
             ?.takeIf { it.textRange == range }
-            ?.stripAccessExpression()
+            ?.let(::held)
+
+    /** [element], or the expression it only holds. */
+    @RequiresReadLock
+    private tailrec fun held(element: PsiElement): PsiElement =
+        when (element) {
+            is ElixirAccessExpression,
+            is ElixirNoParenthesesOneArgument,
+            is ElixirNoParenthesesManyStrictNoParenthesesExpression,
+            -> held(element.children.singleOrNull() ?: return element)
+            else -> element
+        }
 }
 
 /** The app an entry is filed under. */

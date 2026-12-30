@@ -87,6 +87,36 @@ class ConfigFlagOffTest : PlatformTestCase() {
         assertOffOn(off = false, on = false) { ConfigSettings.unread(project, "other_app", configScope()) }
     }
 
+    fun testASoleEnvWriteInABlockIsUnread() {
+        config("if config_env() == :prod do\n  Application.put_env(:my_app, :k, 1)\nend")
+
+        assertOffOn(off = true, on = true) { ConfigSettings.unread(project, "my_app", configScope()) }
+    }
+
+    fun testASoleEnvWriteAsTheWholeFileIsUnread() {
+        myFixture.addFileToProject("config/config.exs", "Application.put_env(:my_app, :k, 1)")
+
+        assertOffOn(off = 1, on = 1) { written(Decided.UNREAD).size }
+    }
+
+    fun testAnEnvWriteAsTheOnlyArgumentWithoutParenthesesIsUnread() {
+        config("IO.inspect Application.put_env(:my_app, :k, 1)")
+
+        assertOffOn(off = 1, on = 1) { written(Decided.UNREAD).size }
+    }
+
+    fun testAnEnvWriteWithoutParenthesesAsAKeywordValueIsUnread() {
+        config("import Application\nif config_env() == :prod, do: put_env :my_app, :k, 1")
+
+        assertOffOn(off = 1, on = 1) { written(Decided.UNREAD).size }
+    }
+
+    fun testASoleSettingInABlockIsASetting() {
+        config("if config_env() == :prod do\n  config :my_app, :k, 1\nend")
+
+        assertOffOn(off = 1, on = 1) { ConfigSettings.of(project, "my_app", "k").size }
+    }
+
     fun testABuildNameThroughAnAliasIsABuildName() {
         config("alias Mix, as: M\nimport_config \"#{M.env()}.exs\"")
 
