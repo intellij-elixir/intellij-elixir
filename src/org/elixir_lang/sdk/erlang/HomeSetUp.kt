@@ -22,12 +22,25 @@ internal class HomeSetUp(private val sdkModificator: SdkModificator, private val
     private var setUpFor: String? = null
     private var rootsAsStored: Map<OrderRootType, List<VirtualFile>> = emptyMap()
 
+    /** What the SDK editor's path lists held then: the page's `reset` can add to them roots its copy lacks. */
+    private var listsAsStored: Map<OrderRootType, Set<VirtualFile>> = emptyMap()
+
     /** [copy]'s paths and version are set up for its home, and its roots are the stored ones: at the page's `setSdk`, `reset` and Apply. */
     fun stored(copy: Sdk?) {
         this.copy = copy
         setUpFor = copy?.homePath
         rootsAsStored = copy?.let(::rootsOf).orEmpty()
+        listsAsStored = rootsAsStored.keys.associateWith(::listed)
     }
+
+    private fun listed(type: OrderRootType): Set<VirtualFile> = sdkModificator.getRoots(type).toSet()
+
+    /** The home the page's copy takes at Apply; null when it keeps its own. */
+    val pendingHome: String? get() = copy?.let { pendingHome(sdkModificator.homePath, it) }
+
+    /** Whether the page holds a [pendingHome], or its path lists changed since [stored]. */
+    val unapplied: Boolean
+        get() = pendingHome != null || listsAsStored.any { (type, roots) -> listed(type) != roots }
 
     /** Runs [setUp], which rebuilds the copy's roots, then puts back the roots the user added to or removed from the stored ones. */
     fun keepingEdits(setUp: (Sdk) -> Unit) {
@@ -64,6 +77,10 @@ internal class HomeSetUp(private val sdkModificator: SdkModificator, private val
         return true
     }
 }
+
+/** [fieldHome], the home in a page's home field, which its [copy] takes at Apply; null when it is the copy's, or blank. */
+internal fun pendingHome(fieldHome: String?, copy: Sdk): String? =
+    fieldHome?.takeUnless { it.isBlank() || wslCompat.pathsEqualWslAware(it, copy.homePath) }
 
 /** Through [sdk]'s own modificator, not the SDK editor's. */
 internal fun commitOntoCopy(sdk: Sdk, change: SdkModificator.() -> Unit) {

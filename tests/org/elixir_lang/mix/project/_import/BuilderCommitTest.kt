@@ -1,6 +1,7 @@
 package org.elixir_lang.mix.project._import
 
 import com.intellij.compiler.CompilerWorkspaceConfiguration
+import com.intellij.facet.FacetType
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.module.ModifiableModuleModel
@@ -20,6 +21,7 @@ import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.VfsTestUtil
 import com.intellij.testFramework.common.runAll
 import org.elixir_lang.configuration.ElixirCompilerSettings
+import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.isElixirModule
 import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.HeavyTestCase
@@ -28,10 +30,12 @@ import org.elixir_lang.mix.project.found.SeenMixProjects
 import org.elixir_lang.mix.project.mixExsReturning
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
+import org.elixir_lang.sdk.OpenedStructure
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.PROJECT_SDK
+import org.elixir_lang.sdk.choice.SdkRows
 import org.elixir_lang.sdk.choice.assertSavedNothing
 import org.elixir_lang.sdk.choice.assertSavedOnce
 import org.elixir_lang.sdk.choice.next
@@ -49,6 +53,7 @@ import org.elixir_lang.sdk.condition.rescan
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment.Entry.Inherited
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment.Entry.Named
+import org.elixir_lang.sdk.elixir.sdkListIn
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.sdk.pendingModel
@@ -56,6 +61,7 @@ import org.elixir_lang.sdk.reroot
 import org.elixir_lang.sdk.withProjectStructure
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.elixirSdksAt
+import org.elixir_lang.facet.Type as ElixirFacetType
 
 /** What committing a Mix import gives the apps it imports, with what its step's rows gave `Builder`. */
 class BuilderCommitTest : HeavyTestCase() {
@@ -132,6 +138,26 @@ class BuilderCommitTest : HeavyTestCase() {
             made.associate { rootOf(it).name to ElixirSdkAssignment.entry(it) }.toSortedMap(),
         )
         assertSame("the project's", projects, ProjectRootManager.getInstance(project).projectSdk)
+    }
+
+    fun testAppsWhoseUmbrellaIsDeletedAfterTheSdkPageTakeItsRowsPick() {
+        SdkFixtures.makeProjectSdk(project, pairedForNext("Import project", "Project Erlang", testRootDisposable))
+        val hubs = pairedForNext("Import hub", "Hub Erlang", testRootDisposable)
+        val hub = mixUmbrella(umbrella, "hub", "alpha", "beta")
+        val portal = mixUmbrella(umbrella, "portal", "gate")
+        val wizard = ImportWizard(project, umbrella, testRootDisposable, builder)
+        val rows = wizard.showRows()
+        rows.row("hub").pick(hubs.name)
+        rows.row("portal").pick(PROJECT_SDK)
+        assertTrue(wizard.rows.next())
+        for (folder in listOf(hub, portal)) VfsTestUtil.deleteFile(folder.findChild("mix.exs")!!)
+
+        val made = commit()
+
+        assertEquals(
+            mapOf("alpha" to Named(hubs.name), "beta" to Named(hubs.name), "gate" to Inherited),
+            made.associate { rootOf(it).name to ElixirSdkAssignment.entry(it) }.toSortedMap(),
+        )
     }
 
     fun testAnOldModuleFileAsksNothing() {
@@ -361,29 +387,190 @@ class BuilderCommitTest : HeavyTestCase() {
         assertTrue("inherits_app inherits", ModuleRootManager.getInstance(app).isSdkInherited)
     }
 
+    fun testAppsOfTwoUmbrellasInOneModuleBothTakeItsSdk() {
+        val sdk = pairedForNext("Import both", "Both Erlang", testRootDisposable)
+        for (type in listOf(ELIXIR_MODULE_TYPE_ID, JAVA_MODULE)) {
+            val umbrellas = listOf("one", "two").map { mixUmbrella(umbrella, "$type-$it", "$type-$it-app") }
+            val both = moduleAt(type, umbrellas.first(), type)
+            PsiTestUtil.addContentRoot(both, umbrellas.last())
+            on(both, sdk)
+
+            val made = importWith { } - both
+
+            assertEquals(
+                type,
+                umbrellas.associate { "${it.name}-app" to Named(sdk.name) },
+                made.associate { rootOf(it).name to ElixirSdkAssignment.entry(it) },
+            )
+        }
+    }
+
     fun testAnAppImportedUnderAnUmbrellaChangedInProjectStructureHasItsSdkOnceApplied() {
         val (saved, changed) = listOf("Import saved", "Import changed").map { pairedForNext(it, "$it Erlang", testRootDisposable) }
         for (backToSaved in listOf(false, true)) {
             val name = if (backToSaved) "back" else "stays"
             val hub = moduleAt(name, mixUmbrella(umbrella, name, "${name}_app")).also { on(it, saved) }
 
-            val app = withProjectStructure {
-                fun pickForHub(sdk: Sdk) {
-                    structure.pendingModel(hub).sdk = structure.projectJdksModel.projectSdks.getValue(sdk)
-                }
-                pickForHub(changed)
-                val wizard = ImportWizard(project, umbrella, wizards, builder).listApps()
-                wizard.leaveApps()
-                assertTrue(name, wizard.rows.next())
-                val made = commit(structure.context.modulesConfigurator.moduleModel).single()
-                if (backToSaved) pickForHub(saved)
-                structure.apply()
-                made
+            fun OpenedStructure.pickForHub(sdk: Sdk) {
+                structure.pendingModel(hub).sdk = structure.projectJdksModel.projectSdks.getValue(sdk)
             }
+
+            val app = appImportedAndApplied(beforeApply = { if (backToSaved) pickForHub(saved) }) { pickForHub(changed) }
 
             val expected = Named((if (backToSaved) saved else changed).name)
             assertEquals(name, listOf(expected, expected), listOf(hub, app).map(ElixirSdkAssignment::entry))
         }
+    }
+
+    fun testAnAppImportedInProjectStructureUnderAnUmbrellaOnABrokenSdkIsSavedWithIt() {
+        val broken = SdkFixtures.register(SdkFixtures.elixirSdk("Import broken", fakeHome("elixir/broken")), testRootDisposable)
+        val hub = moduleAt("hub", mixUmbrella(umbrella, "hub", "hub_app")).also { on(it, broken) }
+
+        val app = appImportedAndApplied {}
+
+        assertEquals(listOf(Named(broken.name), Named(broken.name)), listOf(hub, app).map(ElixirSdkAssignment::entry))
+    }
+
+    fun testAnAppImportedUnderAnUmbrellaLeftWithNoSdkInProjectStructureIsSavedWithNone() {
+        val saved = pairedForNext("Import saved", "Saved Erlang", testRootDisposable)
+        val hub = moduleAt("hub", mixUmbrella(umbrella, "hub", "hub_app")).also { on(it, saved) }
+
+        val app = appImportedAndApplied { structure.pendingModel(hub).inheritSdk() }
+
+        assertEquals(listOf(Inherited, Inherited), listOf(hub, app).map(ElixirSdkAssignment::entry))
+    }
+
+    fun testAnAppFollowsAnUmbrellaSetToTheProjectSdkInProjectStructureAfterTheImport() {
+        val saved = pairedForNext("Import saved", "Saved Erlang", testRootDisposable)
+        val hub = moduleAt("hub", mixUmbrella(umbrella, "hub", "hub_app")).also { on(it, saved) }
+
+        val app = appImportedAndApplied(beforeApply = { structure.pendingModel(hub).inheritSdk() })
+
+        assertEquals(listOf(Inherited, Inherited), listOf(hub, app).map(ElixirSdkAssignment::entry))
+    }
+
+    fun testAnAppFollowsAnUmbrellaMadeWithItAndThenSetToTheProjectSdkInProjectStructure() {
+        val picked = pairedForNext("Import picked", "Picked Erlang", testRootDisposable)
+        mixUmbrella(umbrella, "hub", "hub_app")
+
+        val made = importedAndApplied(
+            pick = { row("hub").pick(picked.name) },
+            beforeApply = { made -> structure.pendingModel(made.single { it.name == "hub" }).inheritSdk() },
+        )
+
+        assertEquals(
+            mapOf("hub" to Inherited, "hub_app" to Inherited),
+            made.associate { rootOf(it).name to ElixirSdkAssignment.entry(it) }.toSortedMap(),
+        )
+    }
+
+    fun testAnAppFollowsAnUmbrellaMadeWithItInProjectStructure() {
+        val picked = pairedForNext("Import picked", "Picked Erlang", testRootDisposable)
+        mixUmbrella(umbrella, "hub", "hub_app")
+
+        val made = importedAndApplied(pick = { row("hub").pick(picked.name) })
+
+        assertEquals(
+            mapOf("hub" to Named(picked.name), "hub_app" to Named(picked.name)),
+            made.associate { rootOf(it).name to ElixirSdkAssignment.entry(it) }.toSortedMap(),
+        )
+    }
+
+    fun testAnAppImportedUnderAnUmbrellaWhoseSdkIsDeletedInProjectStructureIsSavedAsItIs() {
+        for (before in listOf(true, false)) {
+            val name = if (before) "before" else "after"
+            val deleted = pairedForNext("Import $name", "$name Erlang", testRootDisposable)
+            val hub = moduleAt(name, mixUmbrella(umbrella, name, "${name}_app")).also { on(it, deleted) }
+
+            fun OpenedStructure.delete() {
+                structure.projectJdksModel.run { removeSdk(projectSdks.getValue(deleted)) }
+                SdkFixtures.settle()
+            }
+
+            val app = appImportedAndApplied(beforeApply = { if (!before) delete() }) { if (before) delete() }
+
+            assertEquals(name, ElixirSdkAssignment.entry(hub), ElixirSdkAssignment.entry(app))
+        }
+    }
+
+    fun testAnAppImportedInProjectStructureUnderAnUmbrellaAtAJavaModuleTakesItsSdk() {
+        val sdk = pairedForNext("Import java", "Java Erlang", testRootDisposable)
+        val java = moduleAt("java", mixUmbrella(umbrella, "hub", "hub_app"), JAVA_MODULE).also { on(it, sdk) }
+
+        val app = appImportedAndApplied()
+
+        assertEquals(listOf(Named(sdk.name), Named(sdk.name)), listOf(java, app).map(ElixirSdkAssignment::entry))
+    }
+
+    fun testAnAppImportedUnderAnUmbrellaAtAJavaModuleChangedInProjectStructureTakesItsNewSdk() {
+        val (saved, changed) = listOf("Import saved", "Import changed").map { pairedForNext(it, "$it Erlang", testRootDisposable) }
+        val java = moduleAt("java", mixUmbrella(umbrella, "hub", "hub_app"), JAVA_MODULE).also { on(it, saved) }
+
+        val app = appImportedAndApplied {
+            structure.pendingModel(java).sdk = structure.projectJdksModel.projectSdks.getValue(changed)
+        }
+
+        assertEquals(listOf(Named(changed.name), Named(changed.name)), listOf(java, app).map(ElixirSdkAssignment::entry))
+    }
+
+    fun testAnAppImportedUnderAnUmbrellaAtAJavaModuleWhoseSdkWasRenamedInProjectStructureTakesItsNewName() {
+        for (applied in listOf(true, false)) {
+            val name = if (applied) "applied" else "unapplied"
+            val sdk = pairedForNext("Import $name", "$name Erlang", testRootDisposable)
+            val java = moduleAt(name, mixUmbrella(umbrella, name, "${name}_app"), JAVA_MODULE).also { on(it, sdk) }
+
+            val app = appImportedAndApplied {
+                structure.pendingModel(java)
+                val copy = structure.projectJdksModel.projectSdks.getValue(sdk)
+                structure.select(copy, false)
+                SdkFixtures.settle()
+                sdkListIn(structure.jdkConfig.tree, copy)!!.rename(copy, "Renamed $name")
+                if (applied) structure.apply()
+            }
+
+            val expected = Named("Renamed $name")
+            assertEquals(name, listOf(expected, expected), listOf(java, app).map(ElixirSdkAssignment::entry))
+        }
+    }
+
+    fun testAnAppWhoseUmbrellasModuleLosesItsElixirFacetInProjectStructureTakesItsSdk() {
+        val sdk = pairedForNext("Import java", "Java Erlang", testRootDisposable)
+        val java = moduleAt("java", mixUmbrella(umbrella, "hub", "hub_app"), JAVA_MODULE).also { on(it, sdk) }
+        val facet = FacetModelFixtures.facet(java)
+
+        val app = appImportedAndApplied { structure.context.modulesConfigurator.facetsConfigurator.removeFacet(facet) }
+
+        assertEquals(listOf(Named(sdk.name), Named(sdk.name)), listOf(java, app).map(ElixirSdkAssignment::entry))
+    }
+
+    fun testAnAppWhoseUmbrellasModuleIsGivenTheElixirFacetInProjectStructureTakesItsSdk() {
+        val broken = SdkFixtures.register(SdkFixtures.elixirSdk("Import broken", fakeHome("elixir/broken")), testRootDisposable)
+        val java = moduleAt("java", mixUmbrella(umbrella, "hub", "hub_app"), JAVA_MODULE).also { on(it, broken) }
+
+        val app = appImportedAndApplied {
+            structure.context.modulesConfigurator.facetsConfigurator
+                .createAndAddFacet(java, FacetType.findInstance(ElixirFacetType::class.java), null)
+        }
+
+        assertEquals(listOf(Named(broken.name), Named(broken.name)), listOf(java, app).map(ElixirSdkAssignment::entry))
+    }
+
+    fun testAnAppUnderTwoModulesInOneFolderTakesTheSdkOfTheOneGivenTheElixirFacetInProjectStructure() {
+        val folder = mixUmbrella(umbrella, "hub", "hub_app")
+        val (first, second) = listOf("first", "second").map { name ->
+            val sdk = pairedForNext("Import $name", "$name Erlang", testRootDisposable)
+            moduleAt(name, folder, JAVA_MODULE).also { on(it, sdk) }
+        }
+
+        val app = appImportedAndApplied {
+            structure.context.modulesConfigurator.facetsConfigurator
+                .createAndAddFacet(second, FacetType.findInstance(ElixirFacetType::class.java), null)
+        }
+
+        assertEquals(
+            listOf("Import first", "Import second", "Import second").map(::Named),
+            listOf(first, second, app).map(ElixirSdkAssignment::entry),
+        )
     }
 
     fun testImportingAModuleLeavesTheProjectSdkAndOtherModules() {
@@ -729,6 +916,31 @@ class BuilderCommitTest : HeavyTestCase() {
         wizard.leaveApps()
         assertTrue(wizard.rows.next())
         return commit()
+    }
+
+    /** The one app that [importedAndApplied] makes. */
+    private fun appImportedAndApplied(
+        beforeApply: OpenedStructure.() -> Unit = {},
+        change: OpenedStructure.() -> Unit = {},
+    ): Module = importedAndApplied(beforeApply = { beforeApply() }, change = change).single()
+
+    /**
+     * What an import in Project Structure makes, after [change] there and [pick] in its rows, once its Apply, after
+     * [beforeApply] with those modules, has saved them.
+     */
+    private fun importedAndApplied(
+        pick: SdkRows.() -> Unit = {},
+        beforeApply: OpenedStructure.(List<Module>) -> Unit = {},
+        change: OpenedStructure.() -> Unit = {},
+    ): List<Module> = withProjectStructure {
+        change()
+        val wizard = ImportWizard(project, umbrella, wizards, builder).listApps()
+        wizard.leaveApps().pick()
+        assertTrue(wizard.rows.next())
+        val made = commit(structure.context.modulesConfigurator.moduleModel)
+        beforeApply(made)
+        structure.apply()
+        made
     }
 
     private fun modulesAt(root: VirtualFile): List<Module> =

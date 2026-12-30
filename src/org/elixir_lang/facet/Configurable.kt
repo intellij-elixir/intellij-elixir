@@ -237,11 +237,9 @@ abstract class Configurable(
      */
     private fun savedEntry(): OwnSdk? {
         if (module.isDisposed) return opened
-        val (own, sdk) = ReadAction.computeBlocking<Pair<OwnSdk, Sdk?>?, Throwable> {
-            ElixirSdkLookup.ownSdk(module)?.let { it to ElixirSdkLookup.resolve(module).sdk }
-        } ?: return null
+        val own = ReadAction.computeBlocking<OwnSdk?, Throwable> { ElixirSdkLookup.ownSdkResolved(module) } ?: return null
         val sdks = projectSdksModel.projectSdks
-        val key = if (sdk != null) sdk.takeIf(sdks::containsKey)
+        val key = if (own.sdk != null) own.sdk.takeIf(sdks::containsKey)
         else sdks.entries.firstOrNull { (key, copy) ->
             copy.sdkType === Type.instance && copy.name == own.name && !sdksService.inTable(key)
         }?.key

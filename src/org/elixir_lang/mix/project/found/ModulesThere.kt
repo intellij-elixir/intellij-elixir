@@ -38,12 +38,13 @@ internal sealed interface ModuleThere {
 }
 
 /**
- * A project's modules and their roots: as its open Project Structure holds them, applied or not, or else as they are saved.
- * [inProjectStructure] says which.
+ * A project's modules, their roots and whether each is an Elixir one: as its open Project Structure holds them, applied or
+ * not, or else as they are saved. [inProjectStructure] says which.
  */
 internal class HeldModules(
     private val modules: List<Module>,
     private val inProjectStructure: Boolean = false,
+    private val isElixir: (Module) -> Boolean = { it.isElixirModule() },
     val rootModel: (Module) -> ModuleRootModel = ModuleRootManager::getInstance,
 ) {
     /** The paths of the files of the modules with no content root. */
@@ -54,7 +55,7 @@ internal class HeldModules(
     @RequiresReadLock
     fun byRoot(): Map<VirtualFile, Module> =
         modules.asReversed()
-            .sortedBy { it.isElixirModule() }
+            .sortedBy(isElixir)
             .flatMap { module -> rootModel(module).contentRoots.asIterable().validRoots().map { it to module } }
             .toMap()
 
@@ -63,7 +64,7 @@ internal class HeldModules(
     fun there(missingFiles: Map<VirtualFile, Set<String>>): ModulesThere {
         val empty = modules.filter(::isEmpty).groupBy(::moduleFilePath)
         return ModulesThere(
-            byRoot().mapValues { (_, module) -> if (module.isElixirModule()) ModuleThere.Elixir else ModuleThere.WithoutElixir(module) },
+            byRoot().mapValues { (_, module) -> if (isElixir(module)) ModuleThere.Elixir else ModuleThere.WithoutElixir(module) },
             missingFiles.mapValues { (_, files) -> files.flatMap { empty[it].orEmpty() } }.filterValues { it.isNotEmpty() },
             inProjectStructure,
         )
@@ -82,6 +83,7 @@ internal class HeldModules(
             return HeldModules(
                 handedModel?.modules?.toList() ?: structure?.modules ?: ModuleManager.getInstance(project).modules.toList(),
                 inProjectStructure = handedModel != null || structure != null,
+                isElixir = { structure?.isElixirModule(it) ?: it.isElixirModule() },
             ) { structure?.rootModel(it) ?: ModuleRootManager.getInstance(it) }
         }
 

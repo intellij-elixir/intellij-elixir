@@ -39,8 +39,14 @@ import org.elixir_lang.facet.sdks.elixir.Configurable as ElixirSdksConfigurable
 interface OpenProjectStructure {
     val modules: List<Module>
 
+    /** Its SDKs, and the one picked as the Project SDK. */
+    val sdks: ProjectSdksModel
+
     /** [module]'s roots. */
     fun rootModel(module: Module): ModuleRootModel
+
+    /** Whether [module] is an Elixir one, by the facets held there: its OK gives only such an umbrella's SDK to its apps. */
+    fun isElixirModule(module: Module): Boolean
 }
 
 /** What an Elixir SDK's page needs from IntelliJ IDEA's Project Structure, which the small IDEs don't have. */
@@ -236,7 +242,11 @@ internal class ProjectStructureSdkPage : SdkPageInDialog {
 
             override val modules: List<Module> = configurator.modules.toList()
 
+            override val sdks: ProjectSdksModel = structure.projectJdksModel
+
             override fun rootModel(module: Module): ModuleRootModel = configurator.getRootModel(module)
+
+            override fun isElixirModule(module: Module): Boolean = configurator.isElixirModule(module)
         }
     }
 

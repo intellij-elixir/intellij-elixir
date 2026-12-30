@@ -116,6 +116,9 @@ internal object SdkFixtures {
     /** A home that does not exist, absolute on every OS as a real home is: a Unix `/fake` path is relative on Windows. */
     fun fakeHome(path: String): String = File(FileUtil.getTempDirectory(), "fake/$path").path
 
+    /** [home] as the SDK table stores a home, with `/` on every OS, so it compares equal to what the plugin reads back. */
+    fun asStored(home: String): String = FileUtil.toSystemIndependentName(home)
+
     fun elixirSdk(name: String, homePath: String): Sdk = ProjectJdkImpl(name, ElixirSdkType.instance, homePath, "")
 
     fun erlangSdk(name: String, homePath: String, type: SdkType = ErlangSdkType.instance): Sdk =

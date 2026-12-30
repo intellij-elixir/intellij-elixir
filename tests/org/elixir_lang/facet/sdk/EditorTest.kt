@@ -29,6 +29,7 @@ import org.elixir_lang.facet.sdks.Configurable
 import org.elixir_lang.facet.sdks.SdksPage
 import org.elixir_lang.sdk.ProcessOutput
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.choice.shown
 import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
@@ -167,6 +168,44 @@ class EditorTest : PlatformTestCase() {
         assertTrue("the page says the version can't be read", versionLineShown(editor, home))
         onEdt { editor.apply() }
         assertEquals(FileUtil.toSystemIndependentName(home), FileUtil.toSystemIndependentName(sdk.homePath!!))
+    }
+
+    fun testTheSameWslHomePickedInItsOtherSpellingKeepsTheVersion() {
+        val home = "IntellijElixirWSLDistribution/opt/erlang"
+        val sdk = onEdt { erlangSdkCopy("WSL Erlang", "//wsl$/$home", version = "27.3.4") }
+        val editor = onEdt { editor(sdk).also { ConfigurableCardPanel.createConfigurableComponent(it) } }
+
+        onEdt { editor.doSetHomePath("//wsl.localhost/$home", sdk.sdkType as SdkType) }
+
+        assertTrue("the version can't be read there now", versionLineShown(editor, "//wsl.localhost/$home"))
+        onEdt { editor.apply() }
+        assertEquals("27.3.4", sdk.versionString)
+    }
+
+    fun testTheSameWslHomePickedInItsOtherSpellingTakesTheVersionReadThere() {
+        val home = "IntellijElixirWSLDistribution/opt/erlang-moved-on"
+        val sdk = onEdt { erlangSdkCopy("WSL Erlang", "//wsl$/$home", version = "27.3.4") }
+        val editor = onEdt { editor(sdk).also { ConfigurableCardPanel.createConfigurableComponent(it) } }
+        SdkVersionsStore.getInstance().setOtpVersion("//wsl.localhost/$home", "28.0.1")
+
+        onEdt { editor.doSetHomePath("//wsl.localhost/$home", sdk.sdkType as SdkType) }
+        onEdt { editor.apply() }
+
+        assertEquals("Erlang 28.0.1", sdk.versionString)
+        onEdt { SdkFixtures.commit(sdk) { versionString = "Erlang 28.1" } }
+        onEdt { editor.apply() }
+        assertEquals("written once", "Erlang 28.1", sdk.versionString)
+    }
+
+    fun testTheSameHomePickedAgainAfterAnUpgradeInPlaceTakesTheVersionReadThere() {
+        val home = SdkFixtures.erlangHomeWithEbin("27", "27.3.4")
+        val sdk = onEdt { erlangSdkCopy("Upgraded Erlang", home, version = "Erlang 27.3.3") }
+        val editor = onEdt { editor(sdk).also { ConfigurableCardPanel.createConfigurableComponent(it) } }
+
+        onEdt { editor.doSetHomePath(home, sdk.sdkType as SdkType) }
+        onEdt { editor.apply() }
+
+        assertEquals("Erlang 27.3.4", sdk.versionString)
     }
 
     fun testAReadableHomeClearsTheLineOnAnUnreadableOne() {
@@ -368,9 +407,9 @@ class EditorTest : PlatformTestCase() {
     private fun pairedInTable(name: String): Pair<Sdk, Sdk> =
         SdkFixtures.pairedInTable(name, add = ::register).also { SdksService.getInstance()!!.resetForTests() }
 
-    /** An Erlang SDK [name] on [home] in the table, and the pages' model's copy of it, built afresh. */
-    private fun erlangSdkCopy(name: String, home: String): ProjectJdkImpl {
-        register(SdkFixtures.erlangSdk(name, home))
+    /** An Erlang SDK [name] on [home], at [version], in the table, and the pages' model's copy of it, built afresh. */
+    private fun erlangSdkCopy(name: String, home: String, version: String = ""): ProjectJdkImpl {
+        register(SdkFixtures.erlangSdk(name, home).also { sdk -> SdkFixtures.commit(sdk) { versionString = version } })
         SdksService.getInstance()!!.resetForTests()
 
         return model().findSdk(name) as ProjectJdkImpl

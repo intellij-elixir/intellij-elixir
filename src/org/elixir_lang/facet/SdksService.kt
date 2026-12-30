@@ -24,8 +24,12 @@ import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkTableChanges.Kind
 import org.elixir_lang.sdk.choice.addTableSdksOn
+import org.elixir_lang.sdk.elixir.SdkPageInDialog
+import org.elixir_lang.sdk.elixir.node
 import org.elixir_lang.sdk.erlang.PairingRepairs
+import org.elixir_lang.sdk.erlang.SdkPageEdits
 import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResolver
+import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData
 import org.jetbrains.annotations.TestOnly
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -229,7 +233,46 @@ class SdksService : Disposable {
         modelChanged()
     }
 
-    /** Runs inside the one write action [followTable] takes for all the copies it refreshes. */
+    /**
+     * Whether [edit], the SDK dialog opened at [sdk], saved. The copies in [dialogSdks], an open Project Structure's, of
+     * [sdk] and of each SDK it changed that had nothing unapplied there, then take what the table holds: that dialog's OK
+     * writes each copy over the table's.
+     */
+    @RequiresEdt
+    internal fun takingSaved(dialogSdks: ProjectSdksModel, sdk: Sdk, edit: () -> Boolean): Boolean {
+        fun asSaved(copy: Sdk) = SdkAdditionalData.unchangedSavedCopy(copy, dialogSdks)
+        val untouched = dialogSdks.projectSdks.filterValues { asSaved(it) && !unappliedOnPage(it, dialogSdks) }
+        if (!edit()) return false
+        for ((other, copy) in untouched) if (other !== sdk && inTable(other) && !asSaved(copy)) takeSaved(dialogSdks, other)
+        // Last: its open page then finds the Erlang SDK it names as saved.
+        takeSaved(dialogSdks, sdk)
+        return true
+    }
+
+    private fun takeSaved(dialogSdks: ProjectSdksModel, sdk: Sdk) {
+        val copy = dialogSdks.projectSdks[sdk] ?: return
+        val previousName = copy.name
+        val list = SdkPageInDialog.getInstance().sdkListOf(dialogSdks, null, copy)
+        val shown = list?.nameOf(copy)
+        val nameTyped = shown != null && (SdkPageEdits.of(dialogSdks, copy)?.typed(shown) ?: (shown != previousName))
+        WriteAction.run<Throwable> { refresh(copy, sdk) }
+        dialogSdks.multicaster.sdkChanged(copy, previousName)
+        if (!nameTyped) list?.rename(copy, copy.name)
+        // A rename alone leaves the page what it last read, which its Apply would write back.
+        list?.resetEditor(copy)
+    }
+
+    /**
+     * Whether [copy]'s page in the dialog over [dialogSdks] holds an edit [copy] doesn't have. The platform's `isModified` also
+     * says so of a home that Apply saved or [takeSaved] wrote, so it is asked only for an SDK whose page isn't the plugin's.
+     */
+    private fun unappliedOnPage(copy: Sdk, dialogSdks: ProjectSdksModel): Boolean {
+        SdkPageEdits.of(dialogSdks, copy)?.let { return it.unapplied }
+        val page = SdkPageInDialog.getInstance().treeOf(dialogSdks)?.let { node(it, copy) }?.configurable ?: return false
+        return page.displayName != copy.name || page.isModified
+    }
+
+    /** Runs inside a write action. */
     private fun refresh(copy: Sdk, original: Sdk) {
         val modificator = copy.sdkModificator
         modificator.name = original.name

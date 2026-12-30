@@ -13,6 +13,7 @@ import com.intellij.openapi.roots.ModuleJdkOrderEntry
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModel
 import com.intellij.openapi.roots.ProjectRootManager
+import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
@@ -24,6 +25,7 @@ import org.elixir_lang.Facet
 import org.elixir_lang.facet.FacetModels
 import org.elixir_lang.reference.resolver.moduleOf
 import org.elixir_lang.sdk.ProcessOutput.isSmallIde
+import org.elixir_lang.sdk.erlang.ElixirPageEdits
 
 /**
  * The result of resolving an Elixir SDK for a module, project, or PSI element.
@@ -64,13 +66,20 @@ object ElixirSdkLookup {
         return ownSdk(module)?.let { resolve(module, it) } ?: ElixirSdkResolution.MissingElixirSdk("")
     }
 
-    /** On IntelliJ IDEA, the Elixir SDK of [rootModel]'s module, over its saved roots or the ones a dialog would save. */
+    /**
+     * On IntelliJ IDEA, the Elixir SDK of [rootModel]'s module, over its saved roots or the ones a dialog would save, with
+     * the Project SDK and the copies of [dialogSdks] where given.
+     */
     @RequiresReadLock
-    fun resolve(rootModel: ModuleRootModel): ElixirSdkResolution {
+    fun resolve(rootModel: ModuleRootModel, dialogSdks: ProjectSdksModel? = null): ElixirSdkResolution {
         val module = rootModel.module
-        ownSdk(rootModel)?.let { return resolve(module, it) }
+        ownSdk(rootModel)?.let { own ->
+            val saved = resolve(module, own)
+            if (dialogSdks == null) return saved
+            return saved.sdk?.let { ElixirPageEdits.copyIn(dialogSdks, it) }?.let(ElixirSdkResolution::Ready) ?: saved
+        }
 
-        val projResolution = resolve(module.project)
+        val projResolution = resolve(module.project, dialogSdks)
         LOG.trace {
             "ElixirSdkLookup.resolve(module='${module.name}'): fell through to project SDK -> " +
                 "'${projResolution.sdk?.name}'"
@@ -103,7 +112,17 @@ object ElixirSdkLookup {
     @RequiresReadLock
     fun ownSdk(rootModel: ModuleRootModel): OwnSdk? = ownElixirEntry(rootModel)?.let { OwnSdk(it.jdkName.orEmpty(), it.jdk) }
 
-    /** The SDK name a module stores for itself, and the table's SDK of that name, or null when the table has none. */
+    /** As [ownSdk], with the SDK [resolve] answers for it: one renamed since its name was stored is still that name's. */
+    @RequiresReadLock
+    fun ownSdkResolved(module: Module): OwnSdk? = ownSdk(module)?.let { resolved(module, it) }
+
+    /** As [ownSdkResolved], of [rootModel], as [ownSdk] reads it. */
+    @RequiresReadLock
+    fun ownSdkResolved(rootModel: ModuleRootModel): OwnSdk? = ownSdk(rootModel)?.let { resolved(rootModel.module, it) }
+
+    private fun resolved(module: Module, own: OwnSdk): OwnSdk = own.copy(sdk = resolve(module, own).sdk)
+
+    /** The SDK name a module stores for itself. */
     data class OwnSdk(val name: String, val sdk: Sdk?)
 
     /** The Elixir SDK [module]'s facet supplies: the one its name means on a small IDE, and null on IntelliJ IDEA. */
@@ -164,6 +183,12 @@ object ElixirSdkLookup {
             else -> ElixirSdkResolution.MissingElixirSdk("")
         }
     }
+
+    /** As [resolve] of [project], or, with [dialogSdks], those of its open Project Structure, the one picked there, applied or not. */
+    @RequiresReadLock
+    fun resolve(project: Project, dialogSdks: ProjectSdksModel?): ElixirSdkResolution =
+        if (dialogSdks == null) resolve(project)
+        else dialogSdks.projectSdk?.takeIf { it.sdkType === Type.instance }?.let(ElixirSdkResolution::Ready) ?: ElixirSdkResolution.MissingElixirSdk("")
 
     /** The SDK a stored [name] the table doesn't hold is renamed to, as the repair will write it. */
     private fun named(name: String): ElixirSdkResolution =

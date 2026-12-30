@@ -78,8 +78,8 @@ internal fun pairingHomes(sdk: Sdk, sdkModel: SdkModel?): Set<String> =
         installationKey(ErlangSdkResolver.getInstance().resolveErlangSdk(sdk, sdkModel)?.homePath),
     )
 
-/** Why a pick of the Elixir SDK [sdk] is refused, or null when it is taken. */
-internal fun pairingRefusal(sdk: Sdk): PairingRefusal? = pairing(sdk) as? PairingRefusal
+/** Why a pick of the Elixir SDK [sdk] is refused, or null when it is taken, with [sdkModel] as [pairing] reads it. */
+internal fun pairingRefusal(sdk: Sdk, sdkModel: SdkModel? = null): PairingRefusal? = pairing(sdk, sdkModel) as? PairingRefusal
 
 // A blank path finds the file system's root.
 private fun home(sdk: Sdk): String? = sdk.homePath?.takeUnless(String::isBlank)

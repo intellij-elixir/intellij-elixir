@@ -57,6 +57,7 @@ import org.elixir_lang.sdk.erlang.ElixirPageEdits
 import org.elixir_lang.sdk.erlang.HomeSetUp
 import org.elixir_lang.sdk.erlang.PairingRepairs
 import org.elixir_lang.sdk.erlang.PluginsNames
+import org.elixir_lang.sdk.erlang.SdkPageEdits
 import org.elixir_lang.sdk.erlang.commitOntoCopy
 import org.elixir_lang.sdk.wsl.wslCompat
 import org.elixir_lang.util.ElixirAppCoroutineService
@@ -180,11 +181,11 @@ class AdditionalDataConfigurable(
         }
     }
 
-    /** The home the SDK editor's home field holds, which the copy takes only at Apply. */
-    private var pendingHome: String? = null
-
     /** The home this page's Model has, or takes at Apply. */
-    private val pageHome: String? get() = pendingHome ?: elixirSdk?.homePath
+    private val pageHome: String? get() = homeSetUp.pendingHome ?: elixirSdk?.homePath
+
+    /** The home the name and the OTP warning last followed: a home picked is reported more than once. */
+    private var homeFollowed: String? = null
 
     /** The rename owed once its homes' versions are read, which [apply] makes itself if it comes first. */
     private var owedFollow: Follow? = null
@@ -200,10 +201,11 @@ class AdditionalDataConfigurable(
 
     override fun setSdk(sdk: Sdk) {
         LOG.debug("[setSdk] Setting Elixir SDK: ${sdk.name} (additionalData=${sdk.sdkAdditionalData?.javaClass?.simpleName})")
-        if (elixirSdk == null) ElixirPageEdits.register(edits)
+        if (elixirSdk == null) SdkPageEdits.register(edits)
         elixirSdk = sdk
         nameWritten = sdk.name
         homeSetUp.stored(sdk)
+        homeFollowed = sdk.homePath
         if (sdk.sdkAdditionalData == null && madeInThisDialog(sdk)) installEmptyPairing(sdk, namedByPlugin = true)
     }
 
@@ -320,8 +322,8 @@ class AdditionalDataConfigurable(
 
     /** [home] is the one the Model takes at Apply: the OTP warning reads it, and the name follows it. */
     private fun homeChanged(home: String) {
-        if (home.isBlank() || wslCompat.pathsEqualWslAware(pageHome, home)) return
-        pendingHome = home
+        if (home.isBlank() || wslCompat.pathsEqualWslAware(homeFollowed, home)) return
+        homeFollowed = home
         updateOtpMismatchWarning()
         followName(erlangSdkField.selectedSdk ?: return)
     }
@@ -404,13 +406,13 @@ class AdditionalDataConfigurable(
         nameWritten = name
     }
 
-    /** This page's edits, for an Erlang SDK's move to read before they reach the copy. */
     private val edits = object : ElixirPageEdits {
         override val model: SdkModel get() = sdkModel
         override val copy: Sdk get() = elixirSdk!!
         override val nameShown: String get() = sdkList(copy)?.nameOf(copy) ?: copy.name
         override fun typed(name: String): Boolean = this@AdditionalDataConfigurable.typed(name)
-        override val pendingHome: String? get() = this@AdditionalDataConfigurable.pendingHome
+        override val unapplied: Boolean get() = nameShown != copy.name || isModified() || homeSetUp.unapplied
+        override val pendingHome: String? get() = homeSetUp.pendingHome
         override val pendingPick: Sdk? get() = erlangSdkField.selectedSdk.takeIf { pairingPicked }
 
         override fun followTo(name: String) {
@@ -507,7 +509,7 @@ class AdditionalDataConfigurable(
     private fun markStored() {
         dropOwedFollow()
         homeSetUp.stored(elixirSdk)
-        pendingHome = null
+        homeFollowed = elixirSdk?.homePath
         pairingPicked = false
         homeMoved = false
         suppressedAsStored = suppressOtpMismatchWarningCheckBox.isSelected
@@ -580,7 +582,7 @@ class AdditionalDataConfigurable(
         otpScope?.cancel()
         otpScope = null
         sdkModel.removeListener(sdkModelListener)
-        ElixirPageEdits.unregister(edits)
+        SdkPageEdits.unregister(edits)
         opened?.let(PairingRepairs.getInstance()::release)
         opened = null
         madeByTheField.clear()

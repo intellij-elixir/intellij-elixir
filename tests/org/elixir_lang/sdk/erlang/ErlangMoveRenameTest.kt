@@ -9,7 +9,6 @@ import com.intellij.openapi.projectRoots.ui.SdkEditor
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.Splitter
 import com.intellij.openapi.util.Disposer
-import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.common.runAll
@@ -20,6 +19,7 @@ import org.elixir_lang.facet.SdksService
 import org.elixir_lang.facet.sdks.SdksPage
 import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.SdkFixtures.asStored
 import org.elixir_lang.sdk.SdkFixtures.inADialog
 import org.elixir_lang.sdk.SdkFixtures.settle
 import org.elixir_lang.sdk.SdkFixtures.showBesideTabs
@@ -509,6 +509,30 @@ class ErlangMoveRenameTest : PlatformTestCase() {
     }
 
     /**
+     * On Settings, P's home typed on the Elixir SDKs page, then its saved one again, then E's move applied on the Erlang
+     * page: nothing of P's waits on its page, so P itself is renamed, which Cancel keeps.
+     */
+    fun testOnSettingsAHomeTypedAndTypedBackLeavesTheSdkToTheMove() {
+        val staged = stageOnSettings()
+        val newHome = asStored(install("26", "26.2.5"))
+        val newName = pluginsName(newHome)
+        val elixirPage = SdksPage(ElixirSdksConfigurable(), pages)
+        val pCopy = SdksPage.copy(staged.p)
+        elixirPage.view(pCopy)
+        for (home in listOf(asStored(elixirInstall("1.19.5", "28")), elixirHome)) {
+            elixirPage.typeHome(pCopy, home)
+            SdkFixtures.waitUntil("P's Name follows $home") { elixirPage.nameShown(pCopy) == nameFor(home, erlangA) }
+        }
+
+        moveOnTheErlangPage(staged.e, newHome)
+        // P2 waits on no page: once it is renamed, so is P.
+        awaitRename(staged.p2!!, "$newName (2)")
+        elixirPage.cancel()
+
+        assertEquals(newName, staged.p.name)
+    }
+
+    /**
      * On Settings, R picked onto E on the Elixir SDKs page and followed there, then E's move applied on the Erlang page
      * before the Elixir SDKs page applies: R takes the name for E's new home.
      */
@@ -685,9 +709,6 @@ class ErlangMoveRenameTest : PlatformTestCase() {
 
     /** The plugin's name for an Elixir SDK at the staged home on the Erlang at [erlangHome]. */
     private fun pluginsName(erlangHome: String): String = nameFor(elixirHome, erlangHome)
-
-    /** [home] as the SDK table stores a home, with `/` on every OS, so it compares equal to what the plugin reads back. */
-    private fun asStored(home: String): String = FileUtil.toSystemIndependentName(home)
 
     /** [ErlangMoveTable.stage]'s table with P2, E of [erlangType] and P marked when [markP], its renames forgotten. */
     private fun stageTable(erlangType: SdkType = ErlangSdkType.instance, markP: Boolean = true): ErlangMoveTable {

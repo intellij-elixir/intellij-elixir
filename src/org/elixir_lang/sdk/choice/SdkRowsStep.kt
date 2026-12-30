@@ -4,12 +4,14 @@ import com.intellij.ide.util.projectWizard.ModuleWizardStep
 import com.intellij.ide.util.projectWizard.WizardContext
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.project.ProjectManager
+import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.ui.ComponentValidator
 import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.toNioPathOrNull
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import org.elixir_lang.sdk.SdkEnvironment
+import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.trust.ProcessStart
 import java.awt.BorderLayout
 import java.awt.event.ItemEvent
@@ -31,6 +33,7 @@ class SdkRowsStep @RequiresEdt internal constructor(
     private val directory: () -> String?,
     private val planned: () -> List<PlannedModule>,
     private val targets: (List<PlannedModule>) -> List<RowTarget> = { it },
+    private val dialogSdks: () -> ProjectSdksModel? = { null },
 ) : ModuleWizardStep() {
     /** The step of a wizard that makes one module, where it creates it. */
     @RequiresEdt
@@ -88,7 +91,7 @@ class SdkRowsStep @RequiresEdt internal constructor(
         rowsDisposable?.let(Disposer::dispose)
         val disposable = Disposer.newDisposable(context.disposable, javaClass.simpleName).also { rowsDisposable = it }
         shown = planned.map { it.name to it.folder }
-        rows = WizardSdkRows(context, directory(), targets(planned), disposable)
+        rows = WizardSdkRows(context, directory(), targets(planned), disposable, dialogSdks())
         panel.removeAll()
         panel.add(rows.sdkRows.rowsPanel, BorderLayout.NORTH)
         panel.revalidate()
@@ -121,6 +124,7 @@ class SdkRowsStep @RequiresEdt internal constructor(
             directory = directory::get,
             planned = { plannedAt(modules.get()) },
             targets = { topLevelTargets(context.project, it) },
+            dialogSdks = { context.project?.let(SdkPageInDialog.getInstance()::projectStructureOf)?.sdks },
         )
 
         private fun plannedAt(modules: Map<Path, String>): List<PlannedModule> =
@@ -131,18 +135,19 @@ class SdkRowsStep @RequiresEdt internal constructor(
 /**
  * The rows [context]'s wizard asks with, for [targets], over the table's Elixir SDKs that run where
  * [directory] is: a Project SDK row when the wizard makes the project, else none, the modules inheriting the open
- * project's Elixir SDK, if it has one that runs there. They go with [parent].
+ * project's Elixir SDK, as [InheritedSdk] reads it with [dialogSdks], if it has one that runs there. They go with [parent].
  */
 internal class WizardSdkRows @RequiresEdt constructor(
     context: WizardContext,
     directory: String?,
     targets: List<RowTarget>,
     parent: Disposable,
+    dialogSdks: ProjectSdksModel? = null,
 ) {
     val sdkRows = SdkRows(
         context.project ?: ProjectManager.getInstance().defaultProject,
         targetOf(directory),
-        if (context.project == null) ProjectSdkRow() else InheritedSdk,
+        if (context.project == null) ProjectSdkRow() else InheritedSdk(dialogSdks),
         targets,
         startOf = { ProcessStart.of(context.project, it) },
         parent,

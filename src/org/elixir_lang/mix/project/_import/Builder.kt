@@ -119,6 +119,7 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkRows {
     ): List<Module> {
         val held = HeldModules.of(project, moduleModel)
         val there = ReadAction.computeBlocking<ModulesThere, Throwable> { held.there(myMissingModuleFiles) }
+        val modulesThere = byFolder(held)
         val apps = mySelectedOtpApps.filterNot { there.leavesOut(it.root) }
         val modules = makeModules(project, apps, there, moduleModel, myProjectRoot)
         // The unticked apps too, so no later open makes them modules. A ticked one that has gone is new if it comes back.
@@ -127,7 +128,7 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkRows {
 
         // With none still to come, Project Structure's OK has no module of this import to add, so none to save its settings with.
         val saves = moduleModel == null || !modules.all(::isInProject)
-        plannedSdks?.writeByFolder(project, byFolder(HeldModules(modules)), withOptIns = saves)
+        plannedSdks?.writeByFolder(project, byFolder(HeldModules(modules)), withOptIns = saves, modulesThere)
         if (saves) onceInProject(project, modules) { ModuleShape.getInstance().projectSettings(project) }
 
         return modules

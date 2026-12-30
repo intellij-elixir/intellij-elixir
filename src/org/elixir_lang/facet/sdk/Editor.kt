@@ -45,6 +45,7 @@ import java.util.*
 import javax.swing.JComponent
 import javax.swing.JLabel
 import javax.swing.JPanel
+import org.elixir_lang.sdk.erlang.pendingHome
 import org.elixir_lang.sdk.erlang_dependent.AdditionalDataConfigurable as ElixirAdditionalDataConfigurable
 import org.elixir_lang.sdk.wsl.wslCompat
 import org.elixir_lang.util.ElixirAppCoroutineService
@@ -154,6 +155,8 @@ class Editor(private val sdkModel: SdkModel, private val history: History, priva
 
     override fun isModified(): Boolean =
         awaitingModelApply ||
+                // `refresh` unmarks path lists that hold what the copy does.
+                _versionString != null ||
                 name != initialName ||
                 !Objects.equals(
                     FileUtil.toSystemIndependentName(home),
@@ -171,14 +174,16 @@ class Editor(private val sdkModel: SdkModel, private val history: History, priva
         val sdkModificator = sdk.sdkModificator
         // The model refuses an empty or duplicate name.
         sdkModificator.name = name
-        if (!FileUtil.pathsEqual(home, sdk.homePath ?: "")) {
-            sdkModificator.versionString = _versionString
+        val versionRead = _versionString
+        if (versionRead != null || pendingHome(home, sdk) != null) {
+            sdkModificator.versionString = versionRead
         }
         sdkModificator.homePath = FileUtil.toSystemDependentName(home)
 
         sdkPathEditorByOrderRootType.values.forEach { pathEditor -> pathEditor.apply(sdkModificator) }
 
         ApplicationManager.getApplication().runWriteAction { sdkModificator.commitChanges() }
+        _versionString = null
 
         additionalDataConfigurable.forEach(AdditionalDataConfigurable::apply)
         awaitingModelApply = true
@@ -390,8 +395,7 @@ class Editor(private val sdkModel: SdkModel, private val history: History, priva
         override fun setSdkAdditionalData(data: SdkAdditionalData) = throw UnsupportedOperationException()
 
         override fun getRoots(rootType: OrderRootType): Array<VirtualFile> =
-            sdkPathEditorByOrderRootType[rootType]?.roots
-                ?: throw IllegalStateException("no editor for root type $rootType")
+            sdkPathEditorByOrderRootType[rootType]?.roots ?: VirtualFile.EMPTY_ARRAY
 
         override fun addRoot(root: VirtualFile, rootType: OrderRootType) =
             sdkPathEditorByOrderRootType[rootType]!!.addPaths(root)

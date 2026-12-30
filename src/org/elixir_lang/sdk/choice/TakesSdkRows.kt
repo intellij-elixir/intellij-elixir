@@ -4,6 +4,8 @@ import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.util.concurrency.annotations.RequiresEdt
+import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
+import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import java.nio.file.Path
 
@@ -24,28 +26,43 @@ class PlannedSdks internal constructor(
      * Writes the project SDK and, for a wizard with one module's row, that row's pick to each of [modules]; and [optIns].
      */
     @RequiresEdt
-    internal fun writeTo(project: Project, modules: List<Module>) =
-        write(project, picks.values.singleOrNull()?.let { pick -> modules.associateWith { pick } }.orEmpty(), emptyMap(), withOptIns = true)
-
-    /**
-     * Writes the project SDK and each row's pick to the one of [modules], by the folder each was made in, planned there; what
-     * an umbrella's module then has to each of its apps; and [optIns], unless told not to.
-     */
-    @RequiresEdt
-    fun writeByFolder(project: Project, modules: Map<Path, Module>, withOptIns: Boolean) {
-        val rows = picks.mapNotNull { (planned, pick) -> modules[planned.folder]?.let { it to pick } }.toMap().toMutableMap()
-        val apps = mutableMapOf<Module, List<Module>>()
-        for ((folder, folders) in appFolders) {
-            val umbrella = modules[folder] ?: continue
-            val made = folders.mapNotNull(modules::get)
-            // A new module reads as inheriting, so `writeAnswer` would find nothing to copy from an umbrella that inherits.
-            if (rows[umbrella] is RowPick.Own) apps[umbrella] = made else made.associateWithTo(rows) { RowPick.Inherit }
-        }
-        write(project, rows, apps, withOptIns)
+    internal fun writeTo(project: Project, modules: List<Module>) {
+        val rows = picks.values.singleOrNull()?.let { pick -> modules.associateWith { pick } }.orEmpty()
+        writeAnswer(project, SdkRowsAnswer(projectSdk, rows, optIns))
     }
 
-    private fun write(project: Project, rows: Map<Module, RowPick>, apps: Map<Module, List<Module>>, withOptIns: Boolean) =
-        writeAnswer(project, SdkRowsAnswer(projectSdk, rows, optIns.takeIf { withOptIns }, apps))
+    /**
+     * Writes the project SDK and each row's pick to the one of [modules], by the folder each was made in, planned there; to each
+     * of an umbrella's apps what its module, one of [modules] or of those that were [there], then has, unless Project
+     * Structure's OK gives it, or its row's pick with no module there; and [optIns], unless told not to.
+     */
+    @RequiresEdt
+    @JvmOverloads
+    fun writeByFolder(project: Project, modules: Map<Path, Module>, withOptIns: Boolean, there: Map<Path, Module> = emptyMap()) {
+        val picked = picks.mapKeys { (planned) -> planned.folder }
+        val rows = picked.mapNotNull { (folder, pick) -> modules[folder]?.let { it to pick } }.toMap().toMutableMap()
+        val apps = mutableMapOf<Module, List<Module>>()
+        val structure = SdkPageInDialog.getInstance().projectStructureOf(project)
+        for ((folder, folders) in appFolders) {
+            val made = folders.mapNotNull(modules::get)
+            val umbrella = modules[folder] ?: there[folder]
+            if (umbrella == null) {
+                // Its Mix project was deleted after the rows were shown.
+                picked[folder]?.let { pick -> made.associateWithTo(rows) { pick } }
+                continue
+            }
+            // A new module reads as inheriting, so `writeAnswer` finds nothing to copy from an umbrella that inherits.
+            made.associateWithTo(rows) { RowPick.Inherit }
+            // Its OK gives an app that names no SDK what an Elixir umbrella has by then, and takes a name for the app's own pick.
+            if (structure?.isElixirModule(umbrella) == true) continue
+            // One module may hold several umbrellas, each at a content root of its own.
+            apps[umbrella] = apps[umbrella].orEmpty() + made
+        }
+        writeAnswer(project, SdkRowsAnswer(projectSdk, rows, optIns.takeIf { withOptIns }, apps)) { umbrella ->
+            // As the app's row showed it.
+            structure?.rootModel(umbrella)?.let(ElixirSdkAssignment::entryResolved) ?: ElixirSdkAssignment.entry(umbrella)
+        }
+    }
 }
 
 /** A builder that takes what a wizard's rows gave and writes it once it has made the modules. */
