@@ -2264,7 +2264,7 @@ internal class ProjectModules(private val project: Project) {
         private fun ended(expansion: FileExpansion, atom: String): ExpansionResult? =
             results(expansion).lastOrNull { it.module == atom && it.ended.endsRun }
 
-        /** The bytes the clause cache may retain, apart from the answers' own bound. */
+        /** The bytes the clause cache may hold strongly, apart from the answers' own bound. */
         private const val CLAUSE_BOUND = 64L shl 20
 
         private val REACHED_ENVS = listOf("dev", "test", "prod")
