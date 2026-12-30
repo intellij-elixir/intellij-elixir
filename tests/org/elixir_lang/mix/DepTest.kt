@@ -218,11 +218,12 @@ class DepTest : PlatformTestCase() {
         assertEquals(Dep.Type.LIBRARY, deps.single()?.type)
     }
 
-    /** A dependency's `in_umbrella:` dep is an app of that dependency's umbrella, never a module of this project. */
-    fun testAnInUmbrellaDepOfADepIsDropped() {
+    /** A dependency's `in_umbrella:` dep is an app beside it in its umbrella, never a module of this project. */
+    fun testAnInUmbrellaDepOfADepIsItsSibling() {
         val (deps, _) = depsFrom("{:a, in_umbrella: true}", isDependency = true)
 
-        assertNull(deps.single())
+        assertEquals(Dep("a", "../a", fetched = false), deps.single())
+        assertEquals(Dep.Type.LIBRARY, deps.single()?.type)
     }
 
     /** `Mix.SCM.Path` takes a written `path:` before `in_umbrella:`, so a dependency's dep is fetched from it. */

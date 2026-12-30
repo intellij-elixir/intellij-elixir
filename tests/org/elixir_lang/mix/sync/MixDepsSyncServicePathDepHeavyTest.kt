@@ -66,6 +66,24 @@ class MixDepsSyncServicePathDepHeavyTest : HeavyTestCase() {
         assertEquals("web's module dependencies", emptyList<String>(), moduleEntriesOf(web))
     }
 
+    fun testADepsOwnInUmbrellaDepIsBuiltByTheTopProject() {
+        layOut(
+            mapOf(
+                "a/mix.exs" to app("a", "{:web, path: \"../umb/apps/web\"}"),
+                "umb/mix.exs" to UMBRELLA_MIX_EXS,
+                "umb/apps/web/mix.exs" to app("web", "{:core, in_umbrella: true}"),
+                "umb/apps/core/mix.exs" to app("core"),
+            ),
+            "umb/apps/web/lib", "umb/apps/core/lib", "a/_build/dev/lib/web/ebin", "a/_build/dev/lib/core/ebin",
+        )
+        val (a) = modules("a")
+
+        sync(SyncRequest.All)
+
+        assertContainsElements(libraryEntriesOf(a), library("a", "core"))
+        assertRoots(library("a", "core"), "umb/apps/core/lib", "a/_build/dev/lib/core/ebin")
+    }
+
     // The layouts
 
     /** `a/` and `b/`, each depending on `../shared` and having built it. */

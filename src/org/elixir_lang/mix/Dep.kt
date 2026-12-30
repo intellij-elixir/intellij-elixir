@@ -174,10 +174,8 @@ data class Dep(val application: String, val path: String, val fetched: Boolean, 
 
             return when {
                 hasGitScm -> Dep(application, listOfNotNull("deps/$application", sparse, subdir).joinToString("/"), fetched = true)
-                // An `in_umbrella:` dep of a dependency is an app of *that* umbrella, never a module
-                // of this project, so only a written `path:` wires it here.
-                inUmbrella && isDependency -> path?.let { Dep(application, it, fetched = false) }
-                inUmbrella -> Dep(application, path ?: "../$application", fetched = false, Type.MODULE)
+                inUmbrella ->
+                    Dep(application, path ?: "../$application", fetched = false, if (isDependency) Type.LIBRARY else Type.MODULE)
                 else -> Dep(application, path ?: "deps/$application", fetched = path == null)
             }
         }

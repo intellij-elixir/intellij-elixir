@@ -637,17 +637,17 @@ class TransitiveResolutionTest : PlatformTestCase() {
         assertNotReachedInsideADep("{:jason, \">= 0.0.0\", optional: true, only: [:prod]}")
     }
 
-    /**
-     * An `in_umbrella:` dep inside a third-party dependency is an app of *that* umbrella and can
-     * never be a module of this project. Left reachable it becomes an invalid module order entry in
-     * the user's `.iml`, which is what a `subdir:` monorepo dep would otherwise produce.
-     */
     fun testInUmbrellaDepIsReachedAtProjectPositions() {
         assertReachedAtProjectPositions("{:sib, in_umbrella: true}", "sib")
     }
 
-    fun testInUmbrellaDepOfADepIsNotReached() {
-        assertNotReachedInsideADep("{:sib, in_umbrella: true}")
+    /** `cachex`'s `in_umbrella:` dep is the folder beside `cachex`, whose own deps are then reached too. */
+    fun testInUmbrellaDepOfADepIsReachedBesideIt() {
+        val root = mixProject("sibling", "{:cachex, \">= 0.0.0\"}")
+        mixProject("sibling/deps/cachex", "{:sib, in_umbrella: true}")
+        mixProject("sibling/deps/sib", "{:jumper, \">= 0.0.0\"}")
+
+        assertEquals(setOf("cachex", "sib", "jumper"), applicationsFrom(root))
     }
 
     // -----------------------------------------------------------------
