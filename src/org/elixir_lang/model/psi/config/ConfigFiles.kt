@@ -124,6 +124,9 @@ object ConfigFiles {
         val runtime: VirtualFile? get() = file.parent.findChild(RUNTIME_CONFIG)
     }
 
+    /** Whether a file named [name], beside a config file, is one that runs where the app starts. */
+    fun runsAtStart(name: String): Boolean = name == RUNTIME_CONFIG || name == RELEASES_CONFIG
+
     /**
      * Each config file there is that a content `mix.exs` file's `config_path:` names, by path, each with the nearest
      * `mix.exs` above it that names it, else the first by path.
@@ -221,6 +224,9 @@ object ConfigFiles {
 
     /** The config file, beside the config file, that runs where the app starts. */
     private const val RUNTIME_CONFIG = "runtime.exs"
+
+    /** The deprecated config file, beside the config file, that a release runs where the app starts. */
+    private const val RELEASES_CONFIG = "releases.exs"
 
     /** Stands for an interpolation's text in a path. */
     private const val INTERPOLATED = '\u0000'

@@ -1265,7 +1265,11 @@ internal class ProjectModules(private val project: Project) {
         }
     }
 
-    /** The environments [config] is read in: `:dev`, `:test` and `:prod`. */
+    /**
+     * The environments [config] is read in: `:dev`, `:test` and `:prod`, then the project's own, by name: each `<env>.exs`
+     * beside the config file, but for the files a start runs, that the read under `<env>` reaches, where every other read
+     * finishes without reaching it.
+     */
     @RequiresReadLock
     fun environments(config: ConfigFiles.ConfigFile, inputs: Inputs): List<ConfigEnvironment> {
         val mixExs = config.mixExs
@@ -1273,10 +1277,27 @@ internal class ProjectModules(private val project: Project) {
             val build = buildRead(mixExs, config.written, env, BuildTarget.HOST, inputs, Stamps()) { evaluated(it, Stamps()) {} }
             val table = build!!.table
 
-            ConfigEnvironment(env, table, table.files.asReversed().mapNotNull(mixExs.fileSystem::findFileByPath))
+            table to ConfigEnvironment(env, table, table.files.asReversed().mapNotNull(mixExs.fileSystem::findFileByPath))
         }
+        val reached = REACHED_ENVS.map(read)
+        val environments = reached.map { it.second }
+        if (reached.any { (table, _) -> table.finished() == null }) return environments
 
-        return REACHED_ENVS.map(read)
+        val imported = environments.flatMapTo(HashSet()) { it.files }
+        val candidates = config.file.parent.children
+            .filter {
+                !it.isDirectory && ConfigFiles.isConfig(it.name) && !ConfigFiles.runsAtStart(it.name) &&
+                    it != config.file && it !in imported && it.nameWithoutExtension !in REACHED_ENVS
+            }
+            .sortedBy { it.nameWithoutExtension }
+            .map { it to read(it.nameWithoutExtension) }
+
+        return environments + candidates
+            .filter { (file, own) ->
+                file in own.second.files &&
+                    candidates.all { (_, other) -> other === own || other.first.finished() != null && file !in other.second.files }
+            }
+            .map { it.second.second }
     }
 
     /** [reachedConfigFiles] where each table it reads is held, else `null`; this evaluates nothing. */

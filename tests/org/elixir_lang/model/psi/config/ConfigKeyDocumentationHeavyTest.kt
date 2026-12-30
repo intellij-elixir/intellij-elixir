@@ -46,6 +46,8 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
             not set in config
             prod
             not set in config
+            staging
+            not set in config
             """,
             READS to "compile_env(:my_app, :dev_<caret>routes)",
         )
@@ -83,6 +85,9 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
             prod
             [daily: 10, hourly: 2]
             config/config.exs:3
+            staging
+            [daily: 10, hourly: 2]
+            config/config.exs:3
             """
 
         assertDocumentation(expected, READS to "get_env(:my_app, :lim<caret>its)")
@@ -106,6 +111,9 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
             prod
             [pool_size: 10]
             config/config.exs:4
+            staging
+            [pool_size: 10]
+            config/config.exs:4
             """.trimIndent()
         assertPages(repo, "Stores what the app keeps.", READS to "get_env(:my_app, MyApp.Re<caret>po)")
         assertPages(repo, "Stores what the app keeps.", "config/config.exs" to "MyApp.Re<caret>po, pool_size: 10")
@@ -122,6 +130,9 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
             prod
             [size: 1]
             config/config.exs:12
+            staging
+            [size: 1]
+            config/config.exs:12
             """.trimIndent()
         assertPages(cache, "Keeps what was asked for.", READS to "get_env(:my_app, :my_app_ca<caret>che)")
     }
@@ -132,7 +143,7 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
         val row = "not known\nconfig/config.exs:5 System.get_env(\"MY_APP_TOKEN\")"
 
         assertDocumentation(
-            "config :my_app, :token\ndev\n$row\ntest\n$row\nprod\n$row",
+            "config :my_app, :token\ndev\n$row\ntest\n$row\nprod\n$row\nstaging\n$row",
             READS to "get_env(:my_app, :tok<caret>en)",
         )
     }
@@ -143,7 +154,7 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
         val row = "\"hello\"\nconfig/config.exs:3"
 
         assertDocumentation(
-            "config :my_app, :greeting\ndev\n$row\ntest\n$row\nprod\n$row\n" +
+            "config :my_app, :greeting\ndev\n$row\ntest\n$row\nprod\n$row\nstaging\n$row\n" +
                 "when the app starts\n" +
                 "config/runtime.exs:4 System.fetch_env!(\"GREETING\") in if config_env() == :prod",
             READS to "get_env(:my_app, :greet<caret>ing)",
@@ -162,6 +173,8 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
             true
             config/config.exs:8 in if config_env() == :test
             prod
+            not set in config
+            staging
             not set in config
             """,
             READS to "get_env(:my_app, :sand<caret>box)",
@@ -187,9 +200,26 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
             prod
             not known
             config/config.exs:3 3
-            other lines
+            staging
+            7
+            config/config.exs:3
             config/staging.exs:3
             """,
+            READS to "def retries, do: Application.fetch_env!(:my_app, :ret<caret>ries)",
+        )
+    }
+
+    fun testAFileThatIsNoEnvironment() {
+        fixture()
+        write("config/config.exs", read("config/config.exs").replace("\"#{config_env()}.exs\"", "\"dev.exs\""))
+        write("config/notes.exs", "import Config\n\nconfig :my_app, retries: 1\n")
+        write("config/releases.exs", "import Config\n\nconfig :my_app, retries: 2\n")
+
+        val row = "5\nconfig/config.exs:3\nconfig/dev.exs:4"
+
+        assertDocumentation(
+            "config :my_app, :retries\ndev\n$row\ntest\n$row\nprod\n$row\n" +
+                "other lines\nconfig/notes.exs:3\nconfig/prod.exs:3\nconfig/releases.exs:3\nconfig/staging.exs:3",
             READS to "def retries, do: Application.fetch_env!(:my_app, :ret<caret>ries)",
         )
     }
@@ -353,6 +383,62 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
         assertEquals(before, after)
     }
 
+    fun testAnImportThatMayHaveRun() {
+        fixture()
+        write(
+            "config/dev.exs",
+            read("config/dev.exs") + "import_config System.get_env(\"MY_APP_SECRETS\") || \"dev.secret.exs\"\n",
+        )
+        write("config/dev.secret.exs", "import Config\n\nconfig :my_app, retries: 99\n")
+
+        assertDocumentation(
+            """
+            config :my_app, :retries
+            dev
+            not known
+            config/config.exs:3 3
+            config/dev.exs:4 5
+            test
+            3
+            config/config.exs:3
+            prod
+            10
+            config/config.exs:3
+            config/prod.exs:3
+            other lines
+            config/dev.secret.exs:3
+            config/staging.exs:3
+            """,
+            READS to "def retries, do: Application.fetch_env!(:my_app, :ret<caret>ries)",
+        )
+    }
+
+    fun testAFileDevImportsIsNotReadAsAnEnvironment() {
+        fixture()
+        write("config/dev.exs", read("config/dev.exs") + "import_config \"dev.secret.exs\"\n")
+        // Read as an environment of its own, this file would import one that can't be told.
+        write(
+            "config/dev.secret.exs",
+            "import Config\n\nif config_env() != :dev, do: import_config(System.get_env(\"MY_APP_SECRETS\") || \"other.exs\")\n",
+        )
+
+        assertDocumentation(RETRIES, READS to "def retries, do: Application.fetch_env!(:my_app, :ret<caret>ries)")
+    }
+
+    fun testAFileAnEnvironmentImports() {
+        fixture()
+        write("config/staging.exs", read("config/staging.exs") + "import_config \"staging.secret.exs\"\n")
+        write("config/staging.secret.exs", "import Config\n\nconfig :my_app, retries: 8\n")
+
+        assertDocumentation(
+            RETRIES.replace(
+                "staging\n7\nconfig/config.exs:3\nconfig/staging.exs:3",
+                "staging\n8\nconfig/config.exs:3\nconfig/staging.exs:3\nconfig/staging.secret.exs:3",
+            ),
+            READS to "def retries, do: Application.fetch_env!(:my_app, :ret<caret>ries)",
+        )
+    }
+
     fun testALineInElse() {
         fixture(configEnd = "if config_env() == :prod do\n  config :my_app, mode: :live\nelse\n  config :my_app, mode: :local\nend\n")
         write("lib/mode.ex", "defmodule Mode do\n  def mode, do: Application.get_env(:my_app, :mode)\nend\n")
@@ -361,7 +447,7 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
         val local = ":local\n$inThen\n$inElse"
 
         assertDocumentation(
-            "config :my_app, :mode\ndev\n$local\ntest\n$local\nprod\n:live\n$inThen\n$inElse",
+            "config :my_app, :mode\ndev\n$local\ntest\n$local\nprod\n:live\n$inThen\n$inElse\nstaging\n$local",
             "lib/mode.ex" to "get_env(:my_app, :mo<caret>de)",
         )
     }
@@ -374,7 +460,7 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
         val lines = "config/config.exs:13 in case config_env(), :dev\nconfig/config.exs:14 in case config_env(), _"
 
         assertDocumentation(
-            "config :my_app, :level\ndev\n:debug\n$lines\ntest\n:info\n$lines\nprod\n:info\n$lines",
+            "config :my_app, :level\ndev\n:debug\n$lines\ntest\n:info\n$lines\nprod\n:info\n$lines\nstaging\n:info\n$lines",
             "lib/level.ex" to "get_env(:my_app, :lev<caret>el)",
         )
     }
@@ -393,6 +479,8 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
             prod
             true
             config/config.exs:12 in if config_env() == :prod
+            staging
+            not set in config
             """,
             "lib/cached.ex" to "get_env(:my_app, :ca<caret>che)",
         )
@@ -412,6 +500,8 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
             not set in config
             prod
             not set in config
+            staging
+            not set in config
             """,
             "lib/nest.ex" to "get_env(:my_app, :nes<caret>ted)",
         )
@@ -423,7 +513,7 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
         val row = ":a\nconfig/config.exs:12 in fn name"
 
         assertDocumentation(
-            "config :my_app, :each\ndev\n$row\ntest\n$row\nprod\n$row",
+            "config :my_app, :each\ndev\n$row\ntest\n$row\nprod\n$row\nstaging\n$row",
             "lib/each.ex" to "get_env(:my_app, :ea<caret>ch)",
         )
     }
@@ -434,7 +524,7 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
         val row = "5\nconfig/config.exs:12\nMay also set it:\nconfig/config.exs:14"
 
         assertDocumentation(
-            "config :my_app, :workers\ndev\n$row\ntest\n$row\nprod\n$row",
+            "config :my_app, :workers\ndev\n$row\ntest\n$row\nprod\n$row\nstaging\n$row",
             "lib/workers.ex" to "get_env(:my_app, :work<caret>ers)",
         )
         assertDocumentation(
@@ -449,6 +539,8 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
             not set in config
             prod
             not set in config
+            staging
+            not set in config
             """,
             READS to "compile_env(:my_app, :dev_<caret>routes)",
         )
@@ -456,7 +548,7 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
         write("config/runtime.exs", read("config/runtime.exs") + "opts = [workers: 5]\nconfig :my_app, opts\n")
 
         assertDocumentation(
-            "config :my_app, :workers\ndev\n$row\ntest\n$row\nprod\n$row\n" +
+            "config :my_app, :workers\ndev\n$row\ntest\n$row\nprod\n$row\nstaging\n$row\n" +
                 "when the app starts\nMay also set it:\nconfig/runtime.exs:7",
             "lib/workers.ex" to "get_env(:my_app, :work<caret>ers)",
         )
@@ -471,7 +563,7 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
         val row = "1\nconfig/config.exs:12\nMay also set it:\nconfig/config.exs:14 in if config_env() == :prod"
 
         assertDocumentation(
-            "config :my_app, :workers\ndev\n$row\ntest\n$row\nprod\n$row",
+            "config :my_app, :workers\ndev\n$row\ntest\n$row\nprod\n$row\nstaging\n$row",
             "lib/workers.ex" to "get_env(:my_app, :work<caret>ers)",
         )
     }
@@ -486,7 +578,7 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
         assertEquals(
             listOf(
                 RETRIES,
-                "config :other_app, :retries\ndev\n$one\ntest\n$one\nprod\n$one",
+                "config :other_app, :retries\ndev\n$one\ntest\n$one\nprod\n$one\nstaging\n$one",
             ).sorted(),
             pages,
         )
@@ -623,7 +715,9 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
             10
             config/config.exs:3
             config/prod.exs:3
-            other lines
+            staging
+            7
+            config/config.exs:3
             config/staging.exs:3
             """.trimIndent()
     }
