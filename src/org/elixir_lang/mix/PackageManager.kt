@@ -20,6 +20,10 @@ private val ANSI_REGEX = Regex("\u001B\\[[;\\d]*m")
 
 private fun String.stripColor(): String = replace(ANSI_REGEX, "")
 
+/** What a failed `mix` said: its error output, else its other output, without colours; null when it said nothing. */
+internal fun ProcessOutput.mixMessage(): String? =
+    listOf(stderr, stdout).map { it.stripColor().trim() }.firstOrNull(String::isNotEmpty)
+
 internal class PackageManager : org.elixir_lang.PackageManager {
     override val fileName: String = org.elixir_lang.mix.Project.MIX_EXS
     override fun depGatherer(): DepGatherer = org.elixir_lang.mix.DepGatherer()
@@ -55,10 +59,7 @@ internal class PackageManager : org.elixir_lang.PackageManager {
             }
 
             if (output.exitCode != 0) {
-                val message = output.stderr.stripColor().trim().ifEmpty {
-                    output.stdout.stripColor().trim().ifEmpty { "mix deps failed" }
-                }
-                return DepsStatusResult.Error(message)
+                return DepsStatusResult.Error(output.mixMessage() ?: "mix deps failed")
             }
 
             val status = MixDepsStatusParser.parse(output.stdout)
