@@ -9,6 +9,7 @@ import com.intellij.openapi.roots.ModifiableRootModel
 import com.intellij.openapi.roots.ModuleOrderEntry
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.psi.PsiDocumentManager
@@ -23,14 +24,23 @@ import com.intellij.testFramework.IndexingTestUtil
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.NameArity
 import org.elixir_lang.beam.BeamLibraryFixture
+import org.elixir_lang.code_insight.completion.parameterTail
+import org.elixir_lang.code_insight.completion.shownLookup
+import org.elixir_lang.code_insight.completion.shownLookupStrings
+import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
+import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.documentation.compiledModules
+import org.elixir_lang.expander.ExpanderSourceRows.locationOf
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.project.mixExsReturning
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
+import org.elixir_lang.model.psi.config.caret
 import org.elixir_lang.notification.setup_sdk.Provider
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.isLoaded
+import org.elixir_lang.psi.loads
 import org.elixir_lang.reference.Resolver
 import org.elixir_lang.reference.resolver.moduleOf
 import org.elixir_lang.reference.resolver.narrowedScope
@@ -38,6 +48,9 @@ import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.sdk
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.TimeUnit
 import org.elixir_lang.mix.Project as MixProject
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
 
@@ -149,6 +162,88 @@ class DependencyInContentTest : LegSdkFixtureTestCase() {
         assertEquals("$name's module and SDK", "shared" to sdk.name, module?.name to resolution.sdk?.name)
     }
 
+    fun testAColdGoToLandsInAChosenSourceOutsideEveryModule() = assertAColdGoToLands("shared.ex:2", Layout.SOURCES_ONLY)
+    fun testAColdGoToLandsInAChosenSourceInContent() = assertAColdGoToLands("shared.ex:2", Layout.CONTENT)
+    fun testAColdGoToLandsInAChosenSourceInASourceRoot() = assertAColdGoToLands("shared.ex:2", Layout.SOURCE)
+    fun testAColdGoToLandsInAChosenSourceInItsConsumersContent() = assertAColdGoToLands("foo.ex:2", Layout.INSIDE)
+
+    fun testAColdGoToLandsInAChosenBuild() {
+        layOut(Layout.BUILT)
+
+        assertEquals(listOf("shared.ex"), coldGoTo("Shared.hel<caret>lo()").map { it.substringBefore(':') })
+    }
+
+    /** Elixir loads the build, which doesn't define it. */
+    fun testAColdGoToFindsNothingOnlyAnUnloadedSourceDefines() {
+        layOut(Layout.BUILT, "defmodule A do\n  use Missing\n  def call, do: Shared.only_in_source()\nend\n")
+
+        assertEquals(emptyList<String>(), coldGoTo("Shared.only_in<caret>_source()"))
+    }
+
+    /** Its module is loaded from the build, yet a source open in the editor finds its own functions. */
+    fun testAColdGoToInAnUnloadedSourceFindsItsOwnFunction() {
+        val source = unloadedSource("  def only_in_source, do: 1\n  def again, do: only_in_source()\n")
+
+        assertEquals(listOf("shared.ex:3"), coldGoTo("again, do: only_in<caret>_source()", source))
+    }
+
+    fun testAColdGoToInADiffsCopyOfAnUnloadedSourceFindsItsOwnFunction() {
+        unloadedSource("  def only_in_source, do: 1\n  def again, do: only_in_source()\n")
+        val diffCopy = diffCopyOf(psi("shared/lib/shared.ex")).viewProvider.virtualFile
+
+        assertEquals(listOf("shared.ex:3"), coldGoTo("again, do: only_in<caret>_source()", diffCopy))
+    }
+
+    /** The build has `hello/0`, which the source writes with a default. */
+    fun testCompletionInAnUnloadedSourceOffersItsOwnFunctionOnce() {
+        val source = unloadedSource("  def hello(greeting \\\\ nil), do: greeting\n  def again, do: hel\n")
+        enableExpander(testRootDisposable)
+        myFixture.caret(source, "again, do: hel<caret>\n")
+
+        val offered = myFixture.shownLookup().items.filter { it.lookupString == "hello" }
+        assertEquals(listOf("(greeting \\\\ nil)"), offered.map(::parameterTail))
+    }
+
+    /** `shared.ex`, holding [definitions] past a `use` that isn't found, where Elixir loads the build made before it. */
+    private fun unloadedSource(definitions: String): VirtualFile {
+        layOut(Layout.BUILT)
+        val source = vf("shared/lib/shared.ex")
+        WriteAction.runAndWait<Throwable> { VfsUtil.saveText(source, "defmodule Shared do\n  use Missing\n${definitions}end\n") }
+        settle()
+
+        return source
+    }
+
+    fun testAColdGoToOfAnSdksFunctionLandsOnce() {
+        layOut(Layout.SOURCE)
+        attachSdkSources(module)
+
+        // One clause in every Elixir version: each clause is a target.
+        assertEquals(listOf("list.ex"), coldGoTo("List.flat<caret>ten([1])").map { it.substringBefore(':') })
+    }
+
+    fun testCompletionPastAnUnfoundUseOffersADependencysFunctionOutsideEveryModule() = assertCompletionOffersHello(Layout.SOURCES_ONLY)
+    fun testCompletionPastAnUnfoundUseOffersADependencysFunctionInASourceRoot() = assertCompletionOffersHello(Layout.UNBUILT)
+
+    fun testCompletionPastAnUnfoundUseOffersNothingOnlyAnUnloadedSourceDefines() =
+        assertDoesntContain(offeredPastAnUnfoundUse(Layout.BUILT, "only_in"), "only_in_source")
+
+    /** Loading its tree is most of what a completion over many dependencies would cost. */
+    fun testCompletionPastAnUnfoundUseLoadsNoTreeOfAnUnloadedSource() {
+        layOut(Layout.BUILT, "defmodule A do\n  use Missing\n  def call, do: only_in\nend\n")
+        enableExpander(testRootDisposable)
+        myFixture.caret(vf(CALLER_FILE), "do: only_in<caret>\n")
+        // Writing the files leaves them for the expander's names tracker, which parses them at its next read.
+        read { ModuleNamesTracker.getInstance(project).modificationCount }
+        dropPsi(project)
+        val source = vf("shared/lib/shared.ex")
+        assertFalse("shared.ex is let go", isLoaded(project, source))
+
+        val (_, loaded) = loads(project) { myFixture.shownLookupStrings() }
+
+        assertDoesntContain(loaded, source)
+    }
+
     fun testASourceInContentIsItsBeamsCopy() = assertASourceIsItsBeamsCopy(Layout.CONTENT)
     fun testASourceInASourceRootIsItsBeamsCopy() = assertASourceIsItsBeamsCopy(Layout.SOURCE)
     fun testASourceInItsConsumersContentIsItsBeamsCopy() = assertASourceIsItsBeamsCopy(Layout.INSIDE)
@@ -169,6 +264,49 @@ class DependencyInContentTest : LegSdkFixtureTestCase() {
         assertContainsElements((exports as ModuleExports.Present).functions, NameArity("only_in_source", 0))
     }
 
+    private fun assertAColdGoToLands(expected: String, layout: Layout) {
+        layOut(layout)
+
+        assertEquals(listOf(expected), coldGoTo("${layout.alias}.hel<caret>lo()"))
+    }
+
+    /** What the `use` brings in isn't known, so any module's function may be one it imports. */
+    private fun assertCompletionOffersHello(layout: Layout) {
+        assertContainsElements(offeredPastAnUnfoundUse(layout, "hel"), "hello")
+    }
+
+    private fun offeredPastAnUnfoundUse(layout: Layout, typed: String): List<String> {
+        layOut(layout, "defmodule A do\n  use Missing\n  def call, do: $typed\nend\n")
+        enableExpander(testRootDisposable)
+        myFixture.caret(vf(CALLER_FILE), "do: $typed<caret>\n")
+
+        return myFixture.shownLookupStrings()
+    }
+
+    /** The targets of the first Go to Declaration at [marked] in [file], each as `file:line`. */
+    private fun coldGoTo(marked: String, file: VirtualFile = vf(CALLER_FILE)): List<String> {
+        enableExpander(testRootDisposable)
+        myFixture.caret(file, marked)
+
+        return beforeAnyWarmUp { myFixture.gotoDeclarationTargetsAtCaret() }.orEmpty().map { target -> read { locationOf(target.destination!!) } }
+    }
+
+    /** [ask]'s answer with the warm-ups it starts held back until it returns, so that it reads nothing one of them expanded. */
+    private fun <T> beforeAnyWarmUp(ask: () -> T): T {
+        val warmUp = ExpanderWarmUp.getInstance(project)
+        val executor = ExpanderWarmUp::class.java.getDeclaredField("executor").apply { isAccessible = true }.get(warmUp) as ExecutorService
+        val gate = CountDownLatch(1)
+        executor.submit { gate.await(60, TimeUnit.SECONDS) }
+
+        return withWarmUpsInTheBackground {
+            try {
+                ask()
+            } finally {
+                gate.countDown()
+            }
+        }
+    }
+
     // The layouts
 
     /**
@@ -176,8 +314,11 @@ class DependencyInContentTest : LegSdkFixtureTestCase() {
      * `vendor/foo` of `a`.
      */
     private enum class Layout(val shared: Shared, val built: Boolean) {
+        BUILT(Shared.NO_MODULE, built = true),
+        SOURCES_ONLY(Shared.NO_MODULE, built = false),
         CONTENT(Shared.CONTENT, built = true),
         SOURCE(Shared.SOURCE_ROOT, built = true),
+        UNBUILT(Shared.SOURCE_ROOT, built = false),
         INSIDE(Shared.NO_MODULE, built = true);
 
         val dep get() = if (this == INSIDE) "foo" else "shared"
@@ -229,7 +370,7 @@ class DependencyInContentTest : LegSdkFixtureTestCase() {
 
     private fun ebin(layout: Layout, consumer: String) = "$consumer/_build/dev/lib/${layout.dep}/ebin"
 
-    private fun calling(layout: Layout, module: String) = "defmodule $module do\n  def call, do: ${layout.alias}.hello()\n  def sdk, do: List.first([1])\nend\n"
+    private fun calling(layout: Layout, module: String) = "defmodule $module do\n  def call, do: ${layout.alias}.hello()\n  def sdk, do: List.flatten([1])\nend\n"
 
     /** The fixture's module as `a`, then `shared` where it is one, then `b`. */
     private fun modules(layout: Layout): Map<String, Module> {
