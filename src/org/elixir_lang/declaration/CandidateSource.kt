@@ -768,7 +768,8 @@ sealed class Use {
      * A link in [context] to [name], an atom value, used as a call of [arity] arguments from [entrance]: the module the
      * link names, or the one it is written in. [module] is that module's index name where the asker knows it, as
      * [Head.module] is: a `defmodule` in a `quote` is a module for each one that injects it. [entrance] is `null` where
-     * nothing declares [module] by its name, as where a macro names it.
+     * nothing declares [module] by its name, as where a macro names it. [applied] is whether the function is applied at run
+     * time, as Phoenix applies a route's action.
      */
     @ConsistentCopyVisibility
     data class Link internal constructor(
@@ -777,9 +778,13 @@ sealed class Use {
         val name: String,
         override val arity: Int,
         val module: String?,
+        val applied: Boolean = false,
     ) : Use()
 
     companion object {
+        /** What Phoenix applies a route's action to: the `conn` and its params. */
+        private const val ACTION_ARITY = 2
+
         /** The use of the component a HEEx [tag] named [name] names, from [entrance]. */
         @RequiresReadLock
         fun tag(tag: XmlTag, entrance: PsiElement, name: String): Tag = Tag(tag, entrance, name)
@@ -833,8 +838,9 @@ sealed class Use {
 
         /**
          * The uses [atom] writes, read from [feature]'s source: an MFA's, else a link to each function a macro calls by
-         * its name. A module written twice is linked once, as a link reaches each copy: at the one around [atom], which
-         * alone reaches its private functions.
+         * its name, then to each that Phoenix applies as the action of a controller's route. A `live` route's action names
+         * no function. A module written twice is linked once, as a link reaches each copy: at the one around [atom] where
+         * a macro calls the function, which alone reaches its private functions.
          */
         @RequiresReadLock
         fun atom(atom: ElixirAtom, feature: Feature): List<Use> {
@@ -842,13 +848,26 @@ sealed class Use {
 
             val call = PsiTreeUtil.getParentOfType(atom, Call::class.java)?.takeIf { runsInModuleBody(atom) } ?: return emptyList()
 
-            return sourceFor(feature).calledByName(atom).map { (module, name, arity) ->
-                val modules = ModuleReference.declarations(atom, ModuleReference.moduleName(module)).mapNotNull { it.element }
+            val source = sourceFor(feature)
+            val called = source.calledByName(atom).map { (module, name, arity) ->
+                val modules = declarations(atom, module)
                 val around = UseSymbols.linkModule(call)
 
                 link(call, modules.firstOrNull { it == around } ?: modules.firstOrNull(), name, arity, ElixirModule.indexName(module))
             }
+            val applied = source.routeArguments(atom).filterNot(RouteArgument::live).mapNotNull { (module, action) ->
+                action?.let {
+                    Link(atom, declarations(atom, module).firstOrNull(), it, ACTION_ARITY, ElixirModule.indexName(module), applied = true)
+                }
+            }
+
+            return called + applied
         }
+
+        /** Where [module], an atom, is declared, as seen from [atom]. */
+        @RequiresReadLock
+        private fun declarations(atom: ElixirAtom, module: String): List<PsiElement> =
+            ModuleReference.declarations(atom, ModuleReference.moduleName(module)).mapNotNull { it.element }
 
         private fun of(call: Call, arity: Int, kind: OfCall.Kind): OfCall? {
             ThreadingAssertions.assertReadAccess()

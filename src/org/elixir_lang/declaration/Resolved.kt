@@ -123,10 +123,19 @@ object Resolved {
     /** Whether [found] is a definition the module holds, or one the name index finds, not what it imports. */
     fun inModule(found: Found): Boolean = found.candidate.reach.held || found.candidate.reach == Reach.INDEXED
 
-    /** An MFA is called at runtime from another module, so it reaches only a function that module exports. */
+    /**
+     * An MFA is called at runtime from another module, so it reaches only a function that module exports. So does a link
+     * that is [applied][Use.Link.applied], and only one that takes its arguments: another arity isn't what it calls.
+     */
     private fun reaches(use: Use, found: Found): Boolean =
-        use !is Use.Remote ||
-            found.candidate.reach.remotelyReaches(found.candidate.declaration.capabilities, runtime = true)
+        when (use) {
+            is Use.Remote -> isExported(found)
+            is Use.Link -> !use.applied || isExported(found) && !isContract(found) && found.candidate.applicability.admitted
+            is Use.OfCall, is Use.Specified, is Use.Tag -> true
+        }
+
+    private fun isExported(found: Found): Boolean =
+        found.candidate.reach.remotelyReaches(found.candidate.declaration.capabilities, runtime = true)
 
     /** [step] as one list: each [Preferred]'s found, then those of its admittedDelegatedTo [feature] follows. */
     @RequiresReadLock

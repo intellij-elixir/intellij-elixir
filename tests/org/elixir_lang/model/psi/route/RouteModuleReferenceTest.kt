@@ -14,7 +14,6 @@ import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaret
 import org.elixir_lang.declaration.RouteArgument
 import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.enableExpander
-import org.elixir_lang.documentation.quickDocumentationsAtCaret
 import org.elixir_lang.expander.ExpanderSource
 import org.elixir_lang.expander.ExpanderSourceRows.locationOf
 import org.elixir_lang.expander.ExpanderSourceRows.read
@@ -301,14 +300,6 @@ class RouteModuleReferenceTest : RouteReferenceTestCase() {
         assertEquals("f(person)", recordedIn(file, "Signed", "f/1"))
         assertFalse(expanded(file))
     }
-
-    /** The `Docs of` sentence of each target Quick Documentation offers at the caret, or all it shows without one. */
-    private fun shownDocumentation(): String =
-        myFixture.quickDocumentationsAtCaret(project)
-            .map { html -> html?.let { Regex("""Docs of [\w.]+""").find(it)?.value ?: it } ?: "undocumented" }
-            .sorted()
-            .joinToString()
-            .ifEmpty { "none" }
 
     /**
      * A router whose loop routes one alias to a module of each scope, beside a top-level module of the alias's own name;

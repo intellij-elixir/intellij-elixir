@@ -34,7 +34,7 @@ internal class AtomReferenceProvider : PsiSymbolReferenceProvider {
         }
     }
 
-    /** The functions macros call by [atom]'s name. */
+    /** The functions macros, or Phoenix for a route, call by [atom]'s name. */
     @RequiresReadLock
     private fun functions(atom: ElixirAtom): List<Symbol> =
         UseSymbols.of(Use.atom(atom, Feature.SYMBOL_REFERENCES).filterIsInstance<Use.Link>())

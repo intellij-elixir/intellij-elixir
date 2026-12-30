@@ -6,6 +6,7 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
+import org.elixir_lang.documentation.quickDocumentationsAtCaret
 import org.elixir_lang.expander.ExpanderSourceRows.locationOf
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.LegSdkFixtureTestCase
@@ -41,6 +42,14 @@ abstract class RouteReferenceTestCase : LegSdkFixtureTestCase() {
 
         return destinationsAtCaret(::locationOf).replace("\n", ", ")
     }
+
+    /** The `Docs of` sentence of each target Quick Documentation offers at the caret, or all it shows without one. */
+    protected fun shownDocumentation(): String =
+        myFixture.quickDocumentationsAtCaret(project)
+            .map { html -> html?.let { Regex("""Docs of [\w.]+""").find(it)?.value ?: it } ?: "undocumented" }
+            .sorted()
+            .joinToString()
+            .ifEmpty { "none" }
 
     /** What the atom at [offset] in [file] offers as references. */
     @Suppress("UnstableApiUsage")
