@@ -532,6 +532,8 @@ idea {
         // Mark gen/ as generated sources so IntelliJ suppresses inspections (e.g. unused imports)
         // on Grammar-Kit-generated PSI classes and the JFlex-generated ElixirFlexLexer.
         generatedSourceDirs.add(file("gen"))
+        // The plugin gives each Mix project it finds a module, and the test build unpacks many here.
+        excludeDirs.add(cachePath.asFile)
         testSources.from(sourceSets["testUI"].kotlin.srcDirs)
         testResources.from(sourceSets["testUI"].resources.srcDirs)
     }
