@@ -27,17 +27,23 @@ import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
+import org.elixir_lang.psi.impl.headAtomValue
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.stub.index.ModularName
 import org.elixir_lang.psi.stub.type.call.Stub
+import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 import java.util.IdentityHashMap
 import java.util.TreeMap
 import java.util.concurrent.ConcurrentHashMap
 import org.elixir_lang.beam.psi.Module as BeamModule
+import org.elixir_lang.structure_view.element.Type as TypeElement
 
 /** A declaration a source file writes, the call that declares it, and its head as [DeclaringForm.head] finds it. */
 internal class WrittenHead(val declaration: Declaration, val call: Call, val written: PsiElement?)
+
+/** The `@type`, `@typep` or `@opaque` [call] that defines the type [nameArity]. */
+internal class WrittenType(val nameArity: NameArity, val call: Call)
 
 /**
  * A head a `quote` writes, which the code that runs the `quote` injects elsewhere.
@@ -296,6 +302,18 @@ internal class NameIndex<T> private constructor(byName: Map<String, List<T>>) {
                 ProgressManager.checkCanceled()
 
                 DeclaringForm.shapedForm(call)?.let { DeclaringForm.Declaring(call, it) }
+            }
+
+        /** The types [modular]'s body writes a name and arity for, in order. */
+        @RequiresReadLock
+        fun types(modular: Call): List<WrittenType> =
+            CallDefinitionClause.modularChildCalls(modular).mapNotNull { call ->
+                ProgressManager.checkCanceled()
+                val head = call.takeIf { TypeElement.`is`(it) }?.let { TypeElement.head(it) } as? Call
+
+                head?.takeIf { headAtomValue(it) != null }
+                    ?.let(CallDefinitionSpecification::typeNameArity)
+                    ?.let { WrittenType(it, call) }
             }
 
         private fun <T> of(items: Collection<T>, name: (T) -> String): NameIndex<T> {

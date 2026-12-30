@@ -17,6 +17,8 @@ import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.model.psi.module_attribute.TYPESPECS
 import org.elixir_lang.model.psi.module_attribute.accumulating
 import org.elixir_lang.psi.Import.Term
+import org.elixir_lang.psi.ModuleAttribute.TYPE_NAME_SET
+import org.elixir_lang.psi.ModuleAttribute.isTypeName
 import java.math.BigInteger
 
 /** What an attribute holds, as far as the expander can tell. */
@@ -92,10 +94,9 @@ internal sealed interface Effect {
     /**
      * `Kernel.Typespec.deftypespec/6`, which a typespec attribute builds.
      *
-     * @property head the name and arity `translate_spec` reads from the spec, or `null` where it raises or they aren't
-     *   known
+     * @property signature what `translate_type` or `translate_spec` reads from the spec
      */
-    data class TypespecWrite(val name: String, val head: NameArity?) : Effect
+    data class TypespecWrite(val name: String, val signature: TypespecSignature) : Effect
 
     /** One of the others whose attribute isn't known. */
     data object UnknownEffect : Effect
@@ -105,6 +106,18 @@ internal sealed interface Effect {
      * known, which may be any module being compiled, the body's own included: [effect] is then [UnknownEffect].
      */
     data class OtherModule(val module: String?, val effect: Effect) : Effect
+}
+
+/** What Elixir reads a typespec's name and arity from, once the module's body has run. */
+internal sealed interface TypespecSignature {
+    /** `name(args) :: _` for [nameArity]. */
+    data class Of(val nameArity: NameArity) : TypespecSignature
+
+    /** The spec is known and has none, as `@type foo` hasn't, which Elixir refuses when the module ends. */
+    data object None : TypespecSignature
+
+    /** Not known, as where an `unquote` builds the spec, its name or its arguments. */
+    data object Unknown : TypespecSignature
 }
 
 /**
@@ -159,7 +172,11 @@ internal class AttributeTable(private val level: ElixirLanguageLevel) {
     private val changed = mutableSetOf<String>()
     private var everyChanged = false
 
-    /** Each typespec write's head still in its attribute's bag, oldest first, `null` where it isn't known. */
+    /**
+     * Each typespec write's head still in its attribute's bag, oldest first, `null` where it isn't known. A type's with
+     * no signature is left out, as `Module.defines_type?/2` passes over it; a callback's isn't known, as `@impl` would
+     * otherwise be checked against callbacks without the one being typed.
+     */
     private val heads = mutableMapOf<String, MutableList<TypespecHead?>>()
 
     /** The kind, name and arity of each callback whose `@doc` its first write took, `null` where they aren't known. */
@@ -192,7 +209,7 @@ internal class AttributeTable(private val level: ElixirLanguageLevel) {
             is Effect.Delete -> EffectOutcome.Stored.also { delete(effect.name) }
             is Effect.TypespecWrite -> EffectOutcome.Stored.also {
                 store(effect.name, AttributeValue.Unknown)
-                heads.getOrPut(effect.name, ::mutableListOf) += effect.head?.let { head -> at?.let { TypespecHead(head, it, injected) } }
+                record(effect, at, injected)
                 takeDoc(effect)
             }
             // Whether Elixir refuses a write whose attribute isn't known isn't known either.
@@ -378,6 +395,12 @@ internal class AttributeTable(private val level: ElixirLanguageLevel) {
         return heads[name].orEmpty().map { it ?: return null }
     }
 
+    /** The head of each type the body defines at this point, by [TYPE_NAME_SET], those that are known. */
+    fun types(): List<TypespecHead> = TYPE_NAME_SET.flatMap { heads[it].orEmpty().filterNotNull() }
+
+    /** Whether [types] are all the types the body defines at this point. */
+    fun typesKnown(): Boolean = TYPE_NAME_SET.all { heads(it) != null }
+
     /** Makes every later read of [names] unknown, as after a definition that isn't a statement takes them. */
     fun markUnknown(vararg names: String) {
         unknown += names
@@ -432,13 +455,26 @@ internal class AttributeTable(private val level: ElixirLanguageLevel) {
             is Effect.OtherModule -> EffectOutcome.Stored.also { if (effect.module == null) mayChangeEvery() }
         }
 
+    private fun record(write: Effect.TypespecWrite, at: ElixirAst?, injected: DefinitionTable.Injected?) {
+        val head = when (val signature = write.signature) {
+            is TypespecSignature.Of -> at?.let { TypespecHead(signature.nameArity, it, injected) }
+            TypespecSignature.None -> if (isTypeName(write.name)) return else null
+            TypespecSignature.Unknown -> null
+        }
+        heads.getOrPut(write.name, ::mutableListOf) += head
+    }
+
     /**
      * `deftypespec`'s `get_doc_info` (`Typespec:117–162` at v1.20.4, the same at v1.11.4): a type takes `@typedoc`,
-     * and a callback `@doc` where its kind, name and arity has no doc yet, once its name and arity are read.
+     * and a callback `@doc` where its kind, name and arity has no doc yet. One with no signature takes none.
      */
     private fun takeDoc(effect: Effect.TypespecWrite) {
         val doc = docOf(effect.name) ?: return
-        val head = effect.head
+        val head = when (val signature = effect.signature) {
+            is TypespecSignature.Of -> signature.nameArity
+            TypespecSignature.None -> return
+            TypespecSignature.Unknown -> null
+        }
         val documented = documented
 
         when {

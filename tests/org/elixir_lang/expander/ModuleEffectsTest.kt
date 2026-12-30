@@ -1,6 +1,7 @@
 package org.elixir_lang.expander
 
 import com.intellij.openapi.util.TextRange
+import org.elixir_lang.NameArity
 import org.elixir_lang.expander.Effect.*
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
@@ -91,8 +92,64 @@ class ModuleEffectsTest {
             "Elixir.Kernel.Typespec",
             "deftypespec",
             listOf(atom("type"), NODE, int(3), Term.Binary("nofile".toByteArray()), atom(MODULE), int(0)),
-            TypespecWrite("type", null),
+            TypespecWrite("type", TypespecSignature.None),
         )
+
+    /** `name :: _` and `name(args) :: _`, before a `when` too for a function's. */
+    @Test
+    fun `a typespec's signature`() {
+        for (kind in listOf("type", "spec", "callback")) {
+            assertSignature(kind, TypespecSignature.Of(NameArity("foo", 0)), call("::", variable("foo"), variable("term")))
+            assertSignature(kind, TypespecSignature.Of(NameArity("pair", 1)), call("::", call("pair", variable("a")), variable("a")))
+        }
+        for (kind in listOf("spec", "callback", "macrocallback")) {
+            assertSignature(kind, TypespecSignature.Of(NameArity("t", 0)), call("when", call("::", variable("t"), variable("x")), nodeList(NODE_AST)))
+        }
+    }
+
+    @Test
+    fun `a typespec with no signature`() {
+        for (kind in listOf("type", "typep", "opaque", "spec", "callback", "macrocallback")) {
+            assertSignature(kind, TypespecSignature.None, variable("foo"))
+            assertSignature(kind, TypespecSignature.None, call("pair", variable("a")))
+            assertSignature(kind, TypespecSignature.None, call("when", call("pair", variable("a")), nodeList(NODE_AST)))
+            assertSignature(kind, TypespecSignature.None, call("::", ElixirAst.Literal.Integer(META, BigInteger.ONE), variable("term")))
+            assertSignature(kind, TypespecSignature.None, call("::", call("::", variable("a"), variable("b")), variable("term")))
+            assertSignature(kind, TypespecSignature.None, call("::", tuple(call(".", variable("m"), NODE_AST), nodeList(), nodeList()), variable("term")))
+        }
+        for (kind in listOf("type", "typep", "opaque")) {
+            assertSignature(kind, TypespecSignature.None, call("when", call("::", variable("t"), variable("x")), nodeList(NODE_AST)))
+        }
+    }
+
+    /** `unquote(spec)`, `unquote(name)(a) :: term` and `foo(unquote_splicing(args)) :: term`, whose code is a node. */
+    @Test
+    fun `a typespec whose signature isn't known`() {
+        for (kind in listOf("type", "spec", "callback")) {
+            assertSignature(kind, TypespecSignature.Unknown, UNQUOTED)
+            assertSignature(kind, TypespecSignature.Unknown, call("::", UNQUOTED, variable("term")))
+            assertSignature(kind, TypespecSignature.Unknown, call("::", tuple(UNQUOTED, nodeList(), nodeList(variable("a"))), variable("term")))
+            assertSignature(kind, TypespecSignature.Unknown, call("::", tuple(ElixirAst.Literal.Atom(META, "foo"), nodeList(), UNQUOTED), variable("term")))
+            assertSignature(kind, TypespecSignature.Unknown, call("::", call("foo", ElixirAst.Call(META, ElixirAst.Literal.Atom(META, "|"), listOf(variable("a"), UNQUOTED))), variable("term")))
+        }
+    }
+
+    /** `deftypespec` of [kind], given the code that builds the escaped [spec], reads [expected]. */
+    private fun assertSignature(kind: String, expected: TypespecSignature, spec: ElixirAst) {
+        val args = listOf(atom(kind), NODE, int(3), Term.Binary("nofile".toByteArray()), atom(MODULE), int(0))
+        val nodes = List(args.size) { index -> if (index == 1) spec else NODE_AST }
+        val change = ModuleEffects.of(Term.Atom("Elixir.Kernel.Typespec"), "deftypespec", args, nodes, MODULE, ElixirLanguageLevel.of("1.20.4"))
+
+        assertEquals("@$kind", TypespecWrite(kind, expected), (change as ModuleEffects.Change.Attributes?)?.effect)
+    }
+
+    private fun call(name: String, vararg arguments: ElixirAst) = tuple(ElixirAst.Literal.Atom(META, name), nodeList(), nodeList(*arguments))
+
+    private fun variable(name: String) = tuple(ElixirAst.Literal.Atom(META, name), nodeList(), NODE_AST)
+
+    private fun tuple(vararg elements: ElixirAst) = ElixirAst.Tuple(META, elements.toList())
+
+    private fun nodeList(vararg elements: ElixirAst) = ElixirAst.ListNode(META, elements.toList())
 
     @Test
     fun `other calls do nothing`() {
@@ -138,11 +195,13 @@ class ModuleEffectsTest {
     private companion object {
         const val MODULE = "Elixir.M"
 
+        val META = Meta(TextRange.EMPTY_RANGE, Meta.Position(1, 1), Meta.Position(1, 1))
+
         /** The node each argument was expanded from, which only a typespec's spec is read from. */
-        val NODE_AST = ElixirAst.Literal.Atom(
-            Meta(TextRange.EMPTY_RANGE, Meta.Position(1, 1), Meta.Position(1, 1)),
-            "nil",
-        )
+        val NODE_AST = ElixirAst.Literal.Atom(META, "nil")
+
+        /** The code an `unquote` leaves in what is escaped. */
+        val UNQUOTED = ElixirAst.Call(META, ElixirAst.Literal.Atom(META, "x"), null)
 
         val LEGS = listOf(
             "1.11.4", "1.12.3", "1.13.4", "1.14.5", "1.15.8", "1.16.3", "1.17.3", "1.18.4", "1.19.5", "1.20.4",

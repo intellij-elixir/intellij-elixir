@@ -275,6 +275,49 @@ class LastCompleteHeavyTest : LegSdkHeavyTestCase() {
         )
     }
 
+    fun testATypeTypedBeforeTheRaiseIsFoundBesideTheLastCompleteRuns() {
+        val typed = raised("defmodule Fx.Types do\n«  @type b :: term\n»  @type a :: term\n«$RAISES_AS_IT_RUNS»  @opaque c(x) :: {x}\nend\n", "Fx.Types")
+
+        assertEquals("a/0 line 3\nb/0 line 2\nc/1 line 5", types(typed))
+    }
+
+    /** What a type is, below the raise too, may have been edited since the last complete run. */
+    fun testATypeWhoseBodyIsEditedIsFoundWhereItIsNow() {
+        val edited = raised("defmodule Fx.Types do\n«$RAISES_AS_IT_RUNS»  def f(a), do: a\n  @type t(x) :: {«atom, »x}\nend\n", "Fx.Types")
+
+        assertEquals("t/1 line 4", types(edited))
+    }
+
+    fun testATypeIsGoneOnceItIsRenamedOrLeftUnfinished() {
+        val edited = raised("defmodule Fx.Types do\n«$RAISES_AS_IT_RUNS»  @type a«b» :: term\nend\n", "Fx.Types")
+        assertEquals("", types(edited))
+
+        edit(TARGET, "defmodule Fx.Types do\n$RAISES_AS_IT_RUNS  @type a\nend\n")
+        assertEquals("", types(edited))
+    }
+
+    /** The struct the raising run holds is a definition's, which a type of its name isn't. */
+    fun testATypeNamedAsTheStructsFunctionIsFoundBesideTheStruct() {
+        val written = raised("defmodule Fx.Types do\n  defstruct []\n«$RAISES_AS_IT_RUNS»  @type __struct__() :: term\nend\n", "Fx.Types")
+        assertEquals("__struct__/0 line 4", types(written))
+
+        val injected = raised("${TYPING}defmodule Fx.Types do\n  require Fx.Typing\n  defstruct []\n«$RAISES_AS_IT_RUNS»  Fx.Typing.typed :a do\n    1\n  end\nend\n", "Fx.Types")
+        assertEquals("__struct__/0 line 8\nt/0 line 8", types(injected))
+    }
+
+    fun testATypeNamedAsTheStructsFunctionIsFoundOnceTheBlockOfTheCallInjectingItIsEdited() {
+        val edited = raised("${TYPING}defmodule Fx.Types do\n  require Fx.Typing\n«$RAISES_AS_IT_RUNS»  Fx.Typing.typed :a do\n    1«2»\n  end\nend\n", "Fx.Types")
+
+        assertEquals("__struct__/0 line 7\nt/0 line 7", types(edited))
+    }
+
+    fun testADefinitionOfATypesNameAndArityIsFoundApartFromIt() {
+        val edited = raised("defmodule Fx.Types do\n«  1.f()\n»  @type t(x) :: {x}\n  def t(x), do: x\nend\n", "Fx.Types")
+
+        assertEquals("t/1 line 3", types(edited))
+        assertEquals("t/1 OWN VALID line 4 STOP", own(edited, "Fx.Types", "t/1"))
+    }
+
     fun testADefinitionOverriddenBeforeTheRaiseIsNotFound() {
         val overriding = raised("defmodule Fx.Overriding do\n  def f(a), do: a\n«  defoverridable f: 1\n  def f(b), do: b\n$RAISES_AS_IT_RUNS»end\n", "Fx.Overriding")
 
@@ -1381,6 +1424,21 @@ class LastCompleteHeavyTest : LegSdkHeavyTestCase() {
         }.filter(String::isNotEmpty).joinToString("\n")
     }
 
+    /** The types `Fx.Types`, written in [file], holds, each with its line in [file], one per line. */
+    private fun types(file: ElixirFile): String {
+        val inputs = inputs(file)
+
+        return read {
+            val located = ProjectModules.getInstance(project).locate(file, "Elixir.Fx.Types", inputs) as ProjectModules.Located.Source
+
+            located.result!!.attributes.types.sortedBy { it.nameArity.name }.joinToString("\n") {
+                val line = file.text.substring(0, it.at.meta.origin.startOffset).count { char -> char == '\n' } + 1
+
+                "${it.nameArity.name}/${it.nameArity.arity} line $line"
+            }
+        }
+    }
+
     /** The heads of `f` that [module]'s own run in [file] replaced. */
     private fun replaced(file: ElixirFile, module: String): String {
         val modular = modulars(file, "defmodule $module do").single()
@@ -1472,6 +1530,7 @@ class LastCompleteHeavyTest : LegSdkHeavyTestCase() {
             "  defmacro fields(names), do: quote(do: @fields unquote(names))\n" +
             "  defmacro names(names), do: quote(do: @names unquote(names))\n" +
             "  defmacro struct, do: quote(do: defstruct(Module.get_attribute(__MODULE__, :fields)))\nend\n"
+        const val TYPING = "defmodule Fx.Typing do\n  defmacro typed(_, do: _), do: quote(do: (@type t() :: term; @type __struct__() :: term))\nend\n"
         const val DIRECT = "  @before_compile Fx.Before\n  def own(a), do: a\n"
         /** Macros that define a function again with `super`, in the shapes of Phoenix's components and `Plug.ErrorHandler`. */
         val REDEFINING = """

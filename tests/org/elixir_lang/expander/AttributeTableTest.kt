@@ -5,11 +5,16 @@ import com.ericsson.otp.erlang.OtpErlangList
 import com.ericsson.otp.erlang.OtpErlangLong
 import com.ericsson.otp.erlang.OtpErlangMap
 import com.ericsson.otp.erlang.OtpErlangObject
+import com.intellij.openapi.util.TextRange
+import org.elixir_lang.NameArity
 import org.elixir_lang.expander.Effect.*
 import org.elixir_lang.expander.interpreter.Unknown
 import org.elixir_lang.language_level.ElixirLanguageLevel
+import org.elixir_lang.lowering.ElixirAst
+import org.elixir_lang.lowering.Meta
 import org.elixir_lang.psi.Import.Term
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.math.BigInteger
 
@@ -279,7 +284,7 @@ class AttributeTableTest {
         everyLeg {
             assertTrace(
                 it,
-                *TYPESPECS.flatMap { name -> listOf(TypespecWrite(name, null) to null, read(name) to "unknown") }.toTypedArray(),
+                *TYPESPECS.flatMap { name -> listOf(TypespecWrite(name, TypespecSignature.Unknown) to null, read(name) to "unknown") }.toTypedArray(),
             )
         }
 
@@ -513,6 +518,84 @@ class AttributeTableTest {
         assertEquals(listOf(AttributeValue.Unknown), table.values("absent"))
     }
 
+    /** `@type foo` defines no type, as Elixir's `Module.defines_type?/2` answers. */
+    @Test
+    fun `the types leave out a typespec with no signature`() =
+        assertEquals(
+            "a/0, c/1, b/0, d/2",
+            types(
+                TypespecWrite("opaque", signature("d", 2)),
+                TypespecWrite("type", signature("a", 0)),
+                TypespecWrite("type", TypespecSignature.None),
+                TypespecWrite("typep", signature("b", 0)),
+                TypespecWrite("typep", TypespecSignature.None),
+                TypespecWrite("type", signature("c", 1)),
+                TypespecWrite("opaque", TypespecSignature.None),
+            ),
+        )
+
+    @Test
+    fun `a module with no typespec has no types`() = assertEquals("", types())
+
+    @Test
+    fun `a type whose signature isn't known leaves the others known`() =
+        assertEquals("a/0, unknown", types(TypespecWrite("type", signature("a", 0)), TypespecWrite("opaque", TypespecSignature.Unknown)))
+
+    @Test
+    fun `a callback with no signature leaves the callbacks unknown`() {
+        val table = AttributeTable(ElixirLanguageLevel.of("1.20.4"))
+        table.apply(TypespecWrite("callback", signature("a", 0)), at = NODE_AST)
+        assertEquals(listOf(NameArity("a", 0)), table.heads("callback")?.map { it.nameArity })
+
+        table.apply(TypespecWrite("callback", TypespecSignature.None), at = NODE_AST)
+        assertNull(table.heads("callback"))
+    }
+
+    /** Elixir raises for it before it takes the doc. */
+    @Test
+    fun `a typespec with no signature leaves the doc for the next`() =
+        everyLeg {
+            for ((kind, doc) in listOf("type" to "typedoc", "callback" to "doc")) {
+                assertTrace(
+                    it,
+                    Write(doc, pair(int(3), binary("hi"))) to null,
+                    TypespecWrite(kind, TypespecSignature.None) to null,
+                    read(doc) to "\"hi\"",
+                    TypespecWrite(kind, signature("bar", 0)) to null,
+                    read(doc) to ":nil",
+                )
+            }
+        }
+
+    @Test
+    fun `a typespec whose signature isn't known leaves the doc unknown`() =
+        everyLeg {
+            for ((kind, doc) in listOf("type" to "typedoc", "callback" to "doc")) {
+                assertTrace(
+                    it,
+                    Write(doc, pair(int(3), binary("hi"))) to null,
+                    TypespecWrite(kind, TypespecSignature.Unknown) to null,
+                    read(doc) to "unknown",
+                )
+            }
+        }
+
+    @Test
+    fun `an effect that isn't known leaves the types before it known`() =
+        assertEquals("a/0, unknown", types(TypespecWrite("type", signature("a", 0)), UnknownEffect))
+
+    /** The types a module holds after [writes], as `<name>/<arity>`, then `unknown` where it may hold others. */
+    private fun types(vararg writes: Effect): String {
+        val table = AttributeTable(ElixirLanguageLevel.of("1.20.4"))
+        for (write in writes) table.apply(write, at = NODE_AST)
+
+        val known = table.types().map { "${it.nameArity.name}/${it.nameArity.arity}" }
+
+        return (if (table.typesKnown()) known else known + "unknown").joinToString()
+    }
+
+    private fun signature(name: String, arity: Int) = TypespecSignature.Of(NameArity(name, arity))
+
     /** Applies each step in turn: an effect expecting its outcome (`null` when stored), or a read expecting a value. */
     private fun assertTrace(version: String, vararg steps: Pair<Any, String?>) {
         val table = AttributeTable(ElixirLanguageLevel.of(version))
@@ -596,6 +679,9 @@ class AttributeTableTest {
 
         /** `%{a: 1}`, which no [Term] holds. */
         val MAP = OtpErlangMap(arrayOf<OtpErlangObject>(OtpErlangAtom("a")), arrayOf<OtpErlangObject>(OtpErlangLong(1)))
+
+        val NODE_AST =
+            ElixirAst.Literal.Atom(Meta(TextRange.EMPTY_RANGE, Meta.Position(1, 1), Meta.Position(1, 1)), "nil")
 
         val LEGS =
             listOf("1.11.4", "1.12.3", "1.13.4", "1.14.5", "1.15.8", "1.16.3", "1.17.3", "1.18.4", "1.19.5", "1.20.4")

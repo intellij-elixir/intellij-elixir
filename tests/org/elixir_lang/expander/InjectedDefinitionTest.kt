@@ -306,6 +306,30 @@ class InjectedDefinitionTest : ExpanderSettingTestCase() {
         assertEquals("callback c/0 b.ex line 6 `@callback c() :: term`", injectedCallbacks(bCallingA()))
     }
 
+    fun testATypeAUseInjectsIsPlacedAtItsType() {
+        addUsing("      @type t :: term\n")
+
+        assertEquals("t/0 b.ex line 4 `@type t :: term`", types("defmodule A do\n  use U\nend\n"))
+    }
+
+    fun testThePrivateAndOpaqueTypesAUseInjectsAreRecorded() {
+        addUsing("      @opaque o(a) :: {a}\n      @typep p :: term\n")
+
+        assertEquals("p/0 b.ex line 5 `@typep p :: term` | o/1 b.ex line 4 `@opaque o(a) :: {a}`", types("defmodule A do\n  use U\nend\n"))
+    }
+
+    fun testAStoppedModuleKeepsTheTypesAboveTheStop() {
+        add(
+            "b.ex",
+            "defmodule U do\n  defmacro stop, do: (:erlang.send(:erlang.self(), :decline); receive do: (:decline -> nil; _ -> nil), after: (0 -> nil))\nend\n",
+        )
+
+        assertEquals(
+            "a/0 a.ex line 3 `@type a :: term` | unknown",
+            types("defmodule A do\n  require U\n  @type a :: term\n  U.stop()\n  @type b :: term\nend\n"),
+        )
+    }
+
     /** Three macros deep, each `quote` stored by the module whose run expanded it, the `def` keeps its place. */
     fun testADefinitionThreeMacrosDeepIsPlacedAtItsDef() {
         addUsedMacro("          defmacro m do\n            quote do\n              def h, do: 1\n            end\n          end\n")
@@ -793,6 +817,21 @@ class InjectedDefinitionTest : ExpanderSettingTestCase() {
         result.attributes.callbacks.orEmpty().mapNotNull { head ->
             head.injected?.place?.let { "callback ${head.nameArity.name}/${head.nameArity.arity} ${placed(it, null)}" }
         }.joinToString(" | ")
+
+    /**
+     * The types `A` of `a.ex`, holding [code], defines, each as `<name>/<arity> <file> line <n> `<first line>``, `|`-separated, then `unknown`
+     * where it may define others.
+     */
+    private fun types(code: String): String =
+        moduleOf(code).attributes.run {
+            val known = types.map { head ->
+                val place = head.injected?.place ?: Place.Written(null, head.at.meta.origin)
+
+                "${head.nameArity.name}/${head.nameArity.arity} ${placed(place, code)}"
+            }
+
+            (if (typesKnown) known else known + "unknown").joinToString(" | ")
+        }
 
     /** [place] as `<file> line <n> `<first line>``. A place in the file expanded is in `a.ex`, [code]. */
     private fun placed(place: Place, code: String?): String {
