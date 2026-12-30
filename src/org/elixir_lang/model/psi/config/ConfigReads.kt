@@ -14,7 +14,6 @@ import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.expander.ExpanderThreads
-import org.elixir_lang.psi.call.Call
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 
@@ -280,9 +279,8 @@ internal object ConfigReads {
     @RequiresReadLock
     private fun isRead(written: ConfigIndexing.Written): CallModule.Answer {
         val module = (written.kind as? ConfigEntry.Kind.Read)?.module ?: return CallModule.Answer.ELSEWHERE
-        val call = if (written.key == WrittenKey.All) written.element as? Call else Keys.call(written.element)
 
-        return call?.let { Read.isRead(module, it) } ?: CallModule.Answer.ELSEWHERE
+        return written.call?.let { Read.isRead(module, it) } ?: CallModule.Answer.ELSEWHERE
     }
 
     /**

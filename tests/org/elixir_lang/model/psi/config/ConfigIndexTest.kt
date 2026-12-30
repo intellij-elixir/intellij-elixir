@@ -635,7 +635,7 @@ class ConfigIndexTest : PlatformTestCase() {
         when (val kind = entry.kind) {
             is ConfigEntry.Kind.Read -> "Read(${render(kind.module.qualifier)} ${kind.module.name}/${kind.module.arity})"
             else ->
-                when (ConfigIndexing.element(file, entry.range)?.let { ConfigIndexing.decided(kind, it) }) {
+                when (ConfigIndexing.element(file, entry.range)?.let { ConfigIndexing.decided(ConfigIndexing.Written(kind, entry.key, it)) }) {
                     ConfigIndexing.Decided.SET -> "Set"
                     ConfigIndexing.Decided.UNREAD -> "Unread"
                     ConfigIndexing.Decided.IMPORT -> "Import"

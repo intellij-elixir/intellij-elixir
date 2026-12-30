@@ -145,6 +145,28 @@ class ConfigKeyUsagesTest : PlatformTestCase() {
         )
     }
 
+    fun testUsagesIncludeAGetEnvWhoseKeyIsAnotherGetEnv() {
+        myFixture.addFileToProject(
+            "lib/my_app/nested.ex",
+            "defmodule Nested do\n  def one do\n    Application.get_env(:my_app,\n" +
+                "      Application.get_env(:my_app, :retries))\n  end\nend\n",
+        )
+        myFixture.caret(DEV, ":retr<caret>ies, 5")
+
+        assertEquals(2, usages().count { it.startsWith("nested.ex:4 ") })
+    }
+
+    fun testUsagesIncludeAGetEnvWhoseKeyIsAReadThroughAnotherAttribute() {
+        myFixture.addFileToProject(
+            "lib/my_app/receivers.ex",
+            "defmodule Receivers do\n  @app Application\n  @keys Keys\n" +
+                "  def one, do: @app.get_env(:my_app, @keys.get_env(:my_app, :selector))\nend\n",
+        )
+        myFixture.caret(DEV, ":retr<caret>ies, 5")
+
+        assertEquals(1, usages().count { it.startsWith("receivers.ex:4 ") })
+    }
+
     fun testUsagesIncludeAGetEnvThatIsABlocksOnlyStatement() {
         myFixture.addFileToProject(
             "lib/my_app/sole.ex",
