@@ -4,6 +4,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
 import com.intellij.util.Processor
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.NameArity
 import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.sourceFor
@@ -15,6 +16,9 @@ import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.jetbrains.annotations.Contract
 
 object Protocol {
+    /** The type that `defprotocol` defines. */
+    val DEFAULT_TYPE = NameArity("t", 0)
+
     @RequiresReadLock
     @JvmStatic
     fun `is`(call: Call): Boolean = `is`(SyntacticCall.of(call))

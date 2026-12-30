@@ -80,6 +80,17 @@ private constructor(private val name: String,
         }
     }
 
+    override fun executeOnProtocol(protocol: Call, state: ResolveState): Boolean =
+        if (Protocol.DEFAULT_TYPE.name.startsWith(name)) {
+            val validResult = name == Protocol.DEFAULT_TYPE.name && arity == Protocol.DEFAULT_TYPE.arity
+
+            resolveResultOrderedSet.add(protocol, Protocol.DEFAULT_TYPE.name, validResult, state.visitedElementSet())
+
+            keepProcessing()
+        } else {
+            true
+        }
+
     override fun executeOnParameter(parameter: PsiElement, state: ResolveState): Boolean {
         // The left side of a `name :: type` annotation (e.g. the `my_id` in `@spec do_it(my_id :: my_id())`) is a
         // label for the type on its right, not a type-variable declaration. Registering it would shadow a real

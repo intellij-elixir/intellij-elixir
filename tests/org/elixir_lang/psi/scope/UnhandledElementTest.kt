@@ -9,6 +9,7 @@ import org.elixir_lang.beam.psi.TypeDefinition as BeamTypeDefinition
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.ElixirDoBlock
 import org.elixir_lang.psi.ElixirFile
+import org.elixir_lang.psi.call.Call
 
 /**
  * A scope processor is a positive filter: it names the elements it declares from and answers "keep
@@ -30,6 +31,7 @@ class UnhandledElementTest : PlatformTestCase() {
     fun testTypeProcessorKeepsWalkingPastAnElementItDoesNotHandle() {
         val processor = object : Type() {
             override fun executeOnType(definition: AtUnqualifiedNoParenthesesCall<*>, state: ResolveState) = true
+            override fun executeOnProtocol(protocol: Call, state: ResolveState) = true
             override fun executeOnParameter(parameter: PsiElement, state: ResolveState) = true
             override fun keepProcessing() = true
             override fun execute(typeDefinition: BeamTypeDefinition, state: ResolveState) = true

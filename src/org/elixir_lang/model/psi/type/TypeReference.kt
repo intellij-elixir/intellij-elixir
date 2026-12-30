@@ -11,6 +11,7 @@ import org.elixir_lang.declaration.CandidateSource
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.sourceFor
+import org.elixir_lang.psi.Protocol
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.scope.type.MultiResolve
@@ -64,8 +65,7 @@ class TypeReference(
                         else -> null
                     }
                 }
-                .filter { TypeElement.`is`(it) }
-                .flatMap { TypeSymbol.fromTypeAttribute(it) }
+                .mapNotNull(TypeSymbol::fromDeclaration)
                 .distinct()
                 .toList()
         }
@@ -87,13 +87,12 @@ class TypeReference(
         private fun anyType(resolved: List<ResolveResult>): Boolean =
             resolved
                 .filter(ResolveResult::isValidResult)
-                .any { result ->
-                    when (val element = result.element) {
-                        is Call -> TypeElement.`is`(element)
-                        is BeamTypeDefinition -> true
-                        else -> false
-                    }
-                }
+                .any { declaresType(it.element) }
+
+        /** Whether [element], which the type walk found, declares the type and not a variable. */
+        @RequiresReadLock
+        fun declaresType(element: PsiElement?): Boolean =
+            element is BeamTypeDefinition || element is Call && (TypeElement.`is`(element) || Protocol.`is`(element))
 
         /**
          * Resolves an unqualified type name to the type variable(s) that declare it - a head parameter of an

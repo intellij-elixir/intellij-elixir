@@ -20,6 +20,7 @@ import org.elixir_lang.model.psi.anchoredPlace
 import org.elixir_lang.model.psi.placePointer
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
+import org.elixir_lang.psi.Protocol
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.call.OwnIdentity
@@ -57,12 +58,22 @@ class TypeSymbol(
         // a pointer anchored to it) and collapses a plain range marker to an empty range - either way
         // the subsequent programmatic commit edits the wrong range and applies nothing. The attribute
         // survives the identifier replacement, so its name-identifier range is recomputed on restore.
-        val attribute = generateSequence(file.findElementAt(range.startOffset)) { it.parent }
-            .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
-            .firstOrNull { TypeElement.`is`(it) && nameRange(it) == range } ?: return null
+        val attribute = attribute() ?: return null
 
         return anchoredPlace(attribute, file) { nameRange(it) }
     }
+
+    /** The `@type` that writes this type's name, `null` where another macro's call declares it. */
+    private fun attribute(): AtUnqualifiedNoParenthesesCall<*>? =
+        generateSequence(file.findElementAt(range.startOffset)) { it.parent }
+            .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
+            .firstOrNull { TypeElement.`is`(it) && nameRange(it) == range }
+
+    @get:RequiresReadLock
+    override val declaringMacro: String?
+        get() =
+            if (attribute() != null) null
+            else PsiTreeUtil.getParentOfType(file.findElementAt(range.startOffset), Call::class.java)?.functionName()
 
     override fun computePresentation(): TargetPresentation = presentation()
 
@@ -108,17 +119,41 @@ class TypeSymbol(
             return listOf(TypeSymbol(declarationFile, range, moduleName, shownModuleName, name, arity))
         }
 
+        /** The Symbol of the type that [call], a `@type`, `@typep`, `@opaque` or `defprotocol`, declares; `null` for any other call. */
+        @RequiresReadLock
+        fun fromDeclaration(call: Call): TypeSymbol? = fromTypeAttribute(call).firstOrNull() ?: fromProtocol(call)
+
+        /** The Symbol of the `t/0` that [protocol], a `defprotocol`, defines, at its name; `null` for any other call. */
+        @RequiresReadLock
+        private fun fromProtocol(protocol: Call): TypeSymbol? {
+            if (!Protocol.`is`(protocol)) return null
+            val range = protocol.functionNameElement()?.textRange ?: return null
+            val moduleName = CanonicallyNamedImpl.identityOrName(protocol) ?: return null
+            val shownModuleName = CanonicallyNamedImpl.shownName(protocol, moduleName, Module::inspect)
+
+            val (name, arity) = Protocol.DEFAULT_TYPE
+
+            return TypeSymbol(protocol.containingFile.originalFile, range, moduleName, shownModuleName, name, arity)
+        }
+
         /** The Symbol a pointer restores at [range] in [file], its [moduleName] as [OwnIdentity.restored] gives it. */
         @RequiresReadLock
         private fun restored(file: PsiFile, range: TextRange, moduleName: String, shownModuleName: String, name: String, arity: Int): TypeSymbol? =
             OwnIdentity.restored(moduleName) { moduleNameAt(file, range) }?.let { TypeSymbol(file, range, it, shownModuleName, name, arity) }
 
-        /** The [CanonicallyNamedImpl.identityOrName] of the module around the attribute whose name is at [range] in [file]. */
+        /**
+         * The [CanonicallyNamedImpl.identityOrName] of the module around the attribute whose name is at [range] in [file],
+         * or of the `defprotocol` there.
+         */
         @RequiresReadLock
-        internal fun moduleNameAt(file: PsiFile, range: TextRange): String? =
-            PsiTreeUtil.getParentOfType(file.findElementAt(range.startOffset), AtUnqualifiedNoParenthesesCall::class.java)
+        internal fun moduleNameAt(file: PsiFile, range: TextRange): String? {
+            val name = file.findElementAt(range.startOffset)
+            val modular = PsiTreeUtil.getParentOfType(name, AtUnqualifiedNoParenthesesCall::class.java)
                 ?.let(CallDefinitionClause::enclosingModularMacroCall)
-                ?.let(CanonicallyNamedImpl::identityOrName)
+                ?: PsiTreeUtil.getParentOfType(name, Call::class.java)?.takeIf(Protocol::`is`)
+
+            return modular?.let(CanonicallyNamedImpl::identityOrName)
+        }
 
         /** The text a rename of the type [typeAttribute] declares replaces, read from its head as a definition's is. */
         @RequiresReadLock

@@ -1,7 +1,6 @@
 package org.elixir_lang.psi.scope
 
 import com.intellij.psi.PsiElement
-import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.ResolveState
 import com.intellij.psi.scope.PsiScopeProcessor
 import com.intellij.psi.search.GlobalSearchScope
@@ -12,13 +11,10 @@ import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.beam.psi.TypeDefinition as BeamTypeDefinition
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.CallDefinitionClause.modularChildCalls
-import org.elixir_lang.psi.Module
 import org.elixir_lang.psi.ModuleAttribute.isTypeSpecName
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
-import org.elixir_lang.psi.impl.call.confirms
-import org.elixir_lang.psi.impl.call.whileInStabBodyChildExpressions
+import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.identifierName
 import org.elixir_lang.psi.impl.whileInChildExpressions
 import org.elixir_lang.psi.operation.When
@@ -44,6 +40,9 @@ abstract class Type : PsiScopeProcessor {
 
 
     protected abstract fun executeOnType(definition: AtUnqualifiedNoParenthesesCall<*>, state: ResolveState): Boolean
+
+    /** [protocol], whose body and `.beam` have been walked: `defprotocol` defines `t/0` where the body doesn't. */
+    protected abstract fun executeOnProtocol(protocol: Call, state: ResolveState): Boolean
     protected abstract fun executeOnParameter(parameter: PsiElement, state: ResolveState): Boolean
     protected abstract fun keepProcessing(): Boolean
 
@@ -61,16 +60,8 @@ abstract class Type : PsiScopeProcessor {
                     execute(it, state)
                 }
 
-                // specialization
-                if (childCallsKeepProcessing && Protocol.`is`(call)) {
-                    // favor the decompiled, specific module for this protocol so that only this module's `t` will
-                    // be used for Find Usages instead of for all protocols as happens with the source for
-                    // `defprotocol`.
-                    executeOnDecompiledProtocol(call) &&
-                            executeOnDefprotocolCall(call, state)
-                } else {
-                    childCallsKeepProcessing
-                }
+                childCallsKeepProcessing &&
+                        (!Protocol.`is`(call) || executeOnDecompiledProtocol(call) && executeOnProtocol(call, state))
             } else if (Use.`is`(call)) {
                 Use.treeWalkUp(call, state, ::execute)
             } else {
@@ -116,7 +107,7 @@ abstract class Type : PsiScopeProcessor {
     private fun executeOnDecompiledProtocol(call: Call): Boolean {
         val project = call.project
 
-        return call.name?.let { name ->
+        return CanonicallyNamedImpl.identity(call)?.let { name ->
             StubIndex.getInstance().processElements(
                 ModularName.KEY,
                 name,
@@ -137,66 +128,6 @@ abstract class Type : PsiScopeProcessor {
             }
         } ?: true
     }
-
-    private fun executeOnDefprotocolCall(call: Call, state: ResolveState): Boolean =
-        call.reference?.let { reference ->
-            when (reference) {
-                is PsiPolyVariantReference -> {
-                    val resolveResults = reference.multiResolve(false)
-
-                    whileIn(resolveResults) { resolveResult ->
-                        resolveResult.element?.let { it as? Call }?.let {
-                            executeOnDefprotocolDefinition(it, state)
-                        } ?: true
-                    }
-                }
-
-                // A single-target reference cannot name a `defprotocol` to walk; keep walking.
-                else -> true
-            }
-        } ?: true
-
-    private fun executeOnDefprotocolDefinition(descendant: PsiElement, state: ResolveState): Boolean =
-        when (descendant) {
-            is Call -> descendant.whileInStabBodyChildExpressions {
-                executeOnDefprotocolDefinitionExpression(it, state)
-            }
-
-            else -> {
-                true
-            }
-        }
-
-    private fun executeOnDefprotocolDefinitionExpression(expression: PsiElement, state: ResolveState): Boolean =
-        when (expression) {
-            is Qualified ->
-                if (expression.isCalling("Protocol", "__protocol__", 2) && confirms(expression, "Protocol", "__protocol__", 2)) {
-                    expression.reference?.let { it as PsiPolyVariantReference }?.multiResolve(false)
-                        ?.let { resolveResults ->
-                            whileIn(resolveResults) { resolveResult ->
-                                resolveResult.element?.let { protocol ->
-                                    Using.treeWalkUp(
-                                        protocol,
-                                        use = null,
-                                        resolveState = state,
-                                        keepProcessing = ::executeOnProtocolDefinitionExpression
-                                    )
-                                } ?: true
-                            }
-                        } ?: true
-                } else {
-                    true
-                }
-
-            else -> true
-        }
-
-    private fun executeOnProtocolDefinitionExpression(expression: PsiElement, state: ResolveState): Boolean =
-        expression.let { it as? Call }?.let { call ->
-            // treat the module the same as an inline quote block as the `defprotocol` will replace itself with
-            // the `defmodule`
-            !Module.`is`(call) || QuoteMacro.treeWalkUp(call, state, ::execute)
-        } ?: true
 }
 
 internal fun PsiElement.ancestorTypeSpec(): AtUnqualifiedNoParenthesesCall<*>? =
