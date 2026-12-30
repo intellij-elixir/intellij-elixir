@@ -1,9 +1,12 @@
 package org.elixir_lang.mix.sync
 
+import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
+import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.roots.LibraryOrderEntry
 import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
 import com.intellij.openapi.util.io.FileUtil
@@ -13,6 +16,7 @@ import com.intellij.testFramework.common.runAll
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.read
 import org.elixir_lang.junit.writtenFolder
+import org.elixir_lang.mix.library.Kind as MixLibraryKind
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
 import org.elixir_lang.mix.project.mixExsReturning
 import java.io.File
@@ -64,6 +68,54 @@ class MixDepsSyncServicePathDepHeavyTest : HeavyTestCase() {
         assertEquals("web's libraries", listOf(library("umb", "x")), libraryEntriesOf(web))
         assertRoots(library("umb", "x"), "umb/vendor/x/lib", "umb/_build/dev/lib/x/ebin")
         assertEquals("web's module dependencies", emptyList<String>(), moduleEntriesOf(web))
+    }
+
+    /** The names of a version that scoped a `path:` dependency's library to the folder above its parent. */
+    fun testAnOldPathDepLibraryIsReplaced() {
+        layOutShared()
+        val (a) = modules("a", "b")
+        val grandparent = child("shared").parent.parent
+        val old = listOf(contentRootToken(project, grandparent.url), grandparent.url).map { scopedDepLibraryName(it, "shared") }
+        old.forEach { seedSharedLibrary(it, a) }
+
+        sync(SyncRequest.All)
+
+        assertDoesntContain(libraryNames(), old)
+        assertEquals("a's libraries", listOf(library("a", "shared")), libraryEntriesOf(a))
+    }
+
+    /** `tools`' `path:` dependency is a checkout of the umbrella's, so its old name is the umbrella's own library's. */
+    fun testALibraryAnotherProjectNamesAsAnOldPathDepLibraryStays() {
+        layOut(
+            mapOf(
+                "umb/mix.exs" to UMBRELLA_MIX_EXS,
+                "umb/apps/web/mix.exs" to app("web", "{:foo, \"~> 1.0\"}"),
+                "umb/deps/foo/mix.exs" to app("foo"),
+                "tools/mix.exs" to app("tools", "{:foo, path: \"../umb/deps/foo\"}"),
+            ),
+            "umb/deps/foo/lib", "umb/_build/dev/lib/foo/ebin", "tools/_build/dev/lib/foo/ebin",
+        )
+        val (web, tools) = modules("umb/apps/web", "tools")
+        val webName = web.name
+        val foo = library("umb", "foo")
+        fun assertStays(after: String) {
+            assertRoots(foo, "umb/deps/foo/lib", "umb/_build/dev/lib/foo/ebin")
+            assertContainsElements("web's libraries after $after", libraryEntriesOf(ModuleManager.getInstance(project).findModuleByName(webName)!!), foo)
+        }
+        sync(SyncRequest.All)
+        assertStays("a whole sync")
+        assertEquals("tools' libraries", listOf(library("tools", "foo")), libraryEntriesOf(tools))
+
+        sync(SyncRequest.MixFile(child("tools/mix.exs")))
+        assertStays("a sync of tools")
+        sync(SyncRequest.All)
+        assertStays("another whole sync")
+
+        unload(webName)
+        sync(SyncRequest.All)
+        assertRoots(foo, "umb/deps/foo/lib", "umb/_build/dev/lib/foo/ebin")
+        unload()
+        assertStays("a whole sync with web's module unloaded")
     }
 
     fun testOneModuleWithTwoProjectsReachingOneFolderGetsEachProjectsLibrary() {
@@ -140,6 +192,22 @@ class MixDepsSyncServicePathDepHeavyTest : HeavyTestCase() {
         MixSyncTestHelpers.awaitMixDepsSyncs(project)
     }
 
+    @Suppress("UnstableApiUsage")
+    private fun unload(vararg names: String) =
+        MixSyncTestHelpers.runSuspendOnPooledThread { ModuleManager.getInstance(project).setUnloadedModules(names.toList()) }
+
+    /** A library of `shared`'s sources named [name], which [module] depends on. */
+    private fun seedSharedLibrary(name: String, module: Module) = WriteAction.runAndWait<Throwable> {
+        val model = libraryTable().modifiableModel
+        val library = model.createLibrary(name, MixLibraryKind)
+        library.modifiableModel.let {
+            it.addRoot(child("shared/lib"), OrderRootType.SOURCES)
+            it.commit()
+        }
+        model.commit()
+        ModuleRootModificationUtil.addDependency(module, library)
+    }
+
     // What a sync leaves
 
     private fun assertEachHasItsSharedLibrary(a: Module, b: Module) {
@@ -159,6 +227,8 @@ class MixDepsSyncServicePathDepHeavyTest : HeavyTestCase() {
     )
 
     private fun libraryTable() = LibraryTablesRegistrar.getInstance().getLibraryTable(project)
+
+    private fun libraryNames(): List<String> = read { libraryTable().libraries.mapNotNull { it.name } }
 
     private fun urlsOf(library: String, type: OrderRootType): List<String> =
         read { libraryTable().getLibraryByName(library)?.getUrls(type)?.toList().orEmpty() }

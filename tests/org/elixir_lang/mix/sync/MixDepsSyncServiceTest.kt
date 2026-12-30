@@ -923,8 +923,6 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
 
         val libraryTable = LibraryTablesRegistrar.getInstance().getLibraryTable(project)
 
-        // Find whichever library was created for external_lib (name is runtime-determined by the
-        // VirtualFile grandparent path, which is platform-dependent).
         val externalLibrary = libraryTable.libraries.firstOrNull { lib ->
             val name = lib.name ?: return@firstOrNull false
             name.startsWith("external_lib [") && name.endsWith("]")
@@ -2007,7 +2005,6 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
         }
     }
 
-    /** An external `path:` dep is scoped to a directory that is never a content root, so its roots are left alone. */
     @RequiresEdt
     fun testAnExternalDepsDanglingRootIsLeftAlone() {
         PsiTestUtil.addContentRoot(myFixture.module, myFixture.tempDirFixture.findOrCreateDir("external_dangling_app"))
@@ -2070,7 +2067,6 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
         assertOneFullSyncClears("a consolidated library whose root left")
     }
 
-    /** An external `path:` dep is scoped to its directory's grandparent, never a content root, so only a plan may remove it. */
     @RequiresEdt
     fun testAnExternalPathDepSurvivesADrainThatDoesNotPlanIt() {
         // Outside the fixture, whose own directory is a content root.

@@ -73,7 +73,7 @@ internal data class WritePlan(
     val placeholderLibraries: Set<String>,
     /** Per-module order-entry and exclude-folder additions. */
     val moduleWriteOps: List<ModuleWriteOp>,
-    /** Legacy unscoped library names to remove when scoped replacements are created. */
+    /** The names older versions gave libraries this plan names otherwise, to remove. */
     val legacyLibrariesToRemove: List<String>,
 ) {
     val isEmpty: Boolean
@@ -95,7 +95,7 @@ internal data class WritePlan(
  * The diff computation handles:
  * - Delete candidates (DeleteAll / DeleteOne) matched against the table snapshot.
  * - Per-library root diffs (add / remove class and source roots), skipping unchanged libraries.
- * - Legacy-cleanup candidates (unscoped libraries superseded by a new scoped name).
+ * - Legacy-cleanup candidates.
  * - Placeholder library names (declared deps not yet fetched; no physical directory).
  * - Module order-entry additions (module deps + library deps + exclude folders).
  */
@@ -255,6 +255,17 @@ private fun buildWritePlanInCurrentContext(project: Project, syncPlan: SyncPlan)
                 recreateWith = null,
             )
         }
+    }
+
+    // An old name can be another project's library, which only a sync that plans every module can tell.
+    if (syncPlan.plansEveryModule) {
+        val wantedNames = syncPlan.libraryPlans.mapTo(HashSet()) { it.libraryName }
+        syncPlan.modulePlans.flatMapTo(wantedNames) { it.libraryDeps }
+        legacyLibrariesToRemove += syncPlan.libraryPlans.asSequence().mapNotNull { it.oldPathDepNames }
+            .filter { it.token !in projectContentRootTokens }
+            .flatMap { it.names }
+            .distinct()
+            .filter { it !in wantedNames && libSnap[it]?.isKind == true }
     }
 
     // -----------------------------------------------------------------------
@@ -515,7 +526,7 @@ private fun buildWritePlanInCurrentContext(project: Project, syncPlan: SyncPlan)
 
         // An entry scoped to a token that is no longer a content root, whose library will not exist once this plan is
         // applied, can never be wanted again: the root left, or an older version wrote the name in another scheme. One
-        // whose library stays, such as an external `path:` dep's, is still wanted.
+        // whose library stays is still wanted.
         val removeStaleLibraryDeps = LinkedHashSet<String>()
 
         for (entry in rootManager.orderEntries.filterIsInstance<LibraryOrderEntry>()) {

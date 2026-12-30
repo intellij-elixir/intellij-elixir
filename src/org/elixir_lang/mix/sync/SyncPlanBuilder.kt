@@ -354,6 +354,7 @@ internal suspend fun buildSyncPlan(project: Project, requests: CoalescedRequests
         libraryPlans = libraryPlans,
         modulePlans = modulePlans,
         consolidatedPlans = consolidatedPlans,
+        plansEveryModule = requests.hasAll && !hasUnloadedModules(project),
     )
 }
 
@@ -671,6 +672,10 @@ private fun checkoutLibrary(
 private fun depAppOf(psiManager: PsiManager, folder: VirtualFile, declaredApp: String?): String =
     Dep.builtAppOf(folder, declaredApp = { declaredApp }) { appOfMixExs(psiManager, it) }
 
+@Suppress("UnstableApiUsage") // Nothing stable tells of an unloaded module.
+private suspend fun hasUnloadedModules(project: Project): Boolean =
+    readAction { ModuleManager.getInstance(project).unloadedModuleDescriptions.isNotEmpty() }
+
 private suspend fun allModuleNames(project: Project): List<String> =
     readAction {
         ModuleManager
@@ -969,6 +974,10 @@ private class LibraryRootsPlanner(private val project: Project) {
                 .map { child -> child.url }
                 .distinct(),
             excludeFolders = excludeFolders.distinctBy { it.moduleName to it.folderUrl },
+            oldPathDepNames = dep.parent?.parent?.url?.let { url ->
+                val token = contentRootToken(basePath, url)
+                OldPathDepNames(token, libraryNameScopes(token, url).map { scopedDepLibraryName(it, dep.name) })
+            },
         )
     }
 }

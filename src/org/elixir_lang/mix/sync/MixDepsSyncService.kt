@@ -504,7 +504,6 @@ internal interface ScopedDepLibrary {
     val legacyLibraryNames: List<String>
         get() = listOfNotNull(depName.takeIf { it != libraryName }, previousLibraryName)
 
-    /** Every name the library may have: [libraryName] and [legacyLibraryNames]. */
     val libraryNames: List<String>
         get() = listOf(libraryName) + legacyLibraryNames
 }
@@ -520,6 +519,9 @@ internal data class ExcludeFolderPlan(
     val folderUrl: String,
 )
 
+/** [names] scoped to the folder above the dep folder's parent, as before 25.0.0-pre-7; [token] is its [contentRootToken]. */
+internal data class OldPathDepNames(val token: String, val names: List<String>)
+
 internal data class LibraryRootsPlan(
     override val contentRootUrl: String,
     override val contentRootToken: String,
@@ -527,6 +529,7 @@ internal data class LibraryRootsPlan(
     val classRootUrls: List<String>,
     val sourceRootUrls: List<String>,
     val excludeFolders: List<ExcludeFolderPlan>,
+    val oldPathDepNames: OldPathDepNames? = null,
 ) : ScopedDepLibrary
 
 internal data class ModuleDepsPlan(
@@ -542,6 +545,8 @@ internal data class SyncPlan(
     val libraryPlans: List<LibraryRootsPlan> = emptyList(),
     val modulePlans: List<ModuleDepsPlan> = emptyList(),
     val consolidatedPlans: List<ConsolidatedLibraryPlan> = emptyList(),
+    /** Whether this plans every module and checkout of the project, so that a library it doesn't name is no other's. */
+    val plansEveryModule: Boolean = false,
 ) {
     val isEmpty: Boolean
         get() = deleteAlls.isEmpty() &&
@@ -577,8 +582,7 @@ internal fun isConsolidatedLibraryName(name: String): Boolean =
 
 /**
  * Whether a sync's sweep removes the Mix library [name]: named without a root, consolidated for a root not in
- * [contentRootTokens], or named after a current root's absolute URL, as before tokens went relative. An external `path:`
- * dep is scoped to its directory's grandparent, never a content root, so other names are not swept by root.
+ * [contentRootTokens], or named after a current root's absolute URL, as before tokens went relative.
  */
 internal fun isSweptMixLibraryName(
     name: String,
@@ -595,9 +599,9 @@ internal fun isSweptMixLibraryName(
 }
 
 /**
- * The tokens of the content roots the VFS holds now. A library scoped to any other token, such as an external `path:`
- * dep's, an umbrella's whose root was left out at import, or one under a content root that is deleted or cannot be
- * read, keeps its roots.
+ * The tokens of the content roots the VFS holds now. A library scoped to any other token, such as an
+ * umbrella's whose root was left out at import, or one under a content root that is deleted or cannot be read, keeps its
+ * roots.
  */
 @RequiresReadLock
 internal fun liveContentRootTokens(project: Project, systemIndependentBasePath: String?): Set<String> =

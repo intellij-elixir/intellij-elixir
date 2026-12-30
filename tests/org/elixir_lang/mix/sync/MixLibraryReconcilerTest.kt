@@ -102,7 +102,6 @@ class MixLibraryReconcilerTest : PlatformTestCase() {
         assertTrue("A consolidated library named before scoping must trigger a full sync", reconcilerNeedsResync())
     }
 
-    /** An external `path:` dep is scoped to a directory that is never a content root, and no sync removes it. */
     fun testAnExternalDepsRelativeTokenNeedsNoResync() {
         val root = myFixture.tempDirFixture.findOrCreateDir("reconcile_external")
         PsiTestUtil.addContentRoot(myFixture.module, root)
