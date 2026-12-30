@@ -244,9 +244,10 @@ class ModuleFilesReadAgainHeavyTest : UmbrellaHeavyTestCase() {
             runBlocking { saveModules(project) }
             val file = libraryFiles(folder).single()
 
+            val gone = onceModules(project) { "phoenix" !in betasDependencies(project) }
             Files.delete(file)
             folder.refreshed()
-            await({ "phoenix's library goes with its file" }) { "phoenix" !in betasDependencies(project) }
+            gone.get(10, TimeUnit.SECONDS)
 
             awaitBetasDependencies(project, "phoenix's library comes back", "alpha", "phoenix")
         }
