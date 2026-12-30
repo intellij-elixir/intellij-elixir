@@ -1,14 +1,12 @@
 package org.elixir_lang.mix.project._import
 
 import com.intellij.compiler.CompilerWorkspaceConfiguration
-import com.intellij.ide.util.projectWizard.WizardContext
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.module.ModifiableModuleModel
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.module.ModuleTypeManager
-import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
@@ -16,7 +14,6 @@ import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.roots.ui.configuration.DefaultModulesProvider
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.ui.TestDialogManager
-import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
@@ -37,11 +34,9 @@ import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.PROJECT_SDK
 import org.elixir_lang.sdk.choice.assertSavedNothing
 import org.elixir_lang.sdk.choice.assertSavedOnce
-import org.elixir_lang.sdk.choice.mixImportStep
 import org.elixir_lang.sdk.choice.next
 import org.elixir_lang.sdk.choice.pairedForNext
 import org.elixir_lang.sdk.choice.pick
-import org.elixir_lang.sdk.choice.pickAndNext
 import org.elixir_lang.sdk.choice.picking
 import org.elixir_lang.sdk.choice.row
 import org.elixir_lang.sdk.choice.settingsChanges
@@ -292,7 +287,7 @@ class BuilderCommitTest : HeavyTestCase() {
             val made = withProjectStructure {
                 structure.reroot(moved, elsewhere)
                 importing(name)
-                builder.plannedSdks = picking(sdk, folder = appRoot(name).toNioPath())
+                pick(sdk, name)
                 commit(structure.context.modulesConfigurator.moduleModel).map { it.name to rootOf(it) }
             }
 
@@ -432,30 +427,30 @@ class BuilderCommitTest : HeavyTestCase() {
     }
 
     fun testTheAppsDependenciesBecomeTheirLibraries() {
-        importing(appUsingPhoenix("alpha"))
-        builder.plannedSdks = picking(elixirSdk())
+        importing(alphaUsingPhoenix())
+        pick(elixirSdk(), "alpha")
 
         commit()
 
-        assertPhoenixIsALibraryOf("alpha")
+        assertPhoenixIsALibraryOfAlpha()
     }
 
     fun testOnceAHandedModelCommitsTheAppsDependenciesBecomeTheirLibraries() {
-        importing(appUsingPhoenix("alpha"))
-        builder.plannedSdks = picking(elixirSdk())
+        importing(alphaUsingPhoenix())
+        pick(elixirSdk(), "alpha")
         val model = ModuleManager.getInstance(project).getModifiableModel()
         commit(model)
 
         WriteAction.run<Throwable> { model.commit() }
         PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
 
-        assertPhoenixIsALibraryOf("alpha")
+        assertPhoenixIsALibraryOfAlpha()
     }
 
     fun testTheOptInsAreWrittenOnceAfterThePick() {
         val sdk = elixirSdk()
         importing(app("alpha"))
-        builder.plannedSdks = picking(sdk, ToolManagerOptIns(toolManager.name, false))
+        builder.plannedSdks = picking(sdk, ToolManagerOptIns(toolManager.name, false), listOf(appRoot("alpha").toNioPath()))
         val heard = settingsChanges(project, testRootDisposable) { moduleSdk("alpha") }
 
         commit()
@@ -464,27 +459,14 @@ class BuilderCommitTest : HeavyTestCase() {
         assertEquals(toolManager.name, toolManagerState(project).chosen)
     }
 
-    fun testEveryAppTakesTheRootRowsPick() {
-        val (project, older) = pairedForNext("Import project", "Project Erlang", testRootDisposable) to
-            pairedForNext("Import older", "Older Erlang", testRootDisposable)
-        SdkFixtures.makeProjectSdk(this.project, project)
-        val step = mixImportStep(wizard(this.project), builder)
-        importing(app("alpha"), app("beta"))
-
-        step.pickAndNext(older.name)
-        commit()
-
-        assertEquals(listOf(older, older), listOf("alpha", "beta").map(::moduleSdk))
-        assertSame("the project's", project, ProjectRootManager.getInstance(this.project).projectSdk)
-    }
-
     fun testInANewProjectEveryAppInheritsTheProjectSdkRowsPick() {
         val sdk = pairedForNext("Import Elixir", "Import Erlang", testRootDisposable)
-        val step = mixImportStep(wizard(null), builder)
-        importing(app("alpha"), app("beta"))
-        step.updateStep()
+        app("alpha")
+        app("beta")
+        val wizard = ImportWizard(null, umbrella, testRootDisposable, builder)
+        wizard.showRows()
 
-        assertTrue(step.next())
+        assertTrue(wizard.rows.next())
         val modules = commit()
 
         assertSame(sdk, ProjectRootManager.getInstance(project).projectSdk)
@@ -495,13 +477,14 @@ class BuilderCommitTest : HeavyTestCase() {
     fun testInANewProjectTakingTheEntryTurnsTheToolManagerOn() {
         val elixirHome = elixirInstall("1.18.4", "27")
         toolManager.pins(elixirHome, install("27", "27.3.4"))
-        val step = mixImportStep(wizard(null), builder)
-        importing(app("alpha"))
-        step.takeTheEntry()
+        app("alpha")
+        val wizard = ImportWizard(null, umbrella, testRootDisposable, builder)
+        wizard.showRows()
+        wizard.rows.takeTheEntry()
 
-        commit()
+        val made = commit().single()
 
-        assertEquals(elixirSdksAt(elixirHome), listOfNotNull(moduleSdk("alpha")))
+        assertEquals(elixirSdksAt(elixirHome), listOfNotNull(ModuleRootManager.getInstance(made).sdk))
         assertEquals(toolManager.name, toolManagerState(project).chosen)
     }
 
@@ -536,14 +519,16 @@ class BuilderCommitTest : HeavyTestCase() {
 
     fun testAnImportInProjectStructureThatAddsNoModuleSavesNeither() {
         val heard = tookTheEntry(app("alpha"))
-        moduleAt("alpha", appRoot("alpha"), JAVA_MODULE)
+        val found = builder.list
 
+        builder.list = emptyList()
         withModelHolding { model ->
-            assertSize(1, commit(model))
+            assertEmpty(commit(model))
             assertSavedNothing(heard)
         }
 
-        builder.list = emptyList()
+        builder.list = found
+        moduleAt("alpha", appRoot("alpha"), JAVA_MODULE)
         withModelHolding { model ->
             assertEmpty(commit(model))
             assertSavedNothing(heard)
@@ -552,7 +537,7 @@ class BuilderCommitTest : HeavyTestCase() {
 
     fun testWithNoOptInsTheToolManagerSettingsAreLeftAlone() {
         importing(app("alpha"))
-        builder.plannedSdks = picking(elixirSdk())
+        pick(elixirSdk(), "alpha")
         val heard = settingsChanges(project, testRootDisposable) {}
 
         commit()
@@ -671,23 +656,17 @@ class BuilderCommitTest : HeavyTestCase() {
     private fun tookTheEntry(vararg names: String): List<*> {
         toolManager.pinsTheOffer()
         val heard = settingsChanges(project, testRootDisposable) {}
-        val step = mixImportStep(wizard(project), builder)
-        importing(*names)
-        step.takeTheEntry(environment = true)
+        val wizard = ImportWizard(project, umbrella, testRootDisposable, builder)
+        wizard.showRows(*names)
+        wizard.rows.takeTheEntry(environment = true)
         return heard
-    }
-
-    /** The import wizard over the umbrella, in [project], or making one when null. */
-    private fun wizard(project: Project?) = WizardContext(project, Disposer.newDisposable(testRootDisposable)).apply {
-        setProjectFileDirectory(umbrella.path)
-        projectBuilder = builder
     }
 
     /** Committing an import of [names] with no module model gives each app, as `commit` returns it, the pick. */
     private fun assertEachAppGetsThePick(vararg names: String) {
         val sdk = elixirSdk()
         importing(*names)
-        builder.plannedSdks = picking(sdk)
+        pick(sdk, *names)
 
         val modules = commit()
 
@@ -698,7 +677,7 @@ class BuilderCommitTest : HeavyTestCase() {
     private fun assertAHandedModelIsLeftForItsCallerThenEachAppGetsThePick(vararg names: String) {
         val sdk = elixirSdk()
         importing(*names)
-        builder.plannedSdks = picking(sdk)
+        pick(sdk, *names)
         val model = ModuleManager.getInstance(project).getModifiableModel()
 
         commit(model)
@@ -709,18 +688,23 @@ class BuilderCommitTest : HeavyTestCase() {
         assertEquals(names.map { sdk }, names.map { moduleSdk(it) })
     }
 
-    private fun elixirSdk(): Sdk = SdkFixtures.register(SdkFixtures.elixirSdk("Import Elixir", fakeHome("elixir/import")), testRootDisposable)
-
-    /** The app [name] under the umbrella's `apps/`, declaring `phoenix`, which it has fetched and built. */
-    private fun appUsingPhoenix(name: String): String {
-        mixAppUsingPhoenix(project, VfsTestUtil.createDir(umbrella, "apps/$name"), name)
-        return name
+    /** Gives the builder a pick of [sdk] in the row of each of the apps [names]. */
+    private fun pick(sdk: Sdk, vararg names: String) {
+        builder.plannedSdks = picking(sdk, folders = names.map { appRoot(it).toNioPath() })
     }
 
-    private fun assertPhoenixIsALibraryOf(name: String) = assertPhoenixIsALibraryOf(
+    private fun elixirSdk(): Sdk = SdkFixtures.register(SdkFixtures.elixirSdk("Import Elixir", fakeHome("elixir/import")), testRootDisposable)
+
+    /** The app `alpha` under the umbrella's `apps/`, declaring `phoenix`, which it has fetched and built. */
+    private fun alphaUsingPhoenix(): String {
+        mixAppUsingPhoenix(project, VfsTestUtil.createDir(umbrella, "apps/alpha"), "alpha")
+        return "alpha"
+    }
+
+    private fun assertPhoenixIsALibraryOfAlpha() = assertPhoenixIsALibraryOf(
         project,
-        ModuleManager.getInstance(project).findModuleByName(moduleName(name))!!,
-        appRoot(name),
+        ModuleManager.getInstance(project).findModuleByName(moduleName("alpha"))!!,
+        appRoot("alpha"),
     )
 
     /** The app [name] under the umbrella's `apps/`. */

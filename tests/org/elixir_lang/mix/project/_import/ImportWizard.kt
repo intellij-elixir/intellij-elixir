@@ -21,7 +21,7 @@ import javax.swing.JCheckBox
 import javax.swing.JTable
 
 /** The Mix import's pages in [context], as `Provider` makes them over [builder]. */
-internal fun importPages(context: WizardContext, builder: Builder): List<ModuleWizardStep> =
+private fun importPages(context: WizardContext, builder: Builder): List<ModuleWizardStep> =
     object : Provider() {
         override fun doGetBuilder() = builder
     }.createSteps(context).toList()

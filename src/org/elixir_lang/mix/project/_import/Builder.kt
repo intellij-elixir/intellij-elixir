@@ -26,6 +26,7 @@ import org.elixir_lang.module.isInProject
 import org.elixir_lang.sdk.choice.PlannedSdks
 import org.elixir_lang.sdk.choice.TakesSdkRows
 import org.elixir_lang.sdk.elixir.Type
+import java.nio.file.Path
 import javax.swing.Icon
 
 /**
@@ -42,6 +43,12 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkRows {
     private var myMissingModuleFiles = emptyMap<VirtualFile, Set<String>>()
 
     override var plannedSdks: PlannedSdks? = null
+
+    /** The folder whose Mix projects are listed, null until the root page goes on. */
+    val importedFolder: String? get() = myProjectRoot?.path
+
+    /** The name of each Mix project selected, by its folder, in the list's order. */
+    val selectedByFolder: Map<Path, String> get() = mySelectedOtpApps.associate { it.root.toNioPath() to it.name }
 
     override fun getIcon(): Icon = Icons.PROJECT
     override fun getName(): String = "Mix"
@@ -119,12 +126,15 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkRows {
 
         // Project Structure's OK then has no module of this import to add, so none to save the opt-ins with.
         val addsNone = moduleModel != null && modules.all(::isInProject)
-        plannedSdks?.writeTo(project, modules, withOptIns = !addsNone)
+        plannedSdks?.writeByFolder(project, byFolder(HeldModules(modules)), withOptIns = !addsNone)
 
         ModuleShape.getInstance().projectSettings(project)
 
         return modules
     }
+
+    private fun byFolder(held: HeldModules): Map<Path, Module> =
+        ReadAction.computeBlocking<Map<VirtualFile, Module>, Throwable> { held.byRoot() }.mapKeys { (root, _) -> root.toNioPath() }
 
     fun setProjectRoot(projectRoot: VirtualFile) {
         if (projectRoot == myProjectRoot) {

@@ -31,16 +31,8 @@ class SdkRowsStep @RequiresEdt internal constructor(
     private val withNoProject: (Path) -> ProcessStart,
     private val directory: () -> String?,
     private val planned: () -> List<PlannedModule>,
+    private val targets: (List<PlannedModule>) -> List<RowTarget> = { it },
 ) : ModuleWizardStep() {
-    /** The step of a wizard that imports the folder [imported] gives, whose modules all take the pick of that folder's one row. */
-    @RequiresEdt
-    constructor(context: WizardContext, onNext: Consumer<PlannedSdks>, imported: Supplier<String?>) :
-        this(
-            context, onNext, ProcessStart::InFolder,
-            directory = { wizardFolder(context, imported.get()) },
-            planned = { listOf(rootOf(wizardFolder(context, imported.get()))) },
-        )
-
     /** The step of a wizard that makes one module, where it creates it. */
     @RequiresEdt
     constructor(context: WizardContext, onNext: Consumer<PlannedSdks>) :
@@ -61,7 +53,7 @@ class SdkRowsStep @RequiresEdt internal constructor(
     ) : this(
         context, onNext, ProcessStart::InFolder,
         directory = directory::get,
-        planned = { modules.get().map { (folder, name) -> PlannedModule(name, folder) } },
+        planned = { plannedAt(modules.get()) },
     )
 
     private val panel = JPanel(BorderLayout())
@@ -73,6 +65,9 @@ class SdkRowsStep @RequiresEdt internal constructor(
     /** What [rows] go with, null until the step is first shown. */
     private var rowsDisposable: Disposable? = null
 
+    /** The names and folders of the modules planned when [rows] were made. */
+    private var shown = emptyList<Pair<String, Path?>>()
+
     override fun getComponent(): JComponent = panel
     override fun getPreferredFocusedComponent(): JComponent? = if (rowsDisposable == null) null else rows.sdkRows.rows.firstOrNull()?.combo
     override fun getIcon(): Icon? = context.stepIcon
@@ -83,7 +78,7 @@ class SdkRowsStep @RequiresEdt internal constructor(
      */
     override fun updateStep() {
         val planned = planned()
-        if (rowsDisposable == null || planned.map { it.name to it.folder } != rows.sdkRows.moduleRows.map { it.name to it.folder }) {
+        if (rowsDisposable == null || planned.map { it.name to it.folder } != shown) {
             show(planned)
         } else {
             rows.follow(directory())
@@ -93,7 +88,8 @@ class SdkRowsStep @RequiresEdt internal constructor(
     private fun show(planned: List<PlannedModule>) {
         rowsDisposable?.let(Disposer::dispose)
         val disposable = Disposer.newDisposable(context.disposable, javaClass.simpleName).also { rowsDisposable = it }
-        rows = WizardSdkRows(context, directory(), planned, withNoProject, disposable)
+        shown = planned.map { it.name to it.folder }
+        rows = WizardSdkRows(context, directory(), targets(planned), withNoProject, disposable)
         panel.removeAll()
         panel.add(rows.sdkRows.rowsPanel, BorderLayout.NORTH)
         panel.revalidate()
@@ -111,10 +107,30 @@ class SdkRowsStep @RequiresEdt internal constructor(
         rowsDisposable?.let(Disposer::dispose)
         super.disposeUIResources()
     }
+
+    companion object {
+        /** The step of a wizard that imports, from [directory], the Mix projects [modules] names by their folders: one row for each top-level one. */
+        @JvmStatic
+        @RequiresEdt
+        fun forMixImport(
+            context: WizardContext,
+            onNext: Consumer<PlannedSdks>,
+            directory: Supplier<String?>,
+            modules: Supplier<Map<Path, String>>,
+        ): SdkRowsStep = SdkRowsStep(
+            context, onNext, ProcessStart::InFolder,
+            directory = directory::get,
+            planned = { plannedAt(modules.get()) },
+            targets = { topLevelTargets(context.project, it) },
+        )
+
+        private fun plannedAt(modules: Map<Path, String>): List<PlannedModule> =
+            modules.map { (folder, name) -> PlannedModule(name, folder) }
+    }
 }
 
 /**
- * The rows [context]'s wizard asks with, for the modules [planned] in it, over the table's Elixir SDKs that run where
+ * The rows [context]'s wizard asks with, for [targets], over the table's Elixir SDKs that run where
  * [directory] is: a Project SDK row when the wizard makes the project, else none, the modules inheriting the open
  * project's Elixir SDK, if it has one that runs there. Their tool managers start in the open project, or, with none, as
  * [withNoProject] says the wizard starts them in a folder. They go with [parent].
@@ -122,7 +138,7 @@ class SdkRowsStep @RequiresEdt internal constructor(
 internal class WizardSdkRows @RequiresEdt constructor(
     context: WizardContext,
     directory: String?,
-    planned: List<PlannedModule>,
+    targets: List<RowTarget>,
     withNoProject: (Path) -> ProcessStart,
     parent: Disposable,
 ) {
@@ -130,7 +146,7 @@ internal class WizardSdkRows @RequiresEdt constructor(
         context.project ?: ProjectManager.getInstance().defaultProject,
         targetOf(directory),
         if (context.project == null) ProjectSdkRow() else InheritedSdk,
-        planned,
+        targets,
         startOf = { ProcessStart.of(context.project, it, withNoProject) },
         parent,
     )
@@ -160,10 +176,10 @@ internal class WizardSdkRows @RequiresEdt constructor(
 
     /**
      * Lists the Elixir SDKs that run in [directory], where the wizard works now, and opens Add...'s home chooser there,
-     * with [folders] where its modules go now, in their rows' order.
+     * with [folders] where the modules it makes go now, in their rows' order.
      */
     @RequiresEdt
-    fun follow(directory: String?, folders: List<Path?> = sdkRows.moduleRows.map { it.folder }) {
+    fun follow(directory: String?, folders: List<Path?> = sdkRows.plannedRows.map { it.folder }) {
         sdkRows.retarget(targetOf(directory), folders, directory)
         outlineAgain()
     }
@@ -207,14 +223,8 @@ internal class WizardSdkRows @RequiresEdt constructor(
     @RequiresEdt
     fun planned(): PlannedSdks {
         val answer = sdkRows.answer()
-        return PlannedSdks(answer.projectSdk, sdkRows.plannedPicks(), sdkRows.moduleRows.firstOrNull()?.given, answer.optIns)
+        return PlannedSdks(answer.projectSdk, sdkRows.plannedPicks(), sdkRows.moduleRows.firstOrNull()?.given, answer.optIns, sdkRows.appFolders)
     }
-}
-
-/** The one row of an import of [folder], named after it. */
-private fun rootOf(folder: String?): PlannedModule {
-    val path = folder?.toNioPathOrNull()
-    return PlannedModule(path?.fileName?.toString() ?: folder.orEmpty(), path)
 }
 
 private fun targetOf(directory: String?) = directory?.let { SdkEnvironment.eelDescriptor(it) }

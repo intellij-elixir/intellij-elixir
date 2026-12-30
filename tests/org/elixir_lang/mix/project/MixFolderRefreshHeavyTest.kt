@@ -52,7 +52,7 @@ class MixFolderRefreshHeavyTest : UmbrellaHeavyTestCase() {
                 val builder = Builder()
                 builder.setProjectRoot(folder.inIde(""))
                 builder.list = builder.list.filter { it.name == "extra" }
-                builder.plannedSdks = picking(picked, folder = folder.path.resolve("extra"))
+                builder.plannedSdks = picking(picked, folders = listOf(folder.inIde("extra").toNioPath()))
                 builder.commit(project, null, DefaultModulesProvider.createForProject(project), null)
             }
         }

@@ -1,14 +1,11 @@
 package org.elixir_lang.sdk.choice
 
-import com.intellij.ide.util.projectWizard.WizardContext
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.testFramework.PlatformTestUtil
 import junit.framework.TestCase.assertEquals
 import junit.framework.TestCase.assertTrue
-import org.elixir_lang.mix.project._import.Builder
-import org.elixir_lang.mix.project._import.importPages
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
@@ -17,13 +14,9 @@ import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.ToolManagerSettingsListener
 import java.nio.file.Path
 
-/** The Mix import's SDK step in [context], as `Provider` builds it over [builder]. */
-internal fun mixImportStep(context: WizardContext, builder: Builder): SdkRowsStep =
-    importPages(context, builder).filterIsInstance<SdkRowsStep>().single()
-
-/** What a wizard's rows give when the row of its one module, going in [folder], picks [sdk], with [optIns]. */
-internal fun picking(sdk: Sdk, optIns: ToolManagerOptIns? = null, folder: Path? = null): PlannedSdks =
-    PlannedSdks(null, mapOf(PlannedModule("picked", folder) to RowPick.Own(sdk)), sdk, optIns)
+/** What a wizard's rows give when the row of each of its modules, one going in each of [folders], picks [sdk], with [optIns]. */
+internal fun picking(sdk: Sdk, optIns: ToolManagerOptIns? = null, folders: List<Path?> = listOf(null)): PlannedSdks =
+    PlannedSdks(null, folders.associate { PlannedModule("picked", it) to RowPick.Own(sdk) }, sdk, optIns)
 
 /** Shows the step, picks the Elixir SDK named [name] in each module's row, and presses Next. */
 internal fun SdkRowsStep.pickAndNext(name: String) {

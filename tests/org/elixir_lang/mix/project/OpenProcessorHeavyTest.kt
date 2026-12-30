@@ -82,10 +82,13 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
 
     fun testAnEarlierImportPickIsNotGivenToTheOpenedModule() {
         val builder = ProjectImportBuilder.EXTENSIONS_POINT_NAME.findExtensionOrFail(Builder::class.java)
-        // As the import wizard's SDK step leaves it when the wizard is cancelled.
-        builder.plannedSdks = picking(elixir)
+        val open = { folder: Path ->
+            // As the import wizard's SDK step over the folder leaves it when the wizard is cancelled.
+            builder.plannedSdks = picking(elixir, folders = listOf(folder))
+            fileOpen(folder)
+        }
         try {
-            opened(::fileOpen) { project ->
+            opened(open) { project ->
                 val module = module(project)
                 assertEquals("the opened module's Elixir SDK", null, read { ElixirSdkLookup.resolve(module).sdk?.name })
             }

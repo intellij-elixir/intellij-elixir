@@ -23,6 +23,8 @@ import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.text.StringUtil
+import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.platform.eel.EelDescriptor
 import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.AnActionLink
@@ -42,12 +44,16 @@ import com.intellij.util.ui.UIUtil
 import com.intellij.xml.util.XmlStringUtil
 import org.elixir_lang.facet.SdksService
 import org.elixir_lang.language_level.ElixirLanguageLevel
+import org.elixir_lang.mix.project.found.HeldModules
+import org.elixir_lang.mix.project.found.ModuleThere
+import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.sdk.SdkDetectionContext
 import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.SdkHomeHolds
 import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.SdkVersionsListener
 import org.elixir_lang.sdk.SdkVersionsStore
+import org.elixir_lang.sdk.condition.NoElixirSdk
 import org.elixir_lang.sdk.condition.SdkCondition
 import org.elixir_lang.sdk.condition.SdkConditions
 import org.elixir_lang.sdk.condition.isElixirOrItsErlang
@@ -122,8 +128,42 @@ internal class RowModule(val module: Module, val apps: List<Module>) : RowTarget
     override val name: String get() = module.name
 }
 
-/** A module its host hasn't made yet, which goes in [folder]. [SdkRows.retarget] moves it, and [SdkRows.Row.rename] renames it. */
-internal class PlannedModule(override var name: String, var folder: Path?) : RowTarget
+/**
+ * A module its host hasn't made yet, which goes in [folder], with its umbrella [apps], a root's, not made yet either, whose
+ * pick is made in the row. [SdkRows.retarget] moves it, and [SdkRows.Row.rename] renames it.
+ */
+internal class PlannedModule(
+    override var name: String,
+    var folder: Path?,
+    val apps: List<PlannedModule> = emptyList(),
+) : RowTarget
+
+/** A module without Elixir that the host gives it, at the folders of [planned]. It reads the project SDK, as [planned]'s apps then do. */
+internal class JoinedModule(val module: Module, val planned: List<PlannedModule>) : RowTarget {
+    override val name: String get() = module.name
+}
+
+/**
+ * What the rows of a wizard making [planned] in [project], or in a new one when null, ask for: a row for each of [planned],
+ * with those that are its umbrella apps, and one for each module without Elixir at the folder of any, in [planned]'s order.
+ */
+@RequiresEdt
+internal fun topLevelTargets(project: Project?, planned: List<PlannedModule>): List<RowTarget> {
+    val folders = planned.mapNotNull { module ->
+        module.folder?.let(LocalFileSystem.getInstance()::findFileByNioFile)?.let { module to it }
+    }.toMap()
+    val (roots, joined) = ReadAction.computeBlocking<Pair<Map<VirtualFile, VirtualFile>, Map<PlannedModule, Module>>, Throwable> {
+        val there = project?.let { HeldModules.of(it).there(missingFiles = emptyMap()) }
+        Umbrellas.rootFoldersOf(project, folders.values.toSet()) to
+            folders.mapNotNull { (module, folder) -> (there?.at(folder) as? ModuleThere.WithoutElixir)?.let { module to it.module } }.toMap()
+    }
+    val (apps, topLevel) = planned.partition { it !in joined && folders[it] in roots }
+    val appsByRoot = apps.groupBy { roots[folders[it]] }
+    return topLevel
+        .map { module -> module to PlannedModule(module.name, module.folder, folders[module]?.let(appsByRoot::get).orEmpty()) }
+        .groupBy({ (module) -> joined[module] ?: module }, { (_, whole) -> whole })
+        .map { (at, wholes) -> if (at is Module) JoinedModule(at, wholes) else wholes.single() }
+}
 
 /** Where a module row's "Project SDK" comes from. */
 internal sealed interface ProjectSdkSource
@@ -302,9 +342,14 @@ internal class SdkRows @RequiresEdt constructor(
         val changed: Boolean
             get() = rowTarget is PlannedModule || clearsOwnEntry || splits.isNotEmpty() || combo.selectedItem != initial
 
-        /** The lines under an umbrella root's field: its apps, then each split. */
+        /** The lines under the field: an umbrella root's apps, then each split, or why a [JoinedModule] has no working SDK. */
         val appsLines: List<String>
-            get() = module?.let { umbrellaLines(it, apps, splits, "OK") }.orEmpty()
+            get() = when (rowTarget) {
+                is RowModule -> umbrellaLines(rowTarget.module, apps, splits, "OK")
+                is PlannedModule -> listOfNotNull(appsLine(name, rowTarget.apps.map(PlannedModule::name)))
+                is JoinedModule -> listOfNotNull(appsLine(name, rowTarget.planned.flatMap { it.apps }.map(PlannedModule::name)), inheritedRefusal(name))
+                null -> emptyList()
+            }
 
         /** Whether the row shows "Project SDK", which is what is stored, or none without one, so it reads the project SDK. */
         val followsProjectSdk: Boolean
@@ -336,8 +381,8 @@ internal class SdkRows @RequiresEdt constructor(
         /** What OK writes to the row's module, or nothing; an entry the row holds gives its SDK once OK made it. */
         val pick: RowPick? get() = if (inherits) RowPick.Inherit else sdk?.let(RowPick::Own)
 
-        /** Whether the row gives its module nothing: neither an SDK nor an entry, and it doesn't inherit. */
-        val holdsNothing: Boolean get() = pick == null && !holdsEntry
+        /** Whether the row gives its module nothing: neither an SDK nor an entry, and it doesn't inherit. A [JoinedModule] isn't given any. */
+        val holdsNothing: Boolean get() = rowTarget !is JoinedModule && pick == null && !holdsEntry
 
         val name: String get() = rowTarget?.name ?: "Project SDK"
 
@@ -345,7 +390,14 @@ internal class SdkRows @RequiresEdt constructor(
         val label = JLabel()
 
         /** A label for each of [appsLines] there can be. */
-        val appsLabels: List<JBLabel> = if (apps.isEmpty()) emptyList() else List(apps.size + 1) { umbrellaLabel("") }
+        val appsLabels: List<JBLabel> = List(
+            when (rowTarget) {
+                is RowModule -> if (apps.isEmpty()) 0 else apps.size + 1
+                is PlannedModule -> if (rowTarget.apps.isEmpty()) 0 else 1
+                is JoinedModule -> 2
+                null -> 0
+            },
+        ) { umbrellaLabel("") }
 
         /** The panel's rows for the field, then for each of [appsLabels]. */
         var panelRows: List<PanelRow> = emptyList()
@@ -553,9 +605,13 @@ internal class SdkRows @RequiresEdt constructor(
         when (rowTarget) {
             is RowModule -> moduleRow(rowTarget)
             is PlannedModule -> plannedRow(rowTarget)
+            is JoinedModule -> joinedRow(rowTarget)
         }
     }
         private set
+
+    /** The rows of the modules not made yet. */
+    val plannedRows: List<Row> get() = moduleRows.filter { it.rowTarget is PlannedModule }
 
     /** The module rows whose pins count toward the Project SDK row's: those with a folder. */
     private val askedRows: List<Row> get() = moduleRows.filter { it.folder != null }
@@ -659,7 +715,7 @@ internal class SdkRows @RequiresEdt constructor(
         reoffer()
         readHomes()
         // Each folder on its own.
-        askedRows.filter { it.rowTarget is PlannedModule }.forEach(::ask)
+        plannedRows.forEach(::ask)
         if (moduleRows.any { it.module != null }) followAnalysis()
     }
 
@@ -733,6 +789,20 @@ internal class SdkRows @RequiresEdt constructor(
     private fun plannedRow(planned: PlannedModule): Row {
         val combo = field()
         return Row(planned, combo, { null }, { moduleItem(combo, it) }) { openModuleRow(combo, it) }
+    }
+
+    /** [joined]'s row, which lists only "Project SDK" and writes nothing. */
+    private fun joinedRow(joined: JoinedModule): Row {
+        val combo = field(facetOnly = true)
+        return Row(joined, combo, { null }, { moduleItem(combo, it) }, facetOnly = true) { openModuleRow(combo, it) }
+    }
+
+    /** Why a module [name] reading [inheritedSdk] has no working Elixir SDK, or null when it has one. */
+    private fun inheritedRefusal(name: String): String? {
+        val condition = ReadAction.computeBlocking<SdkCondition, Throwable> {
+            inheritedSdk?.let { SdkConditions.of(it) } ?: SdkCondition.Refused(NoElixirSdk(name))
+        }
+        return (condition as? SdkCondition.Refused)?.refusal?.sentence
     }
 
     /** [rowModule]'s row, opening on what [openModuleRow] selects. */
@@ -932,7 +1002,7 @@ internal class SdkRows @RequiresEdt constructor(
 
     /** The tool manager whose entry a planned module's row holds, or the Project SDK row over them, chosen by OK. */
     private fun optIns(): ToolManagerOptIns? = heldManager
-        ?.takeIf { moduleRows.any { it.rowTarget is PlannedModule } }
+        ?.takeIf { plannedRows.isNotEmpty() }
         ?.let { ToolManagerOptIns(it.name, appliesEnvironment) }
 
     /**
@@ -1105,7 +1175,7 @@ internal class SdkRows @RequiresEdt constructor(
     private var published = false
 
     /**
-     * Lists the SDKs of [target]'s environment, with [folders] where the planned modules go now, in their rows' order, and
+     * Lists the SDKs of [target]'s environment, with [folders] where the planned modules go now, in [plannedRows]' order, and
      * publishes [directory], where the host works, for Add...'s home chooser and detection. A row whose folder changed
      * loses what the tool managers' answers gave it, and they are asked again.
      */
@@ -1114,7 +1184,7 @@ internal class SdkRows @RequiresEdt constructor(
         SdkDetectionContext.set(directory)
         published = true
         if (target != this.target) listFor(target)
-        val moved = moduleRows.filter { it.rowTarget is PlannedModule }.zip(folders).filter { (row, folder) -> row.folder != folder }
+        val moved = plannedRows.zip(folders).filter { (row, folder) -> row.folder != folder }
         if (moved.isEmpty()) return
         projectRow?.withdraw()
         for ((row, folder) in moved) {
@@ -1150,6 +1220,20 @@ internal class SdkRows @RequiresEdt constructor(
     @RequiresEdt
     fun plannedPicks(): Map<PlannedModule, RowPick> =
         moduleRows.mapNotNull { row -> (row.rowTarget as? PlannedModule)?.let { planned -> row.pick?.let { planned to it } } }.toMap()
+
+    /** The folders of each umbrella's apps not made yet, which take what its own module ends up with, by its folder. */
+    val appFolders: Map<Path, List<Path>>
+        get() = moduleRows
+            .flatMap { row ->
+                when (val target = row.rowTarget) {
+                    is PlannedModule -> listOf(target)
+                    is JoinedModule -> target.planned
+                    is RowModule, null -> emptyList()
+                }
+            }
+            .mapNotNull { umbrella -> umbrella.folder?.let { it to umbrella.apps.mapNotNull(PlannedModule::folder) } }
+            .filter { (_, apps) -> apps.isNotEmpty() }
+            .toMap()
 
     /** What the modules' rows that differ from what is stored give, the entries they hold apart. */
     @RequiresEdt
@@ -1291,11 +1375,14 @@ internal fun umbrellaLines(
     splits: Map<Module, ElixirSdkAssignment.Entry>,
     button: String?,
 ): List<String> {
-    if (apps.isEmpty()) return emptyList()
-    val verb = if (apps.size == 1) "uses" else "use"
-    return listOf("umbrella: ${apps.joinToString { it.name }} $verb ${root.name}'s SDK") +
+    val whole = appsLine(root.name, apps.map(Module::getName)) ?: return emptyList()
+    return listOf(whole) +
         splits.map { (app, entry) -> "${app.name} uses ${entry.said}" + button?.let { "; $it gives it ${root.name}'s" }.orEmpty() }
 }
+
+/** "umbrella: alpha, beta use hub's SDK", of the umbrella [root]'s [apps], by name; null with none. */
+private fun appsLine(root: String, apps: List<String>): String? =
+    if (apps.isEmpty()) null else "umbrella: ${apps.joinToString()} ${if (apps.size == 1) "uses" else "use"} $root's SDK"
 
 /** Why [splits], the apps split from their umbrella, can't be made whole, null when they can or there are none. */
 internal fun noSdkToGive(splits: Collection<Module>, given: Boolean, name: (Module) -> String = Module::getName): String? =

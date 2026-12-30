@@ -18,9 +18,9 @@ public class Provider extends ProjectImportProvider {
         Builder builder = doGetBuilder();
         builder.startOver(context.getProject());
         return new ModuleWizardStep[]{
-                new SdkRowsStep(context, builder::setPlannedSdks, builder::getFileToImport),
                 new Root(context),
-                new SelectOtpApps(context)
+                new SelectOtpApps(context),
+                SdkRowsStep.forMixImport(context, builder::setPlannedSdks, builder::getImportedFolder, builder::getSelectedByFolder)
         };
     }
 
