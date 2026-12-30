@@ -133,7 +133,7 @@ class UncertainNavigationTest : ExpanderSettingTestCase() {
     fun testGoToOffersTheTargetOfTheDelegationWithADefaultNoCopyOverrides() {
         atTheInsertCall(DELEGATED_DEFAULT)
 
-        assertEquals(listOf("impl.ex:3"), goTo()?.distinct())
+        assertEquals(listOf("impl.ex:3"), goTo())
     }
 
     /** A call in a `quote` reaches what each module it is injected into has: one module's own definition hides only its own copy. */
@@ -144,7 +144,7 @@ class UncertainNavigationTest : ExpanderSettingTestCase() {
     private fun assertQuotedCallOffers(overriding: String) {
         atTheQuotedCall(DELEGATED_DEFAULT, overriding)
 
-        assertEquals(setOf("$overriding:3", "impl.ex:3"), goTo()?.toSet())
+        assertEquals(listOf("$overriding:3", "impl.ex:3").sorted(), goTo())
     }
 
     /** One copy's override replaces the delegation in that copy only, so the call still reaches what the other's calls. */
@@ -262,8 +262,7 @@ class UncertainNavigationTest : ExpanderSettingTestCase() {
     private fun assertOffersBothCopies(quoted: String, overriding: String, injected: String = "inserting.ex:4") {
         atTheInsertCall(quoted, overriding)
 
-        // A head with a default is listed for each arity it declares, so its place may repeat.
-        assertEquals(listOf(injected, "$overriding:3").sorted(), goTo()?.distinct())
+        assertEquals(listOf(injected, "$overriding:3").sorted(), goTo())
     }
 
     /**

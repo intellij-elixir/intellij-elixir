@@ -217,12 +217,23 @@ class CompiledUseSourceTest : LegSdkFixtureTestCase() {
         shop("Shop.insert(1)", "Shop.insert(1, [])")
         myFixture.caret(CALLER, "Shop.<caret>insert(1)")
 
-        val usages = myFixture.usageViewUsagesAtCaret(project).map { (file, range) -> lineAt(file, range.startOffset).text }
-
-        assertEquals(listOf("Shop.insert(1)", "Shop.insert(1, [])"), usages.sorted())
+        assertEquals(listOf("Shop.insert(1)", "Shop.insert(1, [])"), usages())
     }
 
-    /** As with the library as source in the project, the bodiless head is listed for each arity it declares. */
+    fun testFindUsagesFromACallOfAHeadWithBothAritiesOverridableListsItsCalls() {
+        myFixture.addCompiledSource(MAIL)
+        caller("defmodule Mailer do\n  use Mail\nend", "lib/mailer.ex")
+        call("Mailer.deliver(1)", "Mailer.deliver(1, [])")
+        myFixture.caret(CALLER, "Mailer.<caret>deliver(1)")
+
+        assertEquals(listOf("Mailer.deliver(1)", "Mailer.deliver(1, [])"), usages())
+    }
+
+    /** The line of each usage Find Usages lists at the caret. */
+    private fun usages(): List<String> =
+        myFixture.usageViewUsagesAtCaret(project).map { (file, range) -> lineAt(file, range.startOffset).text }.sorted()
+
+    /** The bodiless head is one place to go to, though each arity it declares can be overridden. */
     fun testAHeadWithADefaultAndItsClauseAreFoundBothOverridable() {
         myFixture.addCompiledSource(MAIL)
         caller("defmodule Mailer do\n  use Mail\n  def go(one), do: deliver(one)\nend")
@@ -230,7 +241,7 @@ class CompiledUseSourceTest : LegSdkFixtureTestCase() {
         val head = "def deliver(email, config \\\\ [])"
         assertEquals(
             rows(
-                "go to" to listOf(source(head, MAIL), source(head, MAIL), source("def deliver(email, config), do: {email, config}", MAIL)).joinToString("\n"),
+                "go to" to listOf(source(head, MAIL), source("def deliver(email, config), do: {email, config}", MAIL)).joinToString("\n"),
                 "parameters" to "email, config \\\\ []",
             ),
             rows("go to" to goTo("<caret>deliver(one)"), "parameters" to parameters("deliver(<caret>one)")),
@@ -261,7 +272,7 @@ class CompiledUseSourceTest : LegSdkFixtureTestCase() {
         call("Mailer.deliver(1)")
 
         val head = source("def deliver(email, config \\\\ [])", MAIL)
-        assertFound("Mailer.<caret>deliver(1)" to listOf(head, head, source("def deliver(email, config), do: {email, config}", MAIL)).joinToString("\n"))
+        assertFound("Mailer.<caret>deliver(1)" to listOf(head, source("def deliver(email, config), do: {email, config}", MAIL)).joinToString("\n"))
     }
 
     /** Runs [file], then types a call that raises before [text]. */

@@ -169,13 +169,12 @@ internal object UseSymbols {
     /**
      * The Symbols of each of [found] at the arity beside it, none where that is `null`, as [mark] gives them; or, with none,
      * its [placed] Symbol. An atom that names definitions gives one, however many clauses its macro writes, as Go To lands
-     * on the atom, and a head a `use` puts in several copies of a module gives one.
+     * on the atom, and a head gives one, however many copies of a module a `use` puts it in and arities it declares.
      */
     @RequiresReadLock
     private inline fun symbols(found: List<Pair<Found, Int?>>, mark: (Found, Symbol) -> Symbol): List<Symbol> =
         found
-            // By the declared arity too: a compiled bodiless head is a find at each arity it declares, and is listed for each.
-            .distinctBy { (each, arity) -> each.head.namedBy ?: listOf(each.element, each.head.written, each.head.arity, arity) }
+            .distinctBy { (each, arity) -> each.head.namedBy ?: listOf(each.element, each.head.written, arity) }
             .flatMap { (each, arity) ->
                 arity?.let { symbols(each, it).map { symbol -> mark(each, symbol) }.ifEmpty { placed(each) } }.orEmpty()
             }
