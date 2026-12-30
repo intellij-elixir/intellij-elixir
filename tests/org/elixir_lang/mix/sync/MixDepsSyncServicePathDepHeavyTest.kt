@@ -24,6 +24,7 @@ import java.io.File
 /** A `path:` or `in_umbrella:` dependency's library: its name, its roots and the modules that depend on it. */
 class MixDepsSyncServicePathDepHeavyTest : HeavyTestCase() {
     private lateinit var workspace: VirtualFile
+    private val service get() = project.service<MixDepsSyncService>()
 
     override fun tearDown() {
         runAll(
@@ -162,6 +163,120 @@ class MixDepsSyncServicePathDepHeavyTest : HeavyTestCase() {
         assertRoots(library("a", "core"), "umb/apps/core/lib", "a/_build/dev/lib/core/ebin")
     }
 
+    fun testAModuleDependencyAnEarlierVersionWroteForAPathDepIsTakenBack() {
+        layOutShared()
+        val (a, _, shared) = modules("a", "b", "shared")
+        ModuleRootModificationUtil.addDependency(a, shared)
+
+        sync(SyncRequest.All)
+
+        assertEquals("a's module dependencies", emptyList<String>(), moduleEntriesOf(a))
+        assertEquals("a's libraries", listOf(library("a", "shared")), libraryEntriesOf(a))
+    }
+
+    fun testAnInUmbrellaDepsModuleDependencyStays() {
+        layOut(
+            mapOf(
+                "umb/mix.exs" to UMBRELLA_MIX_EXS,
+                "umb/apps/web/mix.exs" to app("web", "{:core, in_umbrella: true}"),
+                "umb/apps/core/mix.exs" to app("core"),
+            ),
+            "umb/apps/core/lib",
+        )
+        val (web, core) = modules("umb/apps/web", "umb/apps/core")
+        ModuleRootModificationUtil.addDependency(web, core)
+
+        sync(SyncRequest.All)
+
+        assertEquals("web's module dependencies", listOf(core.name), moduleEntriesOf(web))
+        assertEquals("web's libraries", emptyList<String>(), libraryEntriesOf(web))
+    }
+
+    fun testAModuleDependencyAddedAgainAfterItWasTakenBackStays() {
+        layOutShared()
+        val (a, _, shared) = modules("a", "b", "shared")
+        sync(SyncRequest.All)
+        ModuleRootModificationUtil.addDependency(a, shared)
+
+        sync(SyncRequest.All)
+
+        assertEquals("a's module dependencies", listOf(shared.name), moduleEntriesOf(a))
+    }
+
+    fun testAModuleDependencyNoPathDepNamesStays() {
+        layOutShared()
+        val (a, b) = modules("a", "b", "shared")
+        ModuleRootModificationUtil.addDependency(a, b)
+
+        sync(SyncRequest.All)
+
+        assertContainsElements("a's module dependencies", moduleEntriesOf(a), b.name)
+    }
+
+    /** `foo` is a checkout of `outer`'s, which no version made a module dependency of. */
+    fun testAModuleDependencyOnTheProjectWhoseCheckoutAPathDepNamesStays() {
+        layOut(
+            mapOf(
+                "outer/mix.exs" to app("outer", "{:foo, \"~> 1.0\"}"),
+                "outer/deps/foo/mix.exs" to app("foo"),
+                "a/mix.exs" to app("a", "{:foo, path: \"../outer/deps/foo\"}"),
+            ),
+            "outer/deps/foo/lib",
+        )
+        val (a, outer) = modules("a", "outer")
+        ModuleRootModificationUtil.addDependency(a, outer)
+
+        sync(SyncRequest.All)
+
+        assertEquals("a's module dependencies", listOf(outer.name), moduleEntriesOf(a))
+    }
+
+    fun testAnOpenAsksForASyncUntilOneHasTakenBackTheModuleDependencies() {
+        layOutShared()
+        modules("a", "b", "shared")
+        sync(SyncRequest.All)
+        service.tookBackModuleDeps = false
+
+        assertOnlyTheFirstOpenAsksForASync()
+    }
+
+    fun testAnOpenOfAProjectWithoutDepsAsksForOneSync() {
+        layOut(mapOf("a/mix.exs" to app("a")))
+        modules("a")
+
+        assertOnlyTheFirstOpenAsksForASync()
+    }
+
+    private fun assertOnlyTheFirstOpenAsksForASync() {
+        assertFalse(
+            "the libraries disagree with the content roots",
+            MixSyncTestHelpers.runSuspendOnPooledThread { MixLibraryReconciler.needsResync(project) },
+        )
+        assertEquals("the syncs each open asks for", listOf(1L, 0L), List(2) { syncsAnOpenAsksFor() })
+    }
+
+    private fun syncsAnOpenAsksFor(): Long {
+        val before = service.requests
+        MixSyncTestHelpers.runSuspendOnPooledThread { MixLibraryReconcileStartupActivity().execute(project) }
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+        return service.requests - before
+    }
+
+    fun testARemovalWhoseModuleIsGoneAtTheWriteIsMissed() {
+        layOutShared()
+        val (a, _, shared) = modules("a", "b", "shared")
+        ModuleRootModificationUtil.addDependency(a, shared)
+        val syncPlan = MixSyncTestHelpers.runSuspendOnPooledThread { buildSyncPlan(project, coalesceRequests(listOf(SyncRequest.All))) }
+        val writePlan = MixSyncTestHelpers.runSuspendOnPooledThread { buildWritePlan(project, syncPlan) }
+        WriteAction.runAndWait<Throwable> { ModuleManager.getInstance(project).disposeModule(a) }
+
+        val stats = MixSyncTestHelpers.runSuspendOnPooledThread { applyWritePlan(project, writePlan) }
+
+        assertEquals("the removals missed", 1, stats.missedRemovals)
+        assertFalse("done after a miss", tookBackEveryModuleDep(syncPlan, stats))
+        assertTrue("done with none missed", tookBackEveryModuleDep(syncPlan, stats.copy(missedRemovals = 0)))
+    }
+
     // The layouts
 
     /** `a/` and `b/`, each depending on `../shared` and having built it. */
@@ -179,16 +294,19 @@ class MixDepsSyncServicePathDepHeavyTest : HeavyTestCase() {
 
     private fun app(name: String, vararg deps: String) = mixExsReturning("[app: :$name, version: \"0.1.0\", deps: [${deps.joinToString()}]]")
 
-    /** A module for each of [folders], which is its one content root. */
+    /** A module for each of [folders], which is its one content root, in a project no sync has taken anything back in. */
     private fun modules(vararg folders: String): List<Module> =
         folders.map { folder -> createModule(folder.replace('/', '_')).also { PsiTestUtil.addContentRoot(it, child(folder)) } }
             // The syncs the new files and roots asked for.
-            .also { MixSyncTestHelpers.awaitMixDepsSyncs(project) }
+            .also {
+                MixSyncTestHelpers.awaitMixDepsSyncs(project)
+                service.tookBackModuleDeps = false
+            }
 
     private fun child(path: String): VirtualFile = workspace.findFileByRelativePath(path) ?: error("no $path")
 
     private fun sync(request: SyncRequest) {
-        project.service<MixDepsSyncService>().enqueue(request)
+        service.enqueue(request)
         MixSyncTestHelpers.awaitMixDepsSyncs(project)
     }
 

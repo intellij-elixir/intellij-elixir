@@ -14,10 +14,10 @@ import org.elixir_lang.mix.library.Kind
 private val LOG = logger<ApplyStats>()
 
 /**
- * Counts of model objects changed during one [applyWritePlan] call.  Used for drain-complete
- * logging so write-lock hold time is correlated with the amount of work done.
+ * Counts of model objects changed during one [applyWritePlan] call.  [missedRemovals] counts the
+ * planned [ModuleWriteOp.removeModuleDeps] whose module was gone.
  */
-internal data class ApplyStats(val librariesChanged: Int, val modulesChanged: Int)
+internal data class ApplyStats(val librariesChanged: Int, val modulesChanged: Int, val missedRemovals: Int = 0)
 
 /**
  * Applies [writePlan] to the project model inside a single [edtWriteAction].
@@ -41,6 +41,7 @@ internal data class ApplyStats(val librariesChanged: Int, val modulesChanged: In
 internal suspend fun applyWritePlan(project: Project, writePlan: WritePlan): ApplyStats {
     var librariesChanged = 0
     var modulesChanged = 0
+    var missedRemovals = 0
 
     edtWriteAction {
         if (project.isDisposed) return@edtWriteAction
@@ -122,9 +123,11 @@ internal suspend fun applyWritePlan(project: Project, writePlan: WritePlan): App
         for (op in writePlan.moduleWriteOps) {
             if (project.isDisposed) break
             ProgressManager.checkCanceled()
-            val module = moduleManager.findModuleByName(op.moduleName)
-                ?.takeIf { !it.isDisposed }
-                ?: continue
+            val module = moduleManager.findModuleByName(op.moduleName)?.takeIf { !it.isDisposed }
+            if (module == null) {
+                missedRemovals += op.removeModuleDeps.size
+                continue
+            }
 
             val modifiableModel = ModuleRootManager.getInstance(module).modifiableModel
             if (commitOrDispose(
@@ -141,7 +144,7 @@ internal suspend fun applyWritePlan(project: Project, writePlan: WritePlan): App
         }
     }
 
-    return ApplyStats(librariesChanged = librariesChanged, modulesChanged = modulesChanged)
+    return ApplyStats(librariesChanged = librariesChanged, modulesChanged = modulesChanged, missedRemovals = missedRemovals)
 }
 
 // ---------------------------------------------------------------------------
@@ -213,6 +216,10 @@ private fun applyModuleWriteOp(
             )
         }
     }
+
+    modifiableModel.orderEntries.filterIsInstance<ModuleOrderEntry>()
+        .filter { it.moduleName in op.removeModuleDeps }
+        .forEach(modifiableModel::removeOrderEntry)
 
     // Revalidate the live model state at apply time to guard against a concurrent write action
     // that added entries between buildWritePlan (readAction) and applyWritePlan (edtWriteAction).

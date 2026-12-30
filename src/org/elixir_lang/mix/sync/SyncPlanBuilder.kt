@@ -1,6 +1,7 @@
 package org.elixir_lang.mix.sync
 
 import com.intellij.openapi.application.readAction
+import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.module.ModuleUtil
@@ -309,8 +310,9 @@ internal suspend fun buildSyncPlan(project: Project, requests: CoalescedRequests
     // dep's checkout exists, and the fetch that makes it re-plans the module through that library.
     // A scoped sync plans only the modules that take the checkouts' deps, and a build its project's modules, which plan
     // the libraries of `path:` deps no deps folder of theirs holds.
+    val allModuleNames = if (requests.hasAll) allModuleNames(project) else emptyList()
     if (requests.hasAll) {
-        moduleNames += allModuleNames(project)
+        moduleNames += allModuleNames
     } else if (holdersByCheckout.isNotEmpty() || requests.syncRoots.isNotEmpty()) {
         moduleNames += affectedModuleNamesForLibraryPlans(
             project,
@@ -355,6 +357,7 @@ internal suspend fun buildSyncPlan(project: Project, requests: CoalescedRequests
         modulePlans = modulePlans,
         consolidatedPlans = consolidatedPlans,
         plansEveryModule = requests.hasAll && !hasUnloadedModules(project),
+        takesBack = allModuleNames.isNotEmpty() && !project.service<MixDepsSyncService>().tookBackModuleDeps,
     )
 }
 
@@ -825,6 +828,7 @@ private suspend fun buildModuleDepsPlan(
         moduleDeps = moduleDeps,
         libraryDeps = libraryDeps,
         externalLibraryPlans = ownPlans.values.toList(),
+        formerModuleDeps = wirings.values.filterIsInstance<Wiring.Library>().mapNotNullTo(LinkedHashSet()) { it.inModule } - moduleDeps,
     ) to fetchedDepsOf(deps)
 }
 
@@ -857,8 +861,11 @@ private sealed interface Wiring {
     /** A dependency on the module [name]. */
     data class OnModule(val name: String) : Wiring
 
-    /** The library of the dep's deps project: [planned] by the module itself, or as that project's deps folder gives it. */
-    data class Library(val planned: Boolean) : Wiring
+    /**
+     * The library of the dep's deps project: [planned] by the module itself, or as that project's deps folder gives it.
+     * [inModule] is the module whose content holds the folder of a `path:` dep, which 25.0.0-pre-7 depended on instead.
+     */
+    data class Library(val planned: Boolean, val inModule: String? = null) : Wiring
 }
 
 /** What the module [moduleName] takes for [resolved], whose folder, where it is there, is [folder]. */
@@ -868,7 +875,8 @@ private fun wiringOf(resolved: ResolvedDep, folder: DepFolder?, moduleName: Stri
     folder.module == null -> Wiring.Library(planned = !folder.inLibrary)
     folder.module.name == moduleName -> Wiring.Nothing
     resolved.dep.type == Dep.Type.MODULE -> Wiring.OnModule(folder.module.name)
-    else -> Wiring.Library(planned = !resolved.dep.fetched)
+    resolved.dep.fetched -> Wiring.Library(planned = false)
+    else -> Wiring.Library(planned = true, inModule = folder.module.name)
 }
 
 /**
@@ -883,7 +891,7 @@ private suspend fun buildOwnLibraryPlans(
     for ((resolved, wiring) in wirings) {
         ProgressManager.checkCanceled()
         val (dep, folder, depsProject) = resolved
-        if (folder == null || wiring != Wiring.Library(planned = true) || folder to depsProject in plans || !folder.isValid) continue
+        if (folder == null || (wiring as? Wiring.Library)?.planned != true || folder to depsProject in plans || !folder.isValid) continue
         if (depsProject.takeIfValidRoot() == null) continue
         plans[folder to depsProject] = planner.plan(folder, depsProject, dep.application)
     }

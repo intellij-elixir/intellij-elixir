@@ -46,7 +46,7 @@ class ModuleFilesReadAgainHeavyTest : UmbrellaHeavyTestCase() {
             // So that the first scan has asked for every sync it is going to.
             rescan(project)
             awaitBetasDependencies(project, "synced during the save", "alpha", "phoenix")
-            synced.complete(project.service<MixDepsSyncService>().requests to onceLost(project))
+            synced.complete(requestsSinceTheOpen(project) to onceLost(project))
         }
 
         folder.opened { project ->
@@ -159,7 +159,7 @@ class ModuleFilesReadAgainHeavyTest : UmbrellaHeavyTestCase() {
             folder.refreshed()
             await(picked)
             assertTrue("the pick is saved after the sync: ${namesOnDisk(folder, sdk.name)}", isPickSaved(project, folder, sdk))
-            val asked = project.service<MixDepsSyncService>().requests
+            val asked = requestsSinceTheOpen(project)
             folder.refreshed()
 
             readChangedSettings(project)
@@ -197,7 +197,7 @@ class ModuleFilesReadAgainHeavyTest : UmbrellaHeavyTestCase() {
                 writeAgain(moduleFile(folder, "beta"))
                 folder.refreshed()
                 readChangedSettings(project)
-                val asked = project.service<MixDepsSyncService>().requests
+                val asked = requestsSinceTheOpen(project)
 
                 runInEdtAndWait { remove() }
 
@@ -276,6 +276,13 @@ class ModuleFilesReadAgainHeavyTest : UmbrellaHeavyTestCase() {
 
     /** Done at the first change of [project]'s modules from now on after which `beta` has no entry for the app `alpha`. */
     private fun onceBetaLacksAlpha(project: Project): CompletableFuture<Unit> = onceModules(project) { "alpha" !in betasApps(project) }
+
+    /** How many syncs [project] has asked for, the one its open asks for included. */
+    private fun requestsSinceTheOpen(project: Project): Long {
+        val service = project.service<MixDepsSyncService>()
+        await({ "the open's sync" }) { service.tookBackModuleDeps }
+        return service.requests
+    }
 
     /** That [project] has asked for [expected] syncs in all, once any its last change is to ask for has had the time. */
     private fun assertNoSyncAskedFor(project: Project, expected: Long) {

@@ -9,7 +9,7 @@ import org.elixir_lang.util.awaitJpsProjectLoaded
 
 /**
  * Starts [MixDepsSyncService], and re-syncs Mix libraries at startup, but only when they no longer describe what is on
- * disk.
+ * disk, or no whole sync has yet [taken back][MixDepsSyncService.tookBackModuleDeps] an earlier version's module dependencies.
  *
  * Changes made while the IDE was closed - a deleted `deps/` above all - would otherwise never be noticed. Escalating
  * through [MixLibraryReconciler] rather than always syncing keeps the usual open free of the full
@@ -22,13 +22,14 @@ import org.elixir_lang.util.awaitJpsProjectLoaded
 class MixLibraryReconcileStartupActivity : ProjectActivity, DumbAware {
     override suspend fun execute(project: Project) {
         // Before the wait, as the on-disk state can take entries away too.
-        project.service<MixDepsSyncService>().start()
+        val service = project.service<MixDepsSyncService>()
+        service.start()
         awaitJpsProjectLoaded(project)
         if (project.isDisposed) return
 
-        if (MixLibraryReconciler.needsResync(project)) {
-            LOG.debug("Mix libraries disagree with the project's content roots; requesting a full sync")
-            project.service<MixDepsSyncService>().enqueue(SyncRequest.All)
+        if (!service.tookBackModuleDeps || MixLibraryReconciler.needsResync(project)) {
+            LOG.debug("Mix libraries disagree with the project's content roots, or may still have an earlier version's entries; requesting a full sync")
+            service.enqueue(SyncRequest.All)
         }
     }
 
