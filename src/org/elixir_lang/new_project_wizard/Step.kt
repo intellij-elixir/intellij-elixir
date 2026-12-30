@@ -10,6 +10,7 @@ import com.intellij.ide.wizard.NewProjectWizardStep
 import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.observable.util.not
+import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.Task
@@ -31,7 +32,6 @@ import org.elixir_lang.sdk.condition.SdkRefused
 import org.elixir_lang.tool_manager.toolManagerEnvironment
 import org.elixir_lang.trust.ProcessStart
 import org.elixir_lang.trust.ProjectProcesses
-import java.io.IOException
 import java.nio.file.Path
 import java.nio.file.Paths
 
@@ -137,20 +137,24 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
         if (!ProjectProcesses.ask(project)) return
 
         val planned = plannedSdks!!
-        if (!mixNew(project, planned)) return
+        if (!mixNew(project, planned)) {
+            // The platform opens New Project's project once this returns, and ends quietly on a cancellation.
+            if (context.isCreatingNewProject) throw ProcessCanceledException() else return
+        }
 
         super.setupProject(project)
 
         commitModule(project, planned)
     }
 
-    /** Whether `mix new` made its project, having said why if not. Throws when it failed. */
+    /** Whether `mix new` made its project, having said why if not. */
     private fun mixNew(project: Project, planned: PlannedSdks): Boolean {
         val projectDirectory = context.projectDirectory
         val commandLine = try {
             mixNewCommandLine(project, planned)
         } catch (e: SdkRefused) {
-            MixNew.sayRefused(project, e.refusal)
+            // New Project's project has no window yet.
+            MixNew.sayRefused(project.takeUnless { context.isCreatingNewProject }, e.refusal)
             return false
         } catch (e: ExecutionException) {
             MixNew.say(MixNew.Outcome.Failed(e))
@@ -168,7 +172,6 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
                 }
             })
         MixNew.say(outcome)
-        if (outcome is MixNew.Outcome.Failed) throw IOException("mix new failed: ${outcome.reason}")
 
         return outcome == MixNew.Outcome.Made
     }
