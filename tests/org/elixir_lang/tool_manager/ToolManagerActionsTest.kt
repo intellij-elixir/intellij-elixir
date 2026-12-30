@@ -1,11 +1,11 @@
 package org.elixir_lang.tool_manager
 
-import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import org.elixir_lang.junit.LightTestCase
 import org.elixir_lang.sdk.choice.FakeToolManager
 import java.nio.file.Path
 
 /** What the "Elixir SDK not valid" notice offers its modules, by the project's use of a tool manager and what each module's folder pins. */
-class ToolManagerActionsTest : BasePlatformTestCase() {
+class ToolManagerActionsTest : LightTestCase() {
     private val mise = FakeToolManager()
     private val asdf = FakeToolManager("asdf", "Asdf")
 

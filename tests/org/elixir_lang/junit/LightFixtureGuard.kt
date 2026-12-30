@@ -1,7 +1,6 @@
 package org.elixir_lang.junit
 
 import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
-import com.intellij.openapi.Disposable
 import com.intellij.openapi.fileEditor.FileEditor
 import com.intellij.openapi.fileEditor.ex.FileEditorManagerEx
 import com.intellij.openapi.module.Module
@@ -13,7 +12,7 @@ import com.intellij.testFramework.runInEdtAndWait
 import com.intellij.util.ThrowableRunnable
 import com.intellij.util.messages.MessageBusConnection
 import org.elixir_lang.junit.logs.UnexpectedLogs
-import org.elixir_lang.mix.project.found.stopMakingModules
+import org.elixir_lang.mix.project.found.stopMakingModulesForGood
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import java.util.concurrent.ForkJoinPool
 
@@ -36,13 +35,13 @@ internal class LightFixtureGuard {
 
     fun runBare(runBare: ThrowableRunnable<Throwable>) = UnexpectedLogs.failOnUnexpectedLogs(runBare)
 
-    /** Runs after the fixture's set-up, for a test that ends as [until] is disposed; [resetSharedState] runs before the shared state is recorded. */
-    fun setUp(project: Project, module: Module, until: Disposable, resetSharedState: () -> Unit = {}) {
+    /** Runs after the fixture's set-up; [resetSharedState] runs before the shared state is recorded. */
+    fun setUp(project: Project, module: Module, resetSharedState: () -> Unit = {}) {
         // A light project's startup activities outlive the test that opens it, and one that reaches the project after
         // that test closes it caches its service's failure for the rest of the fork.
         @Suppress("DEPRECATION")
         StartupActivityTestUtil.waitForProjectActivitiesToComplete(project)
-        stopMakingModules(project, until)
+        stopMakingModulesForGood(project)
         // The fixture's tear-down deletes the previous test's files, which queues syncs after the restore.
         MixSyncTestHelpers.awaitMixDepsSyncs(project)
         resetSharedState()

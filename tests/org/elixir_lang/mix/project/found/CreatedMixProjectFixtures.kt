@@ -5,6 +5,8 @@ import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.Key
+import com.intellij.testFramework.registerServiceInstance
 import com.intellij.testFramework.replaceService
 import com.intellij.testFramework.runInEdtAndWait
 import junit.framework.TestCase.assertEquals
@@ -38,10 +40,23 @@ internal fun settle(project: Project) {
  */
 internal fun stopMakingModules(project: Project, until: Disposable) {
     settle(project)
-
-    val stopped = CoroutineScope(Job().apply { cancel() })
-    project.replaceService(CreatedMixProjects::class.java, CreatedMixProjects(project, stopped), until)
+    project.replaceService(CreatedMixProjects::class.java, makingNoModules(project), until)
 }
+
+/**
+ * As [stopMakingModules], for as long as the light [project] lives. The platform closes it after each test and reopens it
+ * for the next with the same services, and from 2026.3 a read of its modules while it is closed ends the service that reads them.
+ */
+internal fun stopMakingModulesForGood(project: Project) {
+    if (project.getUserData(STOPPED_FOR_GOOD) == true) return
+    settle(project)
+    project.registerServiceInstance(CreatedMixProjects::class.java, makingNoModules(project))
+    project.putUserData(STOPPED_FOR_GOOD, true)
+}
+
+private val STOPPED_FOR_GOOD = Key.create<Boolean>("org.elixir_lang.mix.project.found.STOPPED_FOR_GOOD")
+
+private fun makingNoModules(project: Project) = CreatedMixProjects(project, CoroutineScope(Job().apply { cancel() }))
 
 /** [change] as one command of the IDE makes it. */
 internal fun changeInIde(change: () -> Unit) = runInEdtAndWait { WriteAction.run<Throwable> { change() } }
