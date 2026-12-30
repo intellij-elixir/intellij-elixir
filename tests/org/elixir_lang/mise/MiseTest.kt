@@ -276,6 +276,32 @@ class MiseTest : PlatformTestCase() {
     }
 
     // -------------------------------------------------------------------------
+    // system
+    // -------------------------------------------------------------------------
+
+    /** What mise prints for `system`: installed and active, at a path that doesn't exist. */
+    private fun system(tool: String) = entry(tool, "system")
+
+    private fun entry(tool: String, version: String) =
+        """{"version":"$version","requested_version":"$version","install_path":"/installs/$tool/$version","installed":true,"active":true}"""
+
+    fun testParseOutput_systemIsNoVersion() {
+        val versions = Mise.parseOutput("""{"elixir":[${system("elixir")}],"erlang":[${system("erlang")}]}""", workDir)
+
+        assertEquals(MiseVersions(null, null), versions)
+    }
+
+    fun testParseOutput_theVersionBesideSystemIsTaken() {
+        for (tool in listOf("elixir", "erlang")) {
+            for (entries in listOf(listOf(system(tool), entry(tool, "1.20.4")), listOf(entry(tool, "1.20.4"), system(tool)))) {
+                val versions = Mise.parseOutput("""{"$tool":$entries}""", workDir)!!
+
+                assertEquals("$tool: $entries", "1.20.4", (versions.elixir ?: versions.erlang)?.version)
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
     // parseDoctorStateDir
     // -------------------------------------------------------------------------
 

@@ -352,9 +352,14 @@ object Mise {
         }
     }
 
-    /** The installed, active build; failing that, one not installed, which mise also reports as inactive. */
-    private fun List<RawMiseEntry>.activeEntry(): RawMiseEntry? =
-        firstOrNull { it.installed == true && it.active == true } ?: firstOrNull { it.installed == false }
+    /**
+     * The installed, active build; failing that, one not installed, which mise also reports as inactive. `system` is
+     * neither: mise calls it installed, at a path that doesn't exist, for whatever the `PATH` has.
+     */
+    private fun List<RawMiseEntry>.activeEntry(): RawMiseEntry? {
+        val versions = filterNot { it.version == "system" }
+        return versions.firstOrNull { it.installed == true && it.active == true } ?: versions.firstOrNull { it.installed == false }
+    }
 
     private fun RawMiseEntry.toMiseToolEntry(workDir: Path): MiseToolEntry? {
         val v = version ?: return null
