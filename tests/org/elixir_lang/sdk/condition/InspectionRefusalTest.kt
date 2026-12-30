@@ -5,14 +5,24 @@ import com.intellij.notification.Notification
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.util.text.StringUtil
+import com.intellij.testFramework.PsiTestUtil
+import com.intellij.testFramework.VfsTestUtil
 import com.intellij.testFramework.replaceService
 import com.intellij.testFramework.runInEdtAndWait
 import org.elixir_lang.dialyzer.service.DialyzerService
 import org.elixir_lang.dialyzer.service.DialyzerServiceImpl
 import org.elixir_lang.dialyzer.service.DialyzerWarn
 import org.elixir_lang.junit.capturedNotifications
+import org.elixir_lang.mix.project.found.stageUmbrella
+import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.RecordedChooser
+import org.elixir_lang.sdk.choice.analysed
+import org.elixir_lang.sdk.erlang_dependent.elixirInstall
+import org.elixir_lang.tool_manager.ToolEntry
+import org.elixir_lang.tool_manager.ToolManagerOptIns
+import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.trust.TrustQuestion
 import org.elixir_lang.trust.untrusted
 import kotlin.reflect.KClass
@@ -73,6 +83,32 @@ class InspectionRefusalTest : InspectionTestCase() {
         assertEquals("links", listOf("Choose Elixir SDK..."), notice.actions.map { it.templateText })
         click(notice, "Choose Elixir SDK...", project)
         assertEquals(listOf(listOf(alpha, hub)), chooser.chooserAsked)
+    }
+
+    /** "Configure from mise" gives the app its root's SDK, so its own version would be installed for nothing. */
+    fun testDialyzerOverAnUmbrellaAndTheAppSplitFromItConfiguresBoth() {
+        val (hub, web) = listOf("hub", "web").map(::elixirModule)
+        val folder = tempDir.createVirtualDir()
+        stageUmbrella(folder, hub, listOf(web))
+        for ((module, lib) in listOf(hub to "lib", web to "apps/web/lib")) {
+            PsiTestUtil.addSourceRoot(module, VfsTestUtil.createFile(folder, "$lib/app.ex", "defmodule App do\nend\n").parent)
+        }
+        namingMissing(web, "Elixir 1.19.5")
+        val mise = FakeToolManager().install(testRootDisposable)
+        val hubs = mise.offeredPins()
+        val webs = mise.success(ToolEntry("1.16.2-otp-27", elixirInstall("1.16.2", "27"), false), null)
+        val webFolder = folder.toNioPath().resolve("apps/web")
+        mise.answer = { if (it == webFolder) webs else hubs }
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        analysed(project)
+
+        val notice = runNotice(Dialyzer::class)
+        assertEquals(
+            "Can't run 'mix dialyzer': hub has no Elixir SDK. web's Elixir SDK 'Elixir 1.19.5' doesn't exist.",
+            StringUtil.unescapeXmlEntities(notice.content),
+        )
+        assertEquals("links", listOf("Configure from mise", "Choose Elixir SDK..."), notice.actions.map { it.templateText })
+        assertPutsOn(listOf(hub, web), hubs.versions, { click(notice, "Configure from mise", project) })
     }
 
     fun testCredoOverModulesRefusedForTwoCausesOffersTheLinksOfEach() {

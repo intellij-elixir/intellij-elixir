@@ -15,6 +15,7 @@ import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkType
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
+import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.util.Disposer
@@ -50,6 +51,7 @@ import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
 import org.elixir_lang.settings.ElixirExperimentalSettings
 import org.elixir_lang.settings.ToggledSetting
+import org.elixir_lang.tool_manager.ToolManagerVersions
 import java.io.File
 import java.lang.ref.Reference
 import javax.swing.JLabel
@@ -105,6 +107,24 @@ internal fun click(notification: Notification, link: String, project: Project?) 
 
 /** Sets [module]'s own SDK to [sdk]. */
 internal fun on(module: Module, sdk: Sdk) = ModuleRootModificationUtil.setModuleSdk(module, sdk)
+
+/** Runs [click], and asserts that it puts [modules] on the SDK [pins] make, [then] what else is so while the SDK is there. */
+internal fun assertPutsOn(modules: List<Module>, pins: ToolManagerVersions, click: () -> Unit, then: () -> Unit = {}) {
+    // The SDKs the click registers.
+    val table = SdkFixtures.TableSnapshot()
+
+    try {
+        click()
+
+        val pinned = FileUtil.toSystemIndependentName(pins.elixir!!.installPath)
+        SdkFixtures.waitUntil("${modules.map(Module::getName)} use the pinned SDK") {
+            modules.all { ModuleRootManager.getInstance(it).sdk?.homePath == pinned }
+        }
+        then()
+    } finally {
+        runInEdtAndWait { table.restore() }
+    }
+}
 
 /** Has [module] name the Elixir SDK [name], which the table doesn't hold. */
 internal fun namingMissing(module: Module, name: String) =

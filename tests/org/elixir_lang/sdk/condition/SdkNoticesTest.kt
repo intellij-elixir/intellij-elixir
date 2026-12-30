@@ -1659,28 +1659,10 @@ class SdkNoticesTest : HeavyTestCase() {
 
     /** Runs [click], and asserts that it puts [modules], an umbrella and its apps, on the one SDK [pins] make, none split. */
     private fun assertMakesWhole(modules: List<Module>, pins: ToolManagerResult.Success, click: () -> Unit) =
-        assertPutsOn(modules, pins, click) {
+        assertPutsOn(modules, pins.versions, click) {
             rescan()
             assertEquals("nothing is split", emptyList<Shown>(), shown())
         }
-
-    /** Runs [click], and asserts that it puts [modules] on the SDK [pins] make, [then] what else is so while the SDK is there. */
-    private fun assertPutsOn(modules: List<Module>, pins: ToolManagerResult.Success, click: () -> Unit, then: () -> Unit) {
-        // The SDKs the click registers.
-        val table = SdkFixtures.TableSnapshot()
-
-        try {
-            click()
-
-            val pinned = FileUtil.toSystemIndependentName(pins.versions.elixir!!.installPath)
-            SdkFixtures.waitUntil("${modules.map(Module::getName)} use the pinned SDK") {
-                modules.all { ModuleRootManager.getInstance(it).sdk?.homePath == pinned }
-            }
-            then()
-        } finally {
-            runInEdtAndWait { table.restore() }
-        }
-    }
 
     fun testAnAppSplitFromAnUmbrellaWithNoPinsIsOfferedItsOwn() {
         val (_, web) = undecidedUmbrella(hubs = null, only1162(installed = false), webOn = unpinned("Own"))
@@ -2312,7 +2294,7 @@ class SdkNoticesTest : HeavyTestCase() {
         val notInstalled = "mise specifies Elixir 1.16.2-otp-27 for hub, which isn't installed: run `${mise.executable} install` in $folder."
         assertEquals(listOf(driftOf(hubDiffers.replace("hub", "web"), notInstalled)), drifts())
 
-        assertPutsOn(listOf(web), webs, { click(pins().single(), CONFIGURE_FROM_MISE, project) }) {
+        assertPutsOn(listOf(web), webs.versions, { click(pins().single(), CONFIGURE_FROM_MISE, project) }) {
             assertSame(own, ModuleRootManager.getInstance(hub).sdk)
         }
     }
@@ -2325,7 +2307,7 @@ class SdkNoticesTest : HeavyTestCase() {
         val (hub, web) = umbrellaOn(own, erlang, webs, webOn = unpinned("Web"))
         assertEquals(listOf(driftOf("hub and web's Elixir SDKs differ from the versions mise specifies.")), drifts())
 
-        assertPutsOn(listOf(web), webs, { click(pins().single(), CONFIGURE_FROM_MISE, project) }) {
+        assertPutsOn(listOf(web), webs.versions, { click(pins().single(), CONFIGURE_FROM_MISE, project) }) {
             assertSame(own, ModuleRootManager.getInstance(hub).sdk)
         }
     }
@@ -2339,7 +2321,7 @@ class SdkNoticesTest : HeavyTestCase() {
         assertEquals(listOf(driftOf("hub and web's Elixir SDKs differ from the versions mise specifies.")), drifts())
         assertEquals(mapOf("hub" to "hub", "web" to "web"), bannerDrifts())
 
-        assertPutsOn(modules.take(1), hubs, { click(pins().single(), CONFIGURE_FROM_MISE, project) }) {
+        assertPutsOn(modules.take(1), hubs.versions, { click(pins().single(), CONFIGURE_FROM_MISE, project) }) {
             assertSame(web, ModuleRootManager.getInstance(modules.last()).sdk)
         }
     }
