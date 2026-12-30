@@ -177,6 +177,26 @@ class UnresolvableTypeTest : BeamLibraryTestCase() {
         assertEmpty(reports("@type pair(a) :: {a, a}"))
     }
 
+    /** Elixir reads a head in parentheses as the head alone, and parentheses inside the types hide no type variable. */
+    fun testATypespecWithParenthesesNotFlagged() {
+        val typespecs = listOf(
+            "@spec (add(integer)) :: integer",
+            "@spec (add(a)) :: a when a: term",
+            "@spec (+value) :: value when value: number",
+            "@spec (add(a) :: a) when a: term",
+            "@callback (fetch(term)) :: term",
+            "@type (pair(a)) :: {a, a}",
+            "@type (id) :: atom\n  @spec find(id()) :: id()",
+            "@type t(a) :: {(atom | nil), a}",
+            "@type t(a) :: (atom -> term) | a"
+        )
+
+        eachExpanderSetting(testRootDisposable) { setting ->
+            assertEquals(setting, emptyMap<String, List<String>>(), typespecs.associateWith(::reports).filterValues { it.isNotEmpty() })
+            assertEquals(setting, listOf("nope: Type 'nope/0' is not defined"), reports("@spec (add(nope)) :: integer"))
+        }
+    }
+
     fun testAnUndefinedTypeInAnUnfinishedTypespecFlagged() {
         assertEquals(listOf("nope: Type 'nope/0' is not defined"), reports("@spec add(nope)"))
         assertEquals(listOf("nope: Type 'nope/0' is not defined"), reports("@type foo = nope"))

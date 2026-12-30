@@ -817,6 +817,14 @@ class StoredStubTest : PlatformTestCase() {
         "- mc null.null/1 - [mc] -",
     )
 
+    /** Elixir reads a head in parentheses as the head alone. */
+    fun testSpecificationAndCallbackWhoseHeadsAreInParentheses() = assertStored(
+        "defmodule S do\n  @spec (f(integer)) :: integer\n  @callback (c(a)) :: a when a: atom\nend\n",
+        "MODULE S Kernel.defmodule/2 do [S] -",
+        "- f null.null/1 - [f] -",
+        "- c null.null/1 - [c] -",
+    )
+
     fun testQuotedDeclarations() = assertStored(
         "defmodule U do\n" +
             "  defmacro __using__(_) do\n" +

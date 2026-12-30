@@ -35,6 +35,13 @@ class SpecificationQuickDocumentationTest : QuickDocumentationTestCase() {
 
     fun testAtAParenthesizedUnfinishedSpecHeadWithTheExpanderOn() = withTheExpanderOn(::testAtAParenthesizedUnfinishedSpecHead)
 
+    fun testAtAParenthesizedSpecHead() {
+        assertDocumentsAdd("@spec (ad<caret>d(integer, integer)) :: integer")
+        assertDocumentsAdd("@spec (ad<caret>d(a, b)) :: a when a: term, b: term")
+    }
+
+    fun testAtAParenthesizedSpecHeadWithTheExpanderOn() = withTheExpanderOn(::testAtAParenthesizedSpecHead)
+
     /** A `@spec` is the function's that it names, whatever is written after it. */
     fun testASpecIsShownOnlyOnTheFunctionItNames() {
         val documentation = documentationOf("@spec g(integer) :: integer\n  @spec f() :: 1\n  def f<caret>, do: 1\n  def g(x), do: x")

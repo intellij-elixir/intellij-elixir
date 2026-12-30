@@ -18,7 +18,9 @@ import org.elixir_lang.psi.arityKnowledge
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.impl.headAtomValue
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.impl.withAccessExpressionAndParentheses
+import org.elixir_lang.psi.operation.Infix
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.Pipe
 import org.elixir_lang.psi.operation.Type
@@ -98,9 +100,11 @@ class CallDefinitionSpecification(
             atUnqualifiedNoParenthesesCall.argument as? Call
 
         fun specificationType(specification: Call): Call? =
-                (headOperation(specification) as? Type)?.let { type(it) }
+                (headOperation(specification) as? Type)?.let(::leftCall)
 
-        private fun type(typeOperation: Type): Call? = (typeOperation.leftOperand() as? Call)
+        /** The call left of [operation]'s operator. Elixir reads `(head) :: type` as `head :: type`. */
+        private fun leftCall(operation: Infix): Call? =
+            operation.leftOperand()?.stripAccessExpressionAndParentheses() as? Call
 
         /**
          * `null` when [type] has no function name, as for the `foo.()` and `bar not in baz` heads
@@ -142,17 +146,17 @@ class CallDefinitionSpecification(
 
         private tailrec fun writtenHead(specification: Call): Call? =
             when (val operation = headOperation(specification)) {
-                is Type -> type(operation)
-                is Match -> writtenHead(operation.leftOperand() as? Call ?: return null)
+                is Type -> leftCall(operation)
+                is Match -> writtenHead(leftCall(operation) ?: return null)
                 else -> operation?.takeIf(CallDefinitionHead::writesArity)
             }
 
         /** What [specification] writes its head in: its `::`, a `=` typed for it, or the head alone. */
         private tailrec fun headOperation(specification: Call): Call? =
             when (specification) {
-                is When -> headOperation(specification.leftOperand() as? Call ?: return null)
+                is When -> headOperation(leftCall(specification) ?: return null)
                 // `|` binds looser than a `=` typed for the `::`: `head = a | b` is `(head = a) | b`.
-                is Pipe -> specification.leftOperand() as? Match
+                is Pipe -> leftCall(specification) as? Match
                 else -> specification
             }
 

@@ -541,7 +541,7 @@ object ShapeTable {
             parameter = ParameterWalk.Bucket.RECURSE,
             unquote = UnquotedVariableWalk.Bucket.RECURSE,
             descent = VariableDescent.Bucket.CHILDREN,
-            typeDescent = TypeDescent.Bucket.HALT,
+            typeDescent = TypeDescent.Bucket.PASS,
             typeAscent = TypeAscent.Bucket.PARENT,
             destructure = Destructure.Bucket.OPAQUE,
             lowering = Lowering.Bucket.BLOCK,

@@ -7,6 +7,7 @@ import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.moduleAttributeName
 import org.elixir_lang.structure_view.Model
+import java.io.File
 
 /**
  * A `@spec` head the parser resolves to no function name must not crash the structure view.
@@ -60,6 +61,34 @@ class CallDefinitionSpecificationTest : PlatformTestCase() {
 
         assertEquals(org.elixir_lang.NameArity("ok", 1), nameArity)
     }
+
+    /** Elixir reads a head in parentheses as the head alone. */
+    fun testAHeadInParenthesesNamesItsFunction() {
+        val heads = mapOf("(foo(a))" to "foo/1", "(+value)" to "+/1", "(a + b)" to "+/2", "((foo(a)))" to "foo/1")
+        val specs = heads.flatMap { (head, function) ->
+            listOf("$head :: b", "$head :: b when b: term", "($head :: b) when b: term", "$head when b: term", "$head = b", head)
+                .map { it to function }
+        }
+
+        assertEquals(specs.joinToString("\n"), specs.map { (spec, _) -> spec to nameArity(spec) }.joinToString("\n"))
+    }
+
+    /** The decompiler writes a unary operator's head in parentheses. */
+    fun testADecompiledUnaryOperatorsSpecsNameIt() {
+        myFixture.configureByText("Elixir.Kernel.ex", File("testData/org/elixir_lang/beam/decompiler/OTP20/Elixir.Kernel.ex").readText())
+        val specs = specAttributes().filter { it.text.startsWith("@spec (") }
+
+        assertEquals(listOf("+/1", "-/1", "-/1", "-/1", "-/1"), specs.map(::nameArity))
+    }
+
+    private fun nameArity(spec: String): String? {
+        myFixture.configureByText("parenthesized_head.ex", "defmodule A do\n  @spec $spec\nend\n")
+
+        return nameArity(specAttributes().single())
+    }
+
+    private fun nameArity(spec: AtUnqualifiedNoParenthesesCall<*>): String? =
+        CallDefinitionSpecification.moduleAttributeNameArity(spec)?.let { "${it.name}/${it.arity}" }
 
     fun testStructureViewDoesNotThrowOnHeadWithoutFunctionName() {
         myFixture.configureByText(

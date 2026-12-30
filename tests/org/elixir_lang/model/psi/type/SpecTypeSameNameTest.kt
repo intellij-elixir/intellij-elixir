@@ -42,14 +42,24 @@ class SpecTypeSameNameTest : PlatformTestCase() {
     fun testTheBareFormIsNotReportedUnresolvable() = assertNotReportedUnresolvable("@spec capabilities :: capabilities")
 
     /** The head of a `@spec` names its function before its `::` is typed too. */
-    fun testGoToFromAnUnfinishedSpecReachesTheFunction() {
-        myFixture.configureByText("m.ex", "defmodule M do\n  @spec a<caret>dd(integer, integer)\n  def add(a, b), do: a + b\nend\n")
+    fun testGoToFromAnUnfinishedSpecReachesTheFunction() = assertGoToReachesTheFunction("@spec a<caret>dd(integer, integer)")
+
+    fun testFindUsagesFromTheFunctionListsAnUnfinishedSpec() = assertFindUsagesListsTheSpec("@spec add(integer, integer)")
+
+    fun testGoToFromASpecWhoseHeadIsInParenthesesReachesTheFunction() =
+        assertGoToReachesTheFunction("@spec (a<caret>dd(integer, integer)) :: integer")
+
+    fun testFindUsagesFromTheFunctionListsASpecWhoseHeadIsInParentheses() =
+        assertFindUsagesListsTheSpec("@spec (add(integer, integer)) :: integer")
+
+    private fun assertGoToReachesTheFunction(spec: String) {
+        myFixture.configureByText("m.ex", "defmodule M do\n  $spec\n  def add(a, b), do: a + b\nend\n")
         myFixture.assertGotoDeclarationChosenAtCaret()
         myFixture.assertGotoDeclarationLandsIn("add", "a def") { CallDefinitionClause.`is`(it) }
     }
 
-    fun testFindUsagesFromTheFunctionListsAnUnfinishedSpec() {
-        myFixture.configureByText("m.ex", "defmodule M do\n  @spec add(integer, integer)\n  def a<caret>dd(a, b), do: a + b\nend\n")
+    private fun assertFindUsagesListsTheSpec(spec: String) {
+        myFixture.configureByText("m.ex", "defmodule M do\n  $spec\n  def a<caret>dd(a, b), do: a + b\nend\n")
 
         val specOffset = myFixture.editor.document.text.indexOf("add(integer")
         val usageOffsets = myFixture.psiUsagesAtCaret(project).filterNot { it.declaration }.map { it.range.startOffset }
