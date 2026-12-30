@@ -202,7 +202,7 @@ class MixTest : PlatformTestCase() {
                 workingDirectory = null,
                 elixirSdk = mockSdk(ElixirSdkType.instance, ELIXIR_VERSION, elixirHome, erlangSdk),
                 project = null,
-                start = ProcessStart.InFolder(elixirHome),
+                start = ProcessStart.NewLocation(elixirHome),
             )
         }
 

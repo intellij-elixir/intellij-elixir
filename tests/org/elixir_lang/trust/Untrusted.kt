@@ -74,11 +74,6 @@ private fun <T> restoring(restore: () -> Unit, body: () -> T): T =
         restore()
     }
 
-/** Trusts the project in [folder], as the platform records a folder the user trusted. */
-internal fun trustFolder(folder: Path) {
-    TrustedProjects.setProjectTrusted(folder, true)
-}
-
 /** Answers the platform's trust question with [answer] until [disposable] goes, counting each time it is asked. */
 internal class TrustQuestion @JvmOverloads constructor(private val answer: Int, disposable: Disposable, private val asking: () -> Unit = {}) {
     private val count = AtomicInteger()

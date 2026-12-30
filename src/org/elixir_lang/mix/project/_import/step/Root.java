@@ -10,9 +10,11 @@ import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.projectImport.ProjectImportWizardStep;
 import org.elixir_lang.mix.project._import.Builder;
 import org.elixir_lang.sdk.choice.SdkRowsStepKt;
+import org.elixir_lang.trust.ProjectTrust;
 import org.jetbrains.annotations.NotNull;
 
 import javax.swing.*;
+import java.nio.file.Path;
 
 /**
  * <a href="https://github.com/ignatov/intellij-erlang/blob/master/src/org/intellij/erlang/rebar/importWizard/RebarProjectRootStep.java">...</a>
@@ -32,11 +34,15 @@ public class Root extends ProjectImportWizardStep {
         );
     }
 
-    /** The folder the wizard works in, unless a root was already entered. */
+    /** The folder the wizard works in, which choosing it trusted, unless a root was already entered. */
     @Override
     public void updateStep() {
         if (myProjectRootComponent.getText().isEmpty()) {
-            myProjectRootComponent.setText(SdkRowsStepKt.wizardFolder(getWizardContext(), getBuilder().getFileToImport()));
+            String folder = SdkRowsStepKt.wizardFolder(getWizardContext(), getBuilder().getFileToImport());
+            myProjectRootComponent.setText(folder);
+            if (folder != null) {
+                ProjectTrust.trustWizardFolder(getWizardContext().getProject(), Path.of(folder));
+            }
         }
     }
 
@@ -81,6 +87,7 @@ public class Root extends ProjectImportWizardStep {
             return false;
         }
 
+        ProjectTrust.trustWizardFolder(getWizardContext().getProject(), projectRoot.toNioPath());
         getBuilder().setProjectRoot(projectRoot);
         return true;
     }

@@ -61,6 +61,7 @@ Don't write one for a bug fix, a refactor that changes no behaviour, or a choice
 | [0025](0025-dependency-library-named-for-the-project-that-builds-it.md) | change how dependency libraries are named | A Mix dependency's library is named for the Mix project that builds it | accepted |
 | [0026](0026-experimental-work-ships-behind-its-own-setting.md) | deliver risky or experimental work | Experimental work ships behind its own setting, off by default when its failure could break what users rely on | accepted |
 | [0027](0027-tool-managers-are-opt-in.md) | touch tool managers | A project uses at most one tool manager, chosen by the user, and adopting its environment is a second opt-in | superseded by 0030 |
-| [0028](0028-no-project-process-in-an-untrusted-project.md) | start a process | The plugin starts no process the project can change in a project the platform doesn't trust | accepted |
+| [0028](0028-no-project-process-in-an-untrusted-project.md) | start a process | The plugin starts no process the project can change in a project the platform doesn't trust | superseded by 0031 |
 | [0029](0029-documentation-links-name-a-help-topic.md) | link to documentation | Every documentation link names a help topic, and one table maps topics to URLs | accepted |
 | [0030](0030-tool-managers-are-opt-in.md) | touch tool managers | A project uses at most one tool manager, chosen by the user, and adopting its environment is a second opt-in | accepted |
+| [0031](0031-no-project-process-in-an-untrusted-project.md) | start a process | The plugin starts no process the project can change in a project the platform doesn't trust | accepted |

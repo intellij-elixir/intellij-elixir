@@ -1,10 +1,12 @@
 ---
-status: accepted
+status: superseded by 0031
 date: 2026-11-29
 decision-makers: the plugin's maintainers
 ---
 
 # The plugin starts no process the project can change in a project the platform doesn't trust
+
+> **Superseded by [ADR 0031](0031-no-project-process-in-an-untrusted-project.md).** Kept as a record of the earlier decision.
 
 ## Context and Problem Statement
 

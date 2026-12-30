@@ -28,7 +28,6 @@ import javax.swing.JPanel
 class SdkRowsStep @RequiresEdt internal constructor(
     private val context: WizardContext,
     private val onNext: Consumer<PlannedSdks>,
-    private val withNoProject: (Path) -> ProcessStart,
     private val directory: () -> String?,
     private val planned: () -> List<PlannedModule>,
     private val targets: (List<PlannedModule>) -> List<RowTarget> = { it },
@@ -37,7 +36,7 @@ class SdkRowsStep @RequiresEdt internal constructor(
     @RequiresEdt
     constructor(context: WizardContext, onNext: Consumer<PlannedSdks>) :
         this(
-            context, onNext, ProcessStart::NewLocation,
+            context, onNext,
             directory = { wizardFolder(context, null) },
             // A later step names it.
             planned = { listOf(PlannedModule("New module", wizardFolder(context, null)?.toNioPathOrNull())) },
@@ -51,7 +50,7 @@ class SdkRowsStep @RequiresEdt internal constructor(
         directory: Supplier<String?>,
         modules: Supplier<Map<Path, String>>,
     ) : this(
-        context, onNext, ProcessStart::InFolder,
+        context, onNext,
         directory = directory::get,
         planned = { plannedAt(modules.get()) },
     )
@@ -89,7 +88,7 @@ class SdkRowsStep @RequiresEdt internal constructor(
         rowsDisposable?.let(Disposer::dispose)
         val disposable = Disposer.newDisposable(context.disposable, javaClass.simpleName).also { rowsDisposable = it }
         shown = planned.map { it.name to it.folder }
-        rows = WizardSdkRows(context, directory(), targets(planned), withNoProject, disposable)
+        rows = WizardSdkRows(context, directory(), targets(planned), disposable)
         panel.removeAll()
         panel.add(rows.sdkRows.rowsPanel, BorderLayout.NORTH)
         panel.revalidate()
@@ -118,7 +117,7 @@ class SdkRowsStep @RequiresEdt internal constructor(
             directory: Supplier<String?>,
             modules: Supplier<Map<Path, String>>,
         ): SdkRowsStep = SdkRowsStep(
-            context, onNext, ProcessStart::InFolder,
+            context, onNext,
             directory = directory::get,
             planned = { plannedAt(modules.get()) },
             targets = { topLevelTargets(context.project, it) },
@@ -132,14 +131,12 @@ class SdkRowsStep @RequiresEdt internal constructor(
 /**
  * The rows [context]'s wizard asks with, for [targets], over the table's Elixir SDKs that run where
  * [directory] is: a Project SDK row when the wizard makes the project, else none, the modules inheriting the open
- * project's Elixir SDK, if it has one that runs there. Their tool managers start in the open project, or, with none, as
- * [withNoProject] says the wizard starts them in a folder. They go with [parent].
+ * project's Elixir SDK, if it has one that runs there. They go with [parent].
  */
 internal class WizardSdkRows @RequiresEdt constructor(
     context: WizardContext,
     directory: String?,
     targets: List<RowTarget>,
-    withNoProject: (Path) -> ProcessStart,
     parent: Disposable,
 ) {
     val sdkRows = SdkRows(
@@ -147,7 +144,7 @@ internal class WizardSdkRows @RequiresEdt constructor(
         targetOf(directory),
         if (context.project == null) ProjectSdkRow() else InheritedSdk,
         targets,
-        startOf = { ProcessStart.of(context.project, it, withNoProject) },
+        startOf = { ProcessStart.of(context.project, it) },
         parent,
     )
 

@@ -38,11 +38,7 @@ import org.elixir_lang.sdk.withProjectStructure
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.elixirSdksAt
 import org.elixir_lang.tool_manager.registeredErlang
-import org.elixir_lang.trust.ProcessStart
-import org.elixir_lang.trust.trustFolder
 import org.elixir_lang.trust.untrusted
-import org.elixir_lang.trust.withTrustCheck
-import java.nio.file.Files
 import java.nio.file.Path
 
 /** A wizard's step over the rows, for the modules the wizard will make, driven as the wizard drives it. */
@@ -202,18 +198,6 @@ class SdkRowsStepTest : HeavyTestCase() {
         assertEquals("chosen", row.name)
         assertEquals(workspace.toNioPath(), SdkDetectionContext.resolve())
         waitForEntry(row, FOLDER_ENTRY)
-    }
-
-    fun testOverAnUntrustedFolderTheImportAsksNoToolManager() {
-        toolManager.pinsTheOffer()
-        mixExs(workspace, "app")
-
-        untrusted(workspace.toNioPath()) {
-            val row = import(null).showRows().moduleRows.single()
-            SdkFixtures.waitUntil("the folder's check has ended") { row.check?.isCompleted == true }
-
-            assertEquals(emptyList<Path>(), toolManager.asked)
-        }
     }
 
     fun testTheImportShowsARowPerTopLevelMixProject() {
@@ -652,28 +636,6 @@ class SdkRowsStepTest : HeavyTestCase() {
         assertEquals("still published", first, SdkDetectionContext.resolve())
     }
 
-    /** The rows read the folder as given, as the platform does: a trusted link lists its pins, whatever it names. */
-    fun testOverATrustedLinkToAnUntrustedFolderThePinsAreListed() {
-        toolManager.pinsTheOffer()
-        val target = folder()
-        val links = folder()
-        val link = Files.createSymbolicLink(links.resolve("link"), target)
-
-        untrusted(target) {
-            trustFolder(links)
-
-            waitForEntry(step(newProject(), link).moduleRow)
-        }
-    }
-
-    fun testOverATrustedFolderThePinsAreListed() = withTrustCheck {
-        toolManager.pinsTheOffer()
-        val folder = folder()
-        trustFolder(folder)
-
-        waitForEntry(step(newProject(), folder).moduleRow)
-    }
-
     fun testAPairingCommittedWhileTheStepIsOpenSurvivesNext() {
         val elixir = working("Step working")
         val repaired = registeredErlang("Step Erlang 2", install("27", "27.3.4"))
@@ -705,7 +667,7 @@ class SdkRowsStepTest : HeavyTestCase() {
         folder: Path = folder(),
         planned: () -> List<PlannedModule> = { listOf(PlannedModule("demo", folder)) },
     ): SdkRowsStep =
-        SdkRowsStep(context, given::add, ProcessStart::InFolder, { folder.toString() }, planned).apply { updateStep() }
+        SdkRowsStep(context, given::add, { folder.toString() }, planned).apply { updateStep() }
 
     private fun waitUntilBothHoldTheEntry(step: SdkRowsStep) =
         SdkFixtures.waitUntil("both rows hold the entry") { step.sdkRows.rows.all { it.holdsEntry } }

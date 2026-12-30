@@ -50,11 +50,8 @@ import org.elixir_lang.sdk.choice.waitForEntry
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.tool_manager.elixirSdksAt
-import org.elixir_lang.trust.trustFolder
 import org.elixir_lang.trust.untrusted
-import org.elixir_lang.trust.withTrustCheck
 import java.io.File
-import java.nio.file.Path
 
 /** "Create project from existing sources": the Elixir detector's step, and what committing the sources gives its modules. */
 class ElixirProjectStructureDetectorStepTest : HeavyTestCase() {
@@ -228,26 +225,8 @@ class ElixirProjectStructureDetectorStepTest : HeavyTestCase() {
         waitForEntry(step.moduleRow, FOLDER_ENTRY)
     }
 
-    fun testWithNoProjectOverUntrustedSourcesNoToolManagerIsAsked() = untrusted(sources.toPath()) {
-        toolManager.pinsTheOffer()
-        val step = step(builder(null, ModulesProvider.EMPTY_MODULES_PROVIDER))
-        step.updateStep()
-        SdkFixtures.waitUntil("the folder's check has ended") { step.moduleRow.check?.isCompleted == true }
-
-        assertEquals(emptyList<Path>(), toolManager.asked)
-    }
-
     fun testWithNoProjectOverUntrustedSourcesThePinsAreListed() = untrusted(sources.toPath()) {
         toolManager.pinsTheOffer()
-        val step = step(builder(null, ModulesProvider.EMPTY_MODULES_PROVIDER))
-        step.updateStep()
-
-        waitForEntry(step.moduleRow)
-    }
-
-    fun testWithNoProjectOverTrustedSourcesThePinsAreListed() = withTrustCheck {
-        toolManager.pinsTheOffer()
-        trustFolder(sources.toPath())
         val step = step(builder(null, ModulesProvider.EMPTY_MODULES_PROVIDER))
         step.updateStep()
 

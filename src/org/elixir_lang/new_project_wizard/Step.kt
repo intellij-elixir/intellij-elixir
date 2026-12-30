@@ -30,7 +30,6 @@ import org.elixir_lang.sdk.choice.PlannedSdks
 import org.elixir_lang.sdk.choice.WizardSdkRows
 import org.elixir_lang.sdk.condition.SdkRefused
 import org.elixir_lang.tool_manager.toolManagerEnvironment
-import org.elixir_lang.trust.ProcessStart
 import org.elixir_lang.trust.ProjectProcesses
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -116,7 +115,7 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
         fun location(): String? = path.takeUnless(String::isBlank)
         fun folder(): Path? = location()?.toNioPathOrNull()
 
-        val rows = WizardSdkRows(context, location(), listOf(PlannedModule(name, folder())), ProcessStart::NewLocation, context.disposable)
+        val rows = WizardSdkRows(context, location(), listOf(PlannedModule(name, folder())), context.disposable)
         pathProperty.afterChange(context.disposable) { rows.follow(location(), listOf(folder())) }
         nameProperty.afterChange(context.disposable) { rows.rename(it) }
         return rows

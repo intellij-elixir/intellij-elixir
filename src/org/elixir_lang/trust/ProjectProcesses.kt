@@ -25,7 +25,6 @@ object ProjectProcesses {
 
     fun mayStart(start: ProcessStart): Boolean = when (start) {
         is ProcessStart.InProject -> ProjectTrust.isTrusted(start.project)
-        is ProcessStart.InFolder -> ProjectTrust.isTrusted(start.folder)
         is ProcessStart.NewLocation -> true
     }
 

@@ -12,11 +12,12 @@ object ProjectTrust {
      */
     fun isTrusted(project: Project): Boolean = project.isDefault || TrustedProjects.isProjectTrusted(project)
 
-    /** Whether the project in [folder], which no open project holds, is trusted. */
-    fun isTrusted(folder: Path): Boolean = TrustedProjects.isProjectTrusted(folder)
-
-    /** Records the trust a wizard's choice of [folder] gives it. */
+    /**
+     * Records [folder], chosen in a wizard adding it to [project], as trusted when the project is: its trust covers only its
+     * own root. A wizard creating a project, [project] null, records nothing, as the platform trusts the folder once it does.
+     */
     @JvmStatic
-    @Suppress("unused", "UNUSED_PARAMETER")
-    fun trustWizardFolder(project: Project?, folder: Path) = Unit
+    fun trustWizardFolder(project: Project?, folder: Path) {
+        if (project != null && ProjectProcesses.mayStart(project)) TrustedProjects.setProjectTrusted(folder, true)
+    }
 }
