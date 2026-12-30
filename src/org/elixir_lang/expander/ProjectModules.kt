@@ -1261,14 +1261,10 @@ internal class ProjectModules(private val project: Project) {
 
     /** [reachedConfigFiles], each table not held read by [missed], or `null` where [missed] gives `null`. */
     private fun reached(inputs: Inputs, missed: (ReadSource) -> BuildRead?): Set<VirtualFile>? =
-        ConfigFiles.projects(project).flatMapTo(HashSet()) { (mixExs, entry) ->
-            val configPaths = entry.configPath.candidates.filterIsInstance<Reading.Written<String>>()
-
+        ConfigFiles.configPaths(project).flatMapTo(HashSet()) { (mixExs, configPath) ->
             REACHED_ENVS
                 .flatMap { env ->
-                    configPaths.flatMap { (configPath) ->
-                        (buildRead(mixExs, configPath, env, BuildTarget.HOST, inputs, Stamps(), missed) ?: return null).table.files
-                    }
+                    (buildRead(mixExs, configPath, env, BuildTarget.HOST, inputs, Stamps(), missed) ?: return null).table.files
                 }
                 .mapNotNull(mixExs.fileSystem::findFileByPath)
         }

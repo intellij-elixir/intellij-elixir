@@ -119,10 +119,14 @@ object ConfigFiles {
 
     /** The directory of each `config_path:` a content `mix.exs` file may give. */
     private fun directories(project: Project): kotlin.collections.Set<VirtualFile> =
-        projects(project).flatMapTo(mutableSetOf()) { (mixExs, entry) ->
-            entry.configPath.candidates.filterIsInstance<ProjectKeywords.Reading.Written<String>>().mapNotNull { written ->
-                mixExs.fileSystem.findFileByPath(PathUtil.getParentPath(configFilePath(mixExs, written.value)))?.takeIf { it.isDirectory }
-            }
+        configPaths(project).mapNotNullTo(mutableSetOf()) { (mixExs, written) ->
+            mixExs.fileSystem.findFileByPath(PathUtil.getParentPath(configFilePath(mixExs, written)))?.takeIf { it.isDirectory }
+        }
+
+    /** Each `config_path:` a content `mix.exs` file may give, as written, with that `mix.exs`. */
+    fun configPaths(project: Project): List<Pair<VirtualFile, String>> =
+        projects(project).flatMap { (mixExs, entry) ->
+            entry.configPath.candidates.filterIsInstance<ProjectKeywords.Reading.Written<String>>().map { mixExs to it.value }
         }
 
     /** Where [written], [mixExs]'s `config_path:`, points: `Path.expand/2` of it against [mixExs]'s directory. */
@@ -170,7 +174,7 @@ object ConfigFiles {
         }
 
     /** Each content `mix.exs` file and its project entry. */
-    fun projects(project: Project): List<Pair<VirtualFile, ConfigEntry.ProjectEntry>> {
+    private fun projects(project: Project): List<Pair<VirtualFile, ConfigEntry.ProjectEntry>> {
         val projects = mutableListOf<Pair<VirtualFile, ConfigEntry.ProjectEntry>>()
 
         FileBasedIndex.getInstance().processValues(
