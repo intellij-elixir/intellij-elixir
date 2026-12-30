@@ -28,7 +28,7 @@ class TypeVariableUsedOnce : LocalInspectionTool() {
             }
 
             private fun inspectTypeDefinition(typeDefinition: AtUnqualifiedNoParenthesesCall<*>) {
-                val specification = TypeElement.specification(typeDefinition) ?: return
+                val specification = CallDefinitionSpecification.specification(typeDefinition) ?: return
                 val head = CallDefinitionSpecification.specificationType(specification) ?: return
                 val parameters = head.finalArguments()?.filterIsInstance<UnqualifiedNoArgumentsCall<*>>() ?: return
 

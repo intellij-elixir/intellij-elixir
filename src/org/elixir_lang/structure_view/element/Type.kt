@@ -39,7 +39,9 @@ class Type(
         val location = parentPresentation.locatedPresentableText
         val attribute = navigationItem!!
         // The body of an `@opaque` isn't shown.
-        val shown = if (kind.isOpaque) CallDefinitionSpecification.head(attribute) else specification(attribute)
+        val shown =
+            if (kind.isOpaque) CallDefinitionSpecification.head(attribute)
+            else CallDefinitionSpecification.specification(attribute)
 
         return org.elixir_lang.navigation.item_presentation.Type(location, shown, kind.visibility)
     }
@@ -94,7 +96,7 @@ class Type(
             val attribute = PsiTreeUtil.getParentOfType(element, AtUnqualifiedNoParenthesesCall::class.java, false)
                 ?: return false
             if (!`is`(attribute)) return false
-            val spec = specification(attribute) ?: return false
+            val spec = CallDefinitionSpecification.specification(attribute) ?: return false
             val head = CallDefinitionSpecification.specificationType(spec) ?: return false
 
             return PsiTreeUtil.isAncestor(head, element, false) || PsiTreeUtil.isAncestor(element, head, false)
@@ -104,7 +106,7 @@ class Type(
         @RequiresReadLock
         fun head(call: Call): PsiElement? =
             (call as? AtUnqualifiedNoParenthesesCall<*>)
-                ?.let(::specification)
+                ?.let(CallDefinitionSpecification::specification)
                 ?.let(CallDefinitionSpecification::specificationType)
 
         /**
@@ -120,8 +122,5 @@ class Type(
         /** The element [call]'s head writes its name as: in `@type unquote(:name)() :: ...`, the atom. */
         @RequiresReadLock
         fun nameIdentifier(call: Call): PsiElement? = head(call)?.let(CallDefinitionHead::nameElement)
-
-        fun specification(atUnqualifiedNoParenthesesCall: AtUnqualifiedNoParenthesesCall<*>): Call? =
-            atUnqualifiedNoParenthesesCall.argument as? Call
     }
 }
