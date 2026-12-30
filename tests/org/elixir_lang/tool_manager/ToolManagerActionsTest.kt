@@ -165,11 +165,18 @@ class ToolManagerActionsTest : BasePlatformTestCase() {
         )
     }
 
-    /** An error with nothing to trust. */
-    fun testAnotherErrorOffersNothing() {
-        val actions = undecided("hub" to listOf(ToolManagerResult.Error(mise.name, "Broken.")), named = listOf("hub"))
+    /** No answer, or an error with nothing to trust. */
+    fun testAnAnalysisWithNothingToOfferIsAsNone() {
+        for (answers in listOf(emptyList(), listOf(ToolManagerResult.Error(mise.name, "Broken.")))) {
+            assertEquals(ToolManagerActions.NONE, undecided("hub" to answers, named = listOf("hub")))
+            assertEquals(ToolManagerActions.NONE, chosen("hub" to answers, named = listOf("hub")))
+        }
+    }
 
-        assertEquals(ToolManagerActions(ToolManagerUse.Undecided, emptyMap(), emptyMap()), actions)
+    fun testARefusedConfigAloneGivesEqualActionsBeforeAChoiceAndAfterIt() {
+        val pins = "hub" to listOf(refusal("/project/hub/mise.toml"))
+
+        assertEquals(undecided(pins, named = listOf("hub")), chosen(pins, named = listOf("hub")))
     }
 
     /** A notice on screen is replaced only by one that says or offers something else. */

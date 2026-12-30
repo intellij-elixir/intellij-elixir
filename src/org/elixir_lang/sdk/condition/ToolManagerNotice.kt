@@ -190,7 +190,7 @@ internal fun refusedConfigNotice(project: Project, answer: ProjectSdkAnswer, ana
             "This file can run code or change your environment, so ${refused.displayName} won't use it until you trust its folder. " +
                 "Until then, the plugin can't tell which Elixir and Erlang versions the project needs.",
         ),
-        toolManager = ToolManagerActions(analysis.use, emptyMap(), emptyMap(), listOf(refused)),
+        toolManager = ToolManagerActions.NONE.copy(refused = listOf(refused)),
         title = "${refused.displayName} needs your permission to read ${refused.nameIn(project)}",
     )
 }
