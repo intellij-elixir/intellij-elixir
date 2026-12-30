@@ -40,7 +40,6 @@ private fun text(virtualFile: VirtualFile): String = computeReadAction {
 }
 
 class OtpApp(val root: VirtualFile, appMixFile: VirtualFile) {
-    var ideaModuleFile: VirtualFile? = null
     val name = app(appMixFile)
 
     override fun toString(): String = "$name ($root)"

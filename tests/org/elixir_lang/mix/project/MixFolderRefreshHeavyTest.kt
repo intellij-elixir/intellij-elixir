@@ -11,7 +11,6 @@ import com.intellij.testFramework.runInEdtAndWait
 import kotlinx.coroutines.runBlocking
 import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.read
-import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.Project.findOtpApps
 import org.elixir_lang.mix.Project.isMixProject
 import org.elixir_lang.mix.Project.refreshUmbrellaApps
@@ -27,7 +26,6 @@ import org.elixir_lang.sdk.choice.picking
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment.Entry.Named
 import org.elixir_lang.validContentRoots
-import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.createDirectories
 
@@ -142,27 +140,6 @@ class MixFolderRefreshHeavyTest : UmbrellaHeavyTestCase() {
         }
 
         assertEquals("by whether the folder was listed before", mapOf(true to true, false to true), found)
-    }
-
-    fun testAnImportOffersTheModuleFilesOnDisk() {
-        val folder = hub()
-        folder.write("apps/alpha/alpha.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID))
-        writtenFolder(folder.path.toFile())
-        folder.write("apps/beta/beta.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID))
-        Files.delete(folder.path.resolve("apps/alpha/alpha.iml"))
-
-        val apps = imported(folder)
-        val offered = apps.filter { app -> app.root.findChild("${app.name}.iml") != null }
-
-        assertEquals(listOf("beta"), offered.map(OtpApp::name))
-    }
-
-    /** The apps an import of [folder] finds. */
-    private fun imported(folder: ReopenedFolder): List<OtpApp> = runInEdtAndGet {
-        Builder().run {
-            setProjectRoot(folder.inIde(""))
-            list
-        }
     }
 
     /** [refresh] made in the save at open, once the module files are on disk and before the SDK and the dependencies are given, costs neither. */

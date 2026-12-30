@@ -16,6 +16,7 @@ public class Provider extends ProjectImportProvider {
     @Override
     public ModuleWizardStep[] createSteps(@NotNull WizardContext context) {
         Builder builder = doGetBuilder();
+        builder.cleanup();
         return new ModuleWizardStep[]{
                 new SdkRowsStep(context, builder::setPlannedSdks, builder::getFileToImport),
                 new Root(context),

@@ -69,7 +69,6 @@ class BuilderCommitTest : HeavyTestCase() {
     /** The import's `Builder`, which `Provider` hands its steps. */
     private val builder = Builder()
     private lateinit var umbrella: VirtualFile
-    private val reused = mutableSetOf<String>()
     private var moduleNames = emptyMap<String, String>()
 
     override fun setUp() {
@@ -93,47 +92,15 @@ class BuilderCommitTest : HeavyTestCase() {
     fun testAHandedModelWithNewAppsIsLeftForItsCallerAndEachAppGetsThePick() =
         assertAHandedModelIsLeftForItsCallerThenEachAppGetsThePick(app("alpha"), app("beta"))
 
-    fun testAReusedAppAmongNewOnesGetsThePick() = assertEachAppGetsThePick(app("alpha", reused = true), app("beta"))
-
-    fun testWhenEveryAppIsReusedEachGetsThePick() =
-        assertEachAppGetsThePick(app("alpha", reused = true), app("beta", reused = true))
-
-    fun testOnlyReusedAppsInAHandedModelAreLeftForItsCaller() =
-        assertAHandedModelIsLeftForItsCallerThenEachAppGetsThePick(app("alpha", reused = true), app("beta", reused = true))
-
     fun testAnAppDeletedSinceItWasListedIsLeftOutAndNewIfItComesBack() {
         importing(app("alpha"), app("beta"))
         VfsTestUtil.deleteFile(appRoot("beta"))
 
-        assertTrue(builder.validate(null, project))
         val modules = commit()
 
         assertEquals(listOf(moduleName("alpha")), modules.map(Module::getName))
         app("beta")
         assertEquals(setOf(appRoot("alpha")), project.service<SeenMixProjects>().heldAmong(listOf(appRoot("alpha"), appRoot("beta"))))
-    }
-
-    fun testAnAppDeletedWhileTheImportAsksToReuseModuleFilesIsLeftOut() {
-        importing(app("alpha", reused = true), app("beta", reused = true))
-        TestDialogManager.setTestDialog({ VfsTestUtil.deleteFile(appRoot("beta")); Messages.NO }, testRootDisposable)
-
-        assertTrue(builder.validate(null, project))
-
-        assertEquals(listOf(moduleName("alpha")), commit().map(Module::getName))
-    }
-
-    fun testAnAppKeepsTheNameOfItsModuleFileWhenAnotherOfItsNameIsDeleted() {
-        val (kept, deleted) = listOf("kept", "deleted").map { folder ->
-            VfsTestUtil.createDir(umbrella, "apps/$folder").also { mixExs(it, "web") }
-        }
-        VfsTestUtil.createFile(kept, "web-apps-kept.iml", "<module type=\"ELIXIR_MODULE\" version=\"4\" />")
-        builder.setProjectRoot(umbrella)
-        builder.list = builder.list.filter { it.name == "web" }
-        TestDialogManager.setTestDialog({ VfsTestUtil.deleteFile(deleted); Messages.YES }, testRootDisposable)
-
-        assertTrue(builder.validate(null, project))
-
-        assertEquals(listOf("web-apps-kept"), commit().map(Module::getName))
     }
 
     fun testAJavaModuleWhoseMixProjectWasDeletedSinceItWasListedStaysAsItIs() {
@@ -501,9 +468,10 @@ class BuilderCommitTest : HeavyTestCase() {
         val (project, older) = pairedForNext("Import project", "Project Erlang", testRootDisposable) to
             pairedForNext("Import older", "Older Erlang", testRootDisposable)
         SdkFixtures.makeProjectSdk(this.project, project)
+        val step = mixImportStep(wizard(this.project), builder)
         importing(app("alpha"), app("beta"))
 
-        mixImportStep(wizard(this.project), builder).pickAndNext(older.name)
+        step.pickAndNext(older.name)
         commit()
 
         assertEquals(listOf(older, older), listOf("alpha", "beta").map(::moduleSdk))
@@ -546,7 +514,7 @@ class BuilderCommitTest : HeavyTestCase() {
     }
 
     fun testInProjectStructureOkSavesTheToolManagerAndItsEnvironmentOnce() {
-        val heard = tookTheEntry(app("alpha"), app("beta", reused = true))
+        val heard = tookTheEntry(app("alpha"), app("beta"))
         val model = ModuleManager.getInstance(project).getModifiableModel()
         commit(model)
         assertSavedNothing(heard)
@@ -629,17 +597,8 @@ class BuilderCommitTest : HeavyTestCase() {
         assertTrue("alpha's entry excludes vendor/: $excluded", "${alpha.url}/vendor" in excluded)
     }
 
-    fun testAModuleOfAnAppsNameElsewhereGivesTheAppItsPathName() {
+    fun testAnAppNamedLikeAModuleElsewhereGetsItsPathNameRootedAtTheApp() {
         importing(app("alpha"))
-        withModelHolding("alpha") { model ->
-            commit(model)
-
-            assertNotNull(model.findModuleByName("alpha-apps-alpha"))
-        }
-    }
-
-    fun testAnAppWithItsOwnModuleFileNamedLikeAModuleElsewhereGetsItsPathNameRootedAtTheApp() {
-        importing(app("alpha", reused = true))
         withModelHolding("alpha") { model ->
             commit(model)
 
@@ -802,31 +761,19 @@ class BuilderCommitTest : HeavyTestCase() {
         appRoot(name),
     )
 
-    /** The app [name] under the umbrella's `apps/`, whose module file the import finds when [reused]. */
-    private fun app(name: String, reused: Boolean = false): String {
+    /** The app [name] under the umbrella's `apps/`. */
+    private fun app(name: String): String {
         val root = VfsTestUtil.createDir(umbrella, "apps/$name")
         mixExs(root, name)
-        if (reused) this.reused += name
         return name
     }
 
-    /** The apps [names], as the import finds them in the umbrella and selects them, each [app] made reused with its module file. */
+    /** The apps [names], as the import finds them in the umbrella and selects them. */
     private fun importing(vararg names: String) {
         builder.setProjectRoot(umbrella)
         val apps = builder.list.filter { it.name in names }
         builder.list = apps
         moduleNames = org.elixir_lang.mix.Project.moduleNameForOtpApps(apps, umbrella).mapKeys { it.key.name }
-        for (app in apps.filter { it.name in reused }) {
-            app.ideaModuleFile = VfsTestUtil.createFile(
-                app.root,
-                "${moduleName(app.name)}.iml",
-                $$"""<?xml version="1.0" encoding="UTF-8"?>
-                  |<module type="ELIXIR_MODULE" version="4">
-                  |  <component name="NewModuleRootManager"><content url="file://$MODULE_DIR$" /></component>
-                  |</module>
-                  |""".trimMargin(),
-            )
-        }
     }
 
     /** The modules an import of the whole folder makes with its rows left as they open, once [ticked] checks the apps ticked. */

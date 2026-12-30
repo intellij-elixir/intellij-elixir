@@ -299,10 +299,10 @@ object Project {
 
     /**
      * The modules of [otpApps], in [handedModuleModel] or else the project's: a module rooted at the app under its name
-     * or path name is reused, and each other app with no module file of its own is created in the [ModuleShape] of this
-     * IDE. A handed model is left to its caller to commit, as Project Structure commits its own on OK;
-     * the project's is committed here. Each module gets the Elixir facet where its type takes one, one new in a handed
-     * model into that model, and a reused one that takes it gets its Mix folders marked too.
+     * or path name is reused, and each other app's is created in the [ModuleShape] of this IDE. A handed model is left to
+     * its caller to commit, as Project Structure commits its own on OK; the project's is committed here. Each module gets
+     * the Elixir facet where its type takes one, one new in a handed model into that model, and a reused one that takes it
+     * gets its Mix folders marked too.
      * The apps' Mix dependency libraries are synced once their model commits. An app of [replacing] is made in place of
      * the module there, under its name and in its file. An app that isn't [stillThere] gets none.
      */
@@ -318,7 +318,6 @@ object Project {
         if (apps.isEmpty()) return emptyList()
 
         val moduleModel = handedModuleModel ?: ModuleManager.getInstance(project).getModifiableModel()
-        // Those gone too, so that the others have the names the import looked for their module files by.
         val moduleNames = moduleNameForOtpApps(otpApps, projectRoot)
         val importedRoots = apps.map(OtpApp::root)
         val (modules, rootModels) = apps
@@ -401,11 +400,8 @@ object Project {
         return names.firstNotNullOf { name ->
             val named = moduleModel.findModuleByName(name)
             when {
-                named == null -> newModuleForOtpApp(
-                    otpApp, moduleModel, "${otpApp.root.canonicalPath}${File.separator}/$name.iml",
-                    // The app's own module file is under its own name, so a path name's module has none.
-                    hasModuleFile = otpApp.ideaModuleFile != null && name == moduleName, importedRoots,
-                )
+                named == null ->
+                    newModuleForOtpApp(otpApp, moduleModel, "${otpApp.root.canonicalPath}${File.separator}/$name.iml", importedRoots)
                 otpApp.root in ModuleRootManager.getInstance(named).contentRoots -> named to null
                 else -> null
             }
@@ -419,38 +415,33 @@ object Project {
         replaced: Module,
         moduleModel: ModifiableModuleModel,
         importedRoots: Collection<VirtualFile>,
-    ): Pair<Module, ModifiableRootModel?> {
+    ): Pair<Module, ModifiableRootModel> {
         val file = moduleFilePath(replaced)
         moduleModel.disposeModule(replaced)
-        return newModuleForOtpApp(otpApp, moduleModel, file, hasModuleFile = false, importedRoots)
+        return newModuleForOtpApp(otpApp, moduleModel, file, importedRoots)
     }
 
     /** The path of [module]'s file, whether or not it is on disk. */
     internal fun moduleFilePath(module: Module): String = "${ModuleUtilCore.getModuleDirPath(module)}/${module.name}.iml"
 
-    /** [otpApp]'s new module in [file], which [hasModuleFile] says is there, imported beside the apps at [importedRoots]. */
+    /** [otpApp]'s new module in [file], imported beside the apps at [importedRoots]. */
     @RequiresEdt
     private fun newModuleForOtpApp(
         otpApp: OtpApp,
         moduleModel: ModifiableModuleModel,
         file: String,
-        hasModuleFile: Boolean,
         importedRoots: Collection<VirtualFile>,
-    ): Pair<Module, ModifiableRootModel?> {
+    ): Pair<Module, ModifiableRootModel> {
         val shape = ModuleShape.getInstance()
         val module = moduleModel.newModule(file, shape.moduleTypeId())
 
-        return module to if (!hasModuleFile) {
-            ReadAction.computeBlocking<ModifiableRootModel, Throwable> {
-                ModuleRootManager.getInstance(module).modifiableModel.also {
-                    addFolders(it, otpApp.root, importedRoots)
-                    // Mix builds no beams for an umbrella itself.
-                    val ownsBeams = !Umbrellas.isUmbrella(module.project, otpApp.root)
-                    shape.buildOutput(it, Umbrellas.buildPathOf(module.project, otpApp.root), otpApp.name, ownsBeams)
-                }
+        return module to ReadAction.computeBlocking<ModifiableRootModel, Throwable> {
+            ModuleRootManager.getInstance(module).modifiableModel.also {
+                addFolders(it, otpApp.root, importedRoots)
+                // Mix builds no beams for an umbrella itself.
+                val ownsBeams = !Umbrellas.isUmbrella(module.project, otpApp.root)
+                shape.buildOutput(it, Umbrellas.buildPathOf(module.project, otpApp.root), otpApp.name, ownsBeams)
             }
-        } else {
-            null
         }
     }
 
