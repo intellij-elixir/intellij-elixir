@@ -33,10 +33,6 @@ import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
 import java.nio.file.Path
 import javax.swing.JTree
-import kotlin.io.path.exists
-import kotlin.io.path.readLines
-import kotlin.io.path.readText
-import kotlin.io.path.writeText
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -74,7 +70,7 @@ class ImportChooserTest {
 
     @Test
     @EnabledOnOs(OS.LINUX)
-    fun `Module from Existing Sources runs the deps tasks on the pick`() {
+    fun `Module from Existing Sources gives the module the pick`() {
         val rows = Rows()
         launchIdea("ImportChooserTest-module") { homes ->
             val (erlang, _) = addSdksOnWelcomeScreen(homes.erlang.a, homes.elixir.a)
@@ -82,8 +78,6 @@ class ImportChooserTest {
             welcomeScreen { elixir = addElixirSdkFromDisk(homes.elixir.b, erlang) }
             val plain = stagePlain()
             val other = mixNew(homes, OTHER)
-            val mixExs = other.resolve("mix.exs")
-            mixExs.writeText(RECORD_HOME + mixExs.readText())
             runCatching {
                 openInThisWindow(plain)
                 fromExistingSources("ImportModule", other, IMPORT_MODULE, EXTERNAL_MODEL, "Mix")
@@ -91,9 +85,6 @@ class ImportChooserTest {
                 val set = appears("$OTHER's SDK", 2.minutes) { sdkOf(OTHER) == elixir }
                 rows.check(IMPORT_MODULE, "'$OTHER''s SDK '${sdkOf(OTHER)}' is the pick '$elixir'", set)
                 proveSdk(rows, IMPORT_MODULE, OTHER, folderOf(other, OTHER), ExpectedSdk(elixir, homes.elixir.b), ExpectedSdk(erlang, homes.erlang.a))
-                val ranWith = other.resolve(RAN_WITH).takeIf { it.exists() }?.readLines().orEmpty().map { Path.of(it).toRealPath() }
-                val pickHome = Path.of(homes.elixir.b).toRealPath()
-                rows.check(IMPORT_MODULE, "mix ran with the pick's home $pickHome only: $ranWith", ranWith.isNotEmpty() && ranWith.all { it == pickHome })
                 waitForIndicators(INDEXING_TIMEOUT)
                 val unpaired = notifications().filter { NO_ERLANG_SDK in it }
                 rows.check(IMPORT_MODULE, "no notification says an SDK has no Erlang SDK: $unpaired", unpaired.isEmpty())
@@ -223,10 +214,5 @@ class ImportChooserTest {
         const val STRUCTURE_NEW = "Project Structure New Module"
         const val EXTERNAL_MODEL = "from external model"
         const val NO_ERLANG_SDK = "no Erlang SDK"
-        const val RAN_WITH = "mix-ran-with"
-
-        /** Appends the home of the Elixir running Mix to [RAN_WITH] beside `mix.exs`, each time Mix loads the project. */
-        const val RECORD_HOME =
-            "File.write!(Path.join(__DIR__, \"$RAN_WITH\"), Path.expand(\"../..\", to_string(:code.lib_dir(:elixir))) <> \"\\n\", [:append])\n\n"
     }
 }

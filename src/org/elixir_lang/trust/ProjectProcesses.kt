@@ -23,7 +23,6 @@ object ProjectProcesses {
     /** Why a start was refused. */
     const val REFUSAL = BuildTrust.REFUSAL
 
-    @JvmStatic
     fun mayStart(start: ProcessStart): Boolean = when (start) {
         is ProcessStart.InProject -> ProjectTrust.isTrusted(start.project)
         is ProcessStart.InFolder -> ProjectTrust.isTrusted(start.folder)
@@ -41,13 +40,6 @@ object ProjectProcesses {
         checkNoReadLock("Asking whether to trust a project")
         return ExternalSystemTrustedProjectDialog.confirmLoadingUntrustedProject(project, MIX)
     }
-
-    /**
-     * [ask] for a start in a project; a start with no project open asks nothing, since no public platform question
-     * takes a folder, and answers [mayStart].
-     */
-    @JvmStatic
-    fun ask(start: ProcessStart): Boolean = if (start is ProcessStart.InProject) ask(start.project) else mayStart(start)
 
     /** Throws the refusal when [ask] declines. */
     @Throws(ExecutionException::class)
