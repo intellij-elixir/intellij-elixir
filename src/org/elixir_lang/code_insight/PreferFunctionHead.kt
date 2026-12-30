@@ -24,6 +24,7 @@ import org.elixir_lang.documentation.BeamDocsHelper
 import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.call.Call
+import java.util.TreeSet
 
 /**
  * Given a list of [CallDefinitionClause] calls (potentially multiple clause heads for the same function),
@@ -90,7 +91,8 @@ fun <T> eachNameOnce(
  * defaults and an override of the arity they key, and `foo/1` and `foo/2`, or the `foo/2` of two modules, are two. A
  * declaration of no known identity, as one of an open arity, is a definition alone. A definition is named by the
  * signature Elixir records for it; where none is recorded, it is shown by its bare function head, else by the clause
- * that declares the most defaults, else by the first.
+ * that declares the most defaults, else by the first. A head that several modules inject, showing the same parameters
+ * in each, is shown once, with the arities of each.
  */
 @RequiresReadLock
 fun signatures(preferred: List<Preferred>): List<Signature> {
@@ -116,20 +118,47 @@ fun signatures(preferred: List<Preferred>): List<Signature> {
         .mapNotNull { Signature.of(it.found)?.let { signature -> signature to it.found } }
         .groupBy { (_, found) -> found.definition() }
         .map { (definition, group) ->
-            recordedSignature(group, definition.identity, replacedOf)?.let { recorded ->
-                // Elixir's merge keeps only the first clause's defaults, so a call binds by the clause that declares them.
-                val declaring = group.maxBy { it.first.defaults }.first
+            val recorded = recordedSignature(group, definition.identity, replacedOf)
+                ?: return@map preferHead(group, call = { it.second.element as? Call }, defaultsOf = { it.first.defaults }).first to group
+            // Elixir's merge keeps only the first clause's defaults, so a call binds by the clause that declares them.
+            val (declaring) = group.maxBy { it.first.defaults }
 
-                declaring.copy(
-                    parameters = recorded.parameters,
-                    namesRecorded = recorded.namesRecorded,
-                    binding = declaring.parameters,
-                    // An arity its defaults add stays the function's where a clause that declares none replaces the largest.
-                    arities = group.flatMap { it.first.arities }.distinct(),
-                    beamLanguage = recorded.beamLanguage,
-                )
-            } ?: preferHead(group, call = { it.second.element as? Call }, defaultsOf = { it.first.defaults }).first
+            declaring.copy(
+                parameters = recorded.parameters,
+                namesRecorded = recorded.namesRecorded,
+                binding = declaring.parameters,
+                // An arity its defaults add stays the function's where a clause that declares none replaces the largest.
+                arities = group.flatMap { it.first.arities }.distinct(),
+                beamLanguage = recorded.beamLanguage,
+            ) to group
         }
+        .groupSharing { (signature, group) -> group.map { (_, found) -> signature.parameters to found.element } }
+        .map { same -> same.first().first.copy(arities = same.flatMap { it.first.arities }.distinct()) }
+}
+
+/**
+ * These in groups, those that share one of their [keys] being together, as are two that share none but each share one
+ * with a third; the groups in the order of their first members.
+ */
+internal fun <T> Iterable<T>.groupSharing(keys: (T) -> Iterable<Any>): List<List<T>> {
+    val groups = mutableListOf<MutableList<T>>()
+    val indexOf = HashMap<Any, Int>()
+
+    for (each in this) {
+        val own = keys(each).toSet()
+        val sharing = own.mapNotNullTo(TreeSet()) { indexOf[it] }
+        val index = sharing.pollFirst() ?: groups.size.also { groups.add(mutableListOf()) }
+
+        groups[index].add(each)
+        own.associateWithTo(indexOf) { index }
+        for (joined in sharing) {
+            groups[index].addAll(groups[joined])
+            groups[joined].clear()
+            indexOf.replaceAll { _, at -> if (at == joined) index else at }
+        }
+    }
+
+    return groups.filter { it.isNotEmpty() }
 }
 
 /**

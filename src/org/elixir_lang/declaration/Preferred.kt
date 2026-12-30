@@ -122,8 +122,8 @@ internal fun <T> admitted(list: List<T>, incompleteCode: Boolean, bound: Boolean
     }
 
 /**
- * An overridable declaration goes when a user definition in the same module takes the [arity] it is used at, or user
- * definitions replace every arity it declares: a head with defaults keeps the arities no user replaces.
+ * An overridable declaration goes when a user definition in the same copy of its module takes the [arity] it is used
+ * at, or user definitions there replace every arity it declares: a head with defaults keeps the arities no user replaces.
  */
 internal fun <T> overridden(list: List<T>, found: (T) -> Found, arity: (T) -> Int?): List<T> {
     // One declaration can't be both the overridable and the user that replaces it.
@@ -139,7 +139,7 @@ internal fun <T> overridden(list: List<T>, found: (T) -> Found, arity: (T) -> In
 
         fun isTaken(arity: Int): Boolean = users.any {
             it.candidate.declaration.sameFunction(declaration.name, ArityKnowledge.Exact(arity)) == SameFunction.YES &&
-                it.declaringModuleName() == overridable.declaringModuleName()
+                it.inCopyOf(overridable)
         }
 
         val interval = declaration.arity.arityInterval()

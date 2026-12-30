@@ -19,6 +19,7 @@ import org.elixir_lang.documentation.BeamDocsHelper
 import org.elixir_lang.documentation.CompiledBuild
 import org.elixir_lang.documentation.FetchedDocs
 import org.elixir_lang.documentation.LIBRARY_SOURCE
+import org.elixir_lang.documentation.addCompiledCopies
 import org.elixir_lang.documentation.addCompiledLibrary
 import org.elixir_lang.documentation.addCompiledSource
 import org.elixir_lang.documentation.quickDocumentationAtCaret
@@ -442,6 +443,29 @@ class CompiledUseSourceTest : LegSdkFixtureTestCase() {
         assertTrue("Expected the callback's docs, got: $documentation", "Contracted." in documentation)
     }
 
+    /** Two builds of one library, of which one is older and lacks `f/2`: each `def` of the source is in one place. */
+    fun testAFunctionTwoBuildsHoldAtOtherAritiesIsOfferedOnce() {
+        val source = "defmodule Twin do\n  @doc \"Of one.\"\n  def f(a), do: a\n\n  @doc \"Of two.\"\n  def f(a, b), do: {a, b}\nend"
+        myFixture.addCompiledCopies(listOf(source, "defmodule Twin do\n  def f(a), do: a\nend"), source)
+        call("Twin.f(1)")
+
+        assertEquals(
+            rows(
+                "go to" to source("def f(a), do: a", source),
+                "parameters" to "a\na, b",
+                "documentation" to "The expander could not confirm that this is the definition used here. " +
+                    "module Twin f(a) def f(a) f(a, b) def f(a, b) f(a) Of one. f(a, b) Of two.",
+                "completion" to "(a)",
+            ),
+            rows(
+                "go to" to goTo("Twin.<caret>f(1)"),
+                "parameters" to parameters("Twin.f(<caret>1)"),
+                "documentation" to documentation("Twin.<caret>f(1)"),
+                "completion" to offeredTails(),
+            ),
+        )
+    }
+
     /** The `Docs` chunk's own answer, which Quick Documentation reads after the decompiled source. */
     fun testTheDocsChunkGivesAFunctionNoArityOfAnother() {
         val root = myFixture.addCompiledLibrary(GAPS, CompiledBuild("Gaps", debugInfo = false))
@@ -501,6 +525,14 @@ class CompiledUseSourceTest : LegSdkFixtureTestCase() {
         myFixture.caret(CALLER, "$typed<caret>")
 
         return tails("finished")
+    }
+
+    /** The parameters of each `f` completion offers after `Twin.`. */
+    private fun offeredTails(): String {
+        call("Twin.f")
+        myFixture.caret(CALLER, "Twin.f<caret>")
+
+        return myFixture.shownLookup().items.filter { it.lookupString == "f" }.joinToString("\n", transform = ::parameterTail)
     }
 
     /** The parameters completion shows for [name], each once. */

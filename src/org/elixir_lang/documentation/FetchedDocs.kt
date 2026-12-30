@@ -113,9 +113,15 @@ sealed class FetchedDocs(open val module: String?) {
     data class Arities(override val module: String?, val entries: List<Entry>) : FetchedDocs(module) {
         /**
          * One function's documentation, from the module's [otherCopy]th other copy where the module has several. Another
-         * function's arity can lie between two of its [arities].
+         * function's arity can lie between two of its [arities]. [declaredBy] is what declares it: its definitions, or the
+         * `.beam` whose `Docs` chunk records it.
          */
-        data class Entry(val arities: List<ArityInterval>, val documentation: FunctionOrMacroDocumentation, val otherCopy: Int = 0) {
+        data class Entry(
+            val arities: List<ArityInterval>,
+            val documentation: FunctionOrMacroDocumentation,
+            val declaredBy: Set<PsiElement>,
+            val otherCopy: Int = 0,
+        ) {
             /** The arity that keys the function. */
             val full: Int get() = arities.maxOf { it.definition().first }
 

@@ -215,7 +215,8 @@ object SourceFileDocsHelper {
 
             FetchedDocs.Arities.Entry(
                 function.map { it.arities }.distinct(),
-                documentation.copy(titles = titles)
+                documentation.copy(titles = titles),
+                declaredBy = function.mapTo(HashSet()) { it.call }
             )
         }
 

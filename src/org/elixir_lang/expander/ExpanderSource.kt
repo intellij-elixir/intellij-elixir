@@ -169,7 +169,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             is Use.Remote ->
                 answerAt(use, readAt, withoutInputs = { indexFound(use) }) { at ->
                     if (isOpenQuoted(at, use.module)) {
-                        inModuleWhereQuoted(at, use.module, Reached::defined, Reached::marked) { injector, module ->
+                        inModuleWhereQuoted(at, use.module, Reached::defined, Reached::usedName, Reached::marked) { injector, module ->
                             inModule(injector, module, use.name, use.arity, imports = false, emptySet())
                         }.orEmpty()
                     } else {
@@ -705,7 +705,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                 ?.let { injectedIn(injector, it, name) }
                 ?.flatMap { held(injector, it, name, arity, remote = false, emptySet()) }
 
-        return whereQuoted(at, placed, Reached::defined, Reached::marked) { injector, file, entry ->
+        return whereQuoted(at, placed, Reached::defined, Reached::usedName, Reached::marked) { injector, file, entry ->
             val dispatch = entry.dispatch
             // A remote dispatch of a local call is an import `quote` recorded where it is written, which [called]
             // reads as the quote's own; one dispatched to an import is the injector's, which the quote's env doesn't hold.
@@ -768,26 +768,37 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         at: At,
         placements: List<QuotePlacement>,
         defined: (T) -> Defined,
+        named: (T) -> String,
         marked: (T, Uncertain) -> T,
         reach: (injector: At, file: ElixirFile, entry: QuotedIndex.Entry) -> List<T>?,
     ): List<T> {
         val perEntry = placements.mapNotNull { placement ->
             reach(placement.injector, placement.file, placement.entry)?.also { at.gaps.addAll(placement.injector.gaps) }
         }
-        val all = perEntry.flatten()
         // Injectors agree where each reaches the same written definitions, as the one head a quote writes for them all.
         val agree = perEntry.map { reached -> reached.mapTo(HashSet()) { defined(it).declaredAt } }.distinct().size <= 1
-        val places = all.distinctBy { defined(it).foundAt }
+        val places = eachOnce(perEntry, defined, named)
 
         return if (agree) places else opaque(at, places, marked)
     }
+
+    /**
+     * What each of [answers], one module's or one copy's each, holds, those that hold the same definitions of a name,
+     * as [named] gives the name each was looked up by, giving them once. Ones that differ each keep theirs whole, as an
+     * override in one replaces nothing in another.
+     */
+    private fun <T> eachOnce(answers: List<List<T>>, defined: (T) -> Defined, named: (T) -> String): List<T> =
+        answers
+            .flatMap { answer -> answer.groupBy(named).values }
+            .distinctBy { sameName -> sameName.mapTo(HashSet()) { defined(it).foundAt } }
+            .flatMap { sameName -> sameName.distinctBy { defined(it).foundAt } }
 
     /**
      * What each module code a `quote` returns is expanded in defines where [placements] place it, every name, as
      * [unionWhereQuoted] reads one call's.
      */
     private fun definedWhereQuoted(at: At, placements: List<QuotePlacement>): List<Defined> =
-        whereQuoted(at, placements, { it }, Defined::marked) { injector, _, entry ->
+        whereQuoted(at, placements, { it }, { it.declaration.name }, Defined::marked) { injector, _, entry ->
             entry.module?.takeIf { reachesOwn(entry) }?.let { injectedIn(injector, it, null) }
         }
 
@@ -796,7 +807,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * it, as [definedWhereQuoted] reads what that module defines.
      */
     private fun importedWhereQuoted(at: At, placements: List<QuotePlacement>): List<Imported> =
-        whereQuoted(at, placements, Imported::defined, Imported::marked) { injector, file, entry ->
+        whereQuoted(at, placements, Imported::defined, { it.defined.declaration.name }, Imported::marked) { injector, file, entry ->
             importedDefined(injector, file, entry.imports, null)
         }
 
@@ -807,7 +818,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * copies writes it. Where nothing places it, what [unplacedRemote] reads.
      */
     private fun remoteWhereQuoted(at: At, qualifier: PsiElement): List<Defined> =
-        inModuleWhereQuoted(at, qualifier, { it }, Defined::marked) { injector, module -> ofModule(injector, module, null) }
+        inModuleWhereQuoted(at, qualifier, { it }, { it.declaration.name }, Defined::marked) { injector, module -> ofModule(injector, module, null) }
             ?: unplacedRemote(at, qualifier)
 
     /**
@@ -819,12 +830,13 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         at: At,
         qualifier: PsiElement,
         defined: (T) -> Defined,
+        named: (T) -> String,
         marked: (T, Uncertain) -> T,
         reach: (injector: At, module: String) -> List<T>,
     ): List<T>? {
         val quoted = quotedQualifier(at, qualifier)?.takeUnless { placesNothing(at, quoted = true, it.placements) } ?: return null
 
-        return whereQuoted(at, quoted.placements, defined, marked) { injector, _, entry ->
+        return whereQuoted(at, quoted.placements, defined, named, marked) { injector, _, entry ->
             quoted.moduleAt(entry)?.let { reach(injector, it) }
         }
     }
@@ -2090,6 +2102,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         private val unrequired: Boolean = false,
         private val countUndecided: Boolean = false,
     ) {
+        /** The name the use reached it by: that of the delegation [through] which it did, else its own. */
+        val usedName: String get() = through?.name ?: defined.declaration.name
+
         /** A copy with its definition marked [uncertain] unless it already is. */
         fun marked(uncertain: Uncertain): Reached = copy(defined = defined.marked(uncertain))
 
@@ -2421,8 +2436,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * What [source] reads of [located] where it is in source, and [compiled] where it is a `.beam`; where it has several
-     * copies, what each copy gives, each [Uncertain.SEVERAL], as which copy loads is unknown. Copies that answer from
-     * one source give it once.
+     * copies, what each copy gives, each [Uncertain.SEVERAL], as which copy loads is unknown. Copies that answer alike
+     * give their answer once ([eachOnce]).
      */
     private fun eachLocated(
         at: At,
@@ -2437,10 +2452,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             ProjectModules.Located.Assumed -> at.gap(Uncertain.ASSUMED)
             is ProjectModules.Located.Several -> {
                 at.gap(Uncertain.SEVERAL)
-                at.locateEach(located, module)
-                    .flatMap { copy -> eachLocated(at, copy, module, source, compiled) }
-                    .distinctBy { it.foundAt }
-                    .map { it.marked(Uncertain.SEVERAL) }
+                val copies = at.locateEach(located, module).map { copy -> eachLocated(at, copy, module, source, compiled) }
+                eachOnce(copies, { it }, { it.declaration.name }).map { it.marked(Uncertain.SEVERAL) }
             }
             is ProjectModules.Located.Source -> source(located)
             is ProjectModules.Located.Compiled -> compiled(located)

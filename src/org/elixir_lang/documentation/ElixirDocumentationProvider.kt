@@ -96,8 +96,8 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
     }
 
     /**
-     * [fetched], then each of [copies]' entries, as its own entry from its own copy of the module, and whether each copy,
-     * [fetched]'s included, has entries there.
+     * [fetched], then each of [copies]' entries, as its own entry from its own copy of the module, but for one listed
+     * already, as what both copies inject or delegate to is, and whether each copy, [fetched]'s included, has entries.
      */
     private fun withCopies(fetched: FetchedDocs, copies: List<Found>, remote: Boolean): Pair<FetchedDocs, Boolean> {
         if (fetched !is FetchedDocs.Arities) return fetched to false
@@ -109,7 +109,7 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
                 .orEmpty()
         }
 
-        return fetched.copy(entries = fetched.entries + entries.flatten()) to
+        return fetched.copy(entries = (fetched.entries + entries.flatten()).distinctBy { it.copy(otherCopy = 0) }) to
             (fetched.entries.isNotEmpty() && entries.all { it.isNotEmpty() })
     }
 

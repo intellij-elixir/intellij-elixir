@@ -202,6 +202,37 @@ class UncertainEntryQuickDocumentationTest : QuickDocumentationTestCase() {
         assertFalse("Expected no plain line, got: $documentation", PLAIN_LINE in documentation)
     }
 
+    /** Both copies `use` one `quote`, which writes `g/1` once, so only what the other copy has besides is another entry. */
+    fun testAFunctionBothCopiesInjectIsListedOnceWhereTheFirstDefinesAnotherArity() =
+        assertInjectedOnce(first = OTHER_ARITY, second = "")
+
+    fun testAFunctionBothCopiesInjectIsListedOnceWhereTheSecondDefinesAnotherArity() =
+        assertInjectedOnce(first = "", second = OTHER_ARITY)
+
+    fun testATargetBothCopiesDelegateToIsListedOnce() {
+        expanderOn()
+        myFixture.addFileToProject("a.ex", "defmodule A do\n  @doc \"A's.\"\n  def g(a), do: a\nend\n")
+        myFixture.addFileToProject("first.ex", "defmodule Twice do\n  defdelegate g(a), to: A\nend\n")
+        myFixture.addFileToProject("second.ex", "defmodule Twice do\n  def h(a), do: a\n  defdelegate g(a), to: A\nend\n")
+
+        val documentation = documentationAtTwiceG()
+
+        assertEquals("Expected the target once, got: $documentation", 1, StringUtil.getOccurrenceCount(documentation, "A's."))
+        assertFalse("Expected no plain line, got: $documentation", PLAIN_LINE in documentation)
+    }
+
+    /** Each copy writes its own `g/1`, so each is an entry, though they are written alike. */
+    fun testCopiesWrittenAlikeAreEachAnEntry() {
+        expanderOn()
+        val copy = "defmodule Twice do\n  @doc \"Alike.\"\n  def g(a), do: a\nend\n"
+        myFixture.addFileToProject("first.ex", copy)
+        myFixture.addFileToProject("second.ex", copy)
+
+        val documentation = documentationAtTwiceG()
+
+        assertEquals("Expected both copies, got: $documentation", 2, StringUtil.getOccurrenceCount(documentation, "Alike."))
+    }
+
     /** A function of no module in a doc is its own module's, so each copy's target links `h/1` to its own `h/1`. */
     fun testEachCopysEntryLinksAFunctionOfNoModuleToItsOwnModule() {
         expanderOn()
@@ -243,6 +274,23 @@ class UncertainEntryQuickDocumentationTest : QuickDocumentationTestCase() {
 
         assertTrue("Expected the first copy, got: $documentation", "First copy." in documentation)
         assertTrue("Expected the second copy, got: $documentation", "Second copy." in documentation)
+        assertFalse("Expected no plain line, got: $documentation", PLAIN_LINE in documentation)
+    }
+
+    /** `Twice`'s two copies `use` one module, which injects `g/1`, and hold [first] and [second] besides. */
+    private fun assertInjectedOnce(first: String, second: String) {
+        expanderOn()
+        myFixture.addFileToProject(
+            "inserting.ex",
+            "defmodule Inserting do\n  defmacro __using__(_) do\n    quote do\n      @doc \"Injected.\"\n      def g(a), do: a\n    end\n  end\nend\n"
+        )
+        myFixture.addFileToProject("first.ex", "defmodule Twice do\n  use Inserting\n${first}end\n")
+        myFixture.addFileToProject("second.ex", "defmodule Twice do\n  use Inserting\n${second}end\n")
+
+        val documentation = documentationAtTwiceG()
+
+        assertEquals("Expected the injected function once, got: $documentation", 1, StringUtil.getOccurrenceCount(documentation, "Injected."))
+        assertTrue("Expected the other arity, got: $documentation", "g(a, b)" in documentation)
         assertFalse("Expected no plain line, got: $documentation", PLAIN_LINE in documentation)
     }
 
@@ -306,6 +354,9 @@ class UncertainEntryQuickDocumentationTest : QuickDocumentationTestCase() {
     }
 
     private companion object {
+        /** `g/2`, for a copy of `Twice`. */
+        const val OTHER_ARITY = "  def g(a, b), do: {a, b}\n"
+
         /** `A`, which uses `U` and defines its own `helper/1`. */
         const val USES_U = "defmodule A do\n  use U\n  @doc \"A helps.\"\n  def helper(x), do: x\nend\n"
 

@@ -564,6 +564,23 @@ internal fun modularPlacedIn(placedBy: Call): Call? =
     placedBy.takeIf { Stub.isModular(it) } ?: CallDefinitionClause.enclosingModularMacroCall(placedBy)
 
 /**
+ * What tells the copy of its module that [element], a definition found under [head], is in from the others: the
+ * modular that the call placing it is written in, which may inject the whole module, else its file.
+ */
+@RequiresReadLock
+internal fun moduleCopyOf(element: PsiElement, head: Head?): PsiElement? =
+    (head?.placedBy ?: element as? Call)?.let(::modularPlacedIn) ?: element.containingFile
+
+/** The [moduleCopyOf] [this]. */
+@RequiresReadLock
+internal fun Found.moduleCopy(): PsiElement? = moduleCopyOf(element, head)
+
+/** Whether one module declares [this] and [other], in one copy of it. */
+@RequiresReadLock
+internal fun Found.inCopyOf(other: Found): Boolean =
+    declaringModuleName() == other.declaringModuleName() && moduleCopy() == other.moduleCopy()
+
+/**
  * A use's [found], and why their holding nothing Elixir reaches may not prove the use reaches nothing, [absence],
  * `null` where it does.
  */

@@ -14,6 +14,7 @@ import org.elixir_lang.Arity
 import org.elixir_lang.Icons
 import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.code_insight.completion.insert_handler.CallDefinitionClause as CallDefinitionClauseInsertHandler
+import org.elixir_lang.code_insight.groupSharing
 import org.elixir_lang.code_insight.lookup.element_renderer.CallDefinitionClause as CallDefinitionClauseRenderer
 import org.elixir_lang.code_insight.lookup.element_renderer.Callback as CallbackRenderer
 import org.elixir_lang.code_insight.lookup.element_renderer.Definition as DefinitionRenderer
@@ -72,9 +73,9 @@ internal fun Visible.callableWith(arity: Int): Boolean =
 
 /**
  * What unqualified completion offers from [visible]: one lookup for each name Elixir can write unquoted and what it
- * stands for ([offeredAs]), from the first entry of each. [appendParentheses] is `false` where the name is not a call, as in a
- * capture. [level] is the Elixir that reads the name. Of the names only the index gives, a project module's and one
- * several modules define rank above a library module's.
+ * stands for ([eachOffered]). [appendParentheses] is `false` where the name is not a call, as in a capture. [level] is
+ * the Elixir that reads the name. Of the names only the index gives, a project module's and one several modules define
+ * rank above a library module's.
  */
 @RequiresReadLock
 fun unqualifiedLookupElements(
@@ -94,9 +95,7 @@ fun unqualifiedLookupElements(
             null -> false
         }
 
-    return visible
-        .filter { callableUnqualified(it.lookupName, level) }
-        .distinctBy(::offeredAs)
+    return eachOffered(visible.filter { callableUnqualified(it.lookupName, level) })
         .mapNotNull { entry ->
             lookupElement(entry, appendParentheses)
                 ?.apply { putUserData(INDEX_ONLY, entry.indexOnly) }
@@ -105,18 +104,29 @@ fun unqualifiedLookupElements(
 }
 
 /**
- * What one unqualified item stands for: a source definition's clauses, by its name, identity and module (its head's,
- * else the module it is written in), are one; any other entry, as a placed head or a `.beam` export, is its name and
- * element.
+ * The entry of [visible] each unqualified item is made from: the first of those that share something they stand for
+ * ([standsFor]), as a definition's clauses do, and the definitions several modules get from one head.
  */
 @RequiresReadLock
-internal fun offeredAs(visible: Visible): Pair<String, Any> {
-    val clause = visible.declaration?.takeIf { (it.declared as? Declared.Source)?.form == Form.CLAUSE && visible.head?.placed != true }
-    val definition = clause?.let { OfferedSignature.definitionOf(it, visible.head, visible.element) }?.let { identity ->
-        (visible.head?.module ?: Documented.modular(visible.element, visible.head))?.let { it to identity }
-    }
+internal fun eachOffered(visible: List<Visible>): List<Visible> =
+    visible
+        .groupSharing(::standsFor)
+        .map { it.first() }
 
-    return visible.lookupName to (definition ?: visible.element)
+/**
+ * What [visible] stands for: its name at its element, and, for a source definition's clause, the function it is a clause
+ * of, both there and in its module (its head's, else the module it is written in).
+ */
+@RequiresReadLock
+private fun standsFor(visible: Visible): List<Any> {
+    val clause = visible.declaration?.takeIf { (it.declared as? Declared.Source)?.form == Form.CLAUSE && visible.head?.placed != true }
+    val identity = clause?.let { OfferedSignature.definitionOf(it, visible.head, visible.element) }
+    val module = identity?.let { visible.head?.module ?: Documented.modular(visible.element, visible.head) }
+
+    return listOfNotNull(
+        Triple(visible.lookupName, visible.element, identity),
+        module?.let { Triple(visible.lookupName, it, identity) },
+    )
 }
 
 /** Whether [typed] starts [name] as completion's matcher reads it ([readAs]). */

@@ -108,8 +108,17 @@ internal fun CodeInsightTestFixture.addCompiledLibrary(source: String, vararg bu
  * Compiles [source] with the leg's Elixir as a file named [LIBRARY_SOURCE], and adds every module's `.beam` to the project
  * as one library, whose directory it returns. Each of [sources] is a file of that name in a source folder of its own.
  */
-internal fun CodeInsightTestFixture.addCompiledSource(source: String, sources: List<String> = listOf(source)): VirtualFile {
-    val beams = compiledList(
+internal fun CodeInsightTestFixture.addCompiledSource(source: String, sources: List<String> = listOf(source)): VirtualFile =
+    attachLibrary(compiledModules(source), sources.map { mapOf(LIBRARY_SOURCE to it) })
+
+/** Adds each of [builds], compiled as [addCompiledSource] does, to the project as a folder of its own of one library, with [source] as its source. */
+internal fun CodeInsightTestFixture.addCompiledCopies(builds: List<String>, source: String) {
+    attachLibraries(builds.map(::compiledModules), listOf(mapOf(LIBRARY_SOURCE to source)))
+}
+
+/** The `.beam` of each module the leg's Elixir compiles [source] to, as a file named [LIBRARY_SOURCE]. */
+private fun compiledModules(source: String): Map<String, ByteArray> =
+    compiledList(
         """
         modules = Code.compile_string(${elixirString(source)}, "$LIBRARY_SOURCE")
 
@@ -126,9 +135,6 @@ internal fun CodeInsightTestFixture.addCompiledSource(source: String, sources: L
         (atom as OtpErlangAtom).atomValue() to (binary as OtpErlangBinary).binaryValue()
     }
 
-    return attachLibrary(beams, sources.map { mapOf(LIBRARY_SOURCE to it) })
-}
-
 /** The one file [addCompiledSource] compiles. */
 internal const val LIBRARY_SOURCE = "lib_source.ex"
 
@@ -141,28 +147,38 @@ internal fun compiledList(code: String): List<OtpErlangObject> {
     return (compiled.messages.single() as OtpErlangList).toList()
 }
 
-/** Adds [beams], by module, to the project as one library, each of [sources], its files by name, a source folder of it. */
-private fun CodeInsightTestFixture.attachLibrary(beams: Map<String, ByteArray>, sources: List<Map<String, String>>): VirtualFile {
+/** Adds [beams], by module, to the project as one library, whose directory it returns, as [attachLibraries] does. */
+private fun CodeInsightTestFixture.attachLibrary(beams: Map<String, ByteArray>, sources: List<Map<String, String>>): VirtualFile =
+    attachLibraries(listOf(beams), sources).single()
+
+/**
+ * Adds each of [copies], `.beam`s by module, to the project as a folder of one library, the folders it returns, and each
+ * of [sources], its files by name, as a source folder of it.
+ */
+private fun CodeInsightTestFixture.attachLibraries(copies: List<Map<String, ByteArray>>, sources: List<Map<String, String>>): List<VirtualFile> {
     fun vfsRoot(ioDirectory: File): VirtualFile {
         VfsRootAccess.allowRootAccess(testRootDisposable, ioDirectory.path)
 
         return writtenFolder(ioDirectory)
     }
 
-    val directory = FileUtil.createTempDirectory("compiled_library", null)
-    beams.forEach { (module, bytes) -> File(directory, "$module.beam").writeBytes(bytes) }
-    val root = vfsRoot(directory)
+    val roots = copies.map { beams ->
+        val directory = FileUtil.createTempDirectory("compiled_library", null)
+        beams.forEach { (module, bytes) -> File(directory, "$module.beam").writeBytes(bytes) }
+
+        vfsRoot(directory)
+    }
     val sourceRoots = sources.map { files ->
         val sourceDirectory = FileUtil.createTempDirectory("compiled_library_source", null)
         files.forEach { (name, text) -> File(sourceDirectory, name).writeText(text) }
 
         vfsRoot(sourceDirectory)
     }
-    BeamLibraryFixture.addLibrary(project, module, "compiled-library", listOf(root), sourceRoots)
+    BeamLibraryFixture.addLibrary(project, module, "compiled-library", roots, sourceRoots)
     // Let the library's roots change and refresh finish before a gesture's background read waits on them.
     PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
 
-    return root
+    return roots
 }
 
 /** `o/2`'s defaults generate `o/1`, and `def o(a, b)` overrides `o/2`: `Docs` records only `o(a, b \\ 1)`. */

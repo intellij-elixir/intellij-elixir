@@ -15,6 +15,8 @@ import org.elixir_lang.declaration.Head
 import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.identity
+import org.elixir_lang.declaration.moduleCopy
+import org.elixir_lang.declaration.moduleCopyOf
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.documentation.Documented
 import org.elixir_lang.expander.ExpanderSource
@@ -85,7 +87,7 @@ class OfferedSignature internal constructor(
         val arity = identity?.arity ?: declaration.arity.arityInterval()?.minimum ?: return Read(null)
         // Completion's copy of the file is no module the expander reads.
         val modular = Documented.modular(element, head)?.inOriginalFile() ?: return Read(null)
-        val copy = Documented.copyOf(element, head)?.inOriginalFile()
+        val copy = moduleCopyOf(element, head)?.inOriginalFile()
         val original = element.inOriginalFile()
         val signature = signatures(
             Resolved.step(
@@ -95,7 +97,7 @@ class OfferedSignature internal constructor(
                 among = Resolved::inModule,
             )
                 // The link also finds the definition in each other copy of the module, as a second `.beam`, whose names may differ.
-                .filter { Documented.copy(it.found)?.inOriginalFile() == copy }
+                .filter { it.found.moduleCopy()?.inOriginalFile() == copy }
                 // A definition of no known identity is the one its own element declares.
                 .filter { if (identity != null) it.found.identity() == identity else it.found.element == original }
         ).firstOrNull() ?: return Read(null)

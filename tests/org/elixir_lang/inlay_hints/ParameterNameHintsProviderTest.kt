@@ -4,6 +4,7 @@ import com.intellij.codeInsight.hints.InlayGroup
 import com.intellij.codeInsight.hints.declarative.InlayHintsProvider
 import com.intellij.codeInsight.hints.declarative.InlayHintsProviderExtensionBean
 import org.elixir_lang.declaration.OverriddenDefaults
+import org.elixir_lang.declaration.QuotedGreet
 import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.documentation.addCompiledSource
@@ -184,6 +185,40 @@ class ParameterNameHintsProviderTest : InlayHintsTestCase() {
     fun testAFunctionOverAUsesDefaultIsNamedByItsOwnNamesWithTheExpanderOn() {
         enableExpander(module, testRootDisposable)
         assertProjectHints()
+    }
+
+    /** One head a `quote` writes for two modules is one signature, so a call in the `quote` is named by it. */
+    fun testAHeadTwoModulesInjectIsNamedWhereTheFirstDefinesAnotherArityWithTheExpanderOn() =
+        assertHintsInQuote(first = QuotedGreet.OTHER_ARITY)
+
+    fun testAHeadTwoModulesInjectIsNamedWhereTheSecondDefinesAnotherArityWithTheExpanderOn() =
+        assertHintsInQuote(second = QuotedGreet.OTHER_ARITY)
+
+    fun testAHeadTwoModulesInjectIsNamedWhereTheFirstWritesAClauseAboveItsUseWithTheExpanderOn() =
+        assertHintsInQuote(first = QuotedGreet.CLAUSE, ownFirst = true)
+
+    fun testAHeadTwoModulesInjectIsNamedWhereTheSecondWritesAClauseAboveItsUseWithTheExpanderOn() =
+        assertHintsInQuote(second = QuotedGreet.CLAUSE, ownFirst = true)
+
+    /** The call calls the function of one module and the other's default, whose names differ. */
+    fun testACallOfADefaultThatOneOfTwoModulesOverridesIsNotNamedWithTheExpanderOn() =
+        assertHintsInQuote(first = QuotedGreet.OVERRIDE, greet = QuotedGreet.OVERRIDABLE, expected = emptyList())
+
+    fun testACallOfADefaultThatTheOtherOfTwoModulesOverridesIsNotNamedWithTheExpanderOn() =
+        assertHintsInQuote(second = QuotedGreet.OVERRIDE, greet = QuotedGreet.OVERRIDABLE, expected = emptyList())
+
+    private fun assertHintsInQuote(
+        first: String = "",
+        second: String = "",
+        greet: String = QuotedGreet.ONE_ARITY,
+        ownFirst: Boolean = false,
+        expected: List<String> = listOf("name:"),
+    ) {
+        enableExpander(module, testRootDisposable)
+        QuotedGreet.addInjecting(myFixture, first, second, ownFirst)
+        myFixture.configureByText("test.ex", QuotedGreet.quoted("greet(x)", greet))
+
+        assertEquals(expected, textNodes().map { hint -> hint.joinToString("") { it.text } })
     }
 
     private fun assertProjectHints() {

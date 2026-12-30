@@ -1,6 +1,7 @@
 package org.elixir_lang.code_insight
 
 import org.elixir_lang.declaration.ExpanderSettingTestCase
+import org.elixir_lang.declaration.QuotedGreet
 import org.elixir_lang.documentation.CompiledBuild
 import org.elixir_lang.documentation.KEPT_OR_HELD
 import org.elixir_lang.documentation.SAME_NAME_MACRO_LIB
@@ -325,6 +326,57 @@ class PlacedHeadParameterInfoTest : ExpanderSettingTestCase() {
                 """.trimIndent()
             ).sorted()
         )
+    }
+
+    /** One head a `quote` writes for two modules is one signature, whatever else either defines of its name. */
+    fun testAHeadTwoModulesInjectIsShownOnceWhereTheFirstDefinesAnotherArityWithTheExpanderOn() = withTheExpanderOn {
+        assertEquals(listOf("name", "name, title"), shownInQuote(first = QuotedGreet.OTHER_ARITY))
+    }
+
+    fun testAHeadTwoModulesInjectIsShownOnceWhereTheSecondDefinesAnotherArityWithTheExpanderOn() = withTheExpanderOn {
+        assertEquals(listOf("name", "name, title"), shownInQuote(second = QuotedGreet.OTHER_ARITY))
+    }
+
+    fun testAHeadTwoModulesInjectIsShownOnceWhereTheFirstAddsAClauseWithTheExpanderOn() = withTheExpanderOn {
+        assertEquals(listOf("name"), shownInQuote(first = QuotedGreet.CLAUSE))
+    }
+
+    fun testAHeadTwoModulesInjectIsShownOnceWhereTheSecondAddsAClauseWithTheExpanderOn() = withTheExpanderOn {
+        assertEquals(listOf("name"), shownInQuote(second = QuotedGreet.CLAUSE))
+    }
+
+    fun testAHeadTwoModulesInjectIsShownOnceWhereTheFirstWritesAClauseAboveItsUseWithTheExpanderOn() = withTheExpanderOn {
+        assertEquals(listOf("name"), shownInQuote(first = QuotedGreet.CLAUSE, ownFirst = true))
+    }
+
+    fun testAHeadTwoModulesInjectIsShownOnceWhereTheSecondWritesAClauseAboveItsUseWithTheExpanderOn() = withTheExpanderOn {
+        assertEquals(listOf("name"), shownInQuote(second = QuotedGreet.CLAUSE, ownFirst = true))
+    }
+
+    fun testAHeadTwoModulesInjectIsShownOnceWhereTheFirstOverridesOneOfItsAritiesWithTheExpanderOn() = withTheExpanderOn {
+        assertEquals(listOf("name, title \\\\ nil", "only"), shownInQuote(first = QuotedGreet.OVERRIDE, greet = QuotedGreet.OVERRIDABLE))
+    }
+
+    fun testAHeadTwoModulesInjectIsShownOnceWhereTheSecondOverridesOneOfItsAritiesWithTheExpanderOn() = withTheExpanderOn {
+        assertEquals(listOf("name, title \\\\ nil", "only"), shownInQuote(second = QuotedGreet.OVERRIDE, greet = QuotedGreet.OVERRIDABLE))
+    }
+
+    /** `Third` holds the head of `First` and that of `Second`. */
+    fun testHeadsThatAThirdModuleAlsoInjectsAreShownOnceWithTheExpanderOn() = withTheExpanderOn {
+        QuotedGreet.addSharing(myFixture)
+
+        assertEquals(listOf("name"), shown(QuotedGreet.quoted("greet(x<caret>)", greet = "")))
+    }
+
+    private fun shownInQuote(
+        first: String = "",
+        second: String = "",
+        greet: String = QuotedGreet.ONE_ARITY,
+        ownFirst: Boolean = false,
+    ): List<String> {
+        QuotedGreet.addInjecting(myFixture, first, second, ownFirst)
+
+        return shown(QuotedGreet.quoted("greet(x<caret>)", greet)).sorted()
     }
 
     /** `Outer`, with its own `greet/1`, uses `Hooks`, whose `quote` writes an `Inner` holding [body]; then a call of `Inner`'s. */

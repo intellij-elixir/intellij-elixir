@@ -17,8 +17,9 @@ import org.elixir_lang.declaration.Uncertain
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.atItsHead
 import org.elixir_lang.declaration.declaringModuleName
+import org.elixir_lang.declaration.inCopyOf
 import org.elixir_lang.declaration.isDelegation
-import org.elixir_lang.declaration.modularPlacedIn
+import org.elixir_lang.declaration.moduleCopy
 import org.elixir_lang.declaration.passed
 import org.elixir_lang.declaration.placedIn
 import org.elixir_lang.model.psi.function.UseSymbols
@@ -104,16 +105,15 @@ internal object Documented {
         val reached = step.firstOrNull { it.found === found || reaches(it, found?.element) }?.found
             ?.takeIf { it.uncertain == Uncertain.SEVERAL }
             ?: return emptyList()
-        val own = copy(reached)
 
         return step
             .filter {
                 it.found.uncertain == Uncertain.SEVERAL &&
                     it.found.declaringModuleName() == reached.declaringModuleName() &&
+                    !it.found.inCopyOf(reached) &&
                     it.found.candidate.declaration.name == reached.candidate.declaration.name
             }
-            .groupBy { copy(it.found) }
-            .filterKeys { it != own }
+            .groupBy { it.found.moduleCopy() }
             .values
             .mapNotNull { inCopy ->
                 val shown = Resolved.projection(inCopy, Feature.DOCUMENTATION)
@@ -124,12 +124,7 @@ internal object Documented {
 
     /** Those of [candidates] declared in [found]'s module, in the copy of it that [found] is in. */
     @RequiresReadLock
-    fun inCopyOf(found: Found, candidates: List<Found>): List<Found> {
-        val module = found.declaringModuleName()
-        val copy = copy(found)
-
-        return candidates.filter { it.declaringModuleName() == module && copy(it) == copy }
-    }
+    fun inCopyOf(found: Found, candidates: List<Found>): List<Found> = candidates.filter { it.inCopyOf(found) }
 
     /** The modular that declares [found], in the copy of its module that [found] is in, else its file. */
     @RequiresReadLock
@@ -141,18 +136,6 @@ internal object Documented {
     @RequiresReadLock
     fun modular(element: PsiElement, head: Head?): PsiElement? =
         if (element is BeamCallDefinition) element.parent else placedIn(head?.placedBy, element)
-
-    /** The [copyOf] its module [found] is in. */
-    @RequiresReadLock
-    fun copy(found: Found): PsiElement? = copyOf(found.element, found.head)
-
-    /**
-     * What tells the copy of its module that [element], a definition found under [head], is in from the others: the
-     * modular that the call placing it is written in, which may inject the whole module, else its file.
-     */
-    @RequiresReadLock
-    fun copyOf(element: PsiElement, head: Head?): PsiElement? =
-        (head?.placedBy ?: element as? Call)?.let(::modularPlacedIn) ?: element.containingFile
 
     /** As `RejectedCall` decides whether a private function is callable: an unqualified use of what the module holds. */
     private fun held(use: Use?, found: Found?): Boolean =
@@ -185,7 +168,7 @@ internal object Documented {
         val written = found.head.written ?: return null
 
         return inItsModule(found)?.filter { it.found.head.written == written }
-            ?.let { heads -> heads.firstOrNull { copy(it.found) == copy(found) } ?: heads.firstOrNull() }
+            ?.let { heads -> heads.firstOrNull { it.found.inCopyOf(found) } ?: heads.firstOrNull() }
             ?: headed(written)
     }
 
