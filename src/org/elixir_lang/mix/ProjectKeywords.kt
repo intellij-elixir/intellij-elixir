@@ -9,12 +9,10 @@ import com.intellij.psi.util.descendants
 import com.intellij.psi.util.descendantsOfType
 import com.intellij.psi.util.parents
 import com.intellij.util.concurrency.annotations.RequiresReadLock
-import org.elixir_lang.Macro
 import org.elixir_lang.NameArity
 import org.elixir_lang.beam.decompiler.ParameterText
 import org.elixir_lang.declaration.branchCandidates
 import org.elixir_lang.expander.LexicalAliases
-import org.elixir_lang.expander.isSpecialFormName
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.AtomName
@@ -37,7 +35,6 @@ import org.elixir_lang.psi.impl.declarations.UseScopeImpl.bodyIsOwnScope
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.runsInOwnScope
 import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Two
-import org.elixir_lang.psi.operation.When
 import org.elixir_lang.psi.scope.variable.ArgumentPattern
 import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.structure_view.element.CallDefinitionHead
@@ -281,7 +278,9 @@ object ProjectKeywords {
         projectModules(mixExs)
             .firstOrNull { it.usesMixProject != UsesMixProject.NO }
             ?.takeIf { it.usesMixProject == UsesMixProject.YES }
-            ?.let { module -> reached(modularChildCalls(module.definition).filter { isProject(it) && it.body() != null }, emptyList(), env = null) }
+            ?.let { module ->
+                modularChildCalls(module.definition).filter { isProject(it) && it.body() != null }.reached { runs(it, emptyList(), env = null) }
+            }
             .orEmpty()
 
     /**
@@ -354,7 +353,7 @@ internal fun lists(value: PsiElement): List<Listed?>? {
 }
 
 /** The [env] a clause runs in, `null` for any, and what each of its parameters that is a variable holds, where that is known. */
-private data class Known(val env: String?, val parameters: Map<String, Argument>)
+private data class Known(val env: String?, val parameters: Map<String, Given>)
 
 /** Each clause's readings with what is [Known] in it ([read]), and the clauses the reading in progress has [met]. */
 private class ClauseReads {
@@ -450,17 +449,16 @@ private fun isMixEnv(argument: PsiElement): Boolean =
  * patterns say it is ([envs]), as for `defp paths(:dev)`. `null`, any env, where they say none.
  */
 @RequiresReadLock
-private fun chosenEnv(clause: Call, arguments: List<Argument>): String? =
+private fun chosenEnv(clause: Call, arguments: List<Given>): String? =
     given(clause, arguments, env = null)
         ?.let { given -> envs(given).singleOrNull() as? OtpErlangAtom }
         ?.atomValue()
 
 /** What each parameter of [clause] that is a variable holds where it is called with [arguments] in [env], where that is known. */
 @RequiresReadLock
-private fun parameterValues(clause: Call, arguments: List<Argument>, env: String?): Map<String, Argument> =
-    given(clause, arguments, env).orEmpty()
-        .filter { (_, argument) -> argument.atom || argument.value != null }
-        .mapNotNull { (parameter, argument) -> variableName(parameter)?.let { it to argument } }
+private fun parameterValues(clause: Call, arguments: List<Given>, env: String?): Map<String, Given> =
+    Destructure.byVariable(given(clause, arguments, env).orEmpty())
+        .mapNotNull { (variable, held) -> held.lastOrNull { it != Given.Unknown }?.let { variable to it } }
         .toMap()
 
 /**
@@ -468,12 +466,13 @@ private fun parameterValues(clause: Call, arguments: List<Argument>, env: String
  * its argument, or its default where the call leaves it out. `null` where the defaults don't cover the call.
  */
 @RequiresReadLock
-private fun given(clause: Call, arguments: List<Argument>, env: String?): List<Pair<PsiElement, Argument>>? {
+private fun given(clause: Call, arguments: List<Given>, env: String?): List<Pair<PsiElement, Given>>? {
     val parameters = parameters(CallDefinitionClause.head(clause))
     if (parameters.size == arguments.size) return parameters.zip(arguments)
 
     val declared = FunctionSymbol.defaultsClauses(clause).singleOrNull()
-        ?.let { declaring -> writtenParameters(CallDefinitionClause.head(declaring)) }
+        ?.let(CallDefinitionClause::head)
+        ?.let(CallDefinitionHead::writtenParameters)
         .orEmpty()
     val binding = declared.map(PsiElement::getText)
     if (declared.size != parameters.size || arguments.size !in ParameterText.arities(binding)) return null
@@ -495,22 +494,13 @@ internal fun calledValues(call: Call): List<PsiElement?>? =
  * [env], `null` for one not known. A head with no body, as default arguments need beside several clauses, runs none.
  */
 @RequiresReadLock
-private fun definers(call: Call, arguments: List<Argument>, env: String?): List<Call> {
+private fun definers(call: Call, arguments: List<Given>, env: String?): List<Call> {
     val nameArity = calledFunction(call) ?: return emptyList()
 
-    return reached(
-        Module.enclosing(call.parent)?.let(::modularChildCalls).orEmpty()
-            .onEach { ProgressManager.checkCanceled() }
-            .filter { isDefining(it, nameArity) && it.body() != null },
-        arguments,
-        env,
-    )
-}
-
-/** What the clause reading knows of an argument: its [value] where it is a literal, and whether it is surely an [atom]. */
-private data class Argument(val value: OtpErlangObject?, val atom: Boolean) {
-    /** Whether this is `Mix.env()` where the env isn't known. */
-    val isMixEnv: Boolean get() = atom && value == null
+    return Module.enclosing(call.parent)?.let(::modularChildCalls).orEmpty()
+        .onEach { ProgressManager.checkCanceled() }
+        .filter { isDefining(it, nameArity) && it.body() != null }
+        .reached { clause -> runs(clause, arguments, env) }
 }
 
 /**
@@ -518,143 +508,71 @@ private data class Argument(val value: OtpErlangObject?, val atom: Boolean) {
  * of a name not known, and a parameter is what it holds, unless the clause's body binds its name again.
  */
 @RequiresReadLock
-private fun arguments(call: Call, known: Known): List<Argument> =
+private fun arguments(call: Call, known: Known): List<Given> =
     call.finalArguments().orEmpty().map { argument(it, known) }
 
 @RequiresReadLock
-private fun argument(element: PsiElement, known: Known): Argument {
-    val value = literal(element)
+private fun argument(element: PsiElement, known: Known): Given {
+    val literal = Destructure.literal(element)
     val argument = when {
-        value != null -> Argument(value, value is OtpErlangAtom)
-        isMixEnv(element) -> Argument(null, true)
-        else -> held(element, known) ?: Argument(null, false)
+        literal != null -> Given.Literal(literal)
+        isMixEnv(element) -> Given.AnAtom
+        else -> held(element, known) ?: Given.Unknown
     }
 
-    return if (argument.isMixEnv) Argument(known.env?.let(::OtpErlangAtom), true) else argument
+    return if (argument == Given.AnAtom && known.env != null) Given.atom(known.env) else argument
 }
 
 /** What [element] holds, where it reads a parameter whose value is [known] in the clause holding it. */
 @RequiresReadLock
-private fun held(element: PsiElement, known: Known): Argument? {
+private fun held(element: PsiElement, known: Known): Given? {
     val name = element.stripAccessExpressionAndParentheses() as? UnqualifiedNoArgumentsCall<*> ?: return null
     val definition = enclosingDefinition(name) ?: return null
 
-    return variableName(name)
+    return Destructure.variableName(name)
         ?.let(known.parameters::get)
         ?.takeUnless { isBoundInBody(name, definition) }
 }
 
 /**
- * The [clauses] a call with [arguments] in [env] may run, in order, as Elixir runs the first whose patterns all match:
- * a clause one of whose patterns surely fails its argument ([matches]) is skipped, and one whose patterns all surely
- * match ends the search unless it has a guard. A guarded clause, or one any of whose patterns isn't read here, may run,
- * so it is kept and the search goes on.
+ * Whether [clause] runs for a call with [arguments] in [env], read from what each of its parameters is [given]. `Mix.env()`
+ * given to several is one env, so none runs where they say two ([envs]).
  */
 @RequiresReadLock
-private fun reached(clauses: List<Call>, arguments: List<Argument>, env: String?): List<Call> {
-    val reached = mutableListOf<Call>()
+private fun runs(clause: Call, arguments: List<Given>, env: String?): Takes {
+    val given = given(clause, arguments, env) ?: return Takes.MAY
 
-    for (clause in clauses) {
-        ProgressManager.checkCanceled()
-        val matched = matches(clause, arguments, env)
-
-        if (matched != false) reached += clause
-        if (matched == true && CallDefinitionClause.head(clause)?.stripAccessExpressionAndParentheses() !is When) break
-    }
-
-    return reached
-}
-
-/**
- * Whether the patterns of [clause] match what it is [given]: `false` where one surely fails, `true` where all surely
- * match, and `null` where that depends on what they are bound to, or where what it is given isn't known. A
- * variable named by several patterns binds one term, so it matches only arguments that are equal ([areOneTerm]), and
- * `Mix.env()` given to several patterns is one env, so it fails where they say two ([envs]).
- */
-@RequiresReadLock
-private fun matches(clause: Call, arguments: List<Argument>, env: String?): Boolean? {
-    val given = given(clause, arguments, env) ?: return null
-    val matched = given.map { (parameter, argument) -> matches(parameter, argument) } +
-        byVariable(given).filter { it.size > 1 }.map(::areOneTerm)
-
-    return when {
-        false in matched || envs(given).size > 1 -> false
-        null in matched -> null
-        else -> true
+    return if (envs(given).size > 1) {
+        Takes.CANT
+    } else {
+        Destructure.runs(clause, given, ::areOneTerm)
     }
 }
-
-/** The arguments of [given] each variable is given, `_` aside, which binds nothing. */
-@RequiresReadLock
-private fun byVariable(given: List<Pair<PsiElement, Argument>>): Collection<List<Argument>> =
-    given.groupBy({ (parameter, _) -> variableName(parameter) }, { (_, argument) -> argument })
-        .filterKeys { it != null && it != "_" }
-        .values
 
 /**
  * What the parameters [given] say a `Mix.env()` whose env isn't known is: each literal it is given to, and each value
  * given to a variable it is given to as well.
  */
 @RequiresReadLock
-private fun envs(given: List<Pair<PsiElement, Argument>>): List<OtpErlangObject> =
-    (given.mapNotNull { (parameter, argument) -> literal(parameter)?.takeIf { argument.isMixEnv } } +
-        byVariable(given).filter { held -> held.any { it.isMixEnv } }.flatten().mapNotNull { it.value }).distinct()
+private fun envs(given: List<Pair<PsiElement, Given>>): List<OtpErlangObject> =
+    (given.mapNotNull { (parameter, argument) -> Destructure.literal(parameter)?.takeIf { argument == Given.AnAtom } } +
+        Destructure.byVariable(given).values.filter { Given.AnAtom in it }.flatten().mapNotNull { (it as? Given.Literal)?.value }).distinct()
 
-/** Whether [arguments] are equal, as two `Mix.env()`s are; `null` where that depends on one whose value isn't known. */
-private fun areOneTerm(arguments: List<Argument>): Boolean? = when {
-    arguments.all { it.isMixEnv } -> true
-    arguments.any { it.value == null } -> null
-    else -> arguments.distinct().size == 1
+/** Whether [given] are equal, as two `Mix.env()`s are. */
+private fun areOneTerm(given: List<Given>): Takes = when {
+    given.all { it == Given.AnAtom } -> Takes.SURELY
+    given.any { it !is Given.Literal } -> Takes.MAY
+    given.distinct().size == 1 -> Takes.SURELY
+    else -> Takes.CANT
 }
-
-/**
- * Whether [parameter] matches [argument]: a literal compares by value, an atom fails a pattern that
- * can't be one ([Destructure.canMatchAnAtom]), and a variable matches anything; `null` where that depends on what the
- * pattern or the argument is bound to.
- */
-@RequiresReadLock
-private fun matches(parameter: PsiElement, argument: Argument): Boolean? {
-    if (argument.atom && !Destructure.canMatchAnAtom(parameter)) return false
-    val pattern = quoted(parameter) ?: return null
-
-    return when {
-        isLiteral(pattern) -> argument.value?.let { it == pattern }
-        isVariable(pattern) -> true
-        else -> null
-    }
-}
-
-/** The name of the variable [parameter] is; `null` where it is no variable. */
-@RequiresReadLock
-private fun variableName(parameter: PsiElement): String? =
-    quoted(parameter)?.takeIf(::isVariable)?.let { ((it as OtpErlangTuple).elementAt(0) as OtpErlangAtom).atomValue() }
 
 /** The patterns of the parameters of a definition's [head], its guard and any default value (`env \\ :prod`) aside. */
 @RequiresReadLock
 private fun parameters(head: PsiElement?): List<PsiElement> =
-    writtenParameters(head).map { if (it.isDefaultArgument()) (it as InMatch).leftOperand() ?: it else it }
-
-@RequiresReadLock
-private fun writtenParameters(head: PsiElement?): List<PsiElement> =
-    (head?.let(CallDefinitionHead::strip) as? Call)?.let(CallDefinitionHead::parameters)?.toList().orEmpty()
+    head?.let(CallDefinitionHead::writtenParameters).orEmpty().map(Destructure::withoutDefault)
 
 /** The default value of [parameter], as written, `null` where it has none. */
 private fun default(parameter: PsiElement): PsiElement? = parameter.takeIf { it.isDefaultArgument() }?.let { (it as InMatch).rightOperand() }
-
-/** `_` and any other variable, but not `__MODULE__` or another special form written so, which is replaced by its value. */
-private fun isVariable(quoted: OtpErlangObject): Boolean =
-    Macro.isVariable(quoted) && !isSpecialFormName(((quoted as OtpErlangTuple).elementAt(0) as OtpErlangAtom).atomValue())
-
-/** [element] quoted, where it is a literal this compares by value: an atom, an integer or a string. */
-@RequiresReadLock
-private fun literal(element: PsiElement): OtpErlangObject? = quoted(element)?.takeIf(::isLiteral)
-
-/** A charlist quotes as a list, so it isn't one. */
-private fun isLiteral(quoted: OtpErlangObject): Boolean =
-    quoted is OtpErlangAtom || quoted is OtpErlangLong || quoted is OtpErlangBinary
-
-@RequiresReadLock
-private fun quoted(element: PsiElement): OtpErlangObject? = (element.stripAccessExpressionAndParentheses() as? Quotable)?.quote()
 
 private fun isDefining(call: Call, nameArity: NameArity): Boolean =
     capabilities(call)?.runtimeFunction == true &&

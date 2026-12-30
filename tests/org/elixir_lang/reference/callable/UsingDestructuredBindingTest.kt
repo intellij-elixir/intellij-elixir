@@ -117,8 +117,40 @@ class UsingDestructuredBindingTest : ExpanderSettingTestCase() {
     fun testANameBoundBesideAnAtomAgainstAnAtomResolves() =
         assertNavigates("[imports, :ok] = [$QUOTE, :ok]\n\n    [imports]")
 
-    /** Two atoms may be one term; which atom isn't compared here. */
     fun testAnAtomAgainstTheSameAtomInAListResolves() = assertNavigates("[imports, :a] = [$QUOTE, :a]")
+
+    fun testAnAtomAgainstAnotherAtomInAListDoesNotResolve() = assertDoesNotNavigate("[imports, :dev] = [$QUOTE, :test]")
+
+    fun testANameBoundBesideTheSameAtomResolves() = assertNavigates("{:ok, imports} = {:ok, $QUOTE}\n\n    [imports]")
+
+    fun testANameBoundBesideAnotherAtomDoesNotResolve() =
+        assertDoesNotNavigate("{:error, imports} = {:ok, $QUOTE}\n\n    [imports]")
+
+    /** A match in a pattern asks for a value that both its sides match. */
+    fun testANameBoundBesideAMatchOfAnotherAtomDoesNotResolve() {
+        assertDoesNotNavigate("{:error = _tag, imports} = {:ok, $QUOTE}\n\n    [imports]")
+        assertDoesNotNavigate("{_tag = :error, imports} = {:ok, $QUOTE}\n\n    [imports]")
+    }
+
+    fun testANameBoundBesideAMatchOfTheSameAtomResolves() =
+        assertNavigates("{:ok = _tag, imports} = {:ok, $QUOTE}\n\n    [imports]")
+
+    fun testAParenthesizedMapAgainstAnAtomInAListDoesNotResolve() =
+        assertDoesNotNavigate("[imports, (%{})] = [$QUOTE, :dev]")
+
+    fun testAMapAgainstAParenthesizedAtomInAListDoesNotResolve() =
+        assertDoesNotNavigate("[imports, %{}] = [$QUOTE, (:dev)]")
+
+    fun testANumberWrittenInAnotherBaseResolves() = assertNavigates("[imports, 0x1] = [$QUOTE, 1]")
+
+    /** A struct is a map, which no atom matches. */
+    fun testAStructAgainstAnAtomInAListDoesNotResolve() = assertDoesNotNavigate("[imports, %Env{}] = [$QUOTE, :dev]")
+
+    fun testAStructAgainstAMapUpdateInAListResolves() = assertNavigates("[imports, %Env{}] = [$QUOTE, %{env | name: 1}]")
+
+    fun testAMapAgainstAStructInAListResolves() = assertNavigates("[imports, %{name: _}] = [$QUOTE, %Env{name: 1}]")
+
+    fun testAStructOfAnyNameAgainstAStructInAListResolves() = assertNavigates("[imports, %name{}] = [$QUOTE, %Env{}]")
 
     /** A charlist is a list. */
     fun testACharlistAgainstAListInAListResolves() = assertNavigates("[imports, 'a'] = [$QUOTE, [97]]")

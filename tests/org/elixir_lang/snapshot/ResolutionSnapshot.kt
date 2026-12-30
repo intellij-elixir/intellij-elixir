@@ -15,7 +15,7 @@ import com.intellij.psi.PsiReferenceService
 import com.intellij.psi.PsiReferenceService.Hints.NO_HINTS
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.model.psi.ElixirSymbolWithUsages
-import org.elixir_lang.model.psi.generic_server.GenServerHandlerTarget
+import org.elixir_lang.model.psi.generic_server.ClauseTarget
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.stub.type.call.Stub
 
@@ -141,7 +141,7 @@ class ResolutionSnapshot(private val root: VirtualFile) {
     fun describe(symbol: Symbol): String =
         when (symbol) {
             is ElixirSymbolWithUsages -> "${location(symbol.file, symbol.range)} $symbol"
-            is GenServerHandlerTarget -> "${location(symbol.file, symbol.range)} $symbol"
+            is ClauseTarget -> "${location(symbol.file, symbol.range)} $symbol"
             else -> symbol.toString()
         }
 

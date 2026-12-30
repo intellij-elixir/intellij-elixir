@@ -154,6 +154,21 @@ class GenServerDispatchTest : PlatformTestCase() {
         assertRequestNavigatesToHandler("handle_call", ":ping")
     }
 
+    fun testRequestNavigatesToTheHandlerOfAParenthesisedAtom() {
+        configureCall(":<caret>ping", "(:ping)")
+        assertRequestNavigatesToHandler("handle_call", "(:ping)")
+    }
+
+    fun testRequestNavigatesToTheHandlerThatMatchesTheAtomWithAVariable() {
+        configureCall(":<caret>ping", ":ping = message")
+        assertRequestNavigatesToHandler("handle_call", ":ping = message")
+    }
+
+    fun testRequestDoesNotNavigateToAHandlerThatMatchesAnotherAtomWithAVariable() {
+        configureCall(":<caret>ping", ":other = message")
+        myFixture.assertShowUsagesChosenAtCaret()
+    }
+
     fun testAtomInsideAParenthesisedTupleMessageDoesNotNavigateToTheHandler() {
         configureCall("({:<caret>ping, 1})", ":ping")
         myFixture.assertShowUsagesChosenAtCaret("An atom inside a tuple message is a bare atom, not the message")
@@ -302,6 +317,16 @@ class GenServerDispatchTest : PlatformTestCase() {
 
     fun testAMessageNavigatesToNoHandlerWhoseLeadingDefaultItNames() {
         myFixture.configureByText("worker.ex", leadingDefault(":<caret>ping"))
+        myFixture.assertShowUsagesChosenAtCaret()
+    }
+
+    /** Elixir allows only variables in a head without a body, so this one is still being typed. */
+    fun testAMessageNavigatesToNoHandlerWithoutABody() {
+        myFixture.configureByText(
+            "worker.ex",
+            "defmodule Worker do\n  use GenServer\n\n  def ping(pid), do: GenServer.cast(pid, :<caret>ping)\n\n" +
+                "  def handle_cast(:ping, state)\nend\n"
+        )
         myFixture.assertShowUsagesChosenAtCaret()
     }
 

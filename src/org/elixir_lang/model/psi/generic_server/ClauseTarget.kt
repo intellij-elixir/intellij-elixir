@@ -13,29 +13,23 @@ import org.elixir_lang.model.psi.placePointer
 import java.util.Objects
 
 /**
- * Navigation-only symbol representing a single GenServer message-handler clause
- * (`handle_call/3`, `handle_cast/2` or `handle_info/2`) whose pattern matches the
- * message atom at a send site (`GenServer.call/2`, `GenServer.cast/2`, `Process.send/3`,
- * `Process.send_after/3`).
+ * One clause of a function that an atom selects, as `handle_call(:pop, _from, state)` is for `GenServer.call(pid, :pop)`,
+ * or the atom where a comparison or a pattern selects by it.
  *
- * Deliberately implements only [Symbol] and [NavigationTarget] - it is neither a `SearchTarget` nor a
- * `RenameTarget`, so it supports forward Ctrl+Click navigation (send site -> handler clause) without
- * participating in Find-Usages or rename.
- *
- * NOTE: [equals]/[hashCode] are by `(file, range)` identity so duplicate matches for the same clause
- * collapse.
+ * Neither a `SearchTarget` nor a `RenameTarget`, so Ctrl+Click reaches the clause without Find Usages or Rename.
+ * Equal by `(file, range)`, so a clause found twice is one target.
  */
 @Suppress("UnstableApiUsage")
-class GenServerHandlerTarget(
+class ClauseTarget(
     internal val file: PsiFile,
     internal val range: TextRange,
     private val presentationText: String
 ) : Symbol, NavigationTarget {
 
-    override fun createPointer(): Pointer<out GenServerHandlerTarget> {
+    override fun createPointer(): Pointer<out ClauseTarget> {
         val presentationText = this.presentationText
         return placePointer(file, range, anchored = { FunctionSymbol.declaringCallPlace(file, range) }) { restoredFile, restoredRange ->
-            GenServerHandlerTarget(restoredFile, restoredRange, presentationText)
+            ClauseTarget(restoredFile, restoredRange, presentationText)
         }
     }
 
@@ -46,9 +40,9 @@ class GenServerHandlerTarget(
         NavigationRequest.sourceNavigationRequest(file, range)
 
     override fun equals(other: Any?): Boolean =
-        other is GenServerHandlerTarget && other.file == file && other.range == range
+        other is ClauseTarget && other.file == file && other.range == range
 
     override fun hashCode(): Int = Objects.hash(file, range)
 
-    override fun toString(): String = "GenServerHandlerTarget($presentationText)"
+    override fun toString(): String = "ClauseTarget($presentationText)"
 }

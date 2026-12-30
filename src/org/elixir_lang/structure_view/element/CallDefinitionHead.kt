@@ -140,6 +140,11 @@ class CallDefinitionHead(val callDefinition: CallDefinition, private val visibil
             }
         }
 
+        /** The [parameters] of [head], its guard aside; `null` where it is no call. */
+        @RequiresReadLock
+        internal fun writtenParameters(head: PsiElement): List<PsiElement>? =
+            (strip(head) as? Call)?.let { parameters(it).orEmpty().toList() }
+
         /** Whether [head] writes its arity, as `unquote(head)` doesn't: what it computes holds the parameters. */
         @RequiresReadLock
         fun writesArity(head: PsiElement): Boolean =

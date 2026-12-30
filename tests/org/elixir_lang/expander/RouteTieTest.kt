@@ -41,6 +41,32 @@ class RouteTieTest : HeavyTestCase() {
 
     fun testTheGeneratedRoutersArguments() = assertTies(routeTie, DEMO_ROUTER, DEMO, ::arguments)
 
+    fun testAPathsSegments() {
+        val expected = """
+            /: "", ""
+            /users/settings/confirm-email/:token: "", "users", "settings", "confirm-email", "" token
+            /a/:id/b/:tab: "", "a", "" id, "b", "" tab
+            /a-:id: "", "a-" id
+            /files/*rest: "", "files", "" rest
+            /f/pre*rest: "", "f", "pre" rest
+            /a\:b: "", "a:b"
+            /a\*b: "", "a*b"
+            /:_x: "", "" _x
+            /:id/:id: "", "" id, "" id
+        """.trimIndent()
+
+        assertEquals(
+            expected,
+            expected.lines().joinToString("\n") { row ->
+                val path = row.substringBefore(": ")
+
+                "$path: " + RouteReader.segments(path).joinToString { segment ->
+                    "\"${segment.literal}\"" + segment.name?.let { " $it" }.orEmpty()
+                }
+            },
+        )
+    }
+
     /** A router of many routes compiles, each route tied to its own call and its module and action to its arguments. */
     fun testEachOfManyRoutesIsTied() {
         val expected = (0 until MANY_TIED_ROUTES).joinToString("\n") { i ->

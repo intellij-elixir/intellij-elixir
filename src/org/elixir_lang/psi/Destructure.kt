@@ -1,14 +1,26 @@
 package org.elixir_lang.psi
 
+import com.ericsson.otp.erlang.OtpErlangAtom
+import com.ericsson.otp.erlang.OtpErlangBinary
+import com.ericsson.otp.erlang.OtpErlangLong
+import com.ericsson.otp.erlang.OtpErlangObject
+import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.Macro
+import org.elixir_lang.expander.isSpecialFormName
 import org.elixir_lang.lowering.TermKind
+import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.childExpressions
+import org.elixir_lang.psi.impl.enclosingMacroCall
 import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.impl.written
+import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Match
+import org.elixir_lang.psi.operation.When
 import org.elixir_lang.psi.walk.ShapeTable
 
 /**
@@ -78,15 +90,21 @@ object Destructure {
      */
     @RequiresReadLock
     fun matches(pattern: PsiElement?, value: PsiElement?): Boolean {
-        val strippedPattern = pattern?.stripAccessExpression() ?: return true
-        val strippedValue = value?.stripAccessExpression() ?: return true
+        val strippedPattern = pattern?.stripAccessExpressionAndParentheses() ?: return true
+        val strippedValue = value?.stripAccessExpressionAndParentheses() ?: return true
+
+        if (strippedPattern is Match) {
+            return matches(strippedPattern.leftOperand(), strippedValue) && matches(strippedPattern.rightOperand(), strippedValue)
+        }
 
         if (disjoint(strippedPattern, strippedValue)) {
             return false
         }
 
         if (!sameShapeAs(strippedPattern, strippedValue)) {
-            return true
+            // a container's shape says it is no literal, without quoting all it holds
+            return bucket(strippedPattern).descends || bucket(strippedValue).descends ||
+                literal(strippedPattern)?.let { written -> sameLiteral(written, literal(strippedValue)) } != false
         }
 
         return when (bucket(strippedPattern)) {
@@ -97,9 +115,143 @@ object Destructure {
         }
     }
 
-    /** Whether [pattern] may match an atom, as `Mix.env()` is: `false` only for a shape that can't be one. */
+    /**
+     * Whether the parameter [pattern], any default of its own aside, matches what it is [given]. A variable it writes twice
+     * asks for equal terms, so it is never sure.
+     */
     @RequiresReadLock
-    fun canMatchAnAtom(pattern: PsiElement): Boolean = !bucket(pattern.stripAccessExpression()).disjointFrom(Bucket.ATOM)
+    internal fun takes(pattern: PsiElement, given: Given): Takes {
+        val takes = taken(withoutDefault(pattern), given)
+
+        return if (takes == Takes.SURELY && repeatedVariables(listOf(pattern)).isNotEmpty()) Takes.MAY else takes
+    }
+
+    private fun taken(pattern: PsiElement, given: Given): Takes {
+        val stripped = pattern.stripAccessExpressionAndParentheses()
+        val quoted = (stripped as? Quotable)?.quote()
+
+        return when {
+            quoted == null -> Takes.MAY
+            isVariable(quoted) -> Takes.SURELY
+            stripped is Match -> minOf(
+                stripped.leftOperand()?.let { taken(it, given) } ?: Takes.MAY,
+                stripped.rightOperand()?.let { taken(it, given) } ?: Takes.MAY,
+            )
+            else -> when (given) {
+                is Given.Literal -> takesLiteral(stripped, quoted, given.value)
+                is Given.Params -> takesParams(stripped, given.keys)
+                Given.AnAtom -> if (canBe(stripped, TermKind.ATOM)) Takes.MAY else Takes.CANT
+                Given.Unknown -> Takes.MAY
+            }
+        }
+    }
+
+    /** The terms that [element], a pattern or an argument, holds as one: both sides of a `=`, else [element] itself. */
+    @RequiresReadLock
+    internal fun matched(element: PsiElement): List<PsiElement> =
+        when (val stripped = element.stripAccessExpressionAndParentheses()) {
+            is Match -> listOfNotNull(stripped.leftOperand(), stripped.rightOperand()).flatMap(::matched)
+            else -> listOf(stripped)
+        }
+
+    private fun takesLiteral(pattern: PsiElement, quoted: OtpErlangObject, value: OtpErlangObject): Takes =
+        when (sameLiteral(quoted.takeIf(::isLiteral), value)) {
+            true -> Takes.SURELY
+            false -> Takes.CANT
+            null -> if (TermKind.of(value)?.let { canBe(pattern, it) } != false) Takes.MAY else Takes.CANT
+        }
+
+    /** Whether two literals ([literal]) are one term; `null` where either side is none. */
+    private fun sameLiteral(pattern: OtpErlangObject?, value: OtpErlangObject?): Boolean? =
+        if (pattern == null || value == null) null else pattern == value
+
+    private fun takesParams(pattern: PsiElement, keys: Set<String>): Takes {
+        // a struct asks for the atom key `__struct__`
+        if (!canBe(pattern, TermKind.MAP) || bucket(pattern) == Bucket.STRUCT) return Takes.CANT
+        val entries = mapEntries(pattern)?.takeIf { it.errors.isEmpty() } ?: return Takes.MAY
+        val pairs = entries.pairs
+
+        return when {
+            pairs.any { it.key is EntryKey.Atom } -> Takes.CANT
+            pairs.all { isKeyOf(it.keyElement, keys) && taken(it.value, Given.Unknown) == Takes.SURELY } -> Takes.SURELY
+            else -> Takes.MAY
+        }
+    }
+
+    private fun isKeyOf(element: PsiElement, keys: Set<String>): Boolean =
+        ((element as? Quotable)?.quote() as? OtpErlangBinary)?.let { String(it.binaryValue(), Charsets.UTF_8) } in keys
+
+    /** Whether [pattern] may match a term of [kind]. */
+    private fun canBe(pattern: PsiElement, kind: TermKind): Boolean = bucket(pattern).holds(kind)
+
+    /**
+     * Whether [clause] runs for a call that gives its parameters what [given] says. A variable its head writes more than
+     * once binds one term, so it takes only values that are [equal].
+     */
+    @RequiresReadLock
+    internal fun runs(clause: Call, given: List<Pair<PsiElement, Given>>, equal: (List<Given>) -> Takes): Takes {
+        val takes = given.map { (parameter, value) -> takes(parameter, value) } +
+            repeatedVariables(given.map { it.first }).map { (variable, places) ->
+                val held = byVariable(given)[variable].orEmpty()
+                // a place inside another pattern holds what isn't read here
+                minOf(equal(held), if (held.size == places) Takes.SURELY else Takes.MAY)
+            }
+
+        return when {
+            Takes.CANT in takes -> Takes.CANT
+            Takes.MAY in takes || isGuarded(clause) || !isInModuleBody(clause) -> Takes.MAY
+            else -> Takes.SURELY
+        }
+    }
+
+    /** What each variable but `_`, which binds nothing, is [given] where it is a whole parameter, any default aside. */
+    @RequiresReadLock
+    internal fun byVariable(given: List<Pair<PsiElement, Given>>): Map<String, List<Given>> =
+        given
+            .mapNotNull { (parameter, value) -> variableName(withoutDefault(parameter))?.let { it to value } }
+            .filter { (variable, _) -> variable != "_" }
+            .groupBy({ it.first }, { it.second })
+
+    private fun isGuarded(clause: Call): Boolean =
+        CallDefinitionClause.head(clause)?.stripAccessExpressionAndParentheses() is When
+
+    /** Whether [clause] is a statement of its module's body itself: one in an `if` may not be compiled. */
+    private fun isInModuleBody(clause: Call): Boolean =
+        clause.enclosingMacroCall() === CallDefinitionClause.enclosingModularMacroCall(clause)
+
+    /** Each variable but `_` that the parameters [patterns] write more than once, their defaults aside, and how often. */
+    private fun repeatedVariables(patterns: List<PsiElement>): Map<String, Int> =
+        patterns
+            .flatMap { PsiTreeUtil.collectElementsOfType(withoutDefault(it), UnqualifiedNoArgumentsCall::class.java) }
+            .mapNotNull(::variableName)
+            .filter { it != "_" }
+            .groupingBy { it }
+            .eachCount()
+            .filterValues { it > 1 }
+
+    /** The name of the variable [pattern] is; `null` where it is no variable. */
+    @RequiresReadLock
+    internal fun variableName(pattern: PsiElement): String? =
+        (pattern.stripAccessExpressionAndParentheses() as? Quotable)?.quote()?.takeIf(::isVariable)?.let(::calledName)
+
+    /** `_` and any other variable, but not `__MODULE__` or another special form written so, which is replaced by its value. */
+    private fun isVariable(quoted: OtpErlangObject): Boolean =
+        Macro.isVariable(quoted) && !isSpecialFormName(calledName(quoted))
+
+    private fun calledName(quoted: OtpErlangObject): String = ((quoted as OtpErlangTuple).elementAt(0) as OtpErlangAtom).atomValue()
+
+    /** [element] quoted, where it is a literal this compares by value. */
+    @RequiresReadLock
+    internal fun literal(element: PsiElement): OtpErlangObject? =
+        (element.stripAccessExpressionAndParentheses() as? Quotable)?.quote()?.takeIf(::isLiteral)
+
+    /** Whether [quoted] is a literal compared by value: an atom, an integer or a string. A charlist quotes as a list. */
+    private fun isLiteral(quoted: OtpErlangObject): Boolean =
+        quoted is OtpErlangAtom || quoted is OtpErlangLong || quoted is OtpErlangBinary
+
+    /** The pattern of [parameter], without the default value it may write (`env \\ :prod`). */
+    internal fun withoutDefault(parameter: PsiElement): PsiElement =
+        if (parameter.isDefaultArgument()) (parameter as InMatch).leftOperand() ?: parameter else parameter
 
     private fun keysAgree(pattern: PsiElement, value: PsiElement): Boolean {
         val patternPair = pattern as? ElixirKeywordPair ?: return true
@@ -181,6 +333,8 @@ object Destructure {
         TUPLE(setOf(TermKind.TUPLE), true),
         /** Keys, of which the pattern may name a subset. */
         MAP(setOf(TermKind.MAP), true),
+        /** A map whose name would have to be compared before its keys, so it isn't taken apart. */
+        STRUCT(setOf(TermKind.MAP), false),
         /** One key and its value, as a keyword list's elements are: a tuple of two. */
         KEYWORD_PAIR(setOf(TermKind.TUPLE), true),
         /** An atom. */
@@ -194,7 +348,9 @@ object Destructure {
         /** Cannot be taken apart here, so a name in the pattern may carry whatever it holds. */
         OPAQUE(TermKind.entries.toSet(), false);
 
-        internal fun disjointFrom(other: Bucket): Boolean = kinds.none { it in other.kinds }
+        internal fun holds(kind: TermKind): Boolean = kind in kinds
+
+        internal fun disjointFrom(other: Bucket): Boolean = kinds.none(other::holds)
     }
 
     val classifier = ShapeTable.column(Bucket.OPAQUE) { it.destructure }
@@ -219,7 +375,7 @@ object Destructure {
             Bucket.LIST, Bucket.TUPLE -> byPosition(pattern, value, declaration)
             Bucket.KEYWORD_PAIR -> byPairedKey(pattern, value, declaration)
             // `sameShapeAs` has already answered false, so `valuesAt` never descends into one
-            Bucket.ATOM, Bucket.NUMBER, Bucket.BITSTRING, Bucket.QUOTE, Bucket.OPAQUE -> emptyList()
+            Bucket.STRUCT, Bucket.ATOM, Bucket.NUMBER, Bucket.BITSTRING, Bucket.QUOTE, Bucket.OPAQUE -> emptyList()
         }
 
     private fun byPosition(

@@ -6,8 +6,9 @@ package org.elixir_lang.declaration
  * @property module the atom text of the module the route goes to
  * @property action the atom text of the route's action where the node is the action, `null` where it is the module
  * @property live whether [module] is a `live` route's LiveView
+ * @property pathParams the names of the dynamic parts of a `live` route's path where the node is its action, otherwise empty
  */
-data class RouteArgument(val module: String, val action: String?, val live: Boolean)
+data class RouteArgument(val module: String, val action: String?, val live: Boolean, val pathParams: Set<String> = emptySet())
 
 /** The modules the routes made of a node go to, where the node is their module and not their action, which may be an alias too. */
 fun Set<RouteArgument>.routedModules(): Set<String> = filter { it.action == null }.mapTo(HashSet(), RouteArgument::module)

@@ -31,6 +31,7 @@ import org.elixir_lang.psi.scope.WhileIn.whileIn
 import org.elixir_lang.psi.scope.variable.ArgumentPattern
 import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.resolvesToMacro
+import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.CallDefinitionHead.Companion.strip
 import org.elixir_lang.structure_view.element.Delegation.Companion.callDefinitionHeadCallList
 
@@ -403,9 +404,9 @@ abstract class Variable : PsiScopeProcessor {
             }
 
     private fun executeStrippedCallDefinitionHead(strippedCallDefinitionHead: Call, state: ResolveState): Boolean =
-            strippedCallDefinitionHead.finalArguments()?.let { finalArguments ->
+            CallDefinitionHead.parameters(strippedCallDefinitionHead)?.let { parameters ->
                 // set scope to declaring so that calls inside the arguments are treated as maybe macros
-                execute(finalArguments, state.put(DECLARING_SCOPE, true))
+                execute(parameters, state.put(DECLARING_SCOPE, true))
             } ?: true
 
     /**

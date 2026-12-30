@@ -578,12 +578,38 @@ class DepsTest : PlatformTestCase() {
             "defp deps({:a, _}), do: [{:t, \"~> 1.0\"}]\n\ndefp deps(:prod), do: [{:p, \"~> 1.0\"}]\n\ndefp deps(_), do: [{:o, \"~> 1.0\"}]",
         )
 
-    /** A struct pattern isn't read here, though no atom is a struct. */
+    /** No atom is a struct. */
+    fun testAStructClauseIsSkippedForAnAtom() =
+        assertClauses(
+            setOf("p"),
+            "deps(:prod)",
+            "defp deps(%Env{}), do: [{:t, \"~> 1.0\"}]\n\ndefp deps(:prod), do: [{:p, \"~> 1.0\"}]\n\ndefp deps(_), do: [{:o, \"~> 1.0\"}]",
+        )
+
+    fun testAClauseWhosePatternIsOfAnotherTypeIsSkippedForAString() = assertOnlyTheCatchAllTakes("\"prod\"", "{:a, _}", "[]", "%Env{}", "?p")
+
+    fun testAClauseWhosePatternIsOfAnotherTypeIsSkippedForAnInteger() = assertOnlyTheCatchAllTakes("1", "{:a, _}", "[]", "%{}", "\"1#{x}\"")
+
+    /** An attribute's value isn't read here. */
     fun testAClauseThatCantBeReadIsTakenAndTheSearchGoesOn() =
         assertClauses(
             setOf("t", "p"),
             "deps(:prod)",
-            "defp deps(%Env{}), do: [{:t, \"~> 1.0\"}]\n\ndefp deps(:prod), do: [{:p, \"~> 1.0\"}]\n\ndefp deps(_), do: [{:o, \"~> 1.0\"}]",
+            "defp deps(@env), do: [{:t, \"~> 1.0\"}]\n\ndefp deps(:prod), do: [{:p, \"~> 1.0\"}]\n\ndefp deps(_), do: [{:o, \"~> 1.0\"}]",
+        )
+
+    fun testALiteralMatchedToAVariableTakesItsValue() =
+        assertClauses(setOf("d"), "deps(:dev)", "defp deps(:dev = _env), do: [{:d, \"~> 1.0\"}]\n\ndefp deps(_), do: [{:o, \"~> 1.0\"}]")
+
+    fun testALiteralMatchedToAVariableIsSkippedForAnotherValue() =
+        assertClauses(setOf("o"), "deps(:test)", "defp deps(:dev = _env), do: [{:d, \"~> 1.0\"}]\n\ndefp deps(_), do: [{:o, \"~> 1.0\"}]")
+
+    /** Elixir runs the second, as `x` can't be both `:dev` and `:test`. */
+    fun testAVariableWrittenTwiceInAHeadIsNotSureToTakeTwoValues() =
+        assertClauses(
+            setOf("x", "o"),
+            "deps(:dev, :test)",
+            "defp deps(x = _y, x), do: [{:x, \"~> 1.0\"}]\n\ndefp deps(_, _), do: [{:o, \"~> 1.0\"}]",
         )
 
     /** A head with no body, as default arguments need beside several clauses, runs no clause of its own. */
@@ -592,6 +618,14 @@ class DepsTest : PlatformTestCase() {
             setOf("p"),
             "deps(:prod)",
             "defp deps(env \\\\ :prod)\n\ndefp deps(:prod), do: [{:p, \"~> 1.0\"}]\n\ndefp deps(_), do: [{:o, \"~> 1.0\"}]",
+        )
+
+    /** Mix compiles only one of the two, and which isn't known. */
+    fun testAClauseInAnIfIsTakenAndTheSearchGoesOn() =
+        assertClauses(
+            setOf("a", "b"),
+            "deps()",
+            "if A.b() do\n  defp deps, do: [{:a, \"~> 1.0\"}]\nelse\n  defp deps, do: [{:b, \"~> 1.0\"}]\nend",
         )
 
     /** No clause matches, so Mix raises, and the index can't read the dependencies. */
@@ -906,6 +940,15 @@ class DepsTest : PlatformTestCase() {
 
         return ReadAction.computeBlocking<ProjectKeywords.Reading<List<String>>, Throwable> { DepGatherer.unfetched(mixExs) }
     }
+
+    /** That `deps([argument])` runs `deps(_)`, below a clause for each of [patterns]. */
+    private fun assertOnlyTheCatchAllTakes(argument: String, vararg patterns: String) =
+        assertClauses(
+            setOf("o"),
+            "deps($argument)",
+            patterns.withIndex().joinToString("") { (index, pattern) -> "defp deps($pattern), do: [{:p$index, \"~> 1.0\"}]\n\n" } +
+                "defp deps(_), do: [{:o, \"~> 1.0\"}]",
+        )
 
     /** That `deps: [call]` with the `deps` [clauses] declares and gathers [expected]. */
     private fun assertClauses(expected: Set<String>, call: String, clauses: String) =
