@@ -1,5 +1,6 @@
 package org.elixir_lang.new_project_wizard
 
+import com.intellij.execution.ExecutionException
 import com.intellij.ide.util.projectWizard.WizardContext
 import com.intellij.ide.wizard.NewProjectWizardBaseStep
 import com.intellij.ide.wizard.NewProjectWizardStep
@@ -24,6 +25,7 @@ import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.events.VFileCreateEvent
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.common.runAll
+import com.intellij.testFramework.replaceService
 import com.intellij.ui.UIBundle
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.system.OS
@@ -31,7 +33,6 @@ import org.elixir_lang.expander.LegSdk
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironment
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironmentResolver
 import org.elixir_lang.junit.HeavyTestCase
-import org.elixir_lang.junit.logs.expectErrors
 import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.junit.onPooledThread
 import org.elixir_lang.junit.writtenFolder
@@ -63,13 +64,14 @@ import org.elixir_lang.sdk.choice.waitFor
 import org.elixir_lang.sdk.condition.cantRunNotices
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
+import org.elixir_lang.sdk.wsl.WslCompatService
+import org.elixir_lang.sdk.wsl.wslCompat
 import org.elixir_lang.tool_manager.elixirSdksAt
 import org.elixir_lang.tool_manager.pairedElixir
 import org.elixir_lang.tool_manager.registeredErlang
 import org.elixir_lang.trust.TrustQuestion
 import org.elixir_lang.trust.untrusted
 import java.io.File
-import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
@@ -227,13 +229,51 @@ class NewModuleTest : HeavyTestCase() {
         write(location, before)
         val refusals = notifiedOn(ApplicationManager.getApplication().messageBus, testRootDisposable) { it.title to it.content }
 
-        val errors = expectErrors(Step::class.java, Regex("already has a Mix project")) {
-            assertThrows(IOException::class.java) { create(location, sdk) }
-        }
+        create(location, sdk)
 
-        assertEquals(1, errors.size)
         assertEquals(listOf("mix new failed" to "$location already has a Mix project"), refusals.filter { it.first == "mix new failed" })
         assertEquals(before, filesIn(location))
+        assertNull(ModuleManager.getInstance(project).findModuleByName("extra"))
+    }
+
+    fun testALocationInAWslDistributionThatIsntInstalledMakesNoModuleAndThrowsNothing() = withLegSdk { sdk ->
+        val location = Path.of(FileUtil.createTempDirectory("newModule", null).path, "extra")
+        val notices = notifiedOn(ApplicationManager.getApplication().messageBus, testRootDisposable) { it.title to it.content }
+        ApplicationManager.getApplication().replaceService(
+            WslCompatService::class.java,
+            object : WslCompatService by wslCompat {
+                override fun requireReachable(path: String, what: String) = throw ExecutionException("$what is out of reach")
+            },
+            testRootDisposable,
+        )
+
+        create(location, sdk)
+
+        assertEquals(listOf("mix new failed" to "Working directory is out of reach"), notices.filter { "mix new" in it.first })
+        assertNull(ModuleManager.getInstance(project).findModuleByName("extra"))
+    }
+
+    fun testAFailedMixNewMakesNoModuleAndThrowsNothing() = withLegSdk { sdk ->
+        val location = Path.of(FileUtil.createTempDirectory("newModule", null).path, "extra")
+        val notices = notifiedOn(ApplicationManager.getApplication().messageBus, testRootDisposable) { it.title to it.content }
+
+        create(location, sdk) { mixNewModule = "String" }
+
+        val said = notices.single { it.first == "mix new failed" }.second
+        assertTrue(said, "Module name String is already taken, please choose another name" in said)
+        assertNull(ModuleManager.getInstance(project).findModuleByName("extra"))
+    }
+
+    fun testACancelledMixNewMakesNoModule() = withLegSdk { sdk ->
+        val location = Path.of(FileUtil.createTempDirectory("newModule", null).path, "extra")
+        val notices = notifiedOn(ApplicationManager.getApplication().messageBus, testRootDisposable) { it.title }
+        val ended = cancelsMix("mix new", testRootDisposable)
+
+        create(location, sdk)
+
+        ended()
+        assertDoesntContain(notices, "mix new failed")
+        assertNull(ModuleManager.getInstance(project).findModuleByName("extra"))
     }
 
     fun testAnEmptyAndAMissingLocationGiveTheSameProject() = withLegSdk { sdk ->
@@ -375,12 +415,13 @@ class NewModuleTest : HeavyTestCase() {
         }
     }
 
-    /** Creates a module at [location], as the wizard does after its last page. */
-    private fun create(location: Path, sdk: Sdk) {
+    /** Creates a module at [location], as the wizard does after its last page, with this plugin's step [answered]. */
+    private fun create(location: Path, sdk: Sdk, answered: Step.() -> Unit = {}) {
         val wizard = Wizard()
         wizard.base.name = location.fileName.toString()
         wizard.base.path = location.parent.toString()
         wizard.moduleRow.pick(sdk.name)
+        wizard.step.answered()
         wizard.panel.apply()
         wizard.step.setupProject(project)
     }
