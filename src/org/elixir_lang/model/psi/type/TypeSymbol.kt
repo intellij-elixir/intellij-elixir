@@ -9,7 +9,6 @@ import com.intellij.platform.backend.navigation.NavigationRequest
 import com.intellij.platform.backend.navigation.NavigationTarget
 import com.intellij.platform.backend.presentation.TargetPresentation
 import com.intellij.psi.PsiFile
-import com.intellij.psi.ResolveState
 import com.intellij.psi.search.SearchScope
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
@@ -24,11 +23,8 @@ import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.call.OwnIdentity
-import org.elixir_lang.structure_view.element.CallDefinitionHead
-import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 import org.elixir_lang.structure_view.element.Type as TypeElement
 import java.util.*
-import org.elixir_lang.psi.impl.headAtomValue
 
 @Suppress("UnstableApiUsage")
 class TypeSymbol(
@@ -96,16 +92,8 @@ class TypeSymbol(
     companion object {
         @RequiresReadLock
         fun fromTypeAttribute(typeAttribute: Call): List<TypeSymbol> {
-            if (!TypeElement.`is`(typeAttribute)) return emptyList()
             val typeAttributeCall = typeAttribute as? AtUnqualifiedNoParenthesesCall<*> ?: return emptyList()
-            val specification = TypeElement.specification(typeAttributeCall) ?: return emptyList()
-            val typeHead = CallDefinitionSpecification.specificationType(specification) ?: return emptyList()
-            // A head with no atom value, such as `unquote(name)`, names no type until `name` is bound.
-            if (headAtomValue(typeHead) == null) return emptyList()
-            // A type head is named as a definition head is, so `unquote(:t)()` is `t/0`.
-            val nameArity = CallDefinitionHead.nameArityInterval(typeHead, ResolveState.initial()) ?: return emptyList()
-            val name = nameArity.name
-            val arity = nameArity.arityInterval.minimum
+            val (name, arity) = TypeElement.nameArity(typeAttributeCall) ?: return emptyList()
             val range = nameRange(typeAttributeCall) ?: return emptyList()
             val enclosingModular = CallDefinitionClause.enclosingModularMacroCall(typeAttributeCall) ?: return emptyList()
             val moduleName = CanonicallyNamedImpl.identityOrName(enclosingModular) ?: return emptyList()

@@ -7,11 +7,13 @@ import com.intellij.psi.PsiElement
 import com.intellij.usageView.UsageViewTypeLocation
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.NameArity
 import org.elixir_lang.call.Visibility
 import org.elixir_lang.navigation.item_presentation.Parent
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil
+import org.elixir_lang.psi.impl.headAtomValue
 import org.elixir_lang.structure_view.element.modular.Modular
 
 class Type(
@@ -37,7 +39,7 @@ class Type(
         val location = parentPresentation.locatedPresentableText
         val attribute = navigationItem!!
         // The body of an `@opaque` isn't shown.
-        val shown = if (kind.isOpaque) CallDefinitionSpecification.head(attribute) else type(attribute)
+        val shown = if (kind.isOpaque) CallDefinitionSpecification.head(attribute) else specification(attribute)
 
         return org.elixir_lang.navigation.item_presentation.Type(location, shown, kind.visibility)
     }
@@ -105,14 +107,21 @@ class Type(
                 ?.let(::specification)
                 ?.let(CallDefinitionSpecification::specificationType)
 
+        /**
+         * The name and arity of the type [call] defines; `null` for one still being typed, and for a head whose name or arity
+         * only running it gives, as `unquote(name)()` and `t(unquote_splicing(args))`.
+         */
+        @RequiresReadLock
+        fun nameArity(call: Call): NameArity? =
+            (head(call) as? Call)
+                ?.takeIf { `is`(call) && headAtomValue(it) != null }
+                ?.let(CallDefinitionSpecification::typeNameArity)
+
         /** The element [call]'s head writes its name as: in `@type unquote(:name)() :: ...`, the atom. */
         @RequiresReadLock
         fun nameIdentifier(call: Call): PsiElement? = head(call)?.let(CallDefinitionHead::nameElement)
 
         fun specification(atUnqualifiedNoParenthesesCall: AtUnqualifiedNoParenthesesCall<*>): Call? =
-            atUnqualifiedNoParenthesesCall.argument as? Call
-
-        fun type(atUnqualifiedNoParenthesesCall: AtUnqualifiedNoParenthesesCall<*>): Call? =
             atUnqualifiedNoParenthesesCall.argument as? Call
     }
 }

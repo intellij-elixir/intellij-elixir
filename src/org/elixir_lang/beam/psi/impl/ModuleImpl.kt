@@ -23,8 +23,6 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.impl.call.macroChildCallSequence
 import org.elixir_lang.psi.putInitialVisitedElement
-import org.elixir_lang.structure_view.element.CallDefinitionHead
-import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 import org.elixir_lang.structure_view.element.Type
 import org.jetbrains.annotations.Contract
 import org.jetbrains.annotations.NonNls
@@ -188,19 +186,9 @@ class ModuleImpl<T : ModuleStub<*>?>(private val stub: T) : ModuleElementImpl(),
                     .filterIsInstance<ElixirUnmatchedAtUnqualifiedNoParenthesesCall>()
 
                 for (typeDefinition in typeDefinitions) {
-                    Type
-                        .type(typeDefinition)
-                        ?.let { CallDefinitionSpecification.specificationType(it) }
-                        ?.let { CallDefinitionHead.nameArityInterval(it, ResolveState.initial()) }
-                        ?.let { nameArityInterval ->
-                            val typeByArity = typeByArityByName.getOrPut(nameArityInterval.name) {
-                                mutableMapOf()
-                            }
-
-                            nameArityInterval.arityInterval.closed().forEach { arity ->
-                                CallDefinitionClause.firstWins(typeByArity, arity, typeDefinition)
-                            }
-                        }
+                    Type.nameArity(typeDefinition)?.let { (name, arity) ->
+                        CallDefinitionClause.firstWins(typeByArityByName.getOrPut(name) { mutableMapOf() }, arity, typeDefinition)
+                    }
                 }
 
                 typeByArityByName

@@ -5,6 +5,7 @@ import org.elixir_lang.code_insight.assertShowUsagesChosenAtCaret
 import org.elixir_lang.code_insight.nonDeclarationUsageCountAtCaret
 import org.elixir_lang.code_insight.psiUsagesAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
+import org.elixir_lang.code_insight.searchTargetsAtCaret
 import org.elixir_lang.code_insight.usageViewUsagesAtCaret
 
 class TypeFindUsagesTest : PlatformTestCase() {
@@ -56,6 +57,16 @@ class TypeFindUsagesTest : PlatformTestCase() {
 
         assertEquals(listOf("t"), usages.map { it.file.text.substring(it.range.startOffset, it.range.endOffset) })
         assertEquals(listOf(3), usages.map { myFixture.editor.document.getLineNumber(it.range.startOffset) + 1 })
+    }
+
+    /** What `args` holds decides the arity, so the head names no one type. */
+    fun testATypeWhoseArityIsNotKnownHasNoUsagesToFind() {
+        myFixture.configureByText(
+            "spliced.ex",
+            "defmodule M do\n  args = [{:a, [], nil}]\n  @type <caret>t(unquote_splicing(args)) :: term\nend\n"
+        )
+
+        assertEquals(emptyList<Any>(), myFixture.searchTargetsAtCaret(project))
     }
 
     /** Renaming `t/0` rewrites the atom `unquote` names it by, and its uses. */
