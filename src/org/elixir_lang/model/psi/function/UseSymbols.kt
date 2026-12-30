@@ -229,7 +229,8 @@ internal object UseSymbols {
             is Use.OfCall -> use.entrance is Qualified
             is Use.Remote -> true
             is Use.Link -> !writtenIn(use)
-            is Use.Specified, is Use.Tag -> false
+            is Use.Tag -> use.alias != null
+            is Use.Specified -> false
         }
 
     /** Whether [use] is written in the module it names, so it reaches that module's definitions as a local call does. */

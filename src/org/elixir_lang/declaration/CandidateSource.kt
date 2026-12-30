@@ -787,11 +787,16 @@ sealed class Use {
     ) : Use()
 
     /**
-     * A HEEx component [tag] named [name], used as a call of one argument from [entrance]: the view's Elixir root, or a
-     * module a remote tag's alias names.
+     * A HEEx component [tag] named [name], used as a call of one argument written at [place] in its template's Elixir: a
+     * local call, or a remote one of the module [alias], as written in the tag, names.
      */
     @ConsistentCopyVisibility
-    data class Tag internal constructor(val tag: XmlTag, val entrance: PsiElement, val name: String) : Use() {
+    data class Tag internal constructor(
+        val tag: XmlTag,
+        val place: PsiElement,
+        val alias: String?,
+        val name: String,
+    ) : Use() {
         override val arity: Int get() = 1
     }
 
@@ -816,9 +821,9 @@ sealed class Use {
         /** What Phoenix applies a route's action to: the `conn` and its params. */
         private const val ACTION_ARITY = 2
 
-        /** The use of the component a HEEx [tag] named [name] names, from [entrance]. */
+        /** The use of the component a HEEx [tag], written at [place], names: [name], after [alias] where it writes one. */
         @RequiresReadLock
-        fun tag(tag: XmlTag, entrance: PsiElement, name: String): Tag = Tag(tag, entrance, name)
+        fun tag(tag: XmlTag, place: PsiElement, alias: String?, name: String): Tag = Tag(tag, place, alias, name)
 
         /**
          * The use of the function a link in [context] names, from [entrance], the one named [module] where that is

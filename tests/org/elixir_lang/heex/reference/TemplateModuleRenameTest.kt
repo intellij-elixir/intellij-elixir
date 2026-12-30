@@ -20,6 +20,23 @@ class TemplateModuleRenameTest : TemplateModuleTestCase() {
         assertConflicts(page("alias One.Two.Three", template) + three())
     }
 
+    fun testAnotherAliasOfTheTemplateHasTheName() {
+        val alias = "<% alias One.Two.Three %>"
+        val template = "{Three.name()}<Three.show>c</Three.show>"
+        val through = "`Four` names One.Four here, through `alias One.Four`"
+
+        assertConflicts(
+            page("", "$alias<% alias One.Four %>$template") + three(),
+            "page_live.ex:3:Three: $through",
+            "page_live.ex:3:Three: $through",
+            "page_live.ex:3:Three: $through",
+            "page_live.html.heex:1:Three: $through",
+            "page_live.html.heex:1:Three: $through",
+            "page_live.html.heex:1:Three: $through",
+        )
+        assertConflicts(page("", "$alias$template") + three())
+    }
+
     fun testAModuleOfItsOwnUnderAPlainAlias() {
         val files = page("alias MyApp.Accounts", CHILD) + accounts() + ("lib/user.ex" to component("MyApp.Accounts.User"))
 

@@ -903,9 +903,9 @@ internal object ElixirUsageQueries {
             if (tag.offsetInName !in lastSegment..<chain.length) return null
             if ('.' !in chain && tag.boundHead() != null) return null
             if (HeexComponentResolver.resolveModules(tag.tag, chain).none { ModuleReference.symbol(it) == symbol }) return null
-            val template = HeexComponentResolver.elixirRoot(tag.tag) ?: return null
-            val named = LexicalAliases.named(template, chain)
-            val head = NameHead.of(template, chain, symbol.shownName, isNamed(symbol, named) && named?.aliased == true)
+            val place = HeexComponentResolver.place(tag.tag) ?: return null
+            val named = LexicalAliases.named(place, chain)
+            val head = NameHead.of(place, chain, symbol.shownName, isNamed(symbol, named) && named?.aliased == true)
 
             return ElixirPsiUsage.create(
                 tag.name,
@@ -1028,12 +1028,12 @@ internal object ElixirUsageQueries {
         private fun tag(tag: ComponentTag, symbol: ModuleSymbol): NameUnder? {
             val chain = (tag.component as? ComponentTagName.Remote)?.aliasChain ?: return null
             if (tag.offsetInName >= chain.length) return null
-            val template = HeexComponentResolver.elixirRoot(tag.tag) ?: return null
-            val module = LexicalAliases.named(template, chain)?.module ?: return null
+            val place = HeexComponentResolver.place(tag.tag) ?: return null
+            val module = LexicalAliases.named(place, chain)?.module ?: return null
             if (!RenamedModules.concerns(modules.renamed, module)) return null
-            val inFile = modules.at(template).with(module, template)
+            val inFile = modules.at(place.containingFile as? ElixirFile ?: return null).with(module, place)
 
-            return inFile.written(template, chain)?.let { nameUnder(tag.name, chain.length, it, inFile, symbol) }
+            return inFile.written(place, chain)?.let { nameUnder(tag.name, chain.length, it, inFile, symbol) }
         }
 
         /** The usage of the name that is the first [length] characters of [element], which is [written]. */
@@ -1146,7 +1146,7 @@ internal object ElixirUsageQueries {
         fun boundHead(): AliasSymbol? {
             val head = (component as? ComponentTagName.Remote)?.aliasChain?.substringBefore('.') ?: return null
 
-            return HeexComponentResolver.elixirRoot(tag)?.let { AliasSymbol.usedInTag(it, head) }
+            return HeexComponentResolver.place(tag)?.let { AliasSymbol.usedInTag(it, head) }
         }
     }
 

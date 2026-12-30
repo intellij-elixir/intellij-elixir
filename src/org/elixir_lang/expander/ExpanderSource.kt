@@ -201,7 +201,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             is Use.Specified -> use.head
             is Use.Remote -> use.atom
             is Use.Link -> reads.linkedFrom(use) ?: sourceAt(use.context)
-            is Use.Tag -> use.tag
+            is Use.Tag -> use.place
         }
 
     /** Where code or docs at [element] are written: in a `.beam`, its decompiled source. */

@@ -112,9 +112,12 @@ object LegacyWalkSource : CandidateSource {
                 walk(use.modular, use.name, use.arity, incompleteCode)
                     .flatMap { found(it, use, remote) }
                     .filter { it.candidate.reach == Reach.OWN }
-            // A tag names what is reached from its entrance, imported or not.
-            is Use.Tag -> walk(use.entrance, use.name, use.arity, incompleteCode).flatMap { found(it, use, remote) }
-            // A link names what is reached from its entrance, as a tag does.
+            // A tag names what is reached from where it is, or from the module its alias names, imported or not.
+            is Use.Tag ->
+                (use.alias?.let { modulars(use.place, it) } ?: listOf(use.place))
+                    .flatMap { entrance -> walk(entrance, use.name, use.arity, incompleteCode) }
+                    .flatMap { found(it, use, remote) }
+            // A link names what is reached from its entrance.
             is Use.Link ->
                 use.entrance?.let { walk(it, use.name, use.arity, incompleteCode) }.orEmpty().flatMap { found(it, use, remote) }
             is Use.Remote ->
@@ -393,6 +396,14 @@ object LegacyWalkSource : CandidateSource {
             is CompletionPosition.DefinitionHead -> emptyList()
         }
     }
+
+    /** The source modules [alias], as a tag at [place] writes it, names. */
+    @RequiresReadLock
+    private fun modulars(place: PsiElement, alias: String): List<PsiElement> =
+        ModuleResolver.resolve(place, alias, false)
+            .filter { it.isValidResult }
+            .mapNotNull { it.element }
+            .filter { it is Call && Stub.isModular(it) }
 
     @RequiresReadLock
     override fun writtenNames(call: Call): List<WrittenName> = emptyList()

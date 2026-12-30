@@ -132,10 +132,10 @@ class AliasSymbol(
             return LexicalAliases.asValueBinding(head)?.stripAccessExpression()?.let(::declaredBy)?.let { head to it }
         }
 
-        /** The Symbol of the `as:` that binds [head], the head of a component tag's name in [template]. */
+        /** The Symbol of the `as:` that binds [head], the head of the name of a component tag at [place]. */
         @RequiresReadLock
-        fun usedInTag(template: ElixirFile, head: String): AliasSymbol? =
-            LexicalAliases.named(template, head)?.asValue?.stripAccessExpression()?.let(::declaredBy)
+        fun usedInTag(place: PsiElement, head: String): AliasSymbol? =
+            LexicalAliases.named(place, head)?.asValue?.stripAccessExpression()?.let(::declaredBy)
 
         /**
          * The declarations of the module the `alias` or `require` names whose `as:` value holds [element], read through

@@ -26,7 +26,7 @@ abstract class HeexShopTestCase : DemoTemplateTestCase() {
         shop(on) ?: return null
 
         return rows.joinToString("\n") { row ->
-            val (sigil, file) = Host.entries.map { host -> opened(row, host).let { ask(host) } }
+            val (sigil, file) = Host.entries.map { host -> opened(row, host).let { ask(host) }.withOwnModule() }
 
             if (sigil == file) "${row.id}: $sigil" else "${row.id} ~H: $sigil\n${row.id} file: $file"
         }
@@ -45,10 +45,23 @@ abstract class HeexShopTestCase : DemoTemplateTestCase() {
         return Unit
     }
 
-    /** Writes [row]'s module, and its template in [host], and opens the one that holds the markup at its caret; gives the module's path. */
-    protected fun opened(row: Row, host: Host): String {
+    /** The name of the last module [written] wrote as `own.ex`, where another's is `own1.ex`, by its number. */
+    protected fun String.withOwnModule(): String = replace("own$modules.ex", "own.ex")
+
+    /** Writes [row]'s module as [written] does, and opens the file that holds its markup at the caret. */
+    protected fun opened(row: Row, host: Host) {
+        val module = written(row, host)
+
+        when (host) {
+            Host.SIGIL -> caretIn(module, row.shape.replace("\n", "\n    "))
+            Host.FILE -> caretIn("${module.removeSuffix(".ex")}/page.html.heex", row.shape)
+        }
+    }
+
+    /** Writes [row]'s module, and its template in [host], and gives the module's path. */
+    protected fun written(row: Row, host: Host): String {
         val directory = "lib/shop/m${++modules}"
-        val module = "$directory/own.ex"
+        val module = "$directory/own$modules.ex"
         val head = "defmodule Shop.M$modules do\n  use DemoWeb, :html\n${row.before}"
         val markup = row.shape.replace("<caret>", "")
         if ("own_parts" in row.before) {
@@ -56,14 +69,11 @@ abstract class HeexShopTestCase : DemoTemplateTestCase() {
         }
 
         when (host) {
-            Host.SIGIL -> {
+            Host.SIGIL ->
                 demoFile(module, "$head  def page(assigns) do\n    ~H\"\"\"\n    ${markup.replace("\n", "\n    ")}\n    \"\"\"\n  end\nend\n")
-                caretIn(module, row.shape.replace("\n", "\n    "))
-            }
             Host.FILE -> {
-                demoFile(module, "$head  embed_templates \"own/*\"\nend\n")
-                demoFile("$directory/own/page.html.heex", markup)
-                caretIn("$directory/own/page.html.heex", row.shape)
+                demoFile(module, "$head  embed_templates \"own$modules/*\"\nend\n")
+                demoFile("${module.removeSuffix(".ex")}/page.html.heex", markup)
             }
         }
 

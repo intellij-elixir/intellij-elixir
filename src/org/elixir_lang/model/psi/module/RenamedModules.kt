@@ -72,12 +72,12 @@ internal class RenamedModules(val renamed: String, private val moves: Map<String
         return head?.takeIf { isWritten(it, moves) }?.let { Written(it, named.module, moves) }
     }
 
-    /** [written] of the name [chain] in the markup of [template]. */
+    /** [written] of the name [chain] in a template's markup at [place]. */
     @RequiresReadLock
-    fun written(template: ElixirFile, chain: String): Written? {
-        val named = LexicalAliases.named(template, chain) ?: return null
+    fun written(place: PsiElement, chain: String): Written? {
+        val named = LexicalAliases.named(place, chain) ?: return null
         val moves = moves[named.module] ?: return null
-        val head = NameHead.of(template, chain, ModuleName.indexName(named.module), named.aliased)
+        val head = NameHead.of(place, chain, ModuleName.indexName(named.module), named.aliased)
 
         return head.takeIf { isWritten(it, moves) }?.let { Written(it, named.module, moves) }
     }
