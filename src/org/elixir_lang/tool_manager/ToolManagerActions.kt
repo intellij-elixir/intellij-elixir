@@ -83,7 +83,6 @@ internal data class ToolManagerActions(
                     unreadable = unreadable,
                 )
             }
-            // With no pins it says nothing, and a notice on screen would be replaced by one that reads the same.
             val manager = actions.pins.values.firstOrNull()?.toolManagerName ?: return actions.copy(use = ToolManagerUse.None)
             val rootPins = pinned.filterValues { pins -> pins.any { it.toolManagerName == manager } }.keys.mapNotNull { module ->
                 SdkConditions.rootGiven(module, roots, actions.pins.keys)?.let { module to actions.pins.getValue(it) }

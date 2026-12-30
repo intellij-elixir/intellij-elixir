@@ -2911,6 +2911,136 @@ class SdkNoticesTest : HeavyTestCase() {
         assertEquals("notices posted", 1, pins().size)
     }
 
+    /** Puts the one of [notices] on screen, runs [change] and [scan], and asserts that it stays with nothing else posted. */
+    private fun assertStaysOnScreenOver(
+        notices: () -> List<Notification>,
+        scan: () -> Unit = ::rescanPins,
+        change: () -> Unit,
+    ): Notification {
+        val notice = notices().single()
+        onScreen(notice)
+
+        change()
+        scan()
+
+        assertFalse("the notice stays", notice.isExpired)
+        assertEquals("notices posted", listOf(notice), notices())
+        return notice
+    }
+
+    fun testAnOpenElixirSdkNotValidStaysWhilePinsThatReadTheSameChangeAndConfiguresFromTheNewOnes() {
+        val old = mise.offeredPins()
+        val new = mise.success(ToolEntry("1.16.2-otp-27", elixirInstall("1.16.2", "27"), true), old.versions.erlang)
+        mise.answer = { old }
+        val hub = elixirModule("hub")
+        toolManagerRoot(hub)
+        rescanPins()
+
+        val notice = assertStaysOnScreenOver(::posted) { mise.answer = { new } }
+
+        assertPutsOn(listOf(hub), new.versions, { click(notice, CONFIGURE_FROM_MISE, project) })
+    }
+
+    fun testAnOpenPermissionNoticeStaysOnceItsFirstModuleGoesAndTrustsInAnothersFolder() {
+        val parent = tempDir.createVirtualDir()
+        val config = parent.toNioPath().resolve("mise.toml")
+        val (alpha, beta) = listOf("alpha", "beta").map { name ->
+            elixirModule(name).also {
+                on(it, paired("$name's").first)
+                PsiTestUtil.addContentRoot(it, VfsTestUtil.createDir(parent, name))
+            }
+        }
+        mise.answer = { mise.untrustedConfig(config) }
+        rescanPins()
+
+        val notice = assertStaysOnScreenOver(::pins) {
+            WriteAction.runAndWait<Throwable> { ModuleManager.getInstance(project).disposeModule(alpha) }
+        }
+        click(notice, TRUST, project)
+
+        SdkFixtures.waitUntil("the config is trusted") { mise.trusted.isNotEmpty() }
+        assertEquals(listOf(folderPath(beta) to "$config"), mise.trusted)
+    }
+
+    private fun folderPath(module: Module): Path = ModuleRootManager.getInstance(module).contentRoots.single().toNioPath()
+
+    fun testAnOpenDriftStaysForAnotherSdkOfTheSameVersionsAndDontWarnQuietsIt() {
+        mise.pinsTheOffer()
+        val hub = drifting("hub")
+        rescanPins()
+
+        val notice = assertStaysOnScreenOver(::pins) { on(hub, unpinned("Other")) }
+        click(notice, DONT_WARN_DIFFERENCE, project)
+        rescanPins()
+
+        assertEquals(emptyList<Shown>(), drifts())
+        assertEquals("its banner reads this", emptyMap<String, Any>(), project.service<ProjectSdkConditions>().latest.value!!.drift)
+    }
+
+    fun testAnOpenOtpMismatchStaysOnceAnotherModuleHasItAndAsksForBoth() {
+        val (mismatched, _) = otpMismatched()
+        val hub = elixirModule("hub").also { on(it, mismatched) }
+        rescan()
+
+        var alpha: Module? = null
+        val notice = assertStaysOnScreenOver(::posted, scan = { rescan() }) { alpha = elixirModule("alpha").also { on(it, mismatched) } }
+        click(notice, CHOOSE_ELIXIR_SDK, project)
+
+        assertEquals(listOf(listOf(alpha, hub)), chooser.chooserAsked)
+    }
+
+    fun testAClosedOtpMismatchIsToldAgainOnceAnotherModuleHasIt() {
+        val (mismatched, _) = otpMismatched()
+        on(elixirModule("hub"), mismatched)
+        rescan()
+        posted().single().expire()
+
+        on(elixirModule("alpha"), mismatched)
+        rescan()
+
+        assertEquals(listOf(OTP_VERSION_MISMATCH), shown().map(Shown::title))
+        assertEquals("told again", 2, posted().size)
+    }
+
+    fun testAnOpenPermissionNoticeIsReplacedByOneForAnotherConfigOfTheSameName() {
+        mise.refusesUntilTrusted()
+        val (first, second) = listOf("one", "two").map { name ->
+            VfsTestUtil.createDir(tempDir.createVirtualDir(), "hub").also { folder ->
+                PsiTestUtil.addContentRoot(elixirModule(name).also { on(it, paired("$name's").first) }, folder)
+            }
+        }
+        rescanPins()
+        val notice = pins().single()
+        assertEquals("precondition", refusedConfig(first), Shown(notice))
+        onScreen(notice)
+
+        // As `mise trust` in a terminal does.
+        mise.trusted += first.toNioPath() to first.toNioPath().resolve("mise.toml").toString()
+        rescanPins()
+        assertTrue("replaced", notice.isExpired)
+        assertEquals(listOf(refusedConfig(second)), drifts())
+        click(pins().last(), TRUST, project)
+
+        SdkFixtures.waitUntil("a config is trusted") { mise.trusted.size == 2 }
+        assertEquals(second.toNioPath().resolve("mise.toml").toString(), mise.trusted.last().second)
+    }
+
+    fun testTheTrustLinkOfAClosedElixirSdkNotValidTrustsNoOtherConfig() {
+        mise.refusesUntilTrusted()
+        val alphas = folderOf(elixirModule("alpha")).toNioPath()
+        folderOf(elixirModule("beta"))
+        rescanPins()
+        val closed = posted().single().also(Notification::expire)
+        val alphasConfig = alphas to alphas.resolve("mise.toml").toString()
+        mise.trusted += alphasConfig
+        rescanPins()
+
+        click(closed, TRUST, project)
+
+        SdkFixtures.waitUntil("the click trusts a config") { mise.trusted.size == 2 }
+        assertEquals(listOf(alphasConfig, alphasConfig), mise.trusted)
+    }
+
     fun testMixDepsSilencedStaySilentOnceTheProjectReopens() {
         val root = createTempDir("silenced").toPath()
         var opened = openProject(root)

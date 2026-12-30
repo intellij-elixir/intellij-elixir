@@ -397,7 +397,7 @@ internal fun toolManagerAnalysis(project: Project): ToolManagerAnalysisResult? =
  * or not; those that need a project are left out with no [project]. A tool manager's links, which can come later, lead,
  * so they never move the others in a banner; "Use <name>" is offered only without them. Each link acts, when clicked, on
  * the cause's notice [now]: a notification kept after its notice changed still holds the links made for the old one.
- * "Use <name>" acts on the SDK it names; one that trusts or opens a config, or quiets a difference, on what the user read.
+ * "Use <name>" acts on the SDK it names, and one that trusts a config on that config alone, which the user read.
  */
 internal fun linksOf(
     project: Project?,
@@ -423,7 +423,7 @@ internal fun linksOf(
         NoticeCause.ElixirSdkWarning -> listOfNotNull(project?.let { refresh(it) { now().members.filterIsInstance<String>() } })
         NoticeCause.ProjectStructureSuboptimal -> project?.let { listOf(reconfigureNow(it), dontAskAgain(it, cause)) }.orEmpty()
         NoticeCause.ToolManager -> listOf(openModuleSdks())
-        NoticeCause.PinDrift -> toolManager + listOfNotNull(choose, project?.let { dontWarn(it, notice) })
+        NoticeCause.PinDrift -> toolManager + listOfNotNull(choose, project?.let { dontWarn(it, notice.quiets) { now().quiets } })
         NoticeCause.ToolManagerConfigRefused, NoticeCause.ToolManagerConfigUnreadable ->
             toolManager + listOfNotNull(project?.let { dontAskAgain(it, cause) })
         NoticeCause.ToolManagerOffer -> project?.let { offerLinks(it, notice.offers) { now().offers } + dontAskAgain(it, cause) }.orEmpty()
@@ -455,14 +455,14 @@ private fun dontAskAgain(project: Project, cause: NoticeCause) =
     SdkLink(DontAskAgain.LABEL) { project.service<ProjectSdkConditions>().dontAskAgain(cause) }
 
 /**
- * A link quieting what [notice] quiets in [project] when clicked, then scanning again; none when all it tells is what to
- * install. It keeps to the notice the user read.
+ * A link quieting the differences [now] gives in [project] when clicked, then scanning again, shown while there are
+ * [differences]: none when all the notice tells is what to install.
  */
-private fun dontWarn(project: Project, notice: Notice): SdkLink? {
-    val differences = notice.quiets.ifEmpty { return null }
+private fun dontWarn(project: Project, differences: List<PinDifference>, now: () -> List<PinDifference>): SdkLink? {
+    if (differences.isEmpty()) return null
 
     return SdkLink("Don't warn about this difference") {
-        project.service<QuietedDifferences>().quiet(differences)
+        project.service<QuietedDifferences>().quiet(now())
         project.service<ProjectSdkConditions>().request()
     }
 }
@@ -476,12 +476,9 @@ private fun refresh(project: Project, sdks: () -> List<String>) =
         project.service<ProjectSdkConditions>().request()
     }
 
-/**
- * The links of what [actions] offers, those that use, configure or open an unreadable config acting, when clicked, on what
- * [now] gives.
- */
+/** The links of what [actions] offers, acting, when clicked, on what [now] gives. */
 private fun toolManagerLinks(project: Project, actions: ToolManagerActions, now: () -> ToolManagerActions): List<SdkLink> =
-    pinLinks(project, actions) { now().linked } + actions.toTrust?.let { trustLinks(project, it) }.orEmpty() +
+    pinLinks(project, actions) { now().linked } + actions.toTrust?.let { trustLinks(project, it) { now().refused } }.orEmpty() +
         listOfNotNull(actions.unreadable.values.firstOrNull()?.let { openLink(project, it) { now().unreadable.values } })
 
 private fun pinLinks(
@@ -508,17 +505,20 @@ private fun offerLinks(
     }
 
 /**
- * The links that trust [refused] and open it. They keep to the config they were made for, which is the one the notice
- * names: the user must not trust another, unread.
+ * The links that trust [refused] and open it, from the folder [now] refuses that same config in, if it still does. They
+ * keep to the config they were made for, which is the one the notice names: the user must not trust another, unread.
  */
-private fun trustLinks(project: Project, refused: RefusedConfig): List<SdkLink> {
+private fun trustLinks(project: Project, refused: RefusedConfig, now: () -> List<RefusedConfig>): List<SdkLink> {
     val manager = BuiltInToolManagers.getInstance().named(refused.toolManagerName) ?: return emptyList()
-    val config = refused.config
     val trust = "Trust folder in ${manager.displayName}"
+    val latest = { now().find { it.config.path == refused.config.path } ?: refused }
 
     return listOfNotNull(
-        SdkLink(trust) { ToolManagerSdkCheckerService.getInstance(project).trust(manager, refused.folder, config, trust) },
-        refused.file?.let { file -> SdkLink("Open ${refused.nameIn(project)}") { open(project, file) } },
+        SdkLink(trust) {
+            val clicked = latest()
+            ToolManagerSdkCheckerService.getInstance(project).trust(manager, clicked.folder, clicked.config, trust)
+        },
+        refused.file?.let { file -> SdkLink("Open ${refused.nameIn(project)}") { open(project, latest().file ?: file) } },
     )
 }
 
@@ -713,29 +713,36 @@ private fun dontWarn(elixirSdk: String) =
     }
 
 /**
- * Tells each cause once per project session: a cause gaining a member is told again, dismissed or not; one that clears
- * is expired and forgotten, but for the tool managers' offer, which is told once; one whose config to trust is out of
- * date is told again, dismissed or not; one whose notice otherwise changes replaces it only while its balloon is on screen.
- * A pin drift dismissed for a module whose config then can't be read stays dismissed.
+ * Tells each cause once per project session. While its balloon is on screen, a notice that changes replaces it only when
+ * what it shows does ([Shown]); its links act on the latest. Dismissed, it is told again when its cause gains a member, or
+ * its config to trust is out of date. One whose cause clears is expired and forgotten, but for the tool managers' offer,
+ * which is told once. A pin drift dismissed for a module whose config then can't be read stays dismissed.
  */
 internal class SdkNotices(private val project: Project) {
     /**
-     * A cause's latest [notice], and the [notification] that told it, whose links are those of the notice it was [made] with;
-     * and the [dismissed] differences of modules whose config can't be read, which the notice leaves out meanwhile.
+     * A cause's latest [notice], and the [notification] that told it, which says what is [shown] and whose links are those of
+     * the notice it was [made] with; and the [dismissed] differences of modules whose config can't be read, which the
+     * notice leaves out meanwhile.
      */
     private class Told(
         val notice: Notice,
         val notification: Notification,
+        val shown: Shown,
         val dismissed: Set<PinDifference>,
         val made: Notice = notice,
     ) {
+        /** Its balloon is closed, timed out or was never shown. */
+        val isDismissed: Boolean get() = notification.balloon == null
+
+        /** This notification, kept for [now], or for no notice but the [dismissed] differences. */
+        fun keptFor(now: Notice, dismissed: Set<PinDifference>): Told = Told(now, notification, shown, dismissed, made)
+
         /** Whether each of [now]'s members was told, or is one of [dismissed]. */
         fun holds(now: Notice): Boolean = (notice.members + dismissed).containsAll(now.members)
 
         /** The differences the user has dismissed of [unreadable], the modules whose config can't be read. */
         fun dismissedOf(unreadable: Set<String>): Set<PinDifference> {
-            // Closed, timed out or never shown, it was dismissed.
-            val told = if (notification.balloon == null) notice.members.filterIsInstance<PinDifference>() else emptyList()
+            val told = if (isDismissed) notice.members.filterIsInstance<PinDifference>() else emptyList()
             return (dismissed + told).filterTo(mutableSetOf()) { it.module in unreadable }
         }
 
@@ -752,6 +759,30 @@ internal class SdkNotices(private val project: Project) {
         }
     }
 
+    /**
+     * What a notice's notification says and offers the user. The path of the config [toTrust] is here because two configs
+     * can have one short name.
+     */
+    private data class Shown(
+        val title: String,
+        val content: String,
+        val isWhole: Boolean,
+        val type: NotificationType,
+        val links: List<String>,
+        val toTrust: String?,
+    )
+
+    private fun shown(notice: Notice, links: List<SdkLink>): Shown =
+        Shown(
+            notice.title?.let(StringUtil::escapeXmlEntities) ?: notice.cause.title,
+            notice.body ?: notice.lines.joinToString("<br>", transform = StringUtil::escapeXmlEntities),
+            // A body's own markup cut short loses its end.
+            isWhole = notice.body != null,
+            notice.type,
+            links.map(SdkLink::label),
+            notice.toolManager.toTrust?.config?.path,
+        )
+
     private val told = mutableMapOf<NoticeCause, Told>()
 
     /**
@@ -766,20 +797,19 @@ internal class SdkNotices(private val project: Project) {
             val dismissed = old.dismissedOf(unreadable)
             old.notification.expire()
             when {
-                dismissed.isNotEmpty() -> told[cause] = Told(old.notice.copy(members = emptySet()), old.notification, dismissed, old.made)
+                dismissed.isNotEmpty() -> told[cause] = old.keptFor(old.notice.copy(members = emptySet()), dismissed)
                 cause != NoticeCause.ToolManagerOffer -> told -= cause
             }
         }
         for ((cause, notice) in now) {
             val old = told[cause]
             val dismissed = old?.dismissedOf(unreadable).orEmpty()
-            when {
-                old == null || !old.holds(notice) || old.isTrustOutOfDate(notice) -> tell(notice, old, dismissed)
-                // Closed, timed out or never shown, it was dismissed.
-                old.notice == notice || old.notification.balloon == null ->
-                    told[cause] = Told(notice, old.notification, dismissed, old.made)
-                else -> tell(notice, old, dismissed)
+            val isTold = when {
+                old == null -> false
+                old.isDismissed -> old.holds(notice) && !old.isTrustOutOfDate(notice)
+                else -> old.shown == shown(notice, linksOf(project, notice))
             }
+            if (old != null && isTold) told[cause] = old.keptFor(notice, dismissed) else tell(notice, old, dismissed)
         }
     }
 
@@ -815,17 +845,14 @@ internal class SdkNotices(private val project: Project) {
     private fun tell(notice: Notice, old: Told?, dismissed: Set<PinDifference>) {
         old?.notification?.expire()
         val group = notice.cause.title
-        val title = notice.title?.let(StringUtil::escapeXmlEntities) ?: group
+        val links = linksOf(project, notice, now = { told[notice.cause]?.notice ?: notice })
+        val shown = shown(notice, links)
         val notification =
-            if (notice.body == null) {
-                Notification(group, title, notice.lines.joinToString("<br>", transform = StringUtil::escapeXmlEntities), notice.type)
-            } else {
-                // Shown whole: a body's own markup cut short loses its end.
-                object : Notification(group, title, notice.body, notice.type), NotificationFullContent {}
-            }
+            if (shown.isWhole) object : Notification(group, shown.title, shown.content, shown.type), NotificationFullContent {}
+            else Notification(group, shown.title, shown.content, shown.type)
         notification.configureDoNotAskOption(notice.cause.doNotAskId, notice.cause.doNotAskId)
-        notification.setRemoveWhenExpired(true).addLinks(linksOf(project, notice, now = { told[notice.cause]?.notice ?: notice }))
-        told[notice.cause] = Told(notice, notification, dismissed)
+        notification.setRemoveWhenExpired(true).addLinks(links)
+        told[notice.cause] = Told(notice, notification, shown, dismissed)
         notification.notify(project)
     }
 
