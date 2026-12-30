@@ -91,18 +91,27 @@ internal object UseSymbols {
     /**
      * [links] name one Symbol of each definition the step gives them, at the arity [namedArity] picks: one for a definition
      * two of them reach, as at two arities its defaults give. Clauses of one function have equal Symbols, so none is dropped
-     * by its Symbol. Each is navigable only: no usage search lists the atom that makes such a link, so Find Usages and
-     * Rename don't start from one.
+     * by its Symbol. Each is navigable only, so Find Usages and Rename don't start from it, unless the usage search lists
+     * the atom that makes its link, as it does a route's action where its source knows the route.
      */
     @RequiresReadLock
-    fun of(links: List<Use.Link>): List<Symbol> =
-        navigable(links.flatMap { link -> step(link).map { it.found to namedArity(it.found, link.arity) } })
+    fun of(links: List<Use.Link>): List<Symbol> {
+        val (listed, unlisted) = links.partition { link ->
+            listsAtomOf(link) && sourceFor(Feature.FIND_USAGES_AND_RENAME).routeArguments(link.context).isNotEmpty()
+        }
 
-    /** The Symbols of each definition of [found], at the arity beside it, navigable only: one for each place Go To lands. */
+        return symbols(linked(unlisted)) { _, symbol -> NavigationOnlySymbol(symbol) } + markedSymbols(linked(listed), false)
+    }
+
+    /** Whether the usage search lists the atom that makes [use]: an MFA's, or one whose function is [applied][Use.Link.applied]. */
+    fun listsAtomOf(use: Use): Boolean = use is Use.Remote || use is Use.Link && use.applied
+
+    /** Each definition [links] reach, at the arity its link names it at: one for each place Go To lands. */
     @RequiresReadLock
-    fun navigable(found: List<Pair<Found, Int?>>): List<Symbol> =
-        // One clause of a macro may define functions of several modules, each named by an atom of its own.
-        markedSymbols(found.distinctBy { (each, _) -> each.element to each.head.namedBy }, false, ::NavigationOnlySymbol)
+    private fun linked(links: List<Use.Link>): List<Pair<Found, Int?>> =
+        links.flatMap { link -> step(link).map { it.found to namedArity(it.found, link.arity) } }
+            // One clause of a macro may define functions of several modules, each named by an atom of its own.
+            .distinctBy { (each, _) -> each.element to each.head.namedBy }
 
     /**
      * The arity a use at [arity] names [found]'s definition at: [arity] where the definition takes it, or where its arity

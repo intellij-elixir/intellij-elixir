@@ -7,6 +7,8 @@ import com.intellij.psi.search.GlobalSearchScope
 import org.elixir_lang.annotator.line
 import org.elixir_lang.code_insight.renameConflictsAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
+import org.elixir_lang.code_insight.renameTargetsAtCaret
+import org.elixir_lang.code_insight.searchTargetCountAtCaret
 import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaretInScope
 import org.elixir_lang.declaration.expanderSwitch
 import org.elixir_lang.model.psi.config.caret
@@ -24,6 +26,22 @@ class RouteUsagesTest : RouteReferenceTestCase() {
         ) { usagesIn(router, demoDeclaration(router, it)) }
     }
 
+    fun testFindUsagesOfAFunctionListsTheRoutesThatCallIt() {
+        val router = demo() ?: return
+
+        assertRows("""lib/demo_web/controllers/page_controller.ex, def <caret>home(conn, _params) do: 23 home""") {
+            usagesIn(router, demoDeclaration(router, it))
+        }
+    }
+
+    fun testFindUsagesOfAPlugDoesNotListTheAtomThatNamesIt() {
+        val router = demo() ?: return
+
+        assertRows("""lib/demo_web/user_auth.ex, def <caret>fetch_current_scope_for_user(conn, _opts) do: none""") {
+            usagesIn(router, demoDeclaration(router, it))
+        }
+    }
+
     /** An alias that several modules' routes are made of is a use of each. */
     fun testFindUsagesOfAModuleListsAnAliasSeveralRoutesAreMadeOf() {
         val router = loopRouter() ?: return
@@ -37,21 +55,41 @@ class RouteUsagesTest : RouteReferenceTestCase() {
         ) { usagesIn(router, callerDeclaration(it)) }
     }
 
+    /** An atom that several functions' routes are made of is a use of each, whatever a `live` route made of it goes to. */
+    fun testFindUsagesOfAFunctionListsAnAtomSeveralRoutesAreMadeOf() {
+        val router = loopRouter() ?: return
+
+        assertRows(
+            """
+            lib/one.ex, def <caret>index(conn, _params): 6 index
+            lib/two.ex, def <caret>index(conn, _params): 6 index
+            lib/mixed.ex, def <caret>show(conn, _params): 11 show
+            lib/mixed.ex, def <caret>one(conn, _params): 15 one
+            lib/mixed.ex, def <caret>two(conn, _params): 15 two
+            """
+        ) { usagesIn(router, callerDeclaration(it)) }
+    }
+
     /** A rename of one of the modules or functions a node is routed to would change what its other routes go to. */
     fun testRenameLeavesWhatAnotherRouteReadsAsSomethingElse() {
         val router = loopRouter() ?: return
-        val before = text(router)
 
-        for ((path, marked, newName) in listOf(
-            Triple("lib/one.ex", "defmodule OneWeb.<caret>Both do", "OneWeb.Renamed"),
-            Triple("lib/two.ex", "def <caret>index(conn, _params)", "renamed"),
-            Triple("lib/mixed.ex", "def <caret>show(conn, _params)", "renamed"),
-        )) {
-            myFixture.caret(path, marked)
+        assertRows(
+            """
+            lib/one.ex, defmodule OneWeb.<caret>Both do: left
+            lib/two.ex, def <caret>index(conn, _params): left
+            lib/mixed.ex, def <caret>show(conn, _params): left
+            """
+        ) {
+            val before = text(router)
+            val (file, marked) = callerDeclaration(it)
+            val newName = if ("defmodule" in marked) "OneWeb.Renamed" else "renamed"
+            myFixture.caret(file, marked)
             myFixture.renameTargetAtCaret(newName)
+            FileDocumentManager.getInstance().saveAllDocuments()
+            assertTrue("$it is renamed", newName in text(file))
 
-            assertTrue("$path declares $newName", newName in myFixture.file.text)
-            assertEquals("$marked to $newName", before, text(router))
+            if (text(router) == before) "left" else "rewritten"
         }
     }
 
@@ -313,6 +351,51 @@ class RouteUsagesTest : RouteReferenceTestCase() {
         )
     }
 
+    fun testRenamingAFunctionRewritesTheRoutesThatCallIt() {
+        val router = actionsRouter() ?: return
+
+        myFixture.caret("lib/actions.ex", "def <caret>home(conn, _params)")
+        myFixture.renameTargetAtCaret("index")
+
+        assertEquals(
+            """
+            get "/", ActionsController, :index
+            get "/quoted", ActionsController, :"index"
+            for action <- [:index, :other] do
+            """.trimIndent(),
+            text(router).lines().map(String::trim).filter { "index" in it || "home" in it }.joinToString("\n"),
+        )
+    }
+
+    /** What an atom names is what Find Usages and Rename start from, and only a controller's function is found from its atom. */
+    fun testAnActionStartsFindUsagesAndRenameOfEachFunctionItNames() {
+        val router = actionsRouter() ?: return
+
+        assertRows(
+            """
+            get "/", ActionsController, :<caret>home: 1 search, 1 rename
+            get "/missing", ActionsController, :<caret>missing: 0 search, 0 rename
+            get "/one", ActionsController, :<caret>one: 0 search, 0 rename
+            live "/live", ActionsLive, :<caret>edit: 0 search, 0 rename
+            plug :<caret>local: 0 search, 0 rename
+            """
+        ) {
+            myFixture.caret(router, it)
+
+            "${myFixture.searchTargetCountAtCaret()} search, ${myFixture.renameTargetsAtCaret().size} rename"
+        }
+    }
+
+    fun testRenamingAFunctionFromAnActionThatNamesItRewritesBoth() {
+        val router = actionsRouter() ?: return
+
+        myFixture.caret(router, """get "/", ActionsController, :<caret>home""")
+        myFixture.renameTargetAtCaret("index")
+
+        assertTrue(text(router), """get "/", ActionsController, :index""" in text(router))
+        assertTrue("def index(conn, _params), do: conn" in text(myFixture.findFileInTempDir("lib/actions.ex")))
+    }
+
     /** The demo's router, the expansion answering every feature; `null` on a leg other than its lock's. */
     private fun demo(): VirtualFile? =
         router(DEMO_ROUTER)?.also {
@@ -357,6 +440,46 @@ class RouteUsagesTest : RouteReferenceTestCase() {
               for action <- [:one, :two] do
                 get "/#{action}", Mixed, action
               end
+            end
+            """
+        ).virtualFile
+    }
+
+    private fun actionsRouter(): VirtualFile? {
+        demo() ?: return null
+        caller(
+            """
+            defmodule ActionsController do
+              def home(conn, _params), do: conn
+              def other(conn, _params), do: conn
+              def one(conn), do: conn
+            end
+            """,
+            "lib/actions.ex",
+        )
+        caller("defmodule ActionsLive do\n  def mount(_params, _session, socket), do: {:ok, socket}\nend", "lib/actions_live.ex")
+
+        return caller(
+            """
+            defmodule ActionsRouter do
+              use Phoenix.Router, helpers: false
+              import Phoenix.LiveView.Router
+
+              pipeline :browser do
+                plug :local
+              end
+
+              get "/", ActionsController, :home
+              get "/quoted", ActionsController, :"home"
+              get "/missing", ActionsController, :missing
+              get "/one", ActionsController, :one
+              live "/live", ActionsLive, :edit
+
+              for action <- [:home, :other] do
+                get "/#{action}", ActionsController, action
+              end
+
+              def local(conn, _opts), do: conn
             end
             """
         ).virtualFile

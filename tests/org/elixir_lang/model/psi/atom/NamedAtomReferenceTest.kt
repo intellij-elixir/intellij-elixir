@@ -344,7 +344,6 @@ class NamedAtomReferenceTest : NamedAtomTestCase() {
         assertEquals("found 0, expanded []", "found ${found.size}, expanded $runs")
     }
 
-    /** No usage search lists a named atom, so a rename from it, or of the function, would leave one of them as it was. */
     fun testANamedAtomStartsNeitherFindUsagesNorRename() {
         assertStartsNothing(
             demo(DEMO_ROUTER),
