@@ -76,6 +76,7 @@ class SetNameTest : PlatformTestCase() {
 
     fun testRenamingAModuleDeclaredAbsolutelyKeepsItAbsolute() {
         assertRenamed("defmodule Elixir.Foo do\nend\n", "defmodule", "Bar", "defmodule Elixir.Bar do\nend\n")
+        assertRenamed("defmodule Elixir . Foo do\nend\n", "defmodule", "Bar", "defmodule Elixir.Bar do\nend\n")
     }
 
     fun testRenamingAnAttributeRegisteredByAnAliasAtomKeepsItAnAtom() {

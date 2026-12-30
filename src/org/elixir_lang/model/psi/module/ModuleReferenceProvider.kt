@@ -63,10 +63,12 @@ internal fun segmentRange(node: QualifiableAlias): TextRange = segment(node).tex
 
 private fun segment(node: QualifiableAlias): PsiElement = (node as? QualifiedAlias)?.getAlias() ?: node
 
-/** The name [alias] writes, without the space Elixir allows around its dots: `B.C` for `B . C`. */
+/** The text of [name], an alias's without the space Elixir allows around its dots: `B.C` for `B . C`. */
 @RequiresReadLock
-internal fun writtenName(alias: QualifiableAlias): String {
-    val nodes = chainNodes(alias)
+internal fun writtenName(name: PsiElement): String {
+    if (name !is QualifiableAlias) return name.text
+
+    val nodes = chainNodes(name)
     val qualifier = (nodes.last() as? QualifiedAlias)?.qualifier()
 
     return (listOfNotNull(qualifier) + nodes.asReversed().map(::segment)).joinToString(".") { it.text }

@@ -201,7 +201,7 @@ class ModuleSymbol(
                 shownName,
                 targetName,
                 CanonicallyNamedImpl.nestingIdentity(call),
-                nameElement.text
+                writtenName(nameElement)
             )
         }
 
@@ -232,7 +232,7 @@ class ModuleSymbol(
             enclosing: String?
         ): ModuleSymbol? {
             val modular = declaring(file, range)
-            val declarationText = modular?.let(::moduleNameElement)?.text ?: textOf(file, range)
+            val declarationText = modular?.let(::moduleNameElement)?.let(::writtenName) ?: textOf(file, range)
 
             return OwnIdentity.restored(moduleName) { modular?.let(CanonicallyNamedImpl::identity) }
                 ?.let { ModuleSymbol(file, range, it, shownName, targetName, enclosing, declarationText) }
