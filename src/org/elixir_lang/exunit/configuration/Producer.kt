@@ -4,9 +4,7 @@ import com.intellij.execution.actions.ConfigurationContext
 import com.intellij.execution.actions.LazyRunConfigurationProducer
 import com.intellij.execution.configurations.ConfigurationFactory
 import com.intellij.ide.projectView.impl.ProjectRootsUtil
-import com.intellij.openapi.module.ModuleUtilCore
 import com.intellij.openapi.progress.ProgressManager
-import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.util.Ref
 import com.intellij.psi.*
 import com.intellij.util.concurrency.annotations.RequiresReadLock
@@ -21,9 +19,6 @@ import org.elixir_lang.mix.TestFinder
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.run.ContextPath
-import org.elixir_lang.sdk.elixir.ElixirSdkLookup
-import org.elixir_lang.sdk.elixir.Type
-import org.elixir_lang.sdk.elixir.sdk
 
 internal class MixExUnitRunConfigurationProducer :
     LazyRunConfigurationProducer<Configuration>() {
@@ -125,17 +120,7 @@ private fun setupConfigurationFromContextImpl(
 ): Boolean =
     when (psiElement) {
         is PsiDirectory -> {
-            val module = ModuleUtilCore.findModuleForPsiElement(psiElement)
-            val sdk = if (module != null) {
-                ElixirSdkLookup.resolve(module).sdk
-            } else {
-                val projectRootManager = ProjectRootManager.getInstance(psiElement.project)
-                projectRootManager.projectSdk
-            }
-            val sdkTypeId = sdk?.sdkType
-
-            if ((sdkTypeId == null || sdkTypeId == Type.instance) &&
-                ProjectRootsUtil.isInTestSource(psiElement.virtualFile, psiElement.project) &&
+            if (ProjectRootsUtil.isInTestSource(psiElement.virtualFile, psiElement.project) &&
                 Test.containsTestFile(psiElement)
             ) {
                 val basePath = psiElement.project.basePath
