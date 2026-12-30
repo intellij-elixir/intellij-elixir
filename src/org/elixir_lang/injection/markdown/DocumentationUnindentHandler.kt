@@ -37,7 +37,7 @@ internal class DocumentationUnindentHandler(private val next: EditorActionHandle
             e
         }
 
-        if (documentationLeftOfItsClosingIndent(project, host, recorded.linesWithChangedIndent()) == null) {
+        if (!documentationLeftOfItsClosingIndent(project, host, recorded.linesWithChangedIndent())) {
             thrown?.let { throw it }
             return
         }

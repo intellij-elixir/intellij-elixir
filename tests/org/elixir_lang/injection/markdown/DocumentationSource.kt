@@ -1,6 +1,8 @@
 package org.elixir_lang.injection.markdown
 
 import com.intellij.application.options.CodeStyle
+import com.intellij.codeInsight.CodeInsightSettings
+import com.intellij.codeInsight.editorActions.SmartBackspaceMode
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.actionSystem.IdeActions
 import com.intellij.openapi.application.ApplicationInfo
@@ -20,6 +22,21 @@ import org.intellij.plugins.markdown.settings.MarkdownCodeInsightSettings
 /** Whether the platform, and so its Markdown plugin, is 2026.3 or later. */
 internal val isPlatform263OrLater: Boolean
     get() = ApplicationInfo.getInstance().build.baselineVersion >= 263
+
+/** Runs [test] with Unindent on Backspace set to [mode]. */
+internal fun withBackspaceMode(mode: SmartBackspaceMode, test: () -> Unit) {
+    val settings = CodeInsightSettings.getInstance()
+    // `CodeInsightSettings.runWithTemporarySettings` leaves the Backspace mode changed when it began at the default
+    val before = settings.backspaceMode
+
+    settings.backspaceMode = mode
+
+    try {
+        test()
+    } finally {
+        settings.backspaceMode = before
+    }
+}
 
 /** When a row is compared with the `.md` file instead of its pinned text. */
 internal enum class AsMarkdown {

@@ -44054,7 +44054,7 @@ list-nested/@doc """/4/first/opening/backspace@0.inside/defaults	editing=agree
 list-nested/@doc """/4/first/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>* one]	editing.md=<caret>* one\n  * two\n    * three\n\nSecond.\n
 list-nested/@doc """/4/first/opening/backspace@1.end/defaults	editing=agree
 list-nested/@doc """/4/first/opening/backspace@1.inside/defaults	editing=agree
-list-nested/@doc """/4/first/opening/backspace@1.start/defaults	editing.documentation=* one\n  <caret>* two\n    * three\n\nSecond.\n	editing.md=* one\n<caret>* two\n  * three\n\nSecond.\n
+list-nested/@doc """/4/first/opening/backspace@1.start/defaults	editing=agree
 list-nested/@doc """/4/first/opening/backspace@2.end/defaults	editing=agree
 list-nested/@doc """/4/first/opening/backspace@2.inside/defaults	editing=agree
 list-nested/@doc """/4/first/opening/backspace@2.start/defaults	editing=agree

@@ -1,6 +1,5 @@
 package org.elixir_lang.injection.markdown
 
-import com.intellij.codeInsight.CodeInsightSettings
 import com.intellij.codeInsight.editorActions.SmartBackspaceMode
 import com.intellij.openapi.actionSystem.IdeActions
 import com.intellij.psi.PsiDocumentManager
@@ -23,6 +22,13 @@ class DocumentationBackspaceTest : PlatformTestCase() {
     fun testBeforeADeeperContinuationLine() = assertBackspace(listOf("* item", "    <caret>more"))
 
     fun testBeforeANestedItem() = assertBackspace(listOf("* item", "  <caret>* nested"))
+
+    fun testBeforeANestedItemUnderAnItemAfterAnInterpolation() =
+        assertBackspaceAfterAnInterpolation(listOf("* item", "  <caret>* nested", "    * deeper"))
+
+    // At closing indent 2 the press writes the closing indent's column, so it leaves no line to move
+    fun testBeforeATabIndentedItemAfterAnInterpolation() =
+        assertBackspaceAfterAnInterpolation(listOf("* item", "\t<caret>* nested"), closings = listOf(4))
 
     fun testOnABlankLineAfterAnItem() =
         assertBackspace(listOf("* item", "  <caret>"), string = Pinned("* item", " <caret>"))
@@ -64,6 +70,13 @@ class DocumentationBackspaceTest : PlatformTestCase() {
 
     fun testBeforeTextAfterTextWithBackspaceToTheNearestIndent() =
         withBackspaceMode(SmartBackspaceMode.INDENT) { assertBackspace(listOf("Text.", "<caret>More.")) }
+
+    fun testBeforeADeeperLineWithBackspaceToTheNearestIndent() = withBackspaceMode(SmartBackspaceMode.INDENT) {
+        assertBackspaceAtEachClosing(closings = CLOSINGS + 6) { closing ->
+            documentationSource(indented(listOf("Text.", "", "  <caret>More."), closing), closing) to
+                documentationSource(indented(listOf("Text.", "", "<caret>More."), closing), closing)
+        }
+    }
 
     fun testBeforeAnItemAfterABlankLineWithoutSmartBackspace() =
         withBackspaceMode(SmartBackspaceMode.OFF) { assertBackspace(listOf("Text.", "", "<caret>- one")) }
@@ -248,12 +261,28 @@ class DocumentationBackspaceTest : PlatformTestCase() {
         }
     }
 
-    /** Asserts that Backspace in each closing indent's source gives its wanted text, on each of [paths]. */
+    /**
+     * Asserts that Backspace in documentation of [lines] with an interpolation before the first gives what a `.md` file of
+     * [lines] does. The interpolation hides that line's indent, so the window holds it at column 0, and Markdown's list
+     * unindent takes the lines below it further left than in the `.md` file.
+     */
+    private fun assertBackspaceAfterAnInterpolation(lines: List<String>, closings: List<Int> = CLOSINGS) {
+        val markdown = myFixture.textAfterInMarkdown("\b", lines).split("\n")
+        val after = { text: List<String> -> listOf("#{1}" + text.first()) + text.drop(1) }
+
+        assertBackspaceAtEachClosing(closings = closings) { closing ->
+            documentationSource(indented(after(lines), closing), closing) to
+                documentationSource(indentedInEditor(after(markdown), closing), closing)
+        }
+    }
+
+    /** Asserts that Backspace in each of [closings]' source gives its wanted text, on each of [paths]. */
     private fun assertBackspaceAtEachClosing(
         paths: List<Path> = Path.entries,
+        closings: List<Int> = CLOSINGS,
         sourceAndWanted: (closing: Int) -> Pair<String, String>
     ) = assertNoProblems {
-        for (closing in CLOSINGS) {
+        for (closing in closings) {
             val (source, wanted) = sourceAndWanted(closing)
 
             for (path in paths) {
@@ -286,20 +315,6 @@ class DocumentationBackspaceTest : PlatformTestCase() {
     /** A `@doc` heredoc closed at column [closing] that a `# language=eex` comment makes an EEx template. */
     private fun eexDocumentationSource(lines: List<String>, closing: Int): String =
         documentationSource(lines, closing, attribute = COMMENTED_DOC)
-
-    // `CodeInsightSettings.runWithTemporarySettings` leaves the Backspace mode changed when it began at the default
-    private fun withBackspaceMode(mode: SmartBackspaceMode, test: () -> Unit) {
-        val settings = CodeInsightSettings.getInstance()
-        val before = settings.backspaceMode
-
-        settings.backspaceMode = mode
-
-        try {
-            test()
-        } finally {
-            settings.backspaceMode = before
-        }
-    }
 
     /** The host's text and caret after a Backspace in [source]. */
     private fun afterBackspace(path: Path, source: String): String {

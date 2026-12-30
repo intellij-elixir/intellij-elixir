@@ -1,5 +1,6 @@
 package org.elixir_lang.injection
 
+import com.intellij.codeInsight.editorActions.SmartBackspaceMode
 import com.intellij.injected.editor.EditorWindow
 import com.intellij.openapi.actionSystem.IdeActions
 import com.intellij.openapi.editor.impl.EditorImpl
@@ -17,6 +18,7 @@ import org.elixir_lang.injection.markdown.compare
 import org.elixir_lang.injection.markdown.functionHeredocSource
 import org.elixir_lang.injection.markdown.perform
 import org.elixir_lang.injection.markdown.performOnHost
+import org.elixir_lang.injection.markdown.withBackspaceMode
 import org.elixir_lang.injection.markdown.withWrapMargin
 
 /**
@@ -184,6 +186,29 @@ class TemplateSigilEnterTest : PlatformTestCase() {
                             "$sigil, $path, closing indent $closing, ${row.name}",
                             source(row.wanted(" ".repeat(closing))),
                             after(source(row.before(" ".repeat(closing)))) { perform(path, IdeActions.ACTION_EDITOR_BACKSPACE) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /** "To nearest indent position" counts from the file's column 0, which for a heredoc is left of the closing indent. */
+    fun testBackspaceToTheNearestIndentPosition() = withBackspaceMode(SmartBackspaceMode.INDENT) {
+        assertNoProblems {
+            for ((closing, before, wanted) in listOf(
+                Triple(2, "  ▮ab", "▮ab"),
+                Triple(2, "    ▮ab", "  ▮ab"),
+                Triple(6, "  ▮ab", "▮ab")
+            )) {
+                for (sigil in SIGILS) {
+                    for (path in Path.entries) {
+                        compare(
+                            "$sigil, $path, closing indent $closing, ${visible(before)}",
+                            heredoc(sigil, "<div>\n$wanted\n</div>", closing),
+                            after(heredoc(sigil, "<div>\n$before\n</div>", closing)) {
+                                perform(path, IdeActions.ACTION_EDITOR_BACKSPACE)
+                            }
                         )
                     }
                 }

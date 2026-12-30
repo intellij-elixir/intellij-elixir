@@ -10,7 +10,6 @@ import com.intellij.openapi.editor.Caret
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.actionSystem.EditorActionHandler
 import com.intellij.openapi.editor.actionSystem.EditorWriteActionHandler
-import com.intellij.openapi.project.Project
 import com.intellij.psi.codeStyle.lineIndent.LineIndentProvider
 import com.intellij.psi.impl.source.tree.injected.InjectedCaret
 import com.intellij.psi.impl.source.tree.injected.InjectedLanguageEditorUtil
@@ -22,8 +21,7 @@ import org.elixir_lang.psi.HeredocLiteral
 /**
  * Backspace with only whitespace before the caret on a line of documentation or of a template sigil's heredoc, which
  * never leaves a line left of the closing indent: where [platformIndent] keeps the indent a one-character delete would
- * leave, it does what a file does at its column 0. Otherwise it passes the press on, for documentation through
- * [keepingTheFloor].
+ * leave, it does what a file does at its column 0. Otherwise it passes the press on through [keepingTheFloor].
  */
 internal class DocumentationBackspaceHandler(private val next: EditorActionHandler) :
     EditorWriteActionHandler.ForEachCaret() {
@@ -49,10 +47,12 @@ internal class DocumentationBackspaceHandler(private val next: EditorActionHandl
 
         if (platformIndent(answer, document, offset) { heredoc } === LineIndentProvider.DO_NOT_ADJUST) {
             atColumnZero(host, hostCaret, heredoc, markdown?.window)
-        } else if (markdown == null) {
-            next.execute(editor, caret, dataContext)
         } else {
-            keepingTheFloor(project, host, hostCaret) { next.execute(editor, caret, dataContext) }
+            // In documentation a tab reaches Markdown's tab stop, which sets its list levels
+            val written = markdown?.window?.document ?: document
+            val tabSize = CodeStyle.getSettings(project).getIndentOptionsByDocument(project, written).TAB_SIZE
+
+            keepingTheFloor(host, hostCaret, heredoc, tabSize) { next.execute(editor, caret, dataContext) }
         }
     }
 
@@ -107,19 +107,29 @@ internal class DocumentationBackspaceHandler(private val next: EditorActionHandl
     }
 
     /**
-     * Runs [press] and, where it leaves a line whose indent it changed left of the closing indent, moves every line whose
-     * indent it changed right by the closing indent: Markdown's list unindent and the platform's smart Backspace write
-     * through the window, whose column 0 is the host's, while a `.md` file's column 0 is the closing indent.
+     * Runs [press] and, where it leaves a line whose indent it changed left of [heredoc]'s closing indent, moves every
+     * line whose indent it changed right by one amount: the closing indent where that leaves each of them left of the
+     * column it was in, with tab stops every [tabSize], and otherwise what brings the leftmost to it. Markdown's list
+     * unindent writes through the window, whose column 0 is the host's, while a `.md` file's column 0 is the closing
+     * indent; the platform's smart Backspace can write a column of the host's own.
      */
-    private fun keepingTheFloor(project: Project, host: Editor, caret: Caret, press: () -> Unit) {
+    private fun keepingTheFloor(host: Editor, caret: Caret, heredoc: HeredocLiteral, tabSize: Int, press: () -> Unit) {
         val document = host.document
         val recorded = RecordedPress(document)
 
         recorded.run(press)
 
         val changed = recorded.linesWithChangedIndent()
-        val documentation = documentationLeftOfItsClosingIndent(project, host, changed) ?: return
-        val shift = " ".repeat(closingIndent(documentation))
+
+        if (changed.none { isLeftOfClosingIndent(document, document.getLineStartOffset(it)) { heredoc } }) return
+
+        val closing = closingIndent(heredoc)
+        val leftmost = changed.minOf { recorded.indent(it).length }
+        val byClosing = " ".repeat(closing)
+        val staysLeft = changed.all {
+            indentColumns(byClosing + recorded.indent(it), tabSize) < indentColumns(recorded.indentBefore(it), tabSize)
+        }
+        val shift = if (staysLeft) byClosing else " ".repeat(closing - leftmost)
         val caretLine = document.getLineNumber(caret.offset)
         val fromCaretToLineEnd = document.getLineEndOffset(caretLine) - caret.offset
 

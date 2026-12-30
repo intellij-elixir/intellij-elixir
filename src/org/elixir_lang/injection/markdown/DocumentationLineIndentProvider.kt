@@ -123,6 +123,11 @@ internal inline fun platformIndent(
         answer
     }
 
+/** Whether the line at [lineStart] of [document] stands left of the closing indent of [documentation]. */
+internal inline fun isLeftOfClosingIndent(document: Document, lineStart: Int, documentation: () -> PsiElement?): Boolean =
+    platformIndent(" ".repeat(DocumentUtil.getIndentLength(document, lineStart)), document, lineStart, documentation) ===
+        LineIndentProvider.DO_NOT_ADJUST
+
 /**
  * The documentation heredoc at [offset] of [editor], which may be injected into the file holding it, committing the
  * file first.
@@ -212,20 +217,14 @@ internal fun columnsPastTheLineEnd(host: Editor, caret: Caret): Int {
 private fun isClosingLine(heredoc: HeredocLiteral, document: Document, offset: Int): Boolean =
     document.getLineNumber(heredoc.textRange.endOffset) == document.getLineNumber(offset)
 
-/**
- * The documentation whose Markdown holds one of [lines] of the top-level editor [host] left of its closing indent, at an
- * indent [platformIndent] keeps.
- */
-internal fun documentationLeftOfItsClosingIndent(project: Project, host: Editor, lines: Collection<Int>): HeredocLiteral? {
+/** Whether documentation's Markdown holds one of [lines] of the top-level editor [host] left of its closing indent. */
+internal fun documentationLeftOfItsClosingIndent(project: Project, host: Editor, lines: Collection<Int>): Boolean {
     val document = host.document
 
-    return lines.firstNotNullOfOrNull { line ->
+    return lines.any { line ->
         val lineStart = document.getLineStartOffset(line)
 
-        documentationMarkdownAt(project, host, lineStart)?.heredoc?.takeIf { heredoc ->
-            platformIndent(" ".repeat(DocumentUtil.getIndentLength(document, lineStart)), document, lineStart) { heredoc } ===
-                LineIndentProvider.DO_NOT_ADJUST
-        }
+        isLeftOfClosingIndent(document, lineStart) { documentationMarkdownAt(project, host, lineStart)?.heredoc }
     }
 }
 
@@ -234,7 +233,7 @@ internal class RecordedPress(private val document: Document) {
     private class Change(val offset: Int, val oldText: String, val newLength: Int)
 
     private val lineCount = document.lineCount
-    private val indentsBefore = mutableMapOf<Int, Int>()
+    private val indentsBefore = mutableMapOf<Int, String>()
     private val changes = mutableListOf<Change>()
 
     fun run(press: () -> Unit) {
@@ -246,7 +245,7 @@ internal class RecordedPress(private val document: Document) {
                 val last = document.getLineNumber(event.offset + event.oldLength)
 
                 for (line in first..last) {
-                    indentsBefore.getOrPut(line) { indentLength(line) }
+                    indentsBefore.getOrPut(line) { indent(line) }
                 }
             }
 
@@ -265,18 +264,22 @@ internal class RecordedPress(private val document: Document) {
     /** The lines whose indent the press changed; none where it joined or split lines, which moves the lines after. */
     fun linesWithChangedIndent(): Set<Int> =
         if (document.lineCount == lineCount) {
-            indentsBefore.filter { (line, before) -> indentLength(line) != before }.keys
+            indentsBefore.filter { (line, before) -> indent(line).length != before.length }.keys
         } else {
             emptySet()
         }
+
+    /** The indent of [line] as it is now. */
+    fun indent(line: Int): String = DocumentUtil.getIndent(document, document.getLineStartOffset(line)).toString()
+
+    /** The indent [line], one the press changed, had before it. */
+    fun indentBefore(line: Int): String = indentsBefore.getValue(line)
 
     fun undo() {
         for (change in changes.asReversed()) {
             document.replaceString(change.offset, change.offset + change.newLength, change.oldText)
         }
     }
-
-    private fun indentLength(line: Int): Int = DocumentUtil.getIndentLength(document, document.getLineStartOffset(line))
 }
 
 /**
