@@ -50,6 +50,14 @@ class MixDepsSyncServiceUmbrellaBuildHeavyTest : MixDepsSyncServiceHeavyTestBase
         assertEquals(listOf("${umbrella.url}/_build/dev/lib/alpha/consolidated"), consolidatedOfAlpha())
     }
 
+    /** Mix refuses an umbrella app whose folder isn't named for it, so the folder names an app whose `app:` can't be read. */
+    fun testAnAppNamedThroughAnAttributeGetsOnlyItsOwnConsolidatedFolder() {
+        umbrellaOfAlpha("", "_build/dev/lib/alpha/consolidated", "_build/dev/lib/beta/consolidated", app = "@app")
+        synced()
+
+        assertEquals(listOf("${umbrella.url}/_build/dev/lib/alpha/consolidated"), consolidatedOfAlpha())
+    }
+
     fun testADepBuiltInTheUmbrellasBuildGetsItsClassRoot() {
         umbrellaOfAlpha(JASON, "deps/jason/lib", "_build/dev/lib")
         synced()
@@ -109,16 +117,16 @@ class MixDepsSyncServiceUmbrellaBuildHeavyTest : MixDepsSyncServiceHeavyTestBase
     }
 
     /**
-     * An umbrella with one app, `alpha`, its own module, declaring [deps], with [folders] under the umbrella. The umbrella
-     * sits in a folder of its own, so a `path:` dep can be beside it.
+     * An umbrella with one app, `alpha`, its own module, its `app:` written as [app], declaring [deps], with [folders]
+     * under the umbrella. The umbrella sits in a folder of its own, so a `path:` dep can be beside it.
      */
-    private fun umbrellaOfAlpha(deps: String, vararg folders: String) {
+    private fun umbrellaOfAlpha(deps: String, vararg folders: String, app: String = ":alpha") {
         val umbrellaDir = File(createTempDir("build"), "umbrella")
         FileUtil.writeToFile(File(umbrellaDir, "mix.exs"), umbrellaMixExs("[apps_path: \"apps\"]"))
         FileUtil.writeToFile(
             File(umbrellaDir, "apps/alpha/mix.exs"),
-            "defmodule Alpha.MixProject do\n  use Mix.Project\n\n  def project do\n" +
-                "    [app: :alpha, version: \"0.1.0\", deps: deps()]\n  end\n\n  defp deps, do: [$deps]\nend\n",
+            "defmodule Alpha.MixProject do\n  use Mix.Project\n\n  @app :alpha\n\n  def project do\n" +
+                "    [app: $app, version: \"0.1.0\", deps: deps()]\n  end\n\n  defp deps, do: [$deps]\nend\n",
         )
         folders.forEach { File(umbrellaDir, it).mkdirs() }
         umbrella = writtenFolder(umbrellaDir)

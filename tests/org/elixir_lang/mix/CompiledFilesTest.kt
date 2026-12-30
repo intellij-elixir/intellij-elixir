@@ -7,6 +7,7 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.mix.CompiledFiles.Compilation
+import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
 
 /**
  * Whether Mix compiles a file, as `Mix.Utils.extract_files(elixirc_paths, [:ex])` gives it: every `.ex` under a folder
@@ -57,7 +58,7 @@ class CompiledFilesTest : PlatformTestCase() {
 
     /** `compile.elixir` is recursive, so an umbrella compiles each app in its own folder and nothing in its root. */
     fun testAnUmbrellaRootCompilesNothingOfItsOwn() {
-        add("mix.exs", "defmodule Umbrella.MixProject do\n  use Mix.Project\n  def project, do: [apps_path: \"apps\"]\nend\n")
+        add("mix.exs", UMBRELLA_MIX_EXS)
         add("apps/a/mix.exs", MIX_EXS)
 
         assertEquals(Compilation.NOT_COMPILED, of(add("lib/root.ex")))
@@ -66,14 +67,26 @@ class CompiledFilesTest : PlatformTestCase() {
 
     /** A file in a `_build` is read by the paths of the app whose build holds it, not by the umbrella root's. */
     fun testAFileInAnUmbrellaAppsBuildIsReadByThatAppsPaths() {
-        add("mix.exs", "defmodule Umbrella.MixProject do\n  use Mix.Project\n  def project, do: [apps_path: \"apps\"]\nend\n")
-        add(
-            "apps/a/mix.exs",
-            "defmodule A.MixProject do\n  use Mix.Project\n" +
-                "  def project, do: [app: :a, build_path: \"../../_build\", deps_path: \"../../deps\", elixirc_paths: Paths.all()]\nend\n",
-        )
+        add("mix.exs", UMBRELLA_MIX_EXS)
+        add("apps/a/mix.exs", appOfTheUmbrella("", ":a"))
 
         assertEquals(Compilation.UNKNOWN, of(add("_build/dev/lib/a/priv/x.ex")))
+    }
+
+    /** The folder names an umbrella app whose `app:` can't be read, as Mix refuses one that isn't named for its folder. */
+    fun testAFileInTheBuildOfAnAppNamedThroughAnAttributeIsReadByThatAppsPaths() {
+        add("mix.exs", UMBRELLA_MIX_EXS)
+        add("apps/web/mix.exs", appOfTheUmbrella("@app :web", "@app"))
+
+        assertEquals(Compilation.UNKNOWN, of(add("_build/dev/lib/web/priv/x.ex")))
+    }
+
+    /** The umbrella's own folder has the app's name, and the build is still the app's. */
+    fun testAFileInTheBuildOfAnAppInAnUmbrellaFolderOfItsNameIsReadByThatAppsPaths() {
+        add("my_app/mix.exs", UMBRELLA_MIX_EXS)
+        add("my_app/apps/my_app/mix.exs", appOfTheUmbrella("", ":my_app"))
+
+        assertEquals(Compilation.UNKNOWN, of(add("my_app/_build/dev/lib/my_app/priv/x.ex")))
     }
 
     /** Mix compiles a template with the module that embeds it, and an Erlang file or a `.beam` with other compilers. */
@@ -207,6 +220,11 @@ class CompiledFilesTest : PlatformTestCase() {
 
         assertNull(CompiledFiles.reached(mixExs, project).folders)
     }
+
+    /** An umbrella app, its `app:` written as [app] after [attribute], whose `elixirc_paths:` can't be read. */
+    private fun appOfTheUmbrella(attribute: String, app: String) =
+        "defmodule App.MixProject do\n  use Mix.Project\n  $attribute\n" +
+            "  def project, do: [app: $app, build_path: \"../../_build\", deps_path: \"../../deps\", elixirc_paths: Paths.all()]\nend\n"
 
     private fun reachedPaths(mixExs: VirtualFile): List<String> = checkNotNull(CompiledFiles.reached(mixExs, project).folders).map { it.path }
 

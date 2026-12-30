@@ -545,7 +545,7 @@ private suspend fun buildConsolidatedLibraryPlans(
             // `_build/<env>/lib/<app>/consolidated`. `lib/<app>/consolidated` is used only when
             // `_build/<env>/consolidated` is absent: an umbrella child compiled on its own leaves a copy there too.
             // Deps never consolidate. An app building in another project's `_build` takes only its own app's.
-            val apps = if (build.parent == contentRoot) null else listOfNotNull(appOf(psiManager, contentRoot))
+            val apps = if (build.parent == contentRoot) null else listOf(Dep.builtAppOf(contentRoot) { appOfMixExs(psiManager, it) })
             val consolidatedDirs = build.children
                 .filter { it.isDirectory }
                 .flatMap { env ->
@@ -626,10 +626,6 @@ private suspend fun declaredAppsAt(project: Project, depsProjectUrls: Set<String
         if (roots.isEmpty()) emptyMap() else Resolution.resolution(psiManager, indicator, *roots.toTypedArray()).declaredPathApps
     }
 }
-
-/** The `app:` the `mix.exs` in [folder] writes, `null` where it writes none. */
-@RequiresReadLock
-private fun appOf(psiManager: PsiManager, folder: VirtualFile): String? = folder.findChild(MixProject.MIX_EXS)?.let { appOfMixExs(psiManager, it) }
 
 /** The `app:` [mixExs] writes, `null` where it writes none. */
 @RequiresReadLock
