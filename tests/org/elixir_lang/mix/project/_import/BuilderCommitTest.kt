@@ -626,44 +626,11 @@ class BuilderCommitTest : HeavyTestCase() {
         }
     }
 
-    fun testAModuleOfTheAppsPathNameRootedAtTheAppIsReused() {
-        importing(app("alpha"))
-        withModelHolding("alpha") { model ->
-            model.newPlainModule("alpha-apps-alpha", appRoot("alpha"))
-            val modules = commit(model)
-
-            assertEquals(listOf(model.findModuleByName("alpha-apps-alpha")), modules)
-            assertNull(model.findModuleByName("alpha-apps-alpha-2"))
-        }
-    }
-
     fun testAReusedPlainModuleBecomesAnElixirModule() {
         importing(app("alpha"))
         val alpha = moduleAt("alpha", appRoot("alpha"), JAVA_MODULE)
 
         assertEquals(listOf(alpha), commit())
-
-        assertIsAnElixirModuleWithItsMixFoldersMarked(alpha, appRoot("alpha"))
-    }
-
-    fun testInAHandedModelAReusedPlainModuleBecomesAnElixirModule() {
-        importing(app("alpha"))
-        val alpha = committedPlainModule("alpha", appRoot("alpha"))
-        withModelHolding { model ->
-            assertEquals(listOf(alpha), commit(model))
-
-            assertIsAnElixirModuleWithItsMixFoldersMarked(alpha, appRoot("alpha"))
-        }
-    }
-
-    fun testInAHandedModelAReusedPlainModuleNotYetInTheProjectBecomesAnElixirModuleOnceItIs() {
-        importing(app("alpha"))
-        val model = ModuleManager.getInstance(project).getModifiableModel()
-        val alpha = model.newPlainModule("alpha", appRoot("alpha"))
-
-        assertEquals(listOf(alpha), commit(model))
-        WriteAction.run<Throwable>(model::commit)
-        PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
 
         assertIsAnElixirModuleWithItsMixFoldersMarked(alpha, appRoot("alpha"))
     }
@@ -677,16 +644,11 @@ class BuilderCommitTest : HeavyTestCase() {
         assertEquals("${module.name}'s test", true, isTestSource["${root.url}/test"])
     }
 
-    /** A module [name] of the IDE's default type in the project, its file outside the umbrella, rooted at [root]. */
-    private fun committedPlainModule(name: String, root: VirtualFile): Module =
-        createModuleAt(name, project, ModuleTypeManager.getInstance().defaultModuleType, tempDir.createVirtualDir("elsewhere-$name").toNioPath())
-            .also { ModuleRootModificationUtil.addContentRoot(it, root) }
-
-    /** A new module [name] of the IDE's default type in this model, its file outside the umbrella, rooted at [root] or else there. */
-    private fun ModifiableModuleModel.newPlainModule(name: String, root: VirtualFile? = null): Module {
+    /** A new module [name] of the IDE's default type in this model, its file outside the umbrella, rooted there. */
+    private fun ModifiableModuleModel.newPlainModule(name: String): Module {
         val elsewhere = tempDir.createVirtualDir("elsewhere-$name")
         return newModule("${elsewhere.path}/$name.iml", ModuleTypeManager.getInstance().defaultModuleType.id)
-            .also { ModuleRootModificationUtil.addContentRoot(it, root ?: elsewhere) }
+            .also { ModuleRootModificationUtil.addContentRoot(it, elsewhere) }
     }
 
     /** [body] given a module model holding a module of each of [names], each outside the umbrella and rooted where its file is, then disposed. */

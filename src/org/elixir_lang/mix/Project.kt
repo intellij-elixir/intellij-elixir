@@ -298,11 +298,11 @@ object Project {
     }
 
     /**
-     * The modules of [otpApps], in [handedModuleModel] or else the project's: a module rooted at the app under its name
-     * or path name is reused, and each other app's is created in the [ModuleShape] of this IDE. A handed model is left to
-     * its caller to commit, as Project Structure commits its own on OK; the project's is committed here. Each module gets
-     * the Elixir facet where its type takes one, one new in a handed model into that model, and a reused one that takes it
-     * gets its Mix folders marked too.
+     * The modules of [otpApps], each created in the [ModuleShape] of this IDE, in [handedModuleModel] or else the
+     * project's, where a module rooted at the app under its name or path name is reused. A handed model is left to its
+     * caller to commit, as Project Structure commits its own on OK, and gains modules alone, so dropping it undoes
+     * them all; the project's is committed here. Each module gets the Elixir facet where its type takes one, one new in a
+     * handed model into that model, and a reused one that takes it gets its Mix folders marked too.
      * The apps' Mix dependency libraries are synced once their model commits. An app of [replacing] is made in place of
      * the module there, under its name and in its file. An app that isn't [stillThere] gets none.
      */
@@ -323,7 +323,7 @@ object Project {
         val (modules, rootModels) = apps
             .map { app ->
                 replacing[app]?.let { replaceModule(app, it, moduleModel, importedRoots) }
-                    ?: createModuleForOtpApp(app, moduleModel, moduleNames.getValue(app), projectRoot, importedRoots)
+                    ?: createModuleForOtpApp(app, moduleModel, reuses = handedModuleModel == null, moduleNames.getValue(app), projectRoot, importedRoots)
             }
             .unzip()
 
@@ -382,14 +382,15 @@ object Project {
     }
 
     /**
-     * [otpApp]'s module. It takes the first of [moduleName], its [pathName], then that suffixed `-2`, `-3`, ... that is free or names a
-     * module rooted at the app, which is then reused: a module of the name elsewhere, such as the one the platform names
-     * after the opened folder, passes it on.
+     * [otpApp]'s module. It takes the first of [moduleName], its [pathName], then that suffixed `-2`, `-3`, ... that is free or, where it
+     * [reuses], names a module rooted at the app, which is then reused: any other module of the name, such as the one the
+     * platform names after the opened folder, passes it on.
      */
     @RequiresEdt
     private fun createModuleForOtpApp(
         otpApp: OtpApp,
         moduleModel: ModifiableModuleModel,
+        reuses: Boolean,
         moduleName: String,
         projectRoot: VirtualFile?,
         importedRoots: Collection<VirtualFile>,
@@ -402,7 +403,7 @@ object Project {
             when {
                 named == null ->
                     newModuleForOtpApp(otpApp, moduleModel, "${otpApp.root.canonicalPath}${File.separator}/$name.iml", importedRoots)
-                otpApp.root in ModuleRootManager.getInstance(named).contentRoots -> named to null
+                reuses && otpApp.root in ModuleRootManager.getInstance(named).contentRoots -> named to null
                 else -> null
             }
         }

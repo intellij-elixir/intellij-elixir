@@ -1,6 +1,7 @@
 package org.elixir_lang.mix.project._import
 
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.module.ModifiableModuleModel
 import com.intellij.openapi.module.Module
@@ -13,12 +14,14 @@ import com.intellij.packaging.artifacts.ModifiableArtifactModel
 import com.intellij.projectImport.ProjectImportBuilder
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import org.elixir_lang.mix.Icons
-import org.elixir_lang.mix.Project.createModulesForOtpApps
 import org.elixir_lang.mix.Project.stillThere
 import org.elixir_lang.mix.project.ModuleShape
 import org.elixir_lang.mix.project.OtpApp
+import org.elixir_lang.mix.project.found.HeldModules
+import org.elixir_lang.mix.project.found.ModulesThere
 import org.elixir_lang.mix.project.found.SeenMixProjects
 import org.elixir_lang.mix.project.found.Umbrellas
+import org.elixir_lang.mix.project.found.makeModules
 import org.elixir_lang.module.isInProject
 import org.elixir_lang.sdk.choice.PlannedSdks
 import org.elixir_lang.sdk.choice.TakesSdkRows
@@ -35,6 +38,8 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkRows {
     private var mySelectedOtpApps = emptyList<OtpApp>()
     private var myNeedsScan: Boolean = false
     private var myOpensProjectSettingsAfter = false
+    private var myEmptyModuleFiles = emptySet<String>()
+    private var myMissingModuleFiles = emptyMap<VirtualFile, Set<String>>()
 
     override var plannedSdks: PlannedSdks? = null
 
@@ -65,6 +70,26 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkRows {
         myOpensProjectSettingsAfter = openProjectSettingsAfter
     }
 
+    /** Starts an import into [project], or of a new one when null. The platform is modal over it, so no module is made meanwhile. */
+    @RequiresEdt
+    fun startOver(project: Project?) {
+        cleanup()
+        if (project == null) return
+        val held = HeldModules.of(project)
+        myEmptyModuleFiles = ReadAction.computeBlocking<Set<String>, Throwable> { held.emptyModuleFiles() }
+    }
+
+    /** The listed Mix projects that this import into [project], or of a new one when null, leaves out. */
+    @RequiresEdt
+    fun leftOut(project: Project?): Set<OtpApp> {
+        if (project == null) return emptySet()
+        // First, as the scan it may run finds the missing module files.
+        val found = list
+        val held = HeldModules.of(project)
+        val there = ReadAction.computeBlocking<ModulesThere, Throwable> { held.there(myMissingModuleFiles) }
+        return found.filterTo(HashSet()) { there.leavesOut(it.root) }
+    }
+
     /** Forgets one import. The platform keeps this one instance, and calls this once an import commits, never when it is cancelled. */
     override fun cleanup() {
         myProjectRoot = null
@@ -72,6 +97,8 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkRows {
         mySelectedOtpApps = emptyList()
         myNeedsScan = false
         myOpensProjectSettingsAfter = false
+        myEmptyModuleFiles = emptySet()
+        myMissingModuleFiles = emptyMap()
         plannedSdks = null
     }
 
@@ -82,7 +109,10 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkRows {
         modulesProvider: ModulesProvider,
         artifactModel: ModifiableArtifactModel?
     ): List<Module> {
-        val modules = createModulesForOtpApps(project, mySelectedOtpApps, moduleModel, myProjectRoot)
+        val held = HeldModules.of(project, moduleModel)
+        val there = ReadAction.computeBlocking<ModulesThere, Throwable> { held.there(myMissingModuleFiles) }
+        val apps = mySelectedOtpApps.filterNot { there.leavesOut(it.root) }
+        val modules = makeModules(project, apps, there, moduleModel, myProjectRoot)
         // The unticked apps too, so no later open makes them modules. A ticked one that has gone is new if it comes back.
         val gone = mySelectedOtpApps - stillThere(mySelectedOtpApps).toSet()
         project.service<SeenMixProjects>().record((myFoundOtpApps - gone.toSet()).map(OtpApp::root))
@@ -114,6 +144,7 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkRows {
                 if (!unitTestMode) {
                     Umbrellas.ownDepsPathsOf(projectRoot).forEach { projectRoot.fileSystem.refreshAndFindFileByPath(it) }
                 }
+                myMissingModuleFiles = HeldModules.missingOnDisk(myEmptyModuleFiles)
                 myFoundOtpApps = org.elixir_lang.mix.Project.findOtpApps(null, projectRoot, indicator)
                 mySelectedOtpApps = myFoundOtpApps
             }
