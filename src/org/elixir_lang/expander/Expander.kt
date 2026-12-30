@@ -134,7 +134,10 @@ object Expander {
     ): FileExpansion =
         expandFile(
             forms,
-            Run(level, observer, exports, structs, appEnv, counters, file, directories, clauses, virtualFile, os, buildTarget, config, files, env, unregistered),
+            Run(
+                level, observer, exports, structs, appEnv, counters, file, directories, clauses, virtualFile, os, buildTarget, config, files, env,
+                unregistered, evaluates = config != null,
+            ),
         )
 
     /** A file's top-level [forms] expanded from [run]'s [Run.newEnv], as the other `expandFile` expands them. */
@@ -143,7 +146,7 @@ object Expander {
         val level = run.level
         val state = ExState.empty(level)
 
-        // `Code`'s evaluations expand the whole of what they're given, whatever it holds.
+        // `Code`'s evaluations, as `Config` reads a file by, expand the whole of what they're given, whatever it holds.
         val expansion =
             if (!run.evaluates && DEFMODULE_FAST_PATH.isSufficient(level) && env.module == null && onlyDefmodule(forms)) {
                 fastCompile(forms, state, env, run)
@@ -196,11 +199,11 @@ object Expander {
     }
 
     /**
-     * The value of a `defmodule` that is a followed file's [last] statement, which the walk compiled and doesn't run:
+     * The value of a `defmodule` that is a followed or config file's [last] statement, which the walk compiled and doesn't run:
      * `{:module, name, binary, term}` of the module the run loaded last.
      */
     private fun lastModule(last: ElixirAst, run: Run): Evaluated? =
-        run.takeIf { it.isFollowed && onlyDefmodule(last) }?.lastLoaded?.let {
+        run.takeIf { onlyDefmodule(last) }?.lastLoaded?.let {
             Evaluated.Value(tuple(atom("module"), atom(it), UnknownBinary, Unknown))
         }
 
@@ -371,7 +374,10 @@ internal class Run(
     unregistered: (String) -> Boolean = { false },
     /** The run that followed this one's file or string with `Code`, `null` for a file not followed. */
     private val parent: Run? = null,
-    /** Whether the run is `Code`'s evaluation of a file or string, which Elixir expands whole, never by the fast path. */
+    /**
+     * Whether the run is `Code`'s evaluation of a file or string, a config file's among them, which Elixir expands whole,
+     * never by the fast path.
+     */
     val evaluates: Boolean = false,
 ) {
     /** Each macro argument's term and node. */
