@@ -66,6 +66,32 @@ class MixDepsSyncServicePathDepHeavyTest : HeavyTestCase() {
         assertEquals("web's module dependencies", emptyList<String>(), moduleEntriesOf(web))
     }
 
+    fun testOneModuleWithTwoProjectsReachingOneFolderGetsEachProjectsLibrary() {
+        layOut(
+            mapOf(
+                "a/mix.exs" to app("a", SHARED),
+                "b/mix.exs" to app("b", SHARED),
+                "shared/mix.exs" to app("shared", "{:jason, \"~> 1.0\"}"),
+            ),
+            "shared/lib",
+            *listOf("a", "b").flatMap { listOf("$it/deps/jason/lib", "$it/_build/dev/lib/shared/ebin", "$it/_build/dev/lib/jason/ebin") }.toTypedArray(),
+        )
+        val both = createModule("both")
+        PsiTestUtil.addContentRoot(both, child("a"))
+        PsiTestUtil.addContentRoot(both, child("b"))
+
+        sync(SyncRequest.All)
+
+        assertSameElements(
+            libraryEntriesOf(both),
+            listOf("a", "b").flatMap { listOf(library(it, "shared"), library(it, "jason")) },
+        )
+        for (project in listOf("a", "b")) {
+            assertRoots(library(project, "shared"), "shared/lib", "$project/_build/dev/lib/shared/ebin")
+            assertRoots(library(project, "jason"), "$project/deps/jason/lib", "$project/_build/dev/lib/jason/ebin")
+        }
+    }
+
     fun testADepsOwnInUmbrellaDepIsBuiltByTheTopProject() {
         layOut(
             mapOf(

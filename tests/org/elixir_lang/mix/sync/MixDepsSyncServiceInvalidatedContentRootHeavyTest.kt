@@ -46,13 +46,13 @@ class MixDepsSyncServiceInvalidatedContentRootHeavyTest : HeavyTestCase() {
 
         val resolved = MixSyncTestHelpers.runSuspendOnPooledThread { resolvedDeps(project, arrayOf(root)) }
 
-        assertEmpty(resolved.depRoots.keys)
+        assertEmpty(resolved)
     }
 
     fun testAValidRootResolvesItsDep() {
         val resolved = MixSyncTestHelpers.runSuspendOnPooledThread { resolvedDeps(project, arrayOf(root)) }
 
-        assertEquals(listOf(root.findFileByRelativePath("deps/phoenix")), resolved.depRoots.values.toList())
+        assertEquals(listOf(root.findFileByRelativePath("deps/phoenix")), resolved.map { it.folder })
     }
 
     fun testTransitiveResolutionPassesOverADeletedRoot() {
