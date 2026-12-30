@@ -40,8 +40,11 @@ object SdkRefusals {
         return conditions.mapNotNull { (module, condition) -> (condition as? Runs)?.let { module to it.elixir } }.toMap()
     }
 
+    /** What a refusal of the feature [name] is headed with. */
+    fun title(name: String): String = "Can't run '$name'"
+
     /**
-     * Posts "Can't run '[name]': " with [sentences], each distinct one of [refusals]' as the banner says it unless given, a
+     * Posts [name]'s [title] with [sentences], each distinct one of [refusals]' as the banner says it unless given, a
      * link asking the chooser for the modules [toChoose], if any, and the links of each refusal's notice. With no
      * [project], links that need one are left out.
      */
@@ -54,7 +57,7 @@ object SdkRefusals {
     ) {
         val notices = noticesOf(refusals, project?.let(::toolManagerAnalysis))
         val told = (sentences ?: refusals.distinct().map { it.sentenceIn(notices) }).ifEmpty { return }
-        val text = "Can't run '$name': " + told.joinToString(" ")
+        val text = "${title(name)}: " + told.joinToString(" ")
         val names = toChoose.map(Module::getName)
         val choose = project?.let { choose(it, names, { names }) }
         Notification(GROUP, "", StringUtil.escapeXmlEntities(text), NotificationType.ERROR)

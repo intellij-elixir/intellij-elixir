@@ -2,17 +2,12 @@ package org.elixir_lang.new_project_wizard
 
 import com.intellij.execution.ExecutionException
 import com.intellij.execution.configurations.GeneralCommandLine
-import com.intellij.execution.process.CapturingProcessHandler
-import com.intellij.execution.process.ProcessOutput
 import com.intellij.ide.highlighter.ModuleFileType
 import com.intellij.ide.wizard.AbstractNewProjectWizardStep
 import com.intellij.ide.wizard.NewProjectWizardBaseData
 import com.intellij.ide.wizard.NewProjectWizardBaseData.Companion.baseData
 import com.intellij.ide.wizard.NewProjectWizardStep
-import com.intellij.notification.NotificationGroupManager
-import com.intellij.notification.NotificationType
 import com.intellij.openapi.components.service
-import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.observable.util.not
 import com.intellij.openapi.progress.ProgressIndicator
@@ -24,17 +19,14 @@ import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.io.toNioPathOrNull
 import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.ui.dsl.builder.*
 import com.intellij.util.ui.UIUtil
 import org.elixir_lang.Mix
-import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.project.found.SeenMixProjects
 import org.elixir_lang.module.ElixirModuleBuilder
 import org.elixir_lang.sdk.choice.PlannedModule
 import org.elixir_lang.sdk.choice.PlannedSdks
 import org.elixir_lang.sdk.choice.WizardSdkRows
-import org.elixir_lang.sdk.condition.SdkRefusals
 import org.elixir_lang.sdk.condition.SdkRefused
 import org.elixir_lang.tool_manager.toolManagerEnvironment
 import org.elixir_lang.trust.ProcessStart
@@ -42,10 +34,6 @@ import org.elixir_lang.trust.ProjectProcesses
 import java.io.IOException
 import java.nio.file.Path
 import java.nio.file.Paths
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.TimeoutException
-import kotlin.io.path.createDirectories
-import kotlin.io.path.exists
 
 // Based on [NewPythonProjectStep](https://github.com/JetBrains/intellij-community/blob/7bb876b50c1601c8563c444d5f133dd19247e814/python/src/com/jetbrains/python/newProject/NewProjectWizardPythonData.kt#L74)
 class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
@@ -148,80 +136,41 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
     override fun setupProject(project: Project) {
         if (!ProjectProcesses.ask(project)) return
 
-        try {
-            val planned = plannedSdks!!
-            val projectDirectory = context.projectDirectory
-            val commandLine = mixNewCommandLine(project, planned)
+        val planned = plannedSdks!!
+        if (!mixNew(project, planned)) return
 
-            // Modal: the wizard needs the project made by the time this returns.
-            val processOutput = ProgressManager
-                .getInstance()
-                .run(object : Task.WithResult<ProcessOutput?, Exception>(
-                    project,
-                    "mix new $projectDirectory",
-                    true
-                ) {
-                    override fun compute(indicator: ProgressIndicator): ProcessOutput? {
-                        indicator.isIndeterminate = true
+        super.setupProject(project)
 
-                        return if (projectDirectory.resolve(MIX_EXS).exists()) null else mixNew(projectDirectory, commandLine)
-                    }
-                })
-
-            val failure = when {
-                processOutput == null -> "$projectDirectory already has a Mix project"
-                processOutput.isCancelled -> return
-                processOutput.isTimeout -> throw TimeoutException()
-                processOutput.exitCode != 0 -> processOutput.stderr.replace(Regex("\u001B\\[[;\\d]*m"), "")
-                else -> null
-            }
-            if (failure != null) {
-                @Suppress("DialogTitleCapitalization")
-                NotificationGroupManager
-                    .getInstance()
-                    .getNotificationGroup("Elixir")
-                    .createNotification("mix new failed", failure, NotificationType.ERROR)
-                    // project will fail to initialize and not have a window, so don't use `project`
-                    .notify(null)
-
-                throw IOException("mix new failed: $failure")
-            }
-
-            super.setupProject(project)
-
-            commitModule(project, planned)
-        } catch (e: SdkRefused) {
-            SdkRefusals.report(project, "mix new", listOf(e.refusal))
-        } catch (e: ExecutionException) {
-            Logger.getInstance(javaClass).warn("mix new failed", e)
-            throw e
-        } catch (ioException: IOException) {
-            Logger.getInstance(javaClass).error(ioException)
-
-            throw ioException
-        }
+        commitModule(project, planned)
     }
 
-    /** Runs `mix new` in [projectDirectory], which may already exist, and loads what it made into the VFS. */
-    private fun mixNew(projectDirectory: Path, commandLine: GeneralCommandLine): ProcessOutput {
-        projectDirectory.createDirectories()
-        val handler = CapturingProcessHandler(commandLine)
-        // `mix new` asks before it overwrites a file, and keeps the file when there is no answer to read.
-        handler.processInput.close()
-        val output = handler.runProcess(TimeUnit.SECONDS.toMillis(30).toInt())
-
-        if (output.exitCode == 0) {
-            // mix new wrote the whole project from an external process, so none of it is in VFS.
-            // Refresh before configuring the module: the folder-mark scans that run later use
-            // findChild, which answers from the cached child list rather than going to disk, and
-            // would otherwise never see this project's mix.exs.
-            LocalFileSystem
-                .getInstance()
-                .refreshAndFindFileByNioFile(projectDirectory)
-                ?.let { VfsUtil.markDirtyAndRefresh(false, true, true, it) }
+    /** Whether `mix new` made its project, having said why if not. Throws when it failed. */
+    private fun mixNew(project: Project, planned: PlannedSdks): Boolean {
+        val projectDirectory = context.projectDirectory
+        val commandLine = try {
+            mixNewCommandLine(project, planned)
+        } catch (e: SdkRefused) {
+            MixNew.sayRefused(project, e.refusal)
+            return false
+        } catch (e: ExecutionException) {
+            MixNew.say(MixNew.Outcome.Failed(e))
+            return false
         }
 
-        return output
+        // Modal: the wizard needs the project made by the time this returns.
+        val outcome = ProgressManager
+            .getInstance()
+            .run(object : Task.WithResult<MixNew.Outcome, RuntimeException>(project, "mix new $projectDirectory", true) {
+                override fun compute(indicator: ProgressIndicator): MixNew.Outcome {
+                    indicator.isIndeterminate = true
+
+                    return MixNew.run(projectDirectory, commandLine, indicator)
+                }
+            })
+        MixNew.say(outcome)
+        if (outcome is MixNew.Outcome.Failed) throw IOException("mix new failed: ${outcome.reason}")
+
+        return outcome == MixNew.Outcome.Made
     }
 
     /**
