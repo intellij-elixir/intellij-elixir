@@ -8,9 +8,9 @@ import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiElementVisitor
 import org.elixir_lang.annotator.Injection
-import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.declaration.Feature
+import org.elixir_lang.declaration.ModuleTypes
 import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.model.psi.type.TypeBuiltins
@@ -55,15 +55,12 @@ internal class UnresolvableType : LocalInspectionTool() {
                 val arity = call.resolvedFinalArity()
 
                 if (call is Qualified) {
-                    val modulars = when (val module = source.qualifiedModule(call)) {
+                    val types = when (val module = source.qualifiedModule(call)) {
                         // Past where the env is known, an alias it misses may name another module.
-                        is QualifiedModule.Held -> if (module.uncertain == null) source.modulars(module) else return
+                        is QualifiedModule.Held -> if (module.uncertain == null) source.types(module, name, arity) else return
                         is QualifiedModule.Absent, QualifiedModule.Unknown -> return
                     }
-                    // Nothing written defines it, as where `Module.create` makes it, so it has no types to read.
-                    if (modulars.isEmpty()) return
-                    if (modulars.any { it is BeamModule && !it.typesRead() }) return
-                    if (TypeReference.resolvesToType(call, modulars)) return
+                    if (types is ModuleTypes.Partial || types.found.isNotEmpty()) return
 
                     holder.registerProblem(
                         nameElement,

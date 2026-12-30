@@ -11,15 +11,19 @@ import org.elixir_lang.expander.TypeQualifierShapes.MISSING
 import org.elixir_lang.expander.TypeQualifierShapes.MISSING_UNDER_IF
 import org.elixir_lang.expander.TypeQualifierShapes.MODULE_CREATE
 import org.elixir_lang.expander.TypeQualifierShapes.NESTED_BEFORE_AND_AFTER
+import org.elixir_lang.expander.TypeQualifierShapes.NOT_KNOWN
 import org.elixir_lang.expander.TypeQualifierShapes.PAST_A_STOP
 import org.elixir_lang.expander.TypeQualifierShapes.QUOTED_ALIAS_TARGETS
 import org.elixir_lang.expander.TypeQualifierShapes.QUOTED_ALIAS_USER
 import org.elixir_lang.expander.TypeQualifierShapes.QUOTED_ALIAS_USING
 import org.elixir_lang.expander.TypeQualifierShapes.STOPS
 import org.elixir_lang.expander.TypeQualifierShapes.STRING_TYPES
+import org.elixir_lang.expander.TypeQualifierShapes.inBothArms
 import org.elixir_lang.expander.addOtpErts
 import org.elixir_lang.expander.addOtpStdlib
 import org.elixir_lang.expander.attachSdkSources
+import org.elixir_lang.expander.legLevel
+import org.elixir_lang.expander.protocolsCompile
 import org.elixir_lang.inspection.UnresolvableTypeTest.Companion.UNFINISHED_TYPESPECS
 
 /**
@@ -104,13 +108,53 @@ class UnresolvableTypeExpanderTest : LegSdkFixtureTestCase() {
     fun testATypeOfAModuleDefinedUnderAnAssumedConditionIsNotReported() =
         assertEmpty(reports("lib/other.ex" to MISSING_UNDER_IF, "lib/s10.ex" to MISSING))
 
+    /** Which of the two is compiled isn't known. */
+    fun testATypeOfOneOfTheModulesInBothArmsOfAConditionNotKnownIsNotReported() =
+        assertEmpty(
+            reports("lib/both.ex" to inBothArms(NOT_KNOWN), "lib/c.ex" to "defmodule C do\n  @type a :: Both.a()\n  @type b :: Both.b()\nend\n"),
+        )
+
     /** No module is defined, which `UnresolvableModuleQualifier` reports. */
     fun testATypeOfAnUndefinedModuleIsNotReported() = assertEmpty(reports("lib/s10.ex" to MISSING))
 
     fun testATypeOfAModuleAnAliasInTheSameQuoteNamesIsNotReported() =
         assertEmpty(reports("lib/targets12.ex" to QUOTED_ALIAS_TARGETS, "lib/s12.ex" to QUOTED_ALIAS_USER, "lib/quoting12.ex" to QUOTED_ALIAS_USING))
 
-    /** Elixir's answer: `Module.create` defines the module and its type, and writes no `defmodule` to read them from. */
+    /**
+     * `defprotocol` defines the protocol's `t`, with no Elixir source to read its `@type` from. Where a protocol stops,
+     * what else it defines isn't known.
+     */
+    fun testAProjectProtocolsDefaultTypeWithNoSourceIsNotReported() {
+        val protocol = "lib/p.ex" to "defprotocol P do\n  def f(t)\nend\n"
+
+        assertEmpty(reports(protocol, "lib/c.ex" to "defmodule C do\n  @type a :: P.t()\nend\n"))
+        assertEquals(
+            if (protocolsCompile(legLevel())) listOf(undefined("nope", "P.nope/0")) else emptyList(),
+            reports(protocol, "lib/d.ex" to "defmodule D do\n  @type a :: P.nope()\nend\n"),
+        )
+    }
+
+    /** What the module defines after the stop isn't known. */
+    fun testAnUndefinedTypeOfAStoppedModuleIsNotReported() =
+        assertEmpty(
+            reports(
+                "lib/m.ex" to STOPS,
+                "lib/stopped.ex" to "defmodule Stopped do\n  require M\n  M.m()\n  @type t :: term\nend\n",
+                "lib/c.ex" to "defmodule C do\n  @type a :: Stopped.nope()\nend\n",
+            ),
+        )
+
+    /** Elixir's answer: a nested module doesn't have the types of the module around it. */
+    fun testATypeOnlyTheEnclosingModuleDefinesIsReported() =
+        assertEquals(
+            listOf(undefined("t", "Outer.Nested.t/0")),
+            reports(
+                "lib/outer.ex" to "defmodule Outer do\n  @type t :: term\n  defmodule Nested do\n  end\nend\n",
+                "lib/c.ex" to "defmodule C do\n  @type a :: Outer.Nested.t()\nend\n",
+            ),
+        )
+
+    /** Elixir's answer: `Module.create` defines the module, and its type from the quoted body. */
     fun testATypeOfAModuleModuleCreateMakesIsNotReported() = assertEmpty(reports("lib/s9.ex" to MODULE_CREATE))
 
     /**

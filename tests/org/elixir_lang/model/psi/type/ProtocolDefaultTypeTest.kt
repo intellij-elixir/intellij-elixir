@@ -9,6 +9,8 @@ import org.elixir_lang.declaration.eachExpanderSetting
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.LegSdkFixtureTestCase
 import org.elixir_lang.expander.attachSdkSources
+import org.elixir_lang.expander.legLevel
+import org.elixir_lang.expander.protocolsCompile
 import org.elixir_lang.inspection.UnresolvableType
 import org.elixir_lang.model.psi.config.caret
 import org.elixir_lang.psi.Protocol
@@ -83,6 +85,7 @@ class ProtocolDefaultTypeTest : LegSdkFixtureTestCase() {
         }
     }
 
+    /** The expander doesn't know all of the types of a protocol that stops, so none of its misses is reported. */
     private fun assertOnlyMissingTypesReported() {
         myFixture.enableInspections(UnresolvableType::class.java)
         val file = caller(PROTOCOLS.replace("\nend\n\ndefmodule C do", "\n  @spec other(t(atom)) :: integer\n  def other(p)\nend\n\ndefmodule C do\n  @type c :: P.nope()"))
@@ -92,7 +95,10 @@ class ProtocolDefaultTypeTest : LegSdkFixtureTestCase() {
 
             assertEquals(
                 "expander $setting",
-                listOf("Type 't/1' is not defined", "Type 'P.nope/0' is not defined"),
+                listOfNotNull(
+                    "Type 't/1' is not defined",
+                    "Type 'P.nope/0' is not defined".takeIf { setting == "off" || protocolsCompile(legLevel()) },
+                ),
                 myFixture.doHighlighting().filter { it.inspectionToolId == "UnresolvableType" }.map { it.description },
             )
         }

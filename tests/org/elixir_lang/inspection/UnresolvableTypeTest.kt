@@ -113,9 +113,7 @@ class UnresolvableTypeTest : BeamLibraryTestCase() {
     /**
      * A qualified type from a decompiled BEAM module (`:queue.queue()` from the Erlang stdlib) resolves to a
      * [org.elixir_lang.beam.psi.impl.TypeDefinitionImpl] built from the beam's type data, not to a source
-     * `@type` [org.elixir_lang.psi.call.Call], so the inspection must treat it as resolved via
-     * [org.elixir_lang.model.psi.type.TypeReference.resolvesToType] rather than the source-only
-     * [org.elixir_lang.model.psi.type.TypeReference.resolveSymbols].
+     * `@type` [org.elixir_lang.psi.call.Call].
      */
     fun testBeamQualifiedTypeNotFlagged() {
         myFixture.configureByFiles("beam_qualified_type_not_flagged.ex")

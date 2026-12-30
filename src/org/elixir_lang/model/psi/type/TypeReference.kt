@@ -62,23 +62,14 @@ class TypeReference(
         }
 
         /**
-         * Whether [qualified] names a type of any of [modulars], used by the unresolvable-type inspection to decide
-         * whether a name is a real type. More lenient than [resolveSymbols]: it counts a decompiled [BeamTypeDefinition]
-         * as a type on its own, without requiring the decompiled `.beam` mirror to expose a usable `@type` [Call], so the
-         * inspection never false-flags a genuinely defined BEAM type even if its mirror cannot be rendered.
+         * Whether the unqualified [call] names a type in scope. More lenient than [resolveSymbols]: it counts a decompiled
+         * [BeamTypeDefinition] as a type on its own, without requiring the decompiled `.beam` mirror to expose a usable
+         * `@type` [Call], so the inspection never false-flags a genuinely defined BEAM type even if its mirror cannot be
+         * rendered.
          */
         @RequiresReadLock
-        fun resolvesToType(qualified: Qualified, modulars: Set<PsiElement>): Boolean =
-            anyType(resolveQualified(qualified, modulars))
-
-        /** [resolvesToType] for an unqualified [call]. */
-        @RequiresReadLock
-        fun unqualifiedResolvesToType(call: Call): Boolean = anyType(resolveUnqualified(call))
-
-        private fun anyType(resolved: List<ResolveResult>): Boolean =
-            resolved
-                .filter(ResolveResult::isValidResult)
-                .any { declaresType(it.element) }
+        fun unqualifiedResolvesToType(call: Call): Boolean =
+            resolveUnqualified(call).filter(ResolveResult::isValidResult).any { declaresType(it.element) }
 
         /** Whether [element], which the type walk found, declares the type and not a variable. */
         @RequiresReadLock
@@ -101,14 +92,6 @@ class TypeReference(
                 .mapNotNull { it.element }
                 .mapNotNull { TypeVariableSymbol.fromDeclaration(it) }
                 .distinct()
-        }
-
-        @RequiresReadLock
-        private fun resolveQualified(qualified: Qualified, modulars: Set<PsiElement>): List<ResolveResult> {
-            val name = qualified.functionName() ?: return emptyList()
-            val arity = qualified.resolvedFinalArity()
-
-            return modulars.flatMap { MultiResolve.resolveResults(name, arity, false, it) }
         }
 
         @RequiresReadLock
