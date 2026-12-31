@@ -35,13 +35,21 @@ import org.elixir_lang.expander.TypeQualifierShapes.NOT_KNOWN
 import org.elixir_lang.expander.TypeQualifierShapes.STOPS
 import org.elixir_lang.expander.TypeQualifierShapes.inBothArms
 import org.elixir_lang.expander.TypeQualifierShapes.using
+import org.elixir_lang.intellij_elixir.Quoter
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.scope.WalkTestSupport
 import org.elixir_lang.psi.scope.call_definition_clause.LegacyWalkSource
 import java.io.File
+import kotlin.time.Duration.Companion.seconds
 
 /** The types each source finds in the module it holds for a qualified type's qualifier, or where an unqualified one is, and whether it knows them all. */
 class ModuleTypesTest : LegSdkFixtureTestCase() {
+    override fun setUp() {
+        // Before the platform counts the threads a test leaves, so the quoter's connection is already open.
+        Quoter.compile(":ok", 60.seconds)
+        super.setUp()
+    }
+
     override fun setUpSdk(sdk: Sdk) {
         enableExpander(myFixture.testRootDisposable)
     }
