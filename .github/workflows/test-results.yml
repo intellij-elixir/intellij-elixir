@@ -274,8 +274,10 @@ jobs:
             const RESULTS_NAME = /^Test Results \((.*?)(?:, INCOMPLETE - failed at (.+))?\)$/;
             // Legs whose XMLs the aggregate above leaves out; keep in step with its `files` exclusion.
             const MATRIX_PREFIX = 'matrix, ';
-            // A leg runs as two jobs, each with its own row; the heavy one's label is the leg's behind this prefix
-            // (compose-legs.js). Every count of legs counts each leg once.
+            // The leg that runs only the classes a pull request changes (compose-legs.js).
+            const NAMED_CLASSES_PREFIX = 'Win25 changed tests, ';
+            // The label of a leg's heavy job is the leg's behind this prefix (compose-legs.js). Every count of legs
+            // counts each leg once.
             const PART_PREFIX = 'heavy ';
             const legOf = (label) => (label.startsWith(PART_PREFIX) ? label.slice(PART_PREFIX.length) : label);
             const legCount = (parts) => new Set(parts.map((part) => legOf(part.label))).size;
@@ -717,7 +719,9 @@ jobs:
               const anyStatus = rows.some((leg) => leg.status);
               // Only the legs the aggregate read, so this row describes the same legs as the rows under it.
               const aggregated = rows.filter((leg) => !leg.label.startsWith(MATRIX_PREFIX));
-              const partsByLeg = Map.groupBy(aggregated, (part) => legOf(part.label));
+              // A leg of named classes runs a part of the suite, so its count is no leg's.
+              const wholeSuite = aggregated.filter((leg) => !leg.label.startsWith(NAMED_CLASSES_PREFIX));
+              const partsByLeg = Map.groupBy(wholeSuite, (part) => legOf(part.label));
               // A leg's tests are its parts' together, so it is complete only when every part is.
               const legTests = [...partsByLeg.values()]
                 .filter((parts) =>

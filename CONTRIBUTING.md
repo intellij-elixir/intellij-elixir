@@ -355,13 +355,13 @@ leave out. Each fork keeps its own index in the
 sandbox's `system-test-fork-<n>` between builds, so a stale index is reset by deleting `system-test*`, not
 just `system-test`.
 
-`gradle/test-class-times.tsv` lists each test class that takes a second or more on CI, with its seconds, after one line
-with the seconds of all the others together. The build deals the listed classes to the test JVMs longest first, each to
-the one with the least so far, and the others in turn after them. CI also splits each leg's suite into two jobs by it:
-`-PtestPart=heavy` runs the slowest classes, up to half of the file's time, and `-PtestPart=rest` everything else. An old
-file, or a class it doesn't list, costs time and nothing else. Record it again when the "Run tests" steps of a leg's two
-jobs differ by more than about 5 minutes, from all the Linux legs of a run of the `Test` workflow, as each class gets its
-longest time over them:
+`gradle/test-class-times.tsv` lists each test class that takes a second or more on CI, with its seconds, after one
+line with the seconds of all the others together. The build deals the listed classes to the test JVMs longest first,
+each to the one with the least so far, and the others in turn after them. CI also splits the suite of each leg that
+runs all of it into two jobs by it: `-PtestPart=heavy` runs the slowest classes, up to half of the file's time, and
+`-PtestPart=rest` everything else. An old file, or a class it doesn't list, costs time and nothing else. Record it
+again when the "Run tests" steps of a leg's two jobs differ by more than about 5 minutes, from all the Linux legs of a
+run of the `Test` workflow, as each class gets its longest time over them:
 
 ```sh
 gh run download <run> --dir results --pattern "Test Results (*"
@@ -374,9 +374,10 @@ The Windows leg is left out because it is another, slower system, and the matrix
 
 `-PtestVersionIndependent=false` leaves out the classes that cannot differ by Elixir/OTP, which run only on the
 baseline pair's legs. `-PtestExhaustive=false` leaves out the classes whose value is exhaustiveness over a case table,
-such as the oracle and differential shards, which run only in the full run (nightly or manual), never on a pull
-request or a push. Without any of these properties, as locally, every class runs. A change to what a name resolves to
-is worth a run of the classes that compare every name in Elixir's own test suites with the compiler's answer:
+such as the oracle and differential shards, which run only in the full run (nightly or manual), and on Windows in a
+pull request that changes them and doesn't run the whole suite there. Without any of these properties, as locally,
+every class runs. A change to what a name resolves to is worth a run of the classes that compare every name in
+Elixir's own test suites with the compiler's answer:
 `./gradlew test --tests "org.elixir_lang.snapshot.CompilerCorpusJoinShard*Test"`.
 
 A test fails on any error logged while it runs, any warning from the plugin's own (`org.elixir_lang`)
@@ -565,9 +566,10 @@ Tests always run against IntelliJ IDEA. The legs are every declared IDEA version
 
 - the IDEA legs, which run `beam.baseline`;
 - the `beam.additional` pairs marked `"pull-request": true` in `.github/ci-versions.json`;
-- Windows, on a pull request only, and only when it changes (or renames away) a file under a path in
-  `WINDOWS_PATHS` in `.github/scripts/compose-legs.js`. A leg that is left out is not in the matrix at
-  all, so it shows no check.
+- Windows, on a pull request only: the whole suite when it changes (or renames away) a file under a path in
+  `WINDOWS_PATHS` in `.github/scripts/compose-legs.js`, and otherwise one job, `Win25 changed tests`, that runs
+  the test classes it adds or changes under `tests/`. With no such class there is no job. A leg that is left out
+  is not in the matrix at all, so it shows no check.
 
 Each marked pair adds two jobs to every pull request, so mark only a pair that finds bugs the other legs
 miss. A behaviour that only an unmarked Elixir has is first tested by the nightly run. A failure that only
@@ -580,7 +582,7 @@ head, when the merge left the code equal to that head and to the merge commit th
 is keyed on or holds; the list is beside the rule. The job name of a leg on a version pointer such as
 `LATEST-EAP-SNAPSHOT` carries the build it resolved (`ideaIU LATEST-EAP-SNAPSHOT 263.5701.42`), so a
 pass on an older build is not reused. A full run's test jobs end in `exhaustive`
-(`test (heavy IDEA 2026.1.5 exhaustive)`), so a pull request's pass, made with `-PtestExhaustive=false`, is
+(`test (heavy IDEA 2026.1.5 exhaustive)`), so a pull request's pass, made without the exhaustive classes, is
 not reused either. Qodana's runs on `main` are not affected. A nightly run runs only the `Changes` job when the code on
 `main` is the same as at the last nightly run that got past that job, however that run ended. A run started by hand
 compares with the last successful run instead.
@@ -601,7 +603,7 @@ SETUP_ELIXIR=true node .github/scripts/resolve-versions.js
 
 With no event set, `compose-legs.js` composes the full matrix. `GITHUB_EVENT_NAME=pull_request` or `push`
 composes the subset; for a pull request `PULL_REQUEST_FILES` names a file of changed paths, one per line,
-and without it Windows is included.
+and without it the whole suite runs on Windows. The test classes are read from the files in the working directory.
 
 Outside the runner they print what they would otherwise hand to the workflow - the leg tables and the
 resolved versions - so a bad declaration is diagnosable locally rather than from a failed run.

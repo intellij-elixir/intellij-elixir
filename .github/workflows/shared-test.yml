@@ -87,10 +87,11 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.ref }}
           persist-credentials: false
-          # The declaration and the generator that reads it, nothing else.
+          # The declaration, the generator that reads it, and the tests, whose changed classes it names.
           sparse-checkout: |
             .github/ci-versions.json
             .github/scripts
+            /tests
           sparse-checkout-cone-mode: false
 
       # Every test leg checks out this commit, not the ref again: a pull request's ref is a merge commit that
@@ -101,8 +102,8 @@ jobs:
           COMMIT: ${{ steps.checkout.outputs.commit }}
         run: echo "The test legs check out $COMMIT"
 
-      # What a pull request changes decides whether it runs Windows. Written to a file, and absent on any
-      # failure, which compose-legs.js reads as "run Windows". The API returns at most 3000 files.
+      # What a pull request changes decides what it runs on Windows. Written to a file, and absent on any
+      # failure, which compose-legs.js reads as "run the whole suite". The API returns at most 3000 files.
       - name: List the pull request's changed files
         id: pull-request-files
         if: ${{ github.event_name == 'pull_request' }}
@@ -194,7 +195,7 @@ jobs:
         -PelixirVersion=${{ matrix.beam.elixir }}
         -PotpVersion=${{ matrix.beam.otp }}
         -PtestForks=3
-        -PtestPart=${{ matrix.part }}
+        ${{ matrix.part && format('-PtestPart={0}', matrix.part) }}
         -PtestVersionIndependent=${{ matrix.baseline }}
         -PtestExhaustive=${{ matrix.exhaustive }}
         -PrunExpander=${{ matrix.run-expander }}
@@ -284,8 +285,8 @@ jobs:
       #                     them too.
       #   Download corpus - elixirParsingCorpus fetches and extracts the parser tests' corpus.
       #   Run tests       - check (test + :jps-builder:test) and :buildSrc:test, which check can't depend on, or
-      #                     :test alone for the heavy part, since -PtestPart narrows only the root test task; owns the
-      #                     quoter daemon start/stop.
+      #                     :test alone for the heavy part, since -PtestPart narrows only the root test task, and for
+      #                     a leg that names its classes; owns the quoter daemon start/stop.
       - name: Compile
         id: compile
         continue-on-error: ${{ matrix.continue-on-error || false }}
@@ -352,7 +353,7 @@ jobs:
         timeout-minutes: ${{ matrix.exhaustive && 90 || 60 }}
         continue-on-error: ${{ matrix.continue-on-error || false }}
         env:
-          TASKS: ${{ matrix.part == 'heavy' && ':test' || ':buildSrc:test check' }}
+          TASKS: ${{ matrix.tests && format(':test {0}', matrix.tests) || matrix.part == 'heavy' && ':test' || ':buildSrc:test check' }}
         run: ./gradlew $GRADLE_FLAGS -Dtestlogger.theme=standard $TASKS
 
       # Without this the reporting cannot tell a leg that never compiled from one that passed: it
