@@ -49,6 +49,16 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
             reports("defmodule Caller do\n  def run, do: missing(1)\nend"),
         )
 
+    /** `if` expands its `else` first, and its `do` from the env before the `if`, whatever stops the expander in the `else`. */
+    fun testACallThroughAnAliasBesideAStoppedElseIsNotReported() =
+        assertEmpty(
+            reports(
+                "defmodule Example.C do\n  def parse_date(s), do: Calendar.ISO.parse_date(s)\nend\n\n" +
+                    "defmodule Caller do\n  def f(x) do\n    if x do\n      alias Example.C, as: W\n      W.parse_date(\"2024-01-01\")\n" +
+                    "    else\n      import String\n      ~D[2024-01-01 Example.C]\n    end\n  end\nend",
+            ),
+        )
+
     /** Elixir raises at a call in a module's body of a function the module defines below it. */
     fun testACallInAModuleBodyOfAFunctionDefinedBelowItIsReported() =
         assertEquals(
@@ -1213,6 +1223,7 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
     private companion object {
         /** A macro whose output the expander can't tell, so a call of it is opaque. */
         const val OPAQUE = "defmodule Opaque do\n  defmacro m, do: Code.string_to_quoted!(System.get_env(\"OPAQUE\") || \"nil\")\nend\n"
+
         const val MOD = "defmodule Mod do\n  defmacro mac(x), do: x\nend\n"
         const val TEST_ONLY = "if Mix.env() == :test do\n  defmodule TestOnly do\n    def f, do: 1\n  end\nend\n"
         /** req 0.5.17 `mix.exs`, as far as `lib/req/finch.ex` reads it. */

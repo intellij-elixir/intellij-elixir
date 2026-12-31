@@ -12,10 +12,10 @@ import org.elixir_lang.lowering.Meta
 internal val IF = object : Summary.Rewrite() {
     override fun output(dispatch: Dispatch, node: ElixirAst.Call, state: ExState, env: Env, run: Run): Summary.Output {
         val (condition, clauses) = node.arguments!!
-        val (doClause, elseClause) = doElse(node, clauses) ?: return Summary.Output.Raised("invalid_if_keys")
         val s = Synthetic(node.meta)
+        val (doArm, elseArm) = doElse(s, clauses) ?: return Summary.Output.Raised("invalid_if_keys")
 
-        return Summary.Output.Built(truthCase(s, "if", true, condition, elseClause, doClause, run.level))
+        return Summary.Output.Built(truthCase(s, "if", true, condition, elseArm, doArm, run.level))
     }
 }
 
@@ -23,17 +23,17 @@ internal val IF = object : Summary.Rewrite() {
 internal val UNLESS = object : Summary.Rewrite() {
     override fun output(dispatch: Dispatch, node: ElixirAst.Call, state: ExState, env: Env, run: Run): Summary.Output {
         val (condition, clauses) = node.arguments!!
-        val (doClause, elseClause) = doElse(node, clauses) ?: return Summary.Output.Raised("invalid_if_keys")
         val s = Synthetic(node.meta)
+        val (doArm, elseArm) = doElse(s, clauses) ?: return Summary.Output.Raised("invalid_if_keys")
         val level = run.level
 
         return Summary.Output.Built(
             if (UNLESS_DIRECT_CASE.isSufficient(level)) {
-                truthCase(s, "unless", true, condition, doClause, elseClause, level)
+                truthCase(s, "unless", true, condition, doArm, elseArm, level)
             } else {
                 s.call(
                     "if",
-                    listOf(condition, s.keywords(listOf("do" to elseClause, "else" to doClause))),
+                    listOf(condition, s.list(elseArm.option("do"), doArm.option("else"))),
                     kernelImportKeys(level, 2),
                 )
             },
@@ -49,7 +49,7 @@ internal val AND_AND = object : Summary.Rewrite() {
         val (left, right) = node.arguments!!
         val s = Synthetic(node.meta)
 
-        return Summary.Output.Built(truthCase(s, "&&", false, left, x(s), right, run.level))
+        return Summary.Output.Built(truthCase(s, "&&", false, left, Arm(s, x(s)), Arm(s, right), run.level))
     }
 }
 
@@ -82,9 +82,9 @@ internal val NOT = object : Summary.Rewrite() {
 
         return Summary.Output.Built(
             if (isCall(argument, "!", 1)) {
-                truthCase(s, "!!", true, (argument as ElixirAst.Call).arguments!!.single(), s.atom("false"), s.atom("true"), run.level)
+                truthCase(s, "!!", true, (argument as ElixirAst.Call).arguments!!.single(), Arm(s, s.atom("false")), Arm(s, s.atom("true")), run.level)
             } else {
-                truthCase(s, "!", true, argument, s.atom("true"), s.atom("false"), run.level)
+                truthCase(s, "!", true, argument, Arm(s, s.atom("true")), Arm(s, s.atom("false")), run.level)
             },
         )
     }
@@ -138,19 +138,26 @@ private fun buildBooleanCheck(
     )
 }
 
+/** The [value] of a branch, whose clause or option is built [at] where the branch is written. */
+private class Arm(private val at: Synthetic, private val value: ElixirAst) {
+    fun arrow(pattern: ElixirAst): ElixirAst = at.arrow(listOf(pattern), value)
+
+    fun option(key: String): ElixirAst = at.tuple(at.atom(key), value)
+}
+
 /** `case Subject do x when <x is false or nil> -> Falsy; _ -> Truthy end`, annotated for [operator]. */
 private fun truthCase(
     s: Synthetic,
     operator: String,
     optimizeBoolean: Boolean,
     subject: ElixirAst,
-    falsy: ElixirAst,
-    truthy: ElixirAst,
+    falsy: Arm,
+    truthy: Arm,
     level: ElixirLanguageLevel,
 ): ElixirAst =
     s.case(
         subject,
-        listOf(s.arrow(listOf(falseOrNil(s, level)), falsy), s.arrow(listOf(s.variable("_", KERNEL)), truthy)),
+        listOf(falsy.arrow(falseOrNil(s, level)), truthy.arrow(s.variable("_", KERNEL))),
         annotation(level, operator, optimizeBoolean),
     )
 
@@ -195,15 +202,17 @@ private fun falseOrNil(s: Synthetic, level: ElixirLanguageLevel): ElixirAst {
 
 private fun x(s: Synthetic) = s.variable("x", KERNEL)
 
-/** `build_if/2`'s and `build_unless/2`'s keys: the `do` and the `else`, `nil` by default, or `null` for others. */
-private fun doElse(node: ElixirAst.Call, clauses: ElixirAst): Pair<ElixirAst, ElixirAst>? {
+/**
+ * `build_if/2`'s and `build_unless/2`'s keys: the `do` and the `else`, each written where its option is, `nil` built by
+ * [s] by default, or `null` for others.
+ */
+private fun doElse(s: Synthetic, clauses: ElixirAst): Pair<Arm, Arm>? {
     val options = (clauses as? ElixirAst.ListNode)?.elements ?: return null
-    val keys = options.map(::keyOf)
-    val values = options.map { option -> (option as ElixirAst.Tuple).takeIf { keyOf(it) != null }?.elements?.get(1) }
+    val arms = { options.map { Arm(Synthetic(it.meta), valueOf(it)) } }
 
-    return when (keys) {
-        listOf("do") -> values[0]!! to Synthetic(node.meta).atom("nil")
-        listOf("do", "else") -> values[0]!! to values[1]!!
+    return when (options.map(::keyOf)) {
+        listOf("do") -> arms().single() to Arm(s, s.atom("nil"))
+        listOf("do", "else") -> arms().let { (doArm, elseArm) -> doArm to elseArm }
         else -> null
     }
 }

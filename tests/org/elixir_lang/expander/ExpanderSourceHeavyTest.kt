@@ -3997,6 +3997,116 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
         assertTrue(exports.toString(), "upcase/1" in exports && exports.none { it.contains("info") })
     }
 
+    /*
+     * A clause after one the expander can't run, as after a `~D` in a calendar of the project's own, reads its own aliases
+     * and imports.
+     */
+
+    fun testACaseClauseAfterAStoppedOneReadsItsOwnAliasesAndImports() {
+        val file = file(
+            """
+            $EXAMPLE_C
+
+            defmodule Example do
+              def f(x) do
+                case x do
+                  1 ->
+                    import String
+                    ~D[2024-01-01 Example.C]
+
+                  _ ->
+                    alias Example.C, as: W
+                    W.parse_date("2024-01-01")
+                    trim(" ")
+                end
+              end
+            end
+            """
+        )
+
+        assertEquals(
+            rows(
+                "alias" to "Example.C.parse_date/1 OWN VALID via [] line 2",
+                "import" to "",
+            ),
+            rows(
+                "alias" to candidates(file, "W.parse_date(\"2024-01-01\")", "W.parse_date(\"2024-01-01\")"),
+                "import" to candidates(file, "trim(\" \")", "trim(\" \")"),
+            ),
+        )
+        assertDoesntContain(visible(file, "trim(\" \")", "trim(\" \")").map { it.lookupName }, "trim")
+    }
+
+    fun testAnIfsDoBesideAStoppedElseReadsItsOwnAliases() {
+        val file = file(
+            """
+            $EXAMPLE_C
+
+            defmodule Example do
+              def f(x) do
+                if x do
+                  alias Example.C, as: W
+                  W.parse_date("2024-01-01")
+                else
+                  import String
+                  ~D[2024-01-01 Example.C]
+                end
+              end
+            end
+            """
+        )
+
+        assertEquals(
+            "Example.C.parse_date/1 OWN VALID via [] line 2",
+            candidates(file, "W.parse_date(\"2024-01-01\")", "W.parse_date(\"2024-01-01\")"),
+        )
+    }
+
+    fun testAnImportInAClauseAfterAStoppedOneHasItsInvalidImports() {
+        val file = file(
+            """
+            $EXAMPLE_C
+
+            defmodule Caller do
+              def f(x) do
+                case x do
+                  1 -> ~D[2024-01-01 Example.C]
+                  _ -> import Example.C, only: [nope: 1]
+                end
+              end
+            end
+            """
+        )
+
+        assertEquals("Example.C.nope/1", invalidImports(file, "import Example.C, only: [nope: 1]"))
+    }
+
+    fun testACallInAQuoteAfterAStoppedClauseReadsItsOwnAliases() {
+        val file = file(
+            """
+            $EXAMPLE_C
+
+            defmodule Gen do
+              defmacro m(x) do
+                case x do
+                  1 ->
+                    ~D[2024-01-01 Example.C]
+
+                  _ ->
+                    alias Example.C, as: W
+                    quote(do: W.parse_date("2024-01-01"))
+                end
+              end
+            end
+            """
+        )
+
+        assertEquals(
+            "Example.C.parse_date/1 OWN VALID via [] line 2",
+            candidates(file, "W.parse_date(\"2024-01-01\")", "W.parse_date(\"2024-01-01\")"),
+        )
+    }
+
     fun testInvalidImportsAreTheOnlyKeysTheModuleDoesNotLetItImport() {
         val file = file(
             """
@@ -4332,6 +4442,10 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
     }
 
     companion object {
+        private const val EXAMPLE_C = """defmodule Example.C do
+              def parse_date(s), do: Calendar.ISO.parse_date(s)
+            end"""
+
         /** `Mod`'s macro `mac/1` and function `f/1`, and `Q`, whose macro `q` returns a call of `mac/1`. */
         private const val UNREQUIRED_MACROS =
             "defmodule Mod do\n  defmacro mac(x), do: x\n  def f(x), do: x\nend\n\n" +

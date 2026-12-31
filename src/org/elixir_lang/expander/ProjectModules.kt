@@ -1132,6 +1132,11 @@ internal class ProjectModules(private val project: Project) {
                     observer.entering(node, state, env)
                 }
 
+                override fun enteringClause(construct: ElixirAst, clause: ElixirAst, env: Env) {
+                    envs?.enteringClause(construct, clause)
+                    observer.enteringClause(construct, clause, env)
+                }
+
                 override fun placed(node: ElixirAst, place: Place.Written, body: Place.Written?, env: Env) {
                     quoted?.placed(node, place, body, env)
                     observer.placed(node, place, body, env)

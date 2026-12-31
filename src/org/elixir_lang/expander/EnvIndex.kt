@@ -16,7 +16,7 @@ internal class EnvIndex(private val top: Env) {
      * @property body where the call's `do` body ([doBody]) is written, `null` where it has none
      * @property captures whether the node is a capture `&`
      */
-    private class Entry(val start: Int, val end: Int, val env: Env, val body: TextRange?, val captures: Boolean) {
+    private class Entry(override val start: Int, override val end: Int, val env: Env, val body: TextRange?, val captures: Boolean) : Span {
         /** Whether a node entered at this origin after the first was in an env with other aliases or imports. */
         var renames = false
 
@@ -40,21 +40,14 @@ internal class EnvIndex(private val top: Env) {
 
         /** Where an [Expansion.Opaque] ended this node: the opaque call's start, or `null`. */
         var opaque: Int? = null
+    }
 
-        /** Where the expansion stopped reaching this node's descendants, or `null`. */
-        val reachedUntil: Int? get() = listOfNotNull(stop, uncompiled).minOrNull()
+    /** A `->` clause or an option the run entered of the construct written at [construct]. */
+    private class Clause(override val start: Int, override val end: Int, val construct: TextRange) : Span
 
-        /** Whether the expansion stopped reaching this node's descendants before [range] ends. */
-        fun stopsBefore(range: TextRange): Boolean = (reachedUntil ?: Int.MAX_VALUE) < range.endOffset
-
-        /**
-         * Whether the expansion stopped before it reached [range]'s start: at a node starting before it, other than at
-         * [raisedBeforeOperands], or with the module left uncompiled. A node starting at or after [range]'s start leaves
-         * everything before [range] expanded.
-         */
-        fun stopsBeforeReaching(range: TextRange, raisedBeforeOperands: Int?): Boolean =
-            (stop?.takeIf { it != raisedBeforeOperands } ?: Int.MAX_VALUE) < range.startOffset ||
-                (uncompiled ?: Int.MAX_VALUE) < range.endOffset
+    private interface Span {
+        val start: Int
+        val end: Int
     }
 
     private val byRange = LinkedHashMap<Long, Entry>()
@@ -65,11 +58,55 @@ internal class EnvIndex(private val top: Env) {
      */
     private var byNode: IdentityHashMap<ElixirAst, Entry>? = IdentityHashMap()
 
-    /** The entries by start, outermost first, each with the index of the nearest entry before it that contains it. */
-    private class Sorted(val entries: List<Entry>, val enclosing: IntArray)
+    private val clauses = LinkedHashMap<Long, Clause>()
+
+    /** [entries] by start, outermost first, each with the index of the nearest one before it that contains it. */
+    private class Sorted<T : Span>(entries: Collection<T>) {
+        val entries: List<T> = entries.sortedWith(compareBy<T> { it.start }.thenByDescending { it.end })
+        val enclosing = IntArray(entries.size)
+
+        init {
+            val open = ArrayDeque<Int>()
+            this.entries.forEachIndexed { index, entry ->
+                while (open.isNotEmpty() && this.entries[open.last()].end < entry.end) open.removeLast()
+                enclosing[index] = open.lastOrNull() ?: -1
+                open.addLast(index)
+            }
+        }
+
+        /** The index of the innermost entry containing [range], or -1; [passing] each entry before [range] it passes. */
+        inline fun innermost(range: TextRange, passing: (T) -> Unit = {}): Int {
+            var index = upperBound(range.startOffset) - 1
+            while (index >= 0 && entries[index].end < range.endOffset) {
+                passing(entries[index])
+                // The entries between this one and the one enclosing it end before this one does, so they miss too.
+                index = enclosing[index]
+            }
+
+            return index
+        }
+
+        /** The entry at [index], if it is one, then each entry containing it, outward. */
+        fun chain(index: Int): Sequence<T> =
+            generateSequence(index.takeIf { it >= 0 }) { enclosing[it].takeIf { outer -> outer >= 0 } }.map { entries[it] }
+
+        /** The index of the first entry starting after [offset]. */
+        fun upperBound(offset: Int): Int {
+            var low = 0
+            var high = entries.size
+            while (low < high) {
+                val mid = (low + high) ushr 1
+                if (entries[mid].start <= offset) low = mid + 1 else high = mid
+            }
+            return low
+        }
+    }
 
     @Volatile
-    private var sorted: Sorted? = null
+    private var sorted: Sorted<Entry>? = null
+
+    @Volatile
+    private var sortedClauses: Sorted<Clause>? = null
 
     fun entering(node: ElixirAst, env: Env) {
         val origin = node.meta.origin
@@ -86,6 +123,14 @@ internal class EnvIndex(private val top: Env) {
 
     fun dispatched(node: ElixirAst, dispatch: Dispatch) {
         byNode?.get(node)?.takeIf { it.dispatch == null }?.dispatch = dispatch
+    }
+
+    fun enteringClause(construct: ElixirAst, clause: ElixirAst) {
+        val origin = clause.meta.origin
+        clauses.computeIfAbsent(key(origin.startOffset, origin.endOffset)) {
+            Clause(origin.startOffset, origin.endOffset, construct.meta.origin)
+        }
+        sortedClauses = null
     }
 
     /** Drops what only the run needs. */
@@ -167,7 +212,7 @@ internal class EnvIndex(private val top: Env) {
     fun placed(range: TextRange): Placed {
         byRange[key(range.startOffset, range.endOffset)]?.let { return Placed(it.env, null) }
         val enclosing = enclosing(range) ?: return Placed(top, Uncertain.UNREACHED)
-        enclosing.stoppedBefore()?.let { return Placed(it.stopEnv ?: it.env, Uncertain.STOP) }
+        enclosing.before?.takeIf { it.stop.isBefore(range) }?.let { return Placed(it.stopEnv ?: it.env, Uncertain.STOP) }
         // Elixir raised at the node holding the range before expanding any of its operands, so the range reads the env
         // that node was entered in, as each node holding it that stopped there does.
         val raisedBeforeOperands = (enclosing.entry.stopped as? Expansion.Error)
@@ -175,8 +220,9 @@ internal class EnvIndex(private val top: Env) {
             ?.at?.meta?.origin?.startOffset
         val uncertain = enclosing.chain().firstNotNullOfOrNull { entry ->
             when {
-                entry.stopsBeforeReaching(range, raisedBeforeOperands) -> Uncertain.STOP
-                (entry.opaque ?: Int.MAX_VALUE) < range.endOffset -> Uncertain.OPAQUE
+                entry.stop?.takeIf { it != raisedBeforeOperands && it < range.startOffset }.isBefore(range) ||
+                    (entry.uncompiled ?: Int.MAX_VALUE) < range.endOffset -> Uncertain.STOP
+                entry.opaque.isBefore(range) -> Uncertain.OPAQUE
                 else -> null
             }
         }
@@ -184,6 +230,23 @@ internal class EnvIndex(private val top: Env) {
         if (uncertain == null && neverEntered(enclosing.entry, range)) return Placed(top, Uncertain.UNREACHED)
 
         return Placed(enclosing.entry.env, uncertain)
+    }
+
+    /**
+     * Whether an expansion that ended at this offset, where one did, came to nothing in [range]: it is before [range]'s
+     * end, and the run entered no clause that holds [range] and not the offset, of a construct that starts before the
+     * offset and holds both. Each clause is expanded whatever another holds, and a stop at the construct itself is before
+     * all of them.
+     */
+    private fun Int?.isBefore(range: TextRange): Boolean =
+        this != null && this < range.endOffset && clausesAround(range).none { clause ->
+            this !in clause.start until clause.end && this > clause.construct.startOffset && this <= clause.construct.endOffset
+        }
+
+    private fun clausesAround(range: TextRange): Sequence<Clause> {
+        val sorted = sortedClauses ?: Sorted(clauses.values).also { sortedClauses = it }
+
+        return sorted.chain(sorted.innermost(range))
     }
 
     /**
@@ -210,62 +273,30 @@ internal class EnvIndex(private val top: Env) {
         byRange[key(range.startOffset, range.endOffset)]?.let { return it.env }
         val enclosing = enclosing(range) ?: return null
 
-        if (enclosing.chain().any { it.stopsBefore(range) } || neverEntered(enclosing.entry, range)) return null
+        if (enclosing.chain().any { it.stop.isBefore(range) || (it.uncompiled ?: Int.MAX_VALUE) < range.endOffset } || neverEntered(enclosing.entry, range)) return null
 
         return enclosing.entry.env
     }
 
     /** The innermost entry containing a range, at [index] in [sorted], and the last entry before the range in it. */
-    private class Enclosing(val sorted: Sorted, val index: Int, val before: Entry?) {
+    private class Enclosing(private val sorted: Sorted<Entry>, private val index: Int, val before: Entry?) {
         val entry: Entry get() = sorted.entries[index]
 
-        /** The node before the range in [entry] where that node stopped, or `null`. */
-        fun stoppedBefore(): Entry? = before?.takeIf { it.stop != null }
-
         /** [entry], then each entry containing it, outward. */
-        fun chain(): Sequence<Entry> =
-            generateSequence(index) { sorted.enclosing[it].takeIf { enclosing -> enclosing >= 0 } }.map { sorted.entries[it] }
+        fun chain(): Sequence<Entry> = sorted.chain(index)
     }
 
     private fun enclosing(range: TextRange): Enclosing? {
-        val sorted = sorted ?: sort().also { sorted = it }
-        var index = upperBound(sorted.entries, range.startOffset) - 1
-        var examined = 0
+        val sorted = sorted ?: Sorted(byRange.values).also { sorted = it }
+        var passed = 0
         var before: Entry? = null
-        while (index >= 0) {
-            examined++
-            if (sorted.entries[index].end >= range.endOffset) break
-            before = sorted.entries[index]
-            // The entries between this one and the one enclosing it end before this one does, so they miss too.
-            index = sorted.enclosing[index]
+        val index = sorted.innermost(range) {
+            passed++
+            before = it
         }
-        ExpanderSource.Probe.count(ExpanderSource.Probe.Counter.EXAMINED, examined)
+        ExpanderSource.Probe.count(ExpanderSource.Probe.Counter.EXAMINED, if (index >= 0) passed + 1 else passed)
 
         return if (index >= 0) Enclosing(sorted, index, before) else null
-    }
-
-    private fun sort(): Sorted {
-        val entries = byRange.values.sortedWith(compareBy<Entry> { it.start }.thenByDescending { it.end })
-        val enclosing = IntArray(entries.size)
-        val open = ArrayDeque<Int>()
-        entries.forEachIndexed { index, entry ->
-            while (open.isNotEmpty() && entries[open.last()].end < entry.end) open.removeLast()
-            enclosing[index] = open.lastOrNull() ?: -1
-            open.addLast(index)
-        }
-
-        return Sorted(entries, enclosing)
-    }
-
-    /** The index of the first entry starting after [offset]. */
-    private fun upperBound(entries: List<Entry>, offset: Int): Int {
-        var low = 0
-        var high = entries.size
-        while (low < high) {
-            val mid = (low + high) ushr 1
-            if (entries[mid].start <= offset) low = mid + 1 else high = mid
-        }
-        return low
     }
 
     private fun key(start: Int, end: Int): Long = (start.toLong() shl 32) or end.toLong()

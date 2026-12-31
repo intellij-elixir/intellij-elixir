@@ -231,6 +231,42 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
     fun testACaptureOfABareNameInsertsTheOneNameInScopeWithTheExpanderOn() =
         assertInserts("&(uniq<caret>)", "&(unique_name)")
 
+    /** A clause after one the expander can't run is completed with its own aliases, and not the other's imports. */
+    fun testAClauseAfterAStoppedOneIsCompletedWithItsOwnAliasWithTheExpanderOn() =
+        assertInsertsInExample(inCase("W.p<caret>"), inCase("W.parse_date(s)"))
+
+    fun testAClauseAfterAStoppedOneIsNotOfferedTheOthersImportWithTheExpanderOn() = assertTrimNotOffered(inCase("tri<caret>"))
+
+    /** `if` expands its `else` before its `do`. */
+    fun testAnIfsDoBesideAStoppedElseIsCompletedWithItsOwnAliasWithTheExpanderOn() =
+        assertInsertsInExample(inIf("W.p<caret>"), inIf("W.parse_date(s)"))
+
+    fun testAnIfsDoBesideAStoppedElseIsNotOfferedTheElsesImportWithTheExpanderOn() = assertTrimNotOffered(inIf("tri<caret>"))
+
+    private fun assertInsertsInExample(typed: String, completed: String) {
+        enableExpander(testRootDisposable)
+        myFixture.configureByText("example.ex", typed)
+
+        assertEquals(CompletionAttempt(null, completed), myFixture.completionAttemptAtCaret())
+    }
+
+    private fun assertTrimNotOffered(typed: String) {
+        enableExpander(testRootDisposable)
+        myFixture.configureByText("example.ex", typed)
+        val attempt = myFixture.completionAttemptAtCaret()
+
+        assertDoesntContain(attempt.candidates.orEmpty(), "trim")
+        assertEquals(typed.replace("<caret>", ""), attempt.text)
+    }
+
+    /** The second clause of a `case` whose first stops the expander, ending with [last]. */
+    private fun inCase(last: String): String =
+        "${EXAMPLE_C}defmodule Caller do\n  def f(x) do\n    case x do\n    1 ->\n$STOPPED    _ ->\n      alias Example.C, as: W\n      $last\n    end\n  end\nend"
+
+    /** The `do` of an `if` whose `else` stops the expander, ending with [last]. */
+    private fun inIf(last: String): String =
+        "${EXAMPLE_C}defmodule Caller do\n  def f(x) do\n    if x do\n      alias Example.C, as: W\n      $last\n    else\n$STOPPED    end\n  end\nend"
+
     /**
      * A bare `&messag|` in a module defining `message/1`, as an exception does, inserts that `message` alone, as IEx
      * offers it, and none of the other modules' `message` functions.
@@ -338,4 +374,9 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
 
             "marks ${visible.map { it.uncertain.toString() }.toSortedSet()}\n${structs.joinToString("\n")}"
         }
+
+    private companion object {
+        const val EXAMPLE_C = "defmodule Example.C do\n  def parse_date(s), do: Calendar.ISO.parse_date(s)\nend\n\n"
+        const val STOPPED = "      import String\n      ~D[2024-01-01 Example.C]\n"
+    }
 }

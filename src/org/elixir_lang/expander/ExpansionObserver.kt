@@ -24,6 +24,9 @@ internal fun interface ExpansionObserver {
     /** [node]'s [expansion], as [Expander.expand] returns it. */
     fun left(node: ElixirAst, expansion: Expansion) {}
 
+    /** [construct] comes to [clause], a `->` clause or an option of its, in [env], before anything of it is checked. */
+    fun enteringClause(construct: ElixirAst, clause: ElixirAst, env: Env) {}
+
     /**
      * [node] dispatches as [dispatch], once its receiver is expanded and before its arguments are: a call of a
      * function, or of a macro whose expansion is modelled. [called] is what it calls, before `elixir_rewrite:inline/3`.

@@ -406,15 +406,16 @@ internal fun expandClauses(
     val elements = (clauses as? ElixirAst.ListNode)?.elements?.takeIf { it.isNotEmpty() }
         ?: return Expansion.Error("bad_or_missing_clauses", construct)
 
-    return clauseFold(elements, state, env, run) { each, s -> clauseFrom(construct, head, each, s, env, run) }
+    return clauseFold(construct, elements, state, env, run) { each, s -> clauseFrom(construct, head, each, s, env, run) }
 }
 
 /**
- * [mapfold] over a construct's clauses or options, which goes on from the state before one that stopped, unless it
+ * [mapfold] over [construct]'s clauses or options, which goes on from the state before one that stopped, unless it
  * [ends][Run.endsClauses] them: Elixir expands each from the construct's own env, whatever the others hold. The
  * construct ends with what ended them, else with its first stop.
  */
 internal inline fun clauseFold(
+    construct: ElixirAst,
     nodes: List<ElixirAst>,
     state: ExState,
     env: Env,
@@ -424,7 +425,7 @@ internal inline fun clauseFold(
     val endless = run.shared.endless
     var stopped: Expansion? = null
     val folded = mapfold(nodes, state, env, run) { node, s, e ->
-        val expansion = expand(node, s)
+        val expansion = run.clause(construct, node, e) { expand(node, s) }
 
         if (expansion !is Expansion.Expanded && !run.endsClauses(expansion, endless)) {
             stopped = stopped ?: expansion
@@ -451,6 +452,18 @@ internal fun Run.endAfter(stopped: Expansion?, later: Expansion, endless: Int): 
  */
 internal fun Run.endsClauses(expansion: Expansion, endless: Int): Boolean =
     expansion.raised || expansion !is Expansion.Expanded && shared.endless != endless
+
+/**
+ * [expand]'s expansion of [clause], a `->` clause or an option of [construct], which the observer is told of where it is
+ * written inside [construct]: one the expander or a macro built has its call's origin, and says nothing of a place.
+ */
+internal inline fun Run.clause(construct: ElixirAst, clause: ElixirAst, env: Env, expand: () -> Expansion): Expansion {
+    if (!builtBy(clause, construct) && construct.meta.origin.contains(clause.meta.origin)) {
+        observer.enteringClause(construct, clause, env)
+    }
+
+    return expand()
+}
 
 /** [each] as a [clause] from [state], with [state]'s variables after it; the value is its body's. */
 internal fun clauseFrom(
@@ -487,7 +500,7 @@ private inline fun options(
         return Expansion.Error("duplicated_clauses", construct)
     }
 
-    return clauseFold(options.elements, state, env, run) { option, s ->
+    return clauseFold(construct, options.elements, state, env, run) { option, s ->
         if (option !is ElixirAst.Tuple || option.elements.size != 2) {
             Expansion.noClauseFor(option)
         } else {

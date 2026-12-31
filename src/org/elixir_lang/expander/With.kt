@@ -24,7 +24,9 @@ internal fun expandWith(node: ElixirAst.Call, state: ExState, env: Env, run: Run
     val endless = run.shared.endless
 
     fun expandElse(option: ElixirAst, before: ExState): Expansion =
-        expandClauses(node, expandHead(node, run), valueOf(option), before.restoreVars(state), env, run)
+        run.clause(node, option, env) {
+            expandClauses(node, expandHead(node, run), valueOf(option), before.restoreVars(state), env, run)
+        }
 
     fun Expansion.withElseFrom(before: ExState): Expansion =
         if (this is Expansion.Expanded || run.endsClauses(this, endless) || elseOption == null) {
