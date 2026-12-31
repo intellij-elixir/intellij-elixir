@@ -75,9 +75,11 @@ internal fun HeavyTestCase.rescan(project: Project = this.project) {
 /** Deletes [sdk] from the SDK table, as Apply on a removal does. */
 internal fun delete(sdk: Sdk) = WriteAction.runAndWait<Throwable> { ProjectJdkTable.getInstance().removeJdk(sdk) }
 
-/** Waits, with no [rescan], until [project]'s latest answer meets [condition]. */
-internal fun awaitAnswer(project: Project, message: String, condition: (ProjectSdkAnswer) -> Boolean) =
-    SdkFixtures.waitUntil(message) { project.service<ProjectSdkConditions>().latest.value?.let(condition) == true }
+/** Waits, with no [rescan], until [project]'s latest answer meets [condition]; a failure says what the latest is. */
+internal fun awaitAnswer(project: Project, message: String, condition: (ProjectSdkAnswer) -> Boolean) {
+    val latest = project.service<ProjectSdkConditions>().latest
+    SdkFixtures.waitUntil(message, state = { ", latest ${latest.value}" }) { latest.value?.let(condition) == true }
+}
 
 /**
  * The "Can't run" notices [bus] posts until [disposable] goes, each as its text and its links' labels, as they stand

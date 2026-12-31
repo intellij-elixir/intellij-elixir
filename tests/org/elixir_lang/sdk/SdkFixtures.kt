@@ -272,6 +272,16 @@ internal object SdkFixtures {
     @RequiresEdt
     fun waitForRegistrationFills() = watchSettles("the registration fill finishes")
 
+    /**
+     * Waits until the read of [home] a test's last step started, such as setting a module's SDK, has recorded its
+     * versions. Versions the test sets while a read is between looking up the stored ones and writing are lost.
+     */
+    @RequiresEdt
+    fun awaitRead(home: String) {
+        waitUntil("$home is read") { SdkVersionsFiller.isRead(home, touches = false) }
+        watchSettles("the watch settles once $home is read")
+    }
+
     /** Waits until the watch service has no fill, sweep, re-ask or rewatch left to run. */
     @RequiresEdt
     fun watchSettles(message: String) = waitUntil(message) { SdkVersionWatchService.isIdleForTests() }
@@ -501,15 +511,21 @@ internal object SdkFixtures {
         return released::countDown
     }
 
+    /** Waits until [condition] holds; a failure says [message], then [state] as it is by then. */
     @RequiresEdt
-    fun waitUntil(message: String, timeoutMillis: Long = HANG_LIMIT.inWholeMilliseconds, condition: () -> Boolean) {
+    fun waitUntil(
+        message: String,
+        timeoutMillis: Long = HANG_LIMIT.inWholeMilliseconds,
+        state: () -> String = { "" },
+        condition: () -> Boolean,
+    ) {
         val deadline = System.currentTimeMillis() + timeoutMillis
         while (!condition()) {
             if (System.currentTimeMillis() > deadline) {
                 // Lands in the JUnit XML's system-err, beside the failure.
                 System.err.println(ThreadDumper.dumpThreadsToString())
                 throw AssertionError(
-                    "$message (watch: ${SdkVersionWatchService.describeForTests()}; " +
+                    "$message${state()} (watch: ${SdkVersionWatchService.describeForTests()}; " +
                         "${SdkVersionsFiller.describeForTests()})"
                 )
             }

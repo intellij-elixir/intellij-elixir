@@ -711,6 +711,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         rows.row(alpha).pick(mismatched.name)
         assertEquals("nothing while its versions are unread", emptyList<ValidationInfo>(), rows.doValidateAll())
 
+        SdkFixtures.awaitRead(elixirHome)
         readOtpMismatch(erlangHome, elixirHome)
         PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
 
