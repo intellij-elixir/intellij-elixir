@@ -119,10 +119,10 @@ abstract class Type : PsiScopeProcessor {
 
 internal fun PsiElement.ancestorTypeSpec(): AtUnqualifiedNoParenthesesCall<*>? =
     typeSpecAbove()?.takeUnless { spec ->
-        // What an `unquote` unquotes is code, run as the quote is built, not a type.
+        // What an `unquote` unquotes is code, not a type.
         parentsOfType<Call>(withSelf = true)
             .takeWhile { it != spec }
-            .any { Unquote.isInUnquotedArgument(it, this) }
+            .any { Unquote.isInUnquotedArgument(it, this, quoted = true) }
     }
 
 private tailrec fun PsiElement.typeSpecAbove(): AtUnqualifiedNoParenthesesCall<*>? =

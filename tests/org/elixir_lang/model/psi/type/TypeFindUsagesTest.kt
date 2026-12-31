@@ -112,6 +112,22 @@ class TypeFindUsagesTest : PlatformTestCase() {
         }
     }
 
+    /** A typespec unquotes as a `quote` does, `Left.unquote(name)` too: `n` is a variable there, and `t()` a type. */
+    fun testAVariableAndATypeInAnUnquotedRemoteTypeAreUses() = eachExpanderSetting(testRootDisposable) { setting ->
+        val code = "defmodule M do\n  %s = :t\n  @type %s :: term\n  @type x :: String.unquote(%s)(%s())\nend\n"
+
+        for ((names, renamed) in listOf(
+            listOf("<caret>n", "t", "n", "t") to listOf("renamed", "t", "renamed", "t"),
+            listOf("n", "<caret>t", "n", "t") to listOf("n", "renamed", "n", "renamed"),
+        )) {
+            myFixture.configureByText("m.ex", code.format(*names.toTypedArray()))
+            assertEquals("$setting $names", 1, myFixture.nonDeclarationUsageCountAtCaret(project))
+
+            myFixture.renameTargetAtCaret("renamed")
+            myFixture.checkResult(code.format(*renamed.toTypedArray()))
+        }
+    }
+
     /** The label of `name :: type` names no type, nor does a type variable of the type's name. */
     fun testALabelIsNoUseOfTheTypeOfItsName() = eachExpanderSetting(testRootDisposable) { setting ->
         val spec = "defmodule M do\n  @type %s :: integer\n  @spec go(my_id :: %s()) :: %s()\nend\n"

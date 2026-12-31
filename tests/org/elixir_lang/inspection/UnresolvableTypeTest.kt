@@ -264,6 +264,7 @@ class UnresolvableTypeTest : ExpanderSettingBeamLibraryTestCase() {
     fun testAnUnquoteInATypeNotFlagged() {
         assertEmpty(reports("@type unquote(name) :: unquote(type)"))
         assertEmpty(reports("@spec unquote(name)(unquote(type)) :: {unquote(type), term}"))
+        UNQUOTED_REMOTE_TYPES.forEach { assertEmpty(it, reports(it)) }
     }
 
     /** `_ =` before a `use` leaves the types it writes. */
@@ -344,6 +345,14 @@ class UnresolvableTypeTest : ExpanderSettingBeamLibraryTestCase() {
             "@spec f(t) :: t when t: t()" to listOf("t: Type 't/0' is not defined"),
             "@type dest :: pid\n  @spec f(dest) :: dest when dest: dest()" to emptyList(),
             "@spec f(module) :: module when module: module()" to emptyList(),
+        )
+
+        /** Typespecs with `Left.unquote(name)`, which a typespec unquotes as a `quote` does. */
+        val UNQUOTED_REMOTE_TYPES: List<String> = listOf(
+            "n = :t\n  @type x :: String.unquote(n)()",
+            "n = :t\n  @type x :: String.unquote(n)(term())",
+            "n = :t\n  @type x :: __MODULE__.unquote(n)()",
+            "n = :t\n  @spec f(String.unquote(n)()) :: String.unquote(n)()",
         )
 
         /** Each typespec attribute with no `::`: its name alone, with arguments, with a `when`, and with a `=` for the `::`. */

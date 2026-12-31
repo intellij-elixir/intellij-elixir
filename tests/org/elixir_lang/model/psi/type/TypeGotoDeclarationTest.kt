@@ -9,6 +9,7 @@ import org.elixir_lang.code_insight.assertGotoDeclarationLandsIn
 import org.elixir_lang.code_insight.enclosingCall
 import org.elixir_lang.code_insight.enclosingCallAtCaret
 import org.elixir_lang.code_insight.gotoDeclarationDestinationAtCaret
+import org.elixir_lang.code_insight.gotoDeclarationLinesAtCaret
 import org.elixir_lang.code_insight.gtduNavigationAtCaret
 import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.eachExpanderSetting
@@ -156,6 +157,27 @@ class TypeGotoDeclarationTest : PlatformTestCase() {
     /** A variable in what an `unquote` unquotes is the macro's, not the type variable of the same name. */
     fun testGoToDeclarationAtAVariableAnUnquoteInATypeUnquotesLandsOnTheMacrosParameter() =
         assertUnquotedDestination("t(x) :: {x, unquote(helper(<caret>x))}", "x")
+
+    /** A typespec unquotes as a `quote` does, `Left.unquote(name)` too. */
+    fun testGoToDeclarationAtTheNameARemoteTypeUnquotesLandsOnItsVariable() = eachExpanderSetting(testRootDisposable) { setting ->
+        for (types in listOf(
+            "@type x :: String.unquote(<caret>n)()",
+            "@type n :: term\n  @type x :: String.unquote(<caret>n)()",
+            "@type x(n) :: {String.unquote(<caret>n)(), n}",
+        )) {
+            myFixture.configureByText("m.ex", "defmodule M do\n  n = :t\n  $types\nend\n")
+
+            assertEquals("$setting $types", listOf("n = :t"), myFixture.gotoDeclarationLinesAtCaret())
+        }
+    }
+
+    fun testGoToDeclarationAtAnArgumentOfAnUnquotedRemoteTypeLandsOnTheType() = eachExpanderSetting(testRootDisposable) { setting ->
+        myFixture.configureByText("m.ex", "defmodule M do\n  n = :t\n  @type t :: term\n  @type x :: String.unquote(n)(<caret>t())\nend\n")
+
+        val type = myFixture.gotoDeclarationDestinationAtCaret()?.enclosingCall { TypeElement.`is`(it) }
+
+        assertEquals(setting, "@type t :: term", type?.text)
+    }
 
     fun testGoToDeclarationAtATypeBesideAnUnquoteInATypeLandsOnTheType() {
         // The walk's answer: with Run the expander on, a type a `quote` names is one of the module the `quote` is injected into.

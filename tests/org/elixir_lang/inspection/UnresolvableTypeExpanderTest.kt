@@ -32,6 +32,7 @@ import org.elixir_lang.inspection.UnresolvableTypeTest.Companion.TYPES_BESIDE_AN
 import org.elixir_lang.inspection.UnresolvableTypeTest.Companion.TYPES_NAMED_LIKE_A_VARIABLE
 import org.elixir_lang.inspection.UnresolvableTypeTest.Companion.UNDEFINED_PARAMETERS
 import org.elixir_lang.inspection.UnresolvableTypeTest.Companion.UNFINISHED_TYPESPECS
+import org.elixir_lang.inspection.UnresolvableTypeTest.Companion.UNQUOTED_REMOTE_TYPES
 import org.elixir_lang.language_level.ElixirLanguageFeature.DEFSTRUCT_ESCAPES_STRUCT
 
 /**
@@ -212,7 +213,9 @@ class UnresolvableTypeExpanderTest : LegSdkFixtureTestCase() {
 
     /** An `unquote` in a typespec is code, not a type; `nope` shows that the module's types are all known. */
     fun testAnUnquoteInATypeIsNotReported() =
-        assertEquals(listOf(undefined("nope", "nope/0")), reportsIn("type = :ok\n  @type t :: {unquote(type), nope}"))
+        (UNQUOTED_REMOTE_TYPES + "type = :ok\n  @type x :: unquote(type)").forEach { typespec ->
+            assertEquals(typespec, listOf(undefined("nope", "nope/0")), reportsIn("$typespec\n  @type y :: nope"))
+        }
 
     /** A `@type`'s parameters are its own, as in Elixir. */
     fun testAnotherTypesParameterIsReported() =
