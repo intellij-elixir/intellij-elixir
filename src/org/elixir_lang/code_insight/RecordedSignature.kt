@@ -9,7 +9,6 @@ import com.ericsson.otp.erlang.OtpErlangObject
 import com.ericsson.otp.erlang.OtpErlangString
 import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.psi.PsiElement
-import com.intellij.psi.ResolveState
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
@@ -38,7 +37,6 @@ import org.elixir_lang.expander.NameIndex
 import org.elixir_lang.language_level.ElixirLanguageFeature
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.ElixirAst
-import org.elixir_lang.model.psi.config.Keys
 import org.elixir_lang.model.psi.module_attribute.ModuleAttributeReference
 import org.elixir_lang.model.psi.module_attribute.ModuleAttributeSymbol
 import org.elixir_lang.model.psi.module_attribute.accumulates
@@ -53,10 +51,8 @@ import org.elixir_lang.psi.Exception as ElixirException
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.Quotable
 import org.elixir_lang.psi.Unquote
-import org.elixir_lang.psi.Use
 import org.elixir_lang.psi.call.CanonicallyNamed
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.moduleAttributeAtom
 import org.elixir_lang.psi.impl.moduleAttributeRead
@@ -441,32 +437,12 @@ private fun registeredToAccumulate(name: String, write: PsiElement, use: PsiElem
     val offset = use.textOffset
 
     return ModuleAttributeSymbol.bodies(use, name, write)
-        .flatMap(CallDefinitionClause::modularChildCalls)
-        .any { call -> call.textOffset < offset && registers(call, use, attribute) }
-}
-
-/**
- * Whether a `Module.register_attribute/3` call [call] makes in its module, itself or one its `use` injects, walked from
- * [entrance], registers [attribute] so it may accumulate.
- */
-private fun registers(call: Call, entrance: PsiElement, attribute: String): Boolean {
-    fun registersToAccumulate(statement: Call): Boolean {
-        val registration = Keys.pipedInto(statement) ?: statement
-
-        return RegisterAttribute.`is`(registration) && RegisterAttribute.name(registration) == attribute && mayAccumulate(registration)
-    }
-
-    return if (Use.`is`(call)) {
-        // Not the walk's answer: an applied module's copies are all walked, and the last answers.
-        var matched = false
-        Use.treeWalkUp(call, ResolveState.initial().put(ENTRANCE, entrance)) { element, _ ->
-            if (element is Call && registersToAccumulate(element)) matched = true
-            !matched
+        .flatMap(CallDefinitionClause::modularCalls)
+        .any { call ->
+            call.textRange.endOffset <= offset && ModuleAttributeSymbol.runs(call, use) {
+                RegisterAttribute.`is`(it) && RegisterAttribute.name(it) == attribute && mayAccumulate(it)
+            }
         }
-        matched
-    } else {
-        registersToAccumulate(call)
-    }
 }
 
 /**

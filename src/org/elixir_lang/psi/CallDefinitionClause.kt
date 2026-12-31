@@ -77,24 +77,46 @@ object CallDefinitionClause {
         ThreadingAssertions.assertReadAccess()
 
         return CachedValuesManager.getCachedValue(modular) {
-            val accumulator = mutableListOf<Call>()
-            collectModularChildCalls(modular, nearestCalls(modular, mutableListOf()), accumulator)
+            val statements = modularCalls(modular).filter { isStatement(it) && enclosingModularMacroCall(it) == modular }
 
-            CachedValueProvider.Result.create(accumulator.toList(), modular.containingFile)
+            CachedValueProvider.Result.create(statements, modular.containingFile)
         }
     }
 
     /**
-     * The calls of [modularCalls] for [call]'s module that are written inside [call], in source order: none inside a
+     * Every call written in [modular] but in no block that starts a new scope, in source order: a statement or part of
+     * one.
+     */
+    @RequiresReadLock
+    fun modularCalls(modular: Call): List<Call> {
+        ThreadingAssertions.assertReadAccess()
+
+        return CachedValuesManager.getCachedValue(modular) {
+            val calls = mutableListOf<Call>().also { collectCallsUnder(modular, it) }
+
+            CachedValueProvider.Result.create(calls.toList(), modular.containingFile)
+        }
+    }
+
+    /** [statement] and the calls inside it, where it is one, but for those in a block that starts a new scope. */
+    @RequiresReadLock
+    fun callsIn(statement: PsiElement): List<Call> {
+        ThreadingAssertions.assertReadAccess()
+
+        return mutableListOf<Call>().also { collectCalls(statement, it) }
+    }
+
+    /**
+     * The calls of [childCalls] for [call]'s module that are written inside [call], in source order: none inside a
      * block that is not part of the module's body.
      */
     @RequiresReadLock
     @JvmStatic
-    fun blockChildCalls(call: Call, modularCalls: (Call) -> List<Call> = ::modularChildCalls): List<Call> {
+    fun blockChildCalls(call: Call, childCalls: (Call) -> List<Call> = ::modularChildCalls): List<Call> {
         ThreadingAssertions.assertReadAccess()
 
         val modular = enclosingModularMacroCall(call) ?: return emptyList()
-        val calls = modularCalls(modular)
+        val calls = childCalls(modular)
         val range = call.textRange
         // Source order is start-offset order, so the calls inside are the run starting after [call] and before its end.
         val first = -calls.binarySearch { if (it.textRange.startOffset <= range.startOffset) -1 else 1 } - 1
@@ -102,19 +124,17 @@ object CallDefinitionClause {
         return calls.subList(first, calls.size).takeWhile { it.textRange.startOffset < range.endOffset }
     }
 
-    /** No call under one that starts a new scope can have [modular] as its module, so those are not descended. */
-    private fun collectModularChildCalls(modular: Call, calls: List<Call>, accumulator: MutableList<Call>) {
-        for (call in calls) {
+    private fun collectCallsUnder(element: PsiElement, accumulator: MutableList<Call>) {
+        for (child in element.children) {
             ProgressManager.checkCanceled()
-
-            if (isStatement(call) && enclosingModularMacroCall(call) == modular) {
-                accumulator.add(call)
-            }
-
-            if (!startsNewScope(SyntacticCall.of(call))) {
-                collectModularChildCalls(modular, nearestCalls(call, mutableListOf()), accumulator)
-            }
+            collectCalls(child, accumulator)
         }
+    }
+
+    /** No call under one that starts a new scope is of the module around it, so those are not descended. */
+    private fun collectCalls(element: PsiElement, accumulator: MutableList<Call>) {
+        if (element is Call) accumulator.add(element)
+        if (element !is Call || !startsNewScope(SyntacticCall.of(element))) collectCallsUnder(element, accumulator)
     }
 
     /** Written as one of a block's expressions, or as an element of a list that is one. */
@@ -132,17 +152,6 @@ object CallDefinitionClause {
             is QuotableKeywordPair -> parent.blockCall() != null
             else -> false
         }
-    }
-
-    /** The calls under [element] that no other call under it holds. */
-    private fun nearestCalls(element: PsiElement, accumulator: MutableList<Call>): List<Call> {
-        for (child in element.children) {
-            ProgressManager.checkCanceled()
-
-            if (child is Call) accumulator.add(child) else nearestCalls(child, accumulator)
-        }
-
-        return accumulator
     }
 
     /** Whether nothing written in [call]'s block belongs to the module [call] is in. */

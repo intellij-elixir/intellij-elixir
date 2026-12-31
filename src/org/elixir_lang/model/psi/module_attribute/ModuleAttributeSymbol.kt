@@ -10,13 +10,13 @@ import com.intellij.platform.backend.navigation.NavigationTarget
 import com.intellij.platform.backend.presentation.TargetPresentation
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
+import com.intellij.psi.ResolveState
 import com.intellij.psi.search.LocalSearchScope
 import com.intellij.psi.search.SearchScope
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.model.psi.anchoredPlace
-import org.elixir_lang.model.psi.config.Keys
 import org.elixir_lang.model.psi.placePointer
 import org.elixir_lang.module.PutAttribute
 import org.elixir_lang.module.RegisterAttribute
@@ -26,12 +26,14 @@ import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAtIdentifier
 import org.elixir_lang.psi.ModuleAttribute
 import org.elixir_lang.psi.QuoteMacro
+import org.elixir_lang.psi.Use
 import org.elixir_lang.psi.__MODULE__
 import org.elixir_lang.psi.__module__.enclosingInFile
 import org.elixir_lang.psi.__module__.innermostQuoteOrModular
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil
+import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.impl.identifierTextRange
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.call.OwnIdentity
@@ -140,10 +142,26 @@ class ModuleAttributeSymbol(
             return around.take(around.indexOfFirst { it == outermost || hasOwn(it, name) } + 1)
         }
 
-        /** Whether [body], a `quote` or a module, writes the attribute [name] or [sets] it by a call. */
+        /** Whether [body], a `quote` or a module, writes the attribute [name], or [runs] a call that [sets] it. */
         @RequiresReadLock
         private fun hasOwn(body: Call, name: String): Boolean =
-            writes(body, name).any() || CallDefinitionClause.modularChildCalls(body).any { sets(Keys.pipedInto(it) ?: it, name) }
+            writes(body, name).any() ||
+                CallDefinitionClause.modularCalls(body).any { call -> runs(call, body) { sets(it, name) } }
+
+        /** Whether [call], or where it is a `use` a call in what it injects, walked from [entrance], [matches]. */
+        @RequiresReadLock
+        internal fun runs(call: Call, entrance: PsiElement, matches: (Call) -> Boolean): Boolean {
+            if (!Use.`is`(call)) return matches(call)
+
+            // Not the walk's answer: an applied module's copies are all walked, and the last answers.
+            var matched = false
+            Use.treeWalkUp(call, ResolveState.initial().put(ENTRANCE, entrance)) { element, _ ->
+                if (CallDefinitionClause.callsIn(element).any(matches)) matched = true
+                !matched
+            }
+
+            return matched
+        }
 
         /** The writes of the attribute [name] in [body], a `quote` or a module, and in no `quote` or module inside it. */
         @RequiresReadLock
