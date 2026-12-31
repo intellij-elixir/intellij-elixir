@@ -777,16 +777,24 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     ): List<Reached> {
         // What [target]'s body, as [injector]'s file holds it, defines, where the use as [entry] places it reaches that.
         fun inBody(injector: At, entry: QuotedIndex.Entry, target: String?): List<Reached>? =
-            target?.takeIf { use is Qualified || reachesOwn(entry) }
+            target?.takeIf { reachesOwn(entry) }
                 ?.let { injectedIn(injector, it, name) }
                 ?.flatMap { held(injector, it, name, arity, remote = false, emptySet()) }
+
+        val qualifier by lazy(LazyThreadSafetyMode.NONE) { (use as? Qualified)?.let { quotedQualifier(at, it.qualifier()) } }
 
         return whereQuoted(at, placed, Reached::defined, Reached::usedName, Reached::marked) { injector, file, entry ->
             val dispatch = entry.dispatch
             // A remote dispatch of a local call is an import `quote` recorded where it is written, which [called]
             // reads as the quote's own; one dispatched to an import is the injector's, which the quote's env doesn't hold.
             when (dispatch?.kind) {
-                null -> inBody(injector, entry, entry.module)
+                null ->
+                    if (use is Qualified) {
+                        qualifier?.moduleAt(entry)?.let { inModule(injector, it, name, arity, imports = false, emptySet()) }
+                            ?: at.gap(Uncertain.MODULE)
+                    } else {
+                        inBody(injector, entry, entry.module)
+                    }
                 Dispatch.Kind.LOCAL_FUNCTION, Dispatch.Kind.LOCAL_MACRO -> inBody(injector, entry, dispatch.receiver)
                 Dispatch.Kind.REMOTE_FUNCTION, Dispatch.Kind.REMOTE_MACRO ->
                     if (use is Qualified) {
@@ -938,10 +946,12 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * module it is injected into expands it.
      */
     private class QuotedQualifier(
-        val placements: List<QuotePlacement>,
+        placements: () -> List<QuotePlacement>,
         private val lowered: ElixirAst,
         private val level: ElixirLanguageLevel,
     ) {
+        val placements: List<QuotePlacement> by lazy(LazyThreadSafetyMode.NONE, placements)
+
         /**
          * The module the qualifier names where [entry] places it: through the aliases there, the `quote`'s own among
          * them, and `__MODULE__` as the module it is injected into.
@@ -957,7 +967,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun quotedQualifier(at: At, qualifier: PsiElement): QuotedQualifier? {
         val written = qualifier.inOriginalFile().takeIf { it.containingFile.isPhysical } ?: return null
 
-        return QuotedQualifier(placements(at, written.textRange), at.lowering.lower(written), at.inputs.level)
+        return QuotedQualifier({ placements(at, written.textRange) }, at.lowering.lower(written), at.inputs.level)
     }
 
     /**
