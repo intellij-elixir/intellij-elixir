@@ -40,7 +40,7 @@ data class Declaration(
     fun identity(): NameArity? = when (val declared = declared) {
         is Declared.Source -> arity.passed()?.let { NameArity(name, it) }
         is Declared.Compiled ->
-            declared.origin.let { CompiledIdentity.of(it.file, it.name, it.arity) }
+            declared.origin.let { if (declared.contract) NameArity(it.name, it.arity) else CompiledIdentity.of(it.file, it.name, it.arity) }
     }
 }
 
@@ -53,7 +53,8 @@ enum class Form { CLAUSE, CALLBACK, DELEGATION, EXCEPTION, EEX_FUNCTION_FROM, GE
 sealed class Declared {
     data class Source(val form: Form, val origin: SourceOrigin) : Declared()
 
-    data class Compiled(val origin: CompiledOrigin) : Declared()
+    /** @property contract whether it is a callback `behaviour_info(:callbacks)` lists, not an export */
+    data class Compiled(val origin: CompiledOrigin, val contract: Boolean = false) : Declared()
 }
 
 /**
@@ -64,7 +65,7 @@ sealed class Declared {
 data class SourceOrigin(val file: VirtualFile, val modificationStamp: Long, val range: TextRange)
 
 /**
- * An export of [module], named as `defmodule` names it (`Kernel`, `:lists`), in the `.beam` [file]. Whether it is a
- * `MACRO-` export is the declaration's `compileTime`.
+ * An export of [module], or a callback it declares, named as `defmodule` names it (`Kernel`, `:lists`), in the `.beam`
+ * [file]. Whether it is a `MACRO-` export is the declaration's `compileTime`.
  */
 data class CompiledOrigin(val file: VirtualFile, val module: String, val name: String, val arity: Int)

@@ -173,14 +173,17 @@ internal fun isContract(found: Found): Boolean = isContract(found.candidate.decl
 
 /** Whether [declaration] is a contract, not a body, as a `@callback` is. */
 internal fun isContract(declaration: Declaration): Boolean =
-    (declaration.declared as? Declared.Source)?.form == Form.CALLBACK
+    when (val declared = declaration.declared) {
+        is Declared.Compiled -> declared.contract
+        is Declared.Source -> declared.form == Form.CALLBACK
+    }
 
 /** What a declaration is to [overridden]. */
 private enum class Role { USER, OVERRIDABLE, NONE }
 
 private fun role(found: Found): Role =
     when (val declared = found.candidate.declaration.declared) {
-        is Declared.Compiled -> Role.USER
+        is Declared.Compiled -> if (declared.contract) Role.NONE else Role.USER
         is Declared.Source ->
             when (declared.form) {
                 Form.CLAUSE, Form.DELEGATION -> if (followedByItsDefoverridable(found)) Role.OVERRIDABLE else Role.USER

@@ -39,6 +39,16 @@ class CompiledIdentityTest : PlatformTestCase() {
         assertEquals(NameArity("o", 1), Declaration("o", ArityKnowledge.Exact(1), Definer.DEF.capabilities, Declared.Compiled(origin)).identity())
     }
 
+    /** A callback is named as its behaviour declares it, though `Docs` merges the function of its name and arity into another. */
+    fun testACallbackIsNotTheFunctionDocsRecordsAtItsArity() {
+        val origin = CompiledOrigin(beam(BOTH), BOTH.name, "o", 1)
+        fun identity(contract: Boolean) =
+            Declaration("o", ArityKnowledge.Exact(1), Definer.DEF.capabilities, Declared.Compiled(origin, contract)).identity()
+
+        assertEquals(NameArity("o", 1), identity(contract = true))
+        assertEquals(NameArity("o", 2), identity(contract = false))
+    }
+
     /** A `.beam` rewritten in place is read again: what its earlier bytes placed does not answer for the new ones. */
     fun testARewrittenBeamIsReadAgain() = assertRewrittenBeamIsReadAgain { file, bytes -> file.setBinaryContent(bytes) }
 

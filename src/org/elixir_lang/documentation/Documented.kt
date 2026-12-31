@@ -18,6 +18,7 @@ import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.atItsHead
 import org.elixir_lang.declaration.declaringModuleName
 import org.elixir_lang.declaration.inCopyOf
+import org.elixir_lang.declaration.isContract
 import org.elixir_lang.declaration.isDelegation
 import org.elixir_lang.declaration.moduleCopy
 import org.elixir_lang.declaration.passed
@@ -196,7 +197,7 @@ internal object Documented {
     fun documented(found: List<Found>): Found? =
         DelegationPrecedence.documented(found, Found::isDelegation, ::writesDoc) {
             found.firstOrNull(::defines)
-                ?: found.firstOrNull { it.candidate.declaration.declared is Declared.Compiled }
+                ?: found.firstOrNull { it.candidate.declaration.declared is Declared.Compiled && !isContract(it) }
                 ?: found.firstOrNull { it.isDelegation() }
         }
 
