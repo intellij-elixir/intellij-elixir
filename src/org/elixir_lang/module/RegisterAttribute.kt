@@ -35,7 +35,7 @@ object RegisterAttribute {
             call
                     .finalArguments()
                     ?.let { arguments ->
-                        arguments[arguments.lastIndex - 1]
+                        arguments.getOrNull(arguments.lastIndex - 1)
                     }
                     ?.stripAccessExpressionAndParentheses()
 }

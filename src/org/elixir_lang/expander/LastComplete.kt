@@ -20,6 +20,7 @@ import org.elixir_lang.declaration.admits
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Meta
+import org.elixir_lang.module.RegisterAttribute
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
@@ -40,7 +41,8 @@ import org.elixir_lang.psi.impl.ElixirPsiImplUtil
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.call.stabBodyChildExpressions
 import org.elixir_lang.psi.impl.siblingExpressions
-import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
+import org.elixir_lang.psi.isModuleAttributeNameElement
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.qualification.Unqualified
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
@@ -647,8 +649,8 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
                 for (element in elements(statement)) {
                     reads += attributes(element)
                     if (element is QualifiableAlias) reads += ALIASES
-                    // A call with no arguments, parentheses or block is a variable, or an attribute's name.
                     if (element !is Call || element in heads || element is UnqualifiedNoArgumentsCall<*> && element.doBlock == null) continue
+                    if (element.isModuleAttributeNameElement()) continue
                     val listed = element is Unqualified && element.functionName()?.let(MacroRole::listed) != null
                     if (element is Qualified || element is DotCall<*> || element.functionName() == USE || element is Unqualified && !listed) reads += ATTRIBUTES
                 }
@@ -664,7 +666,12 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
                 // `Module.put_attribute(__MODULE__, :name, value)`, whatever `Module` is called there
                 is Call if element.functionName()?.contains("_attribute") == true -> {
                     val names = PsiTreeUtil.findChildrenOfType(element, ElixirAtom::class.java).mapTo(HashSet()) { "@${it.name}" }
-                    if ((element.finalArguments()?.getOrNull(1)?.stripAccessExpression() as? ElixirAtom)?.name == null) names += ANYTHING
+                    val name = if (element.resolvedFinalArity() == 3) {
+                        RegisterAttribute.nameIdentifier(element)
+                    } else {
+                        element.finalArguments()?.getOrNull(1)?.stripAccessExpressionAndParentheses()
+                    }
+                    if ((name as? ElixirAtom)?.name == null) names += ANYTHING
 
                     names
                 }

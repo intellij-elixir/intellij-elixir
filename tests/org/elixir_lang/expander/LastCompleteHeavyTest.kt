@@ -528,6 +528,25 @@ class LastCompleteHeavyTest : LegSdkHeavyTestCase() {
 
     fun testADefinitionNamedByAnAttributeIsNotFoundOnceAnotherAttributesValueWritesIt() = assertNotFoundBelow("@x (@names([:z]))")
 
+    fun testADefinitionNamedByAnAttributeIsNotFoundOnceAPipedCallPutsAValueUnderAComputedName() =
+        assertNotFoundBelow("for k <- [:names], do: __MODULE__ |> Module.put_attribute(k, :z)")
+
+    fun testADefinitionIsFoundOnceAnotherAttributeIsPut() {
+        val definitions = "  @names [:q, :r]\n  for n <- @names, do: def(unquote(n)(), do: 1)\n"
+
+        for (put in listOf("Module.put_attribute(__MODULE__, :other, %s)", "Module.put_attribute(__MODULE__, (:other), %s)", "__MODULE__ |> Module.put_attribute(:other, %s)")) {
+            val (before, after) = listOf(1, 2).map { "  ${put.format(it)}\n$definitions" }
+
+            assertEquals(put, "r/0 OWN VALID line 5 STOP", held(edited(before, after, "r/0")))
+        }
+    }
+
+    fun testADefinitionNamedByAnAttributeReadWithParenthesesIsFoundOnceAnotherIsEdited() {
+        val definitions = "  @names [:q, :r]\n  for n <- @names(), do: def(unquote(n)(), do: 1)\n"
+
+        assertEquals("r/0 OWN VALID line 5 STOP", held(edited("  @other 1\n$definitions", "  @other 2\n$definitions", "r/0")))
+    }
+
     /** What `@names` defines isn't found once [added] is between the two. */
     private fun assertNotFoundBelow(added: String) {
         val names = "  @names [:q, :r]\n"
