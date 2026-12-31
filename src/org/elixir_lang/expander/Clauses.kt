@@ -462,7 +462,7 @@ internal inline fun Run.clause(construct: ElixirAst, clause: ElixirAst, env: Env
     if (written) observer.enteringClause(construct, clause, env)
 
     val expansion = expand()
-    if (written && expansion is Expansion.Error) observer.raised(clause, ::writtenAt)
+    if (written && expansion.raised) observer.raised(clause, ::writtenAt)
 
     return expansion
 }

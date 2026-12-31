@@ -476,6 +476,9 @@ class EnvIndexTest : PlatformTestCase() {
 
     fun testACondsOptionsThatArentAListReadTheCondsEnv() = assertPlacedInF(CONSTRUCTS_ENV, "cond(uniq)")
 
+    /** An option that is no pair is one no clause of Elixir's takes. */
+    fun testATrysOptionThatIsntAPairReadsTheTrysEnv() = assertPlacedInF(CONSTRUCTS_ENV, "try([uniq, do: 1])")
+
     /** A map in a match raises at a key written twice once its pairs are expanded. */
     fun testASpaceInAMapThatRepeatsAKeyIsPastTheStop() =
         assertPlacedInABody("STOP aliases [] imports [String] requires [Application, Kernel, String]", "%{a: 1, ‸ a: 2} = %{a: 2}")

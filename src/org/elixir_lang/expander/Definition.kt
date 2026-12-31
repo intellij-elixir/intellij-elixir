@@ -1141,7 +1141,7 @@ internal fun storeDefinition(
             clause(node, args, guards, unquoted.body, body, fresh, env, run, expandsBody = !unquoted.bodyUnknown)
         }
 
-        if (expansion is Expansion.Error) return owner to expansion
+        if (expansion.raised) return owner to expansion
 
         val written = buildList {
             if (unquoted.bodyUnknown || body != null) {

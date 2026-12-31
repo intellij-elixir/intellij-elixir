@@ -2621,7 +2621,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             for (options in listOf("[:oops]", "[:oops, do: (def g, do: 1)]")) {
                 assertEquals(
                     "$call($options)",
-                    "top expanded\nmodule Elixir.A stopped `:oops` []",
+                    "top unported `:oops`\nmodule Elixir.A stopped `:oops` []",
                     file("defmodule A do\n  $call($options)\n  def f, do: 1\nend", tables = true),
                 )
             }

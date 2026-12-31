@@ -1418,7 +1418,7 @@ internal class ProjectModules(private val project: Project) {
                 }
 
             /** The config's table, where it answers. */
-            private fun table() = buildRead()?.table?.let { if (it.unknown) it else it.finished() }
+            private fun table() = buildRead()?.table?.finished()
         }
     }
 
@@ -1600,14 +1600,12 @@ internal class ProjectModules(private val project: Project) {
         stamps.addAll(computed.loaded.stamps)
         transient(computed.transient)
 
-        return when (computed.expansion.top) {
-            is Expansion.Error -> read.raised()
-            is Expansion.Expanded -> read.table(inputs.level)
-            else -> {
-                read.unitDeclined()
-                read.table(inputs.level)
-            }
-        }
+        val top = computed.expansion.top
+
+        if (top.raised) return read.raised()
+        if (top.stopWithoutRaise) read.unitDeclined()
+
+        return read.table(inputs.level)
     }
 
     private val tables = ConcurrentHashMap<TableKey, HeldTable>()
@@ -2387,8 +2385,8 @@ internal class ProjectModules(private val project: Project) {
 internal fun routerOf(result: ExpansionResult): String? =
     ((result.attributes.final["router"] as? AttributeValue.Known)?.term as? Term.Atom)?.name
 
-/** This table where the read finished, else `null`, as no value it holds can be relied on. */
-private fun ConfigTable.finished(): ConfigTable? = takeUnless { it.declined }
+/** This table, or `null` where the read stopped and the values it holds can't be relied on. */
+private fun ConfigTable.finished(): ConfigTable? = takeIf { it.unknown || !it.declined }
 
 /** [file]'s bytes, or `null` where it can't be read. */
 private fun contents(file: VirtualFile): ByteArray? =

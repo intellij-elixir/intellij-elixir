@@ -512,9 +512,14 @@ class LoadedModulesTest : ProbeTestCase() {
             "use Foo.{__MODULE__.B}",
             "x = 1\nuse x.{A}",
             "use <<255>>.{A}",
+            "defmodule T do\n  @type()\nend",
             "defmodule T do\n  defdelegate f(), to: List, append_first: true\nend",
             "quote(location: :oops, do: 1)",
             "fn quote(unquote: 1, do: a) -> 1 end",
+            "defmodule T do\n  @Foo\nend",
+            "defmodule T do\n  @1\nend",
+            "defmodule T do\n  @(1; 2)\nend",
+            "defmodule T do\n  @{1, 2, 3}\nend",
             "~c(\\xFF)",
             "import :lists, only: :sigils".takeIf { IMPORT_ONLY_MACROS_WITHOUT_INFO.isSufficient(legLevel()) },
         )
@@ -545,6 +550,32 @@ class LoadedModulesTest : ProbeTestCase() {
             expected.keys.joinToString("\n") { "$it: ${loadings("$it\ndefmodule FC do\nend", "FC")}" },
         )
     }
+
+    /** Where that raise ends the run, Elixir has loaded the modules it compiled before it and no other. */
+    fun testARaiseAtAFormElixirHasNoClauseForEndsTheRunWhereItIs() {
+        for ((code, expected) in listOf(
+            "defmodule T do\nend\ncond do: []" to mapOf("T" to "Absent"),
+            "defmodule T do\n  defmodule In do\n  end\n  cond do: []\nend\ndefmodule Next do\nend" to
+                mapOf("T" to "Absent", "T.In" to "Absent", "Next" to "Absent"),
+            "defmodule T do\n  defmodule In do\n  end\n  def f, do: (cond do: [])\n  defmodule After do\n  end\nend\ndefmodule Next do\nend" to
+                mapOf("T" to "Absent", "T.In" to "Present", "T.After" to "Absent", "Next" to "Absent"),
+            "defmodule T do\n  defmodule In do\n    cond do: []\n  end\n  defmodule After do\n  end\nend\ndefmodule Next do\nend" to
+                mapOf("T" to "Absent", "T.In" to "Absent", "T.After" to "Absent", "Next" to "Absent"),
+        )) {
+            assertEquals(code, expected, expected.keys.zip(loadings(code, *expected.keys.toTypedArray())).toMap())
+        }
+    }
+
+    /** A definition Elixir may not reach ends nothing with such a raise, so the module after it may be loaded. */
+    fun testARaiseAtAFormElixirHasNoClauseForInADefinitionThatMayNotRunEndsNoRun() =
+        assertEquals(
+            listOf("Unreadable", "Present"),
+            loadings(
+                "if true do\n  defmodule M do\n    if $RECV_FALSE do\n      def f, do: (cond do: [])\n    end\n    defmodule N do\n      defstruct [:n]\n    end\n  end\nend",
+                "M",
+                "M.N",
+            ),
+        )
 
     /**
      * What [LoadedModules] gives each of [modules] in the file [code] expands to, by class name: `Present`,

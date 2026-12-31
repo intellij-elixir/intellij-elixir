@@ -55,17 +55,17 @@ abstract class ConfigHeavyTestCase : LegSdkHeavyTestCase() {
 
     /**
      * What `lib/reader.ex`'s `:dev` table answers for each of [keys] once `config/config.exs` is `import Config` then
-     * [config], with the files [extra] beside it: `declined` where a unit of the read declined, so every key answers as
-     * the settings index does, `raised` where the read raises, else each key as `key=answer`. A key is `:app`'s unless
-     * written `app:key`; `key/nested` reads a keyword inside the key's value.
+     * [config], with the files [extra] beside it: `raised` where the read raises, `declined` where a unit of any other
+     * read declined, so every key answers as the settings index does, else each key as `key=answer`. A key is `:app`'s
+     * unless written `app:key`; `key/nested` reads a keyword inside the key's value.
      */
     protected fun keys(config: String, vararg keys: String, extra: Array<Pair<String, String>> = emptyArray()): String {
         val root = project(CONFIG to "import Config\n\n$config", *extra)
         val table = table(root.findFileByRelativePath("lib/reader.ex")!!) ?: return "no table"
 
         return when {
-            table.declined -> "declined"
             table.unknown -> "raised"
+            table.declined -> "declined"
             else -> keys.joinToString(" ") { key -> "$key=${answer(table, key)}" }
         }
     }

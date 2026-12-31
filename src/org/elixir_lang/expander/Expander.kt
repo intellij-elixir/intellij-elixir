@@ -170,7 +170,7 @@ object Expander {
         val top = expanded.certain(run.fileValues.expansionCertain)
 
         // Nothing queued runs, but what a macro created as the file expanded stays: Elixir loaded it before the raise.
-        if (expanded is Expansion.Error) return run.fileExpansion(top, endsRun = true)
+        if (expanded.raised) return run.fileExpansion(top, endsRun = true)
 
         val walked = compilePending(run)
 
@@ -273,7 +273,7 @@ object Expander {
 
         if (observed) {
             run.observer.left(ast, expansion)
-            if (expansion is Expansion.Error) run.observer.raised(ast, run::writtenAt)
+            if (expansion.raised) run.observer.raised(ast, run::writtenAt)
         }
 
         run.watched(ast, expansion)

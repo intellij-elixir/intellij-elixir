@@ -27,7 +27,7 @@ internal fun interface ExpansionObserver {
     /** [construct] comes to [clause], a `->` clause or an option of its, in [env], before anything of it is checked. */
     fun enteringClause(construct: ElixirAst, clause: ElixirAst, env: Env) {}
 
-    /** [node], or a clause entered, ended with an [Expansion.Error]; [writtenAt] places a node as [placed] does. */
+    /** Elixir raised in [node], or in a clause entered ([Expansion.raised]); [writtenAt] places a node as [placed] does. */
     fun raised(node: ElixirAst, writtenAt: (ElixirAst) -> Place.Written?) {}
 
     /**

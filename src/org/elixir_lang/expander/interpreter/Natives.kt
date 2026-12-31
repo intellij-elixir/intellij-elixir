@@ -3983,25 +3983,20 @@ internal class Natives(private val evaluation: Evaluation) {
             ?: decline("Config.__import__!/1 of %s, which can't be read", path)
         // The file runs in a run of its own, so code it doesn't follow ran before the importer's goes on.
         if (expansion.unfollowedRan) evaluation.run.unfollowedRanBefore()
-        // Elixir's later calls get the modules the file defines, which the importing run doesn't take in. Past a raise
-        // from the file, no later call runs: the raise ends the read, or declines where a `try` may catch it.
-        if (expansion.top !is Expansion.Error && expansion.modules.isNotEmpty()) {
-            decline("Config.__import__!/1 of %s, which defines a module", path)
+        val top = expansion.top
+        // Past a raise from the file, no later call runs: the raise ends the read, or declines where a `try` may catch it.
+        if (top.raised) {
+            val exception = (top as? Expansion.Error)?.let { Expansion.Error.exception(it.kind, level) }
+                ?: decline("Config.__import__!/1 of %s, whose raise isn't known", path)
+
+            evaluation.mayRaise()
+            evaluation.raiseFieldsUnknown(exception)
         }
-
-        when (val top = expansion.top) {
-            is Expansion.Error -> {
-                val exception = Expansion.Error.exception(top.kind, level)
-                    ?: decline("Config.__import__!/1 of %s, whose raise isn't known", path)
-
-                evaluation.mayRaise()
-                evaluation.raiseFieldsUnknown(exception)
-            }
-            is Expansion.Expanded -> {}
-            else -> {
-                read.unitDeclined()
-                evaluation.assume()
-            }
+        // Elixir's later calls get the modules the file defines, which the importing run doesn't take in.
+        if (expansion.modules.isNotEmpty()) decline("Config.__import__!/1 of %s, which defines a module", path)
+        if (top.stopWithoutRaise) {
+            read.unitDeclined()
+            evaluation.assume()
         }
 
         return tuple(unknownOf(listOf(read.result)), ModuleUnknown)

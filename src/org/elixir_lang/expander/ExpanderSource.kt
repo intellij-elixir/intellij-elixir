@@ -322,12 +322,12 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /**
-     * Whether [at]'s file's run ended at an error Elixir raises at the node written at [range], with no module compiled
+     * Whether [at]'s file's run ended where Elixir raises at the node written at [range], with no module compiled
      * from it: the modular there raised before its body ran.
      */
     private fun endedBefore(at: At, range: TextRange): Boolean =
         at.expansion.endsRun &&
-            (at.expansion.top as? Expansion.Error)?.at?.meta?.origin == range &&
+            (at.expansion.top as? Expansion.Stop)?.takeIf { it.raised }?.at?.meta?.origin == range &&
             ProjectModules.results(at.expansion).none { it.origin == range }
 
     /**

@@ -152,7 +152,7 @@ internal object LoadedModules {
         val ended = result.ended
 
         // A stop that may raise ended the run at or before what it skipped, so Elixir ran none of that.
-        return ended is ExpansionResult.Ended.Stopped && ended.skipped && !ended.mayRaise || result.nested.any(::skips)
+        return ended is ExpansionResult.Ended.Stopped && ended.skipped && !ended.endsRun || result.nested.any(::skips)
     }
 
     /** What `__info__` gives for a module that has it, and `module_info(exports)` for one that doesn't. */
