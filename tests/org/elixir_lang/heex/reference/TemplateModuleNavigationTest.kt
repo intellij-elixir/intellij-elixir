@@ -7,7 +7,7 @@ import org.elixir_lang.junit.read
 
 /**
  * Where Go To Declaration lands from a module name, `__MODULE__`, and a function called on either, in a `~H`, a template
- * file and a `.ex` whose SDK can't be used, with a top-level `Repo` beside `MyApp.Repo`.
+ * file and a `.ex`, with a top-level `Repo` beside `MyApp.Repo`.
  */
 class TemplateModuleNavigationTest : TemplateModuleTestCase() {
     fun testCurrentModuleInTemplate() {
@@ -101,6 +101,37 @@ class TemplateModuleNavigationTest : TemplateModuleTestCase() {
         )
     }
 
+    /**
+     * A nested module's name stands for it from its `defmodule` to the end of the module around it, and in an example of
+     * the documentation above it. A template file is compiled at the end of its module.
+     */
+    fun testNamesakeOfANestedModule() {
+        val top = mapOf("lib/card.ex" to CARD.trimIndent() + "\n")
+        val names = listOf(
+            "<Card.sh<caret>ow />" to 2,
+            "{Ca<caret>rd.show(1)}" to 1,
+            "{Card.sh<caret>ow(1)}" to 2,
+        )
+        val example = "@moduledoc \"\"\"\n    iex> Ca<caret>rd.show(1)\n\"\"\""
+
+        assertDestinations(
+            *names.flatMap { (template, line) ->
+                listOf(
+                    "`$template` above" to answers(Place.SIGIL, "", template, top, tail = CARD) to both("card.ex:$line"),
+                    "`$template` below" to answers(Place.SIGIL, CARD.trimIndent(), template, top) to both("page_live.ex:${line + 1}"),
+                    "`$template` below, in another" to answers(Place.SIGIL, ROW, template, top) to both("card.ex:$line"),
+                    "`$template` in a template" to answers(Place.TEMPLATE, "", template, top, tail = CARD) to both("page_live.ex:${line + 3}"),
+                    "`$template` in a template, in another" to answers(Place.TEMPLATE, ROW, template, top) to both("card.ex:$line"),
+                )
+            }.toTypedArray(),
+            "a ~H in a template, in another" to
+                answers(Place.TEMPLATE, ROW, "{~H\"<Card.sh<caret>ow />{Card.show(1)}\"}", top) to both("card.ex:2"),
+            "a call of a ~H in a template, in another" to
+                answers(Place.TEMPLATE, ROW, "{~H\"<Card.show />{Ca<caret>rd.show(1)}\"}", top) to both("card.ex:1"),
+            "an example above" to answers(Place.SOURCE, example, "1", top, sdk = true, tail = CARD) to both("page_live.ex:6"),
+        )
+    }
+
     fun testFunctionInTemplateWithNoOwner() {
         fun unowned(template: String, topLevel: Boolean = true) =
             answers(Place.TEMPLATE, "alias MyApp.Repo\nalias MyApp.Badge", template, SECOND + BADGE, topLevel)
@@ -127,9 +158,10 @@ class TemplateModuleNavigationTest : TemplateModuleTestCase() {
         others: Map<String, String> = emptyMap(),
         topLevel: Boolean = true,
         sdk: Boolean = place != Place.SOURCE,
+        tail: String = "",
     ): List<String> {
         val body = head.lines().joinToString("\n") { "  $it" }
-        val source = { code: String -> "defmodule MyAppWeb.PageLive do\n$body\n  def page(assigns), do: $code\nend\n" }
+        val source = { code: String -> "defmodule MyAppWeb.PageLive do\n$body\n  def page(assigns), do: $code\n${tail}end\n" }
         val written = when (place) {
             Place.SIGIL -> mapOf(PAGE_EX to source("~H\"$template\""))
             Place.TEMPLATE -> mapOf(PAGE_EX to source("assigns"), "lib/page_live.html.heex" to "$template\n")
@@ -160,13 +192,17 @@ class TemplateModuleNavigationTest : TemplateModuleTestCase() {
     private enum class Place(val shown: String) {
         SIGIL("a ~H"),
         TEMPLATE("a template"),
-
-        /** Elixir code of a `.ex` in a module with no SDK. */
         SOURCE("a .ex"),
     }
 
     private companion object {
         val BADGE = mapOf("lib/badge.ex" to "defmodule MyApp.Badge do\n  def show(assigns), do: assigns\nend\n")
+
+        /** A module `Card` nested in another. */
+        const val CARD = "  defmodule Card do\n    def show(assigns), do: assigns\n  end\n"
+
+        /** [CARD] in a module of its own there. */
+        const val ROW = "defmodule Row do\n${CARD}end"
 
         /** A second top-level module after the LiveView, so the template's module isn't found. */
         val SECOND = mapOf(PAGE_EX to "\ndefmodule MyAppWeb.Second do\nend\n")

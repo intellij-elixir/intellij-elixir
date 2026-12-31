@@ -429,6 +429,41 @@ class TemplateModuleUsagesTest : TemplateModuleTestCase() {
         )
     }
 
+    fun testNamesakeDeclaredBelow() {
+        val nested = component("Card").prependIndent("  ").trimEnd() + "\n"
+        val files = page("use Phoenix.Component", "<Card.show>a</Card.show>{Card.show(1)}", nested) +
+            (TOP_CARD_EX to component("Card"))
+
+        assertUsages(
+            files.at(TOP_CARD_EX, "Ca<caret>rd do"),
+            "page_live.ex:3:Card", "page_live.ex:3:Card", "page_live.ex:3:Card",
+        )
+        assertUsages(
+            files.at(PAGE_EX, "defmodule Ca<caret>rd do"),
+            "page_live.html.heex:1:Card", "page_live.html.heex:1:Card", "page_live.html.heex:1:Card",
+        )
+        assertRename(
+            files.at(TOP_CARD_EX, "Ca<caret>rd do"),
+            "Panel",
+            files.changed(TOP_CARD_EX) { it.replace("Card", "Panel") }
+                .changed(PAGE_EX) { it.replace("Card.show", "Panel.show") }
+        )
+    }
+
+    fun testNamesakeNestedInAnotherModule() {
+        val nested = component("Card").prependIndent("    ").trimEnd()
+        val files = page("use Phoenix.Component", "<Card.show>a</Card.show>{Card.show(1)}", "  defmodule Row do\n$nested\n  end\n")
+            .changed(PAGE_HEEX) { "$it{~H\"<Card.show />\"}\n" } + (TOP_CARD_EX to component("Card"))
+
+        assertUsages(
+            files.at(TOP_CARD_EX, "Ca<caret>rd do"),
+            "page_live.ex:3:Card", "page_live.ex:3:Card", "page_live.ex:3:Card",
+            "page_live.html.heex:1:Card", "page_live.html.heex:1:Card", "page_live.html.heex:1:Card",
+            "page_live.html.heex:2:Card",
+        )
+        assertUsages(files.at(PAGE_EX, "defmodule Ca<caret>rd do"))
+    }
+
     fun testTemplateWithNoOwner() {
         val files = REPO + mapOf(
             PAGE_EX to
@@ -481,6 +516,7 @@ class TemplateModuleUsagesTest : TemplateModuleTestCase() {
         const val QUOTES = "\"\"\""
         const val REPO_EX = "lib/repo.ex"
         const val TOP_REPO_EX = "lib/top_repo.ex"
+        const val TOP_CARD_EX = "lib/card.ex"
         const val QUERY_EX = "lib/query.ex"
         const val BADGE_EX = "lib/badge.ex"
         const val DOCS_EX = "lib/docs.ex"

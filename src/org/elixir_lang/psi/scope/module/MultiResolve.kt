@@ -11,10 +11,13 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module.concat
 import org.elixir_lang.Module.split
 import org.elixir_lang.psi.*
+import org.elixir_lang.psi.__module__.CompiledBy
+import org.elixir_lang.psi.__module__.compiledBy
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.CanonicallyNamed
 import org.elixir_lang.psi.call.Named
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
+import org.elixir_lang.psi.impl.call.body
 import org.elixir_lang.psi.impl.moduleName
 import org.elixir_lang.psi.scope.Module
 import org.elixir_lang.psi.scope.ResolveResultOrderedSet
@@ -227,12 +230,20 @@ class MultiResolve internal constructor(
          */
         @RequiresReadLock
         internal fun holdsAt(modular: PsiElement, name: String, entrance: PsiElement?): Boolean {
-            if (entrance?.containingFile != modular.containingFile) return true
+            val compiledBy = entrance?.takeIf { it.containingFile != modular.containingFile }?.let(::compiledBy)
+            // A template's code is compiled where its sigil is, a template file's at the end of its module's body.
+            val place = when (compiledBy) {
+                is CompiledBy.Sigil -> return holdsAt(modular, name, compiledBy.sigil)
+                is CompiledBy.Modular -> compiledBy.modular.body()
+                CompiledBy.Unfound, null -> entrance
+            }
+            if (place?.containingFile != modular.containingFile) return true
+            val offset = place.textRange.run { if (compiledBy is CompiledBy.Modular) endOffset else startOffset }
 
             // The lexical test first: it is cheaper than the canonical name `nestedAliasHead` builds, and its offset
             // test than the walk to the scope.
-            return entrance.textRange.startOffset >= modular.textRange.startOffset &&
-                PsiTreeUtil.isAncestor(aliasScope(modular), entrance, false) ||
+            return offset >= modular.textRange.startOffset &&
+                PsiTreeUtil.isAncestor(aliasScope(modular), place, false) ||
                 nestedAliasHead(modular, name) == null
         }
 

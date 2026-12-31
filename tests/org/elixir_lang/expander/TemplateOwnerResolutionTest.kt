@@ -639,6 +639,38 @@ class TemplateOwnerResolutionTest : DemoTemplateTestCase() {
         if (on) enableExpander(myFixture.testRootDisposable) else disableExpander(myFixture.testRootDisposable)
     }
 
+    /** A module written beside the template's own stands for its name in the template only from above it. */
+    fun testANamesakeBesideTheTemplatesModule() {
+        demo() ?: return
+        val card = "  defmodule Card do\n    def show(assigns), do: assigns\n  end\n"
+        val page = { folder: String ->
+            demoFile("lib/$folder/page.html.heex", "<Card.show />{Card.show(1)}")
+            "  defmodule Page do\n    use Phoenix.Component\n    embed_templates \"$folder/*\"\n  end\n"
+        }
+        demoFile("lib/card.ex", card.trimIndent())
+        held(demoFile("lib/x_above.ex", "defmodule Above do\n$card${page("above")}end\n"))
+        held(demoFile("lib/x_below.ex", "defmodule Below do\n${page("below")}${card}end\n"))
+        val landed = listOf("above", "below").map { folder ->
+            listOf("<Card.sh<caret>ow", "{Ca<caret>rd.show", "{Card.sh<caret>ow")
+                .joinToString(" ") { marked -> caretIn("lib/$folder/page.html.heex", marked).let { landed() } }
+        }
+        val used = listOf("card", "x_above", "x_below").map { file ->
+            caretIn("lib/$file.ex", "defmodule Ca<caret>rd")
+            "$file ${myFixture.usages().map { (used, _) -> used.virtualFile.parent.name }}"
+        }
+
+        assertEquals(
+            """
+            x_above.ex:3 x_above.ex:2 x_above.ex:3
+            card.ex:2 card.ex:1 card.ex:2
+            card [below, below]
+            x_above [above, above]
+            x_below []
+            """.trimIndent(),
+            (landed + used).joinToString("\n"),
+        )
+    }
+
     /** A function a macro makes under an `@file` in the project goes to the file; one a source writes, to where it is written. */
     fun testADefinitionMadeFromAFileGoesToTheFile() {
         demo() ?: return
