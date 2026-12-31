@@ -342,9 +342,13 @@ object ProcessDeclarationsImpl {
         lastParent: PsiElement,
         @Suppress("UNUSED_PARAMETER") place: PsiElement
     ): Boolean {
+        val position = Triple(match.children).ancestorPosition(lastParent)
+        // What a typespec writes around a `=` uses types and type variables, and declares none.
+        if (processor is org.elixir_lang.psi.scope.Type && position != null) return true
+
         val leftOperand = match.leftOperand()
         val rightOperand = match.rightOperand()
-        val operands = when (Triple(match.children).ancestorPosition(lastParent)) {
+        val operands = when (position) {
             Position.LEFT -> listOf(leftOperand)
             Position.RIGHT -> listOf(rightOperand)
             // a read after the match goes to what its left side binds, not to what its right side reads

@@ -2,12 +2,17 @@ package org.elixir_lang.model.psi.type
 
 import com.intellij.psi.PsiElement
 import org.elixir_lang.code_insight.enclosingCall
+import org.elixir_lang.code_insight.lineAt
+import org.elixir_lang.code_insight.usageViewUsagesAtCaret
 import org.elixir_lang.declaration.eachExpanderSetting
+import org.elixir_lang.documentation.addCompiledSource
+import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.LegSdkFixtureTestCase
 import org.elixir_lang.expander.addOtpErts
 import org.elixir_lang.expander.addOtpStdlib
 import org.elixir_lang.expander.attachSdkSources
 import org.elixir_lang.expander.legLevel
+import org.elixir_lang.model.psi.config.caret
 import org.elixir_lang.structure_view.element.Type as TypeElement
 
 /**
@@ -67,6 +72,19 @@ class CompiledTypeDestinationTest : LegSdkFixtureTestCase() {
             "erlang.beam.decompiled.ex: @type timestamp :: {megaSecs :: non_neg_integer(), secs :: non_neg_integer(), microSecs :: non_neg_integer()}",
             "@type t :: :erlang.<caret>timestamp()",
         )
+    }
+
+    fun testFindUsagesAtACompiledTypeListsTheUsesThatWriteItsModuleInQuotes() {
+        val library = myFixture.addCompiledSource("defmodule :\"Elixir.foo\" do\n  @type t :: term\nend", sources = emptyList())
+        caller("defmodule Caller do\n  @type a :: :\"Elixir.foo\".t()\nend")
+
+        eachExpanderSetting(myFixture.testRootDisposable) { setting ->
+            myFixture.caret(library.findChild("Elixir.foo.beam")!!, "@type <caret>t ::")
+
+            val usages = myFixture.usageViewUsagesAtCaret(project).map { (file, range) -> read { lineAt(file, range.startOffset).text } }
+
+            assertEquals("expander $setting", listOf("@type a :: :\"Elixir.foo\".t()"), usages)
+        }
     }
 
     private fun otpMajor(): Int = legLevel().otp!!.otpMajor.toInt()

@@ -5,7 +5,9 @@ import com.intellij.testFramework.fixtures.InjectionTestFixture
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.beam.BeamLibraryTestCase
 import org.elixir_lang.declaration.disableExpander
+import org.elixir_lang.declaration.eachExpanderSetting
 import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.expander.TypeQualifierShapes.using
 import org.elixir_lang.injection.checkHighlightingAfterInjecting
 import org.elixir_lang.injection.expectedHighlighting
 import org.elixir_lang.model.psi.config.withSigilInjection
@@ -112,9 +114,7 @@ class UnresolvableTypeTest : BeamLibraryTestCase() {
     /**
      * A qualified type from a decompiled BEAM module (`:queue.queue()` from the Erlang stdlib) resolves to a
      * [org.elixir_lang.beam.psi.impl.TypeDefinitionImpl] built from the beam's type data, not to a source
-     * `@type` [org.elixir_lang.psi.call.Call], so the inspection must treat it as resolved via
-     * [org.elixir_lang.model.psi.type.TypeReference.resolvesToType] rather than the source-only
-     * [org.elixir_lang.model.psi.type.TypeReference.resolveSymbols].
+     * `@type` [org.elixir_lang.psi.call.Call].
      */
     fun testBeamQualifiedTypeNotFlagged() {
         myFixture.configureByFiles("beam_qualified_type_not_flagged.ex")
@@ -167,6 +167,120 @@ class UnresolvableTypeTest : BeamLibraryTestCase() {
         }
     }
 
+    /** The name a typespec declares or specifies is no type it uses, whether or not its `::` is typed yet. */
+    fun testAnUnfinishedTypespecsNameNotFlagged() {
+        assertEquals(emptyMap<String, List<String>>(), UNFINISHED_TYPESPECS.associateWith(::reports).filterValues { it.isNotEmpty() })
+    }
+
+    fun testAFinishedTypespecsNameNotFlagged() {
+        assertEmpty(reports("@spec add(integer, integer) :: integer"))
+        assertEmpty(reports("@type pair(a) :: {a, a}"))
+    }
+
+    /** Elixir reads a head in parentheses as the head alone, and parentheses inside the types hide no type variable. */
+    fun testATypespecWithParenthesesNotFlagged() {
+        val typespecs = listOf(
+            "@spec (add(integer)) :: integer",
+            "@spec (add(a)) :: a when a: term",
+            "@spec (+value) :: value when value: number",
+            "@spec (add(a) :: a) when a: term",
+            "@callback (fetch(term)) :: term",
+            "@type (pair(a)) :: {a, a}",
+            "@type (id) :: atom\n  @spec find(id()) :: id()",
+            "@type t(a) :: {(atom | nil), a}",
+            "@type t(a) :: (atom -> term) | a"
+        )
+
+        eachExpanderSetting(testRootDisposable) { setting ->
+            assertEquals(setting, emptyMap<String, List<String>>(), typespecs.associateWith(::reports).filterValues { it.isNotEmpty() })
+            assertEquals(setting, listOf("nope: Type 'nope/0' is not defined"), reports("@spec (add(nope)) :: integer"))
+        }
+    }
+
+    fun testAnUndefinedTypeInAnUnfinishedTypespecFlagged() {
+        assertEquals(listOf("nope: Type 'nope/0' is not defined"), reports("@spec add(nope)"))
+        assertEquals(listOf("nope: Type 'nope/0' is not defined"), reports("@type foo = nope"))
+    }
+
+    fun testAVariableOfAnUnfinishedTypeNotFlagged() {
+        assertEmpty(reports("@type pair(a) = {a, a}"))
+        assertEmpty(reports("@type pair(a) = {a, b} when b: term"))
+        assertEmpty(reports("@type pair(a) = a | nil"))
+    }
+
+    /** An unfinished `@type`'s variables are its own. */
+    fun testAnotherTypesUseOfAnUnfinishedTypesVariableFlagged() {
+        listOf("pair(a)", "pair(a) = {a, a}").forEach { unfinished ->
+            assertEquals(unfinished, listOf("a: Type 'a/0' is not defined"), reports("@type other :: a\n  @type $unfinished"))
+            assertEquals(unfinished, listOf("a: Type 'a/0' is not defined"), reports("@type $unfinished\n  @type other :: a"))
+        }
+    }
+
+    /** `_ =` before a `use` leaves the types it writes. */
+    fun testATypeOfAUseWhoseValueIsMatchedNotFlagged() {
+        myFixture.addFileToProject("q.ex", using("Q"))
+
+        assertEmpty(reports("_ = use Q\n  @spec f(t()) :: t()"))
+    }
+
+    /** No value in an `if` a `use` writes hides the types written with it, nor makes an undefined one pass. */
+    fun testATypeOfAUseWithAnIfNotFlagged() {
+        val quotes = listOf(":ok", "1", "[1]", "{:ok, 1}", "\"s\"", "Foo", "%Foo{}").flatMap { value ->
+            listOf(
+                "if true do\n        $value\n      end\n      @type t :: term",
+                "if true do\n        $value\n        @type t :: term\n      end"
+            )
+        }
+        quotes.forEachIndexed { index, quoted -> myFixture.addFileToProject("q$index.ex", using("Q$index", quoted)) }
+
+        val wrong = mutableMapOf<String, List<String>>()
+        eachExpanderSetting(testRootDisposable) { setting ->
+            quotes.forEachIndexed { index, quoted ->
+                val reports = reports("use Q$index\n  @spec f(t(), M.t()) :: nope()")
+                if (reports != listOf("nope: Type 'nope/0' is not defined")) wrong["$setting: $quoted"] = reports
+            }
+        }
+
+        assertEquals(emptyMap<String, List<String>>(), wrong)
+    }
+
+    /** An unfinished `@type` defines no type, as in Elixir. */
+    fun testAUseOfAnUnfinishedTypeFlagged() {
+        assertEquals(listOf("foo: Type 'foo/0' is not defined"), reports("@type foo\n  @spec add(foo()) :: integer"))
+    }
+
+    fun testAFunctionTypesParameterNotFlagged() {
+        val typespecs = listOf(
+            "@type acc :: term\n  @type reducer :: (acc -> term)",
+            "@type acc :: term\n  @type reducer :: (atom, acc -> acc)",
+            "@type acc :: term\n  @type reducer :: ((acc) -> acc)",
+            "@type reducer(acc) :: (acc -> acc)",
+            "@spec map((a -> b)) :: b when a: term, b: term",
+            "@type thunk :: (-> term)",
+            "@type any_arity :: (... -> term)",
+            "@type any_arity :: ((...) -> term)"
+        )
+
+        eachExpanderSetting(testRootDisposable) { setting ->
+            assertEquals(setting, emptyMap<String, List<String>>(), typespecs.associateWith(::reports).filterValues { it.isNotEmpty() })
+        }
+    }
+
+    fun testAnUndefinedTypeOfAFunctionTypesParameterFlagged() = eachExpanderSetting(testRootDisposable) { setting ->
+        listOf("(nope -> term)", "((nope) -> term)").forEach { type ->
+            assertEquals("$setting $type", listOf("nope: Type 'nope/0' is not defined"), reports("@type reducer :: $type"))
+        }
+    }
+
+    /** The inspection's reports in a module of [typespec], each as `<reported text>: <message>`. */
+    private fun reports(typespec: String): List<String> {
+        myFixture.configureByText("m.ex", "defmodule M do\n  $typespec\nend\n")
+
+        return myFixture.doHighlighting()
+            .filter { it.inspectionToolId == "UnresolvableType" }
+            .map { "${it.text}: ${it.description}" }
+    }
+
     private fun removeElixirRoots() {
         val injected = InjectionTestFixture(myFixture).getAllInjections().map { (_, file) -> file }
         assertNotEmpty(injected)
@@ -189,4 +303,14 @@ class UnresolvableTypeTest : BeamLibraryTestCase() {
 
     override fun getTestDataPath(): String =
         "testData/org/elixir_lang/inspection/unresolvable_type"
+
+    internal companion object {
+        /** Each typespec attribute with no `::`: its name alone, with arguments, with a `when`, and with a `=` for the `::`. */
+        val UNFINISHED_TYPESPECS: List<String> =
+            listOf("spec", "callback", "macrocallback", "type", "typep", "opaque").flatMap { attribute ->
+                val withArguments = if (attribute in listOf("type", "typep", "opaque")) "pair(a, b)" else "add(integer, term)"
+
+                listOf("foo", withArguments, "pair(a) when a: term", "foo = term", "foo = term | nil").map { "@$attribute $it" }
+            }
+    }
 }

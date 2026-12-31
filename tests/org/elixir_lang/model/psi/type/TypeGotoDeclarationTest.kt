@@ -11,7 +11,9 @@ import org.elixir_lang.code_insight.enclosingCallAtCaret
 import org.elixir_lang.code_insight.gotoDeclarationDestinationAtCaret
 import org.elixir_lang.code_insight.gtduNavigationAtCaret
 import org.elixir_lang.declaration.disableExpander
+import org.elixir_lang.declaration.eachExpanderSetting
 import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.expander.TypeQualifierShapes.using
 import org.elixir_lang.structure_view.element.Type as TypeElement
 
 @Suppress("UnstableApiUsage")
@@ -34,6 +36,26 @@ class TypeGotoDeclarationTest : PlatformTestCase() {
             "user_id",
             "a @type/@typep/@opaque declaration"
         ) { TypeElement.`is`(it) }
+    }
+
+    fun testGoToDeclarationAtAFunctionTypesParameterLandsOnTheType() = eachExpanderSetting(testRootDisposable) { setting ->
+        myFixture.configureByText("m.ex", "defmodule M do\n  @type acc :: term\n  @type reducer :: (<caret>acc -> term)\nend\n")
+
+        val type = myFixture.gotoDeclarationDestinationAtCaret()?.enclosingCall { TypeElement.`is`(it) }
+
+        assertEquals(setting, "@type acc :: term", type?.text)
+    }
+
+    fun testGoToDeclarationAtAQualifiedTypeOfAUseWithAnIfLandsOnTheType() {
+        // The walk's answer: with Run the expander on and no SDK, the module isn't known.
+        disableExpander(testRootDisposable)
+        myFixture.addFileToProject("q.ex", using("Q", "if true do\n        :ok\n      end\n      @type t :: term"))
+        myFixture.addFileToProject("m.ex", "defmodule M do\n  use Q\nend\n")
+        myFixture.configureByText("n.ex", "defmodule N do\n  @spec f() :: M.<caret>t()\nend\n")
+
+        val type = myFixture.gotoDeclarationDestinationAtCaret()?.enclosingCall { TypeElement.`is`(it) }
+
+        assertEquals("@type t :: term", type?.text)
     }
 
     /** `@type unquote(:t)()` defines `t/0`. */

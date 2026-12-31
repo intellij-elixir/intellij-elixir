@@ -7,11 +7,10 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiRecursiveElementWalkingVisitor
 import org.elixir_lang.local_quick_fix.ConvertMatchToTypeOperation
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
-import org.elixir_lang.psi.ModuleAttribute.isTypeName
+import org.elixir_lang.psi.ModuleAttribute.isTypeSpecName
 import org.elixir_lang.psi.impl.identifierName
 import org.elixir_lang.psi.impl.operatorTokenNode
-import org.elixir_lang.psi.operation.Infix
-import org.elixir_lang.psi.operation.Match
+import org.elixir_lang.structure_view.element.CallDefinitionSpecification.Companion.matchForTypeOperator
 import org.jetbrains.annotations.Nls
 
 internal class MatchOperatorInsteadOfTypeOperator : LocalInspectionTool() {
@@ -37,12 +36,9 @@ internal class MatchOperatorInsteadOfTypeOperator : LocalInspectionTool() {
                         val atIdentifier = atUnqualifiedNoParenthesesCall.atIdentifier
                         val identifier = atIdentifier.identifierName()
 
-                        if (isTypeName(identifier)) {
-                            val argument = atUnqualifiedNoParenthesesCall.argument
-
-                            if (argument is Match) {
-                                val infix = argument as Infix
-                                val operator = infix.operator()
+                        if (isTypeSpecName(identifier)) {
+                            matchForTypeOperator(atUnqualifiedNoParenthesesCall)?.let { match ->
+                                val operator = match.operator()
                                 val elementStartOffset = operator.textOffset
 
                                 val astNode = operator.operatorTokenNode()

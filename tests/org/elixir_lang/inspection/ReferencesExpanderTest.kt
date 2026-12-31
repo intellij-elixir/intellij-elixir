@@ -340,6 +340,22 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
             ),
         )
 
+    /** A `@spec` names its function before its `::` is typed too. */
+    fun testAnUnfinishedSpecOfAnUndefinedFunctionIsReported() =
+        assertEquals(
+            listOf("f(integer): $UNRESOLVED"),
+            reports("defmodule Caller do\n  @spec f(integer)\n  def g(a), do: a\nend"),
+        )
+
+    fun testAnUnfinishedSpecAtAnArityNothingDefinesNamesTheAritiesItsNameIsDefinedAt() =
+        assertEquals(
+            listOf("f(integer): $INVALID; defined as f/2"),
+            reports("defmodule Caller do\n  @spec f(integer)\n  def f(a, b), do: a + b\nend"),
+        )
+
+    fun testAnUnfinishedSpecOfADefinedFunctionIsNotReported() =
+        assertEquals(emptyList<String>(), reports("defmodule Caller do\n  @spec f(integer)\n  def f(a), do: a\nend"))
+
     /** A `@spec` a `quote` returns specifies a function of the module the code is injected into, or one it defines. */
     fun testAQuotedSpecificationIsNotReported() =
         assertEquals(

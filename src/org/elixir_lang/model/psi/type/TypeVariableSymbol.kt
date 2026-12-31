@@ -126,9 +126,7 @@ class TypeVariableSymbol(
         private fun isTypeHeadParameterDeclaration(call: Call): Boolean {
             val attribute = call.ancestorTypeSpec() ?: return false
             if (!TypeElement.`is`(attribute)) return false
-            val specification = CallDefinitionSpecification.specification(attribute) ?: return false
-            val head = CallDefinitionSpecification.specificationType(specification) ?: return false
-            val parameters = head.finalArguments() ?: return false
+            val parameters = CallDefinitionSpecification.head(attribute)?.finalArguments() ?: return false
 
             return parameters.any { it === call || it.isEquivalentTo(call) }
         }

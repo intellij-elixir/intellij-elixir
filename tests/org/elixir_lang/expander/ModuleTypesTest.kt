@@ -1,0 +1,358 @@
+package org.elixir_lang.expander
+
+import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.psi.PsiFile
+import org.elixir_lang.beam.psi.TypeDefinition as BeamTypeDefinition
+import org.elixir_lang.declaration.CandidateSource
+import org.elixir_lang.declaration.ModuleTypes
+import org.elixir_lang.declaration.QualifiedModule
+import org.elixir_lang.declaration.TypeFound
+import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.documentation.CompiledBuild
+import org.elixir_lang.documentation.addCompiledLibrary
+import org.elixir_lang.documentation.addCompiledSource
+import org.elixir_lang.expander.ExpanderSourceRows.call
+import org.elixir_lang.expander.ExpanderSourceRows.read
+import org.elixir_lang.expander.TypeQualifierShapes.ALIASED
+import org.elixir_lang.expander.TypeQualifierShapes.ASSUMED
+import org.elixir_lang.expander.TypeQualifierShapes.CURRENT_MODULE_NESTED
+import org.elixir_lang.expander.TypeQualifierShapes.DUPLICATED
+import org.elixir_lang.expander.TypeQualifierShapes.ERLANG_QUEUE
+import org.elixir_lang.expander.TypeQualifierShapes.MODULE_CREATE
+import org.elixir_lang.expander.TypeQualifierShapes.NESTED_BEFORE_AND_AFTER
+import org.elixir_lang.expander.TypeQualifierShapes.NOT_KNOWN
+import org.elixir_lang.expander.TypeQualifierShapes.STOPS
+import org.elixir_lang.expander.TypeQualifierShapes.inBothArms
+import org.elixir_lang.expander.TypeQualifierShapes.using
+import org.elixir_lang.psi.call.qualification.Qualified
+import org.elixir_lang.psi.scope.WalkTestSupport
+import org.elixir_lang.psi.scope.call_definition_clause.LegacyWalkSource
+import java.io.File
+
+/** The types each source finds in the module it holds for a qualified type's qualifier, and whether it knows them all. */
+class ModuleTypesTest : LegSdkFixtureTestCase() {
+    override fun setUpSdk(sdk: Sdk) {
+        enableExpander(myFixture.testRootDisposable)
+    }
+
+    fun testEachKindOfTypeASourceModuleWritesIsKnown() {
+        caller("defmodule T do\n  @type a :: term\n  @typep b :: term\n  @opaque c(x) :: x\n  @type u :: b\nend", "lib/t.ex")
+
+        assertEquals(
+            """
+            Known Elixir.T.a/0 t.ex: @type a :: term
+            Known Elixir.T.b/0 t.ex: @typep b :: term
+            Known Elixir.T.c/1 t.ex: @opaque c(x) :: x
+            Known
+            Known
+            """.trimIndent(),
+            types("T.a()", "T.b()", "T.c(atom)", "T.c()", "T.nope()"),
+        )
+    }
+
+    /** Elixir refuses `Outer.Nested.t()` where only `Outer` defines `t`. */
+    fun testATypeOfTheEnclosingModuleIsNotTheNestedOnes() {
+        caller("defmodule Outer do\n  @type t :: term\n  defmodule Nested do\n  end\nend", "lib/outer.ex")
+
+        assertEquals("Known", types("Outer.Nested.t()"))
+    }
+
+    fun testATypeBelowAStopIsWhereItIsWritten() {
+        caller(STOPS, "lib/m.ex")
+        caller("defmodule T do\n  require M\n  @type a :: term\n  M.m()\n  @type b :: term\nend", "lib/t.ex")
+
+        assertEquals(
+            "Partial Elixir.T.a/0 t.ex: @type a :: term\nPartial Elixir.T.b/0 t.ex: @type b :: term\nPartial",
+            types("T.a()", "T.b()", "T.nope()"),
+        )
+    }
+
+    fun testATypeBelowAUseOfAModuleNotFoundIsWhereItIsWritten() {
+        caller("defmodule T do\n  use Missing\n  @type a :: term\nend", "lib/t.ex")
+
+        assertEquals("Partial Elixir.T.a/0 t.ex: @type a :: term\nPartial", types("T.a()", "T.nope()"))
+    }
+
+    fun testAModuleEditedToRaiseHasTheTypesItWritesNow() {
+        val file = caller("defmodule T do\n  @type a :: term\nend", "lib/t.ex")
+        held(file)
+        edit(project, file, "defmodule T do\n  @type b :: term\n  defoverridable nope: 0\n  @type a :: atom\nend\n")
+
+        assertEquals(
+            "Partial Elixir.T.a/0 t.ex: @type a :: atom\nPartial Elixir.T.b/0 t.ex: @type b :: term\nPartial",
+            types("T.a()", "T.b()", "T.nope()"),
+        )
+    }
+
+    fun testATypeNamedByAnUnquoteLeavesTheOthersFound() {
+        caller("defmodule T do\n  name = :foo\n  @type a :: term\n  @type unquote(name)() :: term\nend", "lib/t.ex")
+
+        assertEquals("Partial\nPartial Elixir.T.a/0 t.ex: @type a :: term", types("T.foo()", "T.a()"))
+    }
+
+    /** What the project's config gives decides whether the module defines the type. */
+    fun testATypeUnderAnAssumedConditionLeavesTheOthersFound() {
+        caller("defmodule T do\n  @type a :: term\n  if Application.get_env(:t, :typed) do\n    @type b :: term\n  end\nend", "lib/t.ex")
+
+        assertEquals(
+            "Partial Elixir.T.a/0 t.ex: @type a :: term\nPartial Elixir.T.b/0 t.ex: @type b :: term",
+            types("T.a()", "T.b()"),
+        )
+    }
+
+    fun testAnUnfinishedTypeIsNoneOfTheModules() {
+        caller("defmodule T do\n  @type foo\n  @type bar :: term\nend", "lib/t.ex")
+
+        assertEquals("Known\nKnown Elixir.T.bar/0 t.ex: @type bar :: term", types("T.foo()", "T.bar()"))
+    }
+
+    fun testAProtocolsDefaultTypeIsAtTheProtocol() {
+        caller("defprotocol P do\n  def f(t)\nend", "lib/p.ex")
+
+        val known = if (protocolsCompile(legLevel())) "Known" else "Partial"
+        assertEquals("$known Elixir.P.t/0 p.ex: defprotocol P do\n$known", types("P.t()", "P.nope()"))
+    }
+
+    fun testAStoppedProtocolsDefaultTypeIsAtTheProtocol() {
+        caller(STOPS, "lib/m.ex")
+        caller("defprotocol P do\n  require M\n  M.m()\n  def f(t)\nend", "lib/p.ex")
+
+        assertEquals("Partial Elixir.P.t/0 p.ex: defprotocol P do\nPartial", types("P.t()", "P.nope()"))
+    }
+
+    fun testAStoppedProtocolsOwnTypeIsWhereItIsWritten() {
+        caller(STOPS, "lib/m.ex")
+        caller("defprotocol P do\n  require M\n  M.m()\n  @type t :: atom\n  def f(t)\nend", "lib/p.ex")
+
+        assertEquals("Partial Elixir.P.t/0 p.ex: @type t :: atom", types("P.t()"))
+    }
+
+    fun testATypeAUsedModuleInjectsIsWhereTheUsedModuleWritesIt() {
+        caller(using("Q"), "lib/q.ex")
+        caller("defmodule U do\n  use Q\nend", "lib/u.ex")
+
+        assertEquals("Known Elixir.U.t/0 q.ex: @type t :: term\nKnown", types("U.t()", "U.nope()"))
+    }
+
+    fun testATypeACompiledModuleInjectsIsInItsAttachedSource() {
+        myFixture.addCompiledLibrary(using("Compiled"), CompiledBuild("Injecting"), sources = true)
+        caller("defmodule U do\n  use Injecting\nend", "lib/u.ex")
+
+        assertMatches("Known Elixir\\.U\\.t/0 [^:]*\\.ex: @type t :: term", types("U.t()"))
+    }
+
+    fun testATypeACompiledModuleInjectsWithNoSourceIsAtTheMacro() {
+        myFixture.addCompiledLibrary(using("Compiled"), CompiledBuild("Injecting"))
+        caller("defmodule U do\n  use Injecting\nend", "lib/u.ex")
+
+        assertMatches("Known Elixir\\.U\\.t/0 Elixir\\.Injecting\\.beam.*: defmacro __using__\\(.*", types("U.t()"))
+    }
+
+    fun testACompiledModulesTypesAreWhereItsAttachedSourceWritesThem() {
+        attachSdkSources(module)
+
+        assertEquals("Known Elixir.String.t/0 string.ex: @type t :: binary\nKnown", types("String.t()", "String.nope()"))
+    }
+
+    /** The source's `defprotocol` writes no `t`. */
+    fun testACompiledTypeItsAttachedSourceDoesNotWriteIsTheBeams() {
+        attachSdkSources(module)
+
+        assertEquals("Known Elixir.String.Chars.t/0 Elixir.String.Chars.beam", types("String.Chars.t()"))
+    }
+
+    fun testACompiledModulesTypesWithNoSourceAreTheBeams() =
+        assertEquals("Known Elixir.String.t/0 Elixir.String.beam\nKnown", types("String.t()", "String.nope()"))
+
+    fun testTheTypesOfABeamWithNoDebugInfoAreNotKnown() {
+        addUnread()
+
+        assertEquals("Partial", types(":no_debug_info.t()"))
+    }
+
+    fun testATypeOfABeamWithNoDebugInfoIsWhereItsAttachedSourceWritesIt() {
+        myFixture.addCompiledLibrary("defmodule Compiled do\n  @type t :: term\nend", CompiledBuild("Stripped", debugInfo = false), sources = true)
+
+        assertMatches("Partial Elixir\\.Stripped\\.t/0 [^:]*\\.ex: @type t :: term\nPartial", types("Stripped.t()", "Stripped.nope()"))
+    }
+
+    /** What the project's config gives decides which of the two is compiled. */
+    fun testTheTypesOfAModuleDefinedInBothArmsOfAnAssumedConditionAreNotKnown() {
+        caller(inBothArms(ASSUMED), "lib/both.ex")
+
+        assertEquals(
+            "Partial Elixir.Both.a/0 both.ex: @type a :: term\nPartial Elixir.Both.b/0 both.ex: @type b :: term",
+            types("Both.a()", "Both.b()"),
+        )
+    }
+
+    fun testTheTypesOfAModuleDefinedInBothArmsOfAConditionNotKnownAreNotKnown() {
+        caller(inBothArms(NOT_KNOWN), "lib/both.ex")
+
+        assertEquals(
+            "Partial Elixir.Both.a/0 both.ex: @type a :: term\nPartial Elixir.Both.b/0 both.ex: @type b :: term\nPartial",
+            types("Both.a()", "Both.b()", "Both.nope()"),
+        )
+    }
+
+    /** The nested module's code past the stop may write the module around it. */
+    fun testTheTypesOfAModuleWhoseNestedModuleStopsAreNotAllKnown() {
+        caller(STOPS, "lib/m.ex")
+        caller("defmodule T do\n  @type a :: term\n  defmodule N do\n    require M\n    M.m()\n  end\nend", "lib/t.ex")
+
+        assertEquals("Partial Elixir.T.a/0 t.ex: @type a :: term\nPartial", types("T.a()", "T.nope()"))
+    }
+
+    fun testATypeOfAModuleInTwoSourcesIsInBoth() {
+        caller(DUPLICATED, "lib/dup_a.ex")
+        caller(DUPLICATED, "lib/dup_b.ex")
+
+        assertEquals(
+            "Known Elixir.Dup13.t/0 dup_a.ex: @type t :: integer() | Elixir.Dup13.t/0 dup_b.ex: @type t :: integer()\nKnown",
+            types("Dup13.t()", "Dup13.nope()"),
+        )
+    }
+
+    fun testWhereOneOfTwoSourcesStopsTheTypesAreNotAllKnown() {
+        caller(STOPS, "lib/m.ex")
+        caller(DUPLICATED, "lib/dup_a.ex")
+        caller("defmodule Dup13 do\n  require M\n  M.m()\nend", "lib/dup_b.ex")
+
+        assertEquals("Partial Elixir.Dup13.t/0 dup_a.ex: @type t :: integer()\nPartial", types("Dup13.t()", "Dup13.nope()"))
+    }
+
+    fun testATypeOfAModuleModuleCreateMakesIsAtTheCreatingCall() {
+        val file = caller(MODULE_CREATE, "lib/s9.ex")
+
+        assertEquals(
+            "Known Elixir.S9.Created.t/0 s9.ex: Module.create(S9.Created, quote(do: @type(t :: integer())), Macro.Env.location(__ENV__))",
+            typesIn(file, CREATED),
+        )
+    }
+
+    fun testTheWalkFindsAnAliasedModulesType() {
+        val file = caller(ALIASED, "lib/s2.ex")
+
+        assertEquals(
+            "Known Elixir.Foo.Bar.t/0 s2.ex: @type t :: integer()",
+            typesIn(file, "@type t :: Bar.t()", LegacyWalkSource),
+        )
+    }
+
+    fun testTheWalkFindsANestedModulesTypeAfterItIsDefined() {
+        val file = caller(NESTED_BEFORE_AND_AFTER, "lib/s3.ex")
+
+        assertEquals(
+            "Known Elixir.Outer.Inner.t/0 s3.ex: @type t :: integer()",
+            typesIn(file, "@type later :: Inner.t()", LegacyWalkSource),
+        )
+    }
+
+    fun testTheWalkFindsTheTypeOfAModuleUnderTheCurrentOne() {
+        val file = caller(CURRENT_MODULE_NESTED, "lib/s5.ex")
+
+        assertEquals(
+            "Known Elixir.S5.Sub.t/0 s5.ex: @type t :: integer()",
+            typesIn(file, "@type sub :: __MODULE__.Sub.t()", LegacyWalkSource),
+        )
+    }
+
+    fun testTheWalkFindsAnErlangModulesType() {
+        addOtpStdlib(module, myFixture.testRootDisposable)
+        val file = caller(ERLANG_QUEUE, "lib/s11.ex")
+
+        assertEquals("Known queue.queue/0 queue.beam", typesIn(file, "@type t :: :queue.queue()", LegacyWalkSource))
+    }
+
+    fun testTheWalkFindsTheTypesOfCompiledModulesWhoseAtomsAreWrittenInQuotes() {
+        myFixture.addCompiledSource(
+            "defmodule :\"Elixir.foo\" do\n  @type t :: term\nend\n\ndefmodule :\"foo-bar\" do\n  @type t :: term\nend",
+            sources = emptyList(),
+        )
+
+        assertEquals(
+            "Known Elixir.foo.t/0 Elixir.foo.beam\nKnown foo-bar.t/0 foo-bar.beam",
+            types(":\"Elixir.foo\".t()", ":\"foo-bar\".t()", source = LegacyWalkSource),
+        )
+    }
+
+    /** The walk goes on into the modules around the one it holds. */
+    fun testTheWalkFindsATypeOfTheEnclosingModuleAsThatModules() {
+        caller("defmodule Outer do\n  @type t :: term\n  defmodule Nested do\n  end\nend", "lib/outer.ex")
+
+        assertEquals("Known Elixir.Outer.t/0 outer.ex: @type t :: term", types("Outer.Nested.t()", source = LegacyWalkSource))
+    }
+
+    fun testTheWalkFindsATypeAUsedModuleInjectsAsTheUsingModules() {
+        caller(using("Q"), "lib/q.ex")
+        caller("defmodule U do\n  use Q\nend", "lib/u.ex")
+
+        assertEquals("Known Elixir.U.t/0 q.ex: @type t :: term", types("U.t()", source = LegacyWalkSource))
+    }
+
+    fun testTheWalkFindsAProtocolsDefaultTypeAtTheProtocol() {
+        caller("defprotocol P do\n  def f(t)\nend", "lib/p.ex")
+
+        assertEquals("Known Elixir.P.t/0 p.ex: defprotocol P do", types("P.t()", source = LegacyWalkSource))
+    }
+
+    fun testTheWalkFindsNoneOfATypesParameters() {
+        caller("defmodule T do\n  @type box(a) :: a\nend", "lib/t.ex")
+
+        assertEquals("Known", types("T.a()", source = LegacyWalkSource))
+    }
+
+    fun testTheWalkDoesNotKnowTheTypesOfABeamWithNoDebugInfo() {
+        addUnread()
+
+        assertEquals("Partial", types(":no_debug_info.t()", source = LegacyWalkSource))
+    }
+
+    private fun addUnread() = WalkTestSupport.addLibrary(project, module, myFixture.testRootDisposable, "unread", UNREAD_TYPES_EBIN)
+
+    /** [source]'s answer to each of [types], named in a module of its own, one a line. */
+    private fun types(vararg types: String, source: CandidateSource = ExpanderSource): String {
+        val written = types.withIndex().associate { (index, type) -> "@type c$index :: $type" to type }
+        val file = caller(written.keys.joinToString("\n  ", "defmodule Caller do\n  ", "\nend"))
+
+        return written.keys.joinToString("\n") { typesIn(file, it, source) }
+    }
+
+    /** [source]'s answer to the qualified type that [typespec], in [file], ends in: whether its module's types are known, then each find. */
+    private fun typesIn(file: PsiFile, typespec: String, source: CandidateSource = ExpanderSource): String {
+        val qualified = call(file, typespec, typespec.substringAfter(":: ")) as Qualified
+
+        return read {
+            when (val module = source.qualifiedModule(qualified)) {
+                is QualifiedModule.Held -> {
+                    val types = source.types(module, qualified.functionName()!!, qualified.resolvedFinalArity())
+                    val known = when (types) {
+                        is ModuleTypes.Known -> "Known"
+                        is ModuleTypes.Partial -> "Partial"
+                    }
+
+                    "$known ${types.found.map(::render).sorted().joinToString(" | ")}".trim()
+                }
+                is QualifiedModule.Absent, QualifiedModule.Unknown -> "not held"
+            }
+        }
+    }
+
+    /** [found]'s module, name and arity, then its file and, in source, its first line. */
+    private fun render(found: TypeFound): String {
+        val place = when (val element = found.element) {
+            is BeamTypeDefinition -> element.containingFile.name
+            else -> "${element.containingFile.name}: ${element.text.lineSequence().first()}"
+        }
+
+        return "${found.module}.${found.name}/${found.arity} $place"
+    }
+
+    /** [actual] is one line [pattern] matches whole. */
+    private fun assertMatches(pattern: String, actual: String) = assertTrue(actual, Regex(pattern).matches(actual))
+
+    private companion object {
+        const val CREATED = "@type created :: S9.Created.t()"
+        val UNREAD_TYPES_EBIN: File = File("testData/org/elixir_lang/inspection/unresolvable_type/ebin").absoluteFile
+    }
+}

@@ -1,5 +1,13 @@
 package org.elixir_lang.beam
 
+import com.intellij.openapi.application.ReadAction
+import org.elixir_lang.code_insight.gotoDeclarationLinesAtCaret
+import org.elixir_lang.declaration.Feature
+import org.elixir_lang.declaration.Use
+import org.elixir_lang.declaration.callAtCaret
+import org.elixir_lang.declaration.declaringModuleName
+import org.elixir_lang.declaration.eachExpanderSetting
+import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.documentation.quickDocumentationAtCaret
 import java.io.File
 
@@ -34,5 +42,27 @@ class ElixirPrefixedAtomModuleTest : BeamLibraryTestCase() {
             "Expected the module header to name the atom, got: $documentation",
             documentation!!.contains("<i>module</i> <b>:&quot;Elixir.foo&quot;</b>")
         )
+    }
+
+    fun testEitherSourceNamesTheModuleOfAFunctionByItsIndexName() {
+        myFixture.configureByText("caller.ex", "defmodule Caller do\n  def run, do: :\"Elixir.foo\".hello(<caret>)\nend\n")
+
+        eachExpanderSetting(testRootDisposable) { setting ->
+            val modules = ReadAction.computeBlocking<List<String?>, Throwable> {
+                sourceFor(Feature.DOCUMENTATION).candidates(Use.of(myFixture.callAtCaret())!!, false).map { it.declaringModuleName() }
+            }
+
+            assertEquals("expander $setting", listOf(":Elixir.foo"), modules)
+        }
+    }
+
+    fun testAnAliasUnderTheUnquotedAtomIsTheModuleUnderIt() {
+        myFixture.addFileToProject("inner.ex", "defmodule :\"Elixir.foo.Inner\" do\nend\n")
+        myFixture.configureByText(
+            "quoting.ex",
+            "defmodule Quoting do\n  defmacro m do\n    quote do\n      unquote(:\"Elixir.foo\").Inn<caret>er\n    end\n  end\nend\n"
+        )
+
+        assertEquals(listOf("defmodule :\"Elixir.foo.Inner\" do"), myFixture.gotoDeclarationLinesAtCaret())
     }
 }

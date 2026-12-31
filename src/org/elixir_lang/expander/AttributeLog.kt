@@ -16,6 +16,9 @@ import org.elixir_lang.lowering.ElixirAst
  * @property callbacks the head of each `@callback` in its bag when the module body ends, oldest first, or `null` where
  *   one of them isn't known
  * @property macrocallbacks the same for `@macrocallback`
+ * @property types the head of each `@type`, then each `@typep`, then each `@opaque`, that is known to define a type when
+ *   the module body ends
+ * @property typesKnown whether [types] are all the types the module body defines
  */
 internal data class AttributeLog(
     val effects: List<Logged>,
@@ -26,6 +29,8 @@ internal data class AttributeLog(
     val accumulating: Set<String>,
     val callbacks: List<TypespecHead>?,
     val macrocallbacks: List<TypespecHead>?,
+    val types: List<TypespecHead>,
+    val typesKnown: Boolean,
 ) {
     /** The module's `@behaviour` when its body ends, newest first. */
     val behaviours: AttributeValue?
@@ -64,7 +69,8 @@ internal data class AttributeLog(
 
     companion object {
         val EMPTY = AttributeLog(
-            emptyList(), emptyList(), emptyMap(), emptyMap(), emptyList(), emptySet(), emptyList(), emptyList(),
+            emptyList(), emptyList(), emptyMap(), emptyMap(), emptyList(), emptySet(), emptyList(), emptyList(), emptyList(),
+            typesKnown = true,
         )
     }
 }

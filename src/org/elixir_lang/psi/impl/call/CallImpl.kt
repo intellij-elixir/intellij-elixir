@@ -53,8 +53,7 @@ fun Call.computeReference(): PsiReference? =
 
 /** The reference of [this] as the head of a `@spec`. */
 private fun Call.specHeadReference(): PsiReference? =
-    // Every call asks, and only a `::`'s operand can be a head.
-    if (parent is Type) enclosingSpecAttributeIfHead()?.let { org.elixir_lang.reference.CallDefinitionClause(this, it) } else null
+    enclosingSpecAttributeIfHead()?.let { org.elixir_lang.reference.CallDefinitionClause(this, it) }
 
 /** Whether [this] calls a function or macro: it is no [isPseudoCall], and no type in a typespec. */
 @RequiresReadLock

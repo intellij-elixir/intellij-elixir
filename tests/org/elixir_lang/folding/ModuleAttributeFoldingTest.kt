@@ -42,6 +42,10 @@ class ModuleAttributeFoldingTest : PlatformTestCase() {
         assertTypeFoldsItsDefinition("@type ((t ::\n  $TYPE_DEFINITION))")
     }
 
+    /** Elixir refuses a `when` in a `@type`, but the editor still shows one. */
+    fun testTypeWithAWhenFoldsItsDefinition() =
+        assertTypeFoldsItsDefinition("@type t(a) ::\n  $TYPE_DEFINITION when a: term")
+
     fun testOneLineTypeDoesNotFold() {
         myFixture.configureByText("test.ex", "defmodule Typed do\n  @type t :: :a | :b\nend\n")
 

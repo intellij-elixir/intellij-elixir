@@ -5,6 +5,8 @@ import org.elixir_lang.code_insight.assertShowUsagesChosenAtCaret
 import org.elixir_lang.code_insight.nonDeclarationUsageCountAtCaret
 import org.elixir_lang.code_insight.psiUsagesAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
+import org.elixir_lang.code_insight.searchTargetsAtCaret
+import org.elixir_lang.code_insight.usageViewUsagesAtCaret
 
 class TypeFindUsagesTest : PlatformTestCase() {
     override fun getTestDataPath(): String = "testData/org/elixir_lang/model/psi/type"
@@ -26,6 +28,24 @@ class TypeFindUsagesTest : PlatformTestCase() {
         assertEquals(0, nonDeclarationUsageCount("usages_variable_name_not_type_usage.ex"))
     }
 
+    /** The name a typespec specifies is a function's, whichever attribute writes it. */
+    fun testFindUsagesIgnoresTheNamesTypespecsSpecify() {
+        myFixture.configureByText(
+            "names.ex",
+            "defmodule M do\n  @type <caret>t :: integer\n  @spec t() :: t()\n  def t, do: 1\n  @callback t() :: t()\n  @macrocallback t() :: t()\nend\n"
+        )
+
+        val document = myFixture.editor.document
+
+        assertEquals(
+            listOf("3:16", "5:20", "6:25"),
+            myFixture.usageViewUsagesAtCaret(project).map { (_, range) -> range.startOffset }.sorted().map { offset ->
+                val line = document.getLineNumber(offset)
+                "${line + 1}:${offset - document.getLineStartOffset(line) + 1}"
+            }
+        )
+    }
+
     /** `@type unquote(:t)()` defines `t/0`. */
     fun testFindUsagesAtAnUnquotedTypeNameFindsItsSpecUse() {
         myFixture.configureByText(
@@ -37,6 +57,16 @@ class TypeFindUsagesTest : PlatformTestCase() {
 
         assertEquals(listOf("t"), usages.map { it.file.text.substring(it.range.startOffset, it.range.endOffset) })
         assertEquals(listOf(3), usages.map { myFixture.editor.document.getLineNumber(it.range.startOffset) + 1 })
+    }
+
+    /** What `args` holds decides the arity, so the head names no one type. */
+    fun testATypeWhoseArityIsNotKnownHasNoUsagesToFind() {
+        myFixture.configureByText(
+            "spliced.ex",
+            "defmodule M do\n  args = [{:a, [], nil}]\n  @type <caret>t(unquote_splicing(args)) :: term\nend\n"
+        )
+
+        assertEquals(emptyList<Any>(), myFixture.searchTargetsAtCaret(project))
     }
 
     /** Renaming `t/0` rewrites the atom `unquote` names it by, and its uses. */

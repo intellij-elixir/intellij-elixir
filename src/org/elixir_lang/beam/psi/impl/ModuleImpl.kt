@@ -20,10 +20,8 @@ import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirUnmatchedAtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.Modular.callDefinitionClauseCallWhile
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.impl.call.macroChildCallSequence
 import org.elixir_lang.psi.putInitialVisitedElement
-import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.Type
 import org.jetbrains.annotations.Contract
 import org.jetbrains.annotations.NonNls
@@ -72,13 +70,13 @@ class ModuleImpl<T : ModuleStub<*>?>(private val stub: T) : ModuleElementImpl(),
                     (typeDefinitionStub as ModuleElementImpl).setMirror(SourceTreeToPsiMap.psiToTreeNotNull(type))
                 } else {
                     LOGGER.error(
-                        "No decompiled source type with name/arity (${moduleName(element)}.${name}/${arity})"
+                        "No decompiled source type with name/arity (${canonicalName()}.${name}/${arity})"
                     )
                 }
             } else if (typeDefinitionStub.visibility in
                 arrayOf(org.elixir_lang.type.Visibility.PUBLIC, org.elixir_lang.type.Visibility.OPAQUE)
             ) {
-                LOGGER.error("No decompiled source type with name (${moduleName(element)}.$name)")
+                LOGGER.error("No decompiled source type with name (${canonicalName()}.$name)")
             }
         }
 
@@ -100,24 +98,20 @@ class ModuleImpl<T : ModuleStub<*>?>(private val stub: T) : ModuleElementImpl(),
                         )
                     )
                 } else if (callDefinitionStub.isExported) {
-                    val message = "No decompiled source function with name/arity (${moduleName(element)}.${name}/${arity})"
+                    val message = "No decompiled source function with name/arity (${canonicalName()}.${name}/${arity})"
 
                     if (BulkDecompilationRunLogger.shouldLogMissingFunctionError(project, message)) {
                         LOGGER.warn(message)
                     }
                 }
             } else if (callDefinitionStub.isExported) {
-                val message = "No decompiled source function with name (${moduleName(element)}.$name)"
+                val message = "No decompiled source function with name (${canonicalName()}.$name)"
 
                 if (BulkDecompilationRunLogger.shouldLogMissingFunctionError(project, message)) {
                     LOGGER.warn(message)
                 }
             }
         }
-    }
-
-    private fun moduleName(element: TreeElement): String {
-        return (element.psi as? Call)?.let { SyntacticCall.of(it).canonicalName() } ?: "<unknown module>"
     }
 
     override fun callDefinitions(): Array<CallDefinitionImpl<*>> =
@@ -131,18 +125,12 @@ class ModuleImpl<T : ModuleStub<*>?>(private val stub: T) : ModuleElementImpl(),
     /**
      * @return `null` if it does not have a canonical name OR if it has more than one canonical name
      */
-    override fun canonicalName(): String? {
-        assert(stub != null)
-        return null
-    }
+    override fun canonicalName(): String? = canonicalNameSet().singleOrNull()
 
     /**
      * @return empty set if no canonical names
      */
-    override fun canonicalNameSet(): Set<String> {
-        assert(stub != null)
-        return emptySet()
-    }
+    override fun canonicalNameSet(): Set<String> = stub!!.canonicalNameSet()
 
     override fun getNameIdentifier(): PsiElement = this
 
@@ -187,19 +175,9 @@ class ModuleImpl<T : ModuleStub<*>?>(private val stub: T) : ModuleElementImpl(),
                     .filterIsInstance<ElixirUnmatchedAtUnqualifiedNoParenthesesCall>()
 
                 for (typeDefinition in typeDefinitions) {
-                    Type
-                        .type(typeDefinition)
-                        ?.let { org.elixir_lang.navigation.item_presentation.Type.head(it) }
-                        ?.let { CallDefinitionHead.nameArityInterval(it, ResolveState.initial()) }
-                        ?.let { nameArityInterval ->
-                            val typeByArity = typeByArityByName.getOrPut(nameArityInterval.name) {
-                                mutableMapOf()
-                            }
-
-                            nameArityInterval.arityInterval.closed().forEach { arity ->
-                                CallDefinitionClause.firstWins(typeByArity, arity, typeDefinition)
-                            }
-                        }
+                    Type.nameArity(typeDefinition)?.let { (name, arity) ->
+                        CallDefinitionClause.firstWins(typeByArityByName.getOrPut(name) { mutableMapOf() }, arity, typeDefinition)
+                    }
                 }
 
                 typeByArityByName

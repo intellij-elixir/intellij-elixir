@@ -10,10 +10,8 @@ import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.ElixirVisitor
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
-import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.call.finalArguments
-import org.elixir_lang.psi.operation.Type as TypeOperation
-import org.elixir_lang.psi.operation.When
+import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 import org.elixir_lang.structure_view.element.Type as TypeElement
 
 class TypeVariableUsedOnce : LocalInspectionTool() {
@@ -30,8 +28,8 @@ class TypeVariableUsedOnce : LocalInspectionTool() {
             }
 
             private fun inspectTypeDefinition(typeDefinition: AtUnqualifiedNoParenthesesCall<*>) {
-                val specification = TypeElement.specification(typeDefinition) ?: return
-                val head = headOf(specification) ?: return
+                val specification = CallDefinitionSpecification.specification(typeDefinition) ?: return
+                val head = CallDefinitionSpecification.specificationType(specification) ?: return
                 val parameters = head.finalArguments()?.filterIsInstance<UnqualifiedNoArgumentsCall<*>>() ?: return
 
                 if (parameters.isEmpty()) return
@@ -54,12 +52,5 @@ class TypeVariableUsedOnce : LocalInspectionTool() {
                     }
                 }
             }
-
-            private fun headOf(element: PsiElement?): Call? =
-                when (element) {
-                    is TypeOperation -> element.leftOperand() as? Call
-                    is When -> headOf(element.leftOperand())
-                    else -> null
-                }
         }
 }

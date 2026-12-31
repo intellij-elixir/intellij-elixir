@@ -55,7 +55,7 @@ import java.util.IdentityHashMap
  */
 internal class LastComplete private constructor(private val file: VirtualFile, private val result: ExpansionResult, body: Body) {
     private val definitions = body.definitions
-    private val writes = HashMap<Pair<TextRange, NameArity>, NthWrite>()
+    private val writes = HashMap<Pair<TextRange, NameArity>, NthHead>()
     private val calls = HashMap<TextRange, WrittenCall>()
 
     /** Where the module's text writes each attribute, by name, in order: not what a callback writes, whose place is the module. */
@@ -72,8 +72,9 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
     /** What the module wrote a definition of itself, whatever injected one as well. */
     private val ownToo: Set<NameArity> = result.table.entries.keys.filterTo(HashSet(), body::writes)
 
-    /** The heads of its `@callback`s and `@macrocallback`s. */
-    private val typespecHeads: List<TypespecHead> get() = result.attributes.callbacks.orEmpty() + result.attributes.macrocallbacks.orEmpty()
+    /** The heads of its callbacks and types. */
+    private val typespecHeads: List<TypespecHead>
+        get() = result.attributes.run { listOf(callbacks.orEmpty(), macrocallbacks.orEmpty(), types).flatten() }
 
     /** What a `@before_compile` callback's output was made from, `null` where the module has none. */
     private val outline: Outline? =
@@ -122,7 +123,7 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
         ProgressManager.checkCanceled()
 
         val origin = at.meta.origin
-        val write = if (injected == null) body.writeAt(origin, nameArity) else null
+        val write = if (injected == null) body.headAt(origin, nameArity) else null
 
         if (write != null) writes[origin to nameArity] = write else place(body, injected?.call?.meta?.origin ?: origin)
     }
@@ -184,8 +185,9 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
             table = held.table.under(entries, declaring),
             attributes = attributes.copy(
                 definitions = result.attributes.definitions.filterKeys { it in entries && it in documented && finder.isWhole(it) } + attributes.definitions,
-                callbacks = finder.callbacks(result.attributes.callbacks, attributes.callbacks),
-                macrocallbacks = finder.callbacks(result.attributes.macrocallbacks, attributes.macrocallbacks),
+                callbacks = finder.typespecs(result.attributes.callbacks, attributes.callbacks),
+                macrocallbacks = finder.typespecs(result.attributes.macrocallbacks, attributes.macrocallbacks),
+                types = finder.typespecs(result.attributes.types, attributes.types).orEmpty(),
             ),
             struct = held.struct ?: result.struct.takeIf { entries.keys.any(::buildsStruct) },
             definitionsKnown = false,
@@ -227,7 +229,7 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
         private val callbacksHold: Boolean by lazy(LazyThreadSafetyMode.NONE) {
             outline != null && definitions == now.definitions && now.outline?.let(outline::holdsIn) == true &&
                 result.table.entries.all { (nameArity, entry) ->
-                    entry.heads.all { isCallbacks(it.injected) || range(nameArity, it.at, it.injected) != null }
+                    entry.heads.all { isCallbacks(it.injected) || range(nameArity, it.at, it.injected, buildsStruct(nameArity)) != null }
                 }
         }
 
@@ -235,11 +237,11 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
             // The module has since written its own, in place of one it hadn't.
             if (nameArity !in ownToo && now.writes(nameArity)) return null
             val heads = entry.heads.mapNotNull { head ->
-                moved(nameArity, head.at, head.injected) { at, injected -> head.copy(at = at, injected = injected) }
+                moved(nameArity, head.at, head.injected, buildsStruct(nameArity)) { at, injected -> head.copy(at = at, injected = injected) }
             }
             if (heads.isEmpty()) return null
             // The head that gave the defaults may be one that wasn't found.
-            val defaults = heads.maxOf { now.writeAt(it.at.meta.origin, nameArity)?.write?.defaults ?: entry.defaults }
+            val defaults = heads.maxOf { now.writeAt(it.at.meta.origin, nameArity)?.defaults ?: entry.defaults }
 
             return entry.copy(heads = heads, defaults = minOf(entry.defaults, defaults))
         }
@@ -269,7 +271,7 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
             val kept = found.heads.filter { it.at.meta.origin !in replacedSince }.ifEmpty { return held }
             val replaced = result.table.taken(nameArity)
             val known = kept.mapTo(HashSet()) { it.at.meta.origin }
-            replaced.mapNotNullTo(known) { range(nameArity, it.head.at, it.head.injected) }
+            replaced.mapNotNullTo(known) { range(nameArity, it.head.at, it.head.injected, buildsStruct(nameArity)) }
             // One a call injects may be what the last complete run replaced, its call since edited.
             val added = held.heads.filter { it.at.meta.origin !in known && (it.injected == null || replaced.isEmpty()) }
 
@@ -286,28 +288,34 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
                 .all { if (isCallbacks(it)) callbacksHold else found(it.call.meta.origin, whole = true) != null }
 
         /** [kept]'s found, then those of [held] written elsewhere; `null` where neither is known. */
-        fun callbacks(kept: List<TypespecHead>?, held: List<TypespecHead>?): List<TypespecHead>? {
+        fun typespecs(kept: List<TypespecHead>?, held: List<TypespecHead>?): List<TypespecHead>? {
             if (kept == null) return held
-            val found = kept.mapNotNull { head -> moved(head.nameArity, head.at, head.injected) { at, injected -> TypespecHead(head.nameArity, at, injected) } }
+            val found = kept.mapNotNull { head ->
+                moved(head.nameArity, head.at, head.injected, struct = false) { at, injected -> TypespecHead(head.nameArity, at, injected) }
+            }
 
             val known = found.mapTo(HashSet()) { it.nameArity to it.at.meta.origin }
 
             return found + held.orEmpty().filter { it.nameArity to it.at.meta.origin !in known }
         }
 
-        /** What [head] makes of [nameArity]'s head [at] a call, [injected] by one or written, at where that call is now. */
+        /**
+         * What [head] makes of [nameArity]'s head [at] a call, [injected] by one or written, at where that call is now.
+         * [struct] is whether it defines a function that builds the module's struct.
+         */
         private fun <T> moved(
             nameArity: NameArity,
             at: ElixirAst,
             injected: DefinitionTable.Injected?,
+            struct: Boolean,
             head: (ElixirAst, DefinitionTable.Injected?) -> T,
         ): T? {
             ProgressManager.checkCanceled()
 
             val range = when {
                 isCallbacks(injected) -> now.modular.textRange.takeIf { callbacksHold }
-                structHeld && buildsStruct(nameArity) -> null
-                else -> range(nameArity, at, injected)
+                structHeld && struct -> null
+                else -> range(nameArity, at, injected, struct)
             } ?: return null
             // A place in the file itself is where its older text had it.
             val place = injected?.place?.takeUnless { it is Place.Written && (it.file == null || it.file == file) }
@@ -321,9 +329,9 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
         private fun movedCall(call: ElixirAst.Call, range: TextRange): ElixirAst.Call =
             movedCalls.getOrPut(call) { call.movedTo(range) }
 
-        /** Where the call that wrote or [injected] [nameArity]'s head [at] is now. */
-        private fun range(nameArity: NameArity, at: ElixirAst, injected: DefinitionTable.Injected?): TextRange? {
-            if (injected != null) return found(injected.call.meta.origin, whole = buildsStruct(nameArity))
+        /** Where the call that wrote or [injected] [nameArity]'s head [at], a [struct]'s as in [moved], is now. */
+        private fun range(nameArity: NameArity, at: ElixirAst, injected: DefinitionTable.Injected?, struct: Boolean): TextRange? {
+            if (injected != null) return found(injected.call.meta.origin, whole = struct)
             val origin = at.meta.origin
 
             return writes[origin to nameArity]?.let(now::find) ?: found(origin, whole = true).takeIf { origin to nameArity !in writes }
@@ -342,13 +350,19 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
     /** The call, [text], that defines what its head doesn't say, as a `defdelegate`, a `defexception` or a `def unquote(name)()`. */
     private data class Generated(val text: String) : Definition
 
+    /** What a head is found again by. */
+    private sealed interface Head
+
     /** What a `def` or a callback is written as, whatever its arguments and body are. */
-    private data class Write(val name: String, val arity: ArityKnowledge, val capabilities: Capabilities, val form: Form) : Definition {
+    private data class Write(val name: String, val arity: ArityKnowledge, val capabilities: Capabilities, val form: Form) : Definition, Head {
         val defaults: Int get() = (arity as? ArityKnowledge.Range)?.let { it.maximum - it.minimum } ?: 0
     }
 
-    /** The [index]th of its module's heads that [write] is. */
-    private class NthWrite(val write: Write, val index: Int)
+    /** What a type is written as, whatever its parameters and body are. */
+    private data class TypeWrite(val nameArity: NameArity) : Head
+
+    /** The [index]th of its module's heads that [head] is. */
+    private class NthHead(val head: Head, val index: Int)
 
     /** The [index]th of its module's calls that [text] writes. */
     private data class NthText(val text: String, val index: Int)
@@ -432,7 +446,8 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
             }
         private val heads = written.mapNotNull { (definition, range) -> (definition as? Write)?.let { it to range } }
         private val headsAt = heads.groupBy({ it.second }, { it.first })
-        private val rangesOf = heads.groupBy({ it.first }, { it.second })
+        private val rangesOf: Map<Head, List<TextRange>> =
+            (heads + NameIndex.types(modular).map { TypeWrite(it.nameArity) to it.call.textRange }).groupBy({ it.first }, { it.second })
 
         /** The definitions it writes, in order. */
         val definitions: List<Definition> get() = written.map { it.first }
@@ -481,12 +496,18 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
             call.doBlock?.takeIf { !call.finalArguments().isNullOrEmpty() }
                 ?.let { text.substring(call.textRange.startOffset, it.textRange.startOffset) }
 
-        fun writeAt(origin: TextRange, nameArity: NameArity): NthWrite? {
+        fun writeAt(origin: TextRange, nameArity: NameArity): Write? {
             val at = headsAt[origin].orEmpty().filter { it.arity.admits(nameArity.arity) }
-            // `super` keeps an overridden definition under a name of its own.
-            val write = at.firstOrNull { it.name == nameArity.name } ?: at.singleOrNull() ?: return null
 
-            return NthWrite(write, rangesOf.getValue(write).indexOf(origin))
+            // `super` keeps an overridden definition under a name of its own.
+            return at.firstOrNull { it.name == nameArity.name } ?: at.singleOrNull()
+        }
+
+        /** The definition, callback or type of [nameArity] written at [origin]. */
+        fun headAt(origin: TextRange, nameArity: NameArity): NthHead? {
+            val head = writeAt(origin, nameArity) ?: TypeWrite(nameArity)
+
+            return rangesOf[head]?.indexOf(origin)?.takeIf { it >= 0 }?.let { NthHead(head, it) }
         }
 
         /** Whether it writes a `def` or a `defdelegate` of [nameArity]. */
@@ -495,7 +516,7 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
                 writes.any { it.form != Form.CALLBACK && it.name == nameArity.name && it.arity.admits(nameArity.arity) }
             }
 
-        fun find(written: NthWrite): TextRange? = rangesOf[written.write]?.getOrNull(written.index)
+        fun find(written: NthHead): TextRange? = rangesOf[written.head]?.getOrNull(written.index)
 
         /** The call at [origin], `null` where the module's own body writes none there. */
         fun callAt(origin: TextRange): Call? = byLength[origin.length]?.firstOrNull { it.textRange == origin }

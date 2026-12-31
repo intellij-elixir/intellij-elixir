@@ -15,8 +15,6 @@ import org.elixir_lang.navigation.item_presentation.Parent
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
-import org.elixir_lang.psi.operation.Type
-import org.elixir_lang.psi.operation.When
 import org.elixir_lang.structure_view.element.CallDefinitionClause.Companion.enclosingModular
 import org.elixir_lang.structure_view.element.Timed.Time
 import org.elixir_lang.structure_view.element.modular.Modular
@@ -77,8 +75,8 @@ class Callback(private val modular: Modular, navigationItem: Call, private val k
         var name = "?"
         var arity = -1
 
-        headCall(navigationItem)?.let { headCall ->
-            CallDefinitionHead.nameArityInterval(headCall, ResolveState.initial())?.let { nameArityInterval ->
+        CallDefinitionSpecification.head(navigationItem)?.let { head ->
+            CallDefinitionHead.nameArityInterval(head, ResolveState.initial())?.let { nameArityInterval ->
                 name = nameArityInterval.name
                 arity = nameArityInterval.arityInterval.singleOrNull() ?: arity
             }
@@ -112,7 +110,7 @@ class Callback(private val modular: Modular, navigationItem: Call, private val k
 
         @Contract(pure = true)
         fun headCall(atUnqualifiedNoParenthesesCall: AtUnqualifiedNoParenthesesCall<*>): Call? =
-            atUnqualifiedNoParenthesesCall.argument?.let { specificationHeadCall(it) }
+            CallDefinitionSpecification.specification(atUnqualifiedNoParenthesesCall)?.let(CallDefinitionSpecification::specificationType)
 
         @RequiresReadLock
         fun `is`(call: Call): Boolean = `is`(SyntacticCall.of(call))
@@ -158,19 +156,5 @@ class Callback(private val modular: Modular, navigationItem: Call, private val k
         /** The head [call] writes its callback in: `name(parameters)` in `@callback name(parameters) :: ...`. */
         @RequiresReadLock
         fun head(call: Call): Call? = (call as? AtUnqualifiedNoParenthesesCall<*>)?.let(::headCall)
-
-        private fun parameterizedTypeHeadCall(whenOperation: When): Call? =
-            (whenOperation.leftOperand() as? Type)?.let { type ->
-                typeHeadCall(type)
-            }
-
-        private fun specificationHeadCall(specification: PsiElement): Call? =
-            when (specification) {
-                is Type -> typeHeadCall(specification)
-                is When -> parameterizedTypeHeadCall(specification)
-                else -> null
-            }
-
-        private fun typeHeadCall(typeOperation: Type): Call? = typeOperation.leftOperand() as? Call
     }
 }

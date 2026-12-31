@@ -6,6 +6,7 @@ import org.elixir_lang.code_insight.assertGotoDeclarationChosenAtCaret
 import org.elixir_lang.code_insight.assertGotoDeclarationLandsIn
 import org.elixir_lang.code_insight.psiUsagesAtCaret
 import org.elixir_lang.inspection.UnresolvableType
+import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.structure_view.element.Type as TypeElement
 
 /**
@@ -39,6 +40,32 @@ class SpecTypeSameNameTest : PlatformTestCase() {
     fun testTheCallFormIsNotReportedUnresolvable() = assertNotReportedUnresolvable("@spec capabilities :: capabilities()")
 
     fun testTheBareFormIsNotReportedUnresolvable() = assertNotReportedUnresolvable("@spec capabilities :: capabilities")
+
+    /** The head of a `@spec` names its function before its `::` is typed too. */
+    fun testGoToFromAnUnfinishedSpecReachesTheFunction() = assertGoToReachesTheFunction("@spec a<caret>dd(integer, integer)")
+
+    fun testFindUsagesFromTheFunctionListsAnUnfinishedSpec() = assertFindUsagesListsTheSpec("@spec add(integer, integer)")
+
+    fun testGoToFromASpecWhoseHeadIsInParenthesesReachesTheFunction() =
+        assertGoToReachesTheFunction("@spec (a<caret>dd(integer, integer)) :: integer")
+
+    fun testFindUsagesFromTheFunctionListsASpecWhoseHeadIsInParentheses() =
+        assertFindUsagesListsTheSpec("@spec (add(integer, integer)) :: integer")
+
+    private fun assertGoToReachesTheFunction(spec: String) {
+        myFixture.configureByText("m.ex", "defmodule M do\n  $spec\n  def add(a, b), do: a + b\nend\n")
+        myFixture.assertGotoDeclarationChosenAtCaret()
+        myFixture.assertGotoDeclarationLandsIn("add", "a def") { CallDefinitionClause.`is`(it) }
+    }
+
+    private fun assertFindUsagesListsTheSpec(spec: String) {
+        myFixture.configureByText("m.ex", "defmodule M do\n  $spec\n  def a<caret>dd(a, b), do: a + b\nend\n")
+
+        val specOffset = myFixture.editor.document.text.indexOf("add(integer")
+        val usageOffsets = myFixture.psiUsagesAtCaret(project).filterNot { it.declaration }.map { it.range.startOffset }
+
+        assertTrue("Expected the `@spec` at $specOffset among $usageOffsets", specOffset in usageOffsets)
+    }
 
     private fun assertGoToReachesTheType(text: String) {
         myFixture.configureByText("m.ex", text)

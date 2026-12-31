@@ -13,7 +13,7 @@ object ModuleAttribute {
     @JvmField
     val DOCUMENTATION_NAME_SET = setOf("doc", "moduledoc", "typedoc")
     private const val SPECIFICATION_NAME = "spec"
-    private val TYPE_NAME_SET = setOf("opaque", "type", "typep")
+    internal val TYPE_NAME_SET = setOf("type", "typep", "opaque")
     private val NON_REFERENCING_NAME_SET =
         mutableSetOf<String>().apply {
             add(BEHAVIOUR_NAME)

@@ -3,6 +3,7 @@ package org.elixir_lang.psi.scope.call_definition_clause
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.util.RecursionManager
 import com.intellij.psi.PsiElement
+import com.intellij.psi.ResolveResult
 import com.intellij.psi.ResolveState
 import com.intellij.psi.SyntaxTraverser
 import com.intellij.psi.util.CachedValue
@@ -13,8 +14,11 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Arity
+import org.elixir_lang.Module as ElixirModule
 import org.elixir_lang.Module.indexName
 import org.elixir_lang.annotator.Parameter
+import org.elixir_lang.beam.psi.Module as BeamModule
+import org.elixir_lang.beam.psi.TypeDefinition as BeamTypeDefinition
 import org.elixir_lang.code_insight.completion.callDefinitionClauseVisible
 import org.elixir_lang.code_insight.completion.captured
 import org.elixir_lang.declaration.Answer
@@ -28,13 +32,16 @@ import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.Head
+import org.elixir_lang.declaration.ModuleTypes
 import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.Reach
+import org.elixir_lang.declaration.TypeFound
 import org.elixir_lang.declaration.Uncertain
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.Visible
 import org.elixir_lang.declaration.WrittenName
 import org.elixir_lang.declaration.declaringModuleName
+import org.elixir_lang.declaration.indexName
 import org.elixir_lang.declaration.isBodyArgument
 import org.elixir_lang.declaration.moduleCopy
 import org.elixir_lang.declaration.placedIn
@@ -42,9 +49,11 @@ import org.elixir_lang.errorreport.Logger
 import org.elixir_lang.expander.LexicalAliases
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.module.ModuleReference
+import org.elixir_lang.model.psi.type.TypeReference
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.Alias.aliasNameIntroducedBy
 import org.elixir_lang.psi.Alias.aliasTargetName
+import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.Import
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.QuoteMacro
@@ -56,6 +65,7 @@ import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.impl.ModuleName
+import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.call.isRootedOnUnknownModule
 import org.elixir_lang.psi.impl.call.qualification.qualifiedToModulars
 import org.elixir_lang.psi.impl.functionNameAtomValue
@@ -70,12 +80,14 @@ import org.elixir_lang.psi.scope.ReachedDeclaration
 import org.elixir_lang.psi.scope.VisitedElementSetResolveResult
 import org.elixir_lang.psi.scope.maxScope
 import org.elixir_lang.psi.scope.module.MultiResolve as ModuleMultiResolve
+import org.elixir_lang.psi.scope.type.MultiResolve as TypeMultiResolve
 import org.elixir_lang.psi.stub.type.call.Stub
 import org.elixir_lang.reference.Resolver
 import org.elixir_lang.reference.module.UnaliasedName
 import org.elixir_lang.reference.resolver.Callable
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
 import org.elixir_lang.structure_view.element.Delegation
+import org.elixir_lang.structure_view.element.Type as TypeElement
 import org.jetbrains.annotations.TestOnly
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -451,6 +463,36 @@ object LegacyWalkSource : CandidateSource {
     override fun modulars(held: QualifiedModule.Held): Set<PsiElement> =
         requireNotNull(held as? WalkHeld) { "$held is not the walk's" }.modulars
 
+    /**
+     * The types the type walk finds from each of [held]'s modulars, which goes on into the modules around a source one. One
+     * a `quote` writes, which no module is around, is the modular's that injects it.
+     */
+    @RequiresReadLock
+    override fun types(held: QualifiedModule.Held, name: String, arity: Int): ModuleTypes {
+        ThreadingAssertions.assertReadAccess()
+
+        val modulars = modulars(held)
+        val found = modulars.flatMap { modular ->
+            TypeMultiResolve.resolveResults(name, arity, false, modular)
+                .filter(ResolveResult::isValidResult)
+                .mapNotNull(ResolveResult::getElement)
+                .filter(TypeReference::declaresType)
+                .map { type -> TypeFound(definingModule(type, modular)?.let(ElixirModule::atom), name, arity, type) }
+        }
+
+        return if (modulars.any { it is BeamModule && !it.typesRead() }) ModuleTypes.Partial(found) else ModuleTypes.Known(found)
+    }
+
+    /** The name of the module that defines [type], which the type walk found from [modular]. */
+    private fun definingModule(type: PsiElement, modular: PsiElement): String? =
+        when {
+            type is BeamTypeDefinition -> indexName(type.parent)
+            type !is Call -> null
+            TypeElement.`is`(type) -> sequenceOf(CallDefinitionClause.enclosingModularMacroCall(type), modular as? Call)
+                .firstNotNullOfOrNull { it?.let(CanonicallyNamedImpl::identityOrName) }
+            else -> CanonicallyNamedImpl.identityOrName(type)
+        }
+
     /** Held where the walk found [modulars]; `null` where it found none. */
     private fun held(modulars: Set<PsiElement>): QualifiedModule.Held? = modulars.takeIf { it.isNotEmpty() }?.let(::WalkHeld)
 
@@ -601,8 +643,8 @@ object LegacyWalkSource : CandidateSource {
      * `quote` is not.
      */
     private fun declaringModule(declaration: Declaration, element: PsiElement, placedBy: Call?): String? =
-        when (val declared = declaration.declared) {
-            is Declared.Compiled -> declared.origin.module
+        when (declaration.declared) {
+            is Declared.Compiled -> (element.parent as? BeamModule)?.let(::indexName)
             is Declared.Source ->
                 placedIn(placedBy, element)
                     ?.takeIf { Stub.isModular(it) }

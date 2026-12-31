@@ -80,7 +80,6 @@ import org.elixir_lang.psi.__module__.enclosingQuoteOrModular
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module.ELIXIR_PREFIX
-import org.elixir_lang.psi.impl.ElixirPsiImplUtil.moduleAttributeName
 import org.elixir_lang.psi.impl.call.isCallSite
 import org.elixir_lang.psi.impl.identifierTextRange
 import org.elixir_lang.psi.impl.qualifiedMultipleAliases
@@ -1419,8 +1418,7 @@ internal object ElixirUsageQueries {
             if (call.ancestorTypeSpec() == null) return emptyList()
             val nameElement = call.functionNameElement() ?: return emptyList()
             if (!PsiTreeUtil.isAncestor(nameElement, leaf, false)) return emptyList()
-            if (call.enclosingTypeDeclarationIfHead() != null) return emptyList()
-            if (call.enclosingSpecAttributeIfHead() != null) return emptyList()
+            if (CallDefinitionSpecification.attributeOfHead(call) != null) return emptyList()
 
             val resolved = TypeReference.resolveSymbols(call, sourceFor(Feature.FIND_USAGES_AND_RENAME))
             if (resolved.none { it == symbol }) return emptyList()
@@ -1691,24 +1689,5 @@ private fun PsiElement.enclosingCalls(): Sequence<Call> =
         generateSequence(parent) { it.parent }.takeWhile { it !is PsiFile }.filterIsInstance<Call>()
 
 @RequiresReadLock
-internal fun Call.enclosingSpecAttributeIfHead(): AtUnqualifiedNoParenthesesCall<*>? {
-    val moduleAttribute = generateSequence(parent) { it.parent }
-        .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
-        .firstOrNull()
-        ?: return null
-    if (moduleAttributeName(moduleAttribute) != "@spec") return null
-    val specification = CallDefinitionSpecification.specification(moduleAttribute) ?: return null
-    val specHead = CallDefinitionSpecification.specificationType(specification) ?: return null
-    return if (specHead.isEquivalentTo(this)) moduleAttribute else null
-}
-
-@RequiresReadLock
-internal fun Call.enclosingTypeDeclarationIfHead(): AtUnqualifiedNoParenthesesCall<*>? {
-    val moduleAttribute = generateSequence(parent) { it.parent }
-        .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
-        .firstOrNull { org.elixir_lang.structure_view.element.Type.`is`(it) }
-        ?: return null
-    val specification = CallDefinitionSpecification.specification(moduleAttribute) ?: return null
-    val typeHead = CallDefinitionSpecification.specificationType(specification) ?: return null
-    return if (typeHead.isEquivalentTo(this)) moduleAttribute else null
-}
+internal fun Call.enclosingSpecAttributeIfHead(): AtUnqualifiedNoParenthesesCall<*>? =
+    CallDefinitionSpecification.attributeOfHead(this)?.takeIf { CallDefinitionSpecification.`is`(it) }

@@ -257,6 +257,8 @@ internal class Compiling(
             attributes.accumulating,
             attributes.heads("callback"),
             attributes.heads("macrocallback"),
+            attributes.types(),
+            attributes.typesKnown(),
         )
 }
 

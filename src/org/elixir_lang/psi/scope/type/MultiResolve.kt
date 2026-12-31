@@ -4,6 +4,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveResult
 import com.intellij.psi.ResolveState
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.psi.util.isAncestor
 import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.beam.psi.TypeDefinition as BeamTypeDefinition
 import org.elixir_lang.model.psi.type.TypeVariableSymbol
@@ -17,26 +18,29 @@ import org.elixir_lang.psi.operation.*
 import org.elixir_lang.psi.scope.ResolveResultOrderedSet
 import org.elixir_lang.psi.scope.WhileIn.whileIn
 import org.elixir_lang.structure_view.element.CallDefinitionHead
+import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 import org.elixir_lang.structure_view.element.Type as TypeElement
 
 class MultiResolve
 private constructor(private val name: String,
                     private val arity: Int,
                     private val incompleteCode: Boolean) : org.elixir_lang.psi.scope.Type() {
-    override fun executeOnType(definition: AtUnqualifiedNoParenthesesCall<*>, state: ResolveState): Boolean =
-            typeHead(definition)
-                    ?.let { executeOnTypeHead(definition, it, state) }
-                    ?: true
-
-    private fun executeOnTypeHead(definition: Call, typeHead: Call, state: ResolveState): Boolean {
+    override fun executeOnType(definition: AtUnqualifiedNoParenthesesCall<*>, state: ResolveState): Boolean {
         // Only `@type`/`@typep`/`@opaque` heads declare a type or its variables. In `@spec`/`@callback`/`@macrocallback`
         // heads the name is a function and the arguments are type usages (references to real types or `when`-bound
         // variables), so processing either as a declaration would wrongly self-resolve a bare name like `config` in
         // `@spec check(config, opts)`, or `capabilities` in `@spec capabilities :: capabilities()`, and short-circuit
         // resolution before reaching the actual `@type` or `when` binding.
         if (!TypeElement.`is`(definition)) return true
+        val head = CallDefinitionSpecification.head(definition) ?: return true
 
-        return executeOnTypeHeadArguments(typeHead, state) && executeOnTypeHeadName(definition, typeHead, state)
+        return when {
+            TypeElement.head(definition) != null ->
+                executeOnTypeHeadArguments(head, state) && executeOnTypeHeadName(definition, head, state)
+            // An unfinished one defines no type, and its variables are its own.
+            definition.isAncestor(state.get(ElixirPsiImplUtil.ENTRANCE)) -> executeOnTypeHeadArguments(head, state)
+            else -> true
+        }
     }
 
     private fun executeOnTypeHeadArguments(typeHead: Call, state: ResolveState): Boolean =
@@ -76,6 +80,17 @@ private constructor(private val name: String,
         }
     }
 
+    override fun executeOnProtocol(protocol: Call, state: ResolveState): Boolean =
+        if (Protocol.DEFAULT_TYPE.name.startsWith(name)) {
+            val validResult = name == Protocol.DEFAULT_TYPE.name && arity == Protocol.DEFAULT_TYPE.arity
+
+            resolveResultOrderedSet.add(protocol, Protocol.DEFAULT_TYPE.name, validResult, state.visitedElementSet())
+
+            keepProcessing()
+        } else {
+            true
+        }
+
     override fun executeOnParameter(parameter: PsiElement, state: ResolveState): Boolean {
         // The left side of a `name :: type` annotation (e.g. the `my_id` in `@spec do_it(my_id :: my_id())`) is a
         // label for the type on its right, not a type-variable declaration. Registering it would shadow a real
@@ -84,17 +99,6 @@ private constructor(private val name: String,
 
         return when (parameter) {
                 is ElixirAccessExpression -> executeOnParameter(parameter.stripAccessExpression(), state)
-                is ElixirParentheticalStab ->
-                    parameter.stab?.stabOperationList?.singleOrNull()
-                            ?.leftOperand().let { it as? ElixirStabNoParenthesesSignature }
-                            ?.noParenthesesArguments?.noParenthesesOneArgument
-                            ?.children
-                            ?.let { anonymousFunctionParameters ->
-
-                                whileIn(anonymousFunctionParameters) {
-                                    executeOnParameter(it, state)
-                                }
-                            } ?: true
                 is UnqualifiedNoArgumentsCall<*> -> executeOnParameter(parameter, parameter.name, state)
                 // A qualified type cannot be declared here
                 is Qualified,
@@ -200,29 +204,5 @@ private constructor(private val name: String,
 
             return multiResolve.resolveResults()
         }
-
-        private tailrec fun typeHead(typeSpec: PsiElement): Call? =
-            when (typeSpec) {
-                is AtUnqualifiedNoParenthesesCall<*> -> {
-                    val argument = typeSpec.argument
-
-                    if (argument != null) {
-                        typeHead(argument)
-                    } else {
-                        null
-                    }
-                }
-                is Type -> typeSpec.leftOperand() as? Call
-                is When -> {
-                    val leftOperand = typeSpec.leftOperand()
-
-                    if (leftOperand != null) {
-                        typeHead(leftOperand)
-                    } else {
-                        null
-                    }
-                }
-                else -> null
-            }
     }
 }

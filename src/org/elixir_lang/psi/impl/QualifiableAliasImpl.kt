@@ -10,6 +10,8 @@ import org.elixir_lang.Module.NO_VALUE
 import org.elixir_lang.Module.nest
 import org.elixir_lang.Module.partial
 import org.elixir_lang.Module.split
+import org.elixir_lang.beam.psi.Module as BeamModule
+import org.elixir_lang.declaration.indexName
 import org.elixir_lang.expander.LexicalAliases
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
@@ -290,7 +292,11 @@ object QualifiableAliasImpl {
         } else {
             call.maybeModularNameToModulars()
                 .flatMapTo(mutableSetOf()) { modular ->
-                    (modular as? Call)?.let { SyntacticCall.of(it).canonicalNameSet() } ?: setOfNotNull(modular.name)
+                    when (modular) {
+                        is Call -> SyntacticCall.of(modular).canonicalNameSet()
+                        is BeamModule -> setOfNotNull(indexName(modular))
+                        else -> emptySet()
+                    }
                 }
                 .singleOrNull()
         }

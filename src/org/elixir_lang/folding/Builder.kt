@@ -19,8 +19,7 @@ import org.elixir_lang.psi.impl.ElixirPsiImplUtil
 import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.siblingExpression
-import org.elixir_lang.psi.operation.Type
-import org.elixir_lang.psi.operation.infix.Normalized
+import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 
 internal class Builder : FoldingBuilderEx() {
     /**
@@ -67,8 +66,7 @@ internal class Builder : FoldingBuilderEx() {
                                             if (isDocumentationName(name)) {
                                                 foldIfSpansLines(atUnqualifiedNoParenthesesCall.noParenthesesOneArgument, "\"...\"")
                                             } else if (isTypeName(name)) {
-                                                (atUnqualifiedNoParenthesesCall.argument as? Type)
-                                                    ?.let { Normalized.rightOperand(it) }
+                                                CallDefinitionSpecification.definition(atUnqualifiedNoParenthesesCall)
                                                     ?.let { foldIfSpansLines(it, "...") }
                                             }
                                         }

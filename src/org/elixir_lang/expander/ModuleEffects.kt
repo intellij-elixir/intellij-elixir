@@ -7,6 +7,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.MODULE_DELETE_DEFINI
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.psi.Import.Term
+import org.elixir_lang.psi.ModuleAttribute.isTypeName
 
 /**
  * The remote functions that change the module whose body calls them, or another being compiled, keyed by receiver,
@@ -114,37 +115,50 @@ internal object ModuleEffects {
     /** `deftypespec(kind, expr, line, file, module, pos)`, where `kind` is the attribute and `expr` the spec, escaped. */
     private val TYPESPEC_WRITE = Row(UNKNOWN_MODULE, TYPESPEC_MODULE) { module, args, nodes ->
         targeting(args[TYPESPEC_MODULE], module) {
-            named(args[0]) { Effect.TypespecWrite(it, specHead(nodes[1])) }
+            named(args[0]) { Effect.TypespecWrite(it, signature(it, nodes[1])) }
         }
     }
 
     /**
-     * The name and arity `Kernel.Typespec`'s `translate_spec` reads from [spec], the node building the escaped spec:
-     * `name(args) :: return`, alone or before `when`, with an atom name other than `::` and a list of arguments or
-     * none. `null` where Elixir raises for it, or it isn't known, as where an `unquote` builds the name or the
-     * arguments.
+     * What `Kernel.Typespec`'s `type_to_signature`, or `spec_to_signature` for an attribute [name] that defines no type,
+     * reads from [spec], the node building the escaped spec (`Typespec:213–223` at v1.20.4, the same at v1.11.4).
      */
-    private fun specHead(spec: ElixirAst): NameArity? {
-        val typed = escapedCall(spec, "when")?.first() ?: spec
-        val head = escapedCall(typed, "::")?.first() as? ElixirAst.Tuple ?: return null
-        val (name, meta, arguments) = head.elements.takeIf { it.size == 3 } ?: return null
+    private fun signature(name: String, spec: ElixirAst): TypespecSignature {
+        val typed = if (isTypeName(name)) spec else leftOf("when", spec) { return TypespecSignature.Unknown } ?: spec
+        val head = leftOf("::", typed) { return TypespecSignature.Unknown } ?: return TypespecSignature.None
+        val call = escapedCall(head) { return TypespecSignature.Unknown }?.takeIf { it.name != "::" } ?: return TypespecSignature.None
 
-        if (name !is ElixirAst.Literal.Atom || name.name == "::" || meta !is ElixirAst.ListNode) return null
+        return TypespecSignature.Of(NameArity(call.name, call.arguments.size))
+    }
+
+    /** The left operand of the [operator] that [escaped] builds, `null` where it builds anything else. */
+    private inline fun leftOf(operator: String, escaped: ElixirAst, unknown: () -> Nothing): ElixirAst? =
+        escapedCall(escaped, unknown)?.takeIf { it.name == operator && it.arguments.size == 2 }?.arguments?.first()
+
+    /** A call or variable an escaped node builds, a variable with no arguments. */
+    private class EscapedCall(val name: String, val arguments: List<ElixirAst>)
+
+    /** The call by name that [escaped] builds, `null` where it builds anything else, or [unknown] where code builds it. */
+    private inline fun escapedCall(escaped: ElixirAst, unknown: () -> Nothing): EscapedCall? {
+        if (isCode(escaped)) unknown()
+        val (callee, _, arguments) = (escaped as? ElixirAst.Tuple)?.elements?.takeIf { it.size == 3 } ?: return null
+        if (isCode(callee)) unknown()
+        val name = (callee as? ElixirAst.Literal.Atom)?.name ?: return null
 
         return when (arguments) {
-            is ElixirAst.ListNode -> NameArity(name.name, arguments.elements.size)
-            is ElixirAst.Literal.Atom -> NameArity(name.name, 0)
-            else -> null
+            // `[a | unquote(rest)]` may hold any number.
+            is ElixirAst.ListNode -> if (arguments.elements.any { isCall(it, "|", 2) }) unknown() else EscapedCall(name, arguments.elements)
+            is ElixirAst.Literal.Atom -> EscapedCall(name, emptyList())
+            else -> unknown()
         }
     }
 
-    /** The two arguments of the call of [name] that [escaped] builds, or `null` where it builds anything else. */
-    private fun escapedCall(escaped: ElixirAst, name: String): List<ElixirAst>? {
-        val (callee, _, arguments) = (escaped as? ElixirAst.Tuple)?.elements?.takeIf { it.size == 3 } ?: return null
-
-        return (arguments as? ElixirAst.ListNode)?.elements
-            ?.takeIf { (callee as? ElixirAst.Literal.Atom)?.name == name && it.size == 2 }
-    }
+    /** Whether [escaped] is what an `unquote` left, which isn't run to be read. */
+    private fun isCode(escaped: ElixirAst): Boolean =
+        when (escaped) {
+            is ElixirAst.Literal, is ElixirAst.ListNode, is ElixirAst.Tuple -> false
+            is ElixirAst.Alias, is ElixirAst.Block, is ElixirAst.Call, is ElixirAst.Placeholder, is ElixirAst.Value -> true
+        }
 
     /**
      * The call stops the module there: what it takes out of the table isn't followed, so it may have written [target],

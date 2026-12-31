@@ -16,6 +16,7 @@ import org.elixir_lang.expander.TypeQualifierShapes.ERLANG_QUEUE
 import org.elixir_lang.expander.TypeQualifierShapes.FALLBACK
 import org.elixir_lang.expander.TypeQualifierShapes.MISSING
 import org.elixir_lang.expander.TypeQualifierShapes.MISSING_UNDER_IF
+import org.elixir_lang.expander.TypeQualifierShapes.MODULE_CREATE
 import org.elixir_lang.expander.TypeQualifierShapes.NESTED_BEFORE_AND_AFTER
 import org.elixir_lang.expander.TypeQualifierShapes.OF_DUPLICATED
 import org.elixir_lang.expander.TypeQualifierShapes.PAST_A_STOP
@@ -24,6 +25,7 @@ import org.elixir_lang.expander.TypeQualifierShapes.QUOTED_ALIAS_USER
 import org.elixir_lang.expander.TypeQualifierShapes.QUOTED_ALIAS_USING
 import org.elixir_lang.expander.TypeQualifierShapes.STOPS
 import org.elixir_lang.expander.TypeQualifierShapes.STRING_TYPES
+import org.elixir_lang.expander.TypeQualifierShapes.using
 import org.elixir_lang.expander.addOtpStdlib
 import org.elixir_lang.expander.attachSdkSources
 import org.elixir_lang.intellij_elixir.Quoter
@@ -140,6 +142,75 @@ class TypeGotoDeclarationExpanderTest : LegSdkFixtureTestCase() {
         assertMatches("dup_[ab]\\.ex: @type t :: integer\\(\\)", typeTargets("@type t :: Dup13.<caret>t()"))
     }
 
+    fun testATypeBelowAStopIsTheTarget() {
+        caller(STOPS, "lib/m.ex")
+        caller("defmodule S do\n  require M\n  M.m()\n  @type t :: term\nend", "lib/s.ex")
+        caller("defmodule C do\n  @type a :: S.t()\nend")
+
+        assertEquals("s.ex: @type t :: term", typeTargets("@type a :: S.<caret>t()"))
+    }
+
+    fun testATypeBelowAUseOfAModuleNotFoundIsTheTarget() {
+        caller("defmodule S do\n  use Missing\n  @type t :: term\nend", "lib/s.ex")
+        caller("defmodule C do\n  @type a :: S.t()\nend")
+
+        assertEquals("s.ex: @type t :: term", typeTargets("@type a :: S.<caret>t()"))
+    }
+
+    fun testATypeAnotherModulesMacroInjectsHasItsTypeInTheMacroAsTheTarget() {
+        caller("defmodule Q do\n  defmacro types do\n    quote do\n      @type t :: term\n    end\n  end\nend", "lib/q.ex")
+        caller("defmodule U do\n  require Q\n  Q.types()\nend", "lib/u.ex")
+        caller("defmodule C do\n  @type a :: U.t()\nend")
+
+        assertEquals("q.ex: @type t :: term", typeTargets("@type a :: U.<caret>t()"))
+    }
+
+    /** The use names the type, so where the macro writes a name is where it opens. */
+    fun testATypeNamedByAMacrosArgumentHasItsTypeInTheMacroAsTheTarget() {
+        caller("defmodule Q do\n  defmacro deftype(name) do\n    quote do\n      @type unquote(name)() :: term\n    end\n  end\nend", "lib/q.ex")
+        caller("defmodule U do\n  require Q\n  Q.deftype(:foo)\nend", "lib/u.ex")
+        caller("defmodule C do\n  @type a :: U.foo()\nend")
+
+        assertEquals("q.ex: @type unquote(name)() :: term", typeTargets("@type a :: U.<caret>foo()"))
+    }
+
+    /** As a function of such a module has. */
+    fun testATypeOfAModuleModuleCreateMakesHasTheCreatingCallAsTheTarget() {
+        caller(MODULE_CREATE)
+
+        assertEquals("caller.ex: Module.create(S9.Created, quote(do: @type(t :: integer())), Macro.Env.location(__ENV__))", typeTargets("@type created :: S9.Created.<caret>t()"))
+    }
+
+    /** Elixir's answer: `Outer.Nested` has no `t`. */
+    fun testATypeOnlyTheEnclosingModuleDefinesHasNoTarget() {
+        caller("defmodule Outer do\n  @type t :: term\n  defmodule Nested do\n  end\nend", "lib/outer.ex")
+        caller("defmodule C do\n  @type a :: Outer.Nested.t()\nend")
+
+        assertEquals("none", typeTargets("@type a :: Outer.Nested.<caret>t()"))
+    }
+
+    fun testACompiledProtocolsDefaultTypeHasItsDecompiledTypeAsTheTarget() {
+        attachSdkSources(module)
+        caller("defmodule C do\n  @type a :: String.Chars.t()\nend")
+
+        assertEquals("Elixir.String.Chars.beam.decompiled.ex: @type t :: term()", typeTargets("@type a :: String.Chars.<caret>t()"))
+    }
+
+    fun testATypeAUsedModuleInjectsHasItsTypeInTheUsedModuleAsTheTarget() {
+        caller(using("Q"), "lib/q.ex")
+        caller("defmodule U do\n  use Q\nend", "lib/u.ex")
+        caller("defmodule C do\n  @type a :: U.t()\nend")
+
+        assertEquals("q.ex: @type t :: term", typeTargets("@type a :: U.<caret>t()"))
+    }
+
+    fun testATypeBesideAnUnfinishedOneIsTheTarget() {
+        caller("defmodule M do\n  @type foo\n  @type bar :: term\nend", "lib/m.ex")
+        caller("defmodule C do\n  @type a :: M.bar()\nend")
+
+        assertEquals("m.ex: @type bar :: term", typeTargets("@type a :: M.<caret>bar()"))
+    }
+
     /** [actual] is one line [pattern] matches whole. */
     private fun assertMatches(pattern: String, actual: String) = assertTrue(actual, Regex(pattern).matches(actual))
 
@@ -162,11 +233,11 @@ class TypeGotoDeclarationExpanderTest : LegSdkFixtureTestCase() {
         }
     }
 
-    /** [destination]'s file and the first line of the type that declares it. */
+    /** [destination]'s file and the first line of the type, or else the call, that declares it. */
     private fun typeOf(destination: PsiElement): String {
-        val type = destination.enclosingCall { TypeElement.`is`(it) }
+        val declaring = destination.enclosingCall { TypeElement.`is`(it) } ?: destination.enclosingCall { true }
 
-        return "${destination.containingFile.name}: ${(type ?: destination).text.lineSequence().first()}"
+        return "${destination.containingFile.name}: ${(declaring ?: destination).text.lineSequence().first()}"
     }
 
     private companion object {

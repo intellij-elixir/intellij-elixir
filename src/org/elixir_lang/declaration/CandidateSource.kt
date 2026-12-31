@@ -6,7 +6,6 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.ResolveState
-import com.intellij.psi.StubBasedPsiElement
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.stubs.StubIndex
 import com.intellij.psi.util.PsiTreeUtil
@@ -20,7 +19,6 @@ import org.elixir_lang.beam.CompiledIdentity
 import org.elixir_lang.beam.FileType as BeamFileType
 import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
-import org.elixir_lang.beam.psi.stubs.ModuleStub
 import org.elixir_lang.expander.NameIndex
 import org.elixir_lang.expander.WrittenHead
 import org.elixir_lang.lowering.ElixirAst
@@ -43,7 +41,6 @@ import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.Using
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.call.CanonicallyNamed
 import org.elixir_lang.psi.call.StubBased
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.ex_unit.EX_UNIT_CASE
@@ -144,6 +141,13 @@ interface CandidateSource {
      */
     @RequiresReadLock
     fun modulars(held: QualifiedModule.Held): Set<PsiElement>
+
+    /**
+     * The types [name]/[arity] of the module [held], this source's answer from [qualifiedModule] or [module]. A
+     * [QualifiedModule.Held] from another source is an error.
+     */
+    @RequiresReadLock
+    fun types(held: QualifiedModule.Held, name: String, arity: Int): ModuleTypes
 
     /**
      * The definitions of [name] that [modular], as [module], its index name where that is known, wrote and no longer
@@ -308,9 +312,8 @@ internal fun implementationsNamed(project: Project, name: String, consumer: Proc
         consumer
     )
 
-/** The name the module index keys [module] under, from its stub. */
-internal fun indexName(module: BeamModule): String? =
-    ((module as? StubBasedPsiElement<*>)?.stub as? ModuleStub<*>)?.canonicalNameSet()?.singleOrNull()
+/** The name the module index keys [module] under. */
+internal fun indexName(module: BeamModule): String? = module.canonicalName()
 
 /** Whether [this], a head, declares the `.beam` entry [entry], a macro where [macro], by kind, name and arity. */
 internal fun Declaration.declaresEntry(entry: NameArity, macro: Boolean): Boolean =
@@ -344,11 +347,11 @@ internal fun NameIndex<BeamCallDefinition>.heldArities(name: String, macro: Bool
         .mapTo(HashSet()) { it.nameArityInterval.arityInterval.minimum }
 
 /**
- * [this], a `.beam`'s definition, at each of [written], heads that write it, in [module], declared and headed as each
- * declares it, at the arities [atHeldArities] gives it.
+ * [this], a `.beam`'s definition, at each of [written], heads that write it, declared and headed as each declares
+ * it, at the arities [atHeldArities] gives it.
  */
 @RequiresReadLock
-internal fun Found.atWritten(written: List<WrittenHead>, module: String? = head.module): List<Found> {
+internal fun Found.atWritten(written: List<WrittenHead>): List<Found> {
     val definition = element as BeamCallDefinition
     val arity = definition.nameArityInterval.arityInterval.minimum
     val held = NameIndex.of(definition.parent)
@@ -360,7 +363,7 @@ internal fun Found.atWritten(written: List<WrittenHead>, module: String? = head.
         copy(
             candidate = candidate.copy(declaration = declaration),
             element = it.call,
-            head = Head(it.written, module, it.call, declaration.name, declaration.arity),
+            head = Head(it.written, head.module, it.call, declaration.name, declaration.arity),
         )
     }
 }
@@ -385,10 +388,8 @@ private fun decompiledClauses(found: Found): List<Found>? {
     val declaration = found.candidate.declaration
     if (declaration.declared !is Declared.Compiled) return null
     val modular = decompiledModule(found.element) ?: return null
-    // The index name of the decompiled `defmodule` the clauses are written in.
-    val module = (modular as? CanonicallyNamed)?.canonicalName() ?: found.head.module
 
-    return declaration.writtenBy(NameIndex.of(modular))?.let { found.atWritten(it, module) }
+    return declaration.writtenBy(NameIndex.of(modular))?.let(found::atWritten)
 }
 
 /**

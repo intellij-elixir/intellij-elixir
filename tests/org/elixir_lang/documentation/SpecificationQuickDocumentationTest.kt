@@ -22,6 +22,26 @@ class SpecificationQuickDocumentationTest : QuickDocumentationTestCase() {
 
     fun testAtASpecHeadWithTheExpanderOn() = withTheExpanderOn(::testAtASpecHead)
 
+    /** A `@spec` names its function before its `::` is typed too. */
+    fun testAtAnUnfinishedSpecHead() = assertDocumentsAdd("@spec ad<caret>d(integer, integer)")
+
+    fun testAtAnUnfinishedSpecHeadWithTheExpanderOn() = withTheExpanderOn(::testAtAnUnfinishedSpecHead)
+
+    fun testAtAnUnfinishedSpecHeadWithAWhen() = assertDocumentsAdd("@spec ad<caret>d(a, b) when a: term, b: term")
+
+    fun testAtAnUnfinishedSpecHeadWithAWhenWithTheExpanderOn() = withTheExpanderOn(::testAtAnUnfinishedSpecHeadWithAWhen)
+
+    fun testAtAParenthesizedUnfinishedSpecHead() = assertDocumentsAdd("@spec (ad<caret>d(integer, integer))")
+
+    fun testAtAParenthesizedUnfinishedSpecHeadWithTheExpanderOn() = withTheExpanderOn(::testAtAParenthesizedUnfinishedSpecHead)
+
+    fun testAtAParenthesizedSpecHead() {
+        assertDocumentsAdd("@spec (ad<caret>d(integer, integer)) :: integer")
+        assertDocumentsAdd("@spec (ad<caret>d(a, b)) :: a when a: term, b: term")
+    }
+
+    fun testAtAParenthesizedSpecHeadWithTheExpanderOn() = withTheExpanderOn(::testAtAParenthesizedSpecHead)
+
     /** A `@spec` is the function's that it names, whatever is written after it. */
     fun testASpecIsShownOnlyOnTheFunctionItNames() {
         val documentation = documentationOf("@spec g(integer) :: integer\n  @spec f() :: 1\n  def f<caret>, do: 1\n  def g(x), do: x")
@@ -80,6 +100,15 @@ class SpecificationQuickDocumentationTest : QuickDocumentationTestCase() {
         )
 
         assertSpecs(documentation, "@spec a(1) :: 1")
+    }
+
+    /** Quick Documentation at [spec]'s caret shows `add/2`'s `@doc`. */
+    private fun assertDocumentsAdd(spec: String) {
+        myFixture.configureByText("spec.ex", "defmodule Spec do\n  $spec\n  @doc \"Adds two numbers together.\"\n  def add(a, b), do: a + b\nend\n")
+
+        val documentation = quickDocumentationAtCaret()
+
+        assertTrue("Expected the @doc, got: $documentation", documentation?.contains("Adds two numbers together.") == true)
     }
 
     private fun documentationOf(body: String): String = quickDocumentationIn("spec.ex", "defmodule M do\n  $body\nend\n")
