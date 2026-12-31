@@ -21,14 +21,22 @@ class KeywordKeyTest : HeavyTestCase() {
         )
     }
 
-    /** `lib/live.ex` of the app [name], in an IDE module of its own. */
-    private fun app(name: String): VirtualFile {
-        val root = VfsUtil.createDirectories("${project.basePath}/apps/$name")
-        val file = VfsTestUtil.createFile(
-            root,
-            "lib/live.ex",
-            "defmodule Live do\n  def mount(socket), do: assign(socket, count: 1)\nend\n",
+    fun testAKeyOnTheFirstLineIsOnLineOne() {
+        val file = app("a", "defmodule Live, do: def(mount(socket), do: assign(socket, count: 1))\n")
+
+        assertEquals(
+            FileUtil.toSystemDependentName("apps/a/lib/live.ex") + " at line 1",
+            runReadActionBlocking { keywordKeyLocation(file) },
         )
+    }
+
+    /** `lib/live.ex` of the app [name], in an IDE module of its own. */
+    private fun app(
+        name: String,
+        text: String = "defmodule Live do\n  def mount(socket), do: assign(socket, count: 1)\nend\n",
+    ): VirtualFile {
+        val root = VfsUtil.createDirectories("${project.basePath}/apps/$name")
+        val file = VfsTestUtil.createFile(root, "lib/live.ex", text)
         PsiTestUtil.addContentRoot(elixirModule(name), root)
 
         return file

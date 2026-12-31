@@ -89,7 +89,7 @@ private fun sameArguments(saved: List<String>, made: Configuration): Boolean {
         ContextPath.sameTestPath(saved.first(), arguments.first(), made.workingDirectory)
 }
 
-fun lineNumber(psiElement: PsiElement): Int {
+private fun lineNumber(psiElement: PsiElement): Int {
     val containingFile = psiElement.containingFile
     val documentLineNumber = PsiDocumentManager
         .getInstance(containingFile.project)
