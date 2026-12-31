@@ -1,10 +1,16 @@
 package org.elixir_lang.model.psi.callback
 
 import com.intellij.openapi.progress.ProgressManager
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module
+import org.elixir_lang.declaration.ArityKnowledge
+import org.elixir_lang.declaration.CompiledOrigin
 import org.elixir_lang.declaration.Declaration
+import org.elixir_lang.declaration.Declared
+import org.elixir_lang.declaration.Definer
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.declaration.declaresEntry
 import org.elixir_lang.expander.ModuleExports
@@ -14,16 +20,20 @@ import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
+import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.structure_view.element.Callback as CallbackElement
 
 /** The callbacks a behaviour declares, decided here for the walk and the expansion alike. */
 internal object BehaviourCallbacks {
-    /** A callback a behaviour declares: its [declaration], and [element], the `@callback` or `@macrocallback` that declares it. */
-    class Entry(val declaration: Declaration, val element: Call) {
-        /** The `@callback` or `@macrocallback` its docs are read from. */
+    /**
+     * A callback a behaviour declares: its [declaration], and [element], the `@callback` or `@macrocallback` that declares
+     * it, or the `.beam`'s module where only its list is known.
+     */
+    class Entry(val declaration: Declaration, val element: PsiElement) {
+        /** The `@callback` or `@macrocallback` its docs are read from, `null` where only a `.beam`'s list is known. */
         val attribute: AtUnqualifiedNoParenthesesCall<*>? get() = element as? AtUnqualifiedNoParenthesesCall<*>
 
-        /** Its symbols, one for each arity it takes. */
+        /** Its symbols, one for each arity it takes: none where no `@callback` is written. */
         val callbacks: List<Callback>
             @RequiresReadLock
             get() = attribute?.let { Callback.fromModuleAttribute(it, declaration) }.orEmpty()
@@ -40,21 +50,38 @@ internal object BehaviourCallbacks {
 
     /**
      * The callbacks of [name], or of every name where it is `null`, of the behaviour [module], an atom, which [located]'s
-     * `.beam` holds: those its attached source writes, kept only where the `.beam`'s `behaviour_info(:callbacks)` lists
-     * them, so a module that is no behaviour has none. `null` with no source attached.
+     * `.beam` holds as [compiled]: those the `.beam`'s `behaviour_info(:callbacks)` lists, each as its attached source
+     * writes it, else as the `.beam` lists it, so a module that is no behaviour has none. `null` where neither is known.
      */
     @RequiresReadLock
-    fun of(located: ProjectModules.Located.Compiled, module: String, name: String?): List<Entry>? {
-        val source = located.source ?: return null
+    fun of(located: ProjectModules.Located.Compiled, module: String, name: String?, compiled: () -> BeamModule?): List<Entry>? {
+        val source = located.source
         val listed = when (val behaviour = (located.exports as? ModuleExports.Present)?.behaviour) {
             ModuleExports.Behaviour.None -> emptyList()
             is ModuleExports.Behaviour.Callbacks -> behaviour.declared
             ModuleExports.Behaviour.Unreadable, null -> null
         }
         if (listed?.isEmpty() == true) return emptyList()
+        if (listed == null && source == null) return null
 
-        return NameIndex.callbacks(source, Module.indexName(module)).named(name)
+        val written = source?.let { NameIndex.callbacks(it, Module.indexName(module)).named(name) }.orEmpty()
             .filter { head -> listed == null || listed.any { head.declaration.declaresEntry(it.nameArity, it.macro) } }
             .map { Entry(it.declaration, it.call) }
+        // What a macro writes, as `defprotocol`'s `def` does each of a protocol's.
+        val unwritten = listed.orEmpty()
+            .filter { name == null || it.nameArity.name == name }
+            .filter { callback -> written.none { it.declaration.declaresEntry(callback.nameArity, callback.macro) } }
+        if (unwritten.isEmpty()) return written
+
+        return compiled()?.let { written + listed(unwritten, located.beam, it) } ?: written.takeIf { source != null }
     }
+
+    /** [callbacks], which the [beam] of [module] lists. */
+    private fun listed(callbacks: List<ModuleExports.Behaviour.Callback>, beam: VirtualFile, module: BeamModule): List<Entry> =
+        callbacks.map { (nameArity, macro) ->
+            val origin = CompiledOrigin(beam, module.name, nameArity.name, nameArity.arity)
+            val capabilities = (if (macro) Definer.DEFMACRO else Definer.DEF).capabilities
+
+            Entry(Declaration(nameArity.name, ArityKnowledge.Exact(nameArity.arity), capabilities, Declared.Compiled(origin, contract = true)), module)
+        }
 }

@@ -62,10 +62,16 @@ internal object CallbackImplementation {
             .toList()
     }
 
-    /** What of a public definition a callback is matched on. */
-    private class Signature(val name: String, val arityInterval: ArityInterval, private val capabilities: Capabilities) {
+    /**
+     * Whether the callbacks a definition of [capabilities] may implement are `@macrocallback`s; `null` for a private
+     * one, which implements none.
+     */
+    fun implementsMacros(capabilities: Capabilities): Boolean? = if (capabilities.public) capabilities.compileTime else null
+
+    /** What of a definition a callback is matched on, a `@macrocallback` where [macro]. */
+    private class Signature(val name: String, val arityInterval: ArityInterval, private val macro: Boolean) {
         fun matches(callback: Callback): Boolean =
-            callback.name == name && callback.arity in arityInterval && callback.macro == capabilities.compileTime
+            callback.name == name && callback.arity in arityInterval && callback.macro == macro
 
         companion object {
             /** One for each function [clause] defines, as a `defdelegate`'s list of heads does: none for a private one, or one with no name and arity. */
@@ -74,9 +80,10 @@ internal object CallbackImplementation {
                 val form = DeclaringForm.syntacticForm(clause)?.takeIf { it == Form.CLAUSE || it == Form.DELEGATION } ?: return emptyList()
 
                 return Declarations.of(form, clause, ResolveState.initial()).mapNotNull { spelled ->
-                    spelled.declaration?.takeIf { it.capabilities.public }?.let { declaration ->
-                        declaration.arity.arityInterval()?.let { Signature(declaration.name, it, declaration.capabilities) }
-                    }
+                    val declaration = spelled.declaration ?: return@mapNotNull null
+                    val macro = implementsMacros(declaration.capabilities) ?: return@mapNotNull null
+
+                    declaration.arity.arityInterval()?.let { Signature(declaration.name, it, macro) }
                 }
             }
         }

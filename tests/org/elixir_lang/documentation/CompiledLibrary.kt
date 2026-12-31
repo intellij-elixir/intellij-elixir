@@ -148,7 +148,7 @@ internal fun compiledList(code: String): List<OtpErlangObject> {
 }
 
 /** Adds [beams], by module, to the project as one library, whose directory it returns, as [attachLibraries] does. */
-private fun CodeInsightTestFixture.attachLibrary(beams: Map<String, ByteArray>, sources: List<Map<String, String>>): VirtualFile =
+internal fun CodeInsightTestFixture.attachLibrary(beams: Map<String, ByteArray>, sources: List<Map<String, String>>): VirtualFile =
     attachLibraries(listOf(beams), sources).single()
 
 /**
