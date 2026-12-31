@@ -96,6 +96,18 @@ public class ModuleAttributeTest extends PlatformTestCase {
         myFixture.checkHighlighting(false, false, false);
     }
 
+    /** What an {@code unquote} in a {@code @type} unquotes is code, so a string there is no error. */
+    public void testUnquotesInATypeHead() {
+        myFixture.configureByFile("type_head_unquotes.ex");
+        myFixture.checkHighlighting(false, false, false);
+    }
+
+    /** The same, in the head of a {@code @spec} or a {@code @callback}. */
+    public void testUnquotesInASpecificationHead() {
+        myFixture.configureByFile("specification_head_unquotes.ex");
+        myFixture.checkHighlighting(false, false, false);
+    }
+
     public void testIssue1194() {
         myFixture.configureByFile("issue_1194.ex");
         myFixture.checkHighlighting(false, false, true);
