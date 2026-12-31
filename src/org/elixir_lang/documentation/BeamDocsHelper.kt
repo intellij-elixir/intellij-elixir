@@ -131,6 +131,7 @@ object BeamDocsHelper {
         return if (deprecated != null || doc != null || signatures.isNotEmpty() || specs.isNotEmpty()) {
             // Elixir exports each arity a default covers but documents only the full one.
             FetchedDocs.Arities.Entry(
+                documented.arity,
                 CompiledIdentity.own(reader, name, documented.arity, listOf(ArityInterval(documented.arity - documented.defaults(), documented.arity))),
                 FetchedDocs.FunctionOrMacroDocumentation(
                     module,

@@ -207,30 +207,30 @@ object SourceFileDocsHelper {
 
         val entries = functions.map { function ->
             val documentation = listing.documentation(function)
+            val arities = function.arities
             // A form that writes no head, with no signature known, is named by its name and the arities it may have.
             val titles = listing.titles(function).ifEmpty {
-                val first = function.first()
-
-                if (documentation.heads.isEmpty()) listOf(templateHead(first.declaration.name, first.arities)) else emptyList()
+                if (documentation.heads.isEmpty()) arities.map { templateHead(function.first().declaration.name, it) } else emptyList()
             }
 
             FetchedDocs.Arities.Entry(
-                function.map { it.arities }.distinct(),
+                function.first().identity?.arity ?: arities.minOf(ArityInterval::minimum),
+                arities,
                 documentation.copy(titles = titles),
                 declaredBy = function.mapTo(HashSet()) { it.call }
             )
         }
 
-        return entries.takeIf(List<*>::isNotEmpty)?.let { FetchedDocs.Arities(module, it) }
+        return entries.takeIf(List<*>::isNotEmpty)?.let { FetchedDocs.Arities(module, it, listing.own) }
     }
 
     /** The functions [declaredDocs] lists for [declaring], ascending by arity, each the declarations that are one function, which a delegation's block shows. */
     @RequiresReadLock
     internal fun listedGroups(declaring: Call, remote: Boolean, used: Found?): Listing =
-        functionForm(declaring)?.let { listedFunctions(declaring, it, remote, used) } ?: Listing(emptyList(), Replaced.NONE)
+        functionForm(declaring)?.let { listedFunctions(declaring, it, remote, used) } ?: Listing(emptyList(), Replaced.NONE, own = null)
 
-    /** The functions a listing shows, each the declarations that are one function. */
-    internal class Listing(val functions: List<List<Written>>, private val replaced: Replaced) {
+    /** The functions a listing shows, each the declarations that are one function, and the place among them of the one it is made for. */
+    internal class Listing(val functions: List<List<Written>>, private val replaced: Replaced, val own: Int?) {
         /**
          * The signature Elixir records for [function], the declarations of one function, in the module that declares it,
          * from every clause of it where the module defines it, those an override replaced among them.
@@ -280,8 +280,7 @@ object SourceFileDocsHelper {
 
     /**
      * The callbacks [function], the declarations of one function, implements, each at every `@callback` that declares it:
-     * none where an `@impl false` says so. Of its own clauses, one is asked for all with the same defaults, which decide
-     * the arities it answers for.
+     * none where an `@impl false` says so. Of its own clauses, one is asked for all with the same defaults.
      */
     @RequiresReadLock
     private fun implementedCallbacks(function: List<Written>): List<Callback> =
@@ -295,7 +294,7 @@ object SourceFileDocsHelper {
             .flatMap { (placing, written) ->
                 CallbackImplementation.implementedCallbacks(
                     written.first().declaration.name,
-                    written.mapNotNull { it.declaration.arity.arityInterval() },
+                    function.arities,
                     written.map(Written::call),
                     within = placing
                 )
@@ -444,6 +443,9 @@ object SourceFileDocsHelper {
         )
     }
 
+    /** The arities a function takes: those of its declarations together. */
+    private val List<Written>.arities: List<ArityInterval> get() = flatMap(Written::arities).distinct()
+
     /** Whether one of a function's declarations is public, as its module's docs hold only those. */
     private val List<Written>.exported: Boolean get() = any { Reach.OWN.exports(it.declaration.capabilities) }
 
@@ -507,28 +509,26 @@ object SourceFileDocsHelper {
         val functions = written.sortedBy(Written::order)
             .groupBy { one -> if (one.generated) one else one.definition }
             .values
-            .sortedWith(compareBy({ function -> function.maxOf { it.arities.maximum ?: Int.MAX_VALUE } }, { function -> function.minOf { it.arities.minimum } }))
+            .sortedWith(compareBy({ function -> function.first().identity?.arity ?: Int.MAX_VALUE }, { function -> function.arities.minOf(ArityInterval::minimum) }))
         val kept = kept(own, listed.name)
+        val shown = functions.filter { function ->
+            FetchedDocs.Arities.listed(
+                inside = !remote,
+                exported = function.exported,
+                hidden = kept.of(function).hides(function).hiding != null,
+                // Where a `def` of its arity replaced what `defexception` defines, the use found the `def`.
+                used = function.any {
+                    if (it.generated || it.identity == null || usedDefinition.identity == null) {
+                        it.call == declaring
+                    } else {
+                        it.definition == usedDefinition
+                    }
+                },
+                generated = function.any(Written::generated)
+            )
+        }
 
-        return Listing(
-            functions.filter { function ->
-                FetchedDocs.Arities.listed(
-                    inside = !remote,
-                    exported = function.exported,
-                    hidden = kept.of(function).hides(function).hiding != null,
-                    // Where a `def` of its arity replaced what `defexception` defines, the use found the `def`.
-                    used = function.any {
-                        if (it.generated || it.identity == null || usedDefinition.identity == null) {
-                            it.call == declaring
-                        } else {
-                            it.definition == usedDefinition
-                        }
-                    },
-                    generated = function.any(Written::generated)
-                )
-            },
-            kept
-        )
+        return Listing(shown, kept, shown.indexOfFirst { function -> function.any { it.found == own } }.takeIf { it >= 0 })
     }
 
     /**
@@ -603,17 +603,19 @@ object SourceFileDocsHelper {
         val form = (declaration.declared as? Declared.Source)?.form?.takeUnless { it == Form.CALLBACK } ?: return null
         val called = declaration.arity.arityInterval() ?: return null
         // A form that takes any number of arguments is documented under the arity its head writes.
-        val arities = if (called.maximum != null) called else found.identity()?.let { ArityInterval(it.arity, it.arity) } ?: called
+        val own = if (called.maximum != null) called else found.identity()?.let { ArityInterval(it.arity, it.arity) } ?: called
         val module = found.declaringModuleName()?.let(Module::inspect)
         // What `defexception` defines is `@impl` with no doc, which Elixir hides.
-        if (form == Form.EXCEPTION) return Written(found, form, arities, undocumented(module), Hiding.IMPL)
+        if (form == Form.EXCEPTION) return Written(found, form, listOf(own), undocumented(module), Hiding.IMPL)
 
         // A placed head's call writes no head naming it, and may be the macro's clause or the call that injected it, whose
         // docs are not its own: what its expansion recorded is.
-        val head = found.head.written ?: return recorded(found, form, arities, undocumented(module))
+        val head = found.head.written ?: return recorded(found, form, listOf(own), undocumented(module))
 
         val attributes = DeclarationAttributes.of(call)
-        val documentation = attributes.documentation(module, shownHead(call, form, head, name), arityDeclarations(call, declaration))
+        val defaults = defaultsDeclarations(call)
+        val arities = defaults.mapNotNull { it.arity.arityInterval() } + own
+        val documentation = attributes.documentation(module, shownHead(call, form, head, name), defaults + declaration)
         val docFalse = Hiding.DOC_FALSE.takeIf { attributes.hidesDoc }
 
         if (found.recordedDoc is RecordedDoc.Text || (found.recordedDoc != null && found.head.placedBy != call)) {
@@ -623,10 +625,10 @@ object SourceFileDocsHelper {
         return Written(found, form, arities, documentation, docFalse, attributes.implemented, docKnown = attributes.docReadable)
     }
 
-    /** [declaration], which [call] writes, and those of the clauses that declare its function's defaults: between them, the function's arities. */
+    /** The declarations of the clauses that declare the defaults of [call]'s function: with its own, they give the function's arities. */
     @RequiresReadLock
-    private fun arityDeclarations(call: Call, declaration: Declaration): List<Declaration> =
-        FunctionSymbol.defaultsClauses(call).mapNotNull { DefinitionDeclaration.of(it, ResolveState.initial()) } + declaration
+    private fun defaultsDeclarations(call: Call): List<Declaration> =
+        FunctionSymbol.defaultsClauses(call).mapNotNull { DefinitionDeclaration.of(it, ResolveState.initial()) }
 
     /**
      * [found], whose docs are [documentation] but for its doc, which is the one its expansion recorded, if any; where
@@ -635,7 +637,7 @@ object SourceFileDocsHelper {
     private fun recorded(
         found: Found,
         form: Form,
-        arities: ArityInterval,
+        arities: List<ArityInterval>,
         documentation: FetchedDocs.FunctionOrMacroDocumentation,
         reason: Hiding = Hiding.UNSTATED,
         implemented: Boolean? = null
@@ -653,12 +655,12 @@ object SourceFileDocsHelper {
 
     /**
      * One `def`, `defmacro`, other clause, `defdelegate` or `defexception` function of a name, the [head] it writes, and
-     * the arities it covers; a placed head writes none.
+     * the [arities] of its function it knows; a placed head writes none.
      */
     internal class Written(
         val found: Found,
         val form: Form,
-        val arities: ArityInterval,
+        val arities: List<ArityInterval>,
         val documentation: FetchedDocs.FunctionOrMacroDocumentation,
         /** What hides it: `@doc false`, `defexception` defining it, or its expansion having recorded its doc hidden. */
         val hiding: Hiding?,

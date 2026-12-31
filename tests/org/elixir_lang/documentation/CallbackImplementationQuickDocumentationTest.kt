@@ -857,6 +857,19 @@ class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase(
             listOf("A", "B").joinToString("") { "defmodule $it.Impl do\n  ${target(it)}\nend\n\ndefmodule $it do\n  use Gen\nend\n\n" } +
             "defmodule User do\n  def u, do: $call\nend\n"
 
+    /** Expanded, the head defines `f/3` alone, though it is written as one argument or more. */
+    fun testAHeadWithASplicedListImplementsTheCallbackOfItsOwnArityWithTheExpanderOn() = withTheExpanderOn {
+        val documentation = documentationOf(
+            implementing(
+                "args = [1, 2]\n  def f<caret>(a, unquote_splicing(args)), do: a",
+                "@doc \"One.\"\n  @callback f(term) :: term\n  @doc \"Three.\"\n  @callback f(term, term, term) :: term"
+            )
+        )
+
+        assertStandsIn(documentation, "M.f/3", "B", "@callback f(term, term, term) :: term", "Three.")
+        assertListed(documentation, "B.f/3")
+    }
+
     // A `defdelegate` with a list of heads
 
     /** Elixir defines a function for each head of the list, each an implementation of its own callback. */

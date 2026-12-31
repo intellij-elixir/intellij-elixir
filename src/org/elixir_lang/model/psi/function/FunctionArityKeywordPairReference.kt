@@ -68,7 +68,6 @@ class FunctionArityKeywordPairReference(
         }
 
         return CallbackImplementation.implementedCallbacks(name, listOf(ArityInterval(arity, arity)), definitions, within = occurrence.hostCall)
-            .filter { it.arity == arity }
             .distinct()
     }
 

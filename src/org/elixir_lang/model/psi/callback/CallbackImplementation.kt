@@ -34,7 +34,7 @@ internal object CallbackImplementation {
      */
     @RequiresReadLock
     fun implementedCallbacks(name: String, arities: List<ArityInterval>, clauses: List<Call>, within: Call): List<Callback> =
-        matched(signatures(clauses).filter { signature -> signature.name == name && arities.any(signature.arityInterval::overlaps) }, within)
+        matched(signatures(clauses).filter { it.name == name }, within).filter { callback -> arities.any { callback.arity in it } }
 
     /** Whether what [clause] itself defines implements [callback]. */
     @RequiresReadLock
@@ -69,7 +69,7 @@ internal object CallbackImplementation {
     fun implementsMacros(capabilities: Capabilities): Boolean? = if (capabilities.public) capabilities.compileTime else null
 
     /** What of a definition a callback is matched on, a `@macrocallback` where [macro]. */
-    private class Signature(val name: String, val arityInterval: ArityInterval, private val macro: Boolean) {
+    private class Signature(val name: String, private val arityInterval: ArityInterval, private val macro: Boolean) {
         fun matches(callback: Callback): Boolean =
             callback.name == name && callback.arity in arityInterval && callback.macro == macro
 

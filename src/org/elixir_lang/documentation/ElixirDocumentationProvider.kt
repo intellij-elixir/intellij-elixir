@@ -73,9 +73,16 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
             val reached = reachedThrough(head, choice)?.takeIf { it.delegation != element }
             val delegations = reached?.let { DelegationBlock.of(it, ::hasDocs) }.orEmpty()
             // Through a delegation the target is called at the arity the delegation passes on, not the one written at the use.
-            val opened = reached?.let { DelegationBlock.passedTo(it, element) } ?: followed?.arity ?: calledArity(head, used?.use)
+            val passed = reached?.let { DelegationBlock.passedTo(it, element) } ?: followed?.arity
+            val anchor = (fetched as? FetchedDocs.Arities)?.takeIf { it.linked }?.let { arities ->
+                // A declaration's own head may cover the arity another function has.
+                val place = arities.own?.takeIf { passed == null && head?.call == element }
+                    ?: (passed ?: calledArity(head, used?.use))?.let(arities::placeOf)
 
-            Rendered(formatDocs(element, fetched, delegations, choice?.unconfirmed(everyCopyShown) == true), anchor(fetched, opened))
+                place?.let(arities.ids::get)
+            }
+
+            Rendered(formatDocs(element, fetched, delegations, choice?.unconfirmed(everyCopyShown) == true), anchor)
         }
     }
 
@@ -154,11 +161,6 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
     @RequiresReadLock
     override fun generateDoc(element: PsiElement, originalElement: PsiElement?): String? =
         render(element, originalElement)?.html
-
-    private fun anchor(fetched: FetchedDocs, arity: Int?): String? =
-        (fetched as? FetchedDocs.Arities)
-            ?.takeIf { it.linked }
-            ?.let { arities -> arity?.let(arities::entryAt)?.id }
 
     /**
      * The arity used at the caret: at a call, a capture or an atom that names a function, [use]'s; at a declaration's
@@ -268,8 +270,8 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
             is FetchedDocs.FunctionOrMacroDocumentation -> fetchedDocs.heading.appendTo(documentationHtml, link = null)
 
             is FetchedDocs.Arities -> {
-                for (entry in fetchedDocs.entries) {
-                    entry.documentation.heading.appendTo(documentationHtml, entry.id.takeIf { fetchedDocs.linked })
+                for ((entry, id) in fetchedDocs.entries.zip(fetchedDocs.ids)) {
+                    entry.documentation.heading.appendTo(documentationHtml, id.takeIf { fetchedDocs.linked })
                 }
             }
 
@@ -306,10 +308,10 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
             is FetchedDocs.FunctionOrMacroDocumentation -> appendFunctionContent(documentationHtml, element, fetchedDocs, linkables)
 
             is FetchedDocs.Arities -> {
-                for (entry in fetchedDocs.entries) {
+                for ((entry, id) in fetchedDocs.entries.zip(fetchedDocs.ids)) {
                     if (fetchedDocs.linked) {
                         documentationHtml.append(DocumentationMarkup.CONTENT_START)
-                        entry.documentation.heading.appendAnchorTo(documentationHtml, entry.id)
+                        entry.documentation.heading.appendAnchorTo(documentationHtml, id)
                         documentationHtml.append(DocumentationMarkup.CONTENT_END)
                     }
 
