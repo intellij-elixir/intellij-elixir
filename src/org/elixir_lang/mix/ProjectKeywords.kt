@@ -575,11 +575,12 @@ private fun isDefining(call: Call, name: String): Boolean =
 
 /**
  * The name of the function of its own module [call] calls: `null` for a remote call, which names another module's, and
- * for a bare name its definition binds first, which is a variable, as in Elixir, whose value is never read.
+ * for a bare name that isn't called and that its definition binds first, a variable, as in Elixir, whose value is never
+ * read.
  */
 @RequiresReadLock
 private fun calledFunction(call: Call): String? =
-    call.takeUnless { it is Qualified || it is UnqualifiedNoArgumentsCall<*> && isBoundBefore(it) }?.functionName()
+    call.takeUnless { it is Qualified || it is UnqualifiedNoArgumentsCall<*> && !it.isCalled() && isBoundBefore(it) }?.functionName()
 
 /**
  * Whether the bare [name], in the function definition that holds it, is bound before it: by the definition's
