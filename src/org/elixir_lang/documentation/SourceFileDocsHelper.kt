@@ -255,16 +255,17 @@ object SourceFileDocsHelper {
             val written = function
                 .map { if (it in standing) it.documentation else it.documentation.copy(doc = null) }
                 .reduce(FetchedDocs.FunctionOrMacroDocumentation::merge)
-            val documentation = kept.then(function, written).documentation
-            val callbacks = implementedCallbacks(function).groupBy { it }.map { (callback, declared) -> callback to documentedCallback(declared.mapNotNull(::attribute))?.second }
-            val hides = kept.hides(function)
-            val standIn = if (hides.standsIn) {
-                callbacks.firstNotNullOfOrNull { (callback, docs) -> docs?.let { standIn(documentation.module, callback, it) } }?.takeUnless { targetHasDocs() }
-            } else null
-            val implemented = callbacks.map { (callback, docs) -> FetchedDocs.FunctionOrMacroDocumentation.Implemented(shownName(callback), opens = docs != null) }
-            val named = documentation.copy(callbacks = implemented, standIn = standIn)
+            val callbacks = implementedCallbacks(function).groupBy { it }.map { (callback, declared) ->
+                ImplementedCallback(callback.moduleName, NameArity(callback.name, callback.arity), declared.mapNotNull(::attribute))
+            }
 
-            return if (hides.hiding != null && standIn == null) named.copy(doc = Hidden, hiding = hides.hiding) else named
+            return implementing(
+                kept.then(function, written).documentation,
+                callbacks,
+                refused = function.own.any { it.implemented == false },
+                kept.hides(function),
+                targetHasDocs
+            )
         }
 
         /**
@@ -279,14 +280,12 @@ object SourceFileDocsHelper {
     }
 
     /**
-     * The callbacks [function], the declarations of one function, implements, each at every `@callback` that declares it:
-     * none where an `@impl false` says so. Of its own clauses, one is asked for all with the same defaults.
+     * The callbacks [function], the declarations of one function, implements, each at every `@callback` that declares it.
+     * Of its own clauses, one is asked for all with the same defaults.
      */
     @RequiresReadLock
     private fun implementedCallbacks(function: List<Written>): List<Callback> =
         function.own
-            .takeUnless { own -> own.any { it.implemented == false } }
-            .orEmpty()
             // A placed head's call isn't its clause: it may be the macro that defines it, with a callback of its own.
             .filterNot { it.found.head.placed }
             .distinctBy { FunctionSymbol.defaultsClauses(it.call) }
@@ -319,21 +318,52 @@ object SourceFileDocsHelper {
         return documented.firstOrNull { (_, docs) -> docs.doc != null } ?: documented.firstOrNull()
     }
 
-    /** The [docs] of [callback], for those of the function of [module] that implements it. */
-    private fun standIn(
-        module: String?,
-        callback: Callback,
-        docs: FetchedDocs.CallbackDocumentation
-    ): FetchedDocs.FunctionOrMacroDocumentation.StandIn =
-        FetchedDocs.FunctionOrMacroDocumentation.StandIn(
-            InspectAtom.functionName(module, callback.name, callback.arity),
-            Module.inspect(callback.moduleName),
-            docs
+    /** The callback [nameArity] of [behaviour], an index name, that a function implements, which each of [attributes] declares. */
+    internal class ImplementedCallback @RequiresReadLock constructor(
+        behaviour: String,
+        val nameArity: NameArity,
+        attributes: List<AtUnqualifiedNoParenthesesCall<*>>
+    ) {
+        val behaviour: String = Module.inspect(behaviour)
+
+        /** The docs to show for it, `null` where it is `@doc false` or no source declares it. */
+        val docs: FetchedDocs.CallbackDocumentation? = documentedCallback(attributes)?.second
+
+        /** Whether [docs] says what docs it has: a callback that no source declares may have some. */
+        val docsKnown: Boolean = attributes.isNotEmpty()
+    }
+
+    /**
+     * [documentation], of a function that implements [callbacks], with each of them named, unless an `@impl false`
+     * [refused] them all. The first [docs][ImplementedCallback.docs] of theirs stand in where [hides] lets them,
+     * unless [targetHasDocs]; where none do, the function is hidden if [hides] says so, unless one whose docs aren't
+     * known might have stood in.
+     */
+    internal fun implementing(
+        documentation: FetchedDocs.FunctionOrMacroDocumentation,
+        callbacks: List<ImplementedCallback>,
+        refused: Boolean,
+        hides: Kept.Hides,
+        targetHasDocs: () -> Boolean = { false }
+    ): FetchedDocs.FunctionOrMacroDocumentation {
+        val implemented = if (refused) emptyList() else callbacks
+        val standIn = if (hides.standsIn) {
+            implemented.firstNotNullOfOrNull { callback ->
+                callback.docs?.let { FetchedDocs.FunctionOrMacroDocumentation.StandIn(shownName(documentation.module, callback.nameArity), callback.behaviour, it) }
+            }?.takeUnless { targetHasDocs() }
+        } else null
+        val named = documentation.copy(
+            callbacks = implemented.map { FetchedDocs.FunctionOrMacroDocumentation.Implemented(shownName(it.behaviour, it.nameArity), opens = it.docs != null) },
+            standIn = standIn
         )
 
-    /** [callback] as `Behaviour.name/arity`, which a link to it names. */
-    private fun shownName(callback: Callback): String =
-        InspectAtom.functionName(Module.inspect(callback.moduleName), callback.name, callback.arity)
+        val hiding = hides.hiding.takeUnless { hides.standsIn && implemented.any { !it.docsKnown } }
+
+        return if (hiding != null && standIn == null) named.copy(doc = Hidden, hiding = hiding) else named
+    }
+
+    /** [nameArity] of [module], as Elixir writes both. */
+    private fun shownName(module: String?, nameArity: NameArity): String = InspectAtom.functionName(module, nameArity.name, nameArity.arity)
 
     /**
      * What Elixir keeps of the definitions each function replaced, by the function's identity; [none] for one that
@@ -406,12 +436,8 @@ object SourceFileDocsHelper {
 
         /** What hides [function], which writes no doc, where no `@doc false` does. */
         private fun implicitly(function: List<Written>): Hiding? =
-            when {
-                unknown || unread(function) || documentation.doc != null -> null
-                function.any { it.implemented == true } -> Hiding.IMPL
-                function.first().declaration.name.startsWith("_") -> Hiding.UNDERSCORE
-                else -> null
-            }
+            if (unknown || unread(function) || documentation.doc != null) null
+            else Hiding.ofUndocumented(function.first().declaration.name, function.any { it.implemented == true })
 
         companion object {
             /** What Elixir keeps where nothing was replaced. */

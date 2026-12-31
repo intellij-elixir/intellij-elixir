@@ -3209,7 +3209,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /** The `@behaviour`s of each module [definition] is compiled into, else those written around [definition]. */
     @RequiresReadLock
-    override fun behaviours(definition: Call): List<Behaviour> = compiledBehaviours(definition) ?: super.behaviours(definition)
+    override fun behaviours(definition: PsiElement): List<Behaviour> =
+        (definition as? Call)?.let(::compiledBehaviours) ?: super.behaviours(definition)
 
     /**
      * [implementedBehaviours] of the module [definition] is in, of each module it defines where it is a module's own call,
@@ -3250,9 +3251,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         if (!ranToItsEnd(result)) return null
         val behaviours = behaviours(result) ?: return null
         val implemented = result.attributes.final[implementationAttribute(level)]
-        val protocol = implemented?.let {
-            (it as? AttributeValue.Known)?.term?.keyfind("protocol") as? Term.Atom ?: return null
-        }?.name
+        val protocol = implemented?.let { it.otp()?.let(::implementedProtocol) ?: return null }
 
         return behaviours.filter { it != protocol }.map { Behaviour(Module.indexName(it), from) }.asReversed()
     }

@@ -1,11 +1,17 @@
 package org.elixir_lang.model.psi.callback
 
+import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.Arity
+import org.elixir_lang.NameArity
+import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
+import org.elixir_lang.declaration.Behaviour
 import org.elixir_lang.declaration.CandidateSource
 import org.elixir_lang.declaration.Capabilities
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Form
+import org.elixir_lang.declaration.declaresEntry
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.psi.ArityInterval
@@ -36,6 +42,32 @@ internal object CallbackImplementation {
     fun implementedCallbacks(name: String, arities: List<ArityInterval>, clauses: List<Call>, within: Call): List<Callback> =
         matched(signatures(clauses).filter { it.name == name }, within).filter { callback -> arities.any { callback.arity in it } }
 
+    /** The callback [nameArity] of [behaviour], an index name, that a function implements, at each place it is [declared]. */
+    class Implemented(val behaviour: String, val nameArity: NameArity, val declared: List<BehaviourCallbacks.Entry>)
+
+    /**
+     * The callbacks that [definition], in a `.beam`, implements at each of [arities]: those of the first arity first,
+     * each arity's in the order its module writes its behaviours.
+     */
+    @RequiresReadLock
+    fun implementedCallbacks(definition: BeamCallDefinition, arities: List<Arity>): List<Implemented> {
+        val macro = implementsMacros(definition.capabilities) ?: return emptyList()
+        val behaviours = sourceFor(Feature.BEHAVIOURS).behaviours(definition).distinctBy { it.name }.map { it.name to definitions(it).flatMap(BehaviourCallbacks::of) }
+
+        return arities.map { NameArity(definition.nameArityInterval.name, it) }.flatMap { nameArity ->
+            behaviours.mapNotNull { (behaviour, callbacks) ->
+                callbacks.filter { it.declaration.declaresEntry(nameArity, macro) }
+                    .takeIf(List<*>::isNotEmpty)
+                    ?.let { Implemented(behaviour, nameArity, it) }
+            }
+        }
+    }
+
+    /** What the name of [behaviour] resolves to where it is looked up. */
+    @RequiresReadLock
+    private fun definitions(behaviour: Behaviour): List<PsiElement> =
+        ModuleResolver.resolvePreferred(behaviour.from, behaviour.name, incompleteCode = false, inScope = false).map { it.element }
+
     /** Whether what [clause] itself defines implements [callback]. */
     @RequiresReadLock
     fun implements(clause: Call, callback: Callback): Boolean =
@@ -53,8 +85,8 @@ internal object CallbackImplementation {
 
         return sourceFor(Feature.BEHAVIOURS).behaviours(within)
             .asSequence()
-            .flatMap { ModuleResolver.resolvePreferred(it.from, it.name, incompleteCode = false, inScope = false) }
-            .mapNotNull { it.element as? Call }
+            .flatMap(::definitions)
+            .filterIsInstance<Call>()
             .distinct()
             .flatMap(BehaviourCallbacks::written)
             .flatMap(BehaviourCallbacks.Entry::callbacks)

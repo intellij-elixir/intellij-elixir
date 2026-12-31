@@ -39,6 +39,17 @@ internal object BehaviourCallbacks {
             get() = attribute?.let { Callback.fromModuleAttribute(it, declaration) }.orEmpty()
     }
 
+    /** The callbacks [behaviour], what a module's name resolves to, declares: those its source writes, else those its `.beam` lists. */
+    @RequiresReadLock
+    fun of(behaviour: PsiElement): List<Entry> =
+        when (behaviour) {
+            is Call -> written(behaviour)
+            is BeamModule -> behaviour.containingFile.originalFile.virtualFile?.let { beam ->
+                listed(ProjectModules.getInstance(behaviour.project).exports(beam))?.let { entries(it, beam, behaviour) }
+            }.orEmpty()
+            else -> emptyList()
+        }
+
     /** The callbacks [behaviour], a module's definition, writes in its body, in order. */
     @RequiresReadLock
     fun written(behaviour: Call): List<Entry> =
@@ -56,11 +67,7 @@ internal object BehaviourCallbacks {
     @RequiresReadLock
     fun of(located: ProjectModules.Located.Compiled, module: String, name: String?, compiled: () -> BeamModule?): List<Entry>? {
         val source = located.source
-        val listed = when (val behaviour = (located.exports as? ModuleExports.Present)?.behaviour) {
-            ModuleExports.Behaviour.None -> emptyList()
-            is ModuleExports.Behaviour.Callbacks -> behaviour.declared
-            ModuleExports.Behaviour.Unreadable, null -> null
-        }
+        val listed = listed(located.exports)
         if (listed?.isEmpty() == true) return emptyList()
         if (listed == null && source == null) return null
 
@@ -73,11 +80,19 @@ internal object BehaviourCallbacks {
             .filter { callback -> written.none { it.declaration.declaresEntry(callback.nameArity, callback.macro) } }
         if (unwritten.isEmpty()) return written
 
-        return compiled()?.let { written + listed(unwritten, located.beam, it) } ?: written.takeIf { source != null }
+        return compiled()?.let { written + entries(unwritten, located.beam, it) } ?: written.takeIf { source != null }
     }
 
+    /** The callbacks a module of [exports] lists, none where it is no behaviour; `null` where that can't be read. */
+    private fun listed(exports: ModuleExports): List<ModuleExports.Behaviour.Callback>? =
+        when (val behaviour = (exports as? ModuleExports.Present)?.behaviour) {
+            ModuleExports.Behaviour.None -> emptyList()
+            is ModuleExports.Behaviour.Callbacks -> behaviour.declared
+            ModuleExports.Behaviour.Unreadable, null -> null
+        }
+
     /** [callbacks], which the [beam] of [module] lists. */
-    private fun listed(callbacks: List<ModuleExports.Behaviour.Callback>, beam: VirtualFile, module: BeamModule): List<Entry> =
+    private fun entries(callbacks: List<ModuleExports.Behaviour.Callback>, beam: VirtualFile, module: BeamModule): List<Entry> =
         callbacks.map { (nameArity, macro) ->
             val origin = CompiledOrigin(beam, module.name, nameArity.name, nameArity.arity)
             val capabilities = (if (macro) Definer.DEFMACRO else Definer.DEF).capabilities

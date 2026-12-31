@@ -1,5 +1,7 @@
 package org.elixir_lang.declaration
 
+import com.ericsson.otp.erlang.OtpErlangAtom
+import com.ericsson.otp.erlang.OtpErlangList
 import com.ericsson.otp.erlang.OtpErlangObject
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
@@ -17,10 +19,15 @@ import org.elixir_lang.Module as ElixirModule
 import org.elixir_lang.NameArity
 import org.elixir_lang.beam.CompiledIdentity
 import org.elixir_lang.beam.FileType as BeamFileType
+import org.elixir_lang.beam.chunk.from as keyword
 import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
+import org.elixir_lang.expander.ModuleAttributes
+import org.elixir_lang.expander.ModuleExports
 import org.elixir_lang.expander.NameIndex
+import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.expander.WrittenHead
+import org.elixir_lang.expander.implementedProtocol
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.mix.TestFinder
 import org.elixir_lang.model.psi.atom.mfaReferenceDecision
@@ -235,10 +242,12 @@ interface CandidateSource {
     /**
      * The behaviours whose callbacks [definition] may implement: by default, those the module or quote its code goes into
      * ([modularPlacedIn]) implements, and, inside a `__using__` quote, the behaviour that module defines and those the
-     * quote injects.
+     * quote injects. For a definition in a `.beam`, those the `.beam` records.
      */
     @RequiresReadLock
-    fun behaviours(definition: Call): List<Behaviour> {
+    fun behaviours(definition: PsiElement): List<Behaviour> {
+        if (definition is BeamCallDefinition) return recordedBehaviours(definition)
+        if (definition !is Call) return emptyList()
         val names = linkedSetOf<String>()
 
         val enclosing = modularPlacedIn(definition) ?: return emptyList()
@@ -255,6 +264,24 @@ interface CandidateSource {
 
         return names.map { Behaviour(it, definition) }
     }
+}
+
+/** The behaviours the `.beam` that holds [definition] records its module implements, in the order written, but for a `defimpl`'s protocol. */
+@RequiresReadLock
+private fun recordedBehaviours(definition: BeamCallDefinition): List<Behaviour> {
+    val beam = definition.containingFile.originalFile.virtualFile ?: return emptyList()
+    val exports = ProjectModules.getInstance(definition.project).exports(beam) as? ModuleExports.Present
+    val attributes = (exports?.attributes as? ModuleAttributes.Known)?.let { keyword(it.keyword) } ?: return emptyList()
+    val protocol = implementedProtocol(attributes)
+
+    return attributes.asSequence()
+        // Erlang's compiler keeps the spelling a module writes.
+        .filter { it.key.atomValue() == "behaviour" || it.key.atomValue() == "behavior" }
+        .flatMap { (it.value as? OtpErlangList)?.elements().orEmpty().filterIsInstance<OtpErlangAtom>() }
+        .map(OtpErlangAtom::atomValue)
+        .filter { it != protocol }
+        .map { Behaviour(ElixirModule.indexName(it), definition) }
+        .toList()
 }
 
 /** The function [name]/[arity] of [module], an atom such as `Elixir.Plug.Conn`. */

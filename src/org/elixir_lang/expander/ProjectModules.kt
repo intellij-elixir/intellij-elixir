@@ -768,6 +768,10 @@ internal class ProjectModules(private val project: Project) {
             }
     }
 
+    /** What the module [beam] holds exports, read once for each of its contents. */
+    @RequiresReadLock
+    fun exports(beam: VirtualFile): ModuleExports = compiled(beam).exports
+
     private fun compiled(beam: VirtualFile): Answer {
         val stamp = beam.modificationStamp
         beams[beam]?.takeIf { it.stamp == stamp }?.let { return it.answer }

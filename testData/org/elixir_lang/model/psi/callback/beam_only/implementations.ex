@@ -57,3 +57,25 @@ defmodule BeamOnly.NoDebugInfo do
   @impl true
   def documented(x), do: x
 end
+
+defmodule BeamOnly.Underscored do
+  @callback _go(term) :: term
+end
+
+defmodule BeamOnly.Refusing do
+  @behaviour BeamOnly.Beh
+  @behaviour BeamOnly.Underscored
+
+  @impl false
+  def perform(x), do: x
+
+  @impl true
+  def documented(x), do: x
+  defoverridable documented: 1
+
+  @impl false
+  def documented(x), do: {x}
+
+  @impl false
+  def _go(x), do: x
+end

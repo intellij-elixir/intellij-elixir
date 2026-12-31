@@ -2,6 +2,7 @@ package org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl
 
 import com.ericsson.otp.erlang.*
 import org.elixir_lang.Macro.adjustNewLines
+import org.elixir_lang.NameArity
 import org.elixir_lang.beam.chunk.DebugInfo
 import org.elixir_lang.beam.chunk.Keyword
 import org.elixir_lang.beam.chunk.debug_info.logger
@@ -66,6 +67,16 @@ class V1(val metadata: OtpErlangTuple): DebugInfo {
     /** The specs' Erlang abstract forms, read as an Erlang beam's abstract code is. */
     val typeSpecificationAttributes by lazy { (specs as? OtpErlangList)?.let { Attributes.from(it) } }
     private val specs get() = metadata.elementAt(2)
+
+    /** Each `@impl` above a definition, which Elixir records from 1.15 on: `{{name, arity}, context, defaults, kind, line, file, value}`. */
+    private val impls by lazy { (get("impls") as? OtpErlangList)?.elements().orEmpty().filterIsInstance<OtpErlangTuple>().filter { it.arity() == 7 } }
+
+    /**
+     * Whether each `@impl` above a definition of [nameArity], at its full arity, marks it a callback's, in the order
+     * they are defined: those of a definition that another replaced come before the other's.
+     */
+    fun implemented(nameArity: NameArity): List<Boolean> =
+        impls.filter { NameArity.from(it.elementAt(0)) == nameArity }.map { (it.elementAt(6) as? OtpErlangAtom)?.atomValue() != "false" }
 
     fun moduleContext(inner: () -> String): String =
             "defmodule ${inspectedModule!!} do\n" +

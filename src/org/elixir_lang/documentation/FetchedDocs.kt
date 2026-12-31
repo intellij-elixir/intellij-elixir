@@ -49,7 +49,17 @@ enum class Hiding(val because: String?) {
     DOC_FALSE("<code>@doc false</code>"),
     IMPL("a callback implementation (<code>@impl</code>) with no <code>@doc</code>"),
     UNDERSCORE("its name starts with an underscore and it has no <code>@doc</code>"),
-    UNSTATED(null)
+    UNSTATED(null);
+
+    companion object {
+        /** What hides the function [name] for having no doc, `null` where nothing does: an `@impl`, where it is [implemented], else its name. */
+        fun ofUndocumented(name: String, implemented: Boolean): Hiding? =
+            when {
+                implemented -> IMPL
+                name.startsWith("_") -> UNDERSCORE
+                else -> null
+            }
+    }
 }
 
 /** What the documentation of one declaration holds; [module] is `null` where the module is not known, as in a `quote`. */

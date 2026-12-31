@@ -46,7 +46,7 @@ sealed class Doc {
                             }
                         }
                         .toMap()
-                        .let { MarkdownByLanguage(it) }
+                        .let { if (it.isEmpty()) None else MarkdownByLanguage(it) }
 
         private fun languageFrom(key: OtpErlangObject): String? =
                 when (key) {

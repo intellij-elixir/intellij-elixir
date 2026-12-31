@@ -30,6 +30,10 @@ class DocTest : UnitTestCase() {
         return doc
     }
 
+    fun testAnEmptyMapIsNoDoc() {
+        assertSame(None, Doc.from(OtpErlangMap(arrayOf(), arrayOf())))
+    }
+
     fun testMarkdownByLanguageFromBinaryMap() {
         val map = OtpErlangMap(arrayOf(bin("en")), arrayOf(bin("Hello world")))
         val result = Doc.from(map)
