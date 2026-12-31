@@ -5,29 +5,50 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.declaration.CandidateSource
 import org.elixir_lang.declaration.Capabilities
 import org.elixir_lang.declaration.Feature
+import org.elixir_lang.declaration.Form
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.psi.ArityInterval
-import org.elixir_lang.psi.DefinitionDeclaration
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.scope.call_definition_clause.Declarations
+import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
 
 /**
- * Whether a definition clause implements a `@callback` or `@macrocallback`, decided here and nowhere else.
+ * Whether a definition implements a `@callback` or `@macrocallback`, decided here and nowhere else.
  *
- * Elixir's rule: a public clause whose name and arity match, a `@callback` implemented by a function (`def`) and a
+ * Elixir's rule: a public definition whose name and arity match, a `@callback` implemented by a function (`def`) and a
  * `@macrocallback` by a macro (`defmacro`, `defguard`), in a module that implements the behaviour, as
  * [CandidateSource.behaviours] says.
  */
 internal object CallbackImplementation {
+    /** The callbacks of its module's behaviours that what [clause] defines implements. */
+    @RequiresReadLock
+    fun implementedCallbacks(clause: Call): List<Callback> = matched(signatures(listOf(clause)), clause)
+
     /**
-     * The callbacks of the behaviours of [within] that [clause]'s definition implements. [within] is the call in the
-     * module that implements the behaviours, [clause] itself unless it is injected into that module by a `use`.
+     * The callbacks of the behaviours of [within] that the function [name], which [clauses] define at [arities],
+     * implements, each at every `@callback` that declares it. [within] is the call in the module that implements the
+     * behaviours.
      */
     @RequiresReadLock
-    fun implementedCallbacks(clause: Call, within: Call = clause): List<Callback> {
-        val signatures = FunctionSymbol.arityClauses(clause).mapNotNull(Signature::of)
+    fun implementedCallbacks(name: String, arities: List<ArityInterval>, clauses: List<Call>, within: Call): List<Callback> =
+        matched(signatures(clauses).filter { signature -> signature.name == name && arities.any(signature.arityInterval::overlaps) }, within)
+
+    /** Whether what [clause] itself defines implements [callback]. */
+    @RequiresReadLock
+    fun implements(clause: Call, callback: Callback): Boolean =
+        Signature.of(clause).any { it.matches(callback) } &&
+            sourceFor(Feature.BEHAVIOURS).behaviours(clause).any { it.name == callback.moduleName }
+
+    @RequiresReadLock
+    private fun signatures(clauses: List<Call>): List<Signature> =
+        clauses.flatMapTo(LinkedHashSet(), FunctionSymbol::arityClauses).flatMap(Signature::of)
+
+    /** The callbacks of the behaviours of [within] that one of [signatures] matches. */
+    @RequiresReadLock
+    private fun matched(signatures: List<Signature>, within: Call): List<Callback> {
         if (signatures.isEmpty()) return emptyList()
 
         return sourceFor(Feature.BEHAVIOURS).behaviours(within)
@@ -41,29 +62,22 @@ internal object CallbackImplementation {
             .toList()
     }
 
-    /** Whether [clause] itself implements [callback]. */
-    @RequiresReadLock
-    fun implements(clause: Call, callback: Callback): Boolean {
-        val signature = Signature.of(clause) ?: return false
-
-        return signature.matches(callback) &&
-            sourceFor(Feature.BEHAVIOURS).behaviours(clause).any { it.name == callback.moduleName }
-    }
-
-    /** What of a public clause a callback is matched on. */
-    private class Signature(private val name: String, private val arityInterval: ArityInterval, private val capabilities: Capabilities) {
+    /** What of a public definition a callback is matched on. */
+    private class Signature(val name: String, val arityInterval: ArityInterval, private val capabilities: Capabilities) {
         fun matches(callback: Callback): Boolean =
             callback.name == name && callback.arity in arityInterval && callback.macro == capabilities.compileTime
 
         companion object {
-            /** `null` for a definition that implements nothing: a private one, or one with no name and arity. */
+            /** One for each function [clause] defines, as a `defdelegate`'s list of heads does: none for a private one, or one with no name and arity. */
             @RequiresReadLock
-            fun of(clause: Call): Signature? {
-                val declaration = DefinitionDeclaration.of(clause, ResolveState.initial()) ?: return null
-                val capabilities = declaration.capabilities.takeIf { it.public } ?: return null
-                val arityInterval = declaration.arity.arityInterval() ?: return null
+            fun of(clause: Call): List<Signature> {
+                val form = DeclaringForm.syntacticForm(clause)?.takeIf { it == Form.CLAUSE || it == Form.DELEGATION } ?: return emptyList()
 
-                return Signature(declaration.name, arityInterval, capabilities)
+                return Declarations.of(form, clause, ResolveState.initial()).mapNotNull { spelled ->
+                    spelled.declaration?.takeIf { it.capabilities.public }?.let { declaration ->
+                        declaration.arity.arityInterval()?.let { Signature(declaration.name, it, declaration.capabilities) }
+                    }
+                }
             }
         }
     }

@@ -12,6 +12,7 @@ import com.intellij.openapi.progress.runBlockingMaybeCancellable
 import com.intellij.platform.backend.documentation.impl.computeDocumentationBlocking
 import com.intellij.platform.backend.documentation.impl.resolveLinkToTarget
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture
+import junit.framework.TestCase.assertEquals
 import org.elixir_lang.junit.readOnPooledThread
 
 /**
@@ -194,3 +195,22 @@ internal fun injectedUse(clause: String, local: String, call: String): String =
       def calls(x), do: CALL
     end
     """.trimIndent().replace("CLAUSE", clause).replace("LOCAL", local).replace("CALL", call)
+
+/** That "Behaviors Implemented" in rendered [documentation] lists exactly [items], in order; with none it isn't shown. */
+internal fun assertCallbacksListed(documentation: String, vararg items: String) {
+    val listed = Regex("<li>(.*?)</li>")
+        .findAll(documentation.substringAfter(IMPLEMENTED, missingDelimiterValue = ""))
+        .map { it.groupValues[1] }
+        .toList()
+
+    assertEquals("Expected these callbacks listed, got: $documentation", items.toList(), listed)
+    assertEquals("Expected the section only where a callback is listed, got: $documentation", items.isNotEmpty(), IMPLEMENTED in documentation)
+}
+
+/** [callback], a `Behaviour.name/arity`, as the list shows one that has docs to open. */
+internal fun linkedCallback(callback: String): String = "<a href=\"psi_element://c:$callback\">${unlinkedCallback(callback)}</a>"
+
+/** [callback], a `Behaviour.name/arity`, as the list shows one that has none. */
+internal fun unlinkedCallback(callback: String): String = "<code>$callback</code>"
+
+private const val IMPLEMENTED = "Behaviors Implemented"

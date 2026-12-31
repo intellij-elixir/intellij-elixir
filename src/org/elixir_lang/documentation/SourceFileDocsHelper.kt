@@ -291,7 +291,15 @@ object SourceFileDocsHelper {
             // A placed head's call isn't its clause: it may be the macro that defines it, with a callback of its own.
             .filterNot { it.found.head.placed }
             .distinctBy { FunctionSymbol.defaultsClauses(it.call) }
-            .flatMap { CallbackImplementation.implementedCallbacks(it.call, within = it.placing) }
+            .groupBy(Written::placing)
+            .flatMap { (placing, written) ->
+                CallbackImplementation.implementedCallbacks(
+                    written.first().declaration.name,
+                    written.mapNotNull { it.declaration.arity.arityInterval() },
+                    written.map(Written::call),
+                    within = placing
+                )
+            }
 
     /** The `@callback` that declares [callback]. */
     @RequiresReadLock
