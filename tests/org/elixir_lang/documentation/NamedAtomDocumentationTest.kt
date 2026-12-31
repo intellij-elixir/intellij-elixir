@@ -1,5 +1,6 @@
 package org.elixir_lang.documentation
 
+import com.intellij.openapi.vfs.VirtualFile
 import org.elixir_lang.declaration.eachExpanderSetting
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.model.psi.atom.NamedAtomTestCase
@@ -13,6 +14,26 @@ class NamedAtomDocumentationTest : NamedAtomTestCase() {
     }
 
     fun testAUsesOptionShowsItsFunctionsSignature() = assertDocuments(PAGE_CONTROLLER, "use DemoWeb, :<caret>controller", "controller()")
+
+    fun testAHooksAtomShowsTheDocumentationOfOnMount() =
+        assertDocuments(DEMO_ROUTER, "{DemoWeb.UserAuth, :<caret>mount_current_scope}", "Handles mounting and authenticating the current_scope")
+
+    fun testAHooksAtomShowsTheDocumentationOfWhatItsModuleDelegatesTo() {
+        assertDocuments(laid(HOOKS), "{Laid.DelegatingHooks, :<caret>default}", "on_mount(stage, params, session, socket)")
+        assertDocuments(laid(HOOKS), "{Laid.RenamingHooks, :<caret>default}", "Enters a stage.")
+        assertDocuments(laid(HOOKS), "{Laid.LostHooks, :<caret>default}", "Goes nowhere.")
+        assertDocuments(laid(HOOKS), "{Laid.RefusingHooks, :<caret>default}", "Takes a role.")
+    }
+
+    /** `Laid.ShortHooks` has an `on_mount/3`. */
+    fun testAHooksAtomShowsNothingWhereItsModuleHasOnMountAtAnotherArity() =
+        assertDocuments(laid(HOOKS), "{Laid.ShortHooks, :<caret>default}", null)
+
+    fun testAHooksAtomShowsNothingWhereOnMountIsPrivate() =
+        assertDocuments(laid(HOOKS), "{Laid.PrivateHooks, :<caret>default}", null)
+
+    fun testAHooksAtomShowsNothingWhereOnMountIsOnlyACallback() =
+        assertDocuments(laid(HOOKS), "{Laid.PromisedHooks, :<caret>default}", null)
 
     fun testAnAtomsDocumentationOpensAtTheArityTheMacroCalls() = assertOpensAtTheConnections("plug :<caret>lend")
 
@@ -43,8 +64,11 @@ class NamedAtomDocumentationTest : NamedAtomTestCase() {
     fun testAPipelinesAtomShowsNothing() = assertDocuments(DEMO_ROUTER, "pipeline :<caret>browser do", null)
 
     /** Quick Documentation at [marked] in the project's file at [path] shows [text] with the setting on, and nothing with it off. */
-    private fun assertDocuments(path: String, marked: String, text: String?) {
-        val file = demo(path) ?: return
+    private fun assertDocuments(path: String, marked: String, text: String?) = assertDocuments(demo(path), marked, text)
+
+    /** Quick Documentation at [marked] in [file] shows [text] with the setting on, and nothing with it off. */
+    private fun assertDocuments(file: VirtualFile?, marked: String, text: String?) {
+        if (file == null) return
 
         eachExpanderSetting(myFixture.testRootDisposable) { setting ->
             myFixture.caret(file, marked)

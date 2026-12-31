@@ -103,10 +103,16 @@ internal object DocumentedAt {
     @RequiresReadLock
     private fun choicesAt(original: PsiElement?): List<Documented.Choice> = usesAt(original).map(UseAt::choice)
 
-    /** The uses written at [original]: those an atom there writes, else the call whose name is there. */
+    /**
+     * The uses written at [original]: those an atom there writes, else the functions captured beside the atom, which take
+     * it, else the call whose name is there.
+     */
     @RequiresReadLock
     fun usesAt(original: PsiElement?): List<UseAt> =
-        atomAt(original)?.let { Use.atom(it, Feature.DOCUMENTATION) }.orEmpty().map { UseAt(it, bound = false) }
+        atomAt(original)
+            ?.let { Use.atom(it, Feature.DOCUMENTATION).ifEmpty { Use.besideAtom(it, Feature.DOCUMENTATION) } }
+            .orEmpty()
+            .map { UseAt(it, bound = false) }
             .ifEmpty { listOfNotNull(callAt(original)?.let(::useOf)) }
 
     /** The use [call] is, a capture's where it is that capture's name. */
