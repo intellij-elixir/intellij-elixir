@@ -1,12 +1,15 @@
 package org.elixir_lang.expander
 
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.NameArity
 import org.elixir_lang.beam.BeamReader
 import org.elixir_lang.beam.keptUntilChanged
 import org.elixir_lang.beam.psi.BeamFileImpl
 import org.elixir_lang.expander.DefinitionTable.Kind
+import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.call.name.Function.DEF
@@ -57,6 +60,24 @@ internal fun writtenDefinitions(mirror: ElixirFile): Set<NameArity>? =
 internal fun compilerAdded(nameArity: NameArity, written: () -> Set<NameArity>?): Boolean =
     nameArity in ModuleExports.NOT_IN_INFO &&
         (reservedNameError(Kind.DEF, nameArity.name, nameArity.arity) != null || nameArity !in written().orEmpty())
+
+/**
+ * Whether an `import` at [level], the importing file's, leaves out [nameArity] of the module [beam] holds, whatever its
+ * options: with `__info__/1`, what the compiler added ([compilerAdded]); without, [ModuleExports.internals].
+ */
+@RequiresReadLock
+internal fun importLeavesOut(nameArity: NameArity, beam: VirtualFile, project: Project, level: ElixirLanguageLevel): Boolean {
+    // Every `import` leaves out the other names, so only `behaviour_info/1` reads the `.beam`.
+    if (nameArity != ModuleExports.BEHAVIOUR_INFO) return nameArity in ModuleExports.NOT_IN_INFO
+
+    val exports = ProjectModules.getInstance(project).exports(beam)
+
+    return if (exports is ModuleExports.Present && !exports.hasInfo) {
+        nameArity in ModuleExports.internals(level)
+    } else {
+        compilerAdded(nameArity) { writtenDefinitions(beam) }
+    }
+}
 
 /** The kind of definition a clause written with [definer] stores, `null` for no `def*`: a guard's is its macro's. */
 internal fun storedKind(definer: String): Kind? =

@@ -8,12 +8,15 @@ import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
 import org.elixir_lang.code_insight.psiUsagesAtCaret
 import org.elixir_lang.code_insight.renameTargetsAtCaret
 import org.elixir_lang.code_insight.searchTargetCountAtCaret
+import org.elixir_lang.language_level.atLanguageLevel
 import org.elixir_lang.model.psi.FunctionArityKeywordPair
 import org.elixir_lang.model.psi.function.FunctionArityKeywordPairReference
 import org.elixir_lang.model.psi.function.FunctionArityKeywordPairReference.Definitions
 import org.elixir_lang.psi.QuotableKeywordPair
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.scope.WalkTestSupport
 import org.elixir_lang.structure_view.element.Delegation
+import java.io.File
 
 /**
  * What a `name: arity` key names: at an `import`'s `only:` or `except:`, what the import brings in, from a source or
@@ -64,6 +67,20 @@ class ImportKeyClausesTest : BeamLibraryTestCase() {
         assertTrue(destinations.single().containingFile.name, destinations.single().containingFile.name.startsWith("Elixir.KeyBeam"))
         assertEquals("pub", destinations.single().text)
     }
+
+    fun testAKeyNamesAnErlangModulesBehaviourInfoBefore115() =
+        WalkTestSupport.withLibrary(project, myFixture.module, testRootDisposable, "own_behaviour_info", OWN_BEHAVIOUR_INFO) {
+            assertEquals(
+                listOf("1.14.5" to 1, "1.15.0" to 0),
+                listOf("1.14.5", "1.15.0").map { version ->
+                    version to atLanguageLevel(project, version) {
+                        configure(null, "import :own_behaviour_info, only: [<caret>behaviour_info: 1]")
+
+                        destinationLines().size
+                    }
+                },
+            )
+        }
 
     fun testFindUsagesFromBeamDefinitionListsOnlyKey() {
         myFixture.addFileToProject("caller.ex", "defmodule Caller do\n  import KeyBeam, only: [pub: 1]\nend\n")
@@ -184,4 +201,8 @@ class ImportKeyClausesTest : BeamLibraryTestCase() {
     }
 
     private fun destinationLines(): List<String> = myFixture.gotoDeclarationTargetsAtCaret().orEmpty().map { it.destinationLine().text }
+
+    private companion object {
+        val OWN_BEHAVIOUR_INFO = File("testData/org/elixir_lang/beam/compiler_output/ebin")
+    }
 }

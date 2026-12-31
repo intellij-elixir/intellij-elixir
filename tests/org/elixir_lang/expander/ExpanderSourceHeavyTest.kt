@@ -50,6 +50,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.DEFMODULE_FAST_PATH
 import org.elixir_lang.language_level.ElixirLanguageFeature.FUNCTION_ERRORS_CONTINUE
 import org.elixir_lang.language_level.ElixirLanguageFeature.IMPORT_OPTION_MISTAKES_WARN
 import org.elixir_lang.language_level.ElixirLanguageFeature.UNREQUIRED_MACRO_CALLED_AS_FUNCTION
+import org.elixir_lang.language_level.atLanguageLevel
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.ElixirAtom
@@ -1500,7 +1501,8 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
 
     /**
      * Past a stop, a local call of what the compilers add to a module finds none of the index's, as Elixir's `import`
-     * brings in no `module_info/0,1`, `behaviour_info/1` or `__info__/1`.
+     * brings in no `module_info/0,1`, `behaviour_info/1` or `__info__/1`, but before 1.15 an Erlang module's
+     * `behaviour_info/1`.
      */
     fun testPastAStopALocalCallOfWhatTheCompilersAddFindsNothing() {
         val file = file(
@@ -1517,15 +1519,23 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
             """
         )
 
+        fun found(call: String, version: String): String = atLanguageLevel(project, version) { candidates(file, call, call) }
+
         assertEquals(
             listOf("", "", ""),
-            listOf("module_info()", "__info__(:functions)", "behaviour_info(:callbacks)").map { candidates(file, it, it) },
+            listOf("module_info()", "__info__(:functions)", "behaviour_info(:callbacks)").map { found(it, "1.15.0") },
         )
+        assertEquals(listOf("", ""), listOf("module_info()", "__info__(:functions)").map { found(it, "1.14.5") })
+
+        val behaviours = found("behaviour_info(:callbacks)", "1.14.5").lines()
+
+        assertContainsElements(behaviours, ":gen_server.behaviour_info/1 INDEXED VALID via [] INDEX")
+        assertEquals("Elixir modules", emptyList<String>(), behaviours.filterNot { it.startsWith(":") })
     }
 
     /**
-     * Past a stop, a local call of a `behaviour_info/1` a module's source writes finds it: Elixir's `import` leaves out
-     * only the one the compilers add.
+     * Past a stop, a local call of a `behaviour_info/1` a module's source writes finds it: from 1.15 Elixir's `import`
+     * leaves out every one the compilers add.
      */
     fun testPastAStopALocalCallOfABehaviourInfoASourceWritesFindsIt() {
         val (file) = files(
@@ -1549,7 +1559,7 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
 
         assertEquals(
             "Own.behaviour_info/1 INDEXED VALID via [] line 2 INDEX",
-            candidates(file, "behaviour_info(:callbacks)", "behaviour_info(:callbacks)"),
+            atLanguageLevel(project, "1.15.0") { candidates(file, "behaviour_info(:callbacks)", "behaviour_info(:callbacks)") },
         )
     }
 

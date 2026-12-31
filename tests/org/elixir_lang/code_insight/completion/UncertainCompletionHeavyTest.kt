@@ -15,6 +15,7 @@ import org.elixir_lang.expander.LegSdkFixtureTestCase
 import org.elixir_lang.expander.TypeQualifierShapes.STOPS
 import org.elixir_lang.expander.legLevel
 import org.elixir_lang.language_level.ElixirLanguageFeature.NORMALIZED_IDENTIFIERS
+import org.elixir_lang.language_level.atLanguageLevel
 import org.elixir_lang.model.psi.config.caret
 import org.elixir_lang.psi.call.Call
 
@@ -79,20 +80,27 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
         assertContainsElements(offered("do: oth<caret>"), "other_fun")
     }
 
-    /** Past a stop, no `module_info` is offered: Elixir's `import` brings in none of what the compilers add. */
     fun testPastAStopNoModuleInfoIsOfferedWithTheExpanderOn() = assertNotOfferedPastAStop("module_i", "module_info")
 
-    /** Past a stop, no `__info__` is offered: Elixir's `import` brings in none of what the compilers add. */
     fun testPastAStopNoInfoIsOfferedWithTheExpanderOn() = assertNotOfferedPastAStop("__inf", "__info__")
 
-    /** Past a stop, no `behaviour_info` is offered: Elixir's `import` brings in none of what the compilers add. */
     fun testPastAStopNoBehaviourInfoIsOfferedWithTheExpanderOn() =
         assertNotOfferedPastAStop("behaviour_i", "behaviour_info")
 
-    /**
-     * Past a stop, a `behaviour_info` a module's source writes is offered, and no other: Elixir's `import` leaves out only
-     * the one the compilers add.
-     */
+    /** Past a stop, an `import` of an Erlang behaviour brings in its `behaviour_info` before Elixir 1.15. */
+    fun testPastAStopAnImportedErlangBehaviourInfoIsOfferedBefore115WithTheExpanderOn() {
+        enableExpander(testRootDisposable)
+        pastAStop("import :gen_server\n  def go, do: behaviour_i")
+
+        assertEquals(
+            listOf("1.14.5" to true, "1.15.0" to false),
+            listOf("1.14.5", "1.15.0").map { version ->
+                version to ("behaviour_info" in atLanguageLevel(project, version) { offered("do: behaviour_i<caret>") })
+            },
+        )
+    }
+
+    /** Past a stop, a `behaviour_info` a module's source writes is offered, and no other. */
     fun testPastAStopABehaviourInfoASourceWritesIsOfferedWithTheExpanderOn() {
         enableExpander(testRootDisposable)
         myFixture.addFileToProject("lib/own.ex", "defmodule Own do\n  def behaviour_info(:callbacks), do: []\nend\n")

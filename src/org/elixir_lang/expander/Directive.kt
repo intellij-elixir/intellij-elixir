@@ -750,9 +750,10 @@ private inline fun import(
     val filter = options.filter
     val selector = options.selector
     val internalsFirst = ERLANG_IMPORT_DROPS_BEHAVIOUR_INFO.isSufficient(level)
-    val functions = if (exports.hasInfo || !internalsFirst) exports.functions else exports.functions - ModuleExports.INTERNALS
+    val internals = ModuleExports.internals(level)
+    val functions = if (exports.hasInfo || !internalsFirst) exports.functions else exports.functions - internals
     // Before 1.15 `remove_internals` runs on what the options leave instead.
-    val removedAfter = if (internalsFirst) emptySet() else ModuleExports.MODULE_INFO
+    val removedAfter = if (internalsFirst) emptySet() else internals
 
     when {
         legacy && options.only.hasDuplicate() -> return Expansion.Error("duplicated_import", call)

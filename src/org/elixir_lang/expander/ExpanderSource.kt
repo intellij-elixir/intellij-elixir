@@ -88,6 +88,7 @@ import org.elixir_lang.expander.interpreter.oneKnownTerm
 import org.elixir_lang.Module
 import org.elixir_lang.NameArity
 import org.elixir_lang.language_level.ElixirLanguageLevel
+import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Lowering
 import org.elixir_lang.mix.TestFinder
@@ -2850,7 +2851,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * The name index's definitions of [name] at every arity in [file]'s scope that count for it ([counts]), in each module
      * [wanted] takes, each [Uncertain.INDEX], for the use's applicability to judge: the public ones, and the private ones
      * of each module [own] takes, the modules the use is in; none a `quote` writes, which no module holds. Where the use
-     * isn't [remote], none the compilers add, which no `import` brings in.
+     * isn't [remote], none an `import` in [file] leaves out.
      */
     private fun indexed(
         file: PsiFile,
@@ -2858,33 +2859,34 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         remote: Boolean,
         own: (String) -> Boolean,
         wanted: (String) -> Boolean,
-    ): List<Defined> =
-        indexed(file, name).filter { defined ->
+    ): List<Defined> {
+        val level = ElixirLanguageLevelResolver.languageLevelFor(file)
+
+        return indexed(file, name).filter { defined ->
             val module = defined.module
 
             module != null &&
                 defined.declaration.name == name &&
                 wanted(module) &&
-                (remote || !compilersAdd(defined)) &&
+                (remote || !importLeavesOut(defined, file.project, level)) &&
                 (Applicability.remotelyCallable(defined.declaration.capabilities) || own(module))
         }
+    }
 
     /**
-     * Whether the compilers added [defined] to its module, as [compilerAdded] decides, so Elixir's `import` leaves it out:
-     * a source definition is written, and a compiled one's module wrote what its `.beam` lists.
+     * Whether an `import` at [level] of [defined]'s module leaves it out: a source definition is written, so only a name
+     * Elixir reserves, as [compilerAdded] has it.
      */
-    private fun compilersAdd(defined: Defined): Boolean {
+    private fun importLeavesOut(defined: Defined, project: Project, level: ElixirLanguageLevel): Boolean {
         val declaration = defined.declaration
         val declared = declaration.declared
 
         return declaration.arity.listing().arities.any { arity ->
             val nameArity = NameArity(declaration.name, arity)
 
-            compilerAdded(nameArity) {
-                when (declared) {
-                    is Declared.Source -> setOf(nameArity)
-                    is Declared.Compiled -> writtenDefinitions(declared.origin.file)
-                }
+            when (declared) {
+                is Declared.Source -> compilerAdded(nameArity) { setOf(nameArity) }
+                is Declared.Compiled -> importLeavesOut(nameArity, declared.origin.file, project, level)
             }
         }
     }

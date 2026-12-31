@@ -27,7 +27,7 @@ import org.elixir_lang.Name
 import org.elixir_lang.NameArity
 import org.elixir_lang.NameArityInterval
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
-import org.elixir_lang.beam.psi.isCompilerAdded
+import org.elixir_lang.beam.psi.isLeftOutByImport
 import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.declaration.Capabilities
 import org.elixir_lang.declaration.Declaration
@@ -467,7 +467,7 @@ object Import {
                         .let(filtered)
 
                     accumulatedKeepProcessing =
-                        treeWalkUpImportedModular(modular, filter, childResolveState, keepProcessing)
+                        treeWalkUpImportedModular(modular, filter, languageLevel, childResolveState, keepProcessing)
 
                     if (!accumulatedKeepProcessing) {
                         break
@@ -563,7 +563,7 @@ object Import {
 
         if (earlier.isEmpty()) return null
 
-        val exports = exports(modular)
+        val exports = exports(modular, languageLevel)
 
         return earlier.fold(null as Imports?) { prior, blockImport ->
             Filter.of(blockImport.call, languageLevel, prior).imports(exports)
@@ -577,12 +577,13 @@ object Import {
     private fun treeWalkUpImportedModular(
         importedModular: PsiElement,
         filter: Filter,
+        languageLevel: ElixirLanguageLevel,
         resolveState: ResolveState,
         keepProcessing: (PsiElement, ResolveState) -> Boolean
     ): Boolean =
         when (importedModular) {
             is Call -> treeWalkUpImportedModular(importedModular, filter, resolveState, keepProcessing)
-            is BeamModule -> treeWalkUpImportedModular(importedModular, filter, resolveState, keepProcessing)
+            is BeamModule -> treeWalkUpImportedModular(importedModular, filter, languageLevel, resolveState, keepProcessing)
             else -> true
         }
 
@@ -606,6 +607,7 @@ object Import {
     private fun treeWalkUpImportedModular(
         importedModular: BeamModule,
         filter: Filter,
+        languageLevel: ElixirLanguageLevel,
         resolveState: ResolveState,
         keepProcessing: (PsiElement, ResolveState) -> Boolean
     ): Boolean =
@@ -613,7 +615,7 @@ object Import {
             .callDefinitions()
             .map {
                 ProgressManager.checkCanceled()
-                treeWalkUpImportedModularChildExpression(filter, it, resolveState, keepProcessing)
+                treeWalkUpImportedModularChildExpression(filter, it, languageLevel, resolveState, keepProcessing)
             }
             .takeWhile { it }
             .lastOrNull()
@@ -633,10 +635,11 @@ object Import {
     private fun treeWalkUpImportedModularChildExpression(
         filter: Filter,
         importedCall: BeamCallDefinition,
+        languageLevel: ElixirLanguageLevel,
         resolveState: ResolveState,
         keepProcessing: (PsiElement, ResolveState) -> Boolean
     ): Boolean =
-        export(importedCall)
+        export(importedCall, languageLevel)
             ?.takeIf { it.isAdmittedBy(filter) }
             ?.let { keepProcessing(importedCall, resolveState) }
             ?: true
@@ -680,8 +683,8 @@ object Import {
             else -> null
         }
 
-    private fun export(definition: BeamCallDefinition): Export? =
-        importedCapabilities(definition)?.let { Export(definition.nameArityInterval, it.compileTime) }
+    private fun export(definition: BeamCallDefinition, languageLevel: ElixirLanguageLevel): Export? =
+        importedCapabilities(definition, languageLevel)?.let { Export(definition.nameArityInterval, it.compileTime) }
 
     /** [clause]'s capabilities when an `import` of its module brings it in, else `null`. */
     @RequiresReadLock
@@ -692,32 +695,33 @@ object Import {
     private fun importedCapabilities(declaration: Declaration): Capabilities? =
         declaration.capabilities.takeIf { it.public }
 
-    /** [definition]'s capabilities when an `import` of its module brings it in, else `null`. */
+    /** [definition]'s capabilities when an `import` of its module in a file at [languageLevel] brings it in, else `null`. */
     @RequiresReadLock
-    internal fun importedCapabilities(definition: BeamCallDefinition): Capabilities? =
-        definition.capabilities.takeIf { it.public && !definition.isCompilerAdded }
+    internal fun importedCapabilities(definition: BeamCallDefinition, languageLevel: ElixirLanguageLevel): Capabilities? =
+        definition.capabilities.takeIf { it.public && !definition.isLeftOutByImport(languageLevel) }
 
     /** Whether an `import` of [child]'s module brings [child] in: a public definition clause, or a delegation. */
     @RequiresReadLock
     internal fun imports(child: Call): Boolean = export(child, ResolveState.initial()) != null
 
-    /** Whether an `import` of [definition]'s module brings it in. */
+    /** Whether an `import` of [definition]'s module in a file at [languageLevel] brings it in. */
     @RequiresReadLock
-    internal fun imports(definition: BeamCallDefinition): Boolean = export(definition) != null
+    internal fun imports(definition: BeamCallDefinition, languageLevel: ElixirLanguageLevel): Boolean =
+        export(definition, languageLevel) != null
 
-    /** The definitions of [modular] that an `import` of it brings in, unmapped. */
+    /** The definitions of [modular] that an `import` of it in a file at [languageLevel] brings in, unmapped. */
     @RequiresReadLock
-    internal fun importedDefinitions(modular: PsiElement): List<PsiElement> =
+    internal fun importedDefinitions(modular: PsiElement, languageLevel: ElixirLanguageLevel): List<PsiElement> =
         when (modular) {
             is Call -> CallDefinitionClause.modularChildCalls(modular).filter { imports(it) }
-            is BeamModule -> modular.callDefinitions().filter { imports(it) }
+            is BeamModule -> modular.callDefinitions().filter { imports(it, languageLevel) }
             else -> emptyList()
         }
 
-    private fun exports(modular: PsiNamedElement): List<Export> =
+    private fun exports(modular: PsiNamedElement, languageLevel: ElixirLanguageLevel): List<Export> =
         when (modular) {
             is Call -> CallDefinitionClause.modularChildCalls(modular).mapNotNull { export(it, ResolveState.initial()) }
-            is BeamModule -> modular.callDefinitions().mapNotNull(::export)
+            is BeamModule -> modular.callDefinitions().mapNotNull { export(it, languageLevel) }
             else -> emptyList()
         }
 

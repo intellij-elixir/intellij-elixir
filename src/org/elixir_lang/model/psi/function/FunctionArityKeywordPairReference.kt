@@ -7,6 +7,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.FunctionArityKeywordPair
 import org.elixir_lang.model.psi.callback.Callback
 import org.elixir_lang.model.psi.callback.CallbackImplementation
@@ -109,7 +110,11 @@ class FunctionArityKeywordPairReference(
                 FunctionArityKeywordPair.Host.IMPORT_EXCEPT ->
                     Alias.modularsNamedBy(occurrence.hostCall)
                         .takeIf { it.isNotEmpty() }
-                        ?.let { modulars -> Definitions.Found(modulars.flatMap { Import.importedDefinitions(it) }) }
+                        ?.let { modulars ->
+                            val languageLevel = ElixirLanguageLevelResolver.languageLevelFor(occurrence.hostCall)
+
+                            Definitions.Found(modulars.flatMap { Import.importedDefinitions(it, languageLevel) })
+                        }
                         ?: Definitions.UnresolvedModule
             }
         }

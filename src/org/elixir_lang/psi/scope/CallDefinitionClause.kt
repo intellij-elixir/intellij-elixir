@@ -16,6 +16,8 @@ import org.elixir_lang.declaration.MacroRole
 import org.elixir_lang.declaration.Reach
 import org.elixir_lang.ecto.query.WindowAPI
 import org.elixir_lang.errorreport.Logger
+import org.elixir_lang.language_level.ElixirLanguageLevel
+import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.CallDefinitionClause.blockChildCalls
 import org.elixir_lang.psi.CallDefinitionClause.macroRole
@@ -465,16 +467,16 @@ abstract class CallDefinitionClause : PsiScopeProcessor {
         ) { modular ->
             when (modular) {
                 is Call -> implicitImport(modular, state.putVisitedElement(modular))
-                is BeamModule -> implicitImport(modular, state)
+                is BeamModule -> implicitImport(modular, ElixirLanguageLevelResolver.languageLevelFor(entrance), state)
                 else -> true
             }
         }
 
-    /** What an implicit `import` of [module] brings in. */
-    private fun implicitImport(module: BeamModule, state: ResolveState): Boolean =
+    /** What an implicit `import` of [module] in a file at [languageLevel] brings in. */
+    private fun implicitImport(module: BeamModule, languageLevel: ElixirLanguageLevel, state: ResolveState): Boolean =
         whileIn(module.callDefinitions()) {
             ProgressManager.checkCanceled()
-            Import.importedCapabilities(it) == null || execute(it, state)
+            Import.importedCapabilities(it, languageLevel) == null || execute(it, state)
         }
 
     /** [modular]'s own clauses that this processor can reach, as an implicit `import` of it brings them in. */
