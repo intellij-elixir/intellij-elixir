@@ -285,7 +285,7 @@ class ImportOptionsTest : ExpanderSettingTestCase() {
         """.trimIndent()
 
         assertContainsElements(
-            invalidTargets(delegations, "import D, except: [snoc: 1]", "snoc(1)"),
+            firstLines(results(delegations, "import D, except: [snoc: 1]", "snoc(1)").filterNot { it.isValidResult }),
             """defdelegate snoc(q, x \\ nil), to: Target"""
         )
     }
@@ -311,9 +311,6 @@ class ImportOptionsTest : ExpanderSettingTestCase() {
     /** The first line of each valid result for [use] under [import], after the modules [delegations] declares. */
     private fun validTargets(delegations: String, import: String, use: String): List<String> =
         firstLines(results(delegations, import, use).filter { it.isValidResult })
-
-    private fun invalidTargets(delegations: String, import: String, use: String): List<String> =
-        firstLines(results(delegations, import, use).filterNot { it.isValidResult })
 
     private fun firstLines(results: List<ResolveResult>): List<String> =
         results.mapNotNull { it.element?.text?.lines()?.first() }
