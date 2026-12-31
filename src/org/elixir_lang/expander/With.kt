@@ -15,10 +15,21 @@ internal val WITH_HEADS = listOf(
 
 /**
  * `elixir_expand:expand/3`'s `with`, through `elixir_clauses:with/4`: each clause from the state the one before it
- * left, the `do` from the last, and `else` from the state before the `with`.
+ * left, the `do` from the last, and `else` from the state before the `with`, also after a clause or `do` that stopped
+ * where Elixir raises nothing.
  */
 internal fun expandWith(node: ElixirAst.Call, state: ExState, env: Env, run: Run): Expansion {
     val (clauses, options) = withOptions(node.arguments!!, run.level)
+    val elseOption = options.firstOrNull { keyOf(it) == "else" }
+
+    fun expandElse(option: ElixirAst, before: ExState): Expansion =
+        expandClauses(node, expandHead(node, run), valueOf(option), before.restoreVars(state), env, run)
+
+    fun Expansion.withElseFrom(before: ExState): Expansion {
+        if (stopWithoutRaise && elseOption != null) expandElse(elseOption, before)
+
+        return this
+    }
 
     return mapfold(clauses, state, env, run) { clause, s, e ->
         when {
@@ -29,7 +40,7 @@ internal fun expandWith(node: ElixirAst.Call, state: ExState, env: Env, run: Run
                 Expander.expand(ElixirAst.Call(clause.meta, ElixirAst.Literal.Atom(callee.meta, "="), clause.arguments), s, e, run)
             }
             else -> leftArrow(clause as ElixirAst.Call, s, e, run)
-        }
+        }.withElseFrom(s)
     }.thenAst { clausesState, clausesEnv, _, clausesAst ->
         val doOption = options.firstOrNull { keyOf(it) == "do" } ?: return@thenAst Expansion.Error("missing_option", node)
         val afterDo = options - doOption
@@ -42,14 +53,11 @@ internal fun expandWith(node: ElixirAst.Call, state: ExState, env: Env, run: Run
             }
         }
 
-        Expander.expand(valueOf(doOption), clausesState, clausesEnv, run).thenAst { doState, _, _, doAst ->
-            val beforeElse = doState.restoreVars(state)
-            val elseOption = afterDo.firstOrNull { keyOf(it) == "else" }
-
+        Expander.expand(valueOf(doOption), clausesState, clausesEnv, run).withElseFrom(clausesState).thenAst { doState, _, _, doAst ->
             if (elseOption == null) {
-                unexpectedOption(node, afterDo) ?: Expansion.Expanded(beforeElse, env, NODE, built(doAst, null))
+                unexpectedOption(node, afterDo) ?: Expansion.Expanded(doState.restoreVars(state), env, NODE, built(doAst, null))
             } else {
-                expandClauses(node, expandHead(node, run), valueOf(elseOption), beforeElse, env, run).thenAst { s, _, _, elseAst ->
+                expandElse(elseOption, doState).thenAst { s, _, _, elseAst ->
                     unexpectedOption(node, afterDo - elseOption) ?: Expansion.Expanded(s, env, NODE, built(doAst, elseAst))
                 }
             }

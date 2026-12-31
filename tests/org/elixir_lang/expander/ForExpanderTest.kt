@@ -169,6 +169,14 @@ class ForExpanderTest : ExpanderTestCase() {
     fun testAForLastInABlockMatchedToAnUnderscore() =
         assertVersioned("y = 1\n_ = for x <- [1], do: x", "{y:0} next 2", "{y:0} next 4")
 
+    /** Elixir raises at an option it doesn't take, and so expands no clause after it. */
+    fun testAClauseAfterAForWithAnUnknownOptionIsNotExpanded() {
+        val loop = "for(x <- [:generated], into: [], other: :option, do: x)"
+
+        assertFalse(render(loop, expand(loop, LEVELS.last())).startsWith("expanded"))
+        assertFalse(enteredAtoms("case :subject do\n1 -> $loop\n_ -> :second\nend").contains("second"))
+    }
+
     fun testAForInAPatternIsAnError() =
         assertEvery("for(x <- [1], do: x) = 1", "error invalid_pattern_in_match `for(x <- [1], do: x)`")
 

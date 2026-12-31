@@ -173,7 +173,7 @@ private fun doBlock(node: ElixirAst, body: ElixirAst, reduce: Boolean, state: Ex
         else -> {
             val accHead: HeadExpansion = { arrow, args, s, e -> head(arrow, args, s, e, run) }
 
-            mapfold(clauses, state, env, run) { clause, s, _ ->
+            clauseFold(clauses, state, env, run) { clause, s ->
                 val args = ((clause as? ElixirAst.Call)?.arguments?.takeIf { it.size == 2 }?.first() as? ElixirAst.ListNode)
                     ?.elements
                     ?.singleOrNull()

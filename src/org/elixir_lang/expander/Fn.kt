@@ -11,7 +11,7 @@ internal fun expandFn(node: ElixirAst.Call, state: ExState, env: Env, run: Run):
 
     val fnHead: HeadExpansion = { arrow, args, headState, headEnv -> head(arrow, args, headState, headEnv, run) }
 
-    return mapfold(clauses, state, env, run) { each, s, _ ->
+    return clauseFold(clauses, state, env, run) { each, s ->
         val args = (each as? ElixirAst.Call)?.arguments?.takeIf { it.size == 2 }?.first()
 
         when {

@@ -41,10 +41,9 @@ object Expander {
     /**
      * [ast] expanded from [state] and [env] as Elixir at [level] expands it, with [exports] standing for the modules
      * Elixir would load, [structs] for their structs, [appEnv] for the application environment and [clauses] for the
-     * clauses their macros run, without which each stops as an [Expansion.Opaque], up to the first
-     * error Elixir raises or the first node that isn't ported. [observer] is told of each node reached, and
-     * [counters] gives each macro expansion its hygiene counter. An error Elixir reports and carries on after isn't
-     * returned, and a definition or module [ast] defines is never compiled; [expandFile] does both.
+     * clauses their macros run, without which each stops as an [Expansion.Opaque]. [observer] is told of each node
+     * reached, and [counters] gives each macro expansion its hygiene counter. An error Elixir reports and carries on
+     * after isn't returned, and a definition or module [ast] defines is never compiled; [expandFile] does both.
      */
     internal fun expand(
         ast: ElixirAst,

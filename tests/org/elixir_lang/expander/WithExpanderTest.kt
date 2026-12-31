@@ -148,6 +148,16 @@ class WithExpanderTest : ExpanderTestCase() {
 
     fun testAnOptionThatIsNotAPairIsUnported() = assertEvery("with x <- 1, [1, do: 2]", "unported `1`")
 
+    /** Elixir raises there, and so expands no clause after it. */
+    fun testAClauseAfterAWithWhoseOptionIsNotAPairIsNotExpanded() =
+        assertEquals(
+            listOf("subject", "matched", "first"),
+            enteredAtoms("case :subject do\n1 -> with(x <- :matched, [1, do: :first])\n_ -> :second\nend"),
+        )
+
+    fun testAStopInAnElseAfterAStopIsNotTheWiths() =
+        assertStopsAtTheFirst("with {:ok, x} <- stopped do\nx\nelse\n_ -> stopped\nend")
+
     fun testAWithInAPatternIsAnError() =
         assertEvery("with(x <- 1, do: x) = 1", "error invalid_pattern_in_match `with(x <- 1, do: x)`")
 

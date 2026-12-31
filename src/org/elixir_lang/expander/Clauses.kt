@@ -406,7 +406,34 @@ internal fun expandClauses(
     val elements = (clauses as? ElixirAst.ListNode)?.elements?.takeIf { it.isNotEmpty() }
         ?: return Expansion.Error("bad_or_missing_clauses", construct)
 
-    return mapfold(elements, state, env, run) { each, s, _ -> clauseFrom(construct, head, each, s, env, run) }
+    return clauseFold(elements, state, env, run) { each, s -> clauseFrom(construct, head, each, s, env, run) }
+}
+
+/**
+ * [mapfold] over a construct's clauses or options, which goes on from the state before one that stopped where Elixir
+ * raises nothing ([Expansion.stopWithoutRaise]): Elixir expands each from the construct's own env, whatever the others
+ * hold. The construct ends with its first stop.
+ */
+internal inline fun clauseFold(
+    nodes: List<ElixirAst>,
+    state: ExState,
+    env: Env,
+    run: Run,
+    expand: (ElixirAst, ExState) -> Expansion,
+): Expansion {
+    var stopped: Expansion? = null
+    val folded = mapfold(nodes, state, env, run) { node, s, e ->
+        val expansion = expand(node, s)
+
+        if (expansion.stopWithoutRaise) {
+            stopped = stopped ?: expansion
+            Expansion.Expanded(s, e, NODE, ExpandedAst.NotAsked)
+        } else {
+            expansion
+        }
+    }
+
+    return stopped ?: folded
 }
 
 /** [each] as a [clause] from [state], with [state]'s variables after it; the value is its body's. */
@@ -444,7 +471,7 @@ private inline fun options(
         return Expansion.Error("duplicated_clauses", construct)
     }
 
-    return mapfold(options.elements, state, env, run) { option, s, _ ->
+    return clauseFold(options.elements, state, env, run) { option, s ->
         if (option !is ElixirAst.Tuple || option.elements.size != 2) {
             Expansion.noClauseFor(option)
         } else {

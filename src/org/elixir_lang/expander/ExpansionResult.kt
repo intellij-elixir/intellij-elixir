@@ -96,8 +96,7 @@ internal data class ExpansionResult(
      * @property node the module body, or the `def*` call that defined the body
      * @property ordered whether Elixir expands the body where the expander does: it and every body before it were
      *   defined at a statement of the module body
-     * @property expansion the body's expansion, which a definition's ends at its first [Expansion] that isn't
-     *   [Expansion.Expanded]
+     * @property expansion the body's expansion
      */
     data class Unit(val owner: Owner, val node: ElixirAst, val ordered: Boolean, val expansion: Expansion)
 
