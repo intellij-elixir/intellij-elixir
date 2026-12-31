@@ -34,6 +34,7 @@ import org.elixir_lang.psi.impl.quotedAtomValue
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.reached
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
+import org.elixir_lang.structure_view.element.Delegation
 
 /**
  * Whether a clause's parameter [takes] the value a call gives it, whether the clause [runs] for it, and whether the
@@ -90,6 +91,7 @@ internal object GenServerDispatch {
     /**
      * The clauses of [name]/[arity] among [clauses] that a call whose argument at [index] is [given] may run, in order, up
      * to the first that surely does. With [onlyWriting], a clause that doesn't write [given] is as if it weren't there.
+     * A `defdelegate` among [clauses] is taken to be of [name]/[arity], and takes any argument.
      */
     @RequiresReadLock
     internal fun clausesReached(
@@ -101,7 +103,14 @@ internal object GenServerDispatch {
         onlyWriting: Boolean,
     ): List<Call> =
         clauses.toList().reached { clause ->
-            clauseMatches(clause, name, arity, index, given)?.takeIf { it.writes || !onlyWriting }?.runs ?: Takes.CANT
+            val answer =
+                if (Delegation.`is`(clause)) {
+                    ClauseAnswer(Takes.SURELY, Destructure.runs(clause, emptyList()) { Takes.SURELY }, writes = false)
+                } else {
+                    clauseMatches(clause, name, arity, index, given)
+                }
+
+            answer?.takeIf { it.writes || !onlyWriting }?.runs ?: Takes.CANT
         }
 
     /** Whose process a send's first argument names. */

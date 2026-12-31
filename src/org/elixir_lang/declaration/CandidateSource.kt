@@ -136,6 +136,13 @@ interface CandidateSource {
     fun calledByName(atom: ElixirAtom): List<NamedFunction> = emptyList()
 
     /**
+     * The functions the expansion of [atom]'s file captures in a map that pairs their module with [atom], as a hook's
+     * `{module, argument}` is held beside the function it calls: none where this source expands no file.
+     */
+    @RequiresReadLock
+    fun capturedBeside(atom: ElixirAtom): List<NamedFunction> = emptyList()
+
+    /**
      * The PSI of the module [held], this source's answer from [qualifiedModule] or [module], found: each `defmodule`
      * or `.beam` module. A [QualifiedModule.Held] from another source is an error.
      */
@@ -769,7 +776,7 @@ sealed class Use {
      * link names, or the one it is written in. [module] is that module's index name where the asker knows it, as
      * [Head.module] is: a `defmodule` in a `quote` is a module for each one that injects it. [entrance] is `null` where
      * nothing declares [module] by its name, as where a macro names it. [applied] is whether the function is applied at run
-     * time, as Phoenix applies a route's action.
+     * time, as Phoenix applies a route's action and LiveView a hook.
      */
     @ConsistentCopyVisibility
     data class Link internal constructor(
@@ -839,29 +846,52 @@ sealed class Use {
         /**
          * The uses [atom] writes, read from [feature]'s source: an MFA's, else a link to each function a macro calls by
          * its name, then to each that Phoenix applies as the action of a controller's route. A `live` route's action names
-         * no function. A module written twice is linked once, as a link reaches each copy: at the one around [atom] where
-         * a macro calls the function, which alone reaches its private functions.
+         * no function.
          */
         @RequiresReadLock
-        fun atom(atom: ElixirAtom, feature: Feature): List<Use> {
-            mfa(atom)?.let { return listOf(it) }
+        fun atom(atom: ElixirAtom, feature: Feature): List<Use> =
+            mfa(atom)?.let { listOf(it) }
+                ?: (links(atom, feature, applied = false, CandidateSource::calledByName) + actions(atom, feature))
 
-            val call = PsiTreeUtil.getParentOfType(atom, Call::class.java)?.takeIf { runsInModuleBody(atom) } ?: return emptyList()
+        /** A link to each function Phoenix applies as the action [atom] is of a controller's route. */
+        @RequiresReadLock
+        private fun actions(atom: ElixirAtom, feature: Feature): List<Link> {
+            if (!runsInModuleBody(atom)) return emptyList()
 
-            val source = sourceFor(feature)
-            val called = source.calledByName(atom).map { (module, name, arity) ->
-                val modules = declarations(atom, module)
-                val around = UseSymbols.linkModule(call)
-
-                link(call, modules.firstOrNull { it == around } ?: modules.firstOrNull(), name, arity, ElixirModule.indexName(module))
-            }
-            val applied = source.routeArguments(atom).filterNot(RouteArgument::live).mapNotNull { (module, action) ->
+            return sourceFor(feature).routeArguments(atom).filterNot(RouteArgument::live).mapNotNull { (module, action) ->
                 action?.let {
                     Link(atom, declarations(atom, module).firstOrNull(), it, ACTION_ARITY, ElixirModule.indexName(module), applied = true)
                 }
             }
+        }
 
-            return called + applied
+        /**
+         * A link to each function a macro captures beside [atom], read from [feature]'s source: [atom] is an argument of
+         * it, not a use.
+         */
+        @RequiresReadLock
+        fun besideAtom(atom: ElixirAtom, feature: Feature): List<Link> =
+            links(atom, feature, applied = true, CandidateSource::capturedBeside)
+
+        /**
+         * A link to each of the [functions] the expansion ties [atom] to. A module written twice is linked once, as a link
+         * reaches each copy: at the one around [atom], which alone reaches its private functions.
+         */
+        @RequiresReadLock
+        private fun links(
+            atom: ElixirAtom,
+            feature: Feature,
+            applied: Boolean,
+            functions: CandidateSource.(ElixirAtom) -> List<NamedFunction>,
+        ): List<Link> {
+            val call = PsiTreeUtil.getParentOfType(atom, Call::class.java)?.takeIf { runsInModuleBody(atom) } ?: return emptyList()
+
+            return sourceFor(feature).functions(atom).map { (module, name, arity) ->
+                val modules = declarations(atom, module)
+                val around = UseSymbols.linkModule(call)
+
+                Link(call, modules.firstOrNull { it == around } ?: modules.firstOrNull(), name, arity, ElixirModule.indexName(module), applied)
+            }
         }
 
         /** Where [module], an atom, is declared, as seen from [atom]. */

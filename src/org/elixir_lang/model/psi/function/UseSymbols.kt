@@ -100,10 +100,14 @@ internal object UseSymbols {
             listsAtomOf(link) && sourceFor(Feature.FIND_USAGES_AND_RENAME).routeArguments(link.context).isNotEmpty()
         }
 
-        return symbols(linked(unlisted)) { _, symbol -> NavigationOnlySymbol(symbol) } + markedSymbols(linked(listed), false)
+        return navigable(linked(unlisted)) + markedSymbols(linked(listed), false)
     }
 
-    /** Whether the usage search lists the atom that makes [use]: an MFA's, or one whose function is [applied][Use.Link.applied]. */
+    /** The Symbols of each of [found] at the arity beside it, navigable only. */
+    @RequiresReadLock
+    fun navigable(found: List<Pair<Found, Int?>>): List<Symbol> = symbols(found) { _, symbol -> NavigationOnlySymbol(symbol) }
+
+    /** Whether the usage search lists the atom that writes [use]: an MFA's, or a route's, whose function is [applied][Use.Link.applied]. */
     fun listsAtomOf(use: Use): Boolean = use is Use.Remote || use is Use.Link && use.applied
 
     /** Each definition [links] reach, at the arity its link names it at: one for each place Go To lands. */

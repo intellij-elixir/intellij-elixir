@@ -1880,6 +1880,15 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         return atOwnNode(atom)?.expansion?.calledAt(atom.textRange).orEmpty().filter { it.name == name }
     }
 
+    @RequiresReadLock
+    override fun capturedBeside(atom: ElixirAtom): List<NamedFunction> {
+        ThreadingAssertions.assertReadAccess()
+
+        val name = quotedAtomValue(atom) ?: return emptyList()
+
+        return atOwnNode(atom)?.expansion?.capturedBeside(atom.textRange, name).orEmpty().toList()
+    }
+
     /** What [node] is to each route made of it, in every module the file's expansion compiled. */
     private fun routeArguments(at: At, node: PsiElement): Set<RouteArgument> =
         if (at.entered == null) emptySet()

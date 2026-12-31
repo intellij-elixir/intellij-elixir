@@ -58,6 +58,14 @@ internal object ArgumentPlaces {
     fun runs(clause: Call, places: List<ArgumentPlace>, given: List<Pair<PsiElement, Given>>, equal: (List<Given>) -> Takes): Takes =
         minOf(Destructure.runs(clause, given, equal), if (ArgumentPlace.NotTold in places) Takes.MAY else Takes.SURELY)
 
+    /**
+     * Where the argument at [index] of a call with [arity] arguments is in the call [delegation] makes of its target, which
+     * it gives all its parameters; `null` where that can't be told.
+     */
+    @RequiresReadLock
+    fun passedOn(delegation: Call, arity: Int, index: Int): Int? =
+        places(parameters(delegation), arity).indexOf(ArgumentPlace.Argument(index)).takeIf { it >= 0 }
+
     /** What a call with [arity] arguments gives each of [parameters], those of a head that takes that many. */
     private fun places(parameters: List<PsiElement>, arity: Int): List<ArgumentPlace> {
         if (parameters.any { it.isUnquoteSplicingArgument() }) {

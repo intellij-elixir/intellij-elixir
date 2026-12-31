@@ -34,6 +34,14 @@ data class Preferred(val found: Found, val delegatedTo: List<Found>) {
     val directlyDelegatedTo: List<Found>
         get() = admittedDelegatedTo.filter { calls(found, it) }
 
+    /** [delegation], one of [delegatedTo], with those of [delegatedTo] that are reached through it. */
+    @RequiresReadLock
+    internal fun behind(delegation: Found): Preferred {
+        val path = path(delegation) + delegation.element
+
+        return Preferred(delegation, delegatedTo.filter { path(it).take(path.size) == path })
+    }
+
     /** The arity [target], one of [delegatedTo], is called at, `null` where that isn't known. */
     @RequiresReadLock
     internal fun arityPassedTo(target: Found): Int? =

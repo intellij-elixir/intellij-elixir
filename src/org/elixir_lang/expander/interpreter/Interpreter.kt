@@ -1879,7 +1879,10 @@ internal class Evaluation(
             return update(values.first(), pairsOf(values.drop(1)))
         }
 
-        return mapOf(pairsOf(parts(pairNodes(args), frame)), run.level)
+        val pairs = pairsOf(parts(pairNodes(args), frame))
+        run.names.held(pairs.map { it.second }, run.marks, run.origins)
+
+        return mapOf(pairs, run.level)
     }
 
     /** The key and the value of each `key => value` of [args]: a keyword list's pairs, or the tuples a map's arguments are. */
