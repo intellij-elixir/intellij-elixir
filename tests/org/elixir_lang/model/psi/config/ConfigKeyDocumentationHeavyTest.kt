@@ -1,6 +1,7 @@
 package org.elixir_lang.model.psi.config
 
 import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.application.runReadActionBlocking
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.text.StringUtil
@@ -333,6 +334,17 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
         )
     }
 
+    fun testGoToDeclarationNamesSiblingProjectsFromTheProjectFolder() {
+        siblingProject("one")
+        siblingProject("two")
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+
+        assertEquals(
+            listOf("one", "two").map { FileUtil.toSystemDependentName("$it/config/config.exs") },
+            runReadActionBlocking { locations(ConfigKeySymbol("my_app", "level")) }.sorted(),
+        )
+    }
+
     fun testTwoProjects() {
         for (name in listOf("one", "two")) {
             write("$name/mix.exs", mixExs("my_app"))
@@ -631,6 +643,12 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
         IndexingTestUtil.waitUntilIndexesAreReady(project)
         if (configEnd.isNotEmpty()) write("config/config.exs", read("config/config.exs") + configEnd)
     }
+
+    /** Where Go To Declaration's list says each of [symbol]'s lines is. */
+    // NavigationTarget is @ApiStatus.OverrideOnly, and the platform offers no public call for its presentation.
+    @Suppress("OverrideOnly")
+    private fun locations(symbol: ConfigKeySymbol): List<String> =
+        symbol.getNavigationTargets(project).mapNotNull { it.computePresentation().locationText }
 
     /** A Mix project in [name] under the project's folder, as a content root of its own. */
     private fun siblingProject(name: String): VirtualFile {
