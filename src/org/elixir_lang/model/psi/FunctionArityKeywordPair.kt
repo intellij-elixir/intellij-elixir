@@ -85,6 +85,9 @@ object FunctionArityKeywordPair {
         val keyRange: TextRange get() = pair.keywordKey.textRange
     }
 
+    /** An entry as [pair] writes it: its [name], and its [arity] where that is an integer. */
+    data class Written(val pair: QuotableKeywordPair, val name: String, val arity: Int?)
+
     /**
      * One list of `name: arity` entries, that [hostCall], a directive of [host], reads.
      *
@@ -121,9 +124,13 @@ object FunctionArityKeywordPair {
                 Host.COMPILE_INLINE, Host.DIALYZER, Host.DEFOVERRIDABLE -> true
             }
 
+        /** The entries written in it, those whose value is no arity too. */
+        @RequiresReadLock
+        internal fun written(): List<Written> = elements.mapNotNull { (it as? QuotableKeywordPair)?.let(::written) }
+
         /** The entries written in it. */
         @RequiresReadLock
-        internal fun occurrences(): List<Occurrence> = elements.mapNotNull { (it as? QuotableKeywordPair)?.let(::occurrence) }
+        internal fun occurrences(): List<Occurrence> = written().mapNotNull(::occurrence)
 
         /** What the elements but [element] name, each written `name: arity` or `{:name, arity}`. */
         @RequiresReadLock
@@ -134,12 +141,13 @@ object FunctionArityKeywordPair {
 
         /** [pair], one of its elements, as an entry; `null` where its key isn't literal or its value isn't an arity. */
         @RequiresReadLock
-        internal fun occurrence(pair: QuotableKeywordPair): Occurrence? {
-            val name = pair.keywordAtom() ?: return null
-            val arity = arityFromValue(pair.keywordValue) ?: return null
+        internal fun occurrence(pair: QuotableKeywordPair): Occurrence? = written(pair)?.let(::occurrence)
 
-            return Occurrence(pair, host, hostCall, name, arity)
-        }
+        private fun written(pair: QuotableKeywordPair): Written? =
+            pair.keywordAtom()?.let { Written(pair, it, arityFromValue(pair.keywordValue)) }
+
+        private fun occurrence(written: Written): Occurrence? =
+            written.arity?.let { Occurrence(written.pair, host, hostCall, written.name, it) }
 
         internal fun holds(element: PsiElement): Boolean = element in elements
     }
@@ -186,6 +194,10 @@ object FunctionArityKeywordPair {
      */
     @RequiresReadLock
     fun occurrencesIn(hostCall: Call): List<Occurrence> = entriesOf(hostCall).orEmpty().flatMap(Entries::occurrences)
+
+    /** The entries of the lists [hostCall] reads, as [occurrencesIn] gives them, and those whose value is no arity. */
+    @RequiresReadLock
+    fun writtenIn(hostCall: Call): List<Written> = entriesOf(hostCall).orEmpty().flatMap(Entries::written)
 
     private fun isImport(call: Call): Boolean = call.functionName() == IMPORT
 
@@ -263,8 +275,7 @@ object FunctionArityKeywordPair {
         hostCall.finalArguments()?.singleOrNull()?.stripAccessExpressionAndParentheses()
 
     /** The arity named by [keywordValue], or `null` if the value is not an integer literal. */
-    @RequiresReadLock
-    fun arityFromValue(keywordValue: Quotable): Int? =
+    private fun arityFromValue(keywordValue: Quotable): Int? =
         (ElementLowering.quote(keywordValue) as? OtpErlangLong)?.let {
             try {
                 it.intValue()
