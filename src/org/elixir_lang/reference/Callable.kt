@@ -292,23 +292,7 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
             if (location === UsageViewLongNameLocation.INSTANCE || location === UsageViewShortNameLocation.INSTANCE) {
                 call.name
             } else if (location === UsageViewTypeLocation.INSTANCE) {
-                val parent = call.parent
-
-                if (parent is ElixirNoParenthesesOneArgument) {
-                    val grandParent = parent.parent
-
-                    if (grandParent is Call) {
-                        if (org.elixir_lang.psi.CallDefinitionClause.`is`(grandParent)) {
-                            org.elixir_lang.psi.CallDefinitionClause.elementDescription(grandParent, location)
-                        } else {
-                            null
-                        }
-                    } else {
-                        null
-                    }
-                } else {
-                    null
-                } ?: "parameter"
+                "parameter"
             } else {
                 null
             }

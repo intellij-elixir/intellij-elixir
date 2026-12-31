@@ -14,6 +14,7 @@ import org.elixir_lang.code_insight.Signature
 import org.elixir_lang.declaration.Presentation
 import org.elixir_lang.model.psi.variable.VariableSymbol
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.reference.Callable
 import org.elixir_lang.structure_view.element.*
 import org.elixir_lang.structure_view.element.modular.Module
@@ -190,7 +191,7 @@ internal class ElementDescriptionProvider : com.intellij.psi.ElementDescriptionP
         }
 
     private fun getElementDescription(call: Call, location: ElementDescriptionLocation): String? =
-        when {
+        headDescription(call, location) ?: when {
             CallDefinitionClause.`is`(call) -> CallDefinitionClause.elementDescription(call, location)
             CallDefinitionSpecification.`is`(call) -> CallDefinitionSpecification.elementDescription(call, location)
             Callback.`is`(call) -> Callback.elementDescription(call, location)
@@ -206,15 +207,20 @@ internal class ElementDescriptionProvider : com.intellij.psi.ElementDescriptionP
             Use.`is`(call) -> Use.elementDescription(call, location)
             call is AtUnqualifiedNoParenthesesCall<*> -> getElementDescription(call, location)
             Callable.isBitStreamSegmentOption(call) -> Callable.bitStringSegmentOptionElementDescription(call, location)
-            Callable.isIgnored(call) -> Callable.ignoredElementDescription(location)
-            Callable.isParameter(call) -> Callable.parameterElementDescription(call, location)
-            Callable.isVariable(call) -> Callable.variableElementDescription(call, location)
-            else ->
-                if (location === UsageViewTypeLocation.INSTANCE) {
-                    CALL_TYPE
-                } else {
-                    null
-                }
+            else -> when (VariableSymbol.classify(call)) {
+                VariableSymbol.Kind.IGNORED -> Callable.ignoredElementDescription(location)
+                VariableSymbol.Kind.PARAMETER -> Callable.parameterElementDescription(call, location)
+                VariableSymbol.Kind.VARIABLE -> Callable.variableElementDescription(call, location)
+                null -> if (location === UsageViewTypeLocation.INSTANCE) CALL_TYPE else null
+            }
+        }
+
+    /** The type of [call] where it is the head a definition writes, `size(data)` in `def size(data)`: the definition's. */
+    private fun headDescription(call: Call, location: ElementDescriptionLocation): String? =
+        if (location === UsageViewTypeLocation.INSTANCE) {
+            DeclaringForm.named(call)?.let { getElementDescription(it.call, location) }
+        } else {
+            null
         }
 
     private fun getElementDescription(

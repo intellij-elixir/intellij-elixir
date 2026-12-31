@@ -4,6 +4,8 @@ import com.intellij.ide.structureView.StructureViewTreeElement
 import com.intellij.openapi.editor.colors.TextAttributesKey
 import com.intellij.psi.ElementDescriptionUtil
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.usageView.UsageViewLongNameLocation
+import com.intellij.usageView.UsageViewShortNameLocation
 import com.intellij.usageView.UsageViewTypeLocation
 import org.elixir_lang.ElixirSyntaxHighlighter.Companion.FUNCTION_CALL
 import org.elixir_lang.ElixirSyntaxHighlighter.Companion.FUNCTION_DECLARATION
@@ -105,6 +107,38 @@ class SourcePresentationTest : PlatformTestCase() {
                 ElementDescriptionUtil.getElementDescription(nameIdentifier(name), UsageViewTypeLocation.INSTANCE)
             }
         )
+    }
+
+    fun testUsageViewOfAHead() {
+        val rows = mapOf(
+            "def size(a), do: a" to "function",
+            "def size, do: 1" to "function",
+            "def size(a) when is_list(a), do: a" to "function",
+            "defp size(a), do: a" to "function",
+            "defmacro size(a), do: a" to "macro",
+            "defmacrop size(a), do: a" to "macro",
+            "defguard size(a) when is_list(a)" to "macro",
+            "defguardp size(a) when is_list(a)" to "macro",
+            "defdelegate size(a), to: M" to "delegation",
+        )
+
+        assertEquals(
+            rows.mapValues { (_, type) -> listOf(type, "size", "size") },
+            rows.mapValues { (definition, _) ->
+                myFixture.configureByText("head.ex", "defmodule Head do\n  ${definition.replace("size", "<caret>size")}\nend\n")
+                val head = PsiTreeUtil.getParentOfType(myFixture.file.findElementAt(myFixture.caretOffset), Call::class.java)!!
+
+                listOf(UsageViewTypeLocation.INSTANCE, UsageViewShortNameLocation.INSTANCE, UsageViewLongNameLocation.INSTANCE)
+                    .map { ElementDescriptionUtil.getElementDescription(head, it) }
+            },
+        )
+    }
+
+    fun testUsageViewTypeOfAHeadNamedAsAMacroOfKernel() {
+        myFixture.configureByText("head.ex", "defmodule Head do\n  def <caret>import(path), do: path\nend\n")
+        val head = PsiTreeUtil.getParentOfType(myFixture.file.findElementAt(myFixture.caretOffset), Call::class.java)!!
+
+        assertEquals("function", ElementDescriptionUtil.getElementDescription(head, UsageViewTypeLocation.INSTANCE))
     }
 
     fun testExported() {
