@@ -15,21 +15,23 @@ internal val WITH_HEADS = listOf(
 
 /**
  * `elixir_expand:expand/3`'s `with`, through `elixir_clauses:with/4`: each clause from the state the one before it
- * left, the `do` from the last, and `else` from the state before the `with`, also after a clause or `do` that stopped
- * where Elixir raises nothing.
+ * left, the `do` from the last, and `else` from the state before the `with`, also after a clause or `do` that stopped,
+ * unless that [ends][Run.endsClauses] the construct.
  */
 internal fun expandWith(node: ElixirAst.Call, state: ExState, env: Env, run: Run): Expansion {
     val (clauses, options) = withOptions(node.arguments!!, run.level)
     val elseOption = options.firstOrNull { keyOf(it) == "else" }
+    val endless = run.shared.endless
 
     fun expandElse(option: ElixirAst, before: ExState): Expansion =
         expandClauses(node, expandHead(node, run), valueOf(option), before.restoreVars(state), env, run)
 
-    fun Expansion.withElseFrom(before: ExState): Expansion {
-        if (stopWithoutRaise && elseOption != null) expandElse(elseOption, before)
-
-        return this
-    }
+    fun Expansion.withElseFrom(before: ExState): Expansion =
+        if (this is Expansion.Expanded || run.endsClauses(this, endless) || elseOption == null) {
+            this
+        } else {
+            run.endAfter(this, expandElse(elseOption, before), endless)
+        }
 
     return mapfold(clauses, state, env, run) { clause, s, e ->
         when {

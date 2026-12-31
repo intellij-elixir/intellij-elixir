@@ -155,6 +155,16 @@ class WithExpanderTest : ExpanderTestCase() {
             enteredAtoms("case :subject do\n1 -> with(x <- :matched, [1, do: :first])\n_ -> :second\nend"),
         )
 
+    /** Elixir raises at the `else`, whatever stops the expander in a match before it or in the `do`. */
+    fun testAnErrorInAnElseAfterAStopIsTheWiths() {
+        for (code in listOf(
+            "with {:ok, x} <- stopped do\nx\nelse\n_ -> case(1, [])\nend",
+            "with {:ok, _} <- 1 do\nstopped\nelse\n_ -> case(1, [])\nend",
+        )) {
+            assertEquals(code, "error missing_option `case(1, [])`", render(code, expandStopped(code)))
+        }
+    }
+
     fun testAStopInAnElseAfterAStopIsNotTheWiths() =
         assertStopsAtTheFirst("with {:ok, x} <- stopped do\nx\nelse\n_ -> stopped\nend")
 

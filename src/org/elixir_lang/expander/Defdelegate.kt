@@ -97,7 +97,7 @@ private fun optionsOf(match: Pending.Match, body: Compiling, run: Run, bindings:
     val variable = (match.node as ElixirAst.Call).arguments!![0]
     val value = body.values.evaluate(variable, match.state, match.env, run, bindings) as? Evaluated.Value ?: return null
 
-    return unlessTooDeep({ null }) {
+    return run.unlessTooDeep({ null }) {
         codeOf(value.value, match.node.meta.origin)
     }
 }

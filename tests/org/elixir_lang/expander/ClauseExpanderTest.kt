@@ -146,6 +146,13 @@ class ClauseExpanderTest : ExpanderTestCase() {
         }
     }
 
+    /** Elixir raises at the later clause, whatever stops the expander in the one before. */
+    fun testAnErrorInAClauseAfterAStoppedOneIsTheConstructs() =
+        assertEquals(
+            "error missing_option `case(1, [])`",
+            "case 1 do\n1 -> stopped\n_ -> case(1, [])\nend".let { render(it, expandStopped(it)) },
+        )
+
     fun testTheFirstOfTwoStopsIsTheConstructs() = assertStopsAtTheFirst("case 1 do\n1 -> stopped\n_ -> stopped\nend")
 
     /** [node] with `:oops`, or a placeholder, in place of the argument list of a `->` that holds it alone, as a macro can return. */

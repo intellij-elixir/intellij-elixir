@@ -163,7 +163,7 @@ object Expander {
         run.fileStatements.add(forms)
 
         val (expanded, assumed) = run.assuming {
-            unlessTooDeep({ Expansion.Unported(forms, NESTS_TOO_DEEPLY) }) { expand(forms, state, env, run) }
+            run.unlessTooDeep({ Expansion.Unported(forms, NESTS_TOO_DEEPLY) }) { expand(forms, state, env, run) }
         }
         run.fileValues.expanded(expanded, assumed)
 

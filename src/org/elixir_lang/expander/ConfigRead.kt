@@ -13,6 +13,7 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.SyntaxTraverser
 import com.intellij.psi.util.PsiUtilCore
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.declaration.NamedFunction
 import org.elixir_lang.expander.interpreter.ANY_STRUCT
 import org.elixir_lang.expander.interpreter.ARM_BUDGET
 import org.elixir_lang.expander.interpreter.CounterArray
@@ -359,6 +360,15 @@ internal class RunShared {
 
     /** The calls running the evaluator may give up on, in every file: one's closure runs in another's call. */
     val unfinished = UnfinishedCalls(inPart)
+
+    /** The macros whose calls are being expanded, one inside another. */
+    val expanding = HashSet<NamedFunction>()
+
+    /**
+     * How many times the expander gave up on code that nests in itself: too deep for the thread's stack
+     * ([unlessTooDeep]), or a macro refused inside its own expansion ([summarised]).
+     */
+    var endless = 0
 }
 
 /** What a run wrote an app's key as. */

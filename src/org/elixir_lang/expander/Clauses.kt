@@ -410,9 +410,9 @@ internal fun expandClauses(
 }
 
 /**
- * [mapfold] over a construct's clauses or options, which goes on from the state before one that stopped where Elixir
- * raises nothing ([Expansion.stopWithoutRaise]): Elixir expands each from the construct's own env, whatever the others
- * hold. The construct ends with its first stop.
+ * [mapfold] over a construct's clauses or options, which goes on from the state before one that stopped, unless it
+ * [ends][Run.endsClauses] them: Elixir expands each from the construct's own env, whatever the others hold. The
+ * construct ends with what ended them, else with its first stop.
  */
 internal inline fun clauseFold(
     nodes: List<ElixirAst>,
@@ -421,11 +421,12 @@ internal inline fun clauseFold(
     run: Run,
     expand: (ElixirAst, ExState) -> Expansion,
 ): Expansion {
+    val endless = run.shared.endless
     var stopped: Expansion? = null
     val folded = mapfold(nodes, state, env, run) { node, s, e ->
         val expansion = expand(node, s)
 
-        if (expansion.stopWithoutRaise) {
+        if (expansion !is Expansion.Expanded && !run.endsClauses(expansion, endless)) {
             stopped = stopped ?: expansion
             Expansion.Expanded(s, e, NODE, ExpandedAst.NotAsked)
         } else {
@@ -433,8 +434,23 @@ internal inline fun clauseFold(
         }
     }
 
-    return stopped ?: folded
+    return run.endAfter(stopped, folded, endless)
 }
+
+/**
+ * What ends a construct that began at [endless], first stopped at [stopped], if it did, and then gave [later]: [later]
+ * where that [ends its clauses][Run.endsClauses].
+ */
+internal fun Run.endAfter(stopped: Expansion?, later: Expansion, endless: Int): Expansion =
+    if (stopped == null || endsClauses(later, endless)) later else stopped
+
+/**
+ * Whether no clause of a construct after the one that gave [expansion] is expanded: Elixir raised there, or it stopped
+ * and the expander gave up on code that nests in itself since the construct began, at [endless] ([RunShared.endless]).
+ * The next clause of a macro that calls itself in each would nest as deeply again, at every level.
+ */
+internal fun Run.endsClauses(expansion: Expansion, endless: Int): Boolean =
+    expansion.raised || expansion !is Expansion.Expanded && shared.endless != endless
 
 /** [each] as a [clause] from [state], with [state]'s variables after it; the value is its body's. */
 internal fun clauseFrom(
