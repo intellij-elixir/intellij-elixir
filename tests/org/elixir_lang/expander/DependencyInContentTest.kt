@@ -1,6 +1,5 @@
 package org.elixir_lang.expander
 
-import com.intellij.codeInsight.daemon.SyntheticPsiFileSupport
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
@@ -14,13 +13,11 @@ import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElementResolveResult
 import com.intellij.psi.PsiFile
-import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.PsiFileSystemItem
 import com.intellij.psi.PsiManager
 import com.intellij.psi.ResolveResult
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.IndexingTestUtil
-import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.NameArity
 import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.code_insight.completion.parameterTail
@@ -31,7 +28,6 @@ import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.documentation.compiledModules
 import org.elixir_lang.expander.ExpanderSourceRows.locationOf
 import org.elixir_lang.expander.ExpanderSourceRows.read
-import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.project.mixExsReturning
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
@@ -149,11 +145,6 @@ class DependencyInContentTest : LegSdkFixtureTestCase() {
 
     private fun filesOf(results: List<ResolveResult>): List<VirtualFile> =
         results.map { it.element!!.containingFile.originalFile.virtualFile }
-
-    private fun diffCopyOf(file: PsiFile): PsiFile = read {
-        PsiFileFactory.getInstance(project).createFileFromText(file.name, ElixirLanguage, file.text, true, false)
-            .also { SyntheticPsiFileSupport.markFileWithUrl(it.viewProvider.virtualFile, file.virtualFile.url) }
-    }
 
     private fun assertAsksAsShared(name: String, item: PsiFileSystemItem) {
         val (module, resolution) = ElixirSdkLookup.resolveWithModule(item)
@@ -400,17 +391,6 @@ class DependencyInContentTest : LegSdkFixtureTestCase() {
     private fun addProject(model: ModifiableRootModel, layout: Layout, consumer: String) {
         MixProject.addFolders(model, vf(consumer))
         if (layout.built) model.contentEntries.single().addExcludeFolder(vf("$consumer/_build/dev/lib/${layout.dep}"))
-    }
-
-    private fun newModule(name: String, roots: (ModifiableRootModel) -> Unit): Module {
-        val iml = File(FileUtil.createTempDirectory("imls", null), "$name.iml").toPath()
-        val module = WriteAction.computeAndWait<Module, Throwable> { ModuleManager.getInstance(project).newModule(iml, ELIXIR_MODULE_TYPE_ID) }
-        ModuleRootModificationUtil.updateModel(module) { model ->
-            roots(model)
-            model.sdk = sdk
-        }
-
-        return module
     }
 
     private fun settle() {
