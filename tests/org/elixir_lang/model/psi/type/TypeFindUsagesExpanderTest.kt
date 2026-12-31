@@ -5,8 +5,10 @@ import org.elixir_lang.code_insight.renameTargetsAtCaret
 import org.elixir_lang.code_insight.searchTargetsAtCaret
 import org.elixir_lang.code_insight.usageViewUsagesAtCaret
 import org.elixir_lang.declaration.eachExpanderSetting
+import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.LegSdkFixtureTestCase
+import org.elixir_lang.expander.TypeQualifierShapes.MODULE_CREATE
 import org.elixir_lang.expander.TypeQualifierShapes.QUOTE_WITH_OPTIONS
 import org.elixir_lang.expander.TypeQualifierShapes.using
 import org.elixir_lang.model.psi.config.caret
@@ -86,6 +88,22 @@ class TypeFindUsagesExpanderTest : LegSdkFixtureTestCase() {
         }
     }
 
+    fun testATypeOfAModuleNamedByAnUnquoteHasUsagesToFindAndARename() =
+        assertStartsBoth("name = M\n\ndefmodule unquote(name) do\n  @type t :: term\n  @type b :: t()\nend")
+
+    fun testATypeOfAModuleNamedInALoopHasUsagesToFindAndARename() =
+        assertStartsBoth("for n <- [A, B] do\n  defmodule n do\n    @type t :: term\n    @type b :: t()\n  end\nend")
+
+    /** Find Usages at the `t()` of `@type b` in [code] lists it alone, and Rename starts there. */
+    private fun assertStartsBoth(code: String) {
+        caller(code)
+
+        eachExpanderSetting(myFixture.testRootDisposable) { setting ->
+            assertEquals("expander $setting", "caller.ex: : t()", usages("@type b :: <caret>t()"))
+            assertEquals("expander $setting", 1, read { myFixture.renameTargetsAtCaret() }.size)
+        }
+    }
+
     /** Each module that injects the `quote` has a type of its own there. */
     fun testATypeWrittenAboveItInAQuoteHasNoUsagesToFind() = assertQuotedTypeStartsNeither("quote")
 
@@ -119,6 +137,49 @@ class TypeFindUsagesExpanderTest : LegSdkFixtureTestCase() {
                 "t cannot be renamed: it is declared by `quote`",
             ) { myFixture.renameTargetAtCaret("renamed") }
         }
+    }
+
+    /** A rename from there would write `U`'s `@type` and leave the name it started at. */
+    fun testATypeNamedInAQuoteOfAnotherModuleOpensAndStartsNeither() {
+        enableExpander(myFixture.testRootDisposable)
+        caller(using("Q", "@type a :: u()"))
+        caller("defmodule U do\n  use Q\n  @type u :: atom\nend", "lib/u.ex")
+
+        assertEquals("lib/u.ex:3", destinations("@type a :: <caret>u()"))
+        assertStartsNeither("on", "@type a :: <caret>u()")
+    }
+
+    /** The search doesn't find a type written this way. */
+    fun testATypeModuleCreateWritesOpensAndStartsNeither() {
+        enableExpander(myFixture.testRootDisposable)
+        caller(MODULE_CREATE)
+
+        assertEquals("lib/caller.ex:2", destinations("@type created :: S9.Created.<caret>t()"))
+        assertStartsNeither("on", "@type created :: S9.Created.<caret>t()")
+    }
+
+    /** The search takes it for the protocol's own `t`, so a rename from there would write each `P.t()` too. */
+    fun testATypeOfADefimplOpensAndStartsNeither() {
+        enableExpander(myFixture.testRootDisposable)
+        caller(
+            "defprotocol P do\n  def size(p)\nend\n\ndefimpl P, for: Atom do\n  @type t :: atom\n  @type b :: t()\n  def size(_), do: 0\nend\n\n" +
+                "defmodule C do\n  @type c :: P.Atom.t()\n  @type d :: P.t()\nend",
+        )
+
+        for (marked in listOf("@type b :: <caret>t()", "@type c :: P.Atom.<caret>t()")) {
+            assertEquals("lib/caller.ex:6", destinations(marked))
+            assertStartsNeither("on", marked)
+        }
+    }
+
+    fun testATypeAMacroOtherThanAUseWritesOpensAndStartsNeither() {
+        enableExpander(myFixture.testRootDisposable)
+        caller("defmodule Q do\n  defmacro types do\n    quote do\n      @type t :: term\n    end\n  end\nend", "lib/q.ex")
+        caller("defmodule U do\n  require Q\n  Q.types()\nend", "lib/u.ex")
+        caller("defmodule C do\n  @type a :: U.t()\nend")
+
+        assertEquals("lib/q.ex:4", destinations("@type a :: U.<caret>t()"))
+        assertStartsNeither("on", "@type a :: U.<caret>t()")
     }
 
     /** Neither Find Usages nor Rename starts at [marked] in the caller. */

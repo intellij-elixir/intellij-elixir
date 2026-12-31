@@ -95,10 +95,8 @@ class ProtocolDefaultTypeTest : LegSdkFixtureTestCase() {
 
             assertEquals(
                 "expander $setting",
-                listOfNotNull(
-                    "Type 't/1' is not defined",
-                    "Type 'P.nope/0' is not defined".takeIf { setting == "off" || protocolsCompile(legLevel()) },
-                ),
+                listOf("Type 't/1' is not defined", "Type 'P.nope/0' is not defined")
+                    .filter { setting == "off" || protocolsCompile(legLevel()) },
                 myFixture.doHighlighting().filter { it.inspectionToolId == "UnresolvableType" }.map { it.description },
             )
         }

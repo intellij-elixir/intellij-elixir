@@ -157,8 +157,11 @@ class TypeGotoDeclarationTest : PlatformTestCase() {
     fun testGoToDeclarationAtAVariableAnUnquoteInATypeUnquotesLandsOnTheMacrosParameter() =
         assertUnquotedDestination("t(x) :: {x, unquote(helper(<caret>x))}", "x")
 
-    fun testGoToDeclarationAtATypeBesideAnUnquoteInATypeLandsOnTheType() =
+    fun testGoToDeclarationAtATypeBesideAnUnquoteInATypeLandsOnTheType() {
+        // The walk's answer: with Run the expander on, a type a `quote` names is one of the module the `quote` is injected into.
+        disableExpander(testRootDisposable)
         assertUnquotedDestination("t :: {unquote(helper(x)), <caret>u()}", "@type u :: atom")
+    }
 
     /**
      * Go to Declaration at the caret in [type], written after `@type` in a macro's `quote`, lands in the first

@@ -92,6 +92,7 @@ import org.elixir_lang.mix.TestFinder
 import org.elixir_lang.model.psi.config.KeyAtom
 import org.elixir_lang.model.psi.config.Keys
 import org.elixir_lang.model.psi.function.UseSymbols
+import org.elixir_lang.model.psi.type.TypeBuiltins
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.AtOperation
 import org.elixir_lang.psi.CallDefinitionClause
@@ -106,7 +107,6 @@ import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.Unquote
-import org.elixir_lang.psi.scope.call_definition_clause.LegacyWalkSource
 import org.elixir_lang.psi.Protocol
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 import org.elixir_lang.psi.__MODULE__
@@ -151,6 +151,7 @@ import org.jetbrains.annotations.TestOnly
 import java.util.EnumMap
 import java.util.concurrent.ConcurrentHashMap
 import org.elixir_lang.beam.psi.Module as BeamModule
+import org.elixir_lang.beam.psi.TypeDefinition as BeamTypeDefinition
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
 
 private const val ECTO_QUERY = "Elixir.Ecto.Query"
@@ -1742,32 +1743,139 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         return types(heldAt.at, heldAt.module, heldAt.located, NameArity(name, arity))
     }
 
+    /**
+     * The module [at] is in has only the types it defines itself, none of the modules around it, as in Elixir. Where a
+     * `quote` returns [at], that is each module the `quote` is injected into, which are never known to be all of them.
+     */
     @RequiresReadLock
-    override fun localTypes(at: PsiElement, name: String, arity: Int): ModuleTypes =
-        LegacyWalkSource.localTypes(at, name, arity)
+    override fun localTypes(at: PsiElement, name: String, arity: Int): ModuleTypes {
+        ThreadingAssertions.assertReadAccess()
+        val type = NameArity(name, arity)
+        // What a link is written in: a whole module, or anything in a `.beam`.
+        val linking = UseSymbols.linkModule(at)?.takeIf { it == at || it is BeamModule }
+        val source = sourceAt(at)
+        val basis = basis(source, source)
+        val placed = basis?.let { at(source, it, readsEnv = linking == null) }
+        if (placed == null) {
+            val inScope = typesWithoutInputs(linking ?: currentModularAt(at), type)
+
+            return if (basis == null) orBuiltin(type, inScope) { indexedErlangTypes(source, type) } else inScope
+        }
+        val inScope = when {
+            linking != null -> types(placed, linking, type)
+            enclosingQuote(at) != null -> typesWhereQuoted(placed, type)
+            else -> ownTypes(placed, at, type)
+        }
+
+        return orBuiltin(type, inScope) { types(placed, ERLANG, placed.locate(ERLANG), type).found }
+    }
+
+    /** [inScope], or where it finds nothing and [type] is a built-in one, `:erlang`'s ([ofErlang]), which always has it. */
+    private inline fun orBuiltin(type: NameArity, inScope: ModuleTypes, ofErlang: () -> List<TypeFound>): ModuleTypes {
+        if (inScope.found.isNotEmpty() || TypeBuiltins.BUILTIN_ARITY_BY_NAME[type.name]?.contains(type.arity) != true) {
+            return inScope
+        }
+        val builtin = ofErlang()
+
+        return if (inScope is ModuleTypes.Known && builtin.isNotEmpty()) ModuleTypes.Known(builtin) else ModuleTypes.Partial(builtin)
+    }
+
+    /** The [type]s of each module [entrance] is asked about as ([modules]), else those it writes. */
+    private fun types(at: At, entrance: PsiElement, type: NameArity): ModuleTypes {
+        val modules = modules(entrance, named = null, at).ifEmpty { return writtenIn(entrance as? Call, type) }
+
+        return joined(modules.map { module -> types(at, module, at.locate(module), type) })
+    }
+
+    /** The [type]s of the module the code at [element], which [at] places, is in. */
+    private fun ownTypes(at: At, element: PsiElement, type: NameArity): ModuleTypes {
+        val module = at.env.module
+        if (at.uncertain != null) {
+            // The run may never have entered the body [element] is in, whose env is then that of the code around it.
+            val modular = currentModularAt(element)
+            if (modular != null && module !in indexNames(modular).map(Module::atom)) return writtenIn(modular, type)
+        }
+
+        return module?.let { typesInBody(at, it, at.ownResult, type) } ?: ModuleTypes.Partial(emptyList())
+    }
+
+    /** The [type]s of each module the code a `quote` returns, which [at] is in, is expanded in. */
+    private fun typesWhereQuoted(at: At, type: NameArity): ModuleTypes =
+        ModuleTypes.Partial(
+            joined(
+                placements(at, at.range).mapNotNull { placement ->
+                    placement.entry.module?.let { module ->
+                        typesInBody(placement.injector, module, resultIn(placement.injector, module), type)
+                    }
+                },
+            ).found,
+        )
+
+    /** The [type]s of [module], which [at]'s file writes, as its own code finds them: in the run [definedIn] reads. */
+    private fun typesInBody(at: At, module: String, current: ExpansionResult?, type: NameArity): ModuleTypes =
+        types(at, module, lastComplete(at, module, current) ?: ProjectModules.Located.Source(at.file, current), type)
+
+    /** The [type]s a `.beam`'s [modular] defines, or a source one's file writes. */
+    private fun typesWithoutInputs(modular: PsiElement?, type: NameArity): ModuleTypes {
+        if (modular !is BeamModule) return writtenIn(modular as? Call, type)
+
+        return ModuleTypes.Partial(
+            modules(modular, named = null, at = null).flatMap { module ->
+                defined(modular, type).map { TypeFound(module, type.name, type.arity, it) }
+            },
+        )
+    }
+
+    /** With no SDK inputs, the [type]s of each `:erlang` `.beam` that loads for [element]'s file; none in dumb mode. */
+    private fun indexedErlangTypes(element: PsiElement, type: NameArity): List<TypeFound> {
+        val file = indexReadIn(element) ?: return emptyList()
+        val loaded = GlobalSearchScope.filesScope(file.project, ProjectModules.getInstance(file.project).loadedFrom(file, ERLANG))
+
+        return NameIndex.modulars(file.project, loaded, Module.indexName(ERLANG))
+            .filterIsInstance<BeamModule>()
+            .flatMap { typesWithoutInputs(it, type).found }
+    }
+
+    /** The [type]s [modular] writes in its file, where no run says what it defines. */
+    private fun writtenIn(modular: Call?, type: NameArity): ModuleTypes {
+        val file = modular?.let(::indexReadIn) ?: return ModuleTypes.Partial(emptyList())
+
+        val modules = indexNames(modular).mapNotNull(Module::atom)
+        // No index has a module whose name has no value.
+        if (modules.isEmpty()) return written(null, NameIndex.types(modular).filter { it.nameArity == type }, type) { listOf(modular) }
+
+        return joined(modules.map { module -> written(module, file, type) })
+    }
+
+    /** What each of [types] found, once each; known where each of them is. */
+    private fun joined(types: List<ModuleTypes>): ModuleTypes {
+        val found = types.flatMap(ModuleTypes::found).distinctBy(TypeFound::element)
+
+        return if (types.isNotEmpty() && types.all { it is ModuleTypes.Known }) ModuleTypes.Known(found) else ModuleTypes.Partial(found)
+    }
 
     private fun types(at: At, module: String, located: ProjectModules.Located, type: NameArity): ModuleTypes =
         when (located) {
             is ProjectModules.Located.Compiled -> types(at, module, located, type)
             is ProjectModules.Located.Source -> types(at, module, located, type)
-            is ProjectModules.Located.Several -> {
-                val copies = at.reads.locateEach(at.file, located, module, at.inputs)
-                    .map { copy -> if (copy == null) ModuleTypes.Partial(emptyList()) else types(at, module, copy, type) }
-                val found = copies.flatMap(ModuleTypes::found).distinctBy(TypeFound::element)
-
-                if (copies.all { it is ModuleTypes.Known }) ModuleTypes.Known(found) else ModuleTypes.Partial(found)
-            }
+            is ProjectModules.Located.Several ->
+                joined(
+                    at.reads.locateEach(at.file, located, module, at.inputs)
+                        .map { copy -> if (copy == null) ModuleTypes.Partial(emptyList()) else types(at, module, copy, type) },
+                )
             ProjectModules.Located.None, ProjectModules.Located.Assumed, ProjectModules.Located.Unknown ->
                 ModuleTypes.Partial(emptyList())
         }
+
+    private fun defined(beam: BeamModule, type: NameArity): List<BeamTypeDefinition> =
+        beam.typeDefinitions().filter { it.name == type.name && it.arity == type.arity }
 
     /** The [type]s the `.beam` defines, each declared at the attached source's typespec, else at the `.beam`'s definition. */
     private fun types(at: At, module: String, located: ProjectModules.Located.Compiled, type: NameArity): ModuleTypes {
         val beam = compiledModule(at, located, module)?.takeIf(BeamModule::typesRead)
             ?: return located.source?.let { written(module, it, type) } ?: ModuleTypes.Partial(emptyList())
-        val defined = beam.typeDefinitions().filter { it.name == type.name && it.arity == type.arity }
-            .ifEmpty { return ModuleTypes.Known(emptyList()) }
-        val written = located.source?.let { typesWritten(it, module, type) }.orEmpty()
+        val defined = defined(beam, type).ifEmpty { return ModuleTypes.Known(emptyList()) }
+        val written = located.source?.let { typesWritten(it, module, type) }.orEmpty().map(WrittenType::call)
 
         return ModuleTypes.Known(written.ifEmpty { defined }.map { TypeFound(module, type.name, type.arity, it) })
     }
@@ -1793,24 +1901,23 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         }
     }
 
-    /**
-     * The [type]s [file] writes for [module], as where the expander stops above them, which may not be all of them, else
-     * the `defprotocol` that defines `t/0`.
-     */
-    private fun written(module: String, file: ElixirFile, type: NameArity): ModuleTypes {
-        val declaring = typesWritten(file, module, type).ifEmpty {
-            if (type != Protocol.DEFAULT_TYPE) return@ifEmpty emptyList()
+    /** The [type]s [file] writes for [module], as where the expander stops above them, which may not be all of them. */
+    private fun written(module: String, file: ElixirFile, type: NameArity): ModuleTypes =
+        written(module, typesWritten(file, module, type), type) {
+            NameIndex.modulars(file.project, GlobalSearchScope.fileScope(file), Module.indexName(module)).filterIsInstance<Call>()
+        }
 
-            NameIndex.modulars(file.project, GlobalSearchScope.fileScope(file), Module.indexName(module))
-                .filterIsInstance<Call>()
-                .filter(Protocol::`is`)
+    /** The [type]s [module], which [modulars] write, has by [types], else the `defprotocol`s of them that define `t/0`. */
+    private fun written(module: String?, types: List<WrittenType>, type: NameArity, modulars: () -> List<Call>): ModuleTypes {
+        val declaring = types.map(WrittenType::call).ifEmpty {
+            if (type == Protocol.DEFAULT_TYPE) modulars().filter(Protocol::`is`) else emptyList()
         }
 
         return ModuleTypes.Partial(declaring.map { TypeFound(module, type.name, type.arity, it) })
     }
 
-    private fun typesWritten(file: ElixirFile, module: String, type: NameArity): List<Call> =
-        NameIndex.types(file, Module.indexName(module)).named(type.name).filter { it.nameArity == type }.map(WrittenType::call)
+    private fun typesWritten(file: ElixirFile, module: String, type: NameArity): List<WrittenType> =
+        NameIndex.types(file, Module.indexName(module)).named(type.name).filter { it.nameArity == type }
 
     private fun modulars(at: At, module: String, located: ProjectModules.Located): Set<PsiElement> =
         when (located) {
@@ -2268,17 +2375,17 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * The definitions of [name], or of every name when it is `null`, that the code of [module], which [at]'s file writes,
      * reaches in it: [current]'s, its run's, but where a raise left them unknown, its last complete run's, where one is kept.
      */
-    private fun definedIn(at: At, module: String, current: ExpansionResult?, name: String?): List<Defined> {
+    private fun definedIn(at: At, module: String, current: ExpansionResult?, name: String?): List<Defined> =
+        lastComplete(at, module, current)?.let { definedInSource(at, it, name, arity = null, fromItself = true) }
+            ?: definedInBody(at, current, name)
+
+    /** [module]'s last complete run, where a raise left what [current], its run in [at]'s file, defines unknown and one is kept. */
+    private fun lastComplete(at: At, module: String, current: ExpansionResult?): ProjectModules.Located.Source? =
         if (current == null || current.cutShort) {
-            lastComplete(at, module)?.let { return definedInSource(at, it, name, arity = null, fromItself = true) }
+            (at.locate(module) as? ProjectModules.Located.Source)?.takeIf { it.lastComplete }
+        } else {
+            null
         }
-
-        return definedInBody(at, current, name)
-    }
-
-    /** [module] as [at]'s file writes it, where what is read of it is its last complete run. */
-    private fun lastComplete(at: At, module: String): ProjectModules.Located.Source? =
-        (at.locate(module) as? ProjectModules.Located.Source)?.takeIf { it.lastComplete }
 
     /**
      * The definitions written in [element]'s own body, the innermost `quote` or modular holding it, of each name [named]

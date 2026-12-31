@@ -26,8 +26,13 @@ import org.elixir_lang.expander.attachSdkSources
 import org.elixir_lang.expander.legLevel
 import org.elixir_lang.expander.protocolsCompile
 import org.elixir_lang.inspection.UnresolvableTypeTest.Companion.ANOTHER_TYPES_PARAMETER
+import org.elixir_lang.inspection.UnresolvableTypeTest.Companion.DEFINED_PARAMETERS
+import org.elixir_lang.inspection.UnresolvableTypeTest.Companion.PARENTHESISED_TYPESPECS
+import org.elixir_lang.inspection.UnresolvableTypeTest.Companion.TYPES_BESIDE_AN_IF
 import org.elixir_lang.inspection.UnresolvableTypeTest.Companion.TYPES_NAMED_LIKE_A_VARIABLE
+import org.elixir_lang.inspection.UnresolvableTypeTest.Companion.UNDEFINED_PARAMETERS
 import org.elixir_lang.inspection.UnresolvableTypeTest.Companion.UNFINISHED_TYPESPECS
+import org.elixir_lang.language_level.ElixirLanguageFeature.DEFSTRUCT_ESCAPES_STRUCT
 
 /**
  * With Run the expander on, the undefined-type inspection reports a qualified type only where the module the expander
@@ -181,6 +186,17 @@ class UnresolvableTypeExpanderTest : LegSdkFixtureTestCase() {
         assertEmpty(reportsIn("@type pair(a) :: {a, a}"))
     }
 
+    fun testATypespecWithParenthesesIsNotReported() {
+        assertEquals(emptyMap<String, List<String>>(), PARENTHESISED_TYPESPECS.associateWith(::reportsIn).filterValues { it.isNotEmpty() })
+        assertEquals(listOf(undefined("nope", "nope/0")), reportsIn("@spec (add(nope)) :: integer"))
+    }
+
+    fun testAFunctionTypesParameterIsNotReported() =
+        assertEquals(emptyMap<String, List<String>>(), DEFINED_PARAMETERS.associateWith(::reportsIn).filterValues { it.isNotEmpty() })
+
+    fun testAnUndefinedTypeOfAFunctionTypesParameterIsReported() =
+        UNDEFINED_PARAMETERS.forEach { type -> assertEquals(type, listOf(undefined("nope", "nope/0")), reportsIn("@type reducer :: $type")) }
+
     fun testAnUndefinedTypeInAnUnfinishedTypespecIsReported() {
         assertEquals(listOf(undefined("nope", "nope/0")), reportsIn("@spec add(nope)"))
         assertEquals(listOf(undefined("nope", "nope/0")), reportsIn("@type foo = nope"))
@@ -189,6 +205,14 @@ class UnresolvableTypeExpanderTest : LegSdkFixtureTestCase() {
     /** An unfinished `@type` defines no type, as in Elixir. */
     fun testAUseOfAnUnfinishedTypeIsReported() =
         assertEquals(listOf(undefined("foo", "foo/0")), reportsIn("@type foo\n  @spec add(foo()) :: integer"))
+
+    /** `nope` shows that the module's types are all known. */
+    fun testATypeBesideAnUnfinishedOneIsNotReported() =
+        assertEquals(listOf(undefined("nope", "nope/0")), reportsIn("@type foo\n  @type bar :: term\n  @spec f(bar()) :: nope"))
+
+    /** An `unquote` in a typespec is code, not a type; `nope` shows that the module's types are all known. */
+    fun testAnUnquoteInATypeIsNotReported() =
+        assertEquals(listOf(undefined("nope", "nope/0")), reportsIn("type = :ok\n  @type t :: {unquote(type), nope}"))
 
     /** A `@type`'s parameters are its own, as in Elixir. */
     fun testAnotherTypesParameterIsReported() =
@@ -216,6 +240,21 @@ class UnresolvableTypeExpanderTest : LegSdkFixtureTestCase() {
     fun testATypeOfAUseInNestedIfsIsNotReported() =
         assertUsedTypeNotReported("if true do\n        unless false do\n          @type t :: term\n        end\n      end")
 
+    /** No value in an `if` a `use` writes hides the types written with it, nor makes an undefined one pass. */
+    fun testATypeOfAUseWithAnIfIsNotReported() {
+        caller("defmodule Foo do\n  defstruct []\nend", "lib/foo.ex")
+        val wrong = TYPES_BESIDE_AN_IF.withIndex().associate { (index, quoted) ->
+            caller(using("Q$index", quoted), "lib/q$index.ex")
+            quoted to reportsIn("use Q$index\n  @spec f(t(), M.t()) :: nope()")
+        }.filter { (quoted, reports) ->
+            // Before `DEFSTRUCT_ESCAPES_STRUCT` a struct's value isn't known, so neither are all the module's types.
+            val known = "%Foo{}" !in quoted || DEFSTRUCT_ESCAPES_STRUCT.isSufficient(legLevel())
+            reports != listOfNotNull(undefined("nope", "nope/0").takeIf { known })
+        }
+
+        assertEquals(emptyMap<String, List<String>>(), wrong)
+    }
+
     /** `t`, which a `use` writes from [quoted], isn't reported where its module names it, nor in the module that uses it. */
     private fun assertUsedTypeNotReported(quoted: String) {
         caller(using("Q", quoted), "lib/q.ex")
@@ -223,6 +262,30 @@ class UnresolvableTypeExpanderTest : LegSdkFixtureTestCase() {
         assertEmpty(reports("lib/u.ex" to "defmodule U do\n  use Q\n  @type a :: t()\nend\n"))
         assertEmpty(reports("lib/c.ex" to "defmodule C do\n  @type a :: U.t()\nend\n"))
     }
+
+    /** Elixir's answer: a nested module doesn't have the types of the module around it. */
+    fun testATypeOnlyTheEnclosingModuleDefinesIsReportedInTheNestedOne() =
+        assertEquals(
+            listOf(undefined("t", "t/0")),
+            reportsIn("@type t :: term\n  defmodule Nested do\n    @type a :: t()\n  end"),
+        )
+
+    /** What the module defines after the stop isn't known. */
+    fun testAnUndefinedTypeInAStoppedModuleIsNotReported() =
+        assertEmpty(reports("lib/m.ex" to STOPS, "lib/s.ex" to "defmodule S do\n  require M\n  M.m()\n  @type a :: nope()\nend\n"))
+
+    /** Each module that injects the `quote` may define the type. */
+    fun testAnUndefinedTypeInAQuoteIsNotReported() {
+        val file = caller(using("Q", "@type a :: nope()"), "lib/q.ex")
+
+        assertEmpty(reports(file))
+        caller("defmodule U do\n  use Q\nend", "lib/u.ex")
+        assertEmpty(reports(file))
+    }
+
+    /** The arity is that of what `args` holds. */
+    fun testATypeBesideOneWithASplicedParameterIsNotReported() =
+        assertEmpty(reportsIn("args = [{:a, [], nil}]\n  @type t(unquote_splicing(args)) :: {unquote_splicing(args)}\n  @type a :: t()"))
 
     /** The inspection's reports in a module of [typespec]. */
     private fun reportsIn(typespec: String): List<String> = reports("lib/m.ex" to "defmodule M do\n  $typespec\nend\n")

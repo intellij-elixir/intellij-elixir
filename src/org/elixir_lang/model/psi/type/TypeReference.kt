@@ -10,6 +10,8 @@ import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.TypeFound
 import org.elixir_lang.declaration.sourceFor
+import org.elixir_lang.expander.ExpanderSource
+import org.elixir_lang.model.psi.function.NavigationOnlySymbol
 import org.elixir_lang.model.psi.function.Placed
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 import org.elixir_lang.psi.call.Call
@@ -26,11 +28,23 @@ class TypeReference(
 
     override fun getRangeInElement(): TextRange = rangeInElement
 
+    /**
+     * The Symbols [call] names: a type the usage search doesn't find it to name is navigable only, as Find Usages and
+     * rename would start from it and leave [call] out.
+     */
     @RequiresReadLock
     override fun resolveReference(): Collection<Symbol> {
         val variables = resolveTypeVariableSymbols(call)
+        if (variables.isNotEmpty()) return variables
 
-        return variables.ifEmpty { types(call, sourceFor(Feature.SYMBOL_REFERENCES)).mapNotNull(::symbol).distinct() }
+        val source = sourceFor(Feature.SYMBOL_REFERENCES)
+        val searching = sourceFor(Feature.FIND_USAGES_AND_RENAME)
+        val symbols = types(call, source).mapNotNull(::symbol).distinct()
+        // The expander's two values find the same types, and only one of them may expand a file while the user waits.
+        if ((source is ExpanderSource) == (searching is ExpanderSource)) return symbols
+        val searched by lazy { types(call, searching).mapNotNull(TypeSymbol::of) }
+
+        return symbols.map { if (it is TypeSymbol && it !in searched) NavigationOnlySymbol(it) else it }
     }
 
     companion object {

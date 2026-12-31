@@ -3,8 +3,13 @@ package org.elixir_lang.expander
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.OrderRootType
+import com.intellij.openapi.util.io.FileUtil
+import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
+import com.intellij.psi.search.GlobalSearchScope
+import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.IndexingTestUtil
 import org.elixir_lang.beam.psi.TypeDefinition as BeamTypeDefinition
 import org.elixir_lang.declaration.CandidateSource
@@ -12,10 +17,12 @@ import org.elixir_lang.declaration.ModuleTypes
 import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.TypeFound
 import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.declaration.underTheAssertionKey
 import org.elixir_lang.documentation.CompiledBuild
 import org.elixir_lang.documentation.addCompiledLibrary
 import org.elixir_lang.documentation.addCompiledSource
 import org.elixir_lang.expander.ExpanderSourceRows.call
+import org.elixir_lang.expander.ExpanderSourceRows.modulars
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.TypeQualifierShapes.ALIASED
 import org.elixir_lang.expander.TypeQualifierShapes.ASSUMED
@@ -360,6 +367,208 @@ class ModuleTypesTest : LegSdkFixtureTestCase() {
         assertEquals("Partial", localTypesIn(file, "@type c :: t()", LegacyWalkSource))
     }
 
+    fun testAnUnqualifiedTypeIsThatOfTheModuleItIsIn() {
+        val file = caller("defmodule T do\n  @type c0 :: a()\n  @type c1 :: nope()\n  @typep a :: term\nend", "lib/t.ex")
+
+        assertEquals("Known Elixir.T.a/0 t.ex: @typep a :: term", localTypesIn(file, "@type c0 :: a()"))
+        assertEquals("Known", localTypesIn(file, "@type c1 :: nope()"))
+    }
+
+    fun testAnUnqualifiedTypeAUsedModuleInjectsIsWhereTheUsedModuleWritesIt() {
+        caller(using("Q"), "lib/q.ex")
+        val file = caller("defmodule U do\n  use Q\n  @type c :: t()\nend", "lib/u.ex")
+
+        assertEquals("Known Elixir.U.t/0 q.ex: @type t :: term", localTypesIn(file, "@type c :: t()"))
+    }
+
+    /** Elixir refuses `t()` in `Nested` where only `Outer` defines `t`. */
+    fun testAnUnqualifiedTypeIsNotThatOfTheEnclosingModule() {
+        val file = caller("defmodule Outer do\n  @type t :: term\n  defmodule Nested do\n    @type c :: t()\n  end\nend", "lib/outer.ex")
+
+        assertEquals("Known", localTypesIn(file, "@type c :: t()"))
+    }
+
+    fun testABuiltinTypeIsErlangs() {
+        addOtpErts(module, myFixture.testRootDisposable)
+        val file = caller("defmodule T do\n  @type c :: integer()\nend", "lib/t.ex")
+
+        assertEquals("Known erlang.integer/0 erlang.beam", localTypesIn(file, "@type c :: integer()"))
+    }
+
+    fun testABuiltinTypeWithNoErlangModuleIsNotKnown() {
+        removeErlang()
+        val file = caller("defmodule T do\n  @type c :: integer()\nend", "lib/t.ex")
+
+        assertEquals("Partial", localTypesIn(file, "@type c :: integer()"))
+    }
+
+    fun testTheTypesBesideOneWithASplicedParameterAreNotKnown() {
+        val file = caller("defmodule T do\n  args = []\n  @type t(unquote_splicing(args)) :: term\n  @type c :: t()\nend", "lib/t.ex")
+
+        assertEquals("Partial", localTypesIn(file, "@type c :: t()"))
+    }
+
+    fun testAnUnqualifiedTypeBelowAStopIsWhereItIsWritten() {
+        caller(STOPS, "lib/m.ex")
+        val file = caller(
+            "defmodule T do\n  require M\n  @type a :: term\n  M.m()\n  @type b :: term\n  @type c0 :: a()\n  @type c1 :: b()\n  @type c2 :: nope()\nend",
+            "lib/t.ex",
+        )
+
+        assertEquals("Partial Elixir.T.a/0 t.ex: @type a :: term", localTypesIn(file, "@type c0 :: a()"))
+        assertEquals("Partial Elixir.T.b/0 t.ex: @type b :: term", localTypesIn(file, "@type c1 :: b()"))
+        assertEquals("Partial", localTypesIn(file, "@type c2 :: nope()"))
+    }
+
+    fun testAnUnqualifiedTypeInAModuleNestedBelowAStopIsThatModules() {
+        caller(STOPS, "lib/m.ex")
+        val file = caller(
+            "defmodule T do\n  require M\n  @type a :: term\n  M.m()\n  defmodule N do\n    @type b :: term\n    @type c0 :: a()\n    @type c1 :: b()\n  end\nend",
+            "lib/t.ex",
+        )
+
+        assertEquals("Partial", localTypesIn(file, "@type c0 :: a()"))
+        assertEquals("Partial Elixir.T.N.b/0 t.ex: @type b :: term", localTypesIn(file, "@type c1 :: b()"))
+    }
+
+    /** The module that raises ends the file's run, so the one below it is never compiled. */
+    fun testAnUnqualifiedTypeInAModuleTheRunNeverReachedIsWhereItIsWritten() {
+        val file = caller(
+            "defmodule Raises do\n  raise \"no\"\nend\n\ndefmodule T do\n  @type a :: term\n  @type c0 :: a()\n  @type c1 :: nope()\nend",
+            "lib/t.ex",
+        )
+
+        assertEquals("Partial Elixir.T.a/0 t.ex: @type a :: term", localTypesIn(file, "@type c0 :: a()"))
+        assertEquals("Partial", localTypesIn(file, "@type c1 :: nope()"))
+    }
+
+    fun testAnUnqualifiedTypeInAModuleEditedToRaiseIsThatOfItsLastCompleteRun() {
+        caller(using("Q"), "lib/q.ex")
+        val file = caller("defmodule U do\n  use Q\n  @type c :: t()\nend", "lib/u.ex")
+        held(file)
+        edit(project, file, "defmodule U do\n  use Q\n  defoverridable nope: 0\n  @type c :: t()\nend\n")
+
+        assertEquals("Partial Elixir.U.t/0 q.ex: @type t :: term", localTypesIn(file, "@type c :: t()"))
+    }
+
+    /** Which modules inject the `quote` is never known to be all of them. */
+    fun testAnUnqualifiedTypeInAQuoteIsThatOfEachModuleTheQuoteIsInjectedInto() {
+        val file = caller(
+            "defmodule Q do\n  @type u :: term\n  defmacro __using__(_) do\n    quote do\n      @type t :: term\n      @type c0 :: t()\n      @type c1 :: u()\n    end\n  end\nend",
+            "lib/q.ex",
+        )
+        caller("defmodule A do\n  use Q\n  @type u :: atom\nend", "lib/a.ex")
+        caller("defmodule B do\n  @type u :: pid\n  use Q\nend", "lib/b.ex")
+        caller("defmodule C do\nend", "lib/c.ex")
+
+        assertMatches("Partial Elixir\\.[AB]\\.t/0 q\\.ex: @type t :: term", localTypesIn(file, "@type c0 :: t()"))
+        assertEquals(
+            "Partial Elixir.A.u/0 a.ex: @type u :: atom | Elixir.B.u/0 b.ex: @type u :: pid",
+            localTypesIn(file, "@type c1 :: u()"),
+        )
+    }
+
+    fun testAnUnqualifiedTypeInAQuoteNoModuleInjectsIsOnlyABuiltinOne() {
+        addOtpErts(module, myFixture.testRootDisposable)
+        val file = caller(
+            "defmodule Q do\n  @type u :: term\n  defmacro m do\n    quote do\n      @type c0 :: u()\n      @type c1 :: integer()\n    end\n  end\nend",
+            "lib/q.ex",
+        )
+
+        assertEquals("Partial", localTypesIn(file, "@type c0 :: u()"))
+        assertEquals("Partial erlang.integer/0 erlang.beam", localTypesIn(file, "@type c1 :: integer()"))
+    }
+
+    fun testAnUnqualifiedTypeInNoModuleIsNotKnown() {
+        val file = caller("@type c :: nope()", "lib/t.ex")
+
+        assertEquals("Partial", localTypesIn(file, "@type c :: nope()"))
+    }
+
+    fun testWithNoSdkAnUnqualifiedTypeIsWhereItsModuleWritesIt() {
+        val file = caller(
+            "defmodule Outer do\n  @type t :: term\n  defmodule T do\n    @type a :: term\n    @type c0 :: a()\n    @type c1 :: t()\n  end\nend",
+            "lib/t.ex",
+        )
+        ModuleRootModificationUtil.setModuleSdk(module, null)
+
+        assertEquals("Partial Elixir.Outer.T.a/0 t.ex: @type a :: term", localTypesIn(file, "@type c0 :: a()"))
+        assertEquals("Partial", localTypesIn(file, "@type c1 :: t()"))
+    }
+
+    fun testWithNoSdkABuiltinTypeIsErlangsInALibrary() {
+        addOtpErts(module, myFixture.testRootDisposable)
+        val file = caller(
+            "defmodule T do\n  @type list :: term\n  @type c0 :: integer()\n  @type c1 :: list()\n  defmacro m do\n    quote do\n      @type c2 :: atom()\n    end\n  end\nend",
+            "lib/t.ex",
+        )
+        ModuleRootModificationUtil.setModuleSdk(module, null)
+
+        assertEquals("Partial erlang.integer/0 erlang.beam", localTypesIn(file, "@type c0 :: integer()"))
+        assertEquals("Partial Elixir.T.list/0 t.ex: @type list :: term", localTypesIn(file, "@type c1 :: list()"))
+        assertEquals("Partial erlang.atom/0 erlang.beam", localTypesIn(file, "@type c2 :: atom()"))
+    }
+
+    /** As in a commit's diff, where another module has an Erlang of its own. */
+    fun testWithNoSdkABuiltinTypeInADiffsCopyIsItsModulesErlangs() {
+        addOtpErts(module, myFixture.testRootDisposable)
+        val file = caller("defmodule T do\n  @type c :: integer()\nend", "lib/t.ex")
+        val erts = FileUtil.createTempDirectory("erts", null)
+        legBeam("erlang")!!.copyTo(File(erts, "erlang.beam"))
+        WalkTestSupport.addLibrary(project, newModule("other") {}, myFixture.testRootDisposable, "other-erts", erts)
+        ModuleRootModificationUtil.setModuleSdk(module, null)
+
+        assertEquals("Partial erlang.integer/0 erlang.beam", localTypesIn(file, "@type c :: integer()"))
+        assertEquals("Partial erlang.integer/0 erlang.beam", localTypesIn(diffCopyOf(file), "@type c :: integer()"))
+    }
+
+    fun testWithNoSdkWhileIndexingABuiltinTypeIsNotKnown() {
+        addOtpErts(module, myFixture.testRootDisposable)
+        val file = caller("defmodule T do\n  @type c :: integer()\nend", "lib/t.ex")
+        ModuleRootModificationUtil.setModuleSdk(module, null)
+
+        assertEquals(
+            "Partial",
+            DumbModeTestUtils.computeInDumbModeSynchronously<String>(project) { localTypesIn(file, "@type c :: integer()") },
+        )
+    }
+
+    /** On the EDT, which may not expand. */
+    fun testABuiltinTypeInAFileNotExpandedYetIsNotKnown() {
+        addOtpErts(module, myFixture.testRootDisposable)
+        val file = caller("defmodule T do\n  @type c :: integer()\nend", "lib/t.ex")
+
+        assertEquals("Partial", underTheAssertionKey(myFixture.testRootDisposable) { localTypesIn(file, "@type c :: integer()") })
+    }
+
+    fun testWhileIndexingAnUnqualifiedTypeIsNotKnown() {
+        val file = caller("defmodule T do\n  @type a :: term\n  @type c :: a()\nend", "lib/t.ex")
+
+        assertEquals(
+            "Partial",
+            DumbModeTestUtils.computeInDumbModeSynchronously<String>(project) { localTypesIn(file, "@type c :: a()") },
+        )
+    }
+
+    /** As a link in a `@moduledoc` names a type. */
+    fun testTheTypesNamedFromAModuleAreItsOwn() {
+        val file = caller("defmodule Outer do\n  @type a :: term\n  defmodule T do\n    @type b :: term\n  end\nend", "lib/t.ex")
+        val (nested) = modulars(file, "defmodule T")
+
+        assertEquals("Known", localTypesAt(nested, "a"))
+        assertEquals("Known Elixir.Outer.T.b/0 t.ex: @type b :: term", localTypesAt(nested, "b"))
+    }
+
+    /** As a link in a `.beam`'s documentation names a type. */
+    fun testTheTypesNamedFromABeamAreItsModules() {
+        addOtpErts(module, myFixture.testRootDisposable)
+        val string = read { NameIndex.modulars(project, GlobalSearchScope.allScope(project), "String").single() }
+
+        assertEquals("Known Elixir.String.t/0 Elixir.String.beam", localTypesAt(string, "t"))
+        assertEquals("Known erlang.integer/0 erlang.beam", localTypesAt(string, "integer"))
+        assertEquals("Known", localTypesAt(string, "nope"))
+    }
+
     /** Takes `erlang.beam` out of the SDK, whose OTP `ebin`s may hold it. */
     private fun removeErlang() {
         WriteAction.runAndWait<Throwable> {
@@ -399,6 +608,9 @@ class ModuleTypesTest : LegSdkFixtureTestCase() {
 
         return read { render(source.localTypes(unqualified, unqualified.functionName()!!, unqualified.resolvedFinalArity())) }
     }
+
+    /** The expander's answer to [name]`()` where [at] is, as [localTypesIn] gives one. */
+    private fun localTypesAt(at: PsiElement, name: String): String = read { render(ExpanderSource.localTypes(at, name, 0)) }
 
     /** Whether [types] are all known, then each find. */
     private fun render(types: ModuleTypes): String {

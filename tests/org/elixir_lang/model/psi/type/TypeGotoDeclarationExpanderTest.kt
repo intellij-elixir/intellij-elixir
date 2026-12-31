@@ -229,6 +229,34 @@ class TypeGotoDeclarationExpanderTest : LegSdkFixtureTestCase() {
         assertEquals("caller.ex: @type t :: term", typeTargets("@type a :: <caret>t()"))
     }
 
+    fun testATypeAMacroOtherThanAUseWritesIsTheTargetInItsModule() {
+        caller("defmodule Q do\n  defmacro types do\n    quote do\n      @type t :: term\n    end\n  end\nend", "lib/q.ex")
+        caller("defmodule U do\n  require Q\n  Q.types()\n  @type a :: t()\nend")
+
+        assertEquals("q.ex: @type t :: term", typeTargets("@type a :: <caret>t()"))
+    }
+
+    /** Elixir's answer: a nested module doesn't have the types of the module around it. */
+    fun testATypeOnlyTheEnclosingModuleDefinesHasNoTargetInTheNestedOne() {
+        caller("defmodule Outer do\n  @type t :: term\n  defmodule Nested do\n    @type a :: t()\n  end\nend")
+
+        assertEquals("none", typeTargets("@type a :: <caret>t()"))
+    }
+
+    fun testATypeNamedInAQuoteIsThatOfTheModuleTheQuoteIsInjectedInto() {
+        caller(using("Q", "@type a :: u()"))
+        caller("defmodule U do\n  use Q\n  @type u :: atom\nend", "lib/u.ex")
+
+        assertEquals("u.ex: @type u :: atom", typeTargets("@type a :: <caret>u()"))
+    }
+
+    /** The macro's own module isn't where the quoted code is compiled. */
+    fun testATypeNamedInAQuoteNoModuleInjectsHasNoTarget() {
+        caller("defmodule Q do\n  @type u :: atom\n  defmacro __using__(_) do\n    quote do\n      @type a :: u()\n    end\n  end\nend")
+
+        assertEquals("none", typeTargets("@type a :: <caret>u()"))
+    }
+
     fun testATypeBesideAnUnfinishedOneIsTheTarget() {
         caller("defmodule M do\n  @type foo\n  @type bar :: term\nend", "lib/m.ex")
         caller("defmodule C do\n  @type a :: M.bar()\nend")
