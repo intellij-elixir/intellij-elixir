@@ -12,6 +12,7 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Macro
 import org.elixir_lang.expander.isSpecialFormName
 import org.elixir_lang.lowering.TermKind
+import org.elixir_lang.model.psi.variable.VariableSymbol
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.childExpressions
 import org.elixir_lang.psi.impl.enclosingMacroCall
@@ -221,8 +222,9 @@ object Destructure {
 
     /** Each variable but `_` that the parameters [patterns] write more than once, their defaults aside, and how often. */
     private fun repeatedVariables(patterns: List<PsiElement>): Map<String, Int> =
-        patterns
+        patterns.asSequence()
             .flatMap { PsiTreeUtil.collectElementsOfType(withoutDefault(it), UnqualifiedNoArgumentsCall::class.java) }
+            .filter(VariableSymbol::isOccurrence)
             .mapNotNull(::variableName)
             .filter { it != "_" }
             .groupingBy { it }
