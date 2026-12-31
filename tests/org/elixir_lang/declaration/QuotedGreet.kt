@@ -1,6 +1,7 @@
 package org.elixir_lang.declaration
 
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture
+import org.elixir_lang.expander.TypeQualifierShapes.using
 
 /** A `quote` that writes `greet` and a use of it, which `First` and `Second` both inject. */
 internal object QuotedGreet {
@@ -31,15 +32,12 @@ internal object QuotedGreet {
      * [fixture], each injected by the `quote`, which then writes no `greet`.
      */
     fun addSharing(fixture: CodeInsightTestFixture) {
-        fixture.addFileToProject("lib/atoms.ex", injecting("Atoms", "def greet(name) when is_atom(name), do: name"))
-        fixture.addFileToProject("lib/others.ex", injecting("Others", ONE_ARITY))
+        fixture.addFileToProject("lib/atoms.ex", using("Atoms", "def greet(name) when is_atom(name), do: name"))
+        fixture.addFileToProject("lib/others.ex", using("Others", ONE_ARITY))
         for ((module, uses) in listOf("First" to "use Atoms", "Second" to "use Others", "Third" to "use Atoms\n  use Others")) {
             fixture.addFileToProject("lib/${module.lowercase()}.ex", "defmodule $module do\n  use Greets\n  $uses\nend\n")
         }
     }
-
-    private fun injecting(module: String, greet: String): String =
-        "defmodule $module do\n  defmacro __using__(_) do\n    quote do\n      $greet\n    end\n  end\nend\n"
 
     /** The module that writes the `quote`: [greet], and `run/1`, which is [run]. */
     fun quoted(run: String, greet: String = ONE_ARITY): String =

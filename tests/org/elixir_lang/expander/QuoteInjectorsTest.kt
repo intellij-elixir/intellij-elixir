@@ -5,6 +5,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.io.FileUtil
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.beam.BeamLibraryFixture
+import org.elixir_lang.expander.TypeQualifierShapes.using
 import org.elixir_lang.junit.writtenFolder
 import java.io.File
 
@@ -200,10 +201,6 @@ class QuoteInjectorsTest : PlatformTestCase() {
                 "end\n"
     }
 }
-
-/** [module], whose `__using__` quotes [quoted]. */
-internal fun using(module: String, quoted: String): String =
-    "defmodule $module do\n  defmacro __using__(_) do\n    quote do\n      $quoted\n    end\n  end\nend\n"
 
 /** The names of the files [QuoteInjectors.files] gives for [module], sorted. */
 internal fun quoteInjectorFileNames(project: Project, module: String): List<String> =
