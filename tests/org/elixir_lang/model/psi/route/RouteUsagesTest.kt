@@ -549,11 +549,7 @@ class RouteUsagesTest : RouteReferenceTestCase() {
     private fun aliasAndRoutes(router: VirtualFile): String =
         text(router).lines().map(String::trim).filter { it.startsWith("alias") || it.startsWith("get") }.joinToString("\n")
 
-    private fun text(file: VirtualFile): String {
-        myFixture.configureFromExistingVirtualFile(file)
-
-        return myFixture.file.text
-    }
+    private fun text(file: VirtualFile): String = FileDocumentManager.getInstance().getDocument(file)!!.text
 
     private companion object {
         val WEB = Regex("""\bWeb\b""")
