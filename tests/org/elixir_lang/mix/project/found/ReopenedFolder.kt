@@ -19,8 +19,10 @@ import com.intellij.testFramework.runInEdtAndGet
 import com.intellij.testFramework.runInEdtAndWait
 import junit.framework.TestCase.assertEquals
 import junit.framework.TestCase.assertTrue
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.elixir_lang.isElixirModule
+import org.elixir_lang.junit.HANG_LIMIT
 import org.elixir_lang.junit.read
 import org.elixir_lang.junit.settleSdkNotices
 import org.elixir_lang.mix.Project.moduleFilePath
@@ -31,6 +33,7 @@ import org.elixir_lang.mix.project._import.Builder
 import org.elixir_lang.mix.project.fileOpen
 import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.mix.project.mixExsReturning
+import org.elixir_lang.mix.sync.MixSyncTestHelpers.endsWithin
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import java.nio.file.Files
@@ -43,6 +46,7 @@ import kotlin.io.path.invariantSeparatorsPathString
 import kotlin.io.path.readText
 import kotlin.io.path.relativeTo
 import kotlin.io.path.writeText
+import kotlin.time.Duration.Companion.milliseconds
 
 /** The folder [name] in [parent], opened as a project, closed, changed on disk and opened again, as between runs of the IDE. */
 internal class ReopenedFolder(parent: Path, name: String = "work") {
@@ -101,10 +105,13 @@ private fun moduleFilesIn(project: Project): Array<VirtualFile> =
     read { ModuleManager.getInstance(project).modules.mapNotNull { LocalFileSystem.getInstance().findFileByPath(moduleFilePath(it)) } }.toTypedArray()
 
 /** Has the platform read the settings files a refresh found changed now, not 300 ms after the last save or refresh. */
+@Suppress("JetBrainsInternalApiUsage") // Internal and test-only: nothing public says a reading has ended.
 internal fun readSettingsFoundChanged(project: Project) {
-    // Internal and test-only: nothing public says a reading has ended.
-    @Suppress("JetBrainsInternalApiUsage")
-    runBlocking { StoreReloadManager.getInstance(project).reloadChangedStorageFiles() }
+    val settings = StoreReloadManager.getInstance(project)
+    // While a refresh or a save runs, the platform reads nothing and doesn't say so.
+    val unblocked = endsWithin(HANG_LIMIT) { while (settings.isReloadBlocked()) delay(10.milliseconds) }
+    assertTrue("a refresh or a save still holds back the reading of settings files", unblocked)
+    runBlocking { settings.reloadChangedStorageFiles() }
 }
 
 /** Closes [project] with its settings and modules on disk, as an exit of the IDE leaves them. */
