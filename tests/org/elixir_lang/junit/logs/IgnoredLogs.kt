@@ -19,6 +19,8 @@ internal object IgnoredLogs {
     private const val PROJECT_ENTITY_BACKEND_REMOVAL =
         "com.intellij.platform.project.backend.BackendProjectEntitiesStorage.removeProjectEntity"
 
+    private const val INDEX_FLUSH = $$"com.intellij.util.indexing.FileBasedIndexImpl$SimpleFlusher.run"
+
     private const val DUMB_TASK_START = "com.intellij.openapi.project.MergingQueueGuiExecutor.startBackgroundProcess"
 
     private val IGNORED = listOf(
@@ -87,6 +89,13 @@ internal object IgnoredLogs {
         Ignored(
             "#com.intellij.openapi.vfs.impl.local.FileWatcher",
             Regex("""^Missing extension point: com\.intellij\.vfs\.local\.pluggableFileWatcher in container \{}$"""),
+        ),
+        // An earlier real application's index flusher outlives it. A flush that fails under a mock application reports the
+        // rebuild it asks for to the statistics log, which that application can't make.
+        Ignored(
+            "#com.intellij.util.concurrency.SchedulingWrapper",
+            Regex("""\bStatisticsEventLogProvidersHolder has unsatisfied dependency\b"""),
+            frame = INDEX_FLUSH,
         ),
         // Closing Project Structure cancels its error pane's queued refreshes but not a running one, then drops the side
         // panel that refresh repaints, so a refresh running as it closes throws.
