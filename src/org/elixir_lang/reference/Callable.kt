@@ -41,7 +41,6 @@ import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Addition
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.Type
-import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.scope.variable.ArgumentPattern
 import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.psi.scope.variable.Variants
@@ -244,17 +243,15 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
 
         /**
          * Whether [element] is meant to be unused: `_`, or a variable whose name starts with it. A bare `_name` that
-         * nothing binds may call a function, and the name that a definition's head declares is no variable.
+         * nothing binds may call a function.
          */
         @RequiresReadLock
         @Contract(pure = true)
         fun isIgnored(element: PsiElement): Boolean {
             val name = VariableSymbol.variableName(element) ?: return false
 
-            return name.startsWith(IGNORED) && VariableSymbol.isOccurrence(element) && (
-                name == IGNORED || element !is Call ||
-                    DeclaringForm.named(element) == null && (isVariable(element) || isParameter(element))
-                )
+            return name.startsWith(IGNORED) && VariableSymbol.isOccurrence(element) &&
+                (name == IGNORED || element !is Call || isVariable(element) || isParameter(element))
         }
 
         @RequiresReadLock

@@ -41,6 +41,7 @@ import org.elixir_lang.psi.isCalled
 import org.elixir_lang.psi.isModuleAttributeNameElement
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module
+import org.elixir_lang.psi.scope.ancestorTypeSpec
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.psi.scope.variable.MultiResolve
@@ -231,7 +232,7 @@ class VariableSymbol(
          * Whether [element] can be a variable: a bare name, a variable, the receiver of `m[k]` or a key of `quote`'s
          * `bind_quoted:`. A bare name piped into, given a `do` block or captured is a call, `x(v)` or `&x/1`, whatever
          * variable shares its name. So is an option of a bitstring's segment, `<<x::x>>`. The `x` of `@x` is an attribute's
-         * name, and `__MODULE__` is a special form.
+         * name, the `x` of `def x` a function's, and `__MODULE__` is a special form.
          */
         @RequiresReadLock
         fun isOccurrence(element: PsiElement): Boolean =
@@ -241,7 +242,8 @@ class VariableSymbol(
                         !org.elixir_lang.reference.Callable.isBitStreamSegmentOption(element)
                 is ElixirVariable, is UnqualifiedBracketOperation -> true
                 else -> QuoteMacro.isBindQuotedKey(element)
-            } && !isSpecialFormName(variableName(element))
+            } && !isSpecialFormName(variableName(element)) && DeclaringForm.named(element) == null &&
+                element.ancestorTypeSpec() == null
 
         @RequiresReadLock
         fun classify(element: PsiElement): Kind? {
@@ -262,7 +264,7 @@ class VariableSymbol(
 
         @RequiresReadLock
         fun isDeclaration(element: PsiElement): Boolean {
-            if (classify(element) == null || DeclaringForm.named(element) != null) return false
+            if (classify(element) == null) return false
             if (BindingPattern.of(element) != null) return true
             if (BindingPattern.isGuardRead(element) || BindingPattern.isMatchRead(element)) return false
 
