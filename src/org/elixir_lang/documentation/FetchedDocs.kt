@@ -18,10 +18,10 @@ import org.elixir_lang.declaration.StructField
 import org.elixir_lang.declaration.placingCall
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.lowering.AtomName
+import org.elixir_lang.model.psi.callback.BehaviourCallbacks
 import org.elixir_lang.model.psi.callback.Callback
 import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
-import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirAtomKeyword
@@ -366,10 +366,11 @@ internal fun callbackClauses(attribute: AtUnqualifiedNoParenthesesCall<*>): List
     val declared = Callback.fromModuleAttribute(attribute).ifEmpty { return listOf(attribute) }
 
     return enclosingModularMacroCall(attribute)
-        ?.let(CallDefinitionClause::modularChildCalls)
+        ?.let(BehaviourCallbacks::written)
         .orEmpty()
-        .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
-        .filter { Callback.fromModuleAttribute(it) == declared && !inDifferentBranches(it, attribute) }
+        .filter { it.callbacks == declared }
+        .mapNotNull { it.attribute }
+        .filterNot { inDifferentBranches(it, attribute) }
         .ifEmpty { listOf(attribute) }
 }
 

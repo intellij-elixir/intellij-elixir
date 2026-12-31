@@ -1,6 +1,5 @@
 package org.elixir_lang.model.psi.callback
 
-import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.ResolveState
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.declaration.CandidateSource
@@ -8,14 +7,11 @@ import org.elixir_lang.declaration.Capabilities
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.model.psi.function.FunctionSymbol
-import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.ArityInterval
-import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.DefinitionDeclaration
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
-import org.elixir_lang.structure_view.element.Callback as CallbackElement
 
 /**
  * Whether a definition clause implements a `@callback` or `@macrocallback`, decided here and nowhere else.
@@ -33,27 +29,16 @@ internal object CallbackImplementation {
     fun implementedCallbacks(clause: Call, within: Call = clause): List<Callback> {
         val signatures = FunctionSymbol.arityClauses(clause).mapNotNull(Signature::of)
         if (signatures.isEmpty()) return emptyList()
-        val callbacks = mutableListOf<Callback>()
 
-        val behaviourModules = sourceFor(Feature.BEHAVIOURS).behaviours(within)
+        return sourceFor(Feature.BEHAVIOURS).behaviours(within)
+            .asSequence()
             .flatMap { ModuleResolver.resolvePreferred(it.from, it.name, incompleteCode = false, inScope = false) }
-            .map { it.element }
+            .mapNotNull { it.element as? Call }
             .distinct()
-
-        for (behaviourModule in behaviourModules) {
-            ProgressManager.checkCanceled()
-            if (behaviourModule !is Call) continue
-            CallDefinitionClause.modularChildCalls(behaviourModule)
-                .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
-                .filter { CallbackElement.`is`(it) }
-                .forEach { attribute ->
-                    ProgressManager.checkCanceled()
-                    Callback.fromModuleAttribute(attribute)
-                        .filterTo(callbacks) { callback -> signatures.any { it.matches(callback) } }
-                }
-        }
-
-        return callbacks
+            .flatMap(BehaviourCallbacks::written)
+            .flatMap(BehaviourCallbacks.Entry::callbacks)
+            .filter { callback -> signatures.any { it.matches(callback) } }
+            .toList()
     }
 
     /** Whether [clause] itself implements [callback]. */

@@ -65,7 +65,6 @@ import org.elixir_lang.declaration.Visible
 import org.elixir_lang.declaration.WrittenName
 import org.elixir_lang.declaration.importedArities
 import org.elixir_lang.declaration.admits
-import org.elixir_lang.declaration.declaresEntry
 import org.elixir_lang.declaration.atWritten
 import org.elixir_lang.declaration.atHeldArities
 import org.elixir_lang.declaration.heldArities
@@ -91,6 +90,7 @@ import org.elixir_lang.lowering.Lowering
 import org.elixir_lang.mix.TestFinder
 import org.elixir_lang.model.psi.config.KeyAtom
 import org.elixir_lang.model.psi.config.Keys
+import org.elixir_lang.model.psi.callback.BehaviourCallbacks
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.type.TypeBuiltins
 import org.elixir_lang.psi.Alias
@@ -312,26 +312,15 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         }
 
     /**
-     * The `@callback`s and `@macrocallback`s of [name], or of every name where it is `null`, that the source attached
-     * to [located] writes for [module], each declared at its `@callback`, and kept only where the `.beam`'s
-     * `behaviour_info(:callbacks)` lists it, so a module that is no behaviour has none; with no source attached, a
-     * [Uncertain.MODULE] gap, as the `.beam`'s aren't read.
+     * The callbacks [BehaviourCallbacks] gives of [name], or of every name where it is `null`, for [module], which
+     * [located]'s `.beam` holds, each declared at its `@callback`; with no source attached, a [Uncertain.MODULE] gap.
      */
     private fun callbacks(at: At, located: ProjectModules.Located.Compiled, module: String, name: String?): List<Defined> {
-        val source = located.source ?: return at.gap(Uncertain.MODULE)
         val indexName = Module.indexName(module)
-        val compiledWith = when (val behaviour = (located.exports as? ModuleExports.Present)?.behaviour) {
-            ModuleExports.Behaviour.None -> emptyList()
-            is ModuleExports.Behaviour.Callbacks -> behaviour.declared
-            ModuleExports.Behaviour.Unreadable, null -> null
-        }
-        if (compiledWith?.isEmpty() == true) return emptyList()
 
-        return NameIndex.callbacks(source, indexName).named(name)
-            .filter { head ->
-                compiledWith == null || compiledWith.any { head.declaration.declaresEntry(it.nameArity, it.macro) }
-            }
-            .map { head -> Defined(head.declaration, head.call, head.call, indexName, null) }
+        return BehaviourCallbacks.of(located, module, name)
+            ?.map { Defined(it.declaration, it.element, it.element, indexName, null) }
+            ?: at.gap(Uncertain.MODULE)
     }
 
     /**
