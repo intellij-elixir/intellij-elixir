@@ -15,7 +15,7 @@ defmodule Zzyzzzyzy.MessageController do
               conn |> put_status(:precondition_failed) |> json(%{error: "Incorrect input"})
           end
         else
-          conn |> hu<caret>
+          hu<caret>
         end
       _no_auth_token ->
         conn |> handle_unauthorized

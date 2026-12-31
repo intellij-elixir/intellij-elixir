@@ -12,6 +12,7 @@ import org.elixir_lang.expander.callsAFunction
 import org.elixir_lang.heex.TemplateBindings
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
+import org.elixir_lang.model.psi.variable.VariableSymbol
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.ModuleAttribute.isNonReferencing
 import org.elixir_lang.psi.call.Call
@@ -28,7 +29,6 @@ import org.elixir_lang.psi.scope.variable.ArgumentPattern
 import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.psi.stub.type.call.Stub.isModular
 import org.elixir_lang.reference.Callable.Companion.isBitStreamSegmentOption
-import org.elixir_lang.reference.Callable.Companion.isVariable
 import org.elixir_lang.reference.Callable.Companion.variableUseScope
 import org.jetbrains.annotations.Contract
 
@@ -100,8 +100,9 @@ object UseScopeImpl {
         val useScope: SearchScope
 
         if (isBitStreamSegmentOption(name)) {
-            // Bit Stream Segment Options aren't variables, so no use scope
             useScope = LocalSearchScope.EMPTY
+        } else if (VariableSymbol.classify(name) == null) {
+            useScope = name.moduleWithDependentsScope()
         } else if (BindingPattern.of(name) != null) {
             var ancestor: PsiElement = name.parent
 
@@ -143,11 +144,8 @@ object UseScopeImpl {
             }
 
             useScope = LocalSearchScope(ancestor)
-        } else if (isVariable(name)) {
-            useScope = variableUseScope(name)
         } else {
-            // if the type of callable isn't known, fallback to default scope
-            useScope = name.moduleWithDependentsScope()
+            useScope = variableUseScope(name)
         }
 
         return useScope
