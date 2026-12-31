@@ -336,6 +336,16 @@ class DirectiveExpanderTest : ExpanderTestCase() {
             }
         }
 
+    fun testImportOnlySigilsOfAnUnclassifiedSigilNameRaisesFrom1_17To1_20() {
+        for (version in listOf("1.17.0-rc.0", "1.20.0-rc.4")) {
+            val level = ElixirLanguageLevel.of(version)
+            val run = Run(level, ExpansionObserver.NONE, exports, structs, NO_APP_ENV)
+            val forms = lower("import Sig, only: :sigils", level)
+
+            assertTrue(version, Expander.expand(forms, ExState.empty(level), Env.empty(level, NO_KERNEL), run).raised)
+        }
+    }
+
     fun testImportOnlySigilsExceptWithoutAnEarlierImportIsUnportedFrom1_17To1_20() =
         assertLevels("import Sig, only: :sigils, except: []", UNCLASSIFIED_SIGIL_LEVELS) {
             when {

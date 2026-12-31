@@ -1003,10 +1003,10 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
 
     /** A module that stopped may have run code after the stop that changed the directory a later module reads. */
     fun testTheWorkingDirectoryAfterAStoppedModuleIsUnknown() {
-        val code = "defmodule A do\n  quote(location: :other, do: 1)\nend\n$CWD_MODULE"
+        val code = "defmodule A do\n  [~D[2024-01-01 C]]\nend\n$CWD_MODULE"
 
         assertEquals(
-            "top expanded\nmodule Elixir.A stopped `quote(location: :other, do: 1)` []\nmodule Elixir.B stopped `$CWD_NAME` []",
+            "top expanded\nmodule Elixir.A stopped `~D[2024-01-01 C]` []\nmodule Elixir.B stopped `$CWD_NAME` []",
             file(code, tables = true, run = RunInputs(OS.Linux, FILE, directories = { "/proj" })),
         )
     }

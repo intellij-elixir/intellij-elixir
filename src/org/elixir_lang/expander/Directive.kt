@@ -59,10 +59,10 @@ internal fun expandMultiAlias(call: ElixirAst.Call, state: ExState, env: Env, ru
     val opts = arguments.getOrNull(1)
 
     // `case Rest` has no clause for more arguments.
-    if (arguments.size > 2) return Expansion.Unported(call)
+    if (arguments.size > 2) return Expansion.noClauseFor(call)
 
     when (multiAliasOptionsRaise(opts)) {
-        MultiAliasOptionsRaise.NOT_A_LIST -> return Expansion.Unported(call)
+        MultiAliasOptionsRaise.NOT_A_LIST -> return Expansion.noClauseFor(opts!!, at = call)
         MultiAliasOptionsRaise.AS -> return Expansion.Error("as_in_multi_alias_call", call)
         null -> {}
     }
@@ -73,26 +73,30 @@ internal fun expandMultiAlias(call: ElixirAst.Call, state: ExState, env: Env, ru
         when {
             baseRef is Term.Atom ->
                 mapfold(multi.arguments!!, sb, eb, run) { ref, s, e ->
-                    // `elixir_aliases:concat/1` crashes on a segment that isn't an atom.
-                    val segments = multiAliasSegments(ref)?.map { it ?: return@mapfold Expansion.Unported(ref) }
+                    val segments = multiAliasSegments(ref) { return@mapfold it }
                         ?: return@mapfold Expansion.Error("expected_compile_time_module", call)
                     val module = concat(listOf(baseRef.name) + segments) ?: return@mapfold Expansion.Unported(ref)
 
                     expandDirective(directive, call, ElixirAst.Literal.Atom(ref.meta, module), opts, s, e, run)
                 }
             INVALID_MULTI_ALIAS_BASE_RAISES.isSufficient(run.level) -> Expansion.Error("invalid_alias", call)
-            else -> Expansion.Unported(call)
+            // `elixir_aliases:concat/1` joins a member to a binary, and crashes on any other base.
+            else -> Expansion.Unported(call, raised = baseRef !is Term.Binary && multi.arguments!!.isNotEmpty())
         }
     }
 }
 
 /**
  * The segments a ref of a multi-alias appends to its base, as written: `null` for a ref that is neither an alias nor an
- * atom, and a `null` segment for one that isn't an atom.
+ * atom. [stopped] takes the stop at the first segment that isn't an atom: `elixir_aliases:concat/1` joins a binary, which
+ * isn't ported, and crashes on anything else.
  */
-internal fun multiAliasSegments(ref: ElixirAst): List<String?>? =
+internal inline fun multiAliasSegments(ref: ElixirAst, stopped: (Expansion.Unported) -> Nothing): List<String>? =
     when (ref) {
-        is ElixirAst.Alias -> ref.segments.map { (it as? ElixirAst.Literal.Atom)?.name }
+        is ElixirAst.Alias -> ref.segments.map {
+            (it as? ElixirAst.Literal.Atom)?.name
+                ?: stopped(if (it is ElixirAst.Literal.Binary) Expansion.Unported(ref) else Expansion.noClauseFor(it, at = ref))
+        }
         is ElixirAst.Literal.Atom -> listOf(ref.name)
         else -> null
     }
@@ -136,7 +140,6 @@ internal fun expandDirective(
     val defined = when (val value = metaValue(call.meta, "defined")) {
         null -> null
         is Meta.Value.Atom -> value.name
-        // `lists:keyfind/3` finds it, and no clause takes it.
         else -> return Expansion.Unported(call)
     }
 
@@ -146,6 +149,7 @@ internal fun expandDirective(
 
             when {
                 eRef !is Term.Atom -> Expansion.Error("expected_compile_time_module", call)
+                // Elixir asks `should_warn/3` only of some directives, such as an `alias` that aliases something.
                 crashesShouldWarn(eOpts) -> Expansion.Unported(call)
                 else -> {
                     val module = eRef.name
@@ -650,7 +654,7 @@ internal fun multiAliased(
     val base = moduleOf(multiAliasBase(multi), table, level, enclosing) ?: return null
 
     return multi.arguments!!.map { ref ->
-        val segments = multiAliasSegments(ref)?.map { it ?: return null } ?: return null
+        val segments = multiAliasSegments(ref) { return null } ?: return null
 
         concat(listOf(base) + segments) ?: return null
     }
@@ -755,14 +759,15 @@ private inline fun import(
         filter is Import.Filter.Invalid -> return Expansion.Error(filter.error.atom, call)
         legacy && options.except.hasDuplicate() -> return Expansion.Error("duplicated_import", call)
         // From 1.17 `filter_sigils(InfoCallback(functions))` crashes; the legs before aren't ported.
-        selector == Import.Filter.Selector.SIGILS && !exports.hasInfo -> return Expansion.Unported(call)
+        selector == Import.Filter.Selector.SIGILS && !exports.hasInfo ->
+            return Expansion.Unported(call, raised = IMPORT_ONLY_MACROS_WITHOUT_INFO.isSufficient(level))
         // `calculate_except` reads the exports, and so crashes on such a name, only without `except:` or a prior entry.
         selector == Import.Filter.Selector.SIGILS &&
             DIGITS_IN_SIGIL_NAMES.isSufficient(level) &&
             !SIGIL_FILTER_TOLERATES_ANY_NAME.isSufficient(level) &&
             listOf(priorFunctions to exports.functions, priorMacros to exports.macros).any { (prior, exported) ->
                 (options.except == null || prior == null) && exported.any(::isUnclassifiedSigil)
-            } -> return Expansion.Unported(call)
+            } -> return Expansion.Unported(call, raised = true)
     }
 
     val exported = Import.Imports(functions.toSet(), exports.macros.toSet())

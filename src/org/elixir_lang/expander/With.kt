@@ -126,7 +126,6 @@ private fun unexpectedOption(node: ElixirAst, left: List<ElixirAst>): Expansion?
     return if (first is ElixirAst.Tuple && first.elements.size == 2) {
         Expansion.Error("unexpected_option", node)
     } else {
-        // Elixir has no clause for it.
-        Expansion.Unported(first)
+        Expansion.noClauseFor(first)
     }
 }

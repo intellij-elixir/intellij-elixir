@@ -1336,12 +1336,12 @@ internal fun compilePending(run: Run): Walked {
         val ended = values.outcome(pending.site, raw, ordered, stepping.known).stoppingAt(stopsAt)
 
         // Nothing after a raise at a statement runs, whether or not Elixir raised where the file stopped before it.
-        if (raw is Expansion.Error && statement) {
+        if (raw?.raised == true && statement) {
             endedAt = stopped ?: ended
 
             return stepping.ended(raw)
         }
-        if (ended is Expansion.Unported || ended is Expansion.Opaque) stopped = stopped ?: ended
+        if (ended?.stopWithoutRaise == true) stopped = stopped ?: ended
 
         return stepping.stepped()
     }

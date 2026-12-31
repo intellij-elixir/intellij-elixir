@@ -122,7 +122,7 @@ internal object LoadedModules {
      * where its run went on to the end. A module after where the run [ended][FileExpansion.endsRun] is never compiled.
      */
     private fun stoppedShort(file: FileExpansion): Boolean =
-        file.modules.any(::skips) || !file.endsRun && (file.top is Expansion.Unported || file.top is Expansion.Opaque)
+        file.modules.any(::skips) || !file.endsRun && file.top.stopWithoutRaise
 
     /**
      * Whether [result]'s run, or a nested module's, may have skipped a module Elixir compiled: an expansion stopped, the

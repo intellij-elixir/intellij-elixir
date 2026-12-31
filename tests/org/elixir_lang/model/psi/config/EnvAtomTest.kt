@@ -63,7 +63,7 @@ class EnvAtomTest : PlatformTestCase() {
 
     fun testKeyInsideAnUnportedFormGivesNull() {
         val key = key(
-            "defmodule MyApp.Worker do\n  def repo do\n    quote(location: :other, do: Application.get_env(:my_app, MyApp.Repo))\n  end\nend\n",
+            "defmodule MyApp.Worker do\n  def repo do\n    defstruct(env: Application.get_env(:my_app, MyApp.Repo))\n  end\nend\n",
         )
 
         assertNull(KeyAtom.of(key))
@@ -73,7 +73,7 @@ class EnvAtomTest : PlatformTestCase() {
         val key = key(
             "defmodule MyApp.Worker do\n  require Logger\n\n" +
                 "  def repo, do: Logger.info(inspect(Application.get_env(:my_app, __MODULE__)))\n\n" +
-                "  quote(location: :other, do: :ok)\nend\n",
+                "  ~D[2024-01-01 C]\nend\n",
         )
 
         assertEquals("Elixir.MyApp.Worker", KeyAtom.of(key))

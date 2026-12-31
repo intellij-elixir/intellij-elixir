@@ -179,7 +179,7 @@ internal fun clause(
 
     val arrow = clause as ElixirAst.Call
     val (args, body) = arrow.arguments!!
-    val elements = (args as? ElixirAst.ListNode)?.elements ?: return Expansion.Unported(args)
+    val elements = (args as? ElixirAst.ListNode)?.elements ?: return Expansion.noClauseFor(args)
 
     return head(arrow, elements, state, env).thenAst { s, e, _, headAst ->
         Expander.expand(body, s, e, run).thenAst { bodyState, bodyEnv, value, bodyAst ->
@@ -445,9 +445,8 @@ private inline fun options(
     }
 
     return mapfold(options.elements, state, env, run) { option, s, _ ->
-        // Elixir has no clause for an option that isn't a pair.
         if (option !is ElixirAst.Tuple || option.elements.size != 2) {
-            Expansion.Unported(option)
+            Expansion.noClauseFor(option)
         } else {
             expand(keyOf(option), option.elements[1], s).thenAst { os, oe, value, ast ->
                 Expansion.Expanded(os, oe, value, run.ast {
@@ -497,7 +496,7 @@ private fun underscoreInCond(node: ElixirAst, options: ElixirAst): Expansion? {
         ?.elements
         ?: return null
     // `lists:last([])` raises.
-    val last = clauses.lastOrNull() ?: return Expansion.Unported(node)
+    val last = clauses.lastOrNull() ?: return Expansion.noClauseFor(node)
     val args = (last as? ElixirAst.Call)?.takeIf { isCall(it, "->", 2) }?.arguments?.first() as? ElixirAst.ListNode
 
     return if (args?.elements?.singleOrNull()?.let(::isUnderscore) == true) {

@@ -12,11 +12,10 @@ internal fun expandFn(node: ElixirAst.Call, state: ExState, env: Env, run: Run):
     val fnHead: HeadExpansion = { arrow, args, headState, headEnv -> head(arrow, args, headState, headEnv, run) }
 
     return mapfold(clauses, state, env, run) { each, s, _ ->
-        val args = (each as? ElixirAst.Call)?.arguments?.takeIf { it.size == 2 }?.first() as? ElixirAst.ListNode
+        val args = (each as? ElixirAst.Call)?.arguments?.takeIf { it.size == 2 }?.first()
 
         when {
-            // Elixir has no clause for it.
-            args == null -> Expansion.Unported(each)
+            args !is ElixirAst.ListNode -> Expansion.noClauseFor(args ?: each)
             args.elements.any { isNamedCall(it, "\\\\") } -> Expansion.Error("defaults_in_args", node)
             else -> clauseFrom(node, fnHead, each, s, env, run)
         }

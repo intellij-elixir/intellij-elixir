@@ -5,6 +5,8 @@ import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.openapi.application.ReadAction
 import org.elixir_lang.NameArity
 import org.elixir_lang.language_level.ElixirLanguageFeature.CACHE_ENV_IN_ELIXIR_MODULE
+import org.elixir_lang.language_level.ElixirLanguageFeature.IMPORT_ONLY_MACROS_WITHOUT_INFO
+import org.elixir_lang.language_level.ElixirLanguageFeature.INVALID_MULTI_ALIAS_BASE_RAISES
 import org.elixir_lang.language_level.ElixirLanguageFeature.MODULE_DELETE_DEFINITION
 import org.elixir_lang.lowering.Lowering
 import org.elixir_lang.psi.ElixirFile
@@ -476,6 +478,54 @@ class LoadedModulesTest : ProbeTestCase() {
         assertEquals(
             listOf("Absent", "Absent"),
             loadings("defmodule FA do\n  1.f()\nend\ndefmodule x do\nend\ndefmodule FC do\nend", "FA", "FC"),
+        )
+    }
+
+    /** So is a raise at a form no clause of Elixir's takes, though the expander doesn't model it. */
+    fun testARaiseAtAFormElixirHasNoClauseForLeavesEveryModuleAfterItAbsent() {
+        val forms = listOf(
+            "cond do: []",
+            "try([:oops, do: 1])",
+            "with(x <- 1, [1, do: x])",
+            "alias Foo.{A}, [], []",
+            "require Foo.{A}, :x",
+            "x = []\nalias Foo.{A}, x",
+            "alias Foo.{__MODULE__.B}",
+            "x = 1\nalias x.{A}",
+            "use Foo.{__MODULE__.B}",
+            "x = 1\nuse x.{A}",
+            "use <<255>>.{A}",
+            "defmodule T do\n  defdelegate f(), to: List, append_first: true\nend",
+            "quote(location: :oops, do: 1)",
+            "fn quote(unquote: 1, do: a) -> 1 end",
+            "~c(\\xFF)",
+            "import :lists, only: :sigils".takeIf { IMPORT_ONLY_MACROS_WITHOUT_INFO.isSufficient(legLevel()) },
+        )
+
+        assertEquals(
+            forms.filterNotNull().joinToString("\n") { "$it: [Absent]" },
+            forms.filterNotNull().joinToString("\n") { "$it: ${loadings("$it\ndefmodule FC do\nend", "FC")}" },
+        )
+    }
+
+    /** Elixir goes on from `warn: 1` where a directive aliases nothing, so a module after it may be loaded. */
+    fun testAModuleAfterAWarnOptionThatIsNotABooleanIsUnreadable() {
+        for (form in listOf("alias Foo, warn: 1", "alias Foo.Bar, warn: 1")) {
+            assertEquals(form, listOf("Unreadable"), loadings("$form\ndefmodule FC do\nend", "FC"))
+        }
+    }
+
+    /** Elixir may compile each of these, though the expander stops at it, so a module after it is never `Absent`. */
+    fun testAModuleAfterAStopAtAFormElixirMayCompileIsNotAbsent() {
+        val binaryBases = listOf("alias \"Foo\".{A}", "import \"Foo\".{A}", "alias ~s(Foo).{A}")
+            .filterNot { INVALID_MULTI_ALIAS_BASE_RAISES.isSufficient(legLevel()) }
+        val attributes = listOf("(!true)", "(not true)", "{}", "{1}", "%{}", "<<1>>").map { "defmodule T do\n  @$it\nend" }
+        val expected = (listOf("alias Foo.{\"a\".B}", "use Foo.{\"a\".B}") + binaryBases).associateWith { "Unreadable" } +
+            attributes.associateWith { "Present" }
+
+        assertEquals(
+            expected.entries.joinToString("\n") { (form, loading) -> "$form: [$loading]" },
+            expected.keys.joinToString("\n") { "$it: ${loadings("$it\ndefmodule FC do\nend", "FC")}" },
         )
     }
 

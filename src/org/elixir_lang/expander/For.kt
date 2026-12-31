@@ -155,8 +155,7 @@ private fun validateOptions(node: ElixirAst, options: List<ElixirAst>, expanded:
                     else -> return unknownStop(uniq, valueOf(option)) ?: Expansion.Error("for_invalid_uniq", node)
                 }
             "reduce" -> reduce = true
-            // Elixir has no clause for it.
-            else -> return Expansion.Unported(option)
+            else -> return Expansion.noClauseFor(option)
         }
     }
 

@@ -321,7 +321,7 @@ class EnvIndexTest : PlatformTestCase() {
 
     fun testAtReachedIsNullInsideAStoppedNode() {
         val inputs = inputs("1.20.4")
-        val file = file("reached_inside_stopped.ex", "defmodule A do\n  def go do\n    quote(location: :other, do: B.f())\n  end\nend\n")
+        val file = file("reached_inside_stopped.ex", "defmodule A do\n  def go do\n    defstruct(a: B.f())\n  end\nend\n")
 
         assertNull(holder.indexed(file, inputs).envs.atReached(call(file, "B.f()").textRange))
     }
@@ -496,8 +496,8 @@ class EnvIndexTest : PlatformTestCase() {
     private companion object {
         val MODULE_DEFINING = setOf("defmodule", "defimpl", "defprotocol")
 
-        /** Stops in its body: Elixir raises there, so nothing will port it as a success. */
-        const val S = "defmodule S do\n  quote(location: :other, do: 1)\nend"
+        /** Stops in its body, at a sigil in a calendar the expander can't run. */
+        const val S = "defmodule S do\n  ~D[2024-01-01 C]\nend"
         const val V = "defmodule V do\n  defmacro __using__(_) do\n    quote do\n      import Integer\n    end\n  end\nend"
     }
 }

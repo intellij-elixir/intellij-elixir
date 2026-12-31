@@ -263,7 +263,7 @@ private class Delegates(private val node: ElixirAst.Call, private val env: Env, 
         if (guarded) return Head.Unread
 
         // `tl([])` raises.
-        if (rotate && parameters.isEmpty()) return Head.Unread
+        if (rotate && parameters.isEmpty()) return Head.Raises("Elixir.ArgumentError")
 
         val calls = if (rotate) parameters.drop(1) + parameters.first() else parameters
 
