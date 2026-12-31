@@ -288,6 +288,18 @@ class UndeclaredSiblingTest : UndeclaredSiblingTestCase() {
         assertNoReport()
     }
 
+    fun testNoReportWhereTheDepsTailIsUnread() {
+        umbrella(mixExs("checkout", "[{:jason, \"~> 1.4\"} | Other.deps()]"))
+
+        assertNoReport()
+    }
+
+    fun testNoReportWhereTheDepsAreJoinedToUnreadOnes() {
+        umbrella(mixExs("checkout", "[{:jason, \"~> 1.4\"}] ++ Other.deps()"))
+
+        assertNoReport()
+    }
+
     /** The umbrella, with an app `pricing` whose `elixirc_paths:` can't be read. */
     private fun pricingWithUnreadPaths() {
         umbrella(apps = mapOf("pricing" to "[]"))

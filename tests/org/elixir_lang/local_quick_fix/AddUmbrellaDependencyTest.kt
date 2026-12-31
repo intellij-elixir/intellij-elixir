@@ -102,6 +102,12 @@ class AddUmbrellaDependencyTest : UndeclaredSiblingTestCase() {
         assertOnlyTheReason()
     }
 
+    fun testNoFixWhereTheDepsHaveATail() {
+        umbrella(mixExs("checkout", "[{:jason, \"~> 1.4\"} | [{:plug, \"~> 1.0\"}]]"))
+
+        assertOnlyTheReason()
+    }
+
     fun testNoFixWhereDepsHasTwoClauses() {
         umbrella(
             mixExsWith(

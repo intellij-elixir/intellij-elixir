@@ -343,9 +343,37 @@ class DepsTest : PlatformTestCase() {
         )
     }
 
+    /** Elixir reads `[a | rest]` as `[a] ++ rest`. */
+    fun testADepsListWrittenWithATailHasTheTailsDepsToo() {
+        assertDeclaredAndGathered(
+            setOf("foo", "bar"),
+            projectWith("deps()", "defp deps, do: [{:foo, path: \"foo\"} | extra()]\n\ndefp extra, do: [{:bar, \"~> 1.0\"}]"),
+        )
+    }
+
     fun testDepsJoiningAnUndefinedFunctionAreUnread() {
         assertUnread(projectWith("deps() ++ extra()", "defp deps, do: [{:foo, \"~> 1.0\"}]"))
     }
+
+    fun testADepsListWithAnUnreadTailGathersItsOwnDeps() =
+        assertUnreadAndGathered(
+            setOf("foo", "bar"),
+            projectWith("deps([])", "defp deps(rest), do: [{:foo, path: \"foo\"}, {:bar, \"~> 1.0\"} | rest]"),
+        )
+
+    fun testDepsJoinedToAnotherModulesAreGathered() {
+        val deps = "defp deps, do: [{:foo, \"~> 1.0\"}]"
+
+        assertUnreadAndGathered(setOf("foo"), projectWith("deps() ++ Other.deps()", deps))
+        assertUnreadAndGathered(setOf("foo"), projectWith("Other.deps() ++ deps()", deps))
+    }
+
+    /** `extra/0` is read, and what it returns isn't. */
+    fun testDepsJoinedToAFunctionThatReturnsAnUnreadListAreGathered() =
+        assertUnreadAndGathered(
+            setOf("foo"),
+            projectWith("deps() ++ extra()", "defp deps, do: [{:foo, \"~> 1.0\"}]\n\ndefp extra, do: fetch()"),
+        )
 
     fun testAnInlineDepsListIsDeclaredAndGathered() {
         assertDeclaredAndGathered(setOf("foo"), "def project, do: [deps: [{:foo, \"~> 1.0\"}]]")
@@ -893,6 +921,12 @@ class DepsTest : PlatformTestCase() {
 
     fun testAnUnreadableInUmbrellaIsUnknown() = assertUnfetchedUnknown("defp deps, do: [{:a, in_umbrella: flag()}]")
 
+    fun testUnfetchedDepsBesideAListThatCantBeReadAreUnknown() {
+        assertUnfetchedUnknown("defp deps, do: [{:a, path: \"a\"} | Other.deps()]")
+        assertUnfetchedUnknown("defp deps, do: [{:a, path: \"a\"}] ++ Other.deps()")
+        assertUnfetchedUnknown("defp deps, do: Other.deps() ++ [{:a, path: \"a\"}]")
+    }
+
     /** Mix takes `{app, opts}` for any list, so options that can't be read may place the dep anywhere. */
     fun testOptionsThatCantBeReadAreUnknown() = assertUnfetchedUnknown("defp deps, do: [{:a, a_opts()}]\n\ndefp a_opts, do: [path: \"x\"]")
 
@@ -1024,6 +1058,12 @@ class DepsTest : PlatformTestCase() {
     }
 
     private fun assertUnread(body: String) = assertEquals(ProjectKeywords.Reading.Unknown, declared(body))
+
+    /** That [body] is [assertUnread] and the watcher gathers [expected] from it. */
+    private fun assertUnreadAndGathered(expected: Set<String>, body: String) {
+        assertUnread(body)
+        assertEquals(expected, gatheredApps(body))
+    }
 
     /** That [body] is [assertUnread] and the watcher gathers nothing from it. */
     private fun assertUnreadAndNoneGathered(body: String) {

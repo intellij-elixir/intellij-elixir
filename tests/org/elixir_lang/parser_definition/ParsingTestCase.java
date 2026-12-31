@@ -49,10 +49,7 @@ public abstract class ParsingTestCase extends com.intellij.testFramework.Parsing
      * resolves to when no Elixir SDK is configured.
      *
      * <p>The override is installed either way, and has to be: skipping it sends
-     * {@code ElixirLanguageLevelResolver.languageLevelFor} into the module model, and this fixture's mock
-     * project has no {@code ProjectFileIndex} for {@code ModuleUtilCore.findModuleForPsiElement} to
-     * find, so every test in this hierarchy dies on a {@code @NotNull} assertion naming neither
-     * Elixir nor the language level.
+     * {@code ElixirLanguageLevelResolver.languageLevelFor} into the module model.
      */
     @Override
     protected void setUp() throws Exception {

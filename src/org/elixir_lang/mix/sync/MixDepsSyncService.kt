@@ -2,6 +2,7 @@ package org.elixir_lang.mix.sync
 
 import com.google.common.annotations.VisibleForTesting
 import com.intellij.diagnostic.dumpCoroutines
+import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.module.Module
@@ -87,6 +88,14 @@ class MixDepsSyncService(private val project: Project, private val cs: Coroutine
 
     /** How many saves [saveOnceDrained] started are still running, for [awaitIdle]. */
     private val saving = MutableStateFlow(0)
+
+    /**
+     * Whether a whole sync has taken back the module dependencies 25.0.0-pre-7 wrote for `path:` deps in this project. Once
+     * one has, such an entry is the user's own.
+     */
+    internal var tookBackModuleDeps: Boolean
+        get() = PropertiesComponent.getInstance(project).getBoolean(TOOK_BACK_MODULE_DEPS)
+        set(value) = PropertiesComponent.getInstance(project).setValue(TOOK_BACK_MODULE_DEPS, value)
 
     // ------------------------------------------------------------------
     // Flow + debounce
@@ -309,6 +318,7 @@ class MixDepsSyncService(private val project: Project, private val cs: Coroutine
             } ?: ApplyStats(0, 0)
         }
 
+        if (!project.isDisposed && tookBackEveryModuleDep(syncPlan, applyStats)) tookBackModuleDeps = true
         if (applyStats.librariesChanged > 0 || applyStats.modulesChanged > 0) saveOnceDrained()
 
         LOG.debug(
@@ -363,6 +373,7 @@ class MixDepsSyncService(private val project: Project, private val cs: Coroutine
 
     companion object {
         private const val DEBOUNCE_MS: Long = 250
+        private const val TOOK_BACK_MODULE_DEPS = "elixir.mix.path.deps.module.dependencies.taken.back"
         internal val LOG = logger<MixDepsSyncService>()
     }
 }
@@ -504,7 +515,6 @@ internal interface ScopedDepLibrary {
     val legacyLibraryNames: List<String>
         get() = listOfNotNull(depName.takeIf { it != libraryName }, previousLibraryName)
 
-    /** Every name the library may have: [libraryName] and [legacyLibraryNames]. */
     val libraryNames: List<String>
         get() = listOf(libraryName) + legacyLibraryNames
 }
@@ -520,6 +530,9 @@ internal data class ExcludeFolderPlan(
     val folderUrl: String,
 )
 
+/** [names] scoped to the folder above the dep folder's parent, as before 25.0.0-pre-7; [token] is its [contentRootToken]. */
+internal data class OldPathDepNames(val token: String, val names: List<String>)
+
 internal data class LibraryRootsPlan(
     override val contentRootUrl: String,
     override val contentRootToken: String,
@@ -527,6 +540,7 @@ internal data class LibraryRootsPlan(
     val classRootUrls: List<String>,
     val sourceRootUrls: List<String>,
     val excludeFolders: List<ExcludeFolderPlan>,
+    val oldPathDepNames: OldPathDepNames? = null,
 ) : ScopedDepLibrary
 
 internal data class ModuleDepsPlan(
@@ -534,6 +548,8 @@ internal data class ModuleDepsPlan(
     val moduleDeps: Set<String>,
     val libraryDeps: Set<String>,
     val externalLibraryPlans: List<LibraryRootsPlan>,
+    /** The modules 25.0.0-pre-7 made this one depend on for a `path:` dep that is now a library. */
+    val formerModuleDeps: Set<String> = emptySet(),
 )
 
 internal data class SyncPlan(
@@ -542,6 +558,10 @@ internal data class SyncPlan(
     val libraryPlans: List<LibraryRootsPlan> = emptyList(),
     val modulePlans: List<ModuleDepsPlan> = emptyList(),
     val consolidatedPlans: List<ConsolidatedLibraryPlan> = emptyList(),
+    /** Whether this plans every module and checkout of the project, so that a library it doesn't name is no other's. */
+    val plansEveryModule: Boolean = false,
+    /** Whether the modules' [ModuleDepsPlan.formerModuleDeps] go. */
+    val takesBack: Boolean = false,
 ) {
     val isEmpty: Boolean
         get() = deleteAlls.isEmpty() &&
@@ -550,6 +570,9 @@ internal data class SyncPlan(
             modulePlans.isEmpty() &&
             consolidatedPlans.isEmpty()
 }
+
+/** Whether the sync that applied [syncPlan] with [stats] took back every module dependency there was to take back. */
+internal fun tookBackEveryModuleDep(syncPlan: SyncPlan, stats: ApplyStats): Boolean = syncPlan.takesBack && stats.missedRemovals == 0
 
 /**
  * Desired state for a consolidated protocol library at one content root.
@@ -577,8 +600,7 @@ internal fun isConsolidatedLibraryName(name: String): Boolean =
 
 /**
  * Whether a sync's sweep removes the Mix library [name]: named without a root, consolidated for a root not in
- * [contentRootTokens], or named after a current root's absolute URL, as before tokens went relative. An external `path:`
- * dep is scoped to its directory's grandparent, never a content root, so other names are not swept by root.
+ * [contentRootTokens], or named after a current root's absolute URL, as before tokens went relative.
  */
 internal fun isSweptMixLibraryName(
     name: String,
@@ -595,9 +617,9 @@ internal fun isSweptMixLibraryName(
 }
 
 /**
- * The tokens of the content roots the VFS holds now. A library scoped to any other token, such as an external `path:`
- * dep's, an umbrella's whose root was left out at import, or one under a content root that is deleted or cannot be
- * read, keeps its roots.
+ * The tokens of the content roots the VFS holds now. A library scoped to any other token, such as an
+ * umbrella's whose root was left out at import, or one under a content root that is deleted or cannot be read, keeps its
+ * roots.
  */
 @RequiresReadLock
 internal fun liveContentRootTokens(project: Project, systemIndependentBasePath: String?): Set<String> =

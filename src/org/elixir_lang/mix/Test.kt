@@ -17,7 +17,7 @@ import org.elixir_lang.psi.ElixirList
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
-import org.elixir_lang.psi.impl.elements
+import org.elixir_lang.psi.impl.completeElements
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.capture.NonNumeric
 import org.elixir_lang.psi.operation.capture.strippedOperand
@@ -117,7 +117,7 @@ object Test {
      * This is something that we might be able to improve in the future.
      */
     private fun interpretLoadFilters(list: ElixirList): List<String>? {
-        val suffixes = list.elements().map(::interpretLoadFilter)
+        val suffixes = list.completeElements()?.map(::interpretLoadFilter) ?: return null
 
         return if (suffixes.isNotEmpty() && suffixes.all { it != null }) suffixes.filterNotNull() else null
     }

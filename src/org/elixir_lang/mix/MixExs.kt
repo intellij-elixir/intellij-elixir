@@ -95,7 +95,7 @@ object MixExs {
         }
         val builders = Umbrellas.projectsBuildingIn(project, owner).ifEmpty { return null }
         val app = builtApp(file, env)
-        val builder = builders.singleOrNull { builder -> app != null && builder.findChild(Project.MIX_EXS)?.let { app(it, project) } == app }
+        val builder = builders.singleOrNull { builder -> app != null && builder != owner && Dep.builtAppOf(builder) { app(it, project) } == app }
             ?: owner
 
         return builder.findChild(Project.MIX_EXS)

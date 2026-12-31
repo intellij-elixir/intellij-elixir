@@ -22,6 +22,7 @@ import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Facet
 import org.elixir_lang.facet.FacetModels
+import org.elixir_lang.reference.resolver.moduleOf
 import org.elixir_lang.sdk.ProcessOutput.isSmallIde
 
 /**
@@ -132,7 +133,7 @@ object ElixirSdkLookup {
     }
 
     /**
-     * [ModuleUtilCore.findModuleForPsiElement], or for a file or directory under the roots of an SDK a facet names,
+     * [moduleOf], or for a file or directory under the roots of an SDK a facet names,
      * the module the platform would pick from those whose facet names it. Those roots come from no library entity,
      * which the platform maps a library file to its modules by.
      */
@@ -141,7 +142,7 @@ object ElixirSdkLookup {
         // A file on disk is asked as its directory: the platform's branch for a file calls its getContext.
         val asked = (element as? PsiFile)?.takeUnless { it.virtualFile == null || it.virtualFile is VirtualFileWindow }
             ?.containingDirectory ?: element
-        ModuleUtilCore.findModuleForPsiElement(asked)?.let { return it }
+        moduleOf(asked)?.let { return it }
         if (element !is PsiFileSystemItem || (asked is PsiFile && asked.context != null)) return null
 
         val file = element.virtualFile ?: return null

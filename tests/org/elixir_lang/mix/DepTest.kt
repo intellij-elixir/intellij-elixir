@@ -218,11 +218,12 @@ class DepTest : PlatformTestCase() {
         assertEquals(Dep.Type.LIBRARY, deps.single()?.type)
     }
 
-    /** A dependency's `in_umbrella:` dep is an app of that dependency's umbrella, never a module of this project. */
-    fun testAnInUmbrellaDepOfADepIsDropped() {
+    /** A dependency's `in_umbrella:` dep is an app beside it in its umbrella, never a module of this project. */
+    fun testAnInUmbrellaDepOfADepIsItsSibling() {
         val (deps, _) = depsFrom("{:a, in_umbrella: true}", isDependency = true)
 
-        assertNull(deps.single())
+        assertEquals(Dep("a", "../a", fetched = false), deps.single())
+        assertEquals(Dep.Type.LIBRARY, deps.single()?.type)
     }
 
     /** `Mix.SCM.Path` takes a written `path:` before `in_umbrella:`, so a dependency's dep is fetched from it. */
@@ -422,6 +423,13 @@ class DepTest : PlatformTestCase() {
         val (deps, _) = depsFrom("{:d, \"~> 1.0\", only: :test}", isDependency = true)
 
         assertNull("The single-atom `only:` form must drop the dep too", deps.single())
+    }
+
+    /** What a tail adds isn't read, and it could hold `:prod`. */
+    fun testDepOfADepIsKeptWhenOnlyHasATail() {
+        val (deps, _) = depsFrom("{:d, \"~> 1.0\", only: [:test | envs()]}", isDependency = true)
+
+        assertEquals("deps/d", deps.single()?.path)
     }
 
     fun testOptionalDepOfADepIsDropped() {

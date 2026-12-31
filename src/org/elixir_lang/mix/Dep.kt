@@ -7,6 +7,7 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.psi.*
+import org.elixir_lang.psi.impl.completeElements
 import org.elixir_lang.psi.impl.completeKeywordEntries
 import org.elixir_lang.psi.impl.elements
 import org.elixir_lang.psi.impl.quotedAtomValue
@@ -174,10 +175,8 @@ data class Dep(val application: String, val path: String, val fetched: Boolean, 
 
             return when {
                 hasGitScm -> Dep(application, listOfNotNull("deps/$application", sparse, subdir).joinToString("/"), fetched = true)
-                // An `in_umbrella:` dep of a dependency is an app of *that* umbrella, never a module
-                // of this project, so only a written `path:` wires it here.
-                inUmbrella && isDependency -> path?.let { Dep(application, it, fetched = false) }
-                inUmbrella -> Dep(application, path ?: "../$application", fetched = false, Type.MODULE)
+                inUmbrella ->
+                    Dep(application, path ?: "../$application", fetched = false, if (isDependency) Type.LIBRARY else Type.MODULE)
                 else -> Dep(application, path ?: "deps/$application", fetched = path == null)
             }
         }
@@ -193,7 +192,7 @@ data class Dep(val application: String, val path: String, val fetched: Boolean, 
             when (keywordValue) {
                 is ElixirAtom -> keywordValue.name?.let { listOf(it) }
                 is ElixirList ->
-                    keywordValue.elements().map { element ->
+                    keywordValue.completeElements()?.map { element ->
                         (element as? ElixirAtom)?.name ?: return null
                     }
                 else -> null

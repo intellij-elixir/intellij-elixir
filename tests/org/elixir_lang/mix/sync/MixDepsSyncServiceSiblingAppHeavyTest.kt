@@ -126,7 +126,7 @@ class MixDepsSyncServiceSiblingAppHeavyTest : HeavyTestCase() {
                 .map { it.moduleName }
         }).executeSynchronously()
 
-    /** Only the apps are content roots, so the umbrella's dep libraries keep their roots, as an external dep's do. */
+    /** Only the apps are content roots, so the umbrella's dep libraries keep their roots. */
     fun testAnUmbrellaDepsDanglingRootIsLeftAlone() {
         val name = scopedDepLibraryName(contentRootToken(project, umbrellaVf.url), "gone_dep")
         val danglingRoot = "${umbrellaVf.url}/_build/dev/lib/gone_dep/ebin"

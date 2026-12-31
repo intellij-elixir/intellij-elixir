@@ -1,6 +1,5 @@
 package org.elixir_lang.debugger
 
-import com.intellij.openapi.module.ModuleUtilCore
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiManager
@@ -15,6 +14,7 @@ import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.mix.MixExs
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.impl.getModuleNames
+import org.elixir_lang.reference.resolver.moduleOf
 import org.elixir_lang.run.ensureWorkingDirectory
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.wsl.effectiveOS
@@ -36,7 +36,7 @@ internal fun breakpointModuleNames(project: Project, file: VirtualFile, offset: 
  */
 @RequiresReadLock
 private fun templateModuleNames(project: Project, psiFile: org.elixir_lang.eex.File, file: VirtualFile): Set<String> {
-    val module = ModuleUtilCore.findModuleForPsiElement(psiFile)
+    val module = moduleOf(psiFile)
     val mixExs = MixExs.compiling(file, project)
     val directory = MixExs.folder(mixExs, ensureWorkingDirectory(project, module))
     val os = effectiveOS(ElixirSdkLookup.mostSpecificSdk(psiFile)?.homePath)

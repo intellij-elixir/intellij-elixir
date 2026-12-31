@@ -46,6 +46,8 @@ internal data class LibraryRoots(val classUrls: List<String>, val sourceUrls: Li
  * is no longer a content root and naming a library that will not exist once the plan is applied.  Of the removed
  * libraries' entries, only a dep's scoped to a current root that is its own deps project stays, as the placeholder a
  * re-fetch fills.
+ *
+ * [removeModuleDeps] is the entries the module has for its plan's [ModuleDepsPlan.formerModuleDeps].
  */
 internal data class ModuleWriteOp(
     val moduleName: String,
@@ -55,6 +57,7 @@ internal data class ModuleWriteOp(
     val addInvalidLibraryDeps: Set<String>,
     val addExcludeFolderUrls: List<String>,
     val removeStaleLibraryDeps: Set<String> = emptySet(),
+    val removeModuleDeps: Set<String> = emptySet(),
 )
 
 /**
@@ -71,9 +74,8 @@ internal data class WritePlan(
     val libraryWriteOps: List<LibraryWriteOp>,
     /** Names of libraries to create as empty placeholders (declared deps not yet fetched). */
     val placeholderLibraries: Set<String>,
-    /** Per-module order-entry and exclude-folder additions. */
     val moduleWriteOps: List<ModuleWriteOp>,
-    /** Legacy unscoped library names to remove when scoped replacements are created. */
+    /** The names older versions gave libraries this plan names otherwise, to remove. */
     val legacyLibrariesToRemove: List<String>,
 ) {
     val isEmpty: Boolean
@@ -95,9 +97,8 @@ internal data class WritePlan(
  * The diff computation handles:
  * - Delete candidates (DeleteAll / DeleteOne) matched against the table snapshot.
  * - Per-library root diffs (add / remove class and source roots), skipping unchanged libraries.
- * - Legacy-cleanup candidates (unscoped libraries superseded by a new scoped name).
+ * - Legacy-cleanup candidates.
  * - Placeholder library names (declared deps not yet fetched; no physical directory).
- * - Module order-entry additions (module deps + library deps + exclude folders).
  */
 internal suspend fun buildWritePlan(project: Project, syncPlan: SyncPlan): WritePlan =
     readAction {
@@ -255,6 +256,17 @@ private fun buildWritePlanInCurrentContext(project: Project, syncPlan: SyncPlan)
                 recreateWith = null,
             )
         }
+    }
+
+    // An old name can be another project's library, which only a sync that plans every module can tell.
+    if (syncPlan.plansEveryModule) {
+        val wantedNames = syncPlan.libraryPlans.mapTo(HashSet()) { it.libraryName }
+        syncPlan.modulePlans.flatMapTo(wantedNames) { it.libraryDeps }
+        legacyLibrariesToRemove += syncPlan.libraryPlans.asSequence().mapNotNull { it.oldPathDepNames }
+            .filter { it.token !in projectContentRootTokens }
+            .flatMap { it.names }
+            .distinct()
+            .filter { it !in wantedNames && libSnap[it]?.isKind == true }
     }
 
     // -----------------------------------------------------------------------
@@ -515,7 +527,7 @@ private fun buildWritePlanInCurrentContext(project: Project, syncPlan: SyncPlan)
 
         // An entry scoped to a token that is no longer a content root, whose library will not exist once this plan is
         // applied, can never be wanted again: the root left, or an older version wrote the name in another scheme. One
-        // whose library stays, such as an external `path:` dep's, is still wanted.
+        // whose library stays is still wanted.
         val removeStaleLibraryDeps = LinkedHashSet<String>()
 
         for (entry in rootManager.orderEntries.filterIsInstance<LibraryOrderEntry>()) {
@@ -533,10 +545,11 @@ private fun buildWritePlanInCurrentContext(project: Project, syncPlan: SyncPlan)
             }
         }
 
+        val removeModuleDeps = if (syncPlan.takesBack) modulePlan?.formerModuleDeps.orEmpty() intersect existingModuleDeps else emptySet()
 
         if (addModuleDeps.isNotEmpty() || addInvalidModuleDeps.isNotEmpty() ||
             addLibraryDeps.isNotEmpty() || addInvalidLibraryDeps.isNotEmpty() ||
-            addExcludeFolderUrls.isNotEmpty() || removeStaleLibraryDeps.isNotEmpty()
+            addExcludeFolderUrls.isNotEmpty() || removeStaleLibraryDeps.isNotEmpty() || removeModuleDeps.isNotEmpty()
         ) {
             moduleWriteOps += ModuleWriteOp(
                 moduleName = moduleName,
@@ -546,6 +559,7 @@ private fun buildWritePlanInCurrentContext(project: Project, syncPlan: SyncPlan)
                 addInvalidLibraryDeps = addInvalidLibraryDeps,
                 addExcludeFolderUrls = addExcludeFolderUrls,
                 removeStaleLibraryDeps = removeStaleLibraryDeps,
+                removeModuleDeps = removeModuleDeps,
             )
         }
     }

@@ -117,7 +117,7 @@ internal fun CodeInsightTestFixture.addCompiledCopies(builds: List<String>, sour
 }
 
 /** The `.beam` of each module the leg's Elixir compiles [source] to, as a file named [LIBRARY_SOURCE]. */
-private fun compiledModules(source: String): Map<String, ByteArray> =
+internal fun compiledModules(source: String): Map<String, ByteArray> =
     compiledList(
         """
         modules = Code.compile_string(${elixirString(source)}, "$LIBRARY_SOURCE")

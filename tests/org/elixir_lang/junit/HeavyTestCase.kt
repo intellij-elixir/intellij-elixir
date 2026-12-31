@@ -8,6 +8,7 @@ import com.intellij.openapi.project.getProjectDataPath
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.testFramework.HeavyPlatformTestCase
 import com.intellij.testFramework.IndexingTestUtil
+import com.intellij.testFramework.StartupActivityTestUtil
 import com.intellij.testFramework.common.runAll
 import com.intellij.util.ThrowableRunnable
 import kotlinx.coroutines.CompletableJob
@@ -16,6 +17,7 @@ import kotlinx.coroutines.joinAll
 import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.logs.UnexpectedLogs
 import org.elixir_lang.mix.project.found.stopMakingModules
+import org.elixir_lang.mix.sync.MixSyncTestHelpers.awaitMixDepsSyncs
 import org.elixir_lang.mix.sync.MixSyncTestHelpers.endsWithin
 import org.elixir_lang.util.ElixirCoroutineService
 import kotlin.time.Duration.Companion.seconds
@@ -29,6 +31,10 @@ abstract class HeavyTestCase : HeavyPlatformTestCase() {
         VfsRootAccess.allowRootAccess(testRootDisposable, project.getProjectDataPath("").parent.toString())
         // A project the test opens itself makes them.
         stopMakingModules(project, testRootDisposable)
+        // The sync the project's open asks for would otherwise run while the test lays out its modules.
+        @Suppress("DEPRECATION")
+        StartupActivityTestUtil.waitForProjectActivitiesToComplete(project)
+        awaitMixDepsSyncs(project)
     }
 
     /**

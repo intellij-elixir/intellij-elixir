@@ -146,6 +146,12 @@ class MixTestFileDetectionTest : PlatformTestCase() {
         assertTrue(isTestFile("fn/test/foo_test.exs"))
     }
 
+    fun testLoadFiltersWithATailFallBackToDefault() {
+        mixExs("tail", project = """[app: :tail, test_load_filters: [&String.ends_with?(&1, "_spec.exs") | more()]]""")
+
+        assertTrue(isTestFile("tail/test/foo_test.exs"))
+    }
+
     fun testNoGoverningMixExsFallsBackToDefault() {
         myFixture.tempDirFixture.createFile("orphan/test/foo_test.exs", "")
 

@@ -14,7 +14,9 @@ import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.roots.impl.LibraryScopeCache
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
+import com.intellij.psi.PsiDirectory
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiFileSystemItem
 import com.intellij.psi.search.DelegatingGlobalSearchScope
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
@@ -49,11 +51,24 @@ internal fun effectiveVirtualFile(element: PsiElement): VirtualFile? {
     return recoverLocalFile(backingFile) ?: backingFile
 }
 
-/** The IDE module of [element], or of [virtualFile], its [effectiveVirtualFile], where [element] itself is in none. */
+/**
+ * The IDE module of [element]: for a file or folder in a module's content, that module; else the one the platform gives
+ * it, or that of [virtualFile], its [effectiveVirtualFile] or the folder itself, where that is none.
+ */
 @RequiresReadLock
-internal fun moduleOf(element: PsiElement, virtualFile: VirtualFile? = effectiveVirtualFile(element)): Module? =
-    ModuleUtil.findModuleForPsiElement(element)
-        ?: virtualFile?.let { ModuleUtil.findModuleForFile(it, element.project) }
+internal fun moduleOf(
+    element: PsiElement,
+    virtualFile: VirtualFile? = (element as? PsiDirectory)?.virtualFile ?: effectiveVirtualFile(element),
+): Module? {
+    fun holding() = virtualFile?.let { ModuleUtil.findModuleForFile(it, element.project) }
+
+    // Under a library's root the platform gives a file or folder a module that uses the library, even in another's content.
+    return if (element is PsiFileSystemItem) {
+        holding() ?: ModuleUtil.findModuleForPsiElement(element)
+    } else {
+        ModuleUtil.findModuleForPsiElement(element) ?: holding()
+    }
+}
 
 /**
  * Maps a synthetic diff / VCS [file] back to its real on-disk [VirtualFile], or null when [file] is

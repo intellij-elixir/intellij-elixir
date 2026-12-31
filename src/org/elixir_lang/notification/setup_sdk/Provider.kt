@@ -6,7 +6,6 @@ import com.intellij.openapi.actionSystem.ActionPlaces
 import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileEditor
 import com.intellij.openapi.module.Module
-import com.intellij.openapi.module.ModuleUtilCore
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.text.HtmlChunk
 import com.intellij.openapi.vfs.VirtualFile
@@ -15,6 +14,7 @@ import com.intellij.ui.EditorNotificationPanel
 import com.intellij.ui.EditorNotificationProvider
 import org.elixir_lang.ElixirFileType
 import org.elixir_lang.ElixirLanguage
+import org.elixir_lang.reference.resolver.moduleOf
 import org.elixir_lang.sdk.choice.SdkChoice
 import org.elixir_lang.sdk.condition.Notice
 import org.elixir_lang.sdk.condition.ProjectSdkAnswer
@@ -51,7 +51,7 @@ internal class Provider : EditorNotificationProvider {
         val psiFile = PsiManager.getInstance(project).findFile(file) ?: return null
         if (psiFile.language !== ElixirLanguage) return null
 
-        val module = ModuleUtilCore.findModuleForPsiElement(psiFile) ?: return null
+        val module = moduleOf(psiFile) ?: return null
         if (!SdkConditions.covers(module)) return null
         val condition = SdkConditions.of(module)
         val latest = project.service<ProjectSdkConditions>().latest.value

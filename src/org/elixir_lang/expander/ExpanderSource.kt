@@ -6,11 +6,13 @@ import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.util.TextRange
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiCompiledElement
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
 import com.intellij.psi.ResolveState
+import com.intellij.psi.StubBasedPsiElement
 import com.intellij.psi.SyntaxTraverser
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.stubs.StubIndex
@@ -134,10 +136,13 @@ import org.elixir_lang.psi.operation.Operation
 import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
+import org.elixir_lang.psi.stub.call.Stubbic
 import org.elixir_lang.psi.stub.index.AllName
 import org.elixir_lang.psi.stub.index.ImplementedProtocolName
 import org.elixir_lang.psi.stub.type.Named
 import org.elixir_lang.psi.stub.type.call.Stub
+import org.elixir_lang.reference.resolver.effectiveVirtualFile
+import org.elixir_lang.reference.resolver.narrowedScope
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.Delegation
 import org.elixir_lang.structure_view.element.Type as TypeElement
@@ -1315,7 +1320,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                 if (startsWithTyped(name, prefix, file)) names.add(name)
                 true
             },
-            file.resolveScope,
+            namesReached(file).scope,
         )
 
         val importable = importableIn(file)
@@ -1411,10 +1416,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         } + compiled
     }
 
-    /**
-     * [defined]'s source definitions and its compiled ones, each in [defined]'s order. A project's module is what is
-     * built from, so it is answered before a library `.beam` of the same name, left over from an older build.
-     */
+    /** [defined]'s source definitions and its compiled ones, each in [defined]'s order. */
     private fun sourceAndCompiled(defined: List<Defined>): Pair<List<Defined>, List<Defined>> =
         defined.partition { it.declaration.declared is Declared.Source }
 
@@ -1955,7 +1957,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             val element = DeclaringForm.writtenName(call, form, head) ?: return@mapNotNull null
             val writes = { defined: Defined -> writes(call, defined, head) }
             val defined = at?.let { ownDefined(it, declaration.name) }.orEmpty().firstOrNull(writes)
-                ?: indexFile?.let { file -> indexed(file, declaration.name).firstOrNull { it.module != null && writes(it) } }
+                ?: indexFile?.let { file -> ownIndexed(file, declaration.name).firstOrNull { it.module != null && writes(it) } }
 
             defined?.let { element to it }
         }
@@ -2280,16 +2282,12 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun bodyDefined(body: Call, named: (String) -> Boolean): List<Defined> {
         val file = indexReadIn(body) ?: return emptyList()
         val written = body.inOriginalFile()
-        val writtenFile = written.containingFile
         val names = NameIndex.of(body).named(null).mapNotNullTo(LinkedHashSet()) { it.declaration.name.takeIf(named) }
 
         return names.flatMap { name ->
             ProgressManager.checkCanceled()
 
-            // Only a definition in the body's file can be in it: no other file's tree is walked.
-            indexed(file, name).filter {
-                it.element.containingFile == writtenFile && enclosingQuoteOrModular(it.element) == written
-            }
+            ownIndexed(file, name).filter { enclosingQuoteOrModular(it.element) == written }
         }
     }
 
@@ -2536,10 +2534,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         }
 
     /**
-     * The name index's definitions of [name] at every arity in [file]'s scope, in each module [wanted] takes, each
-     * [Uncertain.INDEX], for the use's applicability to judge: the public ones, and the private ones of each module [own]
-     * takes, the modules the use is in; none a `quote` writes, which no module holds. Where the use isn't [remote], none
-     * the compilers add, which no `import` brings in.
+     * The name index's definitions of [name] at every arity in [file]'s scope that count for it ([counts]), in each module
+     * [wanted] takes, each [Uncertain.INDEX], for the use's applicability to judge: the public ones, and the private ones
+     * of each module [own] takes, the modules the use is in; none a `quote` writes, which no module holds. Where the use
+     * isn't [remote], none the compilers add, which no `import` brings in.
      */
     private fun indexed(
         file: PsiFile,
@@ -2579,45 +2577,95 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /**
-     * What the name index defines [name] as in [file]'s resolve scope, held on [file] until a tracker of
-     * [ProjectModules.copyTrackers] or any PSI change moves.
+     * The names a file reaches in the name index: in [scope], the one its modules' copies are chosen in. [own] is the file
+     * itself on disk, as a diff's copy of a file is that file.
      */
-    private fun indexed(file: PsiFile, name: String): List<Defined> {
+    private class NamesReached(val scope: GlobalSearchScope, val own: VirtualFile?) {
+        /** What each name asked for so far is defined as, in the copies of its modules that count ([counts]). */
+        val definedByName = ConcurrentHashMap<String, List<Defined>>()
+
+        /** What the file itself defines each name asked for so far as. */
+        val ownByName = ConcurrentHashMap<String, List<Defined>>()
+
+        /** The files each module, by its atom, asked for so far is loaded from. */
+        val loadedFrom = ConcurrentHashMap<String, Set<VirtualFile>>()
+    }
+
+    /** Held on [file] until a tracker of [ProjectModules.copyTrackers] or any PSI change moves. */
+    private fun namesReached(file: PsiFile): NamesReached {
         val project = file.project
-        val byName = CachedValuesManager.getManager(project).getCachedValue(
+
+        return CachedValuesManager.getManager(project).getCachedValue(
             file,
-            indexedByName,
+            namesReached,
             {
                 CachedValueProvider.Result.create(
-                    ConcurrentHashMap<String, List<Defined>>(),
+                    NamesReached(narrowedScope(file, project), effectiveVirtualFile(file)),
                     *ProjectModules.getInstance(project).copyTrackers(),
                     PsiModificationTracker.MODIFICATION_COUNT,
                 )
             },
             false,
         )
+    }
 
-        return byName.getOrPut(name) {
-            Probe.count(Probe.Counter.INDEX_QUERIES, 1)
-            val modules = ProjectModules.getInstance(project)
-            val fromSource = HashMap<String, Boolean>()
+    /** What the name index defines [name] as where [file] reaches it ([NamesReached]), in the copies that count ([counts]). */
+    private fun indexed(file: PsiFile, name: String): List<Defined> {
+        val reached = namesReached(file)
 
-            StubIndex.getElements(AllName.KEY, name, project, file.resolveScope, NamedElement::class.java)
-                .flatMap { element ->
-                    ProgressManager.checkCanceled()
-
-                    indexedDefined(element)
-                }
-                // Elixir loads one copy of a module: where it is the project's source, a library `.beam` of that name, left
-                // over from an older build, defines nothing, whether or not the source lists the name.
-                .filterNot { defined ->
-                    val module = defined.module
-
-                    module != null &&
-                        defined.declaration.declared is Declared.Compiled &&
-                        fromSource.getOrPut(module) { Module.atom(module)?.let { modules.loadsFromSource(file, it) } == true }
-                }
+        return reached.definedByName.getOrPut(name) {
+            // Reading what a source element defines loads its file's tree.
+            queried(reached.scope, file.project, name) { mayCount(file, it) }
+                .filter { defined -> defined.module?.let { counts(file, defined.element, it) } == true }
         }
+    }
+
+    /**
+     * Whether what [element] defines may count for [file] ([counts]), as the stubs of the modules it is written in say;
+     * `true` where its file's tree is loaded.
+     */
+    private fun mayCount(file: PsiFile, element: NamedElement): Boolean {
+        val stub = (element as? StubBasedPsiElement<*>)?.stub ?: return true
+
+        // `getParent` loads the tree, as a definition in a `do` block isn't its module's child there.
+        return generateSequence(stub.parentStub) { it.parentStub }
+            .filterIsInstance<Stubbic>()
+            .flatMap { modular -> Named.modularNames(modular.definition) { modular.canonicalNameSet() } }
+            .any { module -> counts(file, element, module) }
+    }
+
+    /** What the name index defines [name] as in [file] itself, so that no other file's tree is loaded. */
+    private fun ownIndexed(file: PsiFile, name: String): List<Defined> {
+        val reached = namesReached(file)
+
+        return reached.ownByName.getOrPut(name) {
+            queried(GlobalSearchScope.fileScope(file.project, reached.own), file.project, name)
+        }
+    }
+
+    /** What each element the name index holds for [name] in [scope] that [reads] takes defines. */
+    private fun queried(scope: GlobalSearchScope, project: Project, name: String, reads: (NamedElement) -> Boolean = { true }): List<Defined> {
+        Probe.count(Probe.Counter.INDEX_QUERIES, 1)
+
+        return StubIndex.getElements(AllName.KEY, name, project, scope, NamedElement::class.java).flatMap { element ->
+            ProgressManager.checkCanceled()
+
+            if (reads(element)) indexedDefined(element) else emptyList()
+        }
+    }
+
+    /**
+     * Whether what [element] defines in [module] counts for [file]: another file's only where that file is a copy of the
+     * module Elixir loads, as a library's source beside its `.beam`, or its `.beam` beside the project's source, may define
+     * what the copy doesn't.
+     */
+    private fun counts(file: PsiFile, element: PsiElement, module: String): Boolean {
+        val reached = namesReached(file)
+        val definedIn = ProjectModules.fileOf(element.containingFile)
+        if (definedIn == reached.own) return true
+        val atom = Module.atom(module) ?: return true
+
+        return definedIn in reached.loadedFrom.getOrPut(atom) { ProjectModules.getInstance(file.project).loadedFrom(file, atom) }
     }
 
     /**
@@ -2697,13 +2745,12 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val (source, compiled) = sourceAndCompiled(indexed)
         val surviving = source.filterTo(HashSet()) { functions.add(it.function) }
         // Only a definition of the same name in the same module overlaps one.
-        val project = (known.filter { it.declaration.declared is Declared.Source } + surviving)
+        val written = (known.filter { it.declaration.declared is Declared.Source } + surviving)
             .groupBy { it.module to it.declaration.name }
-        // The project's definition of a function survives a library `.beam`'s that takes any of the arities it does,
-        // and each is answered where the index lists it.
+        // A function written once with defaults is several in a `.beam`, one for each arity it takes.
         compiled.filterTo(surviving) { defined ->
             functions.add(defined.function) &&
-                project[defined.module to defined.declaration.name].orEmpty().none { own -> own.overlaps(defined) }
+                written[defined.module to defined.declaration.name].orEmpty().none { own -> own.overlaps(defined) }
         }
 
         return indexed.filter { it in surviving }
@@ -3382,7 +3429,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         /** Empties what [file] holds of the name index's finds by name, as completion's copy of a file holds none. */
         @TestOnly
-        fun forgetIndexed(file: PsiFile) = file.putUserData(indexedByName, null)
+        fun forgetIndexed(file: PsiFile) = file.putUserData(namesReached, null)
     }
 
     /** How a value reads another module's copies and a `.beam`'s mirror, which the use's own file's expansion doesn't hold. */
@@ -3463,10 +3510,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /** The computing value, which every feature but navigation reads: it expands each copy and builds each mirror it reaches. */
     companion object : ExpanderSource(Computing) {
-        /** Per the cached value's holder, the [indexed] finds of each name, shared by both values. */
-        private val indexedByName = Key.create<CachedValue<ConcurrentHashMap<String, List<Defined>>>>(
-            "org.elixir_lang.expander.ExpanderSource.indexed",
-        )
+        /** Per file, its [NamesReached], shared by both values. */
+        private val namesReached = Key.create<CachedValue<NamesReached>>("org.elixir_lang.expander.ExpanderSource.namesReached")
 
         /** Per `.beam` file, the [compiledModule] lookup of each module name, shared by both values. */
         private val modularsByModule = Key.create<CachedValue<ConcurrentHashMap<String, Set<PsiElement>>>>(

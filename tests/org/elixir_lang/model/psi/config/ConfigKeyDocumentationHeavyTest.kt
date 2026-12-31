@@ -30,6 +30,10 @@ import org.elixir_lang.settings.ElixirExperimentalSettings
  * declines.
  */
 class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
+    /** With `/` on Windows too, as in the paths shown. */
+    private val fixtureFolder: String
+        get() = FileUtil.toSystemIndependentName(myFixture.tempDirPath)
+
     override fun setUpSdk(sdk: Sdk) {
         enableExpander(myFixture.testRootDisposable)
     }
@@ -279,7 +283,7 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
 
         val shown = popupText(myFixture.quickDocumentationAtCaret(project).orEmpty(), fromFixture = false)
 
-        assertEquals("${myFixture.tempDirPath}/config/config.exs:3", shown.lines()[1])
+        assertEquals("$fixtureFolder/config/config.exs:3", shown.lines()[1])
     }
 
     fun testWithTheExpanderOff() {
@@ -699,7 +703,7 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
 
     /** The text of the documentation that the link labelled [label] in [html], the page at the caret, opens. */
     private fun followed(html: String, label: String): String {
-        val folder = Regex.escape("${myFixture.tempDirPath}/")
+        val folder = Regex.escape("$fixtureFolder/")
         val found = Regex("""<a href="([^"]*)">(?:$folder)?${Regex.escape(label)}</a>""").find(html)
         val link = checkNotNull(found) { "no link `$label` in:\n${popupText(html)}" }.groupValues[1]
 
@@ -714,7 +718,7 @@ class ConfigKeyDocumentationHeavyTest : LegSdkFixtureTestCase() {
         StringUtil.unescapeXmlEntities(
             html.replace(Regex("</?(tr|td|p|pre|div|br)[^>]*>"), "\n").replace(Regex("<[^>]*>"), ""),
         ).lines().map(String::trim).filter(String::isNotEmpty).joinToString("\n")
-            .let { if (fromFixture) it.replace("${myFixture.tempDirPath}/", "") else it }
+            .let { if (fromFixture) it.replace("$fixtureFolder/", "") else it }
 
     private companion object {
         const val READS = "lib/my_app.ex"
