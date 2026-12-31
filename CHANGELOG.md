@@ -22,6 +22,8 @@
 
 ### Enhancements
 
+- [#5301](https://github.com/intellij-elixir/intellij-elixir/pull/5301) [@sh41](https://github.com/sh41)
+  - **Quick Documentation on an application config key, at a read such as `Application.get_env(:my_app, :key)` or on its `config` line, lists the lines that set it; with "Run the expander" on, it also shows the value your config files give it in `dev`, `test`, `prod` and your own environments, such as `staging`.** Refs [#5249](https://github.com/intellij-elixir/intellij-elixir/issues/5249).
 - [#5285](https://github.com/intellij-elixir/intellij-elixir/pull/5285) [@sh41](https://github.com/sh41)
   - **The New Project, New Module, Mix import and Project from Existing Sources wizards ask for Elixir SDKs with the rows of "Choose Elixir SDK", "Use mise" included, and set a new project's SDK, preselecting the newest Elixir SDK that works.** Refs [#5040](https://github.com/intellij-elixir/intellij-elixir/issues/5040).
 - [#5269](https://github.com/intellij-elixir/intellij-elixir/pull/5269) [@sh41](https://github.com/sh41)
@@ -436,6 +438,10 @@
 
 ### Bug Fixes
 
+- [#5301](https://github.com/intellij-elixir/intellij-elixir/pull/5301) [@sh41](https://github.com/sh41)
+  - **A `put_env` or `get_all_env` call that is the only statement of a block, or is inside a call written without parentheses, as in `IO.inspect Application.get_all_env(:my_app)`, is no longer overlooked, so Find Usages of a config key lists such an `Application.get_all_env`.** Refs [#5249](https://github.com/intellij-elixir/intellij-elixir/issues/5249).
+  - **The location beside a keyword key, as in Go to Declaration on a LiveView assign, gives the file from the project folder, so in an umbrella it says which app the key is in, and a key on a file's first line is no longer shown at line -1.** Refs [#5249](https://github.com/intellij-elixir/intellij-elixir/issues/5249).
+  - **Go to Declaration on an application config key gives each line's file from the project folder, not only its name, so two apps' `config.exs` read apart.** Refs [#5249](https://github.com/intellij-elixir/intellij-elixir/issues/5249).
 - [#5298](https://github.com/intellij-elixir/intellij-elixir/pull/5298) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, Quick Documentation on the action of a Phoenix controller's route, as `:home` in `get "/", PageController, :home`, shows the documentation of the function it runs.** Refs [#5048](https://github.com/intellij-elixir/intellij-elixir/issues/5048).
   - **`test/support` is marked as a test folder where `mix.exs` writes `defp elixirc_paths(:test = env)`.** Refs [#5048](https://github.com/intellij-elixir/intellij-elixir/issues/5048).
