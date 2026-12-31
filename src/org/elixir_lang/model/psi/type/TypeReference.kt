@@ -36,13 +36,15 @@ class TypeReference(
 
     companion object {
         /**
-         * Resolves [call] to the [TypeSymbol]s of the types it names, each once: for a qualified [call], those [source]
-         * finds in the module it holds; for any other, the `@type`/`@typep`/`@opaque`s in scope, a decompiled
+         * Resolves [call] to the [TypeSymbol]s of the types it names, each once, none for a label: for a qualified [call],
+         * those [source] finds in the module it holds; for any other, the `@type`/`@typep`/`@opaque`s in scope, a decompiled
          * [BeamTypeDefinition]'s as its
          * [navigationElement][com.intellij.psi.PsiElement.getNavigationElement], the decompiled `.beam` mirror's `@type`.
          */
         @RequiresReadLock
         fun resolveSymbols(call: Call, source: CandidateSource): List<TypeSymbol> {
+            if (isNamedTypeLabel(call)) return emptyList()
+
             if (call is Qualified) {
                 val name = call.functionName() ?: return emptyList()
 

@@ -13,7 +13,7 @@ import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.ElixirAccessExpression
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
-import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Operation
 import org.elixir_lang.psi.operation.Type as TypeOperation
 import org.elixir_lang.psi.scope.ancestorTypeSpec
@@ -58,9 +58,9 @@ internal fun isTypeNameUsage(call: Call): Boolean {
  * function call such as `a` in a `convert(a)` spec head is a genuine parameter-type usage.
  */
 @RequiresReadLock
-private fun isNamedTypeLabel(call: Call): Boolean {
+internal fun isNamedTypeLabel(call: Call): Boolean {
     val typeOperation = PsiTreeUtil.getParentOfType(call, TypeOperation::class.java) ?: return false
-    return typeOperation.leftOperand()?.stripAccessExpression() === call
+    return typeOperation.leftOperand()?.stripAccessExpressionAndParentheses() === call
 }
 
 /**

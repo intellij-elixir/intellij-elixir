@@ -7,6 +7,7 @@ import org.elixir_lang.code_insight.psiUsagesAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.code_insight.searchTargetsAtCaret
 import org.elixir_lang.code_insight.usageViewUsagesAtCaret
+import org.elixir_lang.declaration.eachExpanderSetting
 
 class TypeFindUsagesTest : PlatformTestCase() {
     override fun getTestDataPath(): String = "testData/org/elixir_lang/model/psi/type"
@@ -82,6 +83,19 @@ class TypeFindUsagesTest : PlatformTestCase() {
             "defmodule M do\n  @type unquote(:u)() :: integer\n  @spec f() :: u()\n  def f, do: 1\nend\n",
             myFixture.editor.document.text
         )
+    }
+
+    /** The label of `name :: type` names no type. */
+    fun testALabelIsNoUseOfTheTypeOfItsName() = eachExpanderSetting(testRootDisposable) { setting ->
+        for (label in listOf("my_id", "(my_id)")) {
+            val code = "defmodule M do\n  @type %s :: integer\n  @spec go($label :: %s()) :: %s()\nend\n"
+
+            myFixture.configureByText("m.ex", code.format("<caret>my_id", "my_id", "my_id"))
+            assertEquals("$setting $label", 2, myFixture.nonDeclarationUsageCountAtCaret(project))
+
+            myFixture.renameTargetAtCaret("renamed")
+            myFixture.checkResult(code.format("renamed", "renamed", "renamed"))
+        }
     }
 
     private fun nonDeclarationUsageCount(vararg files: String): Int {
