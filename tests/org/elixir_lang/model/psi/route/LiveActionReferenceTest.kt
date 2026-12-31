@@ -69,6 +69,11 @@ class LiveActionReferenceTest : RouteReferenceTestCase() {
                 def mount(:not_mounted_at_router, _session, socket), do: {:ok, socket}
                 def mount(_params, _session, socket), do: {:ok, socket}
             """),
+            Triple("default", "", """
+                def mount(params, session, socket, mode \\ :live)
+                def mount(_params, _session, socket, :embedded), do: {:ok, socket}
+                def mount(%{"tab" => tab}, _session, socket, :live), do: {:ok, assign(socket, tab: tab)}
+            """),
             Triple("none", "", """
                 def render(assigns), do: assigns
             """),
@@ -94,10 +99,11 @@ class LiveActionReferenceTest : RouteReferenceTestCase() {
                 guard: guard.ex:2, guard.ex:3
                 session: session.ex:2, session.ex:3
                 not-routed: not-routed.ex:3
+                default: default.ex:4
                 none: show usages
                 private: show usages
                 no-body: show usages
-                helper: helper.ex:2
+                helper: helper.ex:3
                 template: template.ex:2
             """,
         )
@@ -201,7 +207,7 @@ class LiveActionReferenceTest : RouteReferenceTestCase() {
                 default: default.ex:4
                 assigns: assigns.ex:3
                 piped: piped.ex:3
-                elsewhere: show usages
+                elsewhere: elsewhere.ex:3
                 remote: show usages
                 no-body: show usages
                 set: show usages

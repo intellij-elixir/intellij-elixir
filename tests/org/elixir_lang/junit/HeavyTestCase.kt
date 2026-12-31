@@ -26,6 +26,7 @@ import kotlin.time.Duration.Companion.seconds
 abstract class HeavyTestCase : HeavyPlatformTestCase() {
     override fun setUp() {
         super.setUp()
+        UnsavedTextOverwrites.failUntil(testRootDisposable)
         // A project's save writes its cache file into its data folder, below this one, and reads it back through VFS.
         // VFS lets tests read the sandbox's system folder through the user home, which on Windows CI it is outside.
         VfsRootAccess.allowRootAccess(testRootDisposable, project.getProjectDataPath("").parent.toString())

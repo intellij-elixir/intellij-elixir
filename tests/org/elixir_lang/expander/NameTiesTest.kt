@@ -127,16 +127,16 @@ class NameTiesTest : NamedAtomTestCase() {
     private fun assertTied(file: VirtualFile?, expected: String) {
         if (file == null) return
 
-        val names = read {
+        val expansion = read {
             val psi = PsiManager.getInstance(project).findFile(file) as ElixirFile
 
-            ProjectModules.getInstance(project).indexed(psi, inputs(psi)).expansion.names
+            ProjectModules.getInstance(project).indexed(psi, inputs(psi)).expansion
         }
         assertRows(expected) { marked ->
             myFixture.caret(file, marked.replace("\\n", "\n"))
             val atom = read { PsiTreeUtil.getParentOfType(myFixture.file.findElementAt(myFixture.caretOffset), ElixirAtom::class.java)!!.textRange }
 
-            names.at(atom).joinToString(", ") { "${it.module.removePrefix("Elixir.")}.${it.name}/${it.arity}" }.ifEmpty { "none" }
+            expansion.calledAt(atom).joinToString(", ") { "${it.module.removePrefix("Elixir.")}.${it.name}/${it.arity}" }.ifEmpty { "none" }
         }
     }
 }

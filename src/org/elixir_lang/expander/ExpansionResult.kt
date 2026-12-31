@@ -1,6 +1,7 @@
 package org.elixir_lang.expander
 
 import com.intellij.openapi.util.TextRange
+import org.elixir_lang.declaration.NamedFunction
 import org.elixir_lang.declaration.RouteArgument
 import org.elixir_lang.lowering.ElixirAst
 
@@ -175,7 +176,6 @@ internal data class ExpansionResult(
  *   modules with `Module.create/3` ([Run.unfollowedCodeRan])
  * @property assumed whether the file's run made an assumption ([Run.assumptions]), so what it defines may differ where
  *   it is compiled for another build
- * @property names the functions the file's run called or applied by a name made from an atom the file writes
  */
 internal data class FileExpansion(
     val top: Expansion,
@@ -183,8 +183,22 @@ internal data class FileExpansion(
     val endsRun: Boolean,
     val unfollowedRan: Boolean,
     val assumed: Boolean,
-    val names: NameTies,
+    private val names: NameTies,
 ) {
+    /** The functions each atom of a route's `pipe_through` names, by its origin, kept once read. */
+    private val piped: Map<TextRange, Set<NamedFunction>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        ProjectModules.results(this)
+            .flatMap { RouteReader.piped(it.routes.orEmpty(), names).entries }
+            .groupingBy { it.key }
+            .fold(emptySet()) { functions, (_, more) -> functions + more }
+    }
+
+    /** The functions the file's run called or applied by a name made from [atom], or from the atom Phoenix read in its place. */
+    fun calledAt(atom: TextRange): Set<NamedFunction> = names.at(atom) + piped[atom].orEmpty()
+
+    /** The functions the file's run captured beside [atom], named [name], paired there with their module. */
+    fun capturedBeside(atom: TextRange, name: String): Set<NamedFunction> = names.beside(atom, name)
+
     /** The result of [module] whose module body holds [range], nested modules included. */
     fun resultAt(module: String, range: TextRange): ExpansionResult? =
         ProjectModules.results(this).firstOrNull { result ->

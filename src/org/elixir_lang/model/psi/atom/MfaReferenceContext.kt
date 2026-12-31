@@ -7,6 +7,7 @@ import com.intellij.psi.util.CachedValuesManager.getCachedValue
 import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.ArityInterval
+import org.elixir_lang.psi.Destructure
 import org.elixir_lang.psi.ElixirAccessExpression
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirList
@@ -111,7 +112,7 @@ private fun ElixirAtom.applyContext(): MfaReferenceContext? {
         ?: return null
     val finalArguments = applyCall.finalArguments() ?: return null
     if (finalArguments.size != 3) return null
-    if (finalArguments[1].stripAccessExpressionAndParentheses() !== this) return null
+    if (Destructure.matched(finalArguments[1]).none { it === this }) return null
 
     val moduleElement = moduleElement(finalArguments[0].stripAccessExpression()) ?: return null
 

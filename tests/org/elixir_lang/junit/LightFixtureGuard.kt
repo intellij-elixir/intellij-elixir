@@ -1,6 +1,7 @@
 package org.elixir_lang.junit
 
 import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.fileEditor.FileEditor
 import com.intellij.openapi.fileEditor.ex.FileEditorManagerEx
 import com.intellij.openapi.module.Module
@@ -36,7 +37,8 @@ internal class LightFixtureGuard {
     fun runBare(runBare: ThrowableRunnable<Throwable>) = UnexpectedLogs.failOnUnexpectedLogs(runBare)
 
     /** Runs after the fixture's set-up; [resetSharedState] runs before the shared state is recorded. */
-    fun setUp(project: Project, module: Module, resetSharedState: () -> Unit = {}) {
+    fun setUp(project: Project, module: Module, testRootDisposable: Disposable, resetSharedState: () -> Unit = {}) {
+        UnsavedTextOverwrites.failUntil(testRootDisposable)
         // A light project's startup activities outlive the test that opens it, and one that reaches the project after
         // that test closes it caches its service's failure for the rest of the fork.
         @Suppress("DEPRECATION")

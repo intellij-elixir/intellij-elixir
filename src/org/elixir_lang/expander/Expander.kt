@@ -479,7 +479,6 @@ internal class Run(
     /** The node each atom and binary the run made was made from. */
     val marks = Marks()
 
-    /** The functions the run called or applied by a name a written atom gave. */
     val names = NameTies()
 
     /**

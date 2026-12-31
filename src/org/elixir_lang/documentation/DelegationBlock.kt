@@ -90,7 +90,7 @@ internal object DelegationBlock {
         val preferred = reached.preferred ?: return null
         val target = preferred.admittedDelegatedTo
             .firstOrNull { it.element == element }
-            ?.takeUnless { preferred.nearestDelegation(it) == reached.delegation }
+            ?.takeUnless { it in preferred.directlyDelegatedTo }
             ?: return passed(preferred)
 
         return preferred.arityPassedTo(target)

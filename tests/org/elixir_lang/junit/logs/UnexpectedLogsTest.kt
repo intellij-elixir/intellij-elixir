@@ -36,6 +36,7 @@ class UnexpectedLogsTest : UnitTestCase() {
         const val DUMB_SERVICE = "$PLATFORM_PROJECT.DumbServiceImpl"
         const val DUMB_SERVICE_CATEGORY = "#$DUMB_SERVICE"
         const val DUMB_TASK_CLOSED = "The task is already closed"
+        const val SCHEDULING_CATEGORY = "#com.intellij.util.concurrency.SchedulingWrapper"
     }
 
     fun testVintage() {
@@ -300,6 +301,16 @@ class UnexpectedLogsTest : UnitTestCase() {
                 null,
             ),
         )
+    }
+
+    fun testAnIndexFlushReportingARebuildInAMockApplicationIsIgnored() {
+        val noStatistics = "com.intellij.internal.statistic.eventLog.StatisticsEventLogProvidersHolder has " +
+            "unsatisfied dependency: interface kotlinx.coroutines.CoroutineScope"
+        val flushing = thrownThrough($$"com.intellij.util.indexing.FileBasedIndexImpl$SimpleFlusher", "run")
+
+        assertTrue(IgnoredLogs.matches(SCHEDULING_CATEGORY, noStatistics, flushing))
+        assertFalse(IgnoredLogs.matches(SCHEDULING_CATEGORY, noStatistics, thrownThrough("org.elixir_lang.Elsewhere", "run")))
+        assertFalse(IgnoredLogs.matches(SCHEDULING_CATEGORY, "elixir index failed", flushing))
     }
 
     private fun thrownThrough(className: String, method: String = "flush"): NullPointerException =

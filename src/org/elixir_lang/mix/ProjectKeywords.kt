@@ -9,8 +9,6 @@ import com.intellij.psi.util.descendants
 import com.intellij.psi.util.descendantsOfType
 import com.intellij.psi.util.parents
 import com.intellij.util.concurrency.annotations.RequiresReadLock
-import org.elixir_lang.NameArity
-import org.elixir_lang.beam.decompiler.ParameterText
 import org.elixir_lang.declaration.branchCandidates
 import org.elixir_lang.expander.LexicalAliases
 import org.elixir_lang.language_level.ElixirLanguageLevel
@@ -33,11 +31,9 @@ import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.bodyIsOwnScope
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.runsInOwnScope
-import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Two
 import org.elixir_lang.psi.scope.variable.ArgumentPattern
 import org.elixir_lang.psi.scope.variable.BindingPattern
-import org.elixir_lang.structure_view.element.CallDefinitionHead
 
 /** What a `mix.exs` file's `project/0` returns, read from its source. */
 object ProjectKeywords {
@@ -315,7 +311,7 @@ object ProjectKeywords {
     /** Whether [call] defines `project/0`. */
     @RequiresReadLock
     private fun isProject(call: Call): Boolean =
-        capabilities(call)?.remoteCallable == true && isDefining(call, NameArity("project", 0))
+        capabilities(call)?.remoteCallable == true && isDefining(call, "project") && FunctionSymbol.takes(call, 0)
 
     /**
      * The values [definition] may return, one for each clause that can give one ([branchCandidates]), read through any
@@ -458,39 +454,30 @@ private fun isMixEnv(argument: PsiElement): Boolean =
  */
 @RequiresReadLock
 private fun chosenEnv(clause: Call, arguments: List<Given>): String? =
-    given(clause, arguments, env = null)
-        ?.let { given -> envs(given).singleOrNull() as? OtpErlangAtom }
+    ArgumentPlaces.of(clause, arguments.size)
+        ?.let { places -> envs(given(clause, places, arguments, env = null)).singleOrNull() as? OtpErlangAtom }
         ?.atomValue()
 
 /** What each parameter of [clause] that is a variable holds where it is called with [arguments] in [env], where that is known. */
 @RequiresReadLock
 private fun parameterValues(clause: Call, arguments: List<Given>, env: String?): Map<String, Given> =
-    Destructure.byVariable(given(clause, arguments, env).orEmpty())
+    Destructure.byVariable(ArgumentPlaces.of(clause, arguments.size)?.let { given(clause, it, arguments, env) }.orEmpty())
         .mapNotNull { (variable, held) -> held.lastOrNull { it != Given.Unknown }?.let { variable to it } }
         .toMap()
 
 /**
- * Each parameter of [clause] with what it is given where it is called with [arguments] in [env], `null` for one not known:
- * its argument, or its default where the call leaves it out. `null` where the defaults don't cover the call.
+ * Each parameter of [clause] with what [places] give it where it is called with [arguments] in [env]: its argument, or
+ * its default where the call leaves it out.
  */
 @RequiresReadLock
-private fun given(clause: Call, arguments: List<Given>, env: String?): List<Pair<PsiElement, Given>>? {
-    val parameters = parameters(CallDefinitionClause.head(clause))
-    if (parameters.size == arguments.size) return parameters.zip(arguments)
-
-    val declared = FunctionSymbol.defaultsClauses(clause).singleOrNull()
-        ?.let(CallDefinitionClause::head)
-        ?.let(CallDefinitionHead::writtenParameters)
-        .orEmpty()
-    val binding = declared.map(PsiElement::getText)
-    if (declared.size != parameters.size || arguments.size !in ParameterText.arities(binding)) return null
-
-    val passed = ParameterText.positionsReaching(binding, arguments.size).zip(arguments).toMap()
-
-    return parameters.mapIndexed { index, parameter ->
-        parameter to (passed[index] ?: argument(default(declared[index]) ?: return null, Known(env, emptyMap())))
+private fun given(clause: Call, places: List<ArgumentPlace>, arguments: List<Given>, env: String?): List<Pair<PsiElement, Given>> =
+    parameters(clause).zip(places) { parameter, place ->
+        parameter to when (place) {
+            is ArgumentPlace.Argument -> arguments[place.index]
+            is ArgumentPlace.Defaulted -> place.value?.let { argument(it, Known(env, emptyMap())) } ?: Given.Unknown
+            ArgumentPlace.NotTold -> Given.Unknown
+        }
     }
-}
 
 /** The values [call] may give: each that the clauses it reaches ([definers]) may return, `null` where it reaches none. */
 @RequiresReadLock
@@ -503,21 +490,22 @@ internal fun calledValues(call: Call): List<PsiElement?>? =
  */
 @RequiresReadLock
 private fun definers(call: Call, arguments: List<Given>, env: String?): List<Call> {
-    val nameArity = calledFunction(call) ?: return emptyList()
+    val name = calledFunction(call) ?: return emptyList()
 
     return Module.enclosing(call.parent)?.let(::modularChildCalls).orEmpty()
         .onEach { ProgressManager.checkCanceled() }
-        .filter { isDefining(it, nameArity) && it.body() != null }
+        .filter { isDefining(it, name) && it.body() != null }
         .reached { clause -> runs(clause, arguments, env) }
 }
 
 /**
- * [call]'s arguments, read with what is [known] in the clause holding it: `Mix.env()` is the atom of its env, or an atom
- * of a name not known, and a parameter is what it holds, unless the clause's body binds its name again.
+ * [call]'s arguments, a `do` block the last, read with what is [known] in the clause holding it: `Mix.env()` is the
+ * atom of its env, or an atom of a name not known, and a parameter is what it holds, unless the clause's body binds its
+ * name again.
  */
 @RequiresReadLock
 private fun arguments(call: Call, known: Known): List<Given> =
-    call.finalArguments().orEmpty().map { argument(it, known) }
+    call.finalArguments().orEmpty().map { argument(it, known) } + listOfNotNull(call.doBlock?.let { Given.Unknown })
 
 @RequiresReadLock
 private fun argument(element: PsiElement, known: Known): Given {
@@ -548,12 +536,13 @@ private fun held(element: PsiElement, known: Known): Given? {
  */
 @RequiresReadLock
 private fun runs(clause: Call, arguments: List<Given>, env: String?): Takes {
-    val given = given(clause, arguments, env) ?: return Takes.MAY
+    val places = ArgumentPlaces.of(clause, arguments.size) ?: return Takes.CANT
+    val given = given(clause, places, arguments, env)
 
     return if (envs(given).size > 1) {
         Takes.CANT
     } else {
-        Destructure.runs(clause, given, ::areOneTerm)
+        ArgumentPlaces.runs(clause, places, given, ::areOneTerm)
     }
 }
 
@@ -575,26 +564,21 @@ private fun areOneTerm(given: List<Given>): Takes = when {
     else -> Takes.CANT
 }
 
-/** The patterns of the parameters of a definition's [head], its guard and any default value (`env \\ :prod`) aside. */
+/** The patterns of the parameters of [clause], its guard and any default value (`env \\ :prod`) aside. */
 @RequiresReadLock
-private fun parameters(head: PsiElement?): List<PsiElement> =
-    head?.let(CallDefinitionHead::writtenParameters).orEmpty().map(Destructure::withoutDefault)
+private fun parameters(clause: Call): List<PsiElement> =
+    ArgumentPlaces.parameters(clause).map(Destructure::withoutDefault)
 
-/** The default value of [parameter], as written, `null` where it has none. */
-private fun default(parameter: PsiElement): PsiElement? = parameter.takeIf { it.isDefaultArgument() }?.let { (it as InMatch).rightOperand() }
-
-private fun isDefining(call: Call, nameArity: NameArity): Boolean =
-    capabilities(call)?.runtimeFunction == true &&
-        nameArityInterval(call, ResolveState.initial())?.name == nameArity.name &&
-        FunctionSymbol.takes(call, nameArity.arity)
+private fun isDefining(call: Call, name: String): Boolean =
+    capabilities(call)?.runtimeFunction == true && nameArityInterval(call, ResolveState.initial())?.name == name
 
 /**
- * The function of its own module [call] calls: `null` for a remote call, which names another module's, and for a bare
- * name its definition binds first, which is a variable, as in Elixir, whose value is never read.
+ * The name of the function of its own module [call] calls: `null` for a remote call, which names another module's, and
+ * for a bare name its definition binds first, which is a variable, as in Elixir, whose value is never read.
  */
 @RequiresReadLock
-private fun calledFunction(call: Call): NameArity? =
-    call.takeUnless { it is Qualified || it is UnqualifiedNoArgumentsCall<*> && isBoundBefore(it) }?.nameArity()
+private fun calledFunction(call: Call): String? =
+    call.takeUnless { it is Qualified || it is UnqualifiedNoArgumentsCall<*> && isBoundBefore(it) }?.functionName()
 
 /**
  * Whether the bare [name], in the function definition that holds it, is bound before it: by the definition's
@@ -610,7 +594,7 @@ private fun calledFunction(call: Call): NameArity? =
 private fun isBoundBefore(name: Call): Boolean {
     val definition = enclosingDefinition(name) ?: return false
 
-    return parameters(CallDefinitionClause.head(definition))
+    return parameters(definition)
         .flatMap { PsiTreeUtil.collectElementsOfType(it, UnqualifiedNoArgumentsCall::class.java) }
         .any { binds(it, name.functionName()) } || isBoundInBody(name, definition)
 }
@@ -700,6 +684,3 @@ private fun opensClauses(element: PsiElement, level: ElixirLanguageLevel): Boole
     element.selfOrEnclosingMacroCall()?.let { call -> bodyIsOwnScope(call, level) } == true
 
 private val CLAUSE_SCOPES = setOf(WITH, FOR)
-
-/** The name and arity this call calls. */
-private fun Call.nameArity(): NameArity? = functionName()?.let { NameArity(it, resolvedFinalArity()) }

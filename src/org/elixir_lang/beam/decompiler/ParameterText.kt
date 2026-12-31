@@ -124,10 +124,14 @@ object ParameterText {
         positionsReaching(binding, arity).map { withoutDefault(parameters[it]) ?: parameters[it] }
 
     /** The positions in [parameters] that [reaching] keeps: which parameter each argument of a call at [arity] binds. */
-    fun positionsReaching(parameters: List<String>, arity: Int): List<Int> {
-        val dropped = defaulted(parameters).takeLast((parameters.size - arity).coerceAtLeast(0)).toSet()
+    fun positionsReaching(parameters: List<String>, arity: Int): List<Int> =
+        positionsReaching(parameters.size, defaulted(parameters), arity)
 
-        return parameters.indices.filterNot { it in dropped }
+    /** [positionsReaching] for a head of [size] parameters, those at the positions [defaulted] with a default. */
+    fun positionsReaching(size: Int, defaulted: List<Int>, arity: Int): List<Int> {
+        val dropped = defaulted.takeLast((size - arity).coerceAtLeast(0)).toSet()
+
+        return (0 until size).filterNot { it in dropped }
     }
 
     private fun defaulted(parameters: List<String>): List<Int> = parameters.indices.filter { withoutDefault(parameters[it]) != null }

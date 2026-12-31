@@ -8,6 +8,7 @@ import com.ericsson.otp.erlang.OtpErlangObject
 import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.util.TextRange
+import org.elixir_lang.declaration.NamedFunction
 import org.elixir_lang.expander.interpreter.NIL
 import org.elixir_lang.expander.interpreter.forEachPart
 import org.elixir_lang.lowering.ElixirAst
@@ -217,6 +218,31 @@ internal object RouteReader {
         }
     }
 
+    /**
+     * The functions each atom of the `pipe_through` lists of [routes], one module's, names, by the atom's origin: Phoenix
+     * makes one function of all a module's equal lists, from the first, so [names] ties what it calls to the first's
+     * atoms alone.
+     */
+    fun piped(routes: List<Route>, names: NameTies): Map<TextRange, Set<NamedFunction>> {
+        val piped = HashMap<TextRange, MutableSet<NamedFunction>>()
+
+        for ((listed, equal) in routes.groupBy(::pipes)) {
+            for (index in listed.indices) {
+                ProgressManager.checkCanceled()
+
+                val origins = equal.mapNotNullTo(HashSet()) { it.tie?.madeFrom?.get(pipes(it)[index]) }
+                val functions = origins.flatMap(names::at)
+
+                for (origin in origins) piped.getOrPut(origin, ::LinkedHashSet) += functions
+            }
+        }
+
+        return piped
+    }
+
+    private fun pipes(route: Route): List<OtpErlangObject> =
+        ((route.term as? OtpErlangMap)?.get(PIPE_THROUGH) as? OtpErlangList)?.elements()?.asList().orEmpty()
+
     /** A part of a path between its `/`s: [literal], then what the dynamic part [name] matches where it has one. */
     data class Segment(val literal: String, val name: String?)
 
@@ -243,6 +269,7 @@ internal object RouteReader {
     private val PATH = OtpErlangAtom("path")
     private val PLUG = OtpErlangAtom("plug")
     private val PLUG_OPTS = OtpErlangAtom("plug_opts")
+    private val PIPE_THROUGH = OtpErlangAtom("pipe_through")
     private val METADATA = OtpErlangAtom("metadata")
     private val PHOENIX_LIVE_VIEW = OtpErlangAtom("phoenix_live_view")
 }

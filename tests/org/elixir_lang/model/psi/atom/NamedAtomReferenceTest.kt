@@ -12,7 +12,6 @@ import org.elixir_lang.declaration.eachExpanderSetting
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.declaration.expanderSwitch
 import org.elixir_lang.expander.ExpanderSourceRows.lineOf
-import org.elixir_lang.expander.ExpanderSourceRows.locationOf
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.model.psi.config.caret
@@ -38,6 +37,33 @@ class NamedAtomReferenceTest : NamedAtomTestCase() {
         pipe_through [:browser, :<caret>require_authenticated_user]: user_auth.ex:271
         """,
     )
+
+    /** Phoenix makes one function of equal lists, from the first. */
+    fun testAPipeThroughEqualToAnEarlierOneLeadsWhereThatDoes() {
+        assertLeads(
+            demo(DEMO_ROUTER),
+            """
+            pipe_through :<caret>browser\n\n      live_dashboard: router.ex:6
+            pipe_through [:<caret>browser]: router.ex:6
+            """,
+        )
+        assertLeads(
+            laid(SCOPES),
+            """
+            pipe_through [:<caret>open, :knock]\n    get "/first": scopes.ex:6
+            pipe_through [:open, :<caret>knock]\n    get "/first": scopes.ex:37
+            pipe_through [:<caret>open, :knock]\n    get "/second": scopes.ex:6
+            pipe_through [:open, :<caret>knock]\n    get "/second": scopes.ex:37
+            pipe_through :<caret>open\n\n    scope "/inner": scopes.ex:6
+            pipe_through :<caret>knock\n      get "/third": scopes.ex:37
+            pipe_through [:<caret>open, :knock]\n    get "/fourth": scopes.ex:43
+            pipe_through [:open, :<caret>knock]\n    get "/fourth": scopes.ex:52
+            """,
+        )
+    }
+
+    fun testAPipeThroughOfAScopeWithNoRouteKeepsItsOwnUsages() =
+        assertLeads(laid(SCOPES), "pipe_through :<caret>shut: show usages")
 
     fun testAUsesOptionLeadsToTheFunctionItsMacroApplies() {
         assertLeads(demo(DEMO_ROUTER), "use DemoWeb, :<caret>router: demo_web.ex:22")
@@ -332,16 +358,18 @@ class NamedAtomReferenceTest : NamedAtomTestCase() {
 
     /** Completion asks the atom at the caret for its references in a copy of the file it fills a list for. */
     fun testAnAtomInACopyOfItsFileHasNoReferenceAndRunsNothing() {
-        val router = demo(DEMO_ROUTER) ?: return
         enableExpander(myFixture.testRootDisposable)
-        myFixture.caret(router, "plug :<caret>fetch_session")
-        val file = myFixture.file
-        val offset = myFixture.caretOffset
 
-        assertEquals(1, read { references(file, offset) }.size)
-        val (found, runs) = ProjectModules.getInstance(project).runs { read { references(file.copy() as PsiFile, offset) } }
+        for ((path, marked) in listOf(DEMO_ROUTER to "plug :<caret>fetch_session", SETTINGS to SUDO_MODE)) {
+            myFixture.caret(demo(path) ?: return, marked)
+            val file = myFixture.file
+            val offset = myFixture.caretOffset
 
-        assertEquals("found 0, expanded []", "found ${found.size}, expanded $runs")
+            assertEquals(marked, 1, read { references(file, offset) }.size)
+            val (found, runs) = ProjectModules.getInstance(project).runs { read { references(file.copy() as PsiFile, offset) } }
+
+            assertEquals(marked, "found 0, expanded []", "found ${found.size}, expanded $runs")
+        }
     }
 
     fun testANamedAtomStartsNeitherFindUsagesNorRename() {
@@ -351,6 +379,7 @@ class NamedAtomReferenceTest : NamedAtomTestCase() {
             "pipe_through [:<caret>browser, :require_authenticated_user]",
             "pipeline :<caret>browser do",
         )
+        assertStartsNothing(demo(SETTINGS), SUDO_MODE)
         assertStartsNothing(laid(NAMES), """do: <caret>user(name: "a")""")
     }
 
@@ -363,26 +392,6 @@ class NamedAtomReferenceTest : NamedAtomTestCase() {
 
                 assertEquals("$place, $setting", 0, myFixture.searchTargetCountAtCaret())
                 assertEquals("$place, $setting", "[]", "${myFixture.renameTargetsAtCaret()}")
-            }
-        }
-    }
-
-    /** Go to Declaration at each place of [expected], a row, with the setting on; with it off, [off] at each. */
-    private fun assertLeads(
-        file: VirtualFile?,
-        expected: String,
-        off: String = "show usages",
-        render: (PsiElement) -> String = ::locationOf,
-    ) {
-        if (file == null) return
-
-        eachExpanderSetting(myFixture.testRootDisposable) { setting ->
-            val rows = expected.trimIndent().lines().joinToString("\n") { if (setting == "on") it else "${it.substringBeforeLast(": ")}: $off" }
-
-            assertRows(rows) { marked ->
-                myFixture.caret(file, marked.replace("\\n", "\n"))
-
-                destinationsAtCaret(render).replace("\n", ", ")
             }
         }
     }

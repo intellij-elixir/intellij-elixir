@@ -1,7 +1,11 @@
 package org.elixir_lang.model.psi.atom
 
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.psi.PsiElement
+import org.elixir_lang.declaration.eachExpanderSetting
+import org.elixir_lang.expander.ExpanderSourceRows.locationOf
 import org.elixir_lang.intellij_elixir.Quoter
+import org.elixir_lang.model.psi.config.caret
 import org.elixir_lang.model.psi.route.RouteReferenceTestCase
 import java.io.File
 import kotlin.time.Duration.Companion.seconds
@@ -37,6 +41,26 @@ abstract class NamedAtomTestCase : RouteReferenceTestCase() {
         return caller(text.replace(plug, "    require NoSuchModule\n$plug").trimEnd(), "lib/laid/stopped_router.ex").virtualFile
     }
 
+    /** Go to Declaration at each place of [expected], a row, with the setting on; with it off, [off] at each. */
+    protected fun assertLeads(
+        file: VirtualFile?,
+        expected: String,
+        off: String = "show usages",
+        render: (PsiElement) -> String = ::locationOf,
+    ) {
+        if (file == null) return
+
+        eachExpanderSetting(myFixture.testRootDisposable) { setting ->
+            val rows = expected.trimIndent().lines().joinToString("\n") { if (setting == "on") it else "${it.substringBeforeLast(": ")}: $off" }
+
+            assertRows(rows) { marked ->
+                myFixture.caret(file, marked.replace("\\n", "\n"))
+
+                destinationsAtCaret(render).replace("\n", ", ")
+            }
+        }
+    }
+
     protected companion object {
         const val PAGE_CONTROLLER = "lib/demo_web/controllers/page_controller.ex"
         const val BOOK_CONTROLLER = "lib/laid/book_controller.ex"
@@ -45,6 +69,10 @@ abstract class NamedAtomTestCase : RouteReferenceTestCase() {
         const val SHELVES = "lib/laid/shelves.ex"
         const val GREETERS = "lib/laid/greeters.ex"
         const val PLUG_ROUTER = "lib/laid/plug_router.ex"
+        const val SCOPES = "lib/laid/scopes.ex"
+        const val HOOKS = "lib/laid/hooks.ex"
+        const val SETTINGS = "lib/demo_web/live/user_live/settings.ex"
+        const val SUDO_MODE = "on_mount {DemoWeb.UserAuth, :<caret>require_sudo_mode}"
         const val CALLBACKS = "test/laid/callbacks_test.exs"
     }
 }

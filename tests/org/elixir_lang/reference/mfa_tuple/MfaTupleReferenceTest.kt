@@ -586,6 +586,12 @@ class MfaTupleReferenceTest : ExpanderSettingTestCase() {
         assertEquals(mfa, expected.sorted(), landed.sorted())
     }
 
+    fun testAFunctionsNameWrittenWithAMatchLeadsToIt() = assertMfaAtomLandsOn(
+        "defmodule M do\n  def f, do: 1\nend\n",
+        "apply(M, name = :f, [])",
+        "def f, do: 1",
+    )
+
     /** The lines Go To lands on from the first `:f` in [text], as `m.ex`. */
     private fun mfaAtomTargets(text: String): List<String> {
         myFixture.configureByText("m.ex", text)
