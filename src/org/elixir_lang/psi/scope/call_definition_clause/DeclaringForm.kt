@@ -215,9 +215,17 @@ object DeclaringForm {
             Form.CALLBACK, Form.EXCEPTION -> emptyList()
         }
 
-    /** The [heads] a caret is on a declaration at: a delegation's one head only, as no call of a list of heads resolves. */
+    /**
+     * The heads a caret is on a declaration at: a delegation's one head only, and a callback's too, which [heads] leaves
+     * out as it defines no function.
+     */
+    @RequiresReadLock
     private fun namedHeads(call: Call, form: Form): List<PsiElement> =
-        if (form == Form.DELEGATION) listOfNotNull(Delegation.head(call) as? Call) else heads(call, form)
+        when (form) {
+            Form.DELEGATION -> listOfNotNull(Delegation.head(call) as? Call)
+            Form.CALLBACK -> listOfNotNull(Callback.head(call))
+            Form.CLAUSE, Form.EXCEPTION, Form.EEX_FUNCTION_FROM, Form.GENERATOR_EMBED -> heads(call, form)
+        }
 
     private fun isAtom(name: PsiElement): Boolean = name.stripAccessExpression() is ElixirAtom
 
