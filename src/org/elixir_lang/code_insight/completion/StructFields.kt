@@ -64,8 +64,21 @@ internal class StructBraces(val struct: ElixirStructOperation?, private val writ
             return written.takeWhile { it !== update }
         }
 
-    /** Whether a key can start at the caret: it starts the first pair, or follows a `,` after the pairs before it. */
-    val startsKey: Boolean get() = pairs.firstOrNull().let { it == null || it.elementType == ElixirTypes.COMMA }
+    /** Whether a key can start at the caret: it starts the first pair, or follows a `,` that is the braces' own. */
+    @get:RequiresReadLock
+    val startsKey: Boolean
+        get() = openCall == null && pairs.firstOrNull().let { it == null || it.elementType == ElixirTypes.COMMA }
+
+    /**
+     * The name of the call without parentheses that takes all of [pairs] after it as its arguments, each `,` and key too;
+     * `null` where there is none.
+     */
+    private val openCall: PsiElement? get() = pairs.lastOrNull(::takesArguments)
+
+    /** [pairs] without the arguments of [openCall]. */
+    @get:RequiresReadLock
+    val ownPairs: List<PsiElement>
+        get() = openCall?.let { call -> pairs.dropWhile { it !== call } } ?: pairs
 
     companion object {
         /**
@@ -136,17 +149,20 @@ internal fun onlyPairFollows(before: PsiElement?): Boolean {
 }
 
 /**
- * Whether [leaf] is a name that takes what follows it on its line as its arguments, without parentheses, as Elixir's
- * tokenizer reads it: past a space, and no operator between two operands, close or `,`.
+ * Whether [leaf] is a name, or what follows a `.`, that takes what follows it on its line as its arguments, without
+ * parentheses, as Elixir's tokenizer reads it: past a space, and a keyword key or no operator between two operands, close
+ * or `,`.
  */
 private fun takesArguments(leaf: PsiElement): Boolean {
-    if (leaf.elementType != ElixirTypes.IDENTIFIER_TOKEN || PsiTreeUtil.nextLeaf(leaf, true) !is PsiWhiteSpace) return false
+    if (leaf.elementType != ElixirTypes.IDENTIFIER_TOKEN && leaf.parent !is ElixirRelativeIdentifier) return false
+    if (PsiTreeUtil.nextLeaf(leaf, true) !is PsiWhiteSpace) return false
     val next = nextCodeLeaf(leaf)?.takeUnless { hasNewlineBetween(leaf, it) } ?: return false
     val text = next.text
     val file = leaf.containingFile
     val level = { ElixirLanguageLevelResolver.languageLevelFor(file) }
 
     return when {
+        PsiTreeUtil.nextLeaf(next, true).elementType == ElixirTypes.KEYWORD_PAIR_COLON -> true
         next.elementType in ENDS_ARGUMENTS || next.elementType in GROUP_CLOSERS -> false
         text == "+" || text == "-" ->
             isFollowedBySignedArgument(file.viewProvider.contents, leaf.textRange.endOffset, level())
@@ -211,8 +227,6 @@ internal class FieldPoint private constructor(private val struct: ElixirStructOp
             if (!braces.startsKey) return null
             val written = braces.pairs
             val pairs = if (written.isEmpty()) emptyList() else written.drop(1).split { it.elementType == ElixirTypes.COMMA }
-            // A second key's `:` in one pair is a call without parentheses taking keywords, every later pair its own.
-            if (pairs.any { pair -> pair.count { it.elementType == ElixirTypes.KEYWORD_PAIR_COLON } > 1 }) return null
             val given = pairs.map { pair -> pair.lastOrNull()?.let(::keywordKey) ?: return null }
 
             return FieldPoint(struct, given.toSet())

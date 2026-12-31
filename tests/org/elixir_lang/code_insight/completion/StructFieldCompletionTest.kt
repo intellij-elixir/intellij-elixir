@@ -3,6 +3,7 @@ package org.elixir_lang.code_insight.completion
 import com.intellij.codeInsight.lookup.LookupElementPresentation
 import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.expander.edit
+import org.elixir_lang.language_level.atLanguageLevel
 
 /**
  * What basic completion offers as a struct's keys are typed, as IEx's `container_context` does: where the caret is the
@@ -339,6 +340,43 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         assertNoField(PAIR_THEN_KEYWORD_CALL_VALUE)
     }
 
+    fun testAfterACallsValueTheWalkOffersNoField() = assertNoFieldAfterACallsValue()
+
+    /** The `,` parts the arguments of the call without parentheses, so no pair of the struct's starts there. */
+    fun testAfterACallsValueNoFieldIsOfferedWithTheExpanderOn() =
+        withTheExpanderOn { assertNoFieldAfterACallsValue() }
+
+    /** Until 1.16 the `-` in `foo -(1)` is an operator, so the struct's next pair follows. */
+    fun testAfterASignBeforeABracketFieldsAreOfferedUntil117WithTheExpanderOn() = assertOfferingFields("1.16.3", SIGNED_BRACKETS)
+
+    fun testAfterASignBeforeABracketNoFieldIsOfferedFrom117WithTheExpanderOn() =
+        assertOfferingFields("1.17.0", SIGNED_BRACKETS, offering = emptyList())
+
+    fun testAfterASignedNumberNoFieldIsOfferedUntil117WithTheExpanderOn() =
+        assertOfferingFields("1.16.3", listOf(SIGNED_NUMBER), offering = emptyList())
+
+    fun testAfterASignedNumberNoFieldIsOfferedFrom117WithTheExpanderOn() =
+        assertOfferingFields("1.17.0", listOf(SIGNED_NUMBER), offering = emptyList())
+
+    fun testAfterASubtractionFieldsAreOfferedUntil117WithTheExpanderOn() = assertOfferingFields("1.16.3", listOf(OPERATOR_VALUE))
+
+    fun testAfterASubtractionFieldsAreOfferedFrom117WithTheExpanderOn() = assertOfferingFields("1.17.0", listOf(OPERATOR_VALUE))
+
+    /** The `-` in `foo -:x` is the sign of an argument until 1.11 and from 1.17, and an operator between them. */
+    fun testAfterASignedAtomNoFieldIsOfferedUntil112WithTheExpanderOn() =
+        assertOfferingFields("1.11.4", listOf(SIGNED_ATOM), offering = emptyList())
+
+    fun testAfterASignedAtomFieldsAreOfferedFrom112WithTheExpanderOn() = assertOfferingFields("1.12.3", listOf(SIGNED_ATOM))
+
+    fun testAfterASignedAtomNoFieldIsOfferedFrom117WithTheExpanderOn() =
+        assertOfferingFields("1.17.0", listOf(SIGNED_ATOM), offering = emptyList())
+
+    fun testAfterAnOperatorsValueTheWalkOffersNoField() = assertNoField(OPERATOR_VALUE)
+
+    fun testAfterAnOperatorsValueTheOtherFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertOffered(OPERATOR_VALUE, "beta")
+    }
+
     fun testAtAQuotesOwnAliasTheWalkOffersNoField() {
         configureQuoted()
 
@@ -643,6 +681,26 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
 
     private fun schema(fields: String): String = "  require Fx.Schema\n\n  Fx.Schema.schema do\n    [$fields]\n  end\n"
 
+    private fun assertNoFieldAfterACallsValue() {
+        addStructs()
+
+        assertEquals(emptyList<String>(), offeringFields(CALL_VALUES))
+    }
+
+    /** That of [bodies], [offering] offer a field at Elixir [version]. */
+    private fun assertOfferingFields(version: String, bodies: List<String>, offering: List<String> = bodies) = withTheExpanderOn {
+        addStructs()
+
+        assertEquals(offering, atLanguageLevel(project, version) { offeringFields(bodies) })
+    }
+
+    private fun offeringFields(bodies: List<String>): List<String> =
+        bodies.filter { body ->
+            myFixture.configureByText("user.ex", text(body))
+
+            myFixture.shownLookupStrings().any { it in FIELDS }
+        }
+
     private fun assertNoField(body: String, before: String = "") {
         configure(body, before)
 
@@ -697,10 +755,34 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         const val UPDATE_KEYWORD_CALL_VALUE = "%Geo.Point{point | alpha: foo a: 1, <caret>}"
         const val KEYWORD_CALL_VALUE_THEN_KEY = "%Geo.Point{_hidden: foo a: 1, alpha: 2, <caret>}"
         const val PAIR_THEN_KEYWORD_CALL_VALUE = "%Geo.Point{alpha: 1, _hidden: foo a: 1, <caret>}"
+        const val OPERATOR_VALUE = "%Geo.Point{alpha: foo - 1, <caret>}"
         const val TYPED_AFTER_WITH_VALUE = "%Geo.Point{alpha: with a <- 1, b <- 2 do a end, beta: 1, _<caret>}"
         const val TYPED_AFTER_KEYWORD_CALL_VALUE = "%Geo.Point{alpha: foo a: 1, beta: 2, _<caret>}"
         const val TYPED_AFTER_PAIR_THEN_KEYWORD_CALL_VALUE = "%Geo.Point{alpha: 1, beta: foo a: 1, _<caret>}"
         const val AFTER_A_NAME = "%Geo.Point{alpha: 1, b, <caret>}"
+
+        val CALL_VALUES = listOf(
+            "%Geo.Point{alpha: foo 1, <caret>}",
+            "%Geo.Point{alpha: foo a, _<caret>}",
+            "%Geo.Point{point | alpha: Q.foo 1, <caret>}",
+            "%Geo.Point{_hidden: foo 1, alpha: 2, <caret>}",
+            "%Geo.Point{alpha: quote do: 1, <caret>}",
+            "%Geo.Point{alpha: foo in: 1, <caret>}",
+            "%Geo.Point{alpha: Q.do 1, <caret>}",
+            "%Geo.Point{alpha: Q.\"a b\" 1, <caret>}",
+        )
+
+        val SIGNED_BRACKETS = listOf(
+            "%Geo.Point{alpha: foo -(1), <caret>}",
+            "%Geo.Point{alpha: foo +[1], <caret>}",
+            "%Geo.Point{alpha: foo -{1}, <caret>}",
+            "%Geo.Point{alpha: foo -%{}, <caret>}",
+            "%Geo.Point{alpha: foo -<<1>>, <caret>}",
+        )
+
+        const val SIGNED_NUMBER = "%Geo.Point{alpha: foo -1, <caret>}"
+
+        const val SIGNED_ATOM = "%Geo.Point{alpha: foo -:x, <caret>}"
 
         /** A module whose body raises, on an undefined variable, after its `defstruct`. */
         const val RAISED = "defmodule Raised do\n  defstruct [:raised_field]\n\n  def go, do: su\nend\n"

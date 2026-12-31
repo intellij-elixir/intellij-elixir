@@ -168,19 +168,19 @@ class ParameterInfo : ParameterInfoHandler<PsiElement, ParameterHint> {
 
     private fun fieldNamed(key: EntryKey?): String? = (key as? EntryKey.Atom)?.name
 
-    /** The key in [braces] just before [offset], read as it would be with a value. */
+    /** The key of a pair of [braces] just before [offset], read as it would be with a value. */
     @RequiresReadLock
     private fun keyBefore(braces: ElixirMapArguments, offset: Int): EntryKey? {
         val file = braces.containingFile
         val beforeCaret = StructBraces.at(CaretContext.leafBefore(file, offset))
             ?.takeIf { it.struct == braces.parent }
-            ?.pairs
+            ?.ownPairs
             ?.takeWhile { it.elementType != ElixirTypes.COMMA }
             ?.dropWhile { it.elementType !in KEY_ENDS }
             .orEmpty()
         val end = beforeCaret.firstOrNull() ?: return null
         val name = beforeCaret.drop(1)
-        // All that is written is the key of a `=>`, as `foo (:b)`, unless a comma is missing after another pair.
+        // All that is written is the key of a `=>`, as `s == :b`, unless a comma is missing after another pair.
         val whole = end.elementType == ElixirTypes.ASSOCIATION_OPERATOR && name.none { it.elementType in KEY_ENDS }
         // Else a key's tokens touch: `..//` is three, and a quoted key's quotes are its own.
         val start = name.zipWithNext().takeUnless { whole }

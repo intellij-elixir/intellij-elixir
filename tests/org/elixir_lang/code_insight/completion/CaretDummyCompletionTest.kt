@@ -503,6 +503,8 @@ class CaretDummyCompletionTest : ExpanderSettingTestCase() {
             "foo a: bar 1, b: baz 2, ab<caret>",
             "foo a: bar b: 1, c: baz 1, ab<caret>",
             "foo(a: fn -> bar 1, ab<caret> end)",
+            "%UniqueStruct{a: bar 2, <caret>}",
+            "%UniqueStruct{a: bar 2, ab<caret>}",
             "foo(a: 1)\n    ab<caret>",
             "foo a: 1\n    ab<caret>",
         )

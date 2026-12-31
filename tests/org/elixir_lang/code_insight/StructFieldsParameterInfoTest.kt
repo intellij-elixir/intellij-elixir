@@ -3,6 +3,7 @@ package org.elixir_lang.code_insight
 import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.expander.legLevel
 import org.elixir_lang.language_level.ElixirLanguageFeature.STEP_OPERATOR
+import org.elixir_lang.language_level.atLanguageLevel
 
 /**
  * What Parameter Info shows between a struct's braces: its fields, as Quick Documentation's Fields rows write them, the
@@ -160,6 +161,38 @@ class StructFieldsParameterInfoTest : ExpanderSettingTestCase() {
     fun testAFieldWithNoValueYetAfterAMissingCommaIsCurrentWithTheExpanderOn() =
         assertShownWithTheExpanderOn("%S{a: 1 b: <caret>}", "<font>a: 1,</font> <b>b: nil,</b> c: []")
 
+    fun testTheFieldHoldingTheCallIsCurrentAfterACommaInACallWithoutParenthesesWithTheExpanderOn() =
+        assertHoldingFieldCurrent("foo 1, <caret>")
+
+    fun testTheFieldHoldingTheCallIsCurrentAtAKeyOfACallWithoutParenthesesWithTheExpanderOn() =
+        assertHoldingFieldCurrent("foo b: <caret>")
+
+    fun testTheFieldHoldingTheCallIsCurrentAtALaterKeyOfACallWithoutParenthesesWithTheExpanderOn() =
+        assertHoldingFieldCurrent("foo x: 1, b: <caret>")
+
+    fun testTheFieldHoldingTheCallIsCurrentAtTheThirdKeyOfACallWithoutParenthesesWithTheExpanderOn() =
+        assertHoldingFieldCurrent("foo x: 1, b: 2, c: <caret>")
+
+    fun testTheFieldHoldingTheCallIsCurrentAtAKeyAfterADoKeyWithTheExpanderOn() =
+        assertHoldingFieldCurrent("quote do: 1, b: <caret>")
+
+    /** Until 1.16 the `-` in `foo -(1)` is an operator, so the `,` ends the value of `a`. */
+    fun testAFieldAfterASignBeforeABracketIsCurrentUntil117WithTheExpanderOn() = atLanguageLevel(project, "1.16.3") {
+        assertShownWithTheExpanderOn("%S{a: foo -(1), b: <caret>}", "<font>a: 1,</font> <b>b: nil,</b> c: []")
+    }
+
+    fun testTheFieldHoldingTheCallIsCurrentAfterASignBeforeABracketFrom117WithTheExpanderOn() =
+        atLanguageLevel(project, "1.17.0") { assertHoldingFieldCurrent("foo -(1), b: <caret>") }
+
+    fun testTheFieldHoldingTheCallIsCurrentAfterASignedNumberWithTheExpanderOn() =
+        assertHoldingFieldCurrent("foo -1, b: <caret>")
+
+    fun testAFieldAfterASubtractionIsCurrentWithTheExpanderOn() =
+        assertShownWithTheExpanderOn("%S{a: foo - 1, b: <caret>}", "<font>a: 1,</font> <b>b: nil,</b> c: []")
+
+    fun testAFieldAfterACallWithParenthesesIsCurrentWithTheExpanderOn() =
+        assertShownWithTheExpanderOn("%S{a: foo(x: 1), b: <caret>}", "<font>a: 1,</font> <b>b: nil,</b> c: []")
+
     fun testAFieldIsCurrentAfterASpacePastItsValueWithTheExpanderOn() =
         assertShownWithTheExpanderOn("%S{a: 1, b: 2 <caret>}", "<font>a: 1,</font> <b>b: nil,</b> c: []")
 
@@ -225,6 +258,10 @@ class StructFieldsParameterInfoTest : ExpanderSettingTestCase() {
 
         assertEquals(listOf("a: 1, b: nil, c: []"), myFixture.parameterInfoPopupAfterTyping(',')?.signatures)
     }
+
+    /** All that follows the name of the call in [value] is its arguments, keys too, so the caret is in the value of `a`. */
+    private fun assertHoldingFieldCurrent(value: String) =
+        assertShownWithTheExpanderOn("%S{a: $value}", "<b>a: 1,</b> b: nil, c: []")
 
     private fun assertShownWithTheExpanderOn(expression: String, expected: String) =
         withTheExpanderOn { assertEquals(expected, shown(expression)) }
