@@ -490,14 +490,17 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
     fun testWithTheExpanderOnACallInAModuleBodyLandsOnNoneOfItsModulesFunctions() {
         expanderOn()
 
-        for (body in listOf("  if true, do: sn<caret>oc([], 1)\n\n$SNOC", "$SNOC\n  IO.inspect(sn<caret>oc([], 1))\n")) {
-            fun destinationsOf(name: String): List<Pair<String?, Int?>> {
-                myFixture.configureByText("m.ex", "defmodule Queue do\n${body.replace("sn<caret>oc", name)}end\n")
+        val calls = listOf(
+            "if true, do: sn<caret>oc([], 1)",
+            "sn<caret>oc(snoc([], 1), 1)",
+            "snoc(sn<caret>oc([], 1), 1)",
+            "[] |> sn<caret>oc(1) |> snoc(1)",
+        )
 
-                return destinations().orEmpty()
-            }
+        for (body in calls.map { "  $it\n\n$SNOC" } + "$SNOC\n  IO.inspect(sn<caret>oc([], 1))\n") {
+            myFixture.configureByText("m.ex", "defmodule Queue do\n${body}end\n")
 
-            assertEquals(body, destinationsOf("no<caret>ne"), destinationsOf("sn<caret>oc"))
+            assertEquals(body, emptyList<Pair<String?, Int?>>(), destinations().orEmpty())
         }
     }
 
@@ -546,13 +549,19 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
     fun testWithTheExpanderOnACallAQuoteRunsInAModuleBodyLandsOnNoneOfItsModulesFunctions() {
         expanderOn()
 
-        fun destinationsOf(name: String): List<Pair<String?, Int?>> {
-            myFixture.configureByText("m.ex", using("if true, do: $name([], 1)"))
+        val calls = listOf<(String) -> String>(
+            { "if true, do: $it([], 1)" },
+            { "$it(snoc([], 1), 1)" },
+            { "snoc($it([], 1), 1)" },
+            { "[] |> $it(1) |> snoc(1)" },
+        )
+        val answered = calls.flatMap { call -> listOf<(String) -> String>({ using(call(it)) }, { building(call(it)) }) }.map { text ->
+            myFixture.configureByText("m.ex", text("sn<caret>oc"))
 
-            return destinations().orEmpty()
+            text("snoc") to destinations().orEmpty()
         }
 
-        assertEquals(destinationsOf("no<caret>ne"), destinationsOf("sn<caret>oc"))
+        assertEquals(answered.map { (text, _) -> text to emptyList<Pair<String?, Int?>>() }, answered)
     }
 
     /**
@@ -592,7 +601,7 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
     fun testWithTheExpanderOnACaptureInAModuleBodyLandsOnNoneOfItsModulesFunctions() {
         expanderOn()
 
-        val captures = listOf<(String) -> String>({ "&$it/2" }, { "&$it(&1, &2)" }, { "&$it(&1, 1)" }, { "&max($it(&1, 1), &2)" })
+        val captures = listOf<(String) -> String>({ "&$it/2" }, { "&$it(&1, &2)" }, { "&$it(&1, 1)" }, { "&max($it(&1, 1), &2)" }, { "&$it(snoc(&1, 1), &2)" }, { "&snoc($it(&1, 1), &2)" })
         val answered = captures.flatMap { capture ->
             listOf<(String) -> String>({ "defmodule Queue do\n$SNOC\n  IO.inspect(${capture(it)})\nend\n" }, { using("IO.inspect(${capture(it)})") }).map { text ->
                 fun destinationsOf(name: String): List<Pair<String?, Int?>> {
@@ -696,6 +705,11 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
     private fun using(quoted: String): String =
         "defmodule Gen do\n  defmacro __using__(_) do\n    quote do\n      $quoted\n    end\n  end\nend\n\n" +
             "defmodule Queue do\n${SNOC}\n  use Gen\nend\n"
+
+    /** `Queue`, which defines `snoc/2`, calling a macro of `Gen` that returns [quoted]. */
+    private fun building(quoted: String): String =
+        "defmodule Gen do\n  defmacro build do\n    quote do\n      $quoted\n    end\n  end\nend\n\n" +
+            "defmodule Queue do\n${SNOC}\n  require Gen\n  Gen.build()\nend\n"
 
     private companion object {
         const val SNOC = "  def snoc(queue, item), do: [item | queue]\n"

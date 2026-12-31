@@ -31,7 +31,10 @@ internal class QuotedIndex {
         var dispatch: Dispatch? = null,
         /** The function [dispatch] is a call of, before `inline/3`. */
         var called: NamedFunction? = null,
-        /** Whether it is the entry of the node asked for, not of one around it, whose env may not be that node's. */
+        /**
+         * Whether it is the entry of the node asked for, or would be but for a raise ([RaisedNode.Reading.RUN]), not of one
+         * around it, whose env may not be that node's.
+         */
         val entered: Boolean,
     )
 
@@ -94,7 +97,7 @@ internal class QuotedIndex {
 
             when {
                 reading == RaisedNode.Reading.LEFT_OUT -> this.held.at(place)
-                part is ElixirAst.Call || part is ElixirAst.Alias -> this.held.at(place) += entry(part, held.env, entered = false)
+                part is ElixirAst.Call || part is ElixirAst.Alias -> this.held.at(place) += entry(part, held.env, entered = reading == RaisedNode.Reading.RUN)
             }
         }
     }

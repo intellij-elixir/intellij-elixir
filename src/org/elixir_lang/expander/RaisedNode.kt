@@ -19,7 +19,10 @@ internal class RaisedNode(
     private val level: ElixirLanguageLevel,
 ) {
     enum class Reading {
-        /** Read in [env]. */
+        /** Read in [env], and run there. */
+        RUN,
+
+        /** Read in [env], and perhaps run in a function. */
         HELD,
 
         /** Not known to be read in [env]. */
@@ -30,13 +33,14 @@ internal class RaisedNode(
      * [visit] of [at] and each part of its tree, as written, each once, the right side of a match before its left, as
      * Elixir expands them. Left out are each expression of a block after the first, and each part after a call that
      * [stores], which one before it may give other aliases or imports; the arguments of a call held that has a `do`,
-     * which may run in another module, in a function or nowhere; and, where [at] defines a module, its `do`.
+     * which may run in another module, in a function or nowhere; and, where [at] defines a module, its `do`. Each part
+     * of a macro's call, and the `do` and the blocks beside it of any call, may be run in a function.
      */
     inline fun eachPart(visit: (part: ElixirAst, reading: Reading) -> Unit) {
         val seen: MutableSet<ElixirAst> = Collections.newSetFromMap(IdentityHashMap())
         // `null` is where a call that [stores] ends.
         val pending = ArrayDeque<Pair<ElixirAst, Reading>?>()
-        pending += at to Reading.HELD
+        pending += at to if (expandedAsMacro(dispatch)) Reading.HELD else Reading.RUN
         var stored = false
 
         while (pending.isNotEmpty()) {
@@ -58,19 +62,21 @@ internal class RaisedNode(
             val rightFirst = isCall(part, "=", 2) || isListGenerator(part)
             // The last added is the first visited.
             for (index in if (rightFirst) listOf(1, 2, 0) else children.indices.reversed()) {
-                pending += children[index] to (if (reading == Reading.HELD) readingOf(part, index, children.lastIndex) else reading)
+                pending += children[index] to maxOf(reading, limitOf(part, index, children.lastIndex))
             }
         }
     }
 
-    /** The reading of the child at [index], to [last], of [part], itself held. */
-    fun readingOf(part: ElixirAst, index: Int, last: Int): Reading =
+    /** The most that is known of the reading of the child at [index], to [last], of [part], whatever [part]'s is. */
+    private fun limitOf(part: ElixirAst, index: Int, last: Int): Reading =
         when {
-            part is ElixirAst.Block -> index == 0
-            part !is ElixirAst.Call || index == 0 || doBody(part) == null -> true
-            part !== at -> false
-            else -> index != last || !definesModule(dispatch)
-        }.let { if (it) Reading.HELD else Reading.LEFT_OUT }
+            part is ElixirAst.Block -> if (index == 0) Reading.RUN else Reading.LEFT_OUT
+            part !is ElixirAst.Call || index == 0 || doBody(part) == null -> Reading.RUN
+            part !== at -> Reading.LEFT_OUT
+            index != last -> Reading.RUN
+            definesModule(dispatch) -> Reading.LEFT_OUT
+            else -> Reading.HELD
+        }
 
     /** Whether [part] calls a macro that may give what follows it other aliases or imports. */
     private fun stores(part: ElixirAst): Boolean = macroStore(part, env, level).let { it != null && it != MacroStore.NONE }

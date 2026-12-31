@@ -54,8 +54,14 @@ internal class EnvIndex(private val top: Env) {
     /** A `->` clause or an option the run entered of the construct written at [construct]. */
     private class Clause(override val start: Int, override val end: Int, val construct: TextRange) : Span
 
-    /** A part of what a node raised before expanding, or the [raised] node itself, read in [env], `null` where it is left out. */
-    private class HeldPart(override val start: Int, override val end: Int, val env: Env?, val raised: Boolean) : Span
+    /** A part of what a node raised before expanding, or the [raised] node itself, with the [env] it was entered in. */
+    private class HeldPart(
+        override val start: Int,
+        override val end: Int,
+        val env: Env,
+        val reading: RaisedNode.Reading,
+        val raised: Boolean,
+    ) : Span
 
     private interface Span {
         val start: Int
@@ -157,7 +163,7 @@ internal class EnvIndex(private val top: Env) {
         held.eachPart { part, reading ->
             val origin = part.meta.origin
             heldParts.computeIfAbsent(key(origin.startOffset, origin.endOffset)) {
-                HeldPart(origin.startOffset, origin.endOffset, held.env.takeIf { reading == RaisedNode.Reading.HELD }, part === held.at)
+                HeldPart(origin.startOffset, origin.endOffset, held.env, reading, part === held.at)
             }
         }
         sortedHeld = null
@@ -199,15 +205,20 @@ internal class EnvIndex(private val top: Env) {
     /** Whether a node whose origin is exactly [range] was entered, so [at] gives its own env, not an enclosing node's. */
     fun entered(range: TextRange): Boolean = byRange.containsKey(key(range.startOffset, range.endOffset))
 
-    /** Whether the run came to what is at [range]: it [entered] it, or the capture around it, which doesn't enter the call it captures. */
-    fun ran(range: TextRange): Boolean = entered(range) || enclosing(range)?.entry?.captures == true
+    /**
+     * Whether the run came to what is at [range]: it [entered] it, or the capture around it, which doesn't enter the call
+     * it captures, or it would have run it but for the raise of what holds it ([RaisedNode]).
+     */
+    fun ran(range: TextRange): Boolean {
+        if (entered(range)) return true
+        val entry = enclosing(range)?.entry ?: return false
+
+        return entry.captures || heldAround(range, entry)?.reading == RaisedNode.Reading.RUN
+    }
 
     /** Whether the node entered first with the origin [range] was expanded as a macro's call. */
     fun expandedAsMacro(range: TextRange): Boolean =
-        when (byRange[key(range.startOffset, range.endOffset)]?.dispatch?.kind) {
-            Dispatch.Kind.IMPORTED_MACRO, Dispatch.Kind.REMOTE_MACRO, Dispatch.Kind.LOCAL_MACRO -> true
-            Dispatch.Kind.IMPORTED_FUNCTION, Dispatch.Kind.REMOTE_FUNCTION, Dispatch.Kind.LOCAL_FUNCTION, null -> false
-        }
+        expandedAsMacro(byRange[key(range.startOffset, range.endOffset)]?.dispatch)
 
     /**
      * Whether the expansion of the node whose origin is [range], a macro's output included, entered a node there in an env
@@ -250,7 +261,7 @@ internal class EnvIndex(private val top: Env) {
     fun placed(range: TextRange): Placed {
         byRange[key(range.startOffset, range.endOffset)]?.let { return Placed(it.env, null) }
         val enclosing = enclosing(range) ?: return Placed(top, Uncertain.UNREACHED)
-        heldAround(range, enclosing.entry)?.env?.let { return Placed(it, null) }
+        heldAround(range, enclosing.entry)?.takeIf { it.reading != RaisedNode.Reading.LEFT_OUT }?.let { return Placed(it.env, null) }
         val before = enclosing.before
         val entry = enclosing.entry
         before?.stop?.takeIf { it.isBefore(range) }?.let { return before.past(Uncertain.STOP, it, before.stopEnv) }
@@ -341,6 +352,13 @@ internal class EnvIndex(private val top: Env) {
 
     private fun key(start: Int, end: Int): Long = (start.toLong() shl 32) or end.toLong()
 }
+
+/** Whether [dispatch], `null` for a call that didn't, is of a macro. */
+internal fun expandedAsMacro(dispatch: Dispatch?): Boolean =
+    when (dispatch?.kind) {
+        Dispatch.Kind.IMPORTED_MACRO, Dispatch.Kind.REMOTE_MACRO, Dispatch.Kind.LOCAL_MACRO -> true
+        Dispatch.Kind.IMPORTED_FUNCTION, Dispatch.Kind.REMOTE_FUNCTION, Dispatch.Kind.LOCAL_FUNCTION, null -> false
+    }
 
 /** Whether this env and [other] hold the same aliases and import the same names, wherever each `import` is. */
 internal fun Env.namesAs(other: Env): Boolean =
