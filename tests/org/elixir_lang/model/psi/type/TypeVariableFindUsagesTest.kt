@@ -96,6 +96,22 @@ class TypeVariableFindUsagesTest : PlatformTestCase() {
         }
     }
 
+    /** `dest()` is the type, as in Elixir, and `dest` the variable. */
+    fun testATypeWithParenthesesIsNoUseOfTheTypeVariableOfItsName() = eachExpanderSetting(testRootDisposable) { setting ->
+        for (typespec in listOf("@type box(%s) :: {dest(), %s}", "@spec f(%s) :: %s when %s: dest()")) {
+            val code = "@type dest :: pid\n  $typespec"
+            val uses = code.split("%s").size - 1
+
+            for (caret in 0 until uses) {
+                myFixture.configureByText("m.ex", inModule(code, List(uses) { if (it == caret) "<caret>dest" else "dest" }))
+                assertEquals("$setting $typespec $caret", uses - 1, myFixture.nonDeclarationUsageCountAtCaret(project))
+
+                myFixture.renameTargetAtCaret("d")
+                myFixture.checkResult(inModule(code, List(uses) { "d" }))
+            }
+        }
+    }
+
     /** What Find Usages at the caret lists but the declaration, each with the text just after it. */
     @Suppress("UnstableApiUsage")
     private fun nonDeclarationUsages(): List<String> =

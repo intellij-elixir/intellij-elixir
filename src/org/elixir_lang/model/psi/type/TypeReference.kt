@@ -11,6 +11,7 @@ import org.elixir_lang.declaration.CandidateSource
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.sourceFor
+import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.scope.ancestorTypeSpec
@@ -76,12 +77,12 @@ class TypeReference(
             resolveUnqualified(call).any(ResolveResult::isValidResult)
 
         /**
-         * The type variables [call] names, of those the typespec around it declares ([TypeVariables]): one with no
-         * qualifier and no arguments, `t()` included, that isn't a label. `t` is the variable where a type `t/0` exists too.
+         * The type variables [call] names, of those the typespec around it declares ([TypeVariables]): only a bare name that
+         * isn't a label names one. `t` is the variable where a type `t/0` exists too, and `t()` is always the type.
          */
         @RequiresReadLock
         fun resolveTypeVariableSymbols(call: Call): List<TypeVariableSymbol> {
-            if (call is Qualified || call.resolvedFinalArity() != 0 || isNamedTypeLabel(call)) return emptyList()
+            if (call !is UnqualifiedNoArgumentsCall<*> || isNamedTypeLabel(call)) return emptyList()
             val name = call.functionName() ?: return emptyList()
 
             return call.ancestorTypeSpec()

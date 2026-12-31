@@ -26,6 +26,7 @@ import org.elixir_lang.expander.attachSdkSources
 import org.elixir_lang.expander.legLevel
 import org.elixir_lang.expander.protocolsCompile
 import org.elixir_lang.inspection.UnresolvableTypeTest.Companion.ANOTHER_TYPES_PARAMETER
+import org.elixir_lang.inspection.UnresolvableTypeTest.Companion.TYPES_NAMED_LIKE_A_VARIABLE
 import org.elixir_lang.inspection.UnresolvableTypeTest.Companion.UNFINISHED_TYPESPECS
 
 /**
@@ -192,6 +193,10 @@ class UnresolvableTypeExpanderTest : LegSdkFixtureTestCase() {
     /** A `@type`'s parameters are its own, as in Elixir. */
     fun testAnotherTypesParameterIsReported() =
         ANOTHER_TYPES_PARAMETER.forEach { (typespecs, reports) -> assertEquals(typespecs, reports, reportsIn(typespecs)) }
+
+    /** `t()` is the type, as in Elixir, beside a variable `t` too. */
+    fun testAnUndefinedTypeNamedLikeATypeVariableIsReported() =
+        TYPES_NAMED_LIKE_A_VARIABLE.forEach { (typespecs, reports) -> assertEquals(typespecs, reports, reportsIn(typespecs)) }
 
     fun testATypeVariableRestrictedInAListIsNotReported() =
         listOf("term", "var").forEach { type -> assertEmpty(reportsIn("@spec f(a) :: a when [a: $type]")) }

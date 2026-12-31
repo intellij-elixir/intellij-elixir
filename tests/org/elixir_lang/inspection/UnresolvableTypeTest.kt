@@ -223,6 +223,13 @@ class UnresolvableTypeTest : BeamLibraryTestCase() {
         ANOTHER_TYPES_PARAMETER.forEach { (typespecs, reports) -> assertEquals(typespecs, reports, reports(typespecs)) }
     }
 
+    /** `t()` is the type, as in Elixir, beside a variable `t` too. */
+    fun testAnUndefinedTypeNamedLikeATypeVariableFlagged() {
+        disableExpander(testRootDisposable)
+
+        TYPES_NAMED_LIKE_A_VARIABLE.forEach { (typespecs, reports) -> assertEquals(typespecs, reports, reports(typespecs)) }
+    }
+
     fun testATypeVariableRestrictedInAListNotFlagged() = eachExpanderSetting(testRootDisposable) { setting ->
         listOf("term", "var").forEach { type -> assertEmpty(setting, reports("@spec f(a) :: a when [a: $type]")) }
     }
@@ -350,6 +357,14 @@ class UnresolvableTypeTest : BeamLibraryTestCase() {
             "@type box(a) :: a\n  @type other :: a" to listOf("a: Type 'a/0' is not defined"),
             "@type other :: a\n  @type box(a) :: a" to listOf("a: Type 'a/0' is not defined"),
             "@type box(a) :: a\n  @spec f(a) :: a" to List(2) { "a: Type 'a/0' is not defined" },
+        )
+
+        /** Typespecs that name a type as one of their variables is named, and what is reported in them. */
+        val TYPES_NAMED_LIKE_A_VARIABLE: Map<String, List<String>> = mapOf(
+            "@type box(t) :: {t(), t}" to listOf("t: Type 't/0' is not defined"),
+            "@spec f(t) :: t when t: t()" to listOf("t: Type 't/0' is not defined"),
+            "@type dest :: pid\n  @spec f(dest) :: dest when dest: dest()" to emptyList(),
+            "@spec f(module) :: module when module: module()" to emptyList(),
         )
 
         /** Each typespec attribute with no `::`: its name alone, with arguments, with a `when`, and with a `=` for the `::`. */

@@ -58,6 +58,18 @@ class TypeGotoDeclarationTest : PlatformTestCase() {
         assertEquals(setting, "@type t :: term", type?.text)
     }
 
+    /** `t()` is the type, as in Elixir. */
+    fun testGoToDeclarationAtATypeWithParenthesesBesideATypeVariableOfItsNameLandsOnTheType() =
+        eachExpanderSetting(testRootDisposable) { setting ->
+            for (typespec in listOf("@type box(t) :: {<caret>t(), t}", "@spec f(t) :: t when t: <caret>t()")) {
+                myFixture.configureByText("m.ex", "defmodule M do\n  @type t :: term\n  $typespec\nend\n")
+
+                val type = myFixture.gotoDeclarationDestinationAtCaret()?.enclosingCall { TypeElement.`is`(it) }
+
+                assertEquals("$setting $typespec", "@type t :: term", type?.text)
+            }
+        }
+
     fun testGoToDeclarationAtAnotherTypesParameterHasNoTarget() = eachExpanderSetting(testRootDisposable) { setting ->
         myFixture.configureByText("m.ex", "defmodule M do\n  @type box(a) :: a\n  @type other :: <caret>a\nend\n")
 

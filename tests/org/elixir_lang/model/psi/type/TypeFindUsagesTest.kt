@@ -85,6 +85,19 @@ class TypeFindUsagesTest : PlatformTestCase() {
         )
     }
 
+    /** `t()` is the type, as in Elixir, and `t` the variable. */
+    fun testATypeWithParenthesesBesideATypeVariableOfItsNameIsAUse() = eachExpanderSetting(testRootDisposable) { setting ->
+        for (typespec in listOf("@type box(t) :: {%s(), t}", "@spec f(t) :: t when t: %s()")) {
+            val code = "defmodule M do\n  @type %s :: pid\n  $typespec\nend\n"
+
+            myFixture.configureByText("m.ex", code.format("<caret>t", "t"))
+            assertEquals("$setting $typespec", 1, myFixture.nonDeclarationUsageCountAtCaret(project))
+
+            myFixture.renameTargetAtCaret("renamed")
+            myFixture.checkResult(code.format("renamed", "renamed"))
+        }
+    }
+
     /** The label of `name :: type` names no type, nor does a type variable of the type's name. */
     fun testALabelIsNoUseOfTheTypeOfItsName() = eachExpanderSetting(testRootDisposable) { setting ->
         val spec = "defmodule M do\n  @type %s :: integer\n  @spec go(my_id :: %s()) :: %s()\nend\n"
