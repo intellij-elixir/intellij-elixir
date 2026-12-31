@@ -239,6 +239,14 @@ internal object KeyAtom {
         return Asked.Answered(SdkInputs.getInstance(project).inputsFor(psi))
     }
 
+    /** What the expander reads [mixExs]'s config with, or `null` where it has none to give ([asked]). */
+    @RequiresReadLock
+    fun inputs(project: Project, mixExs: VirtualFile): ProjectModules.Inputs? {
+        val asked = asked(project) { PsiManager.getInstance(project).findFile(mixExs) }
+
+        return ((asked as? Asked.Answered)?.answer as? SdkInputs.Answer.Ready)?.inputs
+    }
+
     /**
      * The config files the `:dev`, `:test` and `:prod` reads of the content [mixExs] files import, each distinct set of
      * inputs asked once; none while the expander's path is closed, in dumb mode and where no file's SDK gives inputs, and
@@ -252,10 +260,7 @@ internal object KeyAtom {
         mixExs: Collection<VirtualFile>,
         needed: () -> Boolean,
     ): kotlin.collections.Set<VirtualFile> {
-        val manager = PsiManager.getInstance(project)
-        val inputs = mixExs.mapNotNullTo(LinkedHashSet()) {
-            ((asked(project) { manager.findFile(it) } as? Asked.Answered)?.answer as? SdkInputs.Answer.Ready)?.inputs
-        }
+        val inputs = mixExs.mapNotNullTo(LinkedHashSet()) { inputs(project, it) }
         if (inputs.isEmpty() || !needed()) return emptySet()
 
         val each = inputs.mapNotNull(ExpanderWarmUp.getInstance(project)::reachedConfigFiles)

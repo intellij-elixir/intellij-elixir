@@ -13,13 +13,14 @@ import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.declaration.sourceFor
+import org.elixir_lang.model.psi.config.Keys
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 
 /**
  * Documentation at the name a declaration writes, which has no reference to document through, at each use wherever
- * [DocumentedAt.answeredAt] answers, at an alias Phoenix routes to a module ([DocumentedAt.routedModulesAt]), and in a
- * template wherever [DocumentedAt.of] does. It answers nowhere else.
+ * [DocumentedAt.answeredAt] answers, at an alias Phoenix routes to a module ([DocumentedAt.routedModulesAt]), at a config
+ * key that names a module, and in a template wherever [DocumentedAt.of] does. It answers nowhere else.
  */
 internal class ElixirDeclarationDocumentationTargetProvider : DocumentationTargetProvider {
     override fun documentationTargets(file: PsiFile, offset: Int): List<DocumentationTarget> =
@@ -40,6 +41,7 @@ internal class ElixirDeclarationDocumentationTargetProvider : DocumentationTarge
 
             listOfNotNull(documented?.let { ElixirDocumentationTarget.of(it, leaf) })
         } else {
+            configKeyModule(leaf)?.let { return listOf(it) }
             val choices = DocumentedAt.answeredAt(leaf).ifEmpty { return listOfNotNull(inTemplate(file, leaf)) }
 
             // One macro may write a function of several modules, which each have the one element.
@@ -48,6 +50,17 @@ internal class ElixirDeclarationDocumentationTargetProvider : DocumentationTarge
                 .ifEmpty { listOf(Undocumented(leaf)) }
         }
     }
+
+    /**
+     * The module the config key at [leaf] names, which Quick Documentation shows after the key's own page. The key's
+     * symbol target stops the platform's fallback, which would have shown it.
+     */
+    private fun configKeyModule(leaf: PsiElement): DocumentationTarget? =
+        generateSequence(leaf) { it.parent }
+            .takeWhile { it !is Call }
+            .firstOrNull { Keys.readAt(it) != null || Keys.setAt(it) != null }
+            ?.let { DocumentedAt.of(leaf) }
+            ?.let { ElixirDocumentationTarget.of(it, leaf) }
 
     /**
      * What [leaf] documents in a template, a `.heex` file or a `~H`, `~E` or `~L` sigil, as it does in `.ex`. The platform

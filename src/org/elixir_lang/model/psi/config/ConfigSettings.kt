@@ -10,22 +10,37 @@ internal object ConfigSettings {
     /** Where [app]'s [key] is set: each setting's key, as written. */
     @RequiresReadLock
     fun of(project: Project, app: String, key: String, scope: GlobalSearchScope = ConfigFiles.counted(project)): List<PsiElement> =
-        settings(project, app, scope)
-            .filter { it.key.atom(it.element) == key }
-            .map { it.element }
+        settingsOf(project, app, key, scope).map { it.element }
+
+    /** The settings at [of], as the index has each. */
+    @RequiresReadLock
+    fun settingsOf(
+        project: Project,
+        app: String,
+        key: String,
+        scope: GlobalSearchScope = ConfigFiles.counted(project),
+    ): List<ConfigIndexing.Written> = settings(project, app, scope).filter { it.key.atom(it.element) == key }
 
     /**
-     * Whether config in [scope] that can't be read may set [app]'s keys: a setting or write of [app], or of an app that
-     * can't be read ([ConfigIndexing.Decided.UNREAD]); a setting of [app] whose key can't be named; or config [scope] may not
+     * Whether config in [scope] that can't be read may set [app]'s keys: one of [unreadLines], or config [scope] may not
      * hold ([ConfigFiles.unread]).
      */
     @RequiresReadLock
     fun unread(project: Project, app: String, scope: GlobalSearchScope): Boolean =
-        listOf(ConfigIndexKey.App(app), ConfigIndexKey.AnyApp).any { key ->
-            ConfigIndexing.written(project, key, scope, ConfigIndexing.Decided.UNREAD).isNotEmpty()
-        } ||
-            settings(project, app, scope).any { it.key.atom(it.element) == null } ||
-            ConfigFiles.unread(project, scope)
+        unreadLines(project, app, scope).any() || ConfigFiles.unread(project, scope)
+
+    /**
+     * The lines in [scope] that may set a key of [app]'s that can't be told: a setting or write of [app], or of an app that
+     * can't be read ([ConfigIndexing.Decided.UNREAD]), and a setting of [app] whose key can't be named. Read it in the
+     * caller's read action.
+     */
+    @RequiresReadLock
+    fun unreadLines(project: Project, app: String, scope: GlobalSearchScope): Sequence<ConfigIndexing.Written> = sequence {
+        for (key in listOf(ConfigIndexKey.App(app), ConfigIndexKey.AnyApp)) {
+            yieldAll(ConfigIndexing.written(project, key, scope, ConfigIndexing.Decided.UNREAD))
+        }
+        yieldAll(settings(project, app, scope).asSequence().filter { it.key.atom(it.element) == null })
+    }
 
     /** The keys written as atoms that [app]'s settings set. */
     @RequiresReadLock

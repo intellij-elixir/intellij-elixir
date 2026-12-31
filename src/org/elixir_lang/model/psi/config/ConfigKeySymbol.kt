@@ -14,6 +14,7 @@ import com.intellij.psi.PsiFile
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.model.psi.placePointer
 import org.elixir_lang.code.InspectAtom
+import org.elixir_lang.psi.impl.locationString
 import java.util.Objects
 
 /** [app]'s first-level application env [key], both atoms. Go To lands on each config line that sets it. */
@@ -34,7 +35,7 @@ data class ConfigKeySymbol(val app: String, val key: String) : NavigatableSymbol
     data class FromSetting(private val symbol: ConfigKeySymbol) : SearchTargetSymbol {
         override fun createPointer(): Pointer<FromSetting> = Pointer.hardPointer(this)
 
-        override val searchTarget: SearchTarget get() = symbol
+        override val searchTarget: ConfigKeySymbol get() = symbol
     }
 
     /** A config line setting the key, labelled by its file. */
@@ -46,7 +47,7 @@ data class ConfigKeySymbol(val app: String, val key: String) : NavigatableSymbol
             val line = document.getLineNumber(range.startOffset)
             val text = document.getText(TextRange(document.getLineStartOffset(line), document.getLineEndOffset(line))).trim()
 
-            return TargetPresentation.builder(text).locationText(file.name).presentation()
+            return TargetPresentation.builder(text).locationText(file.locationString(file.project)).presentation()
         }
 
         override fun navigationRequest(): NavigationRequest? = NavigationRequest.sourceNavigationRequest(file, range)

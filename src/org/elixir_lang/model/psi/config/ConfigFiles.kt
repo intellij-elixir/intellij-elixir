@@ -12,6 +12,7 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.PathUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.indexing.FileBasedIndex
+import org.elixir_lang.mix.MixExs
 import org.elixir_lang.mix.ProjectKeywords
 import org.elixir_lang.psi.ElixirEndOfExpression
 import org.elixir_lang.psi.ElixirInterpolation
@@ -73,11 +74,7 @@ object ConfigFiles {
      * which only `Mix.Config` expanded, and an escape aren't read.
      */
     private fun countsImport(argument: PsiElement, directories: kotlin.collections.Set<VirtualFile>): Boolean {
-        // The index gives back the outermost element of the argument's range, which may wrap the string.
-        val line = generateSequence(argument) { it.firstChild?.takeIf { child -> child.textRange == argument.textRange } }
-            .firstNotNullOfOrNull { it as? ElixirLine }
-            ?.takeUnless { it.isCharList }
-            ?: return false
+        val line = (argument as? ElixirLine)?.takeUnless { it.isCharList } ?: return false
         val body = line.lineBody ?: return false
         val path = StringBuilder(body.text)
         for (interpolation in PsiTreeUtil.getChildrenOfTypeAsList(body, ElixirInterpolation::class.java)) {
@@ -121,12 +118,44 @@ object ConfigFiles {
     /** Whether a file named [name] may be config: an `.exs` file. */
     fun isConfig(name: String): Boolean = name.endsWith(".exs")
 
+    /** A config [file] a content [mixExs] names as its `config_path:`, [written] as it writes it. */
+    data class ConfigFile(val file: VirtualFile, val mixExs: VirtualFile, val written: String) {
+        /** The `runtime.exs` beside [file], where there is one. */
+        val runtime: VirtualFile? get() = file.parent.findChild(RUNTIME_CONFIG)
+    }
+
+    /** Whether a file named [name], beside a config file, is one that runs where the app starts. */
+    fun runsAtStart(name: String): Boolean = name == RUNTIME_CONFIG || name == RELEASES_CONFIG
+
+    /**
+     * Each config file there is that a content `mix.exs` file's `config_path:` names, by path, each with the nearest
+     * `mix.exs` above it that names it, else the first by path.
+     */
+    @RequiresReadLock
+    fun configFiles(project: Project): List<ConfigFile> =
+        configPaths(project)
+            .mapNotNull { (mixExs, written) ->
+                mixExs.fileSystem.findFileByPath(configFilePath(mixExs, written))
+                    ?.takeUnless { it.isDirectory }
+                    ?.let { ConfigFile(it, mixExs, written) }
+            }
+            .groupBy(ConfigFile::file)
+            .map { (file, named) ->
+                MixExs.above(file).firstNotNullOfOrNull { above -> named.firstOrNull { it.mixExs == above } }
+                    ?: named.minBy { it.mixExs.path }
+            }
+            .sortedBy { it.file.path }
+
     /** The directory of each `config_path:` a content `mix.exs` file may give. */
     private fun directories(project: Project): kotlin.collections.Set<VirtualFile> =
-        projects(project).flatMapTo(mutableSetOf()) { (mixExs, entry) ->
-            entry.configPath.candidates.filterIsInstance<ProjectKeywords.Reading.Written<String>>().mapNotNull { written ->
-                mixExs.fileSystem.findFileByPath(PathUtil.getParentPath(configFilePath(mixExs, written.value)))?.takeIf { it.isDirectory }
-            }
+        configPaths(project).mapNotNullTo(mutableSetOf()) { (mixExs, written) ->
+            mixExs.fileSystem.findFileByPath(PathUtil.getParentPath(configFilePath(mixExs, written)))?.takeIf { it.isDirectory }
+        }
+
+    /** Each `config_path:` a content `mix.exs` file may give, as written, with that `mix.exs`. */
+    fun configPaths(project: Project): List<Pair<VirtualFile, String>> =
+        projects(project).flatMap { (mixExs, entry) ->
+            entry.configPath.candidates.filterIsInstance<ProjectKeywords.Reading.Written<String>>().map { mixExs to it.value }
         }
 
     /** Where [written], [mixExs]'s `config_path:`, points: `Path.expand/2` of it against [mixExs]'s directory. */
@@ -174,7 +203,7 @@ object ConfigFiles {
         }
 
     /** Each content `mix.exs` file and its project entry. */
-    fun projects(project: Project): List<Pair<VirtualFile, ConfigEntry.ProjectEntry>> {
+    private fun projects(project: Project): List<Pair<VirtualFile, ConfigEntry.ProjectEntry>> {
         val projects = mutableListOf<Pair<VirtualFile, ConfigEntry.ProjectEntry>>()
 
         FileBasedIndex.getInstance().processValues(
@@ -192,6 +221,12 @@ object ConfigFiles {
 
         return projects
     }
+
+    /** The config file, beside the config file, that runs where the app starts. */
+    private const val RUNTIME_CONFIG = "runtime.exs"
+
+    /** The deprecated config file, beside the config file, that a release runs where the app starts. */
+    private const val RELEASES_CONFIG = "releases.exs"
 
     /** Stands for an interpolation's text in a path. */
     private const val INTERPOLATED = '\u0000'

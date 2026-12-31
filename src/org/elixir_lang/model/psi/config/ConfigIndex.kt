@@ -24,12 +24,16 @@ import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.mix.DepGatherer
 import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.ProjectKeywords
+import org.elixir_lang.psi.ElixirAccessExpression
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirFile
+import org.elixir_lang.psi.ElixirNoParenthesesManyStrictNoParenthesesExpression
+import org.elixir_lang.psi.ElixirNoParenthesesOneArgument
+import org.elixir_lang.psi.ElixirStab
+import org.elixir_lang.psi.ElixirStabBody
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.__MODULE__
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.sdk.PARSED_AS_ELIXIR
 import java.io.DataInput
 import java.io.DataOutput
@@ -124,7 +128,7 @@ internal object ConfigIndexing {
             entries
                 .filterIsInstance<ConfigEntry.KeyEntry>()
                 .mapNotNull { entry ->
-                    element(file, entry.range)?.takeIf { decided(entry.kind, it) == kind }?.let { Written(entry.kind, entry.key, it) }
+                    element(file, entry.range)?.let { Written(entry.kind, entry.key, it) }?.takeIf { decided(it) == kind }
                 }
         }
     }
@@ -142,30 +146,34 @@ internal object ConfigIndexing {
     }
 
     /**
-     * What an entry of [kind], at [element], is: a setting where its call reaches `Config` or `Mix.Config`, and unread
+     * What [written] is: a setting where its call reaches `Config` or `Mix.Config`, and unread
      * where no one module can be named; an unread or an import where its call may reach a module that makes it one; and
      * a value [Set.returned] gives, unread. `null` for a candidate read, which [ConfigReads] decides, and for a call that
      * reaches another module.
      */
     @RequiresReadLock
-    fun decided(kind: ConfigEntry.Kind, element: PsiElement): Decided? =
-        when (kind) {
+    fun decided(written: Written): Decided? =
+        when (written.kind) {
             is ConfigEntry.Kind.Set ->
-                when (reaches(kind.module, element)) {
+                when (reaches(written)) {
                     CallModule.Answer.REACHES -> Decided.SET
                     CallModule.Answer.UNDECIDED -> Decided.UNREAD
                     CallModule.Answer.ELSEWHERE, null -> null
                 }
-            is ConfigEntry.Kind.Unread -> Decided.UNREAD.takeIf { reaches(kind.module, element).let { it != null && it != CallModule.Answer.ELSEWHERE } }
-            is ConfigEntry.Kind.Import -> Decided.IMPORT.takeIf { reaches(kind.module, element).let { it != null && it != CallModule.Answer.ELSEWHERE } }
-            ConfigEntry.Kind.Returned -> Decided.UNREAD.takeIf { Set.returned(element.containingFile)?.textRange == element.textRange }
+            is ConfigEntry.Kind.Unread -> Decided.UNREAD.takeIf { reaches(written).let { it != null && it != CallModule.Answer.ELSEWHERE } }
+            is ConfigEntry.Kind.Import -> Decided.IMPORT.takeIf { reaches(written).let { it != null && it != CallModule.Answer.ELSEWHERE } }
+            ConfigEntry.Kind.Returned ->
+                Decided.UNREAD.takeIf { Set.returned(written.element.containingFile)?.textRange == written.element.textRange }
             is ConfigEntry.Kind.Read -> null
         }
 
-    /** Whether the call [module] names nearest [element] reaches a module whose call of its name and arity it is. */
+    /** Whether [written]'s call reaches a module whose call of its name and arity it is. */
     @RequiresReadLock
-    private fun reaches(module: CallModule, element: PsiElement): CallModule.Answer? =
-        module.callAt(element)?.let { module.reaches(it, Set.modules(module.name, module.arity)) }
+    private fun reaches(written: Written): CallModule.Answer? {
+        val module = written.kind.module ?: return null
+
+        return written.call?.let { module.reaches(it, Set.modules(module.name, module.arity)) }
+    }
 
     /** Each candidate read [file] holds, with the app it is filed under, as written. */
     @RequiresReadLock
@@ -201,21 +209,50 @@ internal object ConfigIndexing {
     }
 
     /** A setting or a candidate read of [key], written at [element]. */
-    class Written(val kind: ConfigEntry.Kind, val key: WrittenKey, val element: PsiElement)
+    class Written(val kind: ConfigEntry.Kind, val key: WrittenKey, val element: PsiElement) {
+        /** The call [kind] names at [element]: [element], or the call around it; `null` for a returned value. */
+        val call: Call?
+            @RequiresReadLock get() {
+                val module = kind.module ?: return null
+                // An argument can itself be a call of the same name, so only where the entry is filed tells them apart.
+                val atCall = when (kind) {
+                    is ConfigEntry.Kind.Read -> key == WrittenKey.All
+                    is ConfigEntry.Kind.Unread -> Set.filedAtCall(module.name, module.arity)
+                    is ConfigEntry.Kind.Set, is ConfigEntry.Kind.Import, ConfigEntry.Kind.Returned -> false
+                }
+
+                return (if (atCall) element as? Call else Keys.call(element))?.let(module::callAt)
+            }
+    }
 
     /** The literal apps filed in the index, some perhaps with no entry left. */
     @RequiresReadLock
     fun apps(project: Project): List<String> =
         FileBasedIndex.getInstance().getAllKeys(NAME, project).filterIsInstance<ConfigIndexKey.App>().map { it.atom }
 
-    /** The element [file] holds at [range], as an entry's range names it. */
+    /**
+     * The expression [file] holds at [range], as an entry's range names it. A block, a file or another node that only
+     * holds it has the same range, and is not it.
+     */
     @RequiresReadLock
     fun element(file: PsiFile, range: TextRange): PsiElement? =
         generateSequence(file.findElementAt(range.startOffset)) { it.parent }
+            .takeWhile { it !is ElixirStab && it !is ElixirStabBody && it !is PsiFile }
             .takeWhile { it.textRange.startOffset == range.startOffset && it.textRange.endOffset <= range.endOffset }
             .lastOrNull()
             ?.takeIf { it.textRange == range }
-            ?.stripAccessExpression()
+            ?.let(::held)
+
+    /** [element], or the expression it only holds. */
+    @RequiresReadLock
+    private tailrec fun held(element: PsiElement): PsiElement =
+        when (element) {
+            is ElixirAccessExpression,
+            is ElixirNoParenthesesOneArgument,
+            is ElixirNoParenthesesManyStrictNoParenthesesExpression,
+            -> held(element.children.singleOrNull() ?: return element)
+            else -> element
+        }
 }
 
 /** The app an entry is filed under. */
@@ -287,26 +324,31 @@ sealed interface ConfigEntry {
 
     /** What an entry is as written; [ConfigIndexing.decided] decides each but [Read] from the module its call reaches. */
     sealed interface Kind {
+        /** How the call that writes the entry names its module; `null` where no call does. */
+        val module: CallModule?
+
         /** A candidate setting, of [org.elixir_lang.model.psi.config.Set.candidates]. */
-        data class Set(val module: CallModule) : Kind
+        data class Set(override val module: CallModule) : Kind
 
         /**
          * A candidate setting whose key, options or app [org.elixir_lang.model.psi.config.Set.candidates] can't read, so
          * it may set any key of its app, at the argument it can't read; or a candidate write of the env.
          */
-        data class Unread(val module: CallModule) : Kind
+        data class Unread(override val module: CallModule) : Kind
 
         /**
          * A candidate `import_config` of the file its argument names, at that argument: a file it may name that doesn't
          * count may set any key of any app.
          */
-        data class Import(val module: CallModule) : Kind
+        data class Import(override val module: CallModule) : Kind
 
         /** A config file's last expression, which may be its value. */
-        data object Returned : Kind
+        data object Returned : Kind {
+            override val module: CallModule? = null
+        }
 
         /** A candidate read, a read where [module] says its call is one. */
-        data class Read(val module: CallModule) : Kind
+        data class Read(override val module: CallModule) : Kind
     }
 }
 
