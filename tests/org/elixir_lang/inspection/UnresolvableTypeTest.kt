@@ -272,6 +272,31 @@ class UnresolvableTypeTest : BeamLibraryTestCase() {
         }
     }
 
+    fun testABuiltinTypeWithNoErlangModuleNotFlagged() = eachExpanderSetting(testRootDisposable) { setting ->
+        assertEmpty(setting, reports("@spec f(integer()) :: term"))
+    }
+
+    fun testATypeBesideAnUnfinishedOneNotFlagged() = eachExpanderSetting(testRootDisposable) { setting ->
+        assertEmpty(setting, reports("@type foo\n  @type bar :: term\n  @spec f(bar()) :: term"))
+    }
+
+    fun testATypeWrittenAboveItInAQuoteNotFlagged() = eachExpanderSetting(testRootDisposable) { setting ->
+        assertEmpty(setting, reports("defmacro m do\n    quote do\n      @type t :: term\n      @type a :: t()\n    end\n  end"))
+    }
+
+    /** What `args` holds decides whether the type is `t/0`. */
+    fun testATypeBesideOneOfItsNameWhoseArityIsNotKnownNotFlagged() {
+        disableExpander(testRootDisposable)
+
+        assertEmpty(reports("args = [{:a, [], nil}]\n  @type t(unquote_splicing(args)) :: term\n  @type a :: t()"))
+    }
+
+    /** An `unquote` in a typespec is code, not a type. */
+    fun testAnUnquoteInATypeNotFlagged() = eachExpanderSetting(testRootDisposable) { setting ->
+        assertEmpty(setting, reports("@type unquote(name) :: unquote(type)"))
+        assertEmpty(setting, reports("@spec unquote(name)(unquote(type)) :: {unquote(type), term}"))
+    }
+
     /** `_ =` before a `use` leaves the types it writes. */
     fun testATypeOfAUseWhoseValueIsMatchedNotFlagged() {
         myFixture.addFileToProject("q.ex", using("Q"))

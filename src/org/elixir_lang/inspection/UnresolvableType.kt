@@ -13,7 +13,6 @@ import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.ModuleTypes
 import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.sourceFor
-import org.elixir_lang.model.psi.type.TypeBuiltins
 import org.elixir_lang.model.psi.type.TypeReference
 import org.elixir_lang.model.psi.type.isTypeNameUsage
 import org.elixir_lang.psi.ElixirVisitor
@@ -54,32 +53,22 @@ internal class UnresolvableType : LocalInspectionTool() {
                 val nameElement = call.functionNameElement() ?: return
                 val arity = call.resolvedFinalArity()
 
-                if (call is Qualified) {
-                    val types = when (val module = source.qualifiedModule(call)) {
+                val types = if (call is Qualified) {
+                    when (val module = source.qualifiedModule(call)) {
                         // Past where the env is known, an alias it misses may name another module.
                         is QualifiedModule.Held -> if (module.uncertain == null) source.types(module, name, arity) else return
                         is QualifiedModule.Absent, QualifiedModule.Unknown -> return
                     }
-                    if (types is ModuleTypes.Partial || types.found.isNotEmpty()) return
-
-                    holder.registerProblem(
-                        nameElement,
-                        "Type '${InspectAtom.functionName(call.qualifier().text, name, arity)}' is not defined",
-                        ProblemHighlightType.ERROR
-                    )
                 } else {
-                    if (TypeReference.unqualifiedResolvesToType(call)) return
                     if (TypeReference.resolveTypeVariableSymbols(call).isNotEmpty()) return
-                    // Built-in types (e.g. integer(), term()) resolve to BEAM :erlang definitions
-                    // that are not indexed in every context, so guard against them explicitly.
-                    if (TypeBuiltins.BUILTIN_ARITY_BY_NAME[name]?.contains(arity) == true) return
 
-                    holder.registerProblem(
-                        nameElement,
-                        "Type '$name/$arity' is not defined",
-                        ProblemHighlightType.ERROR
-                    )
+                    source.localTypes(call, name, arity)
                 }
+                if (types is ModuleTypes.Partial || types.found.isNotEmpty()) return
+
+                val type = if (call is Qualified) InspectAtom.functionName(call.qualifier().text, name, arity) else "$name/$arity"
+
+                holder.registerProblem(nameElement, "Type '$type' is not defined", ProblemHighlightType.ERROR)
             }
         }
     }

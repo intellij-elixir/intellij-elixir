@@ -106,6 +106,7 @@ import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.Unquote
+import org.elixir_lang.psi.scope.call_definition_clause.LegacyWalkSource
 import org.elixir_lang.psi.Protocol
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 import org.elixir_lang.psi.__MODULE__
@@ -1740,6 +1741,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         return types(heldAt.at, heldAt.module, heldAt.located, NameArity(name, arity))
     }
+
+    @RequiresReadLock
+    override fun localTypes(at: PsiElement, name: String, arity: Int): ModuleTypes =
+        LegacyWalkSource.localTypes(at, name, arity)
 
     private fun types(at: At, module: String, located: ProjectModules.Located, type: NameArity): ModuleTypes =
         when (located) {

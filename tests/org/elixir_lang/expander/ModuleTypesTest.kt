@@ -1,7 +1,11 @@
 package org.elixir_lang.expander
 
+import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.roots.OrderRootType
 import com.intellij.psi.PsiFile
+import com.intellij.testFramework.IndexingTestUtil
 import org.elixir_lang.beam.psi.TypeDefinition as BeamTypeDefinition
 import org.elixir_lang.declaration.CandidateSource
 import org.elixir_lang.declaration.ModuleTypes
@@ -29,7 +33,7 @@ import org.elixir_lang.psi.scope.WalkTestSupport
 import org.elixir_lang.psi.scope.call_definition_clause.LegacyWalkSource
 import java.io.File
 
-/** The types each source finds in the module it holds for a qualified type's qualifier, and whether it knows them all. */
+/** The types each source finds in the module it holds for a qualified type's qualifier, or where an unqualified one is, and whether it knows them all. */
 class ModuleTypesTest : LegSdkFixtureTestCase() {
     override fun setUpSdk(sdk: Sdk) {
         enableExpander(myFixture.testRootDisposable)
@@ -308,6 +312,65 @@ class ModuleTypesTest : LegSdkFixtureTestCase() {
         assertEquals("Partial", types(":no_debug_info.t()", source = LegacyWalkSource))
     }
 
+    fun testTheWalkFindsATypeOfTheModuleTheNameIsIn() {
+        val file = caller("defmodule T do\n  @type a :: term\n  @type c0 :: a()\n  @type c1 :: nope()\nend", "lib/t.ex")
+
+        assertEquals("Known Elixir.T.a/0 t.ex: @type a :: term", localTypesIn(file, "@type c0 :: a()", LegacyWalkSource))
+        assertEquals("Known", localTypesIn(file, "@type c1 :: nope()", LegacyWalkSource))
+    }
+
+    fun testTheWalkFindsATypeAUsedModuleInjectsAsTheModulesTheNameIsIn() {
+        caller(using("Q"), "lib/q.ex")
+        val file = caller("defmodule U do\n  use Q\n  @type c :: t()\nend", "lib/u.ex")
+
+        assertEquals("Known Elixir.U.t/0 q.ex: @type t :: term", localTypesIn(file, "@type c :: t()", LegacyWalkSource))
+    }
+
+    fun testTheWalkFindsABuiltinTypeInErlang() {
+        addOtpErts(module, myFixture.testRootDisposable)
+        val file = caller("defmodule T do\n  @type c :: integer()\nend", "lib/t.ex")
+
+        assertEquals("Known erlang.integer/0 erlang.beam", localTypesIn(file, "@type c :: integer()", LegacyWalkSource))
+    }
+
+    fun testTheWalkDoesNotKnowTheBuiltinTypesWithNoErlangModule() {
+        removeErlang()
+        val file = caller("defmodule T do\n  @type c :: integer()\nend", "lib/t.ex")
+
+        assertEquals("Partial", localTypesIn(file, "@type c :: integer()", LegacyWalkSource))
+    }
+
+    /** The module that defines it is each one the `quote` is injected into. */
+    fun testTheWalkFindsATypeOfTheSameQuoteAsNoModules() {
+        val file = caller("defmodule M do\n  defmacro m do\n    quote do\n      @type t :: term\n      @type c :: t()\n    end\n  end\nend", "lib/m.ex")
+
+        assertEquals("Known null.t/0 m.ex: @type t :: term", localTypesIn(file, "@type c :: t()", LegacyWalkSource))
+    }
+
+    /** The walk goes on into the modules around the one the name is in. */
+    fun testTheWalkFindsATypeOfTheEnclosingModuleFromANestedOne() {
+        val file = caller("defmodule Outer do\n  @type t :: term\n  defmodule Nested do\n    @type c :: t()\n  end\nend", "lib/outer.ex")
+
+        assertEquals("Known Elixir.Outer.t/0 outer.ex: @type t :: term", localTypesIn(file, "@type c :: t()", LegacyWalkSource))
+    }
+
+    fun testTheWalkDoesNotKnowTheTypesBesideOneWithASplicedParameter() {
+        val file = caller("defmodule T do\n  args = []\n  @type t(unquote_splicing(args)) :: term\n  @type c :: t()\nend", "lib/t.ex")
+
+        assertEquals("Partial", localTypesIn(file, "@type c :: t()", LegacyWalkSource))
+    }
+
+    /** Takes `erlang.beam` out of the SDK, whose OTP `ebin`s may hold it. */
+    private fun removeErlang() {
+        WriteAction.runAndWait<Throwable> {
+            ModuleRootManager.getInstance(module).sdk!!.sdkModificator.apply {
+                getRoots(OrderRootType.CLASSES).filter { it.findChild("erlang.beam") != null }.forEach { removeRoot(it, OrderRootType.CLASSES) }
+                commitChanges()
+            }
+        }
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+    }
+
     private fun addUnread() = WalkTestSupport.addLibrary(project, module, myFixture.testRootDisposable, "unread", UNREAD_TYPES_EBIN)
 
     /** [source]'s answer to each of [types], named in a module of its own, one a line. */
@@ -324,18 +387,27 @@ class ModuleTypesTest : LegSdkFixtureTestCase() {
 
         return read {
             when (val module = source.qualifiedModule(qualified)) {
-                is QualifiedModule.Held -> {
-                    val types = source.types(module, qualified.functionName()!!, qualified.resolvedFinalArity())
-                    val known = when (types) {
-                        is ModuleTypes.Known -> "Known"
-                        is ModuleTypes.Partial -> "Partial"
-                    }
-
-                    "$known ${types.found.map(::render).sorted().joinToString(" | ")}".trim()
-                }
+                is QualifiedModule.Held -> render(source.types(module, qualified.functionName()!!, qualified.resolvedFinalArity()))
                 is QualifiedModule.Absent, QualifiedModule.Unknown -> "not held"
             }
         }
+    }
+
+    /** [source]'s answer to the unqualified type that [typespec], in [file], ends in: whether the types there are known, then each find. */
+    private fun localTypesIn(file: PsiFile, typespec: String, source: CandidateSource = ExpanderSource): String {
+        val unqualified = call(file, typespec, typespec.substringAfter(":: "))
+
+        return read { render(source.localTypes(unqualified, unqualified.functionName()!!, unqualified.resolvedFinalArity())) }
+    }
+
+    /** Whether [types] are all known, then each find. */
+    private fun render(types: ModuleTypes): String {
+        val known = when (types) {
+            is ModuleTypes.Known -> "Known"
+            is ModuleTypes.Partial -> "Partial"
+        }
+
+        return "$known ${types.found.map(::render).sorted().joinToString(" | ")}".trim()
     }
 
     /** [found]'s module, name and arity, then its file and, in source, its first line. */

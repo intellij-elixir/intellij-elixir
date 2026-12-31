@@ -53,6 +53,16 @@ class TypeVariableUsedOnceTest : PlatformTestCase() {
         check("@type t(µ) :: µ", elixir("1.13.0"))
     }
 
+    /** An `unquote` head's name is no parameter. */
+    fun testAnUnquotedNameNotFlagged() {
+        check("@type unquote(name) :: unquote(type)", elixir("1.14.0"))
+        check("@type unquote(name)(a) :: a", elixir("1.14.0"))
+    }
+
+    fun testAParameterOfAnUnquotedNameUsedOnceFlagged() {
+        check("@type unquote(name)(<error descr=\"${ONCE.replace('µ', 'a')}\">a</error>) :: term", elixir("1.14.0"))
+    }
+
     private fun check(attribute: String, level: ElixirLanguageLevel) {
         ElixirLanguageLevelResolver.overrideLanguageLevel(project, level)
         myFixture.configureByText("type_variable.ex", "defmodule M do\n  $attribute\nend\n")

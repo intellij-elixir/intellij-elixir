@@ -23,6 +23,7 @@ import org.elixir_lang.expander.TypeQualifierShapes.PAST_A_STOP
 import org.elixir_lang.expander.TypeQualifierShapes.QUOTED_ALIAS_TARGETS
 import org.elixir_lang.expander.TypeQualifierShapes.QUOTED_ALIAS_USER
 import org.elixir_lang.expander.TypeQualifierShapes.QUOTED_ALIAS_USING
+import org.elixir_lang.expander.TypeQualifierShapes.QUOTE_WITH_OPTIONS
 import org.elixir_lang.expander.TypeQualifierShapes.STOPS
 import org.elixir_lang.expander.TypeQualifierShapes.STRING_TYPES
 import org.elixir_lang.expander.TypeQualifierShapes.using
@@ -202,6 +203,30 @@ class TypeGotoDeclarationExpanderTest : LegSdkFixtureTestCase() {
         caller("defmodule C do\n  @type a :: U.t()\nend")
 
         assertEquals("q.ex: @type t :: term", typeTargets("@type a :: U.<caret>t()"))
+    }
+
+    fun testATypeOfAUseInTheModuleThatUsesItIsTheTarget() = assertUsedTypeIsTheTarget("quote")
+
+    fun testATypeOfAUseOfAQuoteWithOptionsInTheModuleThatUsesItIsTheTarget() = assertUsedTypeIsTheTarget(QUOTE_WITH_OPTIONS)
+
+    private fun assertUsedTypeIsTheTarget(quote: String) {
+        addMixExs("app")
+        caller(using("Q", quote = quote), "lib/q.ex")
+        caller("defmodule U do\n  use Q\n  @type a :: t()\nend")
+
+        assertEquals("q.ex: @type t :: term", typeTargets("@type a :: <caret>t()"))
+    }
+
+    fun testATypeWrittenAboveItInAQuoteIsTheTarget() = assertQuotedTypeIsTheTarget("quote")
+
+    fun testATypeWrittenAboveItInAQuoteWithOptionsIsTheTarget() = assertQuotedTypeIsTheTarget(QUOTE_WITH_OPTIONS)
+
+    private fun assertQuotedTypeIsTheTarget(quote: String) {
+        addMixExs("app")
+        caller(using("Q", "@type t :: term\n      @type a :: t()", quote))
+        caller("defmodule U do\n  use Q\nend", "lib/u.ex")
+
+        assertEquals("caller.ex: @type t :: term", typeTargets("@type a :: <caret>t()"))
     }
 
     fun testATypeBesideAnUnfinishedOneIsTheTarget() {

@@ -5,8 +5,10 @@ import org.elixir_lang.code_insight.assertShowUsagesChosenAtCaret
 import org.elixir_lang.code_insight.nonDeclarationUsageCountAtCaret
 import org.elixir_lang.code_insight.psiUsagesAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
+import org.elixir_lang.code_insight.renameTargetsAtCaret
 import org.elixir_lang.code_insight.searchTargetsAtCaret
 import org.elixir_lang.code_insight.usageViewUsagesAtCaret
+import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.eachExpanderSetting
 
 class TypeFindUsagesTest : PlatformTestCase() {
@@ -68,6 +70,18 @@ class TypeFindUsagesTest : PlatformTestCase() {
         )
 
         assertEquals(emptyList<Any>(), myFixture.searchTargetsAtCaret(project))
+    }
+
+    /** Nor does a use of the name beside it. */
+    fun testAUseBesideATypeWhoseArityIsNotKnownHasNoUsagesToFind() {
+        disableExpander(testRootDisposable)
+        myFixture.configureByText(
+            "spliced.ex",
+            "defmodule M do\n  args = [{:a, [], nil}]\n  @type t(unquote_splicing(args)) :: term\n  @type a :: <caret>t()\nend\n"
+        )
+
+        assertEquals(emptyList<Any>(), myFixture.searchTargetsAtCaret(project))
+        assertEquals(emptyList<Any>(), myFixture.renameTargetsAtCaret())
     }
 
     /** Renaming `t/0` rewrites the atom `unquote` names it by, and its uses. */

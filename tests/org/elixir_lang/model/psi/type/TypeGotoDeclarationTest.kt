@@ -13,6 +13,7 @@ import org.elixir_lang.code_insight.gtduNavigationAtCaret
 import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.eachExpanderSetting
 import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.expander.TypeQualifierShapes.QUOTE_WITH_OPTIONS
 import org.elixir_lang.expander.TypeQualifierShapes.using
 import org.elixir_lang.structure_view.element.Type as TypeElement
 
@@ -92,6 +93,52 @@ class TypeGotoDeclarationTest : PlatformTestCase() {
         val type = myFixture.gotoDeclarationDestinationAtCaret()?.enclosingCall { TypeElement.`is`(it) }
 
         assertEquals("@type t :: term", type?.text)
+    }
+
+    fun testGoToDeclarationAtATypeOfAUseInTheModuleThatUsesItLandsOnTheType() = assertUsedTypeDestination("quote")
+
+    fun testGoToDeclarationAtATypeOfAUseOfAQuoteWithOptionsLandsOnTheType() = assertUsedTypeDestination(QUOTE_WITH_OPTIONS)
+
+    /** Go to Declaration at a type `use Q` writes from [quote], named in the module that uses it, lands on its `@type`. */
+    private fun assertUsedTypeDestination(quote: String) {
+        disableExpander(testRootDisposable)
+        myFixture.addFileToProject("q.ex", using("Q", quote = quote))
+        myFixture.configureByText("m.ex", "defmodule M do\n  use Q\n  @spec f() :: <caret>t()\nend\n")
+
+        val type = myFixture.gotoDeclarationDestinationAtCaret()?.enclosingCall { TypeElement.`is`(it) }
+
+        assertEquals("q.ex: @type t :: term", "${type?.containingFile?.name}: ${type?.text}")
+    }
+
+    fun testGoToDeclarationAtATypeWrittenAboveItInAQuoteLandsOnTheType() = assertQuotedTypeDestination("quote")
+
+    fun testGoToDeclarationAtATypeWrittenAboveItInAQuoteWithOptionsLandsOnTheType() = assertQuotedTypeDestination(QUOTE_WITH_OPTIONS)
+
+    private fun assertQuotedTypeDestination(quote: String) {
+        disableExpander(testRootDisposable)
+        myFixture.configureByText("q.ex", using("Q", "@type t :: term\n      @spec f() :: <caret>t()", quote))
+
+        val type = myFixture.gotoDeclarationDestinationAtCaret()?.enclosingCall { TypeElement.`is`(it) }
+
+        assertEquals("@type t :: term", type?.text)
+    }
+
+    /** What `args` holds decides the arity, so whether the head names `t/0` isn't known. */
+    fun testATypeBesideOneOfItsNameWhoseArityIsNotKnownHasNoTarget() {
+        disableExpander(testRootDisposable)
+        myFixture.configureByText("m.ex", "$SPLICED  @type a :: <caret>t()\nend\n")
+
+        assertEquals(GtduNavigation.None, myFixture.gtduNavigationAtCaret())
+    }
+
+    fun testGoToDeclarationAtAQualifiedTypeWhoseArityIsNotKnownLandsOnTheType() {
+        disableExpander(testRootDisposable)
+        myFixture.addFileToProject("m.ex", "${SPLICED}end\n")
+        myFixture.configureByText("n.ex", "defmodule N do\n  @type a :: M.<caret>t()\nend\n")
+
+        val type = myFixture.gotoDeclarationDestinationAtCaret()?.enclosingCall { TypeElement.`is`(it) }
+
+        assertEquals("@type t(unquote_splicing(args)) :: term", type?.text)
     }
 
     /** `@type unquote(:t)()` defines `t/0`. */
@@ -215,5 +262,10 @@ class TypeGotoDeclarationTest : PlatformTestCase() {
             "Should land on the `when` binding, not the parameter usage",
             target.textRange.startOffset > whenOffset
         )
+    }
+
+    private companion object {
+        /** `M`, unfinished, with a type whose arity `args` decides. */
+        const val SPLICED = "defmodule M do\n  args = [{:a, [], nil}]\n  @type t(unquote_splicing(args)) :: term\n"
     }
 }

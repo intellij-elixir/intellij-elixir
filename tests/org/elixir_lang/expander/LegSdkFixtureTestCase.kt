@@ -120,9 +120,17 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
      */
     protected fun addTemplate(path: String, text: String) {
         (myFixture as CodeInsightTestFixtureImpl).setSelectionAndCaretMarkupApplyPolicy(UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY)
-        if (myFixture.tempDirFixture.getFile(MIX_EXS) == null) myFixture.addFileToProject(MIX_EXS, mixExs("templates"))
+        addMixExs("templates")
         caller(text, path)
-        // The `mix.exs` starts a sync of the project's dependencies, whose write would cancel a resolve under way.
+    }
+
+    /**
+     * The `mix.exs` of [app], where there is none: a run then knows the directory its files compile in, which before
+     * Elixir 1.14.4 a `quote location: :keep` needs.
+     */
+    protected fun addMixExs(app: String) {
+        if (myFixture.tempDirFixture.getFile(MIX_EXS) == null) myFixture.addFileToProject(MIX_EXS, mixExs(app))
+        // It starts a sync of the project's dependencies, whose write would cancel a resolve under way.
         MixSyncTestHelpers.awaitMixDepsSyncs(project)
     }
 

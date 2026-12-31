@@ -157,6 +157,13 @@ interface CandidateSource {
     fun types(held: QualifiedModule.Held, name: String, arity: Int): ModuleTypes
 
     /**
+     * The types [name]/[arity] names where [at] is, with no module written: those of the module [at] is in, one a `use`
+     * writes included, else `:erlang`'s where it is a built-in type. A type variable is none of them.
+     */
+    @RequiresReadLock
+    fun localTypes(at: PsiElement, name: String, arity: Int): ModuleTypes
+
+    /**
      * The definitions of [name] that [modular], as [module], its index name where that is known, wrote and no longer
      * holds, because `defoverridable` took them and a later definition of their name and arity replaced them, in the
      * order it defined them: Elixir's docs row takes what each documents in turn (`Module.compile_doc`,

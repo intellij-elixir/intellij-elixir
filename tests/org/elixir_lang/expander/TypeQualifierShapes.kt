@@ -136,6 +136,8 @@ end
     fun inBothArms(condition: String) =
         "if $condition do\n  defmodule Both do\n    @type a :: term\n  end\nelse\n  defmodule Both do\n    @type b :: term\n  end\nend"
 
+    const val QUOTE_WITH_OPTIONS = "quote location: :keep"
+
     /** [module], whose `use` injects [quoted], written in a `quote` that opens with [quote]. */
     fun using(module: String, quoted: String = "@type t :: term", quote: String = "quote") =
         "defmodule $module do\n  defmacro __using__(_) do\n    $quote do\n      $quoted\n    end\n  end\nend"
