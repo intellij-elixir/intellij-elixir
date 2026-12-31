@@ -6,9 +6,6 @@ import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.expander.LegSdkFixtureTestCase
 import org.elixir_lang.expander.elixirString
-import org.elixir_lang.mix.Project.MIX_EXS
-import org.elixir_lang.mix.project.mixExs
-import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.model.psi.config.caret
 
 /**
@@ -84,8 +81,7 @@ class WrittenInCompletionHeavyTest : LegSdkFixtureTestCase() {
     /** A `mix.exs`, whose project compiles where it is, its dependencies' sync awaited. */
     private fun mix() {
         (myFixture as CodeInsightTestFixtureImpl).setSelectionAndCaretMarkupApplyPolicy(UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY)
-        myFixture.addFileToProject(MIX_EXS, mixExs("app"))
-        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+        addMixExs("app")
     }
 
     /** `Gen` in `lib/gen.ex`, defining a function for each name [names] evaluates to, then [typed] in a function. */
