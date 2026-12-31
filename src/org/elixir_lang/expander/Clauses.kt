@@ -531,7 +531,7 @@ internal inline fun Expansion.endConstruct(
     noinline value: (Term) -> Term = { NODE },
     crossinline arguments: (ElixirAst) -> List<ElixirAst>,
 ): Expansion {
-    if (this is Expansion.Stop) envAtStop = env
+    if (this is Expansion.Unfinished) envAtStop = env
 
     return thenAst { state, _, options, ast ->
         val versioned = CLAUSES_TAKE_VERSION.isSufficient(run.level)

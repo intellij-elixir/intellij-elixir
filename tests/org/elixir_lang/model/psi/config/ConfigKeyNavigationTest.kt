@@ -338,6 +338,221 @@ class ConfigKeyNavigationTest : PlatformTestCase() {
         assertEquals(listOf("config/config.exs:4", "lib/my_app/repo.ex:1"), myFixture.destinations())
     }
 
+    /*
+     * `Late.late()`, a macro the expander can't run, and a module whose name it can't read give no env of their own. A
+     * key after one is read with the aliases written before it and after it.
+     */
+
+    fun testAKeyAfterACallThatCannotBeExpandedReadsAnAliasBeforeIt() =
+        assertGoesTo("Second.Repo", inF("alias Second.Repo\nLate.late()\n$READ"))
+
+    fun testAKeyAfterACallThatCannotBeExpandedInItsModulesBodyReadsAnAliasBeforeIt() =
+        assertGoesTo("Second.Repo", inX("alias Second.Repo\n\nLate.late()\n\ndef f, do: $READ"))
+
+    fun testAKeyAfterAnIfHoldingACallThatCannotBeExpandedReadsAnAliasBeforeTheIf() =
+        assertGoesTo("Second.Repo", inF("alias Second.Repo\nif true do\n  Late.late()\nend\n$READ"))
+
+    fun testAKeyAfterAStopReadsAnAliasBeforeIt() = assertGoesTo("Second.Repo", inF("alias Second.Repo\n$STOPS\n$READ"))
+
+    fun testAKeyInTheBlockOfACallThatCannotBeExpandedReadsAnAliasBeforeIt() =
+        assertGoesTo("Second.Repo", inF("alias Second.Repo\n\nLate.late do\n  $READ\nend"))
+
+    fun testAKeyAfterACallThatCannotBeExpandedReadsAnAliasAfterIt() =
+        assertGoesTo("Second.Repo", inF("Late.late()\nalias Second.Repo\n$READ"))
+
+    fun testAKeyAfterACallThatCannotBeExpandedReadsARequireAsAfterIt() =
+        assertGoesTo("Second.Repo", inF("Late.late()\nrequire Second.Repo, as: Repo\n$READ"))
+
+    fun testAKeyAfterACallThatCannotBeExpandedReadsANestedModuleAfterIt() =
+        assertGoesTo("X.Repo", inX("Late.late()\n\ndefmodule Repo do\nend\n\ndef f, do: $READ"))
+
+    fun testAKeyAfterAUseThatCannotBeExpandedReadsAnAliasAfterIt() =
+        assertGoesTo("Second.Repo", inX("use Late\nalias Second.Repo\n\ndef f, do: $READ"))
+
+    fun testAKeyAfterACallThatCannotBeExpandedReadsAnAliasOfSeveralAfterIt() =
+        assertGoesTo("Second.Repo", inF("Late.late()\nalias Second.{Repo}\n$READ"))
+
+    fun testAKeyAfterACallThatCannotBeExpandedReadsAnAliasUndoneAfterIt() =
+        assertGoesTo("Repo", inF("alias Second.Repo\nLate.late()\nalias Elixir.Repo\n$READ"))
+
+    fun testAKeyAfterAStopReadsAnAliasAfterIt() = assertGoesTo("Second.Repo", inF("$STOPS\nalias Second.Repo\n$READ"))
+
+    fun testAKeyAfterAStopInItsModulesBodyReadsAnAliasBeforeIt() =
+        assertGoesTo("Second.Repo", inX("alias Second.Repo\n\n$STOPS\n\ndef f, do: $READ"))
+
+    fun testAKeyInAModuleAfterACallThatCannotBeExpandedReadsAnAliasBeforeIt() =
+        assertGoesTo("Second.Repo", inX("alias Second.Repo\n\nLate.late()\n\ndefmodule Inner do\n  def f, do: $READ\nend"))
+
+    fun testAKeyInTheBlockOfACallThatCannotBeExpandedReadsAnAliasInTheBlock() =
+        assertGoesTo("Second.Repo", inF("Late.late do\n  alias Second.Repo\n  $READ\nend"))
+
+    fun testAnAtomKeyAfterACallThatCannotBeExpandedIsItself() =
+        assertGoesTo(":repo", inF("alias Second.Repo\nLate.late()\nApplication.get_env(:demo, :re<caret>po)"))
+
+    fun testAKeyReadThroughAnAtomAfterACallThatCannotBeExpandedReadsAnAliasBeforeIt() =
+        assertGoesTo("Second.Repo", inF("alias Second.Repo\nLate.late()\n:\"Elixir.Application\".get_env(:demo, Re<caret>po)"))
+
+    fun testAKeyWithNoCallThatCannotBeExpandedBeforeItReadsItsAlias() =
+        assertGoesTo("Second.Repo", inF("alias Second.Repo\n$READ"))
+
+    fun testAKeyAfterACallThatCannotBeExpandedIsNotNamedByAnotherAlias() =
+        assertGoesTo("Repo", inF("Late.late()\nalias Second.Thing, warn: false\n$READ"))
+
+    fun testAKeyAfterACallThatCannotBeExpandedIsNotNamedByAnAliasThatEndedAfterIt() =
+        assertGoesTo("Repo", inF("Late.late()\nif true do\n  alias Second.Repo, warn: false\n  Repo\nend\n$READ"))
+
+    fun testAKeyAfterAnIfThatEndsWithACallThatCannotBeExpandedIsNotNamedByItsAlias() =
+        assertGoesTo("Repo", inF("if true do\n  alias Second.Repo, warn: false\n  Late.late()\nend\n$READ"))
+
+    fun testAKeyAfterACaseThatEndsWithACallThatCannotBeExpandedIsNotNamedByItsAlias() =
+        assertGoesTo("Repo", inF("case 1 do\n  1 ->\n    alias Second.Repo, warn: false\n    Late.late()\nend\n$READ"))
+
+    fun testAKeyAfterAnFnThatEndsWithACallThatCannotBeExpandedIsNotNamedByItsAlias() =
+        assertGoesTo("Repo", inF("_ = fn ->\n  alias Second.Repo, warn: false\n  Late.late()\nend\n$READ"))
+
+    fun testAKeyInADefAfterOneThatEndsWithACallThatCannotBeExpandedIsNotNamedByItsAlias() =
+        assertGoesTo("Repo", inX("def g do\n  alias Second.Repo, warn: false\n  Late.late()\nend\n\ndef f, do: $READ"))
+
+    fun testAKeyAfterAnIfThatStopsIsNotNamedByItsAlias() =
+        assertGoesTo("Repo", inF("if true do\n  alias Second.Repo\n  $STOPS\nend\n$READ"))
+
+    fun testAKeyInACaseClauseAfterACallThatCannotBeExpandedIsNotNamedByTheOtherClausesAlias() =
+        assertGoesTo("Repo", inF("case x do\n  1 ->\n    alias Second.Repo, warn: false\n    Late.late()\n\n  _ ->\n    $READ\nend"))
+
+    fun testAKeyInACaseClauseAfterAStoppedOneIsNotNamedByTheOtherClausesAlias() =
+        assertGoesTo("Repo", inF("case x do\n  1 ->\n    alias Second.Repo, warn: false\n    $STOPS\n\n  _ ->\n    $READ\nend"))
+
+    fun testAKeyReadThroughAnAliasOfApplicationAfterACallThatCannotBeExpanded() =
+        assertGoesTo("Repo", inF("Late.late()\nalias Application, as: App\nApp.get_env(:demo, Re<caret>po)"))
+
+    fun testAKeyReadThroughAnAliasOfApplicationBeforeACallThatCannotBeExpanded() =
+        assertGoesTo("Repo", inF("alias Application, as: App\nLate.late()\nApp.get_env(:demo, Re<caret>po)"))
+
+    /** Which imports hold after the call isn't followed, only which aliases do. */
+    fun testAKeyReadThroughAnImportOfApplicationAfterACallThatCannotBeExpandedGoesNowhere() =
+        assertGoesTo(null, inF("Late.late()\nimport Application\nget_env(:demo, Re<caret>po)"))
+
+    fun testAKeyReadThroughAnImportOfApplicationBeforeACallThatCannotBeExpanded() =
+        assertGoesTo("Repo", inF("import Application\nLate.late()\nget_env(:demo, Re<caret>po)"))
+
+    fun testAKeyReadThroughAnImportAfterACallThatCannotBeExpandedAndAnImportInAMatchGoesNowhere() =
+        assertGoesTo(null, inF("import Application\nLate.late()\n_ = import(Application, only: [])\nget_env(:demo, Re<caret>po)"))
+
+    fun testAnAtomKeyReadThroughAnImportAfterACallThatCannotBeExpandedAndAUseInAMatchGoesNowhere() =
+        assertGoesTo(null, inF("import Application\nLate.late()\n_ = use(Case)\nget_env(:demo, :re<caret>po)"))
+
+    fun testAnAtomKeyReadThroughAnImportAfterACallThatCannotBeExpanded() =
+        assertGoesTo(":repo", inF("import Application\nLate.late()\n_ = require(Case)\nget_env(:demo, :re<caret>po)"))
+
+    fun testAKeyAfterACallThatCannotBeExpandedWhereTheFilesImportBringsInNothingGoesNowhere() =
+        assertGoesTo(null, "import Application, only: []\n\n" + inF("Late.late()\nimport Other\nget_env(:demo, :re<caret>po)"))
+
+    fun testAKeyAfterACallThatCannotBeExpandedWhereTheFilesImportListsAnotherArityGoesNowhere() =
+        assertGoesTo(null, "import Application, only: [get_env: 3]\n\n" + inF("Late.late()\nimport Other\nget_env(:demo, :re<caret>po)"))
+
+    fun testAKeyAfterACallThatCannotBeExpandedWhereTheFilesImportExcludesTheReadGoesNowhere() =
+        assertGoesTo(null, "import Application, except: [get_env: 2]\n\n" + inF("Late.late()\nimport Other\nget_env(:demo, :re<caret>po)"))
+
+    fun testAKeyAfterACallThatCannotBeExpandedWhereTheFilesImportBringsInMacrosAndTheReadIsAFunctionGoesNowhere() =
+        assertGoesTo(null, "import Application, only: :macros\n\n" + inF("Late.late()\nimport Other\nget_env(:demo, :re<caret>po)"))
+
+    fun testAKeyAfterACallThatCannotBeExpandedWhereTheFilesImportBringsInFunctionsAndTheReadIsAMacroGoesNowhere() =
+        assertGoesTo(null, "import Application, only: :functions\n\n" + inF("Late.late()\nimport Other\ncompile_env(:demo, :re<caret>po)"))
+
+    fun testAKeyAfterACallThatCannotBeExpandedWhereTheFilesImportBringsInMacrosAndTheReadIsOne() =
+        assertGoesTo(":repo", "import Application, only: :macros\n\n" + inF("Late.late()\nimport Other\ncompile_env(:demo, :re<caret>po)"))
+
+    fun testAKeyAfterACallThatCannotBeExpandedWhereTheFilesImportBringsInFunctionsAndTheReadIsOne() =
+        assertGoesTo(":repo", "import Application, only: :functions\n\n" + inF("Late.late()\nimport Other\nget_env(:demo, :re<caret>po)"))
+
+    fun testAKeyReadThroughAFilesImportAfterACallThatCannotBeExpandedAndAnotherImport() =
+        assertGoesTo(":repo", "import Application\n\n" + inF("Late.late()\nimport Enum\nget_env(:demo, :re<caret>po)"))
+
+    fun testAKeyReadThroughAFilesImportThatListsItAfterACallThatCannotBeExpandedAndAnotherImport() =
+        assertGoesTo(":repo", "import Application, only: [get_env: 2]\n\n" + inF("Late.late()\nimport Enum\nget_env(:demo, :re<caret>po)"))
+
+    fun testAKeyReadThroughAFilesSecondImportAfterACallThatCannotBeExpandedAndAnotherImport() =
+        assertGoesTo(":repo", "import Application, only: []\nimport Application\n\n" + inF("Late.late()\nimport Enum\nget_env(:demo, :re<caret>po)"))
+
+    /** `Tame`'s `use` and the calls after `Late.late()` alias nothing. */
+    fun testAKeyAfterCallsThatAliasNothingReadsAnAliasBeforeThem() = assertGoesTo(
+        "Second.Repo",
+        "defmodule X do\n  use Tame\n  require Late\n  alias Second.Repo\n\n  def f do\n    Late.late()\n\n    if g() == :never do\n      :ok\n    end\n\n" +
+            "    g()\n    $READ\n  end\n\n  def g, do: :ok\nend\n",
+    )
+
+    /** `Case`'s `use` aliases `Second.Repo`, which is not read after `Late.late()`, so what `Repo` names isn't known. */
+    fun testAKeyAfterACallThatCannotBeExpandedAndAUseGoesNowhere() = assertGoesTo(null, inF("Late.late()\nuse Case\n$READ"))
+
+    /** The `use` may alias `Third` too. */
+    fun testAKeyAfterACallThatCannotBeExpandedAUseAndAnAliasGoesNowhere() =
+        assertGoesTo(null, inF("Late.late()\nuse Case\nalias Third.Repo\n$READ"))
+
+    fun testAKeyAfterACallThatCannotBeExpandedAUseAndAnAliasFromTheRootReadsTheAlias() =
+        assertGoesTo("Third.Repo", inF("Late.late()\nuse Case\nalias Elixir.Third.Repo\n$READ"))
+
+    fun testAKeyAfterACallThatCannotBeExpandedAndAUseInAMatchGoesNowhere() =
+        assertGoesTo(null, inF("Late.late()\nx = use Case\n_ = x\n$READ"))
+
+    fun testAKeyAfterACallThatCannotBeExpandedAndAnAliasOfAModuleNotReadGoesNowhere() = assertGoesTo(
+        null,
+        "defmodule X do\n  defmacrop second, do: {:__aliases__, [alias: false], [:Second, :Repo]}\n  require Late\n\n  def f do\n    Late.late()\n" +
+            "    alias second(), as: Repo\n    $READ\n  end\nend\n",
+    )
+
+    fun testAnAtomKeyInAModuleWithItsOwnUseAfterAUseThatCannotBeExpanded() =
+        assertGoesTo(":repo", "defmodule X do\n  use Late\n\n  defmodule Global do\n    use Case\n\n    def f, do: $ATOM_READ\n  end\nend\n")
+
+    fun testAnAtomKeyInAModuleWithTheSameUseAsTheOneThatCannotBeExpandedAroundIt() = assertGoesTo(
+        ":repo",
+        "defmodule X do\n  use Late, async: true\n\n  defmodule Global do\n    use Late, async: false\n\n    def f, do: $ATOM_READ\n  end\nend\n",
+    )
+
+    /** Elixir reads `Application` through `App` here: past a `use`, an alias isn't read. */
+    fun testAnAtomKeyReadThroughAnAliasOfApplicationPastAUseGoesNowhere() = assertGoesTo(
+        null,
+        "defmodule X do\n  use Late\n  alias Application, as: App\n\n  defmodule Global do\n    use Late, async: false\n\n" +
+            "    def f, do: App.get_env(:demo, :re<caret>po)\n  end\nend\n",
+    )
+
+    /** Elixir calls `Other.get_env/2` here: past a `use`, a module is read as it is written. */
+    fun testAnAtomKeyReadThroughAnotherModuleAliasedToApplicationPastAUseGoesToTheSetting() = assertGoesTo(
+        ":repo",
+        "defmodule X do\n  use Late\n  alias Other, as: Application\n\n  defmodule Global do\n    use Late, async: false\n\n    def f, do: $ATOM_READ\n  end\nend\n",
+    )
+
+    fun testAnAtomKeyInAModuleWithItsOwnUse() =
+        assertGoesTo(":repo", "defmodule X do\n  defmodule Global do\n    use Case\n\n    def f, do: $ATOM_READ\n  end\nend\n")
+
+    fun testAnAtomKeyReadThroughAnAliasOfApplicationAroundItsModule() = assertGoesTo(
+        ":repo",
+        "defmodule X do\n  alias Application, as: App\n\n  defmodule Global do\n    def f, do: App.get_env(:demo, :re<caret>po)\n  end\nend\n",
+    )
+
+    /** `LateAlias.late()` aliases `Other.Repo`, which nothing in the file shows. */
+    fun testAKeyAfterACallThatCannotBeExpandedAndAliasesItIsReadWithoutThatAlias() =
+        assertGoesTo("Repo", "defmodule X do\n  require LateAlias\n\n  def f do\n    LateAlias.late()\n    $READ\n  end\nend\n")
+
+    /** From the key at `<caret>` in [module], Go To Declaration lands on [setting]'s line alone, or on none for `null`. */
+    private fun assertGoesTo(setting: String?, module: String) {
+        myFixture.addFileToProject(RUNTIME, SETTINGS.joinToString("\n", "import Config\n\n", "\n") { "config :demo, $it, a: 1" })
+        myFixture.addFileToProject("lib/late.ex", LATE)
+        myFixture.addFileToProject(
+            "lib/uses.ex",
+            "defmodule Case do\n  defmacro __using__(_), do: quote(do: alias(Second.Repo, warn: false))\nend\n\n" +
+                "defmodule Tame do\n  defmacro __using__(_), do: :ok\nend\n\ndefmodule Other do\n  def get_env(app, key), do: {app, key}\nend\n",
+        )
+        myFixture.addFileToProject(READER, module.replace("<caret>", ""))
+        myFixture.caret(READER, module.lines().single { "<caret>" in it })
+        val landed = myFixture.destinations().filter { it.startsWith("config/") }.map { SETTINGS[it.substringAfter("$RUNTIME:").toInt() - 3] }
+
+        assertEquals(listOfNotNull(setting), landed)
+    }
+
+    private fun inF(body: String): String = inX("def f(x \\\\ 2) do\n  ${body.replace("\n", "\n  ")}\nend")
+
+    private fun inX(body: String): String = "defmodule X do\n  require Late\n\n  ${body.replace("\n", "\n  ")}\nend\n"
+
     private fun assertShowsReadsOf(symbol: ConfigKeySymbol) {
         myFixture.assertShowUsagesChosenAtCaret()
         assertEquals(listOf(symbol), myFixture.searchTargetsAtCaret(project))
@@ -369,10 +584,19 @@ class ConfigKeyNavigationTest : PlatformTestCase() {
         const val ALIASED_CONFIG_READER = "lib/my_app/aliased_config_reader.ex"
         const val CONFIG = "config/config.exs"
         const val DEV = "config/dev.exs"
+        const val READER = "lib/reader.ex"
         const val REPO = "lib/my_app/repo.ex"
         const val RUNTIME = "config/runtime.exs"
         const val TAILED = "lib/my_app/tailed.ex"
         const val TEMPLATES = "lib/my_app_web/templates.ex"
         const val WORKER = "lib/my_app/worker.ex"
+
+        /** The keys [RUNTIME] sets, a line each. */
+        val SETTINGS = listOf("Repo", "Second.Repo", "Third.Repo", "Other.Repo", "X.Repo", ":repo")
+        const val READ = "Application.get_env(:demo, Re<caret>po)"
+        const val ATOM_READ = "Application.get_env(:demo, :re<caret>po)"
+
+        /** A module whose name the expander can't read. */
+        const val STOPS = "defmodule String.to_atom(\"Elixir.Made\") do\nend"
     }
 }

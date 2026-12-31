@@ -395,10 +395,25 @@ private val IMPORTING = setOf(IMPORT, USE)
 internal fun importsNames(call: Call, names: ModuleNames): Boolean =
     call.functionName() in IMPORTING && reachesDirective(call, names)
 
+/** Whether [call] reaches `use`, or holds a call that does in the arguments Elixir expands where [call] is written. */
+@RequiresReadLock
+internal fun holdsUse(call: Call, names: ModuleNames): Boolean =
+    call.functionName() == USE && reachesDirective(call, names) ||
+        directivesInArguments(call, names).any { it.functionName() == USE }
+
+/** The calls among [call]'s [expandedArguments] that [reachesDirective]. Each call's are kept as [cached] says. */
+@RequiresReadLock
+private fun directivesInArguments(call: Call, names: ModuleNames): List<Call> =
+    names.cached(call, DIRECTIVES_IN_ARGUMENTS) {
+        expandedArguments(call, names).filter { reachesDirective(it, names) }.toList()
+    }
+
+private val DIRECTIVES_IN_ARGUMENTS = LevelCache<List<Call>>("org.elixir_lang.expander.directivesInArguments")
+
 /** What [call], which reaches no macro [macroStore] holds, stores. */
 @RequiresReadLock
 private fun unlisted(call: Call, names: ModuleNames): AliasStore =
-    if (call is Unqualified && directivesBefore(call, names).any { it.functionName() in IMPORTING }) {
+    if (call is Unqualified && mayImportSince(0, call, names)) {
         AliasStore.MAY_STORE
     } else {
         AliasStore.NONE
@@ -462,14 +477,19 @@ private fun callsOf(written: PsiElement): Sequence<Call> =
     }
 
 /**
- * The calls that [reachesDirective] among those [earlierInScope] than [call] and their [expandedArguments]: they reach
- * [call], as `required = require Foo` requires `Foo` for what follows it. The calls [earlierInScope] come first, so a
+ * The calls that [reachesDirective] among those [earlierInScope] than [element] and their [expandedArguments]: they reach
+ * [element], as `required = require Foo` requires `Foo` for what follows it. The calls [earlierInScope] come first, so a
  * directive written as a statement is found before any statement's arguments are walked.
  */
 @RequiresReadLock
-private fun directivesBefore(call: Call, names: ModuleNames): Sequence<Call> =
-    (earlierInScope(call) + earlierInScope(call).flatMap { expandedArguments(it, names) })
-        .filter { reachesDirective(it, names) }
+private fun directivesBefore(element: PsiElement, names: ModuleNames): Sequence<Call> =
+    earlierInScope(element).filter { reachesDirective(it, names) } +
+        earlierInScope(element).flatMap { directivesInArguments(it, names) }
+
+/** Whether an `import` or `use` that reaches [element], written at [from] or after it, may bring in functions and macros. */
+@RequiresReadLock
+internal fun mayImportSince(from: Int, element: PsiElement, names: ModuleNames): Boolean =
+    directivesBefore(element, names).any { it.functionName() in IMPORTING && it.textRange.startOffset >= from }
 
 /**
  * The calls, below [until] or else its file, whose aliases reach [element]: [enclosingDefinitions], then the calls

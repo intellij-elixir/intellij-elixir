@@ -1097,6 +1097,35 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
         )
     }
 
+    fun testAnAliasBeforeACallThatCannotBeExpandedNamesTheModuleAfterIt() {
+        val file = file(
+            """
+            defmodule Late do
+              defmacro late do
+                send(self(), :late)
+                :ok
+              end
+            end
+
+            defmodule A.B do
+              def x, do: 1
+            end
+
+            defmodule Caller do
+              require Late
+
+              def go do
+                alias A.B
+                Late.late()
+                B.x()
+              end
+            end
+            """
+        )
+
+        assertEquals(listOf("A.B.x/0 CLAUSE def x, do: 1"), declaredAt(file, "B.x()", "B.x()"))
+    }
+
     fun testAnOuterImportIsSeenFromANestedModule() {
         val file = file(
             """

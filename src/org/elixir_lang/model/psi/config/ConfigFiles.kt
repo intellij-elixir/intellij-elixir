@@ -106,9 +106,9 @@ object ConfigFiles {
             ?.stripAccessExpressionAndParentheses() as? Call
             ?: return false
 
-        return CONFIG_BUILD_NAMES.any { Set.isConfigFunction(call, it, 0) } ||
+        return CONFIG_BUILD_NAMES.any { Set.isConfigMacro(call, it) } ||
             call.functionName() in BUILD_NAMES && call.resolvedFinalArity() == 0 &&
-            CallModule.of(call)?.reaches(call, listOf(MIX)) == CallModule.Answer.REACHES
+            CallModule.of(call)?.reaches(call, listOf(MIX), macro = false) == CallModule.Answer.REACHES
     }
 
     /** Whether a file named [name] in [folder] counts: config directly in one of [directories]. */

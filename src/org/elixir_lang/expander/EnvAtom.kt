@@ -92,7 +92,7 @@ internal object EnvAtom {
 
         return path.getOrNull(unquote + 1)
             ?.takeIf { enclosingQuote(it) == null }
-            ?.let { of(it, envs?.atReached(it.textRange) ?: env, lowering, inputs, holder, asker) }
+            ?.let { of(it, envs?.certainAt(it.textRange) ?: env, lowering, inputs, holder, asker) }
             ?.let { module -> if (segments.isEmpty()) module else concat(listOf(module) + segments) }
     }
 }

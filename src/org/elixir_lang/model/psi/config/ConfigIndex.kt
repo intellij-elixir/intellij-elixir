@@ -172,7 +172,7 @@ internal object ConfigIndexing {
     private fun reaches(written: Written): CallModule.Answer? {
         val module = written.kind.module ?: return null
 
-        return written.call?.let { module.reaches(it, Set.modules(module.name, module.arity)) }
+        return written.call?.let { Set.reaches(module, it) }
     }
 
     /** Each candidate read [file] holds, with the app it is filed under, as written. */

@@ -670,31 +670,49 @@ class EnvIndexTest : PlatformTestCase() {
     /** The range of the first `uniq` written in [file]. */
     private fun uniqRange(file: ElixirFile): TextRange = TextRange.from(file.text.indexOf("uniq"), "uniq".length)
 
-    fun testAtReachedIsNullAfterAStop() {
+    fun testCertainAtIsNullAfterAStop() {
         val inputs = inputs("1.20.4")
         val file = file("reached_after_stop.ex", "defmodule A do\n  def go(x) do\n    T.h(x)\n    1.f()\n    D.f(x)\n  end\nend\n")
         val index = holder.indexed(file, inputs).envs
         val before = call(file, "T.h(x)").textRange
 
-        assertEquals(index.at(before), index.atReached(before))
-        assertNull(index.atReached(call(file, "D.f(x)").textRange))
+        assertEquals(index.at(before), index.certainAt(before))
+        assertNull(index.certainAt(call(file, "D.f(x)").textRange))
     }
 
-    fun testAtReachedIsNullInsideAStoppedNode() {
+    fun testCertainAtIsNullInsideAStoppedNode() {
         val inputs = inputs("1.20.4")
         val file = file("reached_inside_stopped.ex", "defmodule A do\n  def go do\n    defstruct(a: B.f())\n  end\nend\n")
 
-        assertNull(holder.indexed(file, inputs).envs.atReached(call(file, "B.f()").textRange))
+        assertNull(holder.indexed(file, inputs).envs.certainAt(call(file, "B.f()").textRange))
     }
 
-    fun testAtReachedIsNullAfterAnEnteredNodeInAStoppedOne() {
+    fun testCertainAtIsNullAfterAnEnteredNodeInAStoppedOne() {
         val inputs = inputs("1.20.4")
         val file = file(
             "reached_after_entered.ex",
             "defmodule A do\n  @adapter System.get_env(\"A\")\n  def go, do: @adapter.call(B.f())\nend\n",
         )
 
-        assertNull(holder.indexed(file, inputs).envs.atReached(call(file, "B.f()").textRange))
+        assertNull(holder.indexed(file, inputs).envs.certainAt(call(file, "B.f()").textRange))
+    }
+
+    fun testARangeAfterAStopHoldsFromTheStop() = assertPast("~D[2024-01-01 C]", "~D[2024-01-01 C]", "$UNPORTED\nlate = [uniq]")
+
+    fun testARangeAfterACallThatCannotBeExpandedHoldsFromTheCall() = assertPast("C.o()", "C.o()", "$OPAQUE\nlate = [uniq]")
+
+    fun testARangeAfterANodeThatStoppedWithNoEnvRecordedHoldsFromThatNode() =
+        assertPast("{~D[2024-01-01 C], 1},", "~D[2024-01-01 C], 1},", "[\n  {~D[2024-01-01 C], 1},\n  uniq\n]")
+
+    fun testARangeWithNothingUncertainHoldsFromNowhere() = assertPast(null, null, "x = [uniq]")
+
+    /** In [body], `f/1`'s, [EnvIndex.placed] reads `uniq` in an env that holds from [from], after the stop or call at [at]. */
+    private fun assertPast(from: String?, at: String?, body: String) {
+        val file = file("$name.ex", inF(body, ""))
+        val placed = holder.indexed(file, inputs("1.20.4")).envs.placed(uniqRange(file))
+        fun written(offset: Int?) = offset?.let { file.text.substring(it).lineSequence().first() }
+
+        assertEquals(from to at, written(placed.from) to written(placed.at))
     }
 
     /** The aliases and the imports other than `Kernel`'s in the env at the call in [file] that starts with [prefix]. */

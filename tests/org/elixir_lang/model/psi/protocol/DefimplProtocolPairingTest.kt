@@ -11,8 +11,6 @@ import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.declaration.underTheAssertionKey
-import org.elixir_lang.expander.legLevel
-import org.elixir_lang.expander.protocolsCompile
 
 /**
  * Where a `defimpl`'s protocol is read, where the `defimpl` names it through a nesting or an alias: Go To Declaration on
@@ -45,15 +43,8 @@ class DefimplProtocolPairingTest : ExpanderSettingTestCase() {
     fun testAnImplementationOfARequireAsAliasWithTheSettingOff() =
         assertEquals(readings("chars.ex", 1), readings(REQUIRE_AS_ALIASED))
 
-    /**
-     * Below 1.13 the expander stops at a `defprotocol` compiled from source, so a `require` of it stops too and the
-     * `defimpl` pairs with no protocol.
-     */
     fun testAnImplementationOfARequireAsAliasWithTheSettingOn() = withTheExpanderOn {
-        assertEquals(
-            if (protocolsCompile(legLevel())) readings("chars.ex", 1) else Readings(emptyList(), listOf("z.ex:5"), emptyList()),
-            readings(REQUIRE_AS_ALIASED),
-        )
+        assertEquals(readings("chars.ex", 1), readings(REQUIRE_AS_ALIASED))
     }
 
     fun testATopLevelAndANestedProtocolOfOneNameWithTheSettingOff() =
