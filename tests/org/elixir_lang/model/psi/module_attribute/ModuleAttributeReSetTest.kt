@@ -404,6 +404,26 @@ class ModuleAttributeReSetTest : HeexHostTestCase() {
         )
     )
 
+    fun testRenameLeavesTheAttributeTheUseOfANestedModulePuts() = myFixture.assertRenames(NESTED_USE_PUTS)
+
+    fun testUsageViewLeavesTheAttributeTheUseOfANestedModulePuts() = myFixture.assertUsageView(NESTED_USE_PUTS)
+
+    fun testAReadOfTheAttributeTheUseOfANestedModulePutsNavigatesNowhere() =
+        myFixture.assertNoNavigation(NESTED_USE_PUTS.text, "inner, do: @st<caret>ep", "matched, do: @st<caret>ep")
+
+    fun testAReadOfTheAttributeTheUseOfANestedModulePutsHasNoRenameTarget() =
+        myFixture.assertNoRenameTarget(NESTED_USE_PUTS.text, "inner, do: @st<caret>ep", "matched, do: @st<caret>ep")
+
+    fun testRenameLeavesTheAttributeANestedModulePutsInAMatch() = myFixture.assertRenames(NESTED_MATCH_PUTS)
+
+    fun testUsageViewLeavesTheAttributeANestedModulePutsInAMatch() = myFixture.assertUsageView(NESTED_MATCH_PUTS)
+
+    fun testAReadOfTheAttributeANestedModulePutsInAMatchNavigatesNowhere() =
+        myFixture.assertNoNavigation(NESTED_MATCH_PUTS.text, "inner, do: @st<caret>ep")
+
+    fun testAReadOfTheAttributeANestedModulePutsInAMatchHasNoRenameTarget() =
+        myFixture.assertNoRenameTarget(NESTED_MATCH_PUTS.text, "inner, do: @st<caret>ep")
+
     fun testRenameTakesTheReadOfANestedModuleWhoseOwnBodySetsNone() = myFixture.assertRenames(
         MarkedSource(
             """
@@ -562,6 +582,14 @@ class ModuleAttributeReSetTest : HeexHostTestCase() {
         )
     )
 
+    fun testRenameTakesParenthesizedAtoms() = myFixture.assertRenames(PARENTHESIZED_ATOMS)
+
+    fun testUsageViewTakesParenthesizedAtoms() = myFixture.assertUsageView(PARENTHESIZED_ATOMS)
+
+    fun testRenameTakesARegisterInAMatch() = myFixture.assertRenames(MATCHED_REGISTER)
+
+    fun testUsageViewTakesARegisterInAMatch() = myFixture.assertUsageView(MATCHED_REGISTER)
+
     fun testRenameLeavesAnotherModulesAtom() = myFixture.assertRenames(
         MarkedSource(
             """
@@ -622,6 +650,83 @@ class ModuleAttributeReSetTest : HeexHostTestCase() {
         val NESTED_CALL_READS = listOf("registers_above", "puts_above", "registers_below", "puts_below", "pipes_below")
             .map { "$it, do: @li<caret>mit" }
             .toTypedArray()
+
+        /** Nested modules whose `use` puts their `@step`, below the outer module's. */
+        val NESTED_USE_PUTS = MarkedSource(
+            """
+            defmodule Sets do
+              defmacro __using__(_) do
+                quote do
+                  Module.put_attribute(__MODULE__, :step, 5)
+                end
+              end
+            end
+
+            defmodule SetsInAMatch do
+              defmacro __using__(_) do
+                quote do
+                  :ok = Module.put_attribute(__MODULE__, :step, 5)
+                end
+              end
+            end
+
+            defmodule Outer do
+              @«=step» 1
+
+              defmodule Inner do
+                use Sets
+                def inner, do: @step
+              end
+
+              defmodule Matched do
+                use SetsInAMatch
+                def matched, do: @step
+              end
+
+              def outer, do: @«step»
+            end
+            """.trimIndent()
+        )
+
+        /** A nested module that puts its `@step` in a match, below the outer module's. */
+        val NESTED_MATCH_PUTS = MarkedSource(
+            """
+            defmodule Outer do
+              @«=step» 1
+
+              defmodule Inner do
+                :ok = Module.put_attribute(__MODULE__, :step, 5)
+                def inner, do: @step
+              end
+
+              def outer, do: @«step»
+            end
+            """.trimIndent()
+        )
+
+        val PARENTHESIZED_ATOMS = MarkedSource(
+            """
+            defmodule Steps do
+              Module.register_attribute(__MODULE__, (:«~step»), persist: true)
+              Module.register_attribute(__MODULE__, ((:«~step»)), persist: true)
+              @«=step» 1
+              Module.put_attribute(__MODULE__, (:«~step»), 2)
+              Module.put_attribute(__MODULE__, ((:«~step»)), 3)
+              __MODULE__ |> Module.put_attribute((:«~step»), 4)
+              def step, do: @«step»
+            end
+            """.trimIndent()
+        )
+
+        val MATCHED_REGISTER = MarkedSource(
+            """
+            defmodule Steps do
+              :ok = Module.register_attribute(__MODULE__, :«~step», accumulate: true)
+              @«=step» 1
+              def step, do: @«step»
+            end
+            """.trimIndent()
+        )
 
         /** A module whose `use` writes `@limit` in the module that has it. */
         const val LIB = """defmodule Lib do

@@ -5,6 +5,9 @@ import com.intellij.ide.impl.HeadlessDataManager
 import com.intellij.lang.Language
 import com.intellij.openapi.application.runReadAction
 import org.elixir_lang.NameArity
+import org.elixir_lang.code_insight.CompletionAttempt
+import org.elixir_lang.code_insight.completionAttemptAtCaret
+import org.elixir_lang.declaration.eachExpander
 import org.elixir_lang.documentation.QuickDocumentationTestCase
 import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.model.psi.type.TypeSymbol
@@ -21,6 +24,8 @@ import org.elixir_lang.structure_view.element.Callback as CallbackElement
  *
  * Each case writes X with no, one and two pairs of parentheses, and asserts the same answer for all three, so the
  * unparenthesised spelling is the guard that the case asks the right question.
+ *
+ * It quotes `@(name)` as it quotes `@name` too, so a read in parentheses is a read of the attribute.
  */
 @Suppress("UnstableApiUsage")
 class ParenthesizedModuleAttributeTest : QuickDocumentationTestCase() {
@@ -239,6 +244,54 @@ class ParenthesizedModuleAttributeTest : QuickDocumentationTestCase() {
         }
     }
 
+    fun testAParenthesizedNameNavigatesToItsWrite() =
+        myFixture.assertGoesTo(
+            listOf("@limit 3"),
+            READS.text,
+            "plain, do: @li<caret>mit",
+            "one, do: @(li<caret>mit",
+            "two, do: @((li<caret>mit",
+            "spaced, do: @( li<caret>mit",
+            "called, do: @li<caret>mit()"
+        )
+
+    fun testUsageViewListsAParenthesizedName() = myFixture.assertUsageView(READS)
+
+    fun testRenameWritesAParenthesizedNameAlone() = myFixture.assertRenames(READS)
+
+    fun testUsageViewListsNoSetInParenthesesAsARead() = myFixture.assertUsageView(SET_IN_PARENTHESES)
+
+    fun testQuickDocumentationOfAReadWithEmptyParentheses() = eachExpander(module, testRootDisposable) {
+        val (plain, called) = listOf("@li<caret>mit", "@li<caret>mit()").map { read ->
+            myFixture.configureByText("reads.ex", module("@limit 3", "@doc \"The function.\"", "def limit, do: 1", "def read, do: $read"))
+
+            quickDocumentationAtCaret()
+        }
+
+        assertEquals(plain, called)
+    }
+
+    fun testCompletionOffersAttributesInParentheses() {
+        for (read in listOf("@lim<caret>", "@(lim<caret>)", "@((lim<caret>))")) {
+            eachExpander(module, testRootDisposable) {
+                assertEquals(read, setOf("limes", "limit"), completionAt(read).candidates?.toSet())
+            }
+        }
+    }
+
+    fun testCompletionAfterAnOpenParenthesisOffersNothing() = eachExpander(module, testRootDisposable) {
+        val attempt = completionAt("@(<caret>)")
+
+        assertEquals(emptyList<String>(), attempt.candidates.orEmpty())
+        assertTrue(attempt.text, attempt.text.contains("def read, do: @()"))
+    }
+
+    private fun completionAt(read: String): CompletionAttempt {
+        myFixture.configureByText("completion.ex", module("@limes 1", "@limit 2", "def read, do: $read"))
+
+        return myFixture.completionAttemptAtCaret()
+    }
+
     private fun eachDepth(block: (depth: Int) -> Unit) {
         for (depth in 0..2) {
             block(depth)
@@ -268,4 +321,31 @@ class ParenthesizedModuleAttributeTest : QuickDocumentationTestCase() {
             "$forcedTextAttributes $description"
 
     private fun injectedLanguages(): Set<Language> = enumeratedInjections().mapTo(mutableSetOf()) { it.language }
+
+    private companion object {
+        val READS = MarkedSource(
+            """
+            defmodule Reads do
+              @«=limit» 3
+              def plain, do: @«limit»
+              def one, do: @(«limit»)
+              def two, do: @((«limit»))
+              def spaced, do: @( «limit» )
+              def called, do: @«limit»()
+              def limit, do: 1
+              def call, do: limit()
+            end
+            """.trimIndent()
+        )
+
+        val SET_IN_PARENTHESES = MarkedSource(
+            """
+            defmodule Sets do
+              @«=limit» 3
+              def plain, do: @«limit»
+              @limit(4)
+            end
+            """.trimIndent()
+        )
+    }
 }

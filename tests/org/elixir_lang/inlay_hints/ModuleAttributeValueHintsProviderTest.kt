@@ -140,6 +140,70 @@ class ModuleAttributeValueHintsProviderTest : InlayHintsTestCase() {
         """
     )
 
+    fun testARegistrationInABlockAccumulates() = assertAccumulates(
+        REGISTRATION,
+        "for _ <- [1], do: $REGISTRATION",
+        "if true, do: $REGISTRATION",
+        "unless false, do: $REGISTRATION",
+        "case 1 do\n    1 -> $REGISTRATION\n  end"
+    )
+
+    fun testARegistrationInAnExpressionAccumulates() = assertAccumulates(
+        ":ok = $REGISTRATION",
+        "_ = $REGISTRATION",
+        "[ok: $REGISTRATION]",
+        "{:ok, $REGISTRATION}",
+        "List.wrap($REGISTRATION)",
+        "true && $REGISTRATION",
+        "if $REGISTRATION, do: :ok",
+        "unless $REGISTRATION, do: :ok",
+        "case $REGISTRATION do\n    _ -> :ok\n  end",
+        "@done $REGISTRATION",
+        "$REGISTRATION |> List.wrap()"
+    )
+
+    /** Elixir gives `[2, 1]`: the expander reads no value here, and `2` alone would be wrong. */
+    fun testARegistrationInAnInterpolationOrAWithShowsNothing() =
+        assertEach(arrayOf("\"#{$REGISTRATION}\"", "with :ok <- $REGISTRATION, do: :ok")) {
+            assertHints(valuesBelow(it, "2").replace(INLAY, ""))
+        }
+
+    fun testARegistrationInAnExpressionAUseInjectsAccumulates() =
+        assertExpanderHints(valuesBelowUse(":ok = $REGISTRATION", "[2, 1]"))
+
+    fun testARegistrationInAFunctionAUseInjectsAccumulatesNothing() =
+        assertHints(valuesBelowUse("def register, do: $REGISTRATION", "2"))
+
+    fun testARegistrationOfAParenthesizedAtomAccumulates() =
+        assertAccumulates("Module.register_attribute(__MODULE__, (:acc), accumulate: true)")
+
+    fun testARegistrationTheBodyDoesNotRunAccumulatesNothing() = assertAccumulatesNothing(
+        "def register, do: $REGISTRATION",
+        "_ = quote do: $REGISTRATION",
+        "defmodule Nested do\n    :ok = $REGISTRATION\n  end"
+    )
+
+    fun testARegistrationBelowTheReadAccumulatesNothing() = assertHints(
+        """
+        defmodule Values do
+          @acc 1
+          @acc 2
+
+          def acc, do: @acc/*<# 2 #>*/
+          :ok = $REGISTRATION
+        end
+        """
+    )
+
+    fun testARegistrationOfAnotherKindAccumulatesNothing() = assertAccumulatesNothing(
+        ":ok = Module.register_attribute(__MODULE__, :acc, accumulate: false)",
+        ":ok = Module.register_attribute(__MODULE__, :other, accumulate: true)"
+    )
+
+    /** Elixir gives `[2, 1]`: the capture's `&1` names the attribute, which is not read. */
+    fun testARegistrationThroughACaptureIsNotSeen() =
+        assertAccumulatesNothing("Enum.each([:acc], &Module.register_attribute(__MODULE__, &1, accumulate: true))")
+
     fun testAReadInANestedModuleShowsNoValueOfAnOuterAccumulatingAttribute() = assertExpanderHints(
         """
         defmodule Outer do
@@ -430,6 +494,7 @@ class ModuleAttributeValueHintsProviderTest : InlayHintsTestCase() {
           def one, do: @timeout/*<# 5000 #>*/
           def two, do: @ timeout/*<# 5000 #>*/
           def three, do: @(timeout)/*<# 5000 #>*/
+          def four, do: @timeout()/*<# 5000 #>*/
         end
         """
     )
@@ -636,6 +701,31 @@ class ModuleAttributeValueHintsProviderTest : InlayHintsTestCase() {
         doTestProvider("test.ex", (if (expanderFlagOn()) on else on.replace(INLAY, "")).trimIndent(), provider())
     }
 
+    /** Asserts a read below each of [registrations] and two writes shows both values, only with the expander on. */
+    private fun assertAccumulates(vararg registrations: String) =
+        assertEach(registrations) { assertExpanderHints(valuesBelow(it, "[2, 1]")) }
+
+    /** Asserts a read below each of [registrations] and two writes shows the second's value. */
+    private fun assertAccumulatesNothing(vararg registrations: String) =
+        assertEach(registrations) { assertHints(valuesBelow(it, "2")) }
+
+    /** [check] of each of [registrations], so one that fails hides no other. */
+    private fun assertEach(registrations: Array<out String>, check: (String) -> Unit) {
+        val failures = registrations.mapNotNull { registration ->
+            runCatching { check(registration) }.exceptionOrNull()?.let { "$registration: $it" }
+        }
+
+        assertEquals("", failures.joinToString("\n"))
+    }
+
+    private fun valuesBelow(registration: String, hint: String) =
+        "defmodule Values do\n  $registration\n  @acc 1\n  @acc 2\n\n  def acc, do: @acc/*<# $hint #>*/\nend"
+
+    /** [valuesBelow] a `use` that injects [injected]. */
+    private fun valuesBelowUse(injected: String, hint: String) =
+        "defmodule Registers do\n  defmacro __using__(_) do\n    quote do\n      $injected\n    end\n  end\nend\n\n" +
+            valuesBelow("use Registers", hint)
+
     /** Asserts a read of an attribute set to [value] shows as the text [nodes]. */
     private fun assertLongValueShows(value: String, vararg nodes: String) = assertHints(longValue(value, *nodes))
 
@@ -665,6 +755,9 @@ class ModuleAttributeValueHintsProviderTest : InlayHintsTestCase() {
         return textNodes().single().single()
     }
 }
+
+/** A call that registers `@acc` to accumulate. */
+private const val REGISTRATION = "Module.register_attribute(__MODULE__, :acc, accumulate: true)"
 
 /** A hint as a test's text marks it. */
 private val INLAY = Regex("""/\*<#.*?#>\*/""")
