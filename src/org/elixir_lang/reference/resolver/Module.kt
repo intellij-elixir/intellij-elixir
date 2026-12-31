@@ -68,10 +68,10 @@ object Module : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Modul
     fun referredNames(alias: QualifiableAlias): List<ModuleName> =
         routedNames(alias).ifEmpty { listOf(writtenName(alias)) }
 
-    /** The modules the Phoenix routes made of [alias] go to; none where no route was. */
+    /** The modules the Phoenix routes made of [alias] go to, by [feature]'s source; none where no route was. */
     @RequiresReadLock
-    fun routedNames(alias: QualifiableAlias): List<ModuleName> =
-        sourceFor(Feature.SYMBOL_REFERENCES).routeArguments(alias).routedModules().map(ModuleReference::moduleName)
+    fun routedNames(alias: QualifiableAlias, feature: Feature = Feature.SYMBOL_REFERENCES): List<ModuleName> =
+        sourceFor(feature).routeArguments(alias).routedModules().map(ModuleReference::moduleName)
 
     /**
      * The module [alias] names as written, [ModuleName.absolute] where no `alias` in scope applies to it: a name rooted at

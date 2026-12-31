@@ -214,7 +214,6 @@ class RouteActionReferenceTest : RouteReferenceTestCase() {
         ) { destinations(router, it) }
     }
 
-    /** No usage search lists a route's action, so a rename from it would leave it as it was. */
     fun testAnActionStartsNeitherFindUsagesNorRename() {
         val router = router(DEMO_ROUTER) ?: return
         enableExpander(myFixture.testRootDisposable)

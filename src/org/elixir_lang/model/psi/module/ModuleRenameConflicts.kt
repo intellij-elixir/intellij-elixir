@@ -21,6 +21,8 @@ import org.elixir_lang.expander.implicitAlias
 import org.elixir_lang.heex.isInHeex
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.alias.AliasSymbol
+import org.elixir_lang.model.psi.route.isRoutedElsewhere
+import org.elixir_lang.model.psi.route.routePrefix
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.Module
@@ -29,6 +31,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.enclosingMultipleAliases
 import org.elixir_lang.psi.impl.isOutermostQualifiableAlias
+import org.elixir_lang.Module as ModuleName
 
 /**
  * A [usage] that a rename of the module [target] writes, as [textByName] makes it of the new name, or the new name itself: of
@@ -84,11 +87,14 @@ internal class ModuleRenameUsage(
             is Name.Tag -> LexicalAliases.namedAfter(rename, name.template, written)
         }
 
-        val meant = if (moves) rename.moved(module) else module
+        val alias = (name as? Name.Code)?.element as? QualifiableAlias
+        val prefix = if (alias == null) "" else routePrefix(alias) ?: return null
+        val meant = if (moves) rename.moved(module) else prefixed(prefix, module)
+        val reached = named.module?.let { prefixed(prefix, it) }
 
         return when {
-            named.module == null || named.module == meant -> null
-            named.boundBy != null -> "`$written` names ${shown(named.module)} here, through `${shown(named.boundBy)}`"
+            reached == null || reached == meant -> null
+            named.boundBy != null -> "`$written` names ${shown(reached)} here, through `${shown(named.boundBy)}`"
             named.known -> "`$written` doesn't name ${shown(meant)} here"
             else -> null
         }
@@ -112,12 +118,15 @@ internal class ModuleRenameUsage(
             .filter { it.isOutermostQualifiableAlias() && "Elixir.${chainNodes(it).last().text}" in heads }
             .filter { AliasSymbol.declaredBy(it) == null && it.isReadThroughAliases() && modules.written(it) == null }
             .mapNotNull { other ->
-                val today = LexicalAliases.named(other)?.module?.takeIf { it != rename.old } ?: return@mapNotNull null
+                val today = LexicalAliases.named(other)?.module ?: return@mapNotNull null
+                val stays = RenamedModules.concerns(rename.old, today) && isRoutedElsewhere(other, ModuleName.indexName(today))
+                if (today == rename.old && !stays) return@mapNotNull null
 
                 val written = writtenName(other)
                 val named = LexicalAliases.namedAfter(rename, other, written).takeIf { it.boundBy === form }
 
-                named?.module?.takeIf { it != rename.after(today) }?.let { "`$written` below would name ${shown(it)}" }
+                named?.module?.takeIf { it != if (stays) today else rename.after(today) }
+                    ?.let { "`$written` below would name ${shown(prefixed(routePrefix(other).orEmpty(), it))}" }
             }
             .distinct()
             .toList()
@@ -156,6 +165,14 @@ internal class ModuleRenameUsage(
 
             return ModuleSymbol.moduleNameElement(call) !== this || CanonicallyNamedImpl.nestingIdentity(call) == null
         }
+
+        /** [module], an atom, once Phoenix has put a [routePrefix] in front of it. */
+        fun prefixed(prefix: String, module: String): String =
+            if (prefix.isEmpty()) {
+                module
+            } else {
+                ModuleName.atom(ModuleName.concat(prefix.removeSuffix("."), ModuleName.indexName(module))) ?: module
+            }
 
         /** [module], an atom, as Elixir writes it. */
         fun shown(module: String): String = InspectAtom.literal(module)

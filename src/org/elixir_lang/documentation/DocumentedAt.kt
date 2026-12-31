@@ -43,11 +43,10 @@ import org.elixir_lang.reference.resolver.Module as ModuleResolver
 
 /** The one read of what Quick Documentation documents at a caret, which both documentation providers ask. */
 internal object DocumentedAt {
-    /** The use written at a caret, and whether a valid variable binds its name. */
+    /** A use written at a caret, and whether a valid variable binds its name. */
     class UseAt(val use: Use, val bound: Boolean) {
         /** What it documents. */
-        @RequiresReadLock
-        fun choice(): Documented.Choice = Documented.of(use, bound)
+        val choice: Documented.Choice by lazy(LazyThreadSafetyMode.NONE) { Documented.of(use, bound) }
     }
 
     /**
@@ -75,20 +74,17 @@ internal object DocumentedAt {
     /** Whether [leaf] is an operator used or declared as a function, unlike the `/` of a capture's `name/arity`. */
     @RequiresReadLock
     private fun namesAnOperator(leaf: PsiElement): Boolean =
-        leaf.parent is Operator && (useAt(leaf) != null || DeclaringForm.named(leaf) != null)
+        leaf.parent is Operator && (usesAt(leaf).isNotEmpty() || DeclaringForm.named(leaf) != null)
 
     private fun operatorOrNameEndingAt(file: PsiFile, offset: Int): PsiElement? =
         file.findElementAt(offset - 1)?.takeIf {
             (it.parent is Operator || it.node.elementType in NAME_TOKENS) && it.textRange.endOffset == offset
         }
 
-    /**
-     * What [original] documents: what the use written there documents, else the module its name names; `null` where
-     * neither documents anything.
-     */
+    /** What [original] documents. */
     @RequiresReadLock
     fun of(original: PsiElement): PsiElement? {
-        choiceAt(original)?.let { return it.element }
+        choicesAt(original).ifEmpty { null }?.let { return it.firstNotNullOfOrNull(Documented.Choice::element) }
         atomAt(original)?.let { return moduleOf(it) }
         aliasAt(original)?.let { return moduleOf(it) }
 
@@ -96,26 +92,26 @@ internal object DocumentedAt {
     }
 
     /**
-     * What the target provider documents at the use written at [leaf]: its choice where the expansion answers
-     * documentation; `null` elsewhere.
+     * What the target provider documents at each use written at [leaf]: its choice where the expansion answers
+     * documentation; none elsewhere.
      */
     @RequiresReadLock
-    fun answeredAt(leaf: PsiElement): Documented.Choice? =
-        if (sourceFor(Feature.DOCUMENTATION) is ExpanderSource) choiceAt(leaf) else null
+    fun answeredAt(leaf: PsiElement): List<Documented.Choice> =
+        if (sourceFor(Feature.DOCUMENTATION) is ExpanderSource) choicesAt(leaf) else emptyList()
 
-    /** What the use written at [original] documents; `null` where no use is written there. */
+    /** What each use written at [original] documents; none where no use is written there. */
     @RequiresReadLock
-    private fun choiceAt(original: PsiElement?): Documented.Choice? = useAt(original)?.choice()
+    private fun choicesAt(original: PsiElement?): List<Documented.Choice> = usesAt(original).map(UseAt::choice)
 
-    /** The use written at [original]: the first an atom there writes, else the call whose name is there. */
+    /** The uses written at [original]: those an atom there writes, else the call whose name is there. */
     @RequiresReadLock
-    fun useAt(original: PsiElement?): UseAt? =
-        atomAt(original)?.let { Use.atom(it, Feature.DOCUMENTATION).firstOrNull() }?.let { UseAt(it, bound = false) }
-            ?: callAt(original)?.let { call ->
-                val capture = CaptureNameArity.of(call)
+    fun usesAt(original: PsiElement?): List<UseAt> =
+        atomAt(original)?.let { Use.atom(it, Feature.DOCUMENTATION) }.orEmpty().map { UseAt(it, bound = false) }
+            .ifEmpty { listOfNotNull(callAt(original)?.let(::useOf)) }
 
-                useOf(call, capture)?.let { UseAt(it, bound = isBound(call, it)) }
-            }
+    /** The use [call] is, a capture's where it is that capture's name. */
+    @RequiresReadLock
+    private fun useOf(call: Call): UseAt? = useOf(call, CaptureNameArity.of(call))?.let { UseAt(it, bound = isBound(call, it)) }
 
     private fun atomAt(element: PsiElement?): ElixirAtom? = enclosing(element)
 

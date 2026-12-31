@@ -24,14 +24,14 @@ internal class NamedAtomReference(
 }
 
 /**
- * Whether [atom] runs in a module's body, and not in completion's copy of a file: where a macro may make a function's
- * name or a route of it. Asked first, as asking the expansion runs the file.
+ * Whether [name], an atom or an alias, runs in a module's body, and not in completion's copy of a file: where a macro may
+ * make a function's name or a route of it. Asked first, as asking the expansion runs the file.
  */
 @RequiresReadLock
-internal fun runsInModuleBody(atom: ElixirAtom): Boolean {
-    val file = atom.containingFile
+internal fun runsInModuleBody(name: PsiElement): Boolean {
+    val file = name.containingFile
 
     return file.originalFile === file &&
-        innermostQuoteOrModular(atom, SyntacticCall::of) != null &&
-        DeclaringForm.enclosing(atom) == null
+        innermostQuoteOrModular(name, SyntacticCall::of) != null &&
+        DeclaringForm.enclosing(name) == null
 }

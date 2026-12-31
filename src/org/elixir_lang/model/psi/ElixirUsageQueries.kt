@@ -36,6 +36,7 @@ import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.declaration.Resolved
+import org.elixir_lang.declaration.RouteArgument
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.expander.LexicalAliases
@@ -61,10 +62,13 @@ import org.elixir_lang.model.psi.module.RenamedModulesByFile
 import org.elixir_lang.model.psi.module.currentModuleAt
 import org.elixir_lang.model.psi.module.moduleNameAt
 import org.elixir_lang.model.psi.module.outermostAlias
+import org.elixir_lang.model.psi.module.writtenName
 import org.elixir_lang.model.psi.module_attribute.ModuleAttributeReference
 import org.elixir_lang.model.psi.module_attribute.ModuleAttributeSymbol
 import org.elixir_lang.model.psi.protocol.ProtocolFunction
 import org.elixir_lang.model.psi.protocol.ProtocolImplementation
+import org.elixir_lang.model.psi.route.routePrefix
+import org.elixir_lang.model.psi.route.routedNames
 import org.elixir_lang.model.psi.type.TypeReference
 import org.elixir_lang.model.psi.type.TypeSymbol
 import org.elixir_lang.model.psi.type.TypeVariableSymbol
@@ -590,14 +594,16 @@ internal object ElixirUsageQueries {
     }
 
     /**
-     * The atom [leaf] is in, when [matches] accepts one of the definitions the step gives it, at that atom.
+     * The atom [leaf] is in, when [matches] accepts one of the definitions the step gives an MFA or a route's action it
+     * writes, at that atom. A rename leaves an atom that also names something else.
      */
     @RequiresReadLock
     private fun atomUsage(leaf: PsiElement, matches: (definition: PsiElement, atom: PsiElement) -> Boolean): PsiUsage? {
         val atom = PsiTreeUtil.getParentOfType(leaf, ElixirAtom::class.java, false) ?: return null
-        val use = Use.mfa(atom) ?: return null
         // An atom at an arity its definition doesn't take still names it, so an invalid result counts too.
-        if (results(use).mapNotNull { it.element }.none { matches(it, atom) }) return null
+        val names: (Use) -> Boolean = { use -> results(use).mapNotNull { it.element }.any { matches(it, atom) } }
+        val uses = Use.atom(atom, Feature.FIND_USAGES_AND_RENAME)
+        if (uses.none { UseSymbols.listsAtomOf(it) && names(it) }) return null
 
         return ElixirPsiUsage.create(
             atom,
@@ -605,7 +611,9 @@ internal object ElixirUsageQueries {
             // replaces the name and not the leaf that happened to be handed on.
             contentTextRange(atom),
             declaration = false,
-            usageType = CALL
+            usageType = CALL,
+            keptByRename = !uses.all(names) ||
+                sourceFor(Feature.FIND_USAGES_AND_RENAME).routeArguments(atom).any(RouteArgument::live)
         )
     }
 
@@ -809,15 +817,31 @@ internal object ElixirUsageQueries {
             // A name an `as:` binds is that `as:`'s ([AliasSymbol]), whatever module it names.
             if (boundHead === alias) return emptyList()
 
+            // An alias Phoenix routes are made of names what they go to, whatever its text says.
+            val routed = routedNames(alias)
+            if (routed.isEmpty()) return listOfNotNull(writtenUsage(alias, symbol, boundHead))
+            if (symbol.moduleName !in routed) return emptyList()
+            // One text can't name what each route goes to once one of the modules has another name.
+            if (routed.size > 1) return listOf(keptUsage(alias))
+
+            return listOf(writtenUsage(alias, symbol, boundHead) ?: prefixedUsage(alias, symbol))
+        }
+
+        /**
+         * [alias] naming [symbol] as it is written, through the aliases in scope at it or [boundHead], an `as:` name;
+         * `null` where it names another module.
+         */
+        @RequiresReadLock
+        private fun writtenUsage(alias: QualifiableAlias, symbol: ModuleSymbol, boundHead: PsiElement?): PsiUsage? {
             val fqn = alias.fullyQualifiedName().removePrefix(ELIXIR_PREFIX)
 
             // A name whose head an `as:` binds, `R.Sub` after `alias Foo.Bar, as: R`, names its module through that
             // `as:`, whatever it spells. Any other alias in scope only adds a qualifier, so the name ends the module's.
-            if (boundHead == null && fqn != symbol.moduleName && !symbol.moduleName.endsWith(".$fqn")) return emptyList()
+            if (boundHead == null && fqn != symbol.moduleName && !symbol.moduleName.endsWith(".$fqn")) return null
 
             // A name no alias in scope applies to is the module it says ([ModuleResolver.writtenName]).
             if (ModuleResolver.writtenName(alias).absolute) {
-                return if (fqn == symbol.moduleName) listOf(moduleNameUsage(alias, symbol, aliased = false)) else emptyList()
+                return if (fqn == symbol.moduleName) moduleNameUsage(alias, symbol, aliased = false) else null
             }
 
             val named = LexicalAliases.named(alias)
@@ -829,10 +853,40 @@ internal object ElixirUsageQueries {
 
             // Where they name no module for it, or name another after a form that may store any alias, such as a `use`
             // whose `__using__` aliases it, which module it names is the resolver's answer.
-            if (!namesIt && (named?.known == true || symbol !in ModuleReference.resolve(alias, fqn))) return emptyList()
+            if (!namesIt && (named?.known == true || symbol !in ModuleReference.resolve(alias, fqn))) return null
 
-            return listOf(moduleNameUsage(alias, symbol, aliased = namesIt && named?.aliased == true))
+            return moduleNameUsage(alias, symbol, aliased = namesIt && named?.aliased == true)
         }
+
+        /**
+         * [alias] naming [symbol] once Phoenix has put a scope's alias in front of what the aliases in scope make of it,
+         * `PageController` in `scope "/", DemoWeb`. A new name under the scope's alias is written without it. No text there
+         * names a module outside it, so any other new name leaves [alias] as written.
+         */
+        @RequiresReadLock
+        private fun prefixedUsage(alias: QualifiableAlias, symbol: ModuleSymbol): PsiUsage {
+            val prefix = routePrefix(alias) ?: return keptUsage(alias)
+            val aliased = LexicalAliases.named(alias)?.aliased == true
+            val head = NameHead.of(alias, symbol.moduleName.removePrefix(prefix), aliased) ?: return keptUsage(alias)
+            val newText = newText(head, symbol) { it.removePrefix(prefix) }
+            val nameByNewName = symbol.shownNameByNewName()
+            val written = writtenName(alias)
+
+            return ElixirPsiUsage.create(
+                alias,
+                TextRange(0, alias.textLength),
+                usageType = MODULE_REFERENCE,
+                usageTextByName = { newName -> if (nameByNewName(newName).startsWith(prefix)) newText(newName) else written }
+            )
+        }
+
+        private fun keptUsage(alias: QualifiableAlias): PsiUsage =
+            ElixirPsiUsage.create(
+                alias,
+                TextRange(0, alias.textLength),
+                usageType = MODULE_REFERENCE,
+                keptByRename = true
+            )
 
         /** Whether [named], what the aliases in lexical scope make a name, is [symbol]'s module. */
         private fun isNamed(symbol: ModuleSymbol, named: LexicalAliases.Named?): Boolean =
@@ -911,8 +965,8 @@ internal object ElixirUsageQueries {
 
     /**
      * The names a rename of [symbol]'s module writes that aren't uses of it: each name under it that would no longer reach
-     * its module, and each group's base that would not. Every such name has the module's last segment, `__MODULE__` or an
-     * `as:` name of the module's in it.
+     * its module, and each group's base or Phoenix route's alias that would not. Every such name has the module's last
+     * segment, `__MODULE__` or an `as:` name of the module's in it.
      */
     @RequiresReadLock
     fun namesUnderQuery(

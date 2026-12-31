@@ -9,6 +9,7 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.expander.LexicalAliases
 import org.elixir_lang.model.psi.fragmentRange
+import org.elixir_lang.model.psi.route.isRoutedElsewhere
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.ElixirVariable
@@ -40,24 +41,29 @@ internal class RenamedModules(val renamed: String, private val moves: Map<String
 
     private val renamedName = ModuleName.indexName(renamed)
 
-    /** A name of [module] that starts with [head], and whether [module] is renamed, by its members where it is a group's base. */
+    /** A name of [module] that starts with [head], and whether a rename changes what it names, as a group's members decide. */
     class Written(val head: NameHead, val module: String, val moves: Boolean)
 
     /**
-     * [name], an alias or a `__MODULE__`, where a rename writes it as a name under the module or as the base of a group that
-     * keeps its name; `null` for a use of the module, for a name that still reaches its module, and for one read
-     * through a `quote`'s `__MODULE__`, the module of the macro's caller.
+     * [name], an alias or a `__MODULE__`, where a rename writes it as a name under the module, or as the base of a group or
+     * the alias of a Phoenix route that keeps what it names; `null` for a use of the module, for a name that still reaches
+     * its module, and for one read through a `quote`'s `__MODULE__`, the module of the macro's caller.
      */
     @RequiresReadLock
     fun written(name: PsiElement): Written? {
         if (name is QualifiableAlias && !name.namesAModule()) return null
         val named = LexicalAliases.named(name)?.takeIf { concerns(renamed, it.module) } ?: return null
         if (name.isRootedOnUnknownModule()) return null
+        val module = ModuleName.indexName(named.module)
         val group = name.qualifiedMultipleAliases()
-        val moves = (if (group == null) moves[named.module] else baseMoves(group, named.module)) ?: return null
+        val moves = when {
+            // A scope has put another module in front of it for a Phoenix route, which goes there still.
+            name is QualifiableAlias && isRoutedElsewhere(name, module) -> false
+            group == null -> moves[named.module]
+            else -> baseMoves(group, named.module)
+        } ?: return null
         if (named.module == renamed && moves) return null
 
-        val module = ModuleName.indexName(named.module)
         val head = when (name) {
             is QualifiableAlias -> NameHead.of(name, module, named.aliased)
             else -> NameHead.of(name.text, name.text, module, NameHead.Binding.KEPT)

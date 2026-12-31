@@ -17,7 +17,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 
 /**
- * Documentation at the name a declaration writes, which has no reference to document through, at a use wherever
+ * Documentation at the name a declaration writes, which has no reference to document through, at each use wherever
  * [DocumentedAt.answeredAt] answers, at an alias Phoenix routes to a module ([DocumentedAt.routedModulesAt]), and in a
  * template wherever [DocumentedAt.of] does. It answers nowhere else.
  */
@@ -25,10 +25,10 @@ internal class ElixirDeclarationDocumentationTargetProvider : DocumentationTarge
     override fun documentationTargets(file: PsiFile, offset: Int): List<DocumentationTarget> =
         DocumentedAt.leafAt(file, offset)?.takeIf { it.language.isKindOf(ElixirLanguage) }?.let { leaf ->
             DocumentedAt.routedModulesAt(leaf).mapNotNull { ElixirDocumentationTarget.of(it, leaf) }
-                .ifEmpty { listOfNotNull(targetAt(file, leaf)) }
+                .ifEmpty { targetsAt(file, leaf) }
         }.orEmpty()
 
-    private fun targetAt(file: PsiFile, leaf: PsiElement): DocumentationTarget? {
+    private fun targetsAt(file: PsiFile, leaf: PsiElement): List<DocumentationTarget> {
         val named = DeclaringForm.named(leaf)
 
         return if (named != null && sourceFor(Feature.DOCUMENTATION).declaredForm(named.call) != null) {
@@ -38,11 +38,14 @@ internal class ElixirDeclarationDocumentationTargetProvider : DocumentationTarge
                 named.call
             }
 
-            documented?.let { ElixirDocumentationTarget.of(it, leaf) }
+            listOfNotNull(documented?.let { ElixirDocumentationTarget.of(it, leaf) })
         } else {
-            DocumentedAt.answeredAt(leaf)?.let { choice ->
-                choice.element?.let { ElixirDocumentationTarget.of(it, leaf) } ?: Undocumented(leaf)
-            } ?: inTemplate(file, leaf)
+            val choices = DocumentedAt.answeredAt(leaf).ifEmpty { return listOfNotNull(inTemplate(file, leaf)) }
+
+            // One macro may write a function of several modules, which each have the one element.
+            choices.mapNotNull { it.element }.distinct()
+                .mapNotNull { ElixirDocumentationTarget.of(it, leaf) }
+                .ifEmpty { listOf(Undocumented(leaf)) }
         }
     }
 
@@ -61,7 +64,7 @@ internal class ElixirDeclarationDocumentationTargetProvider : DocumentationTarge
         return Documented.documented(listOf(preferred.found) + preferred.admittedDelegatedTo)?.element
     }
 
-    /** A use at [leaf] that documents nothing, which the platform shows as no documentation found. */
+    /** The uses at [leaf], which document nothing, which the platform shows as no documentation found. */
     @Suppress("UnstableApiUsage")
     private class Undocumented(private val leaf: PsiElement) : DocumentationTarget {
         override fun createPointer(): Pointer<out DocumentationTarget> =
