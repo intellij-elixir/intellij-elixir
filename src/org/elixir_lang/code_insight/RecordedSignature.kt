@@ -58,6 +58,7 @@ import org.elixir_lang.psi.impl.moduleAttributeAtom
 import org.elixir_lang.psi.impl.moduleAttributeRead
 import org.elixir_lang.psi.impl.quotedAtomValue
 import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.impl.writtenReference
 import org.elixir_lang.psi.operation.Infix
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
@@ -418,7 +419,7 @@ internal fun attributeValue(use: PsiElement): PsiElement? = attributeDeclaration
  */
 @RequiresReadLock
 internal fun attributeDeclaration(use: PsiElement): AtUnqualifiedNoParenthesesCall<*>? {
-    val at = use.stripAccessExpression() as? AtOperation ?: return null
+    val at = use.stripAccessExpressionAndParentheses() as? AtOperation ?: return null
     val call = moduleAttributeRead(at) ?: return null
     val name = moduleAttributeAtom(at) ?: return null
 
@@ -470,7 +471,7 @@ private class Simplifier(private val module: String?, head: PsiElement) {
     /** The variable the atom [element] evaluates to names, as `EEx.function_from_string/5` makes one, else `arg`. */
     @RequiresReadLock
     fun variableNamed(element: PsiElement): Simplified =
-        when (val stripped = element.stripAccessExpression()) {
+        when (val stripped = element.stripAccessExpressionAndParentheses()) {
             is ElixirAtom -> quotedAtomValue(stripped)
             is AtOperation -> attribute(stripped)?.atom
             else -> null

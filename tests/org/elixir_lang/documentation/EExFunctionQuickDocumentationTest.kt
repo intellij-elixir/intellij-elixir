@@ -226,6 +226,12 @@ class EExFunctionQuickDocumentationTest : QuickDocumentationTestCase() {
     fun testBindingsInAnAttributeAreShownWithADocWithTheExpanderOn() =
         assertShowsInViews(true, "$DOC$ATTRIBUTE_BINDINGS", CALLS_PAGE, "render(q, x)", "Renders.")
 
+    fun testBindingsInAnAttributeInParenthesesAreShown() =
+        assertShowsInViews(false, ATTRIBUTE_BINDINGS_IN_PARENTHESES, CALLS_PAGE, "render(q, x)")
+
+    fun testBindingsInAnAttributeInParenthesesAreShownWithTheExpanderOn() =
+        assertShowsInViews(true, ATTRIBUTE_BINDINGS_IN_PARENTHESES, CALLS_PAGE, "render(q, x)")
+
     fun testBindingsInAnAttributeTailAreShown() = assertShowsInViews(false, ATTRIBUTE_TAIL, CALLS_PAGE, "render(q, x)")
 
     fun testBindingsInAnAttributeTailAreShownWithTheExpanderOn() = assertShowsInViews(true, ATTRIBUTE_TAIL, CALLS_PAGE, "render(q, x)")
@@ -798,6 +804,8 @@ class EExFunctionQuickDocumentationTest : QuickDocumentationTestCase() {
         const val SET = "@args [:q, :x]"
         const val ACCUMULATED = "@args :q; @args :x"
         const val ATTRIBUTE_BINDINGS = "@args [:q, :x]\n  $EEX_FROM_ARGS"
+        const val ATTRIBUTE_BINDINGS_IN_PARENTHESES =
+            "@args ([:q, :x])\n  EEx.function_from_string(:def, :render, \"<%= q %><%= x %>\", (@args))"
         const val ATTRIBUTE_TAIL = "@rest [:x]\n  EEx.function_from_string(:def, :render, \"<%= q %><%= x %>\", [:q | @rest])"
         const val CALLS_PAGE = "def page(a, b), do: ren<caret>der(a, b)"
     }

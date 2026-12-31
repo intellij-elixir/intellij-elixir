@@ -103,6 +103,8 @@ class RecordedSignatureOracleTest : PlatformTestCase() {
         "f/1"
     )
 
+    fun testAnAttributeInParenthesesIsNamedByItsValue() = assertRecorded("@x %{}\ndef f((@x)), do: :ok", "f/1")
+
     fun testADefaultPrintsAnAttributeAsElixirPrintsItsValue() = assertRecorded(
         """
         @x -1
@@ -315,6 +317,15 @@ class RecordedSignatureOracleTest : PlatformTestCase() {
 
     fun testExceptionWithoutAMessage() = assertRecorded("defexception [:reason]", "exception/1", "message/1")
 
+    fun testAnExceptionWithItsFieldsInParentheses() =
+        assertRecorded("defexception ([:message])", "exception/1", "message/1")
+
+    fun testAnExceptionWithTheAttributeOfItsFieldsInParentheses() =
+        assertRecorded("@fields [:message]\ndefexception (@fields)", "exception/1", "message/1")
+
+    fun testAnExceptionWithAnAttributeOfFieldsInParentheses() =
+        assertRecorded("@fields ([:message])\ndefexception @fields", "exception/1", "message/1")
+
     fun testEexFunctionFrom() = assertRecorded(
         """
         require EEx
@@ -345,6 +356,16 @@ class RecordedSignatureOracleTest : PlatformTestCase() {
         "render/2"
     )
 
+    fun testEexNamesInParentheses() = assertPage("([:a, :b])")
+
+    fun testEexAttributeOfNamesReadInParentheses() = assertPage("(@args)", "@args [:a, :b]")
+
+    fun testEexAttributeOfNamesSetInParentheses() = assertPage("@args", "@args ([:a, :b])")
+
+    fun testEexTailInParentheses() = assertPage("[:a | (@rest)]", "@rest ([:b])")
+
+    fun testEexNameInParentheses() = assertPage("[(:a), (@name)]", "@name (:b)")
+
     fun testADefaultReadsTheLastWriteOfAnAttributeRegisteredWithoutAccumulating() = assertRecorded(
         """
         Module.register_attribute(__MODULE__, :opts, accumulate: false)
@@ -361,6 +382,13 @@ class RecordedSignatureOracleTest : PlatformTestCase() {
     )
 
     fun testCallbackRecordsNoSignature() = assertRecorded("@callback cb(term) :: term", "cb/1")
+
+    /** `page/2`, which `EEx.function_from_string/5` defines with [names] below [attributes]. */
+    private fun assertPage(names: String, attributes: String = "") =
+        assertRecorded(
+            "require EEx\n$attributes\nEEx.function_from_string(:def, :page, \"<%= a %><%= b %>\", $names)",
+            "page/2",
+        )
 
     /**
      * [body] as the leg's Elixir compiles it into a module, beside a `Socket` struct, also aliased `Sock`, a `Point`
