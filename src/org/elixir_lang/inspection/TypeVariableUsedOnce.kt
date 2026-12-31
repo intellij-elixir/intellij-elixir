@@ -8,6 +8,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiElementVisitor
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.model.psi.type.TypeVariables
+import org.elixir_lang.model.psi.type.isNamedTypeLabel
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.ElixirVisitor
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
@@ -36,6 +37,7 @@ class TypeVariableUsedOnce : LocalInspectionTool() {
 
                 val occurrencesByName = PsiTreeUtil
                     .collectElementsOfType(specification, UnqualifiedNoArgumentsCall::class.java)
+                    .filterNot(::isNamedTypeLabel)
                     .groupingBy { it.name }
                     .eachCount()
 

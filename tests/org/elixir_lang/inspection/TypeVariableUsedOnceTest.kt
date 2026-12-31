@@ -63,6 +63,24 @@ class TypeVariableUsedOnceTest : PlatformTestCase() {
         check("@type unquote(name)(<error descr=\"${ONCE.replace('µ', 'a')}\">a</error>) :: term", elixir("1.14.0"))
     }
 
+    /** A label names the type on its right, so it is no use of the parameter. */
+    fun testAParameterThatOnlyALabelNamesFlagged() {
+        for (definition in listOf("{a :: integer, atom}", "{(a) :: integer, atom}", "(a :: integer -> atom)")) {
+            check("@type box(<error descr=\"${ONCE.replace('µ', 'a')}\">a</error>) :: $definition", elixir("1.14.0"))
+        }
+    }
+
+    fun testAParameterUsedBesideOrInALabelNotFlagged() {
+        check("@type box(a) :: {a :: integer, a}", elixir("1.14.0"))
+        check("@type box(a) :: {a :: a, atom}", elixir("1.14.0"))
+    }
+
+    /** Elixir takes the first, and what an `unquote` gives isn't known. */
+    fun testAParameterWrittenTwiceOrUnquotedNotFlagged() {
+        check("@type box(a, a) :: term", elixir("1.14.0"))
+        check("@type box(a) :: unquote(a)", elixir("1.14.0"))
+    }
+
     private fun check(attribute: String, level: ElixirLanguageLevel) {
         ElixirLanguageLevelResolver.overrideLanguageLevel(project, level)
         myFixture.configureByText("type_variable.ex", "defmodule M do\n  $attribute\nend\n")
