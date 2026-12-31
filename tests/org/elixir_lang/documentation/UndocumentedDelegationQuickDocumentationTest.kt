@@ -460,6 +460,19 @@ class UndocumentedDelegationQuickDocumentationTest : QuickDocumentationTestCase(
         }
     }
 
+    /** One `defdelegate` in a macro's `quote` is a function of each module that uses the macro. */
+    fun testAMacrosDelegationToAnotherModuleThatUsesTheMacroLinksThatModulesAloneWithTheExpanderOn() {
+        expanderOn()
+        myFixture.addFileToProject("gen.ex", "defmodule Gen do\n  defmacro __using__(opts) do\n    quote do\n      defdelegate fetch(k), to: unquote(opts[:to])\n    end\n  end\nend\n")
+        myFixture.addFileToProject("last.ex", "defmodule Last do\n  def fetch(k), do: k\nend\n")
+        myFixture.addFileToProject("next.ex", "defmodule Next do\n  use Gen, to: Last\nend\n")
+        myFixture.addFileToProject("first.ex", "defmodule First do\n  use Gen, to: Next\nend\n")
+        val shown = quickDocumentationIn("caller.ex", "defmodule Caller do\n  def calls, do: First.<caret>fetch(1)\nend\n")
+
+        assertTrue("Expected the module it delegates to, got: $shown", "<code>Next.fetch/1</code>" in shown)
+        assertFalse("Expected nothing that module delegates to, got: $shown", "<code>Last.fetch/1</code>" in shown)
+    }
+
     /** Two files define one module, each through a `use` that gives its delegation another target. */
     fun testADelegationOfAModuleTwoFilesDefineLinksItsOwnFilesTargetWithTheExpanderOn() {
         expanderOn()

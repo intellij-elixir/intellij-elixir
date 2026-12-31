@@ -32,20 +32,27 @@ data class Preferred(val found: Found, val delegatedTo: List<Found>) {
     /** What [found] delegates to itself: [admittedDelegatedTo] less what a target that is a delegation too delegates to. */
     @get:RequiresReadLock
     val directlyDelegatedTo: List<Found>
-        get() = admittedDelegatedTo.filter { nearestDelegation(it) == found.element }
-
-    /** The delegation that calls [target], one of [delegatedTo]: the last it was reached through, else [found]'s. */
-    @RequiresReadLock
-    fun nearestDelegation(target: Found): PsiElement = target.via.lastOrNull { Delegation.`is`(it) } ?: found.element
+        get() = admittedDelegatedTo.filter { calls(found, it) }
 
     /** The arity [target], one of [delegatedTo], is called at, `null` where that isn't known. */
     @RequiresReadLock
-    internal fun arityPassedTo(target: Found): Int? {
-        val nearest = nearestDelegation(target)
-        val delegations = if (nearest == found.element) listOf(found) else admittedDelegatedTo.filter { it.element == nearest }
+    internal fun arityPassedTo(target: Found): Int? =
+        (listOf(found) + admittedDelegatedTo)
+            .filter { calls(it, target) }
+            .map { it.candidate.declaration.arity.passed() }
+            .distinct()
+            .singleOrNull()
 
-        return delegations.map { it.candidate.declaration.arity.passed() }.distinct().singleOrNull()
-    }
+    /**
+     * Whether [delegation] is the one that calls [target]. Only every delegation on the way tells: a `defdelegate` a macro
+     * writes is one call in each module that uses the macro.
+     */
+    @RequiresReadLock
+    private fun calls(delegation: Found, target: Found): Boolean = path(target) == path(delegation) + delegation.element
+
+    /** The delegations [found] was reached through. */
+    @RequiresReadLock
+    private fun path(found: Found): List<PsiElement> = found.via.filter { Delegation.`is`(it) }
 }
 
 /**

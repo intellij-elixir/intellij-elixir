@@ -84,6 +84,15 @@ class SymbolRouteTest : ExpanderSettingTestCase() {
         assertEquals(listOf("n.ex:2: defdelegate x(a), to: T"), goToAtCaret())
     }
 
+    /** Two modules that delegate to each other. */
+    fun testDelegationsInALoopWithTheExpanderOn() = withTheExpanderOn {
+        myFixture.addFileToProject("n.ex", "defmodule N do\n  defdelegate x(a), to: M\nend\n")
+        myFixture.addFileToProject("m.ex", "defmodule M do\n  defdelegate x(a), to: N\nend\n")
+        myFixture.configureByText("use.ex", "defmodule U do\n  def run, do: M.<caret>x(1)\nend\n")
+
+        assertEquals(listOf("n.ex:2: defdelegate x(a), to: M"), goToAtCaret())
+    }
+
     /** A `@spec` written in parentheses names the delegation as the bare one does, so Go To lands on its target. */
     fun testSpecInParenthesesOfADelegationGoesToItsTarget() {
         myFixture.addFileToProject("t.ex", "defmodule T do\n  def x(a), do: a\nend\n")
