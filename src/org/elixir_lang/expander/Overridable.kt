@@ -213,7 +213,7 @@ private fun makeBehaviourOverridable(
     val callbacks = when (val info = loaded.behaviour) {
         ModuleExports.Behaviour.None -> return Expansion.Error("overridable_not_a_behaviour", at)
         ModuleExports.Behaviour.Unreadable -> return Expansion.Unported(at)
-        is ModuleExports.Behaviour.Callbacks -> info.callbacks.map(::macroCallbackNormalised).toSet()
+        is ModuleExports.Behaviour.Callbacks -> info.declared.mapTo(HashSet()) { it.nameArity }
     }
     val declared = compiling.attributes.values("behaviour")
 
@@ -229,9 +229,6 @@ private fun makeBehaviourOverridable(
 
     return null
 }
-
-/** `Module.Behaviour.callbacks/1`'s `normalize_macro_or_function_callback/1`: a `MACRO-` callback by its macro. */
-private fun macroCallbackNormalised(callback: NameArity): NameArity = ModuleExports.macroOf(callback) ?: callback
 
 /** `Kernel.defoverridable/1`: `Module.make_overridable(__MODULE__, definitions)`. */
 internal val DEFOVERRIDABLE = object : Summary.Rewrite() {

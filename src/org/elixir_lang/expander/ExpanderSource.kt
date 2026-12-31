@@ -322,19 +322,14 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val indexName = Module.indexName(module)
         val compiledWith = when (val behaviour = (located.exports as? ModuleExports.Present)?.behaviour) {
             ModuleExports.Behaviour.None -> emptyList()
-            is ModuleExports.Behaviour.Callbacks -> behaviour.callbacks
+            is ModuleExports.Behaviour.Callbacks -> behaviour.declared
             ModuleExports.Behaviour.Unreadable, null -> null
         }
         if (compiledWith?.isEmpty() == true) return emptyList()
 
         return NameIndex.callbacks(source, indexName).named(name)
             .filter { head ->
-                compiledWith == null || compiledWith.any { listed ->
-                    // `behaviour_info(:callbacks)` lists a macro callback as its `MACRO-` export.
-                    val macro = ModuleExports.macroOf(listed)
-
-                    head.declaration.declaresEntry(macro ?: listed, macro != null)
-                }
+                compiledWith == null || compiledWith.any { head.declaration.declaresEntry(it.nameArity, it.macro) }
             }
             .map { head -> Defined(head.declaration, head.call, head.call, indexName, null) }
     }
