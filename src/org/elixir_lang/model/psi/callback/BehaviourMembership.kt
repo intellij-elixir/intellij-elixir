@@ -100,15 +100,10 @@ object BehaviourMembership {
         Unquote.unquotedArguments(quote) { !CallDefinitionClause.startsNewScope(it) }.flatMap(::quotesIn)
 
     @RequiresReadLock
-    private fun quotesIn(element: PsiElement): Sequence<Call> {
-        val call = element as? Call
-
-        return when {
-            call != null && QuoteMacro.`is`(call) -> sequenceOf(call) + splicedQuotes(call)
-            call != null && CallDefinitionClause.startsNewScope(call) -> emptySequence()
-            else -> element.children.asSequence().flatMap(::quotesIn)
-        }
-    }
+    private fun quotesIn(element: PsiElement): Sequence<Call> =
+        CallDefinitionClause.callsIn(element).asSequence()
+            .filter { QuoteMacro.`is`(it) }
+            .flatMap { sequenceOf(it) + splicedQuotes(it) }
 
     /**
      * Behaviour module name(s) that `@behaviour` attribute [attr] refers to. Uses the value's
