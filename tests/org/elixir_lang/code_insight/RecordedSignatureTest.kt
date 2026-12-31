@@ -1,6 +1,7 @@
 package org.elixir_lang.code_insight
 
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.documentation.addCompiledSource
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 
@@ -217,6 +218,12 @@ class RecordedSignatureTest : PlatformTestCase() {
     }
 
     fun testCallbackHasNone() = assertNull(recorded("@callback cb(term) :: term", "cb/1"))
+
+    fun testAStructUnderAnAliasOfAModuleWithOnlyItsBeamIsNamedByTheModule() {
+        myFixture.addCompiledSource("defmodule Foo.Bar do\n  defstruct []\nend\n", sources = emptyList())
+
+        assertEquals("f(bar)", recorded("alias Foo.Bar, as: R\ndef f(%R{}), do: :ok", "f/1"))
+    }
 
     /** [body] in module `M` at [elixir]'s language level, else the newest: the signature of [nameArity]. */
     private fun recorded(body: String, nameArity: String, elixir: String? = null): String? {

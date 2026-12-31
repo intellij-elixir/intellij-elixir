@@ -295,7 +295,7 @@ object QualifiableAliasImpl {
                     when (modular) {
                         is Call -> SyntacticCall.of(modular).canonicalNameSet()
                         is BeamModule -> setOfNotNull(indexName(modular))
-                        else -> setOfNotNull(modular.name)
+                        else -> emptySet()
                     }
                 }
                 .singleOrNull()

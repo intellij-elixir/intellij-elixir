@@ -5,7 +5,9 @@ import com.intellij.openapi.application.ReadAction
 import com.intellij.psi.PsiManager
 import com.intellij.psi.PsiPolyVariantReference
 import org.elixir_lang.declaration.ExpanderSettingTestCase
+import org.elixir_lang.documentation.addCompiledSource
 import org.elixir_lang.documentation.quickDocumentationOf
+import org.elixir_lang.expander.addOtpStdlib
 import org.elixir_lang.expander.dropPsi
 import org.elixir_lang.psi.ElixirAlias
 import org.elixir_lang.psi.isLoaded
@@ -66,6 +68,24 @@ class ModuleSegmentCompletionTest : ExpanderSettingTestCase() {
 
     fun testAfterAQualifierTheModulesUnderItAreOfferedAtAnyDepthWithTheExpanderOn() =
         withTheExpanderOn(::assertAfterAQualifierTheModulesUnderItAreOfferedAtAnyDepth)
+
+    fun testAfterAModuleWithOnlyItsBeamTheModulesUnderItAreOffered() =
+        assertAfterAModuleWithOnlyItsBeamTheModulesUnderItAreOffered()
+
+    fun testAfterAModuleWithOnlyItsBeamTheModulesUnderItAreOfferedWithTheExpanderOn() =
+        withTheExpanderOn(::assertAfterAModuleWithOnlyItsBeamTheModulesUnderItAreOffered)
+
+    fun testAfterAModuleWithItsSourceAndItsBeamEachModuleUnderItIsOfferedOnce() =
+        assertAfterAModuleWithItsSourceAndItsBeamEachModuleUnderItIsOfferedOnce()
+
+    fun testAfterAModuleWithItsSourceAndItsBeamEachModuleUnderItIsOfferedOnceWithTheExpanderOn() =
+        withTheExpanderOn(::assertAfterAModuleWithItsSourceAndItsBeamEachModuleUnderItIsOfferedOnce)
+
+    fun testAfterAnErlangModuleNoModuleIsOffered() =
+        assertAfterAnErlangModuleNoModuleIsOffered()
+
+    fun testAfterAnErlangModuleNoModuleIsOfferedWithTheExpanderOn() =
+        withTheExpanderOn(::assertAfterAnErlangModuleNoModuleIsOffered)
 
     fun testAfterModuleTheModulesUnderTheEnclosingModuleAreOffered() =
         assertAfterModuleTheModulesUnderTheEnclosingModuleAreOffered()
@@ -515,6 +535,28 @@ class ModuleSegmentCompletionTest : ExpanderSettingTestCase() {
         assertSameElements(myFixture.shownLookupStrings(), "Inner.Leaf")
     }
 
+    private fun assertAfterAModuleWithOnlyItsBeamTheModulesUnderItAreOffered() {
+        myFixture.addCompiledSource(NESTING, sources = emptyList())
+        myFixture.configureByText("user.ex", "defmodule User do\n  def f, do: Outer.<caret>\nend\n")
+
+        assertEquals(listOf("Inner.Leaf", "Sub"), shownModules())
+    }
+
+    private fun assertAfterAModuleWithItsSourceAndItsBeamEachModuleUnderItIsOfferedOnce() {
+        myFixture.addCompiledSource(NESTING)
+        myFixture.configureByText("user.ex", "defmodule User do\n  def f, do: Outer.<caret>\nend\n")
+
+        assertEquals(listOf("Inner.Leaf", "Sub"), shownModules())
+    }
+
+    private fun assertAfterAnErlangModuleNoModuleIsOffered() {
+        addOtpStdlib(module, testRootDisposable)
+        myFixture.addCompiledSource(NESTING, sources = emptyList())
+        myFixture.configureByText("user.ex", "defmodule User do\n  def f, do: :lists.<caret>\nend\n")
+
+        assertEmpty(shownModules())
+    }
+
     private fun assertAfterModuleTheModulesUnderTheEnclosingModuleAreOffered() {
         myFixture.addFileToProject("lib/outer/sub.ex", "defmodule Outer.Sub do\nend\n")
         myFixture.configureByText("outer.ex", "defmodule Outer do\n  def f, do: __MODULE__.S<caret>\nend\n")
@@ -721,6 +763,9 @@ class ModuleSegmentCompletionTest : ExpanderSettingTestCase() {
         assertSameElements(myFixture.shownLookupStrings(), "Inner")
     }
 
+    /** The modules among what is offered, each as often as it is; functions are offered with them. */
+    private fun shownModules(): List<String> = myFixture.shownLookupStrings().filter { it.first().isUpperCase() }.sorted()
+
     /** The files of what the reference before the caret resolves to validly. */
     private fun validResolvedFileNames(): List<String> =
         ReadAction.computeBlocking<List<String>, Throwable> {
@@ -729,4 +774,8 @@ class ModuleSegmentCompletionTest : ExpanderSettingTestCase() {
                 .filter { it.isValidResult }
                 .map { it.element!!.containingFile.name }
         }
+
+    private companion object {
+        const val NESTING = "defmodule Outer do\nend\n\ndefmodule Outer.Inner.Leaf do\nend\n\ndefmodule Outer.Sub do\nend\n"
+    }
 }
