@@ -1,7 +1,10 @@
 package org.elixir_lang.psi
 
 import com.intellij.psi.PsiReference
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.impl.moduleAttributeRead
+import org.elixir_lang.psi.impl.withAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Prefix
 import org.jetbrains.annotations.Contract
 
@@ -13,8 +16,7 @@ interface AtOperation : ModuleAttributeNameable, Prefix {
     override fun getReference(): PsiReference?
 }
 
+/** Whether [this] is the name an `@` reads, `@limit` or `@limit()`: a [moduleAttributeRead]. */
+@RequiresReadLock
 fun Call.isModuleAttributeNameElement(): Boolean =
-        this is UnqualifiedNoArgumentsCall<*> && this.isModuleAttributeNameElement()
-
-fun UnqualifiedNoArgumentsCall<*>.isModuleAttributeNameElement(): Boolean =
-        parent is AtOperation
+        (withAccessExpressionAndParentheses().parent as? AtOperation)?.let(::moduleAttributeRead) == this
