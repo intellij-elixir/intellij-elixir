@@ -37,6 +37,7 @@ import org.elixir_lang.psi.__module__.compiledBy
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.PsiNamedElementImpl
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl
+import org.elixir_lang.psi.isModuleAttributeNameElement
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
@@ -229,14 +230,15 @@ class VariableSymbol(
         /**
          * Whether [element] can be a variable: a bare name, a variable, the receiver of `m[k]` or a key of `quote`'s
          * `bind_quoted:`. A bare name piped into, given a `do` block or captured is a call, `x(v)` or `&x/1`, whatever
-         * variable shares its name. So is an option of a bitstring's segment, `<<x::x>>`, and `__MODULE__` is a special
-         * form.
+         * variable shares its name. So is an option of a bitstring's segment, `<<x::x>>`. The `x` of `@x` is an attribute's
+         * name, and `__MODULE__` is a special form.
          */
         @RequiresReadLock
         fun isOccurrence(element: PsiElement): Boolean =
             when (element) {
                 is UnqualifiedNoArgumentsCall<*> ->
-                    element.resolvedFinalArity() == 0 && CaptureNameArity.of(element) == null &&
+                    element.resolvedFinalArity() == 0 && !element.isModuleAttributeNameElement() &&
+                        CaptureNameArity.of(element) == null &&
                         !org.elixir_lang.reference.Callable.isBitStreamSegmentOption(element)
                 is ElixirVariable, is UnqualifiedBracketOperation -> true
                 else -> QuoteMacro.isBindQuotedKey(element)
