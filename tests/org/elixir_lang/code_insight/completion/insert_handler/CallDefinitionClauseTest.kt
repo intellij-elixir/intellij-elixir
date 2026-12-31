@@ -4,7 +4,9 @@ import com.intellij.codeInsight.template.impl.TemplateManagerImpl
 import com.intellij.testFramework.PlatformTestUtil
 import org.elixir_lang.code_insight.completeCandidateAtCaret
 import org.elixir_lang.code_insight.completeSoleCandidateAtCaret
+import org.elixir_lang.code_insight.completion.chooseItem
 import org.elixir_lang.declaration.ExpanderSettingTestCase
+import org.elixir_lang.language_level.atLanguageLevel
 
 /**
  * Accepting a call-definition-clause completion whose target takes parameters must insert those
@@ -772,6 +774,91 @@ class CallDefinitionClauseTest : ExpanderSettingTestCase() {
         assertEquals(text(inserted), myFixture.file.text)
     }
 
+    /* A space after the name starts the call's arguments only where the call goes on past the name. */
+
+    fun testANameBeforeASpaceThatStartsNoArgumentsGetsItsParentheses() = assertInsertions(BEFORE_A_SPACE)
+
+    fun testANameBeforeASpaceThatStartsNoArgumentsGetsItsParenthesesWithTheExpanderOn() =
+        withTheExpanderOn { assertInsertions(BEFORE_A_SPACE) }
+
+    fun testANameBeforeItsArgumentsIsInsertedAlone() = assertInsertions(BEFORE_ARGUMENTS)
+
+    fun testANameBeforeItsArgumentsIsInsertedAloneWithTheExpanderOn() =
+        withTheExpanderOn { assertInsertions(BEFORE_ARGUMENTS) }
+
+    fun testANameBeforeASignedBracketIsInsertedAloneFrom117() = assertBeforeASignedBracket("1.17.0", "add -[x]")
+
+    fun testANameBeforeASignedBracketIsInsertedAloneFrom117WithTheExpanderOn() =
+        withTheExpanderOn { assertBeforeASignedBracket("1.17.0", "add -[x]") }
+
+    /** Until 1.16 the `-` in `add -[x]` is an operator. */
+    fun testANameBeforeASignedBracketGetsItsParenthesesUntil117() =
+        assertBeforeASignedBracket("1.16.3", "add(augend, addend) -[x]")
+
+    fun testANameBeforeASignedBracketGetsItsParenthesesUntil117WithTheExpanderOn() =
+        withTheExpanderOn { assertBeforeASignedBracket("1.16.3", "add(augend, addend) -[x]") }
+
+    private fun assertBeforeASignedBracket(version: String, inserted: String) =
+        atLanguageLevel(project, version) { assertInsertions(listOf("ad<caret> -[x]" to inserted)) }
+
+    /** Each statement of [rows], a name typed at its `<caret>`, is the one it is paired with once the name is chosen. */
+    private fun assertInsertions(rows: List<Pair<String, String>>) =
+        assertEquals(
+            rows.joinToString("\n") { (typed, inserted) -> "$typed => $inserted" },
+            rows.joinToString("\n") { (typed, _) ->
+                val prefix = Regex("(\\w+)<caret>").find(typed)!!.groupValues[1]
+
+                "$typed => ${choose(typed, NAMES.first { it.startsWith(prefix) })}"
+            },
+        )
+
+    /** [statement] in a function's body once the item named [name] is chosen at its `<caret>`. */
+    private fun choose(statement: String, name: String): String {
+        myFixture.configureByText("shop.ex", "$BEFORE_STATEMENT$statement$AFTER_STATEMENT")
+        myFixture.chooseItem(null, name)
+        val text = myFixture.editor.document.text
+
+        return text.substring(statementStart(), text.length - AFTER_STATEMENT.length)
+    }
+
+    private fun statementStart(): Int = BEFORE_STATEMENT.length
+
     override fun getTestDataPath(): String =
         "testData/org/elixir_lang/code_insight/completion/contributor/call_definition_clause"
+
+    private companion object {
+        /** The functions the rows choose from. */
+        val NAMES = listOf("add", "zero")
+
+        const val BEFORE_STATEMENT = "defmodule Shop.Math do\n" +
+            "  def add(augend, addend), do: augend + addend\nend\n\n" +
+            "defmodule Shop do\n" +
+            "  def add(augend, addend), do: augend + addend\n" +
+            "  def zero, do: 0\n\n" +
+            "  def run(x, y) do\n    "
+        const val AFTER_STATEMENT = "\n  end\nend\n"
+
+        val BEFORE_A_SPACE = listOf(
+            "ad<caret> |> bar()" to "add(augend, addend) |> bar()",
+            "ad<caret> / y" to "add(augend, addend) / y",
+            "ad<caret> - 1" to "add(augend, addend) - 1",
+            "{ ad<caret> }" to "{ add(augend, addend) }",
+            "[ ad<caret> , y]" to "[ add(augend, addend) , y]",
+            "fn _ -> ad<caret> end" to "fn _ -> add(augend, addend) end",
+            "if ad<caret> do\n      y\n    end" to "if add(augend, addend) do\n      y\n    end",
+            "ad<caret> # note" to "add(augend, addend) # note",
+            "ad<caret> " to "add(augend, addend) ",
+            "{ Shop.Math.ad<caret> }" to "{ Shop.Math.add(augend, addend) }",
+            "{ ze<caret> }" to "{ zero() }",
+        )
+
+        val BEFORE_ARGUMENTS = listOf(
+            "ad<caret> x" to "add x",
+            "ad<caret> -1" to "add -1",
+            "ad<caret> [x]" to "add [x]",
+            "ad<caret> do\n      y\n    end" to "add do\n      y\n    end",
+            "Shop.Math.ad<caret> x, y" to "Shop.Math.add x, y",
+            "ad<caret>(x, y)" to "add(x, y)",
+        )
+    }
 }

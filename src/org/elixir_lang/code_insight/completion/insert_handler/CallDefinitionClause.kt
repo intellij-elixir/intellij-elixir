@@ -19,8 +19,9 @@ import com.intellij.util.concurrency.AppExecutorUtil
 import java.util.concurrent.Callable
 import org.elixir_lang.Arity
 import org.elixir_lang.code_insight.completion.OfferedSignature
+import org.elixir_lang.language_level.ElixirLanguageLevelResolver
+import org.elixir_lang.parser.isFollowedBySignedArgument
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.operation.Infix
 import org.elixir_lang.util.ElixirProjectDisposable
 
 /**
@@ -39,8 +40,8 @@ class CallDefinitionClause private constructor(private val arity: Arity?) : Inse
 
         val insertParentheses = when (document.charsSequence.getOrNull(tailOffset)) {
             '(', '[' -> false
-            // a space starts the arguments of a call without parentheses, as in `name x`, but not an operator's
-            ' ' -> leftOperand(context)
+            // a space starts the arguments of a call without parentheses, as in `name x`
+            ' ' -> endsWithItsName(context) && !signedArgumentFollows(context)
             else -> true
         }
 
@@ -69,12 +70,23 @@ class CallDefinitionClause private constructor(private val arity: Arity?) : Inse
         }
     }
 
-    /** Whether the name just inserted is an operator's left operand, as `name` is in `name / x`. */
-    private fun leftOperand(context: InsertionContext): Boolean {
-        context.commitDocument()
-        val call = PsiTreeUtil.getParentOfType(context.file.findElementAt(context.startOffset), Call::class.java)
+    /** Whether the call just inserted ends with its name, so what follows the name is not the call's arguments. */
+    private fun endsWithItsName(context: InsertionContext): Boolean =
+        insertedCall(context)?.textRange?.endOffset == context.tailOffset
 
-        return call != null && (call.parent as? Infix)?.leftOperand() == call
+    /** Whether the name just inserted is followed by a signed argument, which the PSI has as an operation. */
+    private fun signedArgumentFollows(context: InsertionContext): Boolean =
+        isFollowedBySignedArgument(
+            context.document.charsSequence,
+            context.tailOffset,
+            ElixirLanguageLevelResolver.languageLevelFor(context.file),
+        )
+
+    /** The call whose name was just inserted. */
+    private fun insertedCall(context: InsertionContext): Call? {
+        context.commitDocument()
+
+        return PsiTreeUtil.getParentOfType(context.file.findElementAt(context.startOffset), Call::class.java)
     }
 
     /**
