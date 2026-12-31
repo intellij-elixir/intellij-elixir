@@ -26,6 +26,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.ModuleName
+import org.elixir_lang.psi.impl.call.CallImpl
 import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.moduleName
@@ -44,11 +45,11 @@ internal class ClauseAnswer(val takes: Takes, val runs: Takes, val writes: Boole
  * Resolves GenServer / `Process` message send sites to the handler clauses of the enclosing module that the message, an
  * atom, reaches.
  *
- * Supported dispatch trios (message is always the second argument, index 1):
- * - `GenServer.call/2`       -> `handle_call/3`
- * - `GenServer.cast/2`       -> `handle_cast/2`
- * - `Process.send/3`         -> `handle_info/2`
- * - `Process.send_after/3`   -> `handle_info/2`
+ * Supported dispatch trios, the message being each send's second argument, a piped value its first:
+ * - `GenServer.call/2..3`       -> `handle_call/3`
+ * - `GenServer.cast/2`          -> `handle_cast/2`
+ * - `send/2`, `Process.send/3`  -> `handle_info/2`
+ * - `Process.send_after/3..4`   -> `handle_info/2`
  */
 internal object GenServerDispatch {
     private const val GEN_SERVER = "GenServer"
@@ -68,9 +69,8 @@ internal object GenServerDispatch {
     @RequiresReadLock
     fun handlerTargetsForRequestAtom(atom: ElixirAtom): List<ClauseTarget> {
         val (sendCall, dispatch) = enclosingSendSite(atom) ?: return emptyList()
-        val arguments = sendCall.finalArguments() ?: return emptyList()
-        // The message is always the second argument (index 1) of the send site.
-        if (arguments.size < 2 || arguments[1].stripAccessExpressionAndParentheses() !== atom) return emptyList()
+        val message = sendCall.finalArguments()?.getOrNull(if (CallImpl.hasPrimaryPipe(sendCall)) 0 else 1) ?: return emptyList()
+        if (Destructure.matched(message).none { it === atom }) return emptyList()
 
         val messageName = quotedAtomValue(atom) ?: return emptyList()
         val module = Module.enclosing(sendCall.parent) ?: return emptyList()
@@ -155,10 +155,11 @@ internal object GenServerDispatch {
 
     @RequiresReadLock
     private fun dispatchFor(call: Call): Dispatch? = when {
-        calls(call, GEN_SERVER, "call", 2) -> Dispatch("handle_call", 3, toProcess = false)
+        calls(call, GEN_SERVER, "call", 2) || calls(call, GEN_SERVER, "call", 3) -> Dispatch("handle_call", 3, toProcess = false)
         calls(call, GEN_SERVER, "cast", 2) -> Dispatch("handle_cast", 2, toProcess = false)
         calls(call, PROCESS, "send", 3) -> Dispatch("handle_info", 2, toProcess = true)
-        calls(call, PROCESS, "send_after", 3) -> Dispatch("handle_info", 2, toProcess = true)
+        calls(call, PROCESS, "send_after", 3) || calls(call, PROCESS, "send_after", 4) -> Dispatch("handle_info", 2, toProcess = true)
+        calls(call, KERNEL, "send", 2) -> Dispatch("handle_info", 2, toProcess = true)
         else -> null
     }
 

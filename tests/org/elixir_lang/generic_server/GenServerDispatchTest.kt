@@ -22,7 +22,7 @@ import org.elixir_lang.psi.call.Call
  *
  *  - `GenServer.call(pid, request)` -> `handle_call(request, from, state)`,
  *  - `GenServer.cast(pid, request)` -> `handle_cast(request, state)`,
- *  - `Process.send(pid, message, opts)` / `Process.send_after(pid, message, time)` ->
+ *  - `send(pid, message)` / `Process.send(pid, message, opts)` / `Process.send_after(pid, message, time)` ->
  *    `handle_info(message, state)`.
  *
  * That semantic link drives navigation, exercised here through the real IDE gesture rather than
@@ -355,8 +355,59 @@ class GenServerDispatchTest : PlatformTestCase() {
         Send("GenServer.call(pid, :<caret>unknown)", CALLS, CATCH_ALL),
         Send("GenServer.call(pid, :<caret>pop)", CALLS, POP),
         Send("GenServer.call(pid, :<caret>pop)", listOf(POP_NOT_EMPTY, CATCH_ALL), POP_NOT_EMPTY, CATCH_ALL),
+        Send("GenServer.call(pid, :<caret>pop, 5000)", CALLS, POP),
+        Send("GenServer.call(pid, :<caret>unknown, 5000)", CALLS, CATCH_ALL),
         Send("Process.send(self(), :<caret>unknown, [])", INFOS, GUARDED, INFO),
+        Send("Process.send_after(self(), :<caret>unknown, 100, [])", INFOS, GUARDED, INFO),
+        Send("send(self(), :<caret>load)", listOf(LOAD), LOAD),
+        Send("send(self(), :<caret>load)", listOf(INFO), INFO),
+        Send("send(self(), :<caret>load)", listOf("start(state)")),
     )
+
+    fun testAPipedValueIsTheServer() = assertSends(
+        Send("pid |> GenServer.call(:<caret>pop, 5000)", CALLS, POP),
+        Send("pid |> GenServer.call(:<caret>unknown)", CALLS, CATCH_ALL),
+        Send("pid |> GenServer.call(:<caret>unknown, 5000)", CALLS, CATCH_ALL),
+        Send("self() |> send(:<caret>load)", listOf(LOAD), LOAD),
+        Send("self() |> send(:<caret>unknown)", listOf(INFO), INFO),
+        Send("pid |> send(:<caret>unknown)", listOf(INFO)),
+        Send("pid |> GenServer.call(:pop, :<caret>infinity)", CALLS),
+        Send("pid |> GenServer.call({:pop, 1}, :<caret>infinity)", CALLS),
+    )
+
+    fun testAMessageWrittenWithAMatchNavigatesToItsHandler() = assertSends(
+        Send("GenServer.call(pid, message = :<caret>get)", listOf("handle_call(:get, _from, state)"), "handle_call(:get, _from, state)"),
+    )
+
+    fun testADefaultIsWhatTheServerLeavesOut() {
+        val tick = "handle_info(:internal, :tick, state)"
+        val other = "handle_info(tag, msg, _state)"
+        val head = "def handle_info(tag \\\\ :internal, msg, state)"
+
+        assertSends(
+            Send("send(self(), :<caret>tick)", listOf(tick, other), tick, above = head),
+            Send("send(self(), :<caret>internal)", listOf(tick, other), other, above = head),
+        )
+    }
+
+    fun testAHandlerWhoseParametersASpliceMovesIsOneThatDoesntWriteTheMessage() {
+        val spliced = "handle_info(tag \\\\ 1, :load, unquote_splicing(rest))"
+
+        assertSends(
+            Send("send(self(), :<caret>load)", listOf(spliced), spliced),
+            Send("send(pid, :<caret>load)", listOf(spliced)),
+        )
+    }
+
+    /** `handle_info/2` is called with both its arguments, so no default moves the message. */
+    fun testAHandlerWithASpliceBesideAHeadWithADefaultWritesTheMessage() {
+        val spliced = "handle_info(:load, unquote_splicing(rest))"
+
+        assertSends(
+            Send("Process.send(pid, :<caret>load, [])", listOf(spliced), spliced, above = "def handle_info(message, state \\\\ nil)"),
+            Send("Process.send(pid, :<caret>load, [])", listOf(spliced), spliced, above = "def handle_info(message \\\\ :x, state)"),
+        )
+    }
 
     /** A `Stack`'s call to another server isn't handled by the `Stack`'s own catch-all. */
     fun testAMessageToAnotherServerNavigatesToNoCatchAll() {
@@ -373,12 +424,14 @@ class GenServerDispatchTest : PlatformTestCase() {
             Send("GenServer.call((@name), :<caret>get)", calls, above = "@name :counter"),
             Send("GenServer.call(Counter, :<caret>get)", calls, module = "Counter", above = "alias Other.Counter"),
             Send("GenServer.call(Missing, :<caret>get)", calls, module = "MissingServer"),
+            Send("Other |> GenServer.call(:<caret>get)", calls),
             Send("GenServer.call(Other, :<caret>pop)", CALLS, POP),
         )
     }
 
     fun testAMessageToTheModulesOwnServerNavigatesToItsCatchAll() {
         val calls = listOf(CATCH_ALL)
+        val infos = listOf(INFO)
 
         assertSends(
             *listOf(
@@ -392,6 +445,7 @@ class GenServerDispatchTest : PlatformTestCase() {
             ).flatMap { (server, above) ->
                 listOf(
                     Send("GenServer.call($server, :<caret>unknown)", calls, CATCH_ALL, module = "MyApp.Counter", above = above),
+                    Send("send($server, :<caret>unknown)", infos, INFO, module = "MyApp.Counter", above = above),
                 )
             }.toTypedArray(),
         )
@@ -411,9 +465,20 @@ class GenServerDispatchTest : PlatformTestCase() {
     }
 
     fun testAMessageToAProcessThatIsntKnownToBeThisOneNavigatesToNoCatchAll() {
+        val infos = listOf(INFO)
+
         assertSends(
+            Send("send(pid, :<caret>unknown)", INFOS),
             Send("Process.send(pid, :<caret>unknown, [])", INFOS),
             Send("Process.send_after(pid, :<caret>unknown, 100)", INFOS),
+            Send("Process.send_after(pid, :<caret>unknown, 100, [])", INFOS),
+            Send("send(Other, :<caret>unknown)", infos),
+            Send("send(:counter, :<caret>unknown)", infos),
+            Send("send(@name, :<caret>unknown)", infos, above = "@name Other"),
+            Send("send(@name, :<caret>unknown)", infos),
+            Send("send({Counter, node()}, :<caret>unknown)", infos),
+            Send("pid = self()\n    send(pid, :<caret>unknown)", infos),
+            Send("self = self()\n    send(self, :<caret>unknown)", infos),
         )
     }
 
@@ -422,6 +487,7 @@ class GenServerDispatchTest : PlatformTestCase() {
 
         assertSends(
             Send("Process.send(pid, :<caret>load, [])", listOf(INFO, LOAD), LOAD),
+            Send("send(pid, :<caret>load)", listOf(INFO, LOAD), LOAD),
             Send("Process.send(pid, :<caret>load, [])", listOf(matched), matched),
             Send("Process.send(pid, :<caret>load, [])", listOf("handle_info(message, state) when message == :load")),
         )
@@ -471,6 +537,16 @@ class GenServerDispatchTest : PlatformTestCase() {
             Send("Process.send(@name, :<caret>unknown, [])", listOf(INFO), INFO, above = "use Named"),
         )
     }
+
+    /** A module's own `send/2` is read as `Kernel`'s. */
+    fun testAMessageOfTheModulesOwnSendNavigatesToTheHandler() = assertSends(
+        Send(
+            "send(self(), :<caret>load)",
+            listOf("send(server, message)", LOAD),
+            LOAD,
+            above = "import Kernel, except: [send: 2]",
+        ),
+    )
 
     /**
      * [send] in a function of [module], below the lines [above] and before a clause for each of [handlers], leads to
