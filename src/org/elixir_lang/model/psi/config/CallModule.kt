@@ -75,10 +75,9 @@ data class CallModule(val qualifier: Qualifier, val name: String, val arity: Int
             }
         }
 
-    /** The call this names nearest [element]: [element] itself, or the call it is an argument of, outward. */
+    /** The call this names nearest [call]: [call] itself, or a call it is in, outward. */
     @RequiresReadLock
-    fun callAt(element: PsiElement): Call? =
-        generateSequence((element as? Call) ?: Keys.call(element)) { Keys.call(it) }.firstOrNull { of(it) == this }
+    fun callAt(call: Call): Call? = generateSequence(call) { Keys.call(it) }.firstOrNull { of(it) == this }
 
     private fun answer(reaches: Boolean): Answer = if (reaches) Answer.REACHES else Answer.ELSEWHERE
 

@@ -212,9 +212,17 @@ internal object ConfigIndexing {
     class Written(val kind: ConfigEntry.Kind, val key: WrittenKey, val element: PsiElement) {
         /** The call [kind] names at [element]: [element], or the call around it; `null` for a returned value. */
         val call: Call?
-            @RequiresReadLock get() =
-                // A read of one key is written at an argument, which can itself be a call that reads.
-                if (kind is ConfigEntry.Kind.Read && key != WrittenKey.All) Keys.call(element) else kind.module?.callAt(element)
+            @RequiresReadLock get() {
+                val module = kind.module ?: return null
+                // An argument can itself be a call of the same name, so only where the entry is filed tells them apart.
+                val atCall = when (kind) {
+                    is ConfigEntry.Kind.Read -> key == WrittenKey.All
+                    is ConfigEntry.Kind.Unread -> Set.filedAtCall(module.name, module.arity)
+                    is ConfigEntry.Kind.Set, is ConfigEntry.Kind.Import, ConfigEntry.Kind.Returned -> false
+                }
+
+                return (if (atCall) element as? Call else Keys.call(element))?.let(module::callAt)
+            }
     }
 
     /** The literal apps filed in the index, some perhaps with no entry left. */

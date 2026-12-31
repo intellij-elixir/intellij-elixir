@@ -62,6 +62,9 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement) {
         @RequiresReadLock
         fun unread(call: Call): List<Pair<ConfigIndexKey, PsiElement>> = listOfNotNull(unreadSetting(call)) + writes(call)
 
+        /** Whether [unread] files a call of [name] and [arity] at the call itself, not at one of its arguments. */
+        fun filedAtCall(name: String, arity: Int): Boolean = WRITES[Signature(name, arity)]?.writer == Writer.ONE
+
         /** The modules whose [name] and [arity] are the call [candidates], [unread] or [imported] names. */
         fun modules(name: String, arity: Int): List<String> =
             if (isConfigName(name, arity)) CONFIG_MODULES else WRITES[Signature(name, arity)]?.let { listOf(it.module) }.orEmpty()

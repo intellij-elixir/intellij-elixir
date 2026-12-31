@@ -99,6 +99,15 @@ class ConfigFlagOffTest : PlatformTestCase() {
         assertOffOn(off = 1, on = 1) { written(Decided.UNREAD).size }
     }
 
+    fun testAnEnvWriteGivenAnotherModulesWriteThroughAnAttributeIsUnread() {
+        config(
+            "defmodule M do\n  @app Application\n  @overrides Overrides\n\n" +
+                "  def f, do: @app.put_all_env(@overrides.put_all_env(:dev))\nend"
+        )
+
+        assertOffOn(off = true, on = true) { ConfigSettings.unread(project, "my_app", configScope()) }
+    }
+
     fun testAnEnvWriteAsTheOnlyArgumentWithoutParenthesesIsUnread() {
         config("IO.inspect Application.put_env(:my_app, :k, 1)")
 
