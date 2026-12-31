@@ -294,6 +294,29 @@ internal object Filename {
     /** [pathtype] of text. */
     fun pathtype(name: String, os: OS): PathType = pathtype(name.toByteArray(), os)
 
+    /**
+     * [path] made absolute as `filename:absname/1` makes it on [os], before `join/1` tidies it: an absolute path as it
+     * is, and any other from the working directory, which [directory] gives, its volume alone for a root with no drive on
+     * Windows (`absname_vr/3`); `null` where that directory isn't known, or the path is relative to another drive's
+     * directory.
+     */
+    fun absolute(path: String, os: OS, directory: () -> String?): String? {
+        val type = pathtype(path, os)
+        if (type == PathType.ABSOLUTE) return path
+
+        val from = directory() ?: return null
+        if (type == PathType.RELATIVE) return "$from/$path"
+
+        // Only Windows has a path relative to a volume.
+        val volume = split(from, OS.Windows).first()
+
+        return when {
+            isSeparator(path[0].code, OS.Windows) -> volume + path.substring(1)
+            path[0].lowercaseChar() == volume[0] -> "$from/${path.substring(2)}"
+            else -> null
+        }
+    }
+
     /** Where the OS resolves a path's `.` and `..` names ([resolved]). */
     sealed interface Resolved {
         /** At [path], which holds no `.` or `..`. */
