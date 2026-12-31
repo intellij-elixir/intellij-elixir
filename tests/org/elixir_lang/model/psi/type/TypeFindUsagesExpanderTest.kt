@@ -89,11 +89,36 @@ class TypeFindUsagesExpanderTest : LegSdkFixtureTestCase() {
     /** Each module that injects the `quote` has a type of its own there. */
     fun testATypeWrittenAboveItInAQuoteHasNoUsagesToFind() = assertQuotedTypeStartsNeither("quote")
 
+    fun testATypeWrittenAboveItInAQuoteWithOptionsHasNoUsagesToFind() = assertQuotedTypeStartsNeither(QUOTE_WITH_OPTIONS)
+
     private fun assertQuotedTypeStartsNeither(quote: String) {
+        addMixExs("app")
         caller(using("Q", "@type t :: term\n      @type a :: t()", quote))
         caller("defmodule U do\n  use Q\nend", "lib/u.ex")
 
         eachExpanderSetting(myFixture.testRootDisposable) { setting -> assertStartsNeither(setting, "@type a :: <caret>t()") }
+    }
+
+    /** `U.t` and `V.t` are two types, though each `quote` has the options of the other. */
+    fun testFindUsagesOfATypeAQuoteWithOptionsWritesLeavesOutThatOfAnotherSuchQuote() {
+        addMixExs("app")
+        caller(using("A", quote = QUOTE_WITH_OPTIONS), "lib/a.ex")
+        caller(using("B", quote = QUOTE_WITH_OPTIONS), "lib/b.ex")
+        caller("defmodule U do\n  use A\n  @type b :: t()\nend", "lib/u.ex")
+        caller("defmodule V do\n  use B\nend", "lib/v.ex")
+        caller("defmodule Caller do\n  @type a :: U.t()\n  @type c :: U.t()\n  @type d :: V.t()\nend")
+
+        eachExpanderSetting(myFixture.testRootDisposable) { setting ->
+            assertEquals("expander $setting", "caller.ex: U.t()\ncaller.ex: U.t()\nu.ex: : t()", usages("@type a :: U.<caret>t()"))
+        }
+        eachExpanderSetting(myFixture.testRootDisposable) {
+            myFixture.caret(CALLER, "@type a :: U.<caret>t()")
+
+            assertThrows(
+                IllegalArgumentException::class.java,
+                "t cannot be renamed: it is declared by `quote`",
+            ) { myFixture.renameTargetAtCaret("renamed") }
+        }
     }
 
     /** Neither Find Usages nor Rename starts at [marked] in the caller. */

@@ -5,6 +5,7 @@ import org.elixir_lang.Module.hasValuelessSegment
 import org.elixir_lang.Module.nest
 import org.elixir_lang.Module.split
 import org.elixir_lang.model.psi.module.ModuleSymbol
+import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.Implementation
 import org.elixir_lang.psi.Module
 import org.elixir_lang.psi.QuoteMacro
@@ -52,9 +53,13 @@ object CanonicallyNamedImpl {
             ?: OwnIdentity.of(SyntacticCall.call(call))
     }
 
-    /** The module [call] is named by: its [identity], else, for a `defimpl`, which has none, [Module.name]. */
+    /**
+     * The module [call] is named by: its [identity], else [Module.name], as for a `defimpl` or a macro whose block only its
+     * expansion can place. `null` for a call whose block is no module's body, such as a `quote` or a `def`.
+     */
     @RequiresReadLock
-    fun identityOrName(call: Call): String? = identity(call) ?: Module.name(call)
+    fun identityOrName(call: Call): String? =
+        identity(call) ?: if (CallDefinitionClause.startsNewScope(call) && !isModular(call)) null else Module.name(call)
 
     /**
      * What the module [call], whose [identityOrName] is [key], is shown as, [key] where nothing else is: a
