@@ -2,10 +2,12 @@ package org.elixir_lang.junit
 
 import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.fileEditor.FileEditor
 import com.intellij.openapi.fileEditor.ex.FileEditorManagerEx
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.Project
+import com.intellij.testFramework.LightProjectDescriptor
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.StartupActivityTestUtil
 import com.intellij.testFramework.common.runAll
@@ -34,7 +36,22 @@ internal class LightFixtureGuard {
     private var daemonConnection: MessageBusConnection? = null
     private var daemonStarted = false
 
-    fun runBare(runBare: ThrowableRunnable<Throwable>) = UnexpectedLogs.failOnUnexpectedLogs(runBare)
+    /** Runs [runBare], the platform base's own, for a test whose project [descriptor] describes. */
+    fun runBare(descriptor: LightProjectDescriptor?, runBare: ThrowableRunnable<Throwable>) =
+        UnexpectedLogs.failOnUnexpectedLogs {
+            closeAnotherDescriptorsProject(descriptor)
+            runBare.run()
+        }
+
+    // The platform would close it on the EDT and hold the EDT until the next is open, for over 10 s when it checks for
+    // leaked projects there, by when it logs an error for any coroutine of the old one still waiting for the EDT.
+    private fun closeAnotherDescriptorsProject(descriptor: LightProjectDescriptor?) {
+        // As the platform's fixture factory reads a test's null.
+        val next = descriptor ?: LightProjectDescriptor.EMPTY_PROJECT_DESCRIPTOR
+        val last = lastDescriptor
+        lastDescriptor = next
+        if (last != null && last != next) ApplicationManager.getApplication()?.let(::closeLightProject)
+    }
 
     /** Runs after the fixture's set-up; [resetSharedState] runs before the shared state is recorded. */
     fun setUp(project: Project, module: Module, testRootDisposable: Disposable, resetSharedState: () -> Unit = {}) {
@@ -91,6 +108,11 @@ internal class LightFixtureGuard {
         if (differences.isNotEmpty()) {
             throw AssertionError("$testName left the shared light module changed:\n" + differences.joinToString("\n"))
         }
+    }
+
+    private companion object {
+        /** The platform keeps its own private. */
+        var lastDescriptor: LightProjectDescriptor? = null
     }
 }
 

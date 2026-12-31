@@ -36,7 +36,7 @@ abstract class InlayHintsTestCase : DeclarativeInlayHintsProviderTestCase() {
 
     @Throws(Throwable::class)
     override fun runBare(testRunnable: ThrowableRunnable<Throwable>) {
-        guard.runBare { super.runBare(testRunnable) }
+        guard.runBare(projectDescriptor) { super.runBare(testRunnable) }
     }
 
     @Throws(Exception::class)
