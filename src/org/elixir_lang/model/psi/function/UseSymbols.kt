@@ -41,6 +41,7 @@ import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.atom.contentTextRange
 import org.elixir_lang.model.psi.protocol.ProtocolFunction
 import org.elixir_lang.model.psi.fragmentPointer
+import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirAtomKeyword
@@ -79,13 +80,13 @@ internal object UseSymbols {
     fun of(use: Use.Specified?): List<Symbol> =
         use?.let { specified ->
             of(specified, remote(specified), specified.head, specified.name, specified.arity) { found ->
-                headArity(found.candidate.declaration, found.element) ?: specified.arity
+                headArity(found.candidate.declaration, found.element) ?: specified.arity.singleOrNull()
             }
         }.orEmpty()
 
     @RequiresReadLock
     fun of(use: Use.Tag?): List<Symbol> =
-        use?.let { tag -> admitted(step(tag).map { it.found }, bound = false) { headArity(it.candidate.declaration, it.element) } }.orEmpty()
+        use?.let { tag -> admitted(step(tag).map { it.found }, bound = false) { namedArity(it, tag.arity) } }.orEmpty()
 
     /**
      * An MFA atom names one Symbol of each definition the step gives it, at the arity [namedArity] picks, navigable only
@@ -125,14 +126,14 @@ internal object UseSymbols {
             .distinctBy { (each, _) -> each.element to each.head.namedBy }
 
     /**
-     * The arity a use at [arity] names [found]'s definition at: [arity] where the definition takes it, or where its arity
-     * isn't known, as at a call; otherwise its head's, as at an MFA atom whose arity isn't literal.
+     * The arity a use at [arity] names [found]'s definition at: [arity] where the definition takes it, as at a call, and
+     * its least where the definition's arity isn't known; otherwise the head's, as at an MFA atom whose arity isn't literal.
      */
-    private fun namedArity(found: Found, arity: Int?): Int? {
+    private fun namedArity(found: Found, arity: ArityInterval): Int? {
         val declaration = found.candidate.declaration
-        val interval = declaration.arity.arityInterval() ?: return arity
+        val interval = declaration.arity.arityInterval() ?: return arity.minimum
 
-        return arity?.takeIf { it in interval } ?: headArity(declaration, found.element)
+        return arity.singleOrNull()?.takeIf { it in interval } ?: headArity(declaration, found.element)
     }
 
     /**
@@ -145,7 +146,7 @@ internal object UseSymbols {
         remote: Boolean,
         call: Call,
         name: String,
-        useArity: Int,
+        useArity: ArityInterval,
         bound: Boolean = false,
         arity: (Found) -> Int?
     ): List<Symbol> {
@@ -157,7 +158,7 @@ internal object UseSymbols {
                     call.containingFile,
                     call.functionNameElement()?.textRange ?: call.textRange,
                     name,
-                    useArity,
+                    useArity.minimum,
                     named.flatMap { it.arities },
                     named.mapNotNull { it.from }
                 )
@@ -303,7 +304,7 @@ internal object UseSymbols {
     @RequiresReadLock
     fun delegatedTo(delegation: Call, feature: Feature): List<Symbol> =
         delegated(delegation, feature)?.let { (found, passed) ->
-            symbols(found.map { it to passed }) { _, symbol -> symbol }
+            symbols(found.map { it to (passed.singleOrNull() ?: namedArity(it, passed)) }) { _, symbol -> symbol }
         }.orEmpty()
 
     /** The Symbols [delegation]'s head names besides its own: with no `as:`, it calls each target by the head's name. */
@@ -356,14 +357,14 @@ internal object UseSymbols {
         (reachable<PsiElement>(delegation) { (it as? Call)?.let(namedByHead).orEmpty() } - delegation).toList()
 
     /**
-     * What [feature]'s step finds [delegation] delegating to at the use its head is, with the arity the head passes on.
+     * What [feature]'s step finds [delegation] delegating to at the use its head is, with the arities the head passes on.
      */
     @RequiresReadLock
-    private fun delegated(delegation: Call, feature: Feature): Pair<List<Found>, Int>? {
+    private fun delegated(delegation: Call, feature: Feature): Pair<List<Found>, ArityInterval>? {
         val (head, use) = headUse(Delegation.head(delegation)) ?: return null
         val paired = atItsHead(head, use, feature) ?: return null
 
-        return paired.directlyDelegatedTo to passed(paired, use)
+        return paired.directlyDelegatedTo to (passed(paired, use)?.let(ArityInterval::exactly) ?: use.arity)
     }
 
     /** [head], a delegation's written head, with the use it is, `null` where it names nothing. */
@@ -371,8 +372,9 @@ internal object UseSymbols {
     internal fun headUse(head: PsiElement?): Pair<Call, Use.Named>? =
         (head as? Call)?.let { call -> (Use.of(call) as? Use.Named)?.let { call to it } }
 
-    /** The arity [use], a delegation's head, calls its target at. */
-    internal fun passed(paired: Preferred, use: Use.Named): Int = paired.found.candidate.declaration.arity.passed() ?: use.arity
+    /** The arity [use], a delegation's head, calls its target at, `null` where that isn't known. */
+    internal fun passed(paired: Preferred, use: Use.Named): Int? =
+        paired.found.candidate.declaration.arity.passed() ?: use.arity.singleOrNull()
 
     @RequiresReadLock
     internal fun symbols(found: Found, arity: Int): List<Symbol> {

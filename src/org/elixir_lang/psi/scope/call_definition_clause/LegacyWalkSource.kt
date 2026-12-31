@@ -3,7 +3,6 @@ package org.elixir_lang.psi.scope.call_definition_clause
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.util.RecursionManager
 import com.intellij.psi.PsiElement
-import com.intellij.psi.ResolveResult
 import com.intellij.psi.ResolveState
 import com.intellij.psi.SyntaxTraverser
 import com.intellij.psi.util.CachedValue
@@ -13,7 +12,6 @@ import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
-import org.elixir_lang.Arity
 import org.elixir_lang.Module as ElixirModule
 import org.elixir_lang.Module.indexName
 import org.elixir_lang.annotator.Parameter
@@ -45,6 +43,7 @@ import org.elixir_lang.declaration.indexName
 import org.elixir_lang.declaration.isBodyArgument
 import org.elixir_lang.declaration.moduleCopy
 import org.elixir_lang.declaration.placedIn
+import org.elixir_lang.declaration.withOtherArities
 import org.elixir_lang.errorreport.Logger
 import org.elixir_lang.expander.LexicalAliases
 import org.elixir_lang.lowering.textStamp
@@ -54,6 +53,7 @@ import org.elixir_lang.model.psi.type.TypeBuiltins
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.Alias.aliasNameIntroducedBy
 import org.elixir_lang.psi.Alias.aliasTargetName
+import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.Import
 import org.elixir_lang.psi.QualifiableAlias
@@ -108,7 +108,7 @@ object LegacyWalkSource : CandidateSource {
 
         val remote = UseSymbols.remote(use)
         val found = when (use) {
-            is Use.OfCall -> walk(use.entrance, use.arity, incompleteCode).flatMap { found(it, use, remote) }
+            is Use.OfCall -> walk(use, incompleteCode).flatMap { found(it, use, remote) }
             // A `@spec` is read in its module's body, so it names what the module declares wherever it declares it.
             is Use.Specified ->
                 walk(use.modular, use.name, use.arity, incompleteCode)
@@ -152,7 +152,7 @@ object LegacyWalkSource : CandidateSource {
 
     /** Whether the walk for `Mod.unquote(f)(...)`, which has no name to look for, met a head that declares no name. */
     private fun metHeadThatAnUnquoteNames(use: Use, incompleteCode: Boolean): Boolean =
-        use is Use.AnyName && walk(use.entrance, use.arity, incompleteCode).any { it.reached.isEmpty() }
+        use is Use.AnyName && walk(use, incompleteCode).any { it.reached.isEmpty() }
 
     /** Whether [use]'s qualifier may name a module the walk can't find: an alias's [module] is unknown, else it is rooted on one. */
     private fun rootedOnUnknownModule(use: Use): Boolean =
@@ -210,13 +210,13 @@ object LegacyWalkSource : CandidateSource {
         }
     }
 
-    private fun walk(modular: PsiElement, name: String, arity: Int?, incompleteCode: Boolean): List<VisitedElementSetResolveResult> =
+    private fun walk(modular: PsiElement, name: String, arity: ArityInterval, incompleteCode: Boolean): List<VisitedElementSetResolveResult> =
         resolveResults(name, arity, incompleteCode, modular, atom = true)
 
     private val WALK =
-        Key<CachedValue<ConcurrentMap<Arity, List<VisitedElementSetResolveResult>>>>("${LegacyWalkSource::class.java.name}.WALK")
+        Key<CachedValue<ConcurrentMap<ArityInterval, List<VisitedElementSetResolveResult>>>>("${LegacyWalkSource::class.java.name}.WALK")
     private val INCOMPLETE_CODE_WALK =
-        Key<CachedValue<ConcurrentMap<Arity, List<VisitedElementSetResolveResult>>>>("${LegacyWalkSource::class.java.name}.INCOMPLETE_CODE_WALK")
+        Key<CachedValue<ConcurrentMap<ArityInterval, List<VisitedElementSetResolveResult>>>>("${LegacyWalkSource::class.java.name}.INCOMPLETE_CODE_WALK")
     private val ROUTERS_BY_HELPERS_ALIAS =
         Key<CachedValue<Map<String, List<String>>>>("${LegacyWalkSource::class.java.name}.ROUTERS_BY_HELPERS_ALIAS")
     private val OPAQUE_USE_CALLS = Key<CachedValue<Boolean>>("${LegacyWalkSource::class.java.name}.OPAQUE_USE_CALLS")
@@ -229,9 +229,13 @@ object LegacyWalkSource : CandidateSource {
     @TestOnly
     fun walkCount(): Int = walks.get()
 
+    /** With neither a name nor one arity the walk finds nothing in complete code. */
+    private fun walk(use: Use.OfCall, incompleteCode: Boolean): List<VisitedElementSetResolveResult> =
+        walk(use.entrance, use.arity, incompleteCode || use is Use.AnyName && use.arity.singleOrNull() == null)
+
     /** What the walk finds for [call] used at [arity], as a capture's name is used at the capture's arity. */
     @RequiresReadLock
-    private fun walk(call: Call, arity: Arity, incompleteCode: Boolean): List<VisitedElementSetResolveResult> {
+    private fun walk(call: Call, arity: ArityInterval, incompleteCode: Boolean): List<VisitedElementSetResolveResult> {
         ThreadingAssertions.assertReadAccess()
 
         val walking = walking.get()
@@ -277,7 +281,7 @@ object LegacyWalkSource : CandidateSource {
     private fun isPath(call: Call): Boolean =
         Delegation.`is`(call) || Import.`is`(call) || UseCall.`is`(call)
 
-    private fun resolveAll(element: Call, resolvedPrimaryArity: Arity, incompleteCode: Boolean) =
+    private fun resolveAll(element: Call, resolvedPrimaryArity: ArityInterval, incompleteCode: Boolean) =
         /* DO NOT use `getName()` as it will return the NameIdentifier's text, which for `defmodule` is the Alias,
            not `defmodule` */
         element
@@ -285,13 +289,13 @@ object LegacyWalkSource : CandidateSource {
             ?.let { name -> resolve(element, name, resolvedPrimaryArity, incompleteCode) }
             ?: emptyList()
 
-    private fun resolve(element: Call, name: String, resolvedPrimaryArity: Arity, incompleteCode: Boolean) =
+    private fun resolve(element: Call, name: String, resolvedPrimaryArity: ArityInterval, incompleteCode: Boolean) =
         resolveInScope(element, name, resolvedPrimaryArity, incompleteCode)
 
     private fun resolveInScope(
         element: Call,
         name: String,
-        resolvedPrimaryArity: Arity,
+        resolvedPrimaryArity: ArityInterval,
         incompleteCode: Boolean
     ): List<VisitedElementSetResolveResult> {
         return RecursionManager.doPreventingRecursion(element, true) {
@@ -317,7 +321,7 @@ object LegacyWalkSource : CandidateSource {
     private fun resolveUnqualified(
         element: Call,
         name: String,
-        resolvedPrimaryArity: Arity,
+        resolvedPrimaryArity: ArityInterval,
         incompleteCode: Boolean
     ): List<VisitedElementSetResolveResult> {
         val atom = (Use.of(element) as? Use.Named)?.name
@@ -328,7 +332,7 @@ object LegacyWalkSource : CandidateSource {
     private fun resolveQualified(
         element: Qualified,
         name: String,
-        arity: Arity,
+        arity: ArityInterval,
         incompleteCode: Boolean
     ): List<VisitedElementSetResolveResult> {
         val modulars = element.qualifiedToModulars()
@@ -351,7 +355,7 @@ object LegacyWalkSource : CandidateSource {
      */
     private fun resolveResults(
         name: String?,
-        resolvedFinalArity: Int?,
+        resolvedFinalArity: ArityInterval,
         incompleteCode: Boolean,
         entrance: PsiElement,
         atom: Boolean
@@ -481,12 +485,12 @@ object LegacyWalkSource : CandidateSource {
      * a `quote` writes, which no module is around, is the modular's that injects it.
      */
     @RequiresReadLock
-    override fun types(held: QualifiedModule.Held, name: String, arity: Int): ModuleTypes = types(modulars(held), name, arity)
+    override fun types(held: QualifiedModule.Held, name: String, arity: ArityInterval): ModuleTypes = types(modulars(held), name, arity)
 
     @RequiresReadLock
     override fun typesOf(link: Use.Link): ModuleTypes = types(setOfNotNull(link.entrance), link.name, link.arity)
 
-    private fun types(modulars: Set<PsiElement>, name: String, arity: Int): ModuleTypes {
+    private fun types(modulars: Set<PsiElement>, name: String, arity: ArityInterval): ModuleTypes {
         ThreadingAssertions.assertReadAccess()
 
         val found = modulars.flatMap { modular -> typesFrom(modular, name, arity) { modular } }
@@ -495,31 +499,31 @@ object LegacyWalkSource : CandidateSource {
     }
 
     /**
-     * The types the type walk finds from [at], which goes on into the modules around [at]'s, else `:erlang`'s. The walk
-     * takes `t(unquote_splicing(args))` for `t/0`, whose arity only running it gives.
+     * The types the type walk finds from [at], which goes on into the modules around [at]'s, and `:erlang`'s of a built-in
+     * type at an arity the walk doesn't find. The walk takes `t(unquote_splicing(args))` for `t/0`, whose arity only
+     * running it gives.
      */
     @RequiresReadLock
-    override fun localTypes(at: PsiElement, name: String, arity: Int): ModuleTypes {
+    override fun localTypes(at: PsiElement, name: String, arity: ArityInterval): ModuleTypes {
         ThreadingAssertions.assertReadAccess()
 
         val inScope = typesFrom(at, name, arity) { UseSymbols.linkModule(at) }
-        val isBuiltin = inScope.isEmpty() && TypeBuiltins.BUILTIN_ARITY_BY_NAME[name]?.contains(arity) == true
-        val candidates = if (isBuiltin) builtinTypes(at, name, arity) else inScope
+        val settled = arity.singleOrNull() != null && inScope.isNotEmpty()
+        val builtin = if (settled || !TypeBuiltins.isBuiltin(name, arity)) null else builtinTypes(at, name, arity)
+        val candidates = inScope.withOtherArities(builtin.orEmpty())
         val found = candidates.filter { type -> type.element.let { it !is Call || !TypeElement.`is`(it) || TypeElement.nameArity(it) != null } }
 
-        return if (found.size < candidates.size || isBuiltin && found.isEmpty()) ModuleTypes.Partial(found) else ModuleTypes.Known(found)
+        return if (found.size < candidates.size || builtin?.isEmpty() == true) ModuleTypes.Partial(found) else ModuleTypes.Known(found)
     }
 
-    private fun builtinTypes(at: PsiElement, name: String, arity: Int): List<TypeFound> =
+    private fun builtinTypes(at: PsiElement, name: String, arity: ArityInterval): List<TypeFound> =
         ModuleResolver.resolvePreferred(at, indexName("erlang"), incompleteCode = false, inScope = false)
             .flatMap { erlang -> typesFrom(erlang.element, name, arity) { erlang.element } }
 
     /** The types the type walk finds from [entrance], which is code in [module]. */
-    private fun typesFrom(entrance: PsiElement, name: String, arity: Int, module: () -> PsiElement?): List<TypeFound> =
-        TypeMultiResolve.resolveResults(name, arity, false, entrance)
-            .filter(ResolveResult::isValidResult)
-            .mapNotNull(ResolveResult::getElement)
-            .map { type -> TypeFound(definingModule(type, module)?.let(ElixirModule::atom), name, arity, type) }
+    private fun typesFrom(entrance: PsiElement, name: String, arity: ArityInterval, module: () -> PsiElement?): List<TypeFound> =
+        TypeMultiResolve.arityByDeclaring(name, arity, entrance)
+            .map { (type, declared) -> TypeFound(definingModule(type, module)?.let(ElixirModule::atom), name, declared, type) }
 
     /** The name of the module that defines [type], which the type walk found from code in [modular]. */
     private fun definingModule(type: PsiElement, modular: () -> PsiElement?): String? =
@@ -711,8 +715,7 @@ object LegacyWalkSource : CandidateSource {
             is Use.Remote -> named(reached, use.arity, remote)
         }
 
-    /** A `null` [arity] is any arity: every declaration of the name it reaches is a candidate. */
-    private fun named(reached: ReachedDeclaration, arity: Int?, remote: Boolean): Applicability? =
+    private fun named(reached: ReachedDeclaration, arity: ArityInterval, remote: Boolean): Applicability? =
         if (reached.headNamed) {
             reached.searchedAtom?.let {
                 val named = reached.declaration.name == it && reached.admitted

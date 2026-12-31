@@ -278,6 +278,24 @@ class ReferencesTest : ExpanderSettingBeamLibraryTestCase() {
         )
     }
 
+    /** Elixir raises at the call whatever the arity, which isn't read here, so the report doesn't say it has this one. */
+    fun testARemoteCallToAPrivateFunctionOfUnknownArityIsReported() {
+        myFixture.addFileToProject(
+            "lib/eex.ex",
+            "defmodule EEx do\n  defmacro function_from_string(kind, name, source, args \\\\ [], options \\\\ []), do: {kind, name}\nend\n",
+        )
+        myFixture.addFileToProject(
+            "lib/page.ex",
+            "defmodule Page do\n  require EEx\n  args = [:a]\n  EEx.function_from_string(:defp, :render, \"<%= a %>\", args)\n" +
+                "  rest = []\n  defp show(unquote_splicing(rest)), do: :ok\nend\n",
+        )
+
+        assertEquals(
+            listOf("Page.render(1) => $INVALID", "Page.show(1) => $INVALID"),
+            walkReports(PrivateRemoteCalls.caller("Page.render(1)\n    Page.show(1)")),
+        )
+    }
+
     fun testAPrivateArityIsNamedAfterThePublicOnes() {
         myFixture.addFileToProject("lib/private.ex", PrivateRemoteCalls.P)
 

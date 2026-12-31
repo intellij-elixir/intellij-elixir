@@ -661,6 +661,19 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
     private fun destinations(): List<Pair<String?, Int?>>? =
         myFixture.gotoDeclarationTargetsAtCaret()?.map { it.destination?.containingFile?.name to it.destination?.textOffset }
 
+    /** The list may be of either length, and only the injected call says whose `f` it is. */
+    fun testWithTheExpanderOnASplicedCallLandsOnTheFunctionAtEachArityWhereItIsInjected() {
+        expanderOn()
+        val functions = listOf("def f(a), do: a", "def f(a, b), do: {a, b}")
+        myFixture.configureByText(
+            "m.ex",
+            "defmodule M do\n  defmacro m(args) do\n    quote do\n      <caret>f(unquote_splicing(args))\n    end\n  end\nend\n\n" +
+                "defmodule C do\n  require M\n  ${functions.joinToString("\n  ")}\n  def go, do: M.m([1, 2])\nend\n",
+        )
+
+        assertEquals(functions, myFixture.gotoDeclarationLinesAtCaret())
+    }
+
     /** [anchor] is text just before the expected destination, which starts [shift] characters into it. */
     private fun assertLandsOn(anchor: String, text: String, shift: Int = "def ".length) {
         myFixture.configureByText("m.ex", text)

@@ -22,12 +22,14 @@ import org.elixir_lang.psi.Given
 import org.elixir_lang.psi.MapEntries
 import org.elixir_lang.psi.Modular
 import org.elixir_lang.psi.Takes
+import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.call.body
 import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.impl.written
+import org.elixir_lang.psi.isUnquoteSplicingArgument
 import org.elixir_lang.psi.operation.In
 import org.elixir_lang.psi.operation.Infix
 import org.elixir_lang.psi.operation.Match
@@ -88,25 +90,29 @@ internal object LiveAction {
 
     /**
      * The clauses [liveView] writes that [action] reaches, of the function the unqualified [call] passes the live action to
-     * in its [arguments].
+     * in its [arguments], before any `unquote_splicing`, as one moves those after it.
      */
     @RequiresReadLock
     private fun clausesTaking(call: Call, arguments: List<PsiElement>, liveView: Call, action: String): List<ClauseTarget> {
         val name = call.functionName() ?: return emptyList()
+        val arity = Unquote.arity(call).singleOrNull() ?: return emptyList()
 
-        return arguments.withIndex()
+        return arguments.asSequence()
+            .takeWhile { !it.isUnquoteSplicingArgument() }
+            .withIndex()
             .filter { (_, argument) -> isRead(argument) }
             .flatMap { (index) ->
                 GenServerDispatch.clausesReached(
                     Modular.callDefinitionClauseCallSequence(liveView),
                     name,
-                    call.resolvedFinalArity(),
+                    arity,
                     index,
                     Given.atom(action),
                     onlyWriting = false,
                 )
             }
             .mapNotNull(GenServerDispatch::targetFor)
+            .toList()
     }
 
     /** What [call], where it is a `=`, a comparison, an `in` or a `case`, matches the live action in its [arguments] with. */

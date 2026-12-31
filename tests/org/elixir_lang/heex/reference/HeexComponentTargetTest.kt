@@ -9,11 +9,15 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.xml.XmlTag
 import com.intellij.psi.xml.XmlTokenType
 import org.elixir_lang.beam.BeamLibraryFixture
+import org.elixir_lang.code_insight.lineAt
+import org.elixir_lang.code_insight.usageViewUsagesAtCaret
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Resolved
+import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.heex.xml.HeexComponentResolver
 import org.elixir_lang.model.psi.function.FunctionSymbol
+import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.call.Call
 import java.io.File
 
@@ -34,10 +38,10 @@ class HeexComponentTargetTest : HeexHostTestCase() {
         assertTag("opaque", ".button", LOCAL_CALL, target = null, declaration = null, symbols = emptyList())
 
     fun testOpaqueFunctionRemote() =
-        assertTag("opaque", REMOTE_TAG, REMOTE_CALL, EEX_FUNCTION, EEX_FUNCTION, emptyList())
+        assertTag("opaque", REMOTE_TAG, REMOTE_CALL, EEX_FUNCTION, EEX_FUNCTION, BUTTON_1)
 
     fun testOpaqueFunctionOwn() =
-        assertTag("opaque_own", ".button", LOCAL_CALL, OWN_EEX_FUNCTION, OWN_EEX_FUNCTION, emptyList())
+        assertTag("opaque_own", ".button", LOCAL_CALL, OWN_EEX_FUNCTION, OWN_EEX_FUNCTION, BUTTON_1)
 
     fun testContractImportedLocal() = assertTag("contract", ".button", LOCAL_CALL, DEF, BUTTON, BUTTON_1)
 
@@ -84,10 +88,10 @@ class HeexComponentTargetTest : HeexHostTestCase() {
     fun testDelegationRemote() = assertTag("delegate", REMOTE_TAG, REMOTE_CALL, DEFDELEGATE, DEFDELEGATE, BUTTON_1)
 
     fun testDelegationWithUnquoteSplicingLocal() =
-        assertTag("unquote_splicing", ".button", LOCAL_CALL, SPLICED_DEFDELEGATE, SPLICED_DEFDELEGATE, BUTTON_0)
+        assertTag("unquote_splicing", ".button", LOCAL_CALL, SPLICED_DEFDELEGATE, SPLICED_DEFDELEGATE, BUTTON_1)
 
     fun testDelegationWithUnquoteSplicingRemote() =
-        assertTag("unquote_splicing", REMOTE_TAG, REMOTE_CALL, SPLICED_DEFDELEGATE, SPLICED_DEFDELEGATE, BUTTON_0)
+        assertTag("unquote_splicing", REMOTE_TAG, REMOTE_CALL, SPLICED_DEFDELEGATE, SPLICED_DEFDELEGATE, BUTTON_1)
 
     fun testSpecLocal() = assertTag("spec", ".button", LOCAL_CALL, DEF, BUTTON, BUTTON_1)
 
@@ -97,9 +101,27 @@ class HeexComponentTargetTest : HeexHostTestCase() {
 
     fun testDefaultArgumentRemote() = assertTag("default", REMOTE_TAG, REMOTE_CALL, DEFAULT_DEF, BUTTON, BUTTON_1)
 
+    fun testOnlyArgumentDefaultLocal() =
+        assertTag("default_only", ".button", LOCAL_CALL, ONLY_DEFAULT_DEF, BUTTON, BUTTON_1)
+
+    fun testOnlyArgumentDefaultRemote() =
+        assertTag("default_only", REMOTE_TAG, REMOTE_CALL, ONLY_DEFAULT_DEF, BUTTON, BUTTON_1)
+
     fun testMacroLocal() = assertTag("macro", ".button", LOCAL_CALL, DEFMACRO, DEFMACRO, BUTTON_1)
 
     fun testMacroRemote() = assertTag("macro", REMOTE_TAG, REMOTE_CALL, DEFMACRO, DEFMACRO, BUTTON_1)
+
+    fun testFindUsagesFromATagOfAnOpaqueFunction() {
+        configure("opaque_own")
+        myFixture.editor.caretModel.moveToOffset(tag(".button").node.findChildByType(XmlTokenType.XML_NAME)!!.textRange.endOffset - 1)
+
+        assertEquals(
+            listOf("page_live.ex: def local_probe(assigns), do: button(assigns)", "page_live.html.heex: <.button/>"),
+            myFixture.usageViewUsagesAtCaret(project) { it.singleOrNull() }
+                .map { (file, range) -> lineAt(file, range.startOffset).let { "${it.file}: ${it.text}" } }
+                .sorted()
+        )
+    }
 
     /** A tag of a module present only as a `.beam` goes to its function. */
     fun testCompiledModuleRemote() {
@@ -136,7 +158,13 @@ class HeexComponentTargetTest : HeexHostTestCase() {
         )
 
         if (callText != null) {
-            assertEquals("the call at the same place", callAnswer, text(call(directory, callText).reference?.resolve()))
+            val call = call(directory, callText) as Call
+
+            assertEquals("the call at the same place", callAnswer, text(call.reference?.resolve()))
+
+            if (callAnswer == target) {
+                assertEquals("the call's symbols", UseSymbols.of(Use.of(call)), HeexComponentResolver.resolveSymbols(tag))
+            }
         }
     }
 
@@ -189,6 +217,7 @@ class HeexComponentTargetTest : HeexHostTestCase() {
         const val SPLICED_DEFDELEGATE =
             "core_components.ex: defdelegate button(unquote_splicing(args)), to: MyAppWeb.Components"
         const val DEFAULT_DEF = "core_components.ex: def button(assigns, opts \\\\ []), do: {assigns, opts}"
+        const val ONLY_DEFAULT_DEF = "core_components.ex: def button(assigns \\\\ %{}), do: assigns"
         const val DEFMACRO = "core_components.ex: defmacro button(assigns), do: assigns"
 
         const val OVERRIDING_DEF = "core_components.ex: def button(assigns), do: {:overridden, assigns}"
@@ -202,8 +231,6 @@ class HeexComponentTargetTest : HeexHostTestCase() {
         const val OWN_DEFEXCEPTION = "page_live.ex: defexception [:message]"
 
         val BUTTON_1 = listOf("button/1")
-        /** What a head whose arguments are spliced in is known to take. */
-        val BUTTON_0 = listOf("button/0")
         val MESSAGE_1 = listOf("message/1")
     }
 }

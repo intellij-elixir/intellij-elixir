@@ -361,6 +361,24 @@ class PreferredTest : PlatformTestCase() {
         assertEquals(listOf(listOf("$first -> []"), listOf("$two -> []"), listOf("$three -> []")), kept)
     }
 
+    /** Overridden: at a call that may have several arities, where later definitions take each of them it declares. */
+    fun testAHeadWithDefaultsGoesWhereAUsersDeclarationsTakeEveryArityTheCallMayHave() {
+        val first = gapsLine("def f(a")
+        val two = gapsLine("def f(x, y),")
+        val three = gapsLine("def f(x, y, z)")
+        val kept = listOf("", "1, ", "1, 2, ", "1, 2, 3, ").map { written ->
+            val call = "Gaps.f(${written}unquote_splicing(args)<caret>)"
+            myFixture.configureByText("preferred.ex", OverriddenDefaults.GAPS + "\n" + OverriddenDefaults.caller(call))
+
+            preferredLines(incompleteCode = false)
+        }
+
+        assertEquals(
+            listOf(listOf(first, two, three), listOf(first, two, three), listOf(two, three), listOf(three)).map { lines -> lines.map { "$it -> []" } },
+            kept
+        )
+    }
+
     /** Overridden inside `delegatedTo`: at the arity the delegation passes, which a default of its own adds to. */
     fun testAHeadWithDefaultsGoesAtTheArityADelegationPasses() {
         val delegations =

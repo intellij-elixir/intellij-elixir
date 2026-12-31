@@ -8,6 +8,8 @@ defmodule Arities do
       Arities.unquote(name)
       Arities.unquote(name)()
       Arities.unquote(name)(1, 2)
+      Arities.unquote(name)(unquote_splicing(xs))
+      Arities.unquote(name)(unquote_splicing([1, 2]))
     end
   end
 

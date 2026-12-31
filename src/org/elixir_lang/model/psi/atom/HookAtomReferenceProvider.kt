@@ -50,8 +50,8 @@ internal class HookAtomReferenceProvider : PsiSymbolReferenceProvider {
             .flatMap { link ->
                 val step = Resolved.step(link, incompleteCode = false)
 
-                reached(step.map(Preferred::found), link.arity, ATOM, given) { delegation ->
-                    step.filter { it.found == delegation }.flatMap { behind(it, link.arity, ATOM, given) }
+                reached(step.map(Preferred::found), link.count, ATOM, given) { delegation ->
+                    step.filter { it.found == delegation }.flatMap { behind(it, link.count, ATOM, given) }
                 }
             }
             .distinct()

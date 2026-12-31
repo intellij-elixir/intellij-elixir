@@ -195,9 +195,19 @@ class CandidateSourceTest : ExpanderSettingTestCase() {
                 "Arities.unquote(name)() ic=false [2 zero=OPAQUE]",
                 "Arities.unquote(name)() ic=true [2 zero=OPAQUE, 3 one=WRONG_ARITY, 4 two=WRONG_ARITY]",
                 "Arities.unquote(name)(1, 2) ic=false [4 two=OPAQUE]",
-                "Arities.unquote(name)(1, 2) ic=true [2 zero=WRONG_ARITY, 3 one=WRONG_ARITY, 4 two=OPAQUE]"
+                "Arities.unquote(name)(1, 2) ic=true [2 zero=WRONG_ARITY, 3 one=WRONG_ARITY, 4 two=OPAQUE]",
+                "Arities.unquote(name)(unquote_splicing(xs)) ic=false [2 zero=OPAQUE, 3 one=OPAQUE, 4 two=OPAQUE]",
+                "Arities.unquote(name)(unquote_splicing(xs)) ic=true [2 zero=OPAQUE, 3 one=OPAQUE, 4 two=OPAQUE]",
+                "Arities.unquote(name)(unquote_splicing([1, 2])) ic=false [4 two=OPAQUE]",
+                "Arities.unquote(name)(unquote_splicing([1, 2])) ic=true [2 zero=WRONG_ARITY, 3 one=WRONG_ARITY, 4 two=OPAQUE]",
             ),
-            listOf("Arities.unquote(name)", "Arities.unquote(name)()", "Arities.unquote(name)(1, 2)").flatMap { text ->
+            listOf(
+                "Arities.unquote(name)",
+                "Arities.unquote(name)()",
+                "Arities.unquote(name)(1, 2)",
+                "Arities.unquote(name)(unquote_splicing(xs))",
+                "Arities.unquote(name)(unquote_splicing([1, 2]))",
+            ).flatMap { text ->
                 listOf(false, true).map { incompleteCode ->
                     val found = candidates(text, incompleteCode).filter { lineOf(it.element) in 2..4 }.map(::describe).sorted()
 

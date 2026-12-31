@@ -1,6 +1,7 @@
 package org.elixir_lang.declaration
 
 import org.elixir_lang.call.Visibility
+import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.arityInterval
 
 /** Whether a declaration applies at a use. */
@@ -33,28 +34,31 @@ enum class Applicability {
 
         /**
          * How [declaration] applies at a use of [arity] arguments that reached it as [reachedAs] through the
-         * `defdelegate` heads of arities [crossed], from the use outward; a `null` [arity] is any arity ([ofAnyArity])
-         * of the name [reachedAs]. [named] is whether everything but the arity fits: the names along the way, and each
-         * `import` crossed bringing in what it reaches. A [remote] use, from outside the module, reaches only what
-         * [remotelyCallable] allows, so it finds any other definition [PRIVATE]; an [unrequired] one, from where the
-         * module isn't required, finds a macro [UNREQUIRED].
+         * `defdelegate` heads of arities [crossed], from the use outward; at an [arity] of more than one count nothing
+         * is valid. [named] is whether everything but the arity fits: the names along the way, and each `import` crossed
+         * bringing in what it reaches. A [remote] use, from outside the module, reaches only what [remotelyCallable]
+         * allows, so it finds any other definition [PRIVATE]; an [unrequired] one, from where the module isn't required,
+         * finds a macro [UNREQUIRED].
          */
         fun of(
             declaration: Declaration,
             reachedAs: String,
             named: Boolean,
-            arity: Int?,
+            arity: ArityInterval,
             crossed: List<ArityKnowledge>,
             remote: Boolean,
             unrequired: Boolean = false,
         ): Applicability? {
-            if (arity == null) return ofAnyArity(declaration, named, crossed)
-
             val fits = fits(declaration, arity, crossed)
-            val applicability = if (named && fits == null) OPAQUE else of(declaration, reachedAs, named && fits == true)
+            val applicability = when {
+                !named -> of(declaration, reachedAs, valid = false)
+                arity.singleOrNull() == null -> if (fits == false) WRONG_ARITY else OPAQUE
+                fits == null -> OPAQUE
+                else -> of(declaration, reachedAs, fits)
+            }
 
             return when {
-                applicability != VALID -> applicability
+                applicability?.admitted != true -> applicability
                 remote && !remotelyCallable(declaration.capabilities) -> PRIVATE
                 unrequired && needsRequire(declaration.capabilities) -> UNREQUIRED
                 else -> applicability
@@ -71,16 +75,16 @@ enum class Applicability {
         fun remotelyCallable(capabilities: Capabilities): Boolean = capabilities.visibility != Visibility.PRIVATE
 
         /**
-         * How [declaration] applies at a use with no name yet and [arity] arguments, reached as [searched] through
-         * the `defdelegate` heads of arities [crossed], from the use outward. [admitted] is whether each `import`
-         * crossed brings in what it reaches at the arity reaching it. Nothing such a use reaches is valid, so its arity
-         * decides; behind a delegation only the name it delegates to is a candidate.
+         * How [declaration] applies at a use with no name yet and [arity] arguments, reached as [searched] through the
+         * `defdelegate` heads of arities [crossed], from the use outward. [admitted] is whether each `import` crossed
+         * brings in what it reaches at the arity reaching it. Nothing such a use reaches is valid, so its arity decides;
+         * behind a delegation only the name it delegates to is a candidate.
          */
         fun ofAnyName(
             declaration: Declaration,
             searched: String?,
             admitted: Boolean,
-            arity: Int,
+            arity: ArityInterval,
             crossed: List<ArityKnowledge>,
         ): Applicability? {
             if (searched != null && searched != declaration.name) return null
@@ -89,32 +93,19 @@ enum class Applicability {
         }
 
         /**
-         * How [declaration] applies at a use of any arity, [named] as for [of], reached through the `defdelegate` heads
-         * of arities [crossed], from the use outward. The use is undecided, so none is valid, but behind a delegation
-         * only what the head passes on fits.
-         */
-        private fun ofAnyArity(declaration: Declaration, named: Boolean, crossed: List<ArityKnowledge>): Applicability? {
-            if (!named) return null
-
-            val passed = crossed.firstOrNull()?.passed() ?: return OPAQUE
-
-            return if (fits(declaration, passed, crossed.drop(1)) == false) WRONG_ARITY else OPAQUE
-        }
-
-        /**
          * Whether [declaration] takes what a use of [arity] arguments passes it through the `defdelegate` heads of
-         * arities [crossed], from the use outward: each head must take the arity reaching it. `null` when a head has
-         * no largest arity, so what reaches [declaration] is not known, or when [declaration]'s own arity is unknown.
+         * arities [crossed], from the use outward: each head must take an arity that may reach it. `null` when a head
+         * has no largest arity, so what reaches [declaration] is not known, or when [declaration]'s own arity is unknown.
          */
-        private fun fits(declaration: Declaration, arity: Int, crossed: List<ArityKnowledge>): Boolean? {
+        private fun fits(declaration: Declaration, arity: ArityInterval, crossed: List<ArityKnowledge>): Boolean? {
             var reaching = arity
 
             for (head in crossed) {
-                if (!head.admits(reaching)) return false
-                reaching = head.passed() ?: return null
+                if (head.arityInterval()?.overlaps(reaching) == false) return false
+                reaching = ArityInterval.exactly(head.passed() ?: return null)
             }
 
-            return declaration.arity.arityInterval()?.contains(reaching)
+            return declaration.arity.arityInterval()?.overlaps(reaching)
         }
     }
 }

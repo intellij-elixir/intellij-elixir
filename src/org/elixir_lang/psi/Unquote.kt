@@ -22,6 +22,7 @@ import org.elixir_lang.psi.impl.call.doPair
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.childExpressions
 import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.impl.valueOf
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.Pipe
@@ -215,15 +216,27 @@ object Unquote {
 
     /**
      * The arity of the call [call] makes: `Left.unquote(x)(args)` calls with `args`, and `Left.unquote(x)` with none,
-     * plus a value piped into either.
+     * plus a value piped into either. An `unquote_splicing` counts the elements of a list written in place; any other list
+     * can have any length.
      */
     @RequiresReadLock
-    fun arity(call: Call): Int =
-            if (call is Qualified && isQualified(call)) {
-                (call.resolvedSecondaryArity() ?: 0) + if (CallImpl.isPipedInto(call)) 1 else 0
-            } else {
-                call.resolvedPrimaryArity() ?: 0
-            }
+    fun arity(call: Call): ArityInterval {
+        val unquoted = call is Qualified && isQualified(call)
+        val counted = if (unquoted) {
+            (call.resolvedSecondaryArity() ?: 0) + if (CallImpl.isPipedInto(call)) 1 else 0
+        } else {
+            call.resolvedPrimaryArity() ?: 0
+        }
+
+        val splices = (if (unquoted) call.secondaryArguments() else call.primaryArguments()).orEmpty()
+                .filterIsInstance<Call>()
+                .filter { it.isUnquoteSplicingArgument() }
+
+        return splices.fold(ArityInterval.exactly(counted - splices.size)) { arity, splice -> arity + splicedLength(splice) }
+    }
+
+    private fun splicedLength(splice: Call): ArityInterval =
+            (unquotedArgument(splice)?.stripAccessExpressionAndParentheses() as? ElixirList)?.writtenLength() ?: ArityInterval.ANY
 
     fun ancestorUnquote(descendent: PsiElement): Call? =
             descendent.parent?.parent?.parent?.let { it as? Call }?.takeIf { `is`(it) }

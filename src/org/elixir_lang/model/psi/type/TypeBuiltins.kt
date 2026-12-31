@@ -1,5 +1,7 @@
 package org.elixir_lang.model.psi.type
 
+import org.elixir_lang.psi.ArityInterval
+
 object TypeBuiltins {
     @JvmStatic
     val BUILTIN_ARITY_BY_NAME: Map<String, Set<Int>> = mapOf(
@@ -46,4 +48,7 @@ object TypeBuiltins {
         "timeout" to setOf(0),
         "tuple" to setOf(0)
     )
+
+    /** Whether [name] is a built-in type at an arity [arity] holds. */
+    fun isBuiltin(name: String, arity: ArityInterval): Boolean = BUILTIN_ARITY_BY_NAME[name].orEmpty().any(arity::contains)
 }

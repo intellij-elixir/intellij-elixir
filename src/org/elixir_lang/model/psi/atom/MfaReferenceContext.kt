@@ -1,6 +1,5 @@
 package org.elixir_lang.model.psi.atom
 
-import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager.getCachedValue
@@ -26,14 +25,13 @@ import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.maybeModularNameToModulars
 import org.elixir_lang.psi.impl.quotedAtomValue
 import org.elixir_lang.psi.impl.stripAccessExpression
-import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.impl.toBigInteger
-import org.elixir_lang.psi.impl.written
+import org.elixir_lang.psi.writtenLength
 
 internal data class MfaReferenceContext(
     val moduleElement: PsiElement,
-    /** `null` when the arity is not a literal, which Elixir does not check, or can't be told from the list of arguments. */
-    val arity: Int?
+    /** Any arity when it is not a literal, which Elixir does not check, or else what the list of arguments tells of it. */
+    val arity: ArityInterval
 )
 
 /**
@@ -132,20 +130,9 @@ private fun moduleElement(element: PsiElement): PsiElement? =
         else -> null
     }
 
-private fun extractArity(element: PsiElement): Int? = when (element) {
-    is WholeNumber -> element.toBigInteger()?.toInt()
-    is ElixirList -> length(element)
-    else -> null
-}
-
-/** The length of [list] after the elements [before] counts, or `null` where a tail or an `unquote_splicing` leaves it open. */
-private tailrec fun length(list: ElixirList, before: ArityInterval = ArityInterval.empty()): Int? {
-    ProgressManager.checkCanceled()
-
-    val (elements, cons) = list.written()
-    val counted = before.addArguments(elements.toTypedArray())
-
-    if (cons == null) return counted.singleOrNull()
-
-    return length(cons.rightOperand()?.stripAccessExpressionAndParentheses() as? ElixirList ?: return null, counted)
-}
+private fun extractArity(element: PsiElement): ArityInterval =
+    when (element) {
+        is WholeNumber -> element.toBigInteger()?.toInt()?.let(ArityInterval::exactly)
+        is ElixirList -> element.writtenLength()
+        else -> null
+    } ?: ArityInterval.ANY

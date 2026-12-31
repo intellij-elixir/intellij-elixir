@@ -456,6 +456,26 @@ class FunctionFindUsagesTest : ExpanderSettingTestCase() {
         assertFalse("the delegation at another arity: $lines", "defdelegate render(a, b), to: T" in lines)
     }
 
+    fun testACallOfAnyArityIsAUseOfAFunctionOfUnknownArity() {
+        eex()
+        for ((one, any) in listOf("ren<caret>der(1)" to "render(unquote_splicing(x))", "render(1)" to "ren<caret>der(unquote_splicing(x))")) {
+            myFixture.configureByText(
+                "t.ex",
+                "defmodule T do\n  require EEx\n  args = [:a]\n  EEx.function_from_string(:def, :render, \"<%= a %>\", args)\n\n" +
+                    "  def one, do: $one\n  defmacro any(x), do: quote(do: T.$any)\nend\n"
+            )
+
+            assertEquals(
+                listOf(
+                    "def one, do: render(1)",
+                    "defmacro any(x), do: quote(do: T.render(unquote_splicing(x)))",
+                    "EEx.function_from_string(:def, :render, \"<%= a %>\", args)",
+                ),
+                usageTextsAtCaret()
+            )
+        }
+    }
+
     /**
      * A call both a definition and a function of unknown arity can take offers both as targets, whichever is written
      * first: the definition's lists the calls at its arity alone, the other's every call it can take.

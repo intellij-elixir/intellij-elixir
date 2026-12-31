@@ -8,7 +8,10 @@ import com.intellij.psi.util.CachedValuesManager
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.NameArityInterval
 import org.elixir_lang.model.psi.FunctionArityKeywordPair
+import org.elixir_lang.model.psi.function.UseSymbols
+import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.CallDefinitionClause
+import org.elixir_lang.psi.MAX_ARITY
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.Use as UseCall
 import org.elixir_lang.psi.call.Call
@@ -77,7 +80,7 @@ fun preferred(use: Use, found: List<Found>, incompleteCode: Boolean, bound: Bool
     }.map { preferred ->
         preferred.copy(
             delegatedTo = overridden(admitted(preferred.delegatedTo, incompleteCode, bound = false) { it }, { it }) {
-                if (incompleteCode) null else preferred.arityPassedTo(it)
+                if (incompleteCode) null else preferred.arityPassedTo(it)?.let(ArityInterval::exactly)
             }
         )
     }
@@ -137,10 +140,12 @@ internal fun <T> admitted(list: List<T>, incompleteCode: Boolean, bound: Boolean
     }
 
 /**
- * An overridable declaration goes when a user definition in the same copy of its module takes the [arity] it is used
- * at, or user definitions there replace every arity it declares: a head with defaults keeps the arities no user replaces.
+ * An overridable declaration goes when user definitions in the same copy of its module replace every arity it declares,
+ * or each of those it may be used at: a head with defaults keeps the arities no user replaces. Those are the [arity] of
+ * its use, less what its `import` doesn't bring in ([UseSymbols.admits]) unless it brings in none, as at a wrong arity.
  */
-internal fun <T> overridden(list: List<T>, found: (T) -> Found, arity: (T) -> Int?): List<T> {
+@RequiresReadLock
+internal fun <T> overridden(list: List<T>, found: (T) -> Found, arity: (T) -> ArityInterval?): List<T> {
     // One declaration can't be both the overridable and the user that replaces it.
     if (list.size < 2) return list
 
@@ -157,11 +162,16 @@ internal fun <T> overridden(list: List<T>, found: (T) -> Found, arity: (T) -> In
                 it.inCopyOf(overridable)
         }
 
-        val interval = declaration.arity.arityInterval()
-        val maximum = interval?.maximum
+        fun isTaken(arities: ArityInterval, counts: (Int) -> Boolean = { true }): Boolean {
+            val (taken, free) = (arities.minimum..(arities.maximum ?: MAX_ARITY)).partition(::isTaken)
+
+            return free.isEmpty() || taken.any(counts) && free.none(counts)
+        }
+
+        val declared = declaration.arity.arityInterval()
         val replaced = roles[index] == Role.OVERRIDABLE &&
-            (arity(item)?.let(::isTaken) == true ||
-                interval != null && maximum != null && (interval.minimum..maximum).all(::isTaken))
+            (arity(item)?.let { use -> isTaken(declared?.intersect(use) ?: use) { UseSymbols.admits(overridable, it) } } == true ||
+                declared?.let { isTaken(it) } == true)
 
         !replaced
     }

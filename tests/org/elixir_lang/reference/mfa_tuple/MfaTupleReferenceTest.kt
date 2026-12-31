@@ -410,7 +410,7 @@ class MfaTupleReferenceTest : ExpanderSettingTestCase() {
         assertMfaAtomLandsOn(module, "{M, :f, 1}", "def f(q, x), do: {q, x}")
     }
 
-    /** Where a tail or an `unquote_splicing` leaves the length open, Go To offers each arity, as at `apply(M, :f, args)`. */
+    /** Where a tail or an `unquote_splicing` leaves the length open, Go To offers each arity from what is written up. */
     fun testGoToAtAnMfaAtomCountsItsArgumentsAsElixirDoes() {
         val definitions = listOf("def f(a), do: a", "def f(a, b), do: {a, b}", "def f(a, b, c), do: {a, b, c}")
         val module = "defmodule M do\n${definitions.joinToString("") { "  $it\n" }}end\n"
@@ -420,11 +420,13 @@ class MfaTupleReferenceTest : ExpanderSettingTestCase() {
             [1 | [2]]: 2
             [1 | [2 | [3]]]: 3
             [1 | args]: any
-            [1 | [2 | args]]: any
+            [1 | [2 | args]]: 2, 3
+            [1, 2 | args]: 2, 3
             [k: 1, j: 2]: 2
             [1, k: 1, j: 2]: 3
             [1 | [k: 1, j: 2]]: 3
             [1, unquote_splicing(args)]: any
+            [1, 2, unquote_splicing(args)]: 2, 3
             [unquote_splicing(args) | [1]]: any
             [1, (unquote_splicing(args))]: 2
             args: any
@@ -682,6 +684,17 @@ class MfaTupleReferenceTest : ExpanderSettingTestCase() {
         myFixture.assertGoesTo(listOf("def f(x), do: x"), APPLY.text, "apply(__MODULE__, :<caret>f, args)")
     }
 
+    fun testGoToAtAnMfaAtomOfUnknownArityReachesNoPrivateFunction() = myFixture.assertGoesTo(
+        listOf("def f(x, y), do: {x, y}"),
+        "defmodule M do\n  defp f(x), do: x\n  def f(x, y), do: {x, y}\n  def g, do: f(1)\n" +
+            "  def run(args), do: apply(__MODULE__, :f, args)\nend\n",
+        "apply(__MODULE__, :<caret>f, args)"
+    )
+
+    fun testRenameAnApplyOfAListWithATail() = myFixture.assertRenames(TAIL, "1", "2")
+
+    fun testUsageViewAnApplyOfAListWithATail() = myFixture.assertUsageView(TAIL, "1", "2")
+
     fun testRenameEveryClause() = myFixture.assertRenames(CLAUSES)
 
     fun testUsageViewEveryClause() = myFixture.assertUsageView(CLAUSES)
@@ -799,6 +812,17 @@ class MfaTupleReferenceTest : ExpanderSettingTestCase() {
               def «=f»(x), do: x
               def listed, do: apply(__MODULE__, :«f», [1])
               def given(args), do: apply(__MODULE__, :«f», args)
+            end
+            """.trimIndent()
+        )
+
+        val TAIL = MarkedSource(
+            """
+            defmodule Worker do
+              def «1=f»(x), do: x
+              def «2=f»(x, y, z), do: {x, y, z}
+              def one, do: apply(__MODULE__, :«1:f», [1])
+              def given(rest), do: apply(__MODULE__, :«2:f», [1, 2 | rest])
             end
             """.trimIndent()
         )

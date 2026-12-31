@@ -45,6 +45,22 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
             reports("defmodule Caller do\n  def run, do: Known.f()\nend"),
         )
 
+    /** The function a quoted call reaches where it is injected, whose arity the list decides. */
+    fun testASplicedCallOfAFunctionWhereItIsInjectedIsNotReported() =
+        assertEmpty(reports("${inQuote("f(unquote_splicing(args))", "M", "(args)")}\n\ndefmodule C do\n  require M\n  def f(a, b), do: {a, b}\n  def go, do: M.m([1, 2])\nend"))
+
+    /** The compilers add `module_info/0,1` and `__info__/1` to every module, and `behaviour_info/1` to a behaviour. */
+    fun testASplicedCallOfWhatTheCompilersAddIsReportedOnlyAtAnArityTheyDoNotAdd() {
+        myFixture.addFileToProject("lib/behaving.ex", "defmodule Behaving do\n  @callback f(term) :: term\nend\n")
+        val added = listOf("Known.__info__(", "Known.module_info(", "Known.module_info(0, ", "Behaving.behaviour_info(")
+        val notAdded = listOf("Known.module_info(0, 1, ", "Known.behaviour_info(")
+
+        assertEquals(
+            notAdded.map { "${it}unquote_splicing(args)): $UNRESOLVED" },
+            reports(inQuote((added + notAdded).joinToString("\n") { "${it}unquote_splicing(args))" }, "M", "(args)")),
+        )
+    }
+
     fun testAnUndefinedLocalCallIsReported() =
         assertEquals(
             listOf("missing(1): $UNRESOLVED"),

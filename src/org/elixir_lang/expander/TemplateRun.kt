@@ -21,6 +21,7 @@ import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.Sigil
+import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.__MODULE__
 import org.elixir_lang.psi.__module__.enclosingInFile
 import org.elixir_lang.psi.call.Call
@@ -29,6 +30,7 @@ import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.call.CallImpl
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.isModuleAttributeNameElement
+import org.elixir_lang.psi.isUnquoteSplicingArgument
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 
@@ -92,7 +94,7 @@ internal class TemplateRun private constructor(
         /** It is a macro's, whose expansion leaves another env. */
         CHANGES,
 
-        /** It is a macro's, which the expander can't expand. */
+        /** The expander can't expand it. */
         OPAQUE,
 
         /**
@@ -148,7 +150,7 @@ internal class TemplateRun private constructor(
         @RequiresReadLock
         private fun effect(run: TemplateRun, call: Call, env: Env): Effect {
             val name = call.functionName()?.takeUnless { call.isModuleAttributeNameElement() } ?: return Effect.NONE
-            val called = NameArity(name, call.resolvedFinalArity())
+            val called = NameArity(name, Unquote.arity(call).singleOrNull() ?: return Effect.OPAQUE)
             val module = if (call is Qualified) {
                 names.named(call.qualifier())?.module?.takeIf { callRequires(it, env, requiredMeta = false) }
             } else {
@@ -166,6 +168,8 @@ internal class TemplateRun private constructor(
                 !ExpanderThreads.mayExpand() -> Effect.UNKNOWN.also { ExpanderWarmUp.getInstance(run.file.project).declined() }
                 isMacro(module, called.name, called.arity, required = true, { holder.exports(run.file, it, run.inputs) }, level) == false ->
                     Effect.NONE
+                // Expanded as written, it would be a call with the splice as one argument.
+                call.primaryArguments().orEmpty().any { it?.isUnquoteSplicingArgument() == true } -> Effect.OPAQUE
                 else -> when (expanded(run, if (CallImpl.isPipedInto(call)) call.parent else call, env)) {
                     null -> Effect.OPAQUE
                     env -> Effect.NONE

@@ -14,6 +14,7 @@ import org.elixir_lang.expander.ExpanderSource
 import org.elixir_lang.model.psi.function.NavigationOnlySymbol
 import org.elixir_lang.model.psi.function.Placed
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
+import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.scope.ancestorTypeSpec
@@ -61,7 +62,7 @@ class TypeReference(
         @RequiresReadLock
         private fun types(call: Call, source: CandidateSource): List<TypeFound> {
             val name = call.functionName() ?: return emptyList()
-            val arity = call.resolvedFinalArity()
+            val arity = Unquote.arity(call)
 
             return if (call is Qualified) {
                 when (val module = source.qualifiedModule(call)) {
