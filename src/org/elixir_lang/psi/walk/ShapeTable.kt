@@ -174,7 +174,7 @@ object ShapeTable {
         Row(
             AtOperation::class.java,
             variable = VariableWalk.Bucket.STOP,
-            useScope = VariableUseScopeWalk.Bucket.EMPTY,
+            useScope = VariableUseScopeWalk.Bucket.PARENT,
             parameter = ParameterWalk.Bucket.RECURSE,
             unquote = UnquotedVariableWalk.Bucket.STOP,
             descent = VariableDescent.Bucket.STOP,
