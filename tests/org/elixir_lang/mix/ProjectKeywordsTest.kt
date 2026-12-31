@@ -1084,6 +1084,20 @@ class ProjectKeywordsTest : PlatformTestCase() {
         )
     }
 
+    /** The `env` of `@env` is the attribute's name, and binds no `env`. */
+    fun testElixircPathsOfAParameterBesideAnAttributeOfItsNameCarryItsValue() {
+        assertEquals(
+            paths(compiled("lib")),
+            ProjectKeywords.elixircPaths(
+                projectCalling("base(:dev)", "@env :dev\ndefp base(env) do\n  @env = env\n  paths(env)\nend\n$ENV_PATHS")
+            ),
+        )
+    }
+
+    /** The `dirs` of `@dirs` is the attribute's name, so the one in the body calls the function. */
+    fun testElixircPathsOfABareCallInAClauseThatMatchesAnAttributeOfItsNameAreItsFunctions() =
+        assertPaths(paths(compiled("lib")), "list(:all)", "@dirs :all\ndefp list(@dirs), do: dirs\ndefp dirs, do: [\"lib\"]")
+
     fun testElixircPathsOfAClauseEveryArgumentMatchesEndTheSearch() {
         assertEquals(
             paths(compiled("lib")),

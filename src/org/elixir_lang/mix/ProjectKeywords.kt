@@ -17,6 +17,7 @@ import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.lowering.content
 import org.elixir_lang.lowering.pieces
 import org.elixir_lang.model.psi.function.FunctionSymbol
+import org.elixir_lang.model.psi.variable.VariableSymbol
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.CallDefinitionClause.capabilities
 import org.elixir_lang.psi.CallDefinitionClause.modularChildCalls
@@ -602,10 +603,11 @@ private fun isBoundBefore(name: Call): Boolean {
 private fun enclosingDefinition(element: PsiElement): Call? =
     element.parents(withSelf = false).filterIsInstance<Call>().firstOrNull { CallDefinitionClause.`is`(it) }
 
-/** Whether [element] is [variable], written where that binds it. */
+/** Whether [element] is the variable [variable], written where that binds it. */
 @RequiresReadLock
 private fun binds(element: PsiElement, variable: String?): Boolean =
-    element is UnqualifiedNoArgumentsCall<*> && element.functionName() == variable && BindingPattern.binds(element)
+    element is UnqualifiedNoArgumentsCall<*> && element.functionName() == variable && VariableSymbol.isOccurrence(element) &&
+        BindingPattern.binds(element)
 
 /** [isBoundBefore] in the body of [definition], whatever its parameters bind. */
 @RequiresReadLock
