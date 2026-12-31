@@ -17,6 +17,7 @@ import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.code_insight.assertGotoDeclarationLandsIn
 import org.elixir_lang.code_insight.gotoDeclarationDestinationAtCaret
 import org.elixir_lang.declaration.ExpanderSettingTestCase
+import org.elixir_lang.expander.TypeQualifierShapes.using
 import org.elixir_lang.mix.DepGatherer
 import org.elixir_lang.mix.Test
 import org.elixir_lang.mix.project.OtpApp
@@ -582,16 +583,65 @@ class ModuleBodyReadersTest : ExpanderSettingTestCase() {
 
     fun testVariableInIfIsNotAType() = assertNotAType("if true do\n    t\n  end")
 
-    private fun assertNotAType(block: String) {
+    private fun assertNotAType(block: String) = assertEquals(emptyList<String>(), typesNamedTIn(block))
+
+    fun testATypeThreeIfsDeepInAUseIsFoundOnce() = assertUseGivesTypes(
+        "if true do\n        if true do\n          if true do\n            @type t :: term\n          end\n        end\n      end",
+        "@type t :: term"
+    )
+
+    fun testATypeInACaseInAUseIsFound() = assertUseGivesTypes(
+        "case 1 do\n        1 -> @type t :: term\n        _ -> nil\n      end",
+        "@type t :: term"
+    )
+
+    fun testATypeOfAUseInACaseInAUseIsFound() {
+        myFixture.addFileToProject("inner.ex", using("Inner", "@type t :: term"))
+
+        assertUseGivesTypes("case 1 do\n        1 -> use Inner\n        _ -> nil\n      end", "@type t :: term")
+    }
+
+    /** The inner `quote` is a value the module never runs. */
+    fun testATypeInAQuoteInTheQuoteOfAUseIsNotFound() =
+        assertUseGivesTypes("quote do\n        @type t :: term\n      end")
+
+    /** The types `t` names in a module whose `use` writes [quoted] are [expected]. */
+    private fun assertUseGivesTypes(quoted: String, vararg expected: String) {
+        myFixture.addFileToProject("injector.ex", using("Injector", quoted))
+
+        assertEquals(expected.toList(), typesNamedTIn("use Injector"))
+    }
+
+    fun testAnAliasInAnIfInAnIfOfAUseDoesNotReachTheModule() {
+        myFixture.addFileToProject("deep.ex", "defmodule Deep.Target do\nend\n")
+        myFixture.addFileToProject("injector.ex", using("Injector", inTwoIfs("alias Deep.Target")))
+        myFixture.configureByText("x.ex", "defmodule M do\n  use Injector\n\n  def f, do: <caret>Target\nend\n")
+        val alias = PsiTreeUtil.getParentOfType(
+            myFixture.file.findElementAt(myFixture.caretOffset),
+            QualifiableAlias::class.java
+        )!!
+
+        assertEquals(emptyList<String>(), (alias.reference as PsiPolyVariantReference).multiResolve(false).map { it.element!!.text })
+    }
+
+    fun testAVariableInAnIfInAnIfOfAUseDoesNotReachTheModule() {
+        myFixture.addFileToProject("injector.ex", using("Injector", inTwoIfs("value = 1")))
+        myFixture.configureByText("x.ex", "defmodule M do\n  use Injector\n\n  value<caret>\nend\n")
+
+        assertEquals(emptyList<String>(), validTexts())
+    }
+
+    private fun inTwoIfs(statement: String): String =
+        "if true do\n        if true do\n          $statement\n        end\n      end"
+
+    /** What the type walk finds for `t` in a module whose body holds [block]. */
+    private fun typesNamedTIn(block: String): List<String> {
         myFixture.configureByText("x.ex", "defmodule M do\n  $block\n\n  @spec a() :: <caret>t\n  def a, do: 1\nend\n")
         val type = PsiTreeUtil.getParentOfType(myFixture.file.findElementAt(myFixture.caretOffset), Call::class.java)!!
 
-        assertEquals(
-            emptyList<String>(),
-            org.elixir_lang.psi.scope.type.MultiResolve.resolveResults("t", 0, false, type)
-                .filter { it.isValidResult }
-                .map { it.element!!.text }
-        )
+        return org.elixir_lang.psi.scope.type.MultiResolve.resolveResults("t", 0, false, type)
+            .filter { it.isValidResult }
+            .map { it.element!!.text }
     }
 
     fun testUseInIfAfterTheCallInjectsDefinitions() {

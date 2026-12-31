@@ -253,6 +253,15 @@ class UnresolvableTypeTest : BeamLibraryTestCase() {
         assertUsedTypeNotFlagged()
     }
 
+    fun testATypeOfAUseInNestedIfsNotFlagged() {
+        myFixture.addFileToProject(
+            "q.ex",
+            using("Q", "if true do\n        unless false do\n          @type t :: term\n        end\n      end")
+        )
+
+        assertUsedTypeNotFlagged()
+    }
+
     /** `t`, which `use Q` writes, isn't reported where its module names it, nor in the module that uses it. */
     private fun assertUsedTypeNotFlagged() {
         myFixture.addFileToProject("u.ex", "defmodule U do\n  use Q\nend\n")

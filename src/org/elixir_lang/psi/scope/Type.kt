@@ -10,6 +10,7 @@ import com.intellij.psi.util.parentsOfType
 import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.beam.psi.TypeDefinition as BeamTypeDefinition
 import org.elixir_lang.psi.*
+import org.elixir_lang.psi.CallDefinitionClause.blockChildCalls
 import org.elixir_lang.psi.CallDefinitionClause.modularChildCalls
 import org.elixir_lang.psi.ModuleAttribute.isTypeSpecName
 import org.elixir_lang.psi.call.Call
@@ -53,11 +54,18 @@ abstract class Type : PsiScopeProcessor {
                 childCallsKeepProcessing &&
                         (!Protocol.`is`(call) || executeOnDecompiledProtocol(call) && executeOnProtocol(call, state))
             } else if (Use.`is`(call)) {
-                Use.treeWalkUp(call, state, ::execute)
+                Use.treeWalkUp(call, state, ::executeInjected)
             } else {
                 true
             }
         }
+
+    /** [element], which a `use` writes in the module, then what a block of it, such as a `case`'s, writes there. */
+    private fun executeInjected(element: PsiElement, state: ResolveState): Boolean =
+        execute(element, state) &&
+                whileIn((element as? Call)?.let { blockChildCalls(it) }.orEmpty()) { statement ->
+                    statement !is AtUnqualifiedNoParenthesesCall<*> && !Use.`is`(statement) || execute(statement, state)
+                }
 
     private fun execute(moduleImpl: BeamModule, state: ResolveState): Boolean =
         if (moduleImpl.isAncestor(state.get(ENTRANCE), false)) {

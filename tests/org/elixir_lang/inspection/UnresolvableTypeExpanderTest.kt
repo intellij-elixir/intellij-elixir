@@ -213,6 +213,9 @@ class UnresolvableTypeExpanderTest : LegSdkFixtureTestCase() {
     fun testATypeOfAUseAfterAVariableOfItsNameIsNotReported() =
         assertUsedTypeNotReported("t = 1\n      t\n      @type t :: term")
 
+    fun testATypeOfAUseInNestedIfsIsNotReported() =
+        assertUsedTypeNotReported("if true do\n        unless false do\n          @type t :: term\n        end\n      end")
+
     /** `t`, which a `use` writes from [quoted], isn't reported where its module names it, nor in the module that uses it. */
     private fun assertUsedTypeNotReported(quoted: String) {
         caller(using("Q", quoted), "lib/q.ex")
