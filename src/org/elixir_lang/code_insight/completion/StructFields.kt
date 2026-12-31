@@ -259,23 +259,25 @@ internal fun fieldLookupElements(
                 .withPresentableText("${InspectAtom.spelling(field.name, InspectAtom.Form.KEY, level)}:")
                 .withTailText(field.default?.let { InspectTerm.shown(it, level) }?.let { " = $it" }, true)
                 .withTypeText("enforced".takeIf { field.enforced == true })
-                .withInsertHandler(KeywordKeyInsertHandler)
+                .withInsertHandler(KeywordKeyInsertHandler())
         }
 
-/** Inserts a field as a keyword key's name, then the `: ` after it, as IEx's Tab does, where no `:` follows already. */
-private object KeywordKeyInsertHandler : InsertHandler<LookupElement> {
+/**
+ * Inserts a name as a keyword key's, then the `: ` after it, as IEx's Tab does, and the [value], where no `:` follows
+ * already.
+ */
+internal class KeywordKeyInsertHandler(private val value: String = "") : InsertHandler<LookupElement> {
     override fun handleInsert(context: InsertionContext, item: LookupElement) {
         QualifiedName.ATOM.handleInsert(context, item)
         val end = context.tailOffset
 
         if (!endsBeforeColon(context.document.charsSequence, end)) {
-            context.document.insertString(end, KEYWORD_KEY_TAIL)
-            context.editor.caretModel.moveToOffset(end + KEYWORD_KEY_TAIL.length)
+            val tail = ": $value"
+            context.document.insertString(end, tail)
+            context.editor.caretModel.moveToOffset(end + tail.length)
         }
     }
 }
-
-private const val KEYWORD_KEY_TAIL = ": "
 
 /** Whether the name [offset] is in, or just after, has a `:` after it in [text], so it is a key already. */
 internal fun endsBeforeColon(text: CharSequence, offset: Int): Boolean =

@@ -15,6 +15,7 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module as ElixirModule
 import org.elixir_lang.Module.indexName
 import org.elixir_lang.annotator.Parameter
+import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
 import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.beam.psi.TypeDefinition as BeamTypeDefinition
 import org.elixir_lang.code_insight.completion.callDefinitionClauseVisible
@@ -46,6 +47,7 @@ import org.elixir_lang.declaration.placedIn
 import org.elixir_lang.declaration.withOtherArities
 import org.elixir_lang.errorreport.Logger
 import org.elixir_lang.expander.LexicalAliases
+import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.textStamp
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.module.ModuleReference
@@ -61,6 +63,7 @@ import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.Use as UseCall
 import org.elixir_lang.psi.Using
+import org.elixir_lang.psi.__module__.enclosingQuoteOrModular
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.qualification.Qualified
@@ -403,6 +406,15 @@ object LegacyWalkSource : CandidateSource {
             is CompletionPosition.Capture, is CompletionPosition.Mfa -> visibleAfterModule(position)
             // The walk reads no behaviour.
             is CompletionPosition.DefinitionHead -> emptyList()
+            is CompletionPosition.ListEntry ->
+                if (position.module == null) {
+                    visibleInOwnBody(position.element)
+                } else {
+                    val languageLevel = ElixirLanguageLevelResolver.languageLevelFor(position.element)
+
+                    visibleAfterModule(position)
+                        .filter { visible -> (visible.element as? BeamCallDefinition)?.let { Import.imports(it, languageLevel) } != false }
+                }
         }
     }
 
@@ -641,7 +653,13 @@ object LegacyWalkSource : CandidateSource {
     private fun visibleAfterModule(position: CompletionPosition): List<Visible> =
         position.module
             ?.maybeModularNameToModulars(maxScope = position.element.containingFile, useCall = null, incompleteCode = true)
-            ?.let { callDefinitionClauseVisible(it, captured(position.element)) }
+            ?.let { callDefinitionClauseVisible(it, position is CompletionPosition.ListEntry || captured(position.element)) }
+            .orEmpty()
+
+    /** Every definition the innermost module or `quote` around [element] writes, at each arity. */
+    private fun visibleInOwnBody(element: PsiElement): List<Visible> =
+        enclosingQuoteOrModular(element)
+            ?.let { callDefinitionClauseVisible(listOf(it), byArity = true, withPrivate = true) }
             .orEmpty()
 
     /** [result]'s declarations as [use] finds them, from outside their module where [remote]. */

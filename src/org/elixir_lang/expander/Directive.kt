@@ -75,7 +75,7 @@ internal fun expandMultiAlias(call: ElixirAst.Call, state: ExState, env: Env, ru
                 mapfold(multi.arguments!!, sb, eb, run) { ref, s, e ->
                     val segments = multiAliasSegments(ref) { return@mapfold it }
                         ?: return@mapfold Expansion.Error("expected_compile_time_module", call)
-                    val module = concat(listOf(baseRef.name) + segments) ?: return@mapfold Expansion.Unported(ref)
+                    val module = multiAliasMember(baseRef.name, segments) ?: return@mapfold Expansion.Unported(ref)
 
                     expandDirective(directive, call, ElixirAst.Literal.Atom(ref.meta, module), opts, s, e, run)
                 }
@@ -100,6 +100,9 @@ internal inline fun multiAliasSegments(ref: ElixirAst, stopped: (Expansion.Unpor
         is ElixirAst.Literal.Atom -> listOf(ref.name)
         else -> null
     }
+
+/** The module that a ref of [segments] ([multiAliasSegments]) names under [base]; `null` past an atom's length. */
+internal fun multiAliasMember(base: String, segments: List<String>): String? = concat(listOf(base) + segments)
 
 /** Whether the options [opts] hold `as:`. */
 internal fun hasAs(opts: ElixirAst?): Boolean = (opts as? ElixirAst.ListNode)?.elements?.any { keyOf(it) == "as" } == true
@@ -656,7 +659,7 @@ internal fun multiAliased(
     return multi.arguments!!.map { ref ->
         val segments = multiAliasSegments(ref) { return null } ?: return null
 
-        concat(listOf(base) + segments) ?: return null
+        multiAliasMember(base, segments) ?: return null
     }
 }
 

@@ -10,9 +10,12 @@ import com.intellij.psi.PsiComment
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiWhiteSpace
+import com.intellij.psi.tree.TokenSet
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.elementType
 import com.intellij.util.text.CharArrayUtil
+import org.elixir_lang.annotator.isCode
+import org.elixir_lang.annotator.leavesBackFrom
 import org.elixir_lang.code_insight.completion.CaretContext
 import org.elixir_lang.code_insight.completion.HeadAtCaret
 import org.elixir_lang.code_insight.completion.StructBraces
@@ -20,6 +23,7 @@ import org.elixir_lang.code_insight.completion.atomAt
 import org.elixir_lang.code_insight.completion.atomNameAt
 import org.elixir_lang.code_insight.completion.contentAt
 import org.elixir_lang.code_insight.completion.onlyPairFollows
+import org.elixir_lang.model.psi.FunctionArityKeywordPair
 import org.elixir_lang.model.psi.config.Set
 import org.elixir_lang.parser.ElixirParserUtil.GROUP_CLOSERS
 import org.elixir_lang.parser.isDecimalDigit
@@ -68,8 +72,11 @@ private const val ALIAS = CompletionUtilCore.DUMMY_IDENTIFIER_TRIMMED
 /** [ALIAS] lowercased, so the copy reads it as a name. */
 private val NAME = ALIAS.replaceFirstChar(Char::lowercaseChar)
 
+/** What the copy reads the name before it as a keyword pair's key with. */
+private const val KEY_END = ": nil"
+
 /** [NAME] as a keyword pair's key, so the copy reads it as a pair. */
-private val KEY = "$NAME: nil"
+private val KEY = NAME + KEY_END
 
 /** No dummy, where any name would change what the code around the caret parses as. */
 private const val NOTHING = ""
@@ -93,8 +100,14 @@ private fun dummy(file: PsiFile, caret: Int, context: CaretContext): String {
         is CaretContext.OperatorArity,
         -> afterWhole()
 
-        // After `::` and `-` the copy reads a name as a bitstring segment's modifier.
-        is CaretContext.Operator -> if (context.modifier) NAME else afterWhole()
+        is CaretContext.Operator -> when {
+            keywordKeyAt(file, caret) != null -> NOTHING
+            // After `::` and `-` the copy reads a name as a bitstring segment's modifier.
+            context.modifier -> NAME
+            // Alone as an argument or an element, it can be an entry's name in a list of `name: arity`, read from a key.
+            startsElement(file, caret - context.operator.length) && endsPairs(file, caret) -> KEY_END
+            else -> afterWhole()
+        }
 
         CaretContext.None -> dummyAtNone(before, caret) ?: NOTHING
 
@@ -119,7 +132,7 @@ private fun dummy(file: PsiFile, caret: Int, context: CaretContext): String {
             val beforeName = CaretContext.leafBefore(file, caret - context.hint.length)
 
             when {
-                CaretContext.whole(context.hint) -> NOTHING
+                CaretContext.whole(context.hint) -> if (takesOnlyPair(file, beforeName, caret)) KEY_END else NOTHING
                 // The braces don't parse around the name; as a key, the copy parses them.
                 StructBraces.at(beforeName)?.let { it.struct == null } == true -> KEY
                 takesOnlyPair(file, beforeName, caret) -> KEY
@@ -137,9 +150,10 @@ private fun dummy(file: PsiFile, caret: Int, context: CaretContext): String {
         is CaretContext.AnonymousCall,
         is CaretContext.CaptureArg,
         is CaretContext.DotCall,
-        is CaretContext.ModuleAttribute,
         is CaretContext.OperatorCall,
         -> NAME
+
+        is CaretContext.ModuleAttribute -> if (context.hint.isEmpty() && keywordKeyAt(file, caret) != null) NOTHING else NAME
     }
 
     return if (dummy != NOTHING && spaced(file, context, caret)) "$dummy " else dummy
@@ -208,15 +222,16 @@ private fun keywordKeyAt(file: PsiFile, at: Int): ElixirKeywordKey? =
 /**
  * Whether the dummy parts [key] from its colon. Elixir reads the key's name
  * as a name, and the spaced dummy reads it so as a call taking the pairs, which parses only as the first pair
- * of a call's or a list's arguments: not after another pair, nor in a map's braces. A key `config` reads keeps
- * the glue too, since its reference reads the key.
+ * of a call's or a list's arguments: not after another pair, nor in a map's braces. A key `config` reads, and an
+ * entry's in a list of `name: arity`, keeps the glue too, since what is offered there is read from the key.
  */
 private fun partsKey(key: ElixirKeywordKey): Boolean {
     val pair = key.parent
 
     return PsiTreeUtil.getPrevSiblingOfType(pair, pair.javaClass) == null &&
         PsiTreeUtil.getParentOfType(pair, ElixirMapArguments::class.java, true, *ARGUMENTS) == null &&
-        Set.slotAt(key) == null
+        Set.slotAt(key) == null &&
+        FunctionArityKeywordPair.entriesHolding(pair) == null
 }
 
 /**
@@ -238,6 +253,10 @@ private fun dummyAfterColon(file: PsiFile, before: PsiElement?, caret: Int): Str
  */
 private fun takesOnlyPair(file: PsiFile, before: PsiElement?, caret: Int): Boolean =
     endsPairs(file, caret) && onlyPairFollows(before)
+
+/** Whether what is written at [start] starts an argument or an element: it is after a `(`, a `[` or a `,`. */
+private fun startsElement(file: PsiFile, start: Int): Boolean =
+    leavesBackFrom(CaretContext.leafBefore(file, start)).firstOrNull(::isCode).elementType in BEFORE_ELEMENT
 
 /** Whether what follows [caret] on its line is nothing, a comment, a `,`, a `do`, or the close of what holds the caret. */
 private fun endsPairs(file: PsiFile, caret: Int): Boolean {
@@ -359,6 +378,13 @@ private fun surroundStart(text: CharSequence, at: Int): Int {
 private fun spaces(text: CharSequence, at: Int): Int = CharArrayUtil.shiftForward(text, at, CaretContext.SPACES)
 
 private const val OPERATOR_OR_DOT = "${CaretContext.OPERATOR_CHARACTERS}."
+
+/** What an entry of a list of `name: arity` is written after; not a tuple's `{`, whose first element is none. */
+private val BEFORE_ELEMENT = TokenSet.create(
+    ElixirTypes.COMMA,
+    ElixirTypes.OPENING_BRACKET,
+    ElixirTypes.OPENING_PARENTHESIS,
+)
 
 /** What holds a pair nearer than a map's braces would. */
 private val ARGUMENTS = arrayOf(

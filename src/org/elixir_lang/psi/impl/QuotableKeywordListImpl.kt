@@ -1,7 +1,6 @@
 package org.elixir_lang.psi.impl
 
 import com.intellij.psi.PsiElement
-import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.psi.ElixirAtom
@@ -38,7 +37,7 @@ fun List<KeywordEntry>.valueOf(name: String): PsiElement? = entryNamed(name)?.va
  * key isn't literal, and where this is no list.
  */
 @RequiresReadLock
-fun PsiElement.keywordEntries(): List<KeywordEntry?>? = keywordElements()?.map(::entryOf)
+fun PsiElement.keywordEntries(): List<KeywordEntry?>? = keywordElements()?.map(PsiElement::keywordEntry)
 
 /**
  * The elements of this list, a keyword list's pairs among them, in order, whether or not each is an entry. `null`
@@ -78,7 +77,7 @@ private fun ElixirList.countedElements(): List<PsiElement> =
 
 /** The [keywordEntries] of this list that are entries, in order; empty where this is no list. */
 @RequiresReadLock
-fun PsiElement.keywordOptions(): List<KeywordEntry> = keywordElements()?.mapNotNull(::entryOf).orEmpty()
+fun PsiElement.keywordOptions(): List<KeywordEntry> = keywordElements()?.mapNotNull(PsiElement::keywordEntry).orEmpty()
 
 /**
  * This list's [keywordEntries] where every element is one. `null` where an element isn't an entry, as `Keyword.drop/2`
@@ -92,22 +91,14 @@ fun PsiElement.completeKeywordEntries(): List<KeywordEntry>? = keywordEntries()?
 fun ElixirTuple.elements(): List<PsiElement> = children.map { it.stripAccessExpressionAndParentheses() }
 
 /**
- * The entry this element is, or is written inside, of the nearest list around it that has one, read as
- * [keywordOptions] reads it. For a walker that starts at an element and asks which option it is in. The walk stops
- * below [within].
+ * This element of a list as an entry: a keyword pair, or a 2-tuple whose first element is a literal atom; `null` for any
+ * other, or a pair whose key isn't literal.
  */
 @RequiresReadLock
-fun PsiElement.enclosingKeywordEntry(within: PsiElement): KeywordEntry? =
-    ancestorSequence()
-        .takeWhile { it !== within }
-        .filter { it is ElixirList || it is QuotableKeywordList }
-        .firstNotNullOfOrNull { list -> list.keywordOptions().firstOrNull { PsiTreeUtil.isAncestor(it.element, this, false) } }
-
-@RequiresReadLock
-private fun entryOf(element: PsiElement): KeywordEntry? =
-    when (element) {
-        is QuotableKeywordPair -> pairEntry(element)
-        is ElixirTuple -> tupleEntry(element)
+fun PsiElement.keywordEntry(): KeywordEntry? =
+    when (this) {
+        is QuotableKeywordPair -> pairEntry(this)
+        is ElixirTuple -> tupleEntry(this)
         else -> null
     }
 

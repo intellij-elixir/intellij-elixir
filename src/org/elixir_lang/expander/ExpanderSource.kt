@@ -89,6 +89,7 @@ import org.elixir_lang.Module
 import org.elixir_lang.NameArity
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
+import org.elixir_lang.lowering.ElementLowering
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Lowering
 import org.elixir_lang.mix.TestFinder
@@ -886,11 +887,11 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * What each module code a `quote` returns is expanded in defines where [placements] place it, every name, as
-     * [unionWhereQuoted] reads one call's.
+     * [unionWhereQuoted] reads one call's; where they are [called], only where a call there reaches them ([reachesOwn]).
      */
-    private fun definedWhereQuoted(at: At, placements: List<QuotePlacement>): List<Defined> =
+    private fun definedWhereQuoted(at: At, placements: List<QuotePlacement>, called: Boolean): List<Defined> =
         whereQuoted(at, placements, { it }, { it.declaration.name }, Defined::marked) { injector, _, entry ->
-            entry.module?.takeIf { reachesOwn(entry) }?.let { injectedIn(injector, it, null) }
+            entry.module?.takeIf { !called || reachesOwn(entry) }?.let { injectedIn(injector, it, null) }
         }
 
     /**
@@ -908,9 +909,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * own among them, and `__MODULE__` as that module. Completion's copy of the qualifier is read where the file it
      * copies writes it. Where nothing places it, what [unplacedRemote] reads.
      */
-    private fun remoteWhereQuoted(at: At, qualifier: PsiElement): List<Defined> =
-        inModuleWhereQuoted(at, qualifier, { it }, { it.declaration.name }, Defined::marked) { injector, module -> ofModule(injector, module, null) }
-            ?: unplacedRemote(at, qualifier)
+    private fun remoteWhereQuoted(at: At, qualifier: PsiElement, member: MultipleAliasesMember?): List<Defined> =
+        inModuleWhereQuoted(at, member?.qualifier ?: qualifier, { it }, { it.declaration.name }, Defined::marked) { injector, module ->
+            memberOf(module, qualifier, member)?.let { ofModule(injector, it, null) }.orEmpty()
+        } ?: unplacedRemote(at, qualifier)
 
     /**
      * What [reach] reads in the module [qualifier], code a `quote` returns that names a module the env here can't
@@ -1255,7 +1257,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     /**
      * At an unqualified call or an element that is not a call, the definitions of the module it is in, what its env
      * imports and `Kernel.SpecialForms`; after a qualifier, the public definitions of the module it names, as completion
-     * offers them ([eachNameOnce]); at a definition's head, [visibleAtDefinitionHead].
+     * offers them ([eachNameOnce]); at a definition's head, [visibleAtDefinitionHead]; at an entry of a `name: arity` list,
+     * those of each arity that an `import` of the module it names brings in, else [visibleInOwnList].
      */
     @RequiresReadLock
     override fun visible(position: CompletionPosition): List<Visible> {
@@ -1278,7 +1281,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             is CompletionPosition.Component ->
                 if (position.alias == null) indexVisible(position.element, position.prefix, ::isComponent) else emptyList()
             is CompletionPosition.AfterDot, is CompletionPosition.At, is CompletionPosition.Capture,
-            is CompletionPosition.DefinitionHead, is CompletionPosition.Mfa -> emptyList()
+            is CompletionPosition.DefinitionHead, is CompletionPosition.ListEntry, is CompletionPosition.Mfa -> emptyList()
         }
 
     private fun indexVisible(use: PsiElement, prefix: String, takes: (Defined) -> Boolean): List<Visible> {
@@ -1316,7 +1319,44 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             is CompletionPosition.AfterDot, is CompletionPosition.Capture, is CompletionPosition.Mfa ->
                 visibleAfterQualifier(position, basis)
             is CompletionPosition.DefinitionHead -> visibleAtDefinitionHead(position.call, basis)
+            is CompletionPosition.ListEntry ->
+                if (position.module == null) visibleInOwnList(position.element, basis) else visibleAfterQualifier(position, basis)
         }
+
+    /**
+     * At [element], an entry of a list of the module's own definitions: those of its module, or, in quoted code, of each
+     * module it is injected into, else those its own body writes ([eachFunctionOnce]). An entry is no call, so it
+     * names them in the module's body too.
+     */
+    private fun visibleInOwnList(element: PsiElement, basis: Basis): List<Visible> {
+        val at = at(element, basis, readsEnv = true) ?: return emptyList()
+        val quoted = isQuoted(at, element)
+        val placed = if (quoted) placementsAt(at, element) else emptyList()
+
+        return eachFunctionOnce(ownVisible(at, element, quoted, placed, called = false) { true }).map { visible(it, null) }
+    }
+
+    /**
+     * The definitions of the module [at] is in that [position] sees: in quoted code ([quoted]), those of each module it
+     * is injected into where [placed]; where nothing places its body, those that body writes ([ownBodyDefined]) of the
+     * names [named] takes. Where they are [called], none that a call there can't reach ([reachesOwn]).
+     */
+    private fun ownVisible(
+        at: At,
+        position: PsiElement,
+        quoted: Boolean,
+        placed: List<QuotePlacement>,
+        called: Boolean,
+        named: (String) -> Boolean,
+    ): List<Defined> {
+        val defined = when {
+            quoted -> definedWhereQuoted(at, placed, called)
+            !called || reachesOwn(at) -> ownDefined(at, null)
+            else -> emptyList()
+        }
+
+        return defined + if (placesNothing(at, quoted, placed)) ownBodyDefined(position, named) else emptyList()
+    }
 
     /**
      * At the name of [call], a `def`-form clause being written: the definitions of its module of the form [call] is
@@ -1371,26 +1411,34 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun visibleAfterQualifier(position: CompletionPosition, basis: Basis): List<Visible> {
         val at = at(position.element, basis, readsEnv = true) ?: return emptyList()
         val qualifier = position.module ?: return emptyList()
+        val member = multipleAliasesMember(qualifier)
         val defined = when {
-            isOpenQuoted(at, qualifier) -> remoteWhereQuoted(at, qualifier)
+            isOpenQuoted(at, member?.qualifier ?: qualifier) -> remoteWhereQuoted(at, qualifier, member)
             isModuleItself(qualifier) && placesNothing(at, quoted = false, emptyList()) -> unplacedRemote(at, qualifier)
-            else -> receiver(at, qualifier)?.let { ofModule(at, it, null) } ?: return emptyList()
+            else -> qualifierModule(at, qualifier, member)?.let { ofModule(at, it, null) } ?: return emptyList()
         }
 
-        return visibleRemotely(defined, byArity = captured(position.element))
+        return visibleRemotely(defined) { callable ->
+            if (position is CompletionPosition.ListEntry) {
+                val level = ElixirLanguageLevelResolver.languageLevelFor(position.element)
+
+                eachFunctionOnce(callable.filterNot { importLeavesOut(it, at.file.project, level) })
+            } else {
+                eachNameOnce(callable, byArity = captured(position.element))
+            }
+        }
     }
 
-    /** What completion offers of a module's [defined] after that module's name. */
-    private fun visibleRemotely(defined: List<Defined>, byArity: Boolean): List<Visible> =
-        eachNameOnce(defined.filter { Applicability.remotelyCallable(it.declaration.capabilities) }, byArity = byArity)
-            .map { visible(it, null) }
+    /** What completion offers of a module's [defined] after that module's name, [once] choosing among its definitions. */
+    private fun visibleRemotely(defined: List<Defined>, once: (List<Defined>) -> List<Defined>): List<Visible> =
+        once(defined.filter { Applicability.remotelyCallable(it.declaration.capabilities) }).map { visible(it, null) }
 
     /** The public definitions of the module the [alias] of a component's tag at [place] names there. */
     private fun visibleInTag(place: PsiElement, alias: String, basis: Basis): List<Visible> {
         val at = at(place, basis, readsEnv = true) ?: return emptyList()
         val module = namedInTag(at, alias) ?: return emptyList()
 
-        return visibleRemotely(ofModule(at, module, null), byArity = true)
+        return visibleRemotely(ofModule(at, module, null)) { eachNameOnce(it, byArity = true) }
     }
 
     /**
@@ -1410,17 +1458,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         // Quoted code sees what each module it is injected into defines, as [called] reads it, and no index.
         val quoted = isQuoted(at, position)
         val placed = if (quoted) placementsAt(at, position) else emptyList()
-        val reachesOwn = reachesOwn(at)
-        val ownDefined = when {
-            quoted -> definedWhereQuoted(at, placed)
-            reachesOwn -> ownDefined(at, null)
-            else -> emptyList()
-        }
-        val own = ownDefined +
-            if (placesNothing(at, quoted, placed)) ownBodyDefined(position) { startsWithTyped(it, prefix, at.file) } else emptyList()
+        val own = ownVisible(at, position, quoted, placed, called = true) { startsWithTyped(it, prefix, at.file) }
         val isOwn = isOwn(at)
         val query = queryDefined(at, position, name = null, arity = null)
-        val wanted = if (query.isEmpty()) indexWanted(at, isOwn, reachesOwn, quoted) else null
+        val wanted = if (query.isEmpty()) indexWanted(at, isOwn, reachesOwn(at), quoted) else null
         // Quoted code calls what an import where the `quote` is written brings in, else one where it is injected.
         val imported = importedDefined(at, at.file, at.env.imports, null).let { here ->
             if (quoted) here + importedWhereQuoted(at, placed) else here
@@ -1567,6 +1608,14 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             byElement.getValue(clause)
         } + compiled
     }
+
+    /**
+     * [defined] as a list of `name: arity` takes them: each [Defined.function] once. A `quote`'s list is read in each
+     * module it is injected into, and one may define an arity, or a function, that another doesn't; and a definition that
+     * an override replaces at its own arity keeps those its defaults give.
+     */
+    private fun eachFunctionOnce(defined: List<Defined>): List<Defined> =
+        defined.groupBy(Defined::function).values.flatMap { eachNameOnce(it, byArity = true) }
 
     /** [defined]'s source definitions and its compiled ones, each in [defined]'s order. */
     private fun sourceAndCompiled(defined: List<Defined>): Pair<List<Defined>, List<Defined>> =
@@ -1863,10 +1912,15 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /** The [knownModule] [qualifier], or the [member] it is, names at [at]. */
     private fun qualifierModule(at: At, qualifier: PsiElement, member: MultipleAliasesMember?): String? =
-        when (member) {
-            null -> knownModule(at, qualifier)
-            else -> knownModule(at, member.qualifier)?.let { base -> concat(listOf(base) + Module.split(member.name)) }
-        }
+        knownModule(at, member?.qualifier ?: qualifier)?.let { memberOf(it, qualifier, member) }
+
+    /** The module [name] names as the [member] of `Foo.{A}` it is, [base] being `Foo`'s; [base] where it is none. */
+    private fun memberOf(base: String, name: PsiElement, member: MultipleAliasesMember?): String? {
+        if (member == null) return base
+        val segments = multiAliasSegments(ElementLowering.lower(name)) { return null } ?: return null
+
+        return multiAliasMember(base, segments)
+    }
 
     /** What [at] holds of [module]. */
     private fun held(at: At, module: String): QualifiedModule =

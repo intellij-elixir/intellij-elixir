@@ -18,6 +18,8 @@ import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.QualifiableAlias
+import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.operation.capture.NonNumeric
 import org.elixir_lang.reference.CaptureNameArity
 import java.io.File
@@ -125,6 +127,66 @@ class ExpanderSourceCompletionPositionHeavyTest : HeavyTestCase() {
             """
             pub_one/0 line 2
             pub_two/0 line 3
+            """.trimIndent(),
+            render(position),
+        )
+    }
+
+    /** An entry of a list is no call, so in the module's body it names what a call there can't reach. */
+    fun testAnOwnListEntrySeesEveryDefinitionOfItsModuleAtEachArity() {
+        val position = atCompletion(
+            """
+            defmodule Own do
+              import Map
+
+              def pub(a), do: a
+              def pub(a, b), do: {a, b}
+              defp priv(a), do: a
+              defmacro mac(a), do: a
+
+              defoverridable pu<caret>
+            end
+            """,
+            typed = "pu",
+        ) { leaf -> CompletionPosition.ListEntry(leaf.parent, null) }
+
+        assertEquals(
+            """
+            mac/1 line 7
+            priv/1 line 6
+            pub/1 line 4
+            pub/2 line 5
+            """.trimIndent(),
+            render(position),
+        )
+    }
+
+    fun testAnImportsListEntrySeesTheModulesPublicDefinitionsAtEachArity() {
+        val position = atCompletion(
+            """
+            defmodule Target do
+              def pub(x), do: x
+              def pub(x, y), do: {x, y}
+              defp priv, do: :p
+              defmacro mac(x), do: x
+            end
+
+            defmodule Caller do
+              import Target, only: [pu<caret>]
+            end
+            """,
+            typed = "pu",
+        ) { leaf ->
+            val import = generateSequence(leaf) { it.parent }.filterIsInstance<Call>().first { it.functionName() == "import" }
+
+            CompletionPosition.ListEntry(leaf.parent, import.finalArguments()!!.first())
+        }
+
+        assertEquals(
+            """
+            mac/1 line 5
+            pub/1 line 2
+            pub/2 line 3
             """.trimIndent(),
             render(position),
         )

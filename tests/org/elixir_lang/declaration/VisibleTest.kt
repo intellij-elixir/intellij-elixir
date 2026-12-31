@@ -19,6 +19,7 @@ import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.code_insight.completion.insert_handler.QualifiedName
 import org.elixir_lang.code_insight.completion.callableUnqualified
 import org.elixir_lang.code_insight.completion.eachOffered
+import org.elixir_lang.code_insight.completion.inOriginalFile
 import org.elixir_lang.code_insight.completion.qualifiedLookupElements
 import org.elixir_lang.code_insight.completion.unqualifiedLookupElements
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
@@ -26,6 +27,7 @@ import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
+import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.operation.capture.NonNumeric
 import org.elixir_lang.psi.qualification.Unqualified
 import org.elixir_lang.reference.CaptureNameArity
@@ -81,6 +83,26 @@ class VisibleTest : ExpanderSettingTestCase() {
 
             CompletionPosition.Mfa(atom, Use.mfa(atom)!!.module)
         }
+    }
+
+    fun testAnImportsListEntrySeesWhatItsListOffers() {
+        myFixture.configureByFile("declaration/visible/arities.ex")
+        myFixture.configureByText("list.ex", "defmodule Lists do\n  import Arities, only: [<caret>]\nend\n")
+
+        assertSeesWhatIsOffered(setOf("pad", "padded", "pick")) { leaf ->
+            val import = PsiTreeUtil.getParentOfType(leaf, Call::class.java)!!
+
+            CompletionPosition.ListEntry(leaf.parent, import.finalArguments()!!.first())
+        }
+    }
+
+    fun testAnOwnListEntrySeesWhatItsListOffers() {
+        myFixture.configureByText(
+            "list.ex",
+            "defmodule Own do\n  def pub(a), do: a\n  defp priv(a), do: a\n  defmacro mac(a), do: a\n  defoverridable [<caret>]\nend\n",
+        )
+
+        assertSeesWhatIsOffered(setOf("pub", "priv", "mac")) { leaf -> CompletionPosition.ListEntry(leaf.parent, null) }
     }
 
     fun testImplicitImportsAreVisible() {
@@ -243,7 +265,7 @@ class VisibleTest : ExpanderSettingTestCase() {
         }
 
         val visible = sourceFor(Feature.COMPLETION).visible(position(copy.findElementAt(offset)!!))
-            .map { it.lookupName to it.element }
+            .map { it.lookupName to it.element.inOriginalFile() }
             .toSet()
         val offered = myFixture.completeBasic().map { it.lookupString to it.psiElement!! }.toSet()
 
