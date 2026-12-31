@@ -90,8 +90,10 @@ class CallDefinitionSpecification(
         fun moduleAttributeNameArity(call: Call): org.elixir_lang.NameArity? =
             (call as? AtUnqualifiedNoParenthesesCall<*>)?.let { moduleAttributeNameArity(it) }
 
+        /** The element the `@spec`'s head writes its name as: in `@spec unquote(:name)(...) :: ...`, the atom. */
+        @RequiresReadLock
         fun nameIdentifier(atUnqualifiedNoParenthesesCall: AtUnqualifiedNoParenthesesCall<*>): PsiElement? =
-            specification(atUnqualifiedNoParenthesesCall)?.let { specificationType(it) }?.let { typeNameIdentifier(it) }
+            specification(atUnqualifiedNoParenthesesCall)?.let(::specificationType)?.let(CallDefinitionHead::nameElement)
 
         fun nameIdentifier(call: Call): PsiElement? =
                 (call as? AtUnqualifiedNoParenthesesCall<*>)?.let { nameIdentifier(it) }
@@ -197,7 +199,5 @@ class CallDefinitionSpecification(
                 named && function.any { it.sameFunction(name, arities.arityKnowledge()) != SameFunction.NO } ||
                 ofAnyName.any { it.arityInterval()?.overlaps(arities) != false }
         }
-
-        private fun typeNameIdentifier(type: Call): PsiElement? = type.functionNameElement()
     }
 }

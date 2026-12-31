@@ -20,6 +20,7 @@ import org.elixir_lang.junit.hangDump
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.structure_view.element.CallDefinition
 import org.elixir_lang.structure_view.element.CallDefinitionClause
+import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 import org.elixir_lang.structure_view.element.EExFunctionFrom
 import org.elixir_lang.util.ElixirCoroutineService
 import java.util.concurrent.TimeUnit
@@ -152,6 +153,17 @@ class NavigationTest : LightTestCase() {
 
             assertNavigatesTo(definition, firstClause.value as PsiElement)
         }
+    }
+
+    fun testASpecificationNavigatesToTheNameItUnquotes() {
+        myFixture.configureByText(
+            "specification_navigation.ex",
+            "defmodule M do\n  @spec unquote(:first)(term) :: term\n  def first(a), do: a\nend\n"
+        )
+
+        val specification = elements().filterIsInstance<CallDefinitionSpecification>().single()
+
+        assertNavigatesTo(specification, myFixture.file.findElementAt(myFixture.file.text.indexOf(":first"))!!)
     }
 
     fun testAnEExFunctionFromNavigatesToItsCall() {
