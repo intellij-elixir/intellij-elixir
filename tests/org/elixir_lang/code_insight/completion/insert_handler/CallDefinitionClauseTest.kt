@@ -801,6 +801,41 @@ class CallDefinitionClauseTest : ExpanderSettingTestCase() {
     private fun assertBeforeASignedBracket(version: String, inserted: String) =
         atLanguageLevel(project, version) { assertInsertions(listOf("ad<caret> -[x]" to inserted)) }
 
+    /* A call a pipe gives its first argument is written without that parameter. */
+
+    fun testAPipedCallIsInsertedWithoutThePipedParameter() = assertInsertions(PIPED)
+
+    fun testAPipedCallIsInsertedWithoutThePipedParameterWithTheExpanderOn() =
+        withTheExpanderOn { assertInsertions(PIPED) }
+
+    fun testACallNoPipeGivesItsFirstArgumentKeepsEveryParameter() = assertInsertions(NOT_PIPED)
+
+    fun testACallNoPipeGivesItsFirstArgumentKeepsEveryParameterWithTheExpanderOn() =
+        withTheExpanderOn { assertInsertions(NOT_PIPED) }
+
+    fun testAPipedCallStartsAtItsSecondParameter() = assertPipedPlaceholder()
+
+    fun testAPipedCallStartsAtItsSecondParameterWithTheExpanderOn() = withTheExpanderOn(::assertPipedPlaceholder)
+
+    fun testAPipedCallOfOneParameterLeavesTheCaretInItsParentheses() = assertCaretInEmptyParentheses()
+
+    fun testAPipedCallOfOneParameterLeavesTheCaretInItsParenthesesWithTheExpanderOn() =
+        withTheExpanderOn(::assertCaretInEmptyParentheses)
+
+    private fun assertPipedPlaceholder() {
+        TemplateManagerImpl.setTemplateTesting(testRootDisposable)
+
+        choose("[1] |> ad<caret>", "add")
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+
+        assertEquals("addend", myFixture.editor.selectionModel.selectedText)
+    }
+
+    private fun assertCaretInEmptyParentheses() {
+        assertEquals("[1] |> wrap()", choose("[1] |> wra<caret>", "wrap"))
+        assertEquals("[1] |> wrap(".length, myFixture.caretOffset - statementStart())
+    }
+
     /** Each statement of [rows], a name typed at its `<caret>`, is the one it is paired with once the name is chosen. */
     private fun assertInsertions(rows: List<Pair<String, String>>) =
         assertEquals(
@@ -828,13 +863,18 @@ class CallDefinitionClauseTest : ExpanderSettingTestCase() {
 
     private companion object {
         /** The functions the rows choose from. */
-        val NAMES = listOf("add", "zero")
+        val NAMES = listOf("add", "wrap", "zero", "greet", "plus")
 
         const val BEFORE_STATEMENT = "defmodule Shop.Math do\n" +
             "  def add(augend, addend), do: augend + addend\nend\n\n" +
+            "defmodule Shop.Sums do\n" +
+            "  def plus(left, right), do: left + right\nend\n\n" +
             "defmodule Shop do\n" +
+            "  import Shop.Sums\n\n" +
             "  def add(augend, addend), do: augend + addend\n" +
-            "  def zero, do: 0\n\n" +
+            "  def wrap(item), do: [item]\n" +
+            "  def zero, do: 0\n" +
+            "  def greet(name, greeting \\\\ \"Hi\"), do: {name, greeting}\n\n" +
             "  def run(x, y) do\n    "
         const val AFTER_STATEMENT = "\n  end\nend\n"
 
@@ -859,6 +899,24 @@ class CallDefinitionClauseTest : ExpanderSettingTestCase() {
             "ad<caret> do\n      y\n    end" to "add do\n      y\n    end",
             "Shop.Math.ad<caret> x, y" to "Shop.Math.add x, y",
             "ad<caret>(x, y)" to "add(x, y)",
+        )
+
+        val PIPED = listOf(
+            "[1] |> ad<caret>" to "[1] |> add(addend)",
+            "[1] |> plu<caret>" to "[1] |> plus(right)",
+            "[1] |> Shop.Math.ad<caret>" to "[1] |> Shop.Math.add(addend)",
+            "x\n    |> ad<caret>" to "x\n    |> add(addend)",
+            "x |> ad<caret> |> bar()" to "x |> add(addend) |> bar()",
+            "x |> wra<caret>" to "x |> wrap()",
+            "x |> ze<caret>" to "x |> zero()",
+            "x |> gre<caret>" to "x |> greet(greeting)",
+            "foo(y |> ad<caret>)" to "foo(y |> add(addend))",
+        )
+
+        val NOT_PIPED = listOf(
+            "x |> foo(ad<caret>)" to "x |> foo(add(augend, addend))",
+            "ad<caret> |> foo()" to "add(augend, addend) |> foo()",
+            "x |> (ad<caret>).()" to "x |> (add(augend, addend)).()",
         )
     }
 }

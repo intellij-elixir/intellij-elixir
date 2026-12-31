@@ -125,6 +125,20 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
             assertEquals("  def go, do: total(list, acc)", caretLine())
         }
 
+    fun testAPipedCallChosenBeforeItIsShownInsertsItsSignatureWithoutThePipedParameterAtOnce() {
+        chooseBeforeItIsShown(PIPED_TOTALS, "total")
+
+        assertEquals("  def go, do: [1] |> total(acc)", caretLine())
+    }
+
+    fun testAPipedCallChosenBeforeItIsShownInsertsItsSignatureWithoutThePipedParameterWithTheExpanderOn() =
+        withTheExpanderOn {
+            chooseBeforeItIsShown(PIPED_TOTALS, "total")
+            awaitTheSignaturesRead()
+
+            assertEquals("  def go, do: [1] |> total(acc)", caretLine())
+        }
+
     private fun chooseSumBeforeItIsShown() = chooseBeforeItIsShown("$SUMS_PAST_THE_FIRST_ROWS\nend\n\n$USER", "sum")
 
     /** Chooses the item named [name] at `<caret>` in [text] on the EDT before its row is drawn, as a lone item is. */
@@ -536,6 +550,8 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
             "  def total(list, acc), do: list ++ acc\n" +
             "  def totals(x), do: x\n" +
             "  def go, do: tot<caret>\nend\n"
+
+        val PIPED_TOTALS = TOTALS.replace("tot<caret>", "[1] |> tot<caret>")
 
         /** A module's own `@callback handle/2`, beside its function `handler/1`. */
         const val CALLBACK = "defmodule Handler do\n  @callback handle(request :: term(), from) :: term()\n\n" +
