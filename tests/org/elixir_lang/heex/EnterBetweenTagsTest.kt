@@ -62,6 +62,15 @@ class EnterBetweenTagsTest : HeexHostTestCase() {
         }
     }
 
+    // `~E` holds EEx, which has no formatter to ask either, and no components, slots or `{...}` attributes
+    fun testInATemplateSigil() = assertNoProblems {
+        for (row in rows.filterNot { row -> listOf("<.", "<:", "={").any { it in row.before } }) {
+            configure("caret.ex", eexHeredocModuleText(row.before))
+            pressEnter()
+            compare("~E ${row.before}", eexHeredocModuleText(row.after), myFixture.textWithCarets())
+        }
+    }
+
     fun testEnterAfterATypedTag() = assertNoProblems {
         for (tag in listOf("<div>", "<.header>", "<:actions>", "<Layouts.app>", "<div id={@id} class=\"a b\">")) {
             configure("page.html.heex", "<section>\n  ▮\n</section>\n")
@@ -110,6 +119,10 @@ class EnterBetweenTagsTest : HeexHostTestCase() {
             configure("page.html.heex", before)
             pressEnter()
             compare(before, after, myFixture.textWithCarets())
+
+            configure("caret.ex", heexHeredocModuleText(before))
+            pressEnter()
+            compare("~H $before", heexHeredocModuleText(after), myFixture.textWithCarets())
         }
     }
 
@@ -139,4 +152,8 @@ class EnterBetweenTagsTest : HeexHostTestCase() {
     private fun type(text: String) = myFixture.typeCommitted(text)
 
     private fun pressEnter() = type("\n")
+
+    /** [heexHeredocModuleText] with `~E` for `~H`. */
+    private fun eexHeredocModuleText(body: String): String =
+        heexHeredocModuleText(body).replace("~H\"\"\"", "~E\"\"\"")
 }

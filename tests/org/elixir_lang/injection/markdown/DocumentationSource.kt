@@ -1,6 +1,8 @@
 package org.elixir_lang.injection.markdown
 
 import com.intellij.application.options.CodeStyle
+import com.intellij.codeInsight.CodeInsightSettings
+import com.intellij.codeInsight.editorActions.SmartBackspaceMode
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.actionSystem.IdeActions
 import com.intellij.openapi.application.ApplicationInfo
@@ -20,6 +22,21 @@ import org.intellij.plugins.markdown.settings.MarkdownCodeInsightSettings
 /** Whether the platform, and so its Markdown plugin, is 2026.3 or later. */
 internal val isPlatform263OrLater: Boolean
     get() = ApplicationInfo.getInstance().build.baselineVersion >= 263
+
+/** Runs [test] with Unindent on Backspace set to [mode]. */
+internal fun withBackspaceMode(mode: SmartBackspaceMode, test: () -> Unit) {
+    val settings = CodeInsightSettings.getInstance()
+    // `CodeInsightSettings.runWithTemporarySettings` leaves the Backspace mode changed when it began at the default
+    val before = settings.backspaceMode
+
+    settings.backspaceMode = mode
+
+    try {
+        test()
+    } finally {
+        settings.backspaceMode = before
+    }
+}
 
 /** When a row is compared with the `.md` file instead of its pinned text. */
 internal enum class AsMarkdown {
@@ -174,11 +191,20 @@ internal fun stringDocumentationSource(content: String): String =
 internal fun charListDocumentationSource(content: String): String =
     "defmodule Doc do\n  @moduledoc '$content'\n\n  def f(x), do: 1\nend\n"
 
-/** A function `f([parameters])` whose body is a heredoc opened by [open] holding [lines], closed at column [closeIndent]. */
-internal fun functionHeredocSource(open: String, lines: List<String>, closeIndent: Int, parameters: String = ""): String =
-    "defmodule T do\n  def f$parameters do\n    $open\"\"\"\n" +
+/**
+ * A function `f([parameters])` whose body is a heredoc opened by [open] and [quotes] holding [lines], closed at column
+ * [closeIndent].
+ */
+internal fun functionHeredocSource(
+    open: String,
+    lines: List<String>,
+    closeIndent: Int,
+    parameters: String = "",
+    quotes: String = "\"\"\""
+): String =
+    "defmodule T do\n  def f$parameters do\n    $open$quotes\n" +
         lines.joinToString("") { "$it\n" } +
-        " ".repeat(closeIndent) + "\"\"\"\n  end\nend\n"
+        " ".repeat(closeIndent) + "$quotes\n  end\nend\n"
 
 /** [lines] written at [indent], but for an empty one or one that is only the caret. */
 internal fun indented(lines: List<String>, indent: Int): List<String> =

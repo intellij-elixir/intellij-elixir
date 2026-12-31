@@ -160,13 +160,86 @@ class DocumentationEnterTest : PlatformTestCase() {
 
     fun testEnterOnATabbedLineOfAFenceInAListItem() = assertDocumentationEnter(
         listOf("Text.", "", "* item", "", "\t```", "\tplain<caret>", "\t```"),
-        listOf("Text.", "", "* item", "", "\t```", "\tplain", " <caret>", "\t```")
+        listOf("Text.", "", "* item", "", "\t```", "\tplain", "    <caret>", "\t```")
     )
 
     fun testEnterInAFenceInAListItem() = assertDocumentationEnter(
         listOf("Text.", "", "* item", "", "  ```", "  plain<caret>", "  ```"),
         listOf("Text.", "", "* item", "", "  ```", "  plain", "  <caret>", "  ```")
     )
+
+    // A fence that opens on its item's line lines up past the marker, where a line further left would end it
+    fun testEnterInAFenceOnItsItemsLine() = assertDocumentationEnter(
+        listOf("Text.", "", "* ```", "  plain<caret>", "  ```"),
+        listOf("Text.", "", "* ```", "  plain", "  <caret>", "  ```")
+    )
+
+    fun testEnterAfterTheOpenerOfAFenceOnItsItemsLine() = assertDocumentationEnter(
+        listOf("Text.", "", "* ```elixir<caret>"),
+        listOf("Text.", "", "* ```elixir", "  <caret>")
+    )
+
+    fun testEnterInAFenceOnANumberedItemsLine() = assertDocumentationEnter(
+        listOf("Text.", "", "1. ```", "   plain<caret>", "   ```"),
+        listOf("Text.", "", "1. ```", "   plain", "   <caret>", "   ```")
+    )
+
+    fun testEnterInAFenceOnANestedItemsLine() = assertDocumentationEnter(
+        listOf("Text.", "", "* item", "  * ```", "    plain<caret>", "    ```"),
+        listOf("Text.", "", "* item", "  * ```", "    plain", "    <caret>", "    ```")
+    )
+
+    fun testEnterInAFenceIndentedPastItsItemsText() = assertDocumentationEnter(
+        listOf("Text.", "", "* item", "", "    ```", "    x = 1<caret>", "    ```"),
+        listOf("Text.", "", "* item", "", "    ```", "    x = 1", "    <caret>", "    ```")
+    )
+
+    fun testEnterInAFenceAfterAnInterpolation() = assertDocumentationEnter(
+        listOf("Text.", "", "```", "#{@a} = 1<caret>", "```"),
+        listOf("Text.", "", "```", "#{@a} = 1", "<caret>", "```")
+    )
+
+    // Closed at column 0, where no closing indent hides the column of the line the interpolation ends on
+    fun testEnterInAFenceAfterAnInterpolationOfTwoLines() = assertEnterKept(
+        documentationSource(listOf("```", "#{f(", "    1)} = 1<caret>", "```"), 0),
+        documentationSource(listOf("```", "#{f(", "    1)} = 1", "<caret>", "```"), 0)
+    )
+
+    fun testEnterRightAfterAnInterpolationOfLinesInACodeLine() = assertEnterKept(
+        documentationSource(indented(listOf("Text.", "", "    foo(#{", "  a", "})<caret>"), 2), 2),
+        documentationSource(indented(listOf("Text.", "", "    foo(#{", "  a", "})", "    <caret>"), 2), 2)
+    )
+
+    fun testEnterInAFenceInAnItemAfterAnInterpolationOfLines() = assertEnterKept(
+        documentationSource(indented(listOf("- item", "", "  ```", "  #{f(", "      1)} = 1<caret>", "  ```"), 2), 2),
+        documentationSource(
+            indented(listOf("- item", "", "  ```", "  #{f(", "      1)} = 1", "  <caret>", "  ```"), 2), 2
+        )
+    )
+
+    fun testEnterAfterAnInterpolationAfterAList() = assertEnterKept(
+        documentationSource(indented(listOf("- item", "", "#{@a}<caret>"), 2), 2),
+        documentationSource(indentedInEditor(listOf("- item", "", "#{@a}", "<caret>"), 2), 2)
+    )
+
+    fun testEnterAfterAnInterpolationRightBelowAList() = assertEnterKept(
+        documentationSource(indented(listOf("- item", "#{@a}<caret>"), 2), 2),
+        documentationSource(indentedInEditor(listOf("- item", "#{@a}", "<caret>"), 2), 2)
+    )
+
+    fun testEnterInAFenceAfterAnIndentedInterpolation() = assertDocumentationEnter(
+        listOf("Text.", "", "```", "  #{@a} = 1<caret>", "```"),
+        listOf("Text.", "", "```", "  #{@a} = 1", "  <caret>", "```")
+    )
+
+    fun testEnterInAFenceOnAnIndentedLine() = assertDocumentationEnter(
+        listOf("Text.", "", "```", "  x = 1<caret>", "```"),
+        listOf("Text.", "", "```", "  x = 1", "  <caret>", "```")
+    )
+
+    // The first line of a `"..."` string follows its quote, so the indent of that line of the file is not the line's
+    fun testEnterAfterAFenceOpenerOnAStringsFirstLine() =
+        assertStringDocumentationAsMarkdown("```<caret>", "x = 1", "```")
 
     fun testEnterOnADeeperLineOfAFenceInAListItem() = assertDocumentationEnter(
         listOf("Text.", "", "* item", "", "  ```", "    deeper<caret>", "  ```"),

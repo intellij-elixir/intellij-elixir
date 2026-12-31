@@ -4,6 +4,7 @@ import com.intellij.openapi.actionSystem.IdeActions
 import com.intellij.openapi.editor.impl.EditorImpl
 import com.intellij.psi.impl.source.tree.injected.InjectedLanguageEditorUtil
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.injection.textThenClose
 
 /**
  * New lines the platform places, from gestures on the host editor, in documentation and around it.
@@ -253,8 +254,8 @@ class DocumentationHostTypingTest : PlatformTestCase() {
 
     fun testNewLinesInHeexSigilDocumentation() = assertCodeKept(
         documentationSource(listOf("    <p>aaaa bbbb</p><caret>"), 4, "~H\"\"\"", "@doc"),
-        enter = documentationSource(listOf("    <p>aaaa bbbb</p>", "  <caret>"), 4, "~H\"\"\"", "@doc"),
-        startNewLine = documentationSource(listOf("    <p>aaaa bbbb</p>", "  <caret>"), 4, "~H\"\"\"", "@doc"),
+        enter = documentationSource(listOf("    <p>aaaa bbbb</p>", "    <caret>"), 4, "~H\"\"\"", "@doc"),
+        startNewLine = documentationSource(listOf("    <p>aaaa bbbb</p>", "    <caret>"), 4, "~H\"\"\"", "@doc"),
         wrap = documentationSource(listOf("    <p>aaaa ", "    bbbb</p> dddd<caret>"), 4, "~H\"\"\"", "@doc")
     )
 
@@ -277,6 +278,35 @@ class DocumentationHostTypingTest : PlatformTestCase() {
             val wanted = documentationSource(listOf("${i}Text #{", "$i  __MODULE__", "$i  <caret>", "$i}."), closing)
 
             compare("closing indent $closing", wanted, afterOnHost(Gesture.ENTER, source))
+        }
+    }
+
+    // A code line's interpolation is Elixir's too
+    fun testANewLineInAnInterpolationOfACodeLine() = assertNoProblems {
+        for (closing in CLOSINGS) {
+            val i = " ".repeat(closing)
+            val source = documentationSource(listOf("$i    foo(#{", "$i  a<caret>", "$i})"), closing)
+            val wanted = documentationSource(listOf("$i    foo(#{", "$i  a", "$i  <caret>", "$i})"), closing)
+
+            for (gesture in listOf(Gesture.ENTER, Gesture.START_NEW_LINE)) {
+                compare("$gesture, closing indent $closing", wanted, afterOnHost(gesture, source))
+            }
+        }
+    }
+
+    // Markdown reads the text after the interpolation as the code line's
+    fun testEnterAfterAnInterpolationThatEndsInACodeLine() = assertNoProblems {
+        for (closing in CLOSINGS) {
+            val i = " ".repeat(closing)
+            val lines = listOf("$i    foo(#{", "$i  a")
+            myFixture.configureByText("window${++files}.ex", documentationSource(lines + "$i}) b<caret>", closing))
+            myFixture.type('\n')
+
+            compare(
+                "closing indent $closing",
+                documentationSource(lines + listOf("$i}) b", "$i    ▮"), closing),
+                myFixture.textThenClose()
+            )
         }
     }
 

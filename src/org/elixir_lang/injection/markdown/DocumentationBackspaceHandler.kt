@@ -10,17 +10,18 @@ import com.intellij.openapi.editor.Caret
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.actionSystem.EditorActionHandler
 import com.intellij.openapi.editor.actionSystem.EditorWriteActionHandler
-import com.intellij.openapi.project.Project
 import com.intellij.psi.codeStyle.lineIndent.LineIndentProvider
 import com.intellij.psi.impl.source.tree.injected.InjectedCaret
 import com.intellij.psi.impl.source.tree.injected.InjectedLanguageEditorUtil
 import com.intellij.util.DocumentUtil
 import com.intellij.util.text.CharArrayUtil
+import org.elixir_lang.injection.templateAt
+import org.elixir_lang.psi.HeredocLiteral
 
 /**
- * Backspace with only whitespace before the caret on a documentation line, which never leaves a line left of the
- * closing indent: where [platformIndent] keeps the indent a one-character delete would leave, it does what a `.md` file
- * does, and otherwise it passes the press on through [keepingTheFloor].
+ * Backspace with only whitespace before the caret on a line of documentation or of a template sigil's heredoc, which
+ * never leaves a line left of the closing indent: where [platformIndent] keeps the indent a one-character delete would
+ * leave, it does what a file does at its column 0. Otherwise it passes the press on through [keepingTheFloor].
  */
 internal class DocumentationBackspaceHandler(private val next: EditorActionHandler) :
     EditorWriteActionHandler.ForEachCaret() {
@@ -39,23 +40,32 @@ internal class DocumentationBackspaceHandler(private val next: EditorActionHandl
             return next.execute(editor, caret, dataContext)
         }
 
-        val markdown = documentationMarkdownAt(project, host, offset) ?: return next.execute(editor, caret, dataContext)
+        val markdown = documentationMarkdownAt(project, host, offset)
+        val heredoc = markdown?.heredoc ?: templateAt(project, host, offset)
+            ?: return next.execute(editor, caret, dataContext)
         val answer = " ".repeat(DocumentUtil.getIndentLength(document, offset) - 1)
 
-        if (platformIndent(answer, document, offset) { markdown.heredoc } === LineIndentProvider.DO_NOT_ADJUST) {
-            asMarkdown(host, hostCaret, markdown)
+        if (platformIndent(answer, document, offset) { heredoc } === LineIndentProvider.DO_NOT_ADJUST) {
+            atColumnZero(host, hostCaret, heredoc, markdown?.window)
         } else {
-            keepingTheFloor(project, host, hostCaret) { next.execute(editor, caret, dataContext) }
+            // In documentation a tab reaches Markdown's tab stop, which sets its list levels
+            val written = markdown?.window?.document ?: document
+            val tabSize = CodeStyle.getSettings(project).getIndentOptionsByDocument(project, written).TAB_SIZE
+
+            keepingTheFloor(host, hostCaret, heredoc, tabSize) { next.execute(editor, caret, dataContext) }
         }
     }
 
-    /** Backspace at the text start of a line the floor keeps, as a `.md` file's Backspace at its column 0. */
-    private fun asMarkdown(host: Editor, caret: Caret, markdown: DocumentationMarkdown) {
+    /**
+     * Backspace at the text start of a line of [heredoc] the floor keeps, as a file's own Backspace at its column 0.
+     * [markdown] is the window of documentation's Markdown; a template has no formatter to space the joined lines.
+     */
+    private fun atColumnZero(host: Editor, caret: Caret, heredoc: HeredocLiteral, markdown: EditorWindow?) {
         val document = host.document
         val line = document.getLineNumber(caret.offset)
 
         // On the first content line there is nothing before it to delete
-        if (document.getLineNumber(markdown.heredoc.textRange.startOffset) == line - 1) return
+        if (heredocLineAt(heredoc, document, caret.offset) == 0) return
 
         val lineStart = document.getLineStartOffset(line)
         val textStart = DocumentUtil.getLineStartIndentedOffset(document, line)
@@ -68,7 +78,7 @@ internal class DocumentationBackspaceHandler(private val next: EditorActionHandl
             return
         }
 
-        val spacing = joinedLinesSpacing(markdown.window, textStart)
+        val spacing = markdown?.let { joinedLinesSpacing(it, textStart) }
 
         if (spacing == null) {
             document.deleteString(lineStart - 1, textStart)
@@ -97,19 +107,29 @@ internal class DocumentationBackspaceHandler(private val next: EditorActionHandl
     }
 
     /**
-     * Runs [press] and, where it leaves a line whose indent it changed left of the closing indent, moves every line whose
-     * indent it changed right by the closing indent: Markdown's list unindent and the platform's smart Backspace write
-     * through the window, whose column 0 is the host's, while a `.md` file's column 0 is the closing indent.
+     * Runs [press] and, where it leaves a line whose indent it changed left of [heredoc]'s closing indent, moves every
+     * line whose indent it changed right by one amount: the closing indent where that leaves each of them left of the
+     * column it was in, with tab stops every [tabSize], and otherwise what brings the leftmost to it. Markdown's list
+     * unindent writes through the window, whose column 0 is the host's, while a `.md` file's column 0 is the closing
+     * indent; the platform's smart Backspace can write a column of the host's own.
      */
-    private fun keepingTheFloor(project: Project, host: Editor, caret: Caret, press: () -> Unit) {
+    private fun keepingTheFloor(host: Editor, caret: Caret, heredoc: HeredocLiteral, tabSize: Int, press: () -> Unit) {
         val document = host.document
         val recorded = RecordedPress(document)
 
         recorded.run(press)
 
         val changed = recorded.linesWithChangedIndent()
-        val documentation = documentationLeftOfItsClosingIndent(project, host, changed) ?: return
-        val shift = " ".repeat(closingIndent(documentation))
+
+        if (changed.none { isLeftOfClosingIndent(document, document.getLineStartOffset(it)) { heredoc } }) return
+
+        val closing = closingIndent(heredoc)
+        val leftmost = changed.minOf { recorded.indent(it).length }
+        val byClosing = " ".repeat(closing)
+        val staysLeft = changed.all {
+            indentColumns(byClosing + recorded.indent(it), tabSize) < indentColumns(recorded.indentBefore(it), tabSize)
+        }
+        val shift = if (staysLeft) byClosing else " ".repeat(closing - leftmost)
         val caretLine = document.getLineNumber(caret.offset)
         val fromCaretToLineEnd = document.getLineEndOffset(caretLine) - caret.offset
 

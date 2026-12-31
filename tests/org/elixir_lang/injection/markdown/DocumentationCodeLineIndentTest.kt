@@ -13,6 +13,7 @@ import com.intellij.psi.impl.source.tree.injected.InjectedLanguageEditorUtil
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture
 import org.elixir_lang.ElixirFileType
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.injection.visible
 import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.plugins.markdown.lang.parser.MarkdownParserManager
 
@@ -273,7 +274,7 @@ private fun region(text: String): String {
     val close = lines.indexOfLast { it.replace(MARKERS, "").trim() == "\"\"\"" }
     val shown = if (open !in 0..close) text else lines.subList(open + 1, close + 1).joinToString("\n")
 
-    return shown.replace(' ', '·').replace("\n", "⏎").replace("\t", "->")
+    return visible(shown)
 }
 
 private val MARKERS = Regex("<caret>|</?selection>")

@@ -1,0 +1,459 @@
+=== ~H"
+defmodule T do
+  def f, do: ~H"abc"▮
+end
+
+=== ~H'
+defmodule T do
+  def f, do: ~H'abc'▮
+end
+
+=== ~H(
+defmodule T do
+  def f, do: ~H(abc)▮
+end
+
+=== ~H[
+defmodule T do
+  def f, do: ~H[abc]▮
+end
+
+=== ~H{
+defmodule T do
+  def f, do: ~H{abc}▮
+end
+
+=== ~H<
+defmodule T do
+  def f, do: ~H<abc>▮>
+end
+
+=== ~H/
+defmodule T do
+  def f, do: ~H/abc/▮/
+end
+
+=== ~H|
+defmodule T do
+  def f, do: ~H|abc|▮|
+end
+
+=== ~H" typed by hand
+defmodule T do
+  def f, do: ~H"▮"
+end
+
+=== ~H, " in the heredoc, closing indent 0, a·▮
+defmodule T do
+  def f(assigns) do
+    ~H"""
+a "▮
+"""
+  end
+end
+
+=== ~H, " in the heredoc, closing indent 2, a·▮
+defmodule T do
+  def f(assigns) do
+    ~H"""
+  a "▮
+  """
+  end
+end
+
+=== ~H, " in the heredoc, closing indent 4, a·▮
+defmodule T do
+  def f(assigns) do
+    ~H"""
+    a "▮
+    """
+  end
+end
+
+=== ~H, " in the heredoc, closing indent 0, a·"▮"
+defmodule T do
+  def f(assigns) do
+    ~H"""
+a ""▮"
+"""
+  end
+end
+
+=== ~H, " in the heredoc, closing indent 2, a·"▮"
+defmodule T do
+  def f(assigns) do
+    ~H"""
+  a ""▮"
+  """
+  end
+end
+
+=== ~H, " in the heredoc, closing indent 4, a·"▮"
+defmodule T do
+  def f(assigns) do
+    ~H"""
+    a ""▮"
+    """
+  end
+end
+
+=== ~H, ' in the heredoc, closing indent 0, a·▮
+defmodule T do
+  def f(assigns) do
+    ~H"""
+a '▮
+"""
+  end
+end
+
+=== ~H, ' in the heredoc, closing indent 2, a·▮
+defmodule T do
+  def f(assigns) do
+    ~H"""
+  a '▮
+  """
+  end
+end
+
+=== ~H, ' in the heredoc, closing indent 4, a·▮
+defmodule T do
+  def f(assigns) do
+    ~H"""
+    a '▮
+    """
+  end
+end
+
+=== ~H, ' in the heredoc, closing indent 0, a·'▮'
+defmodule T do
+  def f(assigns) do
+    ~H"""
+a ''▮'
+"""
+  end
+end
+
+=== ~H, ' in the heredoc, closing indent 2, a·'▮'
+defmodule T do
+  def f(assigns) do
+    ~H"""
+  a ''▮'
+  """
+  end
+end
+
+=== ~H, ' in the heredoc, closing indent 4, a·'▮'
+defmodule T do
+  def f(assigns) do
+    ~H"""
+    a ''▮'
+    """
+  end
+end
+
+=== ~E"
+defmodule T do
+  def f, do: ~E"abc"▮
+end
+
+=== ~E'
+defmodule T do
+  def f, do: ~E'abc'▮
+end
+
+=== ~E(
+defmodule T do
+  def f, do: ~E(abc)▮
+end
+
+=== ~E[
+defmodule T do
+  def f, do: ~E[abc]▮
+end
+
+=== ~E{
+defmodule T do
+  def f, do: ~E{abc}▮
+end
+
+=== ~E<
+defmodule T do
+  def f, do: ~E<abc>▮>
+end
+
+=== ~E/
+defmodule T do
+  def f, do: ~E/abc/▮/
+end
+
+=== ~E|
+defmodule T do
+  def f, do: ~E|abc|▮|
+end
+
+=== ~E" typed by hand
+defmodule T do
+  def f, do: ~E"▮"
+end
+
+=== ~E, " in the heredoc, closing indent 0, a·▮
+defmodule T do
+  def f(assigns) do
+    ~E"""
+a "▮
+"""
+  end
+end
+
+=== ~E, " in the heredoc, closing indent 2, a·▮
+defmodule T do
+  def f(assigns) do
+    ~E"""
+  a "▮
+  """
+  end
+end
+
+=== ~E, " in the heredoc, closing indent 4, a·▮
+defmodule T do
+  def f(assigns) do
+    ~E"""
+    a "▮
+    """
+  end
+end
+
+=== ~E, " in the heredoc, closing indent 0, a·"▮"
+defmodule T do
+  def f(assigns) do
+    ~E"""
+a ""▮"
+"""
+  end
+end
+
+=== ~E, " in the heredoc, closing indent 2, a·"▮"
+defmodule T do
+  def f(assigns) do
+    ~E"""
+  a ""▮"
+  """
+  end
+end
+
+=== ~E, " in the heredoc, closing indent 4, a·"▮"
+defmodule T do
+  def f(assigns) do
+    ~E"""
+    a ""▮"
+    """
+  end
+end
+
+=== ~E, ' in the heredoc, closing indent 0, a·▮
+defmodule T do
+  def f(assigns) do
+    ~E"""
+a '▮
+"""
+  end
+end
+
+=== ~E, ' in the heredoc, closing indent 2, a·▮
+defmodule T do
+  def f(assigns) do
+    ~E"""
+  a '▮
+  """
+  end
+end
+
+=== ~E, ' in the heredoc, closing indent 4, a·▮
+defmodule T do
+  def f(assigns) do
+    ~E"""
+    a '▮
+    """
+  end
+end
+
+=== ~E, ' in the heredoc, closing indent 0, a·'▮'
+defmodule T do
+  def f(assigns) do
+    ~E"""
+a ''▮'
+"""
+  end
+end
+
+=== ~E, ' in the heredoc, closing indent 2, a·'▮'
+defmodule T do
+  def f(assigns) do
+    ~E"""
+  a ''▮'
+  """
+  end
+end
+
+=== ~E, ' in the heredoc, closing indent 4, a·'▮'
+defmodule T do
+  def f(assigns) do
+    ~E"""
+    a ''▮'
+    """
+  end
+end
+
+=== ~L"
+defmodule T do
+  def f, do: ~L"abc"▮
+end
+
+=== ~L'
+defmodule T do
+  def f, do: ~L'abc'▮
+end
+
+=== ~L(
+defmodule T do
+  def f, do: ~L(abc)▮
+end
+
+=== ~L[
+defmodule T do
+  def f, do: ~L[abc]▮
+end
+
+=== ~L{
+defmodule T do
+  def f, do: ~L{abc}▮
+end
+
+=== ~L<
+defmodule T do
+  def f, do: ~L<abc>▮>
+end
+
+=== ~L/
+defmodule T do
+  def f, do: ~L/abc/▮/
+end
+
+=== ~L|
+defmodule T do
+  def f, do: ~L|abc|▮|
+end
+
+=== ~L" typed by hand
+defmodule T do
+  def f, do: ~L"▮"
+end
+
+=== ~L, " in the heredoc, closing indent 0, a·▮
+defmodule T do
+  def f(assigns) do
+    ~L"""
+a "▮
+"""
+  end
+end
+
+=== ~L, " in the heredoc, closing indent 2, a·▮
+defmodule T do
+  def f(assigns) do
+    ~L"""
+  a "▮
+  """
+  end
+end
+
+=== ~L, " in the heredoc, closing indent 4, a·▮
+defmodule T do
+  def f(assigns) do
+    ~L"""
+    a "▮
+    """
+  end
+end
+
+=== ~L, " in the heredoc, closing indent 0, a·"▮"
+defmodule T do
+  def f(assigns) do
+    ~L"""
+a ""▮"
+"""
+  end
+end
+
+=== ~L, " in the heredoc, closing indent 2, a·"▮"
+defmodule T do
+  def f(assigns) do
+    ~L"""
+  a ""▮"
+  """
+  end
+end
+
+=== ~L, " in the heredoc, closing indent 4, a·"▮"
+defmodule T do
+  def f(assigns) do
+    ~L"""
+    a ""▮"
+    """
+  end
+end
+
+=== ~L, ' in the heredoc, closing indent 0, a·▮
+defmodule T do
+  def f(assigns) do
+    ~L"""
+a '▮
+"""
+  end
+end
+
+=== ~L, ' in the heredoc, closing indent 2, a·▮
+defmodule T do
+  def f(assigns) do
+    ~L"""
+  a '▮
+  """
+  end
+end
+
+=== ~L, ' in the heredoc, closing indent 4, a·▮
+defmodule T do
+  def f(assigns) do
+    ~L"""
+    a '▮
+    """
+  end
+end
+
+=== ~L, ' in the heredoc, closing indent 0, a·'▮'
+defmodule T do
+  def f(assigns) do
+    ~L"""
+a ''▮'
+"""
+  end
+end
+
+=== ~L, ' in the heredoc, closing indent 2, a·'▮'
+defmodule T do
+  def f(assigns) do
+    ~L"""
+  a ''▮'
+  """
+  end
+end
+
+=== ~L, ' in the heredoc, closing indent 4, a·'▮'
+defmodule T do
+  def f(assigns) do
+    ~L"""
+    a ''▮'
+    """
+  end
+end
+

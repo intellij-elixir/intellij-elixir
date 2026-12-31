@@ -120,7 +120,7 @@ private const val TAB_WIDTH = 4
 private fun advance(column: Int, char: Char): Int =
     if (char == '\t') column + TAB_WIDTH - column % TAB_WIDTH else column + 1
 
-private fun columns(text: CharSequence): Int = text.fold(0, ::advance)
+internal fun columns(text: CharSequence): Int = text.fold(0, ::advance)
 
 /**
  * The offset in [text] where Markdown column [column] begins: that of the character a tab reaching past it starts at,
@@ -138,6 +138,20 @@ private fun offsetAtColumn(text: String, column: Int): Int? {
     }
 
     return text.length.takeIf { current >= column }
+}
+
+/**
+ * The column a list item's text starts at, as CommonMark counts it: past its marker, which ends at [markerEnd] of [line],
+ * and 1 to 4 columns of blanks, or 1 after more of them or where no text follows. [line] is without the heredoc's
+ * indentation, as tab stops count from the text's column 0.
+ */
+internal fun listContentColumn(line: CharSequence, markerEnd: Int): Int {
+    val markerColumn = columns(line.subSequence(0, markerEnd))
+    val textStart = CharArrayUtil.shiftForward(line, markerEnd, " \t")
+    val gap = columns(line.subSequence(0, textStart)) - markerColumn
+    val hasText = textStart < line.length && line[textStart] != '\n'
+
+    return markerColumn + if (hasText && gap <= CODE_BLOCK_INDENT_LENGTH) gap else 1
 }
 
 /** A list item of the Markdown being classified: [indent] is its marker's column and [contentIndent] the column after it. */
@@ -240,7 +254,9 @@ private fun computeClassifiedLines(documentation: HeredocLiteral): List<Classifi
             // A new item is nested in the items whose content it is indented to, and a sibling of the others
             closeItemsPast(listIndent)
 
-            items.add(ListItem(listIndent, listIndent + listStartMatcher.group("marker").length + 1))
+            val contentIndent = listContentColumn(lineMarkdownText, listStartMatcher.end("marker"))
+
+            items.add(ListItem(listIndent, contentIndent))
             inListCode = false
 
             addWhole(whole, LineKind.LIST_START)

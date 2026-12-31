@@ -12,18 +12,23 @@ import com.intellij.psi.impl.source.codeStyle.lineIndent.FormatterBasedLineInden
 import com.intellij.psi.impl.source.tree.injected.InjectedLanguageEditorUtil
 import com.intellij.util.DocumentUtil
 import org.elixir_lang.ElixirLanguage
+import org.elixir_lang.injection.templateLineIndent
 
 /**
  * Elixir's line indent, which goes through [platformIndent] on a line a documentation heredoc's closing indent binds.
  * The host editor's Enter asks Elixir's provider, not the injected Markdown's. A line of documentation's Elixir is
- * indented at [codeLineHostColumn], in host columns.
+ * indented at [codeLineHostColumn], in host columns, and a template sigil's at [templateLineIndent].
  */
 internal class DocumentationHostLineIndentProvider : FormatterBasedLineIndentProvider() {
     override fun getLineIndent(project: Project, editor: Editor, language: Language?, offset: Int): String? {
         val window = editor.document as? DocumentWindow
 
-        if (window != null && isDocumentationsElixir(project, window)) {
-            return hostIndentInWindow(project, editor, window, language, offset)
+        if (window != null) {
+            if (isDocumentationsElixir(project, window)) {
+                return hostIndentInWindow(project, editor, window, language, offset)
+            }
+        } else {
+            templateLineIndent(project, editor, offset)?.let { return it }
         }
 
         // The host editor formats nothing, so the closing stands where it is
@@ -81,13 +86,18 @@ internal class DocumentationHostLineIndentProvider : FormatterBasedLineIndentPro
     }
 
     /**
-     * [codeLineHostColumn]'s host column, where the closing stands, for the documentation heredoc line holding
-     * [hostOffset] of [hostEditor], read as [windowLine] when the edit has taken that line out of its code block.
+     * [codeLineHostColumn]'s host column, where the closing stands, for the documentation line at [hostOffset] of
+     * [hostEditor], read as [windowLine] when the edit has taken that line out of its code block.
      */
     private fun codeLineIndent(project: Project, hostEditor: Editor, hostOffset: Int, windowLine: WindowLine? = null): String? {
         val documentation = documentationHeredocAt(project, hostEditor, hostOffset) ?: return null
-        val line = documentation.heredocLineList.indexOfFirst { it.textRange.contains(hostOffset) }
-        if (line < 0) return null
+        // A code block's window line can start after an interpolation's `}`, on a document line that starts no heredoc line
+        val found = if (windowLine == null) {
+            heredocLineAt(documentation, hostEditor.document, hostOffset)
+        } else {
+            heredocLineHolding(documentation, hostOffset)
+        }
+        val line = found ?: return null
         val column = codeLineHostColumn(documentation, line, window = windowLine) ?: return null
 
         return " ".repeat(closingIndent(documentation) + column)
