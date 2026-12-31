@@ -230,6 +230,49 @@ class CaretDummyCompletionTest : ExpanderSettingTestCase() {
     fun testAfterANumbersExclamationMarkNothingIsOfferedWithTheExpanderOn() =
         withTheExpanderOn(::assertAfterANumbersExclamationMarkNothingIsOffered)
 
+    fun testAfterAPairNoNameThatCannotStandThereIsOffered() = assertNamesOffered(AFTER_A_PAIR, emptyList())
+
+    fun testAfterAPairNoNameThatCannotStandThereIsOfferedWithTheExpanderOn() =
+        withTheExpanderOn { assertNamesOffered(AFTER_A_PAIR, emptyList()) }
+
+    fun testWhereACommaIsNotAPairsNamesAreOffered() = assertNamesOffered(NOT_AFTER_A_PAIR, listOf("abc1", "abv"))
+
+    fun testWhereACommaIsNotAPairsNamesAreOfferedWithTheExpanderOn() =
+        withTheExpanderOn { assertNamesOffered(NOT_AFTER_A_PAIR, listOf("abc1", "abv")) }
+
+    fun testAKeyConfigReadsAfterAPairIsWrittenWithItsColon() = assertConfigKeyWritten()
+
+    fun testAKeyConfigReadsAfterAPairIsWrittenWithItsColonWithTheExpanderOn() = withTheExpanderOn(::assertConfigKeyWritten)
+
+    /** At each of [expressions], of the function `abc1` and the variable `abv`, those [expected] are offered. */
+    private fun assertNamesOffered(expressions: List<String>, expected: List<String>) =
+        assertEquals(
+            expressions.joinToString("\n") { "$it => $expected" },
+            expressions.joinToString("\n") { expression ->
+                configure("  def abc1(x), do: x\n  def f(abv, m, x) do\n    $expression\n  end")
+
+                "$expression => ${myFixture.shownLookupStrings().filter { it == "abc1" || it == "abv" }.distinct().sorted()}"
+            },
+        )
+
+    private fun assertConfigKeyWritten() {
+        myFixture.addFileToProject(
+            "lib/shop.ex",
+            "defmodule Shop do\n  def a, do: Application.get_env(:shop, :retries)\n" +
+                "  def b, do: Application.get_env(:shop, :region)\nend\n"
+        )
+        assertConfigKeyWritten("a: 1, re<caret>", "a: 1, region: ")
+        assertConfigKeyWritten("a: 1, re<caret>: 2", "a: 1, region: 2")
+    }
+
+    private fun assertConfigKeyWritten(typed: String, written: String) {
+        myFixture.configureByText("config.exs", "import Config\n\nconfig :shop, $typed\n")
+        assertContainsElements(myFixture.shownLookupStrings(), "retries", "region")
+        myFixture.chooseItem(null, "region")
+
+        assertEquals("import Config\n\nconfig :shop, $written\n", myFixture.editor.document.text)
+    }
+
     private fun assertBeforeADefinitionsNameNoModuleNameIsOffered() {
         configure("  def <caret>f(x), do: x")
 
@@ -397,6 +440,73 @@ class CaretDummyCompletionTest : ExpanderSettingTestCase() {
     }
 
     private companion object {
+        /** Where only another pair can stand. */
+        val AFTER_A_PAIR = listOf(
+            "foo(a: 1, ab<caret>)",
+            "foo(a: 1, <caret>)",
+            "[a: 1, ab<caret>]",
+            "[a: 1, <caret>]",
+            "{:x, a: 1, ab<caret>}",
+            "{:x, a: 1, <caret>}",
+            "%{a: 1, ab<caret>}",
+            "%{a: 1, <caret>}",
+            "%{m | a: 1, ab<caret>}",
+            "foo a: 1, ab<caret>",
+            "foo a: 1, <caret>",
+            "foo a: 1,\n      ab<caret>",
+            "foo.(a: 1, ab<caret>)",
+            "m[a: 1, ab<caret>]",
+            "x |> foo(a: 1, ab<caret>)",
+            "foo(a: 1, b: 2, ab<caret>)",
+            "foo(a: 1, ab<caret>, b: 2)",
+            "if x, do: 1, ab<caret>",
+            "foo a: bar(2), ab<caret>",
+            "foo a: bar - 1, ab<caret>",
+            "foo a: bar[1], ab<caret>",
+            "foo a: Mod.bar, ab<caret>",
+            "foo a: not x, ab<caret>",
+            "foo a: x not in m, ab<caret>",
+            "foo a: bar.(1), ab<caret>",
+            "foo a: bar b: 1, ab<caret>",
+            "foo a: bar 1, b: 2, ab<caret>",
+            "foo a: bar b: baz(1), ab<caret>",
+            "foo a: bar b: baz c: 1, ab<caret>",
+            "foo a: x when x, ab<caret>",
+            "foo a: (bar 2), ab<caret>",
+            "foo a: fn -> 1 end, ab<caret>",
+            "foo(a: fn x, y -> x end, ab<caret>)",
+            "foo(a: \"x, y\", ab<caret>)",
+        )
+
+        /** Where the `,` is another call's, or follows no pair, so any argument can stand. */
+        val NOT_AFTER_A_PAIR = listOf(
+            "foo(a: ab<caret>",
+            "foo(1, ab<caret>)",
+            "foo a: bar 2, ab<caret>",
+            "foo a: bar -1, ab<caret>",
+            "foo a: bar [1], ab<caret>",
+            "foo a: bar !x, ab<caret>",
+            "foo a: bar not x, ab<caret>",
+            "foo a: bar ^x, ab<caret>",
+            "foo a: bar &1, ab<caret>",
+            "foo a: bar @x, ab<caret>",
+            "foo a: bar {1}, ab<caret>",
+            "foo a: Mod.bar 2, ab<caret>",
+            "foo a: m.bar 2, ab<caret>",
+            "foo a: :lists.seq 1, ab<caret>",
+            "foo a: @bar 2, ab<caret>",
+            "foo a: x |> bar 1, ab<caret>",
+            "foo a: 1 + bar 2, ab<caret>",
+            "foo a: not bar 2, ab<caret>",
+            "foo a: x = bar 2, ab<caret>",
+            "foo a: bar b: baz 1, ab<caret>",
+            "foo a: bar 1, b: baz 2, ab<caret>",
+            "foo a: bar b: 1, c: baz 1, ab<caret>",
+            "foo(a: fn -> bar 1, ab<caret> end)",
+            "foo(a: 1)\n    ab<caret>",
+            "foo a: 1\n    ab<caret>",
+        )
+
         const val STRUCT_BRACES = "  def f, do: %UniqueStruct{<caret>}"
         const val STRUCT_BRACES_ON_THEIR_OWN_LINE = "  def f do\n    %UniqueStruct{\n      <caret>\n    }\n  end"
         const val STRUCT_BRACES_AFTER_A_PAIR = "  def f do\n    %UniqueStruct{a: 1,\n      <caret>}\n  end"

@@ -19,7 +19,9 @@ import org.elixir_lang.code_insight.completion.StructBraces
 import org.elixir_lang.code_insight.completion.atomAt
 import org.elixir_lang.code_insight.completion.atomNameAt
 import org.elixir_lang.code_insight.completion.contentAt
+import org.elixir_lang.code_insight.completion.onlyPairFollows
 import org.elixir_lang.model.psi.config.Set
+import org.elixir_lang.parser.ElixirParserUtil.GROUP_CLOSERS
 import org.elixir_lang.parser.isDecimalDigit
 import org.elixir_lang.psi.ElixirBracketArguments
 import org.elixir_lang.psi.ElixirCharToken
@@ -98,8 +100,11 @@ private fun dummy(file: PsiFile, caret: Int, context: CaretContext): String {
 
         is CaretContext.Struct -> ALIAS
 
-        CaretContext.Expr ->
-            if (aloneInMapBraces(file, caret) || StructBraces.at(before)?.let { it.struct != null && it.startsKey } == true) ALIAS else NAME
+        CaretContext.Expr -> when {
+            aloneInMapBraces(file, caret) || StructBraces.at(before)?.let { it.struct != null && it.startsKey } == true -> ALIAS
+            takesOnlyPair(file, before, caret) -> KEY
+            else -> NAME
+        }
 
         is CaretContext.Dot -> when {
             // An operator after the dot is already the member's name, as in `&Kernel.+/2`.
@@ -110,11 +115,16 @@ private fun dummy(file: PsiFile, caret: Int, context: CaretContext): String {
             else -> NAME
         }
 
-        is CaretContext.LocalOrVar -> when {
-            CaretContext.whole(context.hint) -> NOTHING
-            // The braces don't parse around the name; as a key, the copy parses them.
-            StructBraces.at(CaretContext.leafBefore(file, caret - context.hint.length))?.let { it.struct == null } == true -> KEY
-            else -> NAME
+        is CaretContext.LocalOrVar -> {
+            val beforeName = CaretContext.leafBefore(file, caret - context.hint.length)
+
+            when {
+                CaretContext.whole(context.hint) -> NOTHING
+                // The braces don't parse around the name; as a key, the copy parses them.
+                StructBraces.at(beforeName)?.let { it.struct == null } == true -> KEY
+                takesOnlyPair(file, beforeName, caret) -> KEY
+                else -> NAME
+            }
         }
 
         is CaretContext.UnquotedAtom -> if (context.hint.isEmpty()) dummyAfterColon(file, before, caret) else NAME
@@ -220,6 +230,24 @@ private fun dummyAfterColon(file: PsiFile, before: PsiElement?, caret: Int): Str
     val atom = atomAt(file.findElementAt(caret))
 
     return if (atom == null || atom.textRange.startOffset >= caret) NAME else NOTHING
+}
+
+/**
+ * Whether the name at [caret], just after [before], can only be a pair's key and is the last of its pairs' code, so a pair
+ * there leaves what follows as it parses.
+ */
+private fun takesOnlyPair(file: PsiFile, before: PsiElement?, caret: Int): Boolean =
+    endsPairs(file, caret) && onlyPairFollows(before)
+
+/** Whether what follows [caret] on its line is nothing, a comment, a `,`, a `do`, or the close of what holds the caret. */
+private fun endsPairs(file: PsiFile, caret: Int): Boolean {
+    val text = file.viewProvider.contents
+    val next = spaces(text, caret)
+
+    return when (text.getOrNull(next)) {
+        null, '\n', '#' -> true
+        else -> file.findElementAt(next).elementType.let { it == ElixirTypes.COMMA || it == ElixirTypes.DO || it in GROUP_CLOSERS }
+    }
 }
 
 /** Whether the caret is all a map's braces hold, but for what the lexer reads as white space and comments. */

@@ -6,13 +6,16 @@ import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementBuilder
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiWhiteSpace
 import com.intellij.psi.tree.IElementType
 import com.intellij.psi.tree.TokenSet
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.elementType
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.annotator.endsLine
+import org.elixir_lang.annotator.hasNewlineBetween
 import org.elixir_lang.annotator.isCode
+import org.elixir_lang.annotator.leavesBackFrom
 import org.elixir_lang.annotator.nextCodeLeaf
 import org.elixir_lang.annotator.previousCodeLeaf
 import org.elixir_lang.code.InspectAtom
@@ -22,8 +25,11 @@ import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.StructField
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.language_level.ElixirLanguageLevel
+import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.parser.ElixirParserUtil.GROUP_CLOSERS
 import org.elixir_lang.parser.ElixirParserUtil.GROUP_OPENERS
+import org.elixir_lang.parser.isFollowedByIn
+import org.elixir_lang.parser.isFollowedBySignedArgument
 import org.elixir_lang.psi.ElixirAlias
 import org.elixir_lang.psi.ElixirDoBlock
 import org.elixir_lang.psi.ElixirKeywordKey
@@ -69,41 +75,99 @@ internal class StructBraces(val struct: ElixirStructOperation?, private val writ
          * whole, its lines and commas its own.
          */
         fun at(before: PsiElement?): StructBraces? {
-            if (before == null) return null
-            val written = mutableListOf<PsiElement>()
-            var depth = 0
-            var leaf: PsiElement? = before
+            val code = codeBefore(before)
+            val opening = code.opening?.takeIf { it.elementType == ElixirTypes.OPENING_CURLY } ?: return null
+            val struct = openedStruct(opening)
 
-            while (leaf != null) {
-                val whole = PsiTreeUtil.getParentOfType(leaf, Quote::class.java, Sigil::class.java) ?: doCall(leaf)
-
-                if (whole != null && !PsiTreeUtil.isAncestor(whole, before, false)) {
-                    if (depth == 0) written.add(whole)
-                    leaf = PsiTreeUtil.prevLeaf(whole)
-                    continue
-                }
-
-                val type = bracket(leaf)
-                if (depth == 0) {
-                    if (type in GROUP_OPENERS) {
-                        if (type != ElixirTypes.OPENING_CURLY) return null
-                        val struct = openedStruct(leaf)
-
-                        return if (struct != null || aliasStructOpening(leaf)) StructBraces(struct, written) else null
-                    }
-                    if (endsLine(leaf) && !continuesLine(leaf)) return null
-                    // A blank fragment is a quote's own text.
-                    if (isCode(leaf) || leaf.elementType == ElixirTypes.FRAGMENT) written.add(leaf)
-                }
-                if (type in GROUP_CLOSERS) depth++ else if (type in GROUP_OPENERS) depth--
-
-                leaf = PsiTreeUtil.prevLeaf(leaf)
-            }
-
-            return null
+            return if (struct != null || aliasStructOpening(opening)) StructBraces(struct, code.written) else null
         }
     }
 }
+
+/**
+ * The code before a caret.
+ *
+ * @property opening what opens the nearest bracket open there; `null` where the statement starts nearer
+ * @property written the code outside any bracket since then, as [StructBraces] has it
+ */
+private class CodeBefore(val opening: PsiElement?, val written: List<PsiElement>)
+
+/** The [CodeBefore] the caret just after [before], read as [StructBraces.at] says. */
+private fun codeBefore(before: PsiElement?): CodeBefore {
+    val written = mutableListOf<PsiElement>()
+    var depth = 0
+    var leaf = before
+
+    while (leaf != null) {
+        val whole = PsiTreeUtil.getParentOfType(leaf, Quote::class.java, Sigil::class.java) ?: doCall(leaf)
+
+        if (whole != null && !PsiTreeUtil.isAncestor(whole, before!!, false)) {
+            if (depth == 0) written.add(whole)
+            leaf = PsiTreeUtil.prevLeaf(whole)
+            continue
+        }
+
+        val type = bracket(leaf)
+        if (depth == 0) {
+            if (type in GROUP_OPENERS) return CodeBefore(leaf, written)
+            if (endsLine(leaf) && !continuesLine(leaf)) break
+            // A blank fragment is a quote's own text.
+            if (isCode(leaf) || leaf.elementType == ElixirTypes.FRAGMENT) written.add(leaf)
+        }
+        if (type in GROUP_CLOSERS) depth++ else if (type in GROUP_OPENERS) depth--
+
+        leaf = PsiTreeUtil.prevLeaf(leaf)
+    }
+
+    return CodeBefore(null, written)
+}
+
+/**
+ * Whether Elixir takes only a keyword pair just after [before]: it is the `,` after a pair, and not one that parts the
+ * arguments of a call without parentheses in the pair's value, as in `a: foo 1, `.
+ */
+@RequiresReadLock
+internal fun onlyPairFollows(before: PsiElement?): Boolean {
+    if (leavesBackFrom(before).firstOrNull(::isCode).elementType != ElixirTypes.COMMA) return false
+    val last = codeBefore(before).written.drop(1).takeWhile { it.elementType != ElixirTypes.COMMA }
+    val colon = last.indexOfFirst { it.elementType == ElixirTypes.KEYWORD_PAIR_COLON }
+
+    return colon != -1 && last.take(colon).none(::takesArguments)
+}
+
+/**
+ * Whether [leaf] is a name that takes what follows it on its line as its arguments, without parentheses, as Elixir's
+ * tokenizer reads it: past a space, and no operator between two operands, close or `,`.
+ */
+private fun takesArguments(leaf: PsiElement): Boolean {
+    if (leaf.elementType != ElixirTypes.IDENTIFIER_TOKEN || PsiTreeUtil.nextLeaf(leaf, true) !is PsiWhiteSpace) return false
+    val next = nextCodeLeaf(leaf)?.takeUnless { hasNewlineBetween(leaf, it) } ?: return false
+    val text = next.text
+    val file = leaf.containingFile
+    val level = { ElixirLanguageLevelResolver.languageLevelFor(file) }
+
+    return when {
+        next.elementType in ENDS_ARGUMENTS || next.elementType in GROUP_CLOSERS -> false
+        text == "+" || text == "-" ->
+            isFollowedBySignedArgument(file.viewProvider.contents, leaf.textRange.endOffset, level())
+        next.elementType == ElixirTypes.NOT_OPERATOR ->
+            !isFollowedByIn(file.viewProvider.contents, next.textRange.endOffset, level())
+        else -> !InspectAtom.isBinaryOperator(text, level)
+    }
+}
+
+/** What ends a call's arguments, or stands where none have started. */
+private val ENDS_ARGUMENTS = TokenSet.create(
+    ElixirTypes.AFTER,
+    ElixirTypes.ASSOCIATION_OPERATOR,
+    ElixirTypes.CATCH,
+    ElixirTypes.COMMA,
+    ElixirTypes.DO,
+    ElixirTypes.ELSE,
+    ElixirTypes.RESCUE,
+    ElixirTypes.SEMICOLON,
+    ElixirTypes.STAB_OPERATOR,
+)
 
 /** The fields of the struct [struct] writes, where its name is a module's and the source [feature] reads knows them. */
 @RequiresReadLock
@@ -204,7 +268,7 @@ private object KeywordKeyInsertHandler : InsertHandler<LookupElement> {
         QualifiedName.ATOM.handleInsert(context, item)
         val end = context.tailOffset
 
-        if (context.document.charsSequence.getOrNull(end) != ':') {
+        if (!endsBeforeColon(context.document.charsSequence, end)) {
             context.document.insertString(end, KEYWORD_KEY_TAIL)
             context.editor.caretModel.moveToOffset(end + KEYWORD_KEY_TAIL.length)
         }
@@ -212,6 +276,10 @@ private object KeywordKeyInsertHandler : InsertHandler<LookupElement> {
 }
 
 private const val KEYWORD_KEY_TAIL = ": "
+
+/** Whether the name [offset] is in, or just after, has a `:` after it in [text], so it is a key already. */
+internal fun endsBeforeColon(text: CharSequence, offset: Int): Boolean =
+    text.getOrNull(CaretContext.nameEnd(text, offset)) == ':'
 
 /**
  * Whether Elixir reads on past [newline], past what the lexer reads as white space and comments: the line before it
