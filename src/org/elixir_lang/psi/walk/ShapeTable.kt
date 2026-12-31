@@ -672,7 +672,7 @@ object ShapeTable {
             parameter = ParameterWalk.Bucket.STOP,
             unquote = UnquotedVariableWalk.Bucket.STOP,
             descent = VariableDescent.Bucket.CHILDREN_READING,
-            typeDescent = TypeDescent.Bucket.PARAMETER,
+            typeDescent = TypeDescent.Bucket.PASS,
             typeAscent = TypeAscent.Bucket.PARENT,
             destructure = Destructure.Bucket.OPAQUE,
             lowering = Lowering.Bucket.LITERAL,

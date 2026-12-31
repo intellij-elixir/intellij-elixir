@@ -239,6 +239,23 @@ class UnresolvableTypeTest : BeamLibraryTestCase() {
         eachExpanderSetting(testRootDisposable) { setting -> assertEmpty(setting, reports("@type a :: T.t()")) }
     }
 
+    /** A bare name in a `quote` is a variable, and hides no type. */
+    fun testATypeOfAUseAfterAVariableOfItsNameNotFlagged() {
+        myFixture.addFileToProject("q.ex", using("Q", "t = 1\n      t\n      @type t :: term"))
+
+        assertUsedTypeNotFlagged()
+    }
+
+    /** `t`, which `use Q` writes, isn't reported where its module names it, nor in the module that uses it. */
+    private fun assertUsedTypeNotFlagged() {
+        myFixture.addFileToProject("u.ex", "defmodule U do\n  use Q\nend\n")
+
+        eachExpanderSetting(testRootDisposable) { setting ->
+            assertEmpty(setting, reports("@type a :: U.t()"))
+            assertEmpty(setting, reports("use Q\n  @type a :: t()"))
+        }
+    }
+
     /** `_ =` before a `use` leaves the types it writes. */
     fun testATypeOfAUseWhoseValueIsMatchedNotFlagged() {
         myFixture.addFileToProject("q.ex", using("Q"))

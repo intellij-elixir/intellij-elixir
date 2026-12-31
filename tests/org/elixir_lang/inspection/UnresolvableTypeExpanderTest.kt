@@ -19,6 +19,7 @@ import org.elixir_lang.expander.TypeQualifierShapes.QUOTED_ALIAS_USING
 import org.elixir_lang.expander.TypeQualifierShapes.STOPS
 import org.elixir_lang.expander.TypeQualifierShapes.STRING_TYPES
 import org.elixir_lang.expander.TypeQualifierShapes.inBothArms
+import org.elixir_lang.expander.TypeQualifierShapes.using
 import org.elixir_lang.expander.addOtpErts
 import org.elixir_lang.expander.addOtpStdlib
 import org.elixir_lang.expander.attachSdkSources
@@ -202,6 +203,18 @@ class UnresolvableTypeExpanderTest : LegSdkFixtureTestCase() {
                 "lib/c.ex" to "defmodule C do\n  @type a :: T.t()\nend\n",
             ),
         )
+
+    /** A bare name in a `quote` is a variable, and hides no type. */
+    fun testATypeOfAUseAfterAVariableOfItsNameIsNotReported() =
+        assertUsedTypeNotReported("t = 1\n      t\n      @type t :: term")
+
+    /** `t`, which a `use` writes from [quoted], isn't reported where its module names it, nor in the module that uses it. */
+    private fun assertUsedTypeNotReported(quoted: String) {
+        caller(using("Q", quoted), "lib/q.ex")
+
+        assertEmpty(reports("lib/u.ex" to "defmodule U do\n  use Q\n  @type a :: t()\nend\n"))
+        assertEmpty(reports("lib/c.ex" to "defmodule C do\n  @type a :: U.t()\nend\n"))
+    }
 
     /** The inspection's reports in a module of [typespec]. */
     private fun reportsIn(typespec: String): List<String> = reports("lib/m.ex" to "defmodule M do\n  $typespec\nend\n")

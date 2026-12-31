@@ -49,7 +49,6 @@ import org.elixir_lang.errorreport.Logger
 import org.elixir_lang.expander.LexicalAliases
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.module.ModuleReference
-import org.elixir_lang.model.psi.type.TypeReference
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.Alias.aliasNameIntroducedBy
 import org.elixir_lang.psi.Alias.aliasTargetName
@@ -476,7 +475,6 @@ object LegacyWalkSource : CandidateSource {
             TypeMultiResolve.resolveResults(name, arity, false, modular)
                 .filter(ResolveResult::isValidResult)
                 .mapNotNull(ResolveResult::getElement)
-                .filter(TypeReference::declaresType)
                 .map { type -> TypeFound(definingModule(type, modular)?.let(ElixirModule::atom), name, arity, type) }
         }
 

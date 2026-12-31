@@ -1,6 +1,5 @@
 package org.elixir_lang.psi.scope
 
-import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiNamedElement
 import com.intellij.psi.ResolveState
 import com.intellij.psi.util.PsiTreeUtil
@@ -32,7 +31,6 @@ class UnhandledElementTest : PlatformTestCase() {
         val processor = object : Type() {
             override fun executeOnType(definition: AtUnqualifiedNoParenthesesCall<*>, state: ResolveState) = true
             override fun executeOnProtocol(protocol: Call, state: ResolveState) = true
-            override fun executeOnParameter(parameter: PsiElement, state: ResolveState) = true
             override fun keepProcessing() = true
             override fun execute(typeDefinition: BeamTypeDefinition, state: ResolveState) = true
         }

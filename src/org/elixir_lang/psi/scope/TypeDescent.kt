@@ -8,7 +8,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.walk.ShapeTable
 
 /**
- * The shapes the type resolver descends into looking for type definitions and type variables, for [Type.execute].
+ * The shapes the type resolver descends into looking for type definitions, for [Type.execute].
  * Each bucket names the overload that reads the shape and, in [Bucket.reads], the type that overload casts to,
  * `PsiElement` where it does not cast.
  */
@@ -16,10 +16,8 @@ object TypeDescent {
     enum class Bucket(val reads: Class<*>) {
         /** `@` typed on the line above an existing attribute: the attribute below is read. */
         AT_OPERATION(AtOperation::class.java),
-        /** A call decides by what it is: a type-spec attribute, a module, `use` or a type variable's bare name. */
+        /** A call decides by what it is: a type-spec attribute, a module or `use`. */
         CALL(Call::class.java),
-        /** The key of `when key: type` is a type variable. */
-        PARAMETER(PsiElement::class.java),
         /** A decompiled module: its type definitions are read when it encloses the entrance. */
         BEAM_MODULE(BeamModule::class.java),
         BEAM_TYPE_DEFINITION(BeamTypeDefinition::class.java),

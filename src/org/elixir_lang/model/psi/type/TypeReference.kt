@@ -11,13 +11,11 @@ import org.elixir_lang.declaration.CandidateSource
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.sourceFor
-import org.elixir_lang.psi.Protocol
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.scope.ancestorTypeSpec
 import org.elixir_lang.psi.scope.type.MultiResolve
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
-import org.elixir_lang.structure_view.element.Type as TypeElement
 
 @Suppress("UnstableApiUsage")
 class TypeReference(
@@ -75,12 +73,7 @@ class TypeReference(
          */
         @RequiresReadLock
         fun unqualifiedResolvesToType(call: Call): Boolean =
-            resolveUnqualified(call).filter(ResolveResult::isValidResult).any { declaresType(it.element) }
-
-        /** Whether [element], which the type walk found, declares the type and not a variable. */
-        @RequiresReadLock
-        fun declaresType(element: PsiElement?): Boolean =
-            element is BeamTypeDefinition || element is Call && (TypeElement.`is`(element) || Protocol.`is`(element))
+            resolveUnqualified(call).any(ResolveResult::isValidResult)
 
         /**
          * The type variables [call] names, of those the typespec around it declares ([TypeVariables]): one with no

@@ -27,7 +27,6 @@ abstract class Type : PsiScopeProcessor {
         when (TypeDescent.classify(element)) {
             TypeDescent.Bucket.AT_OPERATION -> execute(element as AtOperation, state)
             TypeDescent.Bucket.CALL -> execute(element as Call, state)
-            TypeDescent.Bucket.PARAMETER -> executeOnParameter(element, state)
             TypeDescent.Bucket.BEAM_MODULE -> execute(element as BeamModule, state)
             TypeDescent.Bucket.BEAM_TYPE_DEFINITION -> execute(element as BeamTypeDefinition, state)
             TypeDescent.Bucket.BEAM_CALL_DEFINITION, TypeDescent.Bucket.PASS, TypeDescent.Bucket.LEAF -> true
@@ -38,7 +37,6 @@ abstract class Type : PsiScopeProcessor {
 
     /** [protocol], whose body and `.beam` have been walked: `defprotocol` defines `t/0` where the body doesn't. */
     protected abstract fun executeOnProtocol(protocol: Call, state: ResolveState): Boolean
-    protected abstract fun executeOnParameter(parameter: PsiElement, state: ResolveState): Boolean
     protected abstract fun keepProcessing(): Boolean
 
     private fun execute(atNonNumericOperation: AtOperation, state: ResolveState): Boolean =
@@ -46,12 +44,9 @@ abstract class Type : PsiScopeProcessor {
 
     private fun execute(call: Call, state: ResolveState): Boolean =
         when (call) {
-            is UnqualifiedNoArgumentsCall<*> -> executeOnParameter(call, state)
             is AtUnqualifiedNoParenthesesCall<*> -> execute(call, state)
             else -> if (isModular(call) && call.isAncestor(state.get(ENTRANCE), false)) {
-                // A bare name written as a statement is a variable, never a type parameter.
-                val childCalls = modularChildCalls(call).filterNot { it is UnqualifiedNoArgumentsCall<*> }
-                val childCallsKeepProcessing = whileIn(childCalls) {
+                val childCallsKeepProcessing = whileIn(modularChildCalls(call)) {
                     execute(it, state)
                 }
 
