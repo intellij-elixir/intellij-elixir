@@ -122,6 +122,7 @@ import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.definition
+import org.elixir_lang.psi.isCalled
 import org.elixir_lang.psi.impl.MultipleAliasesMember
 import org.elixir_lang.psi.impl.call.CallImpl
 import org.elixir_lang.psi.impl.indexName
@@ -487,8 +488,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun called(at: At, use: Use.OfCall): List<Reached> {
         val call = use.entrance
         val name = (use as? Use.Named)?.name
-        // In a query, a bare name is a variable, unless it takes an argument, as `count` in `b.id |> count`.
-        val variable = call is UnqualifiedNoArgumentsCall<*> && use.arity == 0
+        // In a query, a bare name that isn't called is a variable.
+        val variable = call is UnqualifiedNoArgumentsCall<*> && !call.isCalled()
         if (ectoName(call) == null || name == null || variable) return calledInEnv(at, use)
 
         val reached = queryDefined(at, call, name, use.arity)

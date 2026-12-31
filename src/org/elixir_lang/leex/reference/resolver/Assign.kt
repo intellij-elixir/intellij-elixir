@@ -402,7 +402,7 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
                 }
             }
 
-            is UnqualifiedNoArgumentsCall<*> -> if (expression.resolvedFinalArity() == 0) {
+            is UnqualifiedNoArgumentsCall<*> -> if (!expression.isCalled()) {
                 // resolve as a variable
                 expression.reference?.let { reference ->
                     if (reference is PsiPolyVariantReference) {
