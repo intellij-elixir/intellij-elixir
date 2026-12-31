@@ -1,10 +1,14 @@
 package org.elixir_lang.tool_manager
 
 import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.components.service
 import com.intellij.openapi.progress.runBlockingMaybeCancellable
 import com.intellij.openapi.util.CheckedDisposable
+import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.PsiTestUtil
+import kotlinx.coroutines.CompletableJob
+import kotlinx.coroutines.job
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerSettingsState
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.reportedByTheFileWatcher
@@ -14,6 +18,7 @@ import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.INSTALL
 import org.elixir_lang.sdk.choice.scanAfter
 import org.elixir_lang.trust.untrusted
+import org.elixir_lang.util.ElixirCoroutineService
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
@@ -58,6 +63,18 @@ class ToolManagerSdkCheckerServiceTest : HeavyTestCase() {
         untrusted(project) {
             SdkFixtures.waitUntil("the cycle A's trigger was installed in has ended") { cycle?.isDisposed == true }
         }
+    }
+
+    /** A project can close while a scan is ending, here once the scan has disposed the trigger before. */
+    fun testDisposingTheServiceWhileAScanReplacesTheTriggerLeavesNone() {
+        val service = ToolManagerSdkCheckerService.getInstance(project)
+        val scopes = project.service<ElixirCoroutineService>().scope.coroutineContext.job.children.filter { it is CompletableJob }.toList()
+        Disposer.register(a.cycle!!) { Disposer.dispose(service) }
+
+        service.requestScan()
+
+        SdkFixtures.waitUntil("the scan has ended") { scopes.any { it.isCompleted } }
+        assertEquals(DISPOSE, a.triggers.lastOrNull())
     }
 
     fun testTrustingAConfigRunsItsToolManagerAndScans() {

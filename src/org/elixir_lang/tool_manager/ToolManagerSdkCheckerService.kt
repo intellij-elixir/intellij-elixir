@@ -216,9 +216,11 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
         newTriggerLifetime().also { triggerLifetime = it }
     }
 
-    /** A trigger lifetime that goes when this service does, at the latest. */
+    /** A trigger lifetime that goes when this service does, at the latest: disposed already where the service is. */
     private fun newTriggerLifetime(): CheckedDisposable =
-        Disposer.newCheckedDisposable(this, "ToolManagerSdkCheckerService.triggers")
+        Disposer.newCheckedDisposable("ToolManagerSdkCheckerService.triggers").also {
+            if (!Disposer.tryRegister(this, it)) Disposer.dispose(it)
+        }
 
     /**
      * Requests an immediate (debounced) scan.  Safe to call from any thread.
