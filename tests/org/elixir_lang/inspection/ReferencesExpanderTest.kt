@@ -18,6 +18,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.UNDEFINED_FUNCTION_H
 import org.elixir_lang.language_level.ElixirLanguageFeature.UNREQUIRED_MACRO_CALLED_AS_FUNCTION
 import org.elixir_lang.language_level.ElixirLanguageFeature.UNREQUIRED_MACRO_NAMED_IN_UNDEFINED_FUNCTION_HINT
 import org.elixir_lang.language_level.atLanguageLevel
+import org.elixir_lang.mix.sync.MixSyncTestHelpers.awaitMixDepsSyncs
 import org.elixir_lang.psi.QualifiableAlias
 import java.io.File
 
@@ -619,6 +620,56 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
             listOf("Mr2.gett(1, 2): $UNRESOLVED. Did you mean: get/2, get/3?"),
             reports("defmodule Caller do\n  def run, do: Mr2.gett(1, 2)\nend"),
         )
+    }
+
+    /** Elixir's answer is `1`: the module is there once the file's top has run, wherever its name's parent is. */
+    fun testACallOfAModuleItsOwnFileCreatesIsNotReported() {
+        myFixture.addFileToProject("lib/maker.ex", MAKER)
+        val creating = listOf(
+            "$CREATE\n\n",
+            "defmodule A do\n  $CREATE\nend\n\n",
+            "defmodule Gen do\nend\n\n$CREATE\n\n",
+            "Maker.defmock(Gen.Thing)\n\n",
+        )
+
+        assertEquals(emptyMap<String, List<String>>(), creating.associateWith { everyReport("$it$CALLS_THING") }.filterValues { it.isNotEmpty() })
+    }
+
+    fun testACallOfAModuleItsOwnFileCreatesUnderAnotherFilesModuleIsNotReported() {
+        myFixture.addFileToProject("lib/gen.ex", "defmodule Gen do\nend\n")
+
+        assertEmpty(everyReport("$CREATE\n\n$CALLS_THING"))
+    }
+
+    fun testACallOfAMockItsOwnFileDefinesIsReportedOnlyWhereTheMockSkipsTheCallback() {
+        myFixture.addFileToProject("lib/mox.ex", MOX)
+        val api = "defmodule Api do\n  @callback x() :: integer\n  @callback z() :: integer\n  @optional_callbacks z: 0\nend\n\n"
+        val calls = "defmodule B do\n  def y, do: {Gen.Thing.x(), Gen.Thing.z()}\nend"
+        val undefined = listOf("Gen.Thing.z(): $UNRESOLVED")
+        val expected = mapOf("" to emptyList(), ", skip_optional_callbacks: true" to undefined, ", skip_optional_callbacks: [z: 0]" to undefined)
+
+        assertEquals(expected, expected.mapValues { (skip, _) -> everyReport("${api}Mox.defmock(Gen.Thing, for: Api$skip)\n\n$calls") })
+    }
+
+    /** Also where the file's run assumed a read of the application's environment finds its key. */
+    fun testACallOfAModuleNearOneItsOwnFileCreatesIsReported() {
+        declareDemo()
+        val nothing = "$CREATE\n\n${CALLS_THING.replace("Thing", "Nothing")}"
+
+        assertEquals(
+            List(2) { listOf("Gen.Nothing.x(): $UNRESOLVED", "Gen.Nothing: $UNRESOLVED") },
+            listOf(nothing, "$ASSUMES\n$nothing").map(::everyReport),
+        )
+    }
+
+    /** `App.Router`'s callback creates `App.Router.Helpers`, in another file, whether or not the asker's own run assumed something. */
+    fun testACallOfAModuleAnotherFilesCallbackCreatesIsNotReported() {
+        declareDemo()
+        myFixture.addFileToProject("lib/routing.ex", ROUTING)
+        myFixture.addFileToProject("lib/router.ex", "defmodule App.Router do\n  use Routing\nend\n")
+        val calls = "defmodule B do\n  alias App.Router.Helpers, as: Routes\n  def y, do: Routes.x()\nend"
+
+        assertEquals(List(2) { emptyList<String>() }, listOf(calls, "$ASSUMES\n$calls").map(::everyReport))
     }
 
     /** The file's own run created the module, so what its callback defined is offered there. */
@@ -1234,6 +1285,15 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
     /** [reports] on the aliases in [text]. */
     private fun aliasReports(text: String): List<String> = reports(text, aliases = true)
 
+    /** Gives the project the dependency `:demo`, not compiled, whose sync changes roots, which highlighting doesn't allow. */
+    private fun declareDemo() {
+        myFixture.addFileToProject("deps/demo/README", "")
+        awaitMixDepsSyncs(project)
+    }
+
+    /** [reports] on the calls in [text], then on its aliases. */
+    private fun everyReport(text: String): List<String> = reports(text) + aliasReports(text)
+
     /** [body], one statement a line, in a `quote` that the macro `m` of [module], taking [parameters], returns. */
     private fun inQuote(body: String, module: String = "Caller", parameters: String = ""): String =
         "defmodule $module do\n  defmacro m$parameters do\n    quote do\n      ${body.replace("\n", "\n      ")}\n    end\n  end\nend"
@@ -1257,7 +1317,146 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
     private companion object {
         /** A macro whose output the expander can't tell, so a call of it is opaque. */
         const val OPAQUE = "defmodule Opaque do\n  defmacro m, do: Code.string_to_quoted!(System.get_env(\"OPAQUE\") || \"nil\")\nend\n"
+        const val CREATE = "Module.create(Gen.Thing, quote(do: def(x, do: 1)), Macro.Env.location(__ENV__))"
+        const val CALLS_THING = "defmodule B do\n  def y, do: Gen.Thing.x()\nend"
+        const val MAKER = "defmodule Maker do\n  def defmock(name) do\n    " +
+            "Module.create(name, quote(do: def(x, do: 1)), Macro.Env.location(__ENV__))\n    name\n  end\nend\n"
 
+        /** The run assumes that the key is there: [declareDemo]'s app has no `.app` to say, so the read may raise. */
+        const val ASSUMES = "Application.fetch_env!(:demo, :mode)\n"
+
+        /** A router's `@before_compile`, which creates its `Helpers`. */
+        const val ROUTING = "defmodule Routing do\n  defmacro __using__(_) do\n    quote do\n      @before_compile Routing\n    end\n  end\n\n" +
+            "  defmacro __before_compile__(env) do\n    Routing.Helpers.define(env)\n    nil\n  end\nend\n\n" +
+            "defmodule Routing.Helpers do\n  def define(env) do\n    code = quote(do: def(x, do: 1))\n" +
+            "    Module.create(Module.concat(env.module, Helpers), code, line: env.line, file: env.file)\n  end\nend\n"
+
+        /** Mox 1.2.0's `defmock/2` and every function of Mox it calls. */
+        const val MOX = """defmodule Mox do
+  def defmock(name, options) when is_atom(name) and is_list(options) do
+    behaviours =
+      case Keyword.fetch(options, :for) do
+        {:ok, mocks} -> List.wrap(mocks)
+        :error -> raise ArgumentError, ":for option is required on defmock"
+      end
+
+    skip_optional_callbacks = Keyword.get(options, :skip_optional_callbacks, [])
+    moduledoc = Keyword.get(options, :moduledoc, false)
+
+    doc_header = generate_doc_header(moduledoc)
+    compile_header = generate_compile_time_dependency(behaviours)
+    callbacks_to_skip = validate_skip_optional_callbacks!(behaviours, skip_optional_callbacks)
+    mock_funs = generate_mock_funs(behaviours, callbacks_to_skip)
+
+    define_mock_module(name, behaviours, doc_header ++ compile_header ++ mock_funs)
+
+    name
+  end
+
+  defp validate_module!(behaviour) do
+    ensure_compiled!(behaviour)
+  end
+
+  defp validate_behaviour!(behaviour) do
+    if function_exported?(behaviour, :behaviour_info, 1) do
+      behaviour
+    else
+      raise ArgumentError,
+            "module #{inspect(behaviour)} is not a behaviour, please pass a behaviour to :for"
+    end
+  end
+
+  defp generate_doc_header(moduledoc) do
+    [
+      quote do
+        @moduledoc unquote(moduledoc)
+      end
+    ]
+  end
+
+  defp generate_compile_time_dependency(behaviours) do
+    for behaviour <- behaviours do
+      behaviour
+      |> validate_module!()
+      |> validate_behaviour!()
+
+      quote do
+        @behaviour unquote(behaviour)
+        unquote(behaviour).module_info(:module)
+      end
+    end
+  end
+
+  defp generate_mock_funs(behaviours, callbacks_to_skip) do
+    for behaviour <- behaviours,
+        {fun, arity} <- behaviour.behaviour_info(:callbacks),
+        {fun, arity} not in callbacks_to_skip do
+      args = 0..arity |> Enum.drop(1) |> Enum.map(&Macro.var(:"arg#{&1}", Elixir))
+
+      quote do
+        def unquote(fun)(unquote_splicing(args)) do
+          Mox.__dispatch__(__MODULE__, unquote(fun), unquote(arity), unquote(args))
+        end
+      end
+    end
+  end
+
+  defp validate_skip_optional_callbacks!(behaviours, skip_optional_callbacks) do
+    all_optional_callbacks =
+      for behaviour <- behaviours,
+          {fun, arity} <- behaviour.behaviour_info(:optional_callbacks) do
+        {fun, arity}
+      end
+
+    case skip_optional_callbacks do
+      false ->
+        []
+
+      true ->
+        all_optional_callbacks
+
+      skip_list when is_list(skip_list) ->
+        for callback <- skip_optional_callbacks, callback not in all_optional_callbacks do
+          raise ArgumentError,
+                "all entries in :skip_optional_callbacks must be an optional callback in one " <>
+                  "of the behaviours specified in :for. #{inspect(callback)} was not in the " <>
+                  "list of all optional callbacks: #{inspect(all_optional_callbacks)}"
+        end
+
+        skip_list
+
+      _ ->
+        raise ArgumentError, ":skip_optional_callbacks is required to be a list or boolean"
+    end
+  end
+
+  defp define_mock_module(name, behaviours, body) do
+    info =
+      quote do
+        def __mock_for__ do
+          unquote(behaviours)
+        end
+      end
+
+    Module.create(name, [info | body], Macro.Env.location(__ENV__))
+  end
+
+  defp ensure_compiled!(mod) do
+    if function_exported?(Code, :ensure_compiled!, 1) do
+      Code.ensure_compiled!(mod)
+    else
+      case Code.ensure_compiled(mod) do
+        {:module, mod} ->
+          mod
+
+        {:error, reason} ->
+          raise ArgumentError,
+                "could not load module #{inspect(mod)} due to reason #{inspect(reason)}"
+      end
+    end
+  end
+end
+"""
         const val MOD = "defmodule Mod do\n  defmacro mac(x), do: x\nend\n"
         const val TEST_ONLY = "if Mix.env() == :test do\n  defmodule TestOnly do\n    def f, do: 1\n  end\nend\n"
         /** req 0.5.17 `mix.exs`, as far as `lib/req/finch.ex` reads it. */

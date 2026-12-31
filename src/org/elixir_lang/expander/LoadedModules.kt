@@ -2,7 +2,6 @@ package org.elixir_lang.expander
 
 import com.ericsson.otp.erlang.OtpErlangAtom
 import com.ericsson.otp.erlang.OtpErlangList
-import com.ericsson.otp.erlang.OtpErlangLong
 import com.ericsson.otp.erlang.OtpErlangObject
 import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.openapi.progress.ProgressManager
@@ -11,6 +10,9 @@ import org.elixir_lang.beam.BeamReader
 import org.elixir_lang.beam.ReadResult
 import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.V1
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.AbstractCodeCompileOptions
+import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.abstract_code.Attribute
+import org.elixir_lang.expander.interpreter.keywordPair
+import org.elixir_lang.expander.interpreter.smallInt
 import org.elixir_lang.psi.Import.Term
 import org.elixir_lang.psi.call.name.Function.DEF
 import org.elixir_lang.psi.call.name.Function.DEFMACRO
@@ -39,10 +41,10 @@ internal object LoadedModules {
     }
 
     /**
-     * What `behaviour_info(:callbacks)` gives once [result]'s module loads, from the callbacks in its attributes when
-     * the body ends: each name and arity once, as a macro's when any of them is a `@macrocallback`. It can't be read
-     * where the module defines `behaviour_info/1` itself, a callback isn't known, or a callback is a private
-     * definition's, which Elixir drops when nothing calls it.
+     * What `behaviour_info/1` gives once [result]'s module loads, from the callbacks in its attributes when the body ends:
+     * each name and arity once, the last name as written first (`elixir_erl:callspecs_form/6`), as a macro's when any of
+     * them is a `@macrocallback`. It can't be read where the module defines `behaviour_info/1` itself, a callback isn't
+     * known, or a callback is a private definition's, which Elixir drops when nothing calls it.
      */
     fun behaviour(result: ExpansionResult): ModuleExports.Behaviour {
         val definitions = result.table.entries
@@ -59,11 +61,27 @@ internal object LoadedModules {
         return if (callbacks.isEmpty()) {
             ModuleExports.Behaviour.None
         } else {
-            ModuleExports.Behaviour.Callbacks(
-                callbacks.distinct().map {
+            val ordered = callbacks.distinct().sortedWith(NAME_ARITY_ORDER.reversed())
+            val exported = { each: List<NameArity> ->
+                each.map {
                     ProgressManager.checkCanceled()
 
                     if (it in macros) ModuleExports.macroExport(it) else it
+                }
+            }
+            val written = when (val value = result.attributes.final["optional_callbacks"]) {
+                null -> emptyList()
+                is AttributeValue.Known -> flatten(value.term)?.map(::nameArity)
+                is AttributeValue.Held, AttributeValue.Unknown -> null
+            }
+
+            ModuleExports.Behaviour.Callbacks(
+                exported(ordered),
+                // Elixir raises at an entry that is no callback, or is there twice, so what the module answers isn't known.
+                if (written != null && written.all { it in ordered } && written.distinct().size == written.size) {
+                    ModuleExports.OptionalCallbacks.Known(exported(ordered.filter { it in written }))
+                } else {
+                    ModuleExports.OptionalCallbacks.Unreadable
                 },
             )
         }
@@ -194,37 +212,48 @@ internal object LoadedModules {
         }
 
     /**
-     * What `behaviour_info(:callbacks)` gives for a module that exports `behaviour_info/1`, from the `callback` forms its
+     * What `behaviour_info/1` gives for a module that exports it, from the `callback` and `optional_callbacks` forms its
      * `Dbgi` chunk keeps: an Elixir module's `@callback`s and `@macrocallback`s, or an Erlang module's `-callback`s. A
-     * module with none, whose `behaviour_info/1` is written out, or with no abstract code, is
+     * module with no callback, whose `behaviour_info/1` is written out, or with no abstract code, is
      * [ModuleExports.Behaviour.Unreadable].
      */
     private fun callbacks(reader: BeamReader): ModuleExports.Behaviour {
-        val read = when (val info = (reader.debugInfoResult as? ReadResult.Present)?.value) {
-            is V1 -> info.typeSpecifications?.callbacks?.let { callbacks ->
-                (0 until callbacks.size()).map { callbacks[it] }.map { NameArity(it.function, it.arity.toInt()) }
+        val (callbacks, optional) = when (val info = (reader.debugInfoResult as? ReadResult.Present)?.value) {
+            is V1 -> info.typeSpecifications?.let { specifications ->
+                val callbacks = specifications.callbacks
+                val optional = specifications.optionalCallbacks
+
+                Pair(
+                    (0 until callbacks.size()).map { callbacks[it] }.map { NameArity(it.function, it.arity.toInt()) },
+                    (0 until optional.size()).map { optional[it] }.map { NameArity(it.name, it.arity) },
+                )
             }
-            is AbstractCodeCompileOptions -> info.abstractCode?.mapNotNull(::callbackForm)
+            is AbstractCodeCompileOptions -> info.abstractCode?.let { forms ->
+                Pair(
+                    attributes(forms, "callback").mapNotNull { callback -> (callback as? OtpErlangTuple)?.let { formNameArity(it.elementAt(0)) } },
+                    // The Erlang compiler leaves out a list that holds anything else (`erl_internal:get_optional_callbacks/1`).
+                    attributes(forms, "optional_callbacks").flatMap { list ->
+                        (list as? OtpErlangList)?.map(::formNameArity)?.takeUnless { null in it }?.filterNotNull().orEmpty()
+                    },
+                )
+            }
             else -> null
+        } ?: return ModuleExports.Behaviour.Unreadable
+
+        return if (callbacks.isEmpty()) {
+            ModuleExports.Behaviour.Unreadable
+        } else {
+            ModuleExports.Behaviour.Callbacks(callbacks, ModuleExports.OptionalCallbacks.Known(optional))
         }
-
-        return read?.takeIf { it.isNotEmpty() }?.let(ModuleExports.Behaviour::Callbacks)
-            ?: ModuleExports.Behaviour.Unreadable
     }
 
-    /** `{attribute, _, callback, {{Name, Arity}, _}}`'s name and arity. */
-    private fun callbackForm(form: OtpErlangObject): NameArity? {
-        val attribute = form as? OtpErlangTuple ?: return null
+    /** The value of each `{attribute, _, name, value}` of [forms] with [name]. */
+    private fun attributes(forms: OtpErlangList, name: String): List<OtpErlangObject> =
+        forms.filterIsInstance<OtpErlangTuple>().mapNotNull(Attribute::from).filter { it.name == name }.mapNotNull(Attribute::value)
 
-        if (attribute.arity() != 4 || (attribute.elementAt(0) as? OtpErlangAtom)?.atomValue() != "attribute") return null
-        if ((attribute.elementAt(2) as? OtpErlangAtom)?.atomValue() != "callback") return null
-
-        val head = (attribute.elementAt(3) as? OtpErlangTuple)?.elementAt(0) as? OtpErlangTuple ?: return null
-        val name = (head.elementAt(0) as? OtpErlangAtom)?.atomValue() ?: return null
-        val arity = (head.elementAt(1) as? OtpErlangLong)?.intValue() ?: return null
-
-        return NameArity(name, arity)
-    }
+    /** `{name, arity}`'s name and arity. */
+    private fun formNameArity(term: OtpErlangObject): NameArity? =
+        keywordPair(term)?.let { (name, arity) -> smallInt(arity)?.let { NameArity(name, it) } }
 
     private val STRUCT = NameArity("__struct__", 1)
     private val NIL = OtpErlangAtom("nil")

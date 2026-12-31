@@ -196,7 +196,7 @@ internal class ProjectModules(private val project: Project) {
                             inPart.take(run.loaded.inPart)
                             stamps.addAll(run.loaded.stamps)
 
-                            run.modules[atom] ?: if (run.loaded.answer(atom, choice.parents) == null) read(choice.fallingThrough()) else null
+                            run.modules[atom] ?: if (run.loaded.answer(atom, choice.by) == null) read(choice.elsewhere) else null
                         }
                     }
             }
@@ -239,7 +239,7 @@ internal class ProjectModules(private val project: Project) {
         }
     }
 
-    /** The copy of [atom] Elixir loads for [asker], as [exports] and [struct] choose it. */
+    /** The copy of [atom] Elixir loads for [asker]. */
     @RequiresReadLock
     fun locate(asker: PsiFile, atom: String, inputs: Inputs): Located = located(asker, atom, choose(asker, atom)) { held(it, inputs) }!!
 
@@ -280,7 +280,7 @@ internal class ProjectModules(private val project: Project) {
     }
 
     private fun each(asker: PsiFile, several: Located.Several, atom: String, hold: (ElixirFile) -> Held?): List<Located?> =
-        several.each.map { located(asker, atom, Choice.One(it, emptyList()), hold) }.filterNot { it?.holdsNone == true }
+        several.each.map { located(asker, atom, Choice.One(it, Choice.None), hold) }.filterNot { it?.holdsNone == true }
 
     /** [file]'s expansion, kept apart from its PSI while it is current where nothing it read holds only for its run. */
     private fun kept(file: ElixirFile, inputs: Inputs): Held =
@@ -301,16 +301,23 @@ internal class ProjectModules(private val project: Project) {
                     is Copy.Source -> {
                         val file = if (copy.virtualFile == fileOf(asker)) asker as? ElixirFile ?: copy.file else copy.file
                         val held = hold(file) ?: return null
+                        if (choice.by == FoundBy.OWN_RUN) {
+                            return if (held.loaded.answer(atom, choice.by) == null) {
+                                located(asker, atom, choice.elsewhere, hold)
+                            } else {
+                                Located.Source(file, held.results[atom])
+                            }
+                        }
                         lastCompleteOf(held, file, copy.virtualFile, atom)?.let { return Located.Source(file, it, lastComplete = true) }
 
-                        if (held.loaded.answer(atom, choice.parents) == null) {
+                        if (held.loaded.answer(atom, choice.by) == null) {
                             if (held.expansion.assumed) {
                                 Located.Assumed
                             } else {
                                 // Elixir loads none of a module whose run ended, as where its body raised, so the code
                                 // path's copy stays; where there is none, what depends on it waits on it compiling,
                                 // so it is read where it is written.
-                                when (val fallen = located(asker, atom, choice.fallingThrough(), hold)) {
+                                when (val fallen = located(asker, atom, choice.elsewhere, hold)) {
                                     Located.None -> ended(held.expansion, atom)?.let { Located.Source(file, it) } ?: fallen
                                     else -> fallen
                                 }
@@ -687,7 +694,7 @@ internal class ProjectModules(private val project: Project) {
                             inPart.take(loaded.inPart)
                             stamps.addAll(loaded.stamps)
 
-                            loaded.answer(atom, choice.parents) ?: answer(choice.fallingThrough())
+                            loaded.answer(atom, choice.by) ?: answer(choice.elsewhere)
                         }
                     }
             }
@@ -698,14 +705,13 @@ internal class ProjectModules(private val project: Project) {
     /**
      * [choose]'s choice, with [stamps] gaining those that move when it may: none where it is unknown, which holds only
      * while the index is dumb ([transient]), else its entry's and each of several copies' own. A source copy's content
-     * stamps are its expansion's. A name found through its parent ([parentsFile]) in [asker]'s own file, which is
-     * compiling and whose run decides what its code may have created ([Run.maybeCreated]), falls through as any name a
-     * file leaves no module does.
+     * stamps are its expansion's. A name no index holds isn't looked for in [asker]'s own file, which is compiling and
+     * whose run decides what its code may have created ([Run.maybeCreated]).
      */
     private fun chosen(asker: PsiFile, atom: String, stamps: Stamps, transient: (Transient) -> Unit): Choice {
-        val choice = choose(asker, atom, stamps).let {
-            if (it is Choice.One && it.parents && it.copy.virtualFile == fileOf(asker)) it.fallingThrough() else it
-        }
+        val own = fileOf(asker)
+        var choice = choose(asker, atom, stamps)
+        while (choice is Choice.One && choice.by != FoundBy.INDEX && choice.copy.virtualFile == own) choice = choice.elsewhere
         if (choice is Choice.Several) choice.copies.forEach { stamps.copy(it) }
         if (choice == Choice.Unknown) transient(Transient.DUMB)
 
@@ -714,22 +720,45 @@ internal class ProjectModules(private val project: Project) {
 
     /**
      * Which of [atom]'s copies Elixir loads for [asker]: unknown in dumb mode, else none, several or the one. A name no
-     * copy holds is looked for in the file of its nearest parent name ([parentsFile]). [into] takes the stamps of each
-     * entry read ([heldCopies]).
+     * copy holds is looked for in what [asker]'s own run made, then in the file of its nearest parent name
+     * ([parentsFile]). [into] takes the stamps of each entry read ([heldCopies]).
      */
     private fun choose(asker: PsiFile, atom: String, into: Stamps? = null): Choice {
         if (DumbService.isDumb(project)) return Choice.Unknown
         val held = heldCopies(asker, atom)
         into?.addAll(held.stamps)
         val chosen = chosenCopies(held)
-        // The `.beam`s of the libraries and the SDK outside the project's content not among them.
-        val fallback = held.fallback.map(::compiledCopy)
+        val fallback = codePath(held)
 
         return when (val copy = chosen.singleOrNull()) {
-            null -> if (chosen.isEmpty()) parentsFile(asker, atom, fallback, into) ?: Choice.None else Choice.Several(chosen)
+            null ->
+                if (chosen.isEmpty()) {
+                    val elsewhere = parentsFile(asker, atom, fallback, into) ?: Choice.None
+
+                    ownCopy(asker)?.let { Choice.One(it, elsewhere, FoundBy.OWN_RUN) } ?: elsewhere
+                } else {
+                    Choice.Several(chosen)
+                }
             else -> Choice.One(copy, fallback)
         }
     }
+
+    /**
+     * The choice among the `.beam`s of the libraries and the SDK outside the project's content that aren't among the
+     * copies [held] prefers, which Elixir loads from the code path where a source file leaves the name no module.
+     */
+    private fun codePath(held: HeldCopies): Choice {
+        val beams = held.fallback.map(::compiledCopy)
+
+        return when (beams.size) {
+            0 -> Choice.None
+            1 -> Choice.One(beams.single(), Choice.None)
+            else -> Choice.Several(beams)
+        }
+    }
+
+    private fun ownCopy(asker: PsiFile): Copy.Source? =
+        fileOf(asker)?.let { virtualFile -> (asker as? ElixirFile)?.let { Copy.Source(it, virtualFile) } }
 
     /**
      * The source file of [atom]'s nearest parent name that one source file defines, as the copy that may create [atom]
@@ -737,7 +766,7 @@ internal class ProjectModules(private val project: Project) {
      * Several where the nearest parent has several copies, as any may be the one that ran; `null` where no file defines
      * a parent. [into] takes the stamps of each parent's entry.
      */
-    private fun parentsFile(asker: PsiFile, atom: String, fallback: List<Copy.Compiled>, into: Stamps?): Choice? {
+    private fun parentsFile(asker: PsiFile, atom: String, fallback: Choice, into: Stamps?): Choice? {
         var parent = atom.substringBeforeLast('.', "")
 
         while (parent.contains('.')) {
@@ -745,11 +774,23 @@ internal class ProjectModules(private val project: Project) {
             into?.addAll(held.stamps)
             val chosen = chosenCopies(held)
             if (chosen.size > 1) return Choice.Several(chosen)
-            (chosen.singleOrNull() as? Copy.Source)?.let { file -> return Choice.One(file, fallback, parents = true) }
+            (chosen.singleOrNull() as? Copy.Source)?.let { file -> return Choice.One(file, fallback, FoundBy.PARENT) }
             parent = parent.substringBeforeLast('.', "")
         }
 
         return null
+    }
+
+    /** What says a file may define a module. */
+    private enum class FoundBy {
+        /** An index names the module there. */
+        INDEX,
+
+        /** The file asks, and its own run may have made the module, as `Module.create` does. */
+        OWN_RUN,
+
+        /** The file defines the name's nearest parent ([parentsFile]). */
+        PARENT,
     }
 
     private sealed interface Choice {
@@ -757,25 +798,13 @@ internal class ProjectModules(private val project: Project) {
         data object None : Choice
         class Several(val copies: List<Copy>) : Choice
 
-        /**
-         * @property fallback the `.beam`s of the libraries and the SDK outside the project's content, which Elixir loads
-         *   from the code path where [copy], a source file, defines no module under the name after all
-         * @property parents whether [copy] is the file of the name's nearest parent ([parentsFile]), where no index
-         *   names the module
-         */
-        class One(val copy: Copy, val fallback: List<Copy.Compiled>, val parents: Boolean = false) : Choice {
-            /** Where Elixir loads the name from once [copy], a source file, leaves it no module: the code path's `.beam`s, as [choose] reads copies. */
-            fun fallingThrough(): Choice =
-                when (val beam = fallback.singleOrNull()) {
-                    null -> if (fallback.isEmpty()) None else Several(fallback)
-                    else -> One(beam, emptyList())
-                }
-
+        /** @property elsewhere where Elixir loads the name from once [copy], a source file, leaves it no module */
+        class One(val copy: Copy, val elsewhere: Choice, val by: FoundBy = FoundBy.INDEX) : Choice {
             /**
-             * Where Elixir loads the name from while [copy], a source file, still runs and hasn't loaded it:
-             * [fallingThrough] where an index names the module there, else unknown, `null`.
+             * Where Elixir loads the name from while [copy], a source file, still runs and hasn't loaded it: [elsewhere]
+             * where an index names the module there, else unknown, `null`.
              */
-            fun whileRunning(): Choice? = if (parents) null else fallingThrough()
+            fun whileRunning(): Choice? = if (by == FoundBy.INDEX) elsewhere else null
         }
     }
 
@@ -2029,13 +2058,13 @@ internal class ProjectModules(private val project: Project) {
         fun isCurrent(inputs: Inputs): Boolean = inputs == this.inputs && stamps.isCurrent()
 
         /**
-         * The file's answer for [atom]: the module it compiled under the name, [uncompiled] where it didn't, unknown for
-         * a name found through its [parents][Choice.One.parents] where [unfollowedRan], and `null`
-         * where it leaves the name no module. Code the expander doesn't follow is taken not to create a module a
-         * `defmodule` names.
+         * The file's answer for [atom], found [by]: the module it compiled under the name; where it didn't, `null` for a
+         * name its own file asks about, else [uncompiled], unknown for a name found by its parent where [unfollowedRan],
+         * and `null` where it leaves the name no module. Code the expander doesn't follow is taken not to create a module
+         * a `defmodule` names.
          */
-        fun answer(atom: String, parents: Boolean): Answer? =
-            modules[atom] ?: uncompiled ?: UNREADABLE.takeIf { parents && unfollowedRan }
+        fun answer(atom: String, by: FoundBy): Answer? =
+            modules[atom] ?: if (by == FoundBy.OWN_RUN) null else uncompiled ?: UNREADABLE.takeIf { by == FoundBy.PARENT && unfollowedRan }
 
         /** Whether this value can stand in a run below [inProgress]: it read none of those files as loaded. */
         fun holdsWhile(inProgress: Map<VirtualFile, Map<String, Answer>>): Boolean = inProgress.keys.none(stamps::reads)

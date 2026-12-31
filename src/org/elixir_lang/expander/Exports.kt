@@ -66,8 +66,9 @@ sealed class ModuleExports {
         /**
          * @property callbacks what `behaviour_info(:callbacks)` returns, where a macro callback is `MACRO-<name>` with
          *   one more than its arity
+         * @property optional what `behaviour_info(:optional_callbacks)` returns
          */
-        data class Callbacks(val callbacks: List<NameArity>) : Behaviour() {
+        data class Callbacks(val callbacks: List<NameArity>, val optional: OptionalCallbacks) : Behaviour() {
             /** Each of [callbacks] as its `@callback` or `@macrocallback` declares it. */
             val declared: List<Callback>
                 get() = callbacks.map { listed ->
@@ -82,6 +83,15 @@ sealed class ModuleExports {
 
         /** The module may export `behaviour_info/1`, but what it answers can't be read. */
         data object Unreadable : Behaviour()
+    }
+
+    /** Which of a behaviour's callbacks are optional. */
+    sealed class OptionalCallbacks {
+        /** @property callbacks the optional ones, named as [Behaviour.Callbacks.callbacks] names them */
+        data class Known(val callbacks: List<NameArity>) : OptionalCallbacks()
+
+        /** Some may be, but which can't be read. */
+        data object Unreadable : OptionalCallbacks()
     }
 
     companion object {

@@ -45,10 +45,9 @@ class LoadedModulesTest : ProbeTestCase() {
     }
 
     /**
-     * A source module's behaviour from its callback writes: what `behaviour_info(:callbacks)` gives once the leg's
-     * Elixir compiles it, as a set, or `None` where it exports no `behaviour_info/1`; `Unreadable` where that can't be
-     * read from the writes; and `Callbacks` for the typespec errors Elixir raises at the module's end, which aren't
-     * ported.
+     * A source module's behaviour from its callback writes: what `behaviour_info/1` gives once the leg's Elixir compiles
+     * it, or `None` where it exports none; `Unreadable` where that can't be read from the writes; and `Callbacks` for the
+     * typespec errors Elixir raises at the module's end, which aren't ported.
      */
     fun testSourceBehaviour() {
         val compared = listOf(
@@ -68,6 +67,16 @@ class LoadedModulesTest : ProbeTestCase() {
             // A write in the branch an `if` selects runs once, where the `if` does.
             "if true do\n  @callback f() :: term\nend",
             "@callback f() :: term\nif true do\n  Module.delete_attribute(__MODULE__, :callback)\nend",
+            """
+            @callback b() :: term
+            @callback z(term, term) :: term
+            @callback z(term) :: term
+            @macrocallback m(term) :: Macro.t
+            @optional_callbacks b: 0, z: 2
+            @optional_callbacks [m: 1]
+            """,
+            "@callback f() :: term\n@callback g() :: term\n@optional_callbacks [[f: 0], g: 0]",
+            "@callback f() :: term\n@optional_callbacks f: 0\nModule.delete_attribute(__MODULE__, :optional_callbacks)",
         ).map { it.trimIndent() }
 
         assertEquals("compared", probedBehaviours(compared), compared.map { sourceBehaviour(it) })
@@ -116,10 +125,18 @@ class LoadedModulesTest : ProbeTestCase() {
         )
         assertEquals(
             "typespec errors aren't ported",
-            listOf(callbacks("f" to 0), callbacks("f" to 0)),
-            listOf("@callback f() :: undefined_type()", "@optional_callbacks h: 1\n@callback f() :: term").map {
-                sourceBehaviour(it)
-            },
+            listOf(callbacks("f" to 0)) + List(3) { callbacks("f" to 0).copy(optional = ModuleExports.OptionalCallbacks.Unreadable) },
+            listOf(
+                "@callback f() :: undefined_type()",
+                "@optional_callbacks h: 1\n@callback f() :: term",
+                "@optional_callbacks [:f]\n@callback f() :: term",
+                "@optional_callbacks f: 0, f: 0\n@callback f() :: term",
+            ).map { sourceBehaviour(it) },
+        )
+        assertEquals(
+            "optional callbacks that aren't known",
+            callbacks("f" to 0).copy(optional = ModuleExports.OptionalCallbacks.Unreadable),
+            sourceBehaviour("@callback f() :: term\n@optional_callbacks if $RECV_TRUE, do: [f: 0]"),
         )
     }
 
@@ -549,11 +566,8 @@ class LoadedModulesTest : ProbeTestCase() {
         }
     }
 
-    /** The behaviour [LoadedModules] gives the module whose body is [body], with its callbacks sorted. */
-    private fun sourceBehaviour(body: String): ModuleExports.Behaviour? =
-        (sourceExports(body) as? ModuleExports.Present)?.behaviour?.let {
-            if (it is ModuleExports.Behaviour.Callbacks) it.copy(callbacks = it.callbacks.sorted()) else it
-        }
+    /** The behaviour [LoadedModules] gives the module whose body is [body]. */
+    private fun sourceBehaviour(body: String): ModuleExports.Behaviour? = (sourceExports(body) as? ModuleExports.Present)?.behaviour
 
     /** What [LoadedModules] gives the module whose body is [body], expanded at the leg's level. */
     private fun sourceExports(body: String): ModuleExports {
@@ -577,7 +591,7 @@ class LoadedModulesTest : ProbeTestCase() {
                 """
 
                 for m <- [${modules.joinToString(", ")}] do
-                  answer = if function_exported?(m, :behaviour_info, 1), do: m.behaviour_info(:callbacks), else: :none
+                  answer = if function_exported?(m, :behaviour_info, 1), do: {m.behaviour_info(:callbacks), m.behaviour_info(:optional_callbacks)}, else: :none
                   IntellijElixir.Quoter.Probe.send(__ENV__, answer)
                   :code.delete(m)
                   :code.purge(m)
@@ -588,16 +602,21 @@ class LoadedModulesTest : ProbeTestCase() {
         assertEquals("probe compile status", OtpErlangAtom("ok"), compiled.status)
 
         return compiled.messages.map {
-            if (it is OtpErlangAtom) {
-                ModuleExports.Behaviour.None
+            if (it is OtpErlangTuple) {
+                val (callbacks, optional) = it.elements().map(::nameArities)
+
+                ModuleExports.Behaviour.Callbacks(callbacks, ModuleExports.OptionalCallbacks.Known(optional))
             } else {
-                ModuleExports.Behaviour.Callbacks(nameArities(it).sorted())
+                ModuleExports.Behaviour.None
             }
         }
     }
 
     private fun callbacks(vararg callbacks: Pair<String, Int>) =
-        ModuleExports.Behaviour.Callbacks(callbacks.map { (name, arity) -> NameArity(name, arity) })
+        ModuleExports.Behaviour.Callbacks(
+            callbacks.map { (name, arity) -> NameArity(name, arity) },
+            ModuleExports.OptionalCallbacks.Known(emptyList()),
+        )
 
     /** What Elixir gives a loaded module: with [hasInfo], `__info__`'s answers; without, `module_info(:exports)`. */
     private data class Loaded(val functions: List<NameArity>, val macros: List<NameArity>, val hasInfo: Boolean)

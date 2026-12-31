@@ -483,6 +483,26 @@ class ProjectModulesTest : PlatformTestCase() {
         assertEquals("imported raised []\nexported compiled [no/0]", "imported ${asker(imported)}\nexported ${asker(exported)}")
     }
 
+    /** A module a file's own run makes is that file's, under the name it computed, and one the run doesn't make is nobody's. */
+    fun testAModuleTheAskersOwnFileCreatesIsThere() {
+        addLegElixir()
+        val create = "Module.create(Gen.Thing, quote(do: def(x, do: 1)), Macro.Env.location(__ENV__))"
+        add("maker.ex", "defmodule Maker do\n  def defmock(name), do: ${create.replace("Gen.Thing", "name")}\nend\n")
+        val creating = listOf(create, "defmodule A do\n  $create\nend", "defmodule Gen do\nend\n$create", "Maker.defmock(Gen.Thing)")
+        val answers = creating.mapIndexed { index, text ->
+            val file = add("creates$index.ex", "$text\ndefmodule B$index do\nend\n")
+
+            listOf("Elixir.Gen.Thing", "Elixir.Gen.Nothing").map { name ->
+                when (val located = locate(holder, file, name)) {
+                    is ProjectModules.Located.Source -> "in ${located.file.name}"
+                    else -> located.javaClass.simpleName
+                }
+            }
+        }
+
+        assertEquals(creating.indices.map { listOf("in creates$it.ex", "None") }, answers)
+    }
+
     /**
      * The file of a name's nearest parent, still running above the read, may create the name later in its run, so the
      * name is unknown: `Q`'s `import` stops where `P`, which requires `Q`, hasn't created `P.Made` yet.

@@ -683,6 +683,10 @@ internal class Natives(private val evaluation: Evaluation) {
             val info = info(module, args[0])
             if (info is Answered) return info
         }
+        if (key == "behaviour_info/1") {
+            val info = behaviourInfo(module, args[0])
+            if (info is Answered) return info
+        }
 
         return ROWS[module]?.answer?.invoke(this, key, args, tail) ?: RunsClauses
     }
@@ -954,6 +958,25 @@ internal class Natives(private val evaluation: Evaluation) {
             is ModuleAttributes.Known -> Answered(attributes.keyword)
             ModuleAttributes.Unreadable -> decline("$module's attributes aren't known")
         }
+    }
+
+    /**
+     * `Module.behaviour_info/1` of a behaviour whose callbacks, or optional callbacks, are known; its clauses answer any
+     * other key or module.
+     */
+    private fun behaviourInfo(module: String, key: OtpErlangObject): RowResult {
+        val known = seen(key)
+        if (known != atom("callbacks") && known != atom("optional_callbacks")) return RunsClauses
+
+        val exports = evaluation.run.exports.of(module) as? ModuleExports.Present ?: return RunsClauses
+        val behaviour = exports.behaviour as? ModuleExports.Behaviour.Callbacks ?: return RunsClauses
+        val callbacks = if (known == atom("callbacks")) {
+            behaviour.callbacks
+        } else {
+            (behaviour.optional as? ModuleExports.OptionalCallbacks.Known ?: return RunsClauses).callbacks
+        }
+
+        return Answered(list(callbacks.map(::definitionTerm)))
     }
 
     /**

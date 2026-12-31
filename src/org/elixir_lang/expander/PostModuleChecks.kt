@@ -283,22 +283,23 @@ private class Steps<At>(
             }
 
         val MAX_CODE_POINT: BigInteger = BigInteger.valueOf(Character.MAX_CODE_POINT.toLong())
+    }
+}
 
-        fun nameArity(term: Term): NameArity? {
-            val name = ((term as? Term.Pair)?.first as? Term.Atom)?.name ?: return null
-            val arity = (term.second as? Term.Integer)?.value?.takeIf { it.bitLength() < Int.SIZE_BITS } ?: return null
+/** The name and arity [term] is a pair of, or `null` where it is something else. */
+internal fun nameArity(term: Term): NameArity? {
+    val name = ((term as? Term.Pair)?.first as? Term.Atom)?.name ?: return null
+    val arity = (term.second as? Term.Integer)?.value?.takeIf { it.bitLength() < Int.SIZE_BITS } ?: return null
 
-            return NameArity(name, arity.toInt())
-        }
+    return NameArity(name, arity.toInt())
+}
 
-        /** `lists:flatten([term])`, or `null` where a list in it is improper. */
-        fun flatten(term: Term): List<Term>? {
-            ProgressManager.checkCanceled()
+/** `lists:flatten([term])`, or `null` where a list in it is improper. */
+internal fun flatten(term: Term): List<Term>? {
+    ProgressManager.checkCanceled()
 
-            return when (term) {
-                is Term.List -> if (term.tail != null) null else term.elements.flatMap { flatten(it) ?: return null }
-                else -> listOf(term)
-            }
-        }
+    return when (term) {
+        is Term.List -> if (term.tail != null) null else term.elements.flatMap { flatten(it) ?: return null }
+        else -> listOf(term)
     }
 }
