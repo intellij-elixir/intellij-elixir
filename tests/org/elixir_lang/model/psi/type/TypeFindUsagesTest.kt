@@ -85,16 +85,18 @@ class TypeFindUsagesTest : PlatformTestCase() {
         )
     }
 
-    /** The label of `name :: type` names no type. */
+    /** The label of `name :: type` names no type, nor does a type variable of the type's name. */
     fun testALabelIsNoUseOfTheTypeOfItsName() = eachExpanderSetting(testRootDisposable) { setting ->
-        for (label in listOf("my_id", "(my_id)")) {
-            val code = "defmodule M do\n  @type %s :: integer\n  @spec go($label :: %s()) :: %s()\nend\n"
+        val spec = "defmodule M do\n  @type %s :: integer\n  @spec go(my_id :: %s()) :: %s()\nend\n"
+        val inParentheses = "defmodule M do\n  @type %s :: integer\n  @spec go((my_id) :: %s()) :: %s()\nend\n"
+        val besideAVariable = "defmodule M do\n  @type box(a) :: {a :: integer, a}\n  @type %s :: term\n  @type c :: {a :: integer, %s}\nend\n"
 
-            myFixture.configureByText("m.ex", code.format("<caret>my_id", "my_id", "my_id"))
-            assertEquals("$setting $label", 2, myFixture.nonDeclarationUsageCountAtCaret(project))
+        for ((code, name, uses) in listOf(Triple(spec, "my_id", 2), Triple(inParentheses, "my_id", 2), Triple(besideAVariable, "a", 1))) {
+            myFixture.configureByText("m.ex", code.format("<caret>$name", *Array(uses) { name }))
+            assertEquals("$setting $name", uses, myFixture.nonDeclarationUsageCountAtCaret(project))
 
             myFixture.renameTargetAtCaret("renamed")
-            myFixture.checkResult(code.format("renamed", "renamed", "renamed"))
+            myFixture.checkResult(code.format(*Array(uses + 1) { "renamed" }))
         }
     }
 

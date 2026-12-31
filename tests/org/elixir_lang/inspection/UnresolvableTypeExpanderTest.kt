@@ -24,6 +24,7 @@ import org.elixir_lang.expander.addOtpStdlib
 import org.elixir_lang.expander.attachSdkSources
 import org.elixir_lang.expander.legLevel
 import org.elixir_lang.expander.protocolsCompile
+import org.elixir_lang.inspection.UnresolvableTypeTest.Companion.ANOTHER_TYPES_PARAMETER
 import org.elixir_lang.inspection.UnresolvableTypeTest.Companion.UNFINISHED_TYPESPECS
 
 /**
@@ -186,6 +187,21 @@ class UnresolvableTypeExpanderTest : LegSdkFixtureTestCase() {
     /** An unfinished `@type` defines no type, as in Elixir. */
     fun testAUseOfAnUnfinishedTypeIsReported() =
         assertEquals(listOf(undefined("foo", "foo/0")), reportsIn("@type foo\n  @spec add(foo()) :: integer"))
+
+    /** A `@type`'s parameters are its own, as in Elixir. */
+    fun testAnotherTypesParameterIsReported() =
+        ANOTHER_TYPES_PARAMETER.forEach { (typespecs, reports) -> assertEquals(typespecs, reports, reportsIn(typespecs)) }
+
+    fun testATypeVariableRestrictedInAListIsNotReported() =
+        listOf("term", "var").forEach { type -> assertEmpty(reportsIn("@spec f(a) :: a when [a: $type]")) }
+
+    fun testATypeNamedLikeAnotherTypesParameterIsNotReported() =
+        assertEmpty(
+            reports(
+                "lib/t.ex" to "defmodule T do\n  @type box(t) :: t\n  @type t :: term\nend\n",
+                "lib/c.ex" to "defmodule C do\n  @type a :: T.t()\nend\n",
+            ),
+        )
 
     /** The inspection's reports in a module of [typespec]. */
     private fun reportsIn(typespec: String): List<String> = reports("lib/m.ex" to "defmodule M do\n  $typespec\nend\n")

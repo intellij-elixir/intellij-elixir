@@ -216,6 +216,29 @@ class UnresolvableTypeTest : BeamLibraryTestCase() {
         }
     }
 
+    /** A `@type`'s parameters are its own, as in Elixir. */
+    fun testAnotherTypesParameterFlagged() {
+        disableExpander(testRootDisposable)
+
+        ANOTHER_TYPES_PARAMETER.forEach { (typespecs, reports) -> assertEquals(typespecs, reports, reports(typespecs)) }
+    }
+
+    fun testATypeVariableRestrictedInAListNotFlagged() = eachExpanderSetting(testRootDisposable) { setting ->
+        listOf("term", "var").forEach { type -> assertEmpty(setting, reports("@spec f(a) :: a when [a: $type]")) }
+    }
+
+    fun testAnUndefinedTypeBesideAVariableRestrictedInAListFlagged() {
+        disableExpander(testRootDisposable)
+
+        assertEquals(listOf("nope: Type 'nope/0' is not defined"), reports("@spec f(a) :: nope when [a: term]"))
+    }
+
+    fun testATypeNamedLikeAnotherTypesParameterNotFlagged() {
+        myFixture.addFileToProject("t.ex", "defmodule T do\n  @type box(t) :: t\n  @type t :: term\nend\n")
+
+        eachExpanderSetting(testRootDisposable) { setting -> assertEmpty(setting, reports("@type a :: T.t()")) }
+    }
+
     /** `_ =` before a `use` leaves the types it writes. */
     fun testATypeOfAUseWhoseValueIsMatchedNotFlagged() {
         myFixture.addFileToProject("q.ex", using("Q"))
@@ -305,6 +328,13 @@ class UnresolvableTypeTest : BeamLibraryTestCase() {
         "testData/org/elixir_lang/inspection/unresolvable_type"
 
     internal companion object {
+        /** Typespecs that name another's parameter, and what is reported in them. */
+        val ANOTHER_TYPES_PARAMETER: Map<String, List<String>> = mapOf(
+            "@type box(a) :: a\n  @type other :: a" to listOf("a: Type 'a/0' is not defined"),
+            "@type other :: a\n  @type box(a) :: a" to listOf("a: Type 'a/0' is not defined"),
+            "@type box(a) :: a\n  @spec f(a) :: a" to List(2) { "a: Type 'a/0' is not defined" },
+        )
+
         /** Each typespec attribute with no `::`: its name alone, with arguments, with a `when`, and with a `=` for the `::`. */
         val UNFINISHED_TYPESPECS: List<String> =
             listOf("spec", "callback", "macrocallback", "type", "typep", "opaque").flatMap { attribute ->

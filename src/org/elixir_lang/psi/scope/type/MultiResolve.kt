@@ -4,7 +4,6 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveResult
 import com.intellij.psi.ResolveState
 import com.intellij.psi.util.PsiTreeUtil
-import com.intellij.psi.util.isAncestor
 import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.beam.psi.TypeDefinition as BeamTypeDefinition
 import org.elixir_lang.model.psi.type.TypeVariableSymbol
@@ -12,7 +11,6 @@ import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil
-import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.operation.*
 import org.elixir_lang.psi.scope.ResolveResultOrderedSet
@@ -26,31 +24,12 @@ private constructor(private val name: String,
                     private val arity: Int,
                     private val incompleteCode: Boolean) : org.elixir_lang.psi.scope.Type() {
     override fun executeOnType(definition: AtUnqualifiedNoParenthesesCall<*>, state: ResolveState): Boolean {
-        // Only `@type`/`@typep`/`@opaque` heads declare a type or its variables. In `@spec`/`@callback`/`@macrocallback`
-        // heads the name is a function and the arguments are type usages (references to real types or `when`-bound
-        // variables), so processing either as a declaration would wrongly self-resolve a bare name like `config` in
-        // `@spec check(config, opts)`, or `capabilities` in `@spec capabilities :: capabilities()`, and short-circuit
-        // resolution before reaching the actual `@type` or `when` binding.
-        if (!TypeElement.`is`(definition)) return true
-        val head = CallDefinitionSpecification.head(definition) ?: return true
+        // The name of a `@spec`, `@callback` or `@macrocallback` is a function's, so `capabilities()` in
+        // `@spec capabilities :: capabilities()` is not that one. An unfinished `@type` defines no type.
+        if (!TypeElement.`is`(definition) || TypeElement.head(definition) == null) return true
 
-        return when {
-            TypeElement.head(definition) != null ->
-                executeOnTypeHeadArguments(head, state) && executeOnTypeHeadName(definition, head, state)
-            // An unfinished one defines no type, and its variables are its own.
-            definition.isAncestor(state.get(ElixirPsiImplUtil.ENTRANCE)) -> executeOnTypeHeadArguments(head, state)
-            else -> true
-        }
+        return CallDefinitionSpecification.head(definition)?.let { executeOnTypeHeadName(definition, it, state) } ?: true
     }
-
-    private fun executeOnTypeHeadArguments(typeHead: Call, state: ResolveState): Boolean =
-            typeHead.finalArguments()?.let { executeOnTypeHeadArguments(it, state) }
-                    ?: true
-
-    private fun executeOnTypeHeadArguments(arguments: Array<PsiElement>, state: ResolveState): Boolean =
-            whileIn(arguments) {
-                executeOnParameter(it, state)
-            }
 
     private fun executeOnTypeHeadName(definition: Call, typeHead: Call, state: ResolveState): Boolean =
             CallDefinitionHead.nameArityInterval(typeHead, ResolveState.initial())?.let { (name, arityInterval) ->

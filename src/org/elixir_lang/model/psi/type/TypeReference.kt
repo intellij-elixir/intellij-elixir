@@ -14,6 +14,7 @@ import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.psi.Protocol
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
+import org.elixir_lang.psi.scope.ancestorTypeSpec
 import org.elixir_lang.psi.scope.type.MultiResolve
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
 import org.elixir_lang.structure_view.element.Type as TypeElement
@@ -29,15 +30,16 @@ class TypeReference(
 
     @RequiresReadLock
     override fun resolveReference(): Collection<Symbol> {
-        val typeSymbols = resolveSymbols(call, sourceFor(Feature.SYMBOL_REFERENCES))
+        val variables = resolveTypeVariableSymbols(call)
 
-        return typeSymbols.ifEmpty { resolveTypeVariableSymbols(call) }
+        return variables.ifEmpty { resolveSymbols(call, sourceFor(Feature.SYMBOL_REFERENCES)) }
     }
 
     companion object {
         /**
-         * Resolves [call] to the [TypeSymbol]s of the types it names, each once, none for a label: for a qualified [call],
-         * those [source] finds in the module it holds; for any other, the `@type`/`@typep`/`@opaque`s in scope, a decompiled
+         * Resolves [call] to the [TypeSymbol]s of the types it names, each once: for a qualified [call], those [source]
+         * finds in the module it holds; none for a type variable or a label; for any other, the `@type`/`@typep`/`@opaque`s in
+         * scope, a decompiled
          * [BeamTypeDefinition]'s as its
          * [navigationElement][com.intellij.psi.PsiElement.getNavigationElement], the decompiled `.beam` mirror's `@type`.
          */
@@ -54,6 +56,8 @@ class TypeReference(
                     is QualifiedModule.Absent, QualifiedModule.Unknown -> emptyList()
                 }
             }
+
+            if (resolveTypeVariableSymbols(call).isNotEmpty()) return emptyList()
 
             return resolveUnqualified(call)
                 .asSequence()
@@ -79,21 +83,19 @@ class TypeReference(
             element is BeamTypeDefinition || element is Call && (TypeElement.`is`(element) || Protocol.`is`(element))
 
         /**
-         * Resolves an unqualified type name to the type variable(s) that declare it - a head parameter of an
-         * enclosing `@type`/`@typep`/`@opaque` (e.g. `a` in `@type box(a) :: {:box, a}`) or a `@spec ... when`
-         * binding. Qualified names can never be type variables, so they resolve to nothing here. Only consulted
-         * when [resolveSymbols] finds no `@type` definition, so real types always win.
+         * The type variables [call] names, of those the typespec around it declares ([TypeVariables]): one with no
+         * qualifier and no arguments, `t()` included, that isn't a label. `t` is the variable where a type `t/0` exists too.
          */
         @RequiresReadLock
         fun resolveTypeVariableSymbols(call: Call): List<TypeVariableSymbol> {
-            if (call is Qualified) return emptyList()
+            if (call is Qualified || call.resolvedFinalArity() != 0 || isNamedTypeLabel(call)) return emptyList()
             val name = call.functionName() ?: return emptyList()
 
-            return MultiResolve.resolveResults(name, call.resolvedFinalArity(), false, call)
-                .filter(ResolveResult::isValidResult)
-                .mapNotNull { it.element }
-                .mapNotNull { TypeVariableSymbol.fromDeclaration(it) }
-                .distinct()
+            return call.ancestorTypeSpec()
+                ?.let(TypeVariables::declaredBy)
+                .orEmpty()
+                .filter { TypeVariableSymbol.variableName(it) == name }
+                .mapNotNull(TypeVariableSymbol::fromDeclaration)
         }
 
         @RequiresReadLock

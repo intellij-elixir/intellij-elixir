@@ -16,6 +16,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.identifierName
+import org.elixir_lang.psi.impl.withAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.When
 import org.elixir_lang.psi.scope.WhileIn.whileIn
 import org.elixir_lang.psi.stub.index.ModularName
@@ -156,8 +157,11 @@ private fun Call.isNoTypeRestriction(): Boolean =
 fun PsiElement.isTypeRestriction(): Boolean =
     this is QuotableKeywordPair && parent.isTypeRestrictions()
 
-fun PsiElement.isTypeRestrictions(): Boolean =
-    this is QuotableKeywordList && parent.isTypeGuard()
+/** Whether this is the keyword list on the right of a typespec's `when`, in brackets or not. */
+private fun PsiElement.isTypeRestrictions(): Boolean =
+    this is QuotableKeywordList && parent.let { around ->
+        around.isTypeGuard() || around is ElixirList && around.withAccessExpressionAndParentheses().parent.isTypeGuard()
+    }
 
-fun PsiElement.isTypeGuard(): Boolean =
+private fun PsiElement.isTypeGuard(): Boolean =
     this is When

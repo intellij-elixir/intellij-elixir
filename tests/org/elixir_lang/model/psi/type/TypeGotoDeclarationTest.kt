@@ -46,6 +46,30 @@ class TypeGotoDeclarationTest : PlatformTestCase() {
         assertEquals(setting, "@type acc :: term", type?.text)
     }
 
+    /** The other type's parameter is its own. */
+    fun testGoToDeclarationAtATypeNamedLikeAnotherTypesParameterLandsOnTheType() = eachExpanderSetting(testRootDisposable) { setting ->
+        myFixture.configureByText(
+            "m.ex",
+            "defmodule M do\n  @type box(t) :: t\n  @type other :: <caret>t()\n  @type t :: term\nend\n"
+        )
+
+        val type = myFixture.gotoDeclarationDestinationAtCaret()?.enclosingCall { TypeElement.`is`(it) }
+
+        assertEquals(setting, "@type t :: term", type?.text)
+    }
+
+    fun testGoToDeclarationAtAnotherTypesParameterHasNoTarget() = eachExpanderSetting(testRootDisposable) { setting ->
+        myFixture.configureByText("m.ex", "defmodule M do\n  @type box(a) :: a\n  @type other :: <caret>a\nend\n")
+
+        assertEquals(setting, GtduNavigation.None, myFixture.gtduNavigationAtCaret())
+    }
+
+    fun testGoToDeclarationAtATypeVariableRestrictedInAListLandsOnItsKey() = eachExpanderSetting(testRootDisposable) { setting ->
+        myFixture.configureByText("m.ex", "defmodule M do\n  @spec f(<caret>a) :: a when [a: term]\nend\n")
+
+        assertEquals(setting, myFixture.file.text.indexOf("a: term"), myFixture.gotoDeclarationDestinationAtCaret()?.textOffset)
+    }
+
     fun testGoToDeclarationAtAQualifiedTypeOfAUseWithAnIfLandsOnTheType() {
         // The walk's answer: with Run the expander on and no SDK, the module isn't known.
         disableExpander(testRootDisposable)
