@@ -42,7 +42,7 @@ abstract class InlayHintsTestCase : DeclarativeInlayHintsProviderTestCase() {
     @Throws(Exception::class)
     override fun setUp() {
         super.setUp()
-        guard.setUp(project, module)
+        guard.setUp(project, module, testRootDisposable)
     }
 
     @Throws(Exception::class)

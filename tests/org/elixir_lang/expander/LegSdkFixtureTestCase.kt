@@ -34,6 +34,7 @@ import org.elixir_lang.documentation.addCompiledLibrary
 import org.elixir_lang.expander.ExpanderSourceRows.lineOf
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderSourceRows.render
+import org.elixir_lang.junit.UnsavedTextOverwrites
 import org.elixir_lang.junit.logs.UnexpectedLogs
 import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.project.found.stopMakingModules
@@ -70,6 +71,7 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
     override fun setUp() {
         expanderSwitch(false, testRootDisposable)
         super.setUp()
+        UnsavedTextOverwrites.failUntil(testRootDisposable)
 
         val factory = IdeaTestFixtureFactory.getFixtureFactory()
         val builder = factory.createFixtureBuilder("${javaClass.name}.$name")

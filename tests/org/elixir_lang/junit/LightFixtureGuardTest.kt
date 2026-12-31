@@ -30,7 +30,7 @@ class LightFixtureGuardTest : BasePlatformTestCase() {
 
     private fun aGuardedTest(fixtureTearDown: () -> Unit) {
         val guard = LightFixtureGuard()
-        guard.setUp(project, module)
+        guard.setUp(project, module, testRootDisposable)
         guard.tearDown(project, module, name, fixtureTearDown)
     }
 
