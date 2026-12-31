@@ -555,6 +555,39 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
         assertEquals(destinationsOf("no<caret>ne"), destinationsOf("sn<caret>oc"))
     }
 
+    /**
+     * A call that raises holds one Elixir would run in a function, or in a block it may run in another module, which still
+     * names the module's function.
+     */
+    fun testWithTheExpanderOnACallInABlockOfACallThatRaisesLandsOnItsModulesFunction() {
+        expanderOn()
+
+        for (body in listOf(
+            "def run(x), [{:do, sn<caret>oc([], x)} | :tail]",
+            "missing do\n    sn<caret>oc([], 1)\n  else\n    snoc([], 2)\n  end",
+            "missing do\n    snoc([], 1)\n  else\n    sn<caret>oc([], 2)\n  end",
+            "memo def run(x), do: sn<caret>oc([], x)",
+            "memo def run(x \\\\ sn<caret>oc([], 1)), do: x",
+        )) {
+            assertLandsInFileOn("  def snoc", "defmodule Queue do\n$SNOC\n  $body\nend\n", shift = "  def ".length)
+        }
+    }
+
+    /** What such a block imports or aliases itself still names what follows it there. */
+    fun testWithTheExpanderOnACallAfterADirectiveInABlockOfACallThatRaisesLandsOnWhatItNames() {
+        expanderOn()
+        val helpers = "defmodule Helpers do\n  def help(x), do: x\nend\n\n"
+        val repo = "defmodule My.Repo do\n  def all, do: []\nend\n\n"
+
+        assertLandsInFileOn("def help", "${helpers}defmodule A do\n  missing do\n    import Helpers\n    he<caret>lp(1)\n  end\nend\n")
+        assertLandsInFileOn("def all", "${repo}defmodule A do\n  missing do\n    alias My.Repo\n    Repo.a<caret>ll()\n  end\nend\n")
+        assertLandsInFileOn(
+            "def help",
+            "${helpers}defmodule Gen do\n  defmacro wrap(do: block) do\n    quote do\n      import Helpers\n      missing(unquote(block))\n    end\n  end\nend\n\n" +
+                "defmodule A do\n  require Gen\n\n  Gen.wrap do\n    he<caret>lp(1)\n  end\nend\n",
+        )
+    }
+
     /** A capture there of a function the module defines is as undefined. */
     fun testWithTheExpanderOnACaptureInAModuleBodyLandsOnNoneOfItsModulesFunctions() {
         expanderOn()
@@ -637,6 +670,13 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
             listOf("m.ex" to expected),
             destinations()
         )
+    }
+
+    /** [assertLandsOn], leaving out what other files' functions of the name are offered beside it. */
+    private fun assertLandsInFileOn(anchor: String, text: String, shift: Int = "def ".length) {
+        myFixture.configureByText("m.ex", text)
+
+        assertEquals(text, listOf("m.ex" to myFixture.file.text.indexOf(anchor) + shift), destinations()?.filter { it.first == "m.ex" })
     }
 
     /** `Queue`, which defines `snoc/2`, using a macro that returns [quoted]. */

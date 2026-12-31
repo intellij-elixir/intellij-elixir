@@ -774,7 +774,6 @@ internal fun noGuardScope(node: ElixirAst, state: ExState): Expansion.Error =
     Expansion.Error(
         if (state.prematch is Bitsize) "invalid_expr_in_bitsize" else "invalid_expr_in_guard",
         node,
-        beforeOperands = true,
     )
 
 private fun expandHead(pattern: String) = Clause.Head("elixir_expand", "expand", 1, pattern)

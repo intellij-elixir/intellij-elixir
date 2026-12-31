@@ -260,16 +260,16 @@ private fun resolveSuper(node: ElixirAst, arity: Int, env: Env, run: Run): Resol
 
     // Each raise comes before the arguments are expanded.
     if (module == null || function == null) {
-        return Resolved.Failed(Expansion.Error("invalid_expr_in_scope", node, beforeOperands = true))
+        return Resolved.Failed(Expansion.Error("invalid_expr_in_scope", node))
     }
 
     if (function.arity != arity) {
-        return Resolved.Failed(Expansion.Error("wrong_number_of_args_for_super", node, beforeOperands = true))
+        return Resolved.Failed(Expansion.Error("wrong_number_of_args_for_super", node))
     }
 
     val compiling = run.compiling[module] ?: return Resolved.Failed(Expansion.Unported(node))
     val overridable = compiling.overridable[function]
-        ?: return Resolved.Failed(Expansion.Error("no_super", node, beforeOperands = true))
+        ?: return Resolved.Failed(Expansion.Error("no_super", node))
 
     return Resolved.Found(storeOverridable(compiling, function, overridable, hidden = true))
 }

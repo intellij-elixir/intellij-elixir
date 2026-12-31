@@ -37,6 +37,14 @@ internal val PIPE = object : Summary.Rewrite() {
     }
 }
 
+/** The call that [node], a local `|>`, puts its left operand in; `null` where [node] is none, or Elixir raises at it. */
+internal fun pipedCall(node: ElixirAst, level: ElixirLanguageLevel): ElixirAst.Call? {
+    if (!isCall(node, "|>", 2)) return null
+    val (left, right) = (node as ElixirAst.Call).arguments!!
+
+    return (pipe(left, right, level) as? Summary.Output.Built)?.ast as? ElixirAst.Call
+}
+
 /** `Macro.unpipe/1`: the operands of every local `|>` in [node], in order. */
 private fun unpipe(node: ElixirAst): List<ElixirAst> {
     ProgressManager.checkCanceled()

@@ -19,6 +19,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.UNREQUIRED_MACRO_CAL
 import org.elixir_lang.language_level.ElixirLanguageFeature.UNREQUIRED_MACRO_NAMED_IN_UNDEFINED_FUNCTION_HINT
 import org.elixir_lang.language_level.atLanguageLevel
 import org.elixir_lang.psi.QualifiableAlias
+import java.io.File
 
 /**
  * With Run the expander on, the Elixir references inspection reports a call only where the expander is certain nothing
@@ -1137,8 +1138,41 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
         )
 
     /** What an undefined module's `__using__` would have added is unknown, so so is what the alias after it names. */
-    fun testAnAliasAfterAUseOfAnUndefinedModuleIsNotReported() =
-        assertEmpty(aliasReports("defmodule Caller do\n  use Undefined.Case\n\n  def run, do: Repo.insert!(%{})\nend"))
+    fun testAUseOfAnUndefinedModuleIsReportedAndAnAliasAfterItIsNot() =
+        assertEquals(listOf("Undefined.Case: $UNRESOLVED"), usingReports("Undefined.Case"))
+
+    /** `test/` runs in another `MIX_ENV` than `lib/` is compiled in. */
+    fun testAUseOfAModuleDefinedUnderAnotherMixEnvIsNotReported() {
+        myFixture.addFileToProject("lib/in_lib.ex", TEST_ONLY)
+        PsiTestUtil.addSourceRoot(module, myFixture.tempDirFixture.findOrCreateDir("test"), true)
+
+        assertEmpty(usingReports("TestOnly", "test/support/caller.ex"))
+        assertEmpty(usingReports("TestOnly"))
+    }
+
+    fun testAUseOfAModuleTheExpanderStopsInIsNotReported() {
+        myFixture.addFileToProject("lib/stops.ex", "defmodule Stops do\n  def d, do: ~D[2024-01-01 Example.C]\n\n  defmacro __using__(_), do: nil\nend\n")
+        myFixture.addFileToProject("lib/stops_first.ex", "defmodule StopsFirst do\n  @d ~D[2024-01-01 Example.C]\n\n  defmacro __using__(_), do: nil\nend\n")
+
+        assertEmpty(usingReports("Stops"))
+        assertEmpty(usingReports("StopsFirst"))
+    }
+
+    /** One whose `__using__` adds no alias, and one with none, so what the alias after either names is known. */
+    fun testAUseOfAModuleHeldOnlyAsABeamIsNotReported() {
+        val expander = "testData/org/elixir_lang/expander"
+
+        withBeamLibrary(project, module, myFixture.testRootDisposable, "injecting_use", File(expander, "injecting_use/Elixir.InjectingUse.beam")) {
+            assertEquals(listOf("Repo: $UNRESOLVED"), usingReports("InjectingUse"))
+        }
+        withBeamLibrary(project, module, myFixture.testRootDisposable, "deprecated_copy", File(expander, "deprecated_copy/Elixir.DeprecatedCopy.beam")) {
+            assertEquals(listOf("Repo: $UNRESOLVED"), usingReports("DeprecatedCopy"))
+        }
+    }
+
+    /** [reports] on the aliases of a module that uses [module], then names another. */
+    private fun usingReports(module: String, path: String = CALLER): List<String> =
+        reports("defmodule Caller do\n  use $module\n\n  def run, do: Repo.insert!(%{})\nend", path, aliases = true)
 
     fun testACallThroughARequireAsNameIsNotReported() {
         val text = "defmodule Caller do\n  require Known, as: M\n\n  def run, do: M.f(1)\nend"

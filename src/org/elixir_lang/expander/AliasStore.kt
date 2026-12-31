@@ -323,10 +323,14 @@ private fun macroModules(call: Call, names: ModuleNames): List<String>? =
         val module =
             if (call.functionName() in MACRO_NAMES) qualifierModule(call, names) ?: return null else written(call)
 
-        listOfNotNull(module.takeIf { it in Env.defaultRequires(names.level) })
+        requiredModules(module, names.level)
     } else {
         UNQUALIFIED_MODULES
     }
+
+/** [module], where its macros are reached through it without a `require`. */
+private fun requiredModules(module: String?, level: ElixirLanguageLevel): List<String> =
+    listOfNotNull(module.takeIf { it in Env.defaultRequires(level) })
 
 /**
  * The module [call]'s qualifier names: an alias or an atom as [names] reads it, and any other as it is [written]; `null`
@@ -347,10 +351,13 @@ private fun written(call: Qualified): String = call.resolvedModuleName().let { M
 @RequiresReadLock
 private fun reached(call: Call, modules: List<String>, names: ModuleNames): Pair<String, MacroStore>? {
     val name = call.functionName() ?: return null
-    val arity = call.resolvedFinalArity()
 
-    return modules.firstNotNullOfOrNull { module -> macroStore(module, name, arity, names.level)?.let { module to it } }
+    return reached(modules, name, call.resolvedFinalArity(), names.level)
 }
+
+/** The first module of [modules] that defines a macro [name]/[arity], and what [macroStore] says it does. */
+private fun reached(modules: List<String>, name: String, arity: Int, level: ElixirLanguageLevel): Pair<String, MacroStore>? =
+    modules.firstNotNullOfOrNull { module -> macroStore(module, name, arity, level)?.let { module to it } }
 
 /**
  * [reached] over the modules [macroModules] gives for [call]; `null` where it reaches none. Where those modules aren't
@@ -535,6 +542,21 @@ internal fun macroStore(module: String, name: String, arity: Int, level: ElixirL
             ?.takeIf { arity in it.arities && ADDED[module]?.get(name to arity)?.isSufficient(level) != false }
             ?.store
     }
+
+/** [macroStore] of the macro that [node], or the call a pipe makes of it, reaches in [env]; `null` where it reaches none. */
+internal fun macroStore(node: ElixirAst, env: Env, level: ElixirLanguageLevel): MacroStore? {
+    val call = pipedCall(node, level) ?: node as? ElixirAst.Call ?: return null
+    val arity = call.arguments?.size ?: return null
+    val dot = dotArguments(call.callee)
+    val name = (if (dot == null) call.callee else dot.getOrNull(1)) as? ElixirAst.Literal.Atom ?: return null
+    val modules = if (dot == null) {
+        UNQUALIFIED_MODULES
+    } else {
+        requiredModules(moduleOf(dot[0], env.aliasTable, level, env.module), level)
+    }
+
+    return reached(modules, name.name, arity, level)?.second
+}
 
 /** What a call of a macro does, and the arities its module defines it at on some supported level. */
 private class Macro(val store: MacroStore, vararg arities: Int) {

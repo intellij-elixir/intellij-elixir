@@ -268,6 +268,18 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
         "${EXAMPLE_C}defmodule Caller do\n  def f(x) do\n    if x do\n      alias Example.C, as: W\n      $last\n    else\n$STOPPED    end\n  end\nend"
 
     /**
+     * Elixir raises at a call two modules' imports define before it expands its argument, so the name there is read
+     * where the call is, not past a stop: the module's own `unique_name` is the one name offered.
+     */
+    fun testAnArgumentOfACallTwoModulesImportInsertsTheOneNameInScopeWithTheExpanderOn() {
+        for (name in listOf("One", "Two")) {
+            myFixture.addFileToProject("lib/$name.ex", "defmodule $name do\n  def f(x), do: x\nend\n")
+        }
+
+        assertInserts("import One\n    import Two\n    f(uniq<caret>)", "import One\n    import Two\n    f(unique_name())")
+    }
+
+    /**
      * A bare `&messag|` in a module defining `message/1`, as an exception does, inserts that `message` alone, as IEx
      * offers it, and none of the other modules' `message` functions.
      */

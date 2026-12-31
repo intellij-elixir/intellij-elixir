@@ -271,7 +271,10 @@ object Expander {
 
         val expansion = run.supplied(ast, body())
 
-        if (observed) run.observer.left(ast, expansion)
+        if (observed) {
+            run.observer.left(ast, expansion)
+            if (expansion is Expansion.Error) run.observer.raised(ast, run::writtenAt)
+        }
 
         run.watched(ast, expansion)
 

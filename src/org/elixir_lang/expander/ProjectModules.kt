@@ -1118,6 +1118,7 @@ internal class ProjectModules(private val project: Project) {
         val envs = if (records) EnvIndex(top) else null
         val receivers = if (records) ReceiverIndex() else null
         val quoted = if (records) QuotedIndex() else null
+        val watch = if (records) RaiseWatch(inputs.level) else null
         val lowering = Lowering.of(file, inputs.level)
         val expansion = Expander.expandFile(
             lowering.lower(file).let { if (file.isDecompiled()) compilerOutput(it) { writtenDefinitions(file) } else it },
@@ -1129,11 +1130,13 @@ internal class ProjectModules(private val project: Project) {
             object : ExpansionObserver by observer {
                 override fun entering(node: ElixirAst, state: ExState, env: Env) {
                     envs?.entering(node, env)
+                    watch?.entering(node, env)
                     observer.entering(node, state, env)
                 }
 
                 override fun enteringClause(construct: ElixirAst, clause: ElixirAst, env: Env) {
                     envs?.enteringClause(construct, clause)
+                    watch?.entering(clause, env)
                     observer.enteringClause(construct, clause, env)
                 }
 
@@ -1149,6 +1152,7 @@ internal class ProjectModules(private val project: Project) {
 
                 override fun dispatched(node: ElixirAst, dispatch: Dispatch, called: NamedFunction) {
                     envs?.dispatched(node, dispatch)
+                    watch?.dispatched(node, dispatch)
                     quoted?.dispatched(node, dispatch, called)
                     observer.dispatched(node, dispatch, called)
                 }
@@ -1156,6 +1160,14 @@ internal class ProjectModules(private val project: Project) {
                 override fun left(node: ElixirAst, expansion: Expansion) {
                     envs?.left(node, expansion)
                     observer.left(node, expansion)
+                }
+
+                override fun raised(node: ElixirAst, writtenAt: (ElixirAst) -> Place.Written?) {
+                    watch?.raised(node)?.let { held ->
+                        envs?.held(held)
+                        quoted?.held(held, writtenAt)
+                    }
+                    observer.raised(node, writtenAt)
                 }
 
                 override fun uncompiled(defmodule: ElixirAst, body: ElixirAst) {

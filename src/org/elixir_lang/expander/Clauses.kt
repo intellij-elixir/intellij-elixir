@@ -160,7 +160,7 @@ internal fun noMatchOrGuardScope(node: ElixirAst, state: ExState, env: Env): Exp
  * of its operands is expanded.
  */
 internal fun noMatchScope(node: ElixirAst, env: Env): Expansion.Error? =
-    if (env.context == Env.Context.MATCH) Expansion.Error("invalid_pattern_in_match", node, beforeOperands = true) else null
+    if (env.context == Env.Context.MATCH) Expansion.Error("invalid_pattern_in_match", node) else null
 
 /**
  * `elixir_clauses:clause/6`: [clause]'s head expanded by [head], and then its body.
@@ -458,11 +458,13 @@ internal fun Run.endsClauses(expansion: Expansion, endless: Int): Boolean =
  * written inside [construct]: one the expander or a macro built has its call's origin, and says nothing of a place.
  */
 internal inline fun Run.clause(construct: ElixirAst, clause: ElixirAst, env: Env, expand: () -> Expansion): Expansion {
-    if (!builtBy(clause, construct) && construct.meta.origin.contains(clause.meta.origin)) {
-        observer.enteringClause(construct, clause, env)
-    }
+    val written = !builtBy(clause, construct) && construct.meta.origin.contains(clause.meta.origin)
+    if (written) observer.enteringClause(construct, clause, env)
 
-    return expand()
+    val expansion = expand()
+    if (written && expansion is Expansion.Error) observer.raised(clause, ::writtenAt)
+
+    return expansion
 }
 
 /** [each] as a [clause] from [state], with [state]'s variables after it; the value is its body's. */
