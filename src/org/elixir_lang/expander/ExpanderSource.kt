@@ -1743,6 +1743,15 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         return types(heldAt.at, heldAt.module, heldAt.located, NameArity(name, arity))
     }
 
+    @RequiresReadLock
+    override fun typesOf(link: Use.Link): ModuleTypes {
+        ThreadingAssertions.assertReadAccess()
+        val entrance = link.entrance ?: return ModuleTypes.Partial(emptyList())
+        val type = NameArity(link.name, link.arity)
+
+        return at(readAt(link), readsEnv = false)?.let { types(it, entrance, type) } ?: typesWithoutInputs(entrance, type)
+    }
+
     /**
      * The module [at] is in has only the types it defines itself, none of the modules around it, as in Elixir. Where a
      * `quote` returns [at], that is each module the `quote` is injected into, which are never known to be all of them.

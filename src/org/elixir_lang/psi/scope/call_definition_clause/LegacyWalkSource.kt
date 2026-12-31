@@ -468,10 +468,14 @@ object LegacyWalkSource : CandidateSource {
      * a `quote` writes, which no module is around, is the modular's that injects it.
      */
     @RequiresReadLock
-    override fun types(held: QualifiedModule.Held, name: String, arity: Int): ModuleTypes {
+    override fun types(held: QualifiedModule.Held, name: String, arity: Int): ModuleTypes = types(modulars(held), name, arity)
+
+    @RequiresReadLock
+    override fun typesOf(link: Use.Link): ModuleTypes = types(setOfNotNull(link.entrance), link.name, link.arity)
+
+    private fun types(modulars: Set<PsiElement>, name: String, arity: Int): ModuleTypes {
         ThreadingAssertions.assertReadAccess()
 
-        val modulars = modulars(held)
         val found = modulars.flatMap { modular -> typesFrom(modular, name, arity) { modular } }
 
         return if (modulars.any { it is BeamModule && !it.typesRead() }) ModuleTypes.Partial(found) else ModuleTypes.Known(found)

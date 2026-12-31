@@ -42,7 +42,8 @@ internal object FunctionLink {
     }
 
     /** The modules the link is read from. */
-    private fun entrances(context: PsiElement, module: String?): List<PsiElement> =
+    @RequiresReadLock
+    fun entrances(context: PsiElement, module: String?): List<PsiElement> =
         if (module != null) {
             MarkdownFlavourDescriptor.modulars(context, module)
         } else {
