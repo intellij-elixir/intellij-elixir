@@ -42,6 +42,7 @@ import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.call.stabBodyChildExpressions
 import org.elixir_lang.psi.impl.siblingExpressions
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
+import org.elixir_lang.psi.isCalled
 import org.elixir_lang.psi.isModuleAttributeNameElement
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.qualification.Unqualified
@@ -649,7 +650,7 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
                 for (element in elements(statement)) {
                     reads += attributes(element)
                     if (element is QualifiableAlias) reads += ALIASES
-                    if (element !is Call || element in heads || element is UnqualifiedNoArgumentsCall<*> && element.doBlock == null) continue
+                    if (element !is Call || element in heads || element is UnqualifiedNoArgumentsCall<*> && !element.isCalled()) continue
                     if (element.isModuleAttributeNameElement()) continue
                     val listed = element is Unqualified && element.functionName()?.let(MacroRole::listed) != null
                     if (element is Qualified || element is DotCall<*> || element.functionName() == USE || element is Unqualified && !listed) reads += ATTRIBUTES

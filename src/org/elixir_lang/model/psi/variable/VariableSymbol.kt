@@ -37,13 +37,13 @@ import org.elixir_lang.psi.__module__.compiledBy
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.PsiNamedElementImpl
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl
+import org.elixir_lang.psi.isCalled
 import org.elixir_lang.psi.isModuleAttributeNameElement
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.psi.scope.variable.MultiResolve
-import org.elixir_lang.reference.CaptureNameArity
 import java.util.*
 
 @Suppress("UnstableApiUsage")
@@ -237,8 +237,7 @@ class VariableSymbol(
         fun isOccurrence(element: PsiElement): Boolean =
             when (element) {
                 is UnqualifiedNoArgumentsCall<*> ->
-                    element.resolvedFinalArity() == 0 && !element.isModuleAttributeNameElement() &&
-                        CaptureNameArity.of(element) == null &&
+                    !element.isCalled() && !element.isModuleAttributeNameElement() &&
                         !org.elixir_lang.reference.Callable.isBitStreamSegmentOption(element)
                 is ElixirVariable, is UnqualifiedBracketOperation -> true
                 else -> QuoteMacro.isBindQuotedKey(element)

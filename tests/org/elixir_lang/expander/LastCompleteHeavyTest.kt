@@ -781,6 +781,23 @@ class LastCompleteHeavyTest : LegSdkHeavyTestCase() {
         assertEquals("", held(edited(body, body.replace(":r", ":z"), "r/0")))
     }
 
+    fun testADefinitionNamedByAnAttributeAMacroPipedIntoReadsIsNotFoundOnceTheAttributeIsEdited() {
+        val body = "  import Fx.Defines, only: [add_names: 1]\n  @names [:r]\n  for n <- [:q] |> add_names, do: def(unquote(n)(), do: 1)\n"
+
+        assertEquals("r/0 OWN VALID line 5 STOP", edited(body, body, "r/0"))
+        assertEquals("", held(edited(body, body.replace(":r", ":z"), "r/0")))
+    }
+
+    fun testADefinitionNamedByAnAttributeACapturedMacroReadsIsNotFoundOnceTheAttributeIsEdited() {
+        // `then/2` came with Elixir 1.12.
+        if (isBefore(LegManifest.environment("ELIXIR_VERSION"), "1.12.0")) return
+
+        val body = "  import Fx.Defines, only: [add_names: 1]\n  @names [:r]\n  for n <- then([:q], &add_names/1), do: def(unquote(n)(), do: 1)\n"
+
+        assertEquals("r/0 OWN VALID line 5 STOP", edited(body, body, "r/0"))
+        assertEquals("", held(edited(body, body.replace(":r", ":z"), "r/0")))
+    }
+
     fun testADefinitionAMacroInjectsInAComprehensionIsNotFoundOnceItsListIsEdited() {
         val body = "  require Fx.Defines\n  for n <- [:q, :r] do\n    Fx.Defines.named(n)\n  end\n"
 
@@ -1546,6 +1563,7 @@ class LastCompleteHeavyTest : LegSdkHeavyTestCase() {
             "  defmacro each(do: name), do: quote(do: def(unquote(name)(), do: 1))\n" +
             "  defmacro override, do: quote(do: (defoverridable(one: 0); def(one, do: 1)))\n" +
             "  defmacro all, do: quote(do: Module.get_attribute(__MODULE__, :names))\n" +
+            "  defmacro add_names(names), do: quote(do: unquote(names) ++ Module.get_attribute(__MODULE__, :names))\n" +
             "  defmacro fields(names), do: quote(do: @fields unquote(names))\n" +
             "  defmacro names(names), do: quote(do: @names unquote(names))\n" +
             "  defmacro struct, do: quote(do: defstruct(Module.get_attribute(__MODULE__, :fields)))\nend\n"
