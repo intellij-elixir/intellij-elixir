@@ -1,15 +1,17 @@
 package org.elixir_lang.psi.scope.variable
 
+import com.intellij.codeInsight.completion.PrioritizedLookupElement
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementBuilder
-import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiNameIdentifierOwner
 import com.intellij.psi.PsiNamedElement
 import com.intellij.psi.ResolveState
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.model.psi.ElixirUsageQueries
+import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil
 import org.elixir_lang.psi.impl.ProcessDeclarationsImpl.DECLARING_SCOPE
+import org.elixir_lang.psi.impl.call.CallImpl
 import org.elixir_lang.psi.putInitialVisitedElement
 import org.elixir_lang.psi.scope.Variable
 import org.elixir_lang.reference.Callable
@@ -54,8 +56,15 @@ class Variants : Variable() {
     private fun toList(): List<LookupElement> = lookupElementByName.values.toList()
 
     companion object {
+        /** The priority that puts a variable below the functions, which have none. */
+        private const val BELOW_FUNCTIONS = -1.0
+
+        /**
+         * The variables in scope at [entrance]. A variable can be piped into only to call it, as in `|> fun.()`, so there
+         * they stand below the functions.
+         */
         @RequiresReadLock
-        fun lookupElementList(entrance: PsiElement): List<LookupElement> {
+        fun lookupElementList(entrance: Call): List<LookupElement> {
             val variants = Variants()
 
             variants.walkUp(
@@ -66,7 +75,13 @@ class Variants : Variable() {
                             .putInitialVisitedElement(entrance)
             )
 
-            return variants.toList()
+            return variants.toList().let { variables ->
+                if (CallImpl.isPipedInto(entrance)) {
+                    variables.map { PrioritizedLookupElement.withPriority(it, BELOW_FUNCTIONS) }
+                } else {
+                    variables
+                }
+            }
         }
     }
 }
