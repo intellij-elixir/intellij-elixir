@@ -42,7 +42,6 @@ class StructBraceAutoPopupTest : ExpanderSettingTestCase() {
         }
     }
 
-    /** Elixir reads braces after a space or a newline as the struct's, so the caret goes into those. */
     fun testAcceptingAStructBeforeItsBracesAfterASpacePutsTheCaretInsideWithTheExpanderOn() = expanderOnOffTheEdt {
         tester.runWithAutoPopupEnabled {
             configure("%Shop.Catalog.P<caret> {}")
@@ -53,22 +52,33 @@ class StructBraceAutoPopupTest : ExpanderSettingTestCase() {
         }
     }
 
-    fun testAcceptingAStructBeforeItsBracesOnTheNextLinePutsTheCaretInsideWithTheExpanderOn() = expanderOnOffTheEdt {
+    fun testAcceptingAStructBeforeItsBracesOnTheNextLineWritesItsOwnWithTheExpanderOn() = expanderOnOffTheEdt {
         tester.runWithAutoPopupEnabled {
             configure("%Shop.Catalog.P<caret>\n    {}")
             accept("ProductLink")
 
-            myFixture.checkResult(text("%Shop.Catalog.ProductLink\n    {<caret>}"))
+            myFixture.checkResult(text("%Shop.Catalog.ProductLink{<caret>}\n    {}"))
             assertContainsElements(offered(), "link", "id")
         }
     }
 
-    fun testAcceptingAStructBeforeItsBracesAfterACommentPutsTheCaretInsideWithTheExpanderOn() = expanderOnOffTheEdt {
+    fun testAcceptingAStructBeforeItsBracesAfterACommentWritesItsOwnWithTheExpanderOn() = expanderOnOffTheEdt {
         tester.runWithAutoPopupEnabled {
             configure("%Shop.Catalog.P<caret> # note\n    {}")
             accept("ProductLink")
 
-            myFixture.checkResult(text("%Shop.Catalog.ProductLink # note\n    {<caret>}"))
+            myFixture.checkResult(text("%Shop.Catalog.ProductLink{<caret>} # note\n    {}"))
+            assertContainsElements(offered(), "link", "id")
+        }
+    }
+
+    /** Elixir reads the next line's tuple as the struct's braces until the struct has its own. */
+    fun testAcceptingAStructAboveAMatchOfATupleWritesItsBracesAndLeavesTheMatchWithTheExpanderOn() = expanderOnOffTheEdt {
+        tester.runWithAutoPopupEnabled {
+            configure("%Shop.Catalog.P<caret>\n    {a, b} = y")
+            accept("ProductLink")
+
+            myFixture.checkResult(text("%Shop.Catalog.ProductLink{<caret>}\n    {a, b} = y"))
             assertContainsElements(offered(), "link", "id")
         }
     }
@@ -93,12 +103,12 @@ class StructBraceAutoPopupTest : ExpanderSettingTestCase() {
         }
     }
 
-    fun testAcceptingAStructBeforeAnUnclosedBraceOnTheNextLineOffersItsFieldsWithTheExpanderOn() = expanderOnOffTheEdt {
+    fun testAcceptingAStructBeforeAnUnclosedBraceOnTheNextLineWritesItsOwnWithTheExpanderOn() = expanderOnOffTheEdt {
         tester.runWithAutoPopupEnabled {
             configure("%Shop.P<caret>\n    {")
             accept("Catalog.ProductLink")
 
-            myFixture.checkResult(text("%Shop.Catalog.ProductLink\n    {<caret>"))
+            myFixture.checkResult(text("%Shop.Catalog.ProductLink{<caret>}\n    {"))
             assertContainsElements(offered(), "link", "id")
         }
     }
