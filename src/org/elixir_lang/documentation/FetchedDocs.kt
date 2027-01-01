@@ -266,9 +266,8 @@ internal class DeclarationAttributes private constructor(
     val writesDoc: Boolean get() = doc != null
 
     /** The text of the `@doc` that stands, `null` where none is written or it can't be read. */
-    val docText: String?
-        @RequiresReadLock
-        get() = doc?.moduleAttributeValue()?.documentationMarkdownText()
+    @get:RequiresReadLock
+    val docText: String? by lazy(LazyThreadSafetyMode.NONE) { doc?.moduleAttributeValue()?.documentationMarkdownText() }
 
     /** Whether the `@doc` written, if any, can be read: one whose value is another attribute can't, which is not no doc. */
     val docReadable: Boolean

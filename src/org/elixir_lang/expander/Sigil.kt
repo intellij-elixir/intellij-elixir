@@ -41,24 +41,30 @@ internal val SIGIL_NO_CLAUSE = Summary.Output.Raised("sigil_function_clause")
 
 /** `Kernel.sigil_S/2`: the text as written. */
 internal val SIGIL_S_UPPER = object : Summary.Rewrite() {
-    override fun output(dispatch: Dispatch, node: ElixirAst.Call, state: ExState, env: Env, run: Run): Summary.Output {
-        val sigil = sigil(node)?.takeIf { it.hasNoModifiers }
-        val text = sigil?.text ?: return SIGIL_NO_CLAUSE
-
-        return Summary.Output.Built(ElixirAst.Literal.Binary(Synthetic(node.meta).meta(), text.bytes))
-    }
+    override fun output(dispatch: Dispatch, node: ElixirAst.Call, state: ExState, env: Env, run: Run): Summary.Output =
+        stringOf(node, unescaped = false, run.level)
 }
 
 /** `Kernel.sigil_s/2`: each piece of text unescaped. */
 internal val SIGIL_S = object : Summary.Rewrite() {
-    override fun output(dispatch: Dispatch, node: ElixirAst.Call, state: ExState, env: Env, run: Run): Summary.Output {
-        val sigil = sigil(node)?.takeIf { it.hasNoModifiers } ?: return SIGIL_NO_CLAUSE
-        val pieces = unescapedPieces(sigil.pieces, EscapeMap.DEFAULT, run.level) { return it }
-        val text = pieces.singleOrNull() as? ElixirAst.Literal.Binary
-        val interpolation = sigil.interpolation
+    override fun output(dispatch: Dispatch, node: ElixirAst.Call, state: ExState, env: Env, run: Run): Summary.Output =
+        stringOf(node, unescaped = true, run.level)
+}
 
-        return Summary.Output.Built(text ?: ElixirAst.Call(interpolation.meta, interpolation.callee, pieces))
+/** What [node], the call a `~s` is, or where not [unescaped] a `~S`, expands to. */
+internal fun stringOf(node: ElixirAst.Call, unescaped: Boolean, level: ElixirLanguageLevel): Summary.Output {
+    val sigil = sigil(node)?.takeIf { it.hasNoModifiers } ?: return SIGIL_NO_CLAUSE
+
+    if (!unescaped) {
+        val text = sigil.text ?: return SIGIL_NO_CLAUSE
+
+        return Summary.Output.Built(ElixirAst.Literal.Binary(Synthetic(node.meta).meta(), text.bytes))
     }
+    val pieces = unescapedPieces(sigil.pieces, EscapeMap.DEFAULT, level) { return it }
+    val text = pieces.singleOrNull() as? ElixirAst.Literal.Binary
+    val interpolation = sigil.interpolation
+
+    return Summary.Output.Built(text ?: ElixirAst.Call(interpolation.meta, interpolation.callee, pieces))
 }
 
 /** `Kernel.sigil_C/2`: the text as written, as a charlist. */

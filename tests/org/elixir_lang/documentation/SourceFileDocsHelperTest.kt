@@ -14,8 +14,6 @@ import org.elixir_lang.psi.impl.identifierName
  *
  * Only the heredoc shape was ever modelled, so a single-line documentation string reached a
  * `TODO()` and threw `kotlin.NotImplementedError` while Quick Documentation was being rendered.
- * `documentationMarkdownText()` now models it with an `ElixirLine` branch; deleting that branch
- * sends the value back to the `else` and these tests fail on a null result.
  */
 class SourceFileDocsHelperTest : PlatformTestCase() {
     fun testTypeDocFromSingleLineString() {
@@ -86,6 +84,22 @@ class SourceFileDocsHelperTest : PlatformTestCase() {
 
         assertEquals("HeredocTypeDoc", typeDocumentation.module)
         assertEquals("The result of an operation.\n", typeDocumentation.typedoc)
+    }
+
+    /** As in the docs a `.beam` holds. */
+    fun testEscapesInADocAreDecoded() {
+        val shown = listOf("\"Write `\\#{x}`, `a \\\\ b`.\"", "\"\"\"\n  Write `\\#{x}`, `a \\\\ b`.\n  \"\"\"").flatMap { doc ->
+            val code = "defmodule Escaped do\n  @moduledoc $doc\n  @typedoc $doc\n  @type t :: :ok\n  @doc $doc\n  @callback f() :: t()\nend\n"
+            val type = fetchDocsForModuleAttribute(code, "type") as FetchedDocs.TypeDocumentation
+            val callback = fetchDocsForModuleAttribute(code, "callback") as FetchedDocs.CallbackDocumentation
+            val module = PsiTreeUtil.findChildrenOfType(myFixture.file, Call::class.java).single { Module.`is`(it) }
+            val moduleDoc = (SourceFileDocsHelper.fetchDocs(module, remote = true) as FetchedDocs.ModuleDocumentation).moduledoc
+
+            listOf("@moduledoc $moduleDoc", "@typedoc ${type.typedoc}", "@doc ${callback.doc}").map(String::trim)
+        }
+        val text = "Write `#{x}`, `a \\ b`."
+
+        assertEquals(List(2) { listOf("@moduledoc $text", "@typedoc $text", "@doc $text") }.flatten().joinToString("\n"), shown.joinToString("\n"))
     }
 
     /** `@moduledoc false` hides the module, however `false` is written: `:false` and `:"false"` are the atom `false`. */
