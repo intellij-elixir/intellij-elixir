@@ -26,6 +26,22 @@ class SpecTest : UnitTestCase() {
         assertEquals("json.encode/2", typeSpecificationLabel(OtpErlangAtom("json"), name, arity))
     }
 
+    /** `-spec json:encode(atom()) -> atom().` */
+    fun testASpecWrittenWithItsModuleIsNamedByTheFunctionAlone() {
+        val atomType = otpErlangTuple(OtpErlangAtom("type"), OtpErlangLong(1), OtpErlangAtom("atom"), OtpErlangList())
+        val arguments =
+            otpErlangTuple(OtpErlangAtom("type"), OtpErlangLong(1), OtpErlangAtom("product"), OtpErlangList(atomType))
+        val function = otpErlangTuple(
+            OtpErlangAtom("type"), OtpErlangLong(1), OtpErlangAtom("fun"), OtpErlangList(arrayOf(arguments, atomType)),
+        )
+        val key = otpErlangTuple(OtpErlangAtom("json"), OtpErlangAtom("encode"), OtpErlangLong(1))
+
+        assertEquals(
+            "@spec encode(atom()) :: atom()",
+            Specification.from(otpErlangTuple(key, OtpErlangList(function))).toString(),
+        )
+    }
+
     fun testTheViewersTreeNamesACallbackAndAnOptionalCallback() {
         val key = otpErlangTuple(OtpErlangAtom("init"), OtpErlangLong(1))
 

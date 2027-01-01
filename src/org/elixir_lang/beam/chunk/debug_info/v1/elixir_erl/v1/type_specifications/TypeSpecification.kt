@@ -1172,7 +1172,7 @@ data class Specification(
                             "@",
                             expr(
                                     "spec",
-                                    modulePrefix(it as OtpErlangTuple)
+                                    it
                             )
                     )
                 }
@@ -1181,30 +1181,6 @@ data class Specification(
     private val _string: String by lazy {
         quotedList.joinToString("\n") {
             Macro.toString(it)
-        }
-    }
-
-    private fun modulePrefix(functionQuoted: OtpErlangTuple): OtpErlangObject {
-        assert(functionQuoted.arity() == 3)
-
-        return if (module != null) {
-            val (function, metadata, arguments) = functionQuoted
-
-            expr(
-                    function = expr(
-                            function = ".",
-                            arguments = otpErlangList(
-                                    OtpErlangAtom(module),
-                                    function
-                            )
-                    ),
-                    arguments = otpErlangList(
-                            metadata,
-                            arguments
-                    )
-            )
-        } else {
-            functionQuoted
         }
     }
 
@@ -1251,4 +1227,3 @@ data class Type(val name: String, val inputs: OtpErlangList, val output: OtpErla
 
 operator fun OtpErlangTuple.component1(): OtpErlangObject = this.elementAt(0)
 operator fun OtpErlangTuple.component2(): OtpErlangObject = this.elementAt(1)
-operator fun OtpErlangTuple.component3(): OtpErlangObject = this.elementAt(2)
