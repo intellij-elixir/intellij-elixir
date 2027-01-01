@@ -397,7 +397,7 @@ If you've already created a (non-`mix`) project, you can load it as an Elixir pr
 10. Click Next.
 11. Pick an Elixir SDK from the list, which shows each with its Erlang SDK and picks none for you, or click **Add...** to add one. Next is refused until you pick one. The project's module gets the Elixir SDK you pick.
 12. Click Next.
-13. Click Finish on the framework page.  (*No framework detection is implemented yet for Elixir.*)
+13. Click Create on the frameworks page.  It offers nothing for Elixir, which needs no framework added.
 14. Choose whether to open in a New Window or in This Window.
 
 #### New
