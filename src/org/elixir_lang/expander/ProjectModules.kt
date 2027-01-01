@@ -410,20 +410,32 @@ internal class ProjectModules(private val project: Project) {
     fun <T> runs(block: () -> T): Pair<T, List<String>> {
         val runs = ArrayList<String>()
 
-        return runs({ runs += it }, block) to runs
+        return carrying(Listener({ runs += it }, hearsWarmUps = false), block) to runs
     }
 
-    /** [block]'s value, with [starts] called on the run's thread as each of what [runs] lists starts. */
+    /**
+     * [block]'s value, with [starts] called on the run's thread as each of what [runs] lists starts, those of the warm-ups
+     * [block] queues included.
+     */
     @TestOnly
-    fun <T> runs(starts: (String) -> Unit, block: () -> T): T = carrying(starts, block)
+    fun <T> runs(starts: (String) -> Unit, block: () -> T): T = carrying(Listener(starts, hearsWarmUps = true), block)
 
-    private val running = ThreadLocal<(String) -> Unit>()
+    private class Listener(val starts: (String) -> Unit, val hearsWarmUps: Boolean)
+
+    private val running = ThreadLocal<Listener>()
+
+    /** [warm], which tells the caller's [runs] what it runs on the warm-up's thread. */
+    fun heard(warm: () -> Unit): () -> Unit {
+        val listener = running.get()?.takeIf(Listener::hearsWarmUps) ?: return warm
+
+        return { carrying(listener, warm) }
+    }
 
     /** [ExpanderThreads.hop], whose thread tells the caller's [runs] what it runs. */
     fun <T> hop(block: () -> T): T {
-        val starts = running.get()
+        val listener = running.get()
 
-        return ExpanderThreads.hop { carrying(starts) { insideARun(block) } }
+        return ExpanderThreads.hop { carrying(listener) { insideARun(block) } }
     }
 
     /** Whether this thread runs a file or an expression, which [hop] sets on the run's thread. */
@@ -440,11 +452,11 @@ internal class ProjectModules(private val project: Project) {
         }
     }
 
-    /** [block] with [starts] as this thread's [running]. */
-    private fun <T> carrying(starts: ((String) -> Unit)?, block: () -> T): T {
-        if (starts == null) return block()
+    /** [block] with [listener] as this thread's [running]. */
+    private fun <T> carrying(listener: Listener?, block: () -> T): T {
+        if (listener == null) return block()
         val outer = running.get()
-        running.set(starts)
+        running.set(listener)
 
         return try {
             block()
@@ -1019,7 +1031,7 @@ internal class ProjectModules(private val project: Project) {
     @RequiresBackgroundThread(generateAssertion = false)
     @RequiresReadLock
     fun mirror(beam: VirtualFile): ElixirFile? {
-        running.get()?.invoke(beam.name)
+        running.get()?.starts?.invoke(beam.name)
 
         return (psi(beam) as? PsiCompiledFile)?.decompiledPsiFile as? ElixirFile
     }
@@ -1176,7 +1188,7 @@ internal class ProjectModules(private val project: Project) {
         observer: ExpansionObserver,
         config: ConfigRead?,
     ): Held {
-        running.get()?.invoke(file.name)
+        running.get()?.starts?.invoke(file.name)
         val virtualFile = file.virtualFile
         val stamps = Stamps()
         if (virtualFile != null) stamps.source(virtualFile) else stamps.own(file)

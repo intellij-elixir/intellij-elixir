@@ -2383,18 +2383,19 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         if (DumbService.isDumb(file.project)) return null
         val holder = ProjectModules.getInstance(file.project)
         val inputs = basis.inputs ?: return null
+        val mayExpand = ExpanderThreads.mayExpand()
+        val through = if (mayExpand && reads === Computing) reads else HeldOnly(ExpanderWarmUp.askedIn(element))
 
         basis.template?.let { reading ->
             val run = reading.run
             val lowering = lazy(LazyThreadSafetyMode.NONE) { Lowering.held(file, inputs.level) }
-            val through = if (ExpanderThreads.mayExpand()) reads else HeldOnly
 
             return At(run.file, run.range, inputs, holder, lazyOf(run.indexed), readsEnv, through, reading, lowering)
         }
 
-        val (index, through) =
-            if (ExpanderThreads.mayExpand()) lazy(LazyThreadSafetyMode.NONE) { Computing.indexed(file, inputs) } to reads
-            else lazyOf(HeldOnly.indexed(file, inputs) ?: return null) to HeldOnly
+        val index =
+            if (mayExpand) lazy(LazyThreadSafetyMode.NONE) { Computing.indexed(file, inputs) }
+            else lazyOf(through.indexed(file, inputs) ?: return null)
 
         return At(file, element.textRange, inputs, holder, index, readsEnv, through)
     }
@@ -3821,22 +3822,22 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /** Only what is held, and only mirrors already built; the rest is warmed by [ExpanderWarmUp] for the ask after. */
-    private object HeldOnly : Reads {
+    private class HeldOnly(private val askedIn: VirtualFile?) : Reads {
         override fun locate(asker: ElixirFile, atom: String, inputs: ProjectModules.Inputs): ProjectModules.Located? =
-            ExpanderWarmUp.getInstance(asker.project).locateHeld(asker, atom, inputs)
+            ExpanderWarmUp.getInstance(asker.project).locateHeld(asker, atom, inputs, askedIn)
 
         override fun locateEach(
             asker: ElixirFile,
             several: ProjectModules.Located.Several,
             atom: String,
             inputs: ProjectModules.Inputs,
-        ): List<ProjectModules.Located?> = ExpanderWarmUp.getInstance(asker.project).locateEachHeld(asker, several, atom, inputs)
+        ): List<ProjectModules.Located?> = ExpanderWarmUp.getInstance(asker.project).locateEachHeld(asker, several, atom, inputs, askedIn)
 
         override fun mirror(project: Project, clause: CompiledClause): ElixirFile? =
             ExpanderWarmUp.getInstance(project).builtMirror(clause)
 
         override fun indexed(file: ElixirFile, inputs: ProjectModules.Inputs): ProjectModules.Indexed? =
-            ExpanderWarmUp.getInstance(file.project).indexedHeld(file, inputs)
+            ExpanderWarmUp.getInstance(file.project).indexedHeld(file, inputs, askedIn)
 
         // Read from there, a link would expand the module it names while the user waits.
         override fun linkedFrom(link: Use.Link): PsiElement? = null
@@ -3862,5 +3863,5 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * [ExpanderWarmUp]'s warm-up, so the ask after it finds it. The use's own file is expanded as the computing value
      * expands it.
      */
-    object Navigation : ExpanderSource(HeldOnly)
+    object Navigation : ExpanderSource(HeldOnly(askedIn = null))
 }
