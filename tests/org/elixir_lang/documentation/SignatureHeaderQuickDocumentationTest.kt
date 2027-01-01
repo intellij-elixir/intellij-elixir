@@ -607,6 +607,26 @@ class SignatureHeaderQuickDocumentationTest : QuickDocumentationTestCase() {
             "  def split(string, pattern, options)"
         )
 
+    fun testACompiledSpecWithAFunctionOfTwoArguments() =
+        assertCompiledSpec("fold", "fold(list(), (integer(), atom() -> integer())) :: [total: integer(), last: atom()]")
+
+    fun testACompiledSpecWithAFunctionOfAnyArgumentsAndASizedBinary() =
+        assertCompiledSpec("run", "run((... -> any()), <<_::8, _::_*4>>) :: [...]")
+
+    fun testACompiledSpecWithAFunctionOfNoArguments() =
+        assertCompiledSpec("build", "build((-> :ok), <<_::_*8>>) :: {:ok, struct()} | :error")
+
+    fun testACompiledSpecNamesItsFreeVariablesAndGroupsAnAnnotatedMemberOfAUnion() =
+        assertCompiledSpec("first", "first([element], default :: d) :: (found :: element) | d when d: nil, element: var")
+
+    /** Quick Documentation at a call of [function], compiled by the leg's Elixir from [COMPILED_SPECS], shows [spec]. */
+    private fun assertCompiledSpec(function: String, spec: String) {
+        myFixture.addCompiledLibrary(COMPILED_SPECS, CompiledBuild("CompiledSpecs"))
+        val documentation = quickDocumentationIn("caller.ex", "defmodule Caller do\n  def calls(a), do: CompiledSpecs.<caret>$function(a, a)\nend\n")
+
+        assertEquals(documentation, listOf("  @spec $spec"), definition(documentation).filter { "@spec" in it })
+    }
+
     /**
      * Quick Documentation at a call of [function] in [module], compiled by the leg's Elixir from [COMPILED], has its
      * first definition block's lines, unescaped, as [lines].
@@ -649,6 +669,26 @@ defmodule Compiled do
 
   @doc "Splits."
   def split(string, pattern \\ " ", options \\ []), do: {string, pattern, options}
+end
+"""
+
+        const val COMPILED_SPECS = """
+defmodule Compiled do
+  @doc "Folds."
+  @spec fold(list(), (integer(), atom() -> integer())) :: [total: integer(), last: atom()]
+  def fold(_list, _reducer), do: []
+
+  @doc "Runs."
+  @spec run((... -> any()), <<_::8, _::_*4>>) :: nonempty_list()
+  def run(_callback, _header), do: [1]
+
+  @doc "Builds."
+  @spec build((() -> :ok), <<_::_*8>>) :: {:ok, struct()} | :error
+  def build(_callback, _body), do: :error
+
+  @doc "First."
+  @spec first([element], default :: d) :: (found :: element) | d when element: var, d: nil
+  def first(_list, _default), do: nil
 end
 """
     }

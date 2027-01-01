@@ -176,6 +176,9 @@ object InspectAtom {
     /** Whether [atom] can be a local call's name as it is written, without the `unquote(...)` that [localCall] puts round others. */
     fun isLocalCallName(atom: String): Boolean = localCall(atom) == atom
 
+    /** Whether Elixir's tree reads `{atom, _, arguments}` as syntax, a tuple for `{}`, and not as a call of [atom]. */
+    fun isSyntax(atom: String): Boolean = atom in NOT_CALLABLE || atom in CALLABLE_SYNTAX
+
     /** The name of a local capture, `&name/arity`, which writes an operator bare, apart from the `&` where it starts with one. */
     fun localCapture(atom: String): String =
         when {
@@ -310,6 +313,9 @@ object InspectAtom {
 
     private val ALIAS = Regex("Elixir(?:\\.${ElixirModulesUtil.elixirAliasSegmentsRegex.pattern})?")
     private val NOT_CALLABLE = setOf("%", "%{}", "{}", "<<>>", "...", "..", ".", "..//", "->")
+
+    /** The rest of [isSyntax]'s names, which `inspect/1` takes for operators and identifiers. */
+    private val CALLABLE_SYNTAX = setOf("::", "|", "when", "&", "@", "__block__", "__aliases__")
 
     /** The atoms an earlier release's tokenizer reads only quoted, by the feature that reads them bare. */
     private val PARSED_FROM =

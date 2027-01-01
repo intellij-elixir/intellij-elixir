@@ -47,9 +47,9 @@ object Macro {
     fun expr(function: OtpErlangObject, metadata: OtpErlangList = OtpErlangList(), arguments: OtpErlangList) =
         otpErlangTuple(function, metadata, arguments)
 
-    fun variable(name: String) = expr(name, NIL)
+    fun variable(name: String) = variable(OtpErlangAtom(name))
 
-    fun variable(name: OtpErlangAtom) = expr(name, NIL)
+    fun variable(name: OtpErlangAtom) = otpErlangTuple(name, OtpErlangList(), NIL)
 
     fun callArguments(callExpression: OtpErlangTuple): OtpErlangList = callExpression.elementAt(2).toOtpErlangList()
 
@@ -181,7 +181,7 @@ object Macro {
         (macro as? OtpErlangList)?.let { list ->
             if (list.arity() > 0) {
                 ifTagged3TupleTo(list.elementAt(0), "->") {
-                    "(${arrowToString(list, true)})"
+                    "(${arrowToString(list)})"
                 }
             } else {
                 null
@@ -239,7 +239,7 @@ object Macro {
                         val (left, right) = argumentList
                         val leftList = left.toOtpErlangList()
 
-                        val leftCommaJoined = commaJoinOrEmptyParentheses(leftList, false)
+                        val leftCommaJoined = commaJoined(leftList)
 
                         // A `cond`/`case`/`receive` clause's single condition needs parenthesizing
                         // whenever its raw term is `case`-tagged, for two different reasons that both
@@ -474,7 +474,7 @@ object Macro {
         tuple.arity() == 2 && (tuple.elementAt(0) as? OtpErlangAtom)?.atomValue() in KEYWORD_BLOCK_KEYWORDS
 
     // https://github.com/elixir-lang/elixir/blob/v1.6.0-rc.1/lib/elixir/lib/macro.ex?utf8=%E2%9C%93#L750-L754
-    private fun isKeywordBlocks(list: OtpErlangList): Boolean =
+    internal fun isKeywordBlocks(list: OtpErlangList): Boolean =
         if (list.arity() > 0) {
             (list.elementAt(0) as? OtpErlangTuple)?.let { firstTuple ->
                 if (firstTuple.arity() == 2 && firstTuple.elementAt(0) == OtpErlangAtom("do")) {
@@ -531,34 +531,15 @@ object Macro {
                         val operatorAtomValue = operator.atomValue()
                         val (left, right) = arguments
 
-                        if (operatorAtomValue == "==" && right is OtpErlangAtom && right.atomValue() == "nil") {
-                            toString(
-                                OtpErlangTuple(
-                                    arrayOf(
-                                        OtpErlangAtom("is_nil"),
-                                        OtpErlangList(),
-                                        OtpErlangList(left)
-                                    )
-                                )
-                            )
+                        val operatorString = if (operatorAtomValue == "..") {
+                            operatorAtomValue
                         } else {
-                            val operatorString = if (operatorAtomValue == "..") {
-                                operatorAtomValue
-                            } else {
-                                " $operatorAtomValue "
-                            }
-
-                            val operationString =
-                                operandToString(left, operatorAtomValue, Identifier.Associativity.LEFT) +
-                                        operatorString +
-                                        operandToString(right, operatorAtomValue, Identifier.Associativity.RIGHT)
-
-                            if (operatorAtomValue == "->") {
-                                "($operationString)"
-                            } else {
-                                operationString
-                            }
+                            " $operatorAtomValue "
                         }
+
+                        operandToString(left, operatorAtomValue, Identifier.Associativity.LEFT) +
+                            operatorString +
+                            operandToString(right, operatorAtomValue, Identifier.Associativity.RIGHT)
                     } else {
                         null
                     }
@@ -686,7 +667,8 @@ object Macro {
     // https://github.com/elixir-lang/elixir/blob/v1.6.0-rc.1/lib/elixir/lib/macro.ex#L606-L609
     private fun ifFnAdjustedBlockToString(macro: OtpErlangObject): String? =
         ifTagged3TupleTo(macro, "fn") { tuple ->
-            "fn\n ${adjustNewLines(blockToString(tuple.elementAt(2)), "\n  ")}\nend"
+            // a type may be named `fn`
+            ifArrowListBlockToString(tuple.elementAt(2))?.let { clauses -> "fn\n ${adjustNewLines(clauses, "\n  ")}\nend" }
         }
 
     // https://github.com/elixir-lang/elixir/blob/v1.6.0-rc.1/lib/elixir/lib/macro.ex#L596-L600
@@ -703,7 +685,7 @@ object Macro {
                                         0
                                     ) != OtpErlangAtom("__block__")
                                 ) {
-                                    "fn ${arrowToString(arrow, false)} end"
+                                    "fn ${arrowToString(arrow)} end"
                                 } else {
                                     null
                                 }
@@ -736,28 +718,26 @@ object Macro {
     private fun ifMapContainerToString(macro: OtpErlangObject): String? =
         ifTagged3TupleTo(macro, "%{}") { tuple ->
             val pairs = tuple.elementAt(2) as OtpErlangList
-            val (structName, fields) = structNameAndFields(pairs)
+            val (struct, fields) = structAndFields(pairs)
 
-            "%${structName}{${mapToString(fields)}}"
+            "%${struct?.let(::toString).orEmpty()}{${mapToString(fields)}}"
         }
 
-    private fun structNameAndFields(pairs: OtpErlangList): Pair<String, OtpErlangList> {
+    /** The struct that a map's [pairs] are of, `null` for none, and its fields. */
+    internal fun structAndFields(pairs: OtpErlangList): Pair<OtpErlangAtom?, OtpErlangList> {
         val (structPairs, fieldPairs) = pairs
             .partition { pair ->
                 pair is OtpErlangTuple && pair.arity() == 2 &&
                         pair.elementAt(0).let { it as? OtpErlangAtom }?.atomValue() == "__struct__" &&
-                        pair.elementAt(1) is OtpErlangAtom
+                        pair.elementAt(1).let { it is OtpErlangAtom && it != NIL }
             }
 
         val structPair = structPairs.singleOrNull()
 
         return if (structPair != null) {
-            val structNameAtom = structPair.let { it as OtpErlangTuple }.elementAt(1).let { it as OtpErlangAtom }
-            val structName = toString(structNameAtom)
-
-            Pair(structName, OtpErlangList(fieldPairs.toTypedArray()))
+            Pair((structPair as OtpErlangTuple).elementAt(1) as OtpErlangAtom, otpErlangList(fieldPairs))
         } else {
-            Pair("", pairs)
+            Pair(null, pairs)
         }
     }
 
@@ -780,10 +760,8 @@ object Macro {
         (macro as? OtpErlangTuple)?.let { tuple ->
             if (tuple.arity() == 3) {
                 tuple.elementAt(0).let { it as? OtpErlangAtom }?.let { variable ->
-                    val scope = tuple.elementAt(2)
-
-                    if (scope is OtpErlangAtom || (scope is OtpErlangList && scope.arity() == 1 && scope.elementAt(0) == NIL)) {
-                        sanitizeErlangVariableName(variable)
+                    if (tuple.elementAt(2) is OtpErlangAtom) {
+                        if (variable.atomValue() == "...") "..." else sanitizeErlangVariableName(variable)
                     } else {
                         null
                     }
@@ -886,8 +864,8 @@ object Macro {
         ifTagged3TupleTo(macro, "|") { tuple ->
             val arguments = tuple.elementAt(2).toOtpErlangList()
 
-            val headString = toString(arguments.elementAt(0))
-            val tailString = toString(arguments.elementAt(1))
+            val headString = operandToString(arguments.elementAt(0), "|", Identifier.Associativity.LEFT)
+            val tailString = operandToString(arguments.elementAt(1), "|", Identifier.Associativity.RIGHT)
 
             "$headString | $tailString"
         }
@@ -1008,9 +986,7 @@ object Macro {
                 }
             }
         }
-            ?: if (parentOperator == "->" && side == Identifier.Associativity.LEFT && expression is OtpErlangList && expression.arity() == 0) {
-                "()"
-            } else {
+            ?: run {
                 val rendered = toString(expression)
 
                 // Wrap do...end block expressions in parentheses when they appear as the
@@ -1025,12 +1001,12 @@ object Macro {
                 // because `end` comes last with no trailing operator token.
                 //
                 // Excluded: `::` (type annotation in binary segments) - inside `<<>>`,
-                // `case...end::binary()` is parsed correctly by Elixir.
+                // `case...end::binary()` is parsed correctly by Elixir - and `|`, as in `[case ... end | tail]`.
                 //
                 // Analogous to `MacroString.group()` in the Erlang abstract code
                 // decompiler (see commit a5cbbaa2).
                 if (side == Identifier.Associativity.LEFT
-                    && parentOperator != "::"
+                    && parentOperator != "::" && parentOperator != "|"
                     && END_KEYWORD_AT_END.containsMatchIn(rendered.trimEnd())) {
                     "($rendered)"
                 } else {
@@ -1043,7 +1019,7 @@ object Macro {
         "(${toString(expression)})"
 
     // https://github.com/elixir-lang/elixir/blob/v1.6.0-rc.1/lib/elixir/lib/macro.ex?utf8=%E2%9C%93#L983-L988
-    private fun arrowToString(pairs: OtpErlangList, emptyParentheses: Boolean): String =
+    private fun arrowToString(pairs: OtpErlangList): String =
         pairs.joinToString("; ") { pair ->
             val (operator, _, arguments) = pair as OtpErlangTuple
 
@@ -1055,22 +1031,12 @@ object Macro {
 
             val (left, right) = argumentList
 
-            val leftString = commaJoinOrEmptyParentheses(left.toOtpErlangList(), emptyParentheses)
-
-            leftString + "-> " + toString(right)
+            commaJoined(left.toOtpErlangList()) + "-> " + toString(right)
         }
 
     // https://github.com/elixir-lang/elixir/blob/v1.6.0-rc.1/lib/elixir/lib/macro.ex?utf8=%E2%9C%93#L990-L995
-    private fun commaJoinOrEmptyParentheses(left: OtpErlangList, emptyParentheses: Boolean): String =
-        if (left.arity() == 0) {
-            if (emptyParentheses) {
-                "() "
-            } else {
-                ""
-            }
-        } else {
-            left.joinToString(", ", "", " ") { toString(it) }
-        }
+    private fun commaJoined(left: OtpErlangList): String =
+        if (left.arity() == 0) "" else left.joinToString(", ", "", " ") { toString(it) }
 
     // https://github.com/elixir-lang/elixir/blob/v1.6.0-rc.1/lib/elixir/lib/macro.ex?utf8=%E2%9C%93#L724-L733
     private fun bitPartToString(bitPart: OtpErlangObject): String =
@@ -1891,11 +1857,15 @@ object Macro {
     private fun ifErlangRewriteTo(term: OtpErlangObject): OtpErlangObject? =
         ifCallConvertTo(term) { module, function, arguments ->
             ifModuleFunctionRewriteTo(module, function, arguments.arity())?.let { rewritten ->
-                otpErlangTuple(
-                    rewritten,
-                    OtpErlangList(),
-                    arguments
-                )
+                if (rewritten == OtpErlangAtom("==") && arguments.elementAt(1) == NIL) {
+                    expr("is_nil", arguments.elementAt(0))
+                } else {
+                    otpErlangTuple(
+                        rewritten,
+                        OtpErlangList(),
+                        arguments
+                    )
+                }
             }
         }
 
@@ -2070,6 +2040,10 @@ object Macro {
                     null
                 }
             }
+        } ?:
+        // `unquote(name)(arguments)`, where a call of a function named `unquote` is `unquote(:unquote)(arguments)`
+        ifTagged3TupleTo(call, "unquote") { tuple ->
+            (tuple.elementAt(2) as? OtpErlangList)?.let { "unquote(${argumentsToString(it)})" }
         } ?:
         // https://github.com/elixir-lang/elixir/blob/v1.6.0-rc.1/lib/elixir/lib/macro.ex#L882
         toString(call)

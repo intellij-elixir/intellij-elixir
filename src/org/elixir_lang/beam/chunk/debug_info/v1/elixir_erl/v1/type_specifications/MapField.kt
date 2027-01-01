@@ -40,15 +40,7 @@ sealed class MapField {
                 }
 
         private fun mapFieldRequiredFrom(name: OtpErlangObject, value: OtpErlangObject): MapField =
-                ifAtom(name) { nameAtom ->
-                    if (nameAtom.atomValue() == "__struct__") {
-                        ifAtom(value) { valueAtom ->
-                            MapFieldStruct(valueAtom)
-                        }
-                    } else {
-                        null
-                    } ?: MapFieldRequiredAtom(nameAtom, value)
-                } ?: MapFieldRequiredNonAtom(name, value)
+                ifAtom(name) { MapFieldRequiredAtom(it, value) } ?: MapFieldRequiredNonAtom(name, value)
 
         private fun <T> ifAtom(type: OtpErlangObject, whenTrue: (atom: OtpErlangAtom) -> T): T? =
                 if (type is OtpErlangTuple && type.arity() == 3 && type.elementAt(0).let { it as? OtpErlangAtom }?.atomValue() == "atom") {
@@ -63,7 +55,6 @@ sealed class MapField {
 }
 
 data class MapFieldRequiredAtom(val name: OtpErlangAtom, val value: OtpErlangObject) : MapField()
-data class MapFieldStruct(val value: OtpErlangAtom) : MapField()
 data class MapFieldRequiredNonAtom(val name: OtpErlangObject, val value: OtpErlangObject) : MapField() {
     init {
         assert(name !is OtpErlangAtom)

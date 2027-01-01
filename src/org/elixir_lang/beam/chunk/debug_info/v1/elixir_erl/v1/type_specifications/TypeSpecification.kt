@@ -1,13 +1,17 @@
 package org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.v1.type_specifications
 
 import com.ericsson.otp.erlang.*
+import org.elixir_lang.Inspect
 import org.elixir_lang.Macro
 import org.elixir_lang.Macro.expr
 import org.elixir_lang.Macro.variable
 import org.elixir_lang.beam.chunk.debug_info.logger
 import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.v1.TypeSpecifications
 import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.v1.type_specifications.TypeSpecification.Companion.defaultQuoted
+import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.v1.type_specifications.TypeSpecification.Companion.namedToQuoted
 import org.elixir_lang.beam.term.inspect
+import org.elixir_lang.code.InspectAtom
+import org.elixir_lang.code.sanitizeErlangVariableName
 import org.elixir_lang.otpErlangList
 import org.elixir_lang.otpErlangTuple
 
@@ -18,12 +22,16 @@ sealed class TypeSpecification {
         private const val FORM_TYPE = "attribute"
 
         fun argumentsToQuoted(arguments: OtpErlangList): List<OtpErlangObject> =
-                arguments
-                        .elements()
-                        .withIndex()
-                        .map { indexedTypeToQuoted(it) }
+                arguments.map { toQuoted(it) ?: defaultQuoted() }
 
         fun defaultQuoted(): OtpErlangObject = expr("term")
+
+        /** The call of the function, type or record [name]: of `unquote(:{})` for `{}`, whose own node is a tuple. */
+        internal fun namedToQuoted(name: OtpErlangAtom, arguments: OtpErlangList): OtpErlangObject =
+                expr(
+                        function = if (InspectAtom.isSyntax(name.atomValue())) expr("unquote", name) else name,
+                        arguments = arguments
+                )
 
         fun from(term: OtpErlangObject): TypeSpecification? =
                 if (term is OtpErlangTuple && term.arity() == 4 && term.elementAt(0).let { it as? OtpErlangAtom }?.atomValue() == FORM_TYPE) {
@@ -64,7 +72,7 @@ sealed class TypeSpecification {
                     annotatedTypeToQuoted(type.elementAt(2))
                 } else if (type.arity() == 3 && type.elementAt(0).let { it as? OtpErlangAtom }?.atomValue() == "atom") {
                     atomToQuoted(type.elementAt(2))
-                } else if (type.arity() == 3 && type.elementAt(0).let { it as? OtpErlangAtom }?.atomValue() == "integer") {
+                } else if (type.arity() == 3 && type.elementAt(0).let { it as? OtpErlangAtom }?.atomValue() in listOf("char", "integer")) {
                     integerToQuoted(type.elementAt(2))
                 } else if (type.arity() == 4 && type.elementAt(0).let { it as? OtpErlangAtom }?.atomValue() == "op") {
                     opToQuoted(type.elementAt(2), type.elementAt(3))
@@ -132,7 +140,7 @@ sealed class TypeSpecification {
                     val variable = annotation.elementAt(2)
 
                     if (variable is OtpErlangAtom) {
-                        variable(variable)
+                        variable(typeVariable(variable) ?: variable)
                     } else {
                         logger.error("""
                         Annotation did not match `{:var, _, variable :: atom()}`.
@@ -244,22 +252,16 @@ sealed class TypeSpecification {
                 }
 
         private fun varToQuoted(variable: OtpErlangObject): OtpErlangObject? =
-                if (variable is OtpErlangAtom) {
-                    variable(variable)
-                } else {
-                    logger.error("""
-                    Variable name does not match `atom()`.
+                varToAtom(variable)?.let { name -> typeVariable(name)?.let { variable(it) } ?: expr("any") }
 
-                    ## variable
+        /** The Elixir variable that an Erlang type's variable [name] is, `null` for `_`, which is any type. */
+        internal fun typeVariable(name: OtpErlangAtom): OtpErlangAtom? {
+            val erlang = name.atomValue()
+            // `_Key` is `_key`.
+            val lowered = if (erlang.startsWith("_")) "_" + erlang.drop(1).replaceFirstChar { it.lowercase() } else erlang
 
-                    ```
-                    ${inspect(variable)}
-                    ```
-                    """.trimIndent())
-
-                    null
-                }
-
+            return if (erlang == "_") null else OtpErlangAtom(sanitizeErlangVariableName(lowered))
+        }
 
         private fun remoteTypeToQuoted(remoteType: OtpErlangObject): OtpErlangObject? =
                 if (remoteType is OtpErlangList && remoteType.arity() == 3) {
@@ -319,8 +321,7 @@ sealed class TypeSpecification {
                 arguments: OtpErlangList
         ): OtpErlangObject? =
                 if (moduleName is OtpErlangAtom && functionName is OtpErlangAtom) {
-                    // `:elixir` module types are built-in types in Elixir, but not Erlang
-                    if (moduleName.atomValue() == "elixir") {
+                    if (isElixirsOwn(moduleName.atomValue(), functionName.atomValue(), arguments.arity())) {
                         expr(function = functionName, argumentList = argumentsToQuoted(arguments))
                     } else {
                         expr(
@@ -348,8 +349,14 @@ sealed class TypeSpecification {
                     null
                 }
 
-        private fun indexedTypeToQuoted(indexedType: IndexedValue<OtpErlangObject>): OtpErlangObject =
-                toQuoted(indexedType.value) ?: variable("t${indexedType.index}")
+        /** Whether a type is built in for Elixir but not for Erlang: `Code.Typespec` writes these alone without `:elixir`. */
+        private fun isElixirsOwn(module: String, name: String, arity: Int): Boolean =
+                module == "elixir" && when (name) {
+                    "charlist", "nonempty_charlist", "struct" -> arity == 0
+                    "as_boolean" -> arity == 1
+                    "keyword" -> true
+                    else -> false
+                }
 
         private fun builtinTypeToQuoted(name: OtpErlangObject): OtpErlangObject? =
                 if (name is OtpErlangAtom && name.atomValue() == "any") {
@@ -371,14 +378,19 @@ sealed class TypeSpecification {
         private fun builtinTypeToQuoted(name: OtpErlangObject, arguments: OtpErlangObject): OtpErlangObject? =
                 if (name is OtpErlangAtom) {
                     when (name.atomValue()) {
+                        "binary" if (arguments is OtpErlangList && arguments.arity() == 2) -> binaryToQuoted(arguments)
                         "constraint" -> constraintToQuoted(arguments)
+                        "field_type" -> fieldTypeToQuoted(arguments)
                         "fun" -> funToQuoted(arguments)
                         "list" -> listToQuoted(arguments)
                         "map" -> mapToQuoted(arguments)
                         "nil" -> nilToQuoted(arguments)
                         "nonempty_list" -> nonEmptyListToQuoted(arguments)
+                        "nonempty_string" -> otpErlangList(listOf(expr("char"), variable("...")))
                         "product" -> productToQuoted(arguments)
                         "range" -> rangeToQuoted(arguments)
+                        "record" -> recordToQuoted(arguments)
+                        "string" -> expr("charlist")
                         "tuple" -> tupleToQuoted(arguments)
                         "union" -> unionToQuoted(arguments)
                         else ->
@@ -421,6 +433,78 @@ sealed class TypeSpecification {
                     null
                 }
 
+        private fun binaryToQuoted(arguments: OtpErlangList): OtpErlangObject {
+            val (size, unit) = argumentsToQuoted(arguments)
+            val underscore = variable("_")
+
+            return expr(
+                    function = OtpErlangAtom("<<>>"),
+                    argumentList = listOfNotNull(
+                            expr("::", underscore, size).takeUnless { isZero(size) },
+                            expr("::", underscore, expr("*", underscore, unit)).takeUnless { isZero(unit) }
+                    )
+            )
+        }
+
+        private fun isZero(number: OtpErlangObject) = (number as? OtpErlangLong)?.signum() == 0
+
+        /** Erlang's `#name{field :: type}`, which Elixir has no syntax for, as `name(field :: type)`. */
+        private fun recordToQuoted(arguments: OtpErlangObject): OtpErlangObject? {
+            if (arguments !is OtpErlangList) {
+                logger.error("""
+                record does not match `{:type, _, :record, arguments :: list()}`.
+
+                ## arguments
+
+                ```
+                ${inspect(arguments)}
+                ```
+                """.trimIndent())
+
+                return null
+            }
+
+            val name = arguments.firstOrNull() ?: return expr("record")
+            // OTP 29's `#Module:Name{}`
+            val moduleAndName = (name as? OtpErlangTuple)
+                    ?.takeIf { it.elementAt(0) == OtpErlangAtom("tuple") }
+                    ?.elementAt(2) as? OtpErlangList
+            val fields = otpErlangList(arguments.drop(1))
+
+            return if (moduleAndName != null) {
+                remoteTypeToQuoted(otpErlangList(*moduleAndName.elements(), fields))
+            } else {
+                (toQuoted(name) as? OtpErlangAtom)?.let { namedToQuoted(it, otpErlangList(argumentsToQuoted(fields))) }
+            }
+        }
+
+        private fun fieldTypeToQuoted(arguments: OtpErlangObject): OtpErlangObject? {
+            val (name, type) = (arguments as? OtpErlangList)
+                    ?.takeIf { it.arity() == 2 }
+                    ?.let { argumentsToQuoted(it) }
+                    ?: listOf(null, null)
+
+            return if (name is OtpErlangAtom && type != null) {
+                expr(
+                        "::",
+                        if (InspectAtom.isLocalCallName(name.atomValue())) variable(name) else namedToQuoted(name, otpErlangList()),
+                        type
+                )
+            } else {
+                logger.error("""
+                field type does not match `{:type, _, :field_type, [{:atom, _, name}, type]}`.
+
+                ## arguments
+
+                ```
+                ${inspect(arguments)}
+                ```
+                """.trimIndent())
+
+                null
+            }
+        }
+
         private fun constraintToQuoted(arguments: OtpErlangObject): OtpErlangObject? =
                 if (arguments is OtpErlangList && arguments.arity() == 2 && isIsSubtype(arguments.elementAt(0))) {
                     subtypeToQuoted(arguments.elementAt(1))
@@ -462,11 +546,11 @@ sealed class TypeSpecification {
 
         private fun subtypeToQuoted(`var`: OtpErlangObject, type: OtpErlangObject): OtpErlangObject? =
                 if (`var` is OtpErlangTuple && `var`.arity() == 3 && `var`.elementAt(0).let { it as? OtpErlangAtom }?.atomValue() == "var") {
-                    varToAtom(`var`.elementAt(2))?.let { varAtom ->
+                    varToAtom(`var`.elementAt(2))?.let(::typeVariable)?.let { name ->
                         val typeQuoted = toQuoted(type) ?: defaultQuoted()
 
                         // 2-tuples are literals in `Macro.t()`, so this doesn't use `expr`.
-                        otpErlangTuple(varAtom, typeQuoted)
+                        otpErlangTuple(name, typeQuoted)
                     }
                 } else {
                     logger.error("""
@@ -497,41 +581,31 @@ sealed class TypeSpecification {
                     null
                 }
 
-        private fun funToQuoted(arguments: OtpErlangList): OtpErlangObject? =
+        private fun funToQuoted(arguments: OtpErlangList): OtpErlangObject =
                 when (arguments.arity()) {
                     0 ->
-                        expr(
-                                "->",
-                                variable("..."),
-                                expr("any")
-                        )
-                    2 ->
-                        expr(
-                                "->",
-                                toQuoted(arguments.elementAt(0)) ?: defaultQuoted(),
-                                toQuoted(arguments.elementAt(1)) ?: defaultQuoted()
-                        )
-                    else -> {
-                        logger.error("""
-                            fun arguments does not match `[]` or `[inputs :: term(), output :: term()]`.
+                        arrow(otpErlangList(variable("...")), expr("any"))
+                    2 -> {
+                        val (input, output) = argumentsToQuoted(arguments)
+                        val isProduct = argumentsOf(arguments.elementAt(0), "product") != null
 
-                            ## arguments
-
-                            ```
-                            ${inspect(arguments)}
-                            ```
-                            """.trimIndent())
-
-                        null
+                        arrow(if (isProduct) input as OtpErlangList else otpErlangList(input), output)
                     }
+                    // `fun(integer())`, which Elixir before 1.19 compiles without a warning.
+                    else -> expr(function = OtpErlangAtom("fun"), argumentList = argumentsToQuoted(arguments))
                 }
+
+        private fun arrow(inputs: OtpErlangList, output: OtpErlangObject): OtpErlangObject = otpErlangList(expr("->", inputs, output))
 
         private fun listToQuoted(arguments: OtpErlangObject): OtpErlangObject? =
                 if (arguments is OtpErlangList) {
                     if (arguments.arity() == 0) {
                         expr("list")
                     } else {
-                        otpErlangList(argumentsToQuoted(arguments))
+                        (keywordsToQuoted(arguments) ?: otpErlangList(argumentsToQuoted(arguments))).let { list ->
+                            // In a block of its own, as the last argument of a call it isn't printed as `do ... end`.
+                            if (Macro.isKeywordBlocks(list)) Macro.block(listOf(list)) else list
+                        }
                     }
                 } else {
                     logger.error("""
@@ -546,6 +620,25 @@ sealed class TypeSpecification {
 
                     null
                 }
+
+        /** `[{:a, t} | {:b, t}]`, which Elixir writes as the keyword list `[a: t, b: t]`. */
+        private fun keywordsToQuoted(arguments: OtpErlangList): OtpErlangList? =
+                argumentsOf(arguments.elementAt(0), "union")
+                        ?.map { member ->
+                            val (key, value) = argumentsOf(member, "tuple")?.elements()?.takeIf { it.size == 2 } ?: return null
+
+                            val name = toQuoted(key) as? OtpErlangAtom ?: return null
+
+                            otpErlangTuple(name, toQuoted(value) ?: defaultQuoted())
+                        }
+                        ?.let { otpErlangList(it) }
+                        ?.takeIf { Inspect.List.isKeyword(it) }
+
+        /** The arguments of [type] where it is the builtin type [name]. */
+        private fun argumentsOf(type: OtpErlangObject, name: String): OtpErlangList? =
+                (type as? OtpErlangTuple)
+                        ?.takeIf { it.arity() == 4 && it.elementAt(0) == OtpErlangAtom(TYPE) && it.elementAt(2) == OtpErlangAtom(name) }
+                        ?.elementAt(3) as? OtpErlangList
 
         private fun mapToQuoted(arguments: OtpErlangObject): OtpErlangObject? =
             when (arguments) {
@@ -573,85 +666,27 @@ sealed class TypeSpecification {
             }
 
         private fun mapToQuoted(arguments: OtpErlangList): OtpErlangObject? {
-            val mapFieldList = arguments.mapNotNull { MapField.from(it) }
+            val pairs = otpErlangList(arguments.map { mapFieldToQuoted(MapField.from(it) ?: return null) })
+            val (struct, fields) = Macro.structAndFields(pairs)
+            val map = expr("%{}", fields)
 
-            return if (mapFieldList.size == arguments.arity()) {
-                if (mapFieldList.any { it is MapFieldOptional || it is MapFieldRequiredNonAtom }) {
-                    associationMapToQuoted(mapFieldList)
-                } else {
-                    val mapFieldStruct = mapFieldList.filterIsInstance<MapFieldStruct>().singleOrNull()
-
-                    if (mapFieldStruct != null) {
-                        val mapFieldRequiredAtoms =
-                                mapFieldList
-                                        .filter { it !is MapFieldStruct }
-                                        .map { it as MapFieldRequiredAtom }
-
-                        structToQuoted(mapFieldStruct, mapFieldRequiredAtoms)
-                    } else {
-                        keywordMapToQuoted(mapFieldList.map { it as MapFieldRequiredAtom })
-                    }
-                }
-            } else {
-                null
-            }
+            return if (struct != null) expr("%", struct, map) else map
         }
 
-        private fun associationMapToQuoted(associations: List<MapField>): OtpErlangObject =
-                expr("%{}", associationsToQuoted(associations))
-
-        private fun associationsToQuoted(associations: List<MapField>): OtpErlangList =
-                associations
-                        .map { associationToQuoted(it) }
-                        .let { otpErlangList(it) }
-
-        private fun associationToQuoted(association: MapField): OtpErlangTuple =
-                when (association) {
-                    is MapFieldRequiredAtom ->
-                        otpErlangTuple(
-                                expr("required", association.name),
-                                toQuoted(association.value) ?: defaultQuoted()
-                        )
-                    is MapFieldStruct ->
-                        otpErlangTuple(
-                                expr("required", OtpErlangAtom("__struct__")),
-                                toQuoted(association.value) ?: defaultQuoted()
-                        )
+        private fun mapFieldToQuoted(field: MapField): OtpErlangTuple =
+                when (field) {
+                    is MapFieldRequiredAtom -> otpErlangTuple(field.name, toQuoted(field.value) ?: defaultQuoted())
                     is MapFieldRequiredNonAtom ->
                         otpErlangTuple(
-                                expr("required", toQuoted(association.name) ?: defaultQuoted()),
-                                toQuoted(association.value) ?: defaultQuoted()
+                                expr("required", toQuoted(field.name) ?: defaultQuoted()),
+                                toQuoted(field.value) ?: defaultQuoted()
                         )
                     is MapFieldOptional ->
                         otpErlangTuple(
-                                expr("optional", toQuoted(association.name) ?: defaultQuoted()),
-                                toQuoted(association.value) ?: defaultQuoted()
+                                expr("optional", toQuoted(field.name) ?: defaultQuoted()),
+                                toQuoted(field.value) ?: defaultQuoted()
                         )
                 }
-
-        private fun structToQuoted(mapFieldStruct: MapFieldStruct, mapFieldRequiredAtoms: List<MapFieldRequiredAtom>): OtpErlangObject =
-                expr(
-                        "%",
-                        mapFieldStruct.value,
-                        expr("%{}", arguments = keywordsToQuoted(mapFieldRequiredAtoms))
-                )
-
-        private fun keywordsToQuoted(keywords: List<MapFieldRequiredAtom>): OtpErlangList =
-                keywords
-                        .map { keywordToQuoted(it) }
-                        .let { otpErlangList(it) }
-
-        private fun keywordToQuoted(keyword: MapFieldRequiredAtom): OtpErlangObject =
-                otpErlangTuple(
-                        keyword.name,
-                        toQuoted(keyword.value) ?: defaultQuoted()
-                )
-
-        private fun keywordMapToQuoted(keywords: List<MapFieldRequiredAtom>): OtpErlangObject =
-                expr(
-                        "%{}",
-                        arguments = keywordsToQuoted(keywords)
-                )
 
         private fun nilToQuoted(arguments: OtpErlangObject): OtpErlangList? =
                 if (arguments is OtpErlangList && arguments.arity() == 0) {
@@ -670,13 +705,7 @@ sealed class TypeSpecification {
 
         private fun nonEmptyListToQuoted(arguments: OtpErlangObject): OtpErlangList? =
                 if (arguments is OtpErlangList) {
-                    val argumentsQuote = arguments.map { toQuoted(it) ?: defaultQuoted() }
-
-                    val nonEmptyList = mutableListOf<OtpErlangObject>()
-                    nonEmptyList.addAll(argumentsQuote)
-                    nonEmptyList.add(variable("..."))
-
-                    otpErlangList(nonEmptyList)
+                    otpErlangList(argumentsToQuoted(arguments) + variable("..."))
                 } else {
                     logger.error("""
                     non-empty list elements does not match `list()`.
@@ -691,9 +720,7 @@ sealed class TypeSpecification {
 
         private fun productToQuoted(arguments: OtpErlangObject): OtpErlangObject? =
                 if (arguments is OtpErlangList) {
-                    arguments
-                            .map { toQuoted(it) ?: defaultQuoted() }
-                            .let { otpErlangList(it) }
+                    otpErlangList(argumentsToQuoted(arguments))
                 } else {
                     logger.error("""
                     product does not match `list()`.
@@ -758,8 +785,7 @@ sealed class TypeSpecification {
 
         private fun unionToQuoted(arguments: OtpErlangObject): OtpErlangObject? =
                 if (arguments is OtpErlangList) {
-                    arguments
-                            .map { toQuoted(it) ?: defaultQuoted() }
+                    argumentsToQuoted(arguments)
                             .reduceRight { argumentQuoted, acc ->
                                 expr("|", argumentQuoted, acc)
                             }
@@ -779,10 +805,7 @@ sealed class TypeSpecification {
 
         private fun userTypeToQuoted(name: OtpErlangObject, arguments: OtpErlangObject): OtpErlangObject? =
                 if (name is OtpErlangAtom && arguments is OtpErlangList) {
-                    expr(
-                            function = name,
-                            argumentList = argumentsToQuoted(arguments)
-                    )
+                    namedToQuoted(name, otpErlangList(argumentsToQuoted(arguments)))
                 } else {
                     logger.error("""
                     user type does not match `{:user_type, _, name :: atom(), arguments :: list()}`
@@ -866,9 +889,13 @@ object Function {
                 null
             }
 
-    private fun bodyElementToQuoted(function: String, bodyElement: OtpErlangObject): OtpErlangObject? =
+    private fun bodyElementToQuoted(
+            function: String,
+            bodyElement: OtpErlangObject,
+            constraints: List<OtpErlangObject> = emptyList()
+    ): OtpErlangObject? =
             if (bodyElement is OtpErlangTuple && bodyElement.arity() == 4 && bodyElement.elementAt(0).let { it as? OtpErlangAtom }?.atomValue() == "type") {
-                bodyElementToQuoted(function, bodyElement.elementAt(2), bodyElement.elementAt(3))
+                bodyElementToQuoted(function, bodyElement.elementAt(2), bodyElement.elementAt(3), constraints)
             } else {
                 logger.error("""
                 body element does not match `{:type, _, _, _}`
@@ -883,9 +910,14 @@ object Function {
                 null
             }
 
-    private fun bodyElementToQuoted(function: String, typeType: OtpErlangObject, typeValue: OtpErlangObject): OtpErlangObject? =
+    private fun bodyElementToQuoted(
+            function: String,
+            typeType: OtpErlangObject,
+            typeValue: OtpErlangObject,
+            constraints: List<OtpErlangObject>
+    ): OtpErlangObject? =
             if (typeType is OtpErlangAtom) {
-                bodyElementToQuoted(function, typeType, typeValue)
+                bodyElementToQuoted(function, typeType, typeValue, constraints)
             } else {
                 logger.error("""
                 body list element form type type does not match `atom()`.
@@ -900,10 +932,15 @@ object Function {
                 null
             }
 
-    private fun bodyElementToQuoted(function: String, typeType: OtpErlangAtom, typeValue: OtpErlangObject): OtpErlangObject? =
+    private fun bodyElementToQuoted(
+            function: String,
+            typeType: OtpErlangAtom,
+            typeValue: OtpErlangObject,
+            constraints: List<OtpErlangObject>
+    ): OtpErlangObject? =
             when (typeType.atomValue()) {
                 "bounded_fun" -> boundedFunToQuoted(function, typeValue)
-                "fun" -> funToQuoted(function, typeValue)
+                "fun" -> funToQuoted(function, typeValue, constraints)
                 else -> {
                     logger.error("""
                     @callback body list element form type type is not `:bound_fun` or `:fun`.
@@ -935,13 +972,20 @@ object Function {
             }
 
     private fun boundedFunToQuoted(function: String, `fun`: OtpErlangObject, constraints: OtpErlangObject): OtpErlangObject? =
-            bodyElementToQuoted(function, `fun`)?.let { bodyElementQuoted ->
-                constraintsToQuoted(constraints)?.let { constraintsQuoted ->
-                    expr("when", bodyElementQuoted, constraintsQuoted)
-                } ?: bodyElementQuoted
-            }
+            bodyElementToQuoted(function, `fun`, constraintsToQuoted(constraints).orEmpty())
 
-    private fun constraintsToQuoted(constraints: OtpErlangObject): OtpErlangObject? =
+    /** `Code.Typespec.collect_vars/1`: not those of an annotated type, nor of a user's or another module's. */
+    private fun variables(type: OtpErlangObject): List<OtpErlangAtom> {
+        if (type !is OtpErlangTuple) return emptyList()
+
+        return when ((type.elementAt(0) as? OtpErlangAtom)?.atomValue()) {
+            TYPE -> (type.elementAt(3) as? OtpErlangList)?.flatMap(::variables).orEmpty()
+            "var" -> listOfNotNull((type.elementAt(2) as? OtpErlangAtom)?.let { TypeSpecification.typeVariable(it) })
+            else -> emptyList()
+        }
+    }
+
+    private fun constraintsToQuoted(constraints: OtpErlangObject): List<OtpErlangObject>? =
             if (constraints is OtpErlangList) {
                 constraintsToQuoted(constraints)
             } else {
@@ -958,14 +1002,12 @@ object Function {
                 null
             }
 
-    private fun constraintsToQuoted(constraints: OtpErlangList): OtpErlangObject =
-            constraints
-                    .mapNotNull { TypeSpecification.toQuoted(it) }
-                    .let { otpErlangList(it) }
+    private fun constraintsToQuoted(constraints: OtpErlangList): List<OtpErlangObject> =
+            constraints.mapNotNull { TypeSpecification.toQuoted(it) }
 
-    private fun funToQuoted(function: String, `fun`: OtpErlangObject): OtpErlangObject? =
+    private fun funToQuoted(function: String, `fun`: OtpErlangObject, constraints: List<OtpErlangObject>): OtpErlangObject? =
             if (`fun` is OtpErlangList && `fun`.arity() == 2) {
-                funToQuoted(function, `fun`.elementAt(0), `fun`.elementAt(1))
+                funToQuoted(function, `fun`.elementAt(0), `fun`.elementAt(1), constraints)
             } else {
                 logger.error("""
                 fun does not match `[_, _]`.
@@ -980,23 +1022,29 @@ object Function {
                 null
             }
 
-    private fun funToQuoted(function: String, input: OtpErlangObject, output: OtpErlangObject): OtpErlangObject =
-            expr(
-                    "::",
-                    expr(
-                            function,
-                            TypeSpecification.toQuoted(input) as OtpErlangList
-                    ),
-                    TypeSpecification.toQuoted(output) ?: defaultQuoted()
-            )
+    /** The spec, `when` its [constraints] and each variable they don't name, which Elixir declares as `var`. */
+    private fun funToQuoted(
+            function: String,
+            input: OtpErlangObject,
+            output: OtpErlangObject,
+            constraints: List<OtpErlangObject>
+    ): OtpErlangObject {
+        val spec = expr(
+                "::",
+                namedToQuoted(OtpErlangAtom(function), TypeSpecification.toQuoted(input) as OtpErlangList),
+                TypeSpecification.toQuoted(output) ?: defaultQuoted()
+        )
+        val constrained = constraints.mapNotNull { (it as? OtpErlangTuple)?.elementAt(0) }.toSet()
+        val free = (variables(input) + variables(output)).distinct() - constrained
+        val declared = constraints + free.map { otpErlangTuple(it, variable("var")) }
+
+        return if (declared.isEmpty()) spec else expr("when", spec, otpErlangList(declared))
+    }
 
     private fun arityFunctionQuoted(function: String, arity: Long): OtpErlangObject =
             expr(
                     "::",
-                    expr(
-                            function,
-                            arityInputQuoted(arity)
-                    ),
+                    namedToQuoted(OtpErlangAtom(function), arityInputQuoted(arity)),
                     defaultQuoted()
             )
 
@@ -1170,10 +1218,7 @@ object Typic {
                         moduleAttributeName,
                         expr(
                                 "::",
-                                expr(
-                                        name,
-                                        inputsQuoted
-                                ),
+                                namedToQuoted(OtpErlangAtom(name), otpErlangList(inputsQuoted)),
                                 outputQuoted
                         )
                 )
