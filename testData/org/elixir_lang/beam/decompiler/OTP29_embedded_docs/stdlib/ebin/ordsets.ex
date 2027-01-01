@@ -47,7 +47,7 @@ defmodule :ordsets do
   [7,42]
   ```
   """
-  @spec add_element(element, ordset1) :: ordset2 when element: e, ordset1: ordset(t), ordset2: ordset((t | e))
+  @spec add_element(element, ordset1) :: ordset2 when element: e, ordset1: ordset(t), ordset2: ordset(t | e)
   def add_element(e, [h | es]) when e > h, do: [h | add_element(e, es)]
 
   def add_element(e, [h | _] = set) when e < h, do: [e | set]
@@ -122,7 +122,7 @@ defmodule :ordsets do
   [1,2,3,4]
   ```
   """
-  @spec filtermap(fun, ordset1) :: ordset2 when fun: (element1 :: t1 -> (boolean() | {true, element2 :: t2})), ordset1: ordset(t1), ordset2: ordset((t1 | t2))
+  @spec filtermap(fun, ordset1) :: ordset2 when fun: (element1 :: t1 -> boolean() | {true, element2 :: t2}), ordset1: ordset(t1), ordset2: ordset(t1 | t2)
   def filtermap(f, set), do: from_list(:lists.filtermap(f, set))
 
   @doc ~S"""
@@ -478,7 +478,7 @@ defmodule :ordsets do
   [a,b,c,d,e,f]
   ```
   """
-  @spec union(ordset1, ordset2) :: ordset3 when ordset1: ordset(t1), ordset2: ordset(t2), ordset3: ordset((t1 | t2))
+  @spec union(ordset1, ordset2) :: ordset3 when ordset1: ordset(t1), ordset2: ordset(t2), ordset3: ordset(t1 | t2)
   def union([e1 | es1], [e2 | _] = set2) when e1 < e2, do: [e1 | union(es1, set2)]
 
   def union([e1 | _] = set1, [e2 | es2]) when e1 > e2, do: [e2 | union(es2, set1)]

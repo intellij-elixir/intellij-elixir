@@ -58,7 +58,7 @@ defmodule :orddict do
        in call from orddict:append/3
   ```
   """
-  @spec append(key, value, orddict1) :: orddict2 when orddict1: orddict(key, value), orddict2: orddict(key, value)
+  @spec append(key, value, orddict1) :: orddict2 when orddict1: orddict(key, value), orddict2: orddict(key, value), key: var, value: var
   def append(key, new, [{k, _} | _] = dict) when key < k, do: [{key, [new]} | dict]
 
   def append(key, new, [{k, _} = e | dict]) when key > k, do: [e | append(key, new, dict)]
@@ -85,7 +85,7 @@ defmodule :orddict do
   [{x,[1,2]},{y,[3,4]}]
   ```
   """
-  @spec append_list(key, valList, orddict1) :: orddict2 when valList: [value], orddict1: orddict(key, value), orddict2: orddict(key, value)
+  @spec append_list(key, valList, orddict1) :: orddict2 when valList: [value], orddict1: orddict(key, value), orddict2: orddict(key, value), key: var
   def append_list(key, newList, [{k, _} | _] = dict) when key < k, do: [{key, newList} | dict]
 
   def append_list(key, newList, [{k, _} = e | dict]) when key > k, do: [e | append_list(key, newList, dict)]
@@ -108,7 +108,7 @@ defmodule :orddict do
   [{a,1},{b,2}]
   ```
   """
-  @spec erase(key, orddict1) :: orddict2 when orddict1: orddict(key, value), orddict2: orddict(key, value)
+  @spec erase(key, orddict1) :: orddict2 when orddict1: orddict(key, value), orddict2: orddict(key, value), key: var
   def erase(key, [{k, _} = e | dict]) when key < k, do: [e | dict]
 
   def erase(key, [{k, _} = e | dict]) when key > k, do: [e | erase(key, dict)]
@@ -134,7 +134,7 @@ defmodule :orddict do
   ** exception error: no function clause matching orddict:fetch(missing,[])
   ```
   """
-  @spec fetch(key, orddict) :: value when orddict: orddict(key, value)
+  @spec fetch(key, orddict) :: value when orddict: orddict(key, value), key: var, value: var
   def fetch(key, [{k, _} | d]) when key > k, do: fetch(key, d)
 
   def fetch(key, [{k, value} | _]) when key == k, do: value
@@ -197,7 +197,7 @@ defmodule :orddict do
   error
   ```
   """
-  @spec find(key, orddict) :: ({:ok, value} | :error) when orddict: orddict(key, value)
+  @spec find(key, orddict) :: {:ok, value} | :error when orddict: orddict(key, value), key: var, value: var
   def find(key, [{k, _} | _]) when key < k, do: :error
 
   def find(key, [{k, _} | d]) when key > k, do: find(key, d)
@@ -276,7 +276,7 @@ defmodule :orddict do
   false
   ```
   """
-  @spec is_key(key, orddict) :: boolean() when orddict: orddict(key, value :: term())
+  @spec is_key(key, orddict) :: boolean() when orddict: orddict(key, value :: term()), key: var
   def is_key(key, [{k, _} | _]) when key < k, do: false
 
   def is_key(key, [{k, _} | dict]) when key > k, do: is_key(key, dict)
@@ -396,7 +396,7 @@ defmodule :orddict do
   [{a,1},{b,2},{c,100}]
   ```
   """
-  @spec store(key, value, orddict1) :: orddict2 when orddict1: orddict(key, value), orddict2: orddict(key, value)
+  @spec store(key, value, orddict1) :: orddict2 when orddict1: orddict(key, value), orddict2: orddict(key, value), key: var, value: var
   def store(key, new, [{k, _} | _] = dict) when key < k, do: [{key, new} | dict]
 
   def store(key, new, [{k, _} = e | dict]) when key > k, do: [e | store(key, new, dict)]
@@ -422,7 +422,7 @@ defmodule :orddict do
   error
   ```
   """
-  @spec take(key, orddict) :: ({value, orddict1} | :error) when orddict: orddict(key, value), orddict1: orddict(key, value), key: term(), value: term()
+  @spec take(key, orddict) :: {value, orddict1} | :error when orddict: orddict(key, value), orddict1: orddict(key, value), key: term(), value: term()
   def take(key, dict), do: take_1(key, dict, [])
 
   @doc ~S"""
@@ -455,7 +455,7 @@ defmodule :orddict do
   [{a,101},{b,2}]
   ```
   """
-  @spec update(key, fun, orddict1) :: orddict2 when fun: (value1 :: value -> value2 :: value), orddict1: orddict(key, value), orddict2: orddict(key, value)
+  @spec update(key, fun, orddict1) :: orddict2 when fun: (value1 :: value -> value2 :: value), orddict1: orddict(key, value), orddict2: orddict(key, value), key: var
   def update(key, fun, [{k, _} = e | dict]) when key > k, do: [e | update(key, fun, dict)]
 
   def update(key, fun, [{k, val} | dict]) when key == k, do: [{key, fun.(val)} | dict]
@@ -485,7 +485,7 @@ defmodule :orddict do
   [{a,101},{b,2},{c,99}]
   ```
   """
-  @spec update(key, fun, initial, orddict1) :: orddict2 when initial: value, fun: (value1 :: value -> value2 :: value), orddict1: orddict(key, value), orddict2: orddict(key, value)
+  @spec update(key, fun, initial, orddict1) :: orddict2 when initial: value, fun: (value1 :: value -> value2 :: value), orddict1: orddict(key, value), orddict2: orddict(key, value), key: var
   def update(key, _, init, [{k, _} | _] = dict) when key < k, do: [{key, init} | dict]
 
   def update(key, fun, init, [{k, _} = e | dict]) when key > k, do: [e | update(key, fun, init, dict)]
@@ -513,7 +513,7 @@ defmodule :orddict do
   [{a,1},{b,2},{z,7}]
   ```
   """
-  @spec update_counter(key, increment, orddict1) :: orddict2 when orddict1: orddict(key, value), orddict2: orddict(key, value), increment: number()
+  @spec update_counter(key, increment, orddict1) :: orddict2 when orddict1: orddict(key, value), orddict2: orddict(key, value), increment: number(), key: var
   def update_counter(key, incr, [{k, _} | _] = dict) when key < k, do: [{key, incr} | dict]
 
   def update_counter(key, incr, [{k, _} = e | dict]) when key > k, do: [e | update_counter(key, incr, dict)]

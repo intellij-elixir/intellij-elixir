@@ -13,7 +13,6 @@ class Attributes(private val attributes: List<Attribute>) {
     val exportTypeNameAritySet: Set<NameArity> by lazy {
         attributes.filter { ExportType.`is`(it) }.flatMapTo(HashSet()) { ExportType.nameAritySet(it) }
     }
-    val file by lazy { attributes.find { it.name == "file" } }
     val module by lazy { attributes.find { it.name == "module" } }
     val types by lazy { macroStringAttributes.filterIsInstance<Type>() }
 

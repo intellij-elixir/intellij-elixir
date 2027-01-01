@@ -83,13 +83,13 @@ defmodule :sets do
   @typedoc ~S"""
   As returned by `new/0`.
   """
-  @opaque set(element) :: (set_v1(element) | set_v2(element))
+  @opaque set(element) :: set_v1(element) | set_v2(element)
 
   # Private Types
 
   @typep seg :: tuple()
 
-  @typep segs(_Element) :: tuple()
+  @typep segs(_element) :: tuple()
 
   @typep set_v1(element) :: set(segs :: segs(element))
 
@@ -115,7 +115,7 @@ defmodule :sets do
   [7,42]
   ```
   """
-  @spec add_element(element, set1) :: set2 when set1: set(element), set2: set(element)
+  @spec add_element(element, set1) :: set2 when set1: set(element), set2: set(element), element: var
   def add_element(e, %{} = s), do: %{s | e => []}
 
   def add_element(e, set() = s0) do
@@ -144,7 +144,7 @@ defmodule :sets do
   [a,b]
   ```
   """
-  @spec del_element(element, set1) :: set2 when set1: set(element), set2: set(element)
+  @spec del_element(element, set1) :: set2 when set1: set(element), set2: set(element), element: var
   def del_element(e, %{} = s), do: :maps.remove(e, s)
 
   def del_element(e, set() = s0) do
@@ -211,7 +211,7 @@ defmodule :sets do
   [1,2,3,4]
   ```
   """
-  @spec filtermap(fun, set1) :: set2 when fun: (element1 -> (boolean() | {true, element2})), set1: set(element1), set2: set((element1 | element2))
+  @spec filtermap(fun, set1) :: set2 when fun: (element1 -> boolean() | {true, element2}), set1: set(element1), set2: set(element1 | element2)
   def filtermap(f, %{} = d) when is_function(f, 1), do: :maps.from_keys(:lists.filtermap(f, to_list(d)), [])
 
   def filtermap(f, set() = d) when is_function(f, 1) do
@@ -272,7 +272,7 @@ defmodule :sets do
   [a,b,c]
   ```
   """
-  @spec from_list(list, [{:version, 1..2}]) :: set when list: [element], set: set(element)
+  @spec from_list(list, version: 1..2) :: set when list: [element], set: set(element)
   def from_list(ls, [{:version, 2}]), do: from_list(ls)
 
   def from_list(ls, opts) do
@@ -418,7 +418,7 @@ defmodule :sets do
   true
   ```
   """
-  @spec is_element(element, set) :: boolean() when set: set(element)
+  @spec is_element(element, set) :: boolean() when set: set(element), element: var
   def is_element(e, %{} = s) do
     case s do
       %{e => _} ->
@@ -606,7 +606,7 @@ defmodule :sets do
   true
   ```
   """
-  @spec new([{:version, 1..2}]) :: set(none())
+  @spec new(version: 1..2) :: set(none())
   def new([{:version, 2}]), do: new()
 
   def new(opts) do
@@ -918,7 +918,7 @@ defmodule :sets do
     element(bktI, element(segI, segs))
   end
 
-  @spec get_slot(set_v1(e), e) :: non_neg_integer()
+  @spec get_slot(set_v1(e), e) :: non_neg_integer() when e: var
   defp get_slot(t, key) do
     h = :erlang.phash(key, set(t, :maxn))
     cond do
@@ -1040,7 +1040,7 @@ defmodule :sets do
     setelement(segI, segs, seg)
   end
 
-  @spec rehash([t], integer(), pos_integer(), pos_integer()) :: {[t], [t]}
+  @spec rehash([t], integer(), pos_integer(), pos_integer()) :: {[t], [t]} when t: var
   defp rehash([e | t], slot1, slot2, maxN) do
     {l1, l2} = rehash(t, slot1, slot2, maxN)
     case :erlang.phash(e, maxN) do

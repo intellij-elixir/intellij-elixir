@@ -34,7 +34,7 @@ defmodule :gb_trees do
   @typedoc ~S"""
   A general balanced tree iterator.
   """
-  @opaque iter(key, value) :: {(:ordered | :reversed), [gb_tree_node(key, value)]}
+  @opaque iter(key, value) :: {:ordered | :reversed, [gb_tree_node(key, value)]}
 
   @type tree :: tree(any(), any())
 
@@ -45,7 +45,7 @@ defmodule :gb_trees do
 
   # Private Types
 
-  @typep gb_tree_node(k, v) :: (nil | {k, v, gb_tree_node(k, v), gb_tree_node(k, v)})
+  @typep gb_tree_node(k, v) :: nil | {k, v, gb_tree_node(k, v), gb_tree_node(k, v)}
 
   # Functions
 
@@ -84,7 +84,7 @@ defmodule :gb_trees do
   [{b,2}]
   ```
   """
-  @spec delete(key, tree1) :: tree2 when tree1: tree(key, value), tree2: tree(key, value)
+  @spec delete(key, tree1) :: tree2 when tree1: tree(key, value), tree2: tree(key, value), key: var
   def delete(key, {s, t}) when is_integer(s) and s >= 0, do: {s - 1, delete_1(key, t)}
 
   @doc ~S"""
@@ -103,7 +103,7 @@ defmodule :gb_trees do
   true
   ```
   """
-  @spec delete_any(key, tree1) :: tree2 when tree1: tree(key, value), tree2: tree(key, value)
+  @spec delete_any(key, tree1) :: tree2 when tree1: tree(key, value), tree2: tree(key, value), key: var
   def delete_any(key, t) do
     case is_defined(key, t) do
       true ->
@@ -141,7 +141,7 @@ defmodule :gb_trees do
   [{a,100},{b,2},{c,10}]
   ```
   """
-  @spec enter(key, value, tree1) :: tree2 when tree1: tree(key, value), tree2: tree(key, value)
+  @spec enter(key, value, tree1) :: tree2 when tree1: tree(key, value), tree2: tree(key, value), key: var, value: var
   def enter(key, val, t) do
     case is_defined(key, t) do
       true ->
@@ -197,7 +197,7 @@ defmodule :gb_trees do
   2
   ```
   """
-  @spec get(key, tree) :: value when tree: tree(key, value)
+  @spec get(key, tree) :: value when tree: tree(key, value), key: var, value: var
   def get(key, {_, t}), do: get_1(key, t)
 
   @doc ~S"""
@@ -213,7 +213,7 @@ defmodule :gb_trees do
   [{a,1},{b,2},{c,10}]
   ```
   """
-  @spec insert(key, value, tree1) :: tree2 when tree1: tree(key, value), tree2: tree(key, value)
+  @spec insert(key, value, tree1) :: tree2 when tree1: tree(key, value), tree2: tree(key, value), key: var, value: var
   def insert(key, val, {s, t}) when is_integer(s) do
     s1 = s + 1
     {s1, insert_1(key, val, t, s1 * s1)}
@@ -233,7 +233,7 @@ defmodule :gb_trees do
   false
   ```
   """
-  @spec is_defined(key, tree) :: boolean() when tree: tree(key, value :: term())
+  @spec is_defined(key, tree) :: boolean() when tree: tree(key, value :: term()), key: var
   def is_defined(key, {_, t}), do: is_defined_1(key, t)
 
   @doc ~S"""
@@ -276,12 +276,12 @@ defmodule :gb_trees do
   5> {c,3,RevIter1} = gb_trees:next(RevIter0).
   ```
   """
-  @spec iterator(tree, order) :: iter when tree: tree(key, value), iter: iter(key, value), order: (:ordered | :reversed)
+  @spec iterator(tree, order) :: iter when tree: tree(key, value), iter: iter(key, value), order: :ordered | :reversed
   def iterator({_, t}, :ordered), do: {:ordered, iterator_1(t, [])}
 
   def iterator({_, t}, :reversed), do: {:reversed, iterator_r(t, [])}
 
-  @spec iterator_from(key, tree) :: iter when tree: tree(key, value), iter: iter(key, value)
+  @spec iterator_from(key, tree) :: iter when tree: tree(key, value), iter: iter(key, value), key: var
   def iterator_from(key, tree), do: iterator_from(key, tree, :ordered)
 
   @doc ~S"""
@@ -300,7 +300,7 @@ defmodule :gb_trees do
   6> {b,2,RevIter2} = gb_trees:next(RevIter1).
   ```
   """
-  @spec iterator_from(key, tree, order) :: iter when tree: tree(key, value), iter: iter(key, value), order: (:ordered | :reversed)
+  @spec iterator_from(key, tree, order) :: iter when tree: tree(key, value), iter: iter(key, value), order: :ordered | :reversed, key: var
   def iterator_from(s, {_, t}, :ordered), do: {:ordered, iterator_from_1(s, t, [])}
 
   def iterator_from(s, {_, t}, :reversed), do: {:reversed, iterator_from_r(s, t, [])}
@@ -318,7 +318,7 @@ defmodule :gb_trees do
   []
   ```
   """
-  @spec keys(tree) :: [key] when tree: tree(key, value :: term())
+  @spec keys(tree) :: [key] when tree: tree(key, value :: term()), key: var
   def keys({_, t}), do: keys(t, [])
 
   @doc ~S"""
@@ -339,7 +339,7 @@ defmodule :gb_trees do
   {b,2}
   ```
   """
-  @spec larger(key1, tree) :: (:none | {key2, value}) when key1: key, key2: key, tree: tree(key, value)
+  @spec larger(key1, tree) :: :none | {key2, value} when key1: key, key2: key, tree: tree(key, value), value: var
   def larger(key, {_, treeNode}), do: larger_1(key, treeNode)
 
   @doc ~S"""
@@ -356,7 +356,7 @@ defmodule :gb_trees do
   {c,3}
   ```
   """
-  @spec largest(tree) :: {key, value} when tree: tree(key, value)
+  @spec largest(tree) :: {key, value} when tree: tree(key, value), key: var, value: var
   def largest({_, tree}), do: largest_1(tree)
 
   @doc ~S"""
@@ -372,7 +372,7 @@ defmodule :gb_trees do
   none
   ```
   """
-  @spec lookup(key, tree) :: (:none | {:value, value}) when tree: tree(key, value)
+  @spec lookup(key, tree) :: :none | {:value, value} when tree: tree(key, value), key: var, value: var
   def lookup(key, {_, t}), do: lookup_1(key, t)
 
   @doc ~S"""
@@ -416,7 +416,7 @@ defmodule :gb_trees do
   6> none = gb_trees:next(Iter3).
   ```
   """
-  @spec next(iter1) :: (:none | {key, value, iter2}) when iter1: iter(key, value), iter2: iter(key, value)
+  @spec next(iter1) :: :none | {key, value, iter2} when iter1: iter(key, value), iter2: iter(key, value), key: var, value: var
   def next({:ordered, [{x, v, _, t} | as]}), do: {x, v, {:ordered, iterator_1(t, as)}}
 
   def next({:reversed, [{x, v, t, _} | as]}), do: {x, v, {:reversed, iterator_r(t, as)}}
@@ -456,7 +456,7 @@ defmodule :gb_trees do
   none
   ```
   """
-  @spec smaller(key1, tree) :: (:none | {key2, value}) when key1: key, key2: key, tree: tree(key, value)
+  @spec smaller(key1, tree) :: :none | {key2, value} when key1: key, key2: key, tree: tree(key, value), value: var
   def smaller(key, {_, treeNode}), do: smaller_1(key, treeNode)
 
   @doc ~S"""
@@ -473,7 +473,7 @@ defmodule :gb_trees do
   {a,1}
   ```
   """
-  @spec smallest(tree) :: {key, value} when tree: tree(key, value)
+  @spec smallest(tree) :: {key, value} when tree: tree(key, value), key: var, value: var
   def smallest({_, tree}), do: smallest_1(tree)
 
   @doc ~S"""
@@ -516,7 +516,7 @@ defmodule :gb_trees do
   error
   ```
   """
-  @spec take_any(key, tree1) :: ({value, tree2} | :error) when tree1: tree(key, any()), tree2: tree(key, any()), key: term(), value: term()
+  @spec take_any(key, tree1) :: {value, tree2} | :error when tree1: tree(key, any()), tree2: tree(key, any()), key: term(), value: term()
   def take_any(key, tree) do
     case is_defined(key, tree) do
       true ->
@@ -546,7 +546,7 @@ defmodule :gb_trees do
   [{a,1},{b,2}]
   ```
   """
-  @spec take_largest(tree1) :: {key, value, tree2} when tree1: tree(key, value), tree2: tree(key, value)
+  @spec take_largest(tree1) :: {key, value, tree2} when tree1: tree(key, value), tree2: tree(key, value), key: var, value: var
   def take_largest({size, tree}) when is_integer(size) and size >= 0 do
     {key, value, smaller} = take_largest1(tree)
     {key, value, {size - 1, smaller}}
@@ -572,7 +572,7 @@ defmodule :gb_trees do
   [{b,2},{c,3}]
   ```
   """
-  @spec take_smallest(tree1) :: {key, value, tree2} when tree1: tree(key, value), tree2: tree(key, value)
+  @spec take_smallest(tree1) :: {key, value, tree2} when tree1: tree(key, value), tree2: tree(key, value), key: var, value: var
   def take_smallest({size, tree}) when is_integer(size) and size >= 0 do
     {key, value, larger} = take_smallest1(tree)
     {key, value, {size - 1, larger}}
@@ -591,7 +591,7 @@ defmodule :gb_trees do
   []
   ```
   """
-  @spec to_list(tree) :: [{key, value}] when tree: tree(key, value)
+  @spec to_list(tree) :: [{key, value}] when tree: tree(key, value), key: var, value: var
   def to_list({_, t}), do: to_list(t, [])
 
   @doc ~S"""
@@ -608,7 +608,7 @@ defmodule :gb_trees do
   [{a,99},{b,2}]
   ```
   """
-  @spec update(key, value, tree1) :: tree2 when tree1: tree(key, value), tree2: tree(key, value)
+  @spec update(key, value, tree1) :: tree2 when tree1: tree(key, value), tree2: tree(key, value), key: var, value: var
   def update(key, val, {s, t}) do
     t1 = update_1(key, val, t)
     {s, t1}
@@ -628,7 +628,7 @@ defmodule :gb_trees do
   [1,2,3,1]
   ```
   """
-  @spec values(tree) :: [value] when tree: tree(key :: term(), value)
+  @spec values(tree) :: [value] when tree: tree(key :: term(), value), value: var
   def values({_, t}), do: values(t, [])
 
   # Private Functions

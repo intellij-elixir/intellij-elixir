@@ -85,7 +85,7 @@ defmodule :queue do
   [0,1,2,3]
   ```
   """
-  @spec cons(item, q1 :: queue(item)) :: q2 :: queue(item)
+  @spec cons(item, q1 :: queue(item)) :: q2 :: queue(item) when item: var
   def cons(x, q), do: in_r(x, q)
 
   @doc ~S"""
@@ -100,7 +100,7 @@ defmodule :queue do
   3
   ```
   """
-  @spec daeh(q :: queue(item)) :: item
+  @spec daeh(q :: queue(item)) :: item when item: var
   def daeh(q), do: get_r(q)
 
   @doc ~S"""
@@ -302,7 +302,7 @@ defmodule :queue do
   [1,2,2,3,3,4,4,5,5,6]
   ```
   """
-  @spec filter(fun, q1 :: queue(item)) :: q2 :: queue(item) when fun: (item -> (boolean() | [item]))
+  @spec filter(fun, q1 :: queue(item)) :: q2 :: queue(item) when fun: (item -> boolean() | [item])
   def filter(fun, {r0, f0}) when is_function(fun, 1) and is_list(r0) and is_list(f0) do
     f = filter_f(fun, f0)
     r = filter_r(fun, r0)
@@ -338,7 +338,7 @@ defmodule :queue do
   "efghi
   ```
   """
-  @spec filtermap(fun, q1) :: q2 when fun: (item -> (boolean() | {true, value})), q1: queue(item), q2: queue((item | value)), item: term(), value: term()
+  @spec filtermap(fun, q1) :: q2 when fun: (item -> boolean() | {true, value}), q1: queue(item), q2: queue(item | value), item: term(), value: term()
   def filtermap(fun, {r0, f0}) when is_function(fun, 1) and is_list(r0) and is_list(f0) do
     f = :lists.filtermap(fun, f0)
     r = filtermap_r(fun, r0)
@@ -396,7 +396,7 @@ defmodule :queue do
   true
   ```
   """
-  @spec get(q :: queue(item)) :: item
+  @spec get(q :: queue(item)) :: item when item: var
   def get({[], []} = q), do: :erlang.error(:empty, [q])
 
   def get({r, f}) when is_list(r) and is_list(f), do: get(r, f)
@@ -417,7 +417,7 @@ defmodule :queue do
   true
   ```
   """
-  @spec get_r(q :: queue(item)) :: item
+  @spec get_r(q :: queue(item)) :: item when item: var
   def get_r({[], []} = q), do: :erlang.error(:empty, [q])
 
   def get_r({[h | _], f}) when is_list(f), do: h
@@ -440,7 +440,7 @@ defmodule :queue do
   1
   ```
   """
-  @spec head(q :: queue(item)) :: item
+  @spec head(q :: queue(item)) :: item when item: var
   def head({[], []} = q), do: :erlang.error(:empty, [q])
 
   def head({r, f}) when is_list(r) and is_list(f), do: get(r, f)
@@ -461,7 +461,7 @@ defmodule :queue do
   [1,2,3,4,5,100]
   ```
   """
-  @spec unquote(:in)(item, q1 :: queue(item)) :: q2 :: queue(item)
+  @spec item in (q1 :: queue(item)) :: q2 :: queue(item) when item: var
   def unquote(:in)(x, {[_] = erlangVariableIn, []}), do: {[x], erlangVariableIn}
 
   def unquote(:in)(x, {erlangVariableIn, out}) when is_list(erlangVariableIn) and is_list(out), do: {[x | erlangVariableIn], out}
@@ -482,7 +482,7 @@ defmodule :queue do
   [100,1,2,3,4,5]
   ```
   """
-  @spec in_r(item, q1 :: queue(item)) :: q2 :: queue(item)
+  @spec in_r(item, q1 :: queue(item)) :: q2 :: queue(item) when item: var
   def in_r(x, {[], [_] = f}), do: {f, [x]}
 
   def in_r(x, {r, f}) when is_list(r) and is_list(f), do: {r, [x | f]}
@@ -574,7 +574,7 @@ defmodule :queue do
   3
   ```
   """
-  @spec last(q :: queue(item)) :: item
+  @spec last(q :: queue(item)) :: item when item: var
   def last(q), do: get_r(q)
 
   @doc ~S"""
@@ -605,7 +605,7 @@ defmodule :queue do
   @doc ~S"""
   Returns `true` if `Item` matches some element in `Q`, otherwise `false`.
   """
-  @spec member(item, q :: queue(item)) :: boolean()
+  @spec member(item, q :: queue(item)) :: boolean() when item: var
   def member(x, {r, f}) when is_list(r) and is_list(f), do: :lists.member(x, r) or :lists.member(x, f)
 
   def member(x, q), do: :erlang.error(:badarg, [x, q])
@@ -638,7 +638,7 @@ defmodule :queue do
   [2,3,4,5]
   ```
   """
-  @spec out(q1 :: queue(item)) :: ({{:value, item}, q2 :: queue(item)} | {:empty, q1 :: queue(item)})
+  @spec out(q1 :: queue(item)) :: {{:value, item}, q2 :: queue(item)} | {:empty, q1 :: queue(item)} when item: var
   def out({[], []} = q), do: {:empty, q}
 
   def out({[v], []}), do: {{:value, v}, {[], []}}
@@ -668,7 +668,7 @@ defmodule :queue do
   [1,2,3,4]
   ```
   """
-  @spec out_r(q1 :: queue(item)) :: ({{:value, item}, q2 :: queue(item)} | {:empty, q1 :: queue(item)})
+  @spec out_r(q1 :: queue(item)) :: {{:value, item}, q2 :: queue(item)} | {:empty, q1 :: queue(item)} when item: var
   def out_r({[], []} = q), do: {:empty, q}
 
   def out_r({[], [v]}), do: {{:value, v}, {[], []}}
@@ -698,7 +698,7 @@ defmodule :queue do
   {value, 1}
   ```
   """
-  @spec peek(q :: queue(item)) :: (:empty | {:value, item})
+  @spec peek(q :: queue(item)) :: :empty | {:value, item} when item: var
   def peek({[], []}), do: :empty
 
   def peek({r, [h | _]}) when is_list(r), do: {:value, h}
@@ -723,7 +723,7 @@ defmodule :queue do
   {value, 5}
   ```
   """
-  @spec peek_r(q :: queue(item)) :: (:empty | {:value, item})
+  @spec peek_r(q :: queue(item)) :: :empty | {:value, item} when item: var
   def peek_r({[], []}), do: :empty
 
   def peek_r({[h | _], f}) when is_list(f), do: {:value, h}
@@ -754,7 +754,7 @@ defmodule :queue do
   [1,2,3,4]
   ```
   """
-  @spec snoc(q1 :: queue(item), item) :: q2 :: queue(item)
+  @spec snoc(q1 :: queue(item), item) :: q2 :: queue(item) when item: var
   def snoc(q, x), do: apply(__MODULE__, :in, [x, q])
 
   @doc ~S"""
@@ -808,7 +808,7 @@ defmodule :queue do
   true
   ```
   """
-  @spec to_list(q :: queue(item)) :: [item]
+  @spec to_list(q :: queue(item)) :: [item] when item: var
   def to_list({erlangVariableIn, out}) when is_list(erlangVariableIn) and is_list(out), do: out ++ :lists.reverse(erlangVariableIn, [])
 
   def to_list(q), do: :erlang.error(:badarg, [q])
@@ -922,7 +922,7 @@ defmodule :queue do
     end
   end
 
-  @spec get([], []) :: term()
+  @spec get(list(), list()) :: term()
   defp get(r, [h | _]) when is_list(r), do: h
 
   defp get([h], []), do: h

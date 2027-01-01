@@ -21,14 +21,14 @@ defmodule :json do
 
   @opaque continuation_state :: tuple()
 
-  @type decode_value :: (integer() | float() | boolean() | :null | binary() | [decode_value()] | %{optional(binary()) => decode_value()})
+  @type decode_value :: integer() | float() | boolean() | :null | binary() | [decode_value()] | %{optional(binary()) => decode_value()}
 
   @type decoders :: %{optional(:array_start) => array_start_fun(), optional(:array_push) => array_push_fun(), optional(:array_finish) => array_finish_fun(), optional(:object_start) => object_start_fun(), optional(:object_push) => object_push_fun(), optional(:object_finish) => object_finish_fun(), optional(:float) => from_binary_fun(), optional(:integer) => from_binary_fun(), optional(:string) => from_binary_fun(), optional(:null) => term()}
 
   @typedoc ~S"""
   Simple JSON value encodeable with `json:encode/1`.
   """
-  @type encode_value :: (integer() | float() | boolean() | :null | binary() | atom() | [encode_value()] | encode_map(encode_value()))
+  @type encode_value :: integer() | float() | boolean() | :null | binary() | atom() | [encode_value()] | encode_map(encode_value())
 
   @type encoder :: (dynamic(), encoder() -> iodata())
 
@@ -48,9 +48,9 @@ defmodule :json do
 
   @typep decode :: decode()
 
-  @typep encode_map(value) :: %{optional((binary() | atom() | integer())) => value}
+  @typep encode_map(value) :: %{optional(binary() | atom() | integer()) => value}
 
-  @typep stack :: [(:array | :object | binary() | acc())]
+  @typep stack :: [:array | :object | binary() | acc()]
 
   # Functions
 
@@ -170,7 +170,7 @@ defmodule :json do
   {123,ok,<<>>}
   ```
   """
-  @spec decode_continue((binary() | :end_of_input), state :: continuation_state()) :: ({result :: dynamic(), acc :: dynamic(), binary()} | {:continue, continuation_state()})
+  @spec decode_continue(binary() | :end_of_input, state :: continuation_state()) :: {result :: dynamic(), acc :: dynamic(), binary()} | {:continue, continuation_state()}
   def decode_continue(:end_of_input, state) do
     case state do
       {_, acc, [], _Decode, {:number, val}} ->
@@ -209,7 +209,7 @@ defmodule :json do
   returns `{continue, State}` for incomplete data,
   the `State` can be fed to the `decode_continue/2` function when more data is available.
   """
-  @spec decode_start(binary(), dynamic(), decoders()) :: ({result :: dynamic(), acc :: dynamic(), binary()} | {:continue, continuation_state()})
+  @spec decode_start(binary(), dynamic(), decoders()) :: {result :: dynamic(), acc :: dynamic(), binary()} | {:continue, continuation_state()}
   def decode_start(binary, acc, decoders) when is_binary(binary) do
     decode = :maps.fold(&parse_decoder/3, decode(), decoders)
     value(binary, binary, 0, acc, [], decode)
@@ -353,7 +353,7 @@ defmodule :json do
   @doc ~S"""
   Default encoder for lists as JSON arrays used by `json:encode/1`.
   """
-  @spec encode_list([], encoder()) :: iodata()
+  @spec encode_list(list(), encoder()) :: iodata()
   def encode_list(list, encode) when is_list(list), do: do_encode_list(list, encode)
 
   @doc ~S"""

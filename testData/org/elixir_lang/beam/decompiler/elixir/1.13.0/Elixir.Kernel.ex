@@ -598,7 +598,7 @@ defmodule Kernel do
   end
 
   defmacro binding() do
-    super
+    super(nil)
   end
 
   @doc ~S"""

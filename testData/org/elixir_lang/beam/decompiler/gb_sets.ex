@@ -13,11 +13,11 @@ defmodule :gb_sets do
 
   # Private Types
 
-  @typep gb_set_node(element) :: (nil | {element, any(), any()})
+  @typep gb_set_node(element) :: nil | {element, any(), any()}
 
   # Functions
 
-  @spec add(element, set1) :: set2 when set1: set(element), set2: set(element)
+  @spec add(element, set1) :: set2 when set1: set(element), set2: set(element), element: var
   def add(x, s) do
     case is_member(x, s) do
       true ->
@@ -27,19 +27,19 @@ defmodule :gb_sets do
     end
   end
 
-  @spec add_element(element, set1) :: set2 when set1: set(element), set2: set(element)
+  @spec add_element(element, set1) :: set2 when set1: set(element), set2: set(element), element: var
   def add_element(x, s), do: add(x, s)
 
   @spec balance(set1) :: set2 when set1: set(element), set2: set(element)
   def balance({s, t}), do: {s, balance(t, s)}
 
-  @spec del_element(element, set1) :: set2 when set1: set(element), set2: set(element)
+  @spec del_element(element, set1) :: set2 when set1: set(element), set2: set(element), element: var
   def del_element(key, s), do: delete_any(key, s)
 
-  @spec delete(element, set1) :: set2 when set1: set(element), set2: set(element)
+  @spec delete(element, set1) :: set2 when set1: set(element), set2: set(element), element: var
   def delete(key, {s, t}), do: {s - 1, delete_1(key, t)}
 
-  @spec delete_any(element, set1) :: set2 when set1: set(element), set2: set(element)
+  @spec delete_any(element, set1) :: set2 when set1: set(element), set2: set(element), element: var
   def delete_any(key, s) do
     case is_member(key, s) do
       true ->
@@ -74,7 +74,7 @@ defmodule :gb_sets do
     {s, balance_list(l, s)}
   end
 
-  @spec insert(element, set1) :: set2 when set1: set(element), set2: set(element)
+  @spec insert(element, set1) :: set2 when set1: set(element), set2: set(element), element: var
   def insert(key, {s, t}) do
     s1 = s + 1
     {s1, insert_1(key, t, s1 * s1)}
@@ -93,7 +93,7 @@ defmodule :gb_sets do
 
   def is_disjoint({_, t1}, {_, t2}), do: is_disjoint_1(t2, t1)
 
-  @spec is_element(element, set) :: boolean() when set: set(element)
+  @spec is_element(element, set) :: boolean() when set: set(element), element: var
   def is_element(key, s), do: is_member(key, s)
 
   @spec is_empty(set) :: boolean() when set: set()
@@ -101,7 +101,7 @@ defmodule :gb_sets do
 
   def is_empty(_), do: false
 
-  @spec is_member(element, set) :: boolean() when set: set(element)
+  @spec is_member(element, set) :: boolean() when set: set(element), element: var
   def is_member(key, {_, t}), do: is_member_1(key, t)
 
   @spec is_set(term) :: boolean() when term: term()
@@ -117,10 +117,10 @@ defmodule :gb_sets do
   @spec iterator(set) :: iter when set: set(element), iter: iter(element)
   def iterator({_, t}), do: iterator(t, [])
 
-  @spec iterator_from(element, set) :: iter when set: set(element), iter: iter(element)
+  @spec iterator_from(element, set) :: iter when set: set(element), iter: iter(element), element: var
   def iterator_from(s, {_, t}), do: iterator_from(s, t, [])
 
-  @spec largest(set) :: element when set: set(element)
+  @spec largest(set) :: element when set: set(element), element: var
   def largest({_, t}), do: largest_1(t)
 
   def module_info() do
@@ -134,30 +134,30 @@ defmodule :gb_sets do
   @spec new() :: set when set: set()
   def new(), do: empty()
 
-  @spec next(iter1) :: ({element, iter2} | :none) when iter1: iter(element), iter2: iter(element)
+  @spec next(iter1) :: {element, iter2} | :none when iter1: iter(element), iter2: iter(element), element: var
   def next([{x, _, t} | as]), do: {x, iterator(t, as)}
 
   def next([]), do: :none
 
-  @spec singleton(element) :: set(element)
+  @spec singleton(element) :: set(element) when element: var
   def singleton(key), do: {1, {key, nil, nil}}
 
   @spec size(set) :: non_neg_integer() when set: set()
   def size({size, _}), do: size
 
-  @spec smallest(set) :: element when set: set(element)
+  @spec smallest(set) :: element when set: set(element), element: var
   def smallest({_, t}), do: smallest_1(t)
 
   @spec subtract(set1, set2) :: set3 when set1: set(element), set2: set(element), set3: set(element)
   def subtract(s1, s2), do: difference(s1, s2)
 
-  @spec take_largest(set1) :: {element, set2} when set1: set(element), set2: set(element)
+  @spec take_largest(set1) :: {element, set2} when set1: set(element), set2: set(element), element: var
   def take_largest({s, t}) do
     {key, smaller} = take_largest1(t)
     {key, {s - 1, smaller}}
   end
 
-  @spec take_smallest(set1) :: {element, set2} when set1: set(element), set2: set(element)
+  @spec take_smallest(set1) :: {element, set2} when set1: set(element), set2: set(element), element: var
   def take_smallest({s, t}) do
     {key, larger} = take_smallest1(t)
     {key, {s - 1, larger}}

@@ -3,25 +3,25 @@ defmodule :dbg_wx_trace_win do
 
   # Private Types
 
-  @typep event :: (wxActivate() | wxAuiManager() | wxAuiNotebook() | wxCalendar() | wxChildFocus() | wxClipboardText() | wxClose() | wxColourPicker() | wxCommand() | wxContextMenu() | wxDate() | wxDisplayChanged() | wxDropFiles() | wxErase() | wxFileDirPicker() | wxFocus() | wxFontPicker() | wxGrid() | wxHelp() | wxHtmlLink() | wxIconize() | wxIdle() | wxInitDialog() | wxJoystick() | wxKey() | wxList() | wxMaximize() | wxMenu() | wxMouse() | wxMouseCaptureChanged() | wxMouseCaptureLost() | wxMove() | wxNavigationKey() | wxNotebook() | wxPaint() | wxPaletteChanged() | wxQueryNewPalette() | wxSash() | wxScroll() | wxScrollWin() | wxSetCursor() | wxShow() | wxSize() | wxSpin() | wxSplitter() | wxStyledText() | wxSysColourChanged() | wxTaskBarIcon() | wxTree() | wxUpdateUI() | wxWindowCreate() | wxWindowDestroy())
+  @typep event :: wxActivate() | wxAuiManager() | wxAuiNotebook() | wxCalendar() | wxChildFocus() | wxClipboardText() | wxClose() | wxColourPicker() | wxCommand() | wxContextMenu() | wxDate() | wxDisplayChanged() | wxDropFiles() | wxErase() | wxFileDirPicker() | wxFocus() | wxFontPicker() | wxGrid() | wxHelp() | wxHtmlLink() | wxIconize() | wxIdle() | wxInitDialog() | wxJoystick() | wxKey() | wxList() | wxMaximize() | wxMenu() | wxMouse() | wxMouseCaptureChanged() | wxMouseCaptureLost() | wxMove() | wxNavigationKey() | wxNotebook() | wxPaint() | wxPaletteChanged() | wxQueryNewPalette() | wxSash() | wxScroll() | wxScrollWin() | wxSetCursor() | wxShow() | wxSize() | wxSpin() | wxSplitter() | wxStyledText() | wxSysColourChanged() | wxTaskBarIcon() | wxTree() | wxUpdateUI() | wxWindowCreate() | wxWindowDestroy()
 
   @typep wx :: wx()
 
   @typep wxActivate :: wxActivate()
 
-  @typep wxActivateEventType :: (:activate | :activate_app | :hibernate)
+  @typep wxActivateEventType :: :activate | :activate_app | :hibernate
 
   @typep wxAuiManager :: wxAuiManager()
 
-  @typep wxAuiManagerEventType :: (:aui_pane_button | :aui_pane_close | :aui_pane_maximize | :aui_pane_restore | :aui_pane_activated | :aui_render | :aui_find_manager)
+  @typep wxAuiManagerEventType :: :aui_pane_button | :aui_pane_close | :aui_pane_maximize | :aui_pane_restore | :aui_pane_activated | :aui_render | :aui_find_manager
 
   @typep wxAuiNotebook :: wxAuiNotebook()
 
-  @typep wxAuiNotebookEventType :: (:command_auinotebook_page_close | :command_auinotebook_page_changed | :command_auinotebook_page_changing | :command_auinotebook_button | :command_auinotebook_begin_drag | :command_auinotebook_end_drag | :command_auinotebook_drag_motion | :command_auinotebook_allow_dnd | :command_auinotebook_tab_middle_down | :command_auinotebook_tab_middle_up | :command_auinotebook_tab_right_down | :command_auinotebook_tab_right_up | :command_auinotebook_page_closed | :command_auinotebook_drag_done | :command_auinotebook_bg_dclick)
+  @typep wxAuiNotebookEventType :: :command_auinotebook_page_close | :command_auinotebook_page_changed | :command_auinotebook_page_changing | :command_auinotebook_button | :command_auinotebook_begin_drag | :command_auinotebook_end_drag | :command_auinotebook_drag_motion | :command_auinotebook_allow_dnd | :command_auinotebook_tab_middle_down | :command_auinotebook_tab_middle_up | :command_auinotebook_tab_right_down | :command_auinotebook_tab_right_up | :command_auinotebook_page_closed | :command_auinotebook_drag_done | :command_auinotebook_bg_dclick
 
   @typep wxCalendar :: wxCalendar()
 
-  @typep wxCalendarEventType :: (:calendar_sel_changed | :calendar_day_changed | :calendar_month_changed | :calendar_year_changed | :calendar_doubleclicked | :calendar_weekday_clicked)
+  @typep wxCalendarEventType :: :calendar_sel_changed | :calendar_day_changed | :calendar_month_changed | :calendar_year_changed | :calendar_doubleclicked | :calendar_weekday_clicked
 
   @typep wxChildFocus :: wxChildFocus()
 
@@ -29,11 +29,11 @@ defmodule :dbg_wx_trace_win do
 
   @typep wxClipboardText :: wxClipboardText()
 
-  @typep wxClipboardTextEventType :: (:command_text_copy | :command_text_cut | :command_text_paste)
+  @typep wxClipboardTextEventType :: :command_text_copy | :command_text_cut | :command_text_paste
 
   @typep wxClose :: wxClose()
 
-  @typep wxCloseEventType :: (:close_window | :end_session | :query_end_session)
+  @typep wxCloseEventType :: :close_window | :end_session | :query_end_session
 
   @typep wxColourPicker :: wxColourPicker()
 
@@ -41,7 +41,7 @@ defmodule :dbg_wx_trace_win do
 
   @typep wxCommand :: wxCommand()
 
-  @typep wxCommandEventType :: (:command_button_clicked | :command_checkbox_clicked | :command_choice_selected | :command_listbox_selected | :command_listbox_doubleclicked | :command_text_updated | :command_text_enter | :command_menu_selected | :command_slider_updated | :command_radiobox_selected | :command_radiobutton_selected | :command_scrollbar_updated | :command_vlbox_selected | :command_combobox_selected | :command_tool_rclicked | :command_tool_enter | :command_checklistbox_toggled | :command_togglebutton_clicked | :command_left_click | :command_left_dclick | :command_right_click | :command_set_focus | :command_kill_focus | :command_enter)
+  @typep wxCommandEventType :: :command_button_clicked | :command_checkbox_clicked | :command_choice_selected | :command_listbox_selected | :command_listbox_doubleclicked | :command_text_updated | :command_text_enter | :command_menu_selected | :command_slider_updated | :command_radiobox_selected | :command_radiobutton_selected | :command_scrollbar_updated | :command_vlbox_selected | :command_combobox_selected | :command_tool_rclicked | :command_tool_enter | :command_checklistbox_toggled | :command_togglebutton_clicked | :command_left_click | :command_left_dclick | :command_right_click | :command_set_focus | :command_kill_focus | :command_enter
 
   @typep wxContextMenu :: wxContextMenu()
 
@@ -63,15 +63,15 @@ defmodule :dbg_wx_trace_win do
 
   @typep wxEraseEventType :: :erase_background
 
-  @typep wxEventType :: (wxActivateEventType() | wxAuiManagerEventType() | wxAuiNotebookEventType() | wxCalendarEventType() | wxChildFocusEventType() | wxClipboardTextEventType() | wxCloseEventType() | wxColourPickerEventType() | wxCommandEventType() | wxContextMenuEventType() | wxDateEventType() | wxDisplayChangedEventType() | wxDropFilesEventType() | wxEraseEventType() | wxFileDirPickerEventType() | wxFocusEventType() | wxFontPickerEventType() | wxGridEventType() | wxHelpEventType() | wxHtmlLinkEventType() | wxIconizeEventType() | wxIdleEventType() | wxInitDialogEventType() | wxJoystickEventType() | wxKeyEventType() | wxListEventType() | wxMaximizeEventType() | wxMenuEventType() | wxMouseCaptureChangedEventType() | wxMouseCaptureLostEventType() | wxMouseEventType() | wxMoveEventType() | wxNavigationKeyEventType() | wxNotebookEventType() | wxPaintEventType() | wxPaletteChangedEventType() | wxQueryNewPaletteEventType() | wxSashEventType() | wxScrollEventType() | wxScrollWinEventType() | wxSetCursorEventType() | wxShowEventType() | wxSizeEventType() | wxSpinEventType() | wxSplitterEventType() | wxStyledTextEventType() | wxSysColourChangedEventType() | wxTaskBarIconEventType() | wxTreeEventType() | wxUpdateUIEventType() | wxWindowCreateEventType() | wxWindowDestroyEventType())
+  @typep wxEventType :: wxActivateEventType() | wxAuiManagerEventType() | wxAuiNotebookEventType() | wxCalendarEventType() | wxChildFocusEventType() | wxClipboardTextEventType() | wxCloseEventType() | wxColourPickerEventType() | wxCommandEventType() | wxContextMenuEventType() | wxDateEventType() | wxDisplayChangedEventType() | wxDropFilesEventType() | wxEraseEventType() | wxFileDirPickerEventType() | wxFocusEventType() | wxFontPickerEventType() | wxGridEventType() | wxHelpEventType() | wxHtmlLinkEventType() | wxIconizeEventType() | wxIdleEventType() | wxInitDialogEventType() | wxJoystickEventType() | wxKeyEventType() | wxListEventType() | wxMaximizeEventType() | wxMenuEventType() | wxMouseCaptureChangedEventType() | wxMouseCaptureLostEventType() | wxMouseEventType() | wxMoveEventType() | wxNavigationKeyEventType() | wxNotebookEventType() | wxPaintEventType() | wxPaletteChangedEventType() | wxQueryNewPaletteEventType() | wxSashEventType() | wxScrollEventType() | wxScrollWinEventType() | wxSetCursorEventType() | wxShowEventType() | wxSizeEventType() | wxSpinEventType() | wxSplitterEventType() | wxStyledTextEventType() | wxSysColourChangedEventType() | wxTaskBarIconEventType() | wxTreeEventType() | wxUpdateUIEventType() | wxWindowCreateEventType() | wxWindowDestroyEventType()
 
   @typep wxFileDirPicker :: wxFileDirPicker()
 
-  @typep wxFileDirPickerEventType :: (:command_filepicker_changed | :command_dirpicker_changed)
+  @typep wxFileDirPickerEventType :: :command_filepicker_changed | :command_dirpicker_changed
 
   @typep wxFocus :: wxFocus()
 
-  @typep wxFocusEventType :: (:set_focus | :kill_focus)
+  @typep wxFocusEventType :: :set_focus | :kill_focus
 
   @typep wxFontPicker :: wxFontPicker()
 
@@ -79,11 +79,11 @@ defmodule :dbg_wx_trace_win do
 
   @typep wxGrid :: wxGrid()
 
-  @typep wxGridEventType :: (:grid_cell_left_click | :grid_cell_right_click | :grid_cell_left_dclick | :grid_cell_right_dclick | :grid_label_left_click | :grid_label_right_click | :grid_label_left_dclick | :grid_label_right_dclick | :grid_row_size | :grid_col_size | :grid_range_select | :grid_cell_change | :grid_select_cell | :grid_editor_shown | :grid_editor_hidden | :grid_editor_created | :grid_cell_begin_drag)
+  @typep wxGridEventType :: :grid_cell_left_click | :grid_cell_right_click | :grid_cell_left_dclick | :grid_cell_right_dclick | :grid_label_left_click | :grid_label_right_click | :grid_label_left_dclick | :grid_label_right_dclick | :grid_row_size | :grid_col_size | :grid_range_select | :grid_cell_change | :grid_select_cell | :grid_editor_shown | :grid_editor_hidden | :grid_editor_created | :grid_cell_begin_drag
 
   @typep wxHelp :: wxHelp()
 
-  @typep wxHelpEventType :: (:help | :detailed_help)
+  @typep wxHelpEventType :: :help | :detailed_help
 
   @typep wxHtmlLink :: wxHtmlLink()
 
@@ -103,15 +103,15 @@ defmodule :dbg_wx_trace_win do
 
   @typep wxJoystick :: wxJoystick()
 
-  @typep wxJoystickEventType :: (:joy_button_down | :joy_button_up | :joy_move | :joy_zmove)
+  @typep wxJoystickEventType :: :joy_button_down | :joy_button_up | :joy_move | :joy_zmove
 
   @typep wxKey :: wxKey()
 
-  @typep wxKeyEventType :: (:char | :char_hook | :key_down | :key_up)
+  @typep wxKeyEventType :: :char | :char_hook | :key_down | :key_up
 
   @typep wxList :: wxList()
 
-  @typep wxListEventType :: (:command_list_begin_drag | :command_list_begin_rdrag | :command_list_begin_label_edit | :command_list_end_label_edit | :command_list_delete_item | :command_list_delete_all_items | :command_list_key_down | :command_list_insert_item | :command_list_col_click | :command_list_col_right_click | :command_list_col_begin_drag | :command_list_col_dragging | :command_list_col_end_drag | :command_list_item_selected | :command_list_item_deselected | :command_list_item_right_click | :command_list_item_middle_click | :command_list_item_activated | :command_list_item_focused | :command_list_cache_hint)
+  @typep wxListEventType :: :command_list_begin_drag | :command_list_begin_rdrag | :command_list_begin_label_edit | :command_list_end_label_edit | :command_list_delete_item | :command_list_delete_all_items | :command_list_key_down | :command_list_insert_item | :command_list_col_click | :command_list_col_right_click | :command_list_col_begin_drag | :command_list_col_dragging | :command_list_col_end_drag | :command_list_item_selected | :command_list_item_deselected | :command_list_item_right_click | :command_list_item_middle_click | :command_list_item_activated | :command_list_item_focused | :command_list_cache_hint
 
   @typep wxMaximize :: wxMaximize()
 
@@ -119,7 +119,7 @@ defmodule :dbg_wx_trace_win do
 
   @typep wxMenu :: wxMenu()
 
-  @typep wxMenuEventType :: (:menu_open | :menu_close | :menu_highlight)
+  @typep wxMenuEventType :: :menu_open | :menu_close | :menu_highlight
 
   @typep wxMouse :: wxMouse()
 
@@ -131,7 +131,7 @@ defmodule :dbg_wx_trace_win do
 
   @typep wxMouseCaptureLostEventType :: :mouse_capture_lost
 
-  @typep wxMouseEventType :: (:left_down | :left_up | :middle_down | :middle_up | :right_down | :right_up | :motion | :enter_window | :leave_window | :left_dclick | :middle_dclick | :right_dclick | :mousewheel)
+  @typep wxMouseEventType :: :left_down | :left_up | :middle_down | :middle_up | :right_down | :right_up | :motion | :enter_window | :leave_window | :left_dclick | :middle_dclick | :right_dclick | :mousewheel
 
   @typep wxMove :: wxMove()
 
@@ -143,7 +143,7 @@ defmodule :dbg_wx_trace_win do
 
   @typep wxNotebook :: wxNotebook()
 
-  @typep wxNotebookEventType :: (:command_notebook_page_changed | :command_notebook_page_changing)
+  @typep wxNotebookEventType :: :command_notebook_page_changed | :command_notebook_page_changing
 
   @typep wxPaint :: wxPaint()
 
@@ -163,11 +163,11 @@ defmodule :dbg_wx_trace_win do
 
   @typep wxScroll :: wxScroll()
 
-  @typep wxScrollEventType :: (:scroll_top | :scroll_bottom | :scroll_lineup | :scroll_linedown | :scroll_pageup | :scroll_pagedown | :scroll_thumbtrack | :scroll_thumbrelease | :scroll_changed)
+  @typep wxScrollEventType :: :scroll_top | :scroll_bottom | :scroll_lineup | :scroll_linedown | :scroll_pageup | :scroll_pagedown | :scroll_thumbtrack | :scroll_thumbrelease | :scroll_changed
 
   @typep wxScrollWin :: wxScrollWin()
 
-  @typep wxScrollWinEventType :: (:scrollwin_top | :scrollwin_bottom | :scrollwin_lineup | :scrollwin_linedown | :scrollwin_pageup | :scrollwin_pagedown | :scrollwin_thumbtrack | :scrollwin_thumbrelease)
+  @typep wxScrollWinEventType :: :scrollwin_top | :scrollwin_bottom | :scrollwin_lineup | :scrollwin_linedown | :scrollwin_pageup | :scrollwin_pagedown | :scrollwin_thumbtrack | :scrollwin_thumbrelease
 
   @typep wxSetCursor :: wxSetCursor()
 
@@ -183,15 +183,15 @@ defmodule :dbg_wx_trace_win do
 
   @typep wxSpin :: wxSpin()
 
-  @typep wxSpinEventType :: (:command_spinctrl_updated | :spin_up | :spin_down | :spin)
+  @typep wxSpinEventType :: :command_spinctrl_updated | :spin_up | :spin_down | :spin
 
   @typep wxSplitter :: wxSplitter()
 
-  @typep wxSplitterEventType :: (:command_splitter_sash_pos_changed | :command_splitter_sash_pos_changing | :command_splitter_doubleclicked | :command_splitter_unsplit)
+  @typep wxSplitterEventType :: :command_splitter_sash_pos_changed | :command_splitter_sash_pos_changing | :command_splitter_doubleclicked | :command_splitter_unsplit
 
   @typep wxStyledText :: wxStyledText()
 
-  @typep wxStyledTextEventType :: (:stc_change | :stc_styleneeded | :stc_charadded | :stc_savepointreached | :stc_savepointleft | :stc_romodifyattempt | :stc_key | :stc_doubleclick | :stc_updateui | :stc_modified | :stc_macrorecord | :stc_marginclick | :stc_needshown | :stc_painted | :stc_userlistselection | :stc_uridropped | :stc_dwellstart | :stc_dwellend | :stc_start_drag | :stc_drag_over | :stc_do_drop | :stc_zoom | :stc_hotspot_click | :stc_hotspot_dclick | :stc_calltip_click | :stc_autocomp_selection)
+  @typep wxStyledTextEventType :: :stc_change | :stc_styleneeded | :stc_charadded | :stc_savepointreached | :stc_savepointleft | :stc_romodifyattempt | :stc_key | :stc_doubleclick | :stc_updateui | :stc_modified | :stc_macrorecord | :stc_marginclick | :stc_needshown | :stc_painted | :stc_userlistselection | :stc_uridropped | :stc_dwellstart | :stc_dwellend | :stc_start_drag | :stc_drag_over | :stc_do_drop | :stc_zoom | :stc_hotspot_click | :stc_hotspot_dclick | :stc_calltip_click | :stc_autocomp_selection
 
   @typep wxSysColourChanged :: wxSysColourChanged()
 
@@ -199,11 +199,11 @@ defmodule :dbg_wx_trace_win do
 
   @typep wxTaskBarIcon :: wxTaskBarIcon()
 
-  @typep wxTaskBarIconEventType :: (:taskbar_move | :taskbar_left_down | :taskbar_left_up | :taskbar_right_down | :taskbar_right_up | :taskbar_left_dclick | :taskbar_right_dclick)
+  @typep wxTaskBarIconEventType :: :taskbar_move | :taskbar_left_down | :taskbar_left_up | :taskbar_right_down | :taskbar_right_up | :taskbar_left_dclick | :taskbar_right_dclick
 
   @typep wxTree :: wxTree()
 
-  @typep wxTreeEventType :: (:command_tree_begin_drag | :command_tree_begin_rdrag | :command_tree_begin_label_edit | :command_tree_end_label_edit | :command_tree_delete_item | :command_tree_get_info | :command_tree_set_info | :command_tree_item_expanded | :command_tree_item_expanding | :command_tree_item_collapsed | :command_tree_item_collapsing | :command_tree_sel_changed | :command_tree_sel_changing | :command_tree_key_down | :command_tree_item_activated | :command_tree_item_right_click | :command_tree_item_middle_click | :command_tree_end_drag | :command_tree_state_image_click | :command_tree_item_gettooltip | :command_tree_item_menu)
+  @typep wxTreeEventType :: :command_tree_begin_drag | :command_tree_begin_rdrag | :command_tree_begin_label_edit | :command_tree_end_label_edit | :command_tree_delete_item | :command_tree_get_info | :command_tree_set_info | :command_tree_item_expanded | :command_tree_item_expanding | :command_tree_item_collapsed | :command_tree_item_collapsing | :command_tree_sel_changed | :command_tree_sel_changing | :command_tree_key_down | :command_tree_item_activated | :command_tree_item_right_click | :command_tree_item_middle_click | :command_tree_end_drag | :command_tree_state_image_click | :command_tree_item_gettooltip | :command_tree_item_menu
 
   @typep wxUpdateUI :: wxUpdateUI()
 

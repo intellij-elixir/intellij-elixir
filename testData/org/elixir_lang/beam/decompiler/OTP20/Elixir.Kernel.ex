@@ -257,7 +257,7 @@ defmodule Kernel do
   @spec integer() * integer() :: integer()
   def left_1 * right_1, do: left_1 * right_1
 
-  @spec (+value) :: value when value: number()
+  @spec +value :: value when value: number()
   def (+value_1), do: +value_1
 
   @spec float() + integer() :: float()
@@ -266,13 +266,13 @@ defmodule Kernel do
   @spec integer() + integer() :: integer()
   def left_1 + right_1, do: left_1 + right_1
 
-  @spec [] ++ term() :: maybe_improper_list()
+  @spec list() ++ term() :: maybe_improper_list()
   def left_1 ++ right_1, do: left_1 ++ right_1
 
-  @spec (-float()) :: float()
-  @spec (-neg_integer()) :: pos_integer()
-  @spec (-pos_integer()) :: neg_integer()
-  @spec (-0) :: 0
+  @spec -float() :: float()
+  @spec -neg_integer() :: pos_integer()
+  @spec -pos_integer() :: neg_integer()
+  @spec -0 :: 0
   def (-value_1), do: -value_1
 
   @spec float() - integer() :: float()
@@ -281,7 +281,7 @@ defmodule Kernel do
   @spec integer() - integer() :: integer()
   def left_1 - right_1, do: left_1 - right_1
 
-  @spec [] -- [] :: []
+  @spec list() -- list() :: list()
   def left_1 -- right_1, do: left_1 -- right_1
 
   @spec number() / number() :: float()
@@ -312,7 +312,7 @@ defmodule Kernel do
   @spec term() >= term() :: boolean()
   def left_1 >= right_1, do: left_1 >= right_1
 
-  @spec __info__((:attributes | :compile | :exports | :functions | :macros | :md5 | :module | :native_addresses)) :: (atom() | [({atom(), any()} | {atom(), byte(), integer()})])
+  @spec __info__(:attributes | :compile | :exports | :functions | :macros | :md5 | :module | :native_addresses) :: atom() | [{atom(), any()} | {atom(), byte(), integer()}]
   def __info__(:functions), do: [{:!=, 2}, {:!==, 2}, {:*, 2}, {:+, 1}, {:+, 2}, {:++, 2}, {:-, 1}, {:-, 2}, {:--, 2}, {:/, 2}, {:<, 2}, {:<=, 2}, {:==, 2}, {:===, 2}, {:=~, 2}, {:>, 2}, {:>=, 2}, {:abs, 1}, {:apply, 2}, {:apply, 3}, {:binary_part, 3}, {:bit_size, 1}, {:byte_size, 1}, {:div, 2}, {:elem, 2}, {:exit, 1}, {:function_exported?, 3}, {:get_and_update_in, 3}, {:get_in, 2}, {:hd, 1}, {:inspect, 1}, {:inspect, 2}, {:is_atom, 1}, {:is_binary, 1}, {:is_bitstring, 1}, {:is_boolean, 1}, {:is_float, 1}, {:is_function, 1}, {:is_function, 2}, {:is_integer, 1}, {:is_list, 1}, {:is_map, 1}, {:is_number, 1}, {:is_pid, 1}, {:is_port, 1}, {:is_reference, 1}, {:is_tuple, 1}, {:length, 1}, {:macro_exported?, 3}, {:make_ref, 0}, {:map_size, 1}, {:max, 2}, {:min, 2}, {:node, 0}, {:node, 1}, {:not, 1}, {:pop_in, 2}, {:put_elem, 3}, {:put_in, 3}, {:rem, 2}, {:round, 1}, {:self, 0}, {:send, 2}, {:spawn, 1}, {:spawn, 3}, {:spawn_link, 1}, {:spawn_link, 3}, {:spawn_monitor, 1}, {:spawn_monitor, 3}, {:struct, 1}, {:struct, 2}, {:struct!, 1}, {:struct!, 2}, {:throw, 1}, {:tl, 1}, {:trunc, 1}, {:tuple_size, 1}, {:update_in, 3}]
 
   def __info__(:macros), do: [{:!, 1}, {:&&, 2}, {:.., 2}, {:<>, 2}, {:@, 1}, {:alias!, 1}, {:and, 2}, {:binding, 0}, {:binding, 1}, {:def, 1}, {:def, 2}, {:defdelegate, 2}, {:defexception, 1}, {:defimpl, 2}, {:defimpl, 3}, {:defmacro, 1}, {:defmacro, 2}, {:defmacrop, 1}, {:defmacrop, 2}, {:defmodule, 2}, {:defoverridable, 1}, {:defp, 1}, {:defp, 2}, {:defprotocol, 2}, {:defstruct, 1}, {:destructure, 2}, {:get_and_update_in, 2}, {:if, 2}, {:in, 2}, {:is_nil, 1}, {:match?, 2}, {:or, 2}, {:pop_in, 1}, {:put_in, 2}, {:raise, 1}, {:raise, 2}, {:reraise, 2}, {:reraise, 3}, {:sigil_C, 2}, {:sigil_D, 2}, {:sigil_N, 2}, {:sigil_R, 2}, {:sigil_S, 2}, {:sigil_T, 2}, {:sigil_W, 2}, {:sigil_c, 2}, {:sigil_r, 2}, {:sigil_s, 2}, {:sigil_w, 2}, {:to_char_list, 1}, {:to_charlist, 1}, {:to_string, 1}, {:unless, 2}, {:update_in, 2}, {:use, 1}, {:use, 2}, {:var!, 1}, {:var!, 2}, {:|>, 2}, {:||, 2}]
@@ -322,7 +322,7 @@ defmodule Kernel do
   @spec abs(number()) :: number()
   def abs(number_1), do: :erlang.abs(number_1)
 
-  @spec apply(function(), [any()]) :: any()
+  @spec apply((... -> any()), [any()]) :: any()
   def apply(fun_1, args_1), do: :erlang.apply(fun_1, args_1)
 
   @spec apply(module(), atom(), [any()]) :: any()
@@ -337,7 +337,7 @@ defmodule Kernel do
   @spec byte_size(bitstring()) :: non_neg_integer()
   def byte_size(bitstring_1), do: :erlang.byte_size(bitstring_1)
 
-  @spec div(integer(), (neg_integer() | pos_integer())) :: integer()
+  @spec div(integer(), neg_integer() | pos_integer()) :: integer()
   def div(dividend_1, divisor_1), do: div(dividend_1, divisor_1)
 
   @spec elem(tuple(), non_neg_integer()) :: term()
@@ -349,7 +349,7 @@ defmodule Kernel do
   @spec function_exported?(module(), atom(), arity()) :: boolean()
   def function_exported?(module_1, function_1, arity_1), do: :erlang.function_exported(module_1, function_1, arity_1)
 
-  @spec get_and_update_in(structure :: Access.t(), keys, (term() -> ({get_value, update_value} | :pop))) :: {get_value, structure :: Access.t()} when keys: [any(), ...], update_value: term()
+  @spec get_and_update_in(structure :: Access.t(), keys, (term() -> {get_value, update_value} | :pop)) :: {get_value, structure :: Access.t()} when keys: [any(), ...], update_value: term(), get_value: var
   def get_and_update_in(data_1, [head_1], fun_1) when :erlang.is_function(head_1, 3), do: head_1.(:get_and_update, data_1, fun_1)
 
   def get_and_update_in(data_1, [head_1 | tail_1], fun_1) when :erlang.is_function(head_1, 3) do
@@ -464,7 +464,7 @@ defmodule Kernel do
   @spec is_tuple(term()) :: boolean()
   def is_tuple(term_1), do: :erlang.is_tuple(term_1)
 
-  @spec length([]) :: non_neg_integer()
+  @spec length(list()) :: non_neg_integer()
   def length(list_1), do: :erlang.length(list_1)
 
   @spec macro_exported?(module(), atom(), arity()) :: boolean()
@@ -485,10 +485,10 @@ defmodule Kernel do
   @spec map_size(map()) :: non_neg_integer()
   def map_size(map_1), do: :erlang.map_size(map_1)
 
-  @spec max(first, second) :: (first | second) when first: term(), second: term()
+  @spec max(first, second) :: first | second when first: term(), second: term()
   def max(first_1, second_1), do: :erlang.max(first_1, second_1)
 
-  @spec min(first, second) :: (first | second) when first: term(), second: term()
+  @spec min(first, second) :: first | second when first: term(), second: term()
   def min(first_1, second_1), do: :erlang.min(first_1, second_1)
 
   def module_info() do
@@ -502,11 +502,11 @@ defmodule Kernel do
   @spec node() :: node()
   def node(), do: :erlang.node()
 
-  @spec node((pid() | reference() | port())) :: node()
+  @spec node(pid() | reference() | port()) :: node()
   def node(arg_1), do: :erlang.node(arg_1)
 
-  @spec unquote(:not)(false) :: true
-  @spec unquote(:not)(true) :: false
+  @spec not(false) :: true
+  @spec not(true) :: false
   def unquote(:not)(arg_1), do: not arg_1
 
   @spec pop_in(Access.t(), [term(), ...]) :: {term(), Access.t()}
@@ -524,7 +524,7 @@ defmodule Kernel do
     end))
   end
 
-  @spec rem(integer(), (neg_integer() | pos_integer())) :: integer()
+  @spec rem(integer(), neg_integer() | pos_integer()) :: integer()
   def rem(dividend_1, divisor_1), do: rem(dividend_1, divisor_1)
 
   @spec round(value) :: value when value: integer()
@@ -534,30 +534,30 @@ defmodule Kernel do
   @spec self() :: pid()
   def self(), do: :erlang.self()
 
-  @spec send(dest :: (pid() | port() | atom() | {atom(), node()}), msg) :: msg when msg: any()
+  @spec send(dest :: pid() | port() | atom() | {atom(), node()}, msg) :: msg when msg: any()
   def send(dest_1, msg_1), do: :erlang.send(dest_1, msg_1)
 
-  @spec spawn((() -> any())) :: pid()
+  @spec spawn((-> any())) :: pid()
   def spawn(fun_1), do: :erlang.spawn(fun_1)
 
-  @spec spawn(module(), atom(), []) :: pid()
+  @spec spawn(module(), atom(), list()) :: pid()
   def spawn(module_1, fun_1, args_1), do: :erlang.spawn(module_1, fun_1, args_1)
 
-  @spec spawn_link((() -> any())) :: pid()
+  @spec spawn_link((-> any())) :: pid()
   def spawn_link(fun_1), do: :erlang.spawn_link(fun_1)
 
-  @spec spawn_link(module(), atom(), []) :: pid()
+  @spec spawn_link(module(), atom(), list()) :: pid()
   def spawn_link(module_1, fun_1, args_1), do: :erlang.spawn_link(module_1, fun_1, args_1)
 
-  @spec spawn_monitor((() -> any())) :: {pid(), reference()}
+  @spec spawn_monitor((-> any())) :: {pid(), reference()}
   def spawn_monitor(fun_1), do: :erlang.spawn_monitor(fun_1)
 
-  @spec spawn_monitor(module(), atom(), []) :: {pid(), reference()}
+  @spec spawn_monitor(module(), atom(), list()) :: {pid(), reference()}
   def spawn_monitor(module_1, fun_1, args_1), do: :erlang.spawn_monitor(module_1, fun_1, args_1)
 
   def struct(x0_1), do: struct(x0_1, [])
 
-  @spec struct((module() | :elixir.struct()), Enum.t()) :: :elixir.struct()
+  @spec struct(module() | struct(), Enum.t()) :: struct()
   def struct(struct_1, kv_1) do
     struct(struct_1, kv_1, fn {key_1, val_1}, acc_1 ->
         case :maps.is_key(key_1, acc_1) do
@@ -579,7 +579,7 @@ defmodule Kernel do
 
   def struct!(x0_1), do: struct!(x0_1, [])
 
-  @spec struct!((module() | :elixir.struct()), Enum.t()) :: (:elixir.struct() | no_return())
+  @spec struct!(module() | struct(), Enum.t()) :: struct() | no_return()
   def struct!(struct_1, kv_1) when :erlang.is_atom(struct_1), do: struct_1.__struct__(kv_1)
 
   def struct!(struct_1, kv_1) when :erlang.is_map(struct_1) do
@@ -593,7 +593,7 @@ defmodule Kernel do
   @spec throw(term()) :: no_return()
   def throw(term_1), do: :erlang.throw(term_1)
 
-  @spec tl(nonempty_maybe_improper_list(elem, tail)) :: (maybe_improper_list(elem, tail) | tail) when elem: term(), tail: term()
+  @spec tl(nonempty_maybe_improper_list(elem, tail)) :: maybe_improper_list(elem, tail) | tail when elem: term(), tail: term()
   def tl(list_1), do: :erlang.tl(list_1)
 
   @spec trunc(float()) :: integer()

@@ -23,12 +23,11 @@ class Tree(model: TreeModel): JTree(model) {
     ): String =
         when (value) {
             is AbstractCodeCompileOptions -> value.inspectedModule ?: "?"
-            is Attribute -> value.name ?: "?"
             is Attributes -> "Attributes"
             is Clause -> value.head
             is Function -> "${value.name}/${value.arity}"
             is Functions -> "Functions"
-            is Spec -> "@spec ${value.name}/${value.arity}"
+            is Spec -> value.nameArity?.let { (name, arity) -> "@spec $name/$arity" } ?: "@spec ?"
             is Type -> "@${value.elixirAttributeName} ${value.name}"
             else -> super.convertValueToText(value, selected, expanded, leaf, row, hasFocus)
         }

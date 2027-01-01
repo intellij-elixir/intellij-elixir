@@ -42,24 +42,24 @@ defmodule :erlang_signature do
 
   def pattern({x}, y), do: {x, y}
 
-  @spec remote(tuple) :: tuple
+  @spec remote(tuple) :: tuple when tuple: var
   def remote({x}), do: x
 
-  @spec rendered(erlangVariableIn, q1) :: {erlangVariableIn, q1}
+  @spec rendered(erlangVariableIn, q1) :: {erlangVariableIn, q1} when erlangVariableIn: var, q1: var
   def rendered({x}, y), do: {x, y}
 
-  @spec spec_after(tuple) :: tuple
+  @spec spec_after(tuple) :: tuple when tuple: var
   def spec_after({x}), do: x
 
-  @spec spec_names(key, value) :: {key, value}
+  @spec spec_names(key, value) :: {key, value} when key: var, value: var
   def spec_names(:x, {y}), do: {:x, y}
 
-  @spec spec_over_clauses(key, list) :: {key, list}
+  @spec spec_over_clauses(key, list) :: {key, list} when key: var, list: var
   def spec_over_clauses(:k, []), do: :ok
 
   def spec_over_clauses(_, [_ | _]), do: :ok
 
-  @spec spec_then_callback(own) :: own
+  @spec spec_then_callback(own) :: own when own: var
   def spec_then_callback({x}), do: x
 
   def trimmed(_Acc, value), do: value
@@ -79,7 +79,7 @@ defmodule :erlang_signature do
     # body not decompiled
   end
 
-  @spec private_spec(name) :: name
+  @spec private_spec(name) :: name when name: var
   defp private_spec({n}), do: n
 
   defp private_trimmed(_Acc), do: :ok

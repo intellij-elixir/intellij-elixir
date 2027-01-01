@@ -11,7 +11,7 @@ defmodule :hipe_icode_call_elim do
 
   @typep cfg_lbl :: non_neg_integer()
 
-  @typep ct_alignment :: (4 | 8 | 16 | 32)
+  @typep ct_alignment :: 4 | 8 | 16 | 32
 
   @typep hipe_constlbl :: non_neg_integer()
 
@@ -19,43 +19,43 @@ defmodule :hipe_icode_call_elim do
 
   @typep icode :: icode()
 
-  @typep icode_argument :: (icode_const() | icode_variable())
+  @typep icode_argument :: icode_const() | icode_variable()
 
-  @typep icode_call_type :: (:local | :primop | :remote)
+  @typep icode_call_type :: :local | :primop | :remote
 
-  @typep icode_comment_text :: (atom() | charlist())
+  @typep icode_comment_text :: atom() | charlist()
 
-  @typep icode_exit_class :: (:error | :exit | :rethrow | :throw)
+  @typep icode_exit_class :: :error | :exit | :rethrow | :throw
 
-  @typep icode_funcall :: (mfa() | icode_primop())
+  @typep icode_funcall :: mfa() | icode_primop()
 
   @typep icode_fvar :: icode_variable(kind :: :fvar)
 
-  @typep icode_if_op :: (:> | :< | :>= | :"=<" | :"=:=" | :"=/=" | :== | :"/=" | :fixnum_eq | :fixnum_neq | :fixnum_lt | :fixnum_le | :fixnum_ge | :fixnum_gt | :op_exact_eqeq_2 | :suspend_msg_timeout)
+  @typep icode_if_op :: :> | :< | :>= | :"=<" | :"=:=" | :"=/=" | :== | :"/=" | :fixnum_eq | :fixnum_neq | :fixnum_lt | :fixnum_le | :fixnum_ge | :fixnum_gt | :op_exact_eqeq_2 | :suspend_msg_timeout
 
-  @typep icode_info :: [{:arg_types, [:erl_types.erl_type()]}]
+  @typep icode_info :: [arg_types: [:erl_types.erl_type()]]
 
-  @typep icode_instr :: (icode_begin_handler() | icode_begin_try() | icode_call() | icode_comment() | icode_end_try() | icode_enter() | icode_fail() | icode_goto() | icode_if() | icode_label() | icode_move() | icode_phi() | icode_return() | icode_switch_tuple_arity() | icode_switch_val() | icode_type())
+  @typep icode_instr :: icode_begin_handler() | icode_begin_try() | icode_call() | icode_comment() | icode_end_try() | icode_enter() | icode_fail() | icode_goto() | icode_if() | icode_label() | icode_move() | icode_phi() | icode_return() | icode_switch_tuple_arity() | icode_switch_val() | icode_type()
 
   @typep icode_instrs :: [icode_instr()]
 
   @typep icode_lbl :: non_neg_integer()
 
-  @typep icode_primop :: (atom() | tuple())
+  @typep icode_primop :: atom() | tuple()
 
-  @typep icode_reg :: icode_variable(kind :: (:reg | :reg_gcsafe))
+  @typep icode_reg :: icode_variable(kind :: :reg | :reg_gcsafe)
 
   @typep icode_switch_case :: {icode_const(), icode_lbl()}
 
-  @typep icode_term_arg :: (icode_var() | icode_const())
+  @typep icode_term_arg :: icode_var() | icode_const()
 
-  @typep icode_type_test :: (:atom | :bignum | :binary | :bitstr | :boolean | :cons | :fixnum | :float | :function | :function2 | :integer | :list | :map | nil | :number | :pid | :port | :reference | :tuple | {:atom, atom()} | {:integer, integer()} | {:record, atom(), non_neg_integer()} | {:tuple, non_neg_integer()})
+  @typep icode_type_test :: :atom | :bignum | :binary | :bitstr | :boolean | :cons | :fixnum | :float | :function | :function2 | :integer | :list | :map | nil | :number | :pid | :port | :reference | :tuple | {:atom, atom()} | {:integer, integer()} | {:record, atom(), non_neg_integer()} | {:tuple, non_neg_integer()}
 
   @typep icode_var :: icode_variable(kind :: :var)
 
-  @typep simple_const :: (atom() | [] | integer() | float())
+  @typep simple_const :: atom() | [] | integer() | float()
 
-  @typep structured_const :: ([] | tuple())
+  @typep structured_const :: list() | tuple()
 
   @typep variable_annotation :: {atom(), any(), (any() -> charlist())}
 

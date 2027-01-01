@@ -364,6 +364,17 @@ class MacroToStringTest {
         assertEquals("a not in (a || b)", Macro.toString(call("not", call("in", a, either))))
     }
 
+    /** `is_nil(a)` compiles to `:erlang.==(a, nil)`, and a local `==` calls a function the module defines. */
+    @Test
+    fun onlyErlangsEqualityWithNilIsIsNil() {
+        val a = variable("a")
+        val isNil = erlang("==", a, OtpErlangAtom("nil"))
+
+        assertEquals("is_nil(a)", Macro.toString(isNil))
+        assertEquals("!is_nil(a)", Macro.toString(call("!", isNil)))
+        assertEquals("a == nil", Macro.toString(call("==", a, OtpErlangAtom("nil"))))
+    }
+
     /** As Elixir 1.19 and older store them. */
     @Test
     fun aConditionalKeepsItsBranches() {
@@ -442,6 +453,75 @@ class MacroToStringTest {
         assertEquals(":mod.y()", Macro.toString(field(OtpErlangAtom("mod"), "y")))
         assertEquals("__MODULE__.y()", Macro.toString(field(variable("__MODULE__"), "y")))
     }
+
+    // Types
+
+    @Test
+    fun anEllipsisThatIsAVariableIsWrittenBare() {
+        assertEquals("...", Macro.toString(variable("...")))
+        assertEquals("[atom(), ...]", Macro.toString(OtpErlangList(arrayOf(call("atom"), variable("...")))))
+        assertEquals("(... -> atom())", Macro.toString(OtpErlangList(arrow(listOf(variable("...")), call("atom")))))
+    }
+
+    @Test
+    fun anAnnotatedSideOfAUnionIsGrouped() {
+        val annotated = call("::", variable("name"), call("atom"))
+
+        assertEquals("(name :: atom()) | nil", Macro.toString(call("|", annotated, OtpErlangAtom("nil"))))
+        assertEquals("nil | (name :: atom())", Macro.toString(call("|", OtpErlangAtom("nil"), annotated)))
+    }
+
+    @Test
+    fun aUnionOnTheLeftOfAnotherIsGrouped() {
+        val union = call("|", OtpErlangAtom("a"), OtpErlangAtom("b"))
+
+        assertEquals("(:a | :b) | :c", Macro.toString(call("|", union, OtpErlangAtom("c"))))
+        assertEquals(":c | :a | :b", Macro.toString(call("|", OtpErlangAtom("c"), union)))
+    }
+
+    /** `&` takes in the `|`, and the `end` of a block doesn't. */
+    @Test
+    fun aListsHeadIsGroupedOnlyWhereItWouldTakeInTheTail() {
+        fun cons(head: OtpErlangObject) = Macro.toString(OtpErlangList(arrayOf(call("|", head, variable("t")))))
+
+        assertEquals("[fn -> 1 end | t]", cons(call("fn", arrow(emptyList(), OtpErlangLong(1)))))
+        assertEquals("[(&(&1)) | t]", cons(call("&", call("&", OtpErlangLong(1)))))
+        assertEquals("[x = 1 | t]", cons(call("=", variable("x"), OtpErlangLong(1))))
+    }
+
+    @Test
+    fun aCallsOnlyArgumentIsWrittenWhereItIsNil() {
+        val nil = OtpErlangAtom("nil")
+
+        assertEquals("f(nil)", Macro.toString(call("f", nil)))
+        assertEquals("not(nil)", Macro.toString(call("not", nil)))
+        assertEquals("-nil", Macro.toString(call("-", nil)))
+        assertEquals("@a nil", Macro.toString(call("@", call("a", nil))))
+        assertEquals("{nil}", Macro.toString(call("{}", nil)))
+        assertEquals("<<nil>>", Macro.toString(call("<<>>", nil)))
+    }
+
+    @Test
+    fun aMapWhoseStructIsNilIsNoStruct() {
+        val nilStruct = OtpErlangTuple(arrayOf(OtpErlangAtom("__struct__"), OtpErlangAtom("nil")))
+
+        assertEquals("%{__struct__: nil}", Macro.toString(call("%{}", nilStruct)))
+    }
+
+    @Test
+    fun aFunctionTypeWithNoArgumentsStartsAtItsArrow() =
+        assertEquals("(-> atom())", Macro.toString(OtpErlangList(arrow(emptyList(), call("atom")))))
+
+    /** A type may be named `fn`. */
+    @Test
+    fun aCallNamedFnIsNoAnonymousFunction() {
+        assertEquals("unquote(:fn)()", Macro.toString(call("fn")))
+        assertEquals("unquote(:fn)(:a)", Macro.toString(call("fn", OtpErlangAtom("a"))))
+    }
+
+    @Test
+    fun anAnonymousFunctionWithNoArgumentsStartsAtItsArrow() =
+        assertEquals("fn -> :ok end", Macro.toString(call("fn", arrow(emptyList(), OtpErlangAtom("ok")))))
 
     private fun field(receiver: OtpErlangObject, name: String, noParentheses: Boolean = true): OtpErlangTuple =
         Macro.expr(

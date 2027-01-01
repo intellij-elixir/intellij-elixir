@@ -4,14 +4,16 @@ import com.ericsson.otp.erlang.OtpErlangAtom
 import com.ericsson.otp.erlang.OtpErlangList
 import com.ericsson.otp.erlang.OtpErlangObject
 import com.ericsson.otp.erlang.OtpErlangTuple
+import org.elixir_lang.Macro
 import org.elixir_lang.NameArity
+import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.v1.type_specifications.TypeSpecification
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.AbstractCode
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.abstract_code.Attribute
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.abstract_code.Attributes
-import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.abstract_code.anonymousVariableToAny
 import org.elixir_lang.beam.decompiler.Options
 import org.elixir_lang.beam.decompiler.ReservedTypeName
 import org.elixir_lang.code.Identifier
+import org.elixir_lang.code.InspectAtom
 
 private const val TYPE_ATTRIBUTE_NAME = "type"
 private const val OPAQUE_ATTRIBUTE_NAME = "opaque"
@@ -83,14 +85,14 @@ class Type(val attributes: Attributes, attribute: Attribute): MacroString(attrib
                 }
 
         /**
-         * The type parameters, rendered as `(param1, param2)` (or empty for arity 0), from the argument list at
-         * element 2 of the value tuple.  Each parameter is a `Rep(V_i)` variable, rendered the same way the type
-         * body renders it, so head parameters match the variables referenced in the body.
+         * The type parameters, rendered as `(param1, param2)`, from the argument list at element 2 of the value tuple.
+         * For arity 0 it is empty, or `()` after an `unquote(:Name)`, which Elixir takes as no type's name without it.
          */
         private fun argumentsMacroString(term: OtpErlangTuple): String =
-                (toArguments(term))
-                        ?.takeIf { it.arity() > 0 }
-                        ?.joinToString(", ", prefix = "(", postfix = ")") { AbstractCode.toString(it) }
+                toArguments(term)
+                        ?.takeIf { it.arity() > 0 || (toName(term) as? OtpErlangAtom)?.let { name -> InspectAtom.isLocalCallName(name.atomValue()) } == false }
+                        ?.let(TypeSpecification::argumentsToQuoted)
+                        ?.joinToString(", ", prefix = "(", postfix = ")", transform = Macro::toString)
                         ?: ""
 
         private fun subtypeMacroString(term: OtpErlangObject?) =
@@ -120,10 +122,7 @@ class Type(val attributes: Attributes, attribute: Attribute): MacroString(attrib
                         ?.let { valueToString(it) }
                         ?: AbstractCode.unknown("value", "Attribute type value", term)
 
-        // A type body is a type expression, so an anonymous `_` variable means `any()` (see
-        // [anonymousVariableToAny]).  Only the body is rewritten; the head parameter list ([argumentsMacroString])
-        // declares named variables and is left untouched.
         private fun valueToString(value: OtpErlangObject): String =
-                AbstractCode.toString(anonymousVariableToAny(value))
+                Macro.toString(TypeSpecification.toQuoted(value) ?: TypeSpecification.defaultQuoted())
     }
 }

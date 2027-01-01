@@ -748,6 +748,7 @@ public class ElixirPsiImplUtil {
         return ProcessDeclarationsImpl.processDeclarations(multipleAliases, processor, state, lastParent, entrance);
     }
 
+    @RequiresReadLock
     public static boolean processDeclarations(@NotNull final ElixirEex scope,
                                               @NotNull PsiScopeProcessor processor,
                                               @NotNull ResolveState state,

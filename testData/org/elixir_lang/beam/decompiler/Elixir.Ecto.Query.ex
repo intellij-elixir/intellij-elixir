@@ -370,9 +370,9 @@ defmodule Ecto.Query do
 
   # Types
 
-  @opaque dynamic :: %{required(:__struct__) => Ecto.Query.DynamicExpr, required(:binding) => term(), required(:file) => term(), required(:fun) => term(), required(:line) => term()}
+  @opaque dynamic :: %Ecto.Query.DynamicExpr{binding: term(), file: term(), fun: term(), line: term()}
 
-  @type t :: %{required(:__struct__) => Ecto.Query, required(:aliases) => term(), required(:assocs) => term(), required(:combinations) => term(), required(:distinct) => term(), required(:from) => term(), required(:group_bys) => term(), required(:havings) => term(), required(:joins) => term(), required(:limit) => term(), required(:lock) => term(), required(:offset) => term(), required(:order_bys) => term(), required(:prefix) => term(), required(:preloads) => term(), required(:select) => term(), required(:sources) => term(), required(:updates) => term(), required(:wheres) => term(), required(:windows) => term(), required(:with_ctes) => term()}
+  @type t :: %Ecto.Query{aliases: term(), assocs: term(), combinations: term(), distinct: term(), from: term(), group_bys: term(), havings: term(), joins: term(), limit: term(), lock: term(), offset: term(), order_bys: term(), prefix: term(), preloads: term(), select: term(), sources: term(), updates: term(), wheres: term(), windows: term(), with_ctes: term()}
 
   # Macros
 

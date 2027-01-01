@@ -7,7 +7,7 @@ import java.lang.StringBuilder
 /** A definition whose name does not parse bare in its head, written `unquote(:name)`. */
 object Unquoted : Default() {
     override fun accept(beamLanguage: String, nameArity: NameArity): Boolean =
-        InspectAtom.localCall(nameArity.name) != nameArity.name
+        !InspectAtom.isLocalCallName(nameArity.name)
 
     override fun appendName(decompiled: StringBuilder, name: String) {
         decompiled.append(InspectAtom.localCall(name))

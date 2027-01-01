@@ -38,4 +38,19 @@ class VariableNameTest : UnitTestCase() {
     fun testPreservesElixirSpecialVariable() {
         assertEquals("__CALLER__", sanitizeErlangVariableName("__CALLER__"))
     }
+
+    fun testKeepsAVariableInAScriptWithoutCase() {
+        assertEquals("甲", sanitizeErlangVariableName("甲"))
+        assertEquals("नाम", sanitizeErlangVariableName("नाम"))
+    }
+
+    fun testKeepsAVariableThatIsOnlyUnderscoresAndDigits() {
+        assertEquals("_", sanitizeErlangVariableName("_"))
+        assertEquals("__", sanitizeErlangVariableName("__"))
+        assertEquals("_1", sanitizeErlangVariableName("_1"))
+    }
+
+    fun testReplacesWhatNoVariableStartsWith() {
+        assertEquals("_1", sanitizeErlangVariableName("@1"))
+    }
 }
