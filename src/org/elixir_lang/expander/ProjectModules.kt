@@ -5,6 +5,7 @@ import com.ericsson.otp.erlang.OtpErlangObject
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.progress.ProgressManager
+import com.intellij.openapi.progress.util.ProgressIndicatorUtils
 import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.OrderEnumerator
@@ -80,6 +81,8 @@ import org.elixir_lang.validContentRoots
 import org.jetbrains.annotations.TestOnly
 import java.io.IOException
 import java.lang.ref.SoftReference
+import java.util.concurrent.CancellationException
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentMap
 
@@ -408,23 +411,41 @@ internal class ProjectModules(private val project: Project) {
     fun <T> runs(block: () -> T): Pair<T, List<String>> {
         val runs = ArrayList<String>()
 
-        return carrying(runs, block) to runs
+        return runs({ runs += it }, block) to runs
     }
 
-    private val running = ThreadLocal<MutableList<String>>()
+    /** [block]'s value, with [starts] called on the run's thread as each of what [runs] lists starts. */
+    @TestOnly
+    fun <T> runs(starts: (String) -> Unit, block: () -> T): T = carrying(starts, block)
 
-    /** [ExpanderThreads.hop], whose thread lists what it runs where the caller's [runs] does. */
+    private val running = ThreadLocal<(String) -> Unit>()
+
+    /** [ExpanderThreads.hop], whose thread tells the caller's [runs] what it runs. */
     fun <T> hop(block: () -> T): T {
-        val runs = running.get()
+        val starts = running.get()
 
-        return ExpanderThreads.hop { carrying(runs, block) }
+        return ExpanderThreads.hop { carrying(starts) { insideARun(block) } }
     }
 
-    /** [block] with [runs] as this thread's [running]. */
-    private fun <T> carrying(runs: MutableList<String>?, block: () -> T): T {
-        if (runs == null) return block()
+    /** Whether this thread runs a file or an expression, which [hop] sets on the run's thread. */
+    private val inRun = ThreadLocal<Boolean>()
+
+    private fun <T> insideARun(block: () -> T): T {
+        val outer = inRun.get()
+        inRun.set(true)
+
+        return try {
+            block()
+        } finally {
+            inRun.set(outer)
+        }
+    }
+
+    /** [block] with [starts] as this thread's [running]. */
+    private fun <T> carrying(starts: ((String) -> Unit)?, block: () -> T): T {
+        if (starts == null) return block()
         val outer = running.get()
-        running.set(runs)
+        running.set(starts)
 
         return try {
             block()
@@ -433,9 +454,67 @@ internal class ProjectModules(private val project: Project) {
         }
     }
 
+    /**
+     * [file]'s expansion under [inputs]: the one held, else that of the thread already running it for the same inputs,
+     * else one run here. An ask inside a run never waits for another's, so no two runs wait for each other.
+     */
     private fun held(file: ElixirFile, inputs: Inputs): Held {
         current(file, inputs)?.let { return it }
+        if (inRun.get() == true) return run(file, inputs)
+        val key = Going(file, inputs)
 
+        while (true) {
+            val mine = CompletableFuture<RunEnded>()
+            val theirs = going.putIfAbsent(key, mine) ?: return lead(key, mine)
+
+            when (val ended: RunEnded = ProgressIndicatorUtils.awaitWithCheckCanceled(theirs)) {
+                is RunEnded.Answered -> if (ended.held.loaded.isCurrent(inputs)) return ended.held
+                RunEnded.Cancelled -> {}
+                RunEnded.Unshared -> return run(file, inputs)
+            }
+            current(file, inputs)?.let { return it }
+        }
+    }
+
+    /** Runs [key]'s file for this ask and for those that wait on [mine], which [going] has for it. */
+    private fun lead(key: Going, mine: CompletableFuture<RunEnded>): Held {
+        var ended: RunEnded = RunEnded.Unshared
+
+        try {
+            // The run before may have stored its answer since this ask looked.
+            val held = current(key.file, key.inputs) ?: run(key.file, key.inputs)
+            if (held.transient.isNone) ended = RunEnded.Answered(held)
+
+            return held
+        } catch (cancelled: CancellationException) {
+            ended = RunEnded.Cancelled
+            throw cancelled
+        } finally {
+            // Once its answer is stored, so an ask that finds no run finds the answer.
+            going.remove(key, mine)
+            mine.complete(ended)
+        }
+    }
+
+    /** The outermost runs going on now, each with what completes as it ends. */
+    private val going = ConcurrentHashMap<Going, CompletableFuture<RunEnded>>()
+
+    /** An outermost run: of one PSI file, as a copy of it may have other text. */
+    private data class Going(val file: ElixirFile, val inputs: Inputs)
+
+    /** How an outermost run ended, for the asks that waited for it. */
+    private sealed interface RunEnded {
+        class Answered(val held: Held) : RunEnded
+
+        /** Its asker went away: one of them runs the file. */
+        data object Cancelled : RunEnded
+
+        /** It raised, or its answer holds only for itself: each of them runs the file. */
+        data object Unshared : RunEnded
+    }
+
+    /** [file] run, and its answer stored where it holds for others. */
+    private fun run(file: ElixirFile, inputs: Inputs): Held {
         val computed = compute(file, inputs, emptyMap(), Memo(), records = true)
         if (computed.transient.isNone) {
             file.putUserData(held, computed)
@@ -938,7 +1017,7 @@ internal class ProjectModules(private val project: Project) {
     @RequiresBackgroundThread(generateAssertion = false)
     @RequiresReadLock
     fun mirror(beam: VirtualFile): ElixirFile? {
-        running.get()?.add(beam.name)
+        running.get()?.invoke(beam.name)
 
         return (psi(beam) as? PsiCompiledFile)?.decompiledPsiFile as? ElixirFile
     }
@@ -1095,7 +1174,7 @@ internal class ProjectModules(private val project: Project) {
         observer: ExpansionObserver,
         config: ConfigRead?,
     ): Held {
-        running.get()?.add(file.name)
+        running.get()?.invoke(file.name)
         val virtualFile = file.virtualFile
         val stamps = Stamps()
         if (virtualFile != null) stamps.source(virtualFile) else stamps.own(file)
