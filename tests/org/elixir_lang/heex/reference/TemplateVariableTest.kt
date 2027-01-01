@@ -96,6 +96,17 @@ class TemplateVariableTest : TemplateVariableTestCase() {
         """<li :for={%{name: 1!} = row <- @a}>{1}</li>""",
     )
 
+    /** LiveView compiles a template in an `fn`, so a `quote` round the sigil reads none of its variables. */
+    fun testASigilInAQuote() = assertSources(
+        listOf(
+            "page_live.ex" to inModule(
+                "defmacro show do\n  quote do\n    ~H\"\"\"\n" +
+                    onLines("""<li class={1} :for={1! <- @a} :key={1.id}>{1}</li>{0}""").prependIndent("    ") +
+                    "\n    \"\"\"\n  end\nend"
+            )
+        )
+    )
+
     fun testFunctionOfThatName() {
         myFixture.addFileToProject("lib/other.ex", "defmodule Other do\n  def item(id), do: id\nend\n")
 

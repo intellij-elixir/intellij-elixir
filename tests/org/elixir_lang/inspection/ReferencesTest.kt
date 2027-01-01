@@ -2,6 +2,7 @@ package org.elixir_lang.inspection
 
 import com.intellij.codeInsight.daemon.impl.HighlightInfo
 import org.elixir_lang.declaration.ExpanderSettingBeamLibraryTestCase
+import org.elixir_lang.declaration.eachExpander
 import org.elixir_lang.expander.ExpanderSourceRows
 import java.io.File
 
@@ -65,6 +66,21 @@ class ReferencesTest : ExpanderSettingBeamLibraryTestCase() {
             reports(
                 "defmodule Qualifier do\n  def f(a, b), do: {a, b}\nend\n\n" +
                     "defmodule U do\n  defmacro m(v) do\n    quote do\n      Qualifier.unquote(v)(1, 2, 3)\n    end\n  end\nend\n"
+            )
+        )
+    }
+
+    /** A `def` unquotes outside a `quote` too, and a macro may unquote the code it is given. */
+    fun testAQualifiedUnquoteOutsideAQuoteIsSilent() = eachExpander(module, testRootDisposable) {
+        assertEquals(
+            emptyList<String>(),
+            reports(
+                "defmodule Qualifier do\n  def f(a), do: a\nend\n\n" +
+                    "defmodule Check do\n  defmacro check(_name, do: block) do\n" +
+                    "    block = Macro.escape(block, unquote: true)\n\n" +
+                    "    quote bind_quoted: [block: block] do\n      def run, do: unquote(block)\n    end\n  end\nend\n\n" +
+                    "defmodule U do\n  require Check\n  name = :f\n  def in_def, do: Qualifier.unquote(name)(1)\n\n" +
+                    "  Check.check \"name\" do\n    Qualifier.unquote(name)(2)\n  end\nend\n"
             )
         )
     }

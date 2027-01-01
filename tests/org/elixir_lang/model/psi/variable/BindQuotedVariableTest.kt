@@ -74,6 +74,10 @@ class BindQuotedVariableTest : PlatformTestCase() {
     fun testReadInAnEnabledRemoteUnquoteResolvesToTheEarlierAssignment() =
         assertEarlierAssignment("a = 1\n    quote bind_quoted: [a: 2], unquote: true do\n      Foo.unquote(<caret>a)\n    end")
 
+    /** `bind_quoted:` turns `unquote` off, a remote one too, so what it holds is code in the `quote`. */
+    fun testReadInARemoteUnquoteTheQuoteLeavesAloneResolvesToTheKey() =
+        assertDeclaration("quote bind_quoted: [a: a] do\n      Foo.unquote(<caret>a)\n    end", "a")
+
     /** A nested `quote` leaves its `unquote` as code, which runs in the generated body, after the keys are bound. */
     fun testReadInAnUnquoteOfANestedQuoteResolvesToTheKey() =
         assertDeclaration("quote bind_quoted: [a: 1], unquote: true do\n      quote do\n        unquote(<caret>a)\n      end\n    end", "a")

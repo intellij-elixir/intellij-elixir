@@ -43,6 +43,26 @@ class VariableChainRootTest : PlatformTestCase() {
         assertHolds(scope, "x = 1")
     }
 
+    /** What an `unquote` holds runs in the function that builds the `quote`. */
+    fun testAVariableInAnUnquoteHasItsFunctionsScope() {
+        val scope = maximalSearchScope(
+            "defmodule M do\n  defmacro f(xs) do\n    quote do\n      unquote(Enum.map(xs, fn <caret>x -> {x} end))\n" +
+                "    end\n  end\nend\n"
+        )
+
+        assertHolds(scope, "{x}")
+    }
+
+    /** A `quote`'s options run in the function that builds it. */
+    fun testAVariableInAQuotesOptionHasItsFunctionsScope() {
+        val scope = maximalSearchScope(
+            "defmodule M do\n  defmacro f(xs) do\n    quote bind_quoted: [ys: Enum.map(xs, fn <caret>x -> {x} end)] do\n      ys\n" +
+                "    end\n  end\nend\n"
+        )
+
+        assertHolds(scope, "{x}")
+    }
+
     private fun maximalSearchScope(text: String): LocalSearchScope {
         myFixture.configureByText("chain.ex", text)
         val declaration = PsiTreeUtil.getParentOfType(
@@ -52,7 +72,10 @@ class VariableChainRootTest : PlatformTestCase() {
         val symbol = VariableSymbol.fromDeclaration(declaration)
         assertNotNull("caret is not on a declaration", symbol)
 
-        return symbol!!.maximalSearchScope as LocalSearchScope
+        return symbol!!.maximalSearchScope.let { scope ->
+            assertTrue("the variable has no local scope: $scope", scope is LocalSearchScope)
+            scope as LocalSearchScope
+        }
     }
 
     private fun assertHolds(scope: LocalSearchScope, text: String) =
