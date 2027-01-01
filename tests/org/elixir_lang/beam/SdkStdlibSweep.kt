@@ -12,11 +12,11 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.LoggedErrorProcessor
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.AbstractCodeCompileOptions
 import org.elixir_lang.beam.decompiler.ParameterText
-import org.elixir_lang.beam.decompiler.signatureParameters
 import org.elixir_lang.beam.psi.impl.CallDefinitionImpl
 import org.elixir_lang.beam.psi.impl.ModuleImpl
 import org.elixir_lang.junit.logs.GuardedLoggedErrorProcessor
 import org.elixir_lang.code.sanitizeErlangVariableName
+import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.Modular
 import org.elixir_lang.psi.call.Call
@@ -24,6 +24,7 @@ import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Prefix
 import org.elixir_lang.structure_view.element.CallDefinitionHead
+import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 
 /**
  * One decompile pass over a `.beam`, answering the four questions [SdkStdlibSweepTest] asks of it. The [Result] holds
@@ -304,11 +305,13 @@ object SdkStdlibSweep {
         val specs = mutableMapOf<String, MutableMap<Int, MutableList<List<String>>>>()
 
         if (erlang) {
-            for (match in SPEC.findAll(moduleMirror.text)) {
-                val (unquoted, plain, rest) = match.destructured
-                val arguments = signatureParameters("f($rest")
-                val byArity = specs.getOrPut(unquoted.ifEmpty { plain }) { mutableMapOf() }
-                byArity.getOrPut(arguments.size) { mutableListOf() } += arguments
+            for (spec in PsiTreeUtil.findChildrenOfType(moduleMirror, AtUnqualifiedNoParenthesesCall::class.java)) {
+                if (!CallDefinitionSpecification.`is`(spec)) continue
+                val head = CallDefinitionSpecification.head(spec) ?: continue
+                val (name, arity) = CallDefinitionSpecification.typeNameArity(head) ?: continue
+                // `item in (q1 :: queue(item))` writes the second argument in parentheses.
+                val arguments = CallDefinitionHead.parameters(head).orEmpty().map { it.stripAccessExpressionAndParentheses().text }
+                specs.getOrPut(name) { mutableMapOf() }.getOrPut(arity) { mutableListOf() } += arguments
             }
         }
 
@@ -322,11 +325,11 @@ object SdkStdlibSweep {
         fun first(name: String, arity: Int): Call? = clausesOf(name, arity)?.first()
 
         /**
-         * The decompiler writes an anonymous spec variable as `any()`, alone or annotated as `any() :: T`, so the
-         * decompiled spec cannot tell whether it names the parameter.
+         * The decompiler writes an anonymous spec variable as `any()`, so the decompiled spec cannot tell whether it
+         * names the parameter.
          */
         fun specIsUndecidable(name: String, arity: Int): Boolean =
-            loneSpec(name, arity)?.any { it == "any()" || it.startsWith("any() :: ") } == true
+            loneSpec(name, arity)?.any { it == "any()" } == true
 
         /**
          * An Erlang function's names as OTP's documentation chooses them, read from what the decompiler shows: a lone
@@ -355,9 +358,7 @@ object SdkStdlibSweep {
             arguments.map { SPEC_ARGUMENT.matchEntire(it)?.groupValues?.get(1) ?: return null }
     }
 
-    private val SPEC = Regex("""^  @spec (?:unquote\(:"?(.+?)"?\)|([^\s(]+))\((.*)$""", RegexOption.MULTILINE)
-
-    // A repeated variable is pinned where it repeats, in a spec as in a clause.
+    // A repeated variable is pinned where it repeats in a clause.
     // Elixir reads a bare `true`, `false` or `nil` as an atom, not a variable.
     private val VARIABLE = Regex("""\^?(?!(?:true|false|nil)\b)([a-z_][A-Za-z0-9_]*)""")
     private val SPEC_ARGUMENT = Regex("""${VARIABLE.pattern}(?: :: .+)?""")

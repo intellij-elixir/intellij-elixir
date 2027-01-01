@@ -276,17 +276,17 @@ defmodule Ecto.Changeset do
 
   # Types
 
-  @type action :: (nil | :insert | :update | :delete | :replace | :ignore | atom())
+  @type action :: nil | :insert | :update | :delete | :replace | :ignore | atom()
 
-  @type constraint :: %{required(:type) => (:check | :exclusion | :foreign_key | :unique), required(:constraint) => String.t(), required(:match) => (:exact | :suffix | :prefix), required(:field) => atom(), required(:error_message) => String.t(), required(:error_type) => atom()}
+  @type constraint :: %{type: :check | :exclusion | :foreign_key | :unique, constraint: String.t(), match: :exact | :suffix | :prefix, field: atom(), error_message: String.t(), error_type: atom()}
 
   @type data :: map()
 
   @type error :: {String.t(), Keyword.t()}
 
-  @type t :: t((Ecto.Schema.t() | map() | nil))
+  @type t :: t(Ecto.Schema.t() | map() | nil)
 
-  @type t(data_type) :: %{required(:__struct__) => Ecto.Changeset, required(:action) => action(), required(:changes) => %{optional(atom()) => term()}, required(:constraints) => [constraint()], required(:data) => data_type, required(:empty_values) => term(), required(:errors) => [{atom(), error()}], required(:filters) => %{optional(atom()) => term()}, required(:params) => (%{optional(String.t()) => term()} | nil), required(:prepare) => [(t() -> t())], required(:repo) => (atom() | nil), required(:repo_opts) => Keyword.t(), required(:required) => [atom()], required(:types) => (nil | %{required(atom()) => (Ecto.Type.t() | {:assoc, term()} | {:embed, term()})}), required(:valid?) => boolean(), required(:validations) => [{atom(), term()}]}
+  @type t(data_type) :: %Ecto.Changeset{action: action(), changes: %{optional(atom()) => term()}, constraints: [constraint()], data: data_type, empty_values: term(), errors: [{atom(), error()}], filters: %{optional(atom()) => term()}, params: %{optional(String.t()) => term()} | nil, prepare: [(t() -> t())], repo: atom() | nil, repo_opts: Keyword.t(), required: [atom()], types: nil | %{required(atom()) => Ecto.Type.t() | {:assoc, term()} | {:embed, term()}}, valid?: boolean(), validations: [{atom(), term()}]}
 
   @type types :: map()
 

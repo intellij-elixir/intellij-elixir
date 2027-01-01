@@ -2,9 +2,7 @@ package org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code
 
 import com.ericsson.otp.erlang.OtpErlangList
 import com.ericsson.otp.erlang.OtpErlangObject
-import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.AbstractCode
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.abstract_code.comprehension.Qualifier
-import org.elixir_lang.beam.decompiler.MacroNameArity
 
 data class Separator(val string: String, val group: Boolean) {
     fun group(macroString: MacroString): String =
@@ -19,16 +17,6 @@ data class Separator(val string: String, val group: Boolean) {
 val COMMA = Separator(", ", group = true)
 
 object Sequence {
-    fun toCommaSeparatedString(term: OtpErlangObject?, scope: Scope = Scope.EMPTY): String =
-            when (term) {
-                is OtpErlangList -> toCommaSeparatedMacroStringDeclaredScope(term, scope).macroString.string
-                else -> if (term != null) {
-                    AbstractCode.unknown("sequence", "sequence", term)
-                } else {
-                    "missing_sequence"
-                }
-            }
-
     fun toCommaSeparatedString(term: OtpErlangList, scope: Scope = Scope.EMPTY): String =
             toCommaSeparatedMacroStringDeclaredScope(term, scope).macroString.string
 
@@ -50,23 +38,6 @@ object Sequence {
                 }
 
                 "$open$separatedString$close"
-            }
-
-    fun toMacroStringDeclaredScope(term: OtpErlangObject, decompiler: MacroNameArity, macroNameArity: org.elixir_lang.beam.MacroNameArity): MacroStringDeclaredScope =
-            toMacroStringDeclaredScope(term, Scope.EMPTY.copy(pinning = true)) { macroStringList ->
-                val macroStringBuilder = StringBuilder()
-
-                decompiler.appendSignature(macroStringBuilder, macroNameArity, macroNameArity.name, macroStringList.map(MacroString::string).toTypedArray())
-
-                macroStringBuilder.toString()
-            }
-
-    fun toMacroStringDeclaredScope(term: OtpErlangObject,
-                                   scope: Scope,
-                                   joiner: (List<MacroString>) -> String): MacroStringDeclaredScope =
-            when (term) {
-                is OtpErlangList -> toMacroStringDeclaredScope(term, scope, joiner)
-                else -> unknown(scope)
             }
 
     fun unknown() = unknown(Scope.EMPTY)

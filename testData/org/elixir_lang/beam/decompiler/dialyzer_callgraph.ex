@@ -7,17 +7,17 @@ defmodule :dialyzer_callgraph do
 
   @type callgraph_edge :: {mfa_or_funlbl(), mfa_or_funlbl()}
 
-  @type mfa_or_funlbl :: (label() | mfa())
+  @type mfa_or_funlbl :: label() | mfa()
 
   @type mod_deps :: :dict.dict(module(), [module()])
 
   # Private Types
 
-  @typep active_digraph :: ({:d, :digraph.graph()} | {:e, out :: :ets.tid(), erlangVariableIn :: :ets.tid(), map :: :ets.tid()})
+  @typep active_digraph :: {:d, :digraph.graph()} | {:e, out :: :ets.tid(), erlangVariableIn :: :ets.tid(), map :: :ets.tid()}
 
-  @typep anal_type :: (:succ_typings | :plt_build)
+  @typep anal_type :: :succ_typings | :plt_build
 
-  @typep anal_type1 :: (anal_type() | :plt_add | :plt_check | :plt_remove)
+  @typep anal_type1 :: anal_type() | :plt_add | :plt_check | :plt_remove
 
   @typep call_tab :: :sets.set(mfa_call())
 
@@ -33,27 +33,27 @@ defmodule :dialyzer_callgraph do
 
   @typep dial_options :: [dial_option()]
 
-  @typep dial_ret :: (0 | 1 | 2)
+  @typep dial_ret :: 0 | 1 | 2
 
-  @typep dial_warn_tag :: (:warn_return_no_exit | :warn_return_only_exit | :warn_not_called | :warn_non_proper_list | :warn_matching | :warn_opaque | :warn_fun_app | :warn_failing_call | :warn_bin_construction | :warn_contract_types | :warn_contract_syntax | :warn_contract_not_equal | :warn_contract_subtype | :warn_contract_supertype | :warn_callgraph | :warn_umatched_return | :warn_race_condition | :warn_behaviour | :warn_contract_range | :warn_undefined_callbacks | :warn_unknown | :warn_map_construction)
+  @typep dial_warn_tag :: :warn_return_no_exit | :warn_return_only_exit | :warn_not_called | :warn_non_proper_list | :warn_matching | :warn_opaque | :warn_fun_app | :warn_failing_call | :warn_bin_construction | :warn_contract_types | :warn_contract_syntax | :warn_contract_not_equal | :warn_contract_subtype | :warn_contract_supertype | :warn_callgraph | :warn_umatched_return | :warn_race_condition | :warn_behaviour | :warn_contract_range | :warn_undefined_callbacks | :warn_unknown | :warn_map_construction
 
   @typep dial_warn_tags :: :ordsets.ordset(dial_warn_tag())
 
   @typep dial_warning :: {dial_warn_tag(), file_line(), {atom(), [term()]}}
 
-  @typep doc_plt :: (:undefined | :dialyzer_plt.plt())
+  @typep doc_plt :: :undefined | :dialyzer_plt.plt()
 
   @typep file_line :: {:file.filename(), non_neg_integer()}
 
-  @typep fopt :: (:basename | :fullpath)
+  @typep fopt :: :basename | :fullpath
 
-  @typep format :: (:formatted | :raw)
+  @typep format :: :formatted | :raw
 
   @typep iopt :: boolean()
 
   @typep label :: non_neg_integer()
 
-  @typep m_or_mfa :: (module() | mfa())
+  @typep m_or_mfa :: module() | mfa()
 
   @typep mfa_call :: {mfa_or_funlbl(), mfa_or_funlbl()}
 
@@ -61,13 +61,13 @@ defmodule :dialyzer_callgraph do
 
   @typep raw_warning :: {dial_warn_tag(), warning_info(), {atom(), [term()]}}
 
-  @typep rep_mode :: (:quiet | :normal | :verbose)
+  @typep rep_mode :: :quiet | :normal | :verbose
 
   @typep scc :: [mfa_or_funlbl()]
 
-  @typep solver :: (:v1 | :v2)
+  @typep solver :: :v1 | :v2
 
-  @typep start_from :: (:byte_code | :src_code)
+  @typep start_from :: :byte_code | :src_code
 
   @typep warning_info :: {:file.filename(), non_neg_integer(), m_or_mfa()}
 
@@ -108,7 +108,7 @@ defmodule :dialyzer_callgraph do
   @spec get_behaviour_api_calls(callgraph()) :: [{mfa(), mfa()}]
   def get_behaviour_api_calls(callgraph(race_data_server: raceDataServer)), do: :dialyzer_race_data_server.call(:get_behaviour_api_calls, raceDataServer)
 
-  @spec get_depends_on((scc() | module()), callgraph()) :: [scc()]
+  @spec get_depends_on(scc() | module(), callgraph()) :: [scc()]
   def get_depends_on(sCC, callgraph(active_digraph: {:e, out, _In, maps})), do: lookup_scc(sCC, out, maps)
 
   def get_depends_on(sCC, callgraph(active_digraph: {:d, dG})), do: :digraph.out_neighbours(dG, sCC)
@@ -128,7 +128,7 @@ defmodule :dialyzer_callgraph do
   @spec get_race_detection(callgraph()) :: boolean()
   def get_race_detection(callgraph(race_detection: rD)), do: rD
 
-  @spec in_neighbours(mfa_or_funlbl(), callgraph()) :: (:none | [mfa_or_funlbl(), ...])
+  @spec in_neighbours(mfa_or_funlbl(), callgraph()) :: :none | [mfa_or_funlbl(), ...]
   def in_neighbours(label, callgraph(digraph: digraph) = cG) when is_integer(label) do
     name = case lookup_name(label, cG) do
       {:ok, val} ->
@@ -147,21 +147,21 @@ defmodule :dialyzer_callgraph do
   @spec is_self_rec(mfa_or_funlbl(), callgraph()) :: boolean()
   def is_self_rec(mfaOrLabel, callgraph(self_rec: selfRecs)), do: ets_lookup_set(mfaOrLabel, selfRecs)
 
-  @spec lookup_call_site(label(), callgraph()) :: (:error | {:ok, [any()]})
+  @spec lookup_call_site(label(), callgraph()) :: :error | {:ok, [any()]}
   def lookup_call_site(label, callgraph(calls: calls)) when is_integer(label), do: ets_lookup_dict(label, calls)
 
-  @spec lookup_label(mfa_or_funlbl(), callgraph()) :: (:error | {:ok, integer()})
+  @spec lookup_label(mfa_or_funlbl(), callgraph()) :: :error | {:ok, integer()}
   def lookup_label({_, _, _} = mFA, callgraph(rev_name_map: revNameMap)), do: ets_lookup_dict(mFA, revNameMap)
 
   def lookup_label(label, callgraph()) when is_integer(label), do: {:ok, label}
 
-  @spec lookup_letrec(label(), callgraph()) :: (:error | {:ok, label()})
+  @spec lookup_letrec(label(), callgraph()) :: :error | {:ok, label()}
   def lookup_letrec(label, callgraph(letrec_map: letrecMap)) when is_integer(label), do: ets_lookup_dict(label, letrecMap)
 
-  @spec lookup_name(label(), callgraph()) :: (:error | {:ok, mfa()})
+  @spec lookup_name(label(), callgraph()) :: :error | {:ok, mfa()}
   def lookup_name(label, callgraph(name_map: nameMap)) when is_integer(label), do: ets_lookup_dict(label, nameMap)
 
-  @spec lookup_rec_var(label(), callgraph()) :: (:error | {:ok, mfa()})
+  @spec lookup_rec_var(label(), callgraph()) :: :error | {:ok, mfa()}
   def lookup_rec_var(label, callgraph(rec_var_map: recVarMap)) when is_integer(label), do: ets_lookup_dict(label, recVarMap)
 
   @spec module_deps(callgraph()) :: mod_deps()
@@ -634,7 +634,7 @@ defmodule :dialyzer_callgraph do
 
   defp digraph_vertices(dG), do: :digraph.vertices(dG)
 
-  @spec do_condensation(:digraph.graph(), pid()) :: (() -> no_return())
+  @spec do_condensation(:digraph.graph(), pid()) :: (-> no_return())
   defp do_condensation(g, parent) do
     fn () ->
         [outETS, inETS, mapsETS] = for name <- [:callgraph_deps_out, :callgraph_deps_in, :callgraph_scc_map] do

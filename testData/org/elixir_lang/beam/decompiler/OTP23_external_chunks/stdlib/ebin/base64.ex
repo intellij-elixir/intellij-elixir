@@ -20,12 +20,12 @@ defmodule :base64 do
 
   `mime_decode/1` and `mime_decode_to_string/1` strip away illegal characters, while `decode/1` and `decode_to_string/1` only strip away whitespace characters.
   """
-  @spec decode(base64) :: data when base64: (ascii_string() | ascii_binary()), data: ascii_binary()
+  @spec decode(base64) :: data when base64: ascii_string() | ascii_binary(), data: ascii_binary()
   def decode(bin) when is_binary(bin), do: decode_binary(bin, <<>>)
 
   def decode(list) when is_list(list), do: decode_list(list, <<>>)
 
-  @spec decode_to_string(base64) :: dataString when base64: (ascii_string() | ascii_binary()), dataString: ascii_string()
+  @spec decode_to_string(base64) :: dataString when base64: ascii_string() | ascii_binary(), dataString: ascii_string()
   def decode_to_string(bin) when is_binary(bin), do: decode_to_string(binary_to_list(bin))
 
   def decode_to_string(list) when is_list(list), do: decode_list_to_string(list)
@@ -33,22 +33,22 @@ defmodule :base64 do
   @doc ~S"""
   Encodes a plain ASCII string into base64. The result is 33% larger than the data.
   """
-  @spec encode(data) :: base64 when data: (ascii_string() | ascii_binary()), base64: ascii_binary()
+  @spec encode(data) :: base64 when data: ascii_string() | ascii_binary(), base64: ascii_binary()
   def encode(bin) when is_binary(bin), do: encode_binary(bin, <<>>)
 
   def encode(list) when is_list(list), do: encode_list(list, <<>>)
 
-  @spec encode_to_string(data) :: base64String when data: (ascii_string() | ascii_binary()), base64String: ascii_string()
+  @spec encode_to_string(data) :: base64String when data: ascii_string() | ascii_binary(), base64String: ascii_string()
   def encode_to_string(bin) when is_binary(bin), do: encode_to_string(binary_to_list(bin))
 
   def encode_to_string(list) when is_list(list), do: encode_list_to_string(list)
 
-  @spec mime_decode(base64) :: data when base64: (ascii_string() | ascii_binary()), data: ascii_binary()
+  @spec mime_decode(base64) :: data when base64: ascii_string() | ascii_binary(), data: ascii_binary()
   def mime_decode(bin) when is_binary(bin), do: mime_decode_binary(bin, <<>>)
 
   def mime_decode(list) when is_list(list), do: mime_decode_list(list, <<>>)
 
-  @spec mime_decode_to_string(base64) :: dataString when base64: (ascii_string() | ascii_binary()), dataString: ascii_string()
+  @spec mime_decode_to_string(base64) :: dataString when base64: ascii_string() | ascii_binary(), dataString: ascii_string()
   def mime_decode_to_string(bin) when is_binary(bin), do: mime_decode_to_string(binary_to_list(bin))
 
   def mime_decode_to_string(list) when is_list(list), do: mime_decode_list_to_string(list)

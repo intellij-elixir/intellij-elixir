@@ -3,23 +3,23 @@ defmodule :code do
 
   # Types
 
-  @type load_error_rsn :: (:badfile | :nofile | :not_purged | :on_load_failure | :sticky_directory)
+  @type load_error_rsn :: :badfile | :nofile | :not_purged | :on_load_failure | :sticky_directory
 
-  @type load_ret :: ({:error, what :: load_error_rsn()} | {:module, module :: module()})
+  @type load_ret :: {:error, what :: load_error_rsn()} | {:module, module :: module()}
 
-  @type module_status :: (:not_loaded | :loaded | :modified | :removed)
+  @type module_status :: :not_loaded | :loaded | :modified | :removed
 
   @opaque prepared_code :: {:"$prepared$", [{module(), {binary(), charlist(), any()}}]}
 
   # Private Types
 
-  @typep add_path_ret :: (true | {:error, :bad_directory})
+  @typep add_path_ret :: true | {:error, :bad_directory}
 
-  @typep loaded_filename :: (filename :: :file.filename() | loaded_ret_atoms())
+  @typep loaded_filename :: (filename :: :file.filename()) | loaded_ret_atoms()
 
-  @typep loaded_ret_atoms :: (:cover_compiled | :preloaded)
+  @typep loaded_ret_atoms :: :cover_compiled | :preloaded
 
-  @typep prep_fun_type :: (module(), :file.filename(), binary() -> ({:ok, any()} | {:error, any()}))
+  @typep prep_fun_type :: (module(), :file.filename(), binary() -> {:ok, any()} | {:error, any()})
 
   # Functions
 
@@ -54,7 +54,7 @@ defmodule :code do
   @spec all_loaded() :: [{module, loaded}] when module: module(), loaded: loaded_filename()
   def all_loaded(), do: call(:all_loaded)
 
-  @spec atomic_load(modules) :: (:ok | {:error, [{module, what}]}) when modules: [(module | {module, filename, binary})], module: module(), filename: :file.filename(), binary: binary(), what: (:badfile | :nofile | :on_load_not_allowed | :duplicated | :not_purged | :sticky_directory | :pending_on_load)
+  @spec atomic_load(modules) :: :ok | {:error, [{module, what}]} when modules: [module | {module, filename, binary}], module: module(), filename: :file.filename(), binary: binary(), what: :badfile | :nofile | :on_load_not_allowed | :duplicated | :not_purged | :sticky_directory | :pending_on_load
   def atomic_load(modules) do
     case do_prepare_loading(modules) do
       {:ok, prep} ->
@@ -77,13 +77,13 @@ defmodule :code do
   @spec compiler_dir() :: :file.filename()
   def compiler_dir(), do: call({:dir, :compiler_dir})
 
-  @spec del_path(nameOrDir) :: (boolean() | {:error, what}) when nameOrDir: (name | dir), name: atom(), dir: :file.filename(), what: :bad_name
+  @spec del_path(nameOrDir) :: boolean() | {:error, what} when nameOrDir: name | dir, name: atom(), dir: :file.filename(), what: :bad_name
   def del_path(name) when is_list(name) or is_atom(name), do: call({:del_path, name})
 
   @spec delete(module) :: boolean() when module: module()
   def delete(mod) when is_atom(mod), do: call({:delete, mod})
 
-  @spec ensure_loaded(module) :: ({:module, module} | {:error, what}) when module: module(), what: (:embedded | :badfile | :nofile | :on_load_failure)
+  @spec ensure_loaded(module) :: {:module, module} | {:error, what} when module: module(), what: :embedded | :badfile | :nofile | :on_load_failure
   def ensure_loaded(mod) when is_atom(mod) do
     case :erlang.module_loaded(mod) do
       true ->
@@ -93,7 +93,7 @@ defmodule :code do
     end
   end
 
-  @spec ensure_modules_loaded([module]) :: (:ok | {:error, [{module, what}]}) when module: module(), what: (:badfile | :nofile | :on_load_failure)
+  @spec ensure_modules_loaded([module]) :: :ok | {:error, [{module, what}]} when module: module(), what: :badfile | :nofile | :on_load_failure
   def ensure_modules_loaded(modules) when is_list(modules) do
     case prepare_ensure(modules, []) do
       ms when is_list(ms) ->
@@ -103,7 +103,7 @@ defmodule :code do
     end
   end
 
-  @spec finish_loading(prepared) :: (:ok | {:error, [{module, what}]}) when prepared: prepared_code(), module: module(), what: (:not_purged | :sticky_directory | :pending_on_load)
+  @spec finish_loading(prepared) :: :ok | {:error, [{module, what}]} when prepared: prepared_code(), module: module(), what: :not_purged | :sticky_directory | :pending_on_load
   def finish_loading({:"$prepared$", prepared} = arg) when is_list(prepared) do
     case verify_prepared(prepared) do
       :ok ->
@@ -113,10 +113,10 @@ defmodule :code do
     end
   end
 
-  @spec get_chunk(bin, chunk) :: (binary() | :undefined) when bin: binary(), chunk: charlist()
+  @spec get_chunk(bin, chunk) :: binary() | :undefined when bin: binary(), chunk: charlist()
   def get_chunk(_, _), do: :erlang.nif_error(:undef)
 
-  @spec get_doc(mod) :: ({:ok, res} | {:error, reason}) when mod: module(), res: docs_v1(), reason: (:non_existing | :missing | :file.posix())
+  @spec get_doc(mod) :: {:ok, res} | {:error, reason} when mod: module(), res: docs_v1(), reason: :non_existing | :missing | :file.posix()
   def get_doc(mod) when is_atom(mod) do
     case which(mod) do
       :preloaded ->
@@ -129,19 +129,19 @@ defmodule :code do
     end
   end
 
-  @spec get_mode() :: (:embedded | :interactive)
+  @spec get_mode() :: :embedded | :interactive
   def get_mode(), do: call(:get_mode)
 
-  @spec get_object_code(module) :: ({module, binary, filename} | :error) when module: module(), binary: binary(), filename: :file.filename()
+  @spec get_object_code(module) :: {module, binary, filename} | :error when module: module(), binary: binary(), filename: :file.filename()
   def get_object_code(mod) when is_atom(mod), do: call({:get_object_code, mod})
 
   @spec get_path() :: path when path: [dir :: :file.filename()]
   def get_path(), do: call(:get_path)
 
-  @spec is_loaded(module) :: ({:file, loaded} | false) when module: module(), loaded: loaded_filename()
+  @spec is_loaded(module) :: {:file, loaded} | false when module: module(), loaded: loaded_filename()
   def is_loaded(mod) when is_atom(mod), do: call({:is_loaded, mod})
 
-  @spec is_module_native(module) :: (true | false | :undefined) when module: module()
+  @spec is_module_native(module) :: true | false | :undefined when module: module()
   def is_module_native(_), do: :erlang.nif_error(:undef)
 
   @spec is_sticky(module) :: boolean() when module: module()
@@ -150,10 +150,10 @@ defmodule :code do
   @spec lib_dir() :: :file.filename()
   def lib_dir(), do: call({:dir, :lib_dir})
 
-  @spec lib_dir(name) :: (:file.filename() | {:error, :bad_name}) when name: atom()
+  @spec lib_dir(name) :: :file.filename() | {:error, :bad_name} when name: atom()
   def lib_dir(app) when is_atom(app) or is_list(app), do: call({:dir, {:lib_dir, app}})
 
-  @spec lib_dir(name, subDir) :: (:file.filename() | {:error, :bad_name}) when name: atom(), subDir: atom()
+  @spec lib_dir(name, subDir) :: :file.filename() | {:error, :bad_name} when name: atom(), subDir: atom()
   def lib_dir(app, subDir) when is_atom(app) and is_atom(subDir), do: call({:dir, {:lib_dir, app, subDir}})
 
   @spec load_abs(filename) :: load_ret() when filename: :file.filename()
@@ -165,7 +165,7 @@ defmodule :code do
   @spec load_abs(filename :: loaded_filename(), module :: module()) :: load_ret()
   def load_abs(file, m) when is_list(file) or is_atom(file) and is_atom(m), do: call({:load_abs, file, m})
 
-  @spec load_binary(module, filename, binary) :: ({:module, module} | {:error, what}) when module: module(), filename: loaded_filename(), binary: binary(), what: (:badarg | load_error_rsn())
+  @spec load_binary(module, filename, binary) :: {:module, module} | {:error, what} when module: module(), filename: loaded_filename(), binary: binary(), what: :badarg | load_error_rsn()
   def load_binary(mod, file, bin) when is_atom(mod) and is_list(file) or is_atom(file) and is_binary(bin), do: call({:load_binary, mod, file, bin})
 
   @spec load_file(module) :: load_ret() when module: module()
@@ -174,10 +174,10 @@ defmodule :code do
   @spec load_native_partial(module :: module(), binary :: binary()) :: load_ret()
   def load_native_partial(mod, bin) when is_atom(mod) and is_binary(bin), do: call({:load_native_partial, mod, bin})
 
-  @spec load_native_sticky(module :: module(), binary :: binary(), wholeModule :: (false | binary())) :: load_ret()
+  @spec load_native_sticky(module :: module(), binary :: binary(), wholeModule :: false | binary()) :: load_ret()
   def load_native_sticky(mod, bin, wholeModule) when is_atom(mod) and is_binary(bin) and is_binary(wholeModule) or wholeModule === false, do: call({:load_native_sticky, mod, bin, wholeModule})
 
-  @spec make_stub_module(loaderState, beam, info) :: module() when loaderState: binary(), beam: binary(), info: {[], [], binary()}
+  @spec make_stub_module(loaderState, beam, info) :: module() when loaderState: binary(), beam: binary(), info: {list(), list(), binary()}
   def make_stub_module(_, _, _), do: :erlang.nif_error(:undef)
 
   @spec modified_modules() :: [module()]
@@ -195,7 +195,7 @@ defmodule :code do
     # body not decompiled
   end
 
-  @spec module_md5(binary()) :: (binary() | :undefined)
+  @spec module_md5(binary()) :: binary() | :undefined
   def module_md5(_), do: :erlang.nif_error(:undef)
 
   @spec module_status() :: [{module(), module_status()}]
@@ -205,7 +205,7 @@ defmodule :code do
     end))
   end
 
-  @spec module_status(module :: (module() | [module()])) :: (module_status() | [{module(), module_status()}])
+  @spec module_status(module :: module() | [module()]) :: module_status() | [{module(), module_status()}]
   def module_status(modules) when is_list(modules) do
     pathFiles = path_files()
     for m <- modules do
@@ -218,7 +218,7 @@ defmodule :code do
   @spec objfile_extension() :: [char(), ...]
   def objfile_extension(), do: :init.objfile_extension()
 
-  @spec prepare_loading(modules) :: ({:ok, prepared} | {:error, [{module, what}]}) when modules: [(module | {module, filename, binary})], module: module(), filename: :file.filename(), binary: binary(), prepared: prepared_code(), what: (:badfile | :nofile | :on_load_not_allowed | :duplicated)
+  @spec prepare_loading(modules) :: {:ok, prepared} | {:error, [{module, what}]} when modules: [module | {module, filename, binary}], module: module(), filename: :file.filename(), binary: binary(), prepared: prepared_code(), what: :badfile | :nofile | :on_load_not_allowed | :duplicated
   def prepare_loading(modules) do
     case do_prepare_loading(modules) do
       {:ok, prep} ->
@@ -230,7 +230,7 @@ defmodule :code do
     end
   end
 
-  @spec priv_dir(name) :: (:file.filename() | {:error, :bad_name}) when name: atom()
+  @spec priv_dir(name) :: :file.filename() | {:error, :bad_name} when name: atom()
   def priv_dir(app) when is_atom(app) or is_list(app), do: call({:dir, {:priv_dir, app}})
 
   @spec purge(module) :: boolean() when module: module()
@@ -242,16 +242,16 @@ defmodule :code do
     :ok
   end
 
-  @spec replace_path(name, dir) :: (true | {:error, what}) when name: atom(), dir: :file.filename(), what: (:bad_directory | :bad_name | {:badarg, any()})
+  @spec replace_path(name, dir) :: true | {:error, what} when name: atom(), dir: :file.filename(), what: :bad_directory | :bad_name | {:badarg, any()}
   def replace_path(name, dir) when is_atom(name) or is_list(name) and is_atom(dir) or is_list(dir), do: call({:replace_path, name, dir})
 
   @spec root_dir() :: :file.filename()
   def root_dir(), do: call({:dir, :root_dir})
 
-  @spec set_path(path) :: (true | {:error, what}) when path: [dir :: :file.filename()], what: :bad_directory
+  @spec set_path(path) :: true | {:error, what} when path: [dir :: :file.filename()], what: :bad_directory
   def set_path(pathList) when is_list(pathList), do: call({:set_path, pathList})
 
-  @spec set_primary_archive(archiveFile :: :file.filename(), archiveBin :: binary(), fileInfo :: :file.file_info(), parserFun :: function()) :: (:ok | {:error, atom()})
+  @spec set_primary_archive(archiveFile :: :file.filename(), archiveBin :: binary(), fileInfo :: :file.file_info(), parserFun :: (... -> any())) :: :ok | {:error, atom()}
   def set_primary_archive(archiveFile0, archiveBin, file_info() = fileInfo, parserFun) when is_list(archiveFile0) and is_binary(archiveBin) do
     archiveFile = :filename.absname(archiveFile0)
     case call({:set_primary_archive, archiveFile, archiveBin, fileInfo, parserFun}) do
@@ -273,7 +273,7 @@ defmodule :code do
   @spec start_link() :: {:ok, pid()}
   def start_link(), do: do_start()
 
-  @spec stick_dir(dir) :: (:ok | :error) when dir: :file.filename()
+  @spec stick_dir(dir) :: :ok | :error when dir: :file.filename()
   def stick_dir(dir) when is_list(dir), do: call({:stick_dir, dir})
 
   @spec stick_mod(module :: module()) :: true
@@ -282,19 +282,19 @@ defmodule :code do
   @spec stop() :: no_return()
   def stop(), do: call(:stop)
 
-  @spec unstick_dir(dir) :: (:ok | :error) when dir: :file.filename()
+  @spec unstick_dir(dir) :: :ok | :error when dir: :file.filename()
   def unstick_dir(dir) when is_list(dir), do: call({:unstick_dir, dir})
 
   @spec unstick_mod(module :: module()) :: true
   def unstick_mod(mod) when is_atom(mod), do: call({:unstick_mod, mod})
 
-  @spec where_is_file(filename) :: (:non_existing | absname) when filename: :file.filename(), absname: :file.filename()
+  @spec where_is_file(filename) :: :non_existing | absname when filename: :file.filename(), absname: :file.filename()
   def where_is_file(file) when is_list(file) do
     path = get_path()
     where_is_file(path, file)
   end
 
-  @spec where_is_file(path :: [(dir | {dir, files})], filename :: :file.filename()) :: (:non_existing | :file.filename()) when dir: :file.filename(), files: [:file.filename()]
+  @spec where_is_file(path :: [dir | {dir, files}], filename :: :file.filename()) :: :non_existing | :file.filename() when dir: :file.filename(), files: [:file.filename()]
   def where_is_file([], _), do: :non_existing
 
   def where_is_file([{path, files} | tail], file), do: where_is_file(tail, file, path, files)
@@ -308,7 +308,7 @@ defmodule :code do
     end
   end
 
-  @spec which(module) :: which when module: module(), which: (loaded_filename() | :non_existing)
+  @spec which(module) :: which when module: module(), which: loaded_filename() | :non_existing
   def which(module) when is_atom(module) do
     case is_loaded(module) do
       false ->
@@ -504,7 +504,7 @@ defmodule :code do
     end
   end
 
-  @spec do_par_fun(prep_fun_type(), []) :: (() -> no_return())
+  @spec do_par_fun(prep_fun_type(), list()) :: (-> no_return())
   defp do_par_fun(fun, l) do
     fn () ->
         _ = for item <- l do
@@ -514,7 +514,7 @@ defmodule :code do
     end
   end
 
-  @spec do_par_fun_2(prep_fun_type(), {module(), :file.filename(), binary()}) :: (() -> no_return())
+  @spec do_par_fun_2(prep_fun_type(), {module(), :file.filename(), binary()}) :: (-> no_return())
   defp do_par_fun_2(fun, item) do
     fn () ->
         {mod, filename, bin} = item

@@ -73,10 +73,9 @@ class CallDefinitionSpecificationTest : PlatformTestCase() {
         assertEquals(specs.joinToString("\n"), specs.map { (spec, _) -> spec to nameArity(spec) }.joinToString("\n"))
     }
 
-    /** The decompiler writes a unary operator's head in parentheses. */
     fun testADecompiledUnaryOperatorsSpecsNameIt() {
         myFixture.configureByText("Elixir.Kernel.ex", File("testData/org/elixir_lang/beam/decompiler/OTP20/Elixir.Kernel.ex").readText())
-        val specs = specAttributes().filter { it.text.startsWith("@spec (") }
+        val specs = specAttributes().filter { it.text.startsWith("@spec +") || it.text.startsWith("@spec -") }
 
         assertEquals(listOf("+/1", "-/1", "-/1", "-/1", "-/1"), specs.map(::nameArity))
     }

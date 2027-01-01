@@ -30,7 +30,7 @@ defmodule :dict do
 
   # Private Types
 
-  @typep segs(_Key, _Value) :: tuple()
+  @typep segs(_key, _value) :: tuple()
 
   # Functions
 
@@ -49,7 +49,7 @@ defmodule :dict do
   [{a,[1,10]}]
   ```
   """
-  @spec append(key, value, dict1) :: dict2 when dict1: dict(key, value), dict2: dict(key, value)
+  @spec append(key, value, dict1) :: dict2 when dict1: dict(key, value), dict2: dict(key, value), key: var, value: var
   def append(key, val, d0) do
     slot = get_slot(d0, key)
     {d1, ic} = on_bucket(fn b0 ->
@@ -74,7 +74,7 @@ defmodule :dict do
   [{a,[1,2,3]}]
   ```
   """
-  @spec append_list(key, valList, dict1) :: dict2 when dict1: dict(key, value), dict2: dict(key, value), valList: [value]
+  @spec append_list(key, valList, dict1) :: dict2 when dict1: dict(key, value), dict2: dict(key, value), valList: [value], key: var
   def append_list(key, l, d0) do
     slot = get_slot(d0, key)
     {d1, ic} = on_bucket(fn b0 ->
@@ -96,7 +96,7 @@ defmodule :dict do
   4> Dict2 = dict:erase(99, Dict0).
   ```
   """
-  @spec erase(key, dict1) :: dict2 when dict1: dict(key, value), dict2: dict(key, value)
+  @spec erase(key, dict1) :: dict2 when dict1: dict(key, value), dict2: dict(key, value), key: var
   def erase(key, d0) do
     slot = get_slot(d0, key)
     {d1, dc} = on_bucket(fn b0 ->
@@ -119,7 +119,7 @@ defmodule :dict do
   a
   ```
   """
-  @spec fetch(key, dict) :: value when dict: dict(key, value)
+  @spec fetch(key, dict) :: value when dict: dict(key, value), key: var, value: var
   def fetch(key, d) do
     slot = get_slot(d, key)
     bkt = get_bucket(d, slot)
@@ -181,7 +181,7 @@ defmodule :dict do
   error
   ```
   """
-  @spec find(key, dict) :: ({:ok, value} | :error) when dict: dict(key, value)
+  @spec find(key, dict) :: {:ok, value} | :error when dict: dict(key, value), key: var, value: var
   def find(key, d) do
     slot = get_slot(d, key)
     bkt = get_bucket(d, slot)
@@ -254,7 +254,7 @@ defmodule :dict do
   false
   ```
   """
-  @spec is_key(key, dict) :: boolean() when dict: dict(key, value :: term())
+  @spec is_key(key, dict) :: boolean() when dict: dict(key, value :: term()), key: var
   def is_key(key, d) do
     slot = get_slot(d, key)
     bkt = get_bucket(d, slot)
@@ -368,7 +368,7 @@ defmodule :dict do
   [{name,kalle}]
   ```
   """
-  @spec store(key, value, dict1) :: dict2 when dict1: dict(key, value), dict2: dict(key, value)
+  @spec store(key, value, dict1) :: dict2 when dict1: dict(key, value), dict2: dict(key, value), key: var, value: var
   def store(key, val, d0) do
     slot = get_slot(d0, key)
     {d1, ic} = on_bucket(fn b0 ->
@@ -394,7 +394,7 @@ defmodule :dict do
   [{2,b}]
   ```
   """
-  @spec take(key, dict) :: ({value, dict1} | :error) when dict: dict(key, value), dict1: dict(key, value), key: term(), value: term()
+  @spec take(key, dict) :: {value, dict1} | :error when dict: dict(key, value), dict1: dict(key, value), key: term(), value: term()
   def take(key, d0) do
     slot = get_slot(d0, key)
     case on_bucket(fn b0 ->
@@ -440,7 +440,7 @@ defmodule :dict do
 
   An exception is generated if `Key` is not present in the dictionary.
   """
-  @spec update(key, fun, dict1) :: dict2 when dict1: dict(key, value), dict2: dict(key, value), fun: (value1 :: value -> value2 :: value)
+  @spec update(key, fun, dict1) :: dict2 when dict1: dict(key, value), dict2: dict(key, value), fun: (value1 :: value -> value2 :: value), key: var
   def update(key, f, d0) do
     slot = get_slot(d0, key)
     try do
@@ -476,7 +476,7 @@ defmodule :dict do
   [{a,1}]
   ```
   """
-  @spec update(key, fun, initial, dict1) :: dict2 when dict1: dict(key, value), dict2: dict(key, value), fun: (value1 :: value -> value2 :: value), initial: value
+  @spec update(key, fun, initial, dict1) :: dict2 when dict1: dict(key, value), dict2: dict(key, value), fun: (value1 :: value -> value2 :: value), initial: value, key: var
   def update(key, f, init, d0) do
     slot = get_slot(d0, key)
     {d1, ic} = on_bucket(fn b0 ->
@@ -503,7 +503,7 @@ defmodule :dict do
   [{a,20}]
   ```
   """
-  @spec update_counter(key, increment, dict1) :: dict2 when dict1: dict(key, value), dict2: dict(key, value), increment: number()
+  @spec update_counter(key, increment, dict1) :: dict2 when dict1: dict(key, value), dict2: dict(key, value), increment: number(), key: var
   def update_counter(key, incr, d0) when is_number(incr) do
     slot = get_slot(d0, key)
     {d1, ic} = on_bucket(fn b0 ->

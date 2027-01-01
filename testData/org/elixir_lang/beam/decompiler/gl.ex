@@ -7,13 +7,13 @@ defmodule :gl do
 
   @typep enum :: non_neg_integer()
 
-  @typep matrix :: (matrix12() | matrix16())
+  @typep matrix :: matrix12() | matrix16()
 
   @typep matrix12 :: {float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}
 
   @typep matrix16 :: {float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}
 
-  @typep mem :: (binary() | tuple())
+  @typep mem :: binary() | tuple()
 
   @typep offset :: non_neg_integer()
 
@@ -31,7 +31,7 @@ defmodule :gl do
   @spec alphaFunc(func, ref) :: :ok when func: enum(), ref: clamp()
   def alphaFunc(func, ref), do: cast(5042, <<func :: 32-native-unsigned, ref :: 32-native-float>>)
 
-  @spec areTexturesResident(textures) :: {(0 | 1), residences :: [(0 | 1)]} when textures: [integer()]
+  @spec areTexturesResident(textures) :: {0 | 1, residences :: [0 | 1]} when textures: [integer()]
   def areTexturesResident(textures) do
     texturesLen = length(textures)
     call(5275, <<texturesLen :: 32-native-unsigned, (for c <- textures do
@@ -99,7 +99,7 @@ defmodule :gl do
   @spec bindFramebuffer(target, framebuffer) :: :ok when target: enum(), framebuffer: integer()
   def bindFramebuffer(target, framebuffer), do: cast(5657, <<target :: 32-native-unsigned, framebuffer :: 32-native-unsigned>>)
 
-  @spec bindImageTexture(unit, texture, level, layered, layer, access, format) :: :ok when unit: integer(), texture: integer(), level: integer(), layered: (0 | 1), layer: integer(), access: enum(), format: enum()
+  @spec bindImageTexture(unit, texture, level, layered, layer, access, format) :: :ok when unit: integer(), texture: integer(), level: integer(), layered: 0 | 1, layer: integer(), access: enum(), format: enum()
   def bindImageTexture(unit, texture, level, layered, layer, access, format), do: cast(5866, <<unit :: 32-native-unsigned, texture :: 32-native-unsigned, level :: 32-native-signed, layered :: 8-native-unsigned, 0 :: 24, layer :: 32-native-signed, access :: 32-native-unsigned, format :: 32-native-unsigned>>)
 
   @spec bindProgramARB(target, program) :: :ok when target: enum(), program: integer()
@@ -123,7 +123,7 @@ defmodule :gl do
   @spec bindVertexArray(array) :: :ok when array: integer()
   def bindVertexArray(array), do: cast(5672, <<array :: 32-native-unsigned>>)
 
-  @spec bitmap(width, height, xorig, yorig, xmove, ymove, bitmap) :: :ok when width: integer(), height: integer(), xorig: float(), yorig: float(), xmove: float(), ymove: float(), bitmap: (offset() | mem())
+  @spec bitmap(width, height, xorig, yorig, xmove, ymove, bitmap) :: :ok when width: integer(), height: integer(), xorig: float(), yorig: float(), xmove: float(), ymove: float(), bitmap: offset() | mem()
   def bitmap(width, height, xorig, yorig, xmove, ymove, bitmap) when is_integer(bitmap), do: cast(5233, <<width :: 32-native-signed, height :: 32-native-signed, xorig :: 32-native-float, yorig :: 32-native-float, xmove :: 32-native-float, ymove :: 32-native-float, bitmap :: 32-native-unsigned>>)
 
   def bitmap(width, height, xorig, yorig, xmove, ymove, bitmap) do
@@ -161,7 +161,7 @@ defmodule :gl do
   @spec blitFramebuffer(srcX0, srcY0, srcX1, srcY1, dstX0, dstY0, dstX1, dstY1, mask, filter) :: :ok when srcX0: integer(), srcY0: integer(), srcX1: integer(), srcY1: integer(), dstX0: integer(), dstY0: integer(), dstX1: integer(), dstY1: integer(), mask: integer(), filter: enum()
   def blitFramebuffer(srcX0, srcY0, srcX1, srcY1, dstX0, dstY0, dstX1, dstY1, mask, filter), do: cast(5667, <<srcX0 :: 32-native-signed, srcY0 :: 32-native-signed, srcX1 :: 32-native-signed, srcY1 :: 32-native-signed, dstX0 :: 32-native-signed, dstY0 :: 32-native-signed, dstX1 :: 32-native-signed, dstY1 :: 32-native-signed, mask :: 32-native-unsigned, filter :: 32-native-unsigned>>)
 
-  @spec bufferData(target, size, data, usage) :: :ok when target: enum(), size: integer(), data: (offset() | mem()), usage: enum()
+  @spec bufferData(target, size, data, usage) :: :ok when target: enum(), size: integer(), data: offset() | mem(), usage: enum()
   def bufferData(target, size, data, usage) when is_integer(data), do: cast(5435, <<target :: 32-native-unsigned, 0 :: 32, size :: 64-native-unsigned, data :: 32-native-unsigned, usage :: 32-native-unsigned>>)
 
   def bufferData(target, size, data, usage) do
@@ -169,7 +169,7 @@ defmodule :gl do
     cast(5436, <<target :: 32-native-unsigned, 0 :: 32, size :: 64-native-unsigned, usage :: 32-native-unsigned>>)
   end
 
-  @spec bufferSubData(target, offset, size, data) :: :ok when target: enum(), offset: integer(), size: integer(), data: (offset() | mem())
+  @spec bufferSubData(target, offset, size, data) :: :ok when target: enum(), offset: integer(), size: integer(), data: offset() | mem()
   def bufferSubData(target, offset, size, data) when is_integer(data), do: cast(5437, <<target :: 32-native-unsigned, 0 :: 32, offset :: 64-native-unsigned, size :: 64-native-unsigned, data :: 32-native-unsigned>>)
 
   def bufferSubData(target, offset, size, data) do
@@ -356,16 +356,16 @@ defmodule :gl do
   @spec color4usv(v) :: :ok when v: {red :: integer(), green :: integer(), blue :: integer(), alpha :: integer()}
   def color4usv({red, green, blue, alpha}), do: color4us(red, green, blue, alpha)
 
-  @spec colorMask(red, green, blue, alpha) :: :ok when red: (0 | 1), green: (0 | 1), blue: (0 | 1), alpha: (0 | 1)
+  @spec colorMask(red, green, blue, alpha) :: :ok when red: 0 | 1, green: 0 | 1, blue: 0 | 1, alpha: 0 | 1
   def colorMask(red, green, blue, alpha), do: cast(5041, <<red :: 8-native-unsigned, green :: 8-native-unsigned, blue :: 8-native-unsigned, alpha :: 8-native-unsigned>>)
 
-  @spec colorMaski(index, r, g, b, a) :: :ok when index: integer(), r: (0 | 1), g: (0 | 1), b: (0 | 1), a: (0 | 1)
+  @spec colorMaski(index, r, g, b, a) :: :ok when index: integer(), r: 0 | 1, g: 0 | 1, b: 0 | 1, a: 0 | 1
   def colorMaski(index, r, g, b, a), do: cast(5527, <<index :: 32-native-unsigned, r :: 8-native-unsigned, g :: 8-native-unsigned, b :: 8-native-unsigned, a :: 8-native-unsigned>>)
 
   @spec colorMaterial(face, mode) :: :ok when face: enum(), mode: enum()
   def colorMaterial(face, mode), do: cast(5221, <<face :: 32-native-unsigned, mode :: 32-native-unsigned>>)
 
-  @spec colorPointer(size, type, stride, ptr) :: :ok when size: integer(), type: enum(), stride: integer(), ptr: (offset() | mem())
+  @spec colorPointer(size, type, stride, ptr) :: :ok when size: integer(), type: enum(), stride: integer(), ptr: offset() | mem()
   def colorPointer(size, type, stride, ptr) when is_integer(ptr), do: cast(5190, <<size :: 32-native-signed, type :: 32-native-unsigned, stride :: 32-native-signed, ptr :: 32-native-unsigned>>)
 
   def colorPointer(size, type, stride, ptr) do
@@ -373,7 +373,7 @@ defmodule :gl do
     cast(5191, <<size :: 32-native-signed, type :: 32-native-unsigned, stride :: 32-native-signed>>)
   end
 
-  @spec colorSubTable(target, start, count, format, type, data) :: :ok when target: enum(), start: integer(), count: integer(), format: enum(), type: enum(), data: (offset() | mem())
+  @spec colorSubTable(target, start, count, format, type, data) :: :ok when target: enum(), start: integer(), count: integer(), format: enum(), type: enum(), data: offset() | mem()
   def colorSubTable(target, start, count, format, type, data) when is_integer(data), do: cast(5332, <<target :: 32-native-unsigned, start :: 32-native-signed, count :: 32-native-signed, format :: 32-native-unsigned, type :: 32-native-unsigned, data :: 32-native-unsigned>>)
 
   def colorSubTable(target, start, count, format, type, data) do
@@ -381,7 +381,7 @@ defmodule :gl do
     cast(5333, <<target :: 32-native-unsigned, start :: 32-native-signed, count :: 32-native-signed, format :: 32-native-unsigned, type :: 32-native-unsigned>>)
   end
 
-  @spec colorTable(target, internalformat, width, format, type, table) :: :ok when target: enum(), internalformat: enum(), width: integer(), format: enum(), type: enum(), table: (offset() | mem())
+  @spec colorTable(target, internalformat, width, format, type, table) :: :ok when target: enum(), internalformat: enum(), width: integer(), format: enum(), type: enum(), table: offset() | mem()
   def colorTable(target, internalformat, width, format, type, table) when is_integer(table), do: cast(5324, <<target :: 32-native-unsigned, internalformat :: 32-native-unsigned, width :: 32-native-signed, format :: 32-native-unsigned, type :: 32-native-unsigned, table :: 32-native-unsigned>>)
 
   def colorTable(target, internalformat, width, format, type, table) do
@@ -410,7 +410,7 @@ defmodule :gl do
     cast(5704, <<shader :: 32-native-unsigned, pathLen :: 32-native-unsigned, size(pathTemp) :: 32-native-unsigned, pathTemp :: binary, 0 :: size(rem(8 - rem(size(pathTemp) + 0, 8), 8))>>)
   end
 
-  @spec compressedTexImage1D(target, level, internalformat, width, border, imageSize, data) :: :ok when target: enum(), level: integer(), internalformat: enum(), width: integer(), border: integer(), imageSize: integer(), data: (offset() | mem())
+  @spec compressedTexImage1D(target, level, internalformat, width, border, imageSize, data) :: :ok when target: enum(), level: integer(), internalformat: enum(), width: integer(), border: integer(), imageSize: integer(), data: offset() | mem()
   def compressedTexImage1D(target, level, internalformat, width, border, imageSize, data) when is_integer(data), do: cast(5364, <<target :: 32-native-unsigned, level :: 32-native-signed, internalformat :: 32-native-unsigned, width :: 32-native-signed, border :: 32-native-signed, imageSize :: 32-native-signed, data :: 32-native-unsigned>>)
 
   def compressedTexImage1D(target, level, internalformat, width, border, imageSize, data) do
@@ -418,7 +418,7 @@ defmodule :gl do
     cast(5365, <<target :: 32-native-unsigned, level :: 32-native-signed, internalformat :: 32-native-unsigned, width :: 32-native-signed, border :: 32-native-signed, imageSize :: 32-native-signed>>)
   end
 
-  @spec compressedTexImage2D(target, level, internalformat, width, height, border, imageSize, data) :: :ok when target: enum(), level: integer(), internalformat: enum(), width: integer(), height: integer(), border: integer(), imageSize: integer(), data: (offset() | mem())
+  @spec compressedTexImage2D(target, level, internalformat, width, height, border, imageSize, data) :: :ok when target: enum(), level: integer(), internalformat: enum(), width: integer(), height: integer(), border: integer(), imageSize: integer(), data: offset() | mem()
   def compressedTexImage2D(target, level, internalformat, width, height, border, imageSize, data) when is_integer(data), do: cast(5362, <<target :: 32-native-unsigned, level :: 32-native-signed, internalformat :: 32-native-unsigned, width :: 32-native-signed, height :: 32-native-signed, border :: 32-native-signed, imageSize :: 32-native-signed, data :: 32-native-unsigned>>)
 
   def compressedTexImage2D(target, level, internalformat, width, height, border, imageSize, data) do
@@ -426,7 +426,7 @@ defmodule :gl do
     cast(5363, <<target :: 32-native-unsigned, level :: 32-native-signed, internalformat :: 32-native-unsigned, width :: 32-native-signed, height :: 32-native-signed, border :: 32-native-signed, imageSize :: 32-native-signed>>)
   end
 
-  @spec compressedTexImage3D(target, level, internalformat, width, height, depth, border, imageSize, data) :: :ok when target: enum(), level: integer(), internalformat: enum(), width: integer(), height: integer(), depth: integer(), border: integer(), imageSize: integer(), data: (offset() | mem())
+  @spec compressedTexImage3D(target, level, internalformat, width, height, depth, border, imageSize, data) :: :ok when target: enum(), level: integer(), internalformat: enum(), width: integer(), height: integer(), depth: integer(), border: integer(), imageSize: integer(), data: offset() | mem()
   def compressedTexImage3D(target, level, internalformat, width, height, depth, border, imageSize, data) when is_integer(data), do: cast(5360, <<target :: 32-native-unsigned, level :: 32-native-signed, internalformat :: 32-native-unsigned, width :: 32-native-signed, height :: 32-native-signed, depth :: 32-native-signed, border :: 32-native-signed, imageSize :: 32-native-signed, data :: 32-native-unsigned>>)
 
   def compressedTexImage3D(target, level, internalformat, width, height, depth, border, imageSize, data) do
@@ -434,7 +434,7 @@ defmodule :gl do
     cast(5361, <<target :: 32-native-unsigned, level :: 32-native-signed, internalformat :: 32-native-unsigned, width :: 32-native-signed, height :: 32-native-signed, depth :: 32-native-signed, border :: 32-native-signed, imageSize :: 32-native-signed>>)
   end
 
-  @spec compressedTexSubImage1D(target, level, xoffset, width, format, imageSize, data) :: :ok when target: enum(), level: integer(), xoffset: integer(), width: integer(), format: enum(), imageSize: integer(), data: (offset() | mem())
+  @spec compressedTexSubImage1D(target, level, xoffset, width, format, imageSize, data) :: :ok when target: enum(), level: integer(), xoffset: integer(), width: integer(), format: enum(), imageSize: integer(), data: offset() | mem()
   def compressedTexSubImage1D(target, level, xoffset, width, format, imageSize, data) when is_integer(data), do: cast(5370, <<target :: 32-native-unsigned, level :: 32-native-signed, xoffset :: 32-native-signed, width :: 32-native-signed, format :: 32-native-unsigned, imageSize :: 32-native-signed, data :: 32-native-unsigned>>)
 
   def compressedTexSubImage1D(target, level, xoffset, width, format, imageSize, data) do
@@ -442,7 +442,7 @@ defmodule :gl do
     cast(5371, <<target :: 32-native-unsigned, level :: 32-native-signed, xoffset :: 32-native-signed, width :: 32-native-signed, format :: 32-native-unsigned, imageSize :: 32-native-signed>>)
   end
 
-  @spec compressedTexSubImage2D(target, level, xoffset, yoffset, width, height, format, imageSize, data) :: :ok when target: enum(), level: integer(), xoffset: integer(), yoffset: integer(), width: integer(), height: integer(), format: enum(), imageSize: integer(), data: (offset() | mem())
+  @spec compressedTexSubImage2D(target, level, xoffset, yoffset, width, height, format, imageSize, data) :: :ok when target: enum(), level: integer(), xoffset: integer(), yoffset: integer(), width: integer(), height: integer(), format: enum(), imageSize: integer(), data: offset() | mem()
   def compressedTexSubImage2D(target, level, xoffset, yoffset, width, height, format, imageSize, data) when is_integer(data), do: cast(5368, <<target :: 32-native-unsigned, level :: 32-native-signed, xoffset :: 32-native-signed, yoffset :: 32-native-signed, width :: 32-native-signed, height :: 32-native-signed, format :: 32-native-unsigned, imageSize :: 32-native-signed, data :: 32-native-unsigned>>)
 
   def compressedTexSubImage2D(target, level, xoffset, yoffset, width, height, format, imageSize, data) do
@@ -450,7 +450,7 @@ defmodule :gl do
     cast(5369, <<target :: 32-native-unsigned, level :: 32-native-signed, xoffset :: 32-native-signed, yoffset :: 32-native-signed, width :: 32-native-signed, height :: 32-native-signed, format :: 32-native-unsigned, imageSize :: 32-native-signed>>)
   end
 
-  @spec compressedTexSubImage3D(target, level, xoffset, yoffset, zoffset, width, height, depth, format, imageSize, data) :: :ok when target: enum(), level: integer(), xoffset: integer(), yoffset: integer(), zoffset: integer(), width: integer(), height: integer(), depth: integer(), format: enum(), imageSize: integer(), data: (offset() | mem())
+  @spec compressedTexSubImage3D(target, level, xoffset, yoffset, zoffset, width, height, depth, format, imageSize, data) :: :ok when target: enum(), level: integer(), xoffset: integer(), yoffset: integer(), zoffset: integer(), width: integer(), height: integer(), depth: integer(), format: enum(), imageSize: integer(), data: offset() | mem()
   def compressedTexSubImage3D(target, level, xoffset, yoffset, zoffset, width, height, depth, format, imageSize, data) when is_integer(data), do: cast(5366, <<target :: 32-native-unsigned, level :: 32-native-signed, xoffset :: 32-native-signed, yoffset :: 32-native-signed, zoffset :: 32-native-signed, width :: 32-native-signed, height :: 32-native-signed, depth :: 32-native-signed, format :: 32-native-unsigned, imageSize :: 32-native-signed, data :: 32-native-unsigned>>)
 
   def compressedTexSubImage3D(target, level, xoffset, yoffset, zoffset, width, height, depth, format, imageSize, data) do
@@ -458,7 +458,7 @@ defmodule :gl do
     cast(5367, <<target :: 32-native-unsigned, level :: 32-native-signed, xoffset :: 32-native-signed, yoffset :: 32-native-signed, zoffset :: 32-native-signed, width :: 32-native-signed, height :: 32-native-signed, depth :: 32-native-signed, format :: 32-native-unsigned, imageSize :: 32-native-signed>>)
   end
 
-  @spec convolutionFilter1D(target, internalformat, width, format, type, image) :: :ok when target: enum(), internalformat: enum(), width: integer(), format: enum(), type: enum(), image: (offset() | mem())
+  @spec convolutionFilter1D(target, internalformat, width, format, type, image) :: :ok when target: enum(), internalformat: enum(), width: integer(), format: enum(), type: enum(), image: offset() | mem()
   def convolutionFilter1D(target, internalformat, width, format, type, image) when is_integer(image), do: cast(5335, <<target :: 32-native-unsigned, internalformat :: 32-native-unsigned, width :: 32-native-signed, format :: 32-native-unsigned, type :: 32-native-unsigned, image :: 32-native-unsigned>>)
 
   def convolutionFilter1D(target, internalformat, width, format, type, image) do
@@ -466,7 +466,7 @@ defmodule :gl do
     cast(5336, <<target :: 32-native-unsigned, internalformat :: 32-native-unsigned, width :: 32-native-signed, format :: 32-native-unsigned, type :: 32-native-unsigned>>)
   end
 
-  @spec convolutionFilter2D(target, internalformat, width, height, format, type, image) :: :ok when target: enum(), internalformat: enum(), width: integer(), height: integer(), format: enum(), type: enum(), image: (offset() | mem())
+  @spec convolutionFilter2D(target, internalformat, width, height, format, type, image) :: :ok when target: enum(), internalformat: enum(), width: integer(), height: integer(), format: enum(), type: enum(), image: offset() | mem()
   def convolutionFilter2D(target, internalformat, width, height, format, type, image) when is_integer(image), do: cast(5337, <<target :: 32-native-unsigned, internalformat :: 32-native-unsigned, width :: 32-native-signed, height :: 32-native-signed, format :: 32-native-unsigned, type :: 32-native-unsigned, image :: 32-native-unsigned>>)
 
   def convolutionFilter2D(target, internalformat, width, height, format, type, image) do
@@ -554,7 +554,7 @@ defmodule :gl do
   @spec currentPaletteMatrixARB(index) :: :ok when index: integer()
   def currentPaletteMatrixARB(index), do: cast(5605, <<index :: 32-native-signed>>)
 
-  @spec debugMessageControlARB(source, type, severity, ids, enabled) :: :ok when source: enum(), type: enum(), severity: enum(), ids: [integer()], enabled: (0 | 1)
+  @spec debugMessageControlARB(source, type, severity, ids, enabled) :: :ok when source: enum(), type: enum(), severity: enum(), ids: [integer()], enabled: 0 | 1
   def debugMessageControlARB(source, type, severity, ids, enabled) do
     idsLen = length(ids)
     cast(5854, <<source :: 32-native-unsigned, type :: 32-native-unsigned, severity :: 32-native-unsigned, idsLen :: 32-native-unsigned, (for c <- ids do
@@ -675,7 +675,7 @@ defmodule :gl do
   @spec depthFunc(func) :: :ok when func: enum()
   def depthFunc(func), do: cast(5080, <<func :: 32-native-unsigned>>)
 
-  @spec depthMask(flag) :: :ok when flag: (0 | 1)
+  @spec depthMask(flag) :: :ok when flag: 0 | 1
   def depthMask(flag), do: cast(5081, <<flag :: 8-native-unsigned>>)
 
   @spec depthRange(near_val, far_val) :: :ok when near_val: clamp(), far_val: clamp()
@@ -716,7 +716,7 @@ defmodule :gl do
   @spec drawArrays(mode, first, count) :: :ok when mode: enum(), first: integer(), count: integer()
   def drawArrays(mode, first, count), do: cast(5199, <<mode :: 32-native-unsigned, first :: 32-native-signed, count :: 32-native-signed>>)
 
-  @spec drawArraysIndirect(mode, indirect) :: :ok when mode: enum(), indirect: (offset() | mem())
+  @spec drawArraysIndirect(mode, indirect) :: :ok when mode: enum(), indirect: offset() | mem()
   def drawArraysIndirect(mode, indirect) when is_integer(indirect), do: cast(5727, <<mode :: 32-native-unsigned, indirect :: 32-native-unsigned>>)
 
   def drawArraysIndirect(mode, indirect) do
@@ -741,7 +741,7 @@ defmodule :gl do
     end) :: binary, 0 :: size(rem(1 + bufsLen, 2) * 32)>>)
   end
 
-  @spec drawElements(mode, count, type, indices) :: :ok when mode: enum(), count: integer(), type: enum(), indices: (offset() | mem())
+  @spec drawElements(mode, count, type, indices) :: :ok when mode: enum(), count: integer(), type: enum(), indices: offset() | mem()
   def drawElements(mode, count, type, indices) when is_integer(indices), do: cast(5200, <<mode :: 32-native-unsigned, count :: 32-native-signed, type :: 32-native-unsigned, indices :: 32-native-unsigned>>)
 
   def drawElements(mode, count, type, indices) do
@@ -749,7 +749,7 @@ defmodule :gl do
     cast(5201, <<mode :: 32-native-unsigned, count :: 32-native-signed, type :: 32-native-unsigned>>)
   end
 
-  @spec drawElementsBaseVertex(mode, count, type, indices, basevertex) :: :ok when mode: enum(), count: integer(), type: enum(), indices: (offset() | mem()), basevertex: integer()
+  @spec drawElementsBaseVertex(mode, count, type, indices, basevertex) :: :ok when mode: enum(), count: integer(), type: enum(), indices: offset() | mem(), basevertex: integer()
   def drawElementsBaseVertex(mode, count, type, indices, basevertex) when is_integer(indices), do: cast(5684, <<mode :: 32-native-unsigned, count :: 32-native-signed, type :: 32-native-unsigned, indices :: 32-native-unsigned, basevertex :: 32-native-signed>>)
 
   def drawElementsBaseVertex(mode, count, type, indices, basevertex) do
@@ -757,7 +757,7 @@ defmodule :gl do
     cast(5685, <<mode :: 32-native-unsigned, count :: 32-native-signed, type :: 32-native-unsigned, basevertex :: 32-native-signed>>)
   end
 
-  @spec drawElementsIndirect(mode, type, indirect) :: :ok when mode: enum(), type: enum(), indirect: (offset() | mem())
+  @spec drawElementsIndirect(mode, type, indirect) :: :ok when mode: enum(), type: enum(), indirect: offset() | mem()
   def drawElementsIndirect(mode, type, indirect) when is_integer(indirect), do: cast(5729, <<mode :: 32-native-unsigned, type :: 32-native-unsigned, indirect :: 32-native-unsigned>>)
 
   def drawElementsIndirect(mode, type, indirect) do
@@ -765,7 +765,7 @@ defmodule :gl do
     cast(5730, <<mode :: 32-native-unsigned, type :: 32-native-unsigned>>)
   end
 
-  @spec drawElementsInstanced(mode, count, type, indices, primcount) :: :ok when mode: enum(), count: integer(), type: enum(), indices: (offset() | mem()), primcount: integer()
+  @spec drawElementsInstanced(mode, count, type, indices, primcount) :: :ok when mode: enum(), count: integer(), type: enum(), indices: offset() | mem(), primcount: integer()
   def drawElementsInstanced(mode, count, type, indices, primcount) when is_integer(indices), do: cast(5579, <<mode :: 32-native-unsigned, count :: 32-native-signed, type :: 32-native-unsigned, indices :: 32-native-unsigned, primcount :: 32-native-signed>>)
 
   def drawElementsInstanced(mode, count, type, indices, primcount) do
@@ -773,7 +773,7 @@ defmodule :gl do
     cast(5580, <<mode :: 32-native-unsigned, count :: 32-native-signed, type :: 32-native-unsigned, primcount :: 32-native-signed>>)
   end
 
-  @spec drawElementsInstancedBaseInstance(mode, count, type, indices, primcount, baseinstance) :: :ok when mode: enum(), count: integer(), type: enum(), indices: (offset() | mem()), primcount: integer(), baseinstance: integer()
+  @spec drawElementsInstancedBaseInstance(mode, count, type, indices, primcount, baseinstance) :: :ok when mode: enum(), count: integer(), type: enum(), indices: offset() | mem(), primcount: integer(), baseinstance: integer()
   def drawElementsInstancedBaseInstance(mode, count, type, indices, primcount, baseinstance) when is_integer(indices), do: cast(5859, <<mode :: 32-native-unsigned, count :: 32-native-signed, type :: 32-native-unsigned, indices :: 32-native-unsigned, primcount :: 32-native-signed, baseinstance :: 32-native-unsigned>>)
 
   def drawElementsInstancedBaseInstance(mode, count, type, indices, primcount, baseinstance) do
@@ -781,7 +781,7 @@ defmodule :gl do
     cast(5860, <<mode :: 32-native-unsigned, count :: 32-native-signed, type :: 32-native-unsigned, primcount :: 32-native-signed, baseinstance :: 32-native-unsigned>>)
   end
 
-  @spec drawElementsInstancedBaseVertex(mode, count, type, indices, primcount, basevertex) :: :ok when mode: enum(), count: integer(), type: enum(), indices: (offset() | mem()), primcount: integer(), basevertex: integer()
+  @spec drawElementsInstancedBaseVertex(mode, count, type, indices, primcount, basevertex) :: :ok when mode: enum(), count: integer(), type: enum(), indices: offset() | mem(), primcount: integer(), basevertex: integer()
   def drawElementsInstancedBaseVertex(mode, count, type, indices, primcount, basevertex) when is_integer(indices), do: cast(5688, <<mode :: 32-native-unsigned, count :: 32-native-signed, type :: 32-native-unsigned, indices :: 32-native-unsigned, primcount :: 32-native-signed, basevertex :: 32-native-signed>>)
 
   def drawElementsInstancedBaseVertex(mode, count, type, indices, primcount, basevertex) do
@@ -789,7 +789,7 @@ defmodule :gl do
     cast(5689, <<mode :: 32-native-unsigned, count :: 32-native-signed, type :: 32-native-unsigned, primcount :: 32-native-signed, basevertex :: 32-native-signed>>)
   end
 
-  @spec drawElementsInstancedBaseVertexBaseInstance(mode, count, type, indices, primcount, basevertex, baseinstance) :: :ok when mode: enum(), count: integer(), type: enum(), indices: (offset() | mem()), primcount: integer(), basevertex: integer(), baseinstance: integer()
+  @spec drawElementsInstancedBaseVertexBaseInstance(mode, count, type, indices, primcount, basevertex, baseinstance) :: :ok when mode: enum(), count: integer(), type: enum(), indices: offset() | mem(), primcount: integer(), basevertex: integer(), baseinstance: integer()
   def drawElementsInstancedBaseVertexBaseInstance(mode, count, type, indices, primcount, basevertex, baseinstance) when is_integer(indices), do: cast(5861, <<mode :: 32-native-unsigned, count :: 32-native-signed, type :: 32-native-unsigned, indices :: 32-native-unsigned, primcount :: 32-native-signed, basevertex :: 32-native-signed, baseinstance :: 32-native-unsigned>>)
 
   def drawElementsInstancedBaseVertexBaseInstance(mode, count, type, indices, primcount, basevertex, baseinstance) do
@@ -797,7 +797,7 @@ defmodule :gl do
     cast(5862, <<mode :: 32-native-unsigned, count :: 32-native-signed, type :: 32-native-unsigned, primcount :: 32-native-signed, basevertex :: 32-native-signed, baseinstance :: 32-native-unsigned>>)
   end
 
-  @spec drawPixels(width, height, format, type, pixels) :: :ok when width: integer(), height: integer(), format: enum(), type: enum(), pixels: (offset() | mem())
+  @spec drawPixels(width, height, format, type, pixels) :: :ok when width: integer(), height: integer(), format: enum(), type: enum(), pixels: offset() | mem()
   def drawPixels(width, height, format, type, pixels) when is_integer(pixels), do: cast(5236, <<width :: 32-native-signed, height :: 32-native-signed, format :: 32-native-unsigned, type :: 32-native-unsigned, pixels :: 32-native-unsigned>>)
 
   def drawPixels(width, height, format, type, pixels) do
@@ -805,7 +805,7 @@ defmodule :gl do
     cast(5237, <<width :: 32-native-signed, height :: 32-native-signed, format :: 32-native-unsigned, type :: 32-native-unsigned>>)
   end
 
-  @spec drawRangeElements(mode, start, erlangVariableEnd, count, type, indices) :: :ok when mode: enum(), start: integer(), erlangVariableEnd: integer(), count: integer(), type: enum(), indices: (offset() | mem())
+  @spec drawRangeElements(mode, start, erlangVariableEnd, count, type, indices) :: :ok when mode: enum(), start: integer(), erlangVariableEnd: integer(), count: integer(), type: enum(), indices: offset() | mem()
   def drawRangeElements(mode, start, erlangVariableEnd, count, type, indices) when is_integer(indices), do: cast(5317, <<mode :: 32-native-unsigned, start :: 32-native-unsigned, erlangVariableEnd :: 32-native-unsigned, count :: 32-native-signed, type :: 32-native-unsigned, indices :: 32-native-unsigned>>)
 
   def drawRangeElements(mode, start, erlangVariableEnd, count, type, indices) do
@@ -813,7 +813,7 @@ defmodule :gl do
     cast(5318, <<mode :: 32-native-unsigned, start :: 32-native-unsigned, erlangVariableEnd :: 32-native-unsigned, count :: 32-native-signed, type :: 32-native-unsigned>>)
   end
 
-  @spec drawRangeElementsBaseVertex(mode, start, erlangVariableEnd, count, type, indices, basevertex) :: :ok when mode: enum(), start: integer(), erlangVariableEnd: integer(), count: integer(), type: enum(), indices: (offset() | mem()), basevertex: integer()
+  @spec drawRangeElementsBaseVertex(mode, start, erlangVariableEnd, count, type, indices, basevertex) :: :ok when mode: enum(), start: integer(), erlangVariableEnd: integer(), count: integer(), type: enum(), indices: offset() | mem(), basevertex: integer()
   def drawRangeElementsBaseVertex(mode, start, erlangVariableEnd, count, type, indices, basevertex) when is_integer(indices), do: cast(5686, <<mode :: 32-native-unsigned, start :: 32-native-unsigned, erlangVariableEnd :: 32-native-unsigned, count :: 32-native-signed, type :: 32-native-unsigned, indices :: 32-native-unsigned, basevertex :: 32-native-signed>>)
 
   def drawRangeElementsBaseVertex(mode, start, erlangVariableEnd, count, type, indices, basevertex) do
@@ -833,10 +833,10 @@ defmodule :gl do
   @spec drawTransformFeedbackStreamInstanced(mode, id, stream, primcount) :: :ok when mode: enum(), id: integer(), stream: integer(), primcount: integer()
   def drawTransformFeedbackStreamInstanced(mode, id, stream, primcount), do: cast(5864, <<mode :: 32-native-unsigned, id :: 32-native-unsigned, stream :: 32-native-unsigned, primcount :: 32-native-signed>>)
 
-  @spec edgeFlag(flag) :: :ok when flag: (0 | 1)
+  @spec edgeFlag(flag) :: :ok when flag: 0 | 1
   def edgeFlag(flag), do: cast(5054, <<flag :: 8-native-unsigned>>)
 
-  @spec edgeFlagPointer(stride, ptr) :: :ok when stride: integer(), ptr: (offset() | mem())
+  @spec edgeFlagPointer(stride, ptr) :: :ok when stride: integer(), ptr: offset() | mem()
   def edgeFlagPointer(stride, ptr) when is_integer(ptr), do: cast(5196, <<stride :: 32-native-signed, ptr :: 32-native-unsigned>>)
 
   def edgeFlagPointer(stride, ptr) do
@@ -844,7 +844,7 @@ defmodule :gl do
     cast(5197, <<stride :: 32-native-signed>>)
   end
 
-  @spec edgeFlagv(flag) :: :ok when flag: {flag :: (0 | 1)}
+  @spec edgeFlagv(flag) :: :ok when flag: {flag :: 0 | 1}
   def edgeFlagv({flag}), do: edgeFlag(flag)
 
   @spec enable(cap) :: :ok when cap: enum()
@@ -931,7 +931,7 @@ defmodule :gl do
   @spec flushMappedBufferRange(target, offset, length) :: :ok when target: enum(), offset: integer(), length: integer()
   def flushMappedBufferRange(target, offset, length), do: cast(5671, <<target :: 32-native-unsigned, 0 :: 32, offset :: 64-native-unsigned, length :: 64-native-unsigned>>)
 
-  @spec fogCoordPointer(type, stride, pointer) :: :ok when type: enum(), stride: integer(), pointer: (offset() | mem())
+  @spec fogCoordPointer(type, stride, pointer) :: :ok when type: enum(), stride: integer(), pointer: offset() | mem()
   def fogCoordPointer(type, stride, pointer) when is_integer(pointer), do: cast(5403, <<type :: 32-native-unsigned, stride :: 32-native-signed, pointer :: 32-native-unsigned>>)
 
   def fogCoordPointer(type, stride, pointer) do
@@ -1090,10 +1090,10 @@ defmodule :gl do
     call(5649, <<programObj :: 64-native-unsigned, list_to_binary([name, 0]) :: binary, 0 :: size(rem(8 - rem(nameLen + 1, 8), 8))>>)
   end
 
-  @spec getBooleani_v(target, index) :: [(0 | 1)] when target: enum(), index: integer()
+  @spec getBooleani_v(target, index) :: [0 | 1] when target: enum(), index: integer()
   def getBooleani_v(target, index), do: call(5528, <<target :: 32-native-unsigned, index :: 32-native-unsigned>>)
 
-  @spec getBooleanv(pname) :: [(0 | 1)] when pname: enum()
+  @spec getBooleanv(pname) :: [0 | 1] when pname: enum()
   def getBooleanv(pname), do: call(5065, <<pname :: 32-native-unsigned>>)
 
   @spec getBufferParameteri64v(target, pname) :: [integer()] when target: enum(), pname: enum()
@@ -1183,7 +1183,7 @@ defmodule :gl do
   @spec getHandleARB(pname) :: integer() when pname: enum()
   def getHandleARB(pname), do: call(5628, <<pname :: 32-native-unsigned>>)
 
-  @spec getHistogram(target, reset, format, type, values) :: :ok when target: enum(), reset: (0 | 1), format: enum(), type: enum(), values: mem()
+  @spec getHistogram(target, reset, format, type, values) :: :ok when target: enum(), reset: 0 | 1, format: enum(), type: enum(), values: mem()
   def getHistogram(target, reset, format, type, values) do
     send_bin(values)
     call(5348, <<target :: 32-native-unsigned, reset :: 8-native-unsigned, 0 :: 24, format :: 32-native-unsigned, type :: 32-native-unsigned>>)
@@ -1243,7 +1243,7 @@ defmodule :gl do
   @spec getMaterialiv(face, pname) :: {integer(), integer(), integer(), integer()} when face: enum(), pname: enum()
   def getMaterialiv(face, pname), do: call(5220, <<face :: 32-native-unsigned, pname :: 32-native-unsigned>>)
 
-  @spec getMinmax(target, reset, format, types, values) :: :ok when target: enum(), reset: (0 | 1), format: enum(), types: enum(), values: mem()
+  @spec getMinmax(target, reset, format, types, values) :: :ok when target: enum(), reset: 0 | 1, format: enum(), types: enum(), values: mem()
   def getMinmax(target, reset, format, types, values) do
     send_bin(values)
     call(5351, <<target :: 32-native-unsigned, reset :: 8-native-unsigned, 0 :: 24, format :: 32-native-unsigned, types :: 32-native-unsigned>>)
@@ -1513,13 +1513,13 @@ defmodule :gl do
   @spec hint(target, mode) :: :ok when target: enum(), mode: enum()
   def hint(target, mode), do: cast(5078, <<target :: 32-native-unsigned, mode :: 32-native-unsigned>>)
 
-  @spec histogram(target, width, internalformat, sink) :: :ok when target: enum(), width: integer(), internalformat: enum(), sink: (0 | 1)
+  @spec histogram(target, width, internalformat, sink) :: :ok when target: enum(), width: integer(), internalformat: enum(), sink: 0 | 1
   def histogram(target, width, internalformat, sink), do: cast(5354, <<target :: 32-native-unsigned, width :: 32-native-signed, internalformat :: 32-native-unsigned, sink :: 8-native-unsigned>>)
 
   @spec indexMask(mask) :: :ok when mask: integer()
   def indexMask(mask), do: cast(5040, <<mask :: 32-native-unsigned>>)
 
-  @spec indexPointer(type, stride, ptr) :: :ok when type: enum(), stride: integer(), ptr: (offset() | mem())
+  @spec indexPointer(type, stride, ptr) :: :ok when type: enum(), stride: integer(), ptr: offset() | mem()
   def indexPointer(type, stride, ptr) when is_integer(ptr), do: cast(5192, <<type :: 32-native-unsigned, stride :: 32-native-signed, ptr :: 32-native-unsigned>>)
 
   def indexPointer(type, stride, ptr) do
@@ -1560,7 +1560,7 @@ defmodule :gl do
   @spec initNames() :: :ok
   def initNames(), do: cast(5311, <<>>)
 
-  @spec interleavedArrays(format, stride, pointer) :: :ok when format: enum(), stride: integer(), pointer: (offset() | mem())
+  @spec interleavedArrays(format, stride, pointer) :: :ok when format: enum(), stride: integer(), pointer: offset() | mem()
   def interleavedArrays(format, stride, pointer) when is_integer(pointer), do: cast(5202, <<format :: 32-native-unsigned, stride :: 32-native-signed, pointer :: 32-native-unsigned>>)
 
   def interleavedArrays(format, stride, pointer) do
@@ -1568,55 +1568,55 @@ defmodule :gl do
     cast(5203, <<format :: 32-native-unsigned, stride :: 32-native-signed>>)
   end
 
-  @spec isBuffer(buffer) :: (0 | 1) when buffer: integer()
+  @spec isBuffer(buffer) :: 0 | 1 when buffer: integer()
   def isBuffer(buffer), do: call(5434, <<buffer :: 32-native-unsigned>>)
 
-  @spec isEnabled(cap) :: (0 | 1) when cap: enum()
+  @spec isEnabled(cap) :: 0 | 1 when cap: enum()
   def isEnabled(cap), do: call(5062, <<cap :: 32-native-unsigned>>)
 
-  @spec isEnabledi(target, index) :: (0 | 1) when target: enum(), index: integer()
+  @spec isEnabledi(target, index) :: 0 | 1 when target: enum(), index: integer()
   def isEnabledi(target, index), do: call(5532, <<target :: 32-native-unsigned, index :: 32-native-unsigned>>)
 
-  @spec isFramebuffer(framebuffer) :: (0 | 1) when framebuffer: integer()
+  @spec isFramebuffer(framebuffer) :: 0 | 1 when framebuffer: integer()
   def isFramebuffer(framebuffer), do: call(5656, <<framebuffer :: 32-native-unsigned>>)
 
-  @spec isList(list) :: (0 | 1) when list: integer()
+  @spec isList(list) :: 0 | 1 when list: integer()
   def isList(list), do: call(5102, <<list :: 32-native-unsigned>>)
 
-  @spec isNamedStringARB(name) :: (0 | 1) when name: charlist()
+  @spec isNamedStringARB(name) :: 0 | 1 when name: charlist()
   def isNamedStringARB(name) do
     nameLen = length(name)
     call(5705, <<list_to_binary([name, 0]) :: binary, 0 :: size(rem(8 - rem(nameLen + 1, 8), 8))>>)
   end
 
-  @spec isProgram(program) :: (0 | 1) when program: integer()
+  @spec isProgram(program) :: 0 | 1 when program: integer()
   def isProgram(program), do: call(5471, <<program :: 32-native-unsigned>>)
 
-  @spec isProgramPipeline(pipeline) :: (0 | 1) when pipeline: integer()
+  @spec isProgramPipeline(pipeline) :: 0 | 1 when pipeline: integer()
   def isProgramPipeline(pipeline), do: call(5783, <<pipeline :: 32-native-unsigned>>)
 
-  @spec isQuery(id) :: (0 | 1) when id: integer()
+  @spec isQuery(id) :: 0 | 1 when id: integer()
   def isQuery(id), do: call(5425, <<id :: 32-native-unsigned>>)
 
-  @spec isRenderbuffer(renderbuffer) :: (0 | 1) when renderbuffer: integer()
+  @spec isRenderbuffer(renderbuffer) :: 0 | 1 when renderbuffer: integer()
   def isRenderbuffer(renderbuffer), do: call(5650, <<renderbuffer :: 32-native-unsigned>>)
 
-  @spec isSampler(sampler) :: (0 | 1) when sampler: integer()
+  @spec isSampler(sampler) :: 0 | 1 when sampler: integer()
   def isSampler(sampler), do: call(5712, <<sampler :: 32-native-unsigned>>)
 
-  @spec isShader(shader) :: (0 | 1) when shader: integer()
+  @spec isShader(shader) :: 0 | 1 when shader: integer()
   def isShader(shader), do: call(5472, <<shader :: 32-native-unsigned>>)
 
-  @spec isSync(sync) :: (0 | 1) when sync: integer()
+  @spec isSync(sync) :: 0 | 1 when sync: integer()
   def isSync(sync), do: call(5692, <<sync :: 64-native-unsigned>>)
 
-  @spec isTexture(texture) :: (0 | 1) when texture: integer()
+  @spec isTexture(texture) :: 0 | 1 when texture: integer()
   def isTexture(texture), do: call(5276, <<texture :: 32-native-unsigned>>)
 
-  @spec isTransformFeedback(id) :: (0 | 1) when id: integer()
+  @spec isTransformFeedback(id) :: 0 | 1 when id: integer()
   def isTransformFeedback(id), do: call(5761, <<id :: 32-native-unsigned>>)
 
-  @spec isVertexArray(array) :: (0 | 1) when array: integer()
+  @spec isVertexArray(array) :: 0 | 1 when array: integer()
   def isVertexArray(array), do: call(5675, <<array :: 32-native-unsigned>>)
 
   @spec lightModelf(pname, param) :: :ok when pname: enum(), param: float()
@@ -1802,7 +1802,7 @@ defmodule :gl do
   @spec minSampleShading(value) :: :ok when value: clamp()
   def minSampleShading(value), do: cast(5587, <<value :: 32-native-float>>)
 
-  @spec minmax(target, internalformat, sink) :: :ok when target: enum(), internalformat: enum(), sink: (0 | 1)
+  @spec minmax(target, internalformat, sink) :: :ok when target: enum(), internalformat: enum(), sink: 0 | 1
   def minmax(target, internalformat, sink), do: cast(5355, <<target :: 32-native-unsigned, internalformat :: 32-native-unsigned, sink :: 8-native-unsigned>>)
 
   def module_info() do
@@ -1843,7 +1843,7 @@ defmodule :gl do
 
   def multTransposeMatrixfARB({m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12}), do: cast(5594, <<m1 :: 32-native-float, m2 :: 32-native-float, m3 :: 32-native-float, 0 :: 32-native-float, m4 :: 32-native-float, m5 :: 32-native-float, m6 :: 32-native-float, 0 :: 32-native-float, m7 :: 32-native-float, m8 :: 32-native-float, m9 :: 32-native-float, 0 :: 32-native-float, m10 :: 32-native-float, m11 :: 32-native-float, m12 :: 32-native-float, 1 :: 32-native-float>>)
 
-  @spec multiDrawArrays(mode, first, count) :: :ok when mode: enum(), first: ([integer()] | mem()), count: ([integer()] | mem())
+  @spec multiDrawArrays(mode, first, count) :: :ok when mode: enum(), first: [integer()] | mem(), count: [integer()] | mem()
   def multiDrawArrays(mode, first, count) when is_list(first) and is_list(count) do
     firstLen = length(first)
     countLen = length(count)
@@ -2008,7 +2008,7 @@ defmodule :gl do
   @spec normal3sv(v) :: :ok when v: {nx :: integer(), ny :: integer(), nz :: integer()}
   def normal3sv({nx, ny, nz}), do: normal3s(nx, ny, nz)
 
-  @spec normalPointer(type, stride, ptr) :: :ok when type: enum(), stride: integer(), ptr: (offset() | mem())
+  @spec normalPointer(type, stride, ptr) :: :ok when type: enum(), stride: integer(), ptr: offset() | mem()
   def normalPointer(type, stride, ptr) when is_integer(ptr), do: cast(5188, <<type :: 32-native-unsigned, stride :: 32-native-signed, ptr :: 32-native-unsigned>>)
 
   def normalPointer(type, stride, ptr) do
@@ -2345,7 +2345,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec programUniformMatrix2dv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float()}]
+  @spec programUniformMatrix2dv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float()}]
   def programUniformMatrix2dv(program, location, transpose, value) do
     valueLen = length(value)
     cast(5820, <<program :: 32-native-unsigned, location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 56, valueLen :: 32-native-unsigned, 0 :: 32, (for {v1, v2, v3, v4} <- value do
@@ -2353,7 +2353,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec programUniformMatrix2fv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float()}]
+  @spec programUniformMatrix2fv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float()}]
   def programUniformMatrix2fv(program, location, transpose, value) do
     valueLen = length(value)
     cast(5817, <<program :: 32-native-unsigned, location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, (for {v1, v2, v3, v4} <- value do
@@ -2361,7 +2361,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec programUniformMatrix2x3dv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float()}]
+  @spec programUniformMatrix2x3dv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float()}]
   def programUniformMatrix2x3dv(program, location, transpose, value) do
     valueLen = length(value)
     cast(5829, <<program :: 32-native-unsigned, location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 56, valueLen :: 32-native-unsigned, 0 :: 32, (for {v1, v2, v3, v4, v5, v6} <- value do
@@ -2369,7 +2369,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec programUniformMatrix2x3fv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float()}]
+  @spec programUniformMatrix2x3fv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float()}]
   def programUniformMatrix2x3fv(program, location, transpose, value) do
     valueLen = length(value)
     cast(5823, <<program :: 32-native-unsigned, location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, (for {v1, v2, v3, v4, v5, v6} <- value do
@@ -2377,7 +2377,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec programUniformMatrix2x4dv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec programUniformMatrix2x4dv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float()}]
   def programUniformMatrix2x4dv(program, location, transpose, value) do
     valueLen = length(value)
     cast(5831, <<program :: 32-native-unsigned, location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 56, valueLen :: 32-native-unsigned, 0 :: 32, (for {v1, v2, v3, v4, v5, v6, v7, v8} <- value do
@@ -2385,7 +2385,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec programUniformMatrix2x4fv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec programUniformMatrix2x4fv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float()}]
   def programUniformMatrix2x4fv(program, location, transpose, value) do
     valueLen = length(value)
     cast(5825, <<program :: 32-native-unsigned, location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, (for {v1, v2, v3, v4, v5, v6, v7, v8} <- value do
@@ -2393,7 +2393,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec programUniformMatrix3dv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec programUniformMatrix3dv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float(), float()}]
   def programUniformMatrix3dv(program, location, transpose, value) do
     valueLen = length(value)
     cast(5821, <<program :: 32-native-unsigned, location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 56, valueLen :: 32-native-unsigned, 0 :: 32, (for {v1, v2, v3, v4, v5, v6, v7, v8, v9} <- value do
@@ -2401,7 +2401,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec programUniformMatrix3fv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec programUniformMatrix3fv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float(), float()}]
   def programUniformMatrix3fv(program, location, transpose, value) do
     valueLen = length(value)
     cast(5818, <<program :: 32-native-unsigned, location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, (for {v1, v2, v3, v4, v5, v6, v7, v8, v9} <- value do
@@ -2409,7 +2409,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec programUniformMatrix3x2dv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float()}]
+  @spec programUniformMatrix3x2dv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float()}]
   def programUniformMatrix3x2dv(program, location, transpose, value) do
     valueLen = length(value)
     cast(5830, <<program :: 32-native-unsigned, location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 56, valueLen :: 32-native-unsigned, 0 :: 32, (for {v1, v2, v3, v4, v5, v6} <- value do
@@ -2417,7 +2417,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec programUniformMatrix3x2fv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float()}]
+  @spec programUniformMatrix3x2fv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float()}]
   def programUniformMatrix3x2fv(program, location, transpose, value) do
     valueLen = length(value)
     cast(5824, <<program :: 32-native-unsigned, location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, (for {v1, v2, v3, v4, v5, v6} <- value do
@@ -2425,7 +2425,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec programUniformMatrix3x4dv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec programUniformMatrix3x4dv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
   def programUniformMatrix3x4dv(program, location, transpose, value) do
     valueLen = length(value)
     cast(5833, <<program :: 32-native-unsigned, location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 56, valueLen :: 32-native-unsigned, 0 :: 32, (for {v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12} <- value do
@@ -2433,7 +2433,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec programUniformMatrix3x4fv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec programUniformMatrix3x4fv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
   def programUniformMatrix3x4fv(program, location, transpose, value) do
     valueLen = length(value)
     cast(5827, <<program :: 32-native-unsigned, location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, (for {v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12} <- value do
@@ -2441,7 +2441,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec programUniformMatrix4dv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec programUniformMatrix4dv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
   def programUniformMatrix4dv(program, location, transpose, value) do
     valueLen = length(value)
     cast(5822, <<program :: 32-native-unsigned, location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 56, valueLen :: 32-native-unsigned, 0 :: 32, (for {v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16} <- value do
@@ -2449,7 +2449,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec programUniformMatrix4fv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec programUniformMatrix4fv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
   def programUniformMatrix4fv(program, location, transpose, value) do
     valueLen = length(value)
     cast(5819, <<program :: 32-native-unsigned, location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, (for {v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16} <- value do
@@ -2457,7 +2457,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec programUniformMatrix4x2dv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec programUniformMatrix4x2dv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float()}]
   def programUniformMatrix4x2dv(program, location, transpose, value) do
     valueLen = length(value)
     cast(5832, <<program :: 32-native-unsigned, location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 56, valueLen :: 32-native-unsigned, 0 :: 32, (for {v1, v2, v3, v4, v5, v6, v7, v8} <- value do
@@ -2465,7 +2465,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec programUniformMatrix4x2fv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec programUniformMatrix4x2fv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float()}]
   def programUniformMatrix4x2fv(program, location, transpose, value) do
     valueLen = length(value)
     cast(5826, <<program :: 32-native-unsigned, location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, (for {v1, v2, v3, v4, v5, v6, v7, v8} <- value do
@@ -2473,7 +2473,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec programUniformMatrix4x3dv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec programUniformMatrix4x3dv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
   def programUniformMatrix4x3dv(program, location, transpose, value) do
     valueLen = length(value)
     cast(5834, <<program :: 32-native-unsigned, location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 56, valueLen :: 32-native-unsigned, 0 :: 32, (for {v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12} <- value do
@@ -2481,7 +2481,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec programUniformMatrix4x3fv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec programUniformMatrix4x3fv(program, location, transpose, value) :: :ok when program: integer(), location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
   def programUniformMatrix4x3fv(program, location, transpose, value) do
     valueLen = length(value)
     cast(5828, <<program :: 32-native-unsigned, location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, (for {v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12} <- value do
@@ -2639,7 +2639,7 @@ defmodule :gl do
   @spec rotatef(angle, x, y, z) :: :ok when angle: float(), x: float(), y: float(), z: float()
   def rotatef(angle, x, y, z), do: cast(5097, <<angle :: 32-native-float, x :: 32-native-float, y :: 32-native-float, z :: 32-native-float>>)
 
-  @spec sampleCoverage(value, invert) :: :ok when value: clamp(), invert: (0 | 1)
+  @spec sampleCoverage(value, invert) :: :ok when value: clamp(), invert: 0 | 1
   def sampleCoverage(value, invert), do: cast(5359, <<value :: 32-native-float, invert :: 8-native-unsigned>>)
 
   @spec sampleMaski(index, mask) :: :ok when index: integer(), mask: integer()
@@ -2754,7 +2754,7 @@ defmodule :gl do
   @spec secondaryColor3usv(v) :: :ok when v: {red :: integer(), green :: integer(), blue :: integer()}
   def secondaryColor3usv({red, green, blue}), do: secondaryColor3us(red, green, blue)
 
-  @spec secondaryColorPointer(size, type, stride, pointer) :: :ok when size: integer(), type: enum(), stride: integer(), pointer: (offset() | mem())
+  @spec secondaryColorPointer(size, type, stride, pointer) :: :ok when size: integer(), type: enum(), stride: integer(), pointer: offset() | mem()
   def secondaryColorPointer(size, type, stride, pointer) when is_integer(pointer), do: cast(5413, <<size :: 32-native-signed, type :: 32-native-unsigned, stride :: 32-native-signed, pointer :: 32-native-unsigned>>)
 
   def secondaryColorPointer(size, type, stride, pointer) do
@@ -2781,7 +2781,7 @@ defmodule :gl do
     end
   end
 
-  @spec separableFilter2D(target, internalformat, width, height, format, type, row, column) :: :ok when target: enum(), internalformat: enum(), width: integer(), height: integer(), format: enum(), type: enum(), row: (offset() | mem()), column: (offset() | mem())
+  @spec separableFilter2D(target, internalformat, width, height, format, type, row, column) :: :ok when target: enum(), internalformat: enum(), width: integer(), height: integer(), format: enum(), type: enum(), row: offset() | mem(), column: offset() | mem()
   def separableFilter2D(target, internalformat, width, height, format, type, row, column) when is_integer(row) and is_integer(column), do: cast(5346, <<target :: 32-native-unsigned, internalformat :: 32-native-unsigned, width :: 32-native-signed, height :: 32-native-signed, format :: 32-native-unsigned, type :: 32-native-unsigned, row :: 32-native-unsigned, column :: 32-native-unsigned>>)
 
   def separableFilter2D(target, internalformat, width, height, format, type, row, column) do
@@ -2940,7 +2940,7 @@ defmodule :gl do
   @spec texCoord4sv(v) :: :ok when v: {s :: integer(), t :: integer(), r :: integer(), q :: integer()}
   def texCoord4sv({s, t, r, q}), do: texCoord4s(s, t, r, q)
 
-  @spec texCoordPointer(size, type, stride, ptr) :: :ok when size: integer(), type: enum(), stride: integer(), ptr: (offset() | mem())
+  @spec texCoordPointer(size, type, stride, ptr) :: :ok when size: integer(), type: enum(), stride: integer(), ptr: offset() | mem()
   def texCoordPointer(size, type, stride, ptr) when is_integer(ptr), do: cast(5194, <<size :: 32-native-signed, type :: 32-native-unsigned, stride :: 32-native-signed, ptr :: 32-native-unsigned>>)
 
   def texCoordPointer(size, type, stride, ptr) do
@@ -2998,7 +2998,7 @@ defmodule :gl do
     end) :: binary, 0 :: size(rem(1 + size(params), 2) * 32)>>)
   end
 
-  @spec texImage1D(target, level, internalFormat, width, border, format, type, pixels) :: :ok when target: enum(), level: integer(), internalFormat: integer(), width: integer(), border: integer(), format: enum(), type: enum(), pixels: (offset() | mem())
+  @spec texImage1D(target, level, internalFormat, width, border, format, type, pixels) :: :ok when target: enum(), level: integer(), internalFormat: integer(), width: integer(), border: integer(), format: enum(), type: enum(), pixels: offset() | mem()
   def texImage1D(target, level, internalFormat, width, border, format, type, pixels) when is_integer(pixels), do: cast(5266, <<target :: 32-native-unsigned, level :: 32-native-signed, internalFormat :: 32-native-signed, width :: 32-native-signed, border :: 32-native-signed, format :: 32-native-unsigned, type :: 32-native-unsigned, pixels :: 32-native-unsigned>>)
 
   def texImage1D(target, level, internalFormat, width, border, format, type, pixels) do
@@ -3006,7 +3006,7 @@ defmodule :gl do
     cast(5267, <<target :: 32-native-unsigned, level :: 32-native-signed, internalFormat :: 32-native-signed, width :: 32-native-signed, border :: 32-native-signed, format :: 32-native-unsigned, type :: 32-native-unsigned>>)
   end
 
-  @spec texImage2D(target, level, internalFormat, width, height, border, format, type, pixels) :: :ok when target: enum(), level: integer(), internalFormat: integer(), width: integer(), height: integer(), border: integer(), format: enum(), type: enum(), pixels: (offset() | mem())
+  @spec texImage2D(target, level, internalFormat, width, height, border, format, type, pixels) :: :ok when target: enum(), level: integer(), internalFormat: integer(), width: integer(), height: integer(), border: integer(), format: enum(), type: enum(), pixels: offset() | mem()
   def texImage2D(target, level, internalFormat, width, height, border, format, type, pixels) when is_integer(pixels), do: cast(5268, <<target :: 32-native-unsigned, level :: 32-native-signed, internalFormat :: 32-native-signed, width :: 32-native-signed, height :: 32-native-signed, border :: 32-native-signed, format :: 32-native-unsigned, type :: 32-native-unsigned, pixels :: 32-native-unsigned>>)
 
   def texImage2D(target, level, internalFormat, width, height, border, format, type, pixels) do
@@ -3014,10 +3014,10 @@ defmodule :gl do
     cast(5269, <<target :: 32-native-unsigned, level :: 32-native-signed, internalFormat :: 32-native-signed, width :: 32-native-signed, height :: 32-native-signed, border :: 32-native-signed, format :: 32-native-unsigned, type :: 32-native-unsigned>>)
   end
 
-  @spec texImage2DMultisample(target, samples, internalformat, width, height, fixedsamplelocations) :: :ok when target: enum(), samples: integer(), internalformat: integer(), width: integer(), height: integer(), fixedsamplelocations: (0 | 1)
+  @spec texImage2DMultisample(target, samples, internalformat, width, height, fixedsamplelocations) :: :ok when target: enum(), samples: integer(), internalformat: integer(), width: integer(), height: integer(), fixedsamplelocations: 0 | 1
   def texImage2DMultisample(target, samples, internalformat, width, height, fixedsamplelocations), do: cast(5698, <<target :: 32-native-unsigned, samples :: 32-native-signed, internalformat :: 32-native-signed, width :: 32-native-signed, height :: 32-native-signed, fixedsamplelocations :: 8-native-unsigned>>)
 
-  @spec texImage3D(target, level, internalFormat, width, height, depth, border, format, type, pixels) :: :ok when target: enum(), level: integer(), internalFormat: integer(), width: integer(), height: integer(), depth: integer(), border: integer(), format: enum(), type: enum(), pixels: (offset() | mem())
+  @spec texImage3D(target, level, internalFormat, width, height, depth, border, format, type, pixels) :: :ok when target: enum(), level: integer(), internalFormat: integer(), width: integer(), height: integer(), depth: integer(), border: integer(), format: enum(), type: enum(), pixels: offset() | mem()
   def texImage3D(target, level, internalFormat, width, height, depth, border, format, type, pixels) when is_integer(pixels), do: cast(5319, <<target :: 32-native-unsigned, level :: 32-native-signed, internalFormat :: 32-native-signed, width :: 32-native-signed, height :: 32-native-signed, depth :: 32-native-signed, border :: 32-native-signed, format :: 32-native-unsigned, type :: 32-native-unsigned, pixels :: 32-native-unsigned>>)
 
   def texImage3D(target, level, internalFormat, width, height, depth, border, format, type, pixels) do
@@ -3025,7 +3025,7 @@ defmodule :gl do
     cast(5320, <<target :: 32-native-unsigned, level :: 32-native-signed, internalFormat :: 32-native-signed, width :: 32-native-signed, height :: 32-native-signed, depth :: 32-native-signed, border :: 32-native-signed, format :: 32-native-unsigned, type :: 32-native-unsigned>>)
   end
 
-  @spec texImage3DMultisample(target, samples, internalformat, width, height, depth, fixedsamplelocations) :: :ok when target: enum(), samples: integer(), internalformat: integer(), width: integer(), height: integer(), depth: integer(), fixedsamplelocations: (0 | 1)
+  @spec texImage3DMultisample(target, samples, internalformat, width, height, depth, fixedsamplelocations) :: :ok when target: enum(), samples: integer(), internalformat: integer(), width: integer(), height: integer(), depth: integer(), fixedsamplelocations: 0 | 1
   def texImage3DMultisample(target, samples, internalformat, width, height, depth, fixedsamplelocations), do: cast(5699, <<target :: 32-native-unsigned, samples :: 32-native-signed, internalformat :: 32-native-signed, width :: 32-native-signed, height :: 32-native-signed, depth :: 32-native-signed, fixedsamplelocations :: 8-native-unsigned>>)
 
   @spec texParameterIiv(target, pname, params) :: :ok when target: enum(), pname: enum(), params: tuple()
@@ -3071,7 +3071,7 @@ defmodule :gl do
   @spec texStorage3D(target, levels, internalformat, width, height, depth) :: :ok when target: enum(), levels: integer(), internalformat: enum(), width: integer(), height: integer(), depth: integer()
   def texStorage3D(target, levels, internalformat, width, height, depth), do: cast(5870, <<target :: 32-native-unsigned, levels :: 32-native-signed, internalformat :: 32-native-unsigned, width :: 32-native-signed, height :: 32-native-signed, depth :: 32-native-signed>>)
 
-  @spec texSubImage1D(target, level, xoffset, width, format, type, pixels) :: :ok when target: enum(), level: integer(), xoffset: integer(), width: integer(), format: enum(), type: enum(), pixels: (offset() | mem())
+  @spec texSubImage1D(target, level, xoffset, width, format, type, pixels) :: :ok when target: enum(), level: integer(), xoffset: integer(), width: integer(), format: enum(), type: enum(), pixels: offset() | mem()
   def texSubImage1D(target, level, xoffset, width, format, type, pixels) when is_integer(pixels), do: cast(5277, <<target :: 32-native-unsigned, level :: 32-native-signed, xoffset :: 32-native-signed, width :: 32-native-signed, format :: 32-native-unsigned, type :: 32-native-unsigned, pixels :: 32-native-unsigned>>)
 
   def texSubImage1D(target, level, xoffset, width, format, type, pixels) do
@@ -3079,7 +3079,7 @@ defmodule :gl do
     cast(5278, <<target :: 32-native-unsigned, level :: 32-native-signed, xoffset :: 32-native-signed, width :: 32-native-signed, format :: 32-native-unsigned, type :: 32-native-unsigned>>)
   end
 
-  @spec texSubImage2D(target, level, xoffset, yoffset, width, height, format, type, pixels) :: :ok when target: enum(), level: integer(), xoffset: integer(), yoffset: integer(), width: integer(), height: integer(), format: enum(), type: enum(), pixels: (offset() | mem())
+  @spec texSubImage2D(target, level, xoffset, yoffset, width, height, format, type, pixels) :: :ok when target: enum(), level: integer(), xoffset: integer(), yoffset: integer(), width: integer(), height: integer(), format: enum(), type: enum(), pixels: offset() | mem()
   def texSubImage2D(target, level, xoffset, yoffset, width, height, format, type, pixels) when is_integer(pixels), do: cast(5279, <<target :: 32-native-unsigned, level :: 32-native-signed, xoffset :: 32-native-signed, yoffset :: 32-native-signed, width :: 32-native-signed, height :: 32-native-signed, format :: 32-native-unsigned, type :: 32-native-unsigned, pixels :: 32-native-unsigned>>)
 
   def texSubImage2D(target, level, xoffset, yoffset, width, height, format, type, pixels) do
@@ -3087,7 +3087,7 @@ defmodule :gl do
     cast(5280, <<target :: 32-native-unsigned, level :: 32-native-signed, xoffset :: 32-native-signed, yoffset :: 32-native-signed, width :: 32-native-signed, height :: 32-native-signed, format :: 32-native-unsigned, type :: 32-native-unsigned>>)
   end
 
-  @spec texSubImage3D(target, level, xoffset, yoffset, zoffset, width, height, depth, format, type, pixels) :: :ok when target: enum(), level: integer(), xoffset: integer(), yoffset: integer(), zoffset: integer(), width: integer(), height: integer(), depth: integer(), format: enum(), type: enum(), pixels: (offset() | mem())
+  @spec texSubImage3D(target, level, xoffset, yoffset, zoffset, width, height, depth, format, type, pixels) :: :ok when target: enum(), level: integer(), xoffset: integer(), yoffset: integer(), zoffset: integer(), width: integer(), height: integer(), depth: integer(), format: enum(), type: enum(), pixels: offset() | mem()
   def texSubImage3D(target, level, xoffset, yoffset, zoffset, width, height, depth, format, type, pixels) when is_integer(pixels), do: cast(5321, <<target :: 32-native-unsigned, level :: 32-native-signed, xoffset :: 32-native-signed, yoffset :: 32-native-signed, zoffset :: 32-native-signed, width :: 32-native-signed, height :: 32-native-signed, depth :: 32-native-signed, format :: 32-native-unsigned, type :: 32-native-unsigned, pixels :: 32-native-unsigned>>)
 
   def texSubImage3D(target, level, xoffset, yoffset, zoffset, width, height, depth, format, type, pixels) do
@@ -3289,7 +3289,7 @@ defmodule :gl do
   @spec uniformBlockBinding(program, uniformBlockIndex, uniformBlockBinding) :: :ok when program: integer(), uniformBlockIndex: integer(), uniformBlockBinding: integer()
   def uniformBlockBinding(program, uniformBlockIndex, uniformBlockBinding), do: cast(5682, <<program :: 32-native-unsigned, uniformBlockIndex :: 32-native-unsigned, uniformBlockBinding :: 32-native-unsigned>>)
 
-  @spec uniformMatrix2dv(location, transpose, value) :: :ok when location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float()}]
+  @spec uniformMatrix2dv(location, transpose, value) :: :ok when location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float()}]
   def uniformMatrix2dv(location, transpose, value) do
     valueLen = length(value)
     cast(5739, <<location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, 0 :: 32, (for {v1, v2, v3, v4} <- value do
@@ -3297,7 +3297,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec uniformMatrix2fv(location, transpose, value) :: :ok when location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float()}]
+  @spec uniformMatrix2fv(location, transpose, value) :: :ok when location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float()}]
   def uniformMatrix2fv(location, transpose, value) do
     valueLen = length(value)
     cast(5492, <<location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, (for {v1, v2, v3, v4} <- value do
@@ -3305,7 +3305,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec uniformMatrix2x3dv(location, transpose, value) :: :ok when location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float()}]
+  @spec uniformMatrix2x3dv(location, transpose, value) :: :ok when location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float()}]
   def uniformMatrix2x3dv(location, transpose, value) do
     valueLen = length(value)
     cast(5742, <<location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, 0 :: 32, (for {v1, v2, v3, v4, v5, v6} <- value do
@@ -3313,7 +3313,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec uniformMatrix2x3fv(location, transpose, value) :: :ok when location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float()}]
+  @spec uniformMatrix2x3fv(location, transpose, value) :: :ok when location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float()}]
   def uniformMatrix2x3fv(location, transpose, value) do
     valueLen = length(value)
     cast(5521, <<location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, (for {v1, v2, v3, v4, v5, v6} <- value do
@@ -3321,7 +3321,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec uniformMatrix2x4dv(location, transpose, value) :: :ok when location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec uniformMatrix2x4dv(location, transpose, value) :: :ok when location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float()}]
   def uniformMatrix2x4dv(location, transpose, value) do
     valueLen = length(value)
     cast(5743, <<location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, 0 :: 32, (for {v1, v2, v3, v4, v5, v6, v7, v8} <- value do
@@ -3329,7 +3329,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec uniformMatrix2x4fv(location, transpose, value) :: :ok when location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec uniformMatrix2x4fv(location, transpose, value) :: :ok when location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float()}]
   def uniformMatrix2x4fv(location, transpose, value) do
     valueLen = length(value)
     cast(5523, <<location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, (for {v1, v2, v3, v4, v5, v6, v7, v8} <- value do
@@ -3337,7 +3337,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec uniformMatrix3dv(location, transpose, value) :: :ok when location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec uniformMatrix3dv(location, transpose, value) :: :ok when location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float(), float()}]
   def uniformMatrix3dv(location, transpose, value) do
     valueLen = length(value)
     cast(5740, <<location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, 0 :: 32, (for {v1, v2, v3, v4, v5, v6, v7, v8, v9} <- value do
@@ -3345,7 +3345,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec uniformMatrix3fv(location, transpose, value) :: :ok when location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec uniformMatrix3fv(location, transpose, value) :: :ok when location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float(), float()}]
   def uniformMatrix3fv(location, transpose, value) do
     valueLen = length(value)
     cast(5493, <<location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, (for {v1, v2, v3, v4, v5, v6, v7, v8, v9} <- value do
@@ -3353,7 +3353,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec uniformMatrix3x2dv(location, transpose, value) :: :ok when location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float()}]
+  @spec uniformMatrix3x2dv(location, transpose, value) :: :ok when location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float()}]
   def uniformMatrix3x2dv(location, transpose, value) do
     valueLen = length(value)
     cast(5744, <<location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, 0 :: 32, (for {v1, v2, v3, v4, v5, v6} <- value do
@@ -3361,7 +3361,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec uniformMatrix3x2fv(location, transpose, value) :: :ok when location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float()}]
+  @spec uniformMatrix3x2fv(location, transpose, value) :: :ok when location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float()}]
   def uniformMatrix3x2fv(location, transpose, value) do
     valueLen = length(value)
     cast(5522, <<location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, (for {v1, v2, v3, v4, v5, v6} <- value do
@@ -3369,7 +3369,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec uniformMatrix3x4dv(location, transpose, value) :: :ok when location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec uniformMatrix3x4dv(location, transpose, value) :: :ok when location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
   def uniformMatrix3x4dv(location, transpose, value) do
     valueLen = length(value)
     cast(5745, <<location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, 0 :: 32, (for {v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12} <- value do
@@ -3377,7 +3377,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec uniformMatrix3x4fv(location, transpose, value) :: :ok when location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec uniformMatrix3x4fv(location, transpose, value) :: :ok when location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
   def uniformMatrix3x4fv(location, transpose, value) do
     valueLen = length(value)
     cast(5525, <<location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, (for {v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12} <- value do
@@ -3385,7 +3385,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec uniformMatrix4dv(location, transpose, value) :: :ok when location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec uniformMatrix4dv(location, transpose, value) :: :ok when location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
   def uniformMatrix4dv(location, transpose, value) do
     valueLen = length(value)
     cast(5741, <<location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, 0 :: 32, (for {v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16} <- value do
@@ -3393,7 +3393,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec uniformMatrix4fv(location, transpose, value) :: :ok when location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec uniformMatrix4fv(location, transpose, value) :: :ok when location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
   def uniformMatrix4fv(location, transpose, value) do
     valueLen = length(value)
     cast(5494, <<location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, (for {v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16} <- value do
@@ -3401,7 +3401,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec uniformMatrix4x2dv(location, transpose, value) :: :ok when location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec uniformMatrix4x2dv(location, transpose, value) :: :ok when location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float()}]
   def uniformMatrix4x2dv(location, transpose, value) do
     valueLen = length(value)
     cast(5746, <<location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, 0 :: 32, (for {v1, v2, v3, v4, v5, v6, v7, v8} <- value do
@@ -3409,7 +3409,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec uniformMatrix4x2fv(location, transpose, value) :: :ok when location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec uniformMatrix4x2fv(location, transpose, value) :: :ok when location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float()}]
   def uniformMatrix4x2fv(location, transpose, value) do
     valueLen = length(value)
     cast(5524, <<location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, (for {v1, v2, v3, v4, v5, v6, v7, v8} <- value do
@@ -3417,7 +3417,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec uniformMatrix4x3dv(location, transpose, value) :: :ok when location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec uniformMatrix4x3dv(location, transpose, value) :: :ok when location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
   def uniformMatrix4x3dv(location, transpose, value) do
     valueLen = length(value)
     cast(5747, <<location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, 0 :: 32, (for {v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12} <- value do
@@ -3425,7 +3425,7 @@ defmodule :gl do
     end) :: binary>>)
   end
 
-  @spec uniformMatrix4x3fv(location, transpose, value) :: :ok when location: integer(), transpose: (0 | 1), value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
+  @spec uniformMatrix4x3fv(location, transpose, value) :: :ok when location: integer(), transpose: 0 | 1, value: [{float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float(), float()}]
   def uniformMatrix4x3fv(location, transpose, value) do
     valueLen = length(value)
     cast(5526, <<location :: 32-native-signed, transpose :: 8-native-unsigned, 0 :: 24, valueLen :: 32-native-unsigned, (for {v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12} <- value do
@@ -3702,7 +3702,7 @@ defmodule :gl do
   @spec vertexAttribI4usv(index, v) :: :ok when index: integer(), v: {integer(), integer(), integer(), integer()}
   def vertexAttribI4usv(index, {v1, v2, v3, v4}), do: cast(5557, <<index :: 32-native-unsigned, v1 :: 16-native-unsigned, v2 :: 16-native-unsigned, v3 :: 16-native-unsigned, v4 :: 16-native-unsigned>>)
 
-  @spec vertexAttribIPointer(index, size, type, stride, pointer) :: :ok when index: integer(), size: integer(), type: enum(), stride: integer(), pointer: (offset() | mem())
+  @spec vertexAttribIPointer(index, size, type, stride, pointer) :: :ok when index: integer(), size: integer(), type: enum(), stride: integer(), pointer: offset() | mem()
   def vertexAttribIPointer(index, size, type, stride, pointer) when is_integer(pointer), do: cast(5542, <<index :: 32-native-unsigned, size :: 32-native-signed, type :: 32-native-unsigned, stride :: 32-native-signed, pointer :: 32-native-unsigned>>)
 
   def vertexAttribIPointer(index, size, type, stride, pointer) do
@@ -3734,7 +3734,7 @@ defmodule :gl do
   @spec vertexAttribL4dv(index :: integer(), v) :: :ok when v: {x :: float(), y :: float(), z :: float(), w :: float()}
   def vertexAttribL4dv(index, {x, y, z, w}), do: vertexAttribL4d(index, x, y, z, w)
 
-  @spec vertexAttribLPointer(index, size, type, stride, pointer) :: :ok when index: integer(), size: integer(), type: enum(), stride: integer(), pointer: (offset() | mem())
+  @spec vertexAttribLPointer(index, size, type, stride, pointer) :: :ok when index: integer(), size: integer(), type: enum(), stride: integer(), pointer: offset() | mem()
   def vertexAttribLPointer(index, size, type, stride, pointer) when is_integer(pointer), do: cast(5841, <<index :: 32-native-unsigned, size :: 32-native-signed, type :: 32-native-unsigned, stride :: 32-native-signed, pointer :: 32-native-unsigned>>)
 
   def vertexAttribLPointer(index, size, type, stride, pointer) do
@@ -3742,7 +3742,7 @@ defmodule :gl do
     cast(5842, <<index :: 32-native-unsigned, size :: 32-native-signed, type :: 32-native-unsigned, stride :: 32-native-signed>>)
   end
 
-  @spec vertexAttribPointer(index, size, type, normalized, stride, pointer) :: :ok when index: integer(), size: integer(), type: enum(), normalized: (0 | 1), stride: integer(), pointer: (offset() | mem())
+  @spec vertexAttribPointer(index, size, type, normalized, stride, pointer) :: :ok when index: integer(), size: integer(), type: enum(), normalized: 0 | 1, stride: integer(), pointer: offset() | mem()
   def vertexAttribPointer(index, size, type, normalized, stride, pointer) when is_integer(pointer), do: cast(5519, <<index :: 32-native-unsigned, size :: 32-native-signed, type :: 32-native-unsigned, normalized :: 8-native-unsigned, 0 :: 24, stride :: 32-native-signed, pointer :: 32-native-unsigned>>)
 
   def vertexAttribPointer(index, size, type, normalized, stride, pointer) do
@@ -3753,7 +3753,7 @@ defmodule :gl do
   @spec vertexBlendARB(count) :: :ok when count: integer()
   def vertexBlendARB(count), do: cast(5604, <<count :: 32-native-signed>>)
 
-  @spec vertexPointer(size, type, stride, ptr) :: :ok when size: integer(), type: enum(), stride: integer(), ptr: (offset() | mem())
+  @spec vertexPointer(size, type, stride, ptr) :: :ok when size: integer(), type: enum(), stride: integer(), ptr: offset() | mem()
   def vertexPointer(size, type, stride, ptr) when is_integer(ptr), do: cast(5186, <<size :: 32-native-signed, type :: 32-native-unsigned, stride :: 32-native-signed, ptr :: 32-native-unsigned>>)
 
   def vertexPointer(size, type, stride, ptr) do

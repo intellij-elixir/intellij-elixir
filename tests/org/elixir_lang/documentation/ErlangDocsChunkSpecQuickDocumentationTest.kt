@@ -30,7 +30,10 @@ class ErlangDocsChunkSpecQuickDocumentationTest : QuickDocumentationTestCase() {
 
         val hover = quickDocumentationAtCaret().orEmpty()
 
-        assertTrue("Expected cons/2's spec, got: $hover", "@spec cons(" in hover)
+        assertTrue(
+            "Expected cons/2's spec, got: $hover",
+            "  @spec cons(item, q1 :: queue(item)) :: q2 :: queue(item) when item: var" in definition(hover)
+        )
     }
 
     override fun getTestDataPath(): String = "testData/org/elixir_lang/documentation/erlang_docs_chunk_spec_otp23"

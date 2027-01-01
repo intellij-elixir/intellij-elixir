@@ -93,15 +93,15 @@ defmodule :array do
 
   @typep array_indx :: non_neg_integer()
 
-  @typep array_opt :: ({:fixed, boolean()} | :fixed | {:default, type :: dynamic()} | {:size, n :: non_neg_integer()} | n :: non_neg_integer())
+  @typep array_opt :: {:fixed, boolean()} | :fixed | {:default, type :: dynamic()} | {:size, n :: non_neg_integer()} | (n :: non_neg_integer())
 
-  @typep array_opts :: (array_opt() | [array_opt()])
+  @typep array_opts :: array_opt() | [array_opt()]
 
   @typep cache :: leaf_tuple(dynamic())
 
-  @typep element_tuple(t) :: (leaf_tuple(t) | [] | {element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t)})
+  @typep element_tuple(t) :: leaf_tuple(t) | [] | {element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t), element_tuple(t)}
 
-  @typep elements(t) :: ([] | element_tuple(t))
+  @typep elements(t) :: [] | element_tuple(t)
 
   @typep indx_pair(type) :: {index :: array_indx(), type}
 
@@ -274,7 +274,7 @@ defmodule :array do
 
   See also `foldl/5`, `foldr/3`, `sparse_foldl/3`.
   """
-  @spec foldl(function, initialAcc :: a, array :: array(type)) :: a when function: (index :: array_indx(), value :: type, acc :: a -> a)
+  @spec foldl(function, initialAcc :: a, array :: array(type)) :: a when function: (index :: array_indx(), value :: type, acc :: a -> a), a: var
   def foldl(function, acc, array(size: n) = array) when is_integer(n), do: foldl(0, n - 1, function, acc, array)
 
   def foldl(_, _, _), do: :erlang.error(:badarg)
@@ -298,7 +298,7 @@ defmodule :array do
 
   See also `foldl/3`, `sparse_foldl/5`.
   """
-  @spec foldl(low, high, function, initialAcc :: a, array) :: a when low: array_indx(), high: array_indx(), function: (index :: array_indx(), value :: type, acc :: a -> a), array: array(type)
+  @spec foldl(low, high, function, initialAcc :: a, array) :: a when low: array_indx(), high: array_indx(), function: (index :: array_indx(), value :: type, acc :: a -> a), array: array(type), a: var
   def foldl(low, high, function, acc, array(size: n, zero: z, cache: c, cache_index: cI, elements: e, default: d, bits: s)) when is_integer(low) and low >= 0 and is_integer(high) and is_integer(n) and high < n and is_function(function, 3) and is_integer(z) and is_integer(cI) and is_integer(s) do
     cond do
       low <= high ->
@@ -322,7 +322,7 @@ defmodule :array do
 
   See also `foldr/5`, `foldl/3`, `sparse_foldr/3`.
   """
-  @spec foldr(function, initialAcc :: a, array :: array(type)) :: a when function: (index :: array_indx(), value :: type, acc :: a -> a)
+  @spec foldr(function, initialAcc :: a, array :: array(type)) :: a when function: (index :: array_indx(), value :: type, acc :: a -> a), a: var
   def foldr(function, acc, array(size: n) = array) when is_integer(n), do: foldr(0, n - 1, function, acc, array)
 
   def foldr(_, _, _), do: :erlang.error(:badarg)
@@ -338,7 +338,7 @@ defmodule :array do
 
   See also `foldr/3`, `foldl/5`.
   """
-  @spec foldr(low, high, function, initialAcc :: a, array :: array(type)) :: a when low: array_indx(), high: array_indx(), function: (index :: array_indx(), value :: type, acc :: a -> a)
+  @spec foldr(low, high, function, initialAcc :: a, array :: array(type)) :: a when low: array_indx(), high: array_indx(), function: (index :: array_indx(), value :: type, acc :: a -> a), a: var
   def foldr(low, high, function, acc, array(size: n, zero: z, cache: c, cache_index: cI, elements: e, default: d, bits: s)) when is_integer(low) and low >= 0 and is_integer(high) and is_function(function, 3) and is_integer(n) and high < n and is_integer(z) and is_integer(cI) and is_integer(s) do
     cond do
       low <= high ->
@@ -354,7 +354,7 @@ defmodule :array do
   @doc ~S"""
   Equivalent to [`from(Fun, State, undefined)`](`from/3`).
   """
-  @spec from(function, state :: term()) :: array(type) when function: (state0 :: term() -> ({type, state1 :: term()} | :done))
+  @spec from(function, state :: term()) :: array(type) when function: (state0 :: term() -> {type, state1 :: term()} | :done)
   def from(fun, state), do: from(fun, state, :undefined)
 
   @doc ~S"""
@@ -392,7 +392,7 @@ defmodule :array do
 
   See also `new/2`, `from_list/1`, `foldl/3`.
   """
-  @spec from(function, state :: term(), default :: term()) :: array(type) when function: (state0 :: term() -> ({type, state1 :: term()} | :done))
+  @spec from(function, state :: term(), default :: term()) :: array(type) when function: (state0 :: term() -> {type, state1 :: term()} | :done)
   def from(fun, st0, default) when is_function(fun, 1) do
     vS = fun.(st0)
     {e, n, s0} = from_fun_1(1 <<< 4, default, fun, vS, 0, [], [])
@@ -583,7 +583,7 @@ defmodule :array do
 
   See also `mapfoldl/3`, `sparse_map/2`.
   """
-  @spec map(function, array :: array(type1)) :: array((type1 | type2)) when function: (index :: array_indx(), type1 -> type2)
+  @spec map(function, array :: array(type1)) :: array(type1 | type2) when function: (index :: array_indx(), type1 -> type2)
   def map(function, array) when is_function(function, 2) do
     {array1, _} = mapfoldl(fn i, v, _ ->
         {function.(i, v), []}
@@ -615,7 +615,7 @@ defmodule :array do
 
   See also `mapfoldl/5`, `foldl/3`, `map/2`, `sparse_mapfoldl/3`.
   """
-  @spec mapfoldl(function, initialAcc :: a, array :: array(type)) :: {array(type), a} when function: (index :: array_indx(), value :: type, acc :: a -> {type, a})
+  @spec mapfoldl(function, initialAcc :: a, array :: array(type)) :: {array(type), a} when function: (index :: array_indx(), value :: type, acc :: a -> {type, a}), a: var
   def mapfoldl(function, acc, array(size: n) = array) when is_integer(n), do: mapfoldl(0, n - 1, function, acc, array)
 
   def mapfoldl(_, _, _), do: :erlang.error(:badarg)
@@ -631,7 +631,7 @@ defmodule :array do
 
   See also `mapfoldl/3`, `sparse_mapfoldl/5`.
   """
-  @spec mapfoldl(low, high, function, initialAcc :: a, array :: array(type)) :: {array(type), a} when low: array_indx(), high: array_indx(), function: (index :: array_indx(), value :: type, acc :: a -> {type, a})
+  @spec mapfoldl(low, high, function, initialAcc :: a, array :: array(type)) :: {array(type), a} when low: array_indx(), high: array_indx(), function: (index :: array_indx(), value :: type, acc :: a -> {type, a}), a: var
   def mapfoldl(low, high, function, acc, array(size: n, zero: z, cache: c, cache_index: cI, elements: e, default: d, bits: s) = array) when is_integer(low) and low >= 0 and is_integer(high) and is_function(function, 3) and is_integer(n) and high < n and is_integer(z) and is_integer(cI) and is_integer(s) do
     cond do
       low <= high ->
@@ -657,7 +657,7 @@ defmodule :array do
 
   See also `mapfoldr/5`, `foldr/3`, `map/2`, `sparse_mapfoldr/3`.
   """
-  @spec mapfoldr(function, initialAcc :: a, array :: array(type)) :: {array(type), a} when function: (index :: array_indx(), value :: type, acc :: a -> {type, a})
+  @spec mapfoldr(function, initialAcc :: a, array :: array(type)) :: {array(type), a} when function: (index :: array_indx(), value :: type, acc :: a -> {type, a}), a: var
   def mapfoldr(function, acc, array(size: n) = array) when is_integer(n), do: mapfoldr(0, n - 1, function, acc, array)
 
   def mapfoldr(_, _, _), do: :erlang.error(:badarg)
@@ -672,7 +672,7 @@ defmodule :array do
 
   See also `mapfoldr/3`, `mapfoldl/5`, `sparse_mapfoldr/5`.
   """
-  @spec mapfoldr(low, high, function, initialAcc :: a, array :: array(type)) :: {array(type), a} when low: array_indx(), high: array_indx(), function: (index :: array_indx(), value :: type, acc :: a -> {type, a})
+  @spec mapfoldr(low, high, function, initialAcc :: a, array :: array(type)) :: {array(type), a} when low: array_indx(), high: array_indx(), function: (index :: array_indx(), value :: type, acc :: a -> {type, a}), a: var
   def mapfoldr(low, high, function, acc, array(size: n, zero: z, cache: c, cache_index: cI, elements: e, default: d, bits: s) = array) when is_integer(low) and low >= 0 and is_integer(high) and is_function(function, 3) and is_integer(n) and high < n and is_integer(z) and is_integer(cI) and is_integer(s) do
     cond do
       low <= high ->
@@ -1108,7 +1108,7 @@ defmodule :array do
 
   See also `sparse_foldl/5`, `foldl/3`.
   """
-  @spec sparse_foldl(function, initialAcc :: a, array :: array(type)) :: a when function: (index :: array_indx(), value :: type, acc :: a -> a)
+  @spec sparse_foldl(function, initialAcc :: a, array :: array(type)) :: a when function: (index :: array_indx(), value :: type, acc :: a -> a), a: var
   def sparse_foldl(function, acc, array(size: n) = array) when is_integer(n), do: sparse_foldl(0, n - 1, function, acc, array)
 
   def sparse_foldl(_, _, _), do: :erlang.error(:badarg)
@@ -1123,7 +1123,7 @@ defmodule :array do
 
   See also `sparse_foldl/3`, `foldl/5`.
   """
-  @spec sparse_foldl(low :: array_indx(), high :: array_indx(), function, initialAcc :: a, array :: array(type)) :: a when function: (index :: array_indx(), value :: type, acc :: a -> a)
+  @spec sparse_foldl(low :: array_indx(), high :: array_indx(), function, initialAcc :: a, array :: array(type)) :: a when function: (index :: array_indx(), value :: type, acc :: a -> a), a: var
   def sparse_foldl(low, high, function, initialAcc, array(default: d) = array) when is_function(function, 3) do
     skip = fn _I, v, a when v === d ->
         a
@@ -1146,7 +1146,7 @@ defmodule :array do
 
   See also `sparse_foldr/5`, `foldr/3`, `sparse_foldl/3`.
   """
-  @spec sparse_foldr(function, initialAcc :: a, array :: array(type)) :: a when function: (index :: array_indx(), value :: type, acc :: a -> a)
+  @spec sparse_foldr(function, initialAcc :: a, array :: array(type)) :: a when function: (index :: array_indx(), value :: type, acc :: a -> a), a: var
   def sparse_foldr(function, acc, array(size: n) = array) when is_integer(n), do: sparse_foldr(0, n - 1, function, acc, array)
 
   def sparse_foldr(_, _, _), do: :erlang.error(:badarg)
@@ -1161,7 +1161,7 @@ defmodule :array do
 
   See also `sparse_foldr/3`, `foldr/5`.
   """
-  @spec sparse_foldr(low :: array_indx(), high :: array_indx(), function, initialAcc :: a, array :: array(type)) :: a when function: (index :: array_indx(), value :: type, acc :: a -> a)
+  @spec sparse_foldr(low :: array_indx(), high :: array_indx(), function, initialAcc :: a, array :: array(type)) :: a when function: (index :: array_indx(), value :: type, acc :: a -> a), a: var
   def sparse_foldr(low, high, function, initialAcc, array(default: d) = array) when is_function(function, 3) do
     skip = fn _I, v, a when v === d ->
         a
@@ -1183,7 +1183,7 @@ defmodule :array do
 
   See also `map/2`.
   """
-  @spec sparse_map(function, array :: array(type1)) :: array((type1 | type2)) when function: (index :: array_indx(), type1 -> type2)
+  @spec sparse_map(function, array :: array(type1)) :: array(type1 | type2) when function: (index :: array_indx(), type1 -> type2)
   def sparse_map(function, array) when is_function(function, 2) do
     {array1, _} = sparse_mapfoldl(fn i, v, _ ->
         {function.(i, v), []}
@@ -1198,7 +1198,7 @@ defmodule :array do
 
   See also `sparse_mapfoldl/5`, `sparse_mapfoldr/3`.
   """
-  @spec sparse_mapfoldl(function, initialAcc :: a, array) :: {arrayRes, a} when array: array(type1), function: (index :: array_indx(), value :: type1, acc :: a -> {type2, a}), arrayRes: array((type1 | type2))
+  @spec sparse_mapfoldl(function, initialAcc :: a, array) :: {arrayRes, a} when array: array(type1), function: (index :: array_indx(), value :: type1, acc :: a -> {type2, a}), arrayRes: array(type1 | type2), a: var
   def sparse_mapfoldl(function, acc, array(size: n) = array) when is_integer(n), do: sparse_mapfoldl(0, n - 1, function, acc, array)
 
   def sparse_mapfoldl(_, _, _), do: :erlang.error(:badarg)
@@ -1208,7 +1208,7 @@ defmodule :array do
 
   See also `sparse_mapfoldl/3`, `sparse_mapfoldr/5`.
   """
-  @spec sparse_mapfoldl(low, high, function, initialAcc :: a, array) :: {arrayRes, a} when low: array_indx(), high: array_indx(), function: (index :: array_indx(), value :: type1, acc :: a -> {type2, a}), array: array(type1), arrayRes: array((type1 | type2))
+  @spec sparse_mapfoldl(low, high, function, initialAcc :: a, array) :: {arrayRes, a} when low: array_indx(), high: array_indx(), function: (index :: array_indx(), value :: type1, acc :: a -> {type2, a}), array: array(type1), arrayRes: array(type1 | type2), a: var
   def sparse_mapfoldl(low, high, function, acc, array(size: n, zero: z, cache: c, cache_index: cI, elements: e, default: d, bits: s) = array) when is_integer(low) and low >= 0 and is_integer(high) and is_function(function, 3) and is_integer(n) and high < n and is_integer(z) and is_integer(cI) and is_integer(s) do
     cond do
       low <= high ->
@@ -1228,7 +1228,7 @@ defmodule :array do
 
   See also `sparse_mapfoldr/5`, `sparse_mapfoldl/3`.
   """
-  @spec sparse_mapfoldr(function, initialAcc :: a, array) :: {arrayRes, a} when array: array(type1), function: (index :: array_indx(), value :: type1, acc :: a -> {type2, a}), arrayRes: array((type1 | type2))
+  @spec sparse_mapfoldr(function, initialAcc :: a, array) :: {arrayRes, a} when array: array(type1), function: (index :: array_indx(), value :: type1, acc :: a -> {type2, a}), arrayRes: array(type1 | type2), a: var
   def sparse_mapfoldr(function, acc, array(size: n) = array) when is_integer(n), do: sparse_mapfoldr(0, n - 1, function, acc, array)
 
   def sparse_mapfoldr(_, _, _), do: :erlang.error(:badarg)
@@ -1238,7 +1238,7 @@ defmodule :array do
 
   See also `sparse_mapfoldr/3`, `sparse_mapfoldl/5`.
   """
-  @spec sparse_mapfoldr(low, high, function, initialAcc :: a, array) :: {arrayRes, a} when low: array_indx(), high: array_indx(), function: (index :: array_indx(), value :: type1, acc :: a -> {type2, a}), array: array(type1), arrayRes: array((type1 | type2))
+  @spec sparse_mapfoldr(low, high, function, initialAcc :: a, array) :: {arrayRes, a} when low: array_indx(), high: array_indx(), function: (index :: array_indx(), value :: type1, acc :: a -> {type2, a}), array: array(type1), arrayRes: array(type1 | type2), a: var
   def sparse_mapfoldr(low, high, function, acc, array(size: n, zero: z, cache: c, cache_index: cI, elements: e, default: d, bits: s) = array) when is_integer(low) and low >= 0 and is_integer(high) and is_function(function, 3) and is_integer(n) and high < n and is_integer(z) and is_integer(cI) and is_integer(s) do
     cond do
       low <= high ->
@@ -1374,7 +1374,7 @@ defmodule :array do
   end
 
   @doc false
-  @spec upgrade(oldArray :: (tuple() | array())) :: array()
+  @spec upgrade(oldArray :: tuple() | array()) :: array()
   def upgrade(a = array()), do: a
 
   def upgrade({:array, size, max, def, es}) do
@@ -1519,7 +1519,7 @@ defmodule :array do
 
   defp foldl_2(low, _High, ix, s, e, d, f, a, hRem), do: foldl_1(0, hRem, ix, s - 4, element(low + 1, e), d, f, a)
 
-  @spec foldl_3(array_indx(), array_indx(), array_indx(), tuple(), (array_indx(), any(), a -> a), a) :: a
+  @spec foldl_3(array_indx(), array_indx(), array_indx(), tuple(), (array_indx(), any(), a -> a), a) :: a when a: var
   defp foldl_3(low, high, ix, e, f, a) when low <= high, do: foldl_3(low + 1, high, ix + 1, e, f, f.(ix, element(low + 1, e), a))
 
   defp foldl_3(_Low, _High, _Ix, _E, _F, a), do: a

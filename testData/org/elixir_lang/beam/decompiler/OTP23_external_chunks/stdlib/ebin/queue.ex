@@ -38,7 +38,7 @@ defmodule :queue do
   @doc ~S"""
   Inserts `Item` at the head of queue `Q1`. Returns the new queue `Q2`.
   """
-  @spec cons(item, q1 :: queue(item)) :: q2 :: queue(item)
+  @spec cons(item, q1 :: queue(item)) :: q2 :: queue(item) when item: var
   def cons(x, q), do: in_r(x, q)
 
   @doc ~S"""
@@ -46,7 +46,7 @@ defmodule :queue do
 
   Fails with reason `empty` if `Q` is empty.
   """
-  @spec daeh(q :: queue(item)) :: item
+  @spec daeh(q :: queue(item)) :: item when item: var
   def daeh(q), do: get_r(q)
 
   @doc ~S"""
@@ -98,7 +98,7 @@ defmodule :queue do
 
   So, `Fun(Item)` returning `[Item]` is thereby semantically equivalent to returning `true`, just as returning `[]` is semantically equivalent to returning `false`. But returning a list builds more garbage than returning an atom.
   """
-  @spec filter(fun, q1 :: queue(item)) :: q2 :: queue(item) when fun: (item -> (boolean() | [item]))
+  @spec filter(fun, q1 :: queue(item)) :: q2 :: queue(item) when fun: (item -> boolean() | [item])
   def filter(fun, {r0, f0}) when is_function(fun, 1) and is_list(r0) and is_list(f0) do
     f = filter_f(fun, f0)
     r = filter_r(fun, r0)
@@ -127,7 +127,7 @@ defmodule :queue do
 
   Fails with reason `empty` if `Q` is empty.
   """
-  @spec get(q :: queue(item)) :: item
+  @spec get(q :: queue(item)) :: item when item: var
   def get({[], []} = q), do: :erlang.error(:empty, [q])
 
   def get({r, f}) when is_list(r) and is_list(f), do: get(r, f)
@@ -139,7 +139,7 @@ defmodule :queue do
 
   Fails with reason `empty` if `Q` is empty.
   """
-  @spec get_r(q :: queue(item)) :: item
+  @spec get_r(q :: queue(item)) :: item when item: var
   def get_r({[], []} = q), do: :erlang.error(:empty, [q])
 
   def get_r({[h | _], f}) when is_list(f), do: h
@@ -155,7 +155,7 @@ defmodule :queue do
 
   Fails with reason `empty` if `Q` is empty.
   """
-  @spec head(q :: queue(item)) :: item
+  @spec head(q :: queue(item)) :: item when item: var
   def head({[], []} = q), do: :erlang.error(:empty, [q])
 
   def head({r, f}) when is_list(r) and is_list(f), do: get(r, f)
@@ -165,7 +165,7 @@ defmodule :queue do
   @doc ~S"""
   Inserts `Item` at the rear of queue `Q1`. Returns the resulting queue `Q2`.
   """
-  @spec unquote(:in)(item, q1 :: queue(item)) :: q2 :: queue(item)
+  @spec item in (q1 :: queue(item)) :: q2 :: queue(item) when item: var
   def unquote(:in)(x, {[_] = erlangVariableIn, []}), do: {[x], erlangVariableIn}
 
   def unquote(:in)(x, {erlangVariableIn, out}) when is_list(erlangVariableIn) and is_list(out), do: {[x | erlangVariableIn], out}
@@ -175,7 +175,7 @@ defmodule :queue do
   @doc ~S"""
   Inserts `Item` at the front of queue `Q1`. Returns the resulting queue `Q2`.
   """
-  @spec in_r(item, q1 :: queue(item)) :: q2 :: queue(item)
+  @spec in_r(item, q1 :: queue(item)) :: q2 :: queue(item) when item: var
   def in_r(x, {[], [_] = f}), do: {f, [x]}
 
   def in_r(x, {r, f}) when is_list(r) and is_list(f), do: {r, [x | f]}
@@ -240,7 +240,7 @@ defmodule :queue do
 
   Fails with reason `empty` if `Q` is empty.
   """
-  @spec last(q :: queue(item)) :: item
+  @spec last(q :: queue(item)) :: item when item: var
   def last(q), do: get_r(q)
 
   @doc ~S"""
@@ -262,7 +262,7 @@ defmodule :queue do
   @doc ~S"""
   Returns `true` if `Item` matches some element in `Q`, otherwise `false`.
   """
-  @spec member(item, q :: queue(item)) :: boolean()
+  @spec member(item, q :: queue(item)) :: boolean() when item: var
   def member(x, {r, f}) when is_list(r) and is_list(f), do: :lists.member(x, r) or :lists.member(x, f)
 
   def member(x, q), do: :erlang.error(:badarg, [x, q])
@@ -284,7 +284,7 @@ defmodule :queue do
   @doc ~S"""
   Removes the item at the front of queue `Q1`. Returns tuple `{{value, Item}, Q2}`, where `Item` is the item removed and `Q2` is the resulting queue. If `Q1` is empty, tuple `{empty, Q1}` is returned.
   """
-  @spec out(q1 :: queue(item)) :: ({{:value, item}, q2 :: queue(item)} | {:empty, q1 :: queue(item)})
+  @spec out(q1 :: queue(item)) :: {{:value, item}, q2 :: queue(item)} | {:empty, q1 :: queue(item)} when item: var
   def out({[], []} = q), do: {:empty, q}
 
   def out({[v], []}), do: {{:value, v}, {[], []}}
@@ -303,7 +303,7 @@ defmodule :queue do
   @doc ~S"""
   Removes the item at the rear of queue `Q1`. Returns tuple `{{value, Item}, Q2}`, where `Item` is the item removed and `Q2` is the new queue. If `Q1` is empty, tuple `{empty, Q1}` is returned.
   """
-  @spec out_r(q1 :: queue(item)) :: ({{:value, item}, q2 :: queue(item)} | {:empty, q1 :: queue(item)})
+  @spec out_r(q1 :: queue(item)) :: {{:value, item}, q2 :: queue(item)} | {:empty, q1 :: queue(item)} when item: var
   def out_r({[], []} = q), do: {:empty, q}
 
   def out_r({[], [v]}), do: {{:value, v}, {[], []}}
@@ -322,7 +322,7 @@ defmodule :queue do
   @doc ~S"""
   Returns tuple `{value, Item}`, where `Item` is the front item of `Q`, or `empty` if `Q` is empty.
   """
-  @spec peek(q :: queue(item)) :: (:empty | {:value, item})
+  @spec peek(q :: queue(item)) :: :empty | {:value, item} when item: var
   def peek({[], []}), do: :empty
 
   def peek({r, [h | _]}) when is_list(r), do: {:value, h}
@@ -336,7 +336,7 @@ defmodule :queue do
   @doc ~S"""
   Returns tuple `{value, Item}`, where `Item` is the rear item of `Q`, or `empty` if `Q` is empty.
   """
-  @spec peek_r(q :: queue(item)) :: (:empty | {:value, item})
+  @spec peek_r(q :: queue(item)) :: :empty | {:value, item} when item: var
   def peek_r({[], []}), do: :empty
 
   def peek_r({[h | _], f}) when is_list(f), do: {:value, h}
@@ -358,7 +358,7 @@ defmodule :queue do
   @doc ~S"""
   Inserts `Item` as the tail item of queue `Q1`. Returns the new queue `Q2`.
   """
-  @spec snoc(q1 :: queue(item), item) :: q2 :: queue(item)
+  @spec snoc(q1 :: queue(item), item) :: q2 :: queue(item) when item: var
   def snoc(q, x), do: apply(__MODULE__, :in, [x, q])
 
   @doc ~S"""
@@ -403,7 +403,7 @@ defmodule :queue do
   @doc ~S"""
   Returns a list of the items in the queue in the same order; the front item of the queue becomes the head of the list.
   """
-  @spec to_list(q :: queue(item)) :: [item]
+  @spec to_list(q :: queue(item)) :: [item] when item: var
   def to_list({erlangVariableIn, out}) when is_list(erlangVariableIn) and is_list(out), do: out ++ :lists.reverse(erlangVariableIn, [])
 
   def to_list(q), do: :erlang.error(:badarg, [q])
@@ -437,7 +437,7 @@ defmodule :queue do
     end
   end
 
-  @spec get([], []) :: term()
+  @spec get(list(), list()) :: term()
   defp get(r, [h | _]) when is_list(r), do: h
 
   defp get([h], []), do: h

@@ -3,7 +3,7 @@ defmodule :idna do
 
   # Private Types
 
-  @typep idna_flags :: [({:uts46, boolean()} | {:std3_rules, boolean()} | {:transitional, boolean()})]
+  @typep idna_flags :: [uts46: boolean(), std3_rules: boolean(), transitional: boolean()]
 
   # Functions
 

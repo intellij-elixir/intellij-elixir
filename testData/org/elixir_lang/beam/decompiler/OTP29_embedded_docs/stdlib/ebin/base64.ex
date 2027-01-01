@@ -11,7 +11,7 @@ defmodule :base64 do
   Base 64 Encoding alphabet, see
   [RFC 4648](https://datatracker.ietf.org/doc/html/rfc4648).
   """
-  @typep base64_alphabet :: (?A..?Z | ?a..?z | ?0..?9 | ?+ | ?/ | ?- | ?_ | ?=)
+  @typep base64_alphabet :: 65..90 | 97..122 | 48..57 | 43 | 47 | 45 | 95 | 61
 
   @typedoc ~S"""
   Base 64 encoded binary.
@@ -25,7 +25,7 @@ defmodule :base64 do
   [4](https://datatracker.ietf.org/doc/html/rfc4648#section-4) and
   [5](https://datatracker.ietf.org/doc/html/rfc4648#section-5).
   """
-  @typep base64_mode :: (:standard | :urlsafe)
+  @typep base64_mode :: :standard | :urlsafe
 
   @typedoc ~S"""
   Base 64 encoded string.
@@ -92,7 +92,7 @@ defmodule :base64 do
 
   # Functions
 
-  @spec decode(base64) :: data when base64: (base64_string() | base64_binary()), data: binary()
+  @spec decode(base64) :: data when base64: base64_string() | base64_binary(), data: binary()
   def decode(base64), do: decode(base64, %{})
 
   @doc ~S"""
@@ -114,12 +114,12 @@ defmodule :base64 do
   <<1,2,3,4>>
   ```
   """
-  @spec decode(base64, options) :: data when base64: (base64_string() | base64_binary()), options: decode_options(), data: binary()
+  @spec decode(base64, options) :: data when base64: base64_string() | base64_binary(), options: decode_options(), data: binary()
   def decode(bin, options) when is_binary(bin), do: decode_binary(get_decoding_offset(options), get_padding(options), bin, <<>>)
 
   def decode(list, options) when is_list(list), do: decode_list(get_decoding_offset(options), get_padding(options), list, <<>>)
 
-  @spec decode_to_string(base64) :: dataString when base64: (base64_string() | base64_binary()), dataString: byte_string()
+  @spec decode_to_string(base64) :: dataString when base64: base64_string() | base64_binary(), dataString: byte_string()
   def decode_to_string(base64), do: decode_to_string(base64, %{})
 
   @doc ~S"""
@@ -135,12 +135,12 @@ defmodule :base64 do
   "ÿ"
   ```
   """
-  @spec decode_to_string(base64, options) :: dataString when base64: (base64_string() | base64_binary()), options: decode_options(), dataString: byte_string()
+  @spec decode_to_string(base64, options) :: dataString when base64: base64_string() | base64_binary(), options: decode_options(), dataString: byte_string()
   def decode_to_string(bin, options) when is_binary(bin), do: decode_to_string(binary_to_list(bin), options)
 
   def decode_to_string(list, options) when is_list(list), do: decode_list_to_string(get_decoding_offset(options), get_padding(options), list)
 
-  @spec encode(data) :: base64 when data: (byte_string() | binary()), base64: base64_binary()
+  @spec encode(data) :: base64 when data: byte_string() | binary(), base64: base64_binary()
   def encode(data), do: encode(data, %{})
 
   @doc ~S"""
@@ -162,12 +162,12 @@ defmodule :base64 do
   <<"_w==">>
   ```
   """
-  @spec encode(data, options) :: base64 when data: (byte_string() | binary()), options: encode_options(), base64: base64_binary()
+  @spec encode(data, options) :: base64 when data: byte_string() | binary(), options: encode_options(), base64: base64_binary()
   def encode(bin, options) when is_binary(bin) and is_map(options), do: encode_binary(get_encoding_offset(options), get_padding(options), bin, <<>>)
 
   def encode(list, options) when is_list(list), do: encode_list(get_encoding_offset(options), get_padding(options), list, <<>>)
 
-  @spec encode_to_string(data) :: base64String when data: (byte_string() | binary()), base64String: base64_string()
+  @spec encode_to_string(data) :: base64String when data: byte_string() | binary(), base64String: base64_string()
   def encode_to_string(data), do: encode_to_string(data, %{})
 
   @doc ~S"""
@@ -186,7 +186,7 @@ defmodule :base64 do
   "_w=="
   ```
   """
-  @spec encode_to_string(data, options) :: base64String when data: (byte_string() | binary()), options: encode_options(), base64String: base64_string()
+  @spec encode_to_string(data, options) :: base64String when data: byte_string() | binary(), options: encode_options(), base64String: base64_string()
   def encode_to_string(bin, options) when is_binary(bin) and is_map(options), do: encode_to_string(binary_to_list(bin), options)
 
   def encode_to_string(list, options) when is_list(list) and is_map(options), do: encode_list_to_string(get_encoding_offset(options), get_padding(options), list)
@@ -196,7 +196,7 @@ defmodule :base64 do
 
   def format_error(_, _), do: %{}
 
-  @spec mime_decode(base64) :: data when base64: (base64_string() | base64_binary()), data: binary()
+  @spec mime_decode(base64) :: data when base64: base64_string() | base64_binary(), data: binary()
   def mime_decode(base64), do: mime_decode(base64, %{})
 
   @doc ~S"""
@@ -218,12 +218,12 @@ defmodule :base64 do
   <<1,2,3,4>>
   ```
   """
-  @spec mime_decode(base64, options) :: data when base64: (base64_string() | base64_binary()), options: decode_options(), data: binary()
+  @spec mime_decode(base64, options) :: data when base64: base64_string() | base64_binary(), options: decode_options(), data: binary()
   def mime_decode(bin, options) when is_binary(bin), do: mime_decode_binary(get_decoding_offset(options), get_padding(options), bin, <<>>)
 
   def mime_decode(list, options) when is_list(list), do: mime_decode_list(get_decoding_offset(options), get_padding(options), list, <<>>)
 
-  @spec mime_decode_to_string(base64) :: dataString when base64: (base64_string() | base64_binary()), dataString: byte_string()
+  @spec mime_decode_to_string(base64) :: dataString when base64: base64_string() | base64_binary(), dataString: byte_string()
   def mime_decode_to_string(base64), do: mime_decode_to_string(base64, %{})
 
   @doc ~S"""
@@ -241,7 +241,7 @@ defmodule :base64 do
   "ý"
   ```
   """
-  @spec mime_decode_to_string(base64, options) :: dataString when base64: (base64_string() | base64_binary()), options: decode_options(), dataString: byte_string()
+  @spec mime_decode_to_string(base64, options) :: dataString when base64: base64_string() | base64_binary(), options: decode_options(), dataString: byte_string()
   def mime_decode_to_string(bin, options) when is_binary(bin), do: mime_decode_to_string(binary_to_list(bin), options)
 
   def mime_decode_to_string(list, options) when is_list(list), do: mime_decode_list_to_string(get_decoding_offset(options), get_padding(options), list)

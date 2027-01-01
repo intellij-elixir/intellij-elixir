@@ -172,7 +172,7 @@ defmodule :inet_db do
 
   def gethostname(), do: db_get(:hostname)
 
-  @spec handle_call(term(), {pid(), term()}, state()) :: ({:reply, term(), state()} | {:stop, :normal, :ok, state()})
+  @spec handle_call(term(), {pid(), term()}, state()) :: {:reply, term(), state()} | {:stop, :normal, :ok, state()}
   def handle_call(request, from, state(db: db) = state) do
     case request do
       {:load_hosts_file, iPNmAs} when is_list(iPNmAs) ->

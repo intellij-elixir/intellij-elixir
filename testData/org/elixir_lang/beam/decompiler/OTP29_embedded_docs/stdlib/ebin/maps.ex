@@ -29,7 +29,7 @@ defmodule :maps do
   - [`maps:map/2`](`map/2`)
   - [`maps:to_list/1`](`to_list/1`)
   """
-  @opaque iterator(key, value) :: ({key, value, iterator(key, value)} | :none | nonempty_improper_list(integer(), %{optional(key) => value}) | nonempty_improper_list([key], %{optional(key) => value}))
+  @opaque iterator(key, value) :: {key, value, iterator(key, value)} | :none | nonempty_improper_list(integer(), %{optional(key) => value}) | nonempty_improper_list([key], %{optional(key) => value})
 
   @typedoc ~S"""
   Key-based iterator order option that can be one of `undefined` (default for
@@ -41,7 +41,7 @@ defmodule :maps do
   The [Expressions section](`e:system:expressions.md#term-comparisons`) contains
   descriptions of how terms are ordered.
   """
-  @type iterator_order(key) :: (:undefined | :ordered | :reversed | (a :: key, b :: key -> boolean()))
+  @type iterator_order(key) :: :undefined | :ordered | :reversed | (a :: key, b :: key -> boolean())
 
   @type iterator_order :: iterator_order(term())
 
@@ -66,7 +66,7 @@ defmodule :maps do
   #{a => 2}
   ```
   """
-  @spec filter(pred, mapOrIter) :: map when pred: (key, value -> boolean()), mapOrIter: (%{optional(key) => value} | iterator(key, value)), map: %{optional(key) => value}
+  @spec filter(pred, mapOrIter) :: map when pred: (key, value -> boolean()), mapOrIter: %{optional(key) => value} | iterator(key, value), map: %{optional(key) => value}
   def filter(pred, map) when is_map(map) and is_function(pred, 2), do: :maps.from_list(filter_1(pred, next(iterator(map)), :undefined))
 
   def filter(pred, iter) when is_function(pred, 2) do
@@ -110,7 +110,7 @@ defmodule :maps do
   #{k1 => 2,"k2" => 2}
   ```
   """
-  @spec filtermap(fun, mapOrIter) :: map when fun: (key, value1 -> (boolean() | {true, value2})), mapOrIter: (%{optional(key) => value1} | iterator(key, value1)), map: %{optional(key) => (value1 | value2)}
+  @spec filtermap(fun, mapOrIter) :: map when fun: (key, value1 -> boolean() | {true, value2}), mapOrIter: %{optional(key) => value1} | iterator(key, value1), map: %{optional(key) => value1 | value2}
   def filtermap(fun, map) when is_map(map) and is_function(fun, 2), do: :maps.from_list(filtermap_1(fun, next(iterator(map)), :undefined))
 
   def filtermap(fun, iter) when is_function(fun, 2) do
@@ -143,7 +143,7 @@ defmodule :maps do
   {ok,42}
   ```
   """
-  @spec find(key, map) :: ({:ok, value} | :error) when map: %{optional(key) => value, optional(any()) => any()}
+  @spec find(key, map) :: {:ok, value} | :error when map: %{optional(key) => value, optional(any()) => any()}, key: var, value: var
   def find(_, _), do: :erlang.nif_error(:undef)
 
   @doc ~S"""
@@ -171,7 +171,7 @@ defmodule :maps do
   6
   ```
   """
-  @spec fold(fun, init, mapOrIter) :: acc when fun: (key, value, accIn -> accOut), init: term(), acc: accOut, accIn: (init | accOut), mapOrIter: (%{optional(key) => value} | iterator(key, value))
+  @spec fold(fun, init, mapOrIter) :: acc when fun: (key, value, accIn -> accOut), init: term(), acc: accOut, accIn: init | accOut, mapOrIter: %{optional(key) => value} | iterator(key, value)
   def fold(fun, init, map) when is_map(map) and is_function(fun, 3), do: fold_1(fun, init, next(iterator(map)), :undefined)
 
   def fold(fun, init, iter) when is_function(fun, 3) do
@@ -207,7 +207,7 @@ defmodule :maps do
   [{p,1},{q,2},{x,10},{y,20},{z,30}]
   ```
   """
-  @spec foreach(fun, mapOrIter) :: :ok when fun: (key, value -> term()), mapOrIter: (%{optional(key) => value} | iterator(key, value))
+  @spec foreach(fun, mapOrIter) :: :ok when fun: (key, value -> term()), mapOrIter: %{optional(key) => value} | iterator(key, value)
   def foreach(fun, map) when is_map(map) and is_function(fun, 2), do: foreach_1(fun, next(iterator(map)), :undefined)
 
   def foreach(fun, iter) when is_function(fun, 2) do
@@ -234,7 +234,7 @@ defmodule :maps do
   #{"a" => ok,"b" => ok,"c" => ok}
   ```
   """
-  @spec from_keys(keys, value) :: map when keys: [], value: term(), map: map()
+  @spec from_keys(keys, value) :: map when keys: list(), value: term(), map: map()
   def from_keys(_, _), do: :erlang.nif_error(:undef)
 
   @doc ~S"""
@@ -289,7 +289,7 @@ defmodule :maps do
   "Default value"
   ```
   """
-  @spec get(key, map, default) :: (value | default) when map: %{optional(key) => value, optional(any()) => any()}
+  @spec get(key, map, default) :: value | default when map: %{optional(key) => value, optional(any()) => any()}, key: var, default: var, value: var
   def get(key, map, default) when is_map(map) do
     case map do
       %{key => value} ->
@@ -445,7 +445,7 @@ defmodule :maps do
   def intersect_with(combiner, map1, map2), do: error_with_info(error_type_merge_intersect(map1, map2, combiner), [combiner, map1, map2])
 
   @doc false
-  @spec is_iterator_valid(maybeIter) :: boolean() when maybeIter: (iterator() | term())
+  @spec is_iterator_valid(maybeIter) :: boolean() when maybeIter: iterator() | term()
   def is_iterator_valid(iter) do
     try do
       is_iterator_valid_1(iter)
@@ -618,7 +618,7 @@ defmodule :maps do
   #{"k1" => 2,"k2" => 4,"k3" => 6}
   ```
   """
-  @spec map(fun, mapOrIter) :: map when fun: (key, value1 -> value2), mapOrIter: (%{optional(key) => value1} | iterator(key, value1)), map: %{optional(key) => value2}
+  @spec map(fun, mapOrIter) :: map when fun: (key, value1 -> value2), mapOrIter: %{optional(key) => value1} | iterator(key, value1), map: %{optional(key) => value2}
   def map(fun, map) when is_map(map) and is_function(fun, 2), do: :maps.from_list(map_1(fun, next(iterator(map)), :undefined))
 
   def map(fun, iter) when is_function(fun, 2) do
@@ -734,7 +734,7 @@ defmodule :maps do
   none
   ```
   """
-  @spec next(iterator) :: ({key, value, nextIterator} | :none) when iterator: iterator(key, value), nextIterator: iterator(key, value)
+  @spec next(iterator) :: {key, value, nextIterator} | :none when iterator: iterator(key, value), nextIterator: iterator(key, value), key: var, value: var
   def next({k, v, i}), do: {k, v, i}
 
   def next([path | map] = iterator) when is_integer(path) or is_list(path) and is_map(map) do
@@ -835,7 +835,7 @@ defmodule :maps do
   error
   ```
   """
-  @spec take(key, map1) :: ({value, map2} | :error) when map1: %{optional(key) => value, optional(any()) => any()}, map2: %{optional(any()) => any()}
+  @spec take(key, map1) :: {value, map2} | :error when map1: %{optional(key) => value, optional(any()) => any()}, map2: %{optional(any()) => any()}, key: var, value: var
   def take(_, _), do: :erlang.nif_error(:undef)
 
   @doc ~S"""
@@ -865,7 +865,7 @@ defmodule :maps do
   [{x,3},{y,2},{z,1}]
   ```
   """
-  @spec to_list(mapOrIterator) :: [{key, value}] when mapOrIterator: (%{optional(key) => value} | iterator(key, value))
+  @spec to_list(mapOrIterator) :: [{key, value}] when mapOrIterator: %{optional(key) => value} | iterator(key, value), key: var, value: var
   def to_list(map) when is_map(map), do: to_list_internal(:erts_internal.map_next(0, map, []))
 
   def to_list(iter) do
@@ -893,7 +893,7 @@ defmodule :maps do
   #{"a" => 42}
   ```
   """
-  @spec update(key, value, map1) :: map2 when map1: %{required(key) => any(), optional(any()) => any()}, map2: %{required(key) => value, optional(any()) => any()}
+  @spec update(key, value, map1) :: map2 when map1: %{required(key) => any(), optional(any()) => any()}, map2: %{required(key) => value, optional(any()) => any()}, key: var, value: var
   def update(_, _, _), do: :erlang.nif_error(:undef)
 
   @doc ~S"""
@@ -912,7 +912,7 @@ defmodule :maps do
   #{counter => 2}
   ```
   """
-  @spec update_with(key, fun, map1) :: map2 when map1: %{required(key) => value1, optional(any()) => any()}, map2: %{required(key) => value2, optional(any()) => any()}, fun: (value1 -> value2)
+  @spec update_with(key, fun, map1) :: map2 when map1: %{required(key) => value1, optional(any()) => any()}, map2: %{required(key) => value2, optional(any()) => any()}, fun: (value1 -> value2), key: var
   def update_with(key, fun, map) when is_function(fun, 1) and is_map(map) do
     case map do
       %{key => value} ->
@@ -939,7 +939,7 @@ defmodule :maps do
   #{"counter" => 1,"new counter" => 42}
   ```
   """
-  @spec update_with(key, fun, init, map1) :: map2 when map1: %{optional(key) => value1, optional(any()) => any()}, map2: %{required(key) => (value2 | init), optional(any()) => any()}, fun: (value1 -> value2)
+  @spec update_with(key, fun, init, map1) :: map2 when map1: %{optional(key) => value1, optional(any()) => any()}, map2: %{required(key) => value2 | init, optional(any()) => any()}, fun: (value1 -> value2), key: var, init: var
   def update_with(key, fun, init, map) when is_function(fun, 1) and is_map(map) do
     case map do
       %{key => value} ->

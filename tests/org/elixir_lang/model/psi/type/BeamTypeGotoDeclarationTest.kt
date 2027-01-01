@@ -40,6 +40,11 @@ class BeamTypeGotoDeclarationTest : ExpanderSettingBeamLibraryTestCase() {
         )
     }
 
+    fun testGoToDeclarationNavigatesToARemoteTypeWhoseNameIsQuoted() {
+        myFixture.configureByFiles("beam_quoted_type_goto.ex")
+        assertEquals(listOf("@type unquote(:Name)() :: integer()"), myFixture.gotoDeclarationLinesAtCaret())
+    }
+
     fun testCtrlClickOnBuiltinTypeChoosesGotoDeclaration() {
         myFixture.configureByFiles("builtin_type_goto.ex")
         myFixture.assertGotoDeclarationChosenAtCaret()

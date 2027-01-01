@@ -512,7 +512,7 @@ defmodule Module do
 
   # Private Types
 
-  @typep def_kind :: (:def | :defp | :defmacro | :defmacrop)
+  @typep def_kind :: :def | :defp | :defmacro | :defmacrop
 
   @typep definition :: {atom(), arity()}
 

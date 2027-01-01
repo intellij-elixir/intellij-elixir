@@ -4,13 +4,13 @@ defmodule :reserved_type do
   # Types
 
   # `fn` is a reserved Elixir word and cannot name an Elixir type (`@type` takes no `unquote` fragment); the Erlang type is preserved as a comment:
-  #   @type unquote(:fn) :: function()
+  #   @type unquote(:fn)() :: (... -> any())
 
   # `in` is a reserved Elixir word and cannot name an Elixir type (`@type` takes no `unquote` fragment); the Erlang type is preserved as a comment:
   #   @type unquote(:in)(t) :: [t]
 
   # `nil` is a reserved Elixir word and cannot name an Elixir type (`@type` takes no `unquote` fragment); the Erlang type is preserved as a comment:
-  #   @type unquote(:nil) :: []
+  #   @type unquote(:nil)() :: []
 
   # Functions
 

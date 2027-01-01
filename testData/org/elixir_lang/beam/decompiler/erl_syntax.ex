@@ -3,21 +3,21 @@ defmodule :erl_syntax do
 
   # Types
 
-  @type forms :: (syntaxTree() | [syntaxTree()])
+  @type forms :: syntaxTree() | [syntaxTree()]
 
-  @type padding :: (:none | integer())
+  @type padding :: :none | integer()
 
-  @type syntaxTree :: (tree() | wrapper() | erl_parse())
+  @type syntaxTree :: tree() | wrapper() | erl_parse()
 
   @type syntaxTreeAttributes :: attr()
 
   # Private Types
 
-  @typep encoding :: (:utf8 | :unicode | :latin1)
+  @typep encoding :: :utf8 | :unicode | :latin1
 
-  @typep erl_parse :: (:erl_parse.abstract_clause() | :erl_parse.abstract_expr() | :erl_parse.abstract_form() | :erl_parse.abstract_type() | :erl_parse.form_info() | {:bin_element, any(), any(), any(), any()})
+  @typep erl_parse :: :erl_parse.abstract_clause() | :erl_parse.abstract_expr() | :erl_parse.abstract_form() | :erl_parse.abstract_type() | :erl_parse.form_info() | {:bin_element, any(), any(), any(), any()}
 
-  @typep guard :: (:none | syntaxTree() | [syntaxTree()] | [[syntaxTree()]])
+  @typep guard :: :none | syntaxTree() | [syntaxTree()] | [[syntaxTree()]]
 
   # Functions
 
@@ -119,7 +119,7 @@ defmodule :erl_syntax do
   @spec application(syntaxTree(), [syntaxTree()]) :: syntaxTree()
   def application(operator, arguments), do: tree(:application, application(operator: operator, arguments: arguments))
 
-  @spec application((:none | syntaxTree()), syntaxTree(), [syntaxTree()]) :: syntaxTree()
+  @spec application(:none | syntaxTree(), syntaxTree(), [syntaxTree()]) :: syntaxTree()
   def application(:none, name, arguments), do: application(name, arguments)
 
   def application(module, name, arguments), do: application(module_qualifier(module, name), arguments)
@@ -153,7 +153,7 @@ defmodule :erl_syntax do
   @spec arity_qualifier_body(syntaxTree()) :: syntaxTree()
   def arity_qualifier_body(node), do: arity_qualifier(data(node), :body)
 
-  @spec atom((atom() | charlist())) :: syntaxTree()
+  @spec atom(atom() | charlist()) :: syntaxTree()
   def atom(name) when is_atom(name), do: tree(:atom, name)
 
   def atom(name), do: tree(:atom, list_to_atom(name))
@@ -183,10 +183,10 @@ defmodule :erl_syntax do
   @spec attribute(syntaxTree()) :: syntaxTree()
   def attribute(name), do: attribute(name, :none)
 
-  @spec attribute(syntaxTree(), (:none | [syntaxTree()])) :: syntaxTree()
+  @spec attribute(syntaxTree(), :none | [syntaxTree()]) :: syntaxTree()
   def attribute(name, args), do: tree(:attribute, attribute(name: name, args: args))
 
-  @spec attribute_arguments(syntaxTree()) :: (:none | [syntaxTree()])
+  @spec attribute_arguments(syntaxTree()) :: :none | [syntaxTree()]
   def attribute_arguments(node) do
     case unwrap(node) do
       {:attribute, pos, name, data} ->
@@ -267,7 +267,7 @@ defmodule :erl_syntax do
   @spec binary_field(syntaxTree(), [syntaxTree()]) :: syntaxTree()
   def binary_field(body, types), do: tree(:binary_field, binary_field(body: body, types: types))
 
-  @spec binary_field(syntaxTree(), (:none | syntaxTree()), [syntaxTree()]) :: syntaxTree()
+  @spec binary_field(syntaxTree(), :none | syntaxTree(), [syntaxTree()]) :: syntaxTree()
   def binary_field(body, :none, types), do: binary_field(body, types)
 
   def binary_field(body, size, types), do: binary_field(size_qualifier(body, size), types)
@@ -287,7 +287,7 @@ defmodule :erl_syntax do
     end
   end
 
-  @spec binary_field_size(syntaxTree()) :: (:none | syntaxTree())
+  @spec binary_field_size(syntaxTree()) :: :none | syntaxTree()
   def binary_field_size(node) do
     case unwrap(node) do
       {:bin_element, _, _, size, _} ->
@@ -488,7 +488,7 @@ defmodule :erl_syntax do
     end
   end
 
-  @spec clause_guard(syntaxTree()) :: (:none | syntaxTree())
+  @spec clause_guard(syntaxTree()) :: :none | syntaxTree()
   def clause_guard(node) do
     case unwrap(node) do
       {:clause, _, _, guard, _} ->
@@ -809,10 +809,10 @@ defmodule :erl_syntax do
 
   def function_type(type), do: function_type(:any_arity, type)
 
-  @spec function_type((:any_arity | syntaxTree()), syntaxTree()) :: syntaxTree()
+  @spec function_type(:any_arity | syntaxTree(), syntaxTree()) :: syntaxTree()
   def function_type(arguments, return), do: tree(:function_type, function_type(arguments: arguments, return: return))
 
-  @spec function_type_arguments(syntaxTree()) :: (:any_arity | [syntaxTree()])
+  @spec function_type_arguments(syntaxTree()) :: :any_arity | [syntaxTree()]
   def function_type_arguments(node) do
     case unwrap(node) do
       {:type, _, :fun, [{:type, _, :any}, _]} ->
@@ -937,12 +937,12 @@ defmodule :erl_syntax do
   @spec implicit_fun(syntaxTree()) :: syntaxTree()
   def implicit_fun(name), do: tree(:implicit_fun, name)
 
-  @spec implicit_fun(syntaxTree(), (:none | syntaxTree())) :: syntaxTree()
+  @spec implicit_fun(syntaxTree(), :none | syntaxTree()) :: syntaxTree()
   def implicit_fun(name, :none), do: implicit_fun(name)
 
   def implicit_fun(name, arity), do: implicit_fun(arity_qualifier(name, arity))
 
-  @spec implicit_fun((:none | syntaxTree()), syntaxTree(), syntaxTree()) :: syntaxTree()
+  @spec implicit_fun(:none | syntaxTree(), syntaxTree(), syntaxTree()) :: syntaxTree()
   def implicit_fun(:none, name, arity), do: implicit_fun(name, arity)
 
   def implicit_fun(module, name, arity), do: implicit_fun(module_qualifier(module, arity_qualifier(name, arity)))
@@ -1224,7 +1224,7 @@ defmodule :erl_syntax do
   @spec list([syntaxTree()]) :: syntaxTree()
   def list(list), do: list(list, :none)
 
-  @spec list([syntaxTree()], (:none | syntaxTree())) :: syntaxTree()
+  @spec list([syntaxTree()], :none | syntaxTree()) :: syntaxTree()
   def list([], :none), do: apply(__MODULE__, nil, [])
 
   def list(elements, tail) when elements !== [], do: tree(:list, list(prefix: elements, suffix: tail))
@@ -1271,7 +1271,7 @@ defmodule :erl_syntax do
     end
   end
 
-  @spec list_suffix(syntaxTree()) :: (:none | syntaxTree())
+  @spec list_suffix(syntaxTree()) :: :none | syntaxTree()
   def list_suffix(node) do
     case unwrap(node) do
       {:cons, _, _, tail} ->
@@ -1305,10 +1305,10 @@ defmodule :erl_syntax do
   @spec macro(syntaxTree()) :: syntaxTree()
   def macro(name), do: macro(name, :none)
 
-  @spec macro(syntaxTree(), (:none | [syntaxTree()])) :: syntaxTree()
+  @spec macro(syntaxTree(), :none | [syntaxTree()]) :: syntaxTree()
   def macro(name, arguments), do: tree(:macro, macro(name: name, arguments: arguments))
 
-  @spec macro_arguments(syntaxTree()) :: (:none | [syntaxTree()])
+  @spec macro_arguments(syntaxTree()) :: :none | [syntaxTree()]
   def macro_arguments(node), do: macro(data(node), :arguments)
 
   @spec macro_name(syntaxTree()) :: syntaxTree()
@@ -1452,10 +1452,10 @@ defmodule :erl_syntax do
   @spec map_expr([syntaxTree()]) :: syntaxTree()
   def map_expr(fields), do: map_expr(:none, fields)
 
-  @spec map_expr((:none | syntaxTree()), [syntaxTree()]) :: syntaxTree()
+  @spec map_expr(:none | syntaxTree(), [syntaxTree()]) :: syntaxTree()
   def map_expr(argument, fields), do: tree(:map_expr, map_expr(argument: argument, fields: fields))
 
-  @spec map_expr_argument(syntaxTree()) :: (:none | syntaxTree())
+  @spec map_expr_argument(syntaxTree()) :: :none | syntaxTree()
   def map_expr_argument(node) do
     case unwrap(node) do
       {:map, _, _} ->
@@ -1527,7 +1527,7 @@ defmodule :erl_syntax do
 
   def map_type(), do: map_type(:any_size)
 
-  @spec map_type((:any_size | [syntaxTree()])) :: syntaxTree()
+  @spec map_type(:any_size | [syntaxTree()]) :: syntaxTree()
   def map_type(fields), do: tree(:map_type, fields)
 
   @spec map_type_assoc(syntaxTree(), syntaxTree()) :: syntaxTree()
@@ -1576,7 +1576,7 @@ defmodule :erl_syntax do
     end
   end
 
-  @spec map_type_fields(syntaxTree()) :: (:any_size | [syntaxTree()])
+  @spec map_type_fields(syntaxTree()) :: :any_size | [syntaxTree()]
   def map_type_fields(node) do
     case unwrap(node) do
       {:type, _, :map, fields} when is_list(fields) ->
@@ -1708,7 +1708,7 @@ defmodule :erl_syntax do
     end
   end
 
-  @spec operator((atom() | charlist())) :: syntaxTree()
+  @spec operator(atom() | charlist()) :: syntaxTree()
   def operator(name) when is_atom(name), do: tree(:operator, name)
 
   def operator(name), do: tree(:operator, list_to_atom(name))
@@ -1751,7 +1751,7 @@ defmodule :erl_syntax do
   @spec receive_expr([syntaxTree()]) :: syntaxTree()
   def receive_expr(clauses), do: receive_expr(clauses, :none, [])
 
-  @spec receive_expr([syntaxTree()], (:none | syntaxTree()), [syntaxTree()]) :: syntaxTree()
+  @spec receive_expr([syntaxTree()], :none | syntaxTree(), [syntaxTree()]) :: syntaxTree()
   def receive_expr(clauses, timeout, action) do
     action1 = case timeout do
       :none ->
@@ -1786,7 +1786,7 @@ defmodule :erl_syntax do
     end
   end
 
-  @spec receive_expr_timeout(syntaxTree()) :: (:none | syntaxTree())
+  @spec receive_expr_timeout(syntaxTree()) :: :none | syntaxTree()
   def receive_expr_timeout(node) do
     case unwrap(node) do
       {:receive, _, _} ->
@@ -1834,10 +1834,10 @@ defmodule :erl_syntax do
   @spec record_expr(syntaxTree(), [syntaxTree()]) :: syntaxTree()
   def record_expr(type, fields), do: record_expr(:none, type, fields)
 
-  @spec record_expr((:none | syntaxTree()), syntaxTree(), [syntaxTree()]) :: syntaxTree()
+  @spec record_expr(:none | syntaxTree(), syntaxTree(), [syntaxTree()]) :: syntaxTree()
   def record_expr(argument, type, fields), do: tree(:record_expr, record_expr(argument: argument, type: type, fields: fields))
 
-  @spec record_expr_argument(syntaxTree()) :: (:none | syntaxTree())
+  @spec record_expr_argument(syntaxTree()) :: :none | syntaxTree()
   def record_expr_argument(node) do
     case unwrap(node) do
       {:record, _, _, _} ->
@@ -1876,13 +1876,13 @@ defmodule :erl_syntax do
   @spec record_field(syntaxTree()) :: syntaxTree()
   def record_field(name), do: record_field(name, :none)
 
-  @spec record_field(syntaxTree(), (:none | syntaxTree())) :: syntaxTree()
+  @spec record_field(syntaxTree(), :none | syntaxTree()) :: syntaxTree()
   def record_field(name, value), do: tree(:record_field, record_field(name: name, value: value))
 
   @spec record_field_name(syntaxTree()) :: syntaxTree()
   def record_field_name(node), do: record_field(data(node), :name)
 
-  @spec record_field_value(syntaxTree()) :: (:none | syntaxTree())
+  @spec record_field_value(syntaxTree()) :: :none | syntaxTree()
   def record_field_value(node), do: record_field(data(node), :value)
 
   @spec record_index_expr(syntaxTree(), syntaxTree()) :: syntaxTree()
@@ -2366,10 +2366,10 @@ defmodule :erl_syntax do
 
   def tuple_type(), do: tuple_type(:any_size)
 
-  @spec tuple_type((:any_size | [syntaxTree()])) :: syntaxTree()
+  @spec tuple_type(:any_size | [syntaxTree()]) :: syntaxTree()
   def tuple_type(elements), do: tree(:tuple_type, elements)
 
-  @spec tuple_type_elements(syntaxTree()) :: (:any_size | [syntaxTree()])
+  @spec tuple_type_elements(syntaxTree()) :: :any_size | [syntaxTree()]
   def tuple_type_elements(node) do
     case unwrap(node) do
       {:type, _, :tuple, elements} when is_list(elements) ->
@@ -2527,7 +2527,7 @@ defmodule :erl_syntax do
   @spec type_application(syntaxTree(), [syntaxTree()]) :: syntaxTree()
   def type_application(typeName, arguments), do: tree(:type_application, type_application(type_name: typeName, arguments: arguments))
 
-  @spec type_application((:none | syntaxTree()), syntaxTree(), [syntaxTree()]) :: syntaxTree()
+  @spec type_application(:none | syntaxTree(), syntaxTree(), [syntaxTree()]) :: syntaxTree()
   def type_application(:none, typeName, arguments), do: type_application(typeName, arguments)
 
   def type_application(module, typeName, arguments), do: type_application(module_qualifier(module, typeName), arguments)
@@ -2607,7 +2607,7 @@ defmodule :erl_syntax do
     end
   end
 
-  @spec variable((atom() | charlist())) :: syntaxTree()
+  @spec variable(atom() | charlist()) :: syntaxTree()
   def variable(name) when is_atom(name), do: tree(:variable, name)
 
   def variable(name), do: tree(:variable, list_to_atom(name))
@@ -3914,7 +3914,7 @@ defmodule :erl_syntax do
     end
   end
 
-  @spec unwrap(syntaxTree()) :: (tree() | erl_parse())
+  @spec unwrap(syntaxTree()) :: tree() | erl_parse()
   defp unwrap(wrapper(tree: node)), do: node
 
   defp unwrap(node), do: node

@@ -4,15 +4,21 @@ import com.ericsson.otp.erlang.OtpErlangBinary
 import com.ericsson.otp.erlang.OtpErlangList
 import com.ericsson.otp.erlang.OtpErlangObject
 import com.ericsson.otp.erlang.OtpErlangTuple
+import com.intellij.testFramework.BinaryLightVirtualFile
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.beam.BeamReader
+import org.elixir_lang.beam.Decompiler
 import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.V1
 import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.v1.type_specifications.Function
 import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.v1.type_specifications.TypeSpecification
+import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.v1.type_specifications.TypeSpecificationTest
 import org.elixir_lang.beam.term.inspect
+import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.documentation.compiledList
 import org.elixir_lang.expander.ExpandedAstTest
 import org.elixir_lang.expander.elixirString
+import org.elixir_lang.expander.erlangBeam
+import org.elixir_lang.expander.legLevel
 import org.elixir_lang.expander.utf8
 
 /**
@@ -53,6 +59,45 @@ class TypeSpecificationOracleTest : PlatformTestCase() {
         // `of/2`, which "applied" names, is a type too.
         assertEquals(TYPES.size + 1, typeRows.size)
         assertEquals(SPECS.size + OPERATOR_AND_CLAUSES, specRows.size)
+    }
+
+    /** Elixir refuses `@type unquote(:Name) :: 1`, and a name that needs no `unquote` is written without parentheses. */
+    fun testADeclaredTypeWithNoParametersIsReadByElixir() {
+        fun declaration(name: String): String = "@type unquote(${InspectAtom.literal(name)})() :: 1"
+
+        val syntax = TypeSpecificationTest.SYNTAX.filter { InspectAtom.parsedAt(it) { legLevel() } }
+        val quoted = syntax + listOf("Name", "a b")
+        val beam = erlangBeam("types", erlangTypes(quoted + "plain"))
+        val text = Decompiler().decompile(BinaryLightVirtualFile("types.beam", beam)).toString()
+        val types = text.lines().map(String::trim).filter { it.startsWith("@type ") }
+
+        // The declaration of a type named by a reserved word is a comment.
+        assertEquals((quoted.filter { it != "when" }.map(::declaration) + "@type plain :: 1").sorted(), types.sorted())
+        // Elixir refuses a type named `::`, with parentheses or without.
+        assertEquals(listOf(declaration("::")), compiledList(refused(types)).map(::utf8))
+    }
+
+    /** `-spec '{}'(1)` is no tuple, nor is `-type '{}'(A)`, where it is declared or used. */
+    fun testADecompiledNameThatIsElixirsSyntaxIsReadBackAsThatName() {
+        val names = TypeSpecificationTest.SYNTAX.filter { InspectAtom.parsedAt(it) { legLevel() } }
+        val beam = erlangBeam("syntax", erlang(names))
+        val text = Decompiler().decompile(BinaryLightVirtualFile("syntax.beam", beam)).toString()
+        val typespecs = text.lines().map(String::trim).filter { it.startsWith("@spec ") || it.startsWith("@type ") }
+
+        assertEquals(
+            names.flatMap { name ->
+                val call = "unquote(${InspectAtom.literal(name)})"
+
+                listOfNotNull(
+                    // The declaration of a type named by a reserved word is a comment.
+                    "@type $call(a) :: [a]".takeUnless { name == "when" },
+                    "@spec $call(1) :: $call(atom())",
+                    "@spec $call(1, $call($call() :: atom())) :: 1",
+                )
+            }.plus("@spec plain(1) :: 1").sorted(),
+            typespecs.sorted(),
+        )
+        assertEquals(typespecs, compiledList(readBack(typespecs)).map(::utf8))
     }
 
     private companion object {
@@ -130,6 +175,66 @@ class TypeSpecificationOracleTest : PlatformTestCase() {
         )
 
         const val OPERATOR_AND_CLAUSES = 2
+
+        /** A module with a type, a record and two functions of each of [names]. */
+        fun erlang(names: List<String>): String {
+            val exported = names.joinToString { "'$it'/1, '$it'/2" }
+            val types = names.joinToString { "'$it'/1" }
+            val records = names.map { "-record('$it', {'$it' :: atom()})." }
+            val declared = names.map { "-type '$it'(A) :: [A]." }
+            val functions = names.flatMap {
+                listOf(
+                    "-spec '$it'(1) -> '$it'(atom()).", "'$it'(_) -> [].",
+                    "-spec '$it'(1, #'$it'{'$it' :: atom()}) -> 1.", "'$it'(_, _) -> 1.",
+                )
+            }
+
+            return listOf(
+                listOf("-module(syntax).", "-export([plain/1, $exported]).", "-export_type([$types])."),
+                records, declared, functions,
+                listOf("-spec plain(1) -> 1.", "plain(_) -> 1."),
+            ).flatten().joinToString("\n")
+        }
+
+        /** A module that exports a type with no parameters of each of [names]. */
+        fun erlangTypes(names: List<String>): String =
+            (listOf("-module(types).", "-export_type([${names.joinToString { "'$it'/0" }}]).") + names.map { "-type '$it'() :: 1." })
+                .joinToString("\n")
+
+        /** Those of [types] that the leg's Elixir doesn't compile, each in a module of its own. */
+        fun refused(types: List<String>): String =
+            """
+                refused =
+                  Enum.filter(${types.joinToString(prefix = "[", postfix = "]") { elixirString(it) }}, fn type ->
+                    try do
+                      [{module, _}] = Code.compile_string("defmodule Types do\n" <> type <> "\nend")
+                      :code.delete(module)
+                      :code.purge(module)
+                      false
+                    rescue
+                      _ -> true
+                    end
+                  end)
+
+                IntellijElixir.Quoter.Probe.send(__ENV__, refused)
+            """.trimIndent()
+
+        /** Each of [typespecs] whose every `unquote(name)` the leg's Elixir reads as the head of a call, else what it read. */
+        fun readBack(typespecs: List<String>): String =
+            """
+                read =
+                  for text <- ${typespecs.joinToString(prefix = "[", postfix = "]") { elixirString(it) }} do
+                    {_, heads} =
+                      Macro.prewalk(Code.string_to_quoted!(text), 0, fn
+                        {{:unquote, _, [name]}, _, arguments} = call, heads when is_atom(name) and is_list(arguments) -> {call, heads + 1}
+                        quoted, heads -> {quoted, heads}
+                      end)
+
+                    if heads == length(String.split(text, "unquote(")) - 1, do: text, else: inspect(Code.string_to_quoted!(text))
+                  end
+
+                IntellijElixir.Quoter.Probe.send(__ENV__, read)
+            """.trimIndent()
 
         fun code(): String {
             val types = TYPES.joinToString("\n") { (name, type) -> "  @type $name :: $type" }

@@ -49,7 +49,7 @@ defmodule :gb_sets do
   @typedoc ~S"""
   A general balanced set iterator.
   """
-  @opaque iter(element) :: {(:ordered | :reversed), [gb_set_node(element)]}
+  @opaque iter(element) :: {:ordered | :reversed, [gb_set_node(element)]}
 
   @type set :: set(any())
 
@@ -60,11 +60,11 @@ defmodule :gb_sets do
 
   # Private Types
 
-  @typep gb_set_node(element) :: (nil | {element, any(), any()})
+  @typep gb_set_node(element) :: nil | {element, any(), any()}
 
   # Functions
 
-  @spec add(element, set1) :: set2 when set1: set(element), set2: set(element)
+  @spec add(element, set1) :: set2 when set1: set(element), set2: set(element), element: var
   def add(x, s) do
     case is_member(x, s) do
       true ->
@@ -92,7 +92,7 @@ defmodule :gb_sets do
   [7,42]
   ```
   """
-  @spec add_element(element, set1) :: set2 when set1: set(element), set2: set(element)
+  @spec add_element(element, set1) :: set2 when set1: set(element), set2: set(element), element: var
   def add_element(x, s), do: add(x, s)
 
   @doc ~S"""
@@ -117,7 +117,7 @@ defmodule :gb_sets do
   @spec balance(set1) :: set2 when set1: set(element), set2: set(element)
   def balance({s, t}) when is_integer(s) and s >= 0, do: {s, balance_unchecked(t, s)}
 
-  @spec del_element(element, set1) :: set2 when set1: set(element), set2: set(element)
+  @spec del_element(element, set1) :: set2 when set1: set(element), set2: set(element), element: var
   def del_element(key, s), do: delete_any(key, s)
 
   @doc ~S"""
@@ -135,7 +135,7 @@ defmodule :gb_sets do
   [a]
   ```
   """
-  @spec delete(element, set1) :: set2 when set1: set(element), set2: set(element)
+  @spec delete(element, set1) :: set2 when set1: set(element), set2: set(element), element: var
   def delete(key, {s, t}), do: {s - 1, delete_1(key, t)}
 
   @doc ~S"""
@@ -152,7 +152,7 @@ defmodule :gb_sets do
   3> S = gb_sets:delete_any(x, S).
   ```
   """
-  @spec delete_any(element, set1) :: set2 when set1: set(element), set2: set(element)
+  @spec delete_any(element, set1) :: set2 when set1: set(element), set2: set(element), element: var
   def delete_any(key, s) do
     case is_member(key, s) do
       true ->
@@ -228,7 +228,7 @@ defmodule :gb_sets do
   [1,2,3,4]
   ```
   """
-  @spec filtermap(fun, set1) :: set2 when fun: (element1 -> (boolean() | {true, element2})), set1: set(element1), set2: set((element1 | element2))
+  @spec filtermap(fun, set1) :: set2 when fun: (element1 -> boolean() | {true, element2}), set1: set(element1), set2: set(element1 | element2)
   def filtermap(f, {_, t}) when is_function(f, 1), do: from_list(filtermap_1(t, f, []))
 
   @doc ~S"""
@@ -301,7 +301,7 @@ defmodule :gb_sets do
   [7,42]
   ```
   """
-  @spec insert(element, set1) :: set2 when set1: set(element), set2: set(element)
+  @spec insert(element, set1) :: set2 when set1: set(element), set2: set(element), element: var
   def insert(key, {s, t}) when is_integer(s) and s >= 0 do
     s1 = s + 1
     {s1, insert_1(key, t, s1 * s1)}
@@ -380,7 +380,7 @@ defmodule :gb_sets do
 
   def is_disjoint({_, t1}, {_, t2}), do: is_disjoint_1(t2, t1)
 
-  @spec is_element(element, set) :: boolean() when set: set(element)
+  @spec is_element(element, set) :: boolean() when set: set(element), element: var
   def is_element(key, s), do: is_member(key, s)
 
   @doc ~S"""
@@ -444,7 +444,7 @@ defmodule :gb_sets do
   true
   ```
   """
-  @spec is_member(element, set) :: boolean() when set: set(element)
+  @spec is_member(element, set) :: boolean() when set: set(element), element: var
   def is_member(key, {_, t}), do: is_member_1(key, t)
 
   @doc ~S"""
@@ -521,12 +521,12 @@ defmodule :gb_sets do
   5
   ```
   """
-  @spec iterator(set, order) :: iter when set: set(element), iter: iter(element), order: (:ordered | :reversed)
+  @spec iterator(set, order) :: iter when set: set(element), iter: iter(element), order: :ordered | :reversed
   def iterator({_, t}, :ordered), do: {:ordered, iterator_1(t, [])}
 
   def iterator({_, t}, :reversed), do: {:reversed, iterator_r(t, [])}
 
-  @spec iterator_from(element, set) :: iter when set: set(element), iter: iter(element)
+  @spec iterator_from(element, set) :: iter when set: set(element), iter: iter(element), element: var
   def iterator_from(element, set), do: iterator_from(element, set, :ordered)
 
   @doc ~S"""
@@ -546,7 +546,7 @@ defmodule :gb_sets do
   10
   ```
   """
-  @spec iterator_from(element, set, order) :: iter when set: set(element), iter: iter(element), order: (:ordered | :reversed)
+  @spec iterator_from(element, set, order) :: iter when set: set(element), iter: iter(element), order: :ordered | :reversed, element: var
   def iterator_from(s, {_, t}, :ordered), do: {:ordered, iterator_from_1(s, t, [])}
 
   def iterator_from(s, {_, t}, :reversed), do: {:reversed, iterator_from_r(s, t, [])}
@@ -571,7 +571,7 @@ defmodule :gb_sets do
   none
   ```
   """
-  @spec larger(element1, set) :: (:none | {:found, element2}) when element1: element, element2: element, set: set(element)
+  @spec larger(element1, set) :: :none | {:found, element2} when element1: element, element2: element, set: set(element)
   def larger(key, {_, t}), do: larger_1(key, t)
 
   @doc ~S"""
@@ -587,7 +587,7 @@ defmodule :gb_sets do
   c
   ```
   """
-  @spec largest(set) :: element when set: set(element)
+  @spec largest(set) :: element when set: set(element), element: var
   def largest({_, t}), do: largest_1(t)
 
   @doc ~S"""
@@ -643,7 +643,7 @@ defmodule :gb_sets do
   2
   ```
   """
-  @spec next(iter1) :: ({element, iter2} | :none) when iter1: iter(element), iter2: iter(element)
+  @spec next(iter1) :: {element, iter2} | :none when iter1: iter(element), iter2: iter(element), element: var
   def next({:ordered, [{x, _, t} | as]}), do: {x, {:ordered, iterator_1(t, as)}}
 
   def next({:reversed, [{x, t, _} | as]}), do: {x, {:reversed, iterator_r(t, as)}}
@@ -661,7 +661,7 @@ defmodule :gb_sets do
   [42]
   ```
   """
-  @spec singleton(element) :: set(element)
+  @spec singleton(element) :: set(element) when element: var
   def singleton(key), do: {1, {key, nil, nil}}
 
   @doc ~S"""
@@ -697,7 +697,7 @@ defmodule :gb_sets do
   none
   ```
   """
-  @spec smaller(element1, set) :: (:none | {:found, element2}) when element1: element, element2: element, set: set(element)
+  @spec smaller(element1, set) :: :none | {:found, element2} when element1: element, element2: element, set: set(element)
   def smaller(key, {_, t}), do: smaller_1(key, t)
 
   @doc ~S"""
@@ -713,7 +713,7 @@ defmodule :gb_sets do
   a
   ```
   """
-  @spec smallest(set) :: element when set: set(element)
+  @spec smallest(set) :: element when set: set(element), element: var
   def smallest({_, t}), do: smallest_1(t)
 
   @doc ~S"""
@@ -751,7 +751,7 @@ defmodule :gb_sets do
   [a,b]
   ```
   """
-  @spec take_largest(set1) :: {element, set2} when set1: set(element), set2: set(element)
+  @spec take_largest(set1) :: {element, set2} when set1: set(element), set2: set(element), element: var
   def take_largest({s, t}) do
     {key, smaller} = take_largest1(t)
     {key, {s - 1, smaller}}
@@ -774,7 +774,7 @@ defmodule :gb_sets do
   [b,c]
   ```
   """
-  @spec take_smallest(set1) :: {element, set2} when set1: set(element), set2: set(element)
+  @spec take_smallest(set1) :: {element, set2} when set1: set(element), set2: set(element), element: var
   def take_smallest({s, t}) do
     {key, larger} = take_smallest1(t)
     {key, {s - 1, larger}}

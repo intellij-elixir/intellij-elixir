@@ -3,69 +3,69 @@ defmodule :ssh_options do
 
   # Types
 
-  @type private_options :: %{required(:socket_options) => socket_options(), required(:internal_options) => internal_options(), optional(option_key()) => any()}
+  @type private_options :: %{:socket_options => socket_options(), :internal_options => internal_options(), optional(option_key()) => any()}
 
   # Private Types
 
-  @typep accept_callback :: ((peerName :: charlist(), fingerprint() -> boolean()) | (peerName :: charlist(), port :: :inet.port_number(), fingerprint() -> boolean()))
+  @typep accept_callback :: (peerName :: charlist(), fingerprint() -> boolean()) | (peerName :: charlist(), port :: :inet.port_number(), fingerprint() -> boolean())
 
-  @typep accept_hosts :: (boolean() | accept_callback() | {hashAlgoSpec :: fp_digest_alg(), accept_callback()})
+  @typep accept_hosts :: boolean() | accept_callback() | {hashAlgoSpec :: fp_digest_alg(), accept_callback()}
 
-  @typep alg_entry :: ({:kex, [kex_alg()]} | {:public_key, [pubkey_alg()]} | {:cipher, double_algs(cipher_alg())} | {:mac, double_algs(mac_alg())} | {:compression, double_algs(compression_alg())})
+  @typep alg_entry :: {:kex, [kex_alg()]} | {:public_key, [pubkey_alg()]} | {:cipher, double_algs(cipher_alg())} | {:mac, double_algs(mac_alg())} | {:compression, double_algs(compression_alg())}
 
   @typep algs_list :: [alg_entry()]
 
   @typep auth_methods_common_option :: {:auth_methods, charlist()}
 
-  @typep authentication_client_options :: ({:user, charlist()} | {:password, charlist()})
+  @typep authentication_client_options :: {:user, charlist()} | {:password, charlist()}
 
-  @typep authentication_daemon_options :: (:ssh_file.system_dir_daemon_option() | {:auth_method_kb_interactive_data, prompt_texts()} | {:user_passwords, [{userName :: charlist(), pwd :: charlist()}]} | {:pk_check_user, boolean()} | {:password, charlist()} | {:pwdfun, (pwdfun_2() | pwdfun_4())})
+  @typep authentication_daemon_options :: :ssh_file.system_dir_daemon_option() | {:auth_method_kb_interactive_data, prompt_texts()} | {:user_passwords, [{userName :: charlist(), pwd :: charlist()}]} | {:pk_check_user, boolean()} | {:password, charlist()} | {:pwdfun, pwdfun_2() | pwdfun_4()}
 
-  @typep callbacks_daemon_options :: ({:failfun, (user :: charlist(), peerAddress :: :inet.ip_address(), reason :: term() -> any())} | {:connectfun, (user :: charlist(), peerAddress :: :inet.ip_address(), method :: charlist() -> any())})
+  @typep callbacks_daemon_options :: {:failfun, (user :: charlist(), peerAddress :: :inet.ip_address(), reason :: term() -> any())} | {:connectfun, (user :: charlist(), peerAddress :: :inet.ip_address(), method :: charlist() -> any())}
 
-  @typep cipher_alg :: (:"3des-cbc" | :AEAD_AES_128_GCM | :AEAD_AES_256_GCM | :"aes128-cbc" | :"aes128-ctr" | :"aes128-gcm@openssh.com" | :"aes192-ctr" | :"aes192-cbc" | :"aes256-cbc" | :"aes256-ctr" | :"aes256-gcm@openssh.com" | :"chacha20-poly1305@openssh.com")
+  @typep cipher_alg :: :"3des-cbc" | :AEAD_AES_128_GCM | :AEAD_AES_256_GCM | :"aes128-cbc" | :"aes128-ctr" | :"aes128-gcm@openssh.com" | :"aes192-ctr" | :"aes192-cbc" | :"aes256-cbc" | :"aes256-ctr" | :"aes256-gcm@openssh.com" | :"chacha20-poly1305@openssh.com"
 
-  @typep client_option :: (:ssh_file.pubkey_passphrase_client_options() | host_accepting_client_options() | authentication_client_options() | diffie_hellman_group_exchange_client_option() | connect_timeout_client_option() | recv_ext_info_client_option() | opaque_client_options() | :gen_tcp.connect_option() | common_option())
+  @typep client_option :: :ssh_file.pubkey_passphrase_client_options() | host_accepting_client_options() | authentication_client_options() | diffie_hellman_group_exchange_client_option() | connect_timeout_client_option() | recv_ext_info_client_option() | opaque_client_options() | :gen_tcp.connect_option() | common_option()
 
   @typep client_options :: [client_option()]
 
-  @typep common_option :: (:ssh_file.user_dir_common_option() | profile_common_option() | max_idle_time_common_option() | key_cb_common_option() | disconnectfun_common_option() | unexpectedfun_common_option() | ssh_msg_debug_fun_common_option() | rekey_limit_common_option() | id_string_common_option() | pref_public_key_algs_common_option() | preferred_algorithms_common_option() | modify_algorithms_common_option() | auth_methods_common_option() | inet_common_option() | fd_common_option())
+  @typep common_option :: :ssh_file.user_dir_common_option() | profile_common_option() | max_idle_time_common_option() | key_cb_common_option() | disconnectfun_common_option() | unexpectedfun_common_option() | ssh_msg_debug_fun_common_option() | rekey_limit_common_option() | id_string_common_option() | pref_public_key_algs_common_option() | preferred_algorithms_common_option() | modify_algorithms_common_option() | auth_methods_common_option() | inet_common_option() | fd_common_option()
 
   @typep common_options :: [common_option()]
 
-  @typep compression_alg :: (:none | :zlib | :"zlib@openssh.com")
+  @typep compression_alg :: :none | :zlib | :"zlib@openssh.com"
 
   @typep connect_timeout_client_option :: {:connect_timeout, timeout()}
 
-  @typep daemon_option :: (subsystem_daemon_option() | shell_daemon_option() | exec_daemon_option() | ssh_cli_daemon_option() | tcpip_tunnel_out_daemon_option() | tcpip_tunnel_in_daemon_option() | authentication_daemon_options() | diffie_hellman_group_exchange_daemon_option() | negotiation_timeout_daemon_option() | hello_timeout_daemon_option() | hardening_daemon_options() | callbacks_daemon_options() | send_ext_info_daemon_option() | opaque_daemon_options() | :gen_tcp.listen_option() | common_option())
+  @typep daemon_option :: subsystem_daemon_option() | shell_daemon_option() | exec_daemon_option() | ssh_cli_daemon_option() | tcpip_tunnel_out_daemon_option() | tcpip_tunnel_in_daemon_option() | authentication_daemon_options() | diffie_hellman_group_exchange_daemon_option() | negotiation_timeout_daemon_option() | hello_timeout_daemon_option() | hardening_daemon_options() | callbacks_daemon_options() | send_ext_info_daemon_option() | opaque_daemon_options() | :gen_tcp.listen_option() | common_option()
 
   @typep daemon_options :: [daemon_option()]
 
-  @typep deprecated_exec_opt :: (function() | mod_fun_args())
+  @typep deprecated_exec_opt :: (... -> any()) | mod_fun_args()
 
   @typep diffie_hellman_group_exchange_client_option :: {:dh_gex_limits, {min :: pos_integer(), i :: pos_integer(), max :: pos_integer()}}
 
-  @typep diffie_hellman_group_exchange_daemon_option :: ({:dh_gex_groups, ([explicit_group()] | explicit_group_file() | ssh_moduli_file())} | {:dh_gex_limits, {min :: pos_integer(), max :: pos_integer()}})
+  @typep diffie_hellman_group_exchange_daemon_option :: {:dh_gex_groups, [explicit_group()] | explicit_group_file() | ssh_moduli_file()} | {:dh_gex_limits, {min :: pos_integer(), max :: pos_integer()}}
 
-  @typep disconnectfun_common_option :: {:disconnectfun, (reason :: term() -> (:void | any()))}
+  @typep disconnectfun_common_option :: {:disconnectfun, (reason :: term() -> :void | any())}
 
-  @typep double_algs(algType) :: ([({:client2server, [algType]} | {:server2client, [algType]})] | [algType])
+  @typep double_algs(algType) :: [client2server: [algType], server2client: [algType]] | [algType]
 
   @typep error :: {:error, {:eoptions, any()}}
 
   @typep exec_daemon_option :: {:exec, exec_spec()}
 
-  @typep exec_fun :: (unquote(:"exec_fun/1")() | unquote(:"exec_fun/2")() | unquote(:"exec_fun/3")())
+  @typep exec_fun :: unquote(:"exec_fun/1")() | unquote(:"exec_fun/2")() | unquote(:"exec_fun/3")()
 
-  @typep unquote(:"exec_fun/1") :: (cmd :: charlist() -> exec_result())
+  @typep unquote(:"exec_fun/1")() :: (cmd :: charlist() -> exec_result())
 
-  @typep unquote(:"exec_fun/2") :: (cmd :: charlist(), user :: charlist() -> exec_result())
+  @typep unquote(:"exec_fun/2")() :: (cmd :: charlist(), user :: charlist() -> exec_result())
 
-  @typep unquote(:"exec_fun/3") :: (cmd :: charlist(), user :: charlist(), clientAddr :: ip_port() -> exec_result())
+  @typep unquote(:"exec_fun/3")() :: (cmd :: charlist(), user :: charlist(), clientAddr :: ip_port() -> exec_result())
 
-  @typep exec_result :: ({:ok, result :: term()} | {:error, reason :: term()})
+  @typep exec_result :: {:ok, result :: term()} | {:error, reason :: term()}
 
-  @typep exec_spec :: ({:direct, exec_fun()} | :disabled | deprecated_exec_opt())
+  @typep exec_spec :: {:direct, exec_fun()} | :disabled | deprecated_exec_opt()
 
   @typep explicit_group :: {size :: pos_integer(), g :: pos_integer(), p :: pos_integer()}
 
@@ -73,21 +73,21 @@ defmodule :ssh_options do
 
   @typep fd_common_option :: {:fd, :gen_tcp.socket()}
 
-  @typep fingerprint :: (charlist() | [charlist()])
+  @typep fingerprint :: charlist() | [charlist()]
 
-  @typep fp_digest_alg :: (:md5 | :crypto.sha1() | :crypto.sha2())
+  @typep fp_digest_alg :: :md5 | :crypto.sha1() | :crypto.sha2()
 
-  @typep hardening_daemon_options :: ({:max_sessions, pos_integer()} | {:max_channels, pos_integer()} | {:parallel_login, boolean()} | {:minimal_remote_max_packet_size, pos_integer()})
+  @typep hardening_daemon_options :: {:max_sessions, pos_integer()} | {:max_channels, pos_integer()} | {:parallel_login, boolean()} | {:minimal_remote_max_packet_size, pos_integer()}
 
   @typep hello_timeout_daemon_option :: {:hello_timeout, timeout()}
 
-  @typep host :: (charlist() | :inet.ip_address() | :loopback)
+  @typep host :: charlist() | :inet.ip_address() | :loopback
 
-  @typep host_accepting_client_options :: ({:silently_accept_hosts, accept_hosts()} | {:user_interaction, boolean()} | {:save_accepted_host, boolean()} | {:quiet_mode, boolean()})
+  @typep host_accepting_client_options :: {:silently_accept_hosts, accept_hosts()} | {:user_interaction, boolean()} | {:save_accepted_host, boolean()} | {:quiet_mode, boolean()}
 
-  @typep id_string_common_option :: {:id_string, (charlist() | :random | {:random, nmin :: pos_integer(), nmax :: pos_integer()})}
+  @typep id_string_common_option :: {:id_string, charlist() | :random | {:random, nmin :: pos_integer(), nmax :: pos_integer()}}
 
-  @typep inet_common_option :: {:inet, (:inet | :inet6)}
+  @typep inet_common_option :: {:inet, :inet | :inet6}
 
   @typep internal_options :: :ssh_options.private_options()
 
@@ -99,43 +99,43 @@ defmodule :ssh_options do
 
   @typep kb_int_tuple :: {name :: charlist(), instruction :: charlist(), prompt :: charlist(), echo :: boolean()}
 
-  @typep kex_alg :: (:"diffie-hellman-group-exchange-sha1" | :"diffie-hellman-group-exchange-sha256" | :"diffie-hellman-group1-sha1" | :"diffie-hellman-group14-sha1" | :"diffie-hellman-group14-sha256" | :"diffie-hellman-group16-sha512" | :"diffie-hellman-group18-sha512" | :"curve25519-sha256" | :"curve25519-sha256@libssh.org" | :"curve448-sha512" | :"ecdh-sha2-nistp256" | :"ecdh-sha2-nistp384" | :"ecdh-sha2-nistp521")
+  @typep kex_alg :: :"diffie-hellman-group-exchange-sha1" | :"diffie-hellman-group-exchange-sha256" | :"diffie-hellman-group1-sha1" | :"diffie-hellman-group14-sha1" | :"diffie-hellman-group14-sha256" | :"diffie-hellman-group16-sha512" | :"diffie-hellman-group18-sha512" | :"curve25519-sha256" | :"curve25519-sha256@libssh.org" | :"curve448-sha512" | :"ecdh-sha2-nistp256" | :"ecdh-sha2-nistp384" | :"ecdh-sha2-nistp521"
 
-  @typep key_cb_common_option :: {:key_cb, module :: (atom() | {module :: atom(), opts :: [term()]})}
+  @typep key_cb_common_option :: {:key_cb, module :: atom() | {module :: atom(), opts :: [term()]}}
 
-  @typep limit_bytes :: (non_neg_integer() | :infinity)
+  @typep limit_bytes :: non_neg_integer() | :infinity
 
-  @typep limit_time :: (pos_integer() | :infinity)
+  @typep limit_time :: pos_integer() | :infinity
 
-  @typep mac_alg :: (:AEAD_AES_128_GCM | :AEAD_AES_256_GCM | :"hmac-sha1" | :"hmac-sha1-etm@openssh.com" | :"hmac-sha1-96" | :"hmac-sha2-256" | :"hmac-sha2-512" | :"hmac-sha2-256-etm@openssh.com" | :"hmac-sha2-512-etm@openssh.com")
+  @typep mac_alg :: :AEAD_AES_128_GCM | :AEAD_AES_256_GCM | :"hmac-sha1" | :"hmac-sha1-etm@openssh.com" | :"hmac-sha1-96" | :"hmac-sha2-256" | :"hmac-sha2-512" | :"hmac-sha2-256-etm@openssh.com" | :"hmac-sha2-512-etm@openssh.com"
 
   @typep max_idle_time_common_option :: {:idle_time, timeout()}
 
-  @typep mod_args :: {module :: atom(), args :: []}
+  @typep mod_args :: {module :: atom(), args :: list()}
 
-  @typep mod_fun_args :: {module :: atom(), function :: atom(), args :: []}
+  @typep mod_fun_args :: {module :: atom(), function :: atom(), args :: list()}
 
   @typep modify_algorithms_common_option :: {:modify_algorithms, modify_algs_list()}
 
-  @typep modify_algs_list :: [({:append, algs_list()} | {:prepend, algs_list()} | {:rm, algs_list()})]
+  @typep modify_algs_list :: [append: algs_list(), prepend: algs_list(), rm: algs_list()]
 
   @typep negotiation_timeout_daemon_option :: {:negotiation_timeout, timeout()}
 
-  @typep opaque_client_options :: ({:keyboard_interact_fun, (name :: iodata(), instruction :: iodata(), prompts :: [{prompt :: iodata(), echo :: boolean()}] -> [response :: iodata()])} | opaque_common_options())
+  @typep opaque_client_options :: {:keyboard_interact_fun, (name :: iodata(), instruction :: iodata(), prompts :: [{prompt :: iodata(), echo :: boolean()}] -> [response :: iodata()])} | opaque_common_options()
 
-  @typep opaque_common_options :: ({:transport, {atom(), atom(), atom()}} | {:vsn, {non_neg_integer(), non_neg_integer()}} | {:tstflg, [term()]} | :ssh_file.user_dir_fun_common_option() | {:max_random_length_padding, non_neg_integer()})
+  @typep opaque_common_options :: {:transport, {atom(), atom(), atom()}} | {:vsn, {non_neg_integer(), non_neg_integer()}} | {:tstflg, [term()]} | :ssh_file.user_dir_fun_common_option() | {:max_random_length_padding, non_neg_integer()}
 
-  @typep opaque_daemon_options :: ({:infofun, function()} | opaque_common_options())
+  @typep opaque_daemon_options :: {:infofun, (... -> any())} | opaque_common_options()
 
   @typep open_socket :: :gen_tcp.socket()
 
-  @typep option_class :: (:internal_options | :socket_options | :user_options)
+  @typep option_class :: :internal_options | :socket_options | :user_options
 
-  @typep option_declaration :: %{required(:class) => (:user_option | :undoc_user_option), required(:chk) => (any() -> (boolean() | {true, any()})), optional(:default) => any()}
+  @typep option_declaration :: %{:class => :user_option | :undoc_user_option, :chk => (any() -> boolean() | {true, any()}), optional(:default) => any()}
 
   @typep option_declarations :: %{required(option_key()) => option_declaration()}
 
-  @typep option_in :: (:proplists.property() | :proplists.proplist())
+  @typep option_in :: :proplists.property() | :proplists.proplist()
 
   @typep option_key :: atom()
 
@@ -145,35 +145,35 @@ defmodule :ssh_options do
 
   @typep profile_common_option :: {:profile, atom()}
 
-  @typep prompt_texts :: (kb_int_tuple() | kb_int_fun_3() | kb_int_fun_4())
+  @typep prompt_texts :: kb_int_tuple() | kb_int_fun_3() | kb_int_fun_4()
 
-  @typep pubkey_alg :: (:"ecdsa-sha2-nistp256" | :"ecdsa-sha2-nistp384" | :"ecdsa-sha2-nistp521" | :"ssh-ed25519" | :"ssh-ed448" | :"rsa-sha2-256" | :"rsa-sha2-512" | :"ssh-dss" | :"ssh-rsa")
+  @typep pubkey_alg :: :"ecdsa-sha2-nistp256" | :"ecdsa-sha2-nistp384" | :"ecdsa-sha2-nistp521" | :"ssh-ed25519" | :"ssh-ed448" | :"rsa-sha2-256" | :"rsa-sha2-512" | :"ssh-dss" | :"ssh-rsa"
 
-  @typep pwdfun_2 :: (user :: charlist(), password :: (charlist() | :pubkey) -> boolean())
+  @typep pwdfun_2 :: (user :: charlist(), password :: charlist() | :pubkey -> boolean())
 
-  @typep pwdfun_4 :: (user :: charlist(), password :: (charlist() | :pubkey), peerAddress :: ip_port(), state :: any() -> (boolean() | :disconnect | {boolean(), newState :: any()}))
+  @typep pwdfun_4 :: (user :: charlist(), password :: charlist() | :pubkey, peerAddress :: ip_port(), state :: any() -> boolean() | :disconnect | {boolean(), newState :: any()})
 
   @typep recv_ext_info_client_option :: {:recv_ext_info, boolean()}
 
-  @typep rekey_limit_common_option :: {:rekey_limit, bytes :: (limit_bytes() | {minutes :: limit_time(), bytes :: limit_bytes()})}
+  @typep rekey_limit_common_option :: {:rekey_limit, bytes :: limit_bytes() | {minutes :: limit_time(), bytes :: limit_bytes()}}
 
-  @typep role :: (:client | :server)
+  @typep role :: :client | :server
 
   @typep send_ext_info_daemon_option :: {:send_ext_info, boolean()}
 
   @typep shell_daemon_option :: {:shell, shell_spec()}
 
-  @typep shell_fun :: (unquote(:"shell_fun/1")() | unquote(:"shell_fun/2")())
+  @typep shell_fun :: unquote(:"shell_fun/1")() | unquote(:"shell_fun/2")()
 
-  @typep unquote(:"shell_fun/1") :: (user :: charlist() -> pid())
+  @typep unquote(:"shell_fun/1")() :: (user :: charlist() -> pid())
 
-  @typep unquote(:"shell_fun/2") :: (user :: charlist(), peerAddr :: :inet.ip_address() -> pid())
+  @typep unquote(:"shell_fun/2")() :: (user :: charlist(), peerAddr :: :inet.ip_address() -> pid())
 
-  @typep shell_spec :: (mod_fun_args() | shell_fun() | :disabled)
+  @typep shell_spec :: mod_fun_args() | shell_fun() | :disabled
 
-  @typep socket_options :: [(:gen_tcp.connect_option() | :gen_tcp.listen_option())]
+  @typep socket_options :: [:gen_tcp.connect_option() | :gen_tcp.listen_option()]
 
-  @typep ssh_cli_daemon_option :: {:ssh_cli, (mod_args() | :no_cli)}
+  @typep ssh_cli_daemon_option :: {:ssh_cli, mod_args() | :no_cli}
 
   @typep ssh_moduli_file :: {:ssh_moduli_file, charlist()}
 
@@ -189,7 +189,7 @@ defmodule :ssh_options do
 
   @typep tcpip_tunnel_out_daemon_option :: {:tcpip_tunnel_out, boolean()}
 
-  @typep unexpectedfun_common_option :: {:unexpectedfun, (message :: term(), {host :: term(), port :: term()} -> (:report | :skip))}
+  @typep unexpectedfun_common_option :: {:unexpectedfun, (message :: term(), {host :: term(), port :: term()} -> :report | :skip)}
 
   # Functions
 
@@ -200,7 +200,7 @@ defmodule :ssh_options do
 
   def check_preferred_algorithms(_), do: error_in_check(:modify_algorithms, 'Bad option value. List expected.')
 
-  @spec default((role() | :common)) :: option_declarations()
+  @spec default(role() | :common) :: option_declarations()
   def default(:server) do
     %{default(:common) | :subsystems => %{:default => [:ssh_sftpd.subsystem_spec([])], :chk => fn l ->
         is_list(l) and :lists.all(fn {name, {cB, args}} ->
@@ -424,7 +424,7 @@ defmodule :ssh_options do
     end)}
   end
 
-  @spec get_value(option_class(), option_key(), private_options(), atom(), non_neg_integer()) :: (any() | no_return())
+  @spec get_value(option_class(), option_key(), private_options(), atom(), non_neg_integer()) :: any() | no_return()
   def get_value(class, key, opts, _CallerMod, _CallerLine) when is_map(opts) do
     case class do
       :internal_options ->
@@ -438,7 +438,7 @@ defmodule :ssh_options do
 
   def get_value(class, key, opts, _CallerMod, _CallerLine), do: error({:bad_options, class, key, opts, _CallerMod, _CallerLine})
 
-  @spec get_value(option_class(), option_key(), private_options(), (() -> any()), atom(), non_neg_integer()) :: (any() | no_return())
+  @spec get_value(option_class(), option_key(), private_options(), (-> any()), atom(), non_neg_integer()) :: any() | no_return()
   def get_value(:socket_options, key, opts, defFun, _CallerMod, _CallerLine) when is_map(opts), do: :proplists.get_value(key, :maps.get(:socket_options, opts), defFun)
 
   def get_value(class, key, opts, defFun, callerMod, callerLine) when is_map(opts) do
@@ -457,7 +457,7 @@ defmodule :ssh_options do
 
   def get_value(class, key, opts, _DefFun, _CallerMod, _CallerLine), do: error({:bad_options, class, key, opts, _CallerMod, _CallerLine})
 
-  @spec handle_options(role(), (client_options() | daemon_options())) :: (private_options() | error())
+  @spec handle_options(role(), client_options() | daemon_options()) :: private_options() | error()
   def handle_options(role, propList0), do: handle_options(role, propList0, %{:socket_options => [], :internal_options => %{}, :key_cb_options => []})
 
   def initial_default_algorithms(defList, modList) do
@@ -465,7 +465,7 @@ defmodule :ssh_options do
     rm_non_supported(false, eval_ops(defList, l0))
   end
 
-  @spec keep_set_options((:client | :server), %{}) :: %{}
+  @spec keep_set_options(:client | :server, %{}) :: %{}
   def keep_set_options(type, opts) do
     defs = default(type)
     :maps.filter(fn key, value ->
@@ -479,7 +479,7 @@ defmodule :ssh_options do
     end, opts)
   end
 
-  @spec keep_user_options((:client | :server), %{}) :: %{}
+  @spec keep_user_options(:client | :server, %{}) :: %{}
   def keep_user_options(type, opts) do
     defs = default(type)
     :maps.filter(fn key, _Value ->

@@ -9,10 +9,10 @@ defmodule :queue do
 
   # Functions
 
-  @spec cons(item, q1 :: queue(item)) :: q2 :: queue(item)
+  @spec cons(item, q1 :: queue(item)) :: q2 :: queue(item) when item: var
   def cons(x, q), do: in_r(x, q)
 
-  @spec daeh(q :: queue(item)) :: item
+  @spec daeh(q :: queue(item)) :: item when item: var
   def daeh(q), do: get_r(q)
 
   @spec drop(q1 :: queue(item)) :: q2 :: queue(item)
@@ -47,7 +47,7 @@ defmodule :queue do
 
   def drop_r(q), do: :erlang.error(:badarg, [q])
 
-  @spec filter(fun, q1 :: queue(item)) :: q2 :: queue(item) when fun: (item -> (boolean() | [item]))
+  @spec filter(fun, q1 :: queue(item)) :: q2 :: queue(item) when fun: (item -> boolean() | [item])
   def filter(fun, {r0, f0}) when is_function(fun, 1) and is_list(r0) and is_list(f0) do
     f = filter_f(fun, f0)
     r = filter_r(fun, r0)
@@ -68,14 +68,14 @@ defmodule :queue do
 
   def from_list(l), do: :erlang.error(:badarg, [l])
 
-  @spec get(q :: queue(item)) :: item
+  @spec get(q :: queue(item)) :: item when item: var
   def get({[], []} = q), do: :erlang.error(:empty, [q])
 
   def get({r, f}) when is_list(r) and is_list(f), do: get(r, f)
 
   def get(q), do: :erlang.error(:badarg, [q])
 
-  @spec get_r(q :: queue(item)) :: item
+  @spec get_r(q :: queue(item)) :: item when item: var
   def get_r({[], []} = q), do: :erlang.error(:empty, [q])
 
   def get_r({[h | _], f}) when is_list(f), do: h
@@ -86,21 +86,21 @@ defmodule :queue do
 
   def get_r(q), do: :erlang.error(:badarg, [q])
 
-  @spec head(q :: queue(item)) :: item
+  @spec head(q :: queue(item)) :: item when item: var
   def head({[], []} = q), do: :erlang.error(:empty, [q])
 
   def head({r, f}) when is_list(r) and is_list(f), do: get(r, f)
 
   def head(q), do: :erlang.error(:badarg, [q])
 
-  @spec unquote(:in)(item, q1 :: queue(item)) :: q2 :: queue(item)
+  @spec item in (q1 :: queue(item)) :: q2 :: queue(item) when item: var
   def unquote(:in)(x, {[_] = erlangVariableIn, []}), do: {[x], erlangVariableIn}
 
   def unquote(:in)(x, {erlangVariableIn, out}) when is_list(erlangVariableIn) and is_list(out), do: {[x | erlangVariableIn], out}
 
   def unquote(:in)(x, q), do: :erlang.error(:badarg, [x, q])
 
-  @spec in_r(item, q1 :: queue(item)) :: q2 :: queue(item)
+  @spec in_r(item, q1 :: queue(item)) :: q2 :: queue(item) when item: var
   def in_r(x, {[], [_] = f}), do: {f, [x]}
 
   def in_r(x, {r, f}) when is_list(r) and is_list(f), do: {r, [x | f]}
@@ -134,7 +134,7 @@ defmodule :queue do
   @spec lait(q1 :: queue(item)) :: q2 :: queue(item)
   def lait(q), do: drop_r(q)
 
-  @spec last(q :: queue(item)) :: item
+  @spec last(q :: queue(item)) :: item when item: var
   def last(q), do: get_r(q)
 
   @spec len(q :: queue()) :: non_neg_integer()
@@ -145,7 +145,7 @@ defmodule :queue do
   @spec liat(q1 :: queue(item)) :: q2 :: queue(item)
   def liat(q), do: drop_r(q)
 
-  @spec member(item, q :: queue(item)) :: boolean()
+  @spec member(item, q :: queue(item)) :: boolean() when item: var
   def member(x, {r, f}) when is_list(r) and is_list(f), do: :lists.member(x, r) or :lists.member(x, f)
 
   def member(x, q), do: :erlang.error(:badarg, [x, q])
@@ -161,7 +161,7 @@ defmodule :queue do
   @spec new() :: queue()
   def new(), do: {[], []}
 
-  @spec out(q1 :: queue(item)) :: ({{:value, item}, q2 :: queue(item)} | {:empty, q1 :: queue(item)})
+  @spec out(q1 :: queue(item)) :: {{:value, item}, q2 :: queue(item)} | {:empty, q1 :: queue(item)} when item: var
   def out({[], []} = q), do: {:empty, q}
 
   def out({[v], []}), do: {{:value, v}, {[], []}}
@@ -177,7 +177,7 @@ defmodule :queue do
 
   def out(q), do: :erlang.error(:badarg, [q])
 
-  @spec out_r(q1 :: queue(item)) :: ({{:value, item}, q2 :: queue(item)} | {:empty, q1 :: queue(item)})
+  @spec out_r(q1 :: queue(item)) :: {{:value, item}, q2 :: queue(item)} | {:empty, q1 :: queue(item)} when item: var
   def out_r({[], []} = q), do: {:empty, q}
 
   def out_r({[], [v]}), do: {{:value, v}, {[], []}}
@@ -193,7 +193,7 @@ defmodule :queue do
 
   def out_r(q), do: :erlang.error(:badarg, [q])
 
-  @spec peek(q :: queue(item)) :: (:empty | {:value, item})
+  @spec peek(q :: queue(item)) :: :empty | {:value, item} when item: var
   def peek({[], []}), do: :empty
 
   def peek({r, [h | _]}) when is_list(r), do: {:value, h}
@@ -204,7 +204,7 @@ defmodule :queue do
 
   def peek(q), do: :erlang.error(:badarg, [q])
 
-  @spec peek_r(q :: queue(item)) :: (:empty | {:value, item})
+  @spec peek_r(q :: queue(item)) :: :empty | {:value, item} when item: var
   def peek_r({[], []}), do: :empty
 
   def peek_r({[h | _], f}) when is_list(f), do: {:value, h}
@@ -220,7 +220,7 @@ defmodule :queue do
 
   def reverse(q), do: :erlang.error(:badarg, [q])
 
-  @spec snoc(q1 :: queue(item), item) :: q2 :: queue(item)
+  @spec snoc(q1 :: queue(item), item) :: q2 :: queue(item) when item: var
   def snoc(q, x), do: apply(__MODULE__, :in, [x, q])
 
   @spec split(n :: non_neg_integer(), q1 :: queue(item)) :: {q2 :: queue(item), q3 :: queue(item)}
@@ -254,7 +254,7 @@ defmodule :queue do
   @spec tail(q1 :: queue(item)) :: q2 :: queue(item)
   def tail(q), do: drop(q)
 
-  @spec to_list(q :: queue(item)) :: [item]
+  @spec to_list(q :: queue(item)) :: [item] when item: var
   def to_list({erlangVariableIn, out}) when is_list(erlangVariableIn) and is_list(out), do: out ++ :lists.reverse(erlangVariableIn, [])
 
   def to_list(q), do: :erlang.error(:badarg, [q])
@@ -288,7 +288,7 @@ defmodule :queue do
     end
   end
 
-  @spec get([], []) :: term()
+  @spec get(list(), list()) :: term()
   defp get(r, [h | _]) when is_list(r), do: h
 
   defp get([h], []), do: h
