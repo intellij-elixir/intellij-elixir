@@ -6,12 +6,15 @@ import com.intellij.psi.xml.XmlTag
 import com.intellij.psi.xml.XmlTokenType
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ElixirLanguage
+import org.elixir_lang.declaration.ComponentAttributes
+import org.elixir_lang.declaration.ComponentSlot
 import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.expander.HeldAnswer
+import org.elixir_lang.heex.TemplateBindings
 import org.elixir_lang.heex.isInHeex
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver.languageLevelFor
 import org.elixir_lang.lowering.identifierAtomName
@@ -31,6 +34,15 @@ object HeexComponentResolver {
     @RequiresReadLock
     fun resolveDeclaration(tag: XmlTag, feature: Feature): PsiElement? =
         resolve(tag, feature)?.let { found -> if (found.head.placed) found.element else source(found)?.let(::declarationTarget) }
+
+    /** The slots declared by the component [tag] is directly in; none where it is in anything else, as HEEx takes no slot there. */
+    @RequiresReadLock
+    fun slotsAt(tag: XmlTag, feature: Feature): List<ComponentSlot> =
+        TemplateBindings.tagAround(tag)?.let { component(it, feature) }?.slots.orEmpty()
+
+    /** What the component [tag] names declares; `null` where that isn't found, or [tag] is no component's. */
+    private fun component(tag: XmlTag, feature: Feature): ComponentAttributes? =
+        resolve(tag, feature)?.let(::source)?.let(ComponentAttributes::of)
 
     /** The Symbols [tag] names. */
     @RequiresReadLock

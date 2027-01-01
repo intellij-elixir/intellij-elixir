@@ -13,9 +13,11 @@ import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.startOffset
+import com.intellij.psi.xml.XmlTag
 import com.intellij.psi.xml.XmlTokenType
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.text.CharArrayUtil
+import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.file.writesOutput
 import org.elixir_lang.heex.xml.ComponentTagName
 import org.elixir_lang.psi.ElixirDoBlock
@@ -32,7 +34,7 @@ import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.scope.Variable
 
 /**
- * Which statements of a template, each one `<% ... %>` or `{...}`, see the variables another binds.
+ * Which statements of a template, each one `<% ... %>` or `{...}`, see the variables another binds, and which tag a tag is in.
  *
  * In plain EEx a statement sees those before it. HEEx gives a tag with `:for` or `:if`, and what is inside a component or
  * slot, a scope of its own, and runs a tag's `:for`, then its `:if`, before its other attributes wherever they are written.
@@ -76,6 +78,19 @@ object TemplateBindings {
     /** The statement of [section] that [element] is in. */
     fun statementHolding(section: ElixirEex, element: PsiElement): ElixirEexTag? =
         generateSequence(element) { it.parent }.takeWhile { it !is PsiFile }.firstOrNull { it.parent == section } as? ElixirEexTag
+
+    /** The tag [tag] is directly in; `null` where it is in none, or in a `<% ... do %>` block written inside that one. */
+    @RequiresReadLock
+    fun tagAround(tag: XmlTag): XmlTag? {
+        val provider = tag.containingFile.viewProvider
+        val template = provider.getPsi(ElixirLanguage) ?: return null
+        val around = markup(template).tagAround(tag.startOffset)?.start ?: return null
+        val (section, sectionAround) = listOf(tag.startOffset, around).map { offset ->
+            PsiTreeUtil.getParentOfType(provider.findElementAt(offset, ElixirLanguage), ElixirEex::class.java)
+        }
+
+        return if (section == sectionAround) provider.findElementAt(around, HTMLLanguage.INSTANCE)?.parent as? XmlTag else null
+    }
 
     // the file as well: a non-physical file's edits do not move MODIFICATION_COUNT
     private fun statements(section: ElixirEex): Statements =
@@ -145,7 +160,7 @@ object TemplateBindings {
         Statement(tag, turn(tag.startOffset, Order.WRITTEN), scope, if (tag.isPrintedCondition()) emptyList() else listOf(reach))
 
     /** A tag of the markup, which ends where HEEx ends it: at the [end] of the template while nothing closes it. */
-    private class MarkupTag(val name: String, val start: Int, var end: Int, private val parent: MarkupTag?) {
+    private class MarkupTag(val name: String, val start: Int, var end: Int, val parent: MarkupTag?) {
         var contentStart = Int.MAX_VALUE
 
         /** The names of its attributes, by where the value of each starts. */
@@ -199,6 +214,9 @@ object TemplateBindings {
 
             return tags.getOrNull(following - 1)?.containing(offset)
         }
+
+        /** The tag that the one which starts at [start] is directly in. */
+        fun tagAround(start: Int): MarkupTag? = tags.getOrNull(tags.binarySearchBy(start) { it.start })?.parent
 
         fun scopeAt(offset: Int): Scope = tagAt(offset)?.contentScope ?: PLAIN
 

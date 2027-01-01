@@ -1,9 +1,11 @@
 package org.elixir_lang.heex
 
 import com.intellij.injected.editor.EditorWindow
+import org.elixir_lang.code_insight.completion.chooseItem
 import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.expander.DemoTemplateTestCase
+import org.elixir_lang.injection.markdown.topLevelEditorText
 
 /**
  * A component's tag in a module of the Phoenix demo, beside `Shop.Cards` and `Shop.Other`: written in a `~H` of the
@@ -92,6 +94,19 @@ abstract class HeexShopTestCase : DemoTemplateTestCase() {
         intoFragment(host)
 
         return landed()
+    }
+
+    /** What completion offers at the caret. */
+    protected fun names(): String = shown().sorted().joinToString(" ").ifEmpty { "none" }
+
+    /** The line the caret is on, with it. */
+    protected fun line(): String = myFixture.topLevelEditorText().lines().first { "<caret>" in it }.trim()
+
+    /** [line] once the item completion offers as [name] is chosen. */
+    protected fun inserted(name: String): String {
+        myFixture.chooseItem(null, name)
+
+        return line()
     }
 
     protected companion object {

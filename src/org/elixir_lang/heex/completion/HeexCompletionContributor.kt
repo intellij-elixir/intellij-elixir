@@ -12,8 +12,8 @@ import org.elixir_lang.heex.xml.ComponentTagName
 import org.elixir_lang.heex.xml.HeexComponentResolver
 
 /**
- * Completes a component's name in its tag, after `<.` or `<Layouts.`. It runs before the platform's HTML completion, and
- * stops it there, where no HTML name can stand.
+ * Completes a component's name in its tag, after `<.` or `<Layouts.`, and a slot's, after `<:`. It runs before the
+ * platform's HTML completion, and stops it there, where no HTML name can stand.
  */
 internal class HeexCompletionContributor : CompletionContributor() {
     override fun fillCompletionVariants(parameters: CompletionParameters, result: CompletionResultSet) {
@@ -22,13 +22,17 @@ internal class HeexCompletionContributor : CompletionContributor() {
         if (isEndName(position)) return
 
         val typed = typedBefore(position, TextRange(0, position.textLength), parameters.offset)
-        val component = ComponentTagName.typed(typed) as? ComponentTagName.Component ?: return
 
-        val prefix = component.functionName
-        val matching = result.withPrefixMatcher(prefix)
-        // The name index is read only for a typed prefix, so the list opened without one lacks what it adds.
-        matching.restartCompletionOnPrefixChange(StandardPatterns.string().withLength(1))
-        matching.addAllElements(HeexTagNames.components(tag, component.alias, prefix))
+        when (val name = ComponentTagName.typed(typed) ?: return) {
+            is ComponentTagName.Component -> {
+                val prefix = name.functionName
+                val matching = result.withPrefixMatcher(prefix)
+                // The name index is read only for a typed prefix, so the list opened without one lacks what it adds.
+                matching.restartCompletionOnPrefixChange(StandardPatterns.string().withLength(1))
+                matching.addAllElements(HeexTagNames.components(tag, name.alias, prefix))
+            }
+            is ComponentTagName.Slot -> result.withPrefixMatcher(name.slotName).addAllElements(HeexTagNames.slots(tag))
+        }
         result.stopHere()
     }
 

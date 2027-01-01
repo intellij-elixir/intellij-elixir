@@ -180,6 +180,7 @@
                 implementationClass="org.elixir_lang.heex.completion.HeexCompletionContributor"
                 order="first, before xml"/>
         <lookup.charFilter implementation="org.elixir_lang.heex.completion.HeexTagNameCharFilter" order="first"/>
+        <typedHandler implementation="org.elixir_lang.heex.completion.HeexSlotTypedHandler"/>
 
         <!-- Each part of a component tag's name -> its module's, alias's or function's Symbol, so Rename works from the tag. -->
         <psi.symbolReferenceProvider hostElementClass="com.intellij.psi.xml.XmlTag"
