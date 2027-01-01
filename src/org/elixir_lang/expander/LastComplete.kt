@@ -218,7 +218,9 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
             definitionsKnown = false,
             ownDefinitionsKnown = false,
             structKnown = false,
+            structRecorded = false,
             assumed = false,
+            assumedBeyondBuild = false,
             written = null,
         )
 

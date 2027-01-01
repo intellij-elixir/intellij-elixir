@@ -119,6 +119,35 @@ internal class Compiling(
 
     /** How the module ends, once something has ended it: the first stop or raise, as the walk goes on after a stop. */
     var ended: Ended? = null
+        private set
+
+    /** [structRecorded] where the module ended. */
+    private var structRecordedAtEnd = true
+
+    /** A `defstruct` recorded [struct], or nothing that ran is code the expander doesn't know that may have given one. */
+    private val structRecordedNow: Boolean
+        get() = struct != null || written == null && !bodyUnknown
+
+    /**
+     * Whether [struct] is the module's wherever what Elixir ran of it up to where it [ended] may have given it one
+     * ([structRecordedNow]). What the walk goes on to after a stop doesn't change it.
+     */
+    val structRecorded: Boolean
+        get() = if (ended == null) structRecordedNow else structRecordedAtEnd
+
+    /** [ended] becomes [by], from where the module had [structRecorded] if nothing had ended it. */
+    fun end(by: Ended?, structRecorded: Boolean = this.structRecorded) {
+        structRecordedAtEnd = structRecorded
+        ended = by
+    }
+
+    /**
+     * The body's own expansion [ended] the module, before any of the body ran, so [structRecorded] is taken again now that
+     * the walk has run what comes before that end.
+     */
+    fun walkedToEnd() {
+        structRecordedAtEnd = structRecordedNow
+    }
 
     /**
      * [ended] where a unit stepped in order made it: one Elixir may have run where the walk didn't follow it is only
@@ -130,7 +159,7 @@ internal class Compiling(
     inner class Mark(private val before: Ended?, private val beforeInOrder: Ended?) {
         /** [ended] and [endedInOrder] put back to what they were before the raise. */
         fun rewind() {
-            ended = before
+            end(before)
             endedInOrder = beforeInOrder
         }
 
@@ -152,7 +181,7 @@ internal class Compiling(
                 throw raise
             } finally {
                 if (!replaced && endedInOrder?.endsRun != true) {
-                    ended = ended.takeIf { it !== before }.asMayRaise() ?: raised
+                    end(ended.takeIf { it !== before }.asMayRaise() ?: raised)
                     endedInOrder = endedInOrder.takeIf { it !== beforeInOrder }.asMayRaise() ?: raisedInOrder
                 }
             }
@@ -1841,7 +1870,9 @@ private fun compile(
             definitionsKnown = false,
             ownDefinitionsKnown = false,
             structKnown = false,
+            structRecorded = false,
             assumed = false,
+            assumedBeyondBuild = false,
             written = compiling.written,
         )
     }
@@ -1871,8 +1902,9 @@ private fun compile(
 
     val body = expanded.certain(values.expansionCertain)
 
-    compiling.ended = ended(expanded, values.expansionCertain, compiling, run).skipping()
+    compiling.end(ended(expanded, values.expansionCertain, compiling, run).skipping())
     compiling.endedInOrder = compiling.ended
+    val bodyEnded = compiling.ended != null
     units += ExpansionResult.Unit(Owner.ModuleBody, module.body, true, body)
 
     // A body or callback that raised, or reached a raise that may be Elixir's, keeps the definitions it queued before
@@ -1917,6 +1949,8 @@ private fun compile(
         var ordered = true
         val statement = pending.isStatement
         val stepping = Stepping(run.level)
+        // Elixir runs the `@on_definition` callbacks after the definition's body, so they give code in the body no struct.
+        var structRecordedByStore: Boolean? = null
 
         // The unit's record, given its expansion once classified.
         var unit: ((Expansion) -> ExpansionResult.Unit)? = null
@@ -1940,6 +1974,7 @@ private fun compile(
                     val (owner, stored) = storeDefinition(pending, unquoted, compiling, run, expand = !runEnded())
 
                     compiling.storedReads(owner)
+                    if (stored !is Expansion.Expanded) structRecordedByStore = compiling.structRecorded
 
                     val called = (owner as? Owner.Definition)
                         ?.takeIf { stored is Expansion.Expanded && !runEnded() }
@@ -2042,13 +2077,13 @@ private fun compile(
         val unitEnded = expansion?.let { ended(it, stopsAt == null || run.catching == 0, compiling, run) }
 
         unit?.let { units += it(expansion!!) }
-        compiling.ended = compiling.ended ?: unitEnded
+        if (compiling.ended == null) compiling.end(unitEnded, structRecordedByStore ?: compiling.structRecorded)
         if (stopsAt == null) compiling.endedInOrder = compiling.endedInOrder ?: unitEnded
 
         // A raise at a statement from certain inputs ends the module body's run, even after an earlier unit stopped:
         // Elixir raised there or before it, so a module that stopped may raise.
         if (statement && raised || stepping.ends) {
-            compiling.ended = compiling.ended.asMayRaise() ?: compiling.ended
+            compiling.end(compiling.ended.asMayRaise() ?: compiling.ended)
 
             if (stopsAt == null) {
                 compiling.endedInOrder = compiling.endedInOrder.asMayRaise() ?: compiling.endedInOrder
@@ -2099,21 +2134,25 @@ private fun compile(
         }
         ended.recordDeclined(run)
     }
+    if (bodyEnded) compiling.walkedToEnd()
 
-    storeNotOverridden(compiling, checked = compiling.ended == null)?.let { compiling.ended = ended(it, sure(), compiling, run, compiling.tablesCertain()) }
+    storeNotOverridden(compiling, checked = compiling.ended == null)?.let { compiling.end(ended(it, sure(), compiling, run, compiling.tablesCertain())) }
 
-    compiling.ended = when (val ended = compiling.ended) {
-        null -> beforeCompile(module, compiling, (body as Expansion.Expanded).env, run, ::walk)
-        // Elixir runs the callbacks of a module that compiles past the stop.
-        else -> if (callbacks(compiling)?.isEmpty() == true) ended else ended.skipping()
-    }
+    compiling.end(
+        when (val ended = compiling.ended) {
+            null -> beforeCompile(module, compiling, (body as Expansion.Expanded).env, run, ::walk)
+            // Elixir runs the callbacks of a module that compiles past the stop.
+            else -> if (callbacks(compiling)?.isEmpty() == true) ended else ended.skipping()
+        },
+    )
 
     // `eval_form/7` stores them again after the callbacks, which may have defined the other kind.
-    storeNotOverridden(compiling, checked = compiling.ended == null)?.let { compiling.ended = ended(it, sure(), compiling, run, compiling.tablesCertain()) }
+    storeNotOverridden(compiling, checked = compiling.ended == null)?.let { compiling.end(ended(it, sure(), compiling, run, compiling.tablesCertain())) }
 
     if (compiling.ended == null) {
-        compiling.ended =
-            postModule(module, compiling, tainted = run.errors.size > errorsFrom, run) { ended(it, sure(), compiling, run, compiling.tablesCertain()) }
+        compiling.end(
+            postModule(module, compiling, tainted = run.errors.size > errorsFrom, run) { ended(it, sure(), compiling, run, compiling.tablesCertain()) },
+        )
     }
 
     // They are the module's own, taken from the run's, so the code that compiled it doesn't read them as its own.
@@ -2140,7 +2179,7 @@ private fun compile(
     // Code Elixir ran that wasn't followed may have given the module a struct, or overridden the one it has. An override
     // in a body whose code isn't known is missed: each Ecto schema has such a body, and would lose its struct.
     val structKnown = ended == Ended.Compiled && values.placed && compiling.written == null && !compiling.stoppedWithin &&
-        compiling.table.everyNameKnown && (compiling.struct != null || !compiling.bodyUnknown)
+        compiling.table.everyNameKnown && compiling.structRecorded
 
     val result = ExpansionResult(
         name,
@@ -2162,7 +2201,9 @@ private fun compile(
         ownDefinitionsKnown =
             (ended == Ended.Compiled || ended == Ended.Tainted || compiling.raisedWithEveryDefinition) && tablesKnown,
         structKnown = structKnown,
+        structRecorded = compiling.structRecorded,
         assumed = run.assumptions.any(),
+        assumedBeyondBuild = run.assumptions.anyBeyondBuild(),
         written = compiling.written,
     )
 
@@ -2340,7 +2381,7 @@ private fun beforeCompile(
         }
 
         compiling.values.expanded(expansion, assumed)
-        compiling.ended = ended(expansion, compiling.values.certainAt(call), compiling, run).skipping()
+        compiling.end(ended(expansion, compiling.values.certainAt(call), compiling, run).skipping())
         compiling.endedInOrder = compiling.ended
         walk(run.pending)
         // A stop in what the output queued leaves the callbacks after it unrun.

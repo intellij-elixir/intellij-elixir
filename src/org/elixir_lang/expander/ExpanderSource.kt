@@ -1708,6 +1708,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             { at.holder.struct(at.file, module, at.inputs) },
             LoadedModules::struct,
             ExpansionResult::structKnown,
+            ExpansionResult::assumedBeyondBuild,
         )
 
         return definedStruct(
@@ -1739,7 +1740,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun heldStruct(at: At, source: ProjectModules.Located.Source): ModuleStruct? {
         val result = source.result ?: return null
         val stop = (result.ended as? ExpansionResult.Ended.Stopped)?.at
-        if (stop != null && at.entered != null && !result.assumed && isOwn(at, source, result, fromItself = false) &&
+        if (stop != null && !result.assumedBeyondBuild && result.structRecorded &&
+            isOwn(at, source, result, fromItself = false) && at.entered != null &&
             (stop.meta.origin.contains(at.range.startOffset) || at.indexed.envs.entered(at.range))
         ) {
             return LoadedModules.recorded(result.struct, result.table)
@@ -1763,7 +1765,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     /**
      * What is read of the copy of a module, [located] as [At.locate] finds it, that Elixir loads for [at]'s file: a
      * `.beam`'s by [compiled], a source module's by [source] from its expansion where that is known, as [sourceKnown]
-     * reads it, and [at] has no gap; `null` where that copy is not one module.
+     * reads it, it is not [assumed], and [at] has no gap; `null` where that copy is not one module.
      */
     private fun <T> loadedCopy(
         at: At,
@@ -1771,9 +1773,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         compiled: (ProjectModules.Located.Compiled) -> T,
         source: (ExpansionResult) -> T,
         sourceKnown: (ExpansionResult) -> Boolean = ExpansionResult::definitionsKnown,
+        assumed: (ExpansionResult) -> Boolean = ExpansionResult::assumed,
     ): T? = when (located) {
         is ProjectModules.Located.Compiled -> compiled(located)
-        is ProjectModules.Located.Source -> known(at, located.result, sourceKnown)?.takeIf { at.gaps.isEmpty() }?.let(source)
+        is ProjectModules.Located.Source -> known(at, located.result, sourceKnown, assumed)?.takeIf { at.gaps.isEmpty() }?.let(source)
         ProjectModules.Located.None,
         ProjectModules.Located.Assumed,
         ProjectModules.Located.Unknown,
@@ -3057,12 +3060,13 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * [result], which is a gap where there is none, what it defines isn't known as [definitionsKnown] reads it
-     * ([ExpansionResult.definitionsKnown] unless named), or it ran after an assumption.
+     * ([ExpansionResult.definitionsKnown] unless named), or it ran after an assumption, as [assumed] reads it.
      */
     private fun known(
         at: At,
         result: ExpansionResult?,
         definitionsKnown: (ExpansionResult) -> Boolean = ExpansionResult::definitionsKnown,
+        assumed: (ExpansionResult) -> Boolean = ExpansionResult::assumed,
     ): ExpansionResult? {
         if (result == null) {
             at.gap(Uncertain.MODULE)
@@ -3070,7 +3074,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             return null
         }
         if (!definitionsKnown(result)) at.gap(Uncertain.MODULE)
-        if (result.assumed) at.gap(Uncertain.ASSUMED)
+        if (assumed(result)) at.gap(Uncertain.ASSUMED)
 
         return result
     }

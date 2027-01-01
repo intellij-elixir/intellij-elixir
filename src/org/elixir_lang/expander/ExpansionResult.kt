@@ -40,8 +40,11 @@ internal data class Written(val at: ElixirAst, val declined: String?, val module
  *   it, whatever else the module defines is: it compiled, its `defmodule` and each around it are placed where Elixir
  *   runs them, every definition's name is known, no module nested in it stopped, and nothing that ran is code the
  *   expander doesn't know that may have given it a struct
+ * @property structRecorded whether [struct] is the module's wherever what Elixir ran of it up to its first stop may have
+ *   given it one ([Compiling.structRecorded])
  * @property assumed whether the run made an assumption ([Run.assumptions]) by the module body's end, which the body may
  *   have read, so what it defines may not be what a use elsewhere sees
+ * @property assumedBeyondBuild whether it made one of anything but the default build's config ([Assumptions.anyBeyondBuild])
  * @property written where code the expander doesn't follow first may have written the module, or `null`
  */
 internal data class ExpansionResult(
@@ -61,7 +64,9 @@ internal data class ExpansionResult(
     val definitionsKnown: Boolean,
     val ownDefinitionsKnown: Boolean,
     val structKnown: Boolean,
+    val structRecorded: Boolean,
     val assumed: Boolean,
+    val assumedBeyondBuild: Boolean,
     val written: Written?,
 ) {
     /**

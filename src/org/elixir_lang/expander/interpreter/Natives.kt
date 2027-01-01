@@ -3007,7 +3007,7 @@ internal class Natives(private val evaluation: Evaluation) {
             is AppEnvValue.Configured -> return unfetched(name, value.value)
             is AppEnvValue.Unreadable -> return unfetched(name, value.value)
         }
-        evaluation.assumeUnchanged()
+        evaluation.assumeDefaultBuild()
 
         return answer
     }
@@ -3870,7 +3870,7 @@ internal class Natives(private val evaluation: Evaluation) {
             "target/0" -> build.target
             else -> return RunsClauses
         }
-        if (evaluation.run.config == null) evaluation.assumeUnchanged()
+        if (evaluation.run.config == null) evaluation.assumeDefaultBuild()
 
         return Answered(atom(answer))
     }

@@ -431,6 +431,14 @@ defmodule R49 do
   §:ok§
   Code.eval_quoted(quote(do: defstruct([:a])), [], __ENV__)
 end
+=== R50 | struct | not-none | defstruct when an app env nothing sets has its default
+defmodule R50 do
+  if Application.get_env(:r50, :struct, true), do: defstruct([:a])
+end
+=== R51 | none | none | defstruct when an app env nothing sets isn't its default
+defmodule R51 do
+  if Application.get_env(:r51, :struct, false), do: defstruct([:a])
+end
 === R52 | unknown | not-none | defstruct in a rescue, of a call that raises on a value not known
 defmodule R52 do
   try do
@@ -579,4 +587,18 @@ defmodule R66.M do
 end
 defmodule R66 do
   @before_compile R66.M
+end
+=== R67 | unknown | not-none | defstruct in a rescue, of a call that raises on a value not known, after an app env is read
+defmodule R67 do
+  Application.get_env(:r67, :x)
+  try do
+    String.to_existing_atom("r67 " <> System.get_env("R67", "none"))
+  rescue
+    _ -> defstruct([:a])
+  end
+end
+=== R68 | unknown | none | defstruct under an app env the module wrote as false, which another module may write before the read
+defmodule R68 do
+  Application.put_env(:r68, :struct, false)
+  if Application.get_env(:r68, :struct), do: defstruct([:a])
 end
