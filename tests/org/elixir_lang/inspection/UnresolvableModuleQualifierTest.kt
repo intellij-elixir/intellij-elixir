@@ -110,6 +110,11 @@ class UnresolvableModuleQualifierTest : ExpanderSettingTestCase() {
         myFixture.checkHighlighting()
     }
 
+    fun testAnUnquotedNamesUnresolvedQualifierFlagged() {
+        myFixture.configureByFiles("unquoted_name_unresolved.ex")
+        myFixture.checkHighlighting()
+    }
+
     fun testAtomQualifierSkipped() {
         myFixture.configureByFiles("atom_qualifier.ex")
         myFixture.checkHighlighting()

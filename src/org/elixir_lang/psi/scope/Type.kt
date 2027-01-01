@@ -119,17 +119,21 @@ internal fun PsiElement.ancestorTypeSpec(): AtUnqualifiedNoParenthesesCall<*>? =
         // What an `unquote` unquotes is code, not a type.
         parentsOfType<Call>(withSelf = true)
             .takeWhile { it != spec }
-            .any { Unquote.isInUnquotedArgument(it, this, quoted = true) }
+            .any { Unquote.isInUnquotedArgument(it, this) }
     }
 
 private tailrec fun PsiElement.typeSpecAbove(): AtUnqualifiedNoParenthesesCall<*>? =
     when (TypeAscent.classify(this)) {
         TypeAscent.Bucket.SPEC ->
-            (this as AtUnqualifiedNoParenthesesCall<*>).takeIf { isTypeSpecName(it.atIdentifier.identifierName()) }
+            (this as AtUnqualifiedNoParenthesesCall<*>).takeIf(::isTypeSpec)
         // a detached element has no spec above it
         TypeAscent.Bucket.PARENT -> (parent ?: return null).typeSpecAbove()
         TypeAscent.Bucket.NONE, TypeAscent.Bucket.LEAF -> null
     }
+
+/** Whether [call] is a typespec's attribute, as `@spec` or `@type` is. */
+internal fun isTypeSpec(call: Call): Boolean =
+    call is AtUnqualifiedNoParenthesesCall<*> && isTypeSpecName(call.atIdentifier.identifierName())
 
 private val OPTIONALITIES = arrayOf("optional", "required")
 

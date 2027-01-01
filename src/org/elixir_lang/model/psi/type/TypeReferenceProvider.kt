@@ -44,7 +44,7 @@ internal fun isTypeNameUsage(call: Call): Boolean {
     if (call is AtUnqualifiedNoParenthesesCall<*>) return false
     if (call is Operation) return false
     if (call.ancestorTypeSpec() == null) return false
-    if (Unquote.unquotedArgument(call, quoted = true) != null) return false
+    if (Unquote.unquotedArgument(call) != null) return false
     if (CallDefinitionSpecification.attributeOfHead(call) != null) return false
     if (isNamedTypeLabel(call)) return false
     if (isQualifierOfQualifiedType(call)) return false
