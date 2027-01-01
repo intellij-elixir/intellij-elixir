@@ -2,12 +2,14 @@ package org.elixir_lang.heex.xml
 
 import com.intellij.model.Symbol
 import com.intellij.psi.PsiElement
+import com.intellij.psi.xml.XmlAttribute
 import com.intellij.psi.xml.XmlTag
 import com.intellij.psi.xml.XmlTokenType
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.declaration.ComponentAttribute
 import org.elixir_lang.declaration.ComponentAttributes
+import org.elixir_lang.declaration.ComponentPart
 import org.elixir_lang.declaration.ComponentSlot
 import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.Feature
@@ -77,6 +79,15 @@ object HeexComponentResolver {
     @RequiresReadLock
     fun tagNamedBy(leaf: PsiElement): XmlTag? =
         (leaf.parent as? XmlTag)?.takeIf { leaf.node.elementType == XmlTokenType.XML_NAME && it.isInHeex() }
+
+    /** The slot or the attribute whose name [leaf] writes in a template's tag, where one is declared. */
+    @RequiresReadLock
+    fun partNamedBy(leaf: PsiElement, feature: Feature): ComponentPart? =
+        when (val named = leaf.parent.takeIf { leaf.node.elementType == XmlTokenType.XML_NAME && leaf.isInHeex() }) {
+            is XmlTag -> slot(named, feature)
+            is XmlAttribute -> named.parent?.let { attribute(it, named.name, feature) }
+            else -> null
+        }
 
     /** The call the component's tag [leaf] writes the name of stands for. */
     @RequiresReadLock

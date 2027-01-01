@@ -3,18 +3,13 @@ package org.elixir_lang.heex
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.psi.PsiDocumentManager
-import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.code_insight.destinationLine
 import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
 import org.elixir_lang.code_insight.location
 import org.elixir_lang.code_insight.renameTargetAtCaret
-import org.elixir_lang.code_insight.renameTargetsAtCaret
-import org.elixir_lang.code_insight.searchTargetsAtCaret
-import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaretInScope
 import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.declaration.Use
-import org.elixir_lang.documentation.quickDocumentationAtCaret
 import org.elixir_lang.expander.ExpanderSourceRows.locationOf
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.psi.call.Call
@@ -387,35 +382,6 @@ class HeexTagTest : HeexShopTestCase() {
         val results = read { Resolved.results(Resolved.projection(Use.of(call)!!, false)).map { locationOf(it.element!!) } }
 
         assertEquals(listOf("macro.ex:4", "target.ex:2"), results)
-    }
-
-    private fun offeredActions(host: Host): String {
-        intoFragment(host)
-
-        return "rename ${myFixture.renameTargetsAtCaret().size}, usages ${myFixture.searchTargetsAtCaret(project).size}"
-    }
-
-    private fun documentation(host: Host): String {
-        intoFragment(host)
-
-        return myFixture.quickDocumentationAtCaret(project).orEmpty()
-    }
-
-    /** What Find Usages at the caret lists in the project: each usage's file, line and text. */
-    @Suppress("UnstableApiUsage")
-    private fun usages(): String {
-        val injection = InjectedLanguageManager.getInstance(project)
-
-        return myFixture.singleTargetPsiUsagesAtCaretInScope(project, GlobalSearchScope.projectScope(project))
-            .filterNot { it.declaration }
-            .map { usage ->
-                val top = injection.getTopLevelFile(usage.file)
-                val at = injection.injectedToHost(usage.file, usage.range)
-
-                Triple(top.name, at.startOffset, "${lineOfUsage(top to at)} ${at.subSequence(top.viewProvider.contents)}")
-            }
-            .sortedWith(compareBy({ it.first }, { it.second }))
-            .joinToString { it.third }
     }
 
     private fun textOf(path: String): String {

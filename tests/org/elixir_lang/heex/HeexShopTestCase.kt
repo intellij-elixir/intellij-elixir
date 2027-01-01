@@ -1,9 +1,15 @@
 package org.elixir_lang.heex
 
 import com.intellij.injected.editor.EditorWindow
+import com.intellij.lang.injection.InjectedLanguageManager
+import com.intellij.psi.search.GlobalSearchScope
 import org.elixir_lang.code_insight.completion.chooseItem
+import org.elixir_lang.code_insight.renameTargetsAtCaret
+import org.elixir_lang.code_insight.searchTargetsAtCaret
+import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaretInScope
 import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.documentation.quickDocumentationAtCaret
 import org.elixir_lang.expander.DemoTemplateTestCase
 import org.elixir_lang.injection.markdown.topLevelEditorText
 
@@ -94,6 +100,35 @@ abstract class HeexShopTestCase : DemoTemplateTestCase() {
         intoFragment(host)
 
         return landed()
+    }
+
+    protected fun offeredActions(host: Host): String {
+        intoFragment(host)
+
+        return "rename ${myFixture.renameTargetsAtCaret().size}, usages ${myFixture.searchTargetsAtCaret(project).size}"
+    }
+
+    protected fun documentation(host: Host): String {
+        intoFragment(host)
+
+        return myFixture.quickDocumentationAtCaret(project).orEmpty()
+    }
+
+    /** What Find Usages at the caret lists in the project: each usage's file, line and text. */
+    @Suppress("UnstableApiUsage")
+    protected fun usages(): String {
+        val injection = InjectedLanguageManager.getInstance(project)
+
+        return myFixture.singleTargetPsiUsagesAtCaretInScope(project, GlobalSearchScope.projectScope(project))
+            .filterNot { it.declaration }
+            .map { usage ->
+                val top = injection.getTopLevelFile(usage.file)
+                val at = injection.injectedToHost(usage.file, usage.range)
+
+                Triple(top.name, at.startOffset, "${lineOfUsage(top to at)} ${at.subSequence(top.viewProvider.contents)}")
+            }
+            .sortedWith(compareBy({ it.first }, { it.second }))
+            .joinToString { it.third }
     }
 
     /** What completion offers at the caret. */

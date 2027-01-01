@@ -107,7 +107,7 @@ internal class HeexCompletionContributor : CompletionContributor() {
         return (if (attribute.isGlobal) attribute.include?.strings.orEmpty() else listOf(attribute.name)).map { name ->
             LookupElementBuilder.create(name)
                 .withPsiElement(attribute.call)
-                .withTypeText(attribute.type?.text)
+                .withTypeText(attribute.type)
                 .withTailText(if (attribute.required) " (required)" else null, true)
                 .withInsertHandler(insertHandler)
         }

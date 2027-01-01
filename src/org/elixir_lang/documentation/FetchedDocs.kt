@@ -212,6 +212,9 @@ sealed class FetchedDocs(open val module: String?) {
         val fields: List<StructField> = emptyList()
     ) : FetchedDocs(module)
 
+    /** An `attr` or a `slot`: its [head], and its [doc], empty where there is nothing to say. */
+    data class ComponentPartDocumentation(override val module: String?, val head: String, val doc: String) : FetchedDocs(module)
+
     data class TypeDocumentation(override val module: String?, val head: String, val typedoc: String) :
         FetchedDocs(module)
 }
