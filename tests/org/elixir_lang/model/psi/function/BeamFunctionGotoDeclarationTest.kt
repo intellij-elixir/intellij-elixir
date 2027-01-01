@@ -20,6 +20,8 @@ import java.io.File
 class BeamFunctionGotoDeclarationTest : ExpanderSettingBeamLibraryTestCase() {
     override fun getTestDataPath(): String = "testData/org/elixir_lang/model/psi/function"
 
+    override val ebinDirectory: java.io.File = ERLANG_STDLIB_EBIN
+
     override fun setUp() {
         super.setUp()
         HeadlessDataManager.fallbackToProductionDataManager(myFixture.testRootDisposable)

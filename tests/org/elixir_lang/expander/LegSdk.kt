@@ -24,6 +24,15 @@ internal object LegSdk {
     const val ERLANG = "leg Erlang"
 
     fun setUp(module: Module, disposable: Disposable): Sdk {
+        val elixir = register(disposable)
+        ModuleRootModificationUtil.setModuleSdk(module, elixir)
+        IndexingTestUtil.waitUntilIndexesAreReady(module.project)
+
+        return elixir
+    }
+
+    /** The two SDKs, on no module yet. */
+    fun register(disposable: Disposable): Sdk {
         val erlangHome = LegManifest.environment("ERLANG_SDK_HOME")
         val elixirHome = LegManifest.environment("ELIXIR_LANG_ELIXIR_PATH")
         val erlang = SdkFixtures.register(SdkFixtures.erlangSdk(ERLANG, erlangHome), disposable)
@@ -41,8 +50,6 @@ internal object LegSdk {
             SdkVersionsStore.getInstance().elixirVersions(elixirHome) != null &&
                 SdkVersionsStore.getInstance().otpRelease(erlangHome) != null
         }
-        ModuleRootModificationUtil.setModuleSdk(module, elixir)
-        IndexingTestUtil.waitUntilIndexesAreReady(module.project)
 
         return elixir
     }
