@@ -97,7 +97,7 @@ private fun optionsOf(match: Pending.Match, body: Compiling, run: Run, bindings:
     val variable = (match.node as ElixirAst.Call).arguments!![0]
     val value = body.values.evaluate(variable, match.state, match.env, run, bindings) as? Evaluated.Value ?: return null
 
-    return unlessTooDeep({ null }) {
+    return run.unlessTooDeep({ null }) {
         codeOf(value.value, match.node.meta.origin)
     }
 }
@@ -263,7 +263,7 @@ private class Delegates(private val node: ElixirAst.Call, private val env: Env, 
         if (guarded) return Head.Unread
 
         // `tl([])` raises.
-        if (rotate && parameters.isEmpty()) return Head.Unread
+        if (rotate && parameters.isEmpty()) return Head.Raises("Elixir.ArgumentError")
 
         val calls = if (rotate) parameters.drop(1) + parameters.first() else parameters
 

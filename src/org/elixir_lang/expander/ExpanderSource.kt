@@ -82,6 +82,7 @@ import org.elixir_lang.declaration.InvalidImport
 import org.elixir_lang.declaration.NamedFunction
 import org.elixir_lang.declaration.isBodyArgument
 import org.elixir_lang.declaration.routedModules
+import org.elixir_lang.declaration.withOtherArities
 import org.elixir_lang.expander.interpreter.oneKnownTerm
 import org.elixir_lang.Module
 import org.elixir_lang.NameArity
@@ -97,6 +98,7 @@ import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.model.psi.type.TypeBuiltins
 import org.elixir_lang.psi.Alias
+import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.AtOperation
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAnonymousFunction
@@ -320,12 +322,12 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /**
-     * Whether [at]'s file's run ended at an error Elixir raises at the node written at [range], with no module compiled
+     * Whether [at]'s file's run ended where Elixir raises at the node written at [range], with no module compiled
      * from it: the modular there raised before its body ran.
      */
     private fun endedBefore(at: At, range: TextRange): Boolean =
         at.expansion.endsRun &&
-            (at.expansion.top as? Expansion.Error)?.at?.meta?.origin == range &&
+            (at.expansion.top as? Expansion.Stop)?.takeIf { it.raised }?.at?.meta?.origin == range &&
             ProjectModules.results(at.expansion).none { it.origin == range }
 
     /**
@@ -484,7 +486,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         use: Use,
         element: PsiElement,
         name: String,
-        arity: Int?,
+        arity: ArityInterval,
         remote: Boolean,
         isOwn: (String) -> Boolean,
         wanted: (String) -> Boolean,
@@ -539,7 +541,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * What the modules of the Ecto query [element] is written in ([queryModules]) define [name] as, or every name when it
      * is `null`: each name's public definitions in the first module that has one. [arity] is as [definedIn] takes it.
      */
-    private fun queryDefined(at: At, element: PsiElement, name: String?, arity: Int?): List<Defined> {
+    private fun queryDefined(at: At, element: PsiElement, name: String?, arity: ArityInterval?): List<Defined> {
         val defined = ArrayList<Defined>()
         for (module in queryModules(at, element)) {
             if (name != null && defined.isNotEmpty()) break
@@ -704,7 +706,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         at: At,
         use: PsiElement,
         name: String?,
-        arity: Int,
+        arity: ArityInterval,
         quoted: Boolean,
         placed: List<QuotePlacement>,
         readsIndex: Boolean = true,
@@ -732,7 +734,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /** What the body around [use] writes of [name] ([ownBodyDefined]); a definition's own head is no call of it. */
-    private fun inBody(use: PsiElement, name: String?, arity: Int, remote: Boolean): List<Reached> =
+    private fun inBody(use: PsiElement, name: String?, arity: ArityInterval, remote: Boolean): List<Reached> =
         ownBodyDefined(use) { name == null || it == name }
             .filter { it.written != use }
             .map { reached(it, Reach.INDEXED, emptyList(), name, arity, remote) }
@@ -772,21 +774,29 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         at: At,
         use: PsiElement,
         name: String?,
-        arity: Int?,
+        arity: ArityInterval,
         placed: List<QuotePlacement> = placements(at, use.textRange),
     ): List<Reached> {
         // What [target]'s body, as [injector]'s file holds it, defines, where the use as [entry] places it reaches that.
         fun inBody(injector: At, entry: QuotedIndex.Entry, target: String?): List<Reached>? =
-            target?.takeIf { use is Qualified || reachesOwn(entry) }
+            target?.takeIf { reachesOwn(entry) }
                 ?.let { injectedIn(injector, it, name) }
                 ?.flatMap { held(injector, it, name, arity, remote = false, emptySet()) }
+
+        val qualifier by lazy(LazyThreadSafetyMode.NONE) { (use as? Qualified)?.let { quotedQualifier(at, it.qualifier()) } }
 
         return whereQuoted(at, placed, Reached::defined, Reached::usedName, Reached::marked) { injector, file, entry ->
             val dispatch = entry.dispatch
             // A remote dispatch of a local call is an import `quote` recorded where it is written, which [called]
             // reads as the quote's own; one dispatched to an import is the injector's, which the quote's env doesn't hold.
             when (dispatch?.kind) {
-                null -> inBody(injector, entry, entry.module)
+                null ->
+                    if (use is Qualified) {
+                        qualifier?.moduleAt(entry)?.let { inModule(injector, it, name, arity, imports = false, emptySet()) }
+                            ?: at.gap(Uncertain.MODULE)
+                    } else {
+                        inBody(injector, entry, entry.module)
+                    }
                 Dispatch.Kind.LOCAL_FUNCTION, Dispatch.Kind.LOCAL_MACRO -> inBody(injector, entry, dispatch.receiver)
                 Dispatch.Kind.REMOTE_FUNCTION, Dispatch.Kind.REMOTE_MACRO ->
                     if (use is Qualified) {
@@ -938,10 +948,12 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * module it is injected into expands it.
      */
     private class QuotedQualifier(
-        val placements: List<QuotePlacement>,
+        placements: () -> List<QuotePlacement>,
         private val lowered: ElixirAst,
         private val level: ElixirLanguageLevel,
     ) {
+        val placements: List<QuotePlacement> by lazy(LazyThreadSafetyMode.NONE, placements)
+
         /**
          * The module the qualifier names where [entry] places it: through the aliases there, the `quote`'s own among
          * them, and `__MODULE__` as the module it is injected into.
@@ -957,7 +969,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun quotedQualifier(at: At, qualifier: PsiElement): QuotedQualifier? {
         val written = qualifier.inOriginalFile().takeIf { it.containingFile.isPhysical } ?: return null
 
-        return QuotedQualifier(placements(at, written.textRange), at.lowering.lower(written), at.inputs.level)
+        return QuotedQualifier({ placements(at, written.textRange) }, at.lowering.lower(written), at.inputs.level)
     }
 
     /**
@@ -1054,7 +1066,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * [unrequired][Reached.unrequired] where [use] doesn't [require][requires] the module, which is asked only where one
      * is reached.
      */
-    private fun qualified(at: At, qualifier: PsiElement, name: String?, arity: Int?, use: Use.OfCall?): List<Reached> {
+    private fun qualified(at: At, qualifier: PsiElement, name: String?, arity: ArityInterval, use: Use.OfCall?): List<Reached> {
         val (module, located) = located(at, qualifier) ?: return at.gap(Uncertain.MODULE)
         val reached = remotely(at, module, located, name, arity) { aliasNames(qualifier) }
 
@@ -1082,7 +1094,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         module: String,
         located: ProjectModules.Located,
         name: String?,
-        arity: Int?,
+        arity: ArityInterval,
         asWritten: () -> ((String) -> Boolean)?,
     ): List<Reached> {
         val found = inModule(at, module, name, arity, imports = false, emptySet(), located = located)
@@ -1126,7 +1138,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         module: String,
         found: List<Reached>,
         name: String?,
-        arity: Int?,
+        arity: ArityInterval,
         remote: Boolean,
         located: ProjectModules.Located? = null,
         aliased: ((String) -> Boolean)? = null,
@@ -1869,18 +1881,28 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /** The types [held]'s module defines where its [At] found it, in every copy where it has several. */
     @RequiresReadLock
-    override fun types(held: QualifiedModule.Held, name: String, arity: Int): ModuleTypes {
+    override fun types(held: QualifiedModule.Held, name: String, arity: ArityInterval): ModuleTypes {
         ThreadingAssertions.assertReadAccess()
         val heldAt = ownHeld(held)
 
-        return types(heldAt.at, heldAt.module, heldAt.located, NameArity(name, arity))
+        return types(heldAt.at, heldAt.module, heldAt.located, SoughtType(name, arity))
+    }
+
+    /** The type [name] at each arity [arity] holds. */
+    private class SoughtType(val name: String, private val arity: ArityInterval) {
+        val isBuiltin: Boolean get() = TypeBuiltins.isBuiltin(name, arity)
+
+        operator fun contains(type: NameArity): Boolean = type.name == name && type.arity in arity
+
+        /** Whether another source has nothing to add to [found]: it has the one arity sought. */
+        fun isMetBy(found: List<TypeFound>): Boolean = arity.singleOrNull() != null && found.isNotEmpty()
     }
 
     @RequiresReadLock
     override fun typesOf(link: Use.Link): ModuleTypes {
         ThreadingAssertions.assertReadAccess()
         val entrance = link.entrance ?: return ModuleTypes.Partial(emptyList())
-        val type = NameArity(link.name, link.arity)
+        val type = SoughtType(link.name, link.arity)
 
         return at(readAt(link), readsEnv = false)?.let { types(it, entrance, type) } ?: typesWithoutInputs(entrance, type)
     }
@@ -1890,9 +1912,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * `quote` returns [at], that is each module the `quote` is injected into, which are never known to be all of them.
      */
     @RequiresReadLock
-    override fun localTypes(at: PsiElement, name: String, arity: Int): ModuleTypes {
+    override fun localTypes(at: PsiElement, name: String, arity: ArityInterval): ModuleTypes {
         ThreadingAssertions.assertReadAccess()
-        val type = NameArity(name, arity)
+        val type = SoughtType(name, arity)
         // What a link is written in: a whole module, or anything in a `.beam`.
         val linking = UseSymbols.linkModule(at)?.takeIf { it == at || it is BeamModule }
         val source = sourceAt(at)
@@ -1912,25 +1934,24 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         return orBuiltin(type, inScope) { types(placed, ERLANG, placed.locate(ERLANG), type).found }
     }
 
-    /** [inScope], or where it finds nothing and [type] is a built-in one, `:erlang`'s ([ofErlang]), which always has it. */
-    private inline fun orBuiltin(type: NameArity, inScope: ModuleTypes, ofErlang: () -> List<TypeFound>): ModuleTypes {
-        if (inScope.found.isNotEmpty() || TypeBuiltins.BUILTIN_ARITY_BY_NAME[type.name]?.contains(type.arity) != true) {
-            return inScope
-        }
+    /** [inScope], with `:erlang`'s ([ofErlang]), which always has a built-in [type], at each arity it doesn't settle. */
+    private inline fun orBuiltin(type: SoughtType, inScope: ModuleTypes, ofErlang: () -> List<TypeFound>): ModuleTypes {
+        if (type.isMetBy(inScope.found) || !type.isBuiltin) return inScope
         val builtin = ofErlang()
+        val found = inScope.found.withOtherArities(builtin)
 
-        return if (inScope is ModuleTypes.Known && builtin.isNotEmpty()) ModuleTypes.Known(builtin) else ModuleTypes.Partial(builtin)
+        return if (inScope is ModuleTypes.Known && builtin.isNotEmpty()) ModuleTypes.Known(found) else ModuleTypes.Partial(found)
     }
 
     /** The [type]s of each module [entrance] is asked about as ([modules]), else those it writes. */
-    private fun types(at: At, entrance: PsiElement, type: NameArity): ModuleTypes {
+    private fun types(at: At, entrance: PsiElement, type: SoughtType): ModuleTypes {
         val modules = modules(entrance, named = null, at).ifEmpty { return writtenIn(entrance as? Call, type) }
 
         return joined(modules.map { module -> types(at, module, at.locate(module), type) })
     }
 
     /** The [type]s of the module the code at [element], which [at] places, is in. */
-    private fun ownTypes(at: At, element: PsiElement, type: NameArity): ModuleTypes {
+    private fun ownTypes(at: At, element: PsiElement, type: SoughtType): ModuleTypes {
         val module = at.env.module
         if (at.uncertain != null) {
             // The run may never have entered the body [element] is in, whose env is then that of the code around it.
@@ -1942,7 +1963,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /** The [type]s of each module the code a `quote` returns, which [at] is in, is expanded in. */
-    private fun typesWhereQuoted(at: At, type: NameArity): ModuleTypes =
+    private fun typesWhereQuoted(at: At, type: SoughtType): ModuleTypes =
         ModuleTypes.Partial(
             joined(
                 placements(at, at.range).mapNotNull { placement ->
@@ -1954,22 +1975,22 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         )
 
     /** The [type]s of [module], which [at]'s file writes, as its own code finds them: in the run [definedIn] reads. */
-    private fun typesInBody(at: At, module: String, current: ExpansionResult?, type: NameArity): ModuleTypes =
+    private fun typesInBody(at: At, module: String, current: ExpansionResult?, type: SoughtType): ModuleTypes =
         types(at, module, lastComplete(at, module, current) ?: ProjectModules.Located.Source(at.file, current), type)
 
     /** The [type]s a `.beam`'s [modular] defines, or a source one's file writes. */
-    private fun typesWithoutInputs(modular: PsiElement?, type: NameArity): ModuleTypes {
+    private fun typesWithoutInputs(modular: PsiElement?, type: SoughtType): ModuleTypes {
         if (modular !is BeamModule) return writtenIn(modular as? Call, type)
 
         return ModuleTypes.Partial(
             modules(modular, named = null, at = null).flatMap { module ->
-                defined(modular, type).map { TypeFound(module, type.name, type.arity, it) }
+                defined(modular, type).map { TypeFound(module, it.name, it.arity, it) }
             },
         )
     }
 
     /** With no SDK inputs, the [type]s of each `:erlang` `.beam` that loads for [element]'s file; none in dumb mode. */
-    private fun indexedErlangTypes(element: PsiElement, type: NameArity): List<TypeFound> {
+    private fun indexedErlangTypes(element: PsiElement, type: SoughtType): List<TypeFound> {
         val file = indexReadIn(element) ?: return emptyList()
         val loaded = GlobalSearchScope.filesScope(file.project, ProjectModules.getInstance(file.project).loadedFrom(file, ERLANG))
 
@@ -1979,24 +2000,24 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /** The [type]s [modular] writes in its file, where no run says what it defines. */
-    private fun writtenIn(modular: Call?, type: NameArity): ModuleTypes {
+    private fun writtenIn(modular: Call?, type: SoughtType): ModuleTypes {
         val file = modular?.let(::indexReadIn) ?: return ModuleTypes.Partial(emptyList())
 
         val modules = indexNames(modular).mapNotNull(Module::atom)
         // No index has a module whose name has no value.
-        if (modules.isEmpty()) return written(null, NameIndex.types(modular).filter { it.nameArity == type }, type) { listOf(modular) }
+        if (modules.isEmpty()) return written(null, NameIndex.types(modular).filter { it.nameArity in type }, type) { listOf(modular) }
 
         return joined(modules.map { module -> written(module, file, type) })
     }
 
     /** What each of [types] found, once each; known where each of them is. */
     private fun joined(types: List<ModuleTypes>): ModuleTypes {
-        val found = types.flatMap(ModuleTypes::found).distinctBy(TypeFound::element)
+        val found = types.flatMap(ModuleTypes::found).distinctBy { it.element to it.arity }
 
         return if (types.isNotEmpty() && types.all { it is ModuleTypes.Known }) ModuleTypes.Known(found) else ModuleTypes.Partial(found)
     }
 
-    private fun types(at: At, module: String, located: ProjectModules.Located, type: NameArity): ModuleTypes =
+    private fun types(at: At, module: String, located: ProjectModules.Located, type: SoughtType): ModuleTypes =
         when (located) {
             is ProjectModules.Located.Compiled -> types(at, module, located, type)
             is ProjectModules.Located.Source -> types(at, module, located, type)
@@ -2009,57 +2030,62 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                 ModuleTypes.Partial(emptyList())
         }
 
-    private fun defined(beam: BeamModule, type: NameArity): List<BeamTypeDefinition> =
-        beam.typeDefinitions().filter { it.name == type.name && it.arity == type.arity }
+    private fun defined(beam: BeamModule, type: SoughtType): List<BeamTypeDefinition> =
+        beam.typeDefinitions().filter { NameArity(it.name, it.arity) in type }
 
     /** The [type]s the `.beam` defines, each declared at the attached source's typespec, else at the `.beam`'s definition. */
-    private fun types(at: At, module: String, located: ProjectModules.Located.Compiled, type: NameArity): ModuleTypes {
+    private fun types(at: At, module: String, located: ProjectModules.Located.Compiled, type: SoughtType): ModuleTypes {
         val beam = compiledModule(at, located, module)?.takeIf(BeamModule::typesRead)
             ?: return located.source?.let { written(module, it, type) } ?: ModuleTypes.Partial(emptyList())
         val defined = defined(beam, type).ifEmpty { return ModuleTypes.Known(emptyList()) }
-        val written = located.source?.let { typesWritten(it, module, type) }.orEmpty().map(WrittenType::call)
+        val written = located.source?.let { typesWritten(it, module, type) }.orEmpty().map { found(module, it) }.groupBy(TypeFound::arity)
 
-        return ModuleTypes.Known(written.ifEmpty { defined }.map { TypeFound(module, type.name, type.arity, it) })
+        return ModuleTypes.Known(defined.flatMap { written[it.arity] ?: listOf(TypeFound(module, it.name, it.arity, it)) })
     }
 
     /**
      * The [type]s in [located]'s bag when its body ends, each declared at the typespec that writes it, else at the call
      * whose output injects it.
      */
-    private fun types(at: At, module: String, located: ProjectModules.Located.Source, type: NameArity): ModuleTypes {
+    private fun types(at: At, module: String, located: ProjectModules.Located.Source, type: SoughtType): ModuleTypes {
         val result = located.result ?: return written(module, located.file, type)
-        val declaring = result.attributes.types.filter { it.nameArity == type }.map { head ->
+        val declaring = result.attributes.types.filter { it.nameArity in type }.map { head ->
             val sought = sought(head, QuotedHead.Kind.TYPE, result.module)
 
-            placement(at.reads, located.file, head.at, head.injected, sought, declares = TypeElement::`is`)?.call
+            placement(at.reads, located.file, head.at, head.injected, sought, declares = TypeElement::`is`)
+                ?.let { TypeFound(result.module, head.nameArity.name, head.nameArity.arity, it.call) }
         }
-        val found = declaring.filterNotNull().distinct().map { TypeFound(result.module, type.name, type.arity, it) }
+        val found = declaring.filterNotNull().distinct()
         val known = result.definitionsKnown && !result.assumed && result.attributes.typesKnown && null !in declaring
 
         return when {
             known -> ModuleTypes.Known(found)
-            found.isEmpty() -> written(module, located.file, type)
-            else -> ModuleTypes.Partial(found)
+            type.isMetBy(found) -> ModuleTypes.Partial(found)
+            else -> ModuleTypes.Partial(found.withOtherArities(written(module, located.file, type).found))
         }
     }
 
     /** The [type]s [file] writes for [module], as where the expander stops above them, which may not be all of them. */
-    private fun written(module: String, file: ElixirFile, type: NameArity): ModuleTypes =
+    private fun written(module: String, file: ElixirFile, type: SoughtType): ModuleTypes =
         written(module, typesWritten(file, module, type), type) {
             NameIndex.modulars(file.project, GlobalSearchScope.fileScope(file), Module.indexName(module)).filterIsInstance<Call>()
         }
 
-    /** The [type]s [module], which [modulars] write, has by [types], else the `defprotocol`s of them that define `t/0`. */
-    private fun written(module: String?, types: List<WrittenType>, type: NameArity, modulars: () -> List<Call>): ModuleTypes {
-        val declaring = types.map(WrittenType::call).ifEmpty {
-            if (type == Protocol.DEFAULT_TYPE) modulars().filter(Protocol::`is`) else emptyList()
-        }
+    /** The [type]s [module], which [modulars] write, has by [types], and with no `t/0` there, the `defprotocol`s of them that define it. */
+    private fun written(module: String?, types: List<WrittenType>, type: SoughtType, modulars: () -> List<Call>): ModuleTypes {
+        val written = types.map { found(module, it) }
+        val (name, arity) = Protocol.DEFAULT_TYPE
+        if (Protocol.DEFAULT_TYPE !in type || written.any { it.arity == arity }) return ModuleTypes.Partial(written)
+        val protocols = modulars().filter(Protocol::`is`).map { TypeFound(module, name, arity, it) }
 
-        return ModuleTypes.Partial(declaring.map { TypeFound(module, type.name, type.arity, it) })
+        return ModuleTypes.Partial(written + protocols)
     }
 
-    private fun typesWritten(file: ElixirFile, module: String, type: NameArity): List<WrittenType> =
-        NameIndex.types(file, Module.indexName(module)).named(type.name).filter { it.nameArity == type }
+    private fun typesWritten(file: ElixirFile, module: String, type: SoughtType): List<WrittenType> =
+        NameIndex.types(file, Module.indexName(module)).named(type.name).filter { it.nameArity in type }
+
+    private fun found(module: String?, type: WrittenType): TypeFound =
+        TypeFound(module, type.nameArity.name, type.nameArity.arity, type.call)
 
     private fun modulars(at: At, module: String, located: ProjectModules.Located): Set<PsiElement> =
         when (located) {
@@ -2193,7 +2219,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
                 heads.mapNotNull { (kind, defaults, head) ->
                     defined(at, source.file, result, nameArity, kind, defaults, head, heads.map { it.head })
-                        ?.let { found(heldOnly(it, name, nameArity.arity, remote = false), use, envUncertain = null) }
+                        ?.let { found(heldOnly(it, name, use.arity, remote = false), use, envUncertain = null) }
                 }
             }
         }
@@ -2457,10 +2483,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         fun marked(uncertain: Uncertain): Reached = copy(defined = defined.marked(uncertain))
 
         /**
-         * Whether it takes [arity] arguments, any count where `null`, through each `import` and `defdelegate` head
-         * crossed, whether or not Elixir lets the caller make the call.
+         * Whether it takes [arity] arguments, one count of them where it may be several, through each `import` and
+         * `defdelegate` head crossed, whether or not Elixir lets the caller make the call.
          */
-        fun takes(arity: Int?): Boolean =
+        fun takes(arity: ArityInterval): Boolean =
             Applicability.of(defined.declaration, defined.declaration.name, imported, arity, heads, remote = false)
                 ?.admitted == true
 
@@ -2476,10 +2502,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             }
 
         /**
-         * How it applies at a use of [name]; a `null` [arity] is any arity, which leaves every definition undecided.
-         * It is reached remotely where the use is remote or the step to it is, as to what a delegation calls.
+         * How it applies at a use of [name]. It is reached remotely where the use is remote or the step to it is, as to
+         * what a delegation calls.
          */
-        private fun applicability(name: String, arity: Int?): Applicability? =
+        private fun applicability(name: String, arity: ArityInterval): Applicability? =
             Applicability.of(defined.declaration, searched ?: name, named, arity, heads, remote, unrequired)
                 .let { if (it == Applicability.WRONG_ARITY && countUndecided) Applicability.OPAQUE else it }
 
@@ -2500,14 +2526,14 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /** [heldOnly], and what it reaches when it delegates. */
-    private fun held(at: At, defined: Defined, name: String?, arity: Int?, remote: Boolean, crossed: Set<Head>): List<Reached> =
+    private fun held(at: At, defined: Defined, name: String?, arity: ArityInterval, remote: Boolean, crossed: Set<Head>): List<Reached> =
         andDelegated(at, heldOnly(defined, name, arity, remote), arity, crossed)
 
     /**
      * [defined], which its module holds, looked up there as [name] at [arity]: through the call whose output injected
      * it, as [Reach.USE], or else as [Reach.OWN].
      */
-    private fun heldOnly(defined: Defined, name: String?, arity: Int?, remote: Boolean): Reached {
+    private fun heldOnly(defined: Defined, name: String?, arity: ArityInterval, remote: Boolean): Reached {
         val reach = if (defined.injected) Reach.USE else Reach.OWN
 
         return reached(defined, reach, listOfNotNull(defined.injectedBy), name, arity, remote)
@@ -2571,7 +2597,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         file: ElixirFile,
         imports: List<Env.Imports>,
         name: String?,
-        arity: Int?,
+        arity: ArityInterval,
         crossed: Set<Head>,
     ): List<Reached> =
         importedDefined(at, file, imports, name).flatMap { (defined, reach, call, arities) ->
@@ -2606,7 +2632,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         }
 
     /** `Kernel.SpecialForms`, which no env lists, as Elixir imports it everywhere. */
-    private fun specialForms(at: At, name: String?, arity: Int): List<Reached> =
+    private fun specialForms(at: At, name: String?, arity: ArityInterval): List<Reached> =
         specialFormsDefined(at, name).flatMap {
             andDelegated(at, reached(it, Reach.IMPLICIT_IMPORT, emptyList(), name, arity, remote = false), arity, emptySet())
         }
@@ -2631,7 +2657,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         at: At,
         module: String,
         name: String?,
-        arity: Int?,
+        arity: ArityInterval,
         imports: Boolean,
         crossed: Set<Head>,
         remote: Boolean = true,
@@ -2652,26 +2678,26 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * [reached], looked up at [arity], and what it reaches when it delegates ([throughDelegation]), where it admits that
      * arity through the path it was reached by.
      */
-    private fun andDelegated(at: At, reached: Reached, arity: Int?, crossed: Set<Head>): List<Reached> {
+    private fun andDelegated(at: At, reached: Reached, arity: ArityInterval, crossed: Set<Head>): List<Reached> {
         ProgressManager.checkCanceled()
 
         return listOf(reached) + throughDelegation(at, reached, reached.takes(arity), crossed)
     }
 
     /**
-     * [defined], looked up as [name] at [arity], which is `null` past a head with no largest arity. An `import` that
-     * brings in only the arities [imported] of it names it at no other, as the walk's `importAdmits` decides.
+     * [defined], looked up as [name] at [arity], which is any past a head with no largest arity. An `import` that
+     * brings in only the arities [imported] of it names it at no other.
      */
     private fun reached(
         defined: Defined,
         reach: Reach,
         paths: List<Call>,
         name: String?,
-        arity: Int?,
+        arity: ArityInterval,
         remote: Boolean,
         imported: Set<Int>? = null,
     ): Reached {
-        val admitted = arity == null || imported == null || arity in imported
+        val admitted = imported == null || bringsIn(defined, imported.filter(arity::contains))
         val named = name != null && defined.declaration.name == name && admitted
 
         return Reached(defined, reach, paths, emptyList(), emptyList(), null, name, named, admitted, remote, imported)
@@ -2692,7 +2718,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         if (head in crossed) return emptyList()
         val within = crossed + head
         val headArity = delegation.defined.declaration.arity
-        val arity = headArity.passed()
+        val arity = headArity.passed()?.let(ArityInterval::exactly) ?: ArityInterval.ANY
 
         return inModule(at, target.module, target.function, arity, imports = true, within)
             .filter { it.defined.head !in within }
@@ -2717,7 +2743,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         located: ProjectModules.Located,
         module: String,
         name: String?,
-        arity: Int? = null,
+        arity: ArityInterval? = null,
         fromItself: Boolean = false,
     ): List<Defined> =
         eachLocated(
@@ -2732,7 +2758,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         at: At,
         source: ProjectModules.Located.Source,
         name: String?,
-        arity: Int?,
+        arity: ArityInterval?,
         fromItself: Boolean,
     ): List<Defined> {
         // A module whose run ended loads nowhere, so it is read as it held itself where it ended.
@@ -2774,9 +2800,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private enum class EndedRead { LOADS, OWN, PAST_STOP }
 
     /** Whether the compilers add [name] at [arity] to [result]'s module, as [ModuleExports.adds] has it. */
-    private fun compilerAdds(result: ExpansionResult, name: String?, arity: Int?): Boolean =
-        name != null && arity != null &&
-            ModuleExports.adds(NameArity(name, arity)) { LoadedModules.behaviour(result) }
+    private fun compilerAdds(result: ExpansionResult, name: String?, arity: ArityInterval?): Boolean =
+        arity != null && ModuleExports.NOT_IN_INFO.any {
+            it.name == name && it.arity in arity && ModuleExports.adds(it) { LoadedModules.behaviour(result) }
+        }
 
     /**
      * What [source] reads of [located] where it is in source, and [compiled] where it is a `.beam`; where it has several
@@ -2995,7 +3022,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         found: List<Reached>,
         indexed: List<Defined>,
         name: String,
-        arity: Int?,
+        arity: ArityInterval,
         remote: Boolean,
         everyClause: Boolean = false,
     ): List<Reached> {

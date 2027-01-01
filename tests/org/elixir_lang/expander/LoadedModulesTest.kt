@@ -5,6 +5,8 @@ import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.openapi.application.ReadAction
 import org.elixir_lang.NameArity
 import org.elixir_lang.language_level.ElixirLanguageFeature.CACHE_ENV_IN_ELIXIR_MODULE
+import org.elixir_lang.language_level.ElixirLanguageFeature.IMPORT_ONLY_MACROS_WITHOUT_INFO
+import org.elixir_lang.language_level.ElixirLanguageFeature.INVALID_MULTI_ALIAS_BASE_RAISES
 import org.elixir_lang.language_level.ElixirLanguageFeature.MODULE_DELETE_DEFINITION
 import org.elixir_lang.lowering.Lowering
 import org.elixir_lang.psi.ElixirFile
@@ -43,10 +45,9 @@ class LoadedModulesTest : ProbeTestCase() {
     }
 
     /**
-     * A source module's behaviour from its callback writes: what `behaviour_info(:callbacks)` gives once the leg's
-     * Elixir compiles it, as a set, or `None` where it exports no `behaviour_info/1`; `Unreadable` where that can't be
-     * read from the writes; and `Callbacks` for the typespec errors Elixir raises at the module's end, which aren't
-     * ported.
+     * A source module's behaviour from its callback writes: what `behaviour_info/1` gives once the leg's Elixir compiles
+     * it, or `None` where it exports none; `Unreadable` where that can't be read from the writes; and `Callbacks` for the
+     * typespec errors Elixir raises at the module's end, which aren't ported.
      */
     fun testSourceBehaviour() {
         val compared = listOf(
@@ -66,6 +67,16 @@ class LoadedModulesTest : ProbeTestCase() {
             // A write in the branch an `if` selects runs once, where the `if` does.
             "if true do\n  @callback f() :: term\nend",
             "@callback f() :: term\nif true do\n  Module.delete_attribute(__MODULE__, :callback)\nend",
+            """
+            @callback b() :: term
+            @callback z(term, term) :: term
+            @callback z(term) :: term
+            @macrocallback m(term) :: Macro.t
+            @optional_callbacks b: 0, z: 2
+            @optional_callbacks [m: 1]
+            """,
+            "@callback f() :: term\n@callback g() :: term\n@optional_callbacks [[f: 0], g: 0]",
+            "@callback f() :: term\n@optional_callbacks f: 0\nModule.delete_attribute(__MODULE__, :optional_callbacks)",
         ).map { it.trimIndent() }
 
         assertEquals("compared", probedBehaviours(compared), compared.map { sourceBehaviour(it) })
@@ -114,10 +125,18 @@ class LoadedModulesTest : ProbeTestCase() {
         )
         assertEquals(
             "typespec errors aren't ported",
-            listOf(callbacks("f" to 0), callbacks("f" to 0)),
-            listOf("@callback f() :: undefined_type()", "@optional_callbacks h: 1\n@callback f() :: term").map {
-                sourceBehaviour(it)
-            },
+            listOf(callbacks("f" to 0)) + List(3) { callbacks("f" to 0).copy(optional = ModuleExports.OptionalCallbacks.Unreadable) },
+            listOf(
+                "@callback f() :: undefined_type()",
+                "@optional_callbacks h: 1\n@callback f() :: term",
+                "@optional_callbacks [:f]\n@callback f() :: term",
+                "@optional_callbacks f: 0, f: 0\n@callback f() :: term",
+            ).map { sourceBehaviour(it) },
+        )
+        assertEquals(
+            "optional callbacks that aren't known",
+            callbacks("f" to 0).copy(optional = ModuleExports.OptionalCallbacks.Unreadable),
+            sourceBehaviour("@callback f() :: term\n@optional_callbacks if $RECV_TRUE, do: [f: 0]"),
         )
     }
 
@@ -479,6 +498,85 @@ class LoadedModulesTest : ProbeTestCase() {
         )
     }
 
+    /** So is a raise at a form no clause of Elixir's takes, though the expander doesn't model it. */
+    fun testARaiseAtAFormElixirHasNoClauseForLeavesEveryModuleAfterItAbsent() {
+        val forms = listOf(
+            "cond do: []",
+            "try([:oops, do: 1])",
+            "with(x <- 1, [1, do: x])",
+            "alias Foo.{A}, [], []",
+            "require Foo.{A}, :x",
+            "x = []\nalias Foo.{A}, x",
+            "alias Foo.{__MODULE__.B}",
+            "x = 1\nalias x.{A}",
+            "use Foo.{__MODULE__.B}",
+            "x = 1\nuse x.{A}",
+            "use <<255>>.{A}",
+            "defmodule T do\n  @type()\nend",
+            "defmodule T do\n  defdelegate f(), to: List, append_first: true\nend",
+            "quote(location: :oops, do: 1)",
+            "fn quote(unquote: 1, do: a) -> 1 end",
+            "defmodule T do\n  @Foo\nend",
+            "defmodule T do\n  @1\nend",
+            "defmodule T do\n  @(1; 2)\nend",
+            "defmodule T do\n  @{1, 2, 3}\nend",
+            "~c(\\xFF)",
+            "import :lists, only: :sigils".takeIf { IMPORT_ONLY_MACROS_WITHOUT_INFO.isSufficient(legLevel()) },
+        )
+
+        assertEquals(
+            forms.filterNotNull().joinToString("\n") { "$it: [Absent]" },
+            forms.filterNotNull().joinToString("\n") { "$it: ${loadings("$it\ndefmodule FC do\nend", "FC")}" },
+        )
+    }
+
+    /** Elixir goes on from `warn: 1` where a directive aliases nothing, so a module after it may be loaded. */
+    fun testAModuleAfterAWarnOptionThatIsNotABooleanIsUnreadable() {
+        for (form in listOf("alias Foo, warn: 1", "alias Foo.Bar, warn: 1")) {
+            assertEquals(form, listOf("Unreadable"), loadings("$form\ndefmodule FC do\nend", "FC"))
+        }
+    }
+
+    /** Elixir may compile each of these, though the expander stops at it, so a module after it is never `Absent`. */
+    fun testAModuleAfterAStopAtAFormElixirMayCompileIsNotAbsent() {
+        val binaryBases = listOf("alias \"Foo\".{A}", "import \"Foo\".{A}", "alias ~s(Foo).{A}")
+            .filterNot { INVALID_MULTI_ALIAS_BASE_RAISES.isSufficient(legLevel()) }
+        val attributes = listOf("(!true)", "(not true)", "{}", "{1}", "%{}", "<<1>>").map { "defmodule T do\n  @$it\nend" }
+        val expected = (listOf("alias Foo.{\"a\".B}", "use Foo.{\"a\".B}") + binaryBases).associateWith { "Unreadable" } +
+            attributes.associateWith { "Present" }
+
+        assertEquals(
+            expected.entries.joinToString("\n") { (form, loading) -> "$form: [$loading]" },
+            expected.keys.joinToString("\n") { "$it: ${loadings("$it\ndefmodule FC do\nend", "FC")}" },
+        )
+    }
+
+    /** Where that raise ends the run, Elixir has loaded the modules it compiled before it and no other. */
+    fun testARaiseAtAFormElixirHasNoClauseForEndsTheRunWhereItIs() {
+        for ((code, expected) in listOf(
+            "defmodule T do\nend\ncond do: []" to mapOf("T" to "Absent"),
+            "defmodule T do\n  defmodule In do\n  end\n  cond do: []\nend\ndefmodule Next do\nend" to
+                mapOf("T" to "Absent", "T.In" to "Absent", "Next" to "Absent"),
+            "defmodule T do\n  defmodule In do\n  end\n  def f, do: (cond do: [])\n  defmodule After do\n  end\nend\ndefmodule Next do\nend" to
+                mapOf("T" to "Absent", "T.In" to "Present", "T.After" to "Absent", "Next" to "Absent"),
+            "defmodule T do\n  defmodule In do\n    cond do: []\n  end\n  defmodule After do\n  end\nend\ndefmodule Next do\nend" to
+                mapOf("T" to "Absent", "T.In" to "Absent", "T.After" to "Absent", "Next" to "Absent"),
+        )) {
+            assertEquals(code, expected, expected.keys.zip(loadings(code, *expected.keys.toTypedArray())).toMap())
+        }
+    }
+
+    /** A definition Elixir may not reach ends nothing with such a raise, so the module after it may be loaded. */
+    fun testARaiseAtAFormElixirHasNoClauseForInADefinitionThatMayNotRunEndsNoRun() =
+        assertEquals(
+            listOf("Unreadable", "Present"),
+            loadings(
+                "if true do\n  defmodule M do\n    if $RECV_FALSE do\n      def f, do: (cond do: [])\n    end\n    defmodule N do\n      defstruct [:n]\n    end\n  end\nend",
+                "M",
+                "M.N",
+            ),
+        )
+
     /**
      * What [LoadedModules] gives each of [modules] in the file [code] expands to, by class name: `Present`,
      * `Unreadable` or `Absent`, a module the file didn't compile as [LoadedModules.uncompiledExports], `Absent` where the
@@ -499,11 +597,8 @@ class LoadedModulesTest : ProbeTestCase() {
         }
     }
 
-    /** The behaviour [LoadedModules] gives the module whose body is [body], with its callbacks sorted. */
-    private fun sourceBehaviour(body: String): ModuleExports.Behaviour? =
-        (sourceExports(body) as? ModuleExports.Present)?.behaviour?.let {
-            if (it is ModuleExports.Behaviour.Callbacks) it.copy(callbacks = it.callbacks.sorted()) else it
-        }
+    /** The behaviour [LoadedModules] gives the module whose body is [body]. */
+    private fun sourceBehaviour(body: String): ModuleExports.Behaviour? = (sourceExports(body) as? ModuleExports.Present)?.behaviour
 
     /** What [LoadedModules] gives the module whose body is [body], expanded at the leg's level. */
     private fun sourceExports(body: String): ModuleExports {
@@ -527,7 +622,7 @@ class LoadedModulesTest : ProbeTestCase() {
                 """
 
                 for m <- [${modules.joinToString(", ")}] do
-                  answer = if function_exported?(m, :behaviour_info, 1), do: m.behaviour_info(:callbacks), else: :none
+                  answer = if function_exported?(m, :behaviour_info, 1), do: {m.behaviour_info(:callbacks), m.behaviour_info(:optional_callbacks)}, else: :none
                   IntellijElixir.Quoter.Probe.send(__ENV__, answer)
                   :code.delete(m)
                   :code.purge(m)
@@ -538,16 +633,21 @@ class LoadedModulesTest : ProbeTestCase() {
         assertEquals("probe compile status", OtpErlangAtom("ok"), compiled.status)
 
         return compiled.messages.map {
-            if (it is OtpErlangAtom) {
-                ModuleExports.Behaviour.None
+            if (it is OtpErlangTuple) {
+                val (callbacks, optional) = it.elements().map(::nameArities)
+
+                ModuleExports.Behaviour.Callbacks(callbacks, ModuleExports.OptionalCallbacks.Known(optional))
             } else {
-                ModuleExports.Behaviour.Callbacks(nameArities(it).sorted())
+                ModuleExports.Behaviour.None
             }
         }
     }
 
     private fun callbacks(vararg callbacks: Pair<String, Int>) =
-        ModuleExports.Behaviour.Callbacks(callbacks.map { (name, arity) -> NameArity(name, arity) })
+        ModuleExports.Behaviour.Callbacks(
+            callbacks.map { (name, arity) -> NameArity(name, arity) },
+            ModuleExports.OptionalCallbacks.Known(emptyList()),
+        )
 
     /** What Elixir gives a loaded module: with [hasInfo], `__info__`'s answers; without, `module_info(:exports)`. */
     private data class Loaded(val functions: List<NameArity>, val macros: List<NameArity>, val hasInfo: Boolean)

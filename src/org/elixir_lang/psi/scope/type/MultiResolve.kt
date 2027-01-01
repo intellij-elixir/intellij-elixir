@@ -1,88 +1,70 @@
 package org.elixir_lang.psi.scope.type
 
 import com.intellij.psi.PsiElement
-import com.intellij.psi.ResolveResult
 import com.intellij.psi.ResolveState
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.beam.psi.TypeDefinition as BeamTypeDefinition
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil
-import org.elixir_lang.psi.scope.ResolveResultOrderedSet
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 import org.elixir_lang.structure_view.element.Type as TypeElement
 
+/** @param sought the arity of the type sought: where it may be several, each the nearest module with a [name] defines it at */
 class MultiResolve
-private constructor(private val name: String,
-                    private val arity: Int,
-                    private val incompleteCode: Boolean) : org.elixir_lang.psi.scope.Type() {
-    override fun executeOnType(definition: AtUnqualifiedNoParenthesesCall<*>, state: ResolveState): Boolean {
+private constructor(private val name: String, private val sought: ArityInterval) : org.elixir_lang.psi.scope.Type() {
+    /** Each element that declares the type sought, with the arity it declares it at. */
+    private val arityByDeclaring = LinkedHashMap<PsiElement, Int>()
+
+    override fun executeOnType(definition: AtUnqualifiedNoParenthesesCall<*>): Boolean {
         // The name of a `@spec`, `@callback` or `@macrocallback` is a function's, so `capabilities()` in
         // `@spec capabilities :: capabilities()` is not that one. An unfinished `@type` defines no type.
         if (!TypeElement.`is`(definition) || TypeElement.head(definition) == null) return true
 
-        return CallDefinitionSpecification.head(definition)?.let { executeOnTypeHeadName(definition, it, state) } ?: true
+        return CallDefinitionSpecification.head(definition)
+            ?.let { CallDefinitionHead.nameArityInterval(it, ResolveState.initial()) }
+            ?.let { (name, arityInterval) -> executeOnDeclared(definition, name, arityInterval.minimum) }
+            ?: true
     }
 
-    private fun executeOnTypeHeadName(definition: Call, typeHead: Call, state: ResolveState): Boolean =
-            CallDefinitionHead.nameArityInterval(typeHead, ResolveState.initial())?.let { (name, arityInterval) ->
-                if (name.startsWith(this.name)) {
-                    val validResult = name == this.name && arityInterval.minimum == this.arity
+    override fun execute(typeDefinition: BeamTypeDefinition): Boolean =
+        executeOnDeclared(typeDefinition, typeDefinition.name, typeDefinition.arity)
 
-                    resolveResultOrderedSet.add(definition, typeHead.text, validResult, state.visitedElementSet())
+    override fun executeOnProtocol(protocol: Call): Boolean =
+        executeOnDeclared(protocol, Protocol.DEFAULT_TYPE.name, Protocol.DEFAULT_TYPE.arity)
 
-                    keepProcessing()
-                } else {
-                    null
-                }
-            } ?: true
+    /** Takes [name]/[arity], which [declaring] declares, where it is sought, and says whether to go on through its module. */
+    private fun executeOnDeclared(declaring: PsiElement, name: String, arity: Int): Boolean {
+        if (isSought(name, arity)) arityByDeclaring[declaring] = arity
 
-    override fun execute(typeDefinition: BeamTypeDefinition, state: ResolveState): Boolean {
-        val name = typeDefinition.name
-
-        return if (name.startsWith(this.name)) {
-            val arity = typeDefinition.arity
-            val validResult = name == this.name && arity == this.arity
-
-            resolveResultOrderedSet.add(typeDefinition, "$name/$arity", validResult, state.visitedElementSet())
-
-            keepProcessing()
-        } else {
-            true
-        }
+        return sought.singleOrNull() == null || keepProcessing()
     }
 
-    override fun executeOnProtocol(protocol: Call, state: ResolveState): Boolean =
-        if (Protocol.DEFAULT_TYPE.name.startsWith(name)) {
-            val validResult = name == Protocol.DEFAULT_TYPE.name && arity == Protocol.DEFAULT_TYPE.arity
+    /** Where several arities are sought, the first type of each is. */
+    private fun isSought(name: String, arity: Int): Boolean =
+        name == this.name && arity in sought && (sought.singleOrNull() != null || arity !in arityByDeclaring.values)
 
-            resolveResultOrderedSet.add(protocol, Protocol.DEFAULT_TYPE.name, validResult, state.visitedElementSet())
-
-            keepProcessing()
-        } else {
-            true
-        }
-
-    override fun keepProcessing(): Boolean = resolveResultOrderedSet.keepProcessing(incompleteCode)
-
-    private fun resolveResults(): List<ResolveResult> = resolveResultOrderedSet.toList()
-    private val resolveResultOrderedSet = ResolveResultOrderedSet()
+    override fun keepProcessing(): Boolean = arityByDeclaring.isEmpty()
 
     companion object {
-        fun resolveResults(name: String, resolvedFinalArity: Int, incompleteCode: Boolean, entrance: PsiElement, resolveState: ResolveState = ResolveState.initial()): List<ResolveResult> {
-            val multiResolve = MultiResolve(name, resolvedFinalArity, incompleteCode)
-            val maxScope = entrance.containingFile
-            val entranceResolveState = resolveState.put(ElixirPsiImplUtil.ENTRANCE, entrance).putInitialVisitedElement(entrance)
+        /**
+         * Each element that declares the type [name] at an arity [arity] holds, with the arity it declares it at.
+         */
+        @RequiresReadLock
+        fun arityByDeclaring(name: String, arity: ArityInterval, entrance: PsiElement): Map<PsiElement, Int> {
+            val multiResolve = MultiResolve(name, arity)
+            val state = ResolveState.initial().put(ElixirPsiImplUtil.ENTRANCE, entrance).putInitialVisitedElement(entrance)
 
             if (entrance is BeamModule) {
-                multiResolve.execute(entrance, entranceResolveState)
+                multiResolve.execute(entrance, state)
             } else {
-                PsiTreeUtil.treeWalkUp(multiResolve, entrance, maxScope, entranceResolveState)
+                PsiTreeUtil.treeWalkUp(multiResolve, entrance, entrance.containingFile, state)
             }
 
-            return multiResolve.resolveResults()
+            return multiResolve.arityByDeclaring
         }
     }
 }

@@ -665,6 +665,41 @@ class DepsTest : PlatformTestCase() {
             "defp deps(:test, unquote_splicing(rest)), do: [{:t, \"~> 1.0\"}]\n\ndefp deps(_), do: [{:o, \"~> 1.0\"}]",
         )
 
+    /** A call with an `unquote_splicing` passes as many arguments as its list has elements. */
+    fun testAListSplicedIntoACallChoosesTheClausesOfItsLength() {
+        val one = "defp deps(_), do: [{:one, \"~> 1.0\"}]"
+        val two = "defp deps(_, _), do: [{:two, \"~> 1.0\"}]"
+
+        assertClauses(setOf("two"), "deps(unquote_splicing([1, 2]))", "$one\n\n$two")
+        assertHelper(
+            setOf("two"),
+            "defp a_dep(_), do: {:one, \"~> 1.0\"}\n\ndefp a_dep(_, _), do: {:two, \"~> 1.0\"}",
+            call = "a_dep(unquote_splicing([1, 2]))",
+        )
+    }
+
+    fun testAnArgumentBeforeASpliceChoosesItsClause() =
+        assertClauses(
+            setOf("t"),
+            "deps(:test, unquote_splicing([1, 2]))",
+            "defp deps(_, _), do: [{:o, \"~> 1.0\"}]\n\ndefp deps(:dev, _, _), do: [{:d, \"~> 1.0\"}]\n\n" +
+                "defp deps(:test, _, _), do: [{:t, \"~> 1.0\"}]",
+        )
+
+    /** The splice moves it. */
+    fun testAnArgumentAfterASpliceTakesEveryClause() =
+        assertClauses(
+            setOf("d", "t"),
+            "deps(unquote_splicing([]), :test)",
+            "defp deps(:dev), do: [{:d, \"~> 1.0\"}]\n\ndefp deps(:test), do: [{:t, \"~> 1.0\"}]",
+        )
+
+    /** The list's length isn't known, so neither is the function called. */
+    fun testASpliceOfAListNotWrittenOutLeavesTheDepsUnread() {
+        assertUnreadAndNoneGathered(projectWith("deps(unquote_splicing(rest))", "defp deps(_), do: [{:one, \"~> 1.0\"}]"))
+        assertUnreadAndNoneGathered(depsOf("[a_dep(unquote_splicing(rest))]", "defp a_dep(_), do: {:one, \"~> 1.0\"}"))
+    }
+
     /** Mix compiles only one of the two, and which isn't known. */
     fun testAClauseInAnIfIsTakenAndTheSearchGoesOn() =
         assertClauses(
@@ -1029,9 +1064,9 @@ class DepsTest : PlatformTestCase() {
     /** A `project/0` that reads a `deps/0` returning [elements], beside [helpers]. */
     private fun depsOf(elements: String, helpers: String) = projectWith("deps()", "defp deps, do: $elements\n\n$helpers")
 
-    /** That a `deps/0` whose one element is `a_dep()`, beside [helper], declares and gathers [expected]. */
-    private fun assertHelper(expected: Set<String>, helper: String) =
-        assertDeclaredAndGathered(expected, depsOf("[a_dep()]", helper))
+    /** That a `deps/0` whose one element is [call], beside [helper], declares and gathers [expected]. */
+    private fun assertHelper(expected: Set<String>, helper: String, call: String = "a_dep()") =
+        assertDeclaredAndGathered(expected, depsOf("[$call]", helper))
 
     /** [project] beside a `deps/0` of the dependency [app]. */
     private fun scoped(project: String, app: String = "a") = "$project\n\ndefp deps, do: [{:$app, \"~> 1.0\"}]"

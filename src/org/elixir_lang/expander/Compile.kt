@@ -1336,12 +1336,12 @@ internal fun compilePending(run: Run): Walked {
         val ended = values.outcome(pending.site, raw, ordered, stepping.known).stoppingAt(stopsAt)
 
         // Nothing after a raise at a statement runs, whether or not Elixir raised where the file stopped before it.
-        if (raw is Expansion.Error && statement) {
+        if (raw?.raised == true && statement) {
             endedAt = stopped ?: ended
 
             return stepping.ended(raw)
         }
-        if (ended is Expansion.Unported || ended is Expansion.Opaque) stopped = stopped ?: ended
+        if (ended?.stopWithoutRaise == true) stopped = stopped ?: ended
 
         return stepping.stepped()
     }
@@ -1721,11 +1721,11 @@ private fun List<Pending>.nested(): List<Pending> {
 }
 
 /**
- * This outcome, but a stop is at [stopsAt] where that is given: the statement whose run the walk didn't follow, where
- * the expander lost Elixir's path.
+ * This outcome, but a stop where Elixir may not raise is at [stopsAt] where that is given: the statement whose run the
+ * walk didn't follow, where the expander lost Elixir's path.
  */
 private fun Expansion?.stoppingAt(stopsAt: ElixirAst?): Expansion? =
-    if (stopsAt != null && this is Expansion.Unported) Expansion.Unported(stopsAt) else this
+    if (stopsAt != null && this is Expansion.Unported && !raised) Expansion.Unported(stopsAt) else this
 
 /** This ending, where it is a stop, as one past which the module may have raised; `null` for any other. */
 private fun Ended?.asMayRaise(): Ended.Stopped? = (this as? Ended.Stopped)?.copy(mayRaise = true)
@@ -1752,7 +1752,7 @@ private fun Owner.defined(): OtpErlangObject =
 
 /** Whether a unit that ended as [this] ran as Elixir does: a stop hides what Elixir did there. */
 private val Expansion?.runs: Boolean
-    get() = this == null || this is Expansion.Expanded || this is Expansion.Error
+    get() = this == null || !stopWithoutRaise
 
 /**
  * `elixir_module:compile`: [module]'s name checked, its body expanded, then each definition and nested module it
@@ -1949,13 +1949,13 @@ private fun compile(
 
                 stepping.known = called?.let { it !is Evaluated.Declined } ?: !compiling.attributes.callsBack("on_definition")
                 // A store that raises runs no callback; the callbacks run before the definition takes its attributes.
-                if (!stepping.known && !(stored is Expansion.Error && inputsCertain()) && !runEnded()) {
+                if (!stepping.known && !(stored.raised && inputsCertain()) && !runEnded()) {
                     run.calledBack(compiling, "on_definition") {
                         Written(pending.node, (called as? Evaluated.Declined)?.declined?.described(), name)
                     }
                 }
 
-                if (stored !is Expansion.Error) {
+                if (!stored.raised) {
                     takeDefinitionAttributes(pending, unquoted.head, owner as Owner.Definition, compiling)
                 }
 
@@ -2030,7 +2030,7 @@ private fun compile(
         if (assumed) values.assumed(pending)
 
         // A raise from certain inputs: Elixir raised there or before it.
-        val raised = raw is Expansion.Error && inputsCertain()
+        val raised = raw?.raised == true && inputsCertain()
         // A definition's store raises before it runs the `@on_definition` callbacks (`run_on_definition_callbacks`).
         val raiseKnown = stepping.known || pending is Pending.Definition
         val expansion = values.outcome(pending.site, raw, ordered, stepping.known, raiseKnown).stoppingAt(stopsAt)
@@ -2127,7 +2127,7 @@ private fun compile(
     }
 
     // `compile/6`'s `@after_compile` entries are code the expander doesn't follow.
-    if ((ended == Ended.Compiled || ended is Ended.Stopped) && compiling.attributes.callsBack("after_compile")) {
+    if (!ended.raises && compiling.attributes.callsBack("after_compile")) {
         run.calledBack(compiling, "after_compile") { Written(module.node, declined = null, name) }
     }
 
@@ -2210,11 +2210,11 @@ private fun applied(effect: Effect, statement: Boolean, at: ElixirAst, injected:
 }
 
 /**
- * The expansion, but an error is the body's only where it [isCertain] there; otherwise it stops at [node], the error's
+ * The expansion, but a raise is the body's only where it [isCertain] there; otherwise it stops at [node], the raise's
  * own by default.
  */
 internal fun Expansion.certain(isCertain: Boolean, node: ElixirAst? = null): Expansion =
-    if (!isCertain && this is Expansion.Error) Expansion.Unported(node ?: at) else this
+    if (!isCertain && this is Expansion.Stop && raised) Expansion.Unported(node ?: at) else this
 
 /** How a unit's [expansion] ends its module, [compiling], if it does. */
 private fun ended(expansion: Expansion, compiling: Compiling, run: Run): Ended? =
@@ -2223,17 +2223,17 @@ private fun ended(expansion: Expansion, compiling: Compiling, run: Run): Ended? 
         is Expansion.Error ->
             run.crash?.takeIf { it.error === expansion }?.let { Ended.Crashed(expansion, it.exception) }
                 ?: Ended.Raised(expansion)
-        is Expansion.Unported -> run.stopped(compiling, expansion.at)
+        is Expansion.Unported -> run.stopped(compiling, expansion.at, mayRaise = expansion.raised, raised = expansion.raised)
         is Expansion.Opaque -> run.stopped(compiling, expansion.at)
     }
 
 /**
- * How [expansion], of the body or of a check on its statement path, ends its module, if it does: an error is the
+ * How [expansion], of the body or of a check on its statement path, ends its module, if it does: a raise is the
  * module's only where it [isCertain]; otherwise the module stops at it, and may raise there where it is computed from
  * certain inputs ([inputsCertain]).
  */
 private fun ended(expansion: Expansion, isCertain: Boolean, compiling: Compiling, run: Run, inputsCertain: Boolean = true): Ended? =
-    if (!isCertain && expansion is Expansion.Error) {
+    if (!isCertain && expansion is Expansion.Stop && expansion.raised) {
         run.stopped(compiling, expansion.at, mayRaise = inputsCertain)
     } else {
         ended(expansion, compiling, run)
@@ -2415,12 +2415,12 @@ internal inline fun Run.stoppedIfTooDeep(at: ElixirAst, module: String?, unit: (
     unlessTooDeepToRun(at, module, { Expansion.Unported(at, NESTS_TOO_DEEPLY) }, unit)
 
 /**
- * A stop of [stopping] at [at], which [mayRaise] there: what Elixir runs after it in the module isn't followed, so every
- * module whose body encloses the module, the ones being compiled around it, is marked ([stoppedWithin]); the module's
- * own tables are unknown through the stop itself ([compilingKnown]).
+ * A stop of [stopping] at [at], which [mayRaise] or for certain [raised] there: what Elixir runs after it in the module
+ * isn't followed, so every module whose body encloses the module, the ones being compiled around it, is marked
+ * ([stoppedWithin]); the module's own tables are unknown through the stop itself ([compilingKnown]).
  */
-private fun Run.stopped(stopping: Compiling, at: ElixirAst, mayRaise: Boolean = false): Ended.Stopped =
-    Ended.Stopped(at, mayRaise).also { stoppedWithin(except = stopping) }
+private fun Run.stopped(stopping: Compiling, at: ElixirAst, mayRaise: Boolean = false, raised: Boolean = false): Ended.Stopped =
+    Ended.Stopped(at, mayRaise, raised = raised).also { stoppedWithin(except = stopping) }
 
 /**
  * Code the expander doesn't follow may have written each of [modules], being compiled: none of their attributes or

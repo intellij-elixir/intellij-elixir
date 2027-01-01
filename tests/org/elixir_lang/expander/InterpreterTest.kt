@@ -1003,10 +1003,10 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
 
     /** A module that stopped may have run code after the stop that changed the directory a later module reads. */
     fun testTheWorkingDirectoryAfterAStoppedModuleIsUnknown() {
-        val code = "defmodule A do\n  quote(location: :other, do: 1)\nend\n$CWD_MODULE"
+        val code = "defmodule A do\n  [~D[2024-01-01 C]]\nend\n$CWD_MODULE"
 
         assertEquals(
-            "top expanded\nmodule Elixir.A stopped `quote(location: :other, do: 1)` []\nmodule Elixir.B stopped `$CWD_NAME` []",
+            "top expanded\nmodule Elixir.A stopped `~D[2024-01-01 C]` []\nmodule Elixir.B stopped `$CWD_NAME` []",
             file(code, tables = true, run = RunInputs(OS.Linux, FILE, directories = { "/proj" })),
         )
     }
@@ -2621,7 +2621,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             for (options in listOf("[:oops]", "[:oops, do: (def g, do: 1)]")) {
                 assertEquals(
                     "$call($options)",
-                    "top expanded\nmodule Elixir.A stopped `:oops` []",
+                    "top unported `:oops`\nmodule Elixir.A stopped `:oops` []",
                     file("defmodule A do\n  $call($options)\n  def f, do: 1\nend", tables = true),
                 )
             }
@@ -8760,6 +8760,72 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             ),
             // An Erlang module has no `__info__/1`.
             macro("native:info-attributes-erlang", "defmacro m, do: Macro.escape(:lists.__info__(:attributes))", pins = DECLINED),
+            // The callbacks come last name first, a macro's by the name it was written with.
+            macro(
+                "native:behaviour-info-callbacks",
+                "defmacro m, do: Macro.escape({row}.A.behaviour_info(:callbacks))",
+                helper = """
+                defmodule {row}.A do
+                  @callback z(a) :: a when a: term
+                  @callback a(term, term) :: term
+                  @macrocallback m(term) :: Macro.t()
+                  @callback z(term, term) :: term
+                  @callback b() :: term
+                  @optional_callbacks b: 0
+                end
+                """,
+            ),
+            // The optional ones come in the order of the callbacks.
+            macro(
+                "native:behaviour-info-optional-callbacks",
+                "defmacro m, do: Macro.escape({row}.A.behaviour_info(:optional_callbacks))",
+                helper = """
+                defmodule {row}.A do
+                  @callback z(a) :: a when a: term
+                  @callback a(term, term) :: term
+                  @macrocallback m(term) :: Macro.t()
+                  @callback z(term, term) :: term
+                  @callback b() :: term
+                  @optional_callbacks b: 0, z: 2
+                  @optional_callbacks [m: 1, a: 2]
+                end
+                """,
+            ),
+            macro(
+                "native:behaviour-info-no-optional-callbacks",
+                "defmacro m, do: Macro.escape({row}.A.behaviour_info(:optional_callbacks))",
+                helper = """
+                defmodule {row}.A do
+                  @callback b() :: term
+                end
+                """,
+            ),
+            // An Erlang behaviour lists them in an order of their own.
+            macro("native:behaviour-info-optional-callbacks-erlang", "defmacro m, do: Macro.escape(:gen_server.behaviour_info(:optional_callbacks))"),
+            macro(
+                "native:behaviour-info-optional-callbacks-unknown",
+                "defmacro m, do: Macro.escape({row}.A.behaviour_info(:optional_callbacks))",
+                pins = { source, _ -> OPAQUE.takeIf { source == Source.SOURCE } },
+                helper = """
+                defmodule {row}.A do
+                  @callback b() :: term
+                  @optional_callbacks Application.get_env(:app, :optional, b: 0)
+                end
+                """,
+            ),
+            macro(
+                "native:behaviour-info-stopped",
+                "defmacro m, do: Macro.escape({row}.A.behaviour_info(:callbacks))",
+                pins = CALLS_A_STOPPED_MODULE,
+                helper = """
+                defmodule {row}.A do
+                  @callback a() :: term
+                  def f, do: 1
+                  defoverridable Application.get_env(:app, :ov, f: 0)
+                  @callback b() :: term
+                end
+                """,
+            ),
 
             // The natives: warnings
             macro("native:io-warn-1", "defmacro m, do: IO.warn(\"w\")"),

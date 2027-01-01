@@ -53,7 +53,7 @@ internal class ConfigIndex : FileBasedIndexExtension<ConfigIndexKey, List<Config
 
     companion object {
         /** Bumped when what is indexed, or how it is written, changes. */
-        private const val VERSION = 24
+        private const val VERSION = 25
     }
 }
 
@@ -172,7 +172,7 @@ internal object ConfigIndexing {
     private fun reaches(written: Written): CallModule.Answer? {
         val module = written.kind.module ?: return null
 
-        return written.call?.let { module.reaches(it, Set.modules(module.name, module.arity)) }
+        return written.call?.let { Set.reaches(module, it) }
     }
 
     /** Each candidate read [file] holds, with the app it is filed under, as written. */

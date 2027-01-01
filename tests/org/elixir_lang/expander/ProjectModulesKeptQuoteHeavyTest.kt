@@ -76,8 +76,13 @@ class ProjectModulesKeptQuoteHeavyTest : HeavyTestCase() {
         assertFalse("A's answer moves", render(a, before) == render(a, after))
     }
 
-    private fun add(path: String, text: String): PsiFile =
-        PsiManager.getInstance(project).findFile(VfsTestUtil.createFile(root, path, text))!!
+    /** [text] at [path], once the indexing a new folder starts has ended. */
+    private fun add(path: String, text: String): PsiFile {
+        val file = VfsTestUtil.createFile(root, path, text)
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+
+        return PsiManager.getInstance(project).findFile(file)!!
+    }
 
     /** A module [name] with a macro whose `quote` keeps its location. */
     private fun kept(name: String) = "defmodule $name do\n  defmacro m do\n    quote location: :keep, do: f()\n  end\nend\n"

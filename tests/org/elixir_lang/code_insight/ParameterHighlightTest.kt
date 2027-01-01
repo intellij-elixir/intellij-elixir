@@ -66,30 +66,32 @@ class ParameterHighlightTest : PlatformTestCase() {
      * How many arguments a splice gives is unknown, so no argument's parameter is known. A splice is written in a quote,
      * here one a module uses, which brings in `f`.
      */
-    fun testNoParameterIsHighlightedAfterASplice() =
-        assertHighlighted(
-            "",
-            """
-            defmodule Definer do
-              def f(a, b), do: {a, b}
+    fun testNoParameterIsHighlightedAfterASplice() = assertHighlighted("", spliceBefore("xs"), index = 1)
 
-              defmacro __using__(_) do
-                xs = [1]
+    /** A list written in the splice is as long as it is written, but its elements are no arguments the editor counts. */
+    fun testNoParameterIsHighlightedAfterASpliceOfAListWrittenInPlace() = assertHighlighted("", spliceBefore("[1]"), index = 1)
 
-                quote do
-                  import Definer
+    /** `Definer`'s `f(a, b)`, called in the `quote` a module uses with [list] spliced before the argument at the caret. */
+    private fun spliceBefore(list: String): String =
+        """
+        defmodule Definer do
+          def f(a, b), do: {a, b}
 
-                  def calls(y), do: f(unquote_splicing(xs), y<caret>)
-                end
-              end
+          defmacro __using__(_) do
+            xs = [1]
+
+            quote do
+              import Definer
+
+              def calls(y), do: f(unquote_splicing($list), y<caret>)
             end
+          end
+        end
 
-            defmodule User do
-              use Definer
-            end
-            """.trimIndent(),
-            index = 1
-        )
+        defmodule User do
+          use Definer
+        end
+        """.trimIndent()
 
     fun testAnArgumentPastTheLastParameterDisablesTheSignature() =
         assertDisabled(true, definer("f(x, y, z<caret>)"), index = 2)

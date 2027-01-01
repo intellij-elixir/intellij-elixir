@@ -65,8 +65,16 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement, val val
         /** Whether [unread] files a call of [name] and [arity] at the call itself, not at one of its arguments. */
         fun filedAtCall(name: String, arity: Int): Boolean = WRITES[Signature(name, arity)]?.writer == Writer.ONE
 
+        /**
+         * Whether [call], written as [module] says, reaches a module whose call of [module]'s name and arity [candidates],
+         * [unread] or [imported] names.
+         */
+        @RequiresReadLock
+        fun reaches(module: CallModule, call: Call): CallModule.Answer =
+            module.reaches(call, modules(module.name, module.arity), macro = module.name == IMPORT_CONFIG_FUNCTION)
+
         /** The modules whose [name] and [arity] are the call [candidates], [unread] or [imported] names. */
-        fun modules(name: String, arity: Int): List<String> =
+        private fun modules(name: String, arity: Int): List<String> =
             if (isConfigName(name, arity)) CONFIG_MODULES else WRITES[Signature(name, arity)]?.let { listOf(it.module) }.orEmpty()
 
         /**
@@ -154,13 +162,12 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement, val val
             }
         }
 
-        /** Whether [call] writes the env: it calls a module whose function of its name and arity does. */
+        /** Whether [call] is `Config`'s or `Mix.Config`'s `config/2,3` or `import_config/1`, or writes the env ([reaches]). */
         @RequiresReadLock
-        private fun isWrite(call: Call): Boolean {
-            val module = CallModule.of(call) ?: return false
-            val writes = WRITES[Signature(module.name, module.arity)] ?: return false
+        private fun isConfigOrWrite(call: Call): Boolean {
+            val module = CallModule.of(call)?.takeIf { modules(it.name, it.arity).isNotEmpty() } ?: return false
 
-            return module.reaches(call, listOf(writes.module)) == CallModule.Answer.REACHES
+            return reaches(module, call) == CallModule.Answer.REACHES
         }
 
         /** What a call that writes the env writes. */
@@ -262,23 +269,19 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement, val val
         private fun app(argument: PsiElement): String? = (argument as? ElixirAtom)?.let { AtomName.of(it) }
 
         /** Whether [call] is `Config`'s or `Mix.Config`'s `config/2,3`. */
-        private fun isConfigCall(call: Call): Boolean {
-            val arity = call.resolvedFinalArity()
-
-            return (arity == 2 || arity == 3) && isConfigFunction(call, CONFIG_FUNCTION, arity)
-        }
+        private fun isConfigCall(call: Call): Boolean = call.functionName() == CONFIG_FUNCTION && isConfigOrWrite(call)
 
         /** Whether [call], a `config` call that may still be being written, is `Config`'s or `Mix.Config`'s at an arity. */
         private fun isConfigCallBeingWritten(call: Call): Boolean =
             (maxOf(call.resolvedFinalArity(), 2)..3).any { arity ->
-                CallModule(CallModule.qualifier(call), CONFIG_FUNCTION, arity).reaches(call, CONFIG_MODULES) == CallModule.Answer.REACHES
+                reaches(CallModule(CallModule.qualifier(call), CONFIG_FUNCTION, arity), call) == CallModule.Answer.REACHES
             }
 
-        /** Whether [call] is `Config`'s or `Mix.Config`'s [name]/[arity]. */
+        /** Whether [call] is the macro [name]/0 of `Config` or `Mix.Config`. */
         @RequiresReadLock
-        internal fun isConfigFunction(call: Call, name: String, arity: Int): Boolean =
-            call.functionName() == name && call.resolvedFinalArity() == arity &&
-                CallModule.of(call)?.reaches(call, CONFIG_MODULES) == CallModule.Answer.REACHES
+        internal fun isConfigMacro(call: Call, name: String): Boolean =
+            call.functionName() == name && call.resolvedFinalArity() == 0 &&
+                CallModule.of(call)?.reaches(call, CONFIG_MODULES, macro = true) == CallModule.Answer.REACHES
 
         private fun isConfigName(name: String, arity: Int): Boolean =
             name == CONFIG_FUNCTION && (arity == 2 || arity == 3) || name == IMPORT_CONFIG_FUNCTION && arity == 1
@@ -288,8 +291,7 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement, val val
          * env, each of which returns `:ok`.
          */
         private fun notAList(element: PsiElement): Boolean =
-            notAListAsWritten(element) ||
-                element is Call && (isConfigCall(element) || isConfigFunction(element, IMPORT_CONFIG_FUNCTION, 1) || isWrite(element))
+            notAListAsWritten(element) || element is Call && isConfigOrWrite(element)
 
         /**
          * Whether [element], as written, is no list: a literal of another type, a module, or a call whose value is never

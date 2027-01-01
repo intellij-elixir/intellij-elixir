@@ -39,15 +39,50 @@ abstract class ExpanderTestCase : ParsingTestCase() {
     internal fun expand(code: String, version: String, observer: ExpansionObserver = ExpansionObserver.NONE) =
         expand(code, ElixirLanguageLevel.of(version), observer)
 
+    /** [code], expanded at the last of [LEVELS] with a placeholder for each variable `stopped`, which stops the expander. */
+    internal fun expandStopped(code: String): Expansion = expandPlaceholding(code, "stopped", ElixirAst.Placeholder.Reason.Error)
+
+    /** The first `stopped` written in [code] is what [expandStopped] stops at. */
+    protected fun assertStopsAtTheFirst(code: String) =
+        assertEquals(code, code.indexOf("stopped"), (expandStopped(code) as? Expansion.Unported)?.at?.meta?.origin?.startOffset)
+
+    /** [code], expanded at the last of [LEVELS] with a placeholder for [reason] for each variable [name]. */
+    internal fun expandPlaceholding(code: String, name: String, reason: ElixirAst.Placeholder.Reason): Expansion {
+        val level = ElixirLanguageLevel.of(LEVELS.last())
+
+        return expand(placeholding(lower(code, level), name, reason), level)
+    }
+
+    /** The atoms written in [code] that its expansion enters, in order, at the last of [LEVELS], after [rewrite]. */
+    internal fun enteredAtoms(code: String, rewrite: (ElixirAst) -> ElixirAst = { it }): List<String> {
+        val level = ElixirLanguageLevel.of(LEVELS.last())
+        val entered = mutableListOf<String>()
+        val observer = ExpansionObserver { node, _, _ ->
+            if (node is ElixirAst.Literal.Atom && node.meta.origin.substring(code).startsWith(":")) entered += node.name
+        }
+
+        expand(rewrite(lower(code, level)), level, observer)
+
+        return entered
+    }
+
     /** [code], lowered and expanded at [level], from the empty env and [state], an empty [ExState] unless given. */
     internal fun expand(
         code: String,
         level: ElixirLanguageLevel,
         observer: ExpansionObserver = ExpansionObserver.NONE,
         state: ExState = ExState.empty(level),
-    ) =
+    ): Expansion = expand(lower(code, level), level, observer, state)
+
+    /** [node], expanded at [level], from the empty env and [state], an empty [ExState] unless given. */
+    private fun expand(
+        node: ElixirAst,
+        level: ElixirLanguageLevel,
+        observer: ExpansionObserver = ExpansionObserver.NONE,
+        state: ExState = ExState.empty(level),
+    ): Expansion =
         Expander.expand(
-            lower(code, level),
+            node,
             state,
             Env.empty(level, kernel).copy(module = module, contextModules = contextModules, function = function),
             level,

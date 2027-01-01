@@ -11,14 +11,19 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.declaration.expanderPathOn
 import org.elixir_lang.expander.Env
 import org.elixir_lang.expander.EnvAtom
+import org.elixir_lang.expander.EnvIndex
 import org.elixir_lang.expander.ExpanderWarmUp
 import org.elixir_lang.expander.HeldAnswer
 import org.elixir_lang.expander.ImportMatch
+import org.elixir_lang.expander.LexicalAliases
+import org.elixir_lang.expander.ModuleNames
 import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.expander.ReceiverIndex
 import org.elixir_lang.expander.SdkInputs
 import org.elixir_lang.expander.TemplateRun
 import org.elixir_lang.expander.findImportByNameArity
+import org.elixir_lang.expander.isRooted
+import org.elixir_lang.expander.mayImportSince
 import org.elixir_lang.injection.sigilInjection
 import org.elixir_lang.lowering.Lowering
 import org.elixir_lang.psi.ElixirFile
@@ -28,7 +33,7 @@ import org.elixir_lang.psi.call.Call
 /**
  * What an element of a setting or a read names at `at`, which [place] gives. Each answer is `null`
  * while the expander's path is closed, in dumb mode, where the file's SDK gives no inputs, where the expander may not run
- * on this thread and the file's expansion isn't held, and where the file's expansion did not reach `at`.
+ * on this thread and the file's expansion isn't held, and where what is named at `at` isn't known ([env]).
  */
 internal object KeyAtom {
     private val TEMPLATE_EXPANSION = HeldAnswer<Expansion>("org.elixir_lang.model.psi.config.KeyAtom.templateExpansion")
@@ -44,8 +49,8 @@ internal object KeyAtom {
     }
 
     /**
-     * The module [qualifier], a remote call's, names: [Named.Unknown] where the expansion reached it but names no module,
-     * as for a variable whose value isn't known; `null` where it did not reach it.
+     * The module [qualifier], a remote call's, names: [Named.Unknown] where it names no module, as for a
+     * variable whose value isn't known; `null` where what is named there isn't known.
      */
     @RequiresReadLock
     fun receiver(qualifier: PsiElement, at: PsiElement): Named? {
@@ -69,33 +74,50 @@ internal object KeyAtom {
         data object Unknown : Named
     }
 
-    /** What the imports in [call]'s env give for an unqualified call of [name] and [arity]. */
+    /**
+     * What the imports in [call]'s env give for an unqualified call of [name] and [arity]; `null` also where a form after
+     * the expansion ended may import.
+     */
     @RequiresReadLock
     fun importOf(call: Call, name: String, arity: Int, at: PsiElement): ImportMatch? =
         expanded(at)?.let { expanded ->
-            env(call, at, expanded)?.let { env ->
+            val level = expanded.inputs.level
+
+            placed(call, at, expanded)?.takeIf { it.isKnown() && it.from?.let { from -> mayImportSince(from, at, ModuleNames(level)) } != true }?.let { placed ->
                 expanded.lowering(call)?.let { lowering ->
-                    findImportByNameArity(lowering.lower(call).meta, name, arity, emptyList(), env, expanded.inputs.level)
+                    findImportByNameArity(lowering.lower(call).meta, name, arity, emptyList(), placed.env, level)
                 }
             }
         }
 
     /**
-     * The env that names [element], whose [place] is [at]; `null` where the expansion [expanded] did not reach [at], and
-     * in a template's file where the env [TemplateRun] reads [element] in isn't known.
+     * The env that names [element], whose [place] is [at]. Past where the expansion ended it is the env there with the
+     * aliases written since ([LexicalAliases.foldedOnto]). `null` where what [element] names there isn't known, and in a
+     * template's file where the env [TemplateRun] reads [element] in isn't.
      */
     @RequiresReadLock
     private fun env(element: PsiElement, at: PsiElement, expanded: Expanded): Env? {
+        val placed = placed(element, at, expanded) ?: return null
+        val from = placed.from
+
+        return when {
+            placed.uncertain == null || expanded.lowering(element)?.let { isRooted(it.lower(element)) } == true -> placed.env
+            from == null -> null
+            else -> LexicalAliases.foldedOnto(placed.env, from, placed.at, element, at, expanded.inputs.level)
+        }
+    }
+
+    @RequiresReadLock
+    private fun placed(element: PsiElement, at: PsiElement, expanded: Expanded): EnvIndex.Placed? {
         val sigil = (at as? Sigil)?.takeIf { element.containingFile != it.containingFile }
         val reading = if (sigil != null || expanded.template != null) TemplateRun.reading(element, sigil) else null
         val placed = (reading as? TemplateRun.Reading.In)?.placed
 
-        return if (expanded.template != null) {
-            placed?.takeIf { it.uncertain == null }?.env
-        } else {
-            placed?.env ?: expanded.indexed.envs.atReached(at.textRange)
-        }
+        return if (expanded.template != null) placed else placed ?: expanded.indexed.envs.placed(at.textRange)
     }
+
+    /** Whether the env is the one of the place, or the forms written since can be folded onto it. */
+    private fun EnvIndex.Placed.isKnown(): Boolean = uncertain == null || from != null
 
     /**
      * Where the env that names [element] is: [element] itself, or, in a template [sigil] holds, [sigil]; `null` where the
@@ -108,7 +130,7 @@ internal object KeyAtom {
         } else {
             when (val reading = TemplateRun.reading(element, sigil)) {
                 TemplateRun.Reading.ChangedByTemplate -> null
-                is TemplateRun.Reading.In -> sigil.takeIf { reading.placed.uncertain == null }
+                is TemplateRun.Reading.In -> sigil.takeIf { reading.placed.isKnown() }
                 TemplateRun.Reading.NotCompiled, TemplateRun.Reading.NotHeld -> sigil.takeUnless { TemplateRun.mayRename(element) }
             }
         }

@@ -28,16 +28,18 @@ abstract class Type : PsiScopeProcessor {
         when (TypeDescent.classify(element)) {
             TypeDescent.Bucket.AT_OPERATION -> execute(element as AtOperation, state)
             TypeDescent.Bucket.CALL -> execute(element as Call, state)
-            TypeDescent.Bucket.BEAM_MODULE -> execute(element as BeamModule, state)
-            TypeDescent.Bucket.BEAM_TYPE_DEFINITION -> execute(element as BeamTypeDefinition, state)
+            TypeDescent.Bucket.BEAM_MODULE -> execute(element as BeamModule, state) && keepProcessing()
+            TypeDescent.Bucket.BEAM_TYPE_DEFINITION -> execute(element as BeamTypeDefinition)
             TypeDescent.Bucket.BEAM_CALL_DEFINITION, TypeDescent.Bucket.PASS, TypeDescent.Bucket.LEAF -> true
         }
 
 
-    protected abstract fun executeOnType(definition: AtUnqualifiedNoParenthesesCall<*>, state: ResolveState): Boolean
+    protected abstract fun executeOnType(definition: AtUnqualifiedNoParenthesesCall<*>): Boolean
 
     /** [protocol], whose body and `.beam` have been walked: `defprotocol` defines `t/0` where the body doesn't. */
-    protected abstract fun executeOnProtocol(protocol: Call, state: ResolveState): Boolean
+    protected abstract fun executeOnProtocol(protocol: Call): Boolean
+
+    /** Whether to go on after a module, asked once all that defines its types has been walked. */
     protected abstract fun keepProcessing(): Boolean
 
     private fun execute(atNonNumericOperation: AtOperation, state: ResolveState): Boolean =
@@ -45,14 +47,15 @@ abstract class Type : PsiScopeProcessor {
 
     private fun execute(call: Call, state: ResolveState): Boolean =
         when (call) {
-            is AtUnqualifiedNoParenthesesCall<*> -> execute(call, state)
+            is AtUnqualifiedNoParenthesesCall<*> -> execute(call)
             else -> if (isModular(call) && call.isAncestor(state.get(ENTRANCE), false)) {
                 val childCallsKeepProcessing = whileIn(modularChildCalls(call)) {
                     execute(it, state)
                 }
 
                 childCallsKeepProcessing &&
-                        (!Protocol.`is`(call) || executeOnDecompiledProtocol(call) && executeOnProtocol(call, state))
+                        (!Protocol.`is`(call) || executeOnDecompiledProtocol(call) && executeOnProtocol(call)) &&
+                        keepProcessing()
             } else if (Use.`is`(call)) {
                 Use.treeWalkUp(call, state, ::executeInjected)
             } else {
@@ -70,22 +73,19 @@ abstract class Type : PsiScopeProcessor {
     private fun execute(moduleImpl: BeamModule, state: ResolveState): Boolean =
         if (moduleImpl.isAncestor(state.get(ENTRANCE), false)) {
             whileIn(moduleImpl.typeDefinitions()) {
-                execute(it, state)
+                execute(it)
             }
         } else {
             true
         }
 
-    protected abstract fun execute(typeDefinition: BeamTypeDefinition, state: ResolveState): Boolean
+    protected abstract fun execute(typeDefinition: BeamTypeDefinition): Boolean
 
-    private fun execute(
-        atUnqualifiedNoParenthesesCall: AtUnqualifiedNoParenthesesCall<*>,
-        state: ResolveState,
-    ): Boolean {
+    private fun execute(atUnqualifiedNoParenthesesCall: AtUnqualifiedNoParenthesesCall<*>): Boolean {
         val identifierName = atUnqualifiedNoParenthesesCall.atIdentifier.identifierName()
 
         return if (isTypeSpecName(identifierName)) {
-            executeOnType(atUnqualifiedNoParenthesesCall, state)
+            executeOnType(atUnqualifiedNoParenthesesCall)
         } else {
             true
         }
@@ -105,10 +105,7 @@ abstract class Type : PsiScopeProcessor {
                 // use `BeamModule` to only use decompiled
                 if (modular is BeamModule) {
                     // reset the resolve state as only `defmodule` that is an ancestor of entrance will be walked
-                    execute(
-                        modular,
-                        ResolveState.initial().put(ENTRANCE, modular).putInitialVisitedElement(modular)
-                    )
+                    execute(modular, ResolveState.initial().put(ENTRANCE, modular))
                 } else {
                     true
                 }

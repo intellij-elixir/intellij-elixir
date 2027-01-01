@@ -402,6 +402,29 @@ class TemplateFileTest : DemoTemplateTestCase() {
         assertEquals("config.exs:25", goToIn(Form.EMBEDDED, "(:demo, :gene<caret>rators)"))
     }
 
+    fun testAConfigKeyAfterAMacroThatAliasesItGoesToItsSetting() =
+        assertMailersSetting(expected = true, "alias Second.Repo, as: Mailer", "name(Demo.Mailer, 1)")
+
+    /** The call is of `name/2`, which aliases `Second.Repo` as `Mailer`. */
+    fun testAConfigKeyAfterAMacroCalledWithASplicedListIsNotReadAboveTheCall() =
+        assertMailersSetting(expected = false, "alias Demo.Mailer", "name(unquote_splicing([Second.Repo, 1]))")
+
+    /** Written, the call has the one argument of `name/1`, which aliases nothing, but it is of `name/2`. */
+    fun testAConfigKeyAfterAMacroCalledWithASplicedListIsNotReadAsAfterTheMacroOfTheArgumentsWritten() =
+        assertMailersSetting(
+            expected = false,
+            "alias Demo.Mailer",
+            "name(unquote_splicing([Second.Repo, 1]))",
+            alsoNamed = "defmacro name(_), do: nil",
+        )
+
+    fun testAConfigKeyAfterAMacroCalledWithASpliceOfAListNotWrittenOutIsNotReadAboveTheCall() =
+        assertMailersSetting(
+            expected = false,
+            "alias Demo.Mailer\n  rest = [Second.Repo, 1]",
+            "name(unquote_splicing(rest))",
+        )
+
     /** The `~H` is at the offsets in the template that the call that compiles it is at in the owner. */
     fun testACallInATildeHInATemplateFileAnswersFromTheIndex() {
         demo() ?: return
@@ -512,6 +535,33 @@ class TemplateFileTest : DemoTemplateTestCase() {
         page("<p>$before{Application.get_env(:demo, Mailer)}</p>", "alias Demo.Mailer")
 
         assertContainsElements(goToIn(Form.EMBEDDED, "(:demo, Mai<caret>ler)").lines(), "config.exs:50")
+    }
+
+    /**
+     * Whether the config key `Mailer` goes to `Demo.Mailer`'s setting after [call], in a template that a macro compiles into
+     * a function it quotes, below [names]. `name/2` is a macro that aliases the module it is given as `Mailer`, in a module
+     * that also has [alsoNamed].
+     */
+    private fun assertMailersSetting(expected: Boolean, names: String, call: String, alsoNamed: String = "") {
+        demo() ?: return
+        repos()
+        demoFile(
+            "lib/naming.ex",
+            "defmodule Naming do\n  defmacro name(module, _), do: quote(do: alias(unquote(module), as: Mailer))\n" +
+                "  $alsoNamed\nend\n",
+        )
+        demoFile(
+            "lib/compiling.ex",
+            "defmodule Compiling do\n  defmacro __using__(_) do\n" +
+                "    compiled = EEx.compile_file(Path.join(__DIR__, \"read.eex\"))\n" +
+                "    quote(do: def(page(_), do: unquote(compiled)))\n  end\nend\n",
+        )
+        demoFile("lib/read.eex", "<% $call %><%= Application.get_env(:demo, Mailer) %>")
+        held(demoFile("lib/read.ex", "defmodule Read do\n  import Naming\n  $names\n  use Compiling\nend\n"))
+        caretIn("lib/read.eex", "(:demo, Mai<caret>ler)")
+        val landed = goTo()
+
+        assertEquals(landed, expected, "config.exs:50" in landed.lines())
     }
 
     /** In the env above the call that compiles the template, `Repo` is `First.Repo`, and the `alias` below it is of another. */

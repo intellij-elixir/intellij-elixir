@@ -5,7 +5,9 @@ import com.intellij.psi.PsiFile
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.expander.ImportMatch
 import org.elixir_lang.expander.LexicalAliases
+import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.psi.Alias
+import org.elixir_lang.psi.Import
 import org.elixir_lang.psi.Sigil
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function.IMPORT
@@ -43,13 +45,18 @@ data class CallModule(val qualifier: Qualifier, val name: String, val arity: Int
     }
 
     /**
-     * Whether [call], written as this says, calls one of [modules]' [name] and [arity]: its qualifier names one, or,
-     * unqualified, an import of one brings it in, in the env the file's expansion reached [call] in. Where expansion did
-     * not reach, [call] is named by its qualifier, or, unqualified, by an `import` of one at the file's top level or a
-     * `use` of `Mix.Config`, read through the aliases in scope at it.
+     * Whether [call], written as this says, calls one of [modules]' [name] and [arity], a [macro] or a function: its
+     * qualifier names one, or, unqualified, an import of one brings it in, as [KeyAtom] reads them. Where that isn't
+     * known, [call] is named by its qualifier, or, unqualified, by an `import` of one at the file's top level or a `use`
+     * of `Mix.Config`, read through the aliases in scope at it.
      */
     @RequiresReadLock
-    fun reaches(call: Call, modules: Collection<String>, sigil: Sigil? = KeyAtom.injectedSigil(call)): Answer =
+    fun reaches(
+        call: Call,
+        modules: Collection<String>,
+        macro: Boolean,
+        sigil: Sigil? = KeyAtom.injectedSigil(call)
+    ): Answer =
         when (qualifier) {
             Qualifier.Unqualified -> {
                 val at = KeyAtom.place(call, sigil) ?: return Answer.UNDECIDED
@@ -60,7 +67,7 @@ data class CallModule(val qualifier: Qualifier, val name: String, val arity: Int
                     is ImportMatch.Quoted -> answer(match.receiver in modules)
                     ImportMatch.None -> Answer.ELSEWHERE
                     is ImportMatch.Ambiguous, ImportMatch.Unreadable -> Answer.UNDECIDED
-                    null -> answer(imports(call.containingFile, modules))
+                    null -> answer(importedBy(call.containingFile, modules, macro))
                 }
             }
             is Qualifier.Written, Qualifier.Other -> {
@@ -78,6 +85,21 @@ data class CallModule(val qualifier: Qualifier, val name: String, val arity: Int
     /** The call this names nearest [call]: [call] itself, or a call it is in, outward. */
     @RequiresReadLock
     fun callAt(call: Call): Call? = generateSequence(call) { Keys.call(it) }.firstOrNull { of(it) == this }
+
+    /** Whether [file]'s top level imports [name] and [arity] from one of [modules], each member of `import Foo.{A, B}` included. */
+    @RequiresReadLock
+    private fun importedBy(file: PsiFile, modules: Collection<String>, macro: Boolean): Boolean =
+        file.children.any { child ->
+            child is Call && child !is Qualified &&
+                when (val directive = child.functionName()) {
+                    IMPORT -> namesOneOf(child, modules) && confirms(child, KERNEL_SPECIAL_FORMS, directive) &&
+                        Import.Filter.of(child, ElixirLanguageLevelResolver.languageLevelFor(child), prior = null)
+                            .admits(name, arity, macro)
+                    USE -> MIX_CONFIG in modules && namesOneOf(child, listOf(MIX_CONFIG)) &&
+                        confirms(child, KERNEL, directive)
+                    else -> false
+                }
+        }
 
     private fun answer(reaches: Boolean): Answer = if (reaches) Answer.REACHES else Answer.ELSEWHERE
 
@@ -106,19 +128,6 @@ data class CallModule(val qualifier: Qualifier, val name: String, val arity: Int
                 else -> null
             }
         }
-
-        /** Whether [file]'s top level imports one of [modules], each member of `import Foo.{A, B}` included. */
-        @RequiresReadLock
-        private fun imports(file: PsiFile, modules: Collection<String>): Boolean =
-            file.children.any { child ->
-                child is Call && child !is Qualified &&
-                    when (val name = child.functionName()) {
-                        IMPORT -> namesOneOf(child, modules) && confirms(child, KERNEL_SPECIAL_FORMS, name)
-                        USE -> MIX_CONFIG in modules && namesOneOf(child, listOf(MIX_CONFIG)) &&
-                            confirms(child, KERNEL, name)
-                        else -> false
-                    }
-            }
 
         /** Whether the directive [call] names one of [modules], each module it names read as [namedBy] reads it. */
         @RequiresReadLock

@@ -12,6 +12,7 @@ import org.elixir_lang.expander.Unescaped
 import org.elixir_lang.expander.unescapeString
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver.languageLevelFor
 import org.elixir_lang.lowering.identifierAtomName
+import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.reference.Resolver
 import java.util.regex.Pattern
 
@@ -115,7 +116,7 @@ internal object DocumentationLink {
                         val types = if (module != null) {
                             FunctionLink.entrances(context, module).flatMap { source.typesOf(Use.link(context, it, name, arity)).found }
                         } else {
-                            source.localTypes(context, name, arity).found
+                            source.localTypes(context, name, ArityInterval.exactly(arity)).found
                         }
 
                         Resolver.preferred(context, false, types.map { PsiElementResolveResult(it.element) })

@@ -239,7 +239,7 @@ internal object Interpreter {
         return try {
             if (declinesTooDeep) {
                 // Where the stack overflows, which calls were given what isn't known.
-                unlessTooDeep({
+                evaluation.run.unlessTooDeep({
                     evaluation.run.declinedCodeRan()
 
                     Evaluated.Declined(Given().apply { all() }, declined = Declined(NESTS_TOO_DEEPLY))
@@ -4114,7 +4114,7 @@ internal class Evaluation(
                 }
             }
 
-            if (outermost) unlessTooDeep({ decline("arms over a value not known nested past the thread's stack") }) { runEach() } else runEach()
+            if (outermost) run.unlessTooDeep({ decline("arms over a value not known nested past the thread's stack") }) { runEach() } else runEach()
             ran = true
         } catch (declined: Declined) {
             before.read?.let { run.config?.restore(it) }

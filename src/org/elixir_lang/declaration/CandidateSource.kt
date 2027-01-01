@@ -35,6 +35,7 @@ import org.elixir_lang.model.psi.atom.runsInModuleBody
 import org.elixir_lang.model.psi.callback.BehaviourMembership
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.module.ModuleReference
+import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.AtOperation
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
@@ -157,22 +158,23 @@ interface CandidateSource {
     fun modulars(held: QualifiedModule.Held): Set<PsiElement>
 
     /**
-     * The types [name]/[arity] of the module [held], this source's answer from [qualifiedModule] or [module]. A
-     * [QualifiedModule.Held] from another source is an error.
+     * The types [name] of the module [held] at each arity [arity] holds, this source's answer from [qualifiedModule] or
+     * [module]. A [QualifiedModule.Held] from another source is an error.
      */
     @RequiresReadLock
-    fun types(held: QualifiedModule.Held, name: String, arity: Int): ModuleTypes
+    fun types(held: QualifiedModule.Held, name: String, arity: ArityInterval): ModuleTypes
 
     /** The types of [link]'s name and arity of the modules its entrance is asked about as. */
     @RequiresReadLock
     fun typesOf(link: Use.Link): ModuleTypes
 
     /**
-     * The types [name]/[arity] names where [at] is, with no module written: those of the module [at] is in, one a `use`
-     * writes included, else `:erlang`'s where it is a built-in type. A type variable is none of them.
+     * The types [name] names where [at] is at each arity [arity] holds, with no module written: those of the module [at]
+     * is in, one a `use` writes included, and a built-in type's in `:erlang` at an arity that module has none of. A type
+     * variable is none of them.
      */
     @RequiresReadLock
-    fun localTypes(at: PsiElement, name: String, arity: Int): ModuleTypes
+    fun localTypes(at: PsiElement, name: String, arity: ArityInterval): ModuleTypes
 
     /**
      * The definitions of [name] that [modular], as [module], its index name where that is known, wrote and no longer
@@ -789,13 +791,12 @@ enum class IndexOnly { ONE_MODULE, SEVERAL_MODULES }
 
 /** A use of a callable. */
 sealed class Use {
-    /** The arity it names, `null` where it can be any. */
-    abstract val arity: Int?
+    /** The arities it may name. */
+    abstract val arity: ArityInterval
 
     /** A call, used at [arity]: a capture's name is used at the capture's arity. */
     sealed class OfCall : Use() {
         abstract val entrance: Call
-        abstract override val arity: Int
         abstract val kind: Kind
 
         /** How the use calls: Elixir requires a module differently for a call and a capture. */
@@ -807,28 +808,36 @@ sealed class Use {
     data class Named internal constructor(
         override val entrance: Call,
         val name: String,
-        override val arity: Int,
+        override val arity: ArityInterval,
         override val kind: Kind,
     ) : OfCall()
 
     /** A qualified `unquote`, which names no declaration but can reach any in the qualifier's module. */
     @ConsistentCopyVisibility
-    data class AnyName internal constructor(override val entrance: Call, override val arity: Int, override val kind: Kind) : OfCall()
+    data class AnyName internal constructor(
+        override val entrance: Call,
+        override val arity: ArityInterval,
+        override val kind: Kind,
+    ) : OfCall()
 
     /** A `@spec` [head], which names only what its own [modular] declares. */
     @ConsistentCopyVisibility
-    data class Specified internal constructor(val head: Call, val modular: Call, val name: String, override val arity: Int) : Use()
+    data class Specified internal constructor(
+        val head: Call,
+        val modular: Call,
+        val name: String,
+        override val arity: ArityInterval,
+    ) : Use()
 
     /**
-     * An MFA [atom] naming [name] in the modules [module] names, from outside them. [arity] `null` is any arity: Elixir
-     * checks only a literal one.
+     * An MFA [atom] naming [name] in the modules [module] names, from outside them. Elixir checks only a literal arity.
      */
     @ConsistentCopyVisibility
     data class Remote internal constructor(
         val atom: ElixirAtom,
         val module: PsiElement,
         val name: String,
-        override val arity: Int?
+        override val arity: ArityInterval
     ) : Use()
 
     /**
@@ -842,11 +851,11 @@ sealed class Use {
         val alias: String?,
         val name: String,
     ) : Use() {
-        override val arity: Int get() = 1
+        override val arity: ArityInterval get() = ArityInterval.exactly(1)
     }
 
     /**
-     * A link in [context] to [name], an atom value, used as a call of [arity] arguments from [entrance]: the module the
+     * A link in [context] to [name], an atom value, used as a call of [count] arguments from [entrance]: the module the
      * link names, or the one it is written in. [module] is that module's index name where the asker knows it, as
      * [Head.module] is: a `defmodule` in a `quote` is a module for each one that injects it. [entrance] is `null` where
      * nothing declares [module] by its name, as where a macro names it. [applied] is whether the function is applied at run
@@ -857,10 +866,12 @@ sealed class Use {
         val context: PsiElement,
         val entrance: PsiElement?,
         val name: String,
-        override val arity: Int,
+        val count: Int,
         val module: String?,
         val applied: Boolean = false,
-    ) : Use()
+    ) : Use() {
+        override val arity: ArityInterval get() = ArityInterval.exactly(count)
+    }
 
     companion object {
         /** What Phoenix applies a route's action to: the `conn` and its params. */
@@ -886,14 +897,14 @@ sealed class Use {
         fun of(call: Call): OfCall? {
             if (call.isModuleAttributeNameElement()) return null
 
-            val arity = if (call is Ternary && call.isRangeStep()) MacroKey.STEP_RANGE.arity else Unquote.arity(call)
+            val arity = if (call is Ternary && call.isRangeStep()) ArityInterval.exactly(MacroKey.STEP_RANGE.arity) else Unquote.arity(call)
 
             return of(call, arity, OfCall.Kind.CALL)
         }
 
         /** The use of a capture's [name], `f` or `Mod.f` in `&f/2` or `&Mod.f/2`, at the capture's [arity]. */
         @RequiresReadLock
-        fun capture(name: Call, arity: Int): OfCall? = of(name, arity, OfCall.Kind.CAPTURE)
+        fun capture(name: Call, arity: Int): OfCall? = of(name, ArityInterval.exactly(arity), OfCall.Kind.CAPTURE)
 
         /** The use of the function a `@spec` [head] specifies, `f(t)` in `@spec f(t) :: t`. */
         @RequiresReadLock
@@ -903,7 +914,7 @@ sealed class Use {
             val modular = CallDefinitionClause.enclosingModularMacroCall(moduleAttribute) ?: return null
             val (name, arity) = CallDefinitionSpecification.typeNameArity(head) ?: return null
 
-            return Specified(head, modular, name, arity)
+            return Specified(head, modular, name, ArityInterval.exactly(arity))
         }
 
         /** The use of the function an MFA [atom] names, `:f` in `{M, :f, 1}` or `apply(M, :f, [a])`. */
@@ -973,7 +984,7 @@ sealed class Use {
         private fun declarations(atom: ElixirAtom, module: String): List<PsiElement> =
             ModuleReference.declarations(atom, ModuleReference.moduleName(module)).mapNotNull { it.element }
 
-        private fun of(call: Call, arity: Int, kind: OfCall.Kind): OfCall? {
+        private fun of(call: Call, arity: ArityInterval, kind: OfCall.Kind): OfCall? {
             ThreadingAssertions.assertReadAccess()
 
             val functionName = call.functionName() ?: return null

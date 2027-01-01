@@ -42,17 +42,20 @@ internal constructor(
         private val name: String?,
         /**
          * If `name` is `null`, then `resolvedPrimaryArity` must be valid or `incompleteCode` `true` or no match will be
-         * found at all. `null` is any arity, which every interval admits and at which no result is valid.
+         * found at all. Where it may be several arities, no result is valid.
          */
-        private val resolvedPrimaryArity: Int?,
+        private val resolvedPrimaryArity: ArityInterval,
         private val incompleteCode: Boolean,
         /**
          * Whether [name] is an atom value, recorded as what each declaration found here was searched under, and the key
          * it is looked up by. Otherwise every declaration is read, and the name's text decides.
          */
         private val atom: Boolean,
-        private val walk: (String?, Int?, Boolean, PsiElement, Boolean) -> List<VisitedElementSetResolveResult>
+        private val walk: (String?, ArityInterval, Boolean, PsiElement, Boolean) -> List<VisitedElementSetResolveResult>
 ) : org.elixir_lang.psi.scope.CallDefinitionClause() {
+    /** The one arity of the use, `null` where it may be several. */
+    private val count: Int? = resolvedPrimaryArity.singleOrNull()
+
     override fun executeOnCallDefinitionClause(element: Call, state: ResolveState): Boolean =
             writtenNameArityInterval(element, state)
                     ?.let { nameArityInterval ->
@@ -86,7 +89,7 @@ internal constructor(
                 val headName = headNameArityInterval.name
                 val admitted = importAdmits(state, headNameArityInterval) { false }
                 val headAdmits = admits(headNameArityInterval.arityInterval) && admitted
-                val validArity = resolvedPrimaryArity != null && headAdmits
+                val validArity = count != null && headAdmits
 
                 if ((this.name == null && (incompleteCode || validArity)) ||
                         (this.name != null && headName.startsWith(this.name))) {
@@ -111,7 +114,9 @@ internal constructor(
                             val headNamed = this.name == null || headName == this.name
 
                             // A head with defaults calls the target with every argument.
-                            val targetArity = headNameArityInterval.arityInterval.arityKnowledge().passed() ?: resolvedPrimaryArity
+                            val targetArity = headNameArityInterval.arityInterval.arityKnowledge().passed()
+                                ?.let(ArityInterval::exactly)
+                                ?: resolvedPrimaryArity
 
                             for (modular in modulars) {
                                 // Call recursively to get all the proper `for` and `use` handling.
@@ -162,9 +167,9 @@ internal constructor(
         if (this.name == null || !name.startsWith(this.name)) return true
 
         // Only a known arity ends the search: an unknown one may hide an import's function.
-        val validResult = resolvedPrimaryArity != null &&
+        val validResult = count != null &&
             name == this.name &&
-            element.finalArguments()?.let(Declarations::eexArity) == ArityKnowledge.Exact(resolvedPrimaryArity)
+            element.finalArguments()?.let(Declarations::eexArity) == ArityKnowledge.Exact(count)
 
         return addToResolveResults(element, name, validResult, state, Form.EEX_FUNCTION_FROM)
     }
@@ -172,7 +177,7 @@ internal constructor(
     override fun executeOnException(element: Call, state: ResolveState): Boolean =
             whileIn(Exception.NAME_ARITY_LIST) { nameArity ->
                 val name = nameArity.name
-                val validArity = resolvedPrimaryArity == nameArity.arity
+                val validArity = count == nameArity.arity
 
                 addIfNameOrArityToResolveResults(element, name, validArity, state, Form.EXCEPTION)
             }
@@ -181,28 +186,24 @@ internal constructor(
         val (name, arity) = Declarations.first(Form.GENERATOR_EMBED, element, state) ?: return true
         if (this.name == null || !name.startsWith(this.name)) return true
 
-        val validResult = resolvedPrimaryArity != null &&
+        val validResult = count != null &&
             name == this.name &&
-            arity == ArityKnowledge.Exact(resolvedPrimaryArity)
+            arity == ArityKnowledge.Exact(count)
 
         return addToResolveResults(element, name, validResult, state, Form.GENERATOR_EMBED)
     }
 
     /**
-     * Whether the `import` [state] reached a definition through, if any, brings in [nameArityInterval]'s name at the
-     * use's arity, or at any arity of it when the use's is any. An arity it leaves out is a wrong arity: the definition
-     * stays an invalid result.
+     * Whether the `import` [state] reached a definition through, if any, brings in [nameArityInterval]'s name at an arity
+     * the use may have. An arity it leaves out is a wrong arity: the definition stays an invalid result.
      */
     private inline fun importAdmits(state: ResolveState, nameArityInterval: NameArityInterval, macro: () -> Boolean): Boolean =
         state.get(Import.FILTER)?.let { filter ->
-            if (resolvedPrimaryArity != null) {
-                filter.admits(nameArityInterval.name, resolvedPrimaryArity, macro())
-            } else {
-                filter.admits(nameArityInterval.name, nameArityInterval.arityInterval, macro())
-            }
+            nameArityInterval.arityInterval.intersect(resolvedPrimaryArity)
+                ?.let { filter.admits(nameArityInterval.name, it, macro()) } == true
         } ?: true
 
-    private fun admits(arityInterval: ArityInterval): Boolean = resolvedPrimaryArity?.let { it in arityInterval } ?: true
+    private fun admits(arityInterval: ArityInterval): Boolean = arityInterval.overlaps(resolvedPrimaryArity)
 
     private fun addIfNameOrArityToResolveResults(call: Call,
                                                  nameArityInterval: NameArityInterval,
@@ -210,7 +211,7 @@ internal constructor(
                                                  form: Form,
                                                  imported: Boolean): Boolean {
         val name = nameArityInterval.name
-        val validArity = resolvedPrimaryArity != null && admits(nameArityInterval.arityInterval) && imported
+        val validArity = count != null && admits(nameArityInterval.arityInterval) && imported
 
         return addIfNameOrArityToResolveResults(call, name, validArity, state, form, imported)
     }
@@ -220,7 +221,7 @@ internal constructor(
                                                  state: ResolveState,
                                                  imported: Boolean): Boolean {
         val name = nameArityInterval.name
-        val validArity = resolvedPrimaryArity != null && admits(nameArityInterval.arityInterval) && imported
+        val validArity = count != null && admits(nameArityInterval.arityInterval) && imported
 
         return addIfNameOrArityToResolveResults(callDefinition, name, validArity, state, imported)
     }

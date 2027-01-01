@@ -23,9 +23,10 @@ internal val USE = object : Summary.Rewrite() {
             call.arguments!!.map { ref ->
                 ProgressManager.checkCanceled()
 
-                multiAliasSegments(ref)?.map { it ?: return Summary.Output.Unported(ref) }?.let { segments ->
-                    concatenated(base, first, segments) ?: return Summary.Output.Unported(base)
-                }
+                multiAliasSegments(ref) { return Summary.Output.Stopped(it) }
+                    ?.let { segments ->
+                        concatenated(base, first, segments) ?: return Summary.Output.Stopped(Expansion.noClauseFor(base))
+                    }
             }
         } else {
             listOf((expandArgument(module, state, env, run) { return it } as? ElixirAst.Literal.Atom)?.name)

@@ -157,6 +157,48 @@ internal object LexicalAliases {
     }
 
     /**
+     * [env], which holds what is written before [from] in [at]'s file, with the aliases the forms written from there to
+     * [at] store, and the module they put it in, for [name], written at [at] or in the template there; `null` where a form
+     * may change what [name] names. The expansion ended at [stop], and the form holding it changes only what can be read
+     * of it. Of the rest, one that may store any alias is read as storing none, unless it [holdsUse].
+     */
+    @RequiresReadLock
+    fun foldedOnto(env: Env, from: Int, stop: Int?, name: PsiElement, at: PsiElement, level: ElixirLanguageLevel): Env? {
+        val member = memberOf(name)
+        val root = ElementLowering.lower(member?.multi ?: name)
+        val scope = at(at, level, quoted(at, baseOf(root), level), onto = Onto(env, from, stop))
+        if (!knows(scope, root, member, level)) return null
+
+        return env.copy(
+            aliases = scope.table.aliases,
+            macroAliases = scope.table.macroAliases,
+            module = scope.module ?: scope.injected,
+        )
+    }
+
+    /** The [env] a fold starts in, in place of its file's start, for the forms written from [from] on. */
+    private class Onto(env: Env, val from: Int, private val stop: Int?) {
+        val scope = Scope(
+            env.aliasTable,
+            known = true,
+            certain = emptySet(),
+            module = env.module,
+            moduleRead = true,
+            moduleKnown = true,
+            injected = null,
+            asValues = emptyMap(),
+            implementing = false,
+            renamed = null,
+        )
+
+        /** Whether [form], whose aliases can't be read and which [aliasStore] says does [store], leaves none known. */
+        @RequiresReadLock
+        fun isClearedBy(form: Call, store: AliasStore, level: ElixirLanguageLevel): Boolean =
+            (stop == null || !form.textRange.contains(stop)) &&
+                (store != AliasStore.MAY_STORE || holdsUse(form, ModuleNames(level)))
+    }
+
+    /**
      * A rename of the module [old] by the text of its declaration, which then defines [new], and of the modules [moving],
      * each named under it: what [namedAfter] reads the aliases in scope under.
      */
@@ -430,6 +472,7 @@ internal object LexicalAliases {
      * nested, as `defmodule Elixir.Generated`'s, which is read ([defining]). Code an `unquote` escapes is read where its
      * `quote` is ([Unquote.escaped]). Where [quoted] is given, and the aliases at its `quote` bind its head, they are the
      * scope instead. Where [rename] is given, the scope holds the aliases there once it is written ([Scope.renamed]) too.
+     * Where [onto] is given, the forms are folded onto it ([foldedOnto]).
      */
     @RequiresReadLock
     private fun at(
@@ -437,6 +480,7 @@ internal object LexicalAliases {
         level: ElixirLanguageLevel,
         quoted: QuotedName? = null,
         rename: Rename? = null,
+        onto: Onto? = null,
     ): Scope {
         val runs = Unquote.escaped(element) ?: element
         // The forms before the `quote` are those the fold meets first, unless it or [element] is read elsewhere.
@@ -446,11 +490,11 @@ internal object LexicalAliases {
             (runs !== element || Unquote.escaped(quote.quote) != null ||
                 quote.quote.containingFile != element.containingFile)
         ) {
-            at(quote.quote, level, rename = rename).takeIf(quote::binds)?.let { return it }
+            at(quote.quote, level, rename = rename, onto = onto).takeIf(quote::binds)?.let { return it }
             quote = null
         }
 
-        return fold(runs, aliasingForms(runs, level), quote, level, rename)
+        return fold(runs, aliasingForms(runs, level), quote, level, rename, onto)
     }
 
     /**
@@ -464,21 +508,26 @@ internal object LexicalAliases {
         quoted: QuotedName?,
         level: ElixirLanguageLevel,
         rename: Rename?,
+        onto: Onto? = null,
     ): Scope {
         var quote = quoted
+        val from = onto?.from ?: 0
         val holders = runs.parents(false).toSet()
-        val quotes = holders.filterIsInstance<Call>()
+        val quotes = holders.asSequence()
+            .filterIsInstance<Call>()
             .filter { QuoteMacro.`is`(it) && isInBody(it, runs) }
             .map { it.textRange.startOffset }
+            .filter { it >= from }
             .sorted()
-            .let(::ArrayDeque)
+            .toCollection(ArrayDeque())
         val implementations = holders.filterIsInstance<Call>().filter { Implementation.`is`(it) && isInBody(it, runs) }
         // Source order: an enclosing module starts after the forms written before it and before those inside it.
         val forms = (formsBefore + implementations)
             .map { it to it.textRange.startOffset }
+            .filter { (_, start) -> start >= from }
             .sortedBy { (_, start) -> start }
         val quoteStart = quote?.quote?.textRange?.startOffset ?: Int.MAX_VALUE
-        val start = start(runs, level, rename)
+        val start = onto?.scope ?: start(runs, level, rename)
         var table = start.table
         // The module `__MODULE__` names, `null` outside one, and whether it is read.
         var module = start.module
@@ -540,8 +589,10 @@ internal object LexicalAliases {
             }
 
             if (after == null) {
-                known = false
-                certain = emptySet()
+                if (onto == null || onto.isClearedBy(form, store, level)) {
+                    known = false
+                    certain = emptySet()
+                }
             } else {
                 if (!known) certain = certainAfter(form, after, certain, level)
                 if (after.keys.isNotEmpty()) {

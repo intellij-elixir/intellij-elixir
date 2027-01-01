@@ -197,11 +197,11 @@ internal object Quote {
                         throw Stop(Expansion.Error("quote_in_pattern_with_unquote", call))
                     }
                 // `andalso` raises `badarg` on a value that isn't a boolean.
-                is Option.Dynamic -> throw Stop(Expansion.Unported(call))
+                is Option.Dynamic -> throw Stop(Expansion.noClauseFor(unquote.value, at = call))
             }
         }
 
-        val kept = options["location"]?.let { keptFile(call, optionValue("location"), env, run) }
+        val kept = options["location"]?.let { keptFile(call, it, optionValue("location"), env, run) }
         val line = if (kept != null) {
             Option.Static(if (QUOTE_KEEP_READS_LINE_OPTION.isSufficient(level)) Line.Keep else Line.Drop)
         } else {
@@ -404,11 +404,12 @@ internal object Quote {
 
     /**
      * The file `location: :keep` stores, [run]'s, which before [QUOTE_KEEP_STORES_FULL_PATH] is relative to the
-     * directory it was compiled in. Any other [location] is a `case_clause` crash.
+     * directory it was compiled in. Any other [location], the term [option] gives, is a `case_clause` crash.
      */
-    private fun keptFile(call: ElixirAst.Call, location: Term?, env: Env, run: Run): Term.Binary {
-        val file = fileOf(run, env)
-        if ((location as? Term.Atom)?.name != "keep" || file == null) throw Stop(Expansion.Unported(call))
+    private fun keptFile(call: ElixirAst.Call, option: ElixirAst, location: Term?, env: Env, run: Run): Term.Binary {
+        if ((location as? Term.Atom)?.name != "keep") throw Stop(Expansion.noClauseFor(option, at = call))
+
+        val file = fileOf(run, env) ?: throw Stop(Expansion.Unported(call))
         if (QUOTE_KEEP_STORES_FULL_PATH.isSufficient(run.level)) return Term.Binary(file.toByteArray())
 
         val os = run.os ?: throw Stop(Expansion.Unported(call))

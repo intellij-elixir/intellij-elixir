@@ -188,7 +188,7 @@ internal enum class Clause(vararg val heads: Head) {
                 val discarded = if (expression !== expressions.last()) discardedFor(expression) else null
 
                 Expander.expand(discarded ?: expression, s, e, run).also {
-                    if (it is Expansion.Stop && it.envAtStop == null) it.envAtStop = e
+                    if (it is Expansion.Unfinished && it.envAtStop == null) it.envAtStop = e
                 }
             }.thenAst { s, e, values, asts ->
                 val last = (values as Term.List).elements.last()
@@ -774,7 +774,6 @@ internal fun noGuardScope(node: ElixirAst, state: ExState): Expansion.Error =
     Expansion.Error(
         if (state.prematch is Bitsize) "invalid_expr_in_bitsize" else "invalid_expr_in_guard",
         node,
-        beforeOperands = true,
     )
 
 private fun expandHead(pattern: String) = Clause.Head("elixir_expand", "expand", 1, pattern)

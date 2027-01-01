@@ -66,10 +66,11 @@ internal const val NESTS_TOO_DEEPLY = "nests too deeply to run"
  * [block], or [tooDeep] where it overflows the thread's stack. The BEAM's stack grows as code, a macro's body or its
  * output nests, so a deeper one declines. A tail loop past the calls the evaluator runs one for overflows too.
  */
-internal inline fun <T> unlessTooDeep(tooDeep: () -> T, block: () -> T): T =
+internal inline fun <T> Run.unlessTooDeep(tooDeep: () -> T, block: () -> T): T =
     try {
         block()
     } catch (_: StackOverflowError) {
+        shared.endless++
         tooDeep()
     }
 
@@ -207,15 +208,22 @@ internal inline fun <T> summarised(
     // Told first: finding the summary runs the macro, which tells of its own calls and counts [node] as expanded.
     run.names.dispatched(node, dispatch.function, run.origins)
 
+    val outermost = run.shared.expanding.add(dispatch.function)
+
     return try {
         val summary = Summaries.of(dispatch)
             ?: when (val interpreted = Interpreter.summary(dispatch, node, state, env, run)) {
                 is Interpreted.Summarised -> interpreted.summary
-                is Interpreted.Refused -> return opaque(Expansion.Opaque(node, dispatch, interpreted.reason))
+                is Interpreted.Refused -> {
+                    if (!outermost) run.shared.endless++
+
+                    return opaque(Expansion.Opaque(node, dispatch, interpreted.reason))
+                }
             }
 
         summarised(summary)
     } finally {
+        if (outermost) run.shared.expanding.remove(dispatch.function)
         run.stopsGenerated.remove(node)
     }
 }

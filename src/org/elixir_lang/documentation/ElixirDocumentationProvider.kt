@@ -167,7 +167,7 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
      * head, [head]'s where one is there.
      */
     private fun calledArity(head: Head?, use: Use?): Int? =
-        head?.declaration?.let { UseSymbols.headArity(it, head.call) } ?: use?.arity
+        head?.declaration?.let { UseSymbols.headArity(it, head.call) } ?: use?.arity?.singleOrNull()
 
     /** A declaring call whose name is written where the caret is, and what the call declares, when that is one function. */
     private class Head(val call: Call, val form: Form, val declaration: Declaration?)

@@ -46,6 +46,20 @@ class ProtocolDefaultTypeTest : LegSdkFixtureTestCase() {
         assertOpens("caller.ex: defprotocol P do", "@spec size(<caret>t)", "@type a :: P.<caret>t()")
     }
 
+    /** How many arguments `args` holds isn't known, so the default `t` may be meant as well as the one written. */
+    fun testASplicedTypeOffersTheDefaultOneBesideTheOneTheProtocolWrites() {
+        caller(
+            "defprotocol P do\n  args = [{:atom, [], []}]\n  @type t(a) :: a\n  @spec size(t(unquote_splicing(args))) :: integer\n  def size(p)\nend\n\n" +
+                "defmodule C do\n  args = [{:atom, [], []}]\n  @type a :: P.t(unquote_splicing(args))\nend",
+        )
+
+        assertOpens(
+            "caller.ex: @type t(a) :: a\ncaller.ex: defprotocol P do",
+            "@spec size(<caret>t(unquote",
+            "@type a :: P.<caret>t(unquote",
+        )
+    }
+
     fun testFindUsagesAtTheDefaultTypeListsItsUses() {
         caller(PROTOCOLS)
 

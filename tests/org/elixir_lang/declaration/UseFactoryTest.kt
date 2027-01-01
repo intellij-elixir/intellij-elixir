@@ -5,6 +5,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.impl.source.resolve.reference.impl.PsiMultiReference
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.model.psi.atom.AtomReference
+import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.reference.CaptureNameArity
@@ -31,7 +32,7 @@ class UseFactoryTest : ExpanderSettingTestCase() {
         val reference = captureReference()
         val use = Use.capture(reference.nameElement, reference.arity) as Use.Named
 
-        assertEquals(2, use.arity)
+        assertEquals(ArityInterval.exactly(2), use.arity)
         assertEquals(
             listOf("capture.ex:2: def f(), do: 0 (WRONG_ARITY)", "capture.ex:3: def f(a, b), do: a + b (VALID)"),
             candidates(use)
@@ -53,7 +54,7 @@ class UseFactoryTest : ExpanderSettingTestCase() {
         val reference = captureReference()
         val use = Use.capture(reference.nameElement, reference.arity) as Use.Named
 
-        assertEquals(2, use.arity)
+        assertEquals(ArityInterval.exactly(2), use.arity)
         assertEquals(
             listOf("m.ex:2: def f(), do: 0 (WRONG_ARITY)", "m.ex:3: def f(a, b), do: a + b (VALID)"),
             candidates(use)
@@ -178,7 +179,7 @@ class UseFactoryTest : ExpanderSettingTestCase() {
 
         val use = mfa() as Use.Remote
 
-        assertNull(use.arity)
+        assertEquals(ArityInterval.ANY, use.arity)
         assertEquals(
             listOf("m.ex:2: def f(a), do: a (OPAQUE)", "m.ex:3: def f(a, b), do: a + b (OPAQUE)"),
             candidates(use)

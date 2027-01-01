@@ -31,12 +31,34 @@ internal class QuotedIndex {
         var dispatch: Dispatch? = null,
         /** The function [dispatch] is a call of, before `inline/3`. */
         var called: NamedFunction? = null,
-        /** Whether it is the entry of the node asked for, not of one around it, whose env may not be that node's. */
-        val entered: Boolean = true,
+        /**
+         * Whether it is the entry of the node asked for, or would be but for a raise ([RaisedNode.Reading.RUN]), not of one
+         * around it, whose env may not be that node's.
+         */
+        val entered: Boolean,
     )
 
     /** Each file's entries, by where in it their nodes are written. */
     private val byPlace = HashMap<VirtualFile?, HashMap<TextRange, MutableList<Entry>>>()
+
+    /**
+     * Where each part of what a node raised before expanding ([RaisedNode]) is written, with an entry in the env that
+     * node was entered in for each run that reads it there.
+     */
+    private val held = HashMap<VirtualFile?, HashMap<TextRange, MutableList<Entry>>>()
+
+    /** The [entries] of the nodes written at [origin]. */
+    private class Written(val origin: TextRange, val entries: List<Entry>) : EnvIndex.Span {
+        override val start get() = origin.startOffset
+        override val end get() = origin.endOffset
+    }
+
+    /** Each file's [held] and [byPlace], by what holds what. At one place, [byPlace]'s entries are the inner ones. */
+    private val sorted: Map<VirtualFile?, EnvIndex.Sorted<Written>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        (held.keys + byPlace.keys).associateWith { file ->
+            EnvIndex.Sorted(listOf(held, byPlace).flatMap { it[file].orEmpty().map { (origin, entries) -> Written(origin, entries) } })
+        }
+    }
 
     /** Where each `quote` entered is written: what it holds runs where the quote's value is injected, not here. */
     private val quotes = HashSet<Place.Written>()
@@ -67,14 +89,29 @@ internal class QuotedIndex {
      */
     fun placed(node: ElixirAst, place: Place.Written, body: Place.Written?, env: Env) {
         val entry = variable?.takeIf { (meta, _) -> node is ElixirAst.Call && node.arguments?.isEmpty() == true && node.meta === meta }?.second
-            ?: Entry(env.module, node.meta.origin, env.imports, env.aliasTable, env.function != null, aliasCounter(node)).also {
-                byPlace.getOrPut(place.file) { HashMap() }.getOrPut(place.origin) { SmartList() } += it
-            }
+            ?: entry(node, env, entered = true).also { byPlace.at(place) += it }
         variable = if (isVariable(node)) node.meta to entry else null
         if (isNamedCall(node, "quote")) quotes += place
         if (isNamedCall(node, "&")) captures += place
         body?.let { bodies[place] = it }
         byNode?.put(node, entry)
+    }
+
+    private fun entry(node: ElixirAst, env: Env, entered: Boolean) =
+        Entry(env.module, node.meta.origin, env.imports, env.aliasTable, env.function != null, aliasCounter(node), entered = entered)
+
+    private fun HashMap<VirtualFile?, HashMap<TextRange, MutableList<Entry>>>.at(place: Place.Written): MutableList<Entry> =
+        getOrPut(place.file) { HashMap() }.getOrPut(place.origin) { SmartList() }
+
+    /** What a node raised before expanding, each part where [writtenAt] places it. */
+    fun held(held: RaisedNode, writtenAt: (ElixirAst) -> Place.Written?) {
+        held.eachPart { part, reading ->
+            val place = writtenAt(part) ?: return@eachPart
+
+            if (reading != RaisedNode.Reading.LEFT_OUT && (part is ElixirAst.Call || part is ElixirAst.Alias)) {
+                this.held.at(place) += entry(part, held.env, entered = reading == RaisedNode.Reading.RUN)
+            }
+        }
     }
 
     /** [amp], an entered capture, dispatches next, on a node it builds or its argument call, neither entered. */
@@ -100,32 +137,37 @@ internal class QuotedIndex {
         byNode = null
         capture = null
         variable = null
-        for (entries in byPlace.values.flatMap { it.values }) if (entries.size > 1) {
+        for (entries in (byPlace.values + held.values).flatMap { it.values }) if (entries.size > 1) {
             val alike = HashSet<Entry>()
             entries.retainAll { alike.add(it) }
         }
     }
 
     /**
-     * The entries of the node written at [range] in [file], else of the innermost recorded node holding it: a capture's,
-     * with their dispatches, as the call it captures; without them, as a node the expander doesn't enter, a `@spec`'s
-     * head, is read in the module, imports and aliases of the one it is in, and is [Entry.entered] only where [range] is
-     * the caret's offset and that node starts there; none where that node is a `quote`, or a call that defines a module
-     * ([definesModule]) whose body holds [range], which the call's env doesn't run.
+     * For each injection, the entries of the node written at [range] in [file], else of the innermost recorded or held
+     * node holding it: a capture's, with their dispatches, as the call it captures; without them, as a node the expander
+     * doesn't enter, a `@spec`'s head, is read in the module, imports and aliases of the one it is in, and is
+     * [Entry.entered] only where [range] is the caret's offset and that node, itself entered, starts there; none where
+     * that node is a `quote`, or a call that defines a module ([definesModule]) whose body holds [range], which the
+     * call's env doesn't run.
      */
     fun placing(file: VirtualFile?, range: TextRange): List<Entry> {
-        val inFile = byPlace[file] ?: return emptyList()
+        val sorted = sorted[file] ?: return emptyList()
+        val answered = HashSet<TextRange>()
 
-        return inFile[range] ?: innermost(file, inFile, range)
+        return sorted.chain(sorted.innermost(range)).flatMap { written ->
+            val entries = written.entries.filter { it.injectedAt !in answered }
+            entries.mapTo(answered, Entry::injectedAt)
+
+            if (written.origin == range) entries else around(file, written.origin, entries, range)
+        }.toList()
     }
 
     /** Whether a node written at exactly [range] in [file] was entered; [placing] falls back to the node around it. */
     fun entered(file: VirtualFile?, range: TextRange): Boolean = byPlace[file]?.containsKey(range) == true
 
-    private fun innermost(file: VirtualFile?, inFile: Map<TextRange, List<Entry>>, range: TextRange): List<Entry> {
-        val (origin, entries) = inFile.entries.asSequence().filter { (origin, _) -> origin.contains(range) }
-            .minByOrNull { it.key.length } ?: return emptyList()
-
+    /** What the [entries] of the node written at [origin] in [file] say of [range], in it. */
+    private fun around(file: VirtualFile?, origin: TextRange, entries: List<Entry>, range: TextRange): List<Entry> {
         val place = Place.Written(file, origin)
 
         return when {
@@ -133,9 +175,13 @@ internal class QuotedIndex {
             bodies[place]?.let { it.file == file && it.origin.contains(range) } == true &&
                 entries.any { definesModule(it.dispatch) } -> emptyList()
             place in captures -> entries
-            else -> entries.map { it.copy(dispatch = null, called = null, entered = range.isEmpty && origin.startOffset == range.startOffset) }
+            else -> entries.map { it.around(range, origin) }
         }
     }
+
+    /** This entry, of the node at [origin], as it stands for [range], in that node. */
+    private fun Entry.around(range: TextRange, origin: TextRange): Entry =
+        copy(dispatch = null, called = null, entered = entered && range.isEmpty && origin.startOffset == range.startOffset)
 }
 
 /**

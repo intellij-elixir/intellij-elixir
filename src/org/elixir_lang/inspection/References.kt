@@ -12,6 +12,7 @@ import com.intellij.psi.PsiReference
 import org.elixir_lang.Module
 import org.elixir_lang.annotator.Injection
 import org.elixir_lang.declaration.Applicability
+import org.elixir_lang.declaration.ArityKnowledge
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.QualifiedModule
@@ -139,7 +140,7 @@ class References : LocalInspectionTool() {
 
                 if (resolveResults.isEmpty()) {
                     holder.registerProblem(element, UNRESOLVED + hint(element, answer), ProblemHighlightType.ERROR)
-                } else if (!resolveResults.any { it.isValidResult } && !expectOnlyInvalid(element)) {
+                } else if (!resolveResults.any { it.isValidResult } && !expectOnlyInvalid(element) && !isOpenArity(answer)) {
                     holder.registerProblem(
                         element,
                         "Only resolves to invalid results${hint(element, answer)}",
@@ -147,6 +148,10 @@ class References : LocalInspectionTool() {
                     )
                 }
             }
+
+            /** Whether [answer]'s use may have any of several arities. */
+            private fun isOpenArity(answer: CallableResolver.Answer?): Boolean =
+                answer?.use?.let { it.arity.singleOrNull() == null } == true
 
             /** What [reference] resolves to, a call's candidates read from the source this inspection is given. */
             private fun answer(reference: PsiPolyVariantReference): CallableResolver.Answer? =
@@ -185,25 +190,28 @@ class References : LocalInspectionTool() {
                     else -> ""
                 }
                 if (!remote || use !is Use.Named || !answer.projection.any(::isPrivate)) return hint
-                val called = DidYouMean.Entry(use.name, use.arity).written(level)
+                val called = DidYouMean.Entry(use.name, use.arity.singleOrNull() ?: return hint).written(level)
 
                 return "$hint${if (hint.endsWith("?")) "" else "."} $called exists, but it's private"
             }
 
-            /** Whether [found] is a private definition its module holds. */
+            /** Whether [found] is a private definition its module holds, at an arity that is known. */
             private fun isPrivate(found: Found): Boolean =
-                found.candidate.applicability == Applicability.PRIVATE && Resolved.inModule(found)
+                found.candidate.applicability == Applicability.PRIVATE &&
+                    found.candidate.declaration.arity.let { it is ArityKnowledge.Exact || it is ArityKnowledge.Range } &&
+                    Resolved.inModule(found)
 
             /** The compiler's hint for [use] of the macro [found] where its module isn't required, as [level] words it. */
             private fun requireHint(found: Found, use: Use, level: ElixirLanguageLevel): String {
                 if (use !is Use.Named) return ""
+                val arity = use.arity.singleOrNull() ?: return ""
                 val module = found.declaringModuleName()?.let(Module::inspect) ?: return ""
 
                 return if (ElixirLanguageFeature.UNREQUIRED_MACRO_NAMED_IN_UNDEFINED_FUNCTION_HINT.isSufficient(level)) {
                     ". However, there is a macro with the same name and arity. Be sure to require $module if you intend " +
                         "to invoke this macro"
                 } else {
-                    "; you must require $module before invoking the macro $module.${DidYouMean.Entry(use.name, use.arity).written(level)}"
+                    "; you must require $module before invoking the macro $module.${DidYouMean.Entry(use.name, arity).written(level)}"
                 }
             }
 

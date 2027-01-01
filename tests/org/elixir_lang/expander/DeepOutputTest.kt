@@ -209,6 +209,67 @@ class DeepOutputTest : ExpanderTestCase() {
     }
 
     /**
+     * A macro that calls itself without end in each clause of a construct stops as too deep the first time it nests too
+     * deeply, also after a clause the expander can't run: going on to the next clause at every level would take
+     * exponential time.
+     */
+    fun testAMacroThatCallsItselfInEachClauseStopsAtTheFirstOneTooDeep() {
+        for (construct in listOf(
+            "if(x, do: A.m(), else: A.m())",
+            "cond do\n        x -> A.opaque()\n        y -> A.m()\n        true -> A.m()\n      end",
+            "case x do\n        1 -> A.m()\n        2 -> A.m()\n      end",
+            "fn\n        1 -> A.m()\n        2 -> A.m()\n      end",
+            "with 1 <- x do\n        A.m()\n      else\n        2 -> A.m()\n      end",
+            "with 1 <- A.m() do\n        1\n      else\n        2 -> A.m()\n      end",
+            "try do\n        A.m()\n      after\n        A.m()\n      end",
+            "receive do\n        1 -> A.m()\n      after\n        1 -> A.m()\n      end",
+            "for x <- x, reduce: 1 do\n        1 -> A.m()\n        2 -> A.m()\n      end",
+        )) {
+            val code = "defmodule A do\n  defmacro opaque, do: :no_such_module.f()\n\n  defmacro m do\n    quote do\n      x = y = 1\n" +
+                "      $construct\n    end\n  end\nend\n\ndefmodule B do\n  require A\n  def f, do: A.m()\nend\n"
+            val result = endedOnAFixedStack(code, NESTING_CHECKS).getOrElse { throw AssertionError("$construct: $it", it) }
+                .modules.single { it.module == "Elixir.B" }
+            val stop = result.units.single { (it.owner as? ExpansionResult.Owner.Definition)?.name == "f" }.expansion
+            // The macro's body or its output overflows first, as the JIT has it: the stop is at the call, or at `f`.
+            val declined = (stop as? Expansion.Opaque)?.declined ?: (stop as? Expansion.Unported)?.declined
+
+            assertEquals("$construct: $stop", "nests too deeply to run", declined)
+        }
+    }
+
+    /** So does one whose clauses nest too deeply in code it expands or evaluates as it runs. */
+    fun testAMacroThatNestsTooDeeplyInCodeItRunsStopsAtTheFirstClauseTooDeep() {
+        for ((run, output) in listOf(
+            "Macro.expand(quote(do: A.n()), __CALLER__)" to "if(true, do: A.m(), else: A.m())",
+            "Code.eval_quoted(quote(do: A.n()), [], __CALLER__)" to "if(true, do: A.m(), else: A.m())",
+            "Code.eval_quoted(quote(do: A.n()), [], __CALLER__)" to "with(1 <- A.m(), do: 1, else: (2 -> A.m()))",
+            "Code.eval_quoted(quote(do: if(true, do: A.m(), else: A.m())), [], __CALLER__)" to ":ok",
+        )) {
+            val code = "defmodule A do\n  def deep(0), do: 0\n  def deep(n), do: 1 + deep(n - 1)\n\n" +
+                "  defmacro n, do: deep(50)\n\n  defmacro m do\n    $run\n    quote(do: $output)\n  end\nend\n\n" +
+                "defmodule B do\n  require A\n  def f, do: A.m()\nend\n"
+            val result = endedOnAFixedStack(code, NESTING_CHECKS).getOrElse { throw AssertionError("$run, $output: $it", it) }
+                .modules.single { it.module == "Elixir.B" }
+
+            assertTrue("$run, $output: ${result.ended}", result.ended is ExpansionResult.Ended.Stopped)
+        }
+    }
+
+    /** So does one the expander refuses some levels down, for a reason of its own or as its argument grows too large. */
+    fun testAMacroRefusedInItsOwnExpansionStopsAtTheFirstClause() {
+        for ((name, clauses, start) in listOf(
+            Triple("refused at a level", "defmacro m(40), do: :no_such_module.f()\n  defmacro m(x), do: (y = x + 1; $BOTH_CLAUSES)", "1"),
+            Triple("a doubled binary", "defmacro m(x), do: (y = x <> x; $BOTH_CLAUSES)", "\"a\""),
+        )) {
+            val code = "defmodule A do\n  $clauses\nend\n\ndefmodule B do\n  require A\n  def f, do: A.m($start)\nend\n"
+            val result = endedOnAFixedStack(code, NESTING_CHECKS / 20).getOrElse { throw AssertionError("$name: $it", it) }
+                .modules.single { it.module == "Elixir.B" }
+
+            assertTrue("$name: ${result.ended}", result.ended is ExpansionResult.Ended.Stopped)
+        }
+    }
+
+    /**
      * The loop [call] makes, after [setup], of [definitions], `H`'s where there are any, run from a macro called in a module body and from a
      * module-body match, each under a cancel well past the checks it makes before it stops, ends as an overflow does at
      * that site: its module stops at the call, or at the match, where what the match binds is unknown.
@@ -315,6 +376,12 @@ class DeepOutputTest : ExpanderTestCase() {
 
         /** Well past the checks these tail loops make before they stop as too deep to run, at most 16 a call. */
         const val LOOP_CHECKS = 50_000_000
+
+        /** A macro's output that calls the macro again, with `y`, in both clauses. */
+        const val BOTH_CLAUSES = "quote(do: (z = 1; if(z, do: A.m(unquote(y)), else: A.m(unquote(y)))))"
+
+        /** Well past the checks a macro makes that nests on [FIXED_STACK] once. */
+        const val NESTING_CHECKS = 1_000_000
 
         /** Holds the lowering of any source here, which nests as deep as its expansion. */
         const val LOWERING_STACK = 256L shl 20

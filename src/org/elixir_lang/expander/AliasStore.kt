@@ -323,10 +323,14 @@ private fun macroModules(call: Call, names: ModuleNames): List<String>? =
         val module =
             if (call.functionName() in MACRO_NAMES) qualifierModule(call, names) ?: return null else written(call)
 
-        listOfNotNull(module.takeIf { it in Env.defaultRequires(names.level) })
+        requiredModules(module, names.level)
     } else {
         UNQUALIFIED_MODULES
     }
+
+/** [module], where its macros are reached through it without a `require`. */
+private fun requiredModules(module: String?, level: ElixirLanguageLevel): List<String> =
+    listOfNotNull(module.takeIf { it in Env.defaultRequires(level) })
 
 /**
  * The module [call]'s qualifier names: an alias or an atom as [names] reads it, and any other as it is [written]; `null`
@@ -347,10 +351,13 @@ private fun written(call: Qualified): String = call.resolvedModuleName().let { M
 @RequiresReadLock
 private fun reached(call: Call, modules: List<String>, names: ModuleNames): Pair<String, MacroStore>? {
     val name = call.functionName() ?: return null
-    val arity = call.resolvedFinalArity()
 
-    return modules.firstNotNullOfOrNull { module -> macroStore(module, name, arity, names.level)?.let { module to it } }
+    return reached(modules, name, call.resolvedFinalArity(), names.level)
 }
+
+/** The first module of [modules] that defines a macro [name]/[arity], and what [macroStore] says it does. */
+private fun reached(modules: List<String>, name: String, arity: Int, level: ElixirLanguageLevel): Pair<String, MacroStore>? =
+    modules.firstNotNullOfOrNull { module -> macroStore(module, name, arity, level)?.let { module to it } }
 
 /**
  * [reached] over the modules [macroModules] gives for [call]; `null` where it reaches none. Where those modules aren't
@@ -388,10 +395,25 @@ private val IMPORTING = setOf(IMPORT, USE)
 internal fun importsNames(call: Call, names: ModuleNames): Boolean =
     call.functionName() in IMPORTING && reachesDirective(call, names)
 
+/** Whether [call] reaches `use`, or holds a call that does in the arguments Elixir expands where [call] is written. */
+@RequiresReadLock
+internal fun holdsUse(call: Call, names: ModuleNames): Boolean =
+    call.functionName() == USE && reachesDirective(call, names) ||
+        directivesInArguments(call, names).any { it.functionName() == USE }
+
+/** The calls among [call]'s [expandedArguments] that [reachesDirective]. Each call's are kept as [cached] says. */
+@RequiresReadLock
+private fun directivesInArguments(call: Call, names: ModuleNames): List<Call> =
+    names.cached(call, DIRECTIVES_IN_ARGUMENTS) {
+        expandedArguments(call, names).filter { reachesDirective(it, names) }.toList()
+    }
+
+private val DIRECTIVES_IN_ARGUMENTS = LevelCache<List<Call>>("org.elixir_lang.expander.directivesInArguments")
+
 /** What [call], which reaches no macro [macroStore] holds, stores. */
 @RequiresReadLock
 private fun unlisted(call: Call, names: ModuleNames): AliasStore =
-    if (call is Unqualified && directivesBefore(call, names).any { it.functionName() in IMPORTING }) {
+    if (call is Unqualified && mayImportSince(0, call, names)) {
         AliasStore.MAY_STORE
     } else {
         AliasStore.NONE
@@ -455,14 +477,19 @@ private fun callsOf(written: PsiElement): Sequence<Call> =
     }
 
 /**
- * The calls that [reachesDirective] among those [earlierInScope] than [call] and their [expandedArguments]: they reach
- * [call], as `required = require Foo` requires `Foo` for what follows it. The calls [earlierInScope] come first, so a
+ * The calls that [reachesDirective] among those [earlierInScope] than [element] and their [expandedArguments]: they reach
+ * [element], as `required = require Foo` requires `Foo` for what follows it. The calls [earlierInScope] come first, so a
  * directive written as a statement is found before any statement's arguments are walked.
  */
 @RequiresReadLock
-private fun directivesBefore(call: Call, names: ModuleNames): Sequence<Call> =
-    (earlierInScope(call) + earlierInScope(call).flatMap { expandedArguments(it, names) })
-        .filter { reachesDirective(it, names) }
+private fun directivesBefore(element: PsiElement, names: ModuleNames): Sequence<Call> =
+    earlierInScope(element).filter { reachesDirective(it, names) } +
+        earlierInScope(element).flatMap { directivesInArguments(it, names) }
+
+/** Whether an `import` or `use` that reaches [element], written at [from] or after it, may bring in functions and macros. */
+@RequiresReadLock
+internal fun mayImportSince(from: Int, element: PsiElement, names: ModuleNames): Boolean =
+    directivesBefore(element, names).any { it.functionName() in IMPORTING && it.textRange.startOffset >= from }
 
 /**
  * The calls, below [until] or else its file, whose aliases reach [element]: [enclosingDefinitions], then the calls
@@ -535,6 +562,21 @@ internal fun macroStore(module: String, name: String, arity: Int, level: ElixirL
             ?.takeIf { arity in it.arities && ADDED[module]?.get(name to arity)?.isSufficient(level) != false }
             ?.store
     }
+
+/** [macroStore] of the macro that [node], or the call a pipe makes of it, reaches in [env]; `null` where it reaches none. */
+internal fun macroStore(node: ElixirAst, env: Env, level: ElixirLanguageLevel): MacroStore? {
+    val call = pipedCall(node, level) ?: node as? ElixirAst.Call ?: return null
+    val arity = call.arguments?.size ?: return null
+    val dot = dotArguments(call.callee)
+    val name = (if (dot == null) call.callee else dot.getOrNull(1)) as? ElixirAst.Literal.Atom ?: return null
+    val modules = if (dot == null) {
+        UNQUALIFIED_MODULES
+    } else {
+        requiredModules(moduleOf(dot[0], env.aliasTable, level, env.module), level)
+    }
+
+    return reached(modules, name.name, arity, level)?.second
+}
 
 /** What a call of a macro does, and the arities its module defines it at on some supported level. */
 private class Macro(val store: MacroStore, vararg arities: Int) {

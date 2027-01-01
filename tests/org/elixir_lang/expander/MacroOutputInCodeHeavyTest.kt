@@ -160,19 +160,18 @@ class MacroOutputInCodeHeavyTest : ProjectFilesHeavyTestCase() {
     )
 
     /**
-     * A macro's expansion stops at the call of one nobody can run, so what follows it was never reached. A later function
-     * of the module runs the macro.
+     * A block's expansion stops at the call of a macro nobody can run, so what follows it there was never reached. A
+     * later function of the module runs the macro.
      */
     fun testWhatTheExpansionNeverReached() {
         for (code in listOf("h()", "Pats.one()", "Pats", "[Pats.one(), {h(), 2}]")) {
-            val body = "def h(), do: 1\ndefmacro f(e) do\n  case e do\n    0 -> Pats.strange()\n    _ -> $code\n  end\nend\n" +
-                "def used(), do: f(3)\n@got 1"
+            val body = "def h(), do: 1\ndefmacro f(_) do\n  fn -> Pats.strange() end\n  $code\nend\ndef used(), do: f(3)\n@got 1"
             val declined = expanded(Case(code, "", "1", body)).opaque.mapNotNull { it.declined }
 
             assertTrue("$code: $declined", declined.any { "its expansion didn't reach" in it })
         }
 
-        val module = "defmacro f(e) do\n  case e do\n    0 -> Pats.strange()\n    _ -> __MODULE__\n  end\nend\ndef used(), do: f(3)\n@got 1"
+        val module = "defmacro f(_) do\n  fn -> Pats.strange() end\n  __MODULE__\nend\ndef used(), do: f(3)\n@got 1"
         val declined = expanded(Case("__MODULE__", "", "1", module)).opaque.mapNotNull { it.declined }
 
         assertTrue("$declined", declined.none { "__MODULE__" in it })

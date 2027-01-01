@@ -56,7 +56,7 @@ class CompiledNodeTest : ExpanderTestCase() {
         }
 
     fun testACompiledNodeIsAValueNoLiteralIs() {
-        val value = (expansion("[c]", ElixirAst.Placeholder.Reason.Compiled) as Expansion.Expanded).value
+        val value = (expandPlaceholding("[c]", "c", ElixirAst.Placeholder.Reason.Compiled) as Expansion.Expanded).value
 
         assertEquals(Term.List(listOf(NODE)), value)
     }
@@ -71,12 +71,6 @@ class CompiledNodeTest : ExpanderTestCase() {
         assertEquals(AttributeValue.Known(Term.Integer(1.toBigInteger())), module.attributes.final["known"])
     }
 
-    private fun expansion(code: String, reason: ElixirAst.Placeholder.Reason): Expansion {
-        val level = ElixirLanguageLevel.of("1.20.4")
-        val node = placeholding(lower(code, level), "c", reason)
-
-        return Expander.expand(node, ExState.empty(level), Env.empty(level, kernel), level, exports, structs, NO_APP_ENV)
-    }
-
-    private fun render(code: String, reason: ElixirAst.Placeholder.Reason): String = render(code, expansion(code, reason))
+    private fun render(code: String, reason: ElixirAst.Placeholder.Reason): String =
+        render(code, expandPlaceholding(code, "c", reason))
 }

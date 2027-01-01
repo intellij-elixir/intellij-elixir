@@ -1,5 +1,7 @@
 package org.elixir_lang.expander
 
+import org.elixir_lang.lowering.ElixirAst
+
 /**
  * `case`, `cond`, `receive`, `try`, `fn` and `__STACKTRACE__`, over lowered snippets at every supported minor and at
  * the first tag of each version difference. Each body starts from the state before its construct, and each construct
@@ -114,6 +116,59 @@ class ClauseExpanderTest : ExpanderTestCase() {
         assertEvery("cond do\ntrue -> 1\nend = 1", "error invalid_pattern_in_match `cond do\ntrue -> 1\nend`")
 
     fun testAnEmptyCondIsUnported() = assertEvery("cond do: []", "unported `cond do: []`")
+
+    /*
+     * Where Elixir raises as no clause of its own takes what it is given, it expands no clause after it.
+     */
+
+    fun testAClauseAfterAnEmptyCondIsNotExpanded() =
+        assertEquals(listOf("subject", "first"), enteredAtoms("case :subject do\n1 -> :first; cond(do: [])\n_ -> :second\nend"))
+
+    fun testAnOptionAfterOneThatIsNotAPairIsNotExpanded() =
+        assertEquals(listOf("first"), enteredAtoms("try([{:do, :first}, :oops, {:after, :second}])"))
+
+    fun testAClauseAfterOneWhoseArgumentsAreNotAListIsNotExpanded() =
+        assertEquals(listOf("subject"), enteredAtoms("case :subject do\n:oops -> :first\n_ -> :second\nend", ::withoutArgumentList))
+
+    fun testAnFnClauseAfterOneWhoseArgumentsAreNotAListIsNotExpanded() =
+        assertEquals(emptyList<String>(), enteredAtoms("fn\n:oops -> :first\n_ -> :second\nend", ::withoutArgumentList))
+
+    /** Code the plugin can't read may be anything Elixir takes, so what follows it is expanded. */
+    fun testWhatFollowsUnreadCodeWhereElixirChecksAShapeIsExpanded() {
+        for ((code, entered) in listOf(
+            "try([{:do, :first}, stopped, {:after, :second}])" to listOf("first", "second"),
+            "case :subject do\n1 -> with(x <- :matched, [stopped, do: :first])\n_ -> :second\nend" to
+                listOf("subject", "matched", "first", "second"),
+            "case :subject do\nstopped -> :first\n_ -> :second\nend" to listOf("subject", "second"),
+            "fn\nstopped -> :first\n_ -> :second\nend" to listOf("second"),
+        )) {
+            assertEquals(code, entered, enteredAtoms(code) { withoutArgumentList(placeholding(it, "stopped")) })
+        }
+    }
+
+    /** Elixir raises at the later clause, whatever stops the expander in the one before. */
+    fun testAnErrorInAClauseAfterAStoppedOneIsTheConstructs() =
+        assertEquals(
+            "error missing_option `case(1, [])`",
+            "case 1 do\n1 -> stopped\n_ -> case(1, [])\nend".let { render(it, expandStopped(it)) },
+        )
+
+    fun testTheFirstOfTwoStopsIsTheConstructs() = assertStopsAtTheFirst("case 1 do\n1 -> stopped\n_ -> stopped\nend")
+
+    /** [node] with `:oops`, or a placeholder, in place of the argument list of a `->` that holds it alone, as a macro can return. */
+    private fun withoutArgumentList(node: ElixirAst): ElixirAst =
+        when (node) {
+            is ElixirAst.Call -> {
+                val arguments = node.arguments?.map(::withoutArgumentList)
+                val oops = (arguments?.firstOrNull() as? ElixirAst.ListNode)?.elements?.singleOrNull()
+                    ?.takeIf { isCall(node, "->", 2) && (it is ElixirAst.Placeholder || (it as? ElixirAst.Literal.Atom)?.name == "oops") }
+
+                ElixirAst.Call(node.meta, node.callee, if (oops != null) listOf(oops) + arguments.drop(1) else arguments)
+            }
+            is ElixirAst.ListNode -> ElixirAst.ListNode(node.meta, node.elements.map(::withoutArgumentList))
+            is ElixirAst.Tuple -> ElixirAst.Tuple(node.meta, node.elements.map(::withoutArgumentList))
+            else -> node
+        }
 
     fun testAReceiveBodySeesItsHeadAndTheAfterBodyItsTimeout() =
         assertVersioned("receive do\nm -> n = m\nafter\n0 -> t = 1\nend", "{} next 3", "{} next 4")

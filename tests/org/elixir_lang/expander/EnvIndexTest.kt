@@ -289,6 +289,370 @@ class EnvIndexTest : PlatformTestCase() {
         assertEquals(Uncertain.STOP, holder.indexed(file, inputs).envs.placed(uniqRange(file)).uncertain)
     }
 
+    /*
+     * A clause after one the expander can't run is expanded from the env before the construct, as Elixir expands it: it
+     * sees its own `alias` and not the `import String` of the clause before.
+     */
+
+    fun testACaseClauseAfterAStoppedOneReadsItsOwnEnv() = assertALaterClauseReadsItsOwnEnv("case x do\n  1 ->\n    §S\n  _ ->\n    §L\nend")
+
+    fun testACaseClauseBetweenStoppedOnesReadsItsOwnEnv() =
+        assertALaterClauseReadsItsOwnEnv("case x do\n  1 ->\n    §S\n  2 ->\n    §L\n  _ ->\n    §S\nend")
+
+    fun testACondClauseAfterAStoppedOneReadsItsOwnEnv() = assertALaterClauseReadsItsOwnEnv("cond do\n  x == 1 ->\n    §S\n  true ->\n    §L\nend")
+
+    fun testAReceiveClauseAfterAStoppedOneReadsItsOwnEnv() =
+        assertALaterClauseReadsItsOwnEnv("receive do\n  1 ->\n    §S\n  _ ->\n    §L\nend")
+
+    fun testAReceivesAfterReadsItsOwnEnvAfterAStoppedClause() =
+        assertALaterClauseReadsItsOwnEnv("receive do\n  _ ->\n    §S\nafter\n  0 ->\n    §L\nend")
+
+    fun testARescueAfterAStoppedDoReadsItsOwnEnv() =
+        assertALaterClauseReadsItsOwnEnv("try do\n  §S\nrescue\n  _e in RuntimeError ->\n    §L\nend")
+
+    fun testACatchAfterAStoppedDoReadsItsOwnEnv() = assertALaterClauseReadsItsOwnEnv("try do\n  §S\ncatch\n  _k, _v ->\n    §L\nend")
+
+    fun testATrysElseAfterAStoppedDoReadsItsOwnEnv() = assertALaterClauseReadsItsOwnEnv("try do\n  §S\nelse\n  _v ->\n    §L\nend")
+
+    fun testATrysAfterReadsItsOwnEnvAfterAStoppedDo() = assertALaterClauseReadsItsOwnEnv("try do\n  §S\nafter\n  §L\nend")
+
+    fun testARescueClauseAfterAStoppedOneReadsItsOwnEnv() = assertALaterClauseReadsItsOwnEnv(
+        "try do\n  :ok\nrescue\n  ArgumentError ->\n    §S\n  _e in RuntimeError ->\n    §L\nend",
+    )
+
+    fun testAnIfsDoReadsItsOwnEnvAfterAStoppedElse() = assertALaterClauseReadsItsOwnEnv("if x do\n  §L\nelse\n  §S\nend")
+
+    /** `if` expands its `else` first, so a stop in its `do` comes after it. */
+    fun testAnIfsElseReadsItsOwnEnvBesideAStoppedDo() = assertALaterClauseReadsItsOwnEnv("if x do\n  §S\nelse\n  §L\nend")
+
+    fun testAnUnlesssElseReadsItsOwnEnvAfterAStoppedDo() = assertALaterClauseReadsItsOwnEnv("unless x do\n  §S\nelse\n  §L\nend")
+
+    fun testAnFnClauseAfterAStoppedOneReadsItsOwnEnv() = assertALaterClauseReadsItsOwnEnv("fn\n  1 ->\n    §S\n  _ ->\n    §L\nend")
+
+    fun testAWithsElseClauseAfterAStoppedOneReadsItsOwnEnv() = assertALaterClauseReadsItsOwnEnv(
+        "with {:ok, y} <- x do\n  y\nelse\n  1 ->\n    §S\n  _ ->\n    §L\nend",
+    )
+
+    fun testAWithsElseAfterAStoppedDoReadsItsOwnEnv() =
+        assertALaterClauseReadsItsOwnEnv("with {:ok, _y} <- x do\n  §S\nelse\n  _ ->\n    §L\nend")
+
+    fun testAWithsElseAfterAStoppedMatchReadsItsOwnEnv() = assertALaterClauseReadsItsOwnEnv(
+        "with {:ok, y} <- (\n       §S\n     ) do\n  y\nelse\n  _ ->\n    §L\nend",
+    )
+
+    fun testAWithsElseAfterAStoppedExpressionBetweenItsMatchesReadsItsOwnEnv() = assertALaterClauseReadsItsOwnEnv(
+        "with z = (\n       §S\n     ),\n     {:ok, y} <- z do\n  y\nelse\n  _ ->\n    §L\nend",
+    )
+
+    fun testAForsReduceClauseAfterAStoppedOneReadsItsOwnEnv() = assertALaterClauseReadsItsOwnEnv(
+        "for _y <- x, reduce: 0 do\n  1 ->\n    §S\n  _acc ->\n    §L\nend",
+    )
+
+    fun testACaseClauseAfterAnUnmodelledMacroReadsItsOwnEnv() =
+        assertALaterClauseReadsItsOwnEnv("case x do\n  1 ->\n    §S\n  _ ->\n    §L\nend", OPAQUE)
+
+    fun testARescueAfterAnUnmodelledMacroReadsItsOwnEnv() =
+        assertALaterClauseReadsItsOwnEnv("try do\n  §S\nrescue\n  _e in RuntimeError ->\n    §L\nend", OPAQUE)
+
+    fun testAnFnClauseAfterAnUnmodelledMacroReadsItsOwnEnv() =
+        assertALaterClauseReadsItsOwnEnv("fn\n  1 ->\n    §S\n  _ ->\n    §L\nend", OPAQUE)
+
+    /** A `with`'s `do` runs after its matches, so a stop in one is before it. */
+    fun testAWithsDoAfterAStoppedMatchIsPastTheStop() = assertPlacedInF(
+        "STOP aliases [] imports [String] requires [Application, Kernel, String]",
+        "with {:ok, _y} <- (\n       §S\n     ) do\n  uniq\nelse\n  _ ->\n    :error\nend",
+    )
+
+    /** Elixir expands no clause after one it raises in. */
+    fun testACaseClauseAfterOneThatRaisesIsPastTheStop() = assertPlacedInF(
+        "STOP aliases [] imports [String] requires [Application, Kernel, String]",
+        "case x do\n  1 ->\n    import String\n    %Nope.Missing{}\n  _ ->\n    uniq\nend",
+    )
+
+    fun testAStatementAfterACaseWithAStoppedClauseIsPastTheStop() = assertPlacedInF(
+        "STOP aliases [] imports [] requires [Application, Kernel]",
+        "case x do\n  1 ->\n    §S\n  _ ->\n    :ok\nend\nuniq",
+    )
+
+    /*
+     * A blank line, which the run enters nothing at: in another clause than the stop's it reads the env the construct was
+     * entered in, and in the stop's own the env at the stop.
+     */
+
+    fun testABlankLineInATrysAfterIsNotPastAStopInItsDo() =
+        assertPlacedInF(CONSTRUCTS_ENV, "try do\n  §S\nafter\n  ‸\n  :ok\nend")
+
+    fun testABlankLineInAnIfsElseIsNotPastAStopInItsDo() =
+        assertPlacedInF(CONSTRUCTS_ENV, "if x do\n  §S\nelse\n  ‸\n  :ok\nend")
+
+    fun testABlankLineInAnUnlesssElseIsNotPastAStopInItsDo() =
+        assertPlacedInF(CONSTRUCTS_ENV, "unless x do\n  §S\nelse\n  ‸\n  :ok\nend")
+
+    fun testABlankLineInAnUnlesssElseIsNotPastAStopInItsDo_1_19_5() =
+        assertPlacedInF(CONSTRUCTS_ENV, "unless x do\n  §S\nelse\n  ‸\n  :ok\nend", "1.19.5")
+
+    fun testABlankLineInAnIfInALaterClauseIsNotPastAStopInTheFirst() =
+        assertPlacedInF(CONSTRUCTS_ENV, "case x do\n  1 ->\n    §S\n  _ ->\n    if x do\n      ‸\n      :ok\n    end\nend")
+
+    fun testABlankLineInALaterClauseIsNotPastAStopInAnIfInTheFirst() =
+        assertPlacedInF(CONSTRUCTS_ENV, "case x do\n  1 ->\n    if x do\n      §S\n    end\n  _ ->\n    ‸\n    :ok\nend")
+
+    fun testABlankLineAfterAStopInItsCaseClauseReadsTheEnvAtTheStop() = assertPlacedInF(
+        "STOP aliases [W: C] imports [] requires [Application, Kernel]",
+        "case x do\n  1 ->\n    alias C, as: W\n    ~D[2024-01-01 C]\n    ‸\n  _ ->\n    :ok\nend",
+    )
+
+    fun testABlankLineAfterAStopInTheLastCaseClauseReadsTheEnvAtTheStop() = assertPlacedInF(
+        "STOP aliases [W: C] imports [] requires [Application, Kernel]",
+        "case x do\n  1 ->\n    :ok\n  _ ->\n    alias C, as: W\n    ~D[2024-01-01 C]\n    ‸\nend",
+    )
+
+    /** A macro's `case` is written at its call, so its clauses say nothing about where a blank line in an argument is. */
+    fun testABlankLineInABlockAMacroPutsInALaterClauseIsPastAStopInTheFirst() = assertPlacedInF(
+        "STOP aliases [] imports [String] requires [Application, Gen, Kernel, String]",
+        "require Gen\nGen.m (import String; ~D[2024-01-01 C]) do\n  ‸\n  :ok\nend",
+    )
+
+    fun testABlockAMacroPutsInALaterClauseReadsItsOwnEnv() =
+        assertPlacedInF("null aliases [] imports [] requires [Application, Gen, Kernel]", "require Gen\nGen.m (import String; ~D[2024-01-01 C]) do\n  uniq\nend")
+
+    /*
+     * A node that raises before the run enters any of its operands, as Elixir raises there before it expands one, leaves
+     * what it holds in the env it was entered in, with nothing uncertain.
+     */
+
+    fun testAnArgumentOfAnUndefinedCallReadsTheCallsEnv() = assertPlacedInABody(CALLS_ENV, "missing(uniq)")
+
+    fun testAnArgumentOfACallThatMayBeAnOperatorReadsTheCallsEnv() =
+        assertPlacedInF("null aliases [] imports [] requires [Application, Kernel]", "foo = x\nfoo -uniq")
+
+    fun testAnArgumentOfACallTwoModulesImportReadsTheCallsEnv() = assertPlacedIn(
+        "null aliases [] imports [Two, One] requires [Application, Kernel, One, Two]",
+        "defmodule One do\n  def both(x), do: x\nend\n\ndefmodule Two do\n  def both(x), do: x\nend\n\n" +
+            "defmodule A do\n  import One\n  import Two\n  both(uniq)\nend\n",
+    )
+
+    fun testAnArgumentOfACallOfAMacroTheModuleAndAnImportDefineReadsTheCallsEnv() = assertPlacedIn(
+        "null aliases [] imports [One] requires [Application, Kernel, One]",
+        "defmodule One do\n  def both(x), do: x\nend\n\n" +
+            "defmodule A do\n  import One\n  defmacro both(x), do: x\n  def go, do: both(uniq)\nend\n",
+    )
+
+    fun testTheNameOfADefmoduleAMatchHoldsReadsTheMatchsEnv() = assertPlacedInABody(CALLS_ENV, "defmodule(uniq, do: 1) = 1")
+
+    fun testAnArgumentOfAnAttributeWithTwoReadsTheAttributesEnv() = assertPlacedInABody(CALLS_ENV, "@foo(uniq, 1)")
+
+    fun testAnArgumentOfADefInAFunctionReadsTheDefsEnv() =
+        assertPlacedInF("null aliases [] imports [] requires [Application, Kernel]", "def inner(uniq), do: 1")
+
+    fun testTheDoOfATryWithNothingElseReadsTheTrysEnv() =
+        assertPlacedInF("null aliases [] imports [] requires [Application, Kernel]", "try do\n  uniq\nend")
+
+    fun testAMapUpdatedInAMatchReadsTheMatchsEnv() =
+        assertPlacedInF("null aliases [] imports [] requires [Application, Kernel]", "%{uniq | a: 1} = %{a: 2}")
+
+    fun testADefaultInAnFnClauseReadsTheFnsEnv() = assertPlacedInF(CONSTRUCTS_ENV, "fn x \\\\ uniq -> x end")
+
+    fun testAnFnClauseAfterOneWithADefaultIsPastTheStop() =
+        assertPlacedInF("STOP aliases [] imports [] requires [Application, Kernel]", "fn\n  x \\\\ 1 -> x\n  _ -> uniq\nend")
+
+    fun testACaseClauseWithTwoArgumentsReadsTheCasesEnv() = assertPlacedInF(CONSTRUCTS_ENV, "case x do\n  a, b -> uniq\nend")
+
+    fun testACaseClauseAfterOneWithTwoArgumentsIsPastTheStop() = assertPlacedInF(
+        "STOP aliases [] imports [] requires [Application, Kernel]",
+        "case x do\n  a, b -> a\n  _ -> uniq\nend",
+    )
+
+    fun testACondsElseReadsTheCondsEnv() = assertPlacedInF(CONSTRUCTS_ENV, "cond do\n  true -> :ok\nelse\n  uniq\nend")
+
+    fun testAnOptionAfterACondsElseIsPastTheStop() = assertPlacedInF(
+        "STOP aliases [] imports [] requires [Application, Kernel]",
+        "cond do\n  true -> :ok\nelse\n  :a\nafter\n  uniq\nend",
+    )
+
+    /** `case` expands its subject before it reads its options, and `cond` has none. */
+    fun testACasesOptionsThatArentAListArePastTheStop() =
+        assertPlacedInF("STOP aliases [] imports [] requires [Application, Kernel]", "case 1, uniq")
+
+    fun testACondsOptionsThatArentAListReadTheCondsEnv() = assertPlacedInF(CONSTRUCTS_ENV, "cond(uniq)")
+
+    /** An option that is no pair is one no clause of Elixir's takes. */
+    fun testATrysOptionThatIsntAPairReadsTheTrysEnv() = assertPlacedInF(CONSTRUCTS_ENV, "try([uniq, do: 1])")
+
+    /** A map in a match raises at a key written twice once its pairs are expanded. */
+    fun testASpaceInAMapThatRepeatsAKeyIsPastTheStop() =
+        assertPlacedInABody("STOP aliases [] imports [String] requires [Application, Kernel, String]", "%{a: 1, ‸ a: 2} = %{a: 2}")
+
+    fun testAnInvalidModuleNameReadsItsOwnEnv() =
+        assertPlacedIn("null aliases [] imports [] requires [Application, Kernel]", "defmodule \"uniq\" do\nend\n\n:ok\n")
+
+    /** From 1.13 Elixir compiles each module of a file of only modules directly, and expands no `defmodule` call. */
+    fun testAnInvalidModuleNameInAFileOfOnlyModulesIsUnreached() =
+        assertPlacedIn("UNREACHED aliases [] imports [] requires [Application, Kernel]", "defmodule \"uniq\" do\nend\n")
+
+    fun testAnInvalidModuleNameInAFileOfOnlyModulesReadsItsOwnEnvBefore1_13() =
+        assertPlacedIn("null aliases [] imports [] requires [Application, Kernel, Kernel.Typespec]", "defmodule \"uniq\" do\nend\n", "1.11.4")
+
+    fun testAnArgumentOfACapturedUndefinedCallReadsTheCapturesEnv_1_15_7() =
+        assertPlacedInABody(OLD_CALLS_ENV, "_ = &missing(uniq, &1)", version = "1.15.7")
+
+    fun testAnArgumentOfACapturedUndefinedCallReadsTheCapturesEnv_1_16_0() =
+        assertPlacedInABody(OLD_CALLS_ENV, "_ = &missing(uniq, &1)", version = "1.16.0")
+
+    /** A capture raises at what it can't capture before it expands what it holds, or once it expanded a remote capture's module. */
+    fun testWhatACaptureThatRaisesHoldsReadsTheCapturesEnv() {
+        val past = "STOP aliases [] imports [String] requires [Application, Kernel, String]"
+        val captures = listOf(
+            "&(uniq; 2)" to CALLS_ENV,
+            "&(1; uniq)" to past,
+            "&(uniq)" to CALLS_ENV,
+            "&uniq/1" to CALLS_ENV,
+            "&uniq/256" to CALLS_ENV,
+            "&uniq.reverse/256" to CALLS_ENV,
+            "&[&1, &(uniq(&2))]" to CALLS_ENV,
+            "&[&0, uniq]" to CALLS_ENV,
+            "&foo(uniq)" to CALLS_ENV,
+            "&foo(&2, uniq)" to CALLS_ENV,
+            "&(&:lists.reverse/1).f(&1, uniq)" to CALLS_ENV,
+            "&:lists.reverse(&2, uniq)" to past,
+            "m = :lists\n  &m.reverse(&2, uniq)" to past,
+        )
+        val read = captures.mapIndexed { index, (capture, _) -> capture to placedInABody(capture, fileName = "$name$index.ex") }
+
+        assertEquals(captures.joinToString("\n"), read.joinToString("\n"))
+    }
+
+    fun testAnArgumentAMacroPutsAfterACallThatRaisesIsPastTheStop() =
+        assertMacrosArgument("STOP $GENS", "(unquote(a); foo(); unquote(b))", "Gen.m(1, uniq)")
+
+    fun testAnArgumentAMacroPutsAfterACallWithAnArgumentThatRaisesIsPastTheStop() =
+        assertMacrosArgument("STOP $GENS", "(unquote(a); foo(bar(1)); unquote(b))", "Gen.m(1, uniq)")
+
+    fun testAnArgumentAMacroPutsInACallThatRaisesReadsTheCallsEnv() =
+        assertMacrosArgument("null $GENS", "foo(unquote(a), unquote(b))", "Gen.m(1, uniq)")
+
+    fun testAnArgumentAnImportedMacroPutsInACallThatRaisesReadsTheCallsEnv() = assertMacrosArgument(
+        "null aliases [] imports [] requires [Application, Gen, Kernel]",
+        "foo(unquote(a), unquote(b))",
+        "import Gen\n  m(1, uniq)",
+    )
+
+    fun testABlockAMacroPutsInACallThatRaisesReadsTheEnvAfterTheMacrosImport() = assertMacrosArgument(
+        "null aliases [] imports [String] requires [Application, Gen, Kernel, String]",
+        "(import String; missing(unquote(a), unquote(b)))",
+        "Gen.m 1 do\n    uniq\n  end",
+        "a, do: b",
+    )
+
+    fun testWhatIsPipedToCallsThatRaiseReadsThePipesEnv() = assertPlacedInABody(CALLS_ENV, "uniq |> foo() |> bar()")
+
+    /** What is after the first expression of a block may be in another env than the block's. */
+    fun testTheSecondExpressionOfAnUndefinedCallsBlockIsPastTheStop() = assertPlacedInABody(
+        "STOP aliases [] imports [String] requires [Application, Kernel, String]",
+        "missing do\n    alias A.B\n    uniq\n  end",
+    )
+
+    /** An alias or import that an argument gives is in scope in the arguments after it. */
+    fun testAnArgumentAfterADirectiveInAnUndefinedCallIsPastTheStop() {
+        val past = "STOP aliases [] imports [String] requires [Application, Kernel, String]"
+        val calls = listOf(
+            "missing(alias(A.B), uniq)" to past,
+            "missing(import(A.B), uniq)" to past,
+            "missing(require(A.B, as: C), uniq)" to past,
+            "missing(use(A.B), uniq)" to past,
+            "missing([alias(A.B)], %{a: uniq})" to past,
+            "missing((alias(A.B); 1), uniq)" to past,
+            "missing({alias(A.B), uniq})" to past,
+            "missing(uniq = alias(A.B))" to past,
+            "for(uniq <- alias(A.B))" to past,
+            "missing(defmodule(B, do: 1), uniq)" to past,
+            "missing(defprotocol(B, do: 1), uniq)" to past,
+            "missing(Kernel.defmodule(B, do: 1), uniq)" to past,
+            "missing(Kernel.use(A.B), uniq)" to past,
+            "missing(A.B |> alias(), uniq)" to past,
+            "missing(A.B |> alias, uniq)" to past,
+            "missing(B |> Kernel.defmodule(do: 1), uniq)" to past,
+            "missing(uniq, alias(A.B))" to CALLS_ENV,
+            "missing([uniq, alias(A.B)])" to CALLS_ENV,
+            "missing(alias(A.B) = uniq)" to CALLS_ENV,
+            "missing(alias(uniq, as: C), 1)" to CALLS_ENV,
+            "missing(foo(1), uniq)" to CALLS_ENV,
+            "missing(use(1, 2, 3), uniq)" to CALLS_ENV,
+            "missing(A.use(1), uniq)" to CALLS_ENV,
+        )
+        val read = calls.mapIndexed { index, (call, _) -> call to placedInABody(call, fileName = "$name$index.ex") }
+
+        assertEquals(calls.joinToString("\n"), read.joinToString("\n"))
+    }
+
+    /** [construct]'s `§L` clause, with [stop] in its `§S` one, reads as Elixir does before, after and without its `alias`. */
+    private fun assertALaterClauseReadsItsOwnEnv(construct: String, stop: String = UNPORTED) {
+        val alias = "alias C, as: W"
+        val read = listOf("before" to "uniq\n$alias", "after" to "$alias\nuniq", "alone" to "uniq").joinToString("\n") { (name, later) ->
+            val file = file("$name.ex", inF(fill(construct, "§L", later), stop))
+            val envs = holder.indexed(file, inputs("1.20.4")).envs
+
+            "$name: entered ${envs.entered(uniqRange(file))} ${placed(envs, uniqRange(file))}"
+        }
+
+        assertEquals(
+            "before: entered true $CONSTRUCTS_ENV\n" +
+                "after: entered true null aliases [W: C] imports [] requires [Application, Kernel]\n" +
+                "alone: entered true $CONSTRUCTS_ENV",
+            read,
+        )
+    }
+
+    /** What [placed] gives in the module body [body], after an `import String`, at `‸`, an empty range, or else at `uniq`. */
+    private fun assertPlacedInABody(expected: String, body: String, version: String = "1.20.4") =
+        assertEquals(expected, placedInABody(body, version))
+
+    private fun placedInABody(body: String, version: String = "1.20.4", fileName: String = "$name.ex"): String =
+        placedIn("defmodule A do\n  import String, only: [trim: 1]\n  $body\nend\n", version, fileName)
+
+    /** What [placed] gives in the module body [call], a call of `Gen.m`, whose [parameters] its `quote` of [output] unquotes. */
+    private fun assertMacrosArgument(expected: String, output: String, call: String, parameters: String = "a, b") = assertPlacedIn(
+        expected,
+        "defmodule Gen do\n  defmacro m($parameters), do: quote(do: $output)\nend\n\n" +
+            "defmodule A do\n  require Gen\n  $call\nend\n",
+    )
+
+    /** What [placed] gives in [body], `f/1`'s, with [UNPORTED] at its `§S`, at `‸`, an empty range, or else at `uniq`. */
+    private fun assertPlacedInF(expected: String, body: String, version: String = "1.20.4") =
+        assertPlacedIn(expected, inF(body, UNPORTED), version)
+
+    /** What [placed] gives in [text] at `‸`, an empty range, or else at `uniq`. */
+    private fun assertPlacedIn(expected: String, text: String, version: String = "1.20.4") =
+        assertEquals(expected, placedIn(text, version))
+
+    private fun placedIn(text: String, version: String, fileName: String = "$name.ex"): String {
+        val caret = text.indexOf('‸')
+        val file = file(fileName, text.replace("‸", ""))
+        val range = if (caret >= 0) TextRange(caret, caret) else uniqRange(file)
+
+        return placed(holder.indexed(file, inputs(version)).envs, range)
+    }
+
+    /** The uncertainty [envs] gives [range], and what its env aliases, imports beside `Kernel`, and requires. */
+    private fun placed(envs: EnvIndex, range: TextRange): String {
+        val placed = envs.placed(range)
+        fun name(module: String) = module.removePrefix("Elixir.")
+
+        return "${placed.uncertain} aliases ${placed.env.aliases.map { "${name(it.alias)}: ${name(it.module)}" }} " +
+            "imports ${placed.env.functions.map { name(it.module) }.filter { it != "Kernel" }} " +
+            "requires ${placed.env.requires.map(::name).sorted()}"
+    }
+
+    /** `f/1`, of [body] with [stop] at its `§S`, in a file with the modules a stop names. */
+    private fun inF(body: String, stop: String): String =
+        "$C\ndefmodule A do\n  def f(x) do\n${fill(body, "§S", stop).prependIndent("    ")}\n  end\nend\n"
+
+    /** [template] with [statements] at each line that is [marker], indented as it is. */
+    private fun fill(template: String, marker: String, statements: String): String =
+        template.lines().joinToString("\n") { line ->
+            if (line.trim() == marker) statements.prependIndent(line.substringBefore(marker)) else line
+        }
+
     /** `uniq` in [capture], written in `A.go` after `import String`, is placed in that env with nothing uncertain. */
     private fun assertPlacedInTheCapturesEnv(capture: String) {
         val inputs = inputs("1.20.4")
@@ -309,31 +673,49 @@ class EnvIndexTest : PlatformTestCase() {
     /** The range of the first `uniq` written in [file]. */
     private fun uniqRange(file: ElixirFile): TextRange = TextRange.from(file.text.indexOf("uniq"), "uniq".length)
 
-    fun testAtReachedIsNullAfterAStop() {
+    fun testCertainAtIsNullAfterAStop() {
         val inputs = inputs("1.20.4")
         val file = file("reached_after_stop.ex", "defmodule A do\n  def go(x) do\n    T.h(x)\n    1.f()\n    D.f(x)\n  end\nend\n")
         val index = holder.indexed(file, inputs).envs
         val before = call(file, "T.h(x)").textRange
 
-        assertEquals(index.at(before), index.atReached(before))
-        assertNull(index.atReached(call(file, "D.f(x)").textRange))
+        assertEquals(index.at(before), index.certainAt(before))
+        assertNull(index.certainAt(call(file, "D.f(x)").textRange))
     }
 
-    fun testAtReachedIsNullInsideAStoppedNode() {
+    fun testCertainAtIsNullInsideAStoppedNode() {
         val inputs = inputs("1.20.4")
-        val file = file("reached_inside_stopped.ex", "defmodule A do\n  def go do\n    quote(location: :other, do: B.f())\n  end\nend\n")
+        val file = file("reached_inside_stopped.ex", "defmodule A do\n  def go do\n    defstruct(a: B.f())\n  end\nend\n")
 
-        assertNull(holder.indexed(file, inputs).envs.atReached(call(file, "B.f()").textRange))
+        assertNull(holder.indexed(file, inputs).envs.certainAt(call(file, "B.f()").textRange))
     }
 
-    fun testAtReachedIsNullAfterAnEnteredNodeInAStoppedOne() {
+    fun testCertainAtIsNullAfterAnEnteredNodeInAStoppedOne() {
         val inputs = inputs("1.20.4")
         val file = file(
             "reached_after_entered.ex",
             "defmodule A do\n  @adapter System.get_env(\"A\")\n  def go, do: @adapter.call(B.f())\nend\n",
         )
 
-        assertNull(holder.indexed(file, inputs).envs.atReached(call(file, "B.f()").textRange))
+        assertNull(holder.indexed(file, inputs).envs.certainAt(call(file, "B.f()").textRange))
+    }
+
+    fun testARangeAfterAStopHoldsFromTheStop() = assertPast("~D[2024-01-01 C]", "~D[2024-01-01 C]", "$UNPORTED\nlate = [uniq]")
+
+    fun testARangeAfterACallThatCannotBeExpandedHoldsFromTheCall() = assertPast("C.o()", "C.o()", "$OPAQUE\nlate = [uniq]")
+
+    fun testARangeAfterANodeThatStoppedWithNoEnvRecordedHoldsFromThatNode() =
+        assertPast("{~D[2024-01-01 C], 1},", "~D[2024-01-01 C], 1},", "[\n  {~D[2024-01-01 C], 1},\n  uniq\n]")
+
+    fun testARangeWithNothingUncertainHoldsFromNowhere() = assertPast(null, null, "x = [uniq]")
+
+    /** In [body], `f/1`'s, [EnvIndex.placed] reads `uniq` in an env that holds from [from], after the stop or call at [at]. */
+    private fun assertPast(from: String?, at: String?, body: String) {
+        val file = file("$name.ex", inF(body, ""))
+        val placed = holder.indexed(file, inputs("1.20.4")).envs.placed(uniqRange(file))
+        fun written(offset: Int?) = offset?.let { file.text.substring(it).lineSequence().first() }
+
+        assertEquals(from to at, written(placed.from) to written(placed.at))
     }
 
     /** The aliases and the imports other than `Kernel`'s in the env at the call in [file] that starts with [prefix]. */
@@ -496,8 +878,23 @@ class EnvIndexTest : PlatformTestCase() {
     private companion object {
         val MODULE_DEFINING = setOf("defmodule", "defimpl", "defprotocol")
 
-        /** Stops in its body: Elixir raises there, so nothing will port it as a success. */
-        const val S = "defmodule S do\n  quote(location: :other, do: 1)\nend"
+        /** Stops in its body, at a sigil in a calendar the expander can't run. */
+        const val S = "defmodule S do\n  ~D[2024-01-01 C]\nend"
         const val V = "defmodule V do\n  defmacro __using__(_) do\n    quote do\n      import Integer\n    end\n  end\nend"
+
+        /** `C.o()` is a macro's call whose expansion isn't modelled; `Gen.m` puts its arguments in two clauses of a `case`. */
+        const val C = "defmodule C do\n  def parse_date(s), do: Calendar.ISO.parse_date(s)\n\n" +
+            "  defmacro o do\n    :erlang.system_info(:process_count)\n    :ok\n  end\nend\n\n" +
+            "defmodule Gen do\n  defmacro m(a, do: b) do\n    quote do\n      case 1 do\n        1 -> unquote(a)\n" +
+            "        _ -> unquote(b)\n      end\n    end\n  end\nend\n"
+
+        /** A sigil in a calendar the expander can't run, as Elixir can. */
+        const val UNPORTED = "import String\n~D[2024-01-01 C]"
+        const val OPAQUE = "import String\nrequire C\nC.o()"
+
+        const val CONSTRUCTS_ENV = "null aliases [] imports [] requires [Application, Kernel]"
+        const val CALLS_ENV = "null aliases [] imports [String] requires [Application, Kernel, String]"
+        const val OLD_CALLS_ENV = "null aliases [] imports [String] requires [Application, Kernel, Kernel.Typespec, String]"
+        const val GENS = "aliases [] imports [] requires [Application, Gen, Kernel]"
     }
 }

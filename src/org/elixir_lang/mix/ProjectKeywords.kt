@@ -390,7 +390,7 @@ private fun lists(value: PsiElement?, running: Set<Call>, known: Known, reads: C
                 null
             }
         is Call -> {
-            val arguments = arguments(stripped, known)
+            val arguments = arguments(stripped, known) ?: return null
 
             definers(stripped, arguments, known.env).ifEmpty { null }?.flatMap { clause ->
                 if (clause in running) {
@@ -483,7 +483,10 @@ private fun given(clause: Call, places: List<ArgumentPlace>, arguments: List<Giv
 /** The values [call] may give: each that the clauses it reaches ([definers]) may return, `null` where it reaches none. */
 @RequiresReadLock
 internal fun calledValues(call: Call): List<PsiElement?>? =
-    definers(call, arguments(call, Known(env = null, emptyMap())), env = null).ifEmpty { null }?.flatMap(ProjectKeywords::returnedValues)
+    arguments(call, Known(env = null, emptyMap()))
+        ?.let { definers(call, it, env = null) }
+        ?.ifEmpty { null }
+        ?.flatMap(ProjectKeywords::returnedValues)
 
 /**
  * The clauses of the function [call] calls ([calledFunction]), in the innermost module that holds it, that it may run in
@@ -502,11 +505,15 @@ private fun definers(call: Call, arguments: List<Given>, env: String?): List<Cal
 /**
  * [call]'s arguments, a `do` block the last, read with what is [known] in the clause holding it: `Mix.env()` is the
  * atom of its env, or an atom of a name not known, and a parameter is what it holds, unless the clause's body binds its
- * name again.
+ * name again. Those from the first `unquote_splicing` on aren't known; `null` where how many there are isn't.
  */
 @RequiresReadLock
-private fun arguments(call: Call, known: Known): List<Given> =
-    call.finalArguments().orEmpty().map { argument(it, known) } + listOfNotNull(call.doBlock?.let { Given.Unknown })
+private fun arguments(call: Call, known: Known): List<Given>? {
+    val arity = Unquote.arity(call).singleOrNull() ?: return null
+    val written = call.finalArguments().orEmpty().takeWhile { !it.isUnquoteSplicingArgument() }.map { argument(it, known) }
+
+    return List(arity) { written.getOrElse(it) { Given.Unknown } }
+}
 
 @RequiresReadLock
 private fun argument(element: PsiElement, known: Known): Given {

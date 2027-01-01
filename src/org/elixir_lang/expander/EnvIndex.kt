@@ -16,9 +16,12 @@ internal class EnvIndex(private val top: Env) {
      * @property body where the call's `do` body ([doBody]) is written, `null` where it has none
      * @property captures whether the node is a capture `&`
      */
-    private class Entry(val start: Int, val end: Int, val env: Env, val body: TextRange?, val captures: Boolean) {
+    private class Entry(override val start: Int, override val end: Int, val env: Env, val body: TextRange?, val captures: Boolean) : Span {
         /** Whether a node entered at this origin after the first was in an env with other aliases or imports. */
         var renames = false
+
+        /** Whether a node entered at this origin after the first. */
+        var again = false
 
         /** The modules an env a node entered at this origin was in requires. */
         var alsoRequired: MutableSet<String>? = null
@@ -38,23 +41,31 @@ internal class EnvIndex(private val top: Env) {
         /** Where the run left the module this `defmodule` defines uncompiled: its body's start, or `null`. */
         var uncompiled: Int? = null
 
-        /** Where an [Expansion.Opaque] ended this node: the opaque call's start, or `null`. */
-        var opaque: Int? = null
+        /** The first [Expansion.Opaque] that ended this node, or `null`. */
+        var opaqued: Expansion.Opaque? = null
 
-        /** Where the expansion stopped reaching this node's descendants, or `null`. */
-        val reachedUntil: Int? get() = listOfNotNull(stop, uncompiled).minOrNull()
+        /** [opaqued]'s env when this node was left, as [stopEnv] is [stopped]'s. */
+        var opaqueEnv: Env? = null
 
-        /** Whether the expansion stopped reaching this node's descendants before [range] ends. */
-        fun stopsBefore(range: TextRange): Boolean = (reachedUntil ?: Int.MAX_VALUE) < range.endOffset
+        /** Where [opaqued]'s call starts, or `null`. */
+        val opaque: Int? get() = opaqued?.at?.meta?.origin?.startOffset
+    }
 
-        /**
-         * Whether the expansion stopped before it reached [range]'s start: at a node starting before it, other than at
-         * [raisedBeforeOperands], or with the module left uncompiled. A node starting at or after [range]'s start leaves
-         * everything before [range] expanded.
-         */
-        fun stopsBeforeReaching(range: TextRange, raisedBeforeOperands: Int?): Boolean =
-            (stop?.takeIf { it != raisedBeforeOperands } ?: Int.MAX_VALUE) < range.startOffset ||
-                (uncompiled ?: Int.MAX_VALUE) < range.endOffset
+    /** A `->` clause or an option the run entered of the construct written at [construct]. */
+    private class Clause(override val start: Int, override val end: Int, val construct: TextRange) : Span
+
+    /** A part of what a node raised before expanding, or the [raised] node itself, with the [env] it was entered in. */
+    private class HeldPart(
+        override val start: Int,
+        override val end: Int,
+        val env: Env,
+        val reading: RaisedNode.Reading,
+        val raised: Boolean,
+    ) : Span
+
+    interface Span {
+        val start: Int
+        val end: Int
     }
 
     private val byRange = LinkedHashMap<Long, Entry>()
@@ -65,18 +76,70 @@ internal class EnvIndex(private val top: Env) {
      */
     private var byNode: IdentityHashMap<ElixirAst, Entry>? = IdentityHashMap()
 
-    /** The entries by start, outermost first, each with the index of the nearest entry before it that contains it. */
-    private class Sorted(val entries: List<Entry>, val enclosing: IntArray)
+    private val clauses = LinkedHashMap<Long, Clause>()
+
+    private val heldParts = LinkedHashMap<Long, HeldPart>()
+
+    /** [entries] by start, outermost first, each with the index of the nearest one before it that contains it. */
+    class Sorted<T : Span>(entries: Collection<T>) {
+        val entries: List<T> = entries.sortedWith(compareBy<T> { it.start }.thenByDescending { it.end })
+        val enclosing = IntArray(entries.size)
+
+        init {
+            val open = ArrayDeque<Int>()
+            this.entries.forEachIndexed { index, entry ->
+                while (open.isNotEmpty() && this.entries[open.last()].end < entry.end) open.removeLast()
+                enclosing[index] = open.lastOrNull() ?: -1
+                open.addLast(index)
+            }
+        }
+
+        /** The index of the innermost entry containing [range], or -1; [passing] each entry before [range] it passes. */
+        inline fun innermost(range: TextRange, passing: (T) -> Unit = {}): Int {
+            var index = upperBound(range.startOffset) - 1
+            while (index >= 0 && entries[index].end < range.endOffset) {
+                passing(entries[index])
+                // The entries between this one and the one enclosing it end before this one does, so they miss too.
+                index = enclosing[index]
+            }
+
+            return index
+        }
+
+        /** The entry at [index], if it is one, then each entry containing it, outward. */
+        fun chain(index: Int): Sequence<T> =
+            generateSequence(index.takeIf { it >= 0 }) { enclosing[it].takeIf { outer -> outer >= 0 } }.map { entries[it] }
+
+        /** The index of the first entry starting after [offset]. */
+        fun upperBound(offset: Int): Int {
+            var low = 0
+            var high = entries.size
+            while (low < high) {
+                val mid = (low + high) ushr 1
+                if (entries[mid].start <= offset) low = mid + 1 else high = mid
+            }
+            return low
+        }
+    }
 
     @Volatile
-    private var sorted: Sorted? = null
+    private var sorted: Sorted<Entry>? = null
+
+    @Volatile
+    private var sortedClauses: Sorted<Clause>? = null
+
+    @Volatile
+    private var sortedHeld: Sorted<HeldPart>? = null
 
     fun entering(node: ElixirAst, env: Env) {
         val origin = node.meta.origin
-        val entry = byRange.computeIfAbsent(key(origin.startOffset, origin.endOffset)) {
-            Entry(origin.startOffset, origin.endOffset, env, (node as? ElixirAst.Call)?.let(::doBody)?.meta?.origin, isNamedCall(node, "&"))
-                .also { byNode?.put(node, it) }
-        }
+        val key = key(origin.startOffset, origin.endOffset)
+        val entry = byRange[key]?.also { it.again = true }
+            ?: Entry(origin.startOffset, origin.endOffset, env, (node as? ElixirAst.Call)?.let(::doBody)?.meta?.origin, isNamedCall(node, "&"))
+                .also {
+                    byRange[key] = it
+                    byNode?.put(node, it)
+                }
         if (!entry.env.namesAs(env)) entry.renames = true
         if (entry.env.requires != env.requires) {
             (entry.alsoRequired ?: HashSet<String>().also { entry.alsoRequired = it }) += env.requires
@@ -88,28 +151,48 @@ internal class EnvIndex(private val top: Env) {
         byNode?.get(node)?.takeIf { it.dispatch == null }?.dispatch = dispatch
     }
 
-    /** Drops what only the run needs. */
+    fun enteringClause(construct: ElixirAst, clause: ElixirAst) {
+        val origin = clause.meta.origin
+        clauses.computeIfAbsent(key(origin.startOffset, origin.endOffset)) {
+            Clause(origin.startOffset, origin.endOffset, construct.meta.origin)
+        }
+        sortedClauses = null
+    }
+
+    fun held(held: RaisedNode) {
+        held.eachPart { part, reading ->
+            val origin = part.meta.origin
+            heldParts.computeIfAbsent(key(origin.startOffset, origin.endOffset)) {
+                HeldPart(origin.startOffset, origin.endOffset, held.env, reading, part === held.at)
+            }
+        }
+        sortedHeld = null
+    }
+
+    /** Drops what only the run needs, and each held part at an origin another node was entered at. */
     fun seal() {
         byNode = null
+        heldParts.entries.removeIf { (key, part) -> byRange[key]?.let { it.again || !part.raised } == true }
+        sortedHeld = null
     }
 
     fun left(node: ElixirAst, expansion: Expansion) {
-        if (expansion is Expansion.Opaque) {
-            val origin = node.meta.origin
-            byRange[key(origin.startOffset, origin.endOffset)]?.let { it.opaque = it.opaque ?: expansion.at.meta.origin.startOffset }
-            return
-        }
-        if (expansion !is Expansion.Stop) return
-        val at = when (expansion) {
-            is Expansion.Error -> expansion.at
-            is Expansion.Unported -> expansion.at
-        }
+        if (expansion !is Expansion.Unfinished) return
         val origin = node.meta.origin
         val entry = byRange[key(origin.startOffset, origin.endOffset)] ?: return
-        entry.stop = at.meta.origin.startOffset
-        if (entry.stopped == null || entry.stopped === expansion) {
-            entry.stopped = expansion
-            entry.stopEnv = expansion.envAtStop
+        when (expansion) {
+            is Expansion.Opaque ->
+                if (entry.opaqued == null || entry.opaqued === expansion) {
+                    entry.opaqued = expansion
+                    entry.opaqueEnv = expansion.envAtStop
+                }
+            is Expansion.Stop -> {
+                entry.stop = expansion.at.meta.origin.startOffset
+                if (entry.stopped == null || entry.stopped === expansion) {
+                    entry.stopped = expansion
+                    entry.stopEnv = expansion.envAtStop
+                }
+            }
         }
     }
 
@@ -122,15 +205,20 @@ internal class EnvIndex(private val top: Env) {
     /** Whether a node whose origin is exactly [range] was entered, so [at] gives its own env, not an enclosing node's. */
     fun entered(range: TextRange): Boolean = byRange.containsKey(key(range.startOffset, range.endOffset))
 
-    /** Whether the run came to what is at [range]: it [entered] it, or the capture around it, which doesn't enter the call it captures. */
-    fun ran(range: TextRange): Boolean = entered(range) || enclosing(range)?.entry?.captures == true
+    /**
+     * Whether the run came to what is at [range]: it [entered] it, or the capture around it, which doesn't enter the call
+     * it captures, or it would have run it but for the raise of what holds it ([RaisedNode]).
+     */
+    fun ran(range: TextRange): Boolean {
+        if (entered(range)) return true
+        val entry = enclosing(range)?.entry ?: return false
+
+        return entry.captures || heldAround(range, entry)?.reading == RaisedNode.Reading.RUN
+    }
 
     /** Whether the node entered first with the origin [range] was expanded as a macro's call. */
     fun expandedAsMacro(range: TextRange): Boolean =
-        when (byRange[key(range.startOffset, range.endOffset)]?.dispatch?.kind) {
-            Dispatch.Kind.IMPORTED_MACRO, Dispatch.Kind.REMOTE_MACRO, Dispatch.Kind.LOCAL_MACRO -> true
-            Dispatch.Kind.IMPORTED_FUNCTION, Dispatch.Kind.REMOTE_FUNCTION, Dispatch.Kind.LOCAL_FUNCTION, null -> false
-        }
+        expandedAsMacro(byRange[key(range.startOffset, range.endOffset)]?.dispatch)
 
     /**
      * Whether the expansion of the node whose origin is [range], a macro's output included, entered a node there in an env
@@ -151,39 +239,75 @@ internal class EnvIndex(private val top: Env) {
     /** [range]'s env as [placed] reads it. */
     fun at(range: TextRange): Env = placed(range).env
 
-    /** An env [placed] reads for a range, and why it may not be the env Elixir expands the range in, `null` where it is. */
-    class Placed(val env: Env, val uncertain: Uncertain?)
+    /**
+     * An env [placed] reads for a range, and why it may not be the env Elixir expands the range in, `null` where it is.
+     *
+     * @property from where a form written from there on isn't in [env], `null` where [env] is the range's or that isn't
+     *   known
+     * @property at where the stop or the opaque call before the range is, with [from]
+     */
+    class Placed(val env: Env, val uncertain: Uncertain?, val from: Int? = null, val at: Int? = null)
 
     /**
      * The env of the innermost node entered whose origin contains [range]. Where none was, as for a `defmodule` Elixir
-     * compiles directly, the [top] env, [Uncertain.UNREACHED]. A node after a stop in that node takes the env as it stood
-     * at the stop, or, where the stop held none when the stopped node was left, the env that node was entered in, and is
-     * [Uncertain.STOP]; past a stop at a node starting before it, or an opaque call, in a node containing it, it is
-     * [Uncertain.STOP] or [Uncertain.OPAQUE], except past an error the innermost node holding it raised before expanding
-     * any of its operands ([Expansion.Error.beforeOperands]). Otherwise, in the body of a call that defines a module ([definesModule]),
-     * where the run never entered that body, as at a `defimpl` of a protocol that isn't available, no module's: the [top]
-     * env, [Uncertain.UNREACHED].
+     * compiles directly, the [top] env, [Uncertain.UNREACHED]; so too in the body, where the run never entered it, of a
+     * call that defines a module ([definesModule]), as of a `defimpl` of a protocol that isn't available.
+     *
+     * What a node raised before expanding ([RaisedNode]) is read in the env that node was entered in. Anything else after a
+     * stop or an opaque call in a node containing it is [Uncertain.STOP] or [Uncertain.OPAQUE], and after either in the
+     * last node entered before it, its env is the one recorded there ([Expansion.Unfinished.envAtStop]), or, where none
+     * was, the one that node was entered in.
      */
     fun placed(range: TextRange): Placed {
         byRange[key(range.startOffset, range.endOffset)]?.let { return Placed(it.env, null) }
         val enclosing = enclosing(range) ?: return Placed(top, Uncertain.UNREACHED)
-        enclosing.stoppedBefore()?.let { return Placed(it.stopEnv ?: it.env, Uncertain.STOP) }
-        // Elixir raised at the node holding the range before expanding any of its operands, so the range reads the env
-        // that node was entered in, as each node holding it that stopped there does.
-        val raisedBeforeOperands = (enclosing.entry.stopped as? Expansion.Error)
-            ?.takeIf { it.beforeOperands }
-            ?.at?.meta?.origin?.startOffset
-        val uncertain = enclosing.chain().firstNotNullOfOrNull { entry ->
-            when {
-                entry.stopsBeforeReaching(range, raisedBeforeOperands) -> Uncertain.STOP
-                (entry.opaque ?: Int.MAX_VALUE) < range.endOffset -> Uncertain.OPAQUE
-                else -> null
-            }
+        heldAround(range, enclosing.entry)?.takeIf { it.reading != RaisedNode.Reading.LEFT_OUT }?.let { return Placed(it.env, null) }
+        val before = enclosing.before
+        val entry = enclosing.entry
+        before?.stop?.takeIf { it.isBefore(range) }?.let { return before.past(Uncertain.STOP, it, before.stopEnv) }
+        val uncertain = enclosing.chain().firstNotNullOfOrNull { around ->
+            val stop = around.stop?.takeIf { it < range.startOffset && it.isBefore(range) }
+                ?: around.uncompiled?.takeIf { it < range.endOffset }
+
+            if (stop != null) Uncertain.STOP to stop else around.opaque?.takeIf { it.isBefore(range) }?.let { Uncertain.OPAQUE to it }
         }
 
-        if (uncertain == null && neverEntered(enclosing.entry, range)) return Placed(top, Uncertain.UNREACHED)
+        return when {
+            uncertain == null ->
+                if (neverEntered(entry, range)) Placed(top, Uncertain.UNREACHED) else Placed(entry.env, null)
+            uncertain.first == Uncertain.OPAQUE && before?.opaque?.isBefore(range) == true ->
+                before.past(Uncertain.OPAQUE, uncertain.second, before.opaqueEnv)
+            else -> entry.past(uncertain.first, uncertain.second, null)
+        }
+    }
 
-        return Placed(enclosing.entry.env, uncertain)
+    /** A place after this entry's node stopped at [at], where the env stood as [env], `null` where that isn't recorded. */
+    private fun Entry.past(uncertain: Uncertain, at: Int, env: Env?): Placed =
+        if (env == null) Placed(this.env, uncertain, from = start, at) else Placed(env, uncertain, from = at, at)
+
+    /**
+     * Whether an expansion that ended at this offset, where one did, came to nothing in [range]: it is before [range]'s
+     * end, and the run entered no clause that holds [range] and not the offset, of a construct that starts before the
+     * offset and holds both. Each clause is expanded whatever another holds, and a stop at the construct itself is before
+     * all of them.
+     */
+    private fun Int.isBefore(range: TextRange): Boolean =
+        this < range.endOffset && clausesAround(range).none { clause ->
+            this !in clause.start until clause.end && this > clause.construct.startOffset && this <= clause.construct.endOffset
+        }
+
+    /** The innermost held part containing [range], where it is in [entry], the innermost node entered that does. */
+    private fun heldAround(range: TextRange, entry: Entry): HeldPart? {
+        if (heldParts.isEmpty()) return null
+        val sorted = sortedHeld ?: Sorted(heldParts.values).also { sortedHeld = it }
+
+        return sorted.chain(sorted.innermost(range)).firstOrNull()?.takeIf { it.start >= entry.start && it.end <= entry.end }
+    }
+
+    private fun clausesAround(range: TextRange): Sequence<Clause> {
+        val sorted = sortedClauses ?: Sorted(clauses.values).also { sortedClauses = it }
+
+        return sorted.chain(sorted.innermost(range))
     }
 
     /**
@@ -194,82 +318,47 @@ internal class EnvIndex(private val top: Env) {
         entry.body?.contains(range) == true && definesModule(entry.dispatch)
 
     /**
-     * Whether the expansion finished [range]: [placed] it with nothing uncertain and [atReached] it, and where it entered
-     * [range]'s own node, neither stopped nor ended opaque in it.
+     * Whether the expansion finished [range]: [placed] it with nothing uncertain and stopped nowhere before [range] ends
+     * in a node containing it, and where it entered [range]'s own node, neither stopped nor ended opaque in it.
      */
     fun finished(range: TextRange): Boolean =
         byRange[key(range.startOffset, range.endOffset)]?.let { it.stop == null && it.opaque == null }
-            ?: (placed(range).uncertain == null && atReached(range) != null)
+            ?: (placed(range).uncertain == null &&
+                enclosing(range)?.chain()?.none { it.stop?.isBefore(range) == true } == true)
 
-    /**
-     * [at]'s env, except `null` where the expansion did not reach [range]: [range] was never entered, and no node
-     * containing it was, or one that was stopped, or whose module was left uncompiled, before [range] ends, or whose body
-     * holding [range] was never entered.
-     */
-    fun atReached(range: TextRange): Env? {
-        byRange[key(range.startOffset, range.endOffset)]?.let { return it.env }
-        val enclosing = enclosing(range) ?: return null
-
-        if (enclosing.chain().any { it.stopsBefore(range) } || neverEntered(enclosing.entry, range)) return null
-
-        return enclosing.entry.env
-    }
+    /** The env [placed] reads for [range], where it is certain. */
+    fun certainAt(range: TextRange): Env? = placed(range).takeIf { it.uncertain == null }?.env
 
     /** The innermost entry containing a range, at [index] in [sorted], and the last entry before the range in it. */
-    private class Enclosing(val sorted: Sorted, val index: Int, val before: Entry?) {
+    private class Enclosing(private val sorted: Sorted<Entry>, private val index: Int, val before: Entry?) {
         val entry: Entry get() = sorted.entries[index]
 
-        /** The node before the range in [entry] where that node stopped, or `null`. */
-        fun stoppedBefore(): Entry? = before?.takeIf { it.stop != null }
-
         /** [entry], then each entry containing it, outward. */
-        fun chain(): Sequence<Entry> =
-            generateSequence(index) { sorted.enclosing[it].takeIf { enclosing -> enclosing >= 0 } }.map { sorted.entries[it] }
+        fun chain(): Sequence<Entry> = sorted.chain(index)
     }
 
     private fun enclosing(range: TextRange): Enclosing? {
-        val sorted = sorted ?: sort().also { sorted = it }
-        var index = upperBound(sorted.entries, range.startOffset) - 1
-        var examined = 0
+        val sorted = sorted ?: Sorted(byRange.values).also { sorted = it }
+        var passed = 0
         var before: Entry? = null
-        while (index >= 0) {
-            examined++
-            if (sorted.entries[index].end >= range.endOffset) break
-            before = sorted.entries[index]
-            // The entries between this one and the one enclosing it end before this one does, so they miss too.
-            index = sorted.enclosing[index]
+        val index = sorted.innermost(range) {
+            passed++
+            before = it
         }
-        ExpanderSource.Probe.count(ExpanderSource.Probe.Counter.EXAMINED, examined)
+        ExpanderSource.Probe.count(ExpanderSource.Probe.Counter.EXAMINED, if (index >= 0) passed + 1 else passed)
 
         return if (index >= 0) Enclosing(sorted, index, before) else null
     }
 
-    private fun sort(): Sorted {
-        val entries = byRange.values.sortedWith(compareBy<Entry> { it.start }.thenByDescending { it.end })
-        val enclosing = IntArray(entries.size)
-        val open = ArrayDeque<Int>()
-        entries.forEachIndexed { index, entry ->
-            while (open.isNotEmpty() && entries[open.last()].end < entry.end) open.removeLast()
-            enclosing[index] = open.lastOrNull() ?: -1
-            open.addLast(index)
-        }
-
-        return Sorted(entries, enclosing)
-    }
-
-    /** The index of the first entry starting after [offset]. */
-    private fun upperBound(entries: List<Entry>, offset: Int): Int {
-        var low = 0
-        var high = entries.size
-        while (low < high) {
-            val mid = (low + high) ushr 1
-            if (entries[mid].start <= offset) low = mid + 1 else high = mid
-        }
-        return low
-    }
-
     private fun key(start: Int, end: Int): Long = (start.toLong() shl 32) or end.toLong()
 }
+
+/** Whether [dispatch], `null` for a call that didn't, is of a macro. */
+internal fun expandedAsMacro(dispatch: Dispatch?): Boolean =
+    when (dispatch?.kind) {
+        Dispatch.Kind.IMPORTED_MACRO, Dispatch.Kind.REMOTE_MACRO, Dispatch.Kind.LOCAL_MACRO -> true
+        Dispatch.Kind.IMPORTED_FUNCTION, Dispatch.Kind.REMOTE_FUNCTION, Dispatch.Kind.LOCAL_FUNCTION, null -> false
+    }
 
 /** Whether this env and [other] hold the same aliases and import the same names, wherever each `import` is. */
 internal fun Env.namesAs(other: Env): Boolean =

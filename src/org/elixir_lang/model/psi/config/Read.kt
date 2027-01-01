@@ -101,13 +101,16 @@ class Read(val app: ReadApp, val key: WrittenKey, val element: PsiElement, val c
          * arity.
          */
         @RequiresReadLock
-        fun isRead(module: CallModule, call: Call, sigil: Sigil? = KeyAtom.injectedSigil(call)): CallModule.Answer =
-            module.reaches(call, SHAPES[Signature(module.name, module.arity)]?.modules.orEmpty(), sigil)
+        fun isRead(module: CallModule, call: Call, sigil: Sigil? = KeyAtom.injectedSigil(call)): CallModule.Answer {
+            val reads = SHAPES[Signature(module.name, module.arity)]
+
+            return module.reaches(call, reads?.modules.orEmpty(), macro = reads?.shape?.macro == true, sigil)
+        }
 
         private data class Signature(val name: String, val arity: Int)
 
         /** Which argument is the app (`null`: the caller's, so any) and which the key (`null`: every key). */
-        private data class Shape(val app: Int?, val key: Int?, val path: Boolean = false)
+        private data class Shape(val app: Int?, val key: Int?, val path: Boolean = false, val macro: Boolean = false)
 
         /** A signature's [shape], the same in every one of [modules] that has a read of it. */
         private class Reads(val shape: Shape, val modules: List<String>)
@@ -118,10 +121,10 @@ class Read(val app: ReadApp, val key: WrittenKey, val element: PsiElement, val c
                 Triple(APPLICATION, Signature("get_env", 3), Shape(0, 1)),
                 Triple(APPLICATION, Signature("fetch_env", 2), Shape(0, 1)),
                 Triple(APPLICATION, Signature("fetch_env!", 2), Shape(0, 1)),
-                Triple(APPLICATION, Signature("compile_env", 2), Shape(0, 1, path = true)),
-                Triple(APPLICATION, Signature("compile_env", 3), Shape(0, 1, path = true)),
+                Triple(APPLICATION, Signature("compile_env", 2), Shape(0, 1, path = true, macro = true)),
+                Triple(APPLICATION, Signature("compile_env", 3), Shape(0, 1, path = true, macro = true)),
                 Triple(APPLICATION, Signature("compile_env", 4), Shape(1, 2, path = true)),
-                Triple(APPLICATION, Signature("compile_env!", 2), Shape(0, 1, path = true)),
+                Triple(APPLICATION, Signature("compile_env!", 2), Shape(0, 1, path = true, macro = true)),
                 Triple(APPLICATION, Signature("compile_env!", 3), Shape(1, 2, path = true)),
                 Triple(APPLICATION, Signature("get_all_env", 1), Shape(0, null)),
                 Triple(ERLANG_APPLICATION, Signature("get_env", 1), Shape(null, 0)),

@@ -29,7 +29,8 @@ class CaseTemplateUsingTest : PlatformTestCase() {
 
     fun testUsingOptsWithAKeywordBody() = assertReached(WRITTEN, "using opts, do: (\n  _ = opts\n$QUOTE\n)")
 
-    fun testATemplatesOwnUsingMacroWithAKeywordBody() = assertReached(WRITTEN, "defmacro __using__(_), do: (\n$QUOTE\n)")
+    fun testATemplatesOwnUsingMacroWithAKeywordBody() =
+        assertReached(WRITTEN, "defmacro __using__(_), do: (\n$QUOTE\n)", assert = false)
 
     fun testAnotherModulesUsing() = assertReached(
         WRITTEN.mapValues { null }, "require Demo.Other\n\nDemo.Other.using do\n$QUOTE\nend"
@@ -37,7 +38,8 @@ class CaseTemplateUsingTest : PlatformTestCase() {
 
     fun testUsingQualifiedByItsModule() = assertReached(WRITTEN, "ExUnit.CaseTemplate.using do\n$QUOTE\nend")
 
-    fun testATemplatesOwnUsingMacro() = assertReached(WRITTEN, "defmacro __using__(_) do\n$QUOTE\nend")
+    /** Such a template gives no `use ExUnit.Case`, so a test that uses it has no `assert`. */
+    fun testATemplatesOwnUsingMacro() = assertReached(WRITTEN, "defmacro __using__(_) do\n$QUOTE\nend", assert = false)
 
     fun testATemplateWithNoUsing() = assertReached(WRITTEN.mapValues { null }, "")
 
@@ -107,8 +109,11 @@ class CaseTemplateUsingTest : PlatformTestCase() {
         }
     }
 
-    /** Where Go To Declaration lands, with the expander off and on, from each of [reached] in a test that uses a template of [body]. */
-    private fun assertReached(reached: Map<String, String?>, body: String) {
+    /**
+     * Where Go To Declaration lands, with the expander off and on, from each of [reached] in a test that uses a template
+     * of [body], which gives it ExUnit's `assert` where [assert].
+     */
+    private fun assertReached(reached: Map<String, String?>, body: String, assert: Boolean = true) {
         addTemplate("Demo.DataCase", body)
 
         eachSetting { setting ->
@@ -116,7 +121,7 @@ class CaseTemplateUsingTest : PlatformTestCase() {
 
             configureTest("Demo.DataCase", "ass<caret>ert(1)")
             // with the setting off, only ExUnit's source would say, and the SDK has none
-            val expected = if (setting == "on") listOf("defmacro assert(assertion) do") else emptyList()
+            val expected = if (assert && setting == "on") listOf("defmacro assert(assertion) do") else emptyList()
             assertEquals(setting, expected, myFixture.gotoDeclarationLinesAtCaret().map { it.trim() }.takeLast(1))
         }
     }

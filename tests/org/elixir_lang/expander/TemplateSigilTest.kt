@@ -32,6 +32,7 @@ import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.injection.buildInjectedFragments
 import org.elixir_lang.lowering.LoweringCounters
 import org.elixir_lang.model.psi.config.KeyAtom
+import org.elixir_lang.model.psi.config.LATE
 import org.elixir_lang.model.psi.config.caret
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.QualifiableAlias
@@ -171,6 +172,23 @@ class TemplateSigilTest : DemoTemplateTestCase() {
     fun testAConfigKeyReadAfterAQualifiedCallGoesToItsSetting() = assertGoesToTheSetting("")
 
     fun testAConfigKeyReadAfterARequireAndAQualifiedCallGoesToItsSetting() = assertGoesToTheSetting("<% require Logger %>")
+
+    /** `Late.late()`, beside the `~H`'s alias in its function, can't be expanded. */
+    fun testAConfigKeyInATildeHAfterACallThatCannotBeExpandedReadsAnAliasBeforeIt() =
+        assertKeyNamedByItsAlias("alias Second.Repo\n    Late.late()")
+
+    fun testAConfigKeyInATildeHAfterACallThatCannotBeExpandedReadsAnAliasAfterIt() =
+        assertKeyNamedByItsAlias("Late.late()\n    alias Second.Repo")
+
+    /** The key `Repo` a `~H` reads after [before], one of whose lines aliases `Second.Repo`. */
+    private fun assertKeyNamedByItsAlias(before: String) {
+        demo() ?: return
+        demoFile("lib/late.ex", LATE)
+        val file = host("", "require Late", "def other(assigns) do\n    $before\n    ~H\"{inspect(Application.get_env(:demo, Repo))}\"\n  end")
+        held(file)
+
+        assertEquals("Elixir.Second.Repo", read { KeyAtom.of(aliasAt(file, " Repo))}")) })
+    }
 
     /** `Repo` is what the `use` aliased it to, after the host's own `alias`. */
     fun testAnAliasInATildeHIsTheOneTheUseMadeLast() {

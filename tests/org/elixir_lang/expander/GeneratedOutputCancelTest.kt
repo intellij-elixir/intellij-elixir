@@ -412,7 +412,7 @@ class GeneratedOutputCancelTest : ExpanderTestCase() {
     /** `@dialyzer` of many options, which may not nest, is cancelled as they are flattened. */
     fun testADialyzerOptionsAreCancelledAsTheyAreFlattened() =
         assertCancelledIn(
-            $$"$${EXPANDER}Steps$Companion",
+            "${EXPANDER}PostModuleChecksKt",
             "flatten",
             "defmacro m, do: (t = []; ${chain("t = [:no_return | t]")} {:@, [], [{:dialyzer, [], [t]}]})",
             CHAIN / 2,

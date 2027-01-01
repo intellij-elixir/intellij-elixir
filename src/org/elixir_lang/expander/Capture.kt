@@ -12,6 +12,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.REMOTE_CAPTURE_REPOR
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Meta
 import org.elixir_lang.psi.Import.Term
+import org.elixir_lang.psi.MAX_ARITY
 import java.math.BigInteger
 
 /** The heads of `elixir_fn:capture/4` and `escape/3`, which aren't clauses of `expand`. */
@@ -65,7 +66,7 @@ private fun capture(amp: ElixirAst.Call, arg: ElixirAst, state: ExState, env: En
                 val call = ElixirAst.Call(arityCallMeta(amp, remote, run), remote.callee, args)
 
                 captureRequire(amp, call, Arguments.ARITY, state, env, run)
-            } ?: Expansion.Error("invalid_arity_for_capture", amp, beforeOperands = true)
+            } ?: Expansion.Error("invalid_arity_for_capture", amp)
         }
         isCall(arg, "/", 2) && isVariable((arg as ElixirAst.Call).arguments!![0]) && isInteger(arg.arguments!![1]) -> {
             val (function, arity) = arg.arguments
@@ -78,22 +79,22 @@ private fun capture(amp: ElixirAst.Call, arg: ElixirAst, state: ExState, env: En
                 val at = captureAt(amp, call, run)
 
                 captureImport(amp, at, call, functionName, args, state, env, run, Arguments.ARITY)
-            } ?: Expansion.Error("invalid_arity_for_capture", amp, beforeOperands = true)
+            } ?: Expansion.Error("invalid_arity_for_capture", amp)
         }
         dot?.size == 2 && dot[1] is ElixirAst.Literal.Atom && call.arguments != null ->
             captureRequire(amp, call, arguments(call.arguments), state, env, run)
-        dot?.size == 1 && call.arguments != null -> captureExpr(amp, amp, call, Arguments.NON_SEQUENTIAL, beforeOperands = true, state, env, run)
+        dot?.size == 1 && call.arguments != null -> captureExpr(amp, amp, call, Arguments.NON_SEQUENTIAL, state, env, run)
         arg is ElixirAst.Block && arg.expressions.size == 1 -> capture(amp, arg.expressions.single(), state, env, run)
-        arg is ElixirAst.Block -> Expansion.Error("block_expr_in_capture", amp, beforeOperands = true)
+        arg is ElixirAst.Block -> Expansion.Error("block_expr_in_capture", amp)
         name != null && call.arguments != null -> captureImport(amp, atCall, call, name, call.arguments, state, env, run)
         arg is ElixirAst.Alias -> captureImport(amp, atCall, arg, "__aliases__", arg.segments, state, env, run)
         arg is ElixirAst.Tuple && arg.elements.size != 2 -> captureImport(amp, atCall, arg, "{}", arg.elements, state, env, run)
         // `{left, right}` becomes `{'{}', Meta, [left, right]}` with the `&`'s metadata.
         arg is ElixirAst.Tuple -> captureImport(amp, amp, arg, "{}", arg.elements, state, env, run)
-        arg is ElixirAst.ListNode -> captureExpr(amp, amp, arg, arguments(arg.elements), beforeOperands = true, state, env, run)
-        arg is ElixirAst.Literal.Integer -> Expansion.Error("capture_arg_outside_of_capture", amp, beforeOperands = true)
+        arg is ElixirAst.ListNode -> captureExpr(amp, amp, arg, arguments(arg.elements), state, env, run)
+        arg is ElixirAst.Literal.Integer -> Expansion.Error("capture_arg_outside_of_capture", amp)
         arg is ElixirAst.Placeholder && arg.stopsExpansion -> Expansion.Unported(arg)
-        else -> Expansion.Error("invalid_args_for_capture", amp, beforeOperands = true)
+        else -> Expansion.Error("invalid_args_for_capture", amp)
     }
 }
 
@@ -114,10 +115,10 @@ private fun captureImport(
     arguments: Arguments = arguments(args),
 ): Expansion =
     if (arguments == Arguments.NON_SEQUENTIAL) {
-        captureExpr(amp, at, expr, arguments, beforeOperands = true, state, env, run)
+        captureExpr(amp, at, expr, arguments, state, env, run)
     } else {
         importFunction(amp, expr, name, args.size, state, env, run)
-            ?: captureExpr(amp, at, expr, arguments, beforeOperands = true, state, env, run)
+            ?: captureExpr(amp, at, expr, arguments, state, env, run)
     }
 
 /**
@@ -145,7 +146,7 @@ private fun importFunction(
         is ImportMatch.Macro -> null
         is ImportMatch.Quoted -> requireFunction(amp, call, match.receiver, name, arity, state, env, run)
         ImportMatch.Unreadable -> Expansion.Unported(amp)
-        is ImportMatch.Ambiguous -> Expansion.Error("ambiguous_call", call, beforeOperands = true)
+        is ImportMatch.Ambiguous -> Expansion.Error("ambiguous_call", call)
         ImportMatch.None -> {
             val nameArity = NameArity(name, arity)
 
@@ -160,7 +161,7 @@ private fun importFunction(
                     recordDispatch(amp, ModuleClauses.Dispatched.Local, env, run)
 
                     if (env.function == null) {
-                        Expansion.Error("undefined_local_capture", amp, beforeOperands = true)
+                        Expansion.Error("undefined_local_capture", amp)
                     } else {
                         recordLocal(call, nameArity, emptyList(), env, run)
 
@@ -185,12 +186,12 @@ private fun captureRequire(
     run: Run,
 ): Expansion {
     val module = ((call.callee as ElixirAst.Call).arguments!!)[0]
-    val escape = Escape(run, env.module, beforeOperands = true).apply { escape(module) }
+    val escape = Escape(run, env.module).apply { escape(module) }
 
     escape.error?.let { return it }
 
     return if (escape.variables.isNotEmpty()) {
-        captureExpr(amp, captureAt(amp, call, run), call, arguments, beforeOperands = true, state, env, run, escape)
+        captureExpr(amp, captureAt(amp, call, run), call, arguments, state, env, run, escape)
     } else {
         Expander.expand(module, state, env, run).thenValue { s, e, value ->
             run.observer.receiver(module, value, e)
@@ -201,7 +202,7 @@ private fun captureRequire(
                 ?.let { withModule(call, ElixirAst.Literal.Atom(module.meta, it.name), run) }
                 ?: call
 
-            if (arguments == Arguments.NON_SEQUENTIAL) return@thenValue captureExpr(amp, at, expanded, arguments, beforeOperands = false, s, e, run)
+            if (arguments == Arguments.NON_SEQUENTIAL) return@thenValue captureExpr(amp, at, expanded, arguments, s, e, run)
             // `require_function/5` reads it.
             unknownStop(value, module)?.let { return@thenValue it }
 
@@ -213,8 +214,8 @@ private fun captureRequire(
                 }
                 is Term.Atom ->
                     requireFunction(amp, call, value.name, remoteName(call), call.arguments!!.size, s, e, run)
-                        ?: captureExpr(amp, at, expanded, arguments, beforeOperands = false, s, e, run)
-                else -> captureExpr(amp, at, call, arguments, beforeOperands = false, s, e, run)
+                        ?: captureExpr(amp, at, expanded, arguments, s, e, run)
+                else -> captureExpr(amp, at, call, arguments, s, e, run)
             }
         }
     }
@@ -301,7 +302,6 @@ private fun captureAt(amp: ElixirAst, call: ElixirAst, run: Run, plainRemote: Bo
  *
  * @param amp the capture, where the `fn` is recorded
  * @param at where the capture's errors are reported, and the `fn`'s metadata
- * @param beforeOperands whether nothing of the capture was expanded yet, so an error here raises before its operands
  * @param escape holding the variables of [expr]'s module part, when `capture_require/4` escaped it first
  */
 private fun captureExpr(
@@ -309,11 +309,10 @@ private fun captureExpr(
     at: ElixirAst,
     expr: ElixirAst,
     arguments: Arguments,
-    beforeOperands: Boolean,
     state: ExState,
     env: Env,
     run: Run,
-    escape: Escape = Escape(run, env.module, beforeOperands),
+    escape: Escape = Escape(run, env.module),
 ): Expansion {
     val body = escape.escape(expr)
 
@@ -323,9 +322,9 @@ private fun captureExpr(
 
     return when {
         positions.isEmpty() && arguments == Arguments.NON_SEQUENTIAL ->
-            Expansion.Error("invalid_args_for_capture", at, beforeOperands)
+            Expansion.Error("invalid_args_for_capture", at)
         positions.withIndex().any { (index, position) -> position != (index + 1).toBigInteger() } ->
-            Expansion.Error("capture_arg_without_predecessor", at, beforeOperands)
+            Expansion.Error("capture_arg_without_predecessor", at)
         else -> {
             val clause = ElixirAst.Call(
                 at.meta,
@@ -346,9 +345,8 @@ private fun captureExpr(
  * `escape/3`: a node with each `&N` replaced by the variable for `N`, and the first error an `&` in it gives.
  *
  * @param module the module whose hygiene counter each variable takes
- * @param beforeOperands whether nothing of the capture was expanded yet, as [Expansion.Error.beforeOperands]
  */
-private class Escape(private val run: Run, private val module: String?, private val beforeOperands: Boolean) {
+private class Escape(private val run: Run, private val module: String?) {
     /** The variable for each `N`, at its first `&N`, by `N`. */
     val variables = sortedMapOf<BigInteger, ElixirAst>()
     var error: Expansion.Error? = null
@@ -376,7 +374,7 @@ private class Escape(private val run: Run, private val module: String?, private 
         val position = (node.arguments?.singleOrNull() as? ElixirAst.Literal.Integer)?.value
 
         error = when {
-            position == null -> Expansion.Error("nested_capture", node, beforeOperands)
+            position == null -> Expansion.Error("nested_capture", node)
             position.signum() <= 0 ->
                 Expansion.Error(
                     if (CAPTURE_ARGUMENT_BELOW_ONE_IS_INVALID_ARITY.isSufficient(run.level)) {
@@ -385,7 +383,6 @@ private class Escape(private val run: Run, private val module: String?, private 
                         "unallowed_capture_arg"
                     },
                     node,
-                    beforeOperands,
                 )
             else -> return variables.getOrPut(position) { variable(node, position) }
         }
@@ -428,7 +425,7 @@ private class Escape(private val run: Run, private val module: String?, private 
 private fun argumentsFromArity(amp: ElixirAst, arity: ElixirAst): List<ElixirAst>? {
     val value = (arity as ElixirAst.Literal.Integer).value
 
-    return if (value.signum() >= 0 && value <= 255.toBigInteger()) {
+    return if (value.signum() >= 0 && value <= MAX_ARITY.toBigInteger()) {
         (1..value.toInt()).map { position ->
             ElixirAst.Call(amp.meta, ElixirAst.Literal.Atom(amp.meta, "&"), listOf(ElixirAst.Literal.Integer(amp.meta, position.toBigInteger())))
         }

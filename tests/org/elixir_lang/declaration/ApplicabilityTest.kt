@@ -1,5 +1,6 @@
 package org.elixir_lang.declaration
 
+import org.elixir_lang.psi.ArityInterval
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -118,6 +119,87 @@ class ApplicabilityTest {
         assertEquals(expected, expected.keys.associateWith(Applicability::remotelyCallable))
     }
 
+    @Test
+    fun aUseOfAnyNameAtAnyArityMayReachEveryArity() {
+        for (arity in listOf(ArityKnowledge.Exact(2), ArityKnowledge.Range(0, 1), ArityKnowledge.Unknown)) {
+            assertEquals(arity.toString(), Applicability.OPAQUE, ofAnyName(arity))
+        }
+    }
+
+    @Test
+    fun aUseOfAnyNameAtAnyArityReachesNothingAnImportLeavesOut() {
+        assertEquals(Applicability.WRONG_ARITY, ofAnyName(ArityKnowledge.Exact(1), admitted = false))
+    }
+
+    @Test
+    fun aUseOfAnyNameAtAnyArityReachesWhatADelegationPassesOn() {
+        assertEquals(
+            listOf(Applicability.OPAQUE, Applicability.WRONG_ARITY),
+            listOf(1, 2).map { ofAnyName(ArityKnowledge.Exact(1), crossed = listOf(ArityKnowledge.Exact(it))) },
+        )
+    }
+
+    @Test
+    fun aUseOfTwoArgumentsOrMoreReachesWhatTakesSome() {
+        val undecidedOfTwo = mapOf(
+            ArityKnowledge.Exact(1) to false,
+            ArityKnowledge.Exact(2) to true,
+            ArityKnowledge.Exact(3) to true,
+            ArityKnowledge.Range(0, 1) to false,
+            ArityKnowledge.Range(1, 2) to true,
+            ArityKnowledge.Unknown to true,
+        )
+
+        for ((declared, undecided) in undecidedOfTwo) {
+            val expected = if (undecided) Applicability.OPAQUE else Applicability.WRONG_ARITY
+            val named = Applicability.of(declaration("f", declared), "f", true, TWO_OR_MORE, emptyList(), remote = true)
+
+            assertEquals(declared.toString(), expected, named)
+            assertEquals(declared.toString(), expected, ofAnyName(declared, arity = TWO_OR_MORE))
+        }
+    }
+
+    @Test
+    fun aUseOfTwoArgumentsOrMoreReachesWhatADelegationThatTakesSomePassesOn() {
+        val applicabilityByCrossed = listOf(1 to 1, 2 to 2, 2 to 1).map { (head, declared) ->
+            ofAnyName(ArityKnowledge.Exact(declared), arity = TWO_OR_MORE, crossed = listOf(ArityKnowledge.Exact(head)))
+        }
+
+        assertEquals(listOf(Applicability.WRONG_ARITY, Applicability.OPAQUE, Applicability.WRONG_ARITY), applicabilityByCrossed)
+    }
+
+    @Test
+    fun aUseOfAnyArityReachesNothingAnImportLeavesOut() {
+        for (arity in listOf(ArityInterval.ANY, TWO_OR_MORE)) {
+            val applicability = Applicability.of(declaration("f", ArityKnowledge.Exact(2)), "f", false, arity, emptyList(), remote = false)
+
+            assertEquals(arity.toString(), Applicability.WRONG_ARITY, applicability)
+        }
+    }
+
+    @Test
+    fun aUseOfAnyArityReachesNoDeclarationOfAnotherName() =
+        assertNull(Applicability.of(declaration("g", ArityKnowledge.Exact(2)), "f", false, TWO_OR_MORE, emptyList(), remote = false))
+
+    @Test
+    fun aPrivateDeclarationIsPrivateToAUseFromOutsideWhoseArityOrItsOwnIsUnknown() {
+        for ((declared, arity) in listOf(ArityKnowledge.Exact(2) to TWO_OR_MORE, ArityKnowledge.Unknown to ArityInterval.exactly(1))) {
+            val hidden = declaration("f", declared, Definer.DEFP)
+
+            assertEquals(
+                listOf(Applicability.PRIVATE, Applicability.OPAQUE),
+                listOf(true, false).map { Applicability.of(hidden, "f", true, arity, emptyList(), remote = it) },
+            )
+        }
+    }
+
+    private fun ofAnyName(
+        declared: ArityKnowledge,
+        admitted: Boolean = true,
+        arity: ArityInterval = ArityInterval.ANY,
+        crossed: List<ArityKnowledge> = emptyList(),
+    ): Applicability? = Applicability.ofAnyName(declaration("f", declared), searched = null, admitted, arity, crossed)
+
     /** A use of `f/1`, declared with [capabilities], at [arity] arguments. */
     private fun used(
         capabilities: Capabilities = Definer.DEF.capabilities,
@@ -127,6 +209,10 @@ class ApplicabilityTest {
     ): Applicability? {
         val declaration = declaration("f", ArityKnowledge.Exact(1)).copy(capabilities = capabilities)
 
-        return Applicability.of(declaration, "f", true, arity, emptyList(), remote, unrequired)
+        return Applicability.of(declaration, "f", true, ArityInterval.exactly(arity), emptyList(), remote, unrequired)
+    }
+
+    private companion object {
+        val TWO_OR_MORE = ArityInterval(2)
     }
 }

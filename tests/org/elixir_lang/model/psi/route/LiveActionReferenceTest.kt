@@ -215,6 +215,35 @@ class LiveActionReferenceTest : RouteReferenceTestCase() {
         )
     }
 
+    fun testAnActionPassedBesideASpliceLeadsToTheClausesOfTheLengthItGives() {
+        assertActions(
+            "written" to """
+                def page(socket), do: title(socket, socket.assigns.live_action, unquote_splicing([1, 2]))
+                defp title(_, :edit, _), do: "Three"
+                defp title(_, :edit, _, _), do: "Four"
+            """,
+            "piped" to """
+                def render(assigns), do: assigns.live_action |> title(unquote_splicing([1, 2]))
+                defp title(:edit, _), do: "Two"
+                defp title(:edit, _, _), do: "Three"
+            """,
+            "open" to """
+                def page(socket), do: title(socket, socket.assigns.live_action, unquote_splicing(rest))
+                defp title(_, :edit, _), do: "Three"
+            """,
+            "after" to """
+                def page(socket), do: title(socket, unquote_splicing([1]), socket.assigns.live_action)
+                defp title(_, _, :edit), do: "Three"
+            """,
+            expected = """
+                written: written.ex:4
+                piped: piped.ex:4
+                open: show usages
+                after: show usages
+            """,
+        )
+    }
+
     fun testAnActionLeadsToWhatAReadIsComparedOrMatchedWith() {
         assertActions(
             "equal" to """

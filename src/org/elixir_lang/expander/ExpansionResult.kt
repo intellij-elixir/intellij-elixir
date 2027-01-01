@@ -96,8 +96,7 @@ internal data class ExpansionResult(
      * @property node the module body, or the `def*` call that defined the body
      * @property ordered whether Elixir expands the body where the expander does: it and every body before it were
      *   defined at a statement of the module body
-     * @property expansion the body's expansion, which a definition's ends at its first [Expansion] that isn't
-     *   [Expansion.Expanded]
+     * @property expansion the body's expansion
      */
     data class Unit(val owner: Owner, val node: ElixirAst, val ordered: Boolean, val expansion: Expansion)
 
@@ -109,12 +108,12 @@ internal data class ExpansionResult(
     }
 
     sealed interface Ended {
-        /** Whether compiling the module raised, which ends the compile of the file or module around it. */
-        val raises: Boolean get() = this is Tainted || this is Raised || this is Crashed
+        /** Whether compiling the module raised for certain, which ends the compile of the file or module around it. */
+        val raises: Boolean get() = this is Tainted || this is Raised || this is Crashed || this is Stopped && this.raised
 
         /**
-         * Whether compiling the module ended its run and the run of the file or module around it: it raised, or it
-         * reached a raise from certain inputs, where Elixir raised or raised before it.
+         * Whether compiling the module ended its run and the run of the file or module around it: it [raises], or it
+         * reached a raise from certain inputs, where Elixir raised or raised before it if what the run assumed holds.
          */
         val endsRun: Boolean get() = raises || this is Stopped && this.mayRaise
 
@@ -128,7 +127,8 @@ internal data class ExpansionResult(
 
         /**
          * The ending as the code that compiled the module at [node] sees it: nothing where it compiled, a raise where it
-         * raised, of the exception it raised, ending that code's run too, and a stop where it stopped.
+         * raised, of the exception it raised, ending that code's run too, and a stop where it stopped, itself a raise
+         * where the module [raises].
          */
         fun seenAt(node: ElixirAst): Expansion? =
             when (this) {
@@ -137,7 +137,7 @@ internal data class ExpansionResult(
                 Tainted -> Expansion.Error("compile_error", node)
                 is Raised -> error
                 is Crashed -> Expansion.Error(exception, error.at)
-                is Stopped -> Expansion.Unported(at)
+                is Stopped -> Expansion.Unported(at, raised = raised)
             }
 
         /** No error was reported. */
@@ -154,14 +154,19 @@ internal data class ExpansionResult(
 
         /**
          * The first unit to reach a node that isn't ported, or a macro that isn't modelled, reached [at]. The module
-         * [mayRaise] where that unit, or a later one on the statement path, reached an error from certain inputs that
-         * isn't the module's for certain, as Elixir may have raised at the stop before it: the module's run ends there
-         * as a raise ends it.
+         * [raised] where Elixir raises at that node for certain ([Expansion.raised]). It [mayRaise] there too, and where
+         * that unit, or a later one on the statement path, reached a raise from certain inputs that isn't the module's
+         * for certain, as Elixir may have raised at the stop before it: the module's run ends there as a raise ends it.
          * The stop [skipped] what Elixir runs after it where it is in an expansion Elixir finishes before it runs any
          * of it, the body's or a `@before_compile` callback's output's, so what Elixir would have queued after it was
          * never queued, and where it left `@before_compile` callbacks unrun.
          */
-        data class Stopped(val at: ElixirAst, val mayRaise: Boolean = false, val skipped: Boolean = false) : Ended
+        data class Stopped(
+            val at: ElixirAst,
+            val mayRaise: Boolean = false,
+            val skipped: Boolean = false,
+            val raised: Boolean = false,
+        ) : Ended
     }
 }
 

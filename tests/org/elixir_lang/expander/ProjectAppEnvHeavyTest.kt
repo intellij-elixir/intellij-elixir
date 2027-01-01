@@ -321,7 +321,7 @@ class ProjectAppEnvHeavyTest : ConfigHeavyTestCase() {
         library("dep", ebin(app("dep", "{key, value}")))
 
         assertEquals("", render(expansion(holder, psi(root, "config/config.exs"))))
-        assertEquals("Elixir.App.Helpers compiled different/0 equal/0", ended(psi(root, "lib/helpers.ex")))
+        assertEquals("Elixir.App.Helpers compiled different/0", ended(psi(root, "lib/helpers.ex")))
     }
 
     /** A setting a default build doesn't run, in another env's config file or under a condition, leaves the key unset. */
@@ -439,6 +439,11 @@ class ProjectAppEnvHeavyTest : ConfigHeavyTestCase() {
             Triple(
                 "an import of a module the file requires, which Elixir expands before the require runs, raising",
                 "import Config\n\nCode.require_file(\"../lib/other.ex\", __DIR__)\nimport Other\nconfig :dep, App.Repo, a: 1",
+                known,
+            ),
+            Triple(
+                "such an import before a setting of the key",
+                "import Config\n\nCode.require_file(\"../lib/other.ex\", __DIR__)\nimport Other\nconfig :dep, :key, :other",
                 depUnknown,
             ),
             Triple("an import from the config directory", "import Config\n\nimport_config \"#{config_env()}.exs\"", known),

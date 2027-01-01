@@ -160,7 +160,7 @@ internal fun noMatchOrGuardScope(node: ElixirAst, state: ExState, env: Env): Exp
  * of its operands is expanded.
  */
 internal fun noMatchScope(node: ElixirAst, env: Env): Expansion.Error? =
-    if (env.context == Env.Context.MATCH) Expansion.Error("invalid_pattern_in_match", node, beforeOperands = true) else null
+    if (env.context == Env.Context.MATCH) Expansion.Error("invalid_pattern_in_match", node) else null
 
 /**
  * `elixir_clauses:clause/6`: [clause]'s head expanded by [head], and then its body.
@@ -179,7 +179,7 @@ internal fun clause(
 
     val arrow = clause as ElixirAst.Call
     val (args, body) = arrow.arguments!!
-    val elements = (args as? ElixirAst.ListNode)?.elements ?: return Expansion.Unported(args)
+    val elements = (args as? ElixirAst.ListNode)?.elements ?: return Expansion.noClauseFor(args)
 
     return head(arrow, elements, state, env).thenAst { s, e, _, headAst ->
         Expander.expand(body, s, e, run).thenAst { bodyState, bodyEnv, value, bodyAst ->
@@ -406,7 +406,65 @@ internal fun expandClauses(
     val elements = (clauses as? ElixirAst.ListNode)?.elements?.takeIf { it.isNotEmpty() }
         ?: return Expansion.Error("bad_or_missing_clauses", construct)
 
-    return mapfold(elements, state, env, run) { each, s, _ -> clauseFrom(construct, head, each, s, env, run) }
+    return clauseFold(construct, elements, state, env, run) { each, s -> clauseFrom(construct, head, each, s, env, run) }
+}
+
+/**
+ * [mapfold] over [construct]'s clauses or options, which goes on from the state before one that stopped, unless it
+ * [ends][Run.endsClauses] them: Elixir expands each from the construct's own env, whatever the others hold. The
+ * construct ends with what ended them, else with its first stop.
+ */
+internal inline fun clauseFold(
+    construct: ElixirAst,
+    nodes: List<ElixirAst>,
+    state: ExState,
+    env: Env,
+    run: Run,
+    expand: (ElixirAst, ExState) -> Expansion,
+): Expansion {
+    val endless = run.shared.endless
+    var stopped: Expansion? = null
+    val folded = mapfold(nodes, state, env, run) { node, s, e ->
+        val expansion = run.clause(construct, node, e) { expand(node, s) }
+
+        if (expansion !is Expansion.Expanded && !run.endsClauses(expansion, endless)) {
+            stopped = stopped ?: expansion
+            Expansion.Expanded(s, e, NODE, ExpandedAst.NotAsked)
+        } else {
+            expansion
+        }
+    }
+
+    return run.endAfter(stopped, folded, endless)
+}
+
+/**
+ * What ends a construct that began at [endless], first stopped at [stopped], if it did, and then gave [later]: [later]
+ * where that [ends its clauses][Run.endsClauses].
+ */
+internal fun Run.endAfter(stopped: Expansion?, later: Expansion, endless: Int): Expansion =
+    if (stopped == null || endsClauses(later, endless)) later else stopped
+
+/**
+ * Whether no clause of a construct after the one that gave [expansion] is expanded: Elixir raised there, or it stopped
+ * and the expander gave up on code that nests in itself since the construct began, at [endless] ([RunShared.endless]).
+ * The next clause of a macro that calls itself in each would nest as deeply again, at every level.
+ */
+internal fun Run.endsClauses(expansion: Expansion, endless: Int): Boolean =
+    expansion.raised || expansion !is Expansion.Expanded && shared.endless != endless
+
+/**
+ * [expand]'s expansion of [clause], a `->` clause or an option of [construct], which the observer is told of where it is
+ * written inside [construct]: one the expander or a macro built has its call's origin, and says nothing of a place.
+ */
+internal inline fun Run.clause(construct: ElixirAst, clause: ElixirAst, env: Env, expand: () -> Expansion): Expansion {
+    val written = !builtBy(clause, construct) && construct.meta.origin.contains(clause.meta.origin)
+    if (written) observer.enteringClause(construct, clause, env)
+
+    val expansion = expand()
+    if (written && expansion.raised) observer.raised(clause, ::writtenAt)
+
+    return expansion
 }
 
 /** [each] as a [clause] from [state], with [state]'s variables after it; the value is its body's. */
@@ -444,10 +502,9 @@ private inline fun options(
         return Expansion.Error("duplicated_clauses", construct)
     }
 
-    return mapfold(options.elements, state, env, run) { option, s, _ ->
-        // Elixir has no clause for an option that isn't a pair.
+    return clauseFold(construct, options.elements, state, env, run) { option, s ->
         if (option !is ElixirAst.Tuple || option.elements.size != 2) {
-            Expansion.Unported(option)
+            Expansion.noClauseFor(option)
         } else {
             expand(keyOf(option), option.elements[1], s).thenAst { os, oe, value, ast ->
                 Expansion.Expanded(os, oe, value, run.ast {
@@ -474,7 +531,7 @@ internal inline fun Expansion.endConstruct(
     noinline value: (Term) -> Term = { NODE },
     crossinline arguments: (ElixirAst) -> List<ElixirAst>,
 ): Expansion {
-    if (this is Expansion.Stop) envAtStop = env
+    if (this is Expansion.Unfinished) envAtStop = env
 
     return thenAst { state, _, options, ast ->
         val versioned = CLAUSES_TAKE_VERSION.isSufficient(run.level)
@@ -497,7 +554,7 @@ private fun underscoreInCond(node: ElixirAst, options: ElixirAst): Expansion? {
         ?.elements
         ?: return null
     // `lists:last([])` raises.
-    val last = clauses.lastOrNull() ?: return Expansion.Unported(node)
+    val last = clauses.lastOrNull() ?: return Expansion.noClauseFor(node)
     val args = (last as? ElixirAst.Call)?.takeIf { isCall(it, "->", 2) }?.arguments?.first() as? ElixirAst.ListNode
 
     return if (args?.elements?.singleOrNull()?.let(::isUnderscore) == true) {

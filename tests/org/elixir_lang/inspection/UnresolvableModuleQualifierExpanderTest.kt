@@ -54,6 +54,12 @@ class UnresolvableModuleQualifierExpanderTest : LegSdkFixtureTestCase() {
     fun testAModuleABeforeCompileCallbackCreatesIsNotReportedLaterInItsFile() =
         assertEmpty(reports(definer() + "\ndefmodule Caller do\n  def run, do: Created.FromBeforeCompile.Helpers.a()\nend\n"))
 
+    fun testAModuleItsOwnFileCreatesIsNotReportedAndOneItDoesNotIs() {
+        val creating = "Module.create(Gen.Thing, quote(do: def(x, do: 1)), Macro.Env.location(__ENV__))\n\ndefmodule B do\n  def y, do: Gen.Thing.x()\nend"
+
+        assertEquals(listOf(emptyList(), listOf(undefined("Gen.Nothing"))), listOf(creating, creating.replace("do: Gen.Thing", "do: Gen.Nothing")).map(::reports))
+    }
+
     /** The quote's code runs in the module it is injected into, so `__MODULE__` there may name a module that defines `Sub`. */
     fun testAModuleUnderTheCurrentModuleInADefmacrosQuoteIsNotReported() =
         assertEmpty(

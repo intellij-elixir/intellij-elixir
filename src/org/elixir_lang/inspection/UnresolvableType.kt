@@ -15,7 +15,9 @@ import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.model.psi.type.TypeReference
 import org.elixir_lang.model.psi.type.isTypeNameUsage
+import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.ElixirVisitor
+import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
 
@@ -51,25 +53,32 @@ internal class UnresolvableType : LocalInspectionTool() {
 
                 val name = call.functionName() ?: return
                 val nameElement = call.functionNameElement() ?: return
-                val arity = call.resolvedFinalArity()
+                val arity = Unquote.arity(call).singleOrNull()
+                // A type of an open arity is reported only where no arity of its name is defined.
+                val sought = arity?.let(ArityInterval::exactly) ?: ArityInterval.ANY
 
                 val types = if (call is Qualified) {
                     when (val module = source.qualifiedModule(call)) {
                         // Past where the env is known, an alias it misses may name another module.
-                        is QualifiedModule.Held -> if (module.uncertain == null) source.types(module, name, arity) else return
+                        is QualifiedModule.Held -> if (module.uncertain == null) source.types(module, name, sought) else return
                         is QualifiedModule.Absent, QualifiedModule.Unknown -> return
                     }
                 } else {
                     if (TypeReference.resolveTypeVariableSymbols(call).isNotEmpty()) return
 
-                    source.localTypes(call, name, arity)
+                    source.localTypes(call, name, sought)
                 }
                 if (types is ModuleTypes.Partial || types.found.isNotEmpty()) return
 
-                val type = if (call is Qualified) InspectAtom.functionName(call.qualifier().text, name, arity) else "$name/$arity"
-
-                holder.registerProblem(nameElement, "Type '$type' is not defined", ProblemHighlightType.ERROR)
+                holder.registerProblem(nameElement, "Type '${written(call, name, arity)}' is not defined", ProblemHighlightType.ERROR)
             }
         }
     }
+
+    private fun written(call: Call, name: String, arity: Int?): String =
+        when {
+            call !is Qualified -> if (arity == null) name else "$name/$arity"
+            arity == null -> "${call.qualifier().text}.${InspectAtom.remoteCall(name)}"
+            else -> InspectAtom.functionName(call.qualifier().text, name, arity)
+        }
 }

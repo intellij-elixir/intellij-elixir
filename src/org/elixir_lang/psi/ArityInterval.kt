@@ -1,14 +1,21 @@
 package org.elixir_lang.psi
 
+import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.PsiElement
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Arity
 import org.elixir_lang.ArityRange
 import org.elixir_lang.declaration.ArityKnowledge
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Module
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
+import org.elixir_lang.psi.impl.written
 import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Operation
+
+/** The most arguments a function can take: `MAX_ARG` in OTP's `erl_vm.h`. */
+internal const val MAX_ARITY: Arity = 255
 
 /**
  * While an arity range for a normal function or macro is represented as an
@@ -64,6 +71,10 @@ data class ArityInterval(val minimum: Arity, val maximum: Arity?) {
                 (minimum..minimum)
             }
 
+    /** The arity of what has this many arguments and [other] more. */
+    operator fun plus(other: ArityInterval): ArityInterval =
+            ArityInterval(minimum + other.minimum, maximum?.let { mine -> other.maximum?.let(mine::plus) })
+
     operator fun contains(candidate: Arity): Boolean {
         return minimum <= candidate && (maximum == null || candidate <= maximum)
     }
@@ -72,6 +83,14 @@ data class ArityInterval(val minimum: Arity, val maximum: Arity?) {
             // https://stackoverflow.com/questions/325933/determine-whether-two-date-ranges-overlap/325964#325964
             (other.maximum == null || this.minimum <= other.maximum) &&
                     (this.maximum == null || this.maximum >= other.minimum)
+
+    /** The arities in both this and [other], `null` where there are none. */
+    fun intersect(other: ArityInterval): ArityInterval? =
+            if (overlaps(other)) {
+                ArityInterval(maxOf(minimum, other.minimum), listOfNotNull(maximum, other.maximum).minOrNull())
+            } else {
+                null
+            }
 
     fun singleOrNull(): Arity? =
             if (minimum == maximum) {
@@ -94,6 +113,12 @@ data class ArityInterval(val minimum: Arity, val maximum: Arity?) {
 
     companion object {
         private val EMPTY = ArityInterval(0, 0)
+
+        /** Any arity. */
+        val ANY: ArityInterval = ArityInterval(0)
+
+        /** [arity] alone. */
+        fun exactly(arity: Arity): ArityInterval = ArityInterval(arity, arity)
 
         fun empty(): ArityInterval = EMPTY
 
@@ -143,3 +168,18 @@ internal fun PsiElement.isDefaultArgument(): Boolean {
 /** Whether the given element is an `unquote_splicing`, which may stand for any number of arguments. */
 internal fun PsiElement.isUnquoteSplicingArgument(): Boolean =
         this is Call && isCalling(Module.KERNEL, "unquote_splicing", 1)
+
+/** This list's length: at least what is written, where a tail or an `unquote_splicing` leaves it open. */
+@RequiresReadLock
+internal fun ElixirList.writtenLength(): ArityInterval = length(this, ArityInterval.empty())
+
+private tailrec fun length(list: ElixirList, before: ArityInterval): ArityInterval {
+    ProgressManager.checkCanceled()
+
+    val (elements, cons) = list.written()
+    val counted = before.addArguments(elements.toTypedArray())
+
+    if (cons == null) return counted
+
+    return length(cons.rightOperand()?.stripAccessExpressionAndParentheses() as? ElixirList ?: return counted + ArityInterval.ANY, counted)
+}

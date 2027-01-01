@@ -2667,6 +2667,23 @@ class ModuleExpanderTest : MacroOutputDepthTestCase() {
             """.trimIndent()
         }
 
+    /** Elixir raises in the later clause, or in the `else`, whatever stops the expander before it. */
+    fun testAnErrorInAClauseAfterAStoppedOneEndsTheModule() {
+        for (body in listOf(
+            "case 1 do\n      1 -> defmodule(B, do: :ok)\n      _ -> case(1, [])\n    end",
+            "with {:ok, _} <- defmodule(B, do: :ok) do\n      :ok\n    else\n      _ -> case(1, [])\n    end",
+        )) {
+            assertLevels("defmodule A do\n  def f do\n    $body\n  end\nend", LEVELS) {
+                """
+                top error missing_option `case(1, [])`
+                module Elixir.A raised missing_option `case(1, [])`
+                  body: expanded {} next 0 context [Elixir.A]
+                  def f/0: error missing_option `case(1, [])`
+                """.trimIndent()
+            }
+        }
+    }
+
     /**
      * A module nested in another stops, and the enclosing module's first definition then raises. The nested module's
      * stop leaves what Elixir runs after it unfollowed, so the enclosing module's tables are read as unknown and what

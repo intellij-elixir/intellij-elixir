@@ -6,6 +6,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.SUPER_TRACES_LOCAL_F
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Meta
 import org.elixir_lang.psi.Import.Term
+import org.elixir_lang.psi.MAX_ARITY
 import java.math.BigInteger
 
 /**
@@ -192,7 +193,7 @@ private fun take(compiling: Compiling, nameArity: NameArity, at: ElixirAst, orde
 }
 
 /** The arities `Module`'s guards take in a `{name, arity}`. */
-internal val DEFINITION_ARITIES = BigInteger.ZERO..BigInteger.valueOf(255)
+internal val DEFINITION_ARITIES = BigInteger.ZERO..MAX_ARITY.toBigInteger()
 
 /**
  * `Module.make_overridable/2` of a [behaviour] (`check_module_for_overridable`): the module's definitions that are its
@@ -260,16 +261,16 @@ private fun resolveSuper(node: ElixirAst, arity: Int, env: Env, run: Run): Resol
 
     // Each raise comes before the arguments are expanded.
     if (module == null || function == null) {
-        return Resolved.Failed(Expansion.Error("invalid_expr_in_scope", node, beforeOperands = true))
+        return Resolved.Failed(Expansion.Error("invalid_expr_in_scope", node))
     }
 
     if (function.arity != arity) {
-        return Resolved.Failed(Expansion.Error("wrong_number_of_args_for_super", node, beforeOperands = true))
+        return Resolved.Failed(Expansion.Error("wrong_number_of_args_for_super", node))
     }
 
     val compiling = run.compiling[module] ?: return Resolved.Failed(Expansion.Unported(node))
     val overridable = compiling.overridable[function]
-        ?: return Resolved.Failed(Expansion.Error("no_super", node, beforeOperands = true))
+        ?: return Resolved.Failed(Expansion.Error("no_super", node))
 
     return Resolved.Found(storeOverridable(compiling, function, overridable, hidden = true))
 }

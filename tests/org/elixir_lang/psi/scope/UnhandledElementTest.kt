@@ -29,10 +29,10 @@ class UnhandledElementTest : PlatformTestCase() {
 
     fun testTypeProcessorKeepsWalkingPastAnElementItDoesNotHandle() {
         val processor = object : Type() {
-            override fun executeOnType(definition: AtUnqualifiedNoParenthesesCall<*>, state: ResolveState) = true
-            override fun executeOnProtocol(protocol: Call, state: ResolveState) = true
+            override fun executeOnType(definition: AtUnqualifiedNoParenthesesCall<*>) = true
+            override fun executeOnProtocol(protocol: Call) = true
             override fun keepProcessing() = true
-            override fun execute(typeDefinition: BeamTypeDefinition, state: ResolveState) = true
+            override fun execute(typeDefinition: BeamTypeDefinition) = true
         }
 
         assertKeepsWalkingSilently(processor)

@@ -24,25 +24,30 @@ sealed class Expansion {
         val variable: ElixirAst? = null,
     ) : Expansion()
 
-    /** An expansion that goes no further: Elixir raises there, or what it does there isn't ported. */
-    sealed class Stop : Expansion() {
+    /** An expansion that ended at [at], with no state and env after the node. */
+    sealed class Unfinished : Expansion() {
+        abstract val at: ElixirAst
+
         /**
          * The env the node stopped at so far would return under Elixir's threading: stamped by the block that holds it,
-         * then overwritten by each construct it passes, or `null` before either. In the body because a stop's identity
-         * is compared, so a stamp can't be a copy.
+         * then overwritten by each construct it passes, or `null` before either. In the body because its identity is
+         * compared, so a stamp can't be a copy.
          */
         var envAtStop: Env? = null
     }
+
+    /** An expansion that goes no further: Elixir raises there, or what it does there isn't ported. */
+    sealed class Stop : Unfinished()
 
     /**
      * Elixir's expander raises at [at], the node whose metadata it reports.
      *
      * @property kind the error's reason as atom text, such as `undefined_var`, or `null` for a raise the evaluator
      *   computed whose exception isn't known
-     * @property beforeOperands whether Elixir raised before it expanded any operand of the node it stopped, as a capture
-     *   does at what it can't capture, so what the node holds is read in the env the node was entered in
      */
-    data class Error(val kind: String?, val at: ElixirAst, val beforeOperands: Boolean = false) : Stop() {
+    data class Error(val kind: String?, override val at: ElixirAst) : Stop() {
+        override val raised: Boolean get() = true
+
         /**
          * The `only:` key an `invalid_import` error is raised for, before [IMPORT_OPTION_MISTAKES_WARN]; from it each
          * such key is a [Warning.InvalidImport] instead.
@@ -158,11 +163,31 @@ sealed class Expansion {
         }
     }
 
-    /** [at] reaches a clause, or a branch of one, that isn't ported, or that [declined] where a decline stopped there. */
-    data class Unported(val at: ElixirAst, val declined: String? = null) : Stop()
+    /**
+     * [at] reaches a clause, or a branch of one, that isn't ported, or that [declined] where a decline stopped there.
+     * Elixir [raised] at it where no clause of its own takes it.
+     */
+    data class Unported(override val at: ElixirAst, val declined: String? = null, override val raised: Boolean = false) : Stop()
 
     /** [at] calls a macro, as [dispatch] finds it, whose expansion isn't modelled, or whose clauses [declined]. */
-    data class Opaque(val at: ElixirAst, val dispatch: Dispatch, val declined: String?) : Expansion()
+    data class Opaque(override val at: ElixirAst, val dispatch: Dispatch, val declined: String?) : Unfinished()
+
+    /** Whether Elixir raises where the expansion ended, and so expands nothing after it. */
+    internal open val raised: Boolean get() = false
+
+    internal val stopWithoutRaise: Boolean get() = this !is Expanded && !raised
+
+    companion object {
+        /**
+         * The stop at [node], which has none of the shapes Elixir's clauses take. Elixir raises there, unless [node] is
+         * code that wasn't read or a bare term, which may stand for one of those shapes. The stop is reported at [at].
+         */
+        internal fun noClauseFor(node: ElixirAst, at: ElixirAst = node): Unported {
+            val unknown = node is ElixirAst.Value || node is ElixirAst.Placeholder && node.stopsExpansion
+
+            return Unported(at, raised = !unknown)
+        }
+    }
 }
 
 /** The node `elixir_expand:expand/3` returns for a node, built by the clause that expands it. */

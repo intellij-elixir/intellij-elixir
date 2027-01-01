@@ -28,6 +28,22 @@ class ConfigReadHeavyTest : ConfigHeavyTestCase() {
         assertEquals("[{app,[{k,2}]}] [config/dev.exs, config/config.exs]", read(mixEnv))
     }
 
+    /** Elixir raises at a form none of its clauses takes, which ends the read as any raise does. */
+    fun testAFormElixirHasNoClauseForRaises() = assertEquals("raised", keys("config :app, k: 1\ncond do: []", "k"))
+
+    /** A module that raises at such a form ends the read wherever Elixir runs the module, as one with an error does. */
+    fun testAModuleThatRaisesAtAFormElixirHasNoClauseForRaises() {
+        for (body in listOf("cond do: []", "nope()")) {
+            for (module in listOf(
+                "defmodule M do\n  $body\nend",
+                "defmodule M do\n  defmodule N do\n    $body\n  end\nend",
+                "if true do\n  defmodule M do\n    $body\n  end\nend",
+            )) {
+                assertEquals(module, "raised", keysInOwnRoot("config :app, k: 1\n$module", listOf("k")))
+            }
+        }
+    }
+
     fun testAFileExistsGuardedImportIsFollowed() {
         val present = project(CONFIG to GUARDED, DEV to "import Config\n\nconfig :app, k: 2\n")
 

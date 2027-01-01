@@ -639,9 +639,7 @@ class ModuleBodyReadersTest : ExpanderSettingTestCase() {
         myFixture.configureByText("x.ex", "defmodule M do\n  $block\n\n  @spec a() :: <caret>t\n  def a, do: 1\nend\n")
         val type = PsiTreeUtil.getParentOfType(myFixture.file.findElementAt(myFixture.caretOffset), Call::class.java)!!
 
-        return org.elixir_lang.psi.scope.type.MultiResolve.resolveResults("t", 0, false, type)
-            .filter { it.isValidResult }
-            .map { it.element!!.text }
+        return org.elixir_lang.psi.scope.type.MultiResolve.arityByDeclaring("t", ArityInterval.exactly(0), type).keys.map { it.text }
     }
 
     fun testUseInIfAfterTheCallInjectsDefinitions() {

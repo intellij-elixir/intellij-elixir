@@ -2413,6 +2413,24 @@ class AttributeExpanderTest : ExpanderTestCase() {
             """.trimIndent(),
         )
 
+    /** Elixir raises at a form none of its clauses takes before the definition is stored, so it takes nothing. */
+    fun testADefinitionThatRaisesAtAFormElixirHasNoClauseForTakesNothing() =
+        assertEvery(
+            """
+            defmodule A do
+              @doc "a"
+              def f, do: (cond do: [])
+              def r_doc, do: @doc
+            end
+            """.trimIndent(),
+            """
+            top unported `cond do: []`
+            module Elixir.A stopped `cond do: []`
+              write doc {2, "a"} `@doc "a"`
+              final doc: {2, "a"}
+            """.trimIndent(),
+        )
+
     /** A definition in the clause a `case` selects takes them where the `case` runs, as a statement does. */
     fun testADefinitionInASelectedCaseClauseTakesTheAttributes() =
         assertEvery(

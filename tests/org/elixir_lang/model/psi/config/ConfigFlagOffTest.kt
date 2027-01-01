@@ -189,10 +189,34 @@ class ConfigFlagOffTest : PlatformTestCase() {
         assertOffOn(off = listOf("k"), on = listOf("k")) { reported("config :my_app, k: 1") }
     }
 
-    fun testAnImportThatExcludesTheNameIsARead() {
+    fun testAnImportThatExcludesTheNameIsNotARead() {
         lib("reader.ex", "import Application, only: [fetch_env: 2]\n\ndefmodule MyApp.Reader do\n  def read, do: get_env(:my_app, :k)\nend\n")
 
-        assertOffOn(off = emptyList(), on = listOf("k")) { reported("config :my_app, k: 1") }
+        assertOffOn(off = listOf("k"), on = listOf("k")) { reported("config :my_app, k: 1") }
+    }
+
+    fun testAnImportOfMacrosBringsInNoFunctionThatReads() {
+        lib("reader.ex", "import Application, only: :macros\n\ndefmodule MyApp.Reader do\n  def read, do: get_env(:my_app, :k)\nend\n")
+
+        assertOffOn(off = listOf("k"), on = listOf("k")) { reported("config :my_app, k: 1") }
+    }
+
+    fun testAnImportOfFunctionsBringsInNoMacroThatReads() {
+        lib("reader.ex", "import Application, only: :functions\n\ndefmodule MyApp.Reader do\n  @k compile_env(:my_app, :k)\nend\n")
+
+        assertOffOn(off = listOf("k"), on = listOf("k")) { reported("config :my_app, k: 1") }
+    }
+
+    fun testAnImportOfMacrosBringsInAMacroThatReads() {
+        lib("reader.ex", "import Application, only: :macros\n\ndefmodule MyApp.Reader do\n  @k compile_env(:my_app, :k)\nend\n")
+
+        assertOffOn(off = emptyList(), on = emptyList()) { reported("config :my_app, k: 1") }
+    }
+
+    fun testASecondImportThatBringsTheNameInIsARead() {
+        lib("reader.ex", "import Application, only: []\nimport Application\n\ndefmodule MyApp.Reader do\n  def read, do: get_env(:my_app, :k)\nend\n")
+
+        assertOffOn(off = emptyList(), on = emptyList()) { reported("config :my_app, k: 1") }
     }
 
     fun testAReadThroughAnAttributeIsNotARead() {
@@ -236,6 +260,24 @@ class ConfigFlagOffTest : PlatformTestCase() {
         config("config :my_app, k: 1")
 
         assertOffOn(off = 1, on = 1) { ConfigSettings.of(project, "my_app", "k").size }
+    }
+
+    fun testATopLevelImportOfConfigsMacrosDoesNotSet() {
+        config("import Config, only: :macros\n\nconfig :my_app, k: 1", import = false)
+
+        assertOffOn(off = 0, on = 0) { ConfigSettings.of(project, "my_app", "k").size }
+    }
+
+    fun testATopLevelImportOfConfigsMacrosImportsConfig() {
+        config("import Config, only: :macros\n\nimport_config \"other.exs\"", import = false)
+
+        assertOffOn(off = 1, on = 1) { imports() }
+    }
+
+    fun testATopLevelImportOfConfigsFunctionsDoesNotImportConfig() {
+        config("import Config, only: :functions\n\nimport_config \"other.exs\"", import = false)
+
+        assertOffOn(off = 0, on = 0) { imports() }
     }
 
     fun testATopLevelImportOfAGroupHoldingConfigSets() {
@@ -297,6 +339,10 @@ class ConfigFlagOffTest : PlatformTestCase() {
 
     private fun written(kind: Decided): List<ConfigIndexing.Written> =
         ConfigIndexing.written(project, ConfigIndexKey.App("my_app"), configScope(), kind)
+
+    /** How many calls in config import another file. */
+    private fun imports(): Int =
+        ConfigIndexing.written(project, ConfigIndexKey.AnyApp, configScope(), Decided.IMPORT).count()
 
     private fun repoReads(): Int = ConfigReads.of(project, "my_app", "Elixir.MyApp.Repo", GlobalSearchScope.allScope(project)).count()
 

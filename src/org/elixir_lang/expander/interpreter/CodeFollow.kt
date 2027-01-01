@@ -143,10 +143,11 @@ internal class CodeFollow(private val evaluation: Evaluation) {
     private fun settled(followed: Followed): Followed {
         when (val top = followed.top) {
             is Expansion.Error -> {
-                val kind = top.kind ?: decline("Code's follow, whose raise isn't known")
+                val exception = Expansion.Error.exception(top.kind, level)
+                    ?: decline("Code's follow, whose raise isn't known")
 
                 evaluation.mayRaise()
-                evaluation.raise(if (kind.startsWith("Elixir.")) kind else "Elixir.CompileError")
+                evaluation.raiseFieldsUnknown(exception)
             }
             is Expansion.Expanded -> if (!followed.certain) decline("Code's follow, part of which isn't known")
             else -> decline("Code's follow, which stopped")

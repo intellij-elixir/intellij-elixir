@@ -36,6 +36,8 @@ import org.elixir_lang.expander.TypeQualifierShapes.STOPS
 import org.elixir_lang.expander.TypeQualifierShapes.inBothArms
 import org.elixir_lang.expander.TypeQualifierShapes.using
 import org.elixir_lang.intellij_elixir.Quoter
+import org.elixir_lang.psi.ArityInterval
+import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.scope.WalkTestSupport
 import org.elixir_lang.psi.scope.call_definition_clause.LegacyWalkSource
@@ -249,6 +251,67 @@ class ModuleTypesTest : LegSdkFixtureTestCase() {
         )
     }
 
+    /** Elixir leaves an unused `@typep` out of the `.beam`. */
+    fun testATypeOfAnyArityIsEachOneTheBeamHas() {
+        myFixture.addCompiledLibrary(
+            "defmodule Compiled do\n  name = :t\n  @type t(a) :: a\n  @type unquote(name)(a, b) :: {a, b}\n  @typep t(a, b, c) :: {a, b, c}\nend",
+            CompiledBuild("Typed"),
+            sources = true,
+        )
+
+        assertMatches(
+            "Known Elixir\\.Typed\\.t/1 [^:|]*\\.ex: @type t\\(a\\) :: a \\| Elixir\\.Typed\\.t/2 Elixir\\.Typed\\.beam",
+            types("Typed.$ANY_ARITY"),
+        )
+    }
+
+    fun testATypeOfAnyArityIsTheOneFoundAndTheOneWrittenBelowAStop() {
+        caller(STOPS, "lib/m.ex")
+        caller("defmodule T do\n  require M\n  @type t(a) :: a\n  M.m()\n  @type t(a, b) :: {a, b}\nend", "lib/t.ex")
+
+        assertEquals("Partial Elixir.T.t/1 t.ex: @type t(a) :: a | Elixir.T.t/2 t.ex: @type t(a, b) :: {a, b}", types("T.$ANY_ARITY"))
+    }
+
+    fun testATypeOfAnyArityOfAStoppedProtocolIsTheDefaultTypeToo() {
+        caller(STOPS, "lib/m.ex")
+        caller("defprotocol P do\n  require M\n  M.m()\n  @type t(a) :: a\n  def f(t)\nend", "lib/p.ex")
+
+        assertEquals("Partial Elixir.P.t/0 p.ex: defprotocol P do | Elixir.P.t/1 p.ex: @type t(a) :: a", types("P.$ANY_ARITY"))
+    }
+
+    fun testATypeOfAnyArityIsEachOneACompiledMacroInjects() {
+        myFixture.addCompiledLibrary(using("Compiled", "@type t(a) :: a\n      @type t(a, b) :: {a, b}"), CompiledBuild("Injecting"))
+        caller("defmodule U do\n  use Injecting\nend", "lib/u.ex")
+
+        assertMatches("Known Elixir\\.U\\.t/1 $INJECTING \\| Elixir\\.U\\.t/2 $INJECTING", types("U.$ANY_ARITY"))
+    }
+
+    fun testATypeOfAnyArityOfAModuleInTwoSourcesIsEachOneInBoth() {
+        myFixture.addCompiledLibrary(using("Compiled", "@type t(a) :: a\n      @type t(a, b) :: {a, b}"), CompiledBuild("Injecting"))
+        caller("defmodule U do\n  use Injecting\nend", "lib/u_a.ex")
+        caller("defmodule U do\n  use Injecting\nend", "lib/u_b.ex")
+
+        assertMatches("Known Elixir\\.U\\.t/1 $INJECTING \\| Elixir\\.U\\.t/2 $INJECTING", types("U.$ANY_ARITY"))
+    }
+
+    fun testTheWalkFindsATypeOfAnyArityAtEach() {
+        caller("defmodule Outer do\n  @type t(a, b, c) :: {a, b, c}\n  defmodule T do\n    @type t(a) :: a\n    @type t(a, b) :: {a, b}\n  end\nend", "lib/t.ex")
+
+        assertEquals(
+            "Known Elixir.Outer.T.t/1 t.ex: @type t(a) :: a | Elixir.Outer.T.t/2 t.ex: @type t(a, b) :: {a, b}",
+            types("Outer.T.$ANY_ARITY", source = LegacyWalkSource),
+        )
+    }
+
+    fun testTheWalkFindsATypeOfAnyArityOfAProtocolAtItsDefaultTypeToo() {
+        caller("defprotocol P do\n  @type t(a) :: a\n  def f(t)\nend", "lib/p.ex")
+
+        assertEquals(
+            "Known Elixir.P.t/0 p.ex: defprotocol P do | Elixir.P.t/1 p.ex: @type t(a) :: a",
+            types("P.$ANY_ARITY", source = LegacyWalkSource),
+        )
+    }
+
     fun testTheWalkFindsAnAliasedModulesType() {
         val file = caller(ALIASED, "lib/s2.ex")
 
@@ -380,6 +443,51 @@ class ModuleTypesTest : LegSdkFixtureTestCase() {
 
         assertEquals("Known Elixir.T.a/0 t.ex: @typep a :: term", localTypesIn(file, "@type c0 :: a()"))
         assertEquals("Known", localTypesIn(file, "@type c1 :: nope()"))
+    }
+
+    fun testAnUnqualifiedTypeOfAnyArityIsEachTheModuleDefines() {
+        val file = caller("defmodule T do\n  args = []\n  @type t(a) :: a\n  @type t(a, b) :: {a, b}\n  @type c :: $ANY_ARITY\nend", "lib/t.ex")
+
+        for (source in listOf(ExpanderSource, LegacyWalkSource)) {
+            assertEquals(
+                "Known Elixir.T.t/1 t.ex: @type t(a) :: a | Elixir.T.t/2 t.ex: @type t(a, b) :: {a, b}",
+                localTypesIn(file, "@type c :: $ANY_ARITY", source),
+            )
+        }
+    }
+
+    fun testAQuotedTypeOfAnyArityIsEachOfTheModuleTheQuoteIsExpandedIn() {
+        val file = caller("defmodule M do\n  defmacro m(args) do\n    quote do\n      @type c :: $ANY_ARITY\n    end\n  end\nend", "lib/m.ex")
+        caller("defmodule U do\n  require M\n  @type t(a) :: a\n  @type t(a, b) :: {a, b}\n  M.m([1, 2])\nend", "lib/u.ex")
+
+        assertEquals(
+            "Partial Elixir.U.t/1 u.ex: @type t(a) :: a | Elixir.U.t/2 u.ex: @type t(a, b) :: {a, b}",
+            localTypesIn(file, "@type c :: $ANY_ARITY"),
+        )
+    }
+
+    /** A name of any arity may be the built-in type's and the module's. */
+    fun testAnUnqualifiedBuiltinTypeOfAnyArityIsTheModulesAndErlangs() {
+        addOtpErts(module, myFixture.testRootDisposable)
+        val list = "list(unquote_splicing(args))"
+        val file = caller("defmodule T do\n  args = []\n  @type list(a, b) :: {a, b}\n  @type c :: $list\nend", "lib/t.ex")
+
+        for (source in listOf(ExpanderSource, LegacyWalkSource)) {
+            assertEquals(
+                "Known Elixir.T.list/2 t.ex: @type list(a, b) :: {a, b} | erlang.list/0 erlang.beam | erlang.list/1 erlang.beam",
+                localTypesIn(file, "@type c :: $list", source),
+            )
+        }
+    }
+
+    fun testAnUnqualifiedBuiltinTypeOfOneArgumentOrMoreIsNotErlangsOfNone() {
+        addOtpErts(module, myFixture.testRootDisposable)
+        val list = "list(term(), unquote_splicing(args))"
+        val file = caller("defmodule T do\n  args = []\n  @type c :: $list\nend", "lib/t.ex")
+
+        for (source in listOf(ExpanderSource, LegacyWalkSource)) {
+            assertEquals("Known erlang.list/1 erlang.beam", localTypesIn(file, "@type c :: $list", source))
+        }
     }
 
     fun testAnUnqualifiedTypeAUsedModuleInjectsIsWhereTheUsedModuleWritesIt() {
@@ -604,7 +712,7 @@ class ModuleTypesTest : LegSdkFixtureTestCase() {
 
         return read {
             when (val module = source.qualifiedModule(qualified)) {
-                is QualifiedModule.Held -> render(source.types(module, qualified.functionName()!!, qualified.resolvedFinalArity()))
+                is QualifiedModule.Held -> render(source.types(module, qualified.functionName()!!, Unquote.arity(qualified)))
                 is QualifiedModule.Absent, QualifiedModule.Unknown -> "not held"
             }
         }
@@ -614,11 +722,11 @@ class ModuleTypesTest : LegSdkFixtureTestCase() {
     private fun localTypesIn(file: PsiFile, typespec: String, source: CandidateSource = ExpanderSource): String {
         val unqualified = call(file, typespec, typespec.substringAfter(":: "))
 
-        return read { render(source.localTypes(unqualified, unqualified.functionName()!!, unqualified.resolvedFinalArity())) }
+        return read { render(source.localTypes(unqualified, unqualified.functionName()!!, Unquote.arity(unqualified))) }
     }
 
     /** The expander's answer to [name]`()` where [at] is, as [localTypesIn] gives one. */
-    private fun localTypesAt(at: PsiElement, name: String): String = read { render(ExpanderSource.localTypes(at, name, 0)) }
+    private fun localTypesAt(at: PsiElement, name: String): String = read { render(ExpanderSource.localTypes(at, name, ArityInterval.exactly(0))) }
 
     /** Whether [types] are all known, then each find. */
     private fun render(types: ModuleTypes): String {
@@ -644,6 +752,8 @@ class ModuleTypesTest : LegSdkFixtureTestCase() {
     private fun assertMatches(pattern: String, actual: String) = assertTrue(actual, Regex(pattern).matches(actual))
 
     private companion object {
+        const val ANY_ARITY = "t(unquote_splicing(args))"
+        const val INJECTING = "Elixir\\.Injecting\\.beam[^|]*: defmacro __using__\\([^|]*"
         const val CREATED = "@type created :: S9.Created.t()"
         val UNREAD_TYPES_EBIN: File = File("testData/org/elixir_lang/inspection/unresolvable_type/ebin").absoluteFile
     }

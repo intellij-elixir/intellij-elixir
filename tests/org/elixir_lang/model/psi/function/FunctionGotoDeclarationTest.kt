@@ -490,14 +490,17 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
     fun testWithTheExpanderOnACallInAModuleBodyLandsOnNoneOfItsModulesFunctions() {
         expanderOn()
 
-        for (body in listOf("  if true, do: sn<caret>oc([], 1)\n\n$SNOC", "$SNOC\n  IO.inspect(sn<caret>oc([], 1))\n")) {
-            fun destinationsOf(name: String): List<Pair<String?, Int?>> {
-                myFixture.configureByText("m.ex", "defmodule Queue do\n${body.replace("sn<caret>oc", name)}end\n")
+        val calls = listOf(
+            "if true, do: sn<caret>oc([], 1)",
+            "sn<caret>oc(snoc([], 1), 1)",
+            "snoc(sn<caret>oc([], 1), 1)",
+            "[] |> sn<caret>oc(1) |> snoc(1)",
+        )
 
-                return destinations().orEmpty()
-            }
+        for (body in calls.map { "  $it\n\n$SNOC" } + "$SNOC\n  IO.inspect(sn<caret>oc([], 1))\n") {
+            myFixture.configureByText("m.ex", "defmodule Queue do\n${body}end\n")
 
-            assertEquals(body, destinationsOf("no<caret>ne"), destinationsOf("sn<caret>oc"))
+            assertEquals(body, emptyList<Pair<String?, Int?>>(), destinations().orEmpty())
         }
     }
 
@@ -546,20 +549,59 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
     fun testWithTheExpanderOnACallAQuoteRunsInAModuleBodyLandsOnNoneOfItsModulesFunctions() {
         expanderOn()
 
-        fun destinationsOf(name: String): List<Pair<String?, Int?>> {
-            myFixture.configureByText("m.ex", using("if true, do: $name([], 1)"))
+        val calls = listOf<(String) -> String>(
+            { "if true, do: $it([], 1)" },
+            { "$it(snoc([], 1), 1)" },
+            { "snoc($it([], 1), 1)" },
+            { "[] |> $it(1) |> snoc(1)" },
+        )
+        val answered = calls.flatMap { call -> listOf<(String) -> String>({ using(call(it)) }, { building(call(it)) }) }.map { text ->
+            myFixture.configureByText("m.ex", text("sn<caret>oc"))
 
-            return destinations().orEmpty()
+            text("snoc") to destinations().orEmpty()
         }
 
-        assertEquals(destinationsOf("no<caret>ne"), destinationsOf("sn<caret>oc"))
+        assertEquals(answered.map { (text, _) -> text to emptyList<Pair<String?, Int?>>() }, answered)
+    }
+
+    /**
+     * A call that raises holds one Elixir would run in a function, or in a block it may run in another module, which still
+     * names the module's function.
+     */
+    fun testWithTheExpanderOnACallInABlockOfACallThatRaisesLandsOnItsModulesFunction() {
+        expanderOn()
+
+        for (body in listOf(
+            "def run(x), [{:do, sn<caret>oc([], x)} | :tail]",
+            "missing do\n    sn<caret>oc([], 1)\n  else\n    snoc([], 2)\n  end",
+            "missing do\n    snoc([], 1)\n  else\n    sn<caret>oc([], 2)\n  end",
+            "memo def run(x), do: sn<caret>oc([], x)",
+            "memo def run(x \\\\ sn<caret>oc([], 1)), do: x",
+        )) {
+            assertLandsInFileOn("  def snoc", "defmodule Queue do\n$SNOC\n  $body\nend\n", shift = "  def ".length)
+        }
+    }
+
+    /** What such a block imports or aliases itself still names what follows it there. */
+    fun testWithTheExpanderOnACallAfterADirectiveInABlockOfACallThatRaisesLandsOnWhatItNames() {
+        expanderOn()
+        val helpers = "defmodule Helpers do\n  def help(x), do: x\nend\n\n"
+        val repo = "defmodule My.Repo do\n  def all, do: []\nend\n\n"
+
+        assertLandsInFileOn("def help", "${helpers}defmodule A do\n  missing do\n    import Helpers\n    he<caret>lp(1)\n  end\nend\n")
+        assertLandsInFileOn("def all", "${repo}defmodule A do\n  missing do\n    alias My.Repo\n    Repo.a<caret>ll()\n  end\nend\n")
+        assertLandsInFileOn(
+            "def help",
+            "${helpers}defmodule Gen do\n  defmacro wrap(do: block) do\n    quote do\n      import Helpers\n      missing(unquote(block))\n    end\n  end\nend\n\n" +
+                "defmodule A do\n  require Gen\n\n  Gen.wrap do\n    he<caret>lp(1)\n  end\nend\n",
+        )
     }
 
     /** A capture there of a function the module defines is as undefined. */
     fun testWithTheExpanderOnACaptureInAModuleBodyLandsOnNoneOfItsModulesFunctions() {
         expanderOn()
 
-        val captures = listOf<(String) -> String>({ "&$it/2" }, { "&$it(&1, &2)" }, { "&$it(&1, 1)" }, { "&max($it(&1, 1), &2)" })
+        val captures = listOf<(String) -> String>({ "&$it/2" }, { "&$it(&1, &2)" }, { "&$it(&1, 1)" }, { "&max($it(&1, 1), &2)" }, { "&$it(snoc(&1, 1), &2)" }, { "&snoc($it(&1, 1), &2)" })
         val answered = captures.flatMap { capture ->
             listOf<(String) -> String>({ "defmodule Queue do\n$SNOC\n  IO.inspect(${capture(it)})\nend\n" }, { using("IO.inspect(${capture(it)})") }).map { text ->
                 fun destinationsOf(name: String): List<Pair<String?, Int?>> {
@@ -628,6 +670,19 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
     private fun destinations(): List<Pair<String?, Int?>>? =
         myFixture.gotoDeclarationTargetsAtCaret()?.map { it.destination?.containingFile?.name to it.destination?.textOffset }
 
+    /** The list may be of either length, and only the injected call says whose `f` it is. */
+    fun testWithTheExpanderOnASplicedCallLandsOnTheFunctionAtEachArityWhereItIsInjected() {
+        expanderOn()
+        val functions = listOf("def f(a), do: a", "def f(a, b), do: {a, b}")
+        myFixture.configureByText(
+            "m.ex",
+            "defmodule M do\n  defmacro m(args) do\n    quote do\n      <caret>f(unquote_splicing(args))\n    end\n  end\nend\n\n" +
+                "defmodule C do\n  require M\n  ${functions.joinToString("\n  ")}\n  def go, do: M.m([1, 2])\nend\n",
+        )
+
+        assertEquals(functions, myFixture.gotoDeclarationLinesAtCaret())
+    }
+
     /** [anchor] is text just before the expected destination, which starts [shift] characters into it. */
     private fun assertLandsOn(anchor: String, text: String, shift: Int = "def ".length) {
         myFixture.configureByText("m.ex", text)
@@ -639,10 +694,22 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
         )
     }
 
+    /** [assertLandsOn], leaving out what other files' functions of the name are offered beside it. */
+    private fun assertLandsInFileOn(anchor: String, text: String, shift: Int = "def ".length) {
+        myFixture.configureByText("m.ex", text)
+
+        assertEquals(text, listOf("m.ex" to myFixture.file.text.indexOf(anchor) + shift), destinations()?.filter { it.first == "m.ex" })
+    }
+
     /** `Queue`, which defines `snoc/2`, using a macro that returns [quoted]. */
     private fun using(quoted: String): String =
         "defmodule Gen do\n  defmacro __using__(_) do\n    quote do\n      $quoted\n    end\n  end\nend\n\n" +
             "defmodule Queue do\n${SNOC}\n  use Gen\nend\n"
+
+    /** `Queue`, which defines `snoc/2`, calling a macro of `Gen` that returns [quoted]. */
+    private fun building(quoted: String): String =
+        "defmodule Gen do\n  defmacro build do\n    quote do\n      $quoted\n    end\n  end\nend\n\n" +
+            "defmodule Queue do\n${SNOC}\n  require Gen\n  Gen.build()\nend\n"
 
     private companion object {
         const val SNOC = "  def snoc(queue, item), do: [item | queue]\n"

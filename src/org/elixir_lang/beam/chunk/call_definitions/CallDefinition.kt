@@ -6,6 +6,7 @@ import org.elixir_lang.beam.RefusedBeamData
 import org.elixir_lang.beam.chunk.Atoms
 import org.elixir_lang.beam.chunk.Chunk
 import org.elixir_lang.beam.chunk.Chunk.Companion.unsignedInt
+import org.elixir_lang.psi.MAX_ARITY
 
 // atomIndex is 1-based
 class CallDefinition(val atomIndex: Long, val arity: Long, val label: Long, atoms: Atoms?): Comparable<CallDefinition> {
@@ -26,9 +27,6 @@ class CallDefinition(val atomIndex: Long, val arity: Long, val label: Long, atom
     }
 
     companion object {
-        /** `MAX_ARG` in OTP's `erl_vm.h`. The decompiler builds one parameter name per unit of arity. */
-        private const val MAX_ARITY = 255L
-
         fun from(chunk: Chunk, offset: Int, atoms: Atoms?): Pair<CallDefinition, Int> {
             var internalOffset = offset
 
@@ -38,6 +36,7 @@ class CallDefinition(val atomIndex: Long, val arity: Long, val label: Long, atom
             val (arity, arityByteCount) = unsignedInt(chunk.data, internalOffset)
             internalOffset += arityByteCount
 
+            // The decompiler builds one parameter name per unit of arity.
             if (arity > MAX_ARITY) {
                 throw RefusedBeamData("${chunk.typeID} declares arity $arity, beyond the $MAX_ARITY the VM allows")
             }

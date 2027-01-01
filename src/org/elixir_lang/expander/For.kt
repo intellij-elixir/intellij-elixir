@@ -155,8 +155,7 @@ private fun validateOptions(node: ElixirAst, options: List<ElixirAst>, expanded:
                     else -> return unknownStop(uniq, valueOf(option)) ?: Expansion.Error("for_invalid_uniq", node)
                 }
             "reduce" -> reduce = true
-            // Elixir has no clause for it.
-            else -> return Expansion.Unported(option)
+            else -> return Expansion.noClauseFor(option)
         }
     }
 
@@ -174,7 +173,7 @@ private fun doBlock(node: ElixirAst, body: ElixirAst, reduce: Boolean, state: Ex
         else -> {
             val accHead: HeadExpansion = { arrow, args, s, e -> head(arrow, args, s, e, run) }
 
-            mapfold(clauses, state, env, run) { clause, s, _ ->
+            clauseFold(node, clauses, state, env, run) { clause, s ->
                 val args = ((clause as? ElixirAst.Call)?.arguments?.takeIf { it.size == 2 }?.first() as? ElixirAst.ListNode)
                     ?.elements
                     ?.singleOrNull()

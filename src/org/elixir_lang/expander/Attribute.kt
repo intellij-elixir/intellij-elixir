@@ -88,8 +88,21 @@ private fun <I> escaped(
 
 /** What `@` at [node] returns, after its checks in Elixir's order. */
 private fun returned(node: ElixirAst.Call, env: Env, run: Run): Returned {
-    val call = (node.arguments!!.single() as? ElixirAst.Call)?.takeIf { it.callee is ElixirAst.Literal.Atom }
-        ?: return Returned.Ended(Expansion.Unported(node))
+    val argument = node.arguments!!.single()
+    val call = (argument as? ElixirAst.Call)?.takeIf { it.callee is ElixirAst.Literal.Atom }
+    if (call == null) {
+        // An attribute named `__block__` or `{}`, which `@` takes with one argument or none.
+        val arguments = when (argument) {
+            is ElixirAst.Block -> argument.expressions
+            is ElixirAst.Tuple -> argument.elements
+            else -> null
+        }
+
+        return Returned.Ended(
+            if (arguments != null && arguments.size < 2) Expansion.Unported(node) else Expansion.noClauseFor(argument, at = node),
+        )
+    }
+
     val name = (call.callee as ElixirAst.Literal.Atom).name
     val args = call.arguments
     val inFunction = env.function != null
@@ -119,7 +132,7 @@ private sealed interface Returned {
 /** `Kernel.Typespec.deftypespec/6` of the first argument escaped, which runs only its `unquote` fragments. */
 private fun typespec(name: String, args: List<ElixirAst>, node: ElixirAst.Call, env: Env, run: Run): Returned {
     // `hd([])` raises.
-    val spec = args.firstOrNull() ?: return Returned.Ended(Expansion.Unported(node))
+    val spec = args.firstOrNull() ?: return Returned.Ended(Expansion.Unported(node, raised = true))
     val escaped = when (val escape = Quote.escape(spec, node.meta, run)) {
         is Quote.Escaped.Built -> escape.node
         is Quote.Escaped.Unread -> return Returned.Ended(escape.expansion)

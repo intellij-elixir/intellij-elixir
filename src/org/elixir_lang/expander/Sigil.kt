@@ -67,7 +67,7 @@ internal val SIGIL_C_UPPER = object : Summary.Rewrite() {
         val sigil = sigil(node)?.takeIf { it.hasNoModifiers }
         val text = sigil?.text ?: return SIGIL_NO_CLAUSE
 
-        return charlist(Synthetic(node.meta), text.bytes)?.let { Summary.Output.Built(it) } ?: Summary.Output.Unported(node)
+        return charlist(Synthetic(node.meta), text.bytes)?.let { Summary.Output.Built(it) } ?: NOT_UTF_8
     }
 }
 
@@ -80,7 +80,7 @@ internal val SIGIL_C = object : Summary.Rewrite() {
         sigil.text?.let { text ->
             val bytes = unescapedBytes(text, EscapeMap.DEFAULT, run.level) { return it }
 
-            return charlist(s, bytes)?.let { Summary.Output.Built(it) } ?: Summary.Output.Unported(node)
+            return charlist(s, bytes)?.let { Summary.Output.Built(it) } ?: NOT_UTF_8
         }
 
         val items = sigil.pieces.map { piece ->
@@ -308,7 +308,9 @@ private inline fun unescapedBytes(
         is Unescaped.Failed -> failed(Summary.Output.Raised(unescaped.kind))
     }
 
-/** [bytes] as a charlist, `String.to_charlist/1`, or `null` where they are not UTF-8 and it raises. */
+private val NOT_UTF_8 = Summary.Output.Raised("Elixir.UnicodeConversionError")
+
+/** [bytes] as a charlist, `String.to_charlist/1`, or `null` where they are not UTF-8 and it raises [NOT_UTF_8]. */
 private fun charlist(s: Synthetic, bytes: ByteArray): ElixirAst.ListNode? =
     decodeUtf8(bytes)?.let { text -> s.list(text.codePoints().toArray().map { s.integer(BigInteger.valueOf(it.toLong())) }) }
 

@@ -2,6 +2,7 @@ package org.elixir_lang.expander
 
 import org.elixir_lang.NameArity
 import org.elixir_lang.expander.ModuleExports.Behaviour
+import org.elixir_lang.expander.ModuleExports.OptionalCallbacks
 import org.elixir_lang.language_level.ElixirLanguageLevel
 
 /**
@@ -13,7 +14,7 @@ class OverridableBehaviourTest : ExpanderTestCase() {
 
     override val exports: Exports = Exports { module ->
         when (module) {
-            "Elixir.Beh" -> behaviour(Behaviour.Callbacks(listOf(NameArity("f", 1), NameArity("MACRO-m", 2))))
+            "Elixir.Beh" -> behaviour(Behaviour.Callbacks(listOf(NameArity("f", 1), NameArity("MACRO-m", 2)), OptionalCallbacks.Known(emptyList())))
             "Elixir.NoCallbacks" -> behaviour(Behaviour.None)
             "Elixir.Unreadable" -> behaviour(Behaviour.Unreadable)
             "Elixir.Gone" -> ModuleExports.Absent

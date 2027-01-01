@@ -443,6 +443,25 @@ class ConfigKeyUsagesTest : PlatformTestCase() {
         assertEquals(EVERY_KEY, usages())
     }
 
+    /** `Late.late()`, which can't be expanded, leaves a key after it named by the aliases around it. */
+    fun testUsagesIncludeAReadAfterACallThatCannotBeExpandedUnderTheKeyElixirReads() {
+        myFixture.addFileToProject("config/runtime.exs", "import Config\n\nconfig :demo, Repo, a: 1\nconfig :demo, Second.Repo, a: 1\n")
+        myFixture.addFileToProject("lib/late.ex", LATE)
+        myFixture.addFileToProject(
+            "lib/reader.ex",
+            "defmodule Reader do\n  require Late\n\n" +
+                "  def after_it do\n    Late.late()\n    alias Second.Repo\n    Application.get_env(:demo, Repo)\n  end\n\n" +
+                "  def before_it do\n    alias Second.Repo\n    Late.late()\n    Application.get_env(:demo, Repo)\n  end\n\n" +
+                "  def through_it do\n    alias Application, as: App\n    Late.late()\n    App.get_env(:demo, Repo)\n  end\nend\n",
+        )
+        val usages = listOf("demo, Second.Re<caret>po", "demo, Re<caret>po").map { key ->
+            myFixture.caret("config/runtime.exs", key)
+            configKeyUsages().toSet()
+        }
+
+        assertEquals(listOf(setOf("reader.ex:7 Repo", "reader.ex:13 Repo"), setOf("reader.ex:19 Repo")), usages)
+    }
+
     /** Find Usages of the one search target at the caret. */
     private fun usages(): List<String> = labels(myFixture.usageViewUsagesAtCaret(project))
 

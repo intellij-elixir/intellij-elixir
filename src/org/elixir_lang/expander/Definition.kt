@@ -403,7 +403,7 @@ internal fun unquoted(
     // Whether [value], a body fragment's, holds an unknown part, for which it has no code; one too deep to read isn't
     // known to.
     fun holdsUnknownInBody(fragment: Fragment, value: OtpErlangObject?): Boolean =
-        fragment.inBody && value != null && unlessTooDeep({ false }) { holdsUnknown(value) }
+        fragment.inBody && value != null && run.unlessTooDeep({ false }) { holdsUnknown(value) }
 
     // [value] is what the walk tried to place, and [placed] what it placed, if it did.
     fun place(holding: Held, value: OtpErlangObject?, placed: Any?) {
@@ -587,7 +587,7 @@ private data class Held(val fragment: Fragment, val known: ElixirAst?, val evalu
  * is too large to copy.
  */
 private fun valueNode(value: OtpErlangObject, call: ElixirAst, run: Run, isName: Boolean = false): ElixirAst? =
-    unlessTooDeep({ null }) {
+    run.unlessTooDeep({ null }) {
         rebuilt(value, call.meta.origin, run, built = true, atomMeta = { if (it === value && !isName) null else writtenMeta(it, run) })
     }
 
@@ -1123,7 +1123,7 @@ internal fun storeDefinition(
             // A clause whose body is `null` declines where a call matches it.
             val clause = ModuleClauses.Clause(args, guards, body = null)
 
-            storeClause(unlessTooDeep({ clause }) { expanded(clause) })
+            storeClause(run.unlessTooDeep({ clause }) { expanded(clause) })
         }
         store(definition, unquoted, name, arity, defaults.size, compiling, run)
 
@@ -1135,13 +1135,13 @@ internal fun storeDefinition(
     val env = definition.env.copy(function = nameArity)
     val fresh = ExState.empty(run.level).copy(caller = kind.macro)
     val body = unquoted.body?.let { clauseBody(node, it) }
-    val (expansion, clauses) = unlessTooDeep({ return stopped(node, NESTS_TOO_DEEPLY) }) {
+    val (expansion, clauses) = run.unlessTooDeep({ return stopped(node, NESTS_TOO_DEEPLY) }) {
         val defaulted = expandDefaults(defaults, fresh, env, run, compiling, node)
         val expansion = defaulted.then { _, _ ->
             clause(node, args, guards, unquoted.body, body, fresh, env, run, expandsBody = !unquoted.bodyUnknown)
         }
 
-        if (expansion is Expansion.Error) return owner to expansion
+        if (expansion.raised) return owner to expansion
 
         val written = buildList {
             if (unquoted.bodyUnknown || body != null) {
