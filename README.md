@@ -10,6 +10,7 @@ Table of Contents[![Backers on Open Collective](https://opencollective.com/intel
                * [Create project from existing sources](#create-project-from-existing-sources)
             * [New](#new)
          * [Project Structure](#project-structure)
+            * [Umbrella projects](#umbrella-projects)
          * [Project Settings](#project-settings)
             * [SDK Setup Known Limitations](#sdk-setup-known-limitations)
          * [Windows Subsystem for Linux (WSL) Support](#windows-subsystem-for-linux-wsl-support)
@@ -432,6 +433,27 @@ File > New > Module offers the same Elixir generator, and adds a module of the n
 * Test Sources
   * `spec` (ESpec)
   * `test`
+
+#### Umbrella projects
+
+Code intelligence follows the module a file is in, so how an umbrella is set up decides what completion, Go To Declaration and the inspections show in its apps.
+
+* **A module for each app.** Code in an app sees that app, the apps and dependencies its `mix.exs` declares, and what those declare in turn. Any other app or dependency in the umbrella is unresolved there, as it is when you run `mix` in the app's folder.
+* **One module for the whole umbrella.** Code in any app sees every app and every app's dependencies, whether or not its `mix.exs` declares them.
+
+To give an app its own module in IntelliJ IDEA, use File > New > Module from Existing Sources... and pick the app's folder.
+
+Declare every umbrella app and dependency that an app uses in that app's own `mix.exs`. What Mix does with one that isn't declared depends on where you run `mix`, and on the Elixir version:
+
+* **In the app's own folder**, it is never available.
+* **In the umbrella's root folder:**
+  * Elixir 1.11 always makes a dependency available. It makes another umbrella app available when that app was compiled first. Mix warns when you use a function or macro of either.
+  * Elixir 1.18 makes either available when it was compiled earlier in the same command, and gives no warning.
+  * Elixir 1.20 makes only a path dependency available, in a clean build, when the app that declares it was compiled first. It never makes another umbrella app available.
+
+An umbrella app declared with `{:beta, in_umbrella: true}` is available everywhere, in all three versions.
+
+See [Umbrella projects](https://mix.hexdocs.pm/Mix.Project.html#module-umbrella-projects) in Mix's documentation, and for Elixir 1.18 and earlier the guide [Dependencies and umbrella projects](https://elixir.hexdocs.pm/1.18.4/dependencies-and-umbrella-projects.html).
 
 ### Project Settings
 

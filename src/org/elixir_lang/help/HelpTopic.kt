@@ -24,6 +24,7 @@ enum class HelpTopic(val url: String) {
     DIALYZER(readme("dialyzer")),
     ELIXIR_COMPILER(readme("buildingcompiling")),
     FORMATTING(readme("formatting")),
+    UMBRELLA_PROJECTS(readme("umbrella-projects")),
     UNICODE_DEFAULT_IDENTIFIERS("$UNICODE_SYNTAX#r1-default-identifiers"),
     UNICODE_EQUIVALENT_NORMALIZED_IDENTIFIERS("$UNICODE_SYNTAX#r4-equivalent-normalized-identifiers"),
     UNICODE_SECURITY_PROFILE("$UNICODE_SYNTAX#c1-general-security-profile-for-identifiers"),
