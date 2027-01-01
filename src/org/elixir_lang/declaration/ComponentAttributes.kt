@@ -9,11 +9,18 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
+import org.elixir_lang.code.InspectTerm
 import org.elixir_lang.code_insight.RecordedSignature
 import org.elixir_lang.expander.HeldAnswer
+import org.elixir_lang.expander.Summary
+import org.elixir_lang.expander.decodeUtf8
 import org.elixir_lang.expander.isVariableNamed
+import org.elixir_lang.expander.literalTerm
+import org.elixir_lang.expander.wordsOf
 import org.elixir_lang.heex.HeexLanguage
 import org.elixir_lang.injection.sigilLanguage
+import org.elixir_lang.language_level.ElixirLanguageLevel
+import org.elixir_lang.language_level.ElixirLanguageLevelResolver.languageLevelFor
 import org.elixir_lang.lowering.ElementLowering
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.psi.Alias
@@ -21,6 +28,7 @@ import org.elixir_lang.psi.AtOperation
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.DotCall
+import org.elixir_lang.psi.ElixirList
 import org.elixir_lang.psi.Quotable
 import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.Sigil
@@ -34,6 +42,8 @@ import org.elixir_lang.psi.call.name.Module.KERNEL_SPECIAL_FORMS
 import org.elixir_lang.psi.impl.call.body
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.call.finalArity
+import org.elixir_lang.psi.impl.call.keywordArgument
+import org.elixir_lang.psi.impl.completeElements
 import org.elixir_lang.psi.impl.quotedAtomValue
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Operation
@@ -42,19 +52,102 @@ import org.elixir_lang.reference.resolver.Callable
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 
 /** An `attr` [call] and the [nameElement] that writes the attribute's [name]. */
-class ComponentAttribute(val call: Call, val name: String, val nameElement: PsiElement)
+class ComponentAttribute(val call: Call, val name: String, val nameElement: PsiElement) {
+    val type: PsiElement? get() = call.finalArguments()?.getOrNull(1)?.stripAccessExpressionAndParentheses()
+
+    /** The atom [type] is; `null` for a struct's module or a function's type. */
+    val typeName: String? get() = type?.let(::quotedName)
+
+    /** Whether it takes the attributes of its tag that no other `attr` declares. */
+    val isGlobal: Boolean get() = typeName == "global"
+
+    @get:RequiresReadLock
+    val required: Boolean get() = call.keywordArgument("required")?.let(::quotedName) == "true"
+
+    @get:RequiresReadLock
+    val values: OptionList? get() = call.list("values")
+
+    @get:RequiresReadLock
+    val examples: OptionList? get() = call.list("examples")
+
+    /** The names a `:global` attribute takes beside HTML's. */
+    @get:RequiresReadLock
+    val include: OptionList? get() = call.list("include")
+
+    private fun Call.list(option: String): OptionList? = keywordArgument(option)?.let(OptionList::of)
+}
+
+/** What an option's list holds, [values] being `null` where it isn't written out. */
+class OptionList private constructor(val values: List<OptionValue>?) {
+    val strings: List<String> get() = values.orEmpty().mapNotNull(OptionValue::string)
+
+    internal companion object {
+        fun of(element: PsiElement): OptionList =
+            OptionList(
+                when (element) {
+                    is ElixirList -> written(element)
+                    is Sigil -> words(element)
+                    else -> null
+                }
+            )
+
+        private fun written(list: ElixirList): List<OptionValue>? {
+            val elements = list.completeElements() ?: return null
+            val level = languageLevelFor(list)
+
+            return elements.map { element ->
+                ProgressManager.checkCanceled()
+
+                OptionValue.of(ElementLowering.lower(element), level) ?: OptionValue(element.text, null)
+            }
+        }
+
+        private fun words(sigil: Sigil): List<OptionValue>? {
+            val unescaped = when (sigil.sigilName()) {
+                "w" -> true
+                "W" -> false
+                else -> return null
+            }
+            val level = languageLevelFor(sigil)
+            val output = (ElementLowering.lower(sigil) as? ElixirAst.Call)?.let { wordsOf(it, unescaped, level) }
+
+            return ((output as? Summary.Output.Built)?.ast as? ElixirAst.ListNode)?.elements?.mapNotNull { OptionValue.of(it, level) }
+        }
+    }
+}
+
+/** A value as it is [shown], and the [string] it is, where it is one. */
+class OptionValue(val shown: String, val string: String?) {
+    internal companion object {
+        /** [node] as `inspect/1` prints it; `null` where it is no literal, which prints as it is written. */
+        fun of(node: ElixirAst, level: ElixirLanguageLevel): OptionValue? =
+            literalTerm(node)?.let { InspectTerm.inspect(it, level, Int.MAX_VALUE) }
+                ?.let { OptionValue(it, (node as? ElixirAst.Literal.Binary)?.bytes?.let(::decodeUtf8)) }
+    }
+}
 
 /** A `slot` [call], the [nameElement] that writes the slot's [name], and what its block declares for the slot's own tag. */
 class ComponentSlot(val call: Call, val name: String, val nameElement: PsiElement, val declared: ComponentAttributes)
 
+private fun quotedName(element: PsiElement): String? = (element as? Quotable)?.let(::quotedAtomValue)
+
 /** What is declared of a name looked up in a [ComponentAttributes]. */
 sealed interface DeclaredName<out T> {
-    data class Declared<T>(val declaration: T) : DeclaredName<T>
+    /** The declaration [feature] takes: one that may not be one only where its rule takes what is uncertain. */
+    fun takenBy(feature: Feature): T?
 
-    data object NotDeclared : DeclaredName<Nothing>
+    data class Declared<T>(private val declaration: T) : DeclaredName<T> {
+        override fun takenBy(feature: Feature): T = declaration
+    }
 
-    /** Something that can't be read may declare it, or what looks like its declaration may not be one. */
-    data object NotKnown : DeclaredName<Nothing>
+    data object NotDeclared : DeclaredName<Nothing> {
+        override fun takenBy(feature: Feature): Nothing? = null
+    }
+
+    /** Something that can't be read may declare it, or what looks like its [declaration] may not be one. */
+    data class NotKnown<T>(private val declaration: T?) : DeclaredName<T> {
+        override fun takenBy(feature: Feature): T? = declaration?.takeIf { feature.takesUncertain }
+    }
 }
 
 /**
@@ -84,7 +177,7 @@ class ComponentAttributes private constructor(private val statements: List<Call>
 
         return when {
             found != null && declarations.single { it.call === callOf(found) }.resolved -> DeclaredName.Declared(found)
-            found != null || mayDeclareMore -> DeclaredName.NotKnown
+            found != null || mayDeclareMore -> DeclaredName.NotKnown(found)
             else -> DeclaredName.NotDeclared
         }
     }
@@ -96,7 +189,7 @@ class ComponentAttributes private constructor(private val statements: List<Call>
             (statements - declarations.map(Declaring::call).toSet()).any(::mayDeclare)
     }
 
-    /** An `attr` or `slot` [call], by its [macro], and whether it [resolved] to `Phoenix.Component`'s. */
+    /** An `attr` or `slot` [call], by its [macro], and whether it [resolved] to `Phoenix.Component`'s and no other macro. */
     private class Declaring(val call: Call, val macro: String, val resolved: Boolean)
 
     companion object {
@@ -247,9 +340,10 @@ class ComponentAttributes private constructor(private val statements: List<Call>
         private fun declaration(call: Call): Declaring? {
             val macro = macroName(call) ?: return null
             if (call is DotCall<*>) return Declaring(call, macro, resolved = true)
-            val modules = called(call).map(Found::declaringModuleName)
+            val (phoenixs, others) = called(call).partition { it.declaringModuleName() == PHOENIX_COMPONENT }
+            if (phoenixs.isEmpty() && others.isNotEmpty()) return null
 
-            return Declaring(call, macro, resolved = modules.isNotEmpty()).takeIf { modules.isEmpty() || PHOENIX_COMPONENT in modules }
+            return Declaring(call, macro, resolved = phoenixs.isNotEmpty() && others.none { it.candidate.declaration.capabilities.compileTime })
         }
 
         private fun called(call: Call): List<Found> =
@@ -262,8 +356,6 @@ class ComponentAttributes private constructor(private val statements: List<Call>
         }
 
         private fun nameElement(call: Call): PsiElement? = call.finalArguments()?.firstOrNull()?.stripAccessExpressionAndParentheses()
-
-        private fun quotedName(element: PsiElement): String? = (element as? Quotable)?.let(::quotedAtomValue)
 
         /** Whether [statement], no `attr` or `slot` itself, may write one: a macro's call, or that of nothing found. */
         private fun mayDeclare(statement: Call): Boolean {

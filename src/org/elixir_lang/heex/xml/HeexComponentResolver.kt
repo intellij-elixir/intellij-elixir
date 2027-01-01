@@ -6,6 +6,7 @@ import com.intellij.psi.xml.XmlTag
 import com.intellij.psi.xml.XmlTokenType
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ElixirLanguage
+import org.elixir_lang.declaration.ComponentAttribute
 import org.elixir_lang.declaration.ComponentAttributes
 import org.elixir_lang.declaration.ComponentSlot
 import org.elixir_lang.declaration.Declared
@@ -35,10 +36,33 @@ object HeexComponentResolver {
     fun resolveDeclaration(tag: XmlTag, feature: Feature): PsiElement? =
         resolve(tag, feature)?.let { found -> if (found.head.placed) found.element else source(found)?.let(::declarationTarget) }
 
+    /** What is declared for [tag], a component's or a slot's; `null` where that isn't found, or [tag] is an HTML one. */
+    @RequiresReadLock
+    fun declared(tag: XmlTag, feature: Feature): ComponentAttributes? =
+        when (ComponentTagName.parse(tag.name)) {
+            is ComponentTagName.Component -> component(tag, feature)
+            is ComponentTagName.Slot -> slot(tag, feature)?.declared
+            null -> null
+        }
+
+    /** The attribute [name] is on [tag], a component's or a slot's, where one is declared. */
+    @RequiresReadLock
+    fun attribute(tag: XmlTag, name: String, feature: Feature): ComponentAttribute? =
+        declared(tag, feature)?.attribute(name)?.takenBy(feature)
+
+    /** The slot [tag] fills, where one is declared. */
+    @RequiresReadLock
+    fun slot(tag: XmlTag, feature: Feature): ComponentSlot? =
+        (ComponentTagName.parse(tag.name) as? ComponentTagName.Slot)
+            ?.let { name -> componentAround(tag, feature)?.slot(name.slotName)?.takenBy(feature) }
+
     /** The slots declared by the component [tag] is directly in; none where it is in anything else, as HEEx takes no slot there. */
     @RequiresReadLock
     fun slotsAt(tag: XmlTag, feature: Feature): List<ComponentSlot> =
-        TemplateBindings.tagAround(tag)?.let { component(it, feature) }?.slots.orEmpty()
+        componentAround(tag, feature)?.slots.orEmpty()
+
+    private fun componentAround(tag: XmlTag, feature: Feature): ComponentAttributes? =
+        TemplateBindings.tagAround(tag)?.let { component(it, feature) }
 
     /** What the component [tag] names declares; `null` where that isn't found, or [tag] is no component's. */
     private fun component(tag: XmlTag, feature: Feature): ComponentAttributes? =

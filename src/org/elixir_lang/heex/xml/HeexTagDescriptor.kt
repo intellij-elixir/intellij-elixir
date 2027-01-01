@@ -11,10 +11,9 @@ import com.intellij.xml.XmlNSDescriptor
 import com.intellij.xml.impl.schema.AnyXmlAttributeDescriptor
 
 /**
- * Describes a HEEx-owned tag (component or slot) to the platform's XML plumbing: any content, any
- * attribute (`attr`/`slot` validation is out of scope), and the special attributes offered for
- * completion (the platform does not consult [HeexAttributeDescriptorsProvider] for a tag that
- * already has a descriptor).
+ * Describes a HEEx-owned tag (component or slot) to the platform's XML plumbing: any content and any
+ * attribute (`attr`/`slot` validation is out of scope). It lists no attribute, as HEEx's own
+ * completion offers them.
  *
  * [getDeclaration] defaults to the tag itself. Returning `null` from a non-`Any` descriptor makes
  * `TagNameReference` a failed reference, which `XmlHighlightVisitor` reports as "Cannot resolve
@@ -34,8 +33,7 @@ abstract class HeexTagDescriptor(protected val tag: XmlTag) : XmlElementDescript
         XmlDescriptorUtil.getElementsDescriptors(context)
     override fun getElementDescriptor(childTag: XmlTag, contextTag: XmlTag): XmlElementDescriptor? = null
 
-    override fun getAttributesDescriptors(context: XmlTag?): Array<XmlAttributeDescriptor> =
-        HeexAttributeDescriptorsProvider.specialAttributeDescriptors()
+    override fun getAttributesDescriptors(context: XmlTag?): Array<XmlAttributeDescriptor> = XmlAttributeDescriptor.EMPTY
     override fun getAttributeDescriptor(attributeName: String, context: XmlTag?): XmlAttributeDescriptor =
         AnyXmlAttributeDescriptor(attributeName)
     override fun getAttributeDescriptor(attribute: XmlAttribute): XmlAttributeDescriptor =

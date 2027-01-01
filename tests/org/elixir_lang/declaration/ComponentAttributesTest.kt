@@ -104,6 +104,35 @@ class ComponentAttributesTest : HeexShopTestCase() {
         }
     }
 
+    /** Each value as it is shown, and the string it is where it is one. */
+    fun testWhatAListOfAnOptionHolds() {
+        val q = "\"\"\""
+        for (on in listOf(true, false)) {
+            assertAnswers(
+                on,
+                *listOf(
+                    Triple("words", "~w(plain bold)", "\"plain\" is plain, \"bold\" is bold"),
+                    Triple("words over two lines", "~w(plain\n    bold)", "\"plain\" is plain, \"bold\" is bold"),
+                    Triple("words of a heredoc", "~w$q\n  plain\n  bold\n  $q", "\"plain\" is plain, \"bold\" is bold"),
+                    Triple("atoms", "~w(one two)a", ":one, :two"),
+                    Triple("escapes", "~w(a\\tb c)", "\"a\" is a, \"b\" is b, \"c\" is c"),
+                    Triple("escapes of ~W", "~W(a\\tb c)", "\"a\\\\tb\" is a\\tb, \"c\" is c"),
+                    Triple("strings", "[\"left\", \"right\"]", "\"left\" is left, \"right\" is right"),
+                    Triple("each kind", "[:one, \"two\", 3, nil, %{a: 1}, URI]", ":one, \"two\" is two, 3, nil, %{a: 1}, URI"),
+                    Triple("a module attribute", "@tones", "not read"),
+                    Triple("a call", "tones()", "not read"),
+                    Triple("words interpolated", "~w(#{tone()} b)", "not read"),
+                    Triple("a tail", "[\"a\" | @tones]", "not read"),
+                    Triple("a string", "\"a\"", "not read"),
+                ).map { (id, list, held) ->
+                    "$id: $held; $held" to
+                        module("$USE  attr :a, :any, values: $list\n  attr :b, :any, examples: $list\n  def f(assigns), do: ~H\"\"\n") { lists() }
+                }.toTypedArray(),
+                "none: not given; not given" to module("$USE  attr :a, :any\n  attr :b, :any\n  def f(assigns), do: ~H\"\"\n") { lists() },
+            )
+        }
+    }
+
     private var modules = 0
 
     /** The module asked about. */
@@ -145,6 +174,16 @@ class ComponentAttributesTest : HeexShopTestCase() {
             .distinct()
             .joinToString(" or ")
 
+    /** What the `values:` of the first attribute of `f/1` and the `examples:` of its second hold. */
+    private fun lists(): String {
+        val clause = PsiTreeUtil.findChildrenOfType(psi(path), Call::class.java).single { CallDefinitionClause.`is`(it) }
+        val (first, second) = ComponentAttributes.of(clause).attributes
+
+        return listOf(first.values, second.examples).joinToString("; ") { list ->
+            if (list == null) "not given" else list.values?.joinToString { value -> value.shown + value.string?.let { " is $it" }.orEmpty() } ?: "not read"
+        }
+    }
+
     /** The names of the functions each clause of which is a component's, those with a clause that isn't marked. */
     private fun components(): String =
         PsiTreeUtil.findChildrenOfType(psi(path), Call::class.java)
@@ -161,7 +200,7 @@ class ComponentAttributesTest : HeexShopTestCase() {
 
         return when {
             answers.any { it is DeclaredName.Declared } -> "declared"
-            DeclaredName.NotKnown in answers -> "not known"
+            answers.any { it is DeclaredName.NotKnown } -> "not known"
             else -> "not declared"
         }
     }

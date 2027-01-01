@@ -99,23 +99,26 @@ internal val SIGIL_C = object : Summary.Rewrite() {
 
 /** `Kernel.sigil_w/2`: the words of the unescaped text, as strings, atoms or charlists. */
 internal val SIGIL_W = object : Summary.Rewrite() {
-    override fun output(dispatch: Dispatch, node: ElixirAst.Call, state: ExState, env: Env, run: Run): Summary.Output {
-        val sigil = sigil(node) ?: return SIGIL_NO_CLAUSE
-        val pieces = unescapedPieces(sigil.pieces, EscapeMap.DEFAULT, run.level) { return it }
-        val text = pieces.singleOrNull() as? ElixirAst.Literal.Binary
-        val interpolation = sigil.interpolation
-
-        return words(node, sigil.modifiers, text ?: ElixirAst.Call(interpolation.meta, interpolation.callee, pieces), run.level)
-    }
+    override fun output(dispatch: Dispatch, node: ElixirAst.Call, state: ExState, env: Env, run: Run): Summary.Output =
+        wordsOf(node, unescaped = true, run.level)
 }
 
 /** `Kernel.sigil_W/2`: the words of the text as written. */
 internal val SIGIL_W_UPPER = object : Summary.Rewrite() {
-    override fun output(dispatch: Dispatch, node: ElixirAst.Call, state: ExState, env: Env, run: Run): Summary.Output {
-        val text = sigil(node)?.text ?: return SIGIL_NO_CLAUSE
+    override fun output(dispatch: Dispatch, node: ElixirAst.Call, state: ExState, env: Env, run: Run): Summary.Output =
+        wordsOf(node, unescaped = false, run.level)
+}
 
-        return words(node, node.arguments!![1], text, run.level)
-    }
+/** What [node], the call a `~w` is, or where not [unescaped] a `~W`, expands to. */
+internal fun wordsOf(node: ElixirAst.Call, unescaped: Boolean, level: ElixirLanguageLevel): Summary.Output {
+    val sigil = sigil(node) ?: return SIGIL_NO_CLAUSE
+    if (!unescaped) return words(node, sigil.modifiers, sigil.text ?: return SIGIL_NO_CLAUSE, level)
+
+    val pieces = unescapedPieces(sigil.pieces, EscapeMap.DEFAULT, level) { return it }
+    val text = pieces.singleOrNull() as? ElixirAst.Literal.Binary
+    val interpolation = sigil.interpolation
+
+    return words(node, sigil.modifiers, text ?: ElixirAst.Call(interpolation.meta, interpolation.callee, pieces), level)
 }
 
 /** `split_words/3`: [string] is the binary, or the `<<>>` call that builds it. */
