@@ -115,7 +115,8 @@ internal object VerifiedRoutes {
                 emptyList()
             } else {
                 routes.mapNotNull { it.path }.map { path -> parts(path).takeLast(left.size).map { it.written } }
-                    .filter { rest -> rest.firstOrNull().orEmpty().startsWith(segment) }
+                    // A `#` or a `?` ends the path Phoenix checks, so a `~p` that writes one doesn't reach the route.
+                    .filter { rest -> rest.firstOrNull().orEmpty().startsWith(segment) && rest.none { '#' in it || '?' in it } }
                     // Last, and once for the pattern, as it may try every pattern.
                     .takeIf { rests ->
                         rests.isNotEmpty() &&

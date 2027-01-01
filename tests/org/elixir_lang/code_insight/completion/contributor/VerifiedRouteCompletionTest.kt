@@ -575,6 +575,25 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         """,
     )
 
+    /** Phoenix checks a `~p`'s path up to its first `#` or `?`, and `#{` opens an interpolation there. */
+    fun testAPathHoldingAHashOrAQuestionMarkIsLeftOut() = assertOffered(
+        "root: offers /a /a/b /a/{c}",
+        "root" to "/<caret>",
+        router = """
+            defmodule DemoWeb.EventsRouter do
+              use Phoenix.Router, helpers: false
+
+              get "/a/b", DemoWeb.PageController, :b
+              get "/a/{c}", DemoWeb.PageController, :c
+              get "/a", DemoWeb.PageController, :a
+              get "/a#f", DemoWeb.PageController, :f
+              get "/g?h", DemoWeb.PageController, :h
+              get "/a\#{d", DemoWeb.PageController, :d
+              get "/a\#{d}/e", DemoWeb.PageController, :e
+            end
+        """,
+    )
+
     /** A template two modules with one router embed is offered its routes, though their `path_prefixes:` differ. */
     fun testATemplateOfTwoModulesWithDifferentPrefixes() {
         demo() ?: return
