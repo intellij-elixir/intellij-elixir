@@ -20,4 +20,7 @@ object ProjectTrust {
     fun trustWizardFolder(project: Project?, folder: Path) {
         if (project != null && ProjectProcesses.mayStart(project)) TrustedProjects.setProjectTrusted(folder, true)
     }
+
+    /** Records [folder], which the user has the plugin make a project in, as trusted before it opens. */
+    fun trustNewProject(folder: Path) = TrustedProjects.setProjectTrusted(folder, true)
 }
