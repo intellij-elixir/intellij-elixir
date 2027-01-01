@@ -390,6 +390,46 @@ class TemplateFileTest : DemoTemplateTestCase() {
         assertEquals("page.ex:7", goToIn(Form.EMBEDDED, "{f<caret>mt(1)"))
     }
 
+    fun testATemplateAModulesFirstDefinitionCompilesIsReadInIt() =
+        assertFmt("bare.ex:3") { "${functionFrom(it)}\nend\n\ndefmodule Bare do\n  def fmt(item), do: {item}" }
+
+    fun testATemplateAModulesLastDefinitionCompilesIsReadInIt() =
+        assertFmt("bare.ex:8") { "end\n\ndefmodule Bare do\n  require EEx\n  def fmt(item), do: {item}\n  ${functionFrom(it)}" }
+
+    fun testATemplateOnlyAModulesFirstDefinitionReadsHasItsAliases() {
+        demo() ?: return
+        repos().forEach(::held)
+        demoFile("lib/bare.eex", "<%= Repo.all() %>")
+        held(
+            demoFile(
+                "lib/bare.ex",
+                "defmodule Bare do\n  alias First.Repo\n  @digest File.read!(Path.expand(\"bare.eex\", __DIR__))\nend\n\n" +
+                    "defmodule Bare do\n  alias Second.Repo\nend\n",
+            )
+        )
+        caretIn("lib/bare.eex", "Repo.a<caret>ll()")
+
+        assertEquals("first.ex:2", goTo())
+    }
+
+    fun testRenameInATemplateAModulesFirstDefinitionCompilesRenamesItsFunction() {
+        demo() ?: return
+        demoFile("lib/bare.eex", "<%= fmt(1) %>")
+        val compiled = functionFrom("Path.expand(\"bare.eex\", __DIR__)")
+        val bare = demoFile(
+            "lib/bare.ex",
+            "defmodule Bare do\n  require EEx\n  def fmt(item), do: item\n  $compiled\nend\n\n" +
+                "defmodule Bare do\n  def other(item), do: {item}\nend\n",
+        )
+        val expected = bare.text.replace("fmt", "shown")
+        held(bare)
+        caretIn("lib/bare.eex", "f<caret>mt(1)")
+
+        myFixture.renameTargetAtCaret("shown")
+
+        assertEquals("<%= shown(1) %>\n$expected", psi("lib/bare.eex").text + psi("lib/bare.ex").text)
+    }
+
     /** `Mailer` is `Demo.Mailer` as the owner's `alias` has it, whose setting is in `config.exs`. */
     fun testAConfigKeyNamedThroughTheOwnersAliasGoesToItsSetting() = assertGoesToTheMailersSetting("")
 

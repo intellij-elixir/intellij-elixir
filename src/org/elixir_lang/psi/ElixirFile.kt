@@ -105,11 +105,11 @@ class ElixirFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, Eli
     private fun ownerModular(): PsiElement? {
         if (!expanderPathOn() || DumbService.isDumb(project)) return null
         val owner = heldOwner() ?: return null
-        val file = owner.file ?: return null
+        val module = owner.compiledIn ?: return null
+        val file = module.file ?: return null
+        val modulars = NameIndex.modulars(project, GlobalSearchScope.fileScope(project, file), ModuleName.indexName(module.atom))
 
-        return NameIndex
-            .modulars(project, GlobalSearchScope.fileScope(project, file), ModuleName.indexName(owner.atom))
-            .singleOrNull()
+        return modulars.singleOrNull() ?: modulars.singleOrNull { it.textRange == owner.definedAt }
     }
 
     /**
@@ -117,11 +117,9 @@ class ElixirFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, Eli
      * it is kept until [ProjectModules.heldAnswers] moves; it names the file, not its PSI, which it would keep.
      */
     @RequiresReadLock
-    private fun heldOwner(): ProjectModules.CompiledIn? =
+    private fun heldOwner(): ProjectModules.TemplateOwner.Module? =
         HELD_OWNER.of(this) {
-            val owner = ExpanderWarmUp.getInstance(project).ownerHeld(this) as? ProjectModules.TemplateOwner.Module
-
-            Optional.ofNullable(owner?.compiledIn)
+            Optional.ofNullable(ExpanderWarmUp.getInstance(project).ownerHeld(this) as? ProjectModules.TemplateOwner.Module)
         }?.orElse(null)
 
     /**
@@ -222,7 +220,7 @@ class ElixirFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, Eli
     }
 
     companion object {
-        private val HELD_OWNER = HeldAnswer<Optional<ProjectModules.CompiledIn>>("org.elixir_lang.psi.ElixirFile.heldOwner")
+        private val HELD_OWNER = HeldAnswer<Optional<ProjectModules.TemplateOwner.Module>>("org.elixir_lang.psi.ElixirFile.heldOwner")
 
         /** For each type of template, the paths [conventionalPaths] gives a file of it in a directory. */
         private val CONVENTIONS: List<Pair<FileType, (VirtualFile, VirtualFile) -> List<String>>> = listOf(

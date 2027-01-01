@@ -294,6 +294,30 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         assertEquals("$NAME: $SHAPES_ROUTES", row(row))
     }
 
+    /** A template the first of a module's two definitions compiles, each with its own `@router`, offers the first one's routes. */
+    fun testATemplateOfAModuleDefinedTwice() {
+        demo() ?: return
+        val row = template("owner")
+        warm(ROWS[1])
+        val second = "defmodule Owner do\n  use Phoenix.VerifiedRoutes, endpoint: DemoWeb.Endpoint, router: DemoWeb.Router\nend\n"
+        held(demoFile("lib/owner.ex", ownerText("Owner", ROUTE_SHAPES_ROUTER, "owner/*") + "\n" + second))
+
+        assertEquals("$NAME: $SHAPES_ROUTES", row(row))
+    }
+
+    fun testATemplateTheFirstOfAModulesDefinitionsReadsOffersItsRoutes() {
+        demo() ?: return
+        val row = template("owner")
+        warm(ROWS[1])
+        val reads = listOf(ROUTE_SHAPES_ROUTER to "  @digest File.read!(Path.expand(\"owner/page.html.heex\", __DIR__))\n", "DemoWeb.Router" to "")
+        val definitions = reads.joinToString("\n") { (router, read) ->
+            "defmodule Owner do\n  use Phoenix.VerifiedRoutes, endpoint: DemoWeb.Endpoint, router: $router\n${read}end\n"
+        }
+        held(demoFile("lib/owner.ex", definitions))
+
+        assertEquals("$NAME: $SHAPES_ROUTES", row(row))
+    }
+
     /** The template was compiled, and its other names are read in that module's run. */
     fun testATemplateWhoseOwnersBodyRaisesBelowItOffersItsRoutes() {
         demo() ?: return

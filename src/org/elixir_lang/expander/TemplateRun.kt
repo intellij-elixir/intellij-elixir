@@ -311,7 +311,7 @@ internal class TemplateRun private constructor(
                 compiling.inputs,
                 indexed,
                 EnvIndex.Placed(compiled, null),
-                lazy { env.module?.let(indexed::resultOf) },
+                lazy { indexed.resultFor(template, module) },
                 readers.map { it.call }.distinct(),
                 holdsTemplate = readers.all { it.parser == FileReader.Parser.MACRO },
                 template = template,

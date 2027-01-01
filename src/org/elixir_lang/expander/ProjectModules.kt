@@ -391,6 +391,17 @@ internal class ProjectModules(private val project: Project) {
         fun resultAt(range: TextRange, env: Env = envs.at(range)): ExpansionResult? =
             env.module?.let { expansion.resultAt(it, range) }
 
+        /**
+         * [module]'s result where it last [compiles][FileReader.compiles] [template], or last reads it where nothing in it
+         * compiles it, as the file may define it more than once; else as [resultOf] gives it.
+         */
+        fun resultFor(template: VirtualFile, module: CompiledIn): ExpansionResult? {
+            val last = compilersOf(template).lastOrNull { it.module == module }
+                ?: fileReaders[template]?.lastOrNull { it.module == module }
+
+            return last?.let { resultAt(it.call, it.env) } ?: resultOf(module.atom)
+        }
+
         /** Each module whose body was running where the run read [file]. */
         fun modulesThatRead(file: VirtualFile): Set<CompiledIn> = fileReaders[file].orEmpty().mapTo(LinkedHashSet()) { it.module }
 
@@ -581,8 +592,14 @@ internal class ProjectModules(private val project: Project) {
         /**
          * @property router what the module, as its file's expansion under [inputs] compiled it, names in `@router`
          * @property compiledIn the module, `null` where the template may belong to more than one
+         * @property definedAt where [compiledIn]'s file defines it, as it may more than once; `null` where that isn't known
          */
-        class Module(val inputs: Inputs, val router: String?, val compiledIn: CompiledIn?) : TemplateOwner
+        class Module(
+            val inputs: Inputs,
+            val router: String?,
+            val compiledIn: CompiledIn?,
+            val definedAt: TextRange?,
+        ) : TemplateOwner
     }
 
     /** Module [atom], compiled from [file], `null` where its code came from no file, as from `Code.eval_string`. */
@@ -718,8 +735,9 @@ internal class ProjectModules(private val project: Project) {
             val compilers = indexed.compilersOf(read).mapTo(HashSet()) { it.module }
             // A run that no longer reads the template, as after an edit, names no owner of it.
             for (module in indexed.modulesThatRead(read)) {
+                val result = indexed.resultFor(read, module)
                 (if (module in compilers) compiling else reading) +=
-                    TemplateOwner.Module(inputs, indexed.resultOf(module.atom)?.let(::routerOf), module)
+                    TemplateOwner.Module(inputs, result?.let(::routerOf), module, result?.origin)
             }
         }
         if (compiling.isEmpty() && !confirmed) return HeldOwner(null, isConfirmed = false)
@@ -731,7 +749,8 @@ internal class ProjectModules(private val project: Project) {
         val first = owners.firstOrNull() ?: return TemplateOwner.None
         if (owners.any { it.router != first.router }) return TemplateOwner.None
 
-        return TemplateOwner.Module(first.inputs, first.router, owners.map { it.compiledIn }.distinct().singleOrNull())
+        // One module has an owner for each run that compiled it, as its own file's and that of a file requiring it.
+        return owners.distinctBy { it.compiledIn }.singleOrNull() ?: TemplateOwner.Module(first.inputs, first.router, compiledIn = null, definedAt = null)
     }
 
     /** The files whose stored runs read [read], each with the inputs [inputsOf] gives it, where it gives any. */
