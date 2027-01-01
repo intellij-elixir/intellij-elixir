@@ -173,6 +173,9 @@ object InspectAtom {
             else -> "unquote(${literal(atom)})"
         }
 
+    /** Whether [atom] can be a local call's name as it is written, without the `unquote(...)` that [localCall] puts round others. */
+    fun isLocalCallName(atom: String): Boolean = localCall(atom) == atom
+
     /** The name of a local capture, `&name/arity`, which writes an operator bare, apart from the `&` where it starts with one. */
     fun localCapture(atom: String): String =
         when {

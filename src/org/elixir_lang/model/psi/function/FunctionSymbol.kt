@@ -397,7 +397,7 @@ class FunctionSymbol(
         fun nameRefusal(newName: String): String? =
             when {
                 newName.isEmpty() -> "A function name can't be empty"
-                InspectAtom.localCall(newName) == newName -> null
+                InspectAtom.isLocalCallName(newName) -> null
                 else -> "$newName is not a function name"
             }
 
