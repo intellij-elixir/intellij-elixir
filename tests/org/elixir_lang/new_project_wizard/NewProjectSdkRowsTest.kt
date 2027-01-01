@@ -1,6 +1,5 @@
 package org.elixir_lang.new_project_wizard
 
-import com.intellij.ide.JavaUiBundle
 import com.intellij.ide.util.projectWizard.WizardContext
 import com.intellij.ide.wizard.NewProjectWizardBaseStep
 import com.intellij.ide.wizard.RootNewProjectWizardStep
@@ -114,7 +113,7 @@ class NewProjectSdkRowsTest : PlatformTestCase() {
     fun testCreateIsRefusedWithNoSdkOnTheRowsThatHoldNone() {
         wizard()
 
-        val noSdk = JavaUiBundle.message("title.no.jdk.specified")
+        val noSdk = "An Elixir SDK must be chosen."
         assertEquals(listOf(noSdk), validate())
         assertEquals(listOf(noSdk, noSdk), rows.rows.map { popupMessage(it.combo) })
     }
@@ -142,7 +141,7 @@ class NewProjectSdkRowsTest : PlatformTestCase() {
 
         base.path = folder()
 
-        val noSdk = JavaUiBundle.message("title.no.jdk.specified")
+        val noSdk = "An Elixir SDK must be chosen."
         assertEquals("what each row lacks now", listOf(noSdk, noSdk), rows.rows.map { popupMessage(it.combo) })
     }
 

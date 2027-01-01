@@ -50,8 +50,7 @@ private fun homeMessage(label: String, name: String, home: String?, distribution
 
 /**
  * Whether the Elixir SDK [sdk] works, the Erlang SDK's home checked before its own, its Erlang SDK looked up in
- * [sdkModel] first when there is one. Kept apart from [pickRefusal], whose no-SDK text is the Java plugin's, so the
- * chooser reaches no Java class on the small IDEs.
+ * [sdkModel] first when there is one.
  */
 internal fun pairing(sdk: Sdk, sdkModel: SdkModel? = null): Pairing {
     val erlang = when (val result = ErlangSdkResolver.getInstance().resolveErlangSdkResult(sdk, sdkModel)) {

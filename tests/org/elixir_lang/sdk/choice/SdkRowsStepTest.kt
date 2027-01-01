@@ -1,6 +1,5 @@
 package org.elixir_lang.sdk.choice
 
-import com.intellij.ide.JavaUiBundle
 import com.intellij.ide.util.projectWizard.WizardContext
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.WriteAction
@@ -1229,7 +1228,7 @@ class SdkRowsStepTest : HeavyTestCase() {
     }
 
     private companion object {
-        val NO_SDK: String = JavaUiBundle.message("title.no.jdk.specified")
+        const val NO_SDK = "An Elixir SDK must be chosen."
         const val UNPAIRED = "Internal Erlang SDK is not configured. Set it before picking this Elixir SDK."
     }
 }
