@@ -1,9 +1,17 @@
 package org.elixir_lang.code_insight.completion
 
 import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.vfs.VfsUtil
 import org.elixir_lang.code_insight.completeCandidateAtCaret
+import org.elixir_lang.declaration.DefinedStruct
 import org.elixir_lang.declaration.ExpanderSettingTestCase
+import org.elixir_lang.declaration.Feature
+import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.documentation.quickDocumentationOf
+import org.elixir_lang.expander.ExpanderSourceRows.read
+import org.elixir_lang.expander.ProjectModules
+import org.elixir_lang.expander.psiLetGo
+import org.elixir_lang.junit.onPooledThread
 
 /**
  * What completion offers at a struct's name typed after `%` before its `{`, as IEx's `expand_structs` offers it: the
@@ -316,6 +324,33 @@ class StructNameBeforeBraceCompletionTest : ExpanderSettingTestCase() {
         myFixture.addFileToProject("lib/shop/stock/crate.ex", "defmodule Shop.Stock.Crate do\n  if ${notKnown(":ok")} == :ok do\n    defstruct [:a]\n  end\nend\n")
 
         assertContainsElements(offeredInStock(), "Crate")
+    }
+
+    fun testASecondListExpandsNoOtherFileAgainWithTheExpanderOn() = withTheExpanderOn {
+        val worker = myFixture.addFileToProject("lib/shop/stock/worker.ex", "defmodule Shop.Stock.Worker do\n  def run, do: :ok\nend\n").virtualFile
+        offeredInStock()
+        val files = listOf("item.ex", "bin.ex").map { worker.parent.findChild(it)!! } + worker
+        for (file in files) assertTrue("${file.name} has no PSI", psiLetGo(project, file))
+
+        val caret = myFixture.file.findElementAt(myFixture.caretOffset - 1)!!
+        // [ProjectModules.runs] sees only what its own thread runs, and completion runs on another.
+        val (answers, runs) = onPooledThread {
+            ProjectModules.getInstance(project).runs {
+                read { listOf("Item", "Bin", "Worker").map { sourceFor(Feature.COMPLETION).definedStruct("Elixir.Shop.Stock.$it", caret) } }
+            }
+        }
+
+        assertEquals(listOf(true, true, false), answers.map { it is DefinedStruct.Struct })
+        assertEmpty(runs)
+    }
+
+    fun testAfterAnEditThatGivesAModuleAStructTheNextListHasItWithTheExpanderOn() = withTheExpanderOn {
+        val worker = myFixture.addFileToProject("lib/shop/stock/worker.ex", "defmodule Shop.Stock.Worker do\n  def run, do: :ok\nend\n").virtualFile
+        assertDoesntContain(offeredInStock(), "Worker")
+
+        WriteAction.runAndWait<Throwable> { VfsUtil.saveText(worker, "defmodule Shop.Stock.Worker do\n  defstruct [:job]\nend\n") }
+
+        assertContainsElements(myFixture.shownLookupStrings(), "Worker")
     }
 
     /** What is offered under `Shop.Stock`, where two modules have a struct. */

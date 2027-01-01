@@ -1701,7 +1701,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * loaded, the struct [heldStruct] gives.
      */
     private fun definedStruct(at: At, module: String): DefinedStruct {
-        val located = at.locate(module)
+        val located = at.locateKept(module)
         val loaded = loadedCopy<ModuleStruct?>(
             at,
             located,
@@ -2333,8 +2333,14 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
          * [Uncertain.MODULE] gap.
          */
         @RequiresReadLock
-        fun locate(module: String): ProjectModules.Located =
-            reads.locate(file, module, inputs) ?: ProjectModules.Located.Unknown.also { gap(Uncertain.MODULE) }
+        fun locate(module: String): ProjectModules.Located = located(reads.locate(file, module, inputs))
+
+        /** [locate], a computed expansion kept for later asks. */
+        @RequiresReadLock
+        fun locateKept(module: String): ProjectModules.Located = located(reads.locateKept(file, module, inputs))
+
+        private fun located(held: ProjectModules.Located?): ProjectModules.Located =
+            held ?: ProjectModules.Located.Unknown.also { gap(Uncertain.MODULE) }
 
         /** Each of [several]'s copies of [module], as [locate] finds one; one [reads] finds not held yet is a [Uncertain.MODULE] gap. */
         @RequiresReadLock
@@ -3746,6 +3752,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         /** Where [atom] is for [asker]; `null` where it isn't held yet. */
         fun locate(asker: ElixirFile, atom: String, inputs: ProjectModules.Inputs): ProjectModules.Located?
 
+        /** [locate], each expansion it computes kept apart from its file's PSI, which the IDE lets go between two lists. */
+        fun locateKept(asker: ElixirFile, atom: String, inputs: ProjectModules.Inputs): ProjectModules.Located? =
+            locate(asker, atom, inputs)
+
         /** Each of [several]'s copies of [atom] for [asker], `null` for one not held yet. */
         fun locateEach(
             asker: ElixirFile,
@@ -3774,6 +3784,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private object Computing : Reads {
         override fun locate(asker: ElixirFile, atom: String, inputs: ProjectModules.Inputs): ProjectModules.Located =
             ProjectModules.getInstance(asker.project).locate(asker, atom, inputs)
+
+        override fun locateKept(asker: ElixirFile, atom: String, inputs: ProjectModules.Inputs): ProjectModules.Located =
+            ProjectModules.getInstance(asker.project).locateKept(asker, atom, inputs)
 
         override fun locateEach(
             asker: ElixirFile,
