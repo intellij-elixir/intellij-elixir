@@ -441,6 +441,9 @@
 
 ### Bug Fixes
 
+- [#5304](https://github.com/intellij-elixir/intellij-elixir/pull/5304) [@sh41](https://github.com/sh41)
+  - **IntelliJ IDEA's Mix import asks for an Elixir SDK for each top-level Mix project, after you choose which ones to import, and leaves alone those that already have a module.** Refs [#5196](https://github.com/intellij-elixir/intellij-elixir/issues/5196).
+  - **To add Elixir to a Java module whose folder holds a Mix project, import that folder with File > New > Module from Existing Sources.**
 - [#5303](https://github.com/intellij-elixir/intellij-elixir/pull/5303) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, `<.show />` and `{show(%{})}` go to `show.html.heex` when `embed_templates` made the function from that file.** The call went to a macro inside Phoenix, and the tag nowhere.
   - **In a project you have just opened, a template finds the module that compiles it, so its calls, component tags and `~p` routes are its own module's.** A call could go to a function of the same name in any module, and `~p` offered no routes. This covers templates in a folder inside another under `templates/`. Fixes [#5279](https://github.com/intellij-elixir/intellij-elixir/issues/5279).
