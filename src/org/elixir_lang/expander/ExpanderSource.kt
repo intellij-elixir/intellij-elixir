@@ -500,7 +500,11 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val file = indexReadIn(element) ?: return emptyList()
         val indexed = indexed(file, name, remote, isOwn, wanted)
 
-        val reached = beside(null, emptyList(), indexed, name, arity, remote, everyClause = use is Use.Link)
+        val reached = beside(null, emptyList(), indexed, name, arity, remote, everyClause = use is Use.Link).let {
+            // A `@spec` and a link name a definition, and call nothing.
+            if (remote || use !is Use.OfCall && use !is Use.Tag) it
+            else specialFormLeaves(it, element, name, arity, ElixirLanguageLevelResolver.languageLevelFor(file))
+        }
 
         return ownFirst(reached, isOwn).mapNotNull { found(it, use, null) }
     }
@@ -706,7 +710,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     /**
      * What a local call [use] of [name] with [arity] arguments reaches: its own module's, or where it is [quoted], those of
      * each module it is [placed] in; what the env there imports; the special forms; where nothing places its body, what
-     * that body writes; and where it [readsIndex], what [indexWanted] adds to those, of which it [takes] each.
+     * that body writes; and where it [readsIndex], what [indexWanted] adds to those, of which it [takes] each. Of these,
+     * only what [specialFormLeaves].
      */
     private fun unqualified(
         at: At,
@@ -736,8 +741,42 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             }
         }
 
-        return ownFirst(reached, isOwn)
+        return ownFirst(specialFormLeaves(reached, use, name, arity, at.inputs.level), isOwn)
     }
+
+    /**
+     * [reached] by [use], a local call of [name] with [arity] arguments, less what takes them only where the call is a
+     * special form: Elixir reads that before anything a module defines or imports. What takes another count stays, for a
+     * call still being typed. A definition's own head is no call, so nothing leaves there.
+     */
+    private fun specialFormLeaves(
+        reached: List<Reached>,
+        use: PsiElement,
+        name: String?,
+        arity: ArityInterval,
+        level: ElixirLanguageLevel,
+    ): List<Reached> {
+        // A head is written with its guard, and its use is without.
+        if (name == null || reached.any { it.defined.written?.let(CallDefinitionHead::strip) == use }) return reached
+
+        return reached.filterNot {
+            val shared = it.calledArity.arityInterval()?.intersect(arity) ?: arity
+
+            it.takes(arity) && hiddenBySpecialForm(it.defined, name, shared, level)
+        }
+    }
+
+    /** Whether no local call of [name] with [arity] arguments runs [defined], as each is a special form instead. */
+    private fun hiddenBySpecialForm(defined: Defined, name: String, arity: ArityInterval, level: ElixirLanguageLevel): Boolean =
+        specialForm(name, arity, level) && defined.module != Module.indexName(SPECIAL_FORMS)
+
+    /** [defined] less each that no local call runs, whatever it is given ([hiddenBySpecialForm]). */
+    private fun calledLocally(defined: List<Defined>, level: ElixirLanguageLevel): List<Defined> =
+        defined.filterNot {
+            val arity = it.declaration.arity.arityInterval()
+
+            arity != null && hiddenBySpecialForm(it, it.declaration.name, arity, level)
+        }
 
     /** What the body around [use] writes of [name] ([ownBodyDefined]); a definition's own head is no call of it. */
     private fun inBody(use: PsiElement, name: String?, arity: ArityInterval, remote: Boolean): List<Reached> =
@@ -1288,8 +1327,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val file = indexReadIn(use) ?: return emptyList()
         val isOwn = inModuleOf(use)
         val unqualified = UNQUALIFIED_MODULES.map(Module::indexName)
-        val (inScope, others) = indexedByPrefix(file, prefix, isOwn, { true }, emptyList())
-            .filter(takes)
+        val indexed = indexedByPrefix(file, prefix, isOwn, { true }, emptyList()).filter(takes)
+        val (inScope, others) = calledLocally(indexed, ElixirLanguageLevelResolver.languageLevelFor(file))
             .partition { it.module in unqualified }
 
         return inScope.map { visible(it, null) } + offeredOnce(others, inScope, isOwn)
@@ -1458,7 +1497,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         // Quoted code sees what each module it is injected into defines, as [called] reads it, and no index.
         val quoted = isQuoted(at, position)
         val placed = if (quoted) placementsAt(at, position) else emptyList()
-        val own = ownVisible(at, position, quoted, placed, called = true) { startsWithTyped(it, prefix, at.file) }
+        val own = calledLocally(
+            ownVisible(at, position, quoted, placed, called = true) { startsWithTyped(it, prefix, at.file) },
+            at.inputs.level,
+        )
         val isOwn = isOwn(at)
         val query = queryDefined(at, position, name = null, arity = null)
         val wanted = if (query.isEmpty()) indexWanted(at, isOwn, reachesOwn(at), quoted) else null
@@ -1473,7 +1515,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                 imported.mapTo(this, Imported::defined)
                 addAll(specialForms)
             }
-            offeredOnce(indexedByPrefix(at.file, prefix, isOwn, wanted, known).filter(takes), known, isOwn)
+            val byPrefix = indexedByPrefix(at.file, prefix, isOwn, wanted, known).filter(takes)
+            offeredOnce(calledLocally(byPrefix, at.inputs.level), known, isOwn)
         } else {
             emptyList()
         }
@@ -2550,6 +2593,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         /** The name the use reached it by: that of the delegation [through] which it did, else its own. */
         val usedName: String get() = through?.name ?: defined.declaration.name
 
+        /** The arity the use reached it at: that of the first delegation crossed, else its own. */
+        val calledArity: ArityKnowledge get() = heads.firstOrNull() ?: defined.declaration.arity
+
         /** A copy with its definition marked [uncertain] unless it already is. */
         fun marked(uncertain: Uncertain): Reached = copy(defined = defined.marked(uncertain))
 
@@ -2715,7 +2761,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      */
     private fun specialFormsDefined(at: At, name: String?): List<Defined> =
         ofModule(at, SPECIAL_FORMS, name).filter { it.declaration.capabilities.compileTime }.map { defined ->
-            val arity = specialFormArity(defined.declaration.name) { at.inputs.level } ?: return@map defined
+            val arity = specialFormCallArity(defined.declaration.name) { at.inputs.level } ?: return@map defined
 
             defined.copy(declaration = defined.declaration.copy(arity = arity))
         }

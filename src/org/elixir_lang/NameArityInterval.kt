@@ -4,7 +4,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ecto.query.API
 import org.elixir_lang.ecto.query.WindowAPI
-import org.elixir_lang.expander.specialFormArity
+import org.elixir_lang.expander.specialFormCallArity
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.arityInterval
@@ -22,7 +22,7 @@ data class NameArityInterval(val name: Name, val arityInterval: ArityInterval) {
             "fragment" -> API.name to API.arities(name)
             "over" -> WindowAPI.name to WindowAPI.arities(name)
             else -> KERNEL_SPECIAL_FORMS to
-                specialFormArity(name) { ElixirLanguageLevelResolver.languageLevelFor(definition) }?.arityInterval()
+                specialFormCallArity(name) { ElixirLanguageLevelResolver.languageLevelFor(definition) }?.arityInterval()
         }
 
         return if (arities != null && module() == owner) copy(arityInterval = arities) else this

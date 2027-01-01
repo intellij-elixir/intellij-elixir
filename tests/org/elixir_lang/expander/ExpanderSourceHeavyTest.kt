@@ -1563,6 +1563,229 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
         )
     }
 
+    /** Past a stop, a special form finds no other module's function of its name, as no `import` brings one in. */
+    fun testPastAStopASpecialFormFindsNoOtherModulesFunctionOfItsName() {
+        val (file) = files(
+            listOf(
+                """
+                defmodule Outer do
+                  def f do
+                    defmodule Inner do
+                      alias Foo
+                      def g, do: with(a <- 1, do: a)
+                      def h, do: alias(1, 2, 3)
+                    end
+                  end
+                end
+                """,
+                """
+                defmodule Odd do
+                  def unquote(:alias)(a), do: a
+                end
+                """,
+                """
+                defmodule Wide do
+                  def unquote(:alias)(a, b, c), do: {a, b, c}
+                end
+                """,
+            )
+        )
+        fun reached(call: String) =
+            candidates(file, call, call).lines().filter { " VALID " in it }.map { it.substringBefore(' ') }
+
+        assertEquals(listOf("Kernel.SpecialForms.alias/1..2"), reached("alias Foo"))
+        assertEquals(listOf("Kernel.SpecialForms.with/1+"), reached("with(a <- 1, do: a)"))
+        assertEquals(listOf("Wide.alias/3"), reached("alias(1, 2, 3)"))
+    }
+
+    /** `for` and `with` given no argument are calls of a function: `elixir_expand:expand/3` takes them with one or more. */
+    fun testAForAndAWithGivenNoArgumentFindTheModulesOwnFunctions() {
+        val file = file(
+            """
+            defmodule Own do
+              def for(), do: 1
+              def with(), do: 2
+              def f, do: for()
+              def g, do: with()
+            end
+            """
+        )
+
+        assertEquals(
+            listOf("Own.for/0", "Own.with/0"),
+            listOf("do: for()", "do: with()").flatMap { context ->
+                candidates(file, context, context.removePrefix("do: ")).lines().filter { " VALID " in it }.map { it.substringBefore(' ') }
+            },
+        )
+    }
+
+    /** Completion offers no function that a special form of its name and arity hides from every local call. */
+    fun testAFunctionASpecialFormHidesIsNotVisible() {
+        val (file) = files(
+            listOf(
+                """
+                defmodule Own do
+                  require M
+                  def unquote(:alias)(a), do: a
+                  def unquote(:alias)(a, b, c), do: {a, b, c}
+                  def unquote(:require)(a, b, c \\ 1), do: {a, b, c}
+                  def with(), do: 1
+                  def f, do: own(1)
+                  M.m()
+                  def g, do: past(1)
+                end
+                """,
+                """
+                defmodule M do
+                  defmacro m, do: $DECLINES
+                end
+                """,
+                """
+                defmodule Odd do
+                  def unquote(:import)(a), do: a
+                  def unquote(:quote)(a, b, c), do: {a, b, c}
+                end
+                """,
+            )
+        )
+        val names = setOf("alias", "require", "with", "import", "quote")
+        fun seen(call: String, prefix: String) =
+            read {
+                ExpanderSource.visible(CompletionPosition.OfCall(use(file, call, call).entrance, prefix))
+                    .filter { it.lookupName in names && it.element.containingFile.virtualFile.extension == "ex" }
+                    .distinctBy { it.element }
+            }.let(::renderVisible)
+        val own = "alias/3 line 4\nrequire/2..3 line 5\nwith/0 line 6"
+
+        assertEquals(own, seen("own(1)", ""))
+        assertEquals(own, seen("past(1)", "imp"))
+
+        ModuleRootModificationUtil.setModuleSdk(module, null)
+
+        assertEquals("alias/3 line 4", seen("own(1)", "ali"))
+        assertEquals("", seen("own(1)", "imp"))
+        assertEquals("quote/3 line 3", seen("own(1)", "quo"))
+    }
+
+    /** A splice gives any number of arguments: `with` is a special form at each, and `alias` isn't. */
+    fun testASplicedSpecialFormFindsOnlyFunctionsACallOfItsNameCanRun() {
+        val (file) = files(
+            listOf(
+                """
+                defmodule Spliced do
+                  require M
+                  args = [1, 2]
+                  M.m()
+                  def unquote(:alias)(a), do: a
+                  def f, do: alias(unquote_splicing(args), 3)
+                  def g, do: with(unquote_splicing(args), do: 1)
+                  def h, do: alias(unquote_splicing(args))
+                  def i, do: with(unquote_splicing(args))
+                end
+                """,
+                """
+                defmodule M do
+                  defmacro m, do: $DECLINES
+                end
+                """,
+                """
+                defmodule Odd do
+                  def unquote(:alias)(a, b), do: {a, b}
+                  def unquote(:alias)(a, b, c), do: {a, b, c}
+                  def unquote(:with)(a, b), do: {a, b}
+                end
+                """,
+            )
+        )
+        fun reached(call: String) = candidates(file, call, call).lines().map { it.substringBefore(' ') }
+
+        for (call in listOf("alias(unquote_splicing(args), 3)", "alias(unquote_splicing(args))")) {
+            assertContainsElements(reached(call), "Kernel.SpecialForms.alias/1..2", "Odd.alias/3")
+            assertDoesntContain(reached(call), "Spliced.alias/1", "Odd.alias/2", "Process.alias/1")
+        }
+        for (call in listOf("with(unquote_splicing(args), do: 1)", "with(unquote_splicing(args))")) {
+            assertEquals(listOf("Kernel.SpecialForms.with/1+"), reached(call))
+        }
+    }
+
+    /** A definition's head names what it defines, and calls nothing, so a special form's name doesn't hide it there. */
+    fun testAHeadNamedAsASpecialFormFindsItsOwnDefinition() {
+        val file = file(
+            """
+            defmodule T do
+              def with(a), do: a
+              def quote(a), do: a
+              def quote(a, b), do: {a, b}
+            end
+
+            defmodule D do
+              defdelegate with(a), to: T
+              defdelegate [quote(a), quote(a, b)], to: T
+            end
+
+            defmodule Q do
+              defmacro __using__(_) do
+                quote do
+                  defdelegate with(b), to: T
+                end
+              end
+            end
+
+            defmodule U do
+              use Q
+            end
+
+            defmodule G do
+              def with(g) when is_list(g), do: g
+            end
+
+            defmodule C do
+              def with(c), do: c
+              def go(x), do: with(x)
+            end
+            """
+        )
+        fun reached(anchor: String, call: String) =
+            candidates(file, anchor, call).lines().filter { " VALID " in it }.map { it.trim().substringBefore(' ') }
+        fun assertHeads() {
+            assertContainsElements(reached("with(a), do: a", "with(a)"), "T.with/1")
+            assertContainsElements(reached("with(g) when", "with(g)"), "G.with/1")
+            assertContainsElements(reached("with(a), to: T", "with(a)"), "D.with/1", "T.with/1")
+            assertContainsElements(reached("quote(a), quote(a, b)", "quote(a)"), "D.quote/1", "T.quote/1")
+            assertContainsElements(reached("quote(a, b)], to: T", "quote(a, b)"), "D.quote/2", "T.quote/2")
+        }
+
+        assertHeads()
+        assertContainsElements(reached("with(b), to: T", "with(b)"), "U.with/1", "T.with/1")
+        assertEquals(listOf("Kernel.SpecialForms.with/1+"), reached("with(x)", "with(x)"))
+
+        ModuleRootModificationUtil.setModuleSdk(module, null)
+
+        assertHeads()
+        assertEquals(emptyList<String>(), reached("with(x)", "with(x)"))
+    }
+
+    /** A module's own function of a special form's name and arity isn't what a call there runs. */
+    fun testASpecialFormFindsNoFunctionOfItsNameInItsOwnModule() {
+        val file = file(
+            """
+            defmodule Odd do
+              def unquote(:alias)(a), do: a
+              def unquote(:alias)(a, b, c), do: {a, b, c}
+              def g, do: alias(Foo)
+              def h, do: alias(1, 2, 3)
+            end
+            """
+        )
+        fun reached(call: String) =
+            candidates(file, call, call).lines().filter { " VALID " in it }.map { it.substringBefore(' ') }
+
+        assertEquals(listOf("Kernel.SpecialForms.alias/1..2"), reached("alias(Foo)"))
+        assertEquals(listOf("Odd.alias/3"), reached("alias(1, 2, 3)"))
+        // The call may still be being typed.
+        assertContainsElements(candidates(file, "alias(Foo)", "alias(Foo)").lines().map { it.substringBefore(' ') }, "Odd.alias/3")
+    }
+
     /**
      * A qualifier that is a macro call is not the receiver of a call the macro builds. In a module body an attribute is
      * read by `Module.__get_attribute__`, known only when the body runs, so it names no module, even one that defines
@@ -1668,11 +1891,11 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
             candidates(file, "quote do", "quote do\n      :y\n    end"),
         )
         assertEquals(
-            "Kernel.SpecialForms.for/0+ IMPLICIT_IMPORT VALID via []",
+            "Kernel.SpecialForms.for/1+ IMPLICIT_IMPORT VALID via []",
             candidates(file, "for(x <- [1], do: x)", "for(x <- [1], do: x)"),
         )
         assertEquals(
-            "Kernel.SpecialForms.with/0+ IMPLICIT_IMPORT VALID via []",
+            "Kernel.SpecialForms.with/1+ IMPLICIT_IMPORT VALID via []",
             candidates(file, "with({:ok, x} <- {:ok, 1}, do: x)", "with({:ok, x} <- {:ok, 1}, do: x)"),
         )
         assertEquals("Kernel.SpecialForms.super/0+ IMPLICIT_IMPORT VALID via []", candidates(file, "super(x)", "super(x)"))
