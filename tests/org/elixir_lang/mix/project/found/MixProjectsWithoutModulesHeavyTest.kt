@@ -246,7 +246,7 @@ class MixProjectsWithoutModulesHeavyTest : HeavyTestCase() {
         folder.opened { project ->
             runInEdtAndWait { WriteAction.run<Throwable> { ElixirSdkAssignment.assign(moduleNamed(project, "hub"), sdk) } }
 
-            answerOffer(project, ADD_MODULES)
+            answerOffer(project, CONFIGURE_CHILD_APP_MODULES)
 
             assertEquals(mapOf("hub" to listOf("."), "alpha" to listOf("apps/alpha")), folder.modules(project))
             assertEquals(ElixirSdkAssignment.Entry.Named(sdk.name), read { ElixirSdkAssignment.entry(moduleNamed(project, "alpha")) })
@@ -327,7 +327,7 @@ class MixProjectsWithoutModulesHeavyTest : HeavyTestCase() {
         folder.opened { project ->
             assertNames(project, listOf("beta"), without = listOf("alpha"))
 
-            answerOffer(project, ADD_MODULES)
+            answerOffer(project, CONFIGURE_CHILD_APP_MODULES)
 
             assertEquals(mapOf("hub" to listOf("."), "beta" to listOf("apps/beta")), folder.modules(project))
         }

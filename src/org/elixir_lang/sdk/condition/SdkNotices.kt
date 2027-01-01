@@ -20,6 +20,7 @@ import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
+import com.intellij.openapi.help.HelpManager
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
@@ -33,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.elixir_lang.action.refreshElixirSdks
+import org.elixir_lang.help.HelpTopic
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator.FolderMarkIssue
 import org.elixir_lang.mix.project.found.CreatedMixProjects
 import org.elixir_lang.mix.project.found.OfferAnswer
@@ -122,7 +124,8 @@ internal sealed class NoticeCause(val title: String, val doNotAskId: String = ti
  * An Elixir SDK warning's links refresh its [members]. An OTP mismatch's links open its cause's Elixir SDK, so it has
  * no [page]. A [title] and an HTML [body], already escaped, replace its cause's title and its [lines]. An Elixir SDK
  * not valid offers [use], the one working Elixir SDK, if there is one. A pin drift's link quiets [quiets]: the
- * differences it tells but what to install, and the own ones of the apps told as their root.
+ * differences it tells but what to install, and the own ones of the apps told as their root. The Mix projects
+ * [withoutModules] say which links that notice has.
  */
 internal data class Notice(
     val cause: NoticeCause,
@@ -136,6 +139,7 @@ internal data class Notice(
     val body: String? = null,
     val use: String? = null,
     val quiets: List<PinDifference> = emptyList(),
+    val withoutModules: MixProjectsWithoutModules = MixProjectsWithoutModules(),
     val type: NotificationType = NotificationType.WARNING,
 )
 
@@ -395,20 +399,40 @@ private fun projectStructureSuboptimal(answer: ProjectSdkAnswer): Notice? {
     )
 }
 
-/** The notice of the Mix projects with no module: how many, then their paths. */
+/** The notice of the Mix projects with no module: each umbrella's apps in its module, then the others. */
 private fun mixProjectsWithoutModules(answer: ProjectSdkAnswer): Notice? {
-    val (folders, paths) = answer.withoutModules
-    if (folders.isEmpty()) return null
-    val have = if (paths.size == 1) "has" else "have"
-    val lines = listOf("${paths.size} Mix ${StringUtil.pluralize("project", paths.size)} in this project $have no module:", paths.firstInSentence())
+    val without = answer.withoutModules
+    if (without.folders.isEmpty()) return null
 
     return Notice(
         NoticeCause.MixProjectsWithoutModules,
-        folders,
-        lines,
-        body = lines.joinToString("<br>", transform = StringUtil::escapeXmlEntities),
+        without.folders,
+        lines = emptyList(),
+        body = listOfNotNull(appsInTheirUmbrellas(without.inUmbrellas), othersWithoutModules(without)).joinToString("<br>"),
+        withoutModules = without,
         type = NotificationType.INFORMATION,
     )
+}
+
+/** What [umbrellas]' modules hold as plain folders, and why each is better a module, as HTML; null for none. */
+private fun appsInTheirUmbrellas(umbrellas: List<AppsWithoutModules>): String? {
+    fun code(name: String) = "<code>${StringUtil.escapeXmlEntities(name)}</code>"
+    if (umbrellas.isEmpty()) return null
+    val each = umbrellas.map { (umbrella, apps) ->
+        val are = if (apps.size == 1) "app %s is currently configured as a plain subfolder" else "apps %s are currently configured as plain subfolders"
+        "${code(umbrella)} is an umbrella app; its child ${are.format(apps.map(::code).firstInSentence())} in ${code(umbrella)}'s IDE module."
+    }
+    return (each + "For the most accurate code intelligence, we recommend that child apps are configured with their own IDE modules.").joinToString(" ")
+}
+
+/** The Mix projects [without] has outside its umbrellas, as HTML; null for none. */
+private fun othersWithoutModules(without: MixProjectsWithoutModules): String? {
+    val paths = without.paths
+    if (paths.isEmpty()) return null
+    val other = if (without.inUmbrellas.isEmpty()) "" else "other "
+    val have = if (paths.size == 1) "has" else "have"
+    return "${paths.size} ${other}Mix ${StringUtil.pluralize("project", paths.size)} in this project $have no module:<br>" +
+        StringUtil.escapeXmlEntities(paths.firstInSentence())
 }
 
 /** The latest analysis of what [project]'s tool managers pin, if any. */
@@ -445,9 +469,7 @@ internal fun linksOf(
         NoticeCause.UmbrellaSdksDiffer -> listOfNotNull(choose)
         NoticeCause.ElixirSdkWarning -> listOfNotNull(project?.let { refresh(it) { now().members.filterIsInstance<String>() } })
         NoticeCause.ProjectStructureSuboptimal -> project?.let { listOf(reconfigureNow(it), dontAskAgain(it, cause)) }.orEmpty()
-        NoticeCause.MixProjectsWithoutModules -> project?.let {
-            listOf(answerOffer(it, "Add modules", OfferAnswer.ADD_MODULES), answerOffer(it, "Leave as they are", OfferAnswer.LEAVE_AS_THEY_ARE))
-        }.orEmpty()
+        NoticeCause.MixProjectsWithoutModules -> project?.let { answersTo(it, notice.withoutModules) }.orEmpty()
         NoticeCause.ToolManager -> listOf(openModuleSdks())
         NoticeCause.PinDrift -> toolManager + listOfNotNull(choose, project?.let { dontWarn(it, notice.quiets) { now().quiets } })
         NoticeCause.ToolManagerConfigRefused, NoticeCause.ToolManagerConfigUnreadable ->
@@ -475,6 +497,13 @@ private fun reconfigureNow(project: Project) =
         }
         project.service<ProjectSdkConditions>().request()
     }
+
+/** The links that answer for [project]'s Mix projects [without] modules, and what an umbrella's are for where one is named. */
+private fun answersTo(project: Project, without: MixProjectsWithoutModules): List<SdkLink> = listOfNotNull(
+    answerOffer(project, if (without.paths.isEmpty()) "Configure child app modules" else "Add modules", OfferAnswer.ADD_MODULES),
+    answerOffer(project, "Leave as they are", OfferAnswer.LEAVE_AS_THEY_ARE),
+    SdkLink("Learn more") { HelpManager.getInstance().invokeHelp(HelpTopic.UMBRELLA_PROJECTS.id) }.takeIf { without.inUmbrellas.isNotEmpty() },
+)
 
 /** A link giving [answer] about [project]'s Mix projects with no module when clicked. */
 private fun answerOffer(project: Project, label: String, answer: OfferAnswer) =

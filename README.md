@@ -441,7 +441,12 @@ Code intelligence follows the module a file is in, so how an umbrella is set up 
 * **A module for each app.** Code in an app sees that app, the apps and dependencies its `mix.exs` declares, and what those declare in turn. Any other app or dependency in the umbrella is unresolved there, as it is when you run `mix` in the app's folder.
 * **One module for the whole umbrella.** Code in any app sees every app and every app's dependencies, whether or not its `mix.exs` declares them.
 
-To give an app its own module in IntelliJ IDEA, use File > New > Module from Existing Sources... and pick the app's folder.
+When you open a project in which umbrella apps have no module of their own, a notification offers two answers:
+
+* **Configure child app modules** makes a module for each of those apps. It is called **Add modules** when the project also has other Mix projects with no module, and makes theirs too.
+* **Leave as they are** keeps them as folders, and doesn't ask about them again.
+
+Later, to give an app its own module in IntelliJ IDEA, use File > New > Module from Existing Sources... and pick the app's folder.
 
 Declare every umbrella app and dependency that an app uses in that app's own `mix.exs`. What Mix does with one that isn't declared depends on where you run `mix`, and on the Elixir version:
 

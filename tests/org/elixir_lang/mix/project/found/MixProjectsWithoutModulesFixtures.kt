@@ -20,6 +20,7 @@ import org.elixir_lang.sdk.condition.click
 import java.nio.file.Path
 
 internal const val ADD_MODULES = "Add modules"
+internal const val CONFIGURE_CHILD_APP_MODULES = "Configure child app modules"
 internal const val LEAVE_AS_THEY_ARE = "Leave as they are"
 
 /** A Java module `web` an earlier version gave the Elixir facet, with the Mix projects `web_elixir` and `admin` in it, below [parent]. */
