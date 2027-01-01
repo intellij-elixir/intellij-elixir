@@ -123,6 +123,19 @@ class VariableDeclarationTest : PlatformTestCase() {
     fun testANameInParenthesesAsAKeyWithNoValueYetIsNotADeclaration() =
         assertDeclarations("def f(k, %{(k) => }), do: 1", "k")
 
+    fun testANameInABracketAsAKeyWithNoValueYetIsNotADeclaration() {
+        for (map in listOf("%{{k, 1} => }", "%{[k] => }", "%{a: 1 (k) => }")) {
+            assertDeclarations("def f(k, $map), do: k", "k")
+            assertResolves("def f(k, $map), do: <caret>k", "k, %")
+        }
+    }
+
+    fun testAMatchInABracketAsAKeyWithNoValueYetDeclares() {
+        assertDeclarations("def f(%{{k = w, 1} => }), do: 1", "k", "w")
+        assertDeclarations("def f(%{[k = w] => }), do: 1", "k", "w")
+        assertResolves("def f do\nm = %{{k = g(), 1} => }\n{m, <caret>k}\nend", "k = g")
+    }
+
     fun testAMatchInAKeyDeclares() = assertDeclarations("def f(%{(k = w) => v}), do: 1", "k", "w", "v")
 
     fun testANameInAKeyResolvesToTheParameter() = assertResolves("def f(k, %{<caret>k => v}), do: v", "k, %")
