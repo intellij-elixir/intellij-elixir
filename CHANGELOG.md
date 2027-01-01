@@ -441,6 +441,13 @@
 
 ### Bug Fixes
 
+- [#5312](https://github.com/intellij-elixir/intellij-elixir/pull/5312) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, one config value the plugin can't work out, such as `Base.decode64!(System.get_env("KEY"))`, no longer leaves most of a project's modules unread.** The same goes for such a call in a module. Refs [#5290](https://github.com/intellij-elixir/intellij-elixir/issues/5290).
+  - **With "Run the expander" on, an empty config file, or one of only comments or modules, is read.** Refs [#5290](https://github.com/intellij-elixir/intellij-elixir/issues/5290).
+  - **With "Run the expander" on, other files see the fields of a struct whose module keeps a regex in an attribute, on Elixir 1.19 and later with OTP 28.1 and later.** Refs [#5290](https://github.com/intellij-elixir/intellij-elixir/issues/5290).
+  - **With "Run the expander" on, a project whose config file can't be found or read no longer has values shown that the config may change.** Refs [#5290](https://github.com/intellij-elixir/intellij-elixir/issues/5290).
+  - **With "Run the expander" on, a config where one arm of a `case` or `if` gives `&:erlang.error/1`, `&:erlang.throw/1` or `&:erlang.exit/1` no longer shows the other arm's value alone.** Refs [#5290](https://github.com/intellij-elixir/intellij-elixir/issues/5290).
+  - **With "Run the expander" on, code that walks a text is read faster on Elixir 1.11 and 1.12.** Refs [#5290](https://github.com/intellij-elixir/intellij-elixir/issues/5290).
 - [#5304](https://github.com/intellij-elixir/intellij-elixir/pull/5304) [@sh41](https://github.com/sh41)
   - **IntelliJ IDEA's Mix import asks for an Elixir SDK for each top-level Mix project, after you choose which ones to import, and leaves alone those that already have a module.** Refs [#5196](https://github.com/intellij-elixir/intellij-elixir/issues/5196).
   - **To add Elixir to a Java module whose folder holds a Mix project, import that folder with File > New > Module from Existing Sources.**
