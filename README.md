@@ -2346,6 +2346,8 @@ Any file with `.heex` as the final extension will be treated as [HEEx](https://h
 
 HEEx's special attributes (`:let`, `:if`, `:for`, `:key`, `:type`) and `phx-*` bindings are recognized on HTML tags, and `<:slot>` tags are not validated as HTML elements.
 
+Completion offers the slots a component declares after `<:`, the attributes that it or a slot declares on its tag, with HTML's own where it has a `:global` one, and, between an attribute's quotes, the strings its `values:` or `examples:` list. Go To Declaration on an attribute or a slot goes to the `attr` or `slot` that declares it, Quick Docs shows what that declares, and Find Usages on either finds the tags that use it. A component's Quick Docs lists the attributes and slots it declares. Component tags and slot tags have colors of their own, under **HEEx** in **Settings | Editor | Color Scheme | Elixir**.
+
 #### IntelliLang Plugin Requirement
 
 Injecting a language into a sigil, such as HEEx into `~H`, depends on the [IntelliLang](https://plugins.jetbrains.com/plugin/13374-intellilang) plugin, which comes bundled with both IntelliJ Community/Ultimate, and other IDEs.
