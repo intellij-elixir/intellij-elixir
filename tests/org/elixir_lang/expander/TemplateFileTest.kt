@@ -23,7 +23,9 @@ import org.elixir_lang.lowering.LoweringCounters
 import org.elixir_lang.model.psi.config.ConfigIndexing
 import org.elixir_lang.model.psi.words.TemplateSpellings
 import org.elixir_lang.psi.Sigil
+import org.elixir_lang.psi.Using
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.decompiles
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -269,19 +271,18 @@ class TemplateFileTest : DemoTemplateTestCase() {
     /** Each template's unsaved text, which names a module, is indexed while the expander reads the index. */
     fun testARenameThatEditsTwoTemplatesEnds() {
         demo() ?: return
-        demoFile("lib/page/other.html.heex", "<p>{String.trim(fmt(2))}</p>")
-        page("<p>{String.trim(fmt(1))}</p>", after = FMT)
-        caretIn(Form.EMBEDDED.owner, "def f<caret>mt(")
-        assertEnds {
-            listOf(Form.EMBEDDED.owner, Form.EMBEDDED.template, "lib/page/other.html.heex")
-                .forEach { insertALineAbove(psi(it)) }
-            myFixture.renameTargetAtCaret("shown")
-        }
+        renamedInTwoTemplates()
 
         assertEquals(
             listOf("<p>{String.trim(shown(1))}</p>", "<p>{String.trim(shown(2))}</p>"),
-            listOf(Form.EMBEDDED.template, "lib/page/other.html.heex").map { psi(it).text.trim() },
+            listOf(Form.EMBEDDED.template, OTHER_TEMPLATE).map { psi(it).text.trim() },
         )
+    }
+
+    fun testARenameDecompilesNothingToFollowAUse() {
+        demo() ?: return
+
+        assertEquals(emptyList<String>(), decompiles(Using::class.java) { renamedInTwoTemplates() }.map { it.name })
     }
 
     fun testIndexingATemplateRunsNothing() = assertIndexingRunsNothing(ConfigIndexing.NAME, "<%= String.trim(\"a\") %>")
@@ -462,6 +463,17 @@ class TemplateFileTest : DemoTemplateTestCase() {
         val runs = ProjectModules.getInstance(project).runs { FileBasedIndex.getInstance().getAllKeys(index, project) }.second
 
         assertEquals(emptyList<String>(), runs)
+    }
+
+    /** `fmt/1`, which two templates with unsaved text call, renamed to `shown`. */
+    private fun renamedInTwoTemplates() {
+        demoFile(OTHER_TEMPLATE, "<p>{String.trim(fmt(2))}</p>")
+        page("<p>{String.trim(fmt(1))}</p>", after = FMT)
+        caretIn(Form.EMBEDDED.owner, "def f<caret>mt(")
+        assertEnds {
+            listOf(Form.EMBEDDED.owner, Form.EMBEDDED.template, OTHER_TEMPLATE).forEach { insertALineAbove(psi(it)) }
+            myFixture.renameTargetAtCaret("shown")
+        }
     }
 
     /** [block] ends by itself. Past the limit the expander's threads are interrupted, as only that ends a hang in the index. */
@@ -716,6 +728,7 @@ class TemplateFileTest : DemoTemplateTestCase() {
 
     private companion object {
         const val FMT = "def fmt(item), do: item"
+        const val OTHER_TEMPLATE = "lib/page/other.html.heex"
 
         /** A module that reads the text of [Form.EMBEDDED]'s template and compiles none of it. */
         const val DIGEST_OF_PAGE =

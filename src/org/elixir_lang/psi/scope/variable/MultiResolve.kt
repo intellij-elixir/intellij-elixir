@@ -18,6 +18,7 @@ import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.scope.MultiResolve.keepProcessing
 import org.elixir_lang.psi.scope.Variable
 import org.elixir_lang.psi.scope.VisitedElementSetResolveResult
+import org.elixir_lang.psi.scope.WalkProbe
 import org.elixir_lang.psi.stub.index.QuoteVariableName
 import org.elixir_lang.reference.Callable
 import org.jetbrains.annotations.Contract
@@ -123,6 +124,7 @@ class MultiResolve(private val name: String, private val incompleteCode: Boolean
             if (name == Callable.IGNORED) {
                 listOf(VisitedElementSetResolveResult(entrance, true, emptySet()))
             } else {
+                WalkProbe.count(WalkProbe.Counter.VARIABLE_WALK)
                 val resolveState = ResolveState.initial().put(ENTRANCE, entrance).putInitialVisitedElement(entrance)
 
                 resolveInScope(name, incompleteCode, entrance, resolveState)

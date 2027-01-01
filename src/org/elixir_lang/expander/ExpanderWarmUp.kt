@@ -16,6 +16,7 @@ import org.jetbrains.annotations.TestOnly
 import org.jetbrains.concurrency.CancellablePromise
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Future
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -191,6 +192,24 @@ internal class ExpanderWarmUp(private val project: Project) {
     /** Done once every warm-up and re-read queued before it has run. */
     @TestOnly
     fun drained(): Future<*> = executor.submit {}
+
+    /** Runs [block] with the warm-ups' thread kept from what waits, until it returns. */
+    @TestOnly
+    fun <T> busy(block: () -> T): T {
+        val taken = CountDownLatch(1)
+        val free = CountDownLatch(1)
+        executor.execute {
+            taken.countDown()
+            free.await()
+        }
+        taken.await()
+
+        return try {
+            block()
+        } finally {
+            free.countDown()
+        }
+    }
 
     /** Runs [block] with each warm-up it starts left to the background, as outside unit-test mode. */
     @TestOnly
