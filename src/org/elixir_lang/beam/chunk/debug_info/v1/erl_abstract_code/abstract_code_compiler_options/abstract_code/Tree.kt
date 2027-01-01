@@ -23,7 +23,6 @@ class Tree(model: TreeModel): JTree(model) {
     ): String =
         when (value) {
             is AbstractCodeCompileOptions -> value.inspectedModule ?: "?"
-            is Attribute -> value.name ?: "?"
             is Attributes -> "Attributes"
             is Clause -> value.head
             is Function -> "${value.name}/${value.arity}"

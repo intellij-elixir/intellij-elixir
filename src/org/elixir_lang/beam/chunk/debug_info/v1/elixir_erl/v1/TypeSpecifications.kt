@@ -41,10 +41,6 @@ class TypeSpecifications(
                 .let { Opaques(it) }
     }
 
-    operator fun get(index: Int) = typeSpecificationList[index]
-    fun indexOf(typeSpecification: TypeSpecification): Int = typeSpecificationList.indexOf(typeSpecification)
-    fun size() = typeSpecificationList.size
-
     fun isExported(name: String, arity: Int): Boolean =
         NameArity(name, arity) in attributes.exportTypeNameAritySet
 
