@@ -27,7 +27,7 @@ internal object LoadedModules {
             table.entries.filterValues { it.kind == kind }.keys.sortedWith(NAME_ARITY_ORDER)
         }
 
-        return when (loading(result)) {
+        return when (loading(result, result.definitionsKnown)) {
             Loading.UNREADABLE -> ModuleExports.Unreadable
             Loading.LOADED -> ModuleExports.Present(
                 named(DefinitionTable.Kind.DEF),
@@ -108,7 +108,7 @@ internal object LoadedModules {
 
     /** [result]'s module's struct as Elixir loads it once it compiles. */
     fun struct(result: ExpansionResult): ModuleStruct =
-        when (loading(result)) {
+        when (loading(result, result.structKnown)) {
             Loading.UNREADABLE -> ModuleStruct.Unreadable
             Loading.LOADED -> recorded(result.struct, result.table)
             Loading.ABSENT -> ModuleStruct.Absent
@@ -120,11 +120,14 @@ internal object LoadedModules {
 
     private enum class Loading { UNREADABLE, LOADED, ABSENT }
 
-    /** How [result]'s module loads, where the project compiles: an error from uncertain inputs is assumed not to raise. */
-    private fun loading(result: ExpansionResult): Loading =
+    /**
+     * How [result]'s module loads, where the project compiles and what is read of it is [known]: an error from uncertain
+     * inputs is assumed not to raise.
+     */
+    private fun loading(result: ExpansionResult, known: Boolean): Loading =
         when {
             result.ended.endsRun -> Loading.ABSENT
-            result.definitionsKnown -> Loading.LOADED
+            known -> Loading.LOADED
             else -> Loading.UNREADABLE
         }
 

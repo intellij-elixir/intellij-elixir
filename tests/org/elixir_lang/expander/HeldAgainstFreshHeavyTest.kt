@@ -307,7 +307,7 @@ class HeldAgainstFreshHeavyTest : HeavyTestCase() {
     private fun render(result: ExpansionResult): String =
         "${result.module} defs=${result.table.entries.keys.map { "$it" }.sorted()} consulted=${result.consulted.sorted()} " +
             "errors=${result.errors.size} struct=${result.struct?.let(::render)} certain=${result.certain} known=${result.definitionsKnown} " +
-            "nested=[${result.nested.joinToString { render(it) }}]"
+            "structKnown=${result.structKnown} nested=[${result.nested.joinToString { render(it) }}]"
 
     private fun render(located: ProjectModules.Located): String =
         when (located) {

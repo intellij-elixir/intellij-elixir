@@ -1,0 +1,582 @@
+Each row is a file: `=== <module> | <answer> | <Elixir's> | <what it is>`, then its code. `§v§` is `v` through code the expander doesn't follow.
+Elixir doesn't compile a file with a line ending `# error`; its word is for the file without that line. `--- second file` splits a row in two.
+The answer is `struct`, `exception`, `none` or `unknown`. Elixir's is also `not-none`, where "no struct" would be wrong, or `none-or-unknown`, where a struct would be.
+=== R01 | struct | struct | defstruct and nothing else
+defmodule R01 do
+  defstruct [:a]
+end
+=== R02 | exception | exception | defexception
+defmodule R02 do
+  defexception [:message]
+end
+=== R03 | none | none | no defstruct, all known
+defmodule R03 do
+  def f, do: 1
+end
+=== R04a | unknown | none-or-unknown | a function not followed, given the module, defines a function
+defmodule R04a.H do
+  def define(m) do
+    §:ok§
+    Module.eval_quoted(m, quote(do: def(g, do: 1)))
+  end
+end
+defmodule R04a do
+  R04a.H.define(__MODULE__)
+end
+=== R04b | unknown | none-or-unknown | a `use` not followed defines a function
+defmodule R04b.U do
+  defmacro __using__(_) do
+    §:ok§
+    quote(do: def(g, do: 1))
+  end
+end
+defmodule R04b do
+  use R04b.U
+end
+=== R04c | none | none | the expander doesn't follow code it can see isn't given the module
+defmodule R04c do
+  §:ok§
+  def g, do: 1
+end
+=== R05a | unknown | not-none | a function not followed, given the module, calls defstruct
+defmodule R05a.H do
+  def define(m) do
+    §:ok§
+    Module.eval_quoted(m, quote(do: defstruct([:a])))
+  end
+end
+defmodule R05a do
+  R05a.H.define(__MODULE__)
+end
+=== R05b | unknown | not-none | a `use` not followed calls defstruct
+defmodule R05b.U do
+  defmacro __using__(_) do
+    §:ok§
+    quote(do: defstruct([:a]))
+  end
+end
+defmodule R05b do
+  use R05b.U
+end
+=== R06a | unknown | struct | defstruct, then a stop in the body
+defmodule R06a.M do
+  defmacro m, do: §:ok§
+end
+defmodule R06a do
+  require R06a.M
+  defstruct [:a]
+  R06a.M.m()
+end
+=== R06b | unknown | struct | defstruct, then a stop in a function's body
+defmodule R06b.M do
+  defmacro m, do: §:ok§
+end
+defmodule R06b do
+  require R06b.M
+  defstruct [:a]
+  def g, do: R06b.M.m()
+end
+=== R07a | unknown | not-none | a stop in the body, then defstruct
+defmodule R07a.M do
+  defmacro m, do: §:ok§
+end
+defmodule R07a do
+  require R07a.M
+  R07a.M.m()
+  defstruct [:a]
+end
+=== R07b | unknown | not-none | a stop in a function's body, then defstruct
+defmodule R07b.M do
+  defmacro m, do: §:ok§
+end
+defmodule R07b do
+  require R07b.M
+  def g, do: R07b.M.m()
+  defstruct [:a]
+end
+=== R08 | unknown | not-none | a defstruct under `if` on a value not known
+defmodule R08 do
+  if §:ok§ == :ok do
+    defstruct [:a]
+  end
+end
+=== R09 | struct | struct | `use` of a macro that writes defstruct
+defmodule R09.U do
+  defmacro __using__(_), do: quote(do: defstruct([:a]))
+end
+defmodule R09 do
+  use R09.U
+end
+=== R10 | struct | struct | `use` that adds it in @before_compile
+defmodule R10.U do
+  defmacro __using__(_), do: quote(do: @before_compile(R10.U))
+  defmacro __before_compile__(_), do: quote(do: defstruct([:a]))
+end
+defmodule R10 do
+  use R10.U
+end
+=== R11 | none | none | @after_compile naming a module of the project, no defstruct
+defmodule R11.C do
+  def __after_compile__(_env, _bytecode), do: :ok
+end
+defmodule R11 do
+  @after_compile R11.C
+  def f, do: 1
+end
+=== R12 | unknown | not-none | __struct__/1 by hand
+defmodule R12 do
+  def __struct__(), do: %{__struct__: __MODULE__, a: nil}
+  def __struct__(kv), do: Enum.into(kv, __struct__())
+end
+=== R13 | unknown | not-none | %Nope{} in the body above the defstruct
+defmodule R13 do
+  _ = %R13.Nope{} # error
+  defstruct [:a]
+end
+=== R14 | unknown | not-none | %Nope{} in the body below the defstruct
+defmodule R14 do
+  defstruct [:a]
+  _ = %R14.Nope{} # error
+end
+=== R15 | unknown | not-none | a function whose body raises above the defstruct
+defmodule R15 do
+  def g, do: %R15.Nope{} # error
+  defstruct [:a]
+end
+=== R16 | unknown | not-none | a nested module that raises above the defstruct
+defmodule R16 do
+  defmodule In do
+    raise "x" # error
+  end
+  defstruct [:a]
+end
+=== R17 | struct | struct | a function whose body raises below the defstruct
+defmodule R17 do
+  defstruct [:a]
+  def g, do: %R17.Nope{} # error
+end
+=== R18 | struct | struct | a nested module that raises below the defstruct
+defmodule R18 do
+  defstruct [:a]
+  defmodule In do
+    raise "x" # error
+  end
+end
+=== R19 | struct | struct | raise in the body below the defstruct
+defmodule R19 do
+  defstruct [:a]
+  raise "x" # error
+end
+=== R20a | unknown | not-none | a name computed as :__struct__
+defmodule R20a do
+  name = :__struct__
+  def unquote(name)(), do: %{__struct__: __MODULE__, a: nil}
+  def unquote(name)(kv), do: Enum.into(kv, __struct__())
+end
+=== R20b | unknown | not-none | a name not known, which is :__struct__
+defmodule R20b do
+  name = §:__struct__§
+  def unquote(name)(kv), do: Enum.into(kv, %{__struct__: __MODULE__, a: nil})
+end
+=== R20c | unknown | not-none | a definition's name not known, under a function not run in order
+defmodule R20c do
+  for name <- §[:__struct__]§ do
+    def unquote(name)(kv), do: Enum.into(kv, %{__struct__: __MODULE__, a: nil})
+  end
+end
+=== R21 | unknown | not-none | a nested module gives the outer one a struct with Module.eval_quoted
+defmodule R21 do
+  defmodule In do
+    Module.eval_quoted(R21, quote(do: defstruct([:a])))
+  end
+end
+=== R22 | unknown | not-none | the same after a stop in the nested module
+defmodule R22.M do
+  defmacro m, do: §:ok§
+end
+defmodule R22 do
+  defmodule In do
+    require R22.M
+    R22.M.m()
+    Module.eval_quoted(R22, quote(do: defstruct([:a])))
+  end
+end
+=== R23 | unknown | none-or-unknown | a nested module that stops, no defstruct
+defmodule R23.M do
+  defmacro m, do: §:ok§
+end
+defmodule R23 do
+  defmodule In do
+    require R23.M
+    R23.M.m()
+    def f, do: 1
+  end
+end
+=== R24 | unknown | not-none | a macro in a function's body gives the module a struct
+defmodule R24.M do
+  defmacro give do
+    Module.eval_quoted(__CALLER__.module, quote(do: defstruct([:a])))
+    :ok
+  end
+end
+defmodule R24 do
+  require R24.M
+  def g, do: R24.M.give()
+end
+=== R25 | unknown | not-none | the same after a stop in that body
+defmodule R25.M do
+  defmacro m, do: §:ok§
+  defmacro give do
+    Module.eval_quoted(__CALLER__.module, quote(do: defstruct([:a])))
+    :ok
+  end
+end
+defmodule R25 do
+  require R25.M
+  def g do
+    R25.M.m()
+    R25.M.give()
+  end
+end
+=== R26 | unknown | none | a plain defstruct in a function's body
+defmodule R26 do
+  def f, do: defstruct([:a])
+end
+=== R27 | unknown | not-none | a function given __MODULE__ in a loop the expander doesn't follow writes it through its own function
+defmodule R27.H do
+  def all(m), do: for(_ <- §[1]§, do: write(m))
+  def write(m), do: Module.eval_quoted(m, quote(do: defstruct([:a])))
+end
+defmodule R27 do
+  R27.H.all(__MODULE__)
+end
+=== R28 | unknown | not-none | an @on_definition callback writes defstruct
+defmodule R28.C do
+  def __on_definition__(env, _kind, :f, _args, _guards, _body), do: Module.eval_quoted(env.module, quote(do: defstruct([:a])))
+  def __on_definition__(_env, _kind, _name, _args, _guards, _body), do: :ok
+end
+defmodule R28 do
+  @on_definition R28.C
+  def f, do: 1
+end
+=== R29 | struct | struct | a macro in a function's body sets an attribute and @before_compile writes defstruct when it is set
+defmodule R29.M do
+  defmacro mark do
+    Module.put_attribute(__CALLER__.module, :marked, true)
+    :ok
+  end
+  defmacro __before_compile__(env) do
+    if Module.get_attribute(env.module, :marked), do: quote(do: defstruct([:a]))
+  end
+end
+defmodule R29 do
+  require R29.M
+  @before_compile R29.M
+  def g, do: R29.M.mark()
+end
+=== R30 | struct | struct | defstruct Fields.all(), all/0 a literal list
+defmodule R30.Fields do
+  def all, do: [:a, :b]
+end
+defmodule R30 do
+  defstruct R30.Fields.all()
+end
+=== R31 | struct | struct | defstruct Fields.all(), all/0 with a variable and a call
+defmodule R31.Fields do
+  def all do
+    base = [:a]
+    Enum.concat(base, [:b])
+  end
+end
+defmodule R31 do
+  defstruct R31.Fields.all()
+end
+=== R32 | struct | struct | a macro above it in the file whose quote writes the defstruct
+defmodule R32.M do
+  defmacro fields(names), do: quote(do: defstruct(unquote(names)))
+end
+defmodule R32 do
+  require R32.M
+  R32.M.fields([:a])
+end
+=== R33 | unknown | unknown | two files defining the module
+defmodule R33 do
+  defstruct [:a]
+end
+--- second file
+defmodule R33 do
+  def f, do: 1
+end
+=== R34 | unknown | none-or-unknown | a function whose body raises, no defstruct
+defmodule R34 do
+  def f, do: 1
+  def g, do: %R34.Nope{} # error
+end
+=== R35 | unknown | none-or-unknown | a stop in a function's body, no defstruct
+defmodule R35.M do
+  defmacro m, do: §:ok§
+end
+defmodule R35 do
+  require R35.M
+  def g, do: R35.M.m()
+end
+=== R36 | none | none | a definition under `if` on a value not known, no defstruct
+defmodule R36 do
+  if §:ok§ == :ok do
+    def g, do: 1
+  end
+end
+=== R37 | unknown | not-none | a @before_compile callback not followed writes defstruct
+defmodule R37.C do
+  defmacro __before_compile__(_) do
+    §:ok§
+    quote(do: defstruct([:a]))
+  end
+end
+defmodule R37 do
+  @before_compile R37.C
+end
+=== R38 | none | none-or-unknown | an attribute that may have changed is read in a function's body, no defstruct
+defmodule R38 do
+  @x 1
+  if §:ok§ == :ok do
+    @x 2
+  end
+  def g, do: @x
+end
+=== R39 | unknown | not-none | a struct whose __struct__/1 is made overridable and written again
+defmodule R39 do
+  defstruct [:a]
+  defoverridable __struct__: 1
+  def __struct__(kv), do: super(kv)
+end
+=== R40 | unknown | not-none | a stop, then defstruct through Code.eval_quoted with the env in a variable
+defmodule R40 do
+  env = __ENV__
+  §:ok§
+  Code.eval_quoted(quote(do: defstruct([:a])), [], env)
+end
+=== R41 | unknown | not-none | @before_compile set under `if` on a value not known, whose callback writes defstruct
+defmodule R41.C do
+  defmacro __before_compile__(_), do: quote(do: defstruct([:a]))
+end
+defmodule R41 do
+  if §:ok§ == :ok do
+    @before_compile R41.C
+  end
+end
+=== R42 | unknown | not-none | an attribute set under `if` on a value not known, read by the @before_compile that writes defstruct
+defmodule R42.C do
+  defmacro __before_compile__(env) do
+    if Module.get_attribute(env.module, :marked), do: quote(do: defstruct([:a]))
+  end
+end
+defmodule R42 do
+  @before_compile R42.C
+  if §:ok§ == :ok do
+    @marked true
+  end
+end
+=== R43 | unknown | not-none | a function under `if` on a value not known, whose macro gives the module a struct
+defmodule R43.M do
+  defmacro give do
+    Module.eval_quoted(__CALLER__.module, quote(do: defstruct([:a])))
+    :ok
+  end
+end
+defmodule R43 do
+  require R43.M
+  if §:ok§ == :ok do
+    def g, do: R43.M.give()
+  end
+end
+=== R44 | unknown | not-none | a function that names the module itself, not given it, and writes its defstruct past code the expander doesn't follow
+defmodule R44.H do
+  def write do
+    §:ok§
+    Module.eval_quoted(R44, quote(do: defstruct([:a])))
+  end
+end
+defmodule R44 do
+  R44.H.write()
+end
+=== R45 | none | none | an attribute that may have changed is read by a definition, and a private function calls it, no defstruct
+defmodule R45 do
+  @limit 1
+  if §:ok§ == :ok do
+    @limit 2
+  end
+  def f(x) when x > @limit, do: g()
+  defp g, do: @limit
+end
+=== R46 | struct | struct | a defstruct whose module is given an @after_compile
+defmodule R46.C do
+  def __after_compile__(_env, _bytecode), do: :ok
+end
+defmodule R46 do
+  @after_compile R46.C
+  defstruct [:a]
+end
+=== R47 | unknown | struct | defstruct through Code.eval_quoted with the env in a variable, all followed
+defmodule R47 do
+  env = __ENV__
+  Code.eval_quoted(quote(do: defstruct([:a])), [], env)
+end
+=== R48 | unknown | struct | defstruct through Code.eval_quoted with __ENV__, all followed
+defmodule R48 do
+  Code.eval_quoted(quote(do: defstruct([:a])), [], __ENV__)
+end
+=== R49 | unknown | not-none | a stop, then defstruct through Code.eval_quoted with __ENV__
+defmodule R49 do
+  §:ok§
+  Code.eval_quoted(quote(do: defstruct([:a])), [], __ENV__)
+end
+=== R52 | unknown | not-none | defstruct in a rescue, of a call that raises on a value not known
+defmodule R52 do
+  try do
+    String.to_existing_atom("r52 " <> System.get_env("R52", "none"))
+  rescue
+    _ -> defstruct([:a])
+  end
+end
+=== R53 | unknown | none | a function defined through Code.eval_quoted with __ENV__, all followed, no defstruct
+defmodule R53 do
+  Code.eval_quoted(quote(do: def(g, do: 1)), [], __ENV__)
+end
+=== R54 | none | none | code that defines nothing through Code.eval_quoted with __ENV__
+defmodule R54 do
+  Code.eval_quoted(quote(do: 1 + 1), [], __ENV__)
+end
+=== R55 | unknown | not-none | defstruct through Code.eval_string with __ENV__
+defmodule R55 do
+  Code.eval_string("defstruct [:a]", [], __ENV__)
+end
+=== R56 | unknown | not-none | a function's body of the same file evaluates defstruct in the env it is given
+defmodule R56.H do
+  def define(env), do: Code.eval_quoted(quote(do: defstruct([:a])), [], env)
+end
+defmodule R56 do
+  R56.H.define(__ENV__)
+end
+=== R57 | unknown | struct | a struct of the same file whose module has an @after_compile, used in the body above the defstruct
+defmodule R57.C do
+  def __after_compile__(_, _), do: :ok
+end
+defmodule R57.S do
+  @after_compile R57.C
+  defstruct [:a]
+end
+defmodule R57 do
+  @one %R57.S{a: 1}
+  defstruct [:a, one: @one]
+end
+=== R58 | struct | struct | a struct of the same file whose module has an @after_compile, used in a function's body above the defstruct
+defmodule R58.C do
+  def __after_compile__(_, _), do: :ok
+end
+defmodule R58.S do
+  @after_compile R58.C
+  defstruct [:a]
+end
+defmodule R58 do
+  def f, do: %R58.S{a: 1}
+  defstruct [:a]
+end
+=== R59 | unknown | not-none | a struct of the same file made through Code.eval_quoted, used in a function's body above the defstruct
+defmodule R59.S do
+  Code.eval_quoted(quote(do: defstruct([:a])), [], __ENV__)
+end
+defmodule R59 do
+  def f, do: %R59.S{a: 1}
+  defstruct [:a]
+end
+=== R60 | unknown | not-none | a body whose code isn't known is a macro's call that gives the module a struct
+defmodule R60.M do
+  defmacro give do
+    Module.eval_quoted(__CALLER__.module, quote(do: defstruct([:a])))
+    :ok
+  end
+end
+defmodule R60 do
+  require R60.M
+  body = §quote(do: R60.M.give())§
+  def g, do: unquote(body)
+end
+=== R61 | unknown | none | a body holds a value that isn't known, no defstruct
+defmodule R61 do
+  value = §[1, 2]§
+  def g, do: unquote(Macro.escape(value))
+end
+=== R62 | struct | struct | a body holds a value that isn't known, below a defstruct
+defmodule R62 do
+  defstruct [:a]
+  value = §[1, 2]§
+  def g, do: unquote(Macro.escape(value))
+end
+=== R63 | unknown | not-none | a macro's output holds a function's body whose code isn't known, a macro's call that gives the module a struct
+defmodule R63.M do
+  defmacro give do
+    Module.eval_quoted(__CALLER__.module, quote(do: defstruct([:a])))
+    :ok
+  end
+  defmacro define do
+    body = §quote(do: R63.M.give())§
+    quote do
+      def g, do: unquote(body)
+    end
+  end
+end
+defmodule R63 do
+  require R63.M
+  R63.M.define()
+end
+=== R64 | unknown | not-none | a macro's output holds a statement whose code isn't known, a defstruct
+defmodule R64.M do
+  defmacro define do
+    code = §quote(do: defstruct([:a]))§
+    quote do
+      def g, do: 1
+      unquote(code)
+    end
+  end
+end
+defmodule R64 do
+  require R64.M
+  R64.M.define()
+end
+=== R65 | unknown | not-none | a stop in a body the last @before_compile defines, above a macro that gives the module a struct
+defmodule R65.M do
+  defmacro stop, do: §:ok§
+  defmacro give do
+    Module.eval_quoted(__CALLER__.module, quote(do: defstruct([:a])))
+    :ok
+  end
+  defmacro __before_compile__(_) do
+    quote do
+      def g do
+        R65.M.stop()
+        R65.M.give()
+      end
+    end
+  end
+end
+defmodule R65 do
+  require R65.M
+  @before_compile R65.M
+end
+=== R66 | unknown | not-none | a stop in a nested module's body, above code that gives the outer module a struct, in the last @before_compile
+defmodule R66.M do
+  defmacro stop, do: §:ok§
+  defmacro __before_compile__(env) do
+    quote do
+      defmodule Inner do
+        require R66.M
+        R66.M.stop()
+        Module.eval_quoted(unquote(env.module), quote(do: defstruct([:a])))
+      end
+    end
+  end
+end
+defmodule R66 do
+  @before_compile R66.M
+end

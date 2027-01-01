@@ -195,6 +195,7 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
             struct = held.struct ?: result.struct.takeIf { entries.keys.any(::buildsStruct) },
             definitionsKnown = false,
             ownDefinitionsKnown = false,
+            structKnown = false,
         )
     }
 
@@ -216,6 +217,7 @@ internal class LastComplete private constructor(private val file: VirtualFile, p
             certain = false,
             definitionsKnown = false,
             ownDefinitionsKnown = false,
+            structKnown = false,
             assumed = false,
             written = null,
         )

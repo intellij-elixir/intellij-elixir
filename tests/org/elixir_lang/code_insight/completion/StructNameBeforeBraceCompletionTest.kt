@@ -181,6 +181,37 @@ class StructNameBeforeBraceCompletionTest : ExpanderSettingTestCase() {
         assertDoesntContain(myFixture.shownLookupStrings(), "Plain")
     }
 
+    fun testModuleIsNotOfferedInAModuleCalledBackAfterItCompilesWithTheExpanderOn() = withTheExpanderOn {
+        myFixture.configureByText(
+            "plain.ex",
+            "defmodule Shop.Plain do\n  @after_compile __MODULE__\n\n  def __after_compile__(_env, _bytecode), do: :ok\n\n  def f, do: %_<caret>\nend\n"
+        )
+
+        assertDoesntContain(myFixture.shownLookupStrings(), "__MODULE__")
+    }
+
+    fun testAnotherModuleCalledBackAfterItCompilesIsNotOfferedWithNoStructWithTheExpanderOn() = withTheExpanderOn {
+        myFixture.addFileToProject("lib/shop/stock/hooks.ex", "defmodule Shop.Stock.Hooks do\n  def __after_compile__(_env, _bytecode), do: :ok\nend\n")
+        myFixture.addFileToProject("lib/shop/stock/worker.ex", "defmodule Shop.Stock.Worker do\n  @after_compile Shop.Stock.Hooks\n\n  def run, do: :ok\nend\n")
+
+        assertDoesntContain(offeredInStock(), "Worker")
+    }
+
+    fun testAnotherModuleWhoseStructWaitsOnAValueNotKnownIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        myFixture.addFileToProject("lib/shop/stock/crate.ex", "defmodule Shop.Stock.Crate do\n  if ${notKnown(":ok")} == :ok do\n    defstruct [:a]\n  end\nend\n")
+
+        assertContainsElements(offeredInStock(), "Crate")
+    }
+
+    /** What is offered under `Shop.Stock`, where two modules have a struct. */
+    private fun offeredInStock(): List<String> {
+        myFixture.addFileToProject("lib/shop/stock/item.ex", "defmodule Shop.Stock.Item do\n  defstruct [:sku]\nend\n")
+        myFixture.addFileToProject("lib/shop/stock/bin.ex", "defmodule Shop.Stock.Bin do\n  defstruct [:row]\nend\n")
+        configure("  def f, do: %Shop.Stock.<caret>")
+
+        return myFixture.shownLookupStrings().also { assertContainsElements(it, "Item", "Bin") }
+    }
+
     fun testLocalsAreOfferedInACallNamingAStruct() = onTheWalk(::assertLocalsAreOfferedInACallNamingAStruct)
 
     fun testLocalsAreOfferedInACallNamingAStructWithTheExpanderOn() =
@@ -316,5 +347,11 @@ class StructNameBeforeBraceCompletionTest : ExpanderSettingTestCase() {
 
     private fun configure(body: String) {
         myFixture.configureByText("caret.ex", "defmodule Caret do\n$body\nend\n")
+    }
+
+    private companion object {
+        /** [value], which the expander doesn't know. */
+        fun notKnown(value: String) =
+            "(send(self(), :decline); receive(do: (:decline -> $value; x -> x), after: (0 -> $value)))"
     }
 }

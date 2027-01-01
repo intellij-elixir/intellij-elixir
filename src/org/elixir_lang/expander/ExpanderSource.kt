@@ -1706,7 +1706,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             at,
             located,
             { at.holder.struct(at.file, module, at.inputs) },
-            LoadedModules::struct
+            LoadedModules::struct,
+            ExpansionResult::structKnown,
         )
 
         return definedStruct(
@@ -1761,17 +1762,18 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * What is read of the copy of a module, [located] as [At.locate] finds it, that Elixir loads for [at]'s file: a
-     * `.beam`'s by [compiled], a source module's by [source] from its expansion where that is known and [at] has no
-     * gap; `null` where that copy is not one module.
+     * `.beam`'s by [compiled], a source module's by [source] from its expansion where that is known, as [sourceKnown]
+     * reads it, and [at] has no gap; `null` where that copy is not one module.
      */
     private fun <T> loadedCopy(
         at: At,
         located: ProjectModules.Located,
         compiled: (ProjectModules.Located.Compiled) -> T,
         source: (ExpansionResult) -> T,
+        sourceKnown: (ExpansionResult) -> Boolean = ExpansionResult::definitionsKnown,
     ): T? = when (located) {
         is ProjectModules.Located.Compiled -> compiled(located)
-        is ProjectModules.Located.Source -> known(at, located.result)?.takeIf { at.gaps.isEmpty() }?.let(source)
+        is ProjectModules.Located.Source -> known(at, located.result, sourceKnown)?.takeIf { at.gaps.isEmpty() }?.let(source)
         ProjectModules.Located.None,
         ProjectModules.Located.Assumed,
         ProjectModules.Located.Unknown,

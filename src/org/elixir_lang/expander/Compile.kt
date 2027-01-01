@@ -181,6 +181,9 @@ internal class Compiling(
      */
     var stoppedWithin = false
 
+    /** Whether a definition's body holds code whose value isn't known ([Unquoted.bodyUnknown]), so a macro in it wasn't run. */
+    var bodyUnknown = false
+
     /**
      * Whether the module raised in a check Elixir makes once `fetch_definitions` has stored every definition: all but
      * the bodiless heads', which raise while it stores them.
@@ -1837,6 +1840,7 @@ private fun compile(
             emptyList(), emptySet(), emptyList(), AttributeLog.EMPTY, null, certain = false,
             definitionsKnown = false,
             ownDefinitionsKnown = false,
+            structKnown = false,
             assumed = false,
             written = compiling.written,
         )
@@ -2133,6 +2137,10 @@ private fun compile(
 
     val afterCompile = compiling.attributes.callsBack("after_compile")
     val tablesKnown = values.placed && compiling.tablesCertain() && !compiling.stoppedWithin
+    // Code Elixir ran that wasn't followed may have given the module a struct, or overridden the one it has. An override
+    // in a body whose code isn't known is missed: each Ecto schema has such a body, and would lose its struct.
+    val structKnown = ended == Ended.Compiled && values.placed && compiling.written == null && !compiling.stoppedWithin &&
+        compiling.table.everyNameKnown && (compiling.struct != null || !compiling.bodyUnknown)
 
     val result = ExpansionResult(
         name,
@@ -2153,6 +2161,7 @@ private fun compile(
         definitionsKnown = ended == Ended.Compiled && tablesKnown && !afterCompile,
         ownDefinitionsKnown =
             (ended == Ended.Compiled || ended == Ended.Tainted || compiling.raisedWithEveryDefinition) && tablesKnown,
+        structKnown = structKnown,
         assumed = run.assumptions.any(),
         written = compiling.written,
     )
