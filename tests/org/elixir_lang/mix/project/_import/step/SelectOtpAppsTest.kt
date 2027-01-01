@@ -7,7 +7,7 @@ import com.intellij.testFramework.common.runAll
 import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.mix.project._import.ImportWizard
-import org.elixir_lang.mix.project._import.mixExs
+import org.elixir_lang.mix.project._import.mixProjectIn
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.FakeToolManager
@@ -135,5 +135,5 @@ class SelectOtpAppsTest : HeavyTestCase() {
 
     /** The Mix app [name] in the workspace's [folder]. */
     private fun app(name: String, folder: String = name): VirtualFile =
-        VfsTestUtil.createDir(workspace, folder).also { mixExs(it, name) }
+        mixProjectIn(VfsTestUtil.createDir(workspace, folder), name)
 }

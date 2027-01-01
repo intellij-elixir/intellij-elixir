@@ -370,7 +370,7 @@ If you've already created a `mix` project, you can load it as an Elixir project 
    ![File > New Project > From Existing Sources > Import project from external model > Mix](/screenshots/features/project/from_existing_sources/import_project_from_external_model/Mix.png?raw=true "Import Mix Project")
 5. Click Next
 6. The "Mix project root" will be filled in with the selected directory. Click Next.
-7. The Mix projects found in the directory will be selected as "Mix projects to import".  Fetched dependencies, test fixtures and `priv` templates aren't listed.  To import just the main project, click Unselect All, then check the box next to the project root.  Click Next.
+7. The Mix projects found in the directory will be selected as "Mix projects to import".  Fetched dependencies, test fixtures and `priv` templates aren't listed.  [Umbrella projects](#umbrella-projects) says which other folders are.  To import just the main project, click Unselect All, then check the box next to the project root.  Click Next.
 8. Choose the Elixir SDKs. The Project SDK row opens on your newest working Elixir SDK, and there is a row for each Mix project you import, which uses the Project SDK unless you pick another. If mise specifies a project's versions and they are installed, its row opens on those instead, and so does the Project SDK row when they are the same for every project. An umbrella has one row, and its apps get the same SDK. If no Elixir SDK is set up yet, pick a detected one or **Add Elixir SDK from disk...**. Create is refused while a row has no working SDK.
 9. Click Create. If Mix dependencies are missing, the plugin offers to install them once the project is open.
 
@@ -447,6 +447,13 @@ When you open a project in which umbrella apps have no module of their own, a no
 * **Leave as they are** keeps them as folders, and doesn't ask about them again.
 
 Later, to give an app its own module in IntelliJ IDEA, use File > New > Module from Existing Sources... and pick the app's folder.
+
+Below the folder you open, an umbrella's apps are all Mix projects. Any other folder with a `mix.exs` is one only when it also has:
+
+* a `.formatter.exs`, `.gitignore`, `mix.lock` or README file, and
+* a `lib` or `apps` folder.
+
+A folder without them, such as a test fixture, gets a module once it has them. In IntelliJ IDEA, Module from Existing Sources... also adds it as it is.
 
 Declare every umbrella app and dependency that an app uses in that app's own `mix.exs`. What Mix does with one that isn't declared depends on where you run `mix`, and on the Elixir version:
 

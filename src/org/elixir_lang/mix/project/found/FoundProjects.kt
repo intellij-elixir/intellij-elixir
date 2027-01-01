@@ -41,7 +41,7 @@ internal class FoundProjects(private val project: Project) {
     private val seen = project.service<SeenMixProjects>()
 
     /** Makes the modules of the Mix projects that [atOpen] finds; the folders of those it made. */
-    suspend fun makeAtOpen(): List<VirtualFile> = makeAndSave(::atOpen) { found, missingFiles, umbrellaApps ->
+    suspend fun makeAtOpen(): List<VirtualFile> = makeAndSave({ atOpen() }) { found, missingFiles, umbrellaApps ->
         make(found, missingFiles, umbrellaApps, changes = null)
     }
 
@@ -58,7 +58,7 @@ internal class FoundProjects(private val project: Project) {
     suspend fun answer(answer: OfferAnswer): List<VirtualFile> {
         val offered = project.getUserData(OFFERED) ?: return emptyList()
         return when (answer) {
-            OfferAnswer.ADD_MODULES -> makeAndSave(::atOpen) { found, missingFiles, _ -> makeOffered(found, missingFiles, offered) }
+            OfferAnswer.ADD_MODULES -> makeAndSave({ atOpen(offered) }) { found, missingFiles, _ -> makeOffered(found, missingFiles, offered) }
             OfferAnswer.LEAVE_AS_THEY_ARE -> emptyList<VirtualFile>().also { endOffer(offered) }
         }
     }
@@ -66,32 +66,32 @@ internal class FoundProjects(private val project: Project) {
     /**
      * The Mix projects as [project] opens: under its content roots, or, where its modules have none, as in a clone with
      * `modules.xml` and no module files, in its whole folder. Null in a project with no module yet, which is left to what
-     * opens it, or with none of those folders on disk.
+     * opens it, or with none of those folders on disk. [offered] ones need only a `mix.exs`, as the user was shown them.
      */
-    private suspend fun atOpen(): List<OtpApp>? {
+    private suspend fun atOpen(offered: List<VirtualFile> = emptyList()): List<OtpApp>? {
         val (modules, urls) = readAction {
             modules() to if (held().haveNoRoots()) listOfNotNull(project.basePath?.let(VfsUtilCore::pathToUrl)) else ProjectRootManager.getInstance(project).contentRootUrls
         }
         if (modules.isEmpty()) return null
 
         val roots = foldersOnDisk(urls)
-        return if (roots.isEmpty()) null else findOtpApps(project, roots, alsoIn = missingModuleFiles().keys)
+        return if (roots.isEmpty()) null else findOtpApps(project, roots, alsoIn = missingModuleFiles().keys, known = offered)
     }
 
     /**
      * Has [make] make the modules missing at what [scan] finds, and saves them; nothing where it gives null. [make] is given
-     * those found, the files [missingModuleFiles] gives, and each umbrella's apps' folders, and gives the folders it made
-     * modules for.
+     * those found, the files [missingModuleFiles] gives, and the folders of each umbrella's apps, and gives the folders it
+     * made modules for.
      */
     private suspend fun makeAndSave(
         scan: suspend () -> List<OtpApp>?,
-        make: (found: List<OtpApp>, missingFiles: Map<VirtualFile, Set<String>>, umbrellaApps: List<Set<VirtualFile>>) -> List<VirtualFile>,
+        make: (found: List<OtpApp>, missingFiles: Map<VirtualFile, Set<String>>, umbrellaApps: Map<VirtualFile, Set<VirtualFile>>) -> List<VirtualFile>,
     ): List<VirtualFile> {
         while (true) {
             val found = scan() ?: return emptyList()
             val scanned = whereFound(found)
             val missingFiles = missingModuleFiles()
-            val umbrellaApps = readAction { stillThere(found).map { Umbrellas.projectFoldersOf(project, it.root) - it.root } }
+            val umbrellaApps = readAction { stillThere(found).associate { it.root to Umbrellas.projectFoldersOf(project, it.root) - it.root } }
             // The EDT can wait for a dialog to close, and by then a folder can be where no scan goes, or be marked Excluded.
             val made = withContext(Dispatchers.EDT) {
                 if (whereFound(found) == scanned) make(stillThere(found), missingFiles, umbrellaApps) else null
@@ -127,10 +127,10 @@ internal class FoundProjects(private val project: Project) {
      * there is a module for are, and [found] is held until the user answers ([answer]). Later, only what [changes] make
      * new is made, and where the list was never seeded, the others that lack a module count as left out.
      *
-     * [missingFiles] are as [missingModuleFiles] gives them, and [umbrellaApps] each umbrella's apps' folders.
+     * [missingFiles] are as [missingModuleFiles] gives them, and [umbrellaApps] the folders of each umbrella's apps.
      */
     @RequiresEdt
-    private fun make(found: List<OtpApp>, missingFiles: Map<VirtualFile, Set<String>>, umbrellaApps: List<Set<VirtualFile>>, changes: FolderChanges?): List<VirtualFile> {
+    private fun make(found: List<OtpApp>, missingFiles: Map<VirtualFile, Set<String>>, umbrellaApps: Map<VirtualFile, Set<VirtualFile>>, changes: FolderChanges?): List<VirtualFile> {
         val folders = found.map(OtpApp::root)
         val held = held()
         val there = ReadAction.computeBlocking<ModulesThere, Throwable> { held.there(missingFiles) }
@@ -152,10 +152,13 @@ internal class FoundProjects(private val project: Project) {
             }
         }
 
-        val (new, old) = lacking.map(OtpApp::root).partition { changes == null || changes.makeNew(it, isSeeded) }
+        val offered = project.getUserData(OFFERED).orEmpty()
+        val (new, old) = lacking.map(OtpApp::root).partition { folder ->
+            changes == null || changes.makeNew(folder, umbrellaApps.filterValues { folder in it }.keys, offered, isSeeded)
+        }
         val leftOut = if (isNewClone) emptySet() else there.leftOutAmong(if (isSeeded) known else known + old)
         // An umbrella with an app left out and none with a module is kept as one module, and so are its new apps.
-        val inUmbrellasModule = umbrellaApps
+        val inUmbrellasModule = umbrellaApps.values
             .filter { apps -> apps.any(leftOut::contains) && apps.none { there.at(it) != null } }
             .flatMapTo(HashSet()) { it }
         val wanted = lacking.filter { it.root in new && it.root !in leftOut && it.root !in inUmbrellasModule }

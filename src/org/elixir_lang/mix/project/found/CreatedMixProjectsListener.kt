@@ -15,6 +15,8 @@ import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileMoveEvent
 import com.intellij.openapi.vfs.newvfs.events.VFilePropertyChangeEvent
 import org.elixir_lang.mix.Project.MIX_EXS
+import org.elixir_lang.mix.Project.isMixProject
+import org.elixir_lang.mix.Project.isPartOfAProject
 
 /** Tells [CreatedMixProjects] of the folders that can hold a new Mix project, and [SeenMixProjects] of those renamed or moved. */
 internal class CreatedMixProjectsListener(private val project: Project) : BulkFileListener, ModuleRootListener {
@@ -38,11 +40,19 @@ internal class CreatedMixProjectsListener(private val project: Project) : BulkFi
         }
     }
 
-    /** Tells of [folderChange] where [file] is a folder, and of its folder's `mix.exs` where it is that. */
+    /** Tells of [folderChange] where [file] is a folder, and of what the Mix project [file] is in gains by it. */
     private fun added(file: VirtualFile, folderChange: FolderChange) {
         val created = project.service<CreatedMixProjects>()
-        if (file.isDirectory) created.folderChanged(file, folderChange)
-        else if (file.name == MIX_EXS) file.parent?.let { created.folderChanged(it, FolderChange.GAINED_MIX_EXS) }
+        val isFolder = file.isDirectory
+        if (isFolder) created.folderChanged(file, folderChange)
+
+        // By its name first, as every file added anywhere comes here.
+        val gained = when {
+            !isFolder && file.name == MIX_EXS -> FolderChange.GAINED_MIX_EXS
+            isPartOfAProject(file) -> FolderChange.GAINED_PROJECTS_FILE
+            else -> return
+        }
+        file.parent?.takeIf(::isMixProject)?.let { created.folderChanged(it, gained) }
     }
 
     /** Whether [event] brings its folder in from outside every content root, and none comes with it. */

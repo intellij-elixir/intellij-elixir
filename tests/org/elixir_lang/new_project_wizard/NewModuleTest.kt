@@ -44,6 +44,7 @@ import org.elixir_lang.mix.project.found.FolderChanges
 import org.elixir_lang.mix.project.found.FoundProjects
 import org.elixir_lang.mix.project.found.SeenMixProjects
 import org.elixir_lang.mix.project.mixExs
+import org.elixir_lang.mix.project.mixProject
 import org.elixir_lang.mix.sync.MixSyncTestHelpers.runSuspendOnPooledThread
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.sdk.SdkDetectionContext
@@ -464,13 +465,13 @@ class NewModuleTest : HeavyTestCase() {
     /** A location not there yet, in a content root that also holds the Mix project `other`. */
     private fun besideOther(): Path {
         val root = FileUtil.createTempDirectory("newModule", null)
-        write(root.toPath(), mapOf("other/mix.exs" to mixExs("other")))
+        write(root.toPath(), mapOf(*mixProject("other")))
         PsiTestUtil.addContentRoot(module, writtenFolder(root).also { it.children })
         return root.toPath().resolve("extra")
     }
 
-    /** [besideOther], now with a file where `mix new` makes a folder once it has written `mix.exs`. The IDE hasn't read it. */
-    private fun halfMadeLocation(): Path = besideOther().also { write(it, mapOf("lib" to "")) }
+    /** [besideOther], now with a file where `mix new` makes `test`, after `lib` and its other files. The IDE hasn't read it. */
+    private fun halfMadeLocation(): Path = besideOther().also { write(it, mapOf("test" to "")) }
 
     /** Asserts that the scan after [extra] and the folder it is in appeared makes no module of it, and one of `other`. */
     private fun assertGetsNoModuleBesideOther(extra: VirtualFile) {
@@ -515,7 +516,7 @@ class NewModuleTest : HeavyTestCase() {
         val sdk = fakeSdk()
         val model = ModuleManager.getInstance(project).getModifiableModel()
         val wizard = Wizard(projectStructure(model))
-        write(Path.of(wizard.location), mapOf("extra/mix.exs" to mixExs("extra"), "other/mix.exs" to mixExs("other")))
+        write(Path.of(wizard.location), mapOf(*mixProject("extra"), *mixProject("other")))
         PsiTestUtil.addContentRoot(module, writtenFolder(File(wizard.location)))
 
         wizard.commit(sdk)

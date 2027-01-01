@@ -35,6 +35,7 @@ import org.elixir_lang.mix.project._import.Builder
 import org.elixir_lang.mix.project.fileOpen
 import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.mix.project.mixExsReturning
+import org.elixir_lang.mix.project.mixProject
 import org.elixir_lang.mix.sync.MixSyncTestHelpers.endsWithin
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
@@ -205,7 +206,7 @@ internal fun assertAMixProjectAddedWhileClosedGetsItsModule(parent: Path) {
     folder.write("mix.exs" to MIX_EXS)
     assertEquals(mapOf("test_app" to listOf(".")), folder.modulesOnceOpened())
 
-    folder.write("extra/mix.exs" to mixExs("extra"))
+    folder.write(*mixProject("extra"))
 
     folder.opened { project ->
         assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modules(project))

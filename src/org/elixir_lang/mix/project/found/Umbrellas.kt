@@ -52,10 +52,7 @@ object Umbrellas {
      */
     @RequiresReadLock
     internal fun rootFoldersOf(project: Project?, folders: Set<VirtualFile>): Map<VirtualFile, VirtualFile> =
-        outermostOf(folders) { folder ->
-            val apps = if (project != null) appFolders(project, folder) else appFoldersWithNoProject(folder)
-            apps.filter { it != folder && it in folders }
-        }
+        outermostOf(folders) { folder -> appFoldersOf(project, folder).filter { it != folder && it in folders } }
 
     /** Each app that [appsOf] gives one of [roots], to the outermost of [roots] it is under. */
     private fun <T : Any> outermostOf(roots: Collection<T>, appsOf: (T) -> Collection<T>): Map<T, T> {
@@ -120,8 +117,11 @@ object Umbrellas {
     @RequiresReadLock
     internal fun appFolders(project: Project, folder: VirtualFile): Set<VirtualFile> = knownAppFolders(project, folder).orEmpty()
 
-    private fun appFoldersWithNoProject(folder: VirtualFile): Set<VirtualFile> =
-        folder.findChild(MIX_EXS)?.let { file -> readWithNoProject(file) { appFolders(it, folder) } }.orEmpty()
+    /** As [appFolders], in the open [project], or null before there is one. */
+    @RequiresReadLock
+    private fun appFoldersOf(project: Project?, folder: VirtualFile): Set<VirtualFile> =
+        if (project != null) appFolders(project, folder)
+        else folder.findChild(MIX_EXS)?.let { file -> readWithNoProject(file) { appFolders(it, folder) } }.orEmpty()
 
     /** The [appFolders] of [folder], none where it holds no umbrella; `null` where Mix's answer isn't known. */
     @RequiresReadLock
@@ -226,12 +226,17 @@ object Umbrellas {
      * umbrellas that are themselves apps.
      */
     @RequiresReadLock
-    internal fun projectFoldersOf(project: Project, depsProject: VirtualFile): Set<VirtualFile> {
-        val folders = mutableSetOf(depsProject)
+    internal fun projectFoldersOf(project: Project, depsProject: VirtualFile): Set<VirtualFile> =
+        projectFoldersOf(project, listOf(depsProject))
+
+    /** As [projectFoldersOf], for all of [depsProjects] together, in the open [project], or null before there is one. */
+    @RequiresReadLock
+    internal fun projectFoldersOf(project: Project?, depsProjects: Collection<VirtualFile>): Set<VirtualFile> {
+        val folders = depsProjects.toMutableSet()
         val queue = ArrayDeque(folders)
         while (queue.isNotEmpty()) {
             ProgressManager.checkCanceled()
-            for (app in appFolders(project, queue.removeFirst())) {
+            for (app in appFoldersOf(project, queue.removeFirst())) {
                 if (folders.add(app)) queue.add(app)
             }
         }

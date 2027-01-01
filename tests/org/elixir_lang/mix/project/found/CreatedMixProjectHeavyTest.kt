@@ -7,8 +7,8 @@ import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.util.Disposer
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.testFramework.VfsTestUtil
 import com.intellij.testFramework.replaceService
 import com.intellij.testFramework.runInEdtAndWait
 import kotlinx.coroutines.CoroutineScope
@@ -27,13 +27,17 @@ import org.elixir_lang.junit.read
 import org.elixir_lang.junit.settleSdkNotices
 import org.elixir_lang.mix.project.MIX_EXS
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
+import org.elixir_lang.mix.project._import.mixProjectIn
 import org.elixir_lang.mix.project.mixExs
+import org.elixir_lang.mix.project.mixProject
 import org.elixir_lang.mix.sync.MixSyncTestHelpers.runSuspendOnPooledThread
 import org.elixir_lang.sdk.SdkFixtures.inADialog
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
+import kotlin.io.path.createDirectories
+import kotlin.io.path.moveTo
 import kotlin.io.path.readText
 import kotlin.time.Duration.Companion.seconds
 
@@ -88,9 +92,9 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
         assertPulledIsKept("extra/extra.iml", "extra", beside = listOf("plain"))
 
     fun testACopiedModuleFileModulesXmlDoesNotListStopsNothing() {
-        val folder = seeded("extra/mix.exs" to mixExs("extra"))
+        val folder = seeded(*mixProject("extra"))
         folder.opened { project ->
-            folder.write("copy/extra.iml" to moduleFile("JAVA_MODULE"), "copy/mix.exs" to mixExs("extra"))
+            folder.write("copy/extra.iml" to moduleFile("JAVA_MODULE"), *mixProject("copy", "extra"))
             folder.refreshed()
 
             assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra"), "extra-copy" to listOf("copy")), folder.settledModules(project))
@@ -98,7 +102,7 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
     }
 
     fun testAModuleRemovedByHandHoldsUpNothing() {
-        val folder = seeded("tools/a/mix.exs" to mixExs("a"))
+        val folder = seeded(*mixProject("tools/a"))
         folder.opened { project ->
             removeModule(project, "a")
             assertExtraGetsItsModule(folder, project)
@@ -106,7 +110,7 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
     }
 
     fun testAnUnloadedModuleHoldsUpNothing() {
-        val folder = seeded("tools/a/mix.exs" to mixExs("a"))
+        val folder = seeded(*mixProject("tools/a"))
         folder.opened { project ->
             @Suppress("UnstableApiUsage") runBlocking { ModuleManager.getInstance(project).setUnloadedModules(listOf("a")) }
         }
@@ -116,7 +120,7 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
     /** The Mix project `extra`, made now, gets its module beside `test_app`'s, though `modules.xml` lists `a`'s too. */
     private fun assertExtraGetsItsModule(folder: ReopenedFolder, project: Project) {
         assertTrue("a's file is listed", folder.moduleFiles().any { it.endsWith("/a.iml") })
-        folder.write("extra/mix.exs" to mixExs("extra"))
+        folder.write(*mixProject("extra"))
         folder.refreshed()
 
         assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.settledModules(project))
@@ -134,9 +138,9 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
             folder.write(
                 ".idea/modules.xml" to modulesXml(*listed(folder), moduleFile),
                 moduleFile to pulled,
-                "extra/mix.exs" to mixExs("extra"),
+                *mixProject("extra"),
                 "extra/notes/a.txt" to "a",
-                *beside.map { "$it/mix.exs" to mixExs(it) }.toTypedArray(),
+                *beside.flatMap { mixProject(it).asIterable() }.toTypedArray(),
             )
 
             holdingSettingsReads(project) {
@@ -156,7 +160,7 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
     }
 
     fun testAMixProjectPulledBesideAListedModuleWithNoFileKeepsItsModule() =
-        assertAMixProjectPulledBesideKeepsItsModule("extra", "extra/mix.exs" to mixExs("extra"))
+        assertAMixProjectPulledBesideKeepsItsModule("extra", *mixProject("extra"))
 
     fun testAMixProjectPulledBesideAModuleForAFolderAlreadyThereKeepsItsModule() =
         assertAMixProjectPulledBesideKeepsItsModule("tools", "tools/tools.iml" to moduleFile("JAVA_MODULE"))
@@ -168,9 +172,9 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
     }
 
     fun testAMixProjectPulledAsABranchIsSwitchedBackToKeepsItsModule() {
-        val folder = seeded("extra/mix.exs" to mixExs("extra"))
+        val folder = seeded(*mixProject("extra"))
         folder.opened { project ->
-            val files = listOf("extra/mix.exs", "extra/extra.iml").map { it to folder.path.resolve(it).readText() }
+            val files = (mixProject("extra").map { it.first } + "extra/extra.iml").map { it to folder.path.resolve(it).readText() }
             val bothListed = folder.path.resolve(".idea/modules.xml").readText()
             folder.path.resolve("extra").toFile().deleteRecursively()
             folder.write(".idea/modules.xml" to modulesXml(*listed(folder).filter { "extra" !in it }.toTypedArray()))
@@ -183,7 +187,7 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
     }
 
     private fun assertPlainKeepsItsModule(folder: ReopenedFolder, project: Project, name: String, modulesXml: String, vararg files: Pair<String, String>) {
-        folder.write(".idea/modules.xml" to modulesXml, "plain/mix.exs" to mixExs("plain"), *files)
+        folder.write(".idea/modules.xml" to modulesXml, *mixProject("plain"), *files)
         holdingSettingsReads(project) {
             folder.refreshed()
             settle(project)
@@ -197,10 +201,10 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
     private fun listed(folder: ReopenedFolder): Array<String> = folder.moduleFiles().map { it.removePrefix($$"$PROJECT_DIR$/") }.toTypedArray()
 
     fun testAFolderMovedCopiedOrRenamedInGetsItsModule() {
-        val folder = seeded("tools/a/mix.exs" to mixExs("a"), "extra/mix.exs" to mixExs("extra"))
+        val folder = seeded(*mixProject("tools/a"), *mixProject("extra"))
         folder.opened { project ->
             for (leftOut in listOf("a", "extra")) removeModule(project, leftOut)
-            folder.write("../outside/moved/mix.exs" to mixExs("moved"))
+            folder.write(*mixProject("../outside/moved"))
             val (outside, extra, a, root) = listOf("../outside/moved", "extra", "tools/a", "").map(folder::inIde)
 
             changeInIde { outside.move(this, root) }
@@ -215,7 +219,7 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
     }
 
     fun testALeftOutUmbrellaRenamedAboveAnAppsModuleGetsItsModule() {
-        val folder = seeded("hub/mix.exs" to UMBRELLA_MIX_EXS, "hub/apps/alpha/mix.exs" to mixExs("alpha"), "hub/apps/beta/mix.exs" to mixExs("beta"))
+        val folder = seeded(*mixProject("hub", mixExs = UMBRELLA_MIX_EXS), "hub/apps/alpha/mix.exs" to mixExs("alpha"), "hub/apps/beta/mix.exs" to mixExs("beta"))
         folder.opened { project ->
             for (leftOut in listOf("hub", "beta")) removeModule(project, leftOut)
             val hub = folder.inIde("hub")
@@ -230,7 +234,7 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
     }
 
     fun testInAnUnseededProjectARenamedUmbrellaAloneGetsItsModule() {
-        val folder = unseeded("hub/mix.exs" to UMBRELLA_MIX_EXS, "hub/apps/alpha/mix.exs" to mixExs("alpha"))
+        val folder = unseeded(*mixProject("hub", mixExs = UMBRELLA_MIX_EXS), "hub/apps/alpha/mix.exs" to mixExs("alpha"))
         folder.opened { project ->
             val hub = folder.inIde("hub")
 
@@ -243,7 +247,7 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
     fun testInAnUnseededProjectAFolderMovedInFromOutsideGivesEachOfItsProjectsAModule() {
         val folder = unseeded()
         folder.opened { project ->
-            folder.write("../outside/libs/a/mix.exs" to mixExs("a"), "../outside/libs/b/mix.exs" to mixExs("b"))
+            folder.write(*mixProject("../outside/libs/a"), *mixProject("../outside/libs/b"))
             val (libs, root) = listOf("../outside/libs", "").map(folder::inIde)
 
             changeInIde { libs.move(this, root) }
@@ -256,7 +260,8 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
     }
 
     fun testAFileRenamedToMixExsMakesItsFolderAModule() {
-        val folder = seeded("extra/project.exs" to mixExs("extra"))
+        val folder = seeded(*mixProject("extra"))
+        folder.path.resolve("extra/mix.exs").moveTo(folder.path.resolve("extra/project.exs"))
         folder.opened { project ->
             val file = folder.inIde("extra/project.exs")
 
@@ -271,7 +276,7 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
         folder.write(
             ".idea/modules.xml" to modulesXml("java/java.iml"),
             "java/java.iml" to moduleFile("JAVA_MODULE"),
-            "java/inner/mix.exs" to mixExs("inner"),
+            *mixProject("java/inner"),
         )
         folder.opened { project ->
             folder.write("java/mix.exs" to mixExs("java"))
@@ -296,10 +301,86 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
         }
     }
 
+    fun testAProjectGetsItsModuleOnceItHasItsFiles() {
+        val folder = seeded()
+        folder.opened { project ->
+            folder.write(
+                "a/mix.exs" to mixExs("a"), "a/lib/a.ex" to "",
+                "b/mix.exs" to mixExs("b"), "b/lib/b.ex" to "",
+                "c/mix.exs" to mixExs("c"), "c/README.md" to "",
+                "hub/mix.exs" to UMBRELLA_MIX_EXS, "hub/README.md" to "",
+                "portal/README.md" to "", "portal/apps/gate/mix.exs" to mixExs("gate"),
+                "shop/mix.exs" to UMBRELLA_MIX_EXS, "shop/apps/cart/mix.exs" to mixExs("cart"),
+            )
+            folder.refreshed()
+            val modules = mutableMapOf("test_app" to listOf("."))
+            assertEquals("without them", modules, folder.settledModules(project))
+
+            fun assertMadeBy(file: Pair<String, String>, vararg made: Pair<String, String>) {
+                folder.write(file)
+                folder.refreshed()
+                modules += made.associate { (name, root) -> name to listOf(root) }
+                assertEquals("with ${file.first}", modules, folder.settledModules(project))
+            }
+            assertMadeBy("a/.formatter.exs" to "", "a" to "a")
+            assertMadeBy("b/mix.lock" to "", "b" to "b")
+            assertMadeBy("c/lib/c.ex" to "", "c" to "c")
+            assertMadeBy("hub/apps/alpha/mix.exs" to mixExs("alpha"), "hub" to "hub", "alpha" to "hub/apps/alpha")
+            assertMadeBy("portal/mix.exs" to UMBRELLA_MIX_EXS, "portal" to "portal", "gate" to "portal/apps/gate")
+            assertMadeBy("shop/.gitignore" to "", "shop" to "shop", "cart" to "shop/apps/cart")
+        }
+    }
+
+    fun testAFileAddedToAnOfferedProjectMakesNothing() {
+        val folder = unseeded(
+            *mixProject("hub", mixExs = UMBRELLA_MIX_EXS), "hub/apps/alpha/mix.exs" to mixExs("alpha"),
+            "portal/README.md" to "", *mixProject("portal/apps/gate"),
+        )
+        folder.opened { project ->
+            val told = listOf("4 Mix projects in this project have no module:", "backend, hub, hub/apps/alpha and portal/apps/gate")
+            assertEquals(told, offered(project))
+
+            folder.write("backend/mix.lock" to "", "hub/mix.lock" to "", *mixProject("extra"))
+            folder.refreshed()
+            val modules = mapOf("test_app" to listOf("."), "extra" to listOf("extra"))
+            assertEquals(modules, folder.settledModules(project))
+            settleSdkNotices(project)
+            assertEquals(told, offered(project))
+
+            folder.write("portal/mix.exs" to UMBRELLA_MIX_EXS)
+            folder.refreshed()
+            assertEquals("gate's umbrella alone", modules + ("portal" to listOf("portal")), folder.settledModules(project))
+        }
+    }
+
+    fun testWhatMixNewWritesGetsAModule() {
+        val folder = seeded()
+        folder.opened { project ->
+            fun write(vararg files: Pair<String, String>) {
+                for (file in files) {
+                    folder.write(file)
+                    folder.refreshed()
+                }
+                settle(project)
+            }
+            write("one/README.md" to "", "one/.formatter.exs" to "", "one/.gitignore" to "", "one/mix.exs" to mixExs("one"))
+            write("one/lib/one.ex" to "", "one/test/test_helper.exs" to "", "one/test/one_test.exs" to "")
+            write("hub/README.md" to "", "hub/.formatter.exs" to "", "hub/.gitignore" to "", "hub/mix.exs" to UMBRELLA_MIX_EXS)
+            folder.path.resolve("hub/apps").createDirectories()
+            write("hub/config/config.exs" to "")
+            val modules = mapOf("test_app" to listOf("."), "one" to listOf("one"), "hub" to listOf("hub"))
+            assertEquals(modules, folder.modules(project))
+
+            write("hub/apps/alpha/mix.exs" to mixExs("alpha"))
+
+            assertEquals(modules + ("alpha" to listOf("hub/apps/alpha")), folder.modules(project))
+        }
+    }
+
     fun testInAnUnseededProjectOnlyTheCreatedOneIsMade() {
         val folder = unseeded()
         folder.opened { project ->
-            folder.write("extra/mix.exs" to mixExs("extra"))
+            folder.write(*mixProject("extra"))
             folder.refreshed()
 
             assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.settledModules(project))
@@ -315,7 +396,7 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
                 "../hub/apps/beta/mix.exs" to mixExs("beta"),
             )
             importTicked(project, folder.inIde("../hub"), "hub", "alpha")
-            folder.write("extra/mix.exs" to mixExs("extra"))
+            folder.write(*mixProject("extra"))
             folder.refreshed()
 
             assertEquals(
@@ -328,7 +409,7 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
     fun testInAnUnseededProjectANewAppOfAnUmbrellaKeptAsOneModuleStaysAnUnlistedFolder() {
         val folder = unseededUmbrellaKeptAsOneModule(tempPath())
         folder.opened { project ->
-            folder.write("apps/gamma/mix.exs" to mixExs("gamma"), "extra/mix.exs" to mixExs("extra"))
+            folder.write("apps/gamma/mix.exs" to mixExs("gamma"), *mixProject("extra"))
             folder.refreshed()
 
             assertEquals(mapOf("hub" to listOf("."), "extra" to listOf("extra")), folder.settledModules(project))
@@ -370,7 +451,7 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
             }
             settle(project)
             removeModule(project, "backend")
-            folder.write("extra/mix.exs" to mixExs("extra"))
+            folder.write(*mixProject("extra"))
             folder.refreshed()
 
             assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.settledModules(project))
@@ -380,7 +461,7 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
     }
 
     fun testAProjectWithAModuleRenamedThenItsModuleRemovedStaysWithoutOne() {
-        val folder = seeded("backend/mix.exs" to mixExs("backend"))
+        val folder = seeded(*mixProject("backend"))
         folder.opened { project ->
             val backend = folder.inIde("backend")
             changeInIde { backend.rename(this, "server") }
@@ -405,7 +486,7 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
             "test_app.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
             "mix.exs" to MIX_EXS,
             "files/shared.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID).replace($$"$MODULE_DIR$", $$"$MODULE_DIR$/../links/shared"),
-            "libs/shared/mix.exs" to mixExs("shared"),
+            *mixProject("libs/shared"),
         )
         if (kept) folder.write("libs/kept/kept.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID), "libs/kept/mix.exs" to mixExs("kept"))
         folder.link("links/shared", "../libs/shared")
@@ -445,7 +526,7 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
     fun testAFetchedDependencyGetsNoModule() {
         val folder = seeded()
         folder.opened { project ->
-            folder.write("deps/phoenix/mix.exs" to mixExs("phoenix"), "extra/mix.exs" to mixExs("extra"))
+            folder.write(*mixProject("deps/phoenix"), *mixProject("extra"))
             folder.refreshed()
 
             assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.settledModules(project))
@@ -460,7 +541,7 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
             "web/mix.exs" to mixExs("web"),
         )
         folder.opened { project ->
-            folder.write("other/mix.exs" to mixExs("other"), "web/extra/mix.exs" to mixExs("extra"))
+            folder.write(*mixProject("other"), *mixProject("web/extra"))
             folder.refreshed()
 
             assertEquals(mapOf("web" to listOf("web"), "extra" to listOf("web/extra")), folder.settledModules(project))
@@ -567,7 +648,7 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
     }
 
     fun testRenamingAnUmbrellaKeptAsOneModuleMakesNothing() {
-        val folder = seeded("hub/mix.exs" to UMBRELLA_MIX_EXS, "hub/apps/alpha/mix.exs" to mixExs("alpha"))
+        val folder = seeded(*mixProject("hub", mixExs = UMBRELLA_MIX_EXS), "hub/apps/alpha/mix.exs" to mixExs("alpha"))
         folder.opened { project ->
             removeModule(project, "alpha")
             val hub = folder.inIde("hub")
@@ -610,7 +691,7 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
 
     /** As the Move dialog makes the folder it moves into. */
     fun testInAnUnseededProjectAFolderMovedIntoOneMadeForItMakesNothing() {
-        val folder = unseeded("libs/a/mix.exs" to mixExs("a"))
+        val folder = unseeded(*mixProject("libs/a"))
         folder.opened { project ->
             val (libs, root) = listOf("libs", "").map(folder::inIde)
             changeInIde { libs.move(this, root.createChildDirectory(this, "packages")) }
@@ -640,7 +721,7 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
     private fun unseeded(vararg files: Pair<String, String>): ReopenedFolder = seeded(
         ".idea/modules.xml" to modulesXml("test_app.iml"),
         "test_app.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
-        "backend/mix.exs" to mixExs("backend"),
+        *mixProject("backend"),
         *files,
     )
 
@@ -648,10 +729,9 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
     private fun listed(project: Project, folder: ReopenedFolder): List<String> =
         listOf("", "extra", "apps/alpha", "apps/gamma").associateBy(folder::inIde).let { byFile -> project.service<SeenMixProjects>().heldAmong(byFile.keys).map(byFile::getValue).sorted() }
 
-    /** Makes the Mix project [name] in [parent] in the IDE. */
-    private fun createInIde(parent: VirtualFile, name: String): VirtualFile = WriteAction.compute<VirtualFile, Throwable> {
-        parent.createChildDirectory(this, name).also { VfsUtil.saveText(it.createChildData(this, "mix.exs"), mixExs(name)) }
-    }
+    /** Makes the Mix project [name] in [parent] in the IDE, in one write action. */
+    private fun createInIde(parent: VirtualFile, name: String): VirtualFile =
+        WriteAction.compute<VirtualFile, Throwable> { mixProjectIn(VfsTestUtil.createDir(parent, name), name) }
 
     private fun tempPath(): Path = createTempDir("created").toPath()
 }

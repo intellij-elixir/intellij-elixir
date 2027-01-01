@@ -46,7 +46,7 @@ class MixFolderRefreshHeavyTest : UmbrellaHeavyTestCase() {
         val picked = runInEdtAndGet { pairedForNext("Import Elixir", "Import Erlang", testRootDisposable) }
 
         assertKeepsSdkAndDependencies({ project -> assertEquals(Named(picked.name), read { ElixirSdkAssignment.entry(moduleNamed(project, "extra")) }) }) { project, folder ->
-            folder.write("extra/mix.exs" to mixExs("extra"))
+            folder.write(*mixProject("extra"))
             runInEdtAndWait {
                 val builder = Builder()
                 builder.setProjectRoot(folder.inIde(""))

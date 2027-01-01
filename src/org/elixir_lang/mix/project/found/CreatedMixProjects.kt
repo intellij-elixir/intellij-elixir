@@ -171,6 +171,9 @@ internal enum class FolderChange {
 
     /** It got its `mix.exs`. */
     GAINED_MIX_EXS,
+
+    /** It has a `mix.exs`, and got one of the files or folders that tell a Mix project from a fixture. */
+    GAINED_PROJECTS_FILE,
 }
 
 /** The [changes] of one pass, by folder. */
@@ -182,12 +185,20 @@ internal class FolderChanges(private val changes: Map<VirtualFile, FolderChange>
     /**
      * Whether they make the Mix project in [folder] new. The nearest folder created or moved decides for those below it:
      * a move makes them new only where the list of seen projects says which were left out, so in a project it was
-     * [seeded] for.
+     * [seeded] for. What an umbrella gains makes its apps new too, as some are found only once it is: [umbrellas] are those
+     * [folder] is an app of. An [offered] project is never new by a file it or its umbrella gains beside its `mix.exs`.
      */
-    fun makeNew(folder: VirtualFile, seeded: Boolean): Boolean {
-        if (folder in changes) return true
+    fun makeNew(folder: VirtualFile, umbrellas: Set<VirtualFile>, offered: Collection<VirtualFile>, seeded: Boolean): Boolean {
+        val own = changes[folder]
+        if (own != null && own != FolderChange.GAINED_PROJECTS_FILE) return true
+
         val above = generateSequence(folder.parent, VirtualFile::getParent).mapNotNull(changes::get)
-            .firstOrNull { it != FolderChange.GAINED_MIX_EXS }
-        return above == FolderChange.CREATED || above == FolderChange.MOVED && seeded
+            .firstOrNull { it < FolderChange.GAINED_MIX_EXS }
+        if (above == FolderChange.CREATED || above == FolderChange.MOVED && seeded) return true
+
+        return folder !in offered && (own != null || umbrellas.any { umbrella ->
+            val gained = changes[umbrella]
+            gained == FolderChange.GAINED_MIX_EXS || gained == FolderChange.GAINED_PROJECTS_FILE && umbrella !in offered
+        })
     }
 }

@@ -87,6 +87,11 @@ class MixProjectsWithoutModulesHeavyTest : HeavyTestCase() {
             assertEquals(listOf("2 Mix projects in this project have no module:", "web/admin and web/elixir"), offered(project))
             assertEquals("before the answer", listOf("web has no Elixir SDK."), withoutSdk(project))
 
+            val readme = folder.inIde("web/admin/README.md")
+            changeInIde { readme.delete(this) }
+            settle(project)
+            settleSdkNotices(project)
+            assertEquals("without its README", listOf("2 Mix projects in this project have no module:", "web/admin and web/elixir"), offered(project))
             answerOffer(project, ADD_MODULES)
 
             assertEquals(WEBS_MODULES, folder.modules(project))

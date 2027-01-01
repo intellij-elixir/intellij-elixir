@@ -2,6 +2,7 @@ package org.elixir_lang.mix.project.found
 
 import com.intellij.facet.FacetManager
 import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.components.service
 import com.intellij.openapi.module.ModuleType
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ex.ProjectManagerEx
@@ -9,6 +10,7 @@ import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.NewVirtualFile
 import com.intellij.platform.PlatformProjectOpenProcessor.Companion.runDirectoryProjectConfigurators
 import com.intellij.testFramework.createTestOpenProjectOptions
@@ -24,6 +26,7 @@ import org.elixir_lang.mix.project.MIX_EXS
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
 import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.mix.project.mixExsReturning
+import org.elixir_lang.mix.project.mixProject
 import org.elixir_lang.mix.project.phoenixMixExs
 import org.elixir_lang.mix.sync.MixSyncTestHelpers.heardVfsEvents
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
@@ -43,10 +46,10 @@ class OpenScanHeavyTest : HeavyTestCase() {
         val folder = openedOnceWith(
             ".idea/modules.xml" to modulesXml("test_app.iml", "test/fixtures/x/x.iml"),
             "test_app.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID, marks = testMark),
-            "test/fixtures/x/mix.exs" to mixExs("x"),
+            *mixProject("test/fixtures/x"),
         )
 
-        folder.write("extra/mix.exs" to mixExs("extra"))
+        folder.write(*mixProject("extra"))
 
         assertEquals(
             mapOf("test_app" to listOf("."), "x" to emptyList(), "extra" to listOf("extra")),
@@ -57,7 +60,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
     fun testAMixProjectCreatedBeforeAnOpenReadsTheSettingsGetsItsModule() {
         val folder = openedOnceWith()
         beforeTheNextOpenReadsSettings(testRootDisposable) {
-            folder.write("extra/mix.exs" to mixExs("extra"))
+            folder.write(*mixProject("extra"))
             folder.refreshed()
         }
 
@@ -66,7 +69,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
 
     fun testARemovedModuleStaysRemovedWhenAFolderAboveItIsRenamedBeforeAnOpenReadsTheSettings() {
         val folder = ReopenedFolder(tempPath())
-        folder.write("mix.exs" to MIX_EXS, "group/backend/mix.exs" to mixExs("backend"))
+        folder.write("mix.exs" to MIX_EXS, *mixProject("group/backend"))
         folder.opened { project -> removeModule(project, "backend") }
         val group = folder.inIde("group")
         val renamed = heardVfsEvents(testRootDisposable) {
@@ -77,17 +80,17 @@ class OpenScanHeavyTest : HeavyTestCase() {
             runInEdtAndWait { WriteAction.run<Throwable> { CreatedMixProjectsListener(project).after(renamed.toMutableList()) } }
         }
 
-        folder.write("extra/mix.exs" to mixExs("extra"))
+        folder.write(*mixProject("extra"))
 
         assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
     }
 
     fun testARemovedModuleStaysRemoved() {
         val folder = ReopenedFolder(tempPath())
-        folder.write("mix.exs" to MIX_EXS, "backend/mix.exs" to mixExs("backend"))
+        folder.write("mix.exs" to MIX_EXS, *mixProject("backend"))
         folder.opened { project -> removeModule(project, "backend") }
 
-        folder.write("extra/mix.exs" to mixExs("extra"))
+        folder.write(*mixProject("extra"))
 
         assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
     }
@@ -95,12 +98,12 @@ class OpenScanHeavyTest : HeavyTestCase() {
     fun testARemovedModuleStaysRemovedOnceTheProjectsFolderHasMoved() {
         val parent = tempPath()
         val folder = ReopenedFolder(parent)
-        folder.write("mix.exs" to MIX_EXS, "backend/mix.exs" to mixExs("backend"))
+        folder.write("mix.exs" to MIX_EXS, *mixProject("backend"))
         folder.opened { project -> removeModule(project, "backend") }
 
         Files.move(folder.path, parent.resolve("moved"))
         val moved = ReopenedFolder(parent, "moved")
-        moved.write("extra/mix.exs" to mixExs("extra"))
+        moved.write(*mixProject("extra"))
 
         assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), moved.modulesOnceOpened())
     }
@@ -112,7 +115,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
             "test_app.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
             "mix.exs" to MIX_EXS,
             "files/shared.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID).replace($$"$MODULE_DIR$", $$"$MODULE_DIR$/../links/shared"),
-            "shared/mix.exs" to mixExs("shared"),
+            *mixProject("shared"),
         )
         folder.link("links/shared", "../shared")
         folder.opened { project ->
@@ -120,13 +123,13 @@ class OpenScanHeavyTest : HeavyTestCase() {
             removeModule(project, "shared")
         }
 
-        folder.write("extra/mix.exs" to mixExs("extra"))
+        folder.write(*mixProject("extra"))
 
         assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
     }
 
     fun testARemovedModuleStaysRemovedOnceTheLinkItWasRootedAtIsDeleted() {
-        val folder = openedOnceWith("../shared/mix.exs" to mixExs("shared"))
+        val folder = openedOnceWith(*mixProject("../shared"))
         folder.link("links/a", "../../shared")
         folder.link("links/b", "../../shared")
         folder.opened { project ->
@@ -135,18 +138,18 @@ class OpenScanHeavyTest : HeavyTestCase() {
         }
 
         folder.delete("links/a")
-        folder.write("extra/mix.exs" to mixExs("extra"))
+        folder.write(*mixProject("extra"))
 
         assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
     }
 
     fun testAnUntickedAppStaysOut() {
         val folder = ReopenedFolder(tempPath())
-        folder.write("mix.exs" to MIX_EXS, "backend/mix.exs" to mixExs("backend"))
+        folder.write("mix.exs" to MIX_EXS, *mixProject("backend"))
         import(folder, "test_app")
         assertEquals("on the first open", mapOf("test_app" to listOf(".")), folder.modulesOnceOpened())
 
-        folder.write("extra/mix.exs" to mixExs("extra"))
+        folder.write(*mixProject("extra"))
 
         assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
     }
@@ -160,7 +163,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
 
     fun testTheWizardsSkippedAppsBelowAPlainFolderGetTheirModules() {
         val folder = ReopenedFolder(tempPath())
-        folder.write("hub/mix.exs" to UMBRELLA_MIX_EXS, "hub/apps/alpha/mix.exs" to mixExs("alpha"))
+        folder.write(*mixProject("hub", mixExs = UMBRELLA_MIX_EXS), "hub/apps/alpha/mix.exs" to mixExs("alpha"))
         createdByTheWizard(folder)
 
         assertEquals(
@@ -194,7 +197,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
         val folder = umbrellaFolder(tempPath())
         folder.opened { project -> removeModule(project, "alpha") }
 
-        folder.write("apps/beta/mix.exs" to mixExs("beta"), "extra/mix.exs" to mixExs("extra"))
+        folder.write("apps/beta/mix.exs" to mixExs("beta"), *mixProject("extra"))
 
         assertEquals(mapOf("hub" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
     }
@@ -227,8 +230,8 @@ class OpenScanHeavyTest : HeavyTestCase() {
             }
         }
 
-        for (marked in listOf("sources", "tests_of_mine", "resources", "excluded")) folder.write("$marked/x/mix.exs" to mixExs("in_$marked"))
-        folder.write("extra/mix.exs" to mixExs("extra"))
+        for (marked in listOf("sources", "tests_of_mine", "resources", "excluded")) folder.write(*mixProject("$marked/x", "in_$marked"))
+        folder.write(*mixProject("extra"))
 
         assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
     }
@@ -237,7 +240,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
     fun testAFetchedDependencyLinkedFromNodeModulesGetsNoModule() {
         val folder = openedOnceWith()
 
-        folder.write("deps/phoenix/mix.exs" to mixExs("phoenix"), "extra/mix.exs" to mixExs("extra"))
+        folder.write(*mixProject("deps/phoenix"), *mixProject("extra"))
         folder.link("node_modules/phoenix", "../deps/phoenix")
 
         assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
@@ -246,7 +249,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
     fun testAMixProjectLinkedFromAnotherFolderGetsOneModule() {
         val folder = openedOnceWith()
 
-        folder.write("extra/mix.exs" to mixExs("extra"))
+        folder.write(*mixProject("extra"))
         folder.link("links/another", "../extra")
 
         assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
@@ -266,7 +269,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
         assertEquals("on the first open", opened, folder.modulesOnceOpened())
 
         folder.link("web/links/api", "../../api")
-        folder.write("web/extra/mix.exs" to mixExs("extra"))
+        folder.write(*mixProject("web/extra"))
 
         assertEquals(opened + ("extra" to listOf("web/extra")), folder.modulesOnceOpened())
     }
@@ -274,7 +277,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
     fun testAMixProjectLinkedFromOutsideTheProjectGetsItsModule() {
         val folder = openedOnceWith()
 
-        folder.write("../shared/mix.exs" to mixExs("shared"))
+        folder.write(*mixProject("../shared"))
         folder.link("links/shared", "../../shared")
         folder.link("../shared/itself", "../shared")
 
@@ -297,7 +300,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
         assertEquals("on the first open", opened, folder.modulesOnceOpened())
 
         folder.link("web/links/apis", "../../apis")
-        folder.write("web/extra/mix.exs" to mixExs("extra"))
+        folder.write(*mixProject("web/extra"))
 
         assertEquals(opened + ("extra" to listOf("web/extra")), folder.modulesOnceOpened())
     }
@@ -305,7 +308,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
     fun testAMixProjectOutsideTheProjectLinkedTwiceGetsOneModule() {
         val folder = openedOnceWith()
 
-        folder.write("../shared/mix.exs" to mixExs("shared"))
+        folder.write(*mixProject("../shared"))
         folder.link("links/a", "../../shared")
         folder.link("links/b", "../../shared")
 
@@ -326,7 +329,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
         val opened = mapOf("web" to listOf("web"), "api" to listOf("apis/api"))
         assertEquals("on the first open", opened, folder.modulesOnceOpened())
 
-        folder.write("apis/api/libs/phoenix/mix.exs" to mixExs("phoenix"), "web/extra/mix.exs" to mixExs("extra"))
+        folder.write(*mixProject("apis/api/libs/phoenix"), *mixProject("web/extra"))
         folder.link("web/links/apis", "../../apis")
 
         assertEquals(opened + ("extra" to listOf("web/extra")), folder.modulesOnceOpened())
@@ -347,7 +350,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
         assertEquals("on the first open", opened, folder.modulesOnceOpened())
 
         folder.link("web/links/apis", "../../apis")
-        folder.write("web/extra/mix.exs" to mixExs("extra"))
+        folder.write(*mixProject("web/extra"))
 
         assertEquals(opened + ("extra" to listOf("web/extra")), folder.modulesOnceOpened())
     }
@@ -355,7 +358,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
     fun testAFetchedDependencyLinkedInAProjectLinkedFromOutsideGetsNoModule() {
         val folder = openedOnceWith()
 
-        folder.write("../app/mix.exs" to mixExs("app"), "../app/deps/phoenix/mix.exs" to mixExs("phoenix"))
+        folder.write(*mixProject("../app"), *mixProject("../app/deps/phoenix"))
         folder.link("../app/node_modules/phoenix", "../deps/phoenix")
         folder.link("links/app", "../../app")
 
@@ -367,9 +370,9 @@ class OpenScanHeavyTest : HeavyTestCase() {
         val folder = openedOnceWith()
 
         folder.write(
-            "test/fixtures/x/mix.exs" to mixExs("x"),
-            "../app/mix.exs" to mixExs("app"),
-            "../app/test/fixtures/y/mix.exs" to mixExs("y"),
+            *mixProject("test/fixtures/x"),
+            *mixProject("../app"),
+            *mixProject("../app/test/fixtures/y"),
         )
         folder.link("fixtures", "test/fixtures")
         folder.link("../app/fixtures", "test/fixtures")
@@ -383,11 +386,11 @@ class OpenScanHeavyTest : HeavyTestCase() {
         val folder = openedOnceWith()
 
         folder.write(
-            "../api/mix.exs" to mixExs("api"),
-            "../api/deps/phoenix/mix.exs" to mixExs("phoenix"),
-            "../web/mix.exs" to mixExsReturning("[app: :web, deps_path: \"libs\"]"),
-            "../web/libs/plug/mix.exs" to mixExs("plug"),
-            "extra/mix.exs" to mixExs("extra"),
+            *mixProject("../api"),
+            *mixProject("../api/deps/phoenix"),
+            *mixProject("../web", mixExs = mixExsReturning("[app: :web, deps_path: \"libs\"]")),
+            *mixProject("../web/libs/plug"),
+            *mixProject("extra"),
         )
         folder.link("node_modules/phoenix", "../../api/deps/phoenix")
         folder.link("node_modules/plug", "../../web/libs/plug")
@@ -398,11 +401,11 @@ class OpenScanHeavyTest : HeavyTestCase() {
     /** The IDE listed `api`'s deps folder before `phoenix` was fetched. */
     fun testADependencyFetchedSinceItsFolderWasListedGetsNoModule() {
         val folder = openedOnceWith()
-        folder.write("../api/mix.exs" to mixExs("api"), "../api/deps/plug/mix.exs" to mixExs("plug"))
+        folder.write(*mixProject("../api"), *mixProject("../api/deps/plug"))
         val deps = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(folder.path.resolveSibling("api/deps"))!!
         assertEquals(listOf("plug"), deps.children.map { it.name })
 
-        folder.write("../api/deps/phoenix/mix.exs" to mixExs("phoenix"), "extra/mix.exs" to mixExs("extra"))
+        folder.write(*mixProject("../api/deps/phoenix"), *mixProject("extra"))
         folder.link("node_modules/phoenix", "../../api/deps/phoenix")
 
         assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
@@ -411,7 +414,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
     fun testAFetchedDependencyLinkedBesideTheProjectThatFetchedItGetsNoModule() {
         val folder = openedOnceWith()
 
-        folder.write("../app/mix.exs" to mixExs("app"), "../app/deps/phoenix/mix.exs" to mixExs("phoenix"))
+        folder.write(*mixProject("../app"), *mixProject("../app/deps/phoenix"))
         folder.link("links/app", "../../app")
         folder.link("node_modules/phoenix", "../../app/deps/phoenix")
 
@@ -425,7 +428,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
         folder.write("mix.exs" to MIX_EXS)
         assertEquals("on the first open", mapOf("test_app" to listOf(".")), folder.modulesOnceOpened())
 
-        folder.write("deps/phoenix/mix.exs" to mixExs("phoenix"), "extra/mix.exs" to mixExs("extra"))
+        folder.write(*mixProject("deps/phoenix"), *mixProject("extra"))
         folder.link("node_modules/phoenix", "../deps/phoenix")
 
         assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modulesOnceOpened())
@@ -439,7 +442,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
             "test_app.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
         )
 
-        folder.write("mix.exs" to MIX_EXS, "libs/extra/mix.exs" to mixExs("extra"))
+        folder.write("mix.exs" to MIX_EXS, *mixProject("libs/extra"))
 
         assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("libs/extra")), folder.modulesOnceOpened())
     }
@@ -449,7 +452,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
         folder.write(".idea/modules.xml" to modulesXml("java/java.iml"), "java/java.iml" to moduleFile("JAVA_MODULE"))
         folder.modulesOnceOpened()
 
-        folder.write("java/mix.exs" to mixExs("java"), "java/test/fixtures/x/mix.exs" to mixExs("x"))
+        folder.write("java/mix.exs" to mixExs("java"), *mixProject("java/test/fixtures/x"))
 
         folder.opened { project ->
             assertEquals(mapOf("java" to listOf("java")), folder.modules(project))
@@ -591,8 +594,8 @@ class OpenScanHeavyTest : HeavyTestCase() {
             ".idea/modules.xml" to modulesXml("web/web.iml"),
             "web/web.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
             "web/mix.exs" to mixExs("web"),
-            "backend/mix.exs" to mixExsReturning("[app: :backend, deps_path: \"vendor\"]"),
-            "backend/vendor/pkg/mix.exs" to mixExs("pkg"),
+            *mixProject("backend", mixExs = mixExsReturning("[app: :backend, deps_path: \"vendor\"]")),
+            *mixProject("backend/vendor/pkg"),
         )
         folder.modulesOnceOpened()
 
@@ -605,8 +608,8 @@ class OpenScanHeavyTest : HeavyTestCase() {
         val folder = openedOnceWith(
             ".idea/modules.xml" to modulesXml("test_app.iml"),
             "test_app.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
-            "../api/mix.exs" to mixExs("api"),
-            "../api/deps/pkg/mix.exs" to mixExs("pkg"),
+            *mixProject("../api"),
+            *mixProject("../api/deps/pkg"),
         )
 
         folder.write(".idea/modules.xml" to modulesXml("test_app.iml", "../api/deps/pkg/pkg.iml"))
@@ -651,22 +654,49 @@ class OpenScanHeavyTest : HeavyTestCase() {
         val folder = openedOnceWith(
             ".idea/modules.xml" to modulesXml("test_app.iml"),
             "test_app.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
-            "backend/mix.exs" to mixExs("backend"),
+            *mixProject("backend"),
         )
 
-        folder.write("extra/mix.exs" to mixExs("extra"))
+        folder.write(*mixProject("extra"))
 
         assertEquals(mapOf("test_app" to listOf(".")), folder.modulesOnceOpened())
+    }
+
+    fun testANestedMixExsAndLibGetNoModuleOrNotice() {
+        val unseeded = arrayOf(".idea/modules.xml" to modulesXml("test_app.iml"), "test_app.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID))
+        val fixtures = arrayOf(
+            "fixtures/no_file/mix.exs" to mixExs("no_file"), "fixtures/no_file/lib/a.ex" to "",
+            "fixtures/no_folder/mix.exs" to mixExs("no_folder"), "fixtures/no_folder/README.md" to "",
+        )
+
+        fun assertOpened(folder: ReopenedFolder, modules: Map<String, List<String>>, told: List<String>?) = folder.opened { project ->
+            assertEquals(modules, folder.modules(project))
+            assertEquals("the notice", told, offered(project))
+            val found = listOf("fixtures/no_file", "fixtures/no_folder").map(folder::inIde)
+            assertEquals("recorded", emptySet<VirtualFile>(), project.service<SeenMixProjects>().heldAmong(found))
+        }
+
+        val seeded = openedOnceWith()
+        seeded.write(*fixtures, *mixProject("extra"))
+        assertOpened(seeded, mapOf("test_app" to listOf("."), "extra" to listOf("extra")), told = null)
+
+        val asked = ReopenedFolder(tempPath())
+        asked.write("mix.exs" to MIX_EXS, *unseeded, *fixtures, *mixProject("extra"))
+        assertOpened(asked, mapOf("test_app" to listOf(".")), told = listOf("1 Mix project in this project has no module:", "extra"))
+
+        val fixturesAlone = ReopenedFolder(tempPath())
+        fixturesAlone.write("mix.exs" to MIX_EXS, *unseeded, *fixtures)
+        assertOpened(fixturesAlone, mapOf("test_app" to listOf(".")), told = null)
     }
 
     fun testAnUnseededProjectsModuleWithoutItsFileOutsideTheRootedOneIsMade() {
         val folder = openedOnceWith(
             ".idea/modules.xml" to modulesXml("test_app.iml", "../outside/outside.iml"),
             "test_app.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
-            "../outside/mix.exs" to mixExs("outside"),
+            *mixProject("../outside"),
         )
 
-        folder.write("extra/mix.exs" to mixExs("extra"))
+        folder.write(*mixProject("extra"))
 
         assertEquals(
             mapOf("test_app" to listOf("."), "outside" to listOf("../outside"), "extra" to listOf("extra")),
@@ -687,13 +717,13 @@ class OpenScanHeavyTest : HeavyTestCase() {
 
     fun testAnOpenThatFindsNoModuleMakesAndSeedsNothing() {
         val folder = ReopenedFolder(tempPath())
-        folder.write(".idea/misc.xml" to "<project version=\"4\" />\n", "mix.exs" to MIX_EXS, "backend/mix.exs" to mixExs("backend"))
+        folder.write(".idea/misc.xml" to "<project version=\"4\" />\n", "mix.exs" to MIX_EXS, *mixProject("backend"))
         assertEquals("with no module", emptyMap<String, List<String>>(), folder.opened(::openAsItIs, folder::modules))
 
         folder.write(
             ".idea/modules.xml" to modulesXml("test_app.iml"),
             "test_app.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
-            "extra/mix.exs" to mixExs("extra"),
+            *mixProject("extra"),
         )
 
         assertEquals("unseeded, lacking backend", mapOf("test_app" to listOf(".")), folder.modulesOnceOpened())
@@ -701,7 +731,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
 
     fun testAFirstOpenMakesOneModuleForEachProject() {
         val folder = ReopenedFolder(tempPath())
-        folder.write("mix.exs" to MIX_EXS, "backend/mix.exs" to mixExs("backend"))
+        folder.write("mix.exs" to MIX_EXS, *mixProject("backend"))
 
         assertEquals(mapOf("test_app" to listOf("."), "backend" to listOf("backend")), folder.modulesOnceOpened())
     }
@@ -711,15 +741,15 @@ class OpenScanHeavyTest : HeavyTestCase() {
         val folder = openedOnceWith(*skipped.map { "$it/early/a.txt" to "" }.toTypedArray())
 
         for (each in skipped) folder.write("$each/late/a.txt" to "")
-        folder.write("extra/mix.exs" to mixExs("extra"))
+        folder.write(*mixProject("extra"))
 
         folder.opened {
             assertEquals(
                 "the folders the VFS holds, which extra's was read from disk into",
-                skipped.associateWith { listOf("early") } + ("extra" to listOf("mix.exs")),
+                skipped.associateWith { listOf("early") } + ("extra" to listOf("README.md", "lib", "mix.exs")),
                 (skipped + "extra").associateWith { each ->
                     val file = VfsUtil.findFile(folder.path.resolve(each), false) as NewVirtualFile?
-                    file?.cachedChildren.orEmpty().map { it.name } - "extra.iml"
+                    file?.cachedChildren.orEmpty().map { it.name }.sorted() - "extra.iml"
                 },
             )
         }
