@@ -7,6 +7,7 @@ import com.intellij.find.usages.api.UsageOptions
 import com.intellij.find.usages.impl.AllSearchOptions
 import com.intellij.find.usages.impl.buildQuery
 import com.intellij.find.usages.impl.searchTargets
+import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.ActionPlaces
 import com.intellij.openapi.actionSystem.ActionUiKind
@@ -15,16 +16,19 @@ import com.intellij.openapi.actionSystem.IdeActions
 import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.actionSystem.impl.Utils
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.ex.util.EditorUtil
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.search.GlobalSearchScope
+import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.refactoring.ui.NameSuggestionsField
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.ui.EditorTextField
 import com.intellij.ui.UiInterceptors
 import com.intellij.util.ui.UIUtil
+import org.elixir_lang.declaration.ExpanderAnswersTracker
 import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.declaration.underTheAssertionKey
@@ -36,6 +40,8 @@ import org.elixir_lang.junit.HANG_LIMIT
 import org.elixir_lang.junit.onPooledThread
 import org.elixir_lang.model.psi.config.ConfigKeySymbol
 import org.elixir_lang.model.psi.config.caret
+import org.elixir_lang.psi.Implementation
+import org.elixir_lang.psi.call.Call
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -43,7 +49,7 @@ import kotlin.time.Duration.Companion.seconds
  * it is in the IDE, with "Run the expander" on: they expand nothing there, answer from what is held, and start the
  * warm-up that holds the rest.
  */
-class ExpanderOffTheEdtTest : LegSdkFixtureTestCase() {
+class ExpanderOffTheEdtTest : DemoTemplateTestCase() {
     private val holder: ProjectModules get() = ProjectModules.getInstance(project)
 
     private val warmUp: ExpanderWarmUp get() = ExpanderWarmUp.getInstance(project)
@@ -177,6 +183,73 @@ class ExpanderOffTheEdtTest : LegSdkFixtureTestCase() {
         )
     }
 
+    fun testTheReReadsOfAQuotedCallComeToRest() {
+        enableExpander(myFixture.testRootDisposable)
+        held(caller(QUOTED_TARGET, "lib/b.ex"))
+        held(caller("defmodule Names do\n  defmacro target, do: B\nend", "lib/names.ex"))
+        held(caller("defmodule A do\n  import Names\n\n  defmacro m do\n    quote do\n      target().f()\n    end\n  end\nend", "lib/a.ex"))
+        myFixture.caret("lib/a.ex", "target().<caret>f()")
+        val file = myFixture.file
+        val offset = myFixture.caretOffset
+
+        assertReReadsComeToRest(read { file.findReferenceAt(offset) } as PsiPolyVariantReference)
+    }
+
+    fun testTheReReadsOfACallInATemplateComeToRest() {
+        demo() ?: return
+        held(demoFile("lib/far.ex", "defmodule Far.Away do\n  def f, do: 1\nend"))
+        held(demoFile("lib/names.ex", "defmodule Names do\n  defmacro mark, do: 1\nend"))
+        val file = template("<% alias Far.Away, as: Near %><% Names.mark() %><%= Near.f() %>", "require Names")
+        held(file)
+        val injected = read {
+            InjectedLanguageManager.getInstance(project).findInjectedElementAt(file, file.text.indexOf("Near.f()") + "Near.".length)
+        }
+        val call = read { PsiTreeUtil.getParentOfType(injected, Call::class.java)!! }
+
+        assertReReadsComeToRest(read { call.references.filterIsInstance<PsiPolyVariantReference>().single() })
+    }
+
+    fun testTheReReadsOfAModuleKeysSearchComeToRest() {
+        enableExpander(myFixture.testRootDisposable)
+        caller(MIX, "mix.exs")
+        held(caller("import Config\nconfig :app, Reader, 1", "config/config.exs"))
+        held(caller("Application.get_env(:app, __MODULE__)", "lib/outside.ex"))
+        caller("defmodule Reader do\n  def k, do: Application.get_env(:app, Reader)\nend", "lib/reader.ex")
+        myFixture.caret("lib/reader.ex", "get_env(:app, <caret>Reader)")
+        val reader = myFixture.file
+        val offset = myFixture.caretOffset
+        held(reader)
+
+        assertReReadsComeToRest { usagesIn("config.exs", reader, offset) }
+    }
+
+    fun testTheReReadsOfAKeysSearchInATemplateComeToRest() {
+        demo() ?: return
+        demoFile("config/app.exs", "import Config\nconfig :app, :k, 1")
+        held(
+            template(
+                "<%= config_module().get_env(:app, :k) %>",
+                "",
+                "def config_module, do: Application\n\n  def k, do: Application.get_env(:app, :k)",
+            )
+        )
+        caretIn(CALLER, "do: Application.get_env(:app, :<caret>k)")
+        val file = myFixture.file
+        val offset = myFixture.caretOffset
+
+        assertReReadsComeToRest { usagesIn(CALLER.substringAfterLast('/'), file, offset) }
+    }
+
+    fun testTheReReadsOfAnImplementationComeToRest() {
+        enableExpander(myFixture.testRootDisposable)
+        held(caller("defprotocol P do\n  def p(t)\nend", "lib/p.ex"))
+        val file = caller("defmodule I do\n  @protocol P\n\n  defimpl @protocol, for: Atom do\n    def p(_), do: 1\n  end\nend", "lib/i.ex")
+        held(file)
+        val defimpl = read { PsiTreeUtil.findChildrenOfType(file, Call::class.java).single(Implementation::`is`) }
+
+        assertReReadsComeToRest { read { Implementation.protocols(defimpl) } }
+    }
+
     /** With "Run the expander" off, Rename renames in place and Highlight Usages highlights the function's uses, as on main. */
     fun testWithTheExpanderOffNothingChanges() {
         disableExpander(myFixture.testRootDisposable)
@@ -192,6 +265,43 @@ class ExpanderOffTheEdtTest : LegSdkFixtureTestCase() {
             underTheAssertionKey(myFixture.testRootDisposable) { "${rows("highlighted" to highlighted())}\n\n${renamed()}" },
         )
     }
+
+    /** [assertReReadsComeToRest] of an ask whose answer the platform keeps: asked on the EDT again, it queues none either. */
+    private fun assertReReadsComeToRest(reference: PsiPolyVariantReference) {
+        assertReReadsComeToRest { resolved(reference) }
+
+        assertEquals("re-reads once the platform keeps the answer", 0, reReadsAfterTheEdtAsks { resolved(reference) })
+    }
+
+    /**
+     * [ask] on the EDT queues a re-read, and [ask] off it, as the analysis that re-read starts asks, soon queues none: a
+     * re-read for each would analyse the open files for ever.
+     */
+    private fun assertReReadsComeToRest(ask: () -> Unit) {
+        assertTrue("re-reads after an ask on the EDT", reReadsAfterTheEdtAsks(ask) > 0)
+        val rounds = generateSequence { reReads { offTheEdt(ask) } }.take(ROUNDS).takeWhile { it > 0 }.toList()
+
+        assertTrue("re-reads after each ask off the EDT: $rounds", rounds.size < ROUNDS)
+    }
+
+    private fun reReadsAfterTheEdtAsks(ask: () -> Unit): Long = reReads { underTheAssertionKey(myFixture.testRootDisposable, ask) }
+
+    /** How many re-reads [ask] led to, its warm-ups in the background. */
+    private fun reReads(ask: () -> Unit): Long {
+        val answers = project.service<ExpanderAnswersTracker>()
+        val before = answers.modificationCount
+        withWarmUpsInTheBackground(ask)
+
+        return answers.modificationCount - before
+    }
+
+    /** A module of the demo's with [setup], [template] in a `~H` and [body]. */
+    private fun template(template: String, setup: String, body: String = ""): PsiFile =
+        demoFile(
+            CALLER,
+            "defmodule Host do\n  use DemoWeb, :html\n  @debug_heex_annotations false\n  $setup\n\n" +
+                "  def render(assigns) do\n    ~H\"\"\"\n    $template\n    \"\"\"\n  end\n\n  $body\nend",
+        )
 
     /** [COMMENTED] as `lib/a.ex`, open with the caret at its call of `ping`. */
     private fun open() {
@@ -283,6 +393,9 @@ class ExpanderOffTheEdtTest : LegSdkFixtureTestCase() {
     }
 
     private companion object {
+        /** More rounds of a re-read and an analysis than any answer needs to settle. */
+        const val ROUNDS = 5
+
         const val COMMENTED = "defmodule A do\n  # ping is A's\n  def ping, do: 1\n  def pong, do: ping()\nend"
         const val NEW_NAME = "h"
         const val COMMENTED_RENAMED = "defmodule A do\n  # ping is A's\n  def h, do: 1\n  def pong, do: h()\nend\n"

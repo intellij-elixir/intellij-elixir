@@ -2,6 +2,7 @@ package org.elixir_lang.psi
 
 import com.intellij.extapi.psi.PsiFileBase
 import com.intellij.lang.injection.InjectedLanguageManager
+import com.intellij.openapi.components.service
 import com.intellij.openapi.fileTypes.FileType
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.DumbService
@@ -19,6 +20,7 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ElixirFileType
 import org.elixir_lang.ElixirLanguage
+import org.elixir_lang.declaration.ExpanderAnswersTracker
 import org.elixir_lang.declaration.expanderPathOn
 import org.elixir_lang.expander.ExpanderWarmUp
 import org.elixir_lang.expander.HeldAnswer
@@ -45,10 +47,24 @@ internal fun contextTracker(element: PsiElement): Any {
     // A `~H` in a template is compiled where the template is.
     val file = InjectedLanguageManager.getInstance(element.project).getTopLevelFile(element)?.originalFile
     if ((file as? ElixirFile)?.isTemplate() != true) return PsiModificationTracker.MODIFICATION_COUNT
-    val answers = ProjectModules.getInstance(element.project).heldAnswers
-    val asked = answers.modificationCount
 
-    return ModificationTracker { if (answers.modificationCount == asked) asked else OUT_OF_DATE }
+    return unmovedFrom(ProjectModules.getInstance(element.project).heldAnswers)
+}
+
+/**
+ * What an answer that follows a `use`, or reads which module a name is, is kept until: [contextTracker], or the
+ * expander finding more than an ask for it did, which changes no PSI. Asked for before the answer is read, as
+ * [contextTracker] is.
+ */
+@RequiresReadLock
+internal fun expanderAnswers(element: PsiElement): Array<Any> =
+    arrayOf(contextTracker(element), unmovedFrom(element.project.service<ExpanderAnswersTracker>()))
+
+/** [tracker] as it is now: what is kept on this is out of date once [tracker] moves, also before it is stamped. */
+private fun unmovedFrom(tracker: ModificationTracker): ModificationTracker {
+    val asked = tracker.modificationCount
+
+    return ModificationTracker { if (tracker.modificationCount == asked) asked else OUT_OF_DATE }
 }
 
 /** The platform keeps no value that has a negative stamp. */

@@ -535,7 +535,7 @@ object Import {
         val block = importCall.parent
 
         return CachedValuesManager.getCachedValue(block) {
-            val until = contextTracker(block)
+            val until = expanderAnswers(block)
             val blockImports = block.firstChild
                 ?.siblingExpressions()
                 .orEmpty()

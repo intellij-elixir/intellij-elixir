@@ -5,11 +5,11 @@ import com.intellij.openapi.util.RecursionManager
 import com.intellij.psi.util.CachedValue
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
-import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.model.psi.variable.VariableSymbol
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.expanderAnswers
 import org.elixir_lang.psi.scope.VisitedElementSetResolveResult
 import java.util.concurrent.atomic.AtomicReference
 
@@ -32,10 +32,10 @@ object Variables {
             call,
             if (incompleteCode) INCOMPLETE_CODE_VARIABLES else VARIABLES,
             {
-                // The file as well: a non-physical file's edits do not move MODIFICATION_COUNT.
+                // The file as well: a non-physical file's edits do not move the PSI count.
                 CachedValueProvider.Result.create(
                     AtomicReference(),
-                    PsiModificationTracker.MODIFICATION_COUNT,
+                    expanderAnswers(call),
                     call.containingFile
                 )
             },

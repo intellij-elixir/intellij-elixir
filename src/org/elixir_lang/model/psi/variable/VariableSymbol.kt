@@ -15,7 +15,6 @@ import com.intellij.psi.PsiNameIdentifierOwner
 import com.intellij.psi.search.SearchScope
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
-import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.expander.isSpecialFormName
@@ -35,6 +34,7 @@ import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 import org.elixir_lang.psi.__module__.CompiledBy
 import org.elixir_lang.psi.__module__.compiledBy
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.expanderAnswers
 import org.elixir_lang.psi.impl.PsiNamedElementImpl
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl
 import org.elixir_lang.psi.isCalled
@@ -158,11 +158,9 @@ class VariableSymbol(
         @RequiresReadLock
         private fun chainRootOf(declaration: PsiElement): PsiElement =
             CachedValuesManager.getCachedValue(declaration) {
+                val until = expanderAnswers(declaration)
                 val name = variableName(declaration)
-                CachedValueProvider.Result.create(
-                    if (name == null) declaration else followChain(declaration, name),
-                    PsiModificationTracker.MODIFICATION_COUNT
-                )
+                CachedValueProvider.Result.create(if (name == null) declaration else followChain(declaration, name), until)
             }
 
         @RequiresReadLock

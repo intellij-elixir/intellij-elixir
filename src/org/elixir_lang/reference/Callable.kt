@@ -12,7 +12,6 @@ import com.intellij.psi.search.LocalSearchScope
 import com.intellij.psi.search.SearchScope
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
-import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.usageView.UsageViewLongNameLocation
 import com.intellij.usageView.UsageViewShortNameLocation
@@ -307,8 +306,8 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
          * chain root, or the declarations a use reads and their chain roots. A use scope must hold every
          * reference, and the walk from a use starts at its own statement, after the declaration's. Finding what
          * it belongs with resolves, which needs the indices, so while they are being built the walk alone
-         * answers; with them, the answer is kept until the PSI changes, as highlighting, search and rename each
-         * ask for it.
+         * answers; with them, the answer is kept ([expanderAnswers]), as highlighting, search and rename each ask
+         * for it.
          */
         @RequiresReadLock
         @JvmStatic
@@ -317,10 +316,9 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
                 variableUseScope(name, name)
             } else {
                 CachedValuesManager.getCachedValue(name) {
-                    CachedValueProvider.Result.create(
-                        variableUseScopeWithBelongings(name),
-                        PsiModificationTracker.MODIFICATION_COUNT
-                    )
+                    val until = expanderAnswers(name)
+
+                    CachedValueProvider.Result.create(variableUseScopeWithBelongings(name), until)
                 }
             }
 

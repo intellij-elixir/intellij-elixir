@@ -64,7 +64,7 @@ import org.elixir_lang.psi.Using
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.qualification.Qualified
-import org.elixir_lang.psi.contextTracker
+import org.elixir_lang.psi.expanderAnswers
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.impl.ModuleName
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
@@ -254,7 +254,7 @@ object LegacyWalkSource : CandidateSource {
                     // The text as well: a non-physical file's edits do not move MODIFICATION_COUNT.
                     CachedValueProvider.Result.create(
                         ConcurrentHashMap(),
-                        contextTracker(call),
+                        expanderAnswers(call),
                         textStamp(call.containingFile)
                     )
                 },
