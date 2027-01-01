@@ -10,16 +10,9 @@ import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementBuilder
 import com.intellij.patterns.PlatformPatterns.psiElement
 import com.intellij.util.ProcessingContext
-import org.elixir_lang.declaration.expanderPathOn
 import org.elixir_lang.expander.ExpanderThreads
 import org.elixir_lang.expander.RouteReader
 import org.elixir_lang.expander.VerifiedRoutes
-import org.elixir_lang.language_level.ElixirLanguageLevelResolver
-import org.elixir_lang.lowering.Content
-import org.elixir_lang.lowering.Part
-import org.elixir_lang.lowering.content
-import org.elixir_lang.lowering.sigilPieces
-import org.elixir_lang.lowering.utf8
 import org.elixir_lang.psi.Body
 import org.elixir_lang.psi.HeredocLineable
 import org.elixir_lang.psi.Sigil
@@ -38,20 +31,13 @@ internal class VerifiedRoute : CompletionContributor() {
 
     private object Provider : CompletionProvider<CompletionParameters>() {
         override fun addCompletions(parameters: CompletionParameters, context: ProcessingContext, result: CompletionResultSet) {
-            if (!expanderPathOn()) return
             val sigil = sigilOf(parameters.position.parent as Body) ?: return
-            if (sigil.sigilName() != "p") return
-            val soFar = pathSoFar(sigil, parameters.offset) ?: return
             if (!ExpanderThreads.mayExpand()) return
-            val paths = VerifiedRoutes.paths(sigil, parameters.originalFile) ?: return
-            val parts = soFar.parts
-            val head = Regex(parts.dropLast(1).joinToString("", "^") { Regex.escape(it) + "[^/]+" })
-            val matching = result.withPrefixMatcher(PlainPrefixMatcher(parts.last()))
+            val offers = VerifiedRoutes.offers(sigil, parameters.originalFile, parameters.offset) ?: return
+            val matching = result.withPrefixMatcher(PlainPrefixMatcher(offers.typed))
+            val written = sigil.containingFile.text.substring(offers.start, parameters.offset)
 
-            paths.mapNotNull { path -> head.find(path)?.let { path.substring(it.range.last + 1) } }
-                .filter(String::isNotEmpty)
-                .distinct()
-                .forEach { matching.addElement(lookup(it, soFar)) }
+            offers.offers.forEach { matching.addElement(lookup(it, offers.start, written, (sigil as? SigilLine)?.terminator())) }
         }
     }
 }
@@ -65,61 +51,19 @@ private fun sigilOf(body: Body): Sigil? =
     }
 
 /**
- * The path so far of a `~p`: its [parts], parted at each interpolation, which stands for one segment, and where in the
- * file the last part starts, which an accepted offer replaces.
- *
- * @property terminator the sigil's terminator, which its text escapes; `null` in a heredoc
+ * [offer], shown as the route writes it. Accepted, it takes the place of [written], the text from [start] that it follows,
+ * whose whole segments are kept as they are written, in a sigil ended by [terminator], `null` in a heredoc, which
+ * escapes none. The caret goes in its first dynamic part, or at the end where there is none.
  */
-private class PathSoFar(val parts: List<String>, val lastStart: Int, val terminator: Char?)
+private fun lookup(offer: VerifiedRoutes.Offer, start: Int, written: String, terminator: Char?): LookupElement {
+    val kept = written.substring(0, written.lastIndexOf('/') + 1)
+    val rest = written(offer.rest, terminator)
+    val dynamic = rest.indexOf(INTERPOLATION)
+    val caret = start + kept.length + if (dynamic < 0) rest.length else dynamic + "#{".length
 
-/**
- * The text of [sigil]'s body before [offset], as lowering reads it for `sigil_p`; `null` past a `?`, which starts the
- * query, not the path.
- */
-private fun pathSoFar(sigil: Sigil, offset: Int): PathSoFar? {
-    val pieces = sigilPieces(sigil, offset) ?: return null
-    val parts = mutableListOf(mutableListOf<Int>())
-    var lastStart: Int? = null
-
-    when (val content = content(sigil, pieces, ElixirLanguageLevelResolver.languageLevelFor(sigil)) ?: return null) {
-        is Content.Empty -> Unit
-        is Content.Literal -> parts.last().addAll(content.codePoints)
-        is Content.Interpolated -> for (part in content.parts) {
-            when (part) {
-                is Part.Text -> parts.last().addAll(part.codePoints)
-                is Part.Interpolation -> {
-                    parts.add(mutableListOf())
-                    lastStart = part.interpolation.textRange.endOffset
-                }
-            }
-        }
-    }
-
-    val read = parts.map { String(utf8(it), Charsets.UTF_8) }
-    if (read.any { '?' in it }) return null
-    val start = lastStart ?: when (sigil) {
-        is SigilHeredocLiteral -> sigil.heredocLineList.firstOrNull()?.body
-        is SigilLine -> sigil.body
-        else -> null
-    }?.textRange?.startOffset ?: return null
-
-    return PathSoFar(read, start, (sigil as? SigilLine)?.terminator())
-}
-
-/**
- * [path], shown as the route writes it, inserted as [written] in place of [soFar]'s last part, the caret in its first
- * dynamic part, or at the end where there is none.
- */
-private fun lookup(path: String, soFar: PathSoFar): LookupElement {
-    val start = soFar.lastStart
-    val terminator = soFar.terminator
-
-    return LookupElementBuilder.create(path).withInsertHandler { context, _ ->
-        val inserted = written(path, terminator)
-        val dynamic = inserted.indexOf(INTERPOLATION)
-
-        context.document.replaceString(start, context.tailOffset, inserted)
-        context.editor.caretModel.moveToOffset(start + if (dynamic < 0) inserted.length else dynamic + "#{".length)
+    return LookupElementBuilder.create(offer.path).withInsertHandler { context, _ ->
+        context.document.replaceString(start, context.tailOffset, kept + rest)
+        context.editor.caretModel.moveToOffset(caret)
     }
 }
 

@@ -71,10 +71,62 @@ internal object VerifiedRoutes {
         }
     }
 
-    /** The path of each route of the router [sigil], a `~p`, is checked in, newest first, `null` where they aren't known. [original] is the file completion copied. */
+    /**
+     * What may follow a path's text so far.
+     *
+     * @property start where the text after the path's last interpolation starts in the sigil's file, or its whole text
+     * @property typed that text, as far as completion was asked at
+     */
+    class Offers(val start: Int, val typed: String, val offers: List<Offer>)
+
+    /**
+     * A route's path after the text so far.
+     *
+     * @property path the typed text up to its last `/`, then [rest]
+     * @property rest the rest of the route's path, as the route writes it
+     */
+    data class Offer(val path: String, val rest: String)
+
+    /**
+     * What may follow the path of [sigil] before [offset], so that Phoenix finds a route for it: a typed segment may stand
+     * for a dynamic one, and the last one starts what a route writes. `null` for any sigil but `~p`, and where the routes
+     * aren't known, as while the router's expansion isn't held yet, which this starts. [original] is the file completion
+     * copied.
+     */
     @RequiresReadLock
-    fun paths(sigil: Sigil, original: PsiFile): List<String>? =
-        checked(sigil, original)?.located()?.result?.routes?.map { it.path ?: return null }
+    fun offers(sigil: Sigil, original: PsiFile, offset: Int): Offers? {
+        val texts = texts(sigil, offset) ?: return null
+        val last = texts.last().text
+        val started = if (last.isEmpty()) texts.dropLast(1) else texts
+        if (started.any { !it.text.startsWith('/') || '?' in it.text || '#' in it.text }) return null
+        // Only now, as it may expand the file.
+        val checked = checked(sigil, original) ?: return null
+        val kept = last.substring(0, last.lastIndexOf('/') + 1)
+        val segment = last.substring(kept.length)
+        val typed = segments(checked.module.testPath(texts.map { it.text }).dropLast(segment.length))
+        val isRoot = texts.size == 1 && last.length <= 1
+        val patterns = patterns(checked.located()?.result ?: return null) ?: return null
+
+        val offers = patterns.flatMap { (pattern, routes) ->
+            ProgressManager.checkCanceled()
+            val left = after(pattern?.filterNot { it == FORWARDED } ?: return null, typed)
+
+            if (left == null || left.isEmpty() && !isRoot) {
+                emptyList()
+            } else {
+                routes.mapNotNull { it.path }.map { path -> parts(path).takeLast(left.size).map { it.written } }
+                    .filter { rest -> rest.firstOrNull().orEmpty().startsWith(segment) }
+                    // Last, and once for the pattern, as it may try every pattern.
+                    .takeIf { rests ->
+                        rests.isNotEmpty() &&
+                            firstMatching(patterns, typed + left.map(::checkedAs))?.value.orEmpty().any { !it.warnsOnVerify }
+                    }.orEmpty()
+                    .map { rest -> rest.joinToString("/", if (kept.isEmpty()) "/" else "").let { Offer(kept + it, it) } }
+            }
+        }
+
+        return Offers(texts.last().range.startOffset, last, offers.distinct())
+    }
 
     /** The path Phoenix checks [sigil], a `~p`, by, and the router it checks it in; `null` where one isn't known. */
     @RequiresReadLock
@@ -195,14 +247,15 @@ internal object VerifiedRoutes {
         return path
     }
 
-    /** The texts of [sigil], with an interpolation between each two. */
-    private fun texts(sigil: Sigil): List<Text>? {
+    /** The texts of [sigil] before [end], with an interpolation between each two; `null` for any sigil but `~p`. */
+    private fun texts(sigil: Sigil, end: Int = sigil.textRange.endOffset): List<Text>? {
+        if (sigil.sigilName() != "p") return null
         val bodies = when (sigil) {
             is SigilHeredocLiteral -> sigil.heredocLineList.map { it.body }
             is SigilLine -> listOf(sigil.body)
             else -> return null
         }.ifEmpty { return null }
-        val parts = when (val content = content(sigil, sigilPieces(sigil) ?: return null, ElixirLanguageLevelResolver.languageLevelFor(sigil))) {
+        val parts = when (val content = content(sigil, sigilPieces(sigil, end) ?: return null, ElixirLanguageLevelResolver.languageLevelFor(sigil))) {
             null -> return null
             is Content.Empty -> emptyList()
             is Content.Literal -> listOf(Part.Text(content.codePoints))
@@ -225,7 +278,7 @@ internal object VerifiedRoutes {
                 }
             }
         }
-        endAt(bodies.last().textRange.endOffset)
+        endAt(minOf(end, bodies.last().textRange.endOffset))
 
         return texts
     }
@@ -338,6 +391,9 @@ internal object VerifiedRoutes {
             // A glob matches where no segment is left, unless it has a literal.
             left.isEmpty() || left.first().let { it.glob && it.literal.isEmpty() }
         }
+
+    /** The segment Phoenix checks for a `~p`'s that writes [part], a dynamic one as an interpolation. */
+    private fun checkedAs(part: RouteReader.Segment): String = if (part.name == null) part.literal else part.literal + INTERPOLATED
 
     /** What is left of [pattern] once its first parts match [segments], `null` where they don't. */
     private fun after(pattern: List<RouteReader.Segment>, segments: List<String>): List<RouteReader.Segment>? {
