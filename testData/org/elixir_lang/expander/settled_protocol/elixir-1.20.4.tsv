@@ -1,0 +1,89 @@
+added: a closed defimpl that uses	P
+added: alias in the other branch	P
+added: alias of a multi in an earlier statement	Q.P
+added: alias unbinds	P
+added: at the top of the file	Q.P
+added: capture of an import	P
+added: case clause, alias in the clause before	P
+added: case clause	Q.P
+added: do keyword	Q.P
+added: Elixir as an alias head	P
+added: else branch	P
+added: fn, called	P
+added: import in a closed defprotocol	P
+added: list, alias in an element before	Q.P
+added: name of a closed defmodule	Q.P
+added: nested module named as the protocol	P
+added: no for	Q.P
+added: qualified use	Q.P
+added: quoted name of use	Q.P
+added: top of the file after a module that aliases	P
+added: try, alias in rescue	P
+added: use through an alias of Kernel	Q.P
+added: with	Q.P
+another defimpl	Q.P
+around: argument	Q.P
+around: if, no import	P
+around: imported wrap, after alias R.P	Q.P
+around: imported wrap	Q.P
+around: piped	Q.P
+around: required wrap, after alias R.P	Q.P
+around: required wrap	Q.P
+around: use with a block	Q.P
+as: alias	Q.P
+as: __MODULE__	Row.P
+as: multi	Q.P
+as: require	Q.P
+condition: case	Q.P
+condition: cond	Q.P
+condition: for into	Q.P
+condition: if, a block	Q.P
+condition: if, imported	Q.P
+condition: if importing	Q.P
+condition: if	Q.P
+condition: unquoted in a def before	Q.P
+import: attribute	Q.P
+import: call argument	Q.P
+import: interpolation	Q.P
+import: list	Q.P
+import: match, of a module of this file	Q.P
+import: match	Q.P
+import: operator	Q.P
+import: sigil	Q.P
+import: statement	Q.P
+import: unquoted in a def	Q.P
+in another defimpl	P
+in another defimpl, whose protocol aliases	Q.P
+nested: after its defprotocol	Row.P
+nested: before its defprotocol	P
+no scope: is_nil	Q.P
+out of scope: after	P
+out of scope: closed module	P
+out of scope: if	P
+out of scope: sibling function	P
+own macro: around, in a def	Q.P
+own macro: before, in a def	Q.P
+quote: alias at the caller	P
+quote: alias inside it	Q.P
+quote: alias outside it	Q.P
+quote: unquoted in a module in a def, before	Q.P
+quote: unquoted in a module it quotes, before	Q.P
+require: match, of a module of this file	Q.P
+require: match	Q.P
+require that imports	Q.P
+spelling: atom	Q.P
+spelling: attribute	Q.P
+spelling: Elixir.Q.P	Q.P
+spelling: Kernel.defimpl	P
+spelling: nested name	Row.A.B
+spelling: variable	Q.P
+two aliases: matched	Q.P
+two aliases: same name	R.P
+two aliases: through the first	Q.R.P
+unquoted: for, in an if	Q.P
+unquoted: for	Q.P
+unquoted: name	Q.P
+use: outer module	Q.P
+use	Q.P
+use that requires: statement	Q.P
+use that requires: wrap	Q.P

@@ -149,6 +149,11 @@ internal object KeyAtom {
             else -> expansion
         }
 
+    /** Whether [of] asks for [file]'s expansion, held or not. */
+    @RequiresReadLock
+    fun expands(file: PsiFile): Boolean =
+        file is ElixirFile && (asked(file.project) { file } as? Asked.Answered)?.answer is SdkInputs.Answer.Ready
+
     /** The template sigil [element]'s injected template is in. */
     @RequiresReadLock
     fun injectedSigil(element: PsiElement): Sigil? =

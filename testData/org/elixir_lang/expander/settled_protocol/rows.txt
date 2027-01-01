@@ -1,0 +1,928 @@
+### nested: after its defprotocol
+defmodule Row do
+  defprotocol P do
+    def f(x)
+  end
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### nested: before its defprotocol
+defmodule Row do
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+
+  defprotocol P do
+    def f(x)
+  end
+end
+### as: alias
+defmodule Row do
+  alias Q.P, as: R
+
+  defimpl R, for: Here do
+    def f(x), do: x
+  end
+end
+### as: require ?
+defmodule Row do
+  require Q.P, as: R
+
+  defimpl R, for: Here do
+    def f(x), do: x
+  end
+end
+### as: multi
+defmodule Row do
+  alias Q.{P}
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### as: __MODULE__
+defmodule Row do
+  defprotocol P do
+    def f(x)
+  end
+
+  defimpl __MODULE__.P, for: Here do
+    def f(x), do: x
+  end
+end
+### use ?
+defmodule Row do
+  use M
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### use: outer module ?
+defmodule Row do
+  use M
+
+  defmodule Inner do
+    defimpl P, for: Here do
+      def f(x), do: x
+    end
+  end
+end
+### import: statement ?
+defmodule Row do
+  import M
+
+  name()
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### import: match ?
+defmodule Row do
+  import M
+
+  x = name()
+  _ = x
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### import: list ?
+defmodule Row do
+  import M
+
+  [name()]
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### import: call argument ?
+defmodule Row do
+  import M
+
+  IO.inspect(name())
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### import: attribute ?
+defmodule Row do
+  import M
+
+  @x name()
+  _ = @x
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### import: interpolation ?
+defmodule Row do
+  import M
+
+  "#{name()}"
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### import: operator ?
+defmodule Row do
+  import M
+
+  1 <~> 2
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### import: sigil ?
+defmodule Row do
+  import M
+
+  ~X"a"
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### import: unquoted in a def ?
+defmodule Row do
+  import M
+
+  def foo, do: unquote(name())
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### require: match ?
+defmodule Row do
+  require M
+
+  x = M.name()
+  _ = x
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### import: match, of a module of this file ?
+defmodule Own do
+  defmacro name, do: quote(do: alias(Q.P))
+
+  defmacro wrap(do: block) do
+    quote do
+      alias Q.P
+      unquote(block)
+    end
+  end
+end
+
+defmodule Row do
+  import Own
+
+  x = name()
+  _ = x
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### require: match, of a module of this file ?
+defmodule Own do
+  defmacro name, do: quote(do: alias(Q.P))
+
+  defmacro wrap(do: block) do
+    quote do
+      alias Q.P
+      unquote(block)
+    end
+  end
+end
+
+defmodule Row do
+  require Own
+
+  x = Own.name()
+  _ = x
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### around: imported wrap ?
+defmodule Row do
+  import M
+
+  wrap do
+    defimpl P, for: Here do
+      def f(x), do: x
+    end
+  end
+end
+### around: required wrap ?
+defmodule Row do
+  require M
+
+  M.wrap do
+    defimpl P, for: Here do
+      def f(x), do: x
+    end
+  end
+end
+### around: imported wrap, after alias R.P ?
+defmodule Row do
+  import M
+
+  alias R.P
+
+  wrap do
+    defimpl P, for: Here do
+      def f(x), do: x
+    end
+  end
+end
+### around: required wrap, after alias R.P ?
+defmodule Row do
+  require M
+
+  alias R.P
+
+  M.wrap do
+    defimpl P, for: Here do
+      def f(x), do: x
+    end
+  end
+end
+### around: use with a block ?
+defmodule Row do
+  use M do
+    defimpl P, for: Here do
+      def f(x), do: x
+    end
+  end
+end
+### around: argument ?
+defmodule Row do
+  import M
+
+  id(defimpl P, for: Here, do: def(f(x), do: x))
+end
+### around: piped ?
+defmodule Row do
+  import M
+
+  (defimpl P, for: Here do
+    def f(x), do: x
+  end)
+  |> id()
+end
+### around: if, no import
+defmodule Row do
+  if true do
+    defimpl P, for: Here do
+      def f(x), do: x
+    end
+  end
+end
+### use that requires: wrap ?
+defmodule Row do
+  use X
+
+  alias Elixir.R.P
+
+  M.wrap do
+    defimpl P, for: Here do
+      def f(x), do: x
+    end
+  end
+end
+### use that requires: statement ?
+defmodule Row do
+  use X
+
+  alias Elixir.R.P
+
+  M.name()
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### require that imports ?
+defmodule Row do
+  require M
+
+  M.setup()
+
+  name()
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### condition: if ?
+defmodule Row do
+  if (alias Q.P) do
+    defimpl P, for: Here do
+      def f(x), do: x
+    end
+  end
+end
+### condition: case ?
+defmodule Row do
+  case (alias Q.P) do
+    _ ->
+      defimpl P, for: Here do
+        def f(x), do: x
+      end
+  end
+end
+### condition: if, a block ?
+defmodule Row do
+  if (alias Q.P; true) do
+    defimpl P, for: Here do
+      def f(x), do: x
+    end
+  end
+end
+### condition: if, imported ?
+defmodule Row do
+  import M
+
+  if name() do
+    defimpl P, for: Here do
+      def f(x), do: x
+    end
+  end
+end
+### condition: if importing ?
+defmodule Row do
+  if (import M; true) do
+    name()
+
+    defimpl P, for: Here do
+      def f(x), do: x
+    end
+  end
+end
+### condition: unquoted in a def before ?
+defmodule Row do
+  def foo, do: unquote((alias Q.P; 1))
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### condition: cond ?
+defmodule Row do
+  cond do
+    alias(Q.P) ->
+      defimpl P, for: Here do
+        def f(x), do: x
+      end
+  end
+end
+### condition: for into ?
+defmodule Row do
+  for _ <- [1], do: (defimpl P, for: Here do
+    def f(x), do: x
+  end), into: (alias Q.P; [])
+end
+### no scope: is_nil ?
+defmodule Row do
+  is_nil do
+    alias Q.P
+  end
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### own macro: before, in a def ?
+defmodule Row do
+  defmacrop name, do: quote(do: alias(Q.P))
+
+  def foo do
+    name()
+
+    defimpl P, for: Here do
+      def f(x), do: x
+    end
+  end
+
+  def run, do: foo()
+end
+### own macro: around, in a def ?
+defmodule Row do
+  defmacrop wrap(do: block) do
+    quote do
+      alias Q.P
+      unquote(block)
+    end
+  end
+
+  def foo do
+    wrap do
+      defimpl P, for: Here do
+        def f(x), do: x
+      end
+    end
+  end
+
+  def run, do: foo()
+end
+### quote: alias outside it ?
+defmodule Row do
+  alias Q.P
+
+  defmacro go do
+    quote do
+      defimpl P, for: Here do
+        def f(x), do: x
+      end
+    end
+  end
+end
+
+defmodule Caller do
+  require Row
+  Row.go()
+end
+### quote: alias inside it ?
+defmodule Row do
+  defmacro go do
+    quote do
+      alias Q.P
+
+      defimpl P, for: Here do
+        def f(x), do: x
+      end
+    end
+  end
+end
+
+defmodule Caller do
+  require Row
+  Row.go()
+end
+### quote: alias at the caller ?
+defmodule Row do
+  defmacro go do
+    quote do
+      defimpl P, for: Here do
+        def f(x), do: x
+      end
+    end
+  end
+end
+
+defmodule Caller do
+  require Row
+  alias Q.P
+  Row.go()
+end
+### quote: unquoted in a module it quotes, before ?
+defmodule Row do
+  quote do
+    defmodule X1 do
+      unquote((require M; M.name()))
+    end
+  end
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### quote: unquoted in a module in a def, before ?
+defmodule Row do
+  def foo do
+    defmodule X2 do
+      unquote((require M; M.name()))
+    end
+  end
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### unquoted: name ?
+defmodule Row do
+  defmacro go do
+    p = Q.P
+
+    quote do
+      defimpl unquote(p), for: Here do
+        def f(x), do: x
+      end
+    end
+  end
+end
+
+defmodule Caller do
+  require Row
+  Row.go()
+end
+### unquoted: for ?
+defmodule Row do
+  for p <- [Q.P] do
+    defimpl p, for: Here do
+      def f(x), do: x
+    end
+  end
+end
+### unquoted: for, in an if ?
+defmodule Row do
+  for p <- [Q.P] do
+    if true do
+      defimpl p, for: Here do
+        def f(x), do: x
+      end
+    end
+  end
+end
+### another defimpl ?
+defmodule Row do
+  import Kernel, except: [defimpl: 2, defimpl: 3]
+  import N
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### out of scope: sibling function ?
+defmodule Row do
+  def foo do
+    alias Q.P
+    P
+  end
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### out of scope: if ?
+defmodule Row do
+  if true do
+    alias Q.P
+    P
+  end
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### out of scope: after
+defmodule Row do
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+
+  alias Q.P
+  P
+end
+### out of scope: closed module
+defmodule Closed do
+  import M
+
+  name()
+  P
+end
+
+defmodule Row do
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### spelling: Elixir.Q.P
+defmodule Row do
+  defimpl Elixir.Q.P, for: Here do
+    def f(x), do: x
+  end
+end
+### spelling: atom
+defmodule Row do
+  defimpl :"Elixir.Q.P", for: Here do
+    def f(x), do: x
+  end
+end
+### spelling: attribute ?
+defmodule Row do
+  @proto Q.P
+
+  defimpl @proto, for: Here do
+    def f(x), do: x
+  end
+end
+### spelling: variable ?
+defmodule Row do
+  proto = Q.P
+
+  defimpl proto, for: Here do
+    def f(x), do: x
+  end
+end
+### spelling: nested name
+defmodule Row do
+  defprotocol A.B do
+    def f(x)
+  end
+
+  defimpl A.B, for: Here do
+    def f(x), do: x
+  end
+end
+### spelling: Kernel.defimpl
+defmodule Row do
+  Kernel.defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### two aliases: same name
+defmodule Row do
+  alias Q.P
+  P
+  alias R.P
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### two aliases: through the first
+defmodule Row do
+  alias Q.R
+  alias R.P
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### two aliases: matched ?
+defmodule Row do
+  x = alias Q.P
+  _ = x
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### in another defimpl ?
+defmodule Row do
+  defimpl R.P, for: There do
+    def f(x), do: x
+
+    defimpl P, for: Here do
+      def f(x), do: x
+    end
+  end
+end
+### in another defimpl, whose protocol aliases ?
+defprotocol MP do
+  def f(x)
+
+  defmacro name, do: quote(do: alias(Q.P))
+end
+
+defmodule Row do
+  defimpl MP, for: There do
+    def f(x), do: x
+
+    MP.name()
+
+    defimpl P, for: Here do
+      def f(x), do: x
+    end
+  end
+end
+### added: quoted name of use ?
+defmodule Row do
+  Kernel."use"(M)
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### added: qualified use ?
+defmodule Row do
+  Kernel.use(M)
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### added: use through an alias of Kernel ?
+defmodule Row do
+  alias Kernel, as: K
+
+  K.use(M)
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### added: alias of a multi in an earlier statement
+defmodule Row do
+  alias Q.{R, P}
+  R
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### added: nested module named as the protocol
+defmodule Row do
+  defprotocol Z do
+    def f(x)
+  end
+
+  defmodule P do
+    defstruct []
+  end
+
+  defimpl Elixir.P, for: Here do
+    def f(x), do: x
+  end
+end
+### added: else branch
+defmodule Row do
+  if false do
+    :ok
+  else
+    defimpl P, for: Here do
+      def f(x), do: x
+    end
+  end
+end
+### added: alias in the other branch ?
+defmodule Row do
+  if false do
+    alias Q.P
+    P
+  else
+    defimpl P, for: Here do
+      def f(x), do: x
+    end
+  end
+end
+### added: case clause
+defmodule Row do
+  case 1 do
+    1 ->
+      alias Q.P
+
+      defimpl P, for: Here do
+        def f(x), do: x
+      end
+  end
+end
+### added: case clause, alias in the clause before ?
+defmodule Row do
+  case 1 do
+    2 ->
+      alias Q.P
+      P
+
+    1 ->
+      defimpl P, for: Here do
+        def f(x), do: x
+      end
+  end
+end
+### added: do keyword
+defmodule Row do
+  if true, do: (alias Q.P; defimpl P, for: Here do
+    def f(x), do: x
+  end)
+end
+### added: list, alias in an element before ?
+defmodule Row do
+  [(alias Q.P; 1), (defimpl P, for: Here do
+    def f(x), do: x
+  end)]
+end
+### added: fn, called ?
+defmodule Row do
+  (fn ->
+    defimpl P, for: Here do
+      def f(x), do: x
+    end
+  end).()
+end
+### added: with ?
+defmodule Row do
+  with true <- (alias Q.P; true) do
+    defimpl P, for: Here do
+      def f(x), do: x
+    end
+  end
+end
+### added: try, alias in rescue
+defmodule Row do
+  try do
+    defimpl P, for: Here do
+      def f(x), do: x
+    end
+  rescue
+    _ ->
+      alias Q.P
+      P
+  end
+end
+### added: import in a closed defprotocol
+defmodule Row do
+  defprotocol C do
+    import M
+    name()
+    P
+
+    def f(x)
+  end
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### added: a closed defimpl that uses
+defmodule Row do
+  defimpl R.P, for: There do
+    use M
+
+    def f(x), do: x
+    P
+  end
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### added: name of a closed defmodule ?
+defmodule Row do
+  defmodule (alias Q.P; Closed2) do
+  end
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### added: alias unbinds
+defmodule Row do
+  alias Q.P
+  P
+  alias Elixir.P
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### added: Elixir as an alias head
+defmodule Row do
+  alias Q.P
+
+  defimpl Elixir.P, for: Here do
+    def f(x), do: x
+  end
+
+  P
+end
+### added: capture of an import ?
+defmodule Row do
+  import M
+
+  _ = quote(do: name())
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### added: no for
+defmodule Row do
+  alias Q.P
+
+  defstruct []
+
+  defimpl P do
+    def f(x), do: x
+  end
+end
+### added: at the top of the file
+alias Q.P
+
+defimpl P, for: Here do
+  def f(x), do: x
+end
+### added: top of the file after a module that aliases
+defmodule Closed3 do
+  alias Q.P
+  P
+end
+
+defimpl P, for: Here do
+  def f(x), do: x
+end
