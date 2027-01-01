@@ -1,19 +1,15 @@
 package org.elixir_lang.code_insight.completion
 
-import com.intellij.codeInsight.AutoPopupController
 import com.intellij.codeInsight.completion.InsertHandler
 import com.intellij.codeInsight.completion.InsertionContext
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementBuilder
-import com.intellij.openapi.editor.Editor
-import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.tree.IElementType
 import com.intellij.psi.tree.TokenSet
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.elementType
-import com.intellij.util.concurrency.annotations.RequiresEdt
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.annotator.endsLine
 import org.elixir_lang.annotator.isCode
@@ -179,13 +175,7 @@ internal class FieldPoint private constructor(private val struct: ElixirStructOp
 
 /** Whether completion at [offset] in [file] offers a struct's fields: it is in the struct's braces, and its fields are known. */
 @RequiresReadLock
-private fun offersFieldsAt(file: PsiFile, offset: Int): Boolean = FieldPoint.at(file, offset)?.fields() != null
-
-/** Opens completion at [editor]'s caret, once its document is committed, where it offers a struct's fields. */
-@RequiresEdt
-fun scheduleFieldsPopup(project: Project, editor: Editor) {
-    AutoPopupController.getInstance(project).scheduleAutoPopup(editor) { file -> offersFieldsAt(file, editor.caretModel.offset) }
-}
+internal fun offersFieldsAt(file: PsiFile, offset: Int): Boolean = FieldPoint.at(file, offset)?.fields() != null
 
 /**
  * [fields] as IEx's `container_context_map_fields` offers them where [hint] is typed: less the keys [given], and with no

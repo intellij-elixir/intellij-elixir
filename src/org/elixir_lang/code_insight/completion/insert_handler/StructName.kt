@@ -12,7 +12,7 @@ import org.elixir_lang.annotator.hasNewlineBetween
 import org.elixir_lang.annotator.isCode
 import org.elixir_lang.annotator.nextCodeLeaf
 import org.elixir_lang.code_insight.completion.StructBraces
-import org.elixir_lang.code_insight.completion.scheduleFieldsPopup
+import org.elixir_lang.code_insight.completion.scheduleAutoPopup
 import org.elixir_lang.psi.ElixirTypes
 
 /**
@@ -30,7 +30,7 @@ object StructName : InsertHandler<LookupElement> {
         val brace = openingBrace(context.file, end) ?: end.also { context.document.insertString(it, "{}") }
 
         context.editor.caretModel.moveToOffset(brace + 1)
-        scheduleFieldsPopup(context.project, context.editor)
+        scheduleAutoPopup(context.project, context.editor)
     }
 
     /**

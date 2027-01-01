@@ -194,7 +194,7 @@ object Import {
          * No options, `except:` alone, or a selector with or without `except:`. With `except:`, a kind [prior] brings
          * in keeps what it brought in less `except:`, and the selector's own rule is not applied to it.
          */
-        private class Selecting(
+        internal class Selecting(
             private val selector: Selector?,
             private val except: Set<NameArity>?,
             private val prior: Imports?,
@@ -206,7 +206,7 @@ object Import {
                 val nameArity = NameArity(name, arity)
                 val priorOfKind = prior?.of(macro)?.takeIf { except != null && it.isNotEmpty() }
                 val selected = priorOfKind?.let { nameArity in it }
-                    ?: (!name.startsWith("_") && (selector != Selector.SIGILS || isSigil(name, arity)))
+                    ?: (!name.startsWith("_") && (selector != Selector.SIGILS || isSigil(name, arity, languageLevel)))
 
                 return selected && nameArity !in except.orEmpty()
             }
@@ -217,20 +217,23 @@ object Import {
                     .filter { it.name == name }
                     .map { it.arity }
 
-            private fun isSigil(name: Name, arity: Arity): Boolean {
-                if (!name.startsWith(SIGIL_PREFIX)) return false
+            companion object {
+                /** Whether a definition of [name] and [arity] is a sigil's, as [Selector.SIGILS] takes one at [languageLevel]. */
+                fun isSigil(name: Name, arity: Arity, languageLevel: ElixirLanguageLevel): Boolean {
+                    if (!name.startsWith(SIGIL_PREFIX)) return false
 
-                val letters = name.removePrefix(SIGIL_PREFIX)
+                    val letters = name.removePrefix(SIGIL_PREFIX)
 
-                return if (IMPORT_ONLY_SIGILS_READS_SIGIL_NAMES.isSufficient(languageLevel)) {
-                    val digits = DIGITS_IN_SIGIL_NAMES.isSufficient(languageLevel)
+                    return if (IMPORT_ONLY_SIGILS_READS_SIGIL_NAMES.isSufficient(languageLevel)) {
+                        val digits = DIGITS_IN_SIGIL_NAMES.isSufficient(languageLevel)
 
-                    arity == SIGIL_ARITY &&
-                        ((letters.length == 1 && letters[0] in 'a'..'z') ||
-                            (letters.isNotEmpty() && letters[0] in 'A'..'Z' &&
-                                letters.drop(1).all { it in 'A'..'Z' || (digits && it in '0'..'9') }))
-                } else {
-                    letters.length == 1 && (letters[0] in 'a'..'z' || letters[0] in 'A'..'Z')
+                        arity == SIGIL_ARITY &&
+                            ((letters.length == 1 && letters[0] in 'a'..'z') ||
+                                (letters.isNotEmpty() && letters[0] in 'A'..'Z' &&
+                                    letters.drop(1).all { it in 'A'..'Z' || (digits && it in '0'..'9') }))
+                    } else {
+                        letters.length == 1 && (letters[0] in 'a'..'z' || letters[0] in 'A'..'Z')
+                    }
                 }
             }
         }

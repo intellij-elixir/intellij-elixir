@@ -374,7 +374,7 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
 
         /** Whether [type] is a bitstring's segment, as `b::binary-size(n)` is in `<<b::binary-size(n)>>`. */
         @RequiresReadLock
-        private fun isSegment(type: Type): Boolean {
+        internal fun isSegment(type: Type): Boolean {
             val bitString = PsiTreeUtil.getParentOfType(type, ElixirBitString::class.java) ?: return false
 
             return (bitString.children.toList() + listOfNotNull(BindingPattern.generator(bitString)?.leftOperand()))

@@ -11,10 +11,12 @@ import com.intellij.codeInsight.completion.PrefixMatcher
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementBuilder
 import com.intellij.codeInsight.lookup.LookupElementDecorator
+import com.intellij.patterns.StandardPatterns
 import com.intellij.psi.PsiComment
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.psi.util.elementType
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.text.CharArrayUtil
 import org.elixir_lang.Macro
@@ -44,12 +46,14 @@ import org.elixir_lang.model.psi.atom.contentTextRange
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirTypes
+import org.elixir_lang.psi.Import
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.declaringModuleCall
 import org.elixir_lang.psi.scope.atom.Variants
 import org.elixir_lang.psi.scope.module.Variants as ModuleVariants
 import org.elixir_lang.psi.namedStruct
+import org.elixir_lang.psi.operation.Type
 import org.elixir_lang.reference.Callable
 import org.elixir_lang.reference.Module as ModuleReference
 
@@ -72,8 +76,7 @@ internal class ContextItems : CompletionContributor() {
             return
         }
 
-        // Elixir's context reads a literal's content as code, which it is not.
-        if (inLiteralContent(file, caret)) return
+        if (!inCode(file, caret)) return
 
         structNames(parameters, result)
 
@@ -109,6 +112,8 @@ internal class ContextItems : CompletionContributor() {
 
             is CaretContext.Operator ->
                 if (offersModifiers(context, parameters.position)) {
+                    // A digit is a size, which the names holding it, as `utf8` does `8`, would stay listed for.
+                    listAgainOn(result, "\\d")
                     bitstringModifiers(parameters, result, "")
                 } else {
                     result.withPrefixMatcher(context.operator)
@@ -126,9 +131,12 @@ internal class ContextItems : CompletionContributor() {
                 if (context.hint.isEmpty()) {
                     // A sigil is an operand, so its letters are asked where the `~` is; an operator's where its left
                     // operand is.
-                    CaretContext.leafBefore(file, caret)?.let {
-                        result.withPrefixMatcher("").addAllElements(sigilLetters(offered(CompletionPosition.At(it))))
-                    }
+                    val visible = CaretContext.leafBefore(file, caret)?.let { offered(CompletionPosition.At(it)) }.orEmpty()
+
+                    // After its letter, a sigil's delimiters are offered, but a letter that begins a longer name narrows
+                    // the list to it.
+                    listAgainOn(result, "\\p{L}", except = longerSigilsLetters(visible, file))
+                    result.withPrefixMatcher("").addAllElements(sigilLetters(visible))
                     result.withPrefixMatcher("~").addAllElements(operatorsStartingWith(file, caret, "~"))
                 } else {
                     result.withPrefixMatcher("").addAllElements(SIGIL_DELIMITERS.map(LookupElementBuilder::create))
@@ -144,7 +152,12 @@ internal class ContextItems : CompletionContributor() {
                     moduleNameHead(context, parameters, result)
                 }
 
-            is CaretContext.Struct -> (context.inside as? CaretContext.LocalOrVar)?.let { moduleItself(parameters, result, it.hint) }
+            is CaretContext.Struct -> when (val inside = context.inside) {
+                // A name typed as a variable's is the module itself, which only [moduleItself] offers.
+                CaretContext.StructName("") -> listAgainOn(result, "[_\\p{L}&&[^A-Z]]")
+                is CaretContext.LocalOrVar -> moduleItself(parameters, result, inside.hint)
+                else -> {}
+            }
 
             CaretContext.None,
             is CaretContext.UnquotedAtom,
@@ -156,6 +169,15 @@ internal class ContextItems : CompletionContributor() {
         }
     }
 }
+
+/**
+ * Lists again, rather than narrow the list, once a character matching [pattern] and not in [except] is typed at the caret,
+ * as what is offered then is not in the list.
+ */
+private fun listAgainOn(result: CompletionResultSet, pattern: String, except: List<String> = emptyList()) =
+    result.withPrefixMatcher("").restartCompletionOnPrefixChange(
+        StandardPatterns.string().matches(pattern).andNot(StandardPatterns.string().oneOf(except))
+    )
 
 /**
  * At a struct's name, the modules that define a struct, only those whose names completion shows for what is typed asked
@@ -383,6 +405,18 @@ private fun sigilLetters(visible: List<Visible>): List<LookupElement> =
     eachOffered(visible.filter { it.lookupName.startsWith(SIGIL_PREFIX) && it.lookupName.length > SIGIL_PREFIX.length })
         .map { LookupElementBuilder.createWithSmartPointer(it.lookupName.removePrefix(SIGIL_PREFIX), it.element) }
 
+/** The first letter of each sigil in [visible] whose name [file]'s Elixir takes more letters of. */
+@RequiresReadLock
+private fun longerSigilsLetters(visible: List<Visible>, file: PsiFile): List<String> {
+    val level = ElixirLanguageLevelResolver.languageLevelFor(file)
+
+    return visible
+        .filter { it.callableWith(2) && Import.Filter.Selecting.isSigil(it.lookupName, 2, level) }
+        .map { it.lookupName.removePrefix(SIGIL_PREFIX) }
+        .filter { it.length > 1 }
+        .map { it.take(1) }
+}
+
 private const val SIGIL_PREFIX = "sigil_"
 
 /** The atom [position] is in, outside any interpolation, unless it names an MFA's function or a `defmodule`. */
@@ -395,10 +429,16 @@ private fun typingAModifier(position: PsiElement): Boolean =
 
 /**
  * Whether Elixir offers a bitstring segment's modifiers, not operators, at [context]: after its `::` or `-`, where the
- * name at [element] is a segment's modifier.
+ * name at [element] is a segment's modifier, or [element] is the segment's `::` itself, as where no name follows it yet.
  */
+@RequiresReadLock
 internal fun offersModifiers(context: CaretContext.Operator, element: PsiElement?): Boolean =
-    context.modifier && element != null && typingAModifier(element)
+    context.modifier && element != null && (typingAModifier(element) || isSegmentsTypeOperator(element))
+
+/** Whether [leaf] is the `::` of a bitstring's segment. */
+@RequiresReadLock
+private fun isSegmentsTypeOperator(leaf: PsiElement): Boolean =
+    leaf.elementType == ElixirTypes.TYPE_OPERATOR && (leaf.parent?.parent as? Type)?.let(Callable::isSegment) == true
 
 /**
  * Offers the bitstring modifiers starting with [hint] that the segment's type does not already hold, in place of the
