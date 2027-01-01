@@ -150,6 +150,7 @@ internal class Peer(private val step: NewProjectStep) : ProjectGeneratorPeer<New
     override fun validate(): ValidationInfo? = refusal()?.let(::ValidationInfo)
 
     private fun refusal(): String? {
+        if (step.creating) return "The project is being created."
         // The rows come a few events after the page.
         val rows = rows ?: return pickRefusal()
         val checked = rows.wizardCheck()
@@ -169,6 +170,13 @@ internal class Peer(private val step: NewProjectStep) : ProjectGeneratorPeer<New
             refusal,
             MixNewOptions.parameters(mixNewApp, mixNewModule, mixNewSup, mixNewUmbrella),
         )
+    }
+
+    /** Allows another Create, where the last left the page showing. */
+    @RequiresEdt
+    fun creationEnded() {
+        rows?.forgetRefusedEntries()
+        look(Duration.ZERO)
     }
 
     override fun getSettings(): NewProjectAnswer = checkNotNull(answer) { "asked for before Create" }

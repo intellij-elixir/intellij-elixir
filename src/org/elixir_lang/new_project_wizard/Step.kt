@@ -7,7 +7,6 @@ import com.intellij.ide.wizard.AbstractNewProjectWizardStep
 import com.intellij.ide.wizard.NewProjectWizardBaseData
 import com.intellij.ide.wizard.NewProjectWizardBaseData.Companion.baseData
 import com.intellij.ide.wizard.NewProjectWizardStep
-import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.progress.ProgressIndicator
@@ -18,12 +17,10 @@ import com.intellij.openapi.ui.DialogPanel
 import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.io.toNioPathOrNull
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.Panel
 import com.intellij.util.ui.UIUtil
 import org.elixir_lang.Mix
-import org.elixir_lang.mix.project.found.SeenMixProjects
 import org.elixir_lang.module.ElixirModuleBuilder
 import org.elixir_lang.sdk.choice.PlannedModule
 import org.elixir_lang.sdk.choice.PlannedSdks
@@ -122,9 +119,8 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
                     return MixNew.run(projectDirectory, commandLine, indicator)
                 }
             })
-        MixNew.say(outcome)
         // New Project's project is dropped.
-        if (outcome.leftMixProject && !context.isCreatingNewProject) recordAsSeen(project)
+        MixNew.ended(outcome, projectDirectory, project.takeUnless { context.isCreatingNewProject })
 
         return outcome == MixNew.Outcome.Made
     }
@@ -153,17 +149,8 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
     @Suppress("DEPRECATION") // The key the wizard hands its model under; UIWizardUtil.setupProjectFromBuilder, its replacement, is @Internal.
     internal fun commitModule(project: Project, planned: PlannedSdks): List<Module> {
         val model = context.getUserData(NewProjectWizardStep.MODIFIABLE_MODULE_MODEL_KEY)
-        if (model != null) recordAsSeen(project)
+        if (model != null) MixNew.recordAsSeen(project, context.projectDirectory)
         return moduleBuilder(planned).commit(project, model)
-    }
-
-    /**
-     * Records the location's Mix project as one [project] has seen: Cancel, or a `mix new` that fails halfway, keeps the
-     * folder, which would otherwise be a new Mix project that lacks a module.
-     */
-    private fun recordAsSeen(project: Project) {
-        val folder = LocalFileSystem.getInstance().findFileByNioFile(context.projectDirectory)
-        project.service<SeenMixProjects>().record(listOfNotNull(folder))
     }
 
     /**

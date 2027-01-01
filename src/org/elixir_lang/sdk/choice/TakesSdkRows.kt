@@ -1,9 +1,11 @@
 package org.elixir_lang.sdk.choice
 
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.util.concurrency.annotations.RequiresEdt
+import org.elixir_lang.sdk.condition.SdkConditions
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.tool_manager.ToolManagerOptIns
@@ -29,6 +31,20 @@ class PlannedSdks internal constructor(
     internal fun writeTo(project: Project, modules: List<Module>) {
         val rows = picks.values.singleOrNull()?.let { pick -> modules.associateWith { pick } }.orEmpty()
         writeAnswer(project, SdkRowsAnswer(projectSdk, rows, optIns))
+    }
+
+    /**
+     * Writes to [module], an Elixir one attached to an open project, what its umbrella there has, or the one row's pick with no
+     * such umbrella. The tool manager is the open project's to choose.
+     */
+    @RequiresEdt
+    internal fun writeToAttached(module: Module) {
+        val project = module.project
+        val umbrella = ReadAction.computeBlocking<Module?, Throwable> { SdkConditions.umbrellaRoots(project)[module] }
+        val answer =
+            if (umbrella == null) SdkRowsAnswer(projectSdk = null, rows = mapOf(module to picks.values.single()), optIns = null)
+            else SdkRowsAnswer(projectSdk = null, rows = emptyMap(), optIns = null, apps = mapOf(umbrella to listOf(module)))
+        writeAnswer(project, answer)
     }
 
     /**

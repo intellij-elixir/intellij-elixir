@@ -4,18 +4,21 @@ import com.intellij.execution.ExecutionException
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.notification.Notification
 import com.intellij.notification.NotificationType
+import com.intellij.openapi.components.service
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.text.HtmlChunk
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.ui.IoErrorText
 import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.mixMessage
+import org.elixir_lang.mix.project.found.SeenMixProjects
 import org.elixir_lang.run.ElixirCapturingProcessHandler
 import org.elixir_lang.sdk.condition.SdkRefusal
 import org.elixir_lang.sdk.condition.SdkRefusals
@@ -85,6 +88,24 @@ internal object MixNew {
         }
     }
 
+    /**
+     * Records the Mix project at [location] as one [project] has seen: Cancel, or a `mix new` that fails halfway, keeps the
+     * folder, which would otherwise be a new Mix project that lacks a module.
+     */
+    fun recordAsSeen(project: Project, location: Path) {
+        val folder = LocalFileSystem.getInstance().findFileByNioFile(location)
+        project.service<SeenMixProjects>().record(listOfNotNull(folder))
+    }
+
+    /**
+     * Ends a run at [location] that answered [outcome]: where it made nothing, records the Mix project it may have left as
+     * seen in [project], the one that stays open, if any, and says why.
+     */
+    fun ended(outcome: Outcome, location: Path, project: Project?) {
+        if (outcome.leftMixProject && project != null) recordAsSeen(project, location)
+        say(outcome)
+    }
+
     /** Says why [outcome] made nothing, if the user doesn't know. */
     fun say(outcome: Outcome) {
         if (outcome !is Outcome.Failed) return
@@ -102,6 +123,12 @@ internal object MixNew {
             SdkRefusals.report(project, "mix new", listOf(refusal))
         }
 
+    /** [sayRefused], which [sentence] says. */
+    fun sayRefused(sentence: String) =
+        sayInDialogOr(SdkRefusals.title("mix new"), sentence) {
+            SdkRefusals.report(project = null, "mix new", emptyList(), listOf(sentence))
+        }
+
     /** The welcome window shows no notification, so with no project open a dialog says it. */
     private fun sayInDialogOr(title: String, message: String, notify: () -> Unit) {
         if (ProjectManager.getInstance().openProjects.isEmpty()) {
@@ -113,7 +140,7 @@ internal object MixNew {
 
     /**
      * `mix new` writes from an external process, so the VFS doesn't have what it left. What looks there next, the
-     * folder-mark scans of a module made or [Step] recording a Mix project left behind, can answer from a cached child list
+     * folder-mark scans of a module made or [recordAsSeen], can answer from a cached child list
      * and would never see it.
      *
      * Not cancellable: a Cancel pressed while it runs would end it with an exception, where [run] answers.

@@ -19,7 +19,8 @@ internal class NewProjectStep(generator: DirectoryProjectGenerator<NewProjectAns
     val sdkRows: SdkRows? get() = peer.rows
 
     /** Whether what Create started hasn't ended. */
-    val creating: Boolean get() = false
+    var creating = false
+        private set
 
     /** The folder the Location names, or null while it names none. */
     val folder: Path?
@@ -34,7 +35,18 @@ internal class NewProjectStep(generator: DirectoryProjectGenerator<NewProjectAns
         return valid
     }
 
+    private fun create(answer: NewProjectAnswer) {
+        creating = true
+        Creation(checkNotNull(folder), answer).start {
+            creating = false
+            peer.creationEnded()
+        }
+        // The welcome window keeps the page on screen.
+        peer.check()
+    }
+
     private class Create : AbstractNewProjectStep.AbstractCallback<NewProjectAnswer>() {
-        override fun consume(settings: ProjectSettingsStepBase<NewProjectAnswer>?, peer: ProjectGeneratorPeer<NewProjectAnswer>) = Unit
+        override fun consume(settings: ProjectSettingsStepBase<NewProjectAnswer>?, peer: ProjectGeneratorPeer<NewProjectAnswer>) =
+            (settings as NewProjectStep).create(peer.settings)
     }
 }

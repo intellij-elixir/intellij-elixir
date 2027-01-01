@@ -16,9 +16,11 @@ import com.intellij.platform.ide.progress.TaskStatus
 import com.intellij.util.messages.MessageBus
 import com.intellij.util.ui.UIUtil
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.elixir_lang.junit.HANG_LIMIT
 import org.elixir_lang.junit.notifiedOn
-import org.elixir_lang.junit.onPooledThread
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.SdkRows
 import org.elixir_lang.tool_manager.textOf
@@ -30,6 +32,7 @@ import javax.swing.JCheckBox
 import javax.swing.JLabel
 import javax.swing.JPanel
 import javax.swing.JTextField
+import kotlin.time.Duration.Companion.milliseconds
 
 /** "Elixir" in a small IDE's New Project, its page shown with its Location at [location], until [disposable] goes. */
 internal class ShownPage(location: Path, disposable: Disposable) {
@@ -132,17 +135,16 @@ internal fun assertSaysThePinGaveNoSdk(notices: MixNewNotices) {
 }
 
 /** Presses Cancel on the progress of `mix new` in the status bar, and waits until the run's own [progress] has heard it. */
-internal fun cancelMixNew(progress: ProgressIndicator) {
-    onPooledThread {
-        runBlocking {
-            // A service's scope, as the progress's own table is read only in its context.
-            service<ElixirAppCoroutineService>().scope.async {
-                val task = TaskInfoEntity.all().single { "mix new" in it.title }
-                TaskManager.cancelTask(task, TaskStatus.Source.USER)
-            }.await()
-        }
+internal fun cancelMixNew(progress: ProgressIndicator) = runBlocking {
+    // No events are dispatched meanwhile, as a caller can be in a write action.
+    withTimeout(HANG_LIMIT) {
+        // A service's scope, as the progress's own table is read only in its context.
+        service<ElixirAppCoroutineService>().scope.async {
+            val task = TaskInfoEntity.all().single { "mix new" in it.title }
+            TaskManager.cancelTask(task, TaskStatus.Source.USER)
+        }.await()
+        while (!progress.isCanceled) delay(5.milliseconds)
     }
-    SdkFixtures.waitUntil("mix new has been cancelled") { progress.isCanceled }
 }
 
 internal const val NO_SDK = "An Elixir SDK must be chosen."
