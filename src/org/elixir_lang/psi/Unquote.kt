@@ -52,10 +52,11 @@ object Unquote {
     fun unquotedArgument(call: Call): PsiElement? = unquotedArgument(call, quoted = false)
 
     /**
-     * [unquotedArgument], where [quoted] says a `quote`'s body is known to hold [call], so `Left.unquote(x)` doesn't ask
-     * [QuoteMacro.encloses], whose walk asks [isUnquotedIn] in turn.
+     * [unquotedArgument], where [quoted] says [call] is known to be in a `quote`'s body or a typespec, which unquotes as a
+     * `quote` does, so `Left.unquote(x)` doesn't ask [QuoteMacro.encloses], whose walk asks [isUnquotedIn] in turn.
      */
-    private fun unquotedArgument(call: Call, quoted: Boolean): PsiElement? =
+    @RequiresReadLock
+    internal fun unquotedArgument(call: Call, quoted: Boolean): PsiElement? =
             call.takeIf {
                 // The name first, read once: most calls are neither.
                 when (val name = it.functionName()) {
@@ -69,7 +70,9 @@ object Unquote {
     @RequiresReadLock
     fun isInUnquotedArgument(call: Call, entrance: PsiElement): Boolean = isInUnquotedArgument(call, entrance, quoted = false)
 
-    private fun isInUnquotedArgument(call: Call, entrance: PsiElement, quoted: Boolean): Boolean =
+    /** Whether [entrance] is in the [unquotedArgument] of [call], with [quoted] as that takes it. */
+    @RequiresReadLock
+    internal fun isInUnquotedArgument(call: Call, entrance: PsiElement, quoted: Boolean): Boolean =
             unquotedArgument(call, quoted)?.let { PsiTreeUtil.isAncestor(it, entrance, false) } == true
 
     /**

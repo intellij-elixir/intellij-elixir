@@ -29,6 +29,7 @@ import org.elixir_lang.expander.ExpanderSourceRows.locationOf
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderSourceRows.rows
 import org.elixir_lang.expander.ExpanderSourceRows.use
+import org.elixir_lang.expander.TypeQualifierShapes.using
 import org.elixir_lang.intellij_elixir.Quoter
 import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.model.psi.config.caret

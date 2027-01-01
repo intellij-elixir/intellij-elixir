@@ -13,6 +13,8 @@ import org.elixir_lang.eex.Language
 import org.elixir_lang.errorreport.Logger
 import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.model.psi.type.TypeVariableSymbol
+import org.elixir_lang.model.psi.type.TypeVariables
+import org.elixir_lang.model.psi.type.isNamedTypeLabel
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.ModuleAttribute.isCallbackName
 import org.elixir_lang.psi.ModuleAttribute.isDocumentationName
@@ -25,6 +27,7 @@ import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.identifierName
 import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.operation.*
+import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 
 /**
@@ -190,11 +193,20 @@ internal class ModuleAttribute : Annotator, DumbAware {
         atUnqualifiedNoParenthesesCall: AtUnqualifiedNoParenthesesCall<*>,
         annotationHolder: AnnotationHolder,
     ) {
-        val typeParameterNameSet = CallDefinitionSpecification.head(atUnqualifiedNoParenthesesCall)?.let { head ->
+        val typeParameterNameSet = TypeVariables.declaredBy(atUnqualifiedNoParenthesesCall).map(::typeParameterName).toSet()
+
+        CallDefinitionSpecification.head(atUnqualifiedNoParenthesesCall)?.let { head ->
             highlightTypeName(head, annotationHolder)
 
-            (head as? UnqualifiedParenthesesCall<*>)?.let { highlightTypeLeftOperand(it, annotationHolder) }
-        }.orEmpty()
+            // One without parentheses or a `::` is coloured below.
+            if (head !is UnqualifiedNoParenthesesCall<*> || head !== atUnqualifiedNoParenthesesCall.argument) {
+                highlightTypesAndTypeParameterUsages(
+                    CallDefinitionHead.writtenParameters(head).orEmpty(),
+                    typeParameterNameSet,
+                    annotationHolder
+                )
+            }
+        }
 
         // A `=` is invalid.  It will be marked by MatchOperatorInsteadOfTypeOperator inspection as an error
         val definition = CallDefinitionSpecification.definition(atUnqualifiedNoParenthesesCall)
@@ -241,10 +253,12 @@ internal class ModuleAttribute : Annotator, DumbAware {
                ```
              */
             is UnqualifiedNoParenthesesCall<*> ->
-                highlightTypesAndTypeParameterUsages(
-                    argument.noParenthesesOneArgument, emptySet<String>(),
-                    annotationHolder
-                )
+                if (Unquote.unquotedArgument(argument) == null) {
+                    highlightTypesAndTypeParameterUsages(
+                        argument.noParenthesesOneArgument, emptySet<String>(),
+                        annotationHolder
+                    )
+                }
 
             // Anything else is not a type the annotator colours
             else -> Unit
@@ -259,29 +273,6 @@ internal class ModuleAttribute : Annotator, DumbAware {
         annotationHolder.newAnnotation(HighlightSeverity.ERROR, message).range(element).create()
     }
 
-    private fun highlightTypeLeftOperand(
-        call: UnqualifiedParenthesesCall<*>,
-        annotationHolder: AnnotationHolder,
-    ): Set<String?> {
-        val arguments: Array<PsiElement>? = if (Unquote.`is`(call)) {
-            call.secondaryArguments()?.filterNotNull()?.toTypedArray()
-        } else {
-            call.primaryArguments()?.filterNotNull()?.toTypedArray()
-        }
-
-        return if (arguments != null) {
-            typeTypeParameterNameSet(arguments).also { typeParameterNameSet ->
-                highlightTypesAndTypeTypeParameterDeclarations(
-                    arguments,
-                    typeParameterNameSet,
-                    annotationHolder
-                )
-            }
-        } else {
-            emptySet()
-        }
-    }
-
     private fun highlightTypeName(call: Call, annotationHolder: AnnotationHolder) {
         call.functionNameElement()?.let {
             highlightTypeName(it, annotationHolder)
@@ -294,119 +285,6 @@ internal class ModuleAttribute : Annotator, DumbAware {
             typeName.textRange,
             ElixirSyntaxHighlighter.TYPE
         )
-    }
-
-    private fun highlightTypesAndTypeTypeParameterDeclarations(
-        alias: ElixirAlias,
-        typeParameterNameSet: Set<String?>,
-        annotationHolder: AnnotationHolder,
-    ) {
-        val name = alias.name
-
-        val textAttributesKey = if (typeParameterNameSet.contains(name)) {
-            ElixirSyntaxHighlighter.TYPE_PARAMETER
-        } else {
-            ElixirSyntaxHighlighter.TYPE
-        }
-
-        Highlighter.highlight(annotationHolder, alias.textRange, textAttributesKey)
-    }
-
-    private fun highlightTypesAndTypeTypeParameterDeclarations(
-        psiElement: ElixirUnmatchedUnqualifiedNoArgumentsCall,
-        typeParameterNameSet: Set<String?>,
-        annotationHolder: AnnotationHolder,
-    ) {
-        val name = typeParameterName(psiElement)
-
-        val textAttributesKey = if (typeParameterNameSet.contains(name)) {
-            ElixirSyntaxHighlighter.TYPE_PARAMETER
-        } else {
-            ElixirSyntaxHighlighter.TYPE
-        }
-
-        Highlighter.highlight(annotationHolder, psiElement.textRange, textAttributesKey)
-    }
-
-    private fun highlightTypesAndTypeTypeParameterDeclarations(
-        typeOperation: ElixirUnmatchedTypeOperation,
-        typeParameterNameSet: Set<String?>,
-        annotationHolder: AnnotationHolder,
-    ) {
-        typeOperation.leftOperand()?.let {
-            highlightTypesAndTypeTypeParameterDeclarations(
-                it,
-                typeParameterNameSet,
-                annotationHolder
-            )
-        }
-    }
-
-    private fun highlightTypesAndTypeTypeParameterDeclarations(
-        psiElement: PsiElement,
-        typeParameterNameSet: Set<String?>,
-        annotationHolder: AnnotationHolder,
-    ) {
-        when (psiElement) {
-            is ElixirAccessExpression, is ElixirList, is ElixirTuple -> {
-                highlightTypesAndTypeTypeParameterDeclarations(
-                    psiElement.children,
-                    typeParameterNameSet,
-                    annotationHolder
-                )
-            }
-
-            is ElixirAlias -> {
-                highlightTypesAndTypeTypeParameterDeclarations(
-                    psiElement,
-                    typeParameterNameSet,
-                    annotationHolder
-                )
-            }
-
-            is ElixirUnmatchedUnqualifiedNoArgumentsCall -> {
-                highlightTypesAndTypeTypeParameterDeclarations(
-                    psiElement,
-                    typeParameterNameSet,
-                    annotationHolder
-                )
-            }
-
-            is ElixirUnmatchedTypeOperation -> {
-                highlightTypesAndTypeTypeParameterDeclarations(
-                    psiElement,
-                    typeParameterNameSet,
-                    annotationHolder
-                )
-            }
-
-            /* A qualified call declares no type parameter, so both halves are painted the way a type
-               usage is. */
-            is QualifiedNoArgumentsCall<*> -> {
-                highlightTypesAndTypeParameterUsages(
-                    psiElement,
-                    typeParameterNameSet,
-                    annotationHolder
-                )
-            }
-
-            // Anything else declares no type parameter
-            else -> Unit
-        }
-    }
-
-    private fun highlightTypesAndTypeTypeParameterDeclarations(
-        psiElements: Array<PsiElement>,
-        typeParameterNameSet: Set<String?>,
-        annotationHolder: AnnotationHolder,
-    ) {
-        for (psiElement in psiElements) {
-            highlightTypesAndTypeTypeParameterDeclarations(
-                psiElement,
-                typeParameterNameSet,
-                annotationHolder
-            )
-        }
     }
 
     /**
@@ -465,20 +343,11 @@ internal class ModuleAttribute : Annotator, DumbAware {
             )
         }
 
-        call.primaryArguments()?.let {
-            highlightTypesAndTypeParameterUsages(
-                it.map { element -> element!! },
-                typeParameterNameSet,
-                annotationHolder
-            )
-        }
-        call.secondaryArguments()?.let {
-            highlightTypesAndTypeParameterUsages(
-                it.map { element -> element!! },
-                typeParameterNameSet,
-                annotationHolder
-            )
-        }
+        highlightTypesAndTypeParameterUsages(
+            CallDefinitionHead.writtenParameters(call).orEmpty(),
+            typeParameterNameSet,
+            annotationHolder
+        )
     }
 
     private fun highlightTypesAndSpecificationTypeParameterDeclarations(
@@ -803,12 +672,13 @@ internal class ModuleAttribute : Annotator, DumbAware {
                 annotationHolder
             )
 
-            is ElixirRelativeIdentifier,
-            is UnqualifiedNoArgumentsCall<*>,
-            -> {
+            is ElixirRelativeIdentifier ->
+                Highlighter.highlight(annotationHolder, psiElement.textRange, ElixirSyntaxHighlighter.TYPE)
+
+            is UnqualifiedNoArgumentsCall<*> -> {
                 // highlight entire element
                 val name = typeParameterName(psiElement)
-                val textAttributesKey: TextAttributesKey = if (typeParameterNameSet.contains(name)) {
+                val textAttributesKey: TextAttributesKey = if (name in typeParameterNameSet && !isNamedTypeLabel(psiElement)) {
                     ElixirSyntaxHighlighter.TYPE_PARAMETER
                 } else {
                     ElixirSyntaxHighlighter.TYPE
@@ -892,11 +762,15 @@ internal class ModuleAttribute : Annotator, DumbAware {
                 annotationHolder
             )
 
-            is UnqualifiedNoParenthesesCall<*> -> highlightTypesAndTypeParameterUsages(
-                psiElement,
-                typeParameterNameSet,
-                annotationHolder
-            )
+            is UnqualifiedNoParenthesesCall<*> ->
+                // What `unquote x` or `unquote_splicing x` unquotes is code, not a type.
+                if (Unquote.unquotedArgument(psiElement) == null) {
+                    highlightTypesAndTypeParameterUsages(
+                        psiElement,
+                        typeParameterNameSet,
+                        annotationHolder
+                    )
+                }
 
             is UnqualifiedParenthesesCall<*> -> {
                 // `unquote_splicing` is being used to splat arguments or fields of a struct into the type.
@@ -1177,77 +1051,4 @@ internal class ModuleAttribute : Annotator, DumbAware {
     private fun specificationTypeParameterNameSet(
         @Suppress("UNUSED_PARAMETER") unqualifiedNoParenthesesCall: UnqualifiedNoParenthesesCall<*>,
     ): Set<String?> = emptySet()
-
-    /**
-     * Assume bare aliases are incorrectly capitalized type parameters, say from someone's that's used to generics
-     * in Java.
-     *
-     * See https://github.com/intellij-elixir/intellij-elixir/issues/694
-     */
-    private fun typeTypeParameterNameSet(alias: ElixirAlias): Set<String> = setOf(alias.name)
-
-    private fun typeTypeParameterNameSet(tuple: ElixirTuple): Set<String> {
-        var typeParameterNameSet: Set<String>? = null
-        val children = tuple.children
-
-        if (children.size == 3) {
-            val firstChild = children[0]
-            if (firstChild is UnqualifiedNoArgumentsCall<*>) {
-                val strippedSecondChild = children[1].stripAccessExpression()
-                if (strippedSecondChild is ElixirList) {
-                    val strippedThirdChild = children[2].stripAccessExpression()
-                    if (AtomName.of(strippedThirdChild) == "nil") {
-                        typeParameterNameSet = setOf(typeParameterName(firstChild))
-                    }
-                }
-            }
-        }
-
-        // Any other tuple names no type parameter
-        if (typeParameterNameSet == null) {
-            typeParameterNameSet = emptySet()
-        }
-
-        return typeParameterNameSet
-    }
-
-    private fun typeTypeParameterNameSet(psiElement: PsiElement): Set<String> =
-        when (psiElement) {
-            is ElixirAccessExpression -> {
-                typeTypeParameterNameSet(psiElement.children)
-            }
-
-            is ElixirAlias -> {
-                /* Assume bare aliases are incorrectly capitalized type parameters, say from someone's that used to generics
-                   in Java.
-
-                   See https://github.com/intellij-elixir/intellij-elixir/issues/694 */
-                typeTypeParameterNameSet(psiElement)
-            }
-
-            is ElixirTuple -> {
-                typeTypeParameterNameSet(psiElement)
-            }
-
-            is ElixirUnmatchedTypeOperation -> typeTypeParameterNameSet(psiElement)
-            is ElixirUnmatchedUnqualifiedNoArgumentsCall -> {
-                setOf(typeParameterName(psiElement))
-            }
-
-            /* A qualified call names a type in another module, so it declares no type parameter of its own.
-
-               See https://github.com/intellij-elixir/intellij-elixir/issues/1835 */
-            is QualifiedNoArgumentsCall<*> -> emptySet()
-
-            // Anything else names no type parameter
-            else -> emptySet()
-        }
-
-    private fun typeTypeParameterNameSet(psiElements: Array<PsiElement>): Set<String> =
-        psiElements.flatMapTo(mutableSetOf()) {
-            typeTypeParameterNameSet(it)
-        }
-
-    private fun typeTypeParameterNameSet(typeOperation: ElixirUnmatchedTypeOperation): Set<String> =
-        typeOperation.leftOperand()?.let { typeTypeParameterNameSet(it) } ?: emptySet()
 }

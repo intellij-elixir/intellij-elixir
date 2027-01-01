@@ -1,7 +1,7 @@
 package org.elixir_lang.mix
 
 import org.elixir_lang.declaration.eachExpanderSetting
-import org.elixir_lang.expander.using
+import org.elixir_lang.expander.TypeQualifierShapes.using
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.reference.resolver.CompiledScopeTestCase

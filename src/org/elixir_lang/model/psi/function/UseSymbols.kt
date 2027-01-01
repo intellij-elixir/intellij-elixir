@@ -477,7 +477,7 @@ internal object UseSymbols {
  * [element], as Go To lands on a PSI element. It is no search target and no rename target, so it is navigable only.
  */
 @Suppress("UnstableApiUsage")
-private data class Placed(private val element: PsiElement) : NavigatableSymbol {
+internal data class Placed(private val element: PsiElement) : NavigatableSymbol {
     override fun createPointer(): Pointer<out Placed> {
         val elementClass = element.javaClass
 

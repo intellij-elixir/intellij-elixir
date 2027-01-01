@@ -127,14 +127,6 @@ class TypeSymbol(
             return listOf(TypeSymbol(declarationFile, range, moduleName, shownModuleName, name, arity))
         }
 
-        /**
-         * The Symbol of the type that [element], a `@type`, `@typep`, `@opaque` or `defprotocol`, or a `.beam`'s type
-         * definition, declares; `null` for any other element.
-         */
-        @RequiresReadLock
-        fun fromDeclaration(element: PsiElement): TypeSymbol? =
-            declaringCall(element)?.let { fromTypeAttribute(it).firstOrNull() ?: fromProtocol(it) }
-
         /** The call that declares the type [element] is: a `.beam`'s type definition's is in its decompiled text. */
         @RequiresReadLock
         private fun declaringCall(element: PsiElement): Call? =
@@ -156,9 +148,9 @@ class TypeSymbol(
         /** The Symbol of [found], at the name its `@type` writes, else at what declares it. */
         @RequiresReadLock
         fun of(found: TypeFound): TypeSymbol? {
-            // A module whose name has no value has an identity of its own, which only its `defmodule` gives.
-            val module = found.module?.let(Module::indexName) ?: return fromDeclaration(found.element)
             val call = declaringCall(found.element) ?: return null
+            // A module whose name has no value has an identity of its own, which only its `defmodule` gives.
+            val module = found.module?.let(Module::indexName) ?: return fromTypeAttribute(call).firstOrNull() ?: fromProtocol(call)
             val range = writtenNameRange(call) ?: TypeElement.head(call)?.textRange ?: call.functionNameElement()?.textRange ?: return null
 
             return TypeSymbol(call.containingFile.originalFile, range, module, Module.inspect(module), found.name, found.arity)

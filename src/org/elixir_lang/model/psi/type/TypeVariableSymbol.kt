@@ -18,12 +18,9 @@ import org.elixir_lang.model.psi.placeInAncestor
 import org.elixir_lang.model.psi.placePointer
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.ElixirKeywordKey
+import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.scope.ancestorTypeSpec
-import org.elixir_lang.psi.scope.isTypeRestriction
-import org.elixir_lang.structure_view.element.CallDefinitionSpecification
-import org.elixir_lang.structure_view.element.Type as TypeElement
 import java.util.*
 
 /**
@@ -70,7 +67,7 @@ class TypeVariableSymbol(
     /**
      * The enclosing `@type`/`@spec`/`@callback` attribute of this variable's declaring occurrence. Walks up
      * from the range's leaf to the first type-spec [AtUnqualifiedNoParenthesesCall]; [ancestorTypeSpec] is
-     * only consulted on that call (it has no case for raw leaves or keyword keys).
+     * only consulted on that call (it has no case for raw leaves).
      */
     @RequiresReadLock
     private fun enclosingTypeSpecAttribute(): AtUnqualifiedNoParenthesesCall<*>? =
@@ -117,19 +114,13 @@ class TypeVariableSymbol(
         @RequiresReadLock
         fun isDeclaration(element: PsiElement): Boolean =
             when (element) {
-                is ElixirKeywordKey -> element.parent?.isTypeRestriction() == true
-                is Call -> isTypeHeadParameterDeclaration(element)
+                is ElixirKeywordKey, is UnqualifiedNoArgumentsCall<*> ->
+                    element.ancestorTypeSpec()
+                        ?.let(TypeVariables::declaredBy)
+                        .orEmpty()
+                        .any { it === element || it.isEquivalentTo(element) }
                 else -> false
             }
-
-        @RequiresReadLock
-        private fun isTypeHeadParameterDeclaration(call: Call): Boolean {
-            val attribute = call.ancestorTypeSpec() ?: return false
-            if (!TypeElement.`is`(attribute)) return false
-            val parameters = CallDefinitionSpecification.head(attribute)?.finalArguments() ?: return false
-
-            return parameters.any { it === call || it.isEquivalentTo(call) }
-        }
 
         @RequiresReadLock
         fun nameIdentifierElement(element: PsiElement): PsiElement? =

@@ -12,14 +12,22 @@ import org.elixir_lang.expander.addOtpErts
 import org.elixir_lang.expander.addOtpStdlib
 import org.elixir_lang.expander.attachSdkSources
 import org.elixir_lang.expander.legLevel
+import org.elixir_lang.intellij_elixir.Quoter
 import org.elixir_lang.model.psi.config.caret
 import org.elixir_lang.structure_view.element.Type as TypeElement
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Go to Declaration at a type of a module with only its `.beam`: it lands on the decompiled mirror's `@type`, the
  * same whether or not the expander runs, since the type stubs are read from the beam either way.
  */
 class CompiledTypeDestinationTest : LegSdkFixtureTestCase() {
+    override fun setUp() {
+        // Before the platform counts the threads a test leaves, so the quoter's connection is already open.
+        Quoter.compile(":ok", 60.seconds)
+        super.setUp()
+    }
+
     fun testAnElixirModulesTypeWithNoSourceIsTheMirrorsTypeUnderEitherSetting() {
         caller("defmodule Caller do\n  @type t :: String.t()\nend")
 

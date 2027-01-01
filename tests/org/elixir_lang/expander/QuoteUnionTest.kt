@@ -11,6 +11,7 @@ import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.documentation.PLAIN_LINE
 import org.elixir_lang.documentation.quickDocumentationAtCaret
 import org.elixir_lang.expander.ExpanderSourceRows.rows
+import org.elixir_lang.expander.TypeQualifierShapes.using
 import org.elixir_lang.inspection.References
 import org.elixir_lang.language_level.ElixirLanguageFeature.UNDEFINED_VARIABLE_RAISES
 import org.elixir_lang.model.psi.config.caret

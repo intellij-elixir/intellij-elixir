@@ -10,12 +10,14 @@ import com.intellij.psi.util.parentsOfType
 import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.beam.psi.TypeDefinition as BeamTypeDefinition
 import org.elixir_lang.psi.*
+import org.elixir_lang.psi.CallDefinitionClause.blockChildCalls
 import org.elixir_lang.psi.CallDefinitionClause.modularChildCalls
 import org.elixir_lang.psi.ModuleAttribute.isTypeSpecName
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.identifierName
+import org.elixir_lang.psi.impl.withAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.When
 import org.elixir_lang.psi.scope.WhileIn.whileIn
 import org.elixir_lang.psi.stub.index.ModularName
@@ -26,7 +28,6 @@ abstract class Type : PsiScopeProcessor {
         when (TypeDescent.classify(element)) {
             TypeDescent.Bucket.AT_OPERATION -> execute(element as AtOperation, state)
             TypeDescent.Bucket.CALL -> execute(element as Call, state)
-            TypeDescent.Bucket.PARAMETER -> executeOnParameter(element, state)
             TypeDescent.Bucket.BEAM_MODULE -> execute(element as BeamModule, state)
             TypeDescent.Bucket.BEAM_TYPE_DEFINITION -> execute(element as BeamTypeDefinition, state)
             TypeDescent.Bucket.BEAM_CALL_DEFINITION, TypeDescent.Bucket.PASS, TypeDescent.Bucket.LEAF -> true
@@ -37,7 +38,6 @@ abstract class Type : PsiScopeProcessor {
 
     /** [protocol], whose body and `.beam` have been walked: `defprotocol` defines `t/0` where the body doesn't. */
     protected abstract fun executeOnProtocol(protocol: Call, state: ResolveState): Boolean
-    protected abstract fun executeOnParameter(parameter: PsiElement, state: ResolveState): Boolean
     protected abstract fun keepProcessing(): Boolean
 
     private fun execute(atNonNumericOperation: AtOperation, state: ResolveState): Boolean =
@@ -45,23 +45,27 @@ abstract class Type : PsiScopeProcessor {
 
     private fun execute(call: Call, state: ResolveState): Boolean =
         when (call) {
-            is UnqualifiedNoArgumentsCall<*> -> executeOnParameter(call, state)
             is AtUnqualifiedNoParenthesesCall<*> -> execute(call, state)
             else -> if (isModular(call) && call.isAncestor(state.get(ENTRANCE), false)) {
-                // A bare name written as a statement is a variable, never a type parameter.
-                val childCalls = modularChildCalls(call).filterNot { it is UnqualifiedNoArgumentsCall<*> }
-                val childCallsKeepProcessing = whileIn(childCalls) {
+                val childCallsKeepProcessing = whileIn(modularChildCalls(call)) {
                     execute(it, state)
                 }
 
                 childCallsKeepProcessing &&
                         (!Protocol.`is`(call) || executeOnDecompiledProtocol(call) && executeOnProtocol(call, state))
             } else if (Use.`is`(call)) {
-                Use.treeWalkUp(call, state, ::execute)
+                Use.treeWalkUp(call, state, ::executeInjected)
             } else {
                 true
             }
         }
+
+    /** [element], which a `use` writes in the module, then what a block of it, such as a `case`'s, writes there. */
+    private fun executeInjected(element: PsiElement, state: ResolveState): Boolean =
+        execute(element, state) &&
+                whileIn((element as? Call)?.let { blockChildCalls(it) }.orEmpty()) { statement ->
+                    statement !is AtUnqualifiedNoParenthesesCall<*> && !Use.`is`(statement) || execute(statement, state)
+                }
 
     private fun execute(moduleImpl: BeamModule, state: ResolveState): Boolean =
         if (moduleImpl.isAncestor(state.get(ENTRANCE), false)) {
@@ -115,10 +119,10 @@ abstract class Type : PsiScopeProcessor {
 
 internal fun PsiElement.ancestorTypeSpec(): AtUnqualifiedNoParenthesesCall<*>? =
     typeSpecAbove()?.takeUnless { spec ->
-        // What an `unquote` unquotes is code, run as the quote is built, not a type.
+        // What an `unquote` unquotes is code, not a type.
         parentsOfType<Call>(withSelf = true)
             .takeWhile { it != spec }
-            .any { Unquote.isInUnquotedArgument(it, this) }
+            .any { Unquote.isInUnquotedArgument(it, this, quoted = true) }
     }
 
 private tailrec fun PsiElement.typeSpecAbove(): AtUnqualifiedNoParenthesesCall<*>? =
@@ -156,8 +160,11 @@ private fun Call.isNoTypeRestriction(): Boolean =
 fun PsiElement.isTypeRestriction(): Boolean =
     this is QuotableKeywordPair && parent.isTypeRestrictions()
 
-fun PsiElement.isTypeRestrictions(): Boolean =
-    this is QuotableKeywordList && parent.isTypeGuard()
+/** Whether this is the keyword list on the right of a typespec's `when`, in brackets or not. */
+private fun PsiElement.isTypeRestrictions(): Boolean =
+    this is QuotableKeywordList && parent.let { around ->
+        around.isTypeGuard() || around is ElixirList && around.withAccessExpressionAndParentheses().parent.isTypeGuard()
+    }
 
-fun PsiElement.isTypeGuard(): Boolean =
+private fun PsiElement.isTypeGuard(): Boolean =
     this is When

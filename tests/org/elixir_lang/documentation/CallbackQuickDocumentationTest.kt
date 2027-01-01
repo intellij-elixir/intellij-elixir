@@ -1,6 +1,10 @@
 package org.elixir_lang.documentation
 
+import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.ElixirFileType
+import org.elixir_lang.expander.TypeQualifierShapes.QUOTE_WITH_OPTIONS
+import org.elixir_lang.expander.TypeQualifierShapes.using
+import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 
 /**
  * Following a `c:Module.name/arity` link in rendered documentation shows the callback's `@doc`, for
@@ -39,6 +43,30 @@ class CallbackQuickDocumentationTest : QuickDocumentationTestCase() {
             "defmacro __using__(_)",
             element?.text?.substringBefore(" do")
         )
+    }
+
+    /** In a `quote`, which no module's callbacks are written in, each clause has its own docs. */
+    fun testEachClauseOfACallbackInAQuoteShowsItsOwnDocs() {
+        listOf("quote", QUOTE_WITH_OPTIONS).forEach { quote ->
+            myFixture.configureByText(
+                ElixirFileType.INSTANCE,
+                using(
+                    "Q",
+                    "@doc \"First.\"\n      @callback handle(atom) :: :first\n      @doc \"Second.\"\n      @callback handle(list) :: :second",
+                    quote,
+                )
+            )
+
+            val shown = PsiTreeUtil.findChildrenOfType(myFixture.file, AtUnqualifiedNoParenthesesCall::class.java)
+                .filter { it.text.startsWith("@callback") }
+                .map { clause ->
+                    val documentation = ElixirDocumentationProvider().generateDoc(clause, null).orEmpty()
+
+                    listOf(":first", ":second", "First.", "Second.").filter { it in documentation }
+                }
+
+            assertEquals(quote, listOf(listOf(":first", "First."), listOf(":second", "Second.")), shown)
+        }
     }
 
     private fun assertLinkShowsAtDoc(attributeName: String) {

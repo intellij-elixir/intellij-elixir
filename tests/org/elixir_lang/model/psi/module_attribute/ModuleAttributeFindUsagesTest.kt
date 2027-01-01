@@ -6,6 +6,9 @@ import org.elixir_lang.code_insight.assertNoNavigationAtCaret
 import org.elixir_lang.code_insight.assertShowUsagesChosenAtCaret
 import org.elixir_lang.code_insight.nonDeclarationUsageCountAtCaret
 import org.elixir_lang.code_insight.searchTargetCountAtCaret
+import org.elixir_lang.code_insight.searchTargetsAtCaret
+import org.elixir_lang.expander.TypeQualifierShapes.QUOTE_WITH_OPTIONS
+import org.elixir_lang.expander.TypeQualifierShapes.using
 
 class ModuleAttributeFindUsagesTest : PlatformTestCase() {
     override fun getTestDataPath(): String = "testData/org/elixir_lang/model/psi/module_attribute"
@@ -39,6 +42,31 @@ class ModuleAttributeFindUsagesTest : PlatformTestCase() {
     fun testCtrlClickOnDocDeclarationDoesNothing() {
         myFixture.configureByFiles("goto_declaration_nonreferencing_doc.ex")
         myFixture.assertNoNavigationAtCaret()
+    }
+
+    @Suppress("UnstableApiUsage")
+    fun testAnAttributeInAQuoteIsShownInTheModuleAroundTheQuote() {
+        listOf("quote", QUOTE_WITH_OPTIONS).forEach { quote ->
+            myFixture.configureByText("quoted.ex", using("Q", "@<caret>foo 1\n      def f, do: @foo", quote))
+
+            assertEquals(quote, "Q", myFixture.searchTargetsAtCaret(project).single().presentation().containerText)
+            assertEquals(quote, 1, myFixture.nonDeclarationUsageCountAtCaret(project))
+        }
+    }
+
+    @Suppress("UnstableApiUsage")
+    fun testAnAttributeIsShownInTheModuleItsBlockWrites() {
+        mapOf(
+            "defmodule M do\n  @<caret>foo 1\nend" to "M",
+            "defprotocol P do\n  @<caret>foo 1\nend" to "P",
+            "defimpl P, for: Atom do\n  @<caret>foo 1\nend" to "P",
+            "Module.create(M, quote do\n  @<caret>foo 1\nend, Macro.Env.location(__ENV__))" to "M",
+            "defthing M do\n  @<caret>foo 1\nend" to "M",
+        ).forEach { (code, module) ->
+            myFixture.configureByText("written.ex", code)
+
+            assertEquals(code, module, myFixture.searchTargetsAtCaret(project).single().presentation().containerText)
+        }
     }
 
     private fun nonDeclarationUsageCount(vararg files: String): Int {

@@ -1,9 +1,9 @@
 package org.elixir_lang.model.psi.type
 
 import com.intellij.ide.impl.HeadlessDataManager
-import org.elixir_lang.beam.BeamLibraryTestCase
 import org.elixir_lang.code_insight.*
-import org.elixir_lang.declaration.disableExpander
+import org.elixir_lang.declaration.ExpanderSettingBeamLibraryTestCase
+import org.elixir_lang.declaration.enableExpander
 import java.io.File
 
 /**
@@ -12,7 +12,7 @@ import java.io.File
  * source `@type`s these resolve to `BeamTypeDefinition` decompiled PSI, so they exercise the branch of
  * the type reference that navigates into the `.beam` mirror rather than a source attribute.
  */
-class BeamTypeGotoDeclarationTest : BeamLibraryTestCase() {
+class BeamTypeGotoDeclarationTest : ExpanderSettingBeamLibraryTestCase() {
     override fun getTestDataPath(): String = "testData/org/elixir_lang/model/psi/type"
 
     override fun setUp() {
@@ -21,15 +21,11 @@ class BeamTypeGotoDeclarationTest : BeamLibraryTestCase() {
     }
 
     fun testCtrlClickOnRemoteBeamTypeChoosesGotoDeclaration() {
-        // The walk's answer: with Run the expander on and no SDK, the module isn't known.
-        disableExpander(myFixture.testRootDisposable)
         myFixture.configureByFiles("beam_qualified_type_goto.ex")
         myFixture.assertGotoDeclarationChosenAtCaret()
     }
 
     fun testGoToDeclarationNavigatesToRemoteBeamType() {
-        // The walk's answer: with Run the expander on and no SDK, the module isn't known.
-        disableExpander(myFixture.testRootDisposable)
         myFixture.configureByFiles("beam_qualified_type_goto.ex")
         val target = myFixture.gotoDeclarationDestinationAtCaret()
         assertNotNull("Go To Declaration should navigate into the decompiled :queue module", target)
@@ -49,7 +45,15 @@ class BeamTypeGotoDeclarationTest : BeamLibraryTestCase() {
         myFixture.assertGotoDeclarationChosenAtCaret()
     }
 
-    fun testGoToDeclarationNavigatesToBuiltinType() {
+    fun testGoToDeclarationNavigatesToBuiltinType() = assertTheBuiltinTypeIsTheDestination()
+
+    fun testGoToDeclarationNavigatesToBuiltinTypeWithTheExpanderOnAndNoSdk() {
+        enableExpander(testRootDisposable)
+
+        assertTheBuiltinTypeIsTheDestination()
+    }
+
+    private fun assertTheBuiltinTypeIsTheDestination() {
         myFixture.configureByFiles("builtin_type_goto.ex")
         val target = myFixture.gotoDeclarationDestinationAtCaret()
         assertNotNull("Go To Declaration should navigate into the decompiled :erlang module", target)
@@ -65,8 +69,6 @@ class BeamTypeGotoDeclarationTest : BeamLibraryTestCase() {
     }
 
     fun testFindUsagesFromRemoteBeamTypeUsageFindsSourceUsages() {
-        // The walk's answer: with Run the expander on and no SDK, the module isn't known.
-        disableExpander(myFixture.testRootDisposable)
         myFixture.configureByFiles("beam_qualified_type_find_usages.ex")
         assertEquals(
             "Find Usages from a `:queue.queue()` usage should find the two source spec sites plus the " +
@@ -222,7 +224,12 @@ class BeamTypeGotoDeclarationTest : BeamLibraryTestCase() {
         )
     }
 
-    fun testGoToDeclarationFromWithinBeamTypeUsageNavigatesToDefinition() {
+    fun testGoToDeclarationFromWithinBeamTypeUsageNavigatesToDefinition() = assertTheTypeNamedInABeamIsTheDestination()
+
+    fun testGoToDeclarationFromWithinBeamTypeUsageNavigatesToDefinitionWithTheExpanderOn() =
+        withTheExpanderOn(::assertTheTypeNamedInABeamIsTheDestination)
+
+    private fun assertTheTypeNamedInABeamIsTheDestination() {
         myFixture.configureByFiles("beam_qualified_type_find_usages.ex")
         // Caret on the `queue` in the right-hand side `queue(any())` of `@type queue :: queue(any())`;
         // that is a usage of the parametrised `queue/1` type (`@opaque queue(item)`), defined in the same beam.

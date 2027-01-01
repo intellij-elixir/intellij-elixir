@@ -5,8 +5,11 @@ import org.elixir_lang.code_insight.assertShowUsagesChosenAtCaret
 import org.elixir_lang.code_insight.nonDeclarationUsageCountAtCaret
 import org.elixir_lang.code_insight.psiUsagesAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
+import org.elixir_lang.code_insight.renameTargetsAtCaret
 import org.elixir_lang.code_insight.searchTargetsAtCaret
 import org.elixir_lang.code_insight.usageViewUsagesAtCaret
+import org.elixir_lang.declaration.disableExpander
+import org.elixir_lang.declaration.eachExpanderSetting
 
 class TypeFindUsagesTest : PlatformTestCase() {
     override fun getTestDataPath(): String = "testData/org/elixir_lang/model/psi/type"
@@ -69,6 +72,18 @@ class TypeFindUsagesTest : PlatformTestCase() {
         assertEquals(emptyList<Any>(), myFixture.searchTargetsAtCaret(project))
     }
 
+    /** Nor does a use of the name beside it. */
+    fun testAUseBesideATypeWhoseArityIsNotKnownHasNoUsagesToFind() {
+        disableExpander(testRootDisposable)
+        myFixture.configureByText(
+            "spliced.ex",
+            "defmodule M do\n  args = [{:a, [], nil}]\n  @type t(unquote_splicing(args)) :: term\n  @type a :: <caret>t()\nend\n"
+        )
+
+        assertEquals(emptyList<Any>(), myFixture.searchTargetsAtCaret(project))
+        assertEquals(emptyList<Any>(), myFixture.renameTargetsAtCaret())
+    }
+
     /** Renaming `t/0` rewrites the atom `unquote` names it by, and its uses. */
     fun testRenameAtAUseOfAnUnquotedTypeNameRewritesItsAtom() {
         myFixture.configureByText(
@@ -82,6 +97,50 @@ class TypeFindUsagesTest : PlatformTestCase() {
             "defmodule M do\n  @type unquote(:u)() :: integer\n  @spec f() :: u()\n  def f, do: 1\nend\n",
             myFixture.editor.document.text
         )
+    }
+
+    /** `t()` is the type, as in Elixir, and `t` the variable. */
+    fun testATypeWithParenthesesBesideATypeVariableOfItsNameIsAUse() = eachExpanderSetting(testRootDisposable) { setting ->
+        for (typespec in listOf("@type box(t) :: {%s(), t}", "@spec f(t) :: t when t: %s()")) {
+            val code = "defmodule M do\n  @type %s :: pid\n  $typespec\nend\n"
+
+            myFixture.configureByText("m.ex", code.format("<caret>t", "t"))
+            assertEquals("$setting $typespec", 1, myFixture.nonDeclarationUsageCountAtCaret(project))
+
+            myFixture.renameTargetAtCaret("renamed")
+            myFixture.checkResult(code.format("renamed", "renamed"))
+        }
+    }
+
+    /** A typespec unquotes as a `quote` does, `Left.unquote(name)` too: `n` is a variable there, and `t()` a type. */
+    fun testAVariableAndATypeInAnUnquotedRemoteTypeAreUses() = eachExpanderSetting(testRootDisposable) { setting ->
+        val code = "defmodule M do\n  %s = :t\n  @type %s :: term\n  @type x :: String.unquote(%s)(%s())\nend\n"
+
+        for ((names, renamed) in listOf(
+            listOf("<caret>n", "t", "n", "t") to listOf("renamed", "t", "renamed", "t"),
+            listOf("n", "<caret>t", "n", "t") to listOf("n", "renamed", "n", "renamed"),
+        )) {
+            myFixture.configureByText("m.ex", code.format(*names.toTypedArray()))
+            assertEquals("$setting $names", 1, myFixture.nonDeclarationUsageCountAtCaret(project))
+
+            myFixture.renameTargetAtCaret("renamed")
+            myFixture.checkResult(code.format(*renamed.toTypedArray()))
+        }
+    }
+
+    /** The label of `name :: type` names no type, nor does a type variable of the type's name. */
+    fun testALabelIsNoUseOfTheTypeOfItsName() = eachExpanderSetting(testRootDisposable) { setting ->
+        val spec = "defmodule M do\n  @type %s :: integer\n  @spec go(my_id :: %s()) :: %s()\nend\n"
+        val inParentheses = "defmodule M do\n  @type %s :: integer\n  @spec go((my_id) :: %s()) :: %s()\nend\n"
+        val besideAVariable = "defmodule M do\n  @type box(a) :: {a :: integer, a}\n  @type %s :: term\n  @type c :: {a :: integer, %s}\nend\n"
+
+        for ((code, name, uses) in listOf(Triple(spec, "my_id", 2), Triple(inParentheses, "my_id", 2), Triple(besideAVariable, "a", 1))) {
+            myFixture.configureByText("m.ex", code.format("<caret>$name", *Array(uses) { name }))
+            assertEquals("$setting $name", uses, myFixture.nonDeclarationUsageCountAtCaret(project))
+
+            myFixture.renameTargetAtCaret("renamed")
+            myFixture.checkResult(code.format(*Array(uses + 1) { "renamed" }))
+        }
     }
 
     private fun nonDeclarationUsageCount(vararg files: String): Int {

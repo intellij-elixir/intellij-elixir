@@ -23,6 +23,7 @@ import org.elixir_lang.expander.TypeQualifierShapes.PAST_A_STOP
 import org.elixir_lang.expander.TypeQualifierShapes.QUOTED_ALIAS_TARGETS
 import org.elixir_lang.expander.TypeQualifierShapes.QUOTED_ALIAS_USER
 import org.elixir_lang.expander.TypeQualifierShapes.QUOTED_ALIAS_USING
+import org.elixir_lang.expander.TypeQualifierShapes.QUOTE_WITH_OPTIONS
 import org.elixir_lang.expander.TypeQualifierShapes.STOPS
 import org.elixir_lang.expander.TypeQualifierShapes.STRING_TYPES
 import org.elixir_lang.expander.TypeQualifierShapes.using
@@ -202,6 +203,58 @@ class TypeGotoDeclarationExpanderTest : LegSdkFixtureTestCase() {
         caller("defmodule C do\n  @type a :: U.t()\nend")
 
         assertEquals("q.ex: @type t :: term", typeTargets("@type a :: U.<caret>t()"))
+    }
+
+    fun testATypeOfAUseInTheModuleThatUsesItIsTheTarget() = assertUsedTypeIsTheTarget("quote")
+
+    fun testATypeOfAUseOfAQuoteWithOptionsInTheModuleThatUsesItIsTheTarget() = assertUsedTypeIsTheTarget(QUOTE_WITH_OPTIONS)
+
+    private fun assertUsedTypeIsTheTarget(quote: String) {
+        addMixExs("app")
+        caller(using("Q", quote = quote), "lib/q.ex")
+        caller("defmodule U do\n  use Q\n  @type a :: t()\nend")
+
+        assertEquals("q.ex: @type t :: term", typeTargets("@type a :: <caret>t()"))
+    }
+
+    fun testATypeWrittenAboveItInAQuoteIsTheTarget() = assertQuotedTypeIsTheTarget("quote")
+
+    fun testATypeWrittenAboveItInAQuoteWithOptionsIsTheTarget() = assertQuotedTypeIsTheTarget(QUOTE_WITH_OPTIONS)
+
+    private fun assertQuotedTypeIsTheTarget(quote: String) {
+        addMixExs("app")
+        caller(using("Q", "@type t :: term\n      @type a :: t()", quote))
+        caller("defmodule U do\n  use Q\nend", "lib/u.ex")
+
+        assertEquals("caller.ex: @type t :: term", typeTargets("@type a :: <caret>t()"))
+    }
+
+    fun testATypeAMacroOtherThanAUseWritesIsTheTargetInItsModule() {
+        caller("defmodule Q do\n  defmacro types do\n    quote do\n      @type t :: term\n    end\n  end\nend", "lib/q.ex")
+        caller("defmodule U do\n  require Q\n  Q.types()\n  @type a :: t()\nend")
+
+        assertEquals("q.ex: @type t :: term", typeTargets("@type a :: <caret>t()"))
+    }
+
+    /** Elixir's answer: a nested module doesn't have the types of the module around it. */
+    fun testATypeOnlyTheEnclosingModuleDefinesHasNoTargetInTheNestedOne() {
+        caller("defmodule Outer do\n  @type t :: term\n  defmodule Nested do\n    @type a :: t()\n  end\nend")
+
+        assertEquals("none", typeTargets("@type a :: <caret>t()"))
+    }
+
+    fun testATypeNamedInAQuoteIsThatOfTheModuleTheQuoteIsInjectedInto() {
+        caller(using("Q", "@type a :: u()"))
+        caller("defmodule U do\n  use Q\n  @type u :: atom\nend", "lib/u.ex")
+
+        assertEquals("u.ex: @type u :: atom", typeTargets("@type a :: <caret>u()"))
+    }
+
+    /** The macro's own module isn't where the quoted code is compiled. */
+    fun testATypeNamedInAQuoteNoModuleInjectsHasNoTarget() {
+        caller("defmodule Q do\n  @type u :: atom\n  defmacro __using__(_) do\n    quote do\n      @type a :: u()\n    end\n  end\nend")
+
+        assertEquals("none", typeTargets("@type a :: <caret>u()"))
     }
 
     fun testATypeBesideAnUnfinishedOneIsTheTarget() {

@@ -7,10 +7,11 @@ import com.intellij.codeInspection.ProblemsHolder
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiElementVisitor
 import com.intellij.psi.util.PsiTreeUtil
+import org.elixir_lang.model.psi.type.TypeVariables
+import org.elixir_lang.model.psi.type.isNamedTypeLabel
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.ElixirVisitor
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
-import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 import org.elixir_lang.structure_view.element.Type as TypeElement
 
@@ -29,13 +30,14 @@ class TypeVariableUsedOnce : LocalInspectionTool() {
 
             private fun inspectTypeDefinition(typeDefinition: AtUnqualifiedNoParenthesesCall<*>) {
                 val specification = CallDefinitionSpecification.specification(typeDefinition) ?: return
-                val head = CallDefinitionSpecification.specificationType(specification) ?: return
-                val parameters = head.finalArguments()?.filterIsInstance<UnqualifiedNoArgumentsCall<*>>() ?: return
+                if (CallDefinitionSpecification.specificationType(specification) == null) return
+                val parameters = TypeVariables.declaredBy(typeDefinition).filterIsInstance<UnqualifiedNoArgumentsCall<*>>()
 
                 if (parameters.isEmpty()) return
 
                 val occurrencesByName = PsiTreeUtil
                     .collectElementsOfType(specification, UnqualifiedNoArgumentsCall::class.java)
+                    .filterNot(::isNamedTypeLabel)
                     .groupingBy { it.name }
                     .eachCount()
 

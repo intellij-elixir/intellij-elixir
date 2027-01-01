@@ -3,8 +3,13 @@ package org.elixir_lang.model.psi.callback
 import com.intellij.usages.UsageInfo2UsageAdapter
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.assertShowUsagesChosenAtCaret
+import org.elixir_lang.code_insight.renameTargetsAtCaret
+import org.elixir_lang.code_insight.searchTargetsAtCaret
 import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaret
+import org.elixir_lang.declaration.eachExpanderSetting
 import org.elixir_lang.declaration.legSdkWhenTheExpanderIsOn
+import org.elixir_lang.expander.TypeQualifierShapes.QUOTE_WITH_OPTIONS
+import org.elixir_lang.expander.TypeQualifierShapes.using
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.call.Call
 
@@ -157,6 +162,16 @@ class CallbackFindUsagesTest : PlatformTestCase() {
      */
     fun testUsageViewListsAClauseAfterAnUnquoteFragment() =
         assertContainsElements(usageViewLines("usages_view_unquote_fragment.ex", "kernel.ex"), "def run(x), do: x")
+
+    /** Each module that injects the `quote` has a callback of its own there, as in a `quote` without options. */
+    fun testACallbackInAQuoteHasNoUsagesToFind() = eachExpanderSetting(testRootDisposable) { setting ->
+        listOf("quote", QUOTE_WITH_OPTIONS).forEach { quote ->
+            myFixture.configureByText("quoted.ex", using("Q", "@callback <caret>handle(term) :: term", quote))
+
+            assertEquals("$quote, expander $setting", emptyList<Any>(), myFixture.searchTargetsAtCaret(project))
+            assertEquals("$quote, expander $setting", emptyList<Any>(), myFixture.renameTargetsAtCaret())
+        }
+    }
 
     /** The line of each usage the Find Usages action shows from the caret in [files], sorted. */
     private fun usageViewLines(vararg files: String): List<String> =

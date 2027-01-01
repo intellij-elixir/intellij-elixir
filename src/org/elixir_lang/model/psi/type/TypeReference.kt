@@ -4,18 +4,19 @@ import com.intellij.model.Symbol
 import com.intellij.model.psi.PsiSymbolReference
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElement
-import com.intellij.psi.ResolveResult
 import com.intellij.util.concurrency.annotations.RequiresReadLock
-import org.elixir_lang.beam.psi.TypeDefinition as BeamTypeDefinition
 import org.elixir_lang.declaration.CandidateSource
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.QualifiedModule
+import org.elixir_lang.declaration.TypeFound
 import org.elixir_lang.declaration.sourceFor
-import org.elixir_lang.psi.Protocol
+import org.elixir_lang.expander.ExpanderSource
+import org.elixir_lang.model.psi.function.NavigationOnlySymbol
+import org.elixir_lang.model.psi.function.Placed
+import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
-import org.elixir_lang.psi.scope.type.MultiResolve
-import org.elixir_lang.reference.resolver.Module as ModuleResolver
+import org.elixir_lang.psi.scope.ancestorTypeSpec
 import org.elixir_lang.structure_view.element.Type as TypeElement
 
 @Suppress("UnstableApiUsage")
@@ -27,91 +28,70 @@ class TypeReference(
 
     override fun getRangeInElement(): TextRange = rangeInElement
 
+    /**
+     * The Symbols [call] names: a type the usage search doesn't find it to name is navigable only, as Find Usages and
+     * rename would start from it and leave [call] out.
+     */
     @RequiresReadLock
     override fun resolveReference(): Collection<Symbol> {
-        val typeSymbols = resolveSymbols(call, sourceFor(Feature.SYMBOL_REFERENCES))
+        val variables = resolveTypeVariableSymbols(call)
+        if (variables.isNotEmpty()) return variables
 
-        return typeSymbols.ifEmpty { resolveTypeVariableSymbols(call) }
+        val source = sourceFor(Feature.SYMBOL_REFERENCES)
+        val searching = sourceFor(Feature.FIND_USAGES_AND_RENAME)
+        val symbols = types(call, source).mapNotNull(::symbol).distinct()
+        // The expander's two values find the same types, and only one of them may expand a file while the user waits.
+        if ((source is ExpanderSource) == (searching is ExpanderSource)) return symbols
+        val searched by lazy { types(call, searching).mapNotNull(TypeSymbol::of) }
+
+        return symbols.map { if (it is TypeSymbol && it !in searched) NavigationOnlySymbol(it) else it }
     }
 
     companion object {
-        /**
-         * Resolves [call] to the [TypeSymbol]s of the types it names, each once: for a qualified [call], those [source]
-         * finds in the module it holds; for any other, the `@type`/`@typep`/`@opaque`s in scope, a decompiled
-         * [BeamTypeDefinition]'s as its
-         * [navigationElement][com.intellij.psi.PsiElement.getNavigationElement], the decompiled `.beam` mirror's `@type`.
-         */
+        /** The [TypeSymbol]s of the types [call] names, as [source] finds them, each once; none for a type variable or a label. */
         @RequiresReadLock
-        fun resolveSymbols(call: Call, source: CandidateSource): List<TypeSymbol> {
-            if (call is Qualified) {
-                val name = call.functionName() ?: return emptyList()
-
-                return when (val module = source.qualifiedModule(call)) {
-                    is QualifiedModule.Held ->
-                        source.types(module, name, call.resolvedFinalArity()).found.mapNotNull(TypeSymbol::of).distinct()
-                    is QualifiedModule.Absent, QualifiedModule.Unknown -> emptyList()
-                }
+        fun resolveSymbols(call: Call, source: CandidateSource): List<TypeSymbol> =
+            if (isNamedTypeLabel(call) || resolveTypeVariableSymbols(call).isNotEmpty()) {
+                emptyList()
+            } else {
+                types(call, source).mapNotNull(TypeSymbol::of).distinct()
             }
 
-            return resolveUnqualified(call)
-                .asSequence()
-                .filter(ResolveResult::isValidResult)
-                .mapNotNull { it.element?.let(TypeSymbol::fromDeclaration) }
-                .distinct()
-                .toList()
+        /** The types [source] finds [call], no type variable, to name, in the module it holds where [call] is qualified. */
+        @RequiresReadLock
+        private fun types(call: Call, source: CandidateSource): List<TypeFound> {
+            val name = call.functionName() ?: return emptyList()
+            val arity = call.resolvedFinalArity()
+
+            return if (call is Qualified) {
+                when (val module = source.qualifiedModule(call)) {
+                    is QualifiedModule.Held -> source.types(module, name, arity).found
+                    is QualifiedModule.Absent, QualifiedModule.Unknown -> emptyList()
+                }
+            } else {
+                source.localTypes(call, name, arity).found
+            }
         }
 
-        /**
-         * Whether the unqualified [call] names a type in scope. More lenient than [resolveSymbols]: it counts a decompiled
-         * [BeamTypeDefinition] as a type on its own, without requiring the decompiled `.beam` mirror to expose a usable
-         * `@type` [Call], so the inspection never false-flags a genuinely defined BEAM type even if its mirror cannot be
-         * rendered.
-         */
+        /** What [type] opens as: with no [TypeSymbol], as one a `quote` writes has none, its written name. */
         @RequiresReadLock
-        fun unqualifiedResolvesToType(call: Call): Boolean =
-            resolveUnqualified(call).filter(ResolveResult::isValidResult).any { declaresType(it.element) }
-
-        /** Whether [element], which the type walk found, declares the type and not a variable. */
-        @RequiresReadLock
-        fun declaresType(element: PsiElement?): Boolean =
-            element is BeamTypeDefinition || element is Call && (TypeElement.`is`(element) || Protocol.`is`(element))
+        private fun symbol(type: TypeFound): Symbol? =
+            TypeSymbol.of(type) ?: (type.element as? Call)?.let(TypeElement::nameIdentifier)?.let(::Placed)
 
         /**
-         * Resolves an unqualified type name to the type variable(s) that declare it - a head parameter of an
-         * enclosing `@type`/`@typep`/`@opaque` (e.g. `a` in `@type box(a) :: {:box, a}`) or a `@spec ... when`
-         * binding. Qualified names can never be type variables, so they resolve to nothing here. Only consulted
-         * when [resolveSymbols] finds no `@type` definition, so real types always win.
+         * The type variables [call] names, of those the typespec around it declares ([TypeVariables]): only a bare name that
+         * isn't a label names one. `t` is the variable where a type `t/0` exists too, and `t()` is always the type.
          */
         @RequiresReadLock
         fun resolveTypeVariableSymbols(call: Call): List<TypeVariableSymbol> {
-            if (call is Qualified) return emptyList()
+            if (call !is UnqualifiedNoArgumentsCall<*> || isNamedTypeLabel(call)) return emptyList()
             val name = call.functionName() ?: return emptyList()
 
-            return MultiResolve.resolveResults(name, call.resolvedFinalArity(), false, call)
-                .filter(ResolveResult::isValidResult)
-                .mapNotNull { it.element }
-                .mapNotNull { TypeVariableSymbol.fromDeclaration(it) }
-                .distinct()
+            return call.ancestorTypeSpec()
+                ?.let(TypeVariables::declaredBy)
+                .orEmpty()
+                .filter { TypeVariableSymbol.variableName(it) == name }
+                .mapNotNull(TypeVariableSymbol::fromDeclaration)
         }
-
-        @RequiresReadLock
-        private fun resolveUnqualified(call: Call): List<ResolveResult> =
-            call.functionName()?.let { name ->
-                val arity = call.resolvedFinalArity()
-                val inScope = MultiResolve.resolveResults(name, arity, false, call)
-                if (inScope.any(ResolveResult::isValidResult) ||
-                    TypeBuiltins.BUILTIN_ARITY_BY_NAME[name]?.contains(arity) != true
-                ) {
-                    inScope
-                } else {
-                    inScope + resolveBuiltin(call, name, arity)
-                }
-            } ?: emptyList()
-
-        @RequiresReadLock
-        private fun resolveBuiltin(entrance: PsiElement, name: String, arity: Int): List<ResolveResult> =
-            ModuleResolver
-                .resolvePreferred(entrance, org.elixir_lang.Module.indexName("erlang"), incompleteCode = false, inScope = false)
-                .flatMap { MultiResolve.resolveResults(name, arity, false, it.element) }
     }
 }

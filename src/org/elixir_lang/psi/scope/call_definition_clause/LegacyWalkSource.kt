@@ -49,7 +49,7 @@ import org.elixir_lang.errorreport.Logger
 import org.elixir_lang.expander.LexicalAliases
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.module.ModuleReference
-import org.elixir_lang.model.psi.type.TypeReference
+import org.elixir_lang.model.psi.type.TypeBuiltins
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.Alias.aliasNameIntroducedBy
 import org.elixir_lang.psi.Alias.aliasTargetName
@@ -468,28 +468,54 @@ object LegacyWalkSource : CandidateSource {
      * a `quote` writes, which no module is around, is the modular's that injects it.
      */
     @RequiresReadLock
-    override fun types(held: QualifiedModule.Held, name: String, arity: Int): ModuleTypes {
+    override fun types(held: QualifiedModule.Held, name: String, arity: Int): ModuleTypes = types(modulars(held), name, arity)
+
+    @RequiresReadLock
+    override fun typesOf(link: Use.Link): ModuleTypes = types(setOfNotNull(link.entrance), link.name, link.arity)
+
+    private fun types(modulars: Set<PsiElement>, name: String, arity: Int): ModuleTypes {
         ThreadingAssertions.assertReadAccess()
 
-        val modulars = modulars(held)
-        val found = modulars.flatMap { modular ->
-            TypeMultiResolve.resolveResults(name, arity, false, modular)
-                .filter(ResolveResult::isValidResult)
-                .mapNotNull(ResolveResult::getElement)
-                .filter(TypeReference::declaresType)
-                .map { type -> TypeFound(definingModule(type, modular)?.let(ElixirModule::atom), name, arity, type) }
-        }
+        val found = modulars.flatMap { modular -> typesFrom(modular, name, arity) { modular } }
 
         return if (modulars.any { it is BeamModule && !it.typesRead() }) ModuleTypes.Partial(found) else ModuleTypes.Known(found)
     }
 
-    /** The name of the module that defines [type], which the type walk found from [modular]. */
-    private fun definingModule(type: PsiElement, modular: PsiElement): String? =
+    /**
+     * The types the type walk finds from [at], which goes on into the modules around [at]'s, else `:erlang`'s. The walk
+     * takes `t(unquote_splicing(args))` for `t/0`, whose arity only running it gives.
+     */
+    @RequiresReadLock
+    override fun localTypes(at: PsiElement, name: String, arity: Int): ModuleTypes {
+        ThreadingAssertions.assertReadAccess()
+
+        val inScope = typesFrom(at, name, arity) { UseSymbols.linkModule(at) }
+        val isBuiltin = inScope.isEmpty() && TypeBuiltins.BUILTIN_ARITY_BY_NAME[name]?.contains(arity) == true
+        val candidates = if (isBuiltin) builtinTypes(at, name, arity) else inScope
+        val found = candidates.filter { type -> type.element.let { it !is Call || !TypeElement.`is`(it) || TypeElement.nameArity(it) != null } }
+
+        return if (found.size < candidates.size || isBuiltin && found.isEmpty()) ModuleTypes.Partial(found) else ModuleTypes.Known(found)
+    }
+
+    private fun builtinTypes(at: PsiElement, name: String, arity: Int): List<TypeFound> =
+        ModuleResolver.resolvePreferred(at, indexName("erlang"), incompleteCode = false, inScope = false)
+            .flatMap { erlang -> typesFrom(erlang.element, name, arity) { erlang.element } }
+
+    /** The types the type walk finds from [entrance], which is code in [module]. */
+    private fun typesFrom(entrance: PsiElement, name: String, arity: Int, module: () -> PsiElement?): List<TypeFound> =
+        TypeMultiResolve.resolveResults(name, arity, false, entrance)
+            .filter(ResolveResult::isValidResult)
+            .mapNotNull(ResolveResult::getElement)
+            .map { type -> TypeFound(definingModule(type, module)?.let(ElixirModule::atom), name, arity, type) }
+
+    /** The name of the module that defines [type], which the type walk found from code in [modular]. */
+    private fun definingModule(type: PsiElement, modular: () -> PsiElement?): String? =
         when {
             type is BeamTypeDefinition -> indexName(type.parent)
             type !is Call -> null
-            TypeElement.`is`(type) -> sequenceOf(CallDefinitionClause.enclosingModularMacroCall(type), modular as? Call)
-                .firstNotNullOfOrNull { it?.let(CanonicallyNamedImpl::identityOrName) }
+            TypeElement.`is`(type) ->
+                CallDefinitionClause.enclosingModularMacroCall(type)?.let(CanonicallyNamedImpl::identityOrName)
+                    ?: (modular() as? Call)?.let(CanonicallyNamedImpl::identityOrName)
             else -> CanonicallyNamedImpl.identityOrName(type)
         }
 

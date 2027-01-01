@@ -2,7 +2,11 @@ package org.elixir_lang.documentation
 
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiElementResolveResult
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.declaration.Feature
+import org.elixir_lang.declaration.Use
+import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.expander.EscapeMap
 import org.elixir_lang.expander.Unescaped
 import org.elixir_lang.expander.unescapeString
@@ -106,25 +110,15 @@ internal object DocumentationLink {
                     parsed.callback != null -> opened()?.element
 
                     parsed.kind == "t" -> {
-                        val relative = atomName(parsed.name, context)
-
-                        val resolveResults = if (module != null) {
-                            MarkdownFlavourDescriptor
-                                .modulars(context, module)
-                                .flatMap { modular ->
-                                    org.elixir_lang.psi.scope.type.MultiResolve.resolveResults(
-                                        relative,
-                                        arity,
-                                        false,
-                                        modular
-                                    )
-                                }
+                        val name = atomName(parsed.name, context)
+                        val source = sourceFor(Feature.DOCUMENTATION)
+                        val types = if (module != null) {
+                            FunctionLink.entrances(context, module).flatMap { source.typesOf(Use.link(context, it, name, arity)).found }
                         } else {
-                            org.elixir_lang.psi.scope.type.MultiResolve.resolveResults(relative, arity, false, context)
+                            source.localTypes(context, name, arity).found
                         }
 
-                        resolveResults
-                            .let { Resolver.preferred(context, false, it) }
+                        Resolver.preferred(context, false, types.map { PsiElementResolveResult(it.element) })
                             .firstNotNullOfOrNull { it.element }
                     }
 

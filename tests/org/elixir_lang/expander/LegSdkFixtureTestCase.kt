@@ -1,10 +1,15 @@
 package org.elixir_lang.expander
 
 import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
+import com.intellij.codeInsight.daemon.SyntheticPsiFileSupport
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.Module
+import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.roots.ModifiableRootModel
+import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
@@ -12,6 +17,7 @@ import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.PsiManager
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PlatformTestUtil
@@ -24,6 +30,7 @@ import com.intellij.testFramework.fixtures.IdeaTestFixtureFactory
 import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
 import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl.SelectionAndCaretMarkupApplyPolicy.UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY
 import com.intellij.util.ThrowableRunnable
+import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.code_insight.GtduNavigation
 import org.elixir_lang.code_insight.gtduNavigationAtCaret
 import org.elixir_lang.declaration.CandidateSource
@@ -34,6 +41,7 @@ import org.elixir_lang.documentation.addCompiledLibrary
 import org.elixir_lang.expander.ExpanderSourceRows.lineOf
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderSourceRows.render
+import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.UnsavedTextOverwrites
 import org.elixir_lang.junit.logs.UnexpectedLogs
 import org.elixir_lang.mix.Project.MIX_EXS
@@ -113,6 +121,24 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
         return file
     }
 
+    /** An Elixir module named [name] on the fixture module's SDK, with what [roots] adds. */
+    protected fun newModule(name: String, roots: (ModifiableRootModel) -> Unit): Module {
+        val iml = File(FileUtil.createTempDirectory("imls", null), "$name.iml").toPath()
+        val added = WriteAction.computeAndWait<Module, Throwable> { ModuleManager.getInstance(project).newModule(iml, ELIXIR_MODULE_TYPE_ID) }
+        ModuleRootModificationUtil.updateModel(added) { model ->
+            roots(model)
+            model.sdk = ModuleRootManager.getInstance(module).sdk
+        }
+
+        return added
+    }
+
+    /** The copy of [file] a diff shows. */
+    protected fun diffCopyOf(file: PsiFile): PsiFile = read {
+        PsiFileFactory.getInstance(project).createFileFromText(file.name, ElixirLanguage, file.text, true, false)
+            .also { SyntheticPsiFileSupport.markFileWithUrl(it.viewProvider.virtualFile, file.virtualFile.url) }
+    }
+
     /**
      * A template at [path] holding [text], under a `mix.exs` as a project's are: the run of the module that embeds it
      * reads it from the directory the project compiles in. A file opened at a caret is then left as it is on disk, where
@@ -120,9 +146,17 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
      */
     protected fun addTemplate(path: String, text: String) {
         (myFixture as CodeInsightTestFixtureImpl).setSelectionAndCaretMarkupApplyPolicy(UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY)
-        if (myFixture.tempDirFixture.getFile(MIX_EXS) == null) myFixture.addFileToProject(MIX_EXS, mixExs("templates"))
+        addMixExs("templates")
         caller(text, path)
-        // The `mix.exs` starts a sync of the project's dependencies, whose write would cancel a resolve under way.
+    }
+
+    /**
+     * The `mix.exs` of [app], where there is none: a run then knows the directory its files compile in, which before
+     * Elixir 1.14.4 a `quote location: :keep` needs.
+     */
+    protected fun addMixExs(app: String) {
+        if (myFixture.tempDirFixture.getFile(MIX_EXS) == null) myFixture.addFileToProject(MIX_EXS, mixExs(app))
+        // It starts a sync of the project's dependencies, whose write would cancel a resolve under way.
         MixSyncTestHelpers.awaitMixDepsSyncs(project)
     }
 
