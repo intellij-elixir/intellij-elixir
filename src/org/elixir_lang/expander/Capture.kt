@@ -12,6 +12,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.REMOTE_CAPTURE_REPOR
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Meta
 import org.elixir_lang.psi.Import.Term
+import org.elixir_lang.psi.MAX_ARITY
 import java.math.BigInteger
 
 /** The heads of `elixir_fn:capture/4` and `escape/3`, which aren't clauses of `expand`. */
@@ -424,7 +425,7 @@ private class Escape(private val run: Run, private val module: String?) {
 private fun argumentsFromArity(amp: ElixirAst, arity: ElixirAst): List<ElixirAst>? {
     val value = (arity as ElixirAst.Literal.Integer).value
 
-    return if (value.signum() >= 0 && value <= 255.toBigInteger()) {
+    return if (value.signum() >= 0 && value <= MAX_ARITY.toBigInteger()) {
         (1..value.toInt()).map { position ->
             ElixirAst.Call(amp.meta, ElixirAst.Literal.Atom(amp.meta, "&"), listOf(ElixirAst.Literal.Integer(amp.meta, position.toBigInteger())))
         }

@@ -101,6 +101,7 @@ import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.fitsAnAtom
 import org.elixir_lang.model.psi.config.ConfigFiles
 import org.elixir_lang.psi.Import.Term
+import org.elixir_lang.psi.MAX_ARITY
 import org.elixir_lang.unicode_util.Graphemes
 import java.io.ByteArrayOutputStream
 import java.math.BigInteger
@@ -5530,9 +5531,6 @@ private class CompiledPattern(val tag: OtpErlangAtom, val bytes: List<ByteArray>
 
     override fun hashCode() = System.identityHashCode(this)
 }
-
-/** Erlang's `MAX_ARG`. */
-private const val MAX_ARITY = 255L
 
 /** The one option of `sets:new/1` and `sets:from_list/2` that their first clause takes. */
 private val VERSION_2 = tuple(atom("version"), integer(2))
