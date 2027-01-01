@@ -1,6 +1,7 @@
 package org.elixir_lang.model.psi.variable
 
 import com.intellij.model.psi.PsiSymbolReferenceService
+import com.intellij.openapi.util.registry.Registry
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.ElixirSyntaxHighlighter.Companion.FUNCTION_DECLARATION
 import org.elixir_lang.PlatformTestCase
@@ -44,6 +45,13 @@ class VariableBesideDefinitionTest : PlatformTestCase() {
     fun testRenameTakesASpecWithItsFunctionAndATypeWithItsType() = myFixture.assertRenames(SPEC, "1", "2", "3", "4", "5")
 
     fun testUsageViewListsNoTypeAsTheVariable() = myFixture.assertUsageView(SPEC, "1", "3", "5")
+
+    /** The platform works out each kept answer once more as it is read, and fails where the two differ. */
+    fun testEachKeptAnswerAUsageViewReadsIsTheOneWorkedOutAgain() {
+        Registry.get("platform.random.idempotence.check.rate").setValue(1, testRootDisposable)
+
+        myFixture.assertUsageView(SPEC, "1", "3", "5")
+    }
 
     private companion object {
         val MODULE = MarkedSource(

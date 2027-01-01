@@ -2,9 +2,12 @@ package org.elixir_lang.declaration
 
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.module.Module
+import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.registry.Registry
 import com.intellij.openapi.util.use
+import com.intellij.psi.PsiManager
+import com.intellij.testFramework.runInEdtAndWait
 import com.intellij.util.SystemProperties
 import org.elixir_lang.expander.ExpanderSource
 import org.elixir_lang.expander.ExpanderThreads.Companion.ASSERTION_KEY
@@ -108,5 +111,14 @@ private fun setExpander(on: Boolean, disposable: Disposable) {
     val state = ElixirExperimentalSettings.instance.state
     val original = state.enableExpander
     state.enableExpander = on
-    Disposer.register(disposable) { state.enableExpander = original }
+    dropPsiCaches()
+    Disposer.register(disposable) {
+        state.enableExpander = original
+        dropPsiCaches()
+    }
+}
+
+/** As [ExpanderPathListener] does when the setting changes: else what was kept under one setting is read under the other. */
+private fun dropPsiCaches() = runInEdtAndWait {
+    ProjectManager.getInstance().openProjects.forEach { PsiManager.getInstance(it).dropPsiCaches() }
 }
