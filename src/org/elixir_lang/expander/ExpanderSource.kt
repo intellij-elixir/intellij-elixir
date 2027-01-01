@@ -123,6 +123,7 @@ import org.elixir_lang.psi.__module__.enclosingQuoteOrModular
 import org.elixir_lang.psi.__module__.outermostQuote
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.StubBased
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.qualification.Qualified
@@ -147,6 +148,8 @@ import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.psi.stub.call.Stubbic
 import org.elixir_lang.psi.stub.index.AllName
 import org.elixir_lang.psi.stub.index.ImplementedProtocolName
+import org.elixir_lang.psi.stub.index.NO_SETTLED_PROTOCOL
+import org.elixir_lang.psi.stub.index.SETTLED_PROTOCOL_NAME
 import org.elixir_lang.psi.stub.type.Named
 import org.elixir_lang.psi.stub.type.call.Stub
 import org.elixir_lang.reference.resolver.effectiveVirtualFile
@@ -3352,20 +3355,29 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     override fun located(use: Use, found: Found): List<Found> = atAttachedSource(use, found) ?: super.located(use, found)
 
     /**
-     * Each `defimpl` [Implementation.processProtocols] pairs with [protocol]. A `defimpl` may name its protocol through
-     * a nesting or an alias, so every indexed one is read.
+     * Each `defimpl` [Implementation.processProtocols] pairs with [protocol], of those whose text settles its name, those
+     * whose text settles none, and those that write it, as one in a file nothing expands is paired by what it writes.
      */
     @RequiresReadLock
     override fun implementations(protocol: PsiElement, consumer: Processor<in PsiElement>) {
         val project = protocol.project
 
-        StubIndex.getInstance().getAllKeys(ImplementedProtocolName.KEY, project).all { key ->
+        val names = when (protocol) {
+            is BeamModule -> setOfNotNull(indexName(protocol))
+            is Call -> (protocol as? StubBased<*>)?.canonicalNameSet().orEmpty() + setOfNotNull(CanonicallyNamedImpl.identityOrName(protocol))
+            else -> emptySet()
+        }
+        val keys = names.map { SETTLED_PROTOCOL_NAME to it } + (SETTLED_PROTOCOL_NAME to NO_SETTLED_PROTOCOL) +
+            names.map { ImplementedProtocolName.KEY to it }
+        val seen = HashSet<PsiElement>()
+
+        keys.all { (index, name) ->
             ProgressManager.checkCanceled()
 
-            implementationsNamed(project, key) { defimpl ->
+            implementationsNamed(project, index, name) { defimpl ->
                 ProgressManager.checkCanceled()
 
-                defimpl !is Call || !implements(defimpl, protocol) || consumer.process(defimpl)
+                defimpl !is Call || !seen.add(defimpl) || !implements(defimpl, protocol) || consumer.process(defimpl)
             }
         }
     }

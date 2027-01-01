@@ -45,10 +45,15 @@ abstract class Named<S : NamedStubBase<T>, T : PsiNameIdentifierOwner>(@NonNls d
             }
 
             when (definition) {
-                Definition.IMPLEMENTATION ->
+                Definition.IMPLEMENTATION -> {
                     stubbic.implementedProtocolName?.let { implementedProtocolName ->
                         sink.occurrence(ImplementedProtocolName.KEY, implementedProtocolName)
                     }
+                    sink.occurrence(
+                        SETTLED_PROTOCOL_NAME,
+                        stubbic.settledProtocol.ifEmpty { null }?.let(Module::indexName) ?: NO_SETTLED_PROTOCOL
+                    )
+                }
                 Definition.VARIABLE ->
                     nameSet.forEach { name ->
                         sink.occurrence(QuoteVariableName.KEY, name)

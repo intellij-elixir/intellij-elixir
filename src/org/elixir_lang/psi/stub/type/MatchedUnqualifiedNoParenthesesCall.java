@@ -5,6 +5,7 @@ import com.intellij.psi.stubs.StubElement;
 import com.intellij.psi.stubs.StubInputStream;
 import org.elixir_lang.psi.CallDefinitionClause;
 import org.elixir_lang.psi.ElixirMatchedUnqualifiedNoParenthesesCall;
+import org.elixir_lang.psi.Implementation;
 import org.elixir_lang.psi.impl.ElixirMatchedUnqualifiedNoParenthesesCallImpl;
 import org.elixir_lang.psi.call.SyntacticCall;
 import org.elixir_lang.psi.stub.call.Deserialized;
@@ -48,6 +49,7 @@ public class MatchedUnqualifiedNoParenthesesCall extends Stub<org.elixir_lang.ps
                 call.resolvedFinalArity(),
                 call.hasDoBlockOrKeyword(),
                 CallDefinitionClause.isWrittenHead(call),
+                Implementation.settledProtocol(call),
                 StringUtil.notNullize(call.name(), "?"),
                 canonicalNameSet(call, nameable),
                 call.implementedProtocolName(),

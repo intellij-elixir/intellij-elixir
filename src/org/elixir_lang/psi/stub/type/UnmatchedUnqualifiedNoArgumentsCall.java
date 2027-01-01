@@ -6,6 +6,7 @@ import com.intellij.psi.stubs.StubInputStream;
 import org.elixir_lang.psi.CallDefinitionClause;
 import org.elixir_lang.psi.DefinitionKt;
 import org.elixir_lang.psi.ElixirUnmatchedUnqualifiedNoArgumentsCall;
+import org.elixir_lang.psi.Implementation;
 import org.elixir_lang.psi.impl.ElixirUnmatchedUnqualifiedNoArgumentsCallImpl;
 import org.elixir_lang.psi.call.SyntacticCall;
 import org.elixir_lang.psi.stub.call.Deserialized;
@@ -49,6 +50,7 @@ public class UnmatchedUnqualifiedNoArgumentsCall extends Stub<org.elixir_lang.ps
                 call.resolvedFinalArity(),
                 call.hasDoBlockOrKeyword(),
                 CallDefinitionClause.isWrittenHead(call),
+                Implementation.settledProtocol(call),
                 StringUtil.notNullize(call.name(), "?"),
                 canonicalNameSet(call, nameable),
                 DefinitionKt.variableDefinition(call),

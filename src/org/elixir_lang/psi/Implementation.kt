@@ -195,11 +195,24 @@ object Implementation {
 
     /**
      * [defimpl]'s protocol as Elixir expands it at [defimpl]: `Outer.P` for `defimpl P` in `defmodule Outer` beside its
-     * `defprotocol P`. `null` where [KeyAtom.of] is, as with "Run the expander" off.
+     * `defprotocol P`. Where the text of its file settles it, the file isn't run. `null` where [KeyAtom.of] is, as with
+     * "Run the expander" off.
      */
     @RequiresReadLock
-    private fun expandedProtocolName(defimpl: Call): String? =
-        protocolNameElement(defimpl)?.let { KeyAtom.of(it, defimpl) }?.let(::indexName)
+    private fun expandedProtocolName(defimpl: Call): String? {
+        val settled = if (KeyAtom.expands(defimpl.containingFile)) settledProtocol(SyntacticCall.of(defimpl)) else ""
+
+        return (settled.ifEmpty { null } ?: protocolNameElement(defimpl)?.let { KeyAtom.of(it, defimpl) })?.let(::indexName)
+    }
+
+    /**
+     * The atom of the protocol the text of [call]'s file settles for it ([LexicalAliases.protocolSettledBy]), or empty
+     * where it settles none or [call] is no `defimpl`: what its stub keeps.
+     */
+    @RequiresReadLock
+    @JvmStatic
+    fun settledProtocol(call: SyntacticCall): String =
+        call.stubbedSettledProtocol() ?: (if (`is`(call)) call.protocolSettledByText() else null).orEmpty()
 
     @RequiresReadLock
     @JvmStatic

@@ -36,6 +36,10 @@ interface Stubbic {
     val isWrittenHead: Boolean
         get() = false
 
+    /** The atom of the protocol the text of a `defimpl`'s file settles; empty where it settles none, and for any other call. */
+    val settledProtocol: String
+        get() = ""
+
     /**
      * The final arity that is non-`null`.
      *

@@ -10,6 +10,7 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.ResolveState
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.stubs.StubIndex
+import com.intellij.psi.stubs.StubIndexKey
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.xml.XmlTag
 import com.intellij.util.Processor
@@ -210,7 +211,7 @@ interface CandidateSource {
             else -> null
         } ?: return
 
-        implementationsNamed(protocol.project, name, consumer)
+        implementationsNamed(protocol.project, ImplementedProtocolName.KEY, name, consumer)
     }
 
     /**
@@ -345,13 +346,18 @@ private fun namedTestLines(call: Call): Set<Int> =
         .mapTo(LinkedHashSet(), ::startLine)
 
 /**
- * Each `defimpl` whose written protocol is [name], given to [consumer] until it returns `false`; `false` where
+ * Each `defimpl` [index] keys by the protocol [name], given to [consumer] until it returns `false`; `false` where
  * [consumer] stopped.
  */
 @RequiresReadLock
-internal fun implementationsNamed(project: Project, name: String, consumer: Processor<in PsiElement>): Boolean =
+internal fun implementationsNamed(
+    project: Project,
+    index: StubIndexKey<String, NamedElement>,
+    name: String,
+    consumer: Processor<in PsiElement>,
+): Boolean =
     StubIndex.getInstance().processElements(
-        ImplementedProtocolName.KEY,
+        index,
         name,
         project,
         GlobalSearchScope.everythingScope(project),
