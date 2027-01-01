@@ -533,7 +533,10 @@ object Project {
     internal fun isMixProject(directory: VirtualFile?): Boolean = directory?.let(::findMixExs) != null
 
     /** Those of [otpApps], found by an earlier scan, that are still Mix projects: a folder or its `mix.exs` may have gone since. */
-    internal fun stillThere(otpApps: List<OtpApp>): List<OtpApp> = otpApps.filter { it.root.isValid && isMixProject(it.root) }
+    internal fun stillThere(otpApps: List<OtpApp>): List<OtpApp> = otpApps.filter { isStillMixProject(it.root) }
+
+    /** Whether [folder], found by an earlier scan, still holds a Mix project. */
+    internal fun isStillMixProject(folder: VirtualFile): Boolean = folder.isValid && isMixProject(folder)
 
     /** Whether [folder] is in the deps folder of a Mix project above it, and below [top] where that holds it. */
     private fun isInDepsOfProjectAbove(folder: VirtualFile, top: VirtualFile? = null): Boolean =

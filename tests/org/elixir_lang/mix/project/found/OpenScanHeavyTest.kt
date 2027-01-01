@@ -659,7 +659,7 @@ class OpenScanHeavyTest : HeavyTestCase() {
         assertEquals(mapOf("test_app" to listOf(".")), folder.modulesOnceOpened())
     }
 
-    fun testAnUnseededProjectWithAnEmptyModuleOutsideTheRootedOneIsLeftAlone() {
+    fun testAnUnseededProjectsModuleWithoutItsFileOutsideTheRootedOneIsMade() {
         val folder = openedOnceWith(
             ".idea/modules.xml" to modulesXml("test_app.iml", "../outside/outside.iml"),
             "test_app.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
@@ -668,7 +668,10 @@ class OpenScanHeavyTest : HeavyTestCase() {
 
         folder.write("extra/mix.exs" to mixExs("extra"))
 
-        assertEquals(mapOf("test_app" to listOf("."), "outside" to emptyList()), folder.modulesOnceOpened())
+        assertEquals(
+            mapOf("test_app" to listOf("."), "outside" to listOf("../outside"), "extra" to listOf("extra")),
+            folder.modulesOnceOpened(),
+        )
     }
 
     fun testACloneWithOneModuleFileCommittedGetsItsOtherModules() {

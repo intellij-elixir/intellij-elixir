@@ -25,7 +25,6 @@ import org.elixir_lang.tool_manager.pinned
 import org.elixir_lang.tool_manager.toolManagerDisplayName
 import org.elixir_lang.tool_manager.versions
 import org.elixir_lang.util.inSentence
-import java.nio.file.Path
 import kotlin.io.path.invariantSeparatorsPathString
 
 /**
@@ -164,17 +163,14 @@ private fun installLines(project: Project, analysis: ToolManagerAnalysisResult, 
         .map { it.versions }.filter { it.toolManagerName == pins.values.first().toolManagerName }.flatMap { it.versions }
     val notInstalled = pins.values.flatMap { it.allNotInstalled }.sortedBy { (tool) -> tool }
     return notInstalled.map { (tool, version) -> "${tool.label} $version" }.distinct().map { missing ->
-        val folders = pins.filterValues { missing in it.versions }.keys.map { project.fromMainFolder(analysis.folders.getValue(it)) }
+        val folders = pins.filterValues { missing in it.versions }.keys.map { project.fromMainFolder(analysis.folders.getValue(it).invariantSeparatorsPathString) }
         val where = if (missing in inMainFolder) "the project directory" else folders.distinct().sortedWith(byName { it }).inSentence()
         "$missing isn't installed: run `$command` in $where."
     }
 }
 
-/** "apps/web", or "../web" for a folder beside this project's main one. */
-private fun Project.fromMainFolder(folder: Path): String {
-    val path = folder.invariantSeparatorsPathString
-    return basePath?.let { FileUtil.getRelativePath(it, path, '/') } ?: path
-}
+/** The folder at [path] as "apps/web", or "../web" for one beside this project's main one. */
+internal fun Project.fromMainFolder(path: String): String = basePath?.let { FileUtil.getRelativePath(it, path, '/') } ?: path
 
 /**
  * The notice of the first config a tool manager refuses to read in [analysis] for the modules of [answer], but for one the

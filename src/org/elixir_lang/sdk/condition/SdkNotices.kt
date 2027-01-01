@@ -34,6 +34,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.elixir_lang.action.refreshElixirSdks
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator.FolderMarkIssue
+import org.elixir_lang.mix.project.found.CreatedMixProjects
+import org.elixir_lang.mix.project.found.OfferAnswer
 import org.elixir_lang.mix.project.found.newestMade
 import org.elixir_lang.notification.setup_sdk.DontAskAgain
 import org.elixir_lang.sdk.SdkVersionsStore
@@ -93,6 +95,8 @@ internal sealed class NoticeCause(val title: String, val doNotAskId: String = ti
 
     data object ProjectStructureSuboptimal : NoticeCause("Elixir: Project Structure Suboptimal")
 
+    data object MixProjectsWithoutModules : NoticeCause("Mix projects without modules")
+
     data object ToolManager : NoticeCause("Elixir SDK tool manager")
 
     data object PinDrift : NoticeCause("Elixir SDK tool manager", "Elixir SDK differs from the tool manager")
@@ -110,9 +114,9 @@ internal sealed class NoticeCause(val title: String, val doNotAskId: String = ti
  * One cause's notice: its [members] (a module with its reason for [NoticeCause.ElixirSdkNotValid], an Elixir SDK with
  * its reason for [NoticeCause.ErlangSdkMissing], a module for [NoticeCause.OtpVersionMismatch], an [UmbrellaSplit] for
  * [NoticeCause.UmbrellaSdksDiffer], an Elixir SDK for [NoticeCause.ElixirSdkWarning], a folder for
- * [NoticeCause.ProjectStructureSuboptimal], an error for [NoticeCause.ToolManager], a [PinDifference] for
- * [NoticeCause.PinDrift], a config's path for [NoticeCause.ToolManagerConfigRefused] and
- * [NoticeCause.ToolManagerConfigUnreadable], itself for [NoticeCause.ToolManagerOffer]), its [lines], the [modules] its
+ * [NoticeCause.ProjectStructureSuboptimal] and [NoticeCause.MixProjectsWithoutModules], an error for
+ * [NoticeCause.ToolManager], a [PinDifference] for [NoticeCause.PinDrift], a config's path for
+ * [NoticeCause.ToolManagerConfigRefused] and [NoticeCause.ToolManagerConfigUnreadable], itself for [NoticeCause.ToolManagerOffer]), its [lines], the [modules] its
  * links act on, what the [toolManager] offers them, the tool managers the open notice [offers], the Elixir SDK whose
  * [page] its links open, if any.
  * An Elixir SDK warning's links refresh its [members]. An OTP mismatch's links open its cause's Elixir SDK, so it has
@@ -154,6 +158,7 @@ internal fun noticesOf(answer: ProjectSdkAnswer, analysis: ToolManagerAnalysisRe
         elixirSdkWarning(answer)?.let(::add)
         projectStructureSuboptimal(answer)?.let(::add)
         pinDriftNotice(answer, analysis)?.let(::add)
+        mixProjectsWithoutModules(answer)?.let(::add)
     }
 }
 
@@ -390,6 +395,22 @@ private fun projectStructureSuboptimal(answer: ProjectSdkAnswer): Notice? {
     )
 }
 
+/** The notice of the Mix projects with no module: how many, then their paths. */
+private fun mixProjectsWithoutModules(answer: ProjectSdkAnswer): Notice? {
+    val (folders, paths) = answer.withoutModules
+    if (folders.isEmpty()) return null
+    val have = if (paths.size == 1) "has" else "have"
+    val lines = listOf("${paths.size} Mix ${StringUtil.pluralize("project", paths.size)} in this project $have no module:", paths.firstInSentence())
+
+    return Notice(
+        NoticeCause.MixProjectsWithoutModules,
+        folders,
+        lines,
+        body = lines.joinToString("<br>", transform = StringUtil::escapeXmlEntities),
+        type = NotificationType.INFORMATION,
+    )
+}
+
 /** The latest analysis of what [project]'s tool managers pin, if any. */
 internal fun toolManagerAnalysis(project: Project): ToolManagerAnalysisResult? =
     ToolManagerSdkAnalyser.getInstanceIfRegistered(project)?.latestAnalysisResult
@@ -424,6 +445,9 @@ internal fun linksOf(
         NoticeCause.UmbrellaSdksDiffer -> listOfNotNull(choose)
         NoticeCause.ElixirSdkWarning -> listOfNotNull(project?.let { refresh(it) { now().members.filterIsInstance<String>() } })
         NoticeCause.ProjectStructureSuboptimal -> project?.let { listOf(reconfigureNow(it), dontAskAgain(it, cause)) }.orEmpty()
+        NoticeCause.MixProjectsWithoutModules -> project?.let {
+            listOf(answerOffer(it, "Add modules", OfferAnswer.ADD_MODULES), answerOffer(it, "Leave as they are", OfferAnswer.LEAVE_AS_THEY_ARE))
+        }.orEmpty()
         NoticeCause.ToolManager -> listOf(openModuleSdks())
         NoticeCause.PinDrift -> toolManager + listOfNotNull(choose, project?.let { dontWarn(it, notice.quiets) { now().quiets } })
         NoticeCause.ToolManagerConfigRefused, NoticeCause.ToolManagerConfigUnreadable ->
@@ -451,6 +475,10 @@ private fun reconfigureNow(project: Project) =
         }
         project.service<ProjectSdkConditions>().request()
     }
+
+/** A link giving [answer] about [project]'s Mix projects with no module when clicked. */
+private fun answerOffer(project: Project, label: String, answer: OfferAnswer) =
+    SdkLink(label) { project.service<CreatedMixProjects>().answer(answer) }
 
 /** A link telling [cause] no more in [project] for this user when clicked. */
 private fun dontAskAgain(project: Project, cause: NoticeCause) =

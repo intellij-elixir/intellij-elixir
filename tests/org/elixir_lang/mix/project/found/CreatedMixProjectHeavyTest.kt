@@ -1,6 +1,5 @@
 package org.elixir_lang.mix.project.found
 
-import com.intellij.configurationStore.StoreReloadManager
 import com.intellij.facet.FacetManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
@@ -197,18 +196,6 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
     /** The module files that [folder]'s `modules.xml` lists, by their paths in it. */
     private fun listed(folder: ReopenedFolder): Array<String> = folder.moduleFiles().map { it.removePrefix($$"$PROJECT_DIR$/") }.toTypedArray()
 
-    /** Runs [body] with the settings files it changes unread until it ends, as an Update Project leaves them. */
-    private fun holdingSettingsReads(project: Project, body: () -> Unit) {
-        // Internal: nothing public holds the reading.
-        @Suppress("JetBrainsInternalApiUsage") val reads = StoreReloadManager.getInstance(project)
-        @Suppress("JetBrainsInternalApiUsage") reads.blockReloadingProjectOnExternalChanges()
-        try {
-            body()
-        } finally {
-            @Suppress("JetBrainsInternalApiUsage") reads.unblockReloadingProjectOnExternalChanges()
-        }
-    }
-
     fun testAFolderMovedCopiedOrRenamedInGetsItsModule() {
         val folder = seeded("tools/a/mix.exs" to mixExs("a"), "extra/mix.exs" to mixExs("extra"))
         folder.opened { project ->
@@ -339,7 +326,7 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
     }
 
     fun testInAnUnseededProjectANewAppOfAnUmbrellaKeptAsOneModuleStaysAnUnlistedFolder() {
-        val folder = unseededUmbrellaKeptAsOneModule()
+        val folder = unseededUmbrellaKeptAsOneModule(tempPath())
         folder.opened { project ->
             folder.write("apps/gamma/mix.exs" to mixExs("gamma"), "extra/mix.exs" to mixExs("extra"))
             folder.refreshed()
@@ -349,24 +336,28 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
         }
     }
 
-    fun testANewAppOfAnUmbrellaWhoseOtherModulesAreEmptyGetsItsModule() {
-        val folder = ReopenedFolder(tempPath(), "hub")
-        folder.write(
-            ".idea/modules.xml" to modulesXml("hub.iml", "apps/alpha/alpha.iml", "apps/beta/beta.iml"),
-            "hub.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID),
-            "mix.exs" to UMBRELLA_MIX_EXS,
-            "apps/alpha/mix.exs" to mixExs("alpha"),
-            "apps/beta/mix.exs" to mixExs("beta"),
-        )
+    fun testANewAppOfAnUmbrellaWhoseOtherModulesCameWithoutTheirFilesGetsItsModule() {
+        val folder = unseededUmbrellaKeptAsOneModule(tempPath())
+        folder.write("apps/beta/mix.exs" to mixExs("beta"))
         folder.opened { project ->
+            settleSdkNotices(project)
+            answerOffer(project, LEAVE_AS_THEY_ARE)
+            // The IDE hears of a change only to a file it knows.
+            folder.inIde(".idea/modules.xml")
+            folder.write(".idea/modules.xml" to modulesXml("hub.iml", "apps/alpha/alpha.iml", "apps/beta/beta.iml"))
+            folder.refreshed()
+            readSettingsFoundChanged(project)
+            val asPulled = mapOf("hub" to listOf("."), "alpha" to emptyList(), "beta" to emptyList())
+            assertEquals("as pulled", asPulled, folder.settledModules(project))
+
             folder.write("apps/gamma/mix.exs" to mixExs("gamma"))
             folder.refreshed()
 
-            assertEquals(
-                mapOf("hub" to listOf("."), "alpha" to emptyList(), "beta" to emptyList(), "gamma" to listOf("apps/gamma")),
-                folder.settledModules(project),
-            )
+            assertEquals(asPulled + ("gamma" to listOf("apps/gamma")), folder.settledModules(project))
         }
+
+        val atTheNextOpen = mapOf("hub" to listOf("."), "alpha" to listOf("apps/alpha"), "beta" to listOf("apps/beta"), "gamma" to listOf("apps/gamma"))
+        assertEquals("at the next open", atTheNextOpen, folder.modulesOnceOpened())
     }
 
     fun testAModuleAddedByHandThenRemovedStaysRemoved() {
@@ -587,7 +578,7 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
     }
 
     fun testInAnUnseededProjectRenamingTheAppsFolderOfAnUmbrellaKeptAsOneModuleMakesNothing() {
-        val folder = unseededUmbrellaKeptAsOneModule()
+        val folder = unseededUmbrellaKeptAsOneModule(tempPath())
         folder.opened { project ->
             val apps = folder.inIde("apps")
             changeInIde { apps.rename(this, "applications") }
@@ -653,10 +644,6 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
         *files,
     )
 
-    private fun unseededUmbrellaKeptAsOneModule(): ReopenedFolder = umbrellaFolder(tempPath()).apply {
-        write(".idea/modules.xml" to modulesXml("hub.iml"), "hub.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID))
-    }
-
     /** Which of the umbrella [folder]'s Mix projects [project] has seen, with `extra` beside its apps. */
     private fun listed(project: Project, folder: ReopenedFolder): List<String> =
         listOf("", "extra", "apps/alpha", "apps/gamma").associateBy(folder::inIde).let { byFile -> project.service<SeenMixProjects>().heldAmong(byFile.keys).map(byFile::getValue).sorted() }
@@ -664,12 +651,6 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
     /** Makes the Mix project [name] in [parent] in the IDE. */
     private fun createInIde(parent: VirtualFile, name: String): VirtualFile = WriteAction.compute<VirtualFile, Throwable> {
         parent.createChildDirectory(this, name).also { VfsUtil.saveText(it.createChildData(this, "mix.exs"), mixExs(name)) }
-    }
-
-    /** Adds an Elixir module at [root] to [project], as the user does in New Module. */
-    private fun addModule(project: Project, root: VirtualFile) = WriteAction.run<Throwable> {
-        val module = ModuleManager.getInstance(project).newModule("${root.path}/${root.name}.iml", ELIXIR_MODULE_TYPE_ID)
-        ModuleRootModificationUtil.addContentRoot(module, root)
     }
 
     private fun tempPath(): Path = createTempDir("created").toPath()

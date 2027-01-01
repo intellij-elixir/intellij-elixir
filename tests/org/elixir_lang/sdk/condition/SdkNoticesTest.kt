@@ -21,8 +21,6 @@ import com.intellij.openapi.roots.ModuleJdkOrderEntry
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.ProjectRootManager
-import com.intellij.openapi.ui.popup.Balloon
-import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.text.StringUtil
@@ -54,11 +52,17 @@ import org.elixir_lang.mix.depsStatus
 import org.elixir_lang.mix.maskMixPackageManager
 import org.elixir_lang.mix.project.FolderMark
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
+import org.elixir_lang.mix.project.found.ADD_MODULES
 import org.elixir_lang.mix.project.found.FoundProjects
+import org.elixir_lang.mix.project.found.LEAVE_AS_THEY_ARE
+import org.elixir_lang.mix.project.found.ReopenedFolder
 import org.elixir_lang.mix.project.found.SeenMixProjects
+import org.elixir_lang.mix.project.found.moduleFile
+import org.elixir_lang.mix.project.found.modulesXml
 import org.elixir_lang.mix.project.found.stageUmbrella
-import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.mix.project.mixExsReturning
+import org.elixir_lang.mix.project.mixExs
+import org.elixir_lang.mix.project.mixProject
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.notification.setup_sdk.Notifier
 import org.elixir_lang.notification.setup_sdk.banner
@@ -155,11 +159,6 @@ class SdkNoticesTest : HeavyTestCase() {
 
     /** A scan between fixture steps, returning once its answer is told: by this scan, or by one the steps asked for. */
     private fun scanToldEarly() = scanAndTell(project)
-
-    /** Puts [notification]'s balloon on screen, as showing it does; hiding the balloon closes it. */
-    private fun onScreen(notification: Notification): Balloon = runInEdtAndGet {
-        JBPopupFactory.getInstance().createBalloonBuilder(JLabel(notification.title)).createBalloon().also(notification::setBalloon)
-    }
 
     /**
      * Shows [notifications] in order as the IDE frame's balloon layout does: a new balloon closes the one on screen from
@@ -1418,6 +1417,44 @@ class SdkNoticesTest : HeavyTestCase() {
             ),
             shown().map(Shown::lines),
         )
+    }
+
+    fun testMixProjectsWithoutModulesAreToldInOneInformationNotice() {
+        val three = openWithoutModules(*mixProject("web/elixir", "web_elixir"), *mixProject("web/admin"), *mixProject("integration_test"))
+        assertEquals(
+            listOf(
+                Shown(
+                    MIX_PROJECTS_WITHOUT_MODULES,
+                    listOf("3 Mix projects in this project have no module:", "integration_test, web/admin and web/elixir"),
+                    listOf(ADD_MODULES, LEAVE_AS_THEY_ARE),
+                ),
+            ),
+            shown(openedNotices),
+        )
+        assertEquals(NotificationType.INFORMATION, posted(openedNotices).single().type)
+        close(three)
+
+        openWithoutModules(*mixProject("web"))
+        assertEquals(listOf(listOf("1 Mix project in this project has no module:", "web")), shown(openedNotices).map(Shown::lines))
+    }
+
+    fun testOneLinkMakesTheModules() {
+        val opened = openWithoutModules(*mixProject("web"), *mixProject("admin"))
+
+        click(posted(openedNotices).single(), ADD_MODULES, opened)
+
+        awaitAnswer(opened, "no Mix project without a module") { it.withoutModules.paths.isEmpty() }
+        assertEquals(listOf("admin", "plain", "web"), ModuleManager.getInstance(opened).modules.map(Module::getName).sorted())
+    }
+
+    /** A project with a Java module at its root and the Mix projects in [files], opened for the first time with a plugin that asks about them. */
+    private fun openWithoutModules(vararg files: Pair<String, String>): Project {
+        val folder = ReopenedFolder(createTempDir("without_modules").toPath())
+        folder.write(".idea/modules.xml" to modulesXml("plain.iml"), "plain.iml" to moduleFile("JAVA_MODULE"), *files)
+        return openProject(folder.path).also { opened ->
+            SdkFixtures.waitUntil("the Mix projects without modules told") { openedNotices.any { it.title == MIX_PROJECTS_WITHOUT_MODULES } }
+            rescan(opened)
+        }
     }
 
     fun testNeitherABrokenClasspathNorAnUnmarkedFolderStopsARunOrTheDepsCheck() {
@@ -3701,6 +3738,7 @@ class SdkNoticesTest : HeavyTestCase() {
     internal companion object {
         const val ELIXIR_SDK_NOT_VALID = "Elixir SDK not valid"
         const val ERLANG_SDK_MISSING = "Erlang SDK missing"
+        const val MIX_PROJECTS_WITHOUT_MODULES = "Mix projects without modules"
         const val OTP_VERSION_MISMATCH = "OTP version mismatch"
         const val ELIXIR_SDK_WARNING = "Elixir SDK Warning"
         const val PROJECT_STRUCTURE_SUBOPTIMAL = "Elixir: Project Structure Suboptimal"
@@ -3713,6 +3751,7 @@ class SdkNoticesTest : HeavyTestCase() {
             UMBRELLA_SDKS_DIFFER,
             ELIXIR_SDK_WARNING,
             PROJECT_STRUCTURE_SUBOPTIMAL,
+            MIX_PROJECTS_WITHOUT_MODULES,
         )
 
         const val CHOOSE_ELIXIR_SDK = "Choose Elixir SDK..."

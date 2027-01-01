@@ -88,7 +88,8 @@ import kotlin.time.Duration.Companion.milliseconds
  * that runs whose classpath is broken, by its name; the folders not marked as Mix marks them, unless
  * the user asked not to be told in this project; while a module's condition [isElixirSdkNotValid],
  * [SdkConditions.onlyWorkingElixirSdk]; whom deleting an SDK left without one; [SdkConditions.subjects];
- * [SdkConditions.umbrellaRoots], by name; [SdkConditions.splits]; and the [PinDrift] each module is told of, by its name.
+ * [SdkConditions.umbrellaRoots], by name; [SdkConditions.splits]; the [PinDrift] each module is told of, by its name; and
+ * the Mix projects [withoutModules] that the user is yet to answer for.
  */
 data class ProjectSdkAnswer(
     val modules: Map<String, SdkCondition>,
@@ -100,6 +101,7 @@ data class ProjectSdkAnswer(
     val umbrellaRoots: Map<String, String> = emptyMap(),
     val splits: List<UmbrellaSplit>,
     val drift: Map<String, PinDrift>,
+    val withoutModules: MixProjectsWithoutModules = MixProjectsWithoutModules(),
 )
 
 /**
@@ -161,6 +163,10 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
     @Volatile
     private var decidedFolders: Set<String> = emptySet()
 
+    /** The paths of the folders of the Mix projects with no module at the latest scan. */
+    @Volatile
+    private var foldersWithoutModules: Set<String> = emptySet()
+
     /** The folders Mix reads for every content root's Mix project at the latest scan; null before the first. */
     @Volatile
     internal var mixFolders: Umbrellas.MixFolders? = null
@@ -208,6 +214,8 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         }
         connection.subscribe(VirtualFileManager.VFS_CHANGES, object : BulkFileListener {
             override fun after(events: List<VFileEvent>) {
+                val foldersWithoutModules = foldersWithoutModules
+                if (foldersWithoutModules.isNotEmpty() && events.changeAPath { touchesAMixProject(foldersWithoutModules, it) }) request()
                 val homes = homes
                 val contentRoots = contentRoots
                 val appFolders = appFolders
@@ -234,6 +242,10 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         scope.launch { scans() }
         scope.launch { posts() }
     }
+
+    /** Whether [path] is one of [folders], or above one, or the `mix.exs` of one. */
+    private fun touchesAMixProject(folders: Set<String>, path: String): Boolean =
+        folders.any { Umbrellas.isAtOrUnder(it, path) } || Umbrellas.isMixExsOf(folders, path)
 
     /**
      * Whether [path] is one that [ProjectModuleSetupValidator.detectFolderMarkIssues] reads under one of [contentRoots]
@@ -368,7 +380,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         withContext(Dispatchers.IO) { MixProject.refreshUmbrellaApps(project, mixRoots) }
         val previousMixFolders = publishedMixFolders
         val previousDepsChecked = publishedDepsChecked
-        val (modules, folderMarks, onlyWorkingElixirSdk, deletions, subjects, umbrellaRoots, splits, drift) = readAction {
+        val (modules, folderMarks, onlyWorkingElixirSdk, deletions, subjects, umbrellaRoots, splits, drift, withoutModules) = readAction {
             // Whatever folder marks are asked: the deps sync reads it.
             mixFolders = Umbrellas.mixFoldersOf(project, project.validContentRoots())
             depsChecked = MixEventClassifier.depsCheckedOf(project)
@@ -402,6 +414,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
                 roots.entries.associate { (app, root) -> app.name to root.name },
                 splits,
                 drift(modules, subjects, splits),
+                MixProjectsWithoutModules.of(project).also { foldersWithoutModules = it.folders.mapTo(HashSet(), VirtualFile::getPath) },
             )
         }
         val now = ProjectSdkAnswer(
@@ -414,6 +427,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             umbrellaRoots,
             splits,
             drift,
+            withoutModules,
         )
         if (project.isDisposed) return
         // A folder both scans read keeps its deps, or its leftover, somewhere else: a whole sync takes the libraries
@@ -573,6 +587,7 @@ private data class Scanned(
     val umbrellaRoots: Map<String, String>,
     val splits: List<UmbrellaSplit>,
     val drift: Map<String, PinDrift>,
+    val withoutModules: MixProjectsWithoutModules,
 )
 
 /** Whether [condition] ran on the Elixir SDK [removed], or was refused naming it. */

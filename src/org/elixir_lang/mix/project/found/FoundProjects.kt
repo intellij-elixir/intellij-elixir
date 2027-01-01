@@ -1,5 +1,7 @@
 package org.elixir_lang.mix.project.found
 
+import com.intellij.facet.FacetManager
+import com.intellij.facet.impl.FacetUtil
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
@@ -8,6 +10,7 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.roots.ProjectFileIndex
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.roots.ProjectRootModificationTracker
 import com.intellij.openapi.util.Key
@@ -16,13 +19,19 @@ import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.util.concurrency.annotations.RequiresEdt
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.elixir_lang.Facet
+import org.elixir_lang.isElixirModuleType
 import org.elixir_lang.mix.Project.findOtpApps
 import org.elixir_lang.mix.Project.findOtpAppsBeside
+import org.elixir_lang.mix.Project.isStillMixProject
 import org.elixir_lang.mix.Project.saveModules
 import org.elixir_lang.mix.Project.stillThere
 import org.elixir_lang.mix.project.OtpApp
+import org.elixir_lang.sdk.ProcessOutput.isSmallIde
+import org.elixir_lang.sdk.condition.ProjectSdkConditions
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import kotlin.time.ComparableTimeMark
 import kotlin.time.TimeSource
@@ -32,11 +41,27 @@ internal class FoundProjects(private val project: Project) {
     private val seen = project.service<SeenMixProjects>()
 
     /** Makes the modules of the Mix projects that [atOpen] finds; the folders of those it made. */
-    suspend fun makeAtOpen(): List<VirtualFile> = makeAndSave(changes = null, ::atOpen)
+    suspend fun makeAtOpen(): List<VirtualFile> = makeAndSave(::atOpen) { found, missingFiles, umbrellaApps ->
+        make(found, missingFiles, umbrellaApps, changes = null)
+    }
 
     /** Makes the modules of the Mix projects that [changes] make new; the folders of those it made. */
     suspend fun makeNew(changes: FolderChanges): List<VirtualFile> =
-        makeAndSave(changes) { findOtpAppsBeside(project, changes.folders, changes.created).ifEmpty { null } }
+        makeAndSave({ findOtpAppsBeside(project, changes.folders, changes.created).ifEmpty { null } }) { found, missingFiles, umbrellaApps ->
+            make(found, missingFiles, umbrellaApps, changes)
+        }
+
+    /**
+     * Does as the user's [answer] says with the Mix projects [offeredWithNoModule] gives, unless they were answered for
+     * already; the folders of those it made modules for.
+     */
+    suspend fun answer(answer: OfferAnswer): List<VirtualFile> {
+        val offered = project.getUserData(OFFERED) ?: return emptyList()
+        return when (answer) {
+            OfferAnswer.ADD_MODULES -> makeAndSave(::atOpen) { found, missingFiles, _ -> makeOffered(found, missingFiles, offered) }
+            OfferAnswer.LEAVE_AS_THEY_ARE -> emptyList<VirtualFile>().also { endOffer(offered) }
+        }
+    }
 
     /**
      * The Mix projects as [project] opens: under its content roots, or, where its modules have none, as in a clone with
@@ -53,8 +78,15 @@ internal class FoundProjects(private val project: Project) {
         return if (roots.isEmpty()) null else findOtpApps(project, roots, alsoIn = missingModuleFiles().keys)
     }
 
-    /** Makes the modules missing at what [scan] finds, as [make] does, and saves them; nothing where it gives null. */
-    private suspend fun makeAndSave(changes: FolderChanges?, scan: suspend () -> List<OtpApp>?): List<VirtualFile> {
+    /**
+     * Has [make] make the modules missing at what [scan] finds, and saves them; nothing where it gives null. [make] is given
+     * those found, the files [missingModuleFiles] gives, and each umbrella's apps' folders, and gives the folders it made
+     * modules for.
+     */
+    private suspend fun makeAndSave(
+        scan: suspend () -> List<OtpApp>?,
+        make: (found: List<OtpApp>, missingFiles: Map<VirtualFile, Set<String>>, umbrellaApps: List<Set<VirtualFile>>) -> List<VirtualFile>,
+    ): List<VirtualFile> {
         while (true) {
             val found = scan() ?: return emptyList()
             val scanned = whereFound(found)
@@ -62,7 +94,7 @@ internal class FoundProjects(private val project: Project) {
             val umbrellaApps = readAction { stillThere(found).map { Umbrellas.projectFoldersOf(project, it.root) - it.root } }
             // The EDT can wait for a dialog to close, and by then a folder can be where no scan goes, or be marked Excluded.
             val made = withContext(Dispatchers.EDT) {
-                if (whereFound(found) == scanned) make(stillThere(found), missingFiles, umbrellaApps, changes) else null
+                if (whereFound(found) == scanned) make(stillThere(found), missingFiles, umbrellaApps) else null
             } ?: continue
 
             if (made.isNotEmpty()) saveModules(project)
@@ -91,14 +123,15 @@ internal class FoundProjects(private val project: Project) {
      * here, in the event that makes them, as an opener, an import or a wizard may have made some meanwhile.
      *
      * As the project opens, [changes] are null: all of [found] is made and listed as seen. But where a project whose list
-     * was never seeded has one that isn't in it and has no module, which the user may have left out, only those at the root
-     * of a module that isn't an Elixir one are. Later, only what [changes] make new is made, and where the list was never
-     * seeded, the others that lack a module count as left out.
+     * was never seeded has one that isn't in it and has no module at all, which the user may have left out, only those
+     * there is a module for are, and [found] is held until the user answers ([answer]). Later, only what [changes] make
+     * new is made, and where the list was never seeded, the others that lack a module count as left out.
      *
      * [missingFiles] are as [missingModuleFiles] gives them, and [umbrellaApps] each umbrella's apps' folders.
      */
     @RequiresEdt
     private fun make(found: List<OtpApp>, missingFiles: Map<VirtualFile, Set<String>>, umbrellaApps: List<Set<VirtualFile>>, changes: FolderChanges?): List<VirtualFile> {
+        val folders = found.map(OtpApp::root)
         val held = held()
         val there = ReadAction.computeBlocking<ModulesThere, Throwable> { held.there(missingFiles) }
         val lacking = found.filter { there.at(it.root) != ModuleThere.Elixir }
@@ -108,15 +141,19 @@ internal class FoundProjects(private val project: Project) {
         // A clone without module files, which has no list of its own yet to say what was left out.
         val isNewClone = changes == null && !isSeeded && held.haveNoRoots()
         if (changes == null && !isSeeded && !isNewClone) {
-            val (atModules, without) = lacking.filter { it.root !in known }.partition { there.at(it.root) is ModuleThere.WithoutElixir }
+            val (without, haveOne) = lackingUnlessLeftOut(seen, folders, there).partition { there.at(it) == null }
             if (without.isNotEmpty()) {
-                makeWanted(atModules, there)
-                return atModules.map(OtpApp::root).also(seen::record)
+                makeWanted(lacking.filter { it.root in haveOne }, there)
+                // One whose module the user removes before answering is left out.
+                seen.record(folders - without.toSet())
+                project.putUserData(OFFERED, folders)
+                project.service<ProjectSdkConditions>().request()
+                return haveOne
             }
         }
 
         val (new, old) = lacking.map(OtpApp::root).partition { changes == null || changes.makeNew(it, isSeeded) }
-        val leftOut = if (isNewClone) emptySet() else (if (isSeeded) known else known + old).filterTo(HashSet()) { there.at(it) !is ModuleThere.Empty }
+        val leftOut = if (isNewClone) emptySet() else there.leftOutAmong(if (isSeeded) known else known + old)
         // An umbrella with an app left out and none with a module is kept as one module, and so are its new apps.
         val inUmbrellasModule = umbrellaApps
             .filter { apps -> apps.any(leftOut::contains) && apps.none { there.at(it) != null } }
@@ -125,7 +162,6 @@ internal class FoundProjects(private val project: Project) {
 
         makeWanted(wanted, there)
 
-        val folders = found.map(OtpApp::root)
         if (changes == null) {
             seen.seed(folders)
         } else {
@@ -133,6 +169,43 @@ internal class FoundProjects(private val project: Project) {
             seen.record(folders.filter { it in haveModule || isSeeded && it in new })
         }
         return wanted.map(OtpApp::root)
+    }
+
+    /** Makes the modules that those of [offered] in [found] lack, and ends the offer. */
+    @RequiresEdt
+    private fun makeOffered(found: List<OtpApp>, missingFiles: Map<VirtualFile, Set<String>>, offered: List<VirtualFile>): List<VirtualFile> {
+        val there = ReadAction.computeBlocking<ModulesThere, Throwable> { held().there(missingFiles) }
+        val lacking = lackingUnlessLeftOut(seen, offered, there).toSet()
+        val wanted = found.filter { it.root in lacking }
+        val around = modulesHolding(wanted.map(OtpApp::root))
+
+        makeWanted(wanted, there)
+        val mixProjects = offered.filter(::isStillMixProject) + found.map(OtpApp::root)
+        if (!isSmallIde) takeFacetOff(around - modulesHolding(mixProjects))
+        endOffer(offered)
+        return wanted.map(OtpApp::root)
+    }
+
+    /** The modules [folders] are in, Excluded or not. */
+    private fun modulesHolding(folders: List<VirtualFile>): Set<Module> = ReadAction.computeBlocking<Set<Module>, Throwable> {
+        val index = ProjectFileIndex.getInstance(project)
+        folders.mapNotNullTo(HashSet()) { index.getModuleForFile(it, false) }
+    }
+
+    /** Takes the Elixir facet off those of [modules] that aren't Elixir modules by their type. */
+    @RequiresEdt
+    private fun takeFacetOff(modules: Set<Module>) {
+        val facets = modules.filterNot(Module::isElixirModuleType).mapNotNull { FacetManager.getInstance(it).getFacetByType(Facet.ID) }
+        // An empty write action still waits for every reader.
+        if (facets.isNotEmpty()) WriteAction.run<Throwable> { facets.forEach(FacetUtil::deleteFacet) }
+    }
+
+    /** Lists [offered] as seen, so that those with no module are left out from now on. */
+    private fun endOffer(offered: List<VirtualFile>) {
+        // One created where a deleted one was is new.
+        seen.seed(offered.filter(VirtualFile::isValid))
+        project.putUserData(OFFERED, null)
+        project.service<ProjectSdkConditions>().request()
     }
 
     /** Makes the modules of [wanted], as [makeModules] does, each umbrella app's with its umbrella's Elixir SDK. */
@@ -160,6 +233,32 @@ internal class FoundProjects(private val project: Project) {
 
     private fun held() = HeldModules(modules())
 }
+
+/** What the user answers about the Mix projects [offeredWithNoModule] gives. */
+internal enum class OfferAnswer { ADD_MODULES, LEAVE_AS_THEY_ARE }
+
+/**
+ * What the scan at open found in a project whose list of seen Mix projects was never seeded and that lacks a module, until
+ * the user answers about those. In a session none is added.
+ */
+private val OFFERED = Key.create<List<VirtualFile>>("org.elixir_lang.mix.project.found.offered")
+
+/** The Mix projects in [project] that have no module and that the user is yet to answer for ([FoundProjects.answer]). */
+@RequiresReadLock
+internal fun offeredWithNoModule(project: Project): List<VirtualFile> {
+    val offered = project.getUserData(OFFERED) ?: return emptyList()
+    val there = HeldModules(ModuleManager.getInstance(project).modules.toList()).there(missingFiles = emptyMap())
+    return lackingUnlessLeftOut(project.service(), offered, there)
+}
+
+/** Those of [folders] that hold a Mix project and have no Elixir module [there], but for those left out, as [seen] lists them. */
+private fun lackingUnlessLeftOut(seen: SeenMixProjects, folders: List<VirtualFile>, there: ModulesThere): List<VirtualFile> {
+    val lacking = folders.filter { isStillMixProject(it) && there.at(it) != ModuleThere.Elixir }
+    return lacking - there.leftOutAmong(seen.heldAmong(lacking))
+}
+
+/** Those of [folders], whose Mix projects have no Elixir module, that the user left out: not one whose module only lacks its file. */
+private fun ModulesThere.leftOutAmong(folders: Set<VirtualFile>): Set<VirtualFile> = folders.filterTo(HashSet()) { at(it) !is ModuleThere.Empty }
 
 /** Whether [url] is that of a file on disk, where a module's file can be. */
 internal fun isOnDisk(url: String): Boolean = VirtualFileManager.extractProtocol(url) == LocalFileSystem.PROTOCOL

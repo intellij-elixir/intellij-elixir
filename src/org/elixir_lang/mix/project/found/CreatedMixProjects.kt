@@ -33,10 +33,15 @@ class CreatedMixProjects(private val project: Project, private val scope: Corout
 
     private val queue = ConcurrentLinkedQueue<Queued>()
 
+    private val answers = ConcurrentLinkedQueue<OfferAnswer>()
+
     /** Whether something was queued, or the content roots changed, since the queue was last read. */
     private val changed = Channel<Unit>(Channel.CONFLATED)
 
-    /** How many changes [folderChanged] and [rootsChanged] have told of, and how many of them are dealt with, for [awaitIdle]. */
+    /**
+     * How many changes and answers [folderChanged], [rootsChanged] and [answer] have told of, and how many of them are
+     * dealt with, for [awaitIdle].
+     */
     private val told = AtomicLong()
     private val dealtWith = MutableStateFlow(-1L)
 
@@ -76,11 +81,19 @@ class CreatedMixProjects(private val project: Project, private val scope: Corout
     internal fun folderChanged(folder: VirtualFile, change: FolderChange) {
         if (!isOnDisk(folder.url)) return
         queue += Queued(folder, change)
-        rootsChanged()
+        wake()
     }
 
     /** Tells that [project]'s content roots may have changed. */
-    internal fun rootsChanged() {
+    internal fun rootsChanged() = wake()
+
+    /** Has [answer] done ([FoundProjects.answer]), before any change that waits to settle. */
+    internal fun answer(answer: OfferAnswer) {
+        answers += answer
+        wake()
+    }
+
+    private fun wake() {
         told.incrementAndGet()
         changed.trySend(Unit)
     }
@@ -103,22 +116,27 @@ class CreatedMixProjects(private val project: Project, private val scope: Corout
                 last = change.at
             }
 
+            val isAnswered = answers.isNotEmpty()
             val left = SETTLE - last.elapsedNow()
             when {
-                waiting.isEmpty() -> {
+                waiting.isEmpty() && !isAnswered -> {
                     dealtWith.value = target
                     changed.receive()
                 }
-                left.isPositive() -> withTimeoutOrNull(left) { changed.receive() }
+                left.isPositive() && !isAnswered -> withTimeoutOrNull(left) { changed.receive() }
                 else -> {
                     val file = unread.first()
-                    if (file == null) {
-                        seenRoots += FoundProjects(project).makeNew(FolderChanges(waiting.toMap()))
-                        waiting.clear()
-                    } else {
-                        if (file != waitsFor) LOG.info("New Mix projects wait for the module in $file, which modules.xml lists, to load")
-                        dealtWith.value = target
-                        changed.receive()
+                    when {
+                        file != null -> {
+                            if (file != waitsFor) LOG.info("New Mix projects wait for the module in $file, which modules.xml lists, to load")
+                            dealtWith.value = target
+                            changed.receive()
+                        }
+                        isAnswered -> seenRoots += FoundProjects(project).answer(answers.remove())
+                        else -> {
+                            seenRoots += FoundProjects(project).makeNew(FolderChanges(waiting.toMap()))
+                            waiting.clear()
+                        }
                     }
                     waitsFor = file
                 }
@@ -129,7 +147,7 @@ class CreatedMixProjects(private val project: Project, private val scope: Corout
     private suspend fun contentRoots(): List<VirtualFile> =
         readAction { project.validContentRoots() }.filter { isOnDisk(it.url) }
 
-    /** Returns once the scan at open is done, and every change told of before the call is dealt with, or waits for a module to load. */
+    /** Returns once the scan at open is done, and every change or answer told of before the call is dealt with, or waits for a module to load. */
     @TestOnly
     internal suspend fun awaitIdle() {
         val target = told.get()
