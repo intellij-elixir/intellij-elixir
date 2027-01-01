@@ -1330,7 +1330,7 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
         val model = model(erlang, saved(marked("Follow home", erlang)))
         val page = open(model, "Follow home")
 
-        model.selectHome(page.elixirSdk.name, elixirInstall("1.19.5", "28"))
+        page.browse(elixirInstall("1.19.5", "28"))
 
         assertFollows(projectStructure, page, "Elixir 1.19.5-otp-28 (Erlang 28.3.1)")
     }
@@ -1356,7 +1356,7 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
         dispatchForAWhile()
         assertFalse("precondition: its own home matches", page.otpWarning.isVisible)
 
-        model.selectHome("Pending OTP", elixirInstall("1.18.4", "27"))
+        page.browse(elixirInstall("1.18.4", "27"))
 
         SdkFixtures.waitUntil("the warning shows for the pending home") { page.otpWarning.isVisible }
     }
@@ -1533,7 +1533,7 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
         val elixirSdk: Sdk,
         val combo: ComboBox<*>,
         val suppress: JBCheckBox,
-        private val modificator: SdkModificator,
+        val modificator: SdkModificator,
         private val component: JComponent,
     ) {
         fun listedNames(): List<String> = (0 until combo.itemCount).map { (combo.getItemAt(it) as Sdk).name }
@@ -1710,7 +1710,7 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
     /**
      * The page of a saved Elixir SDK [name] set up at one home, its copy then committed as `SdkEditor.apply` leaves it after
      * IntelliJ IDEA's browse to another: the other home, with the first home's paths and version, and the page's modificator,
-     * standing for the editor's lists, still holding the first home's.
+     * standing for the editor's home field and lists, holding the other home and still the first one's paths.
      */
     private fun openMovedHome(name: String): MovedHome {
         val homeA = homeWithSources("1.18.4")
@@ -1718,6 +1718,7 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
         val (erlang, elixir) = setUpAt(name, homeA)
         val page = open(model(erlang, elixir), name)
         assertFalse("the two homes' versions differ", versionAt(homeA) == versionAt(homeB))
+        page.modificator.homePath = homeB
         SdkFixtures.commit(page.elixirSdk) { homePath = homeB }
         return MovedHome(page, erlang, homeA, homeB)
     }
@@ -1750,6 +1751,12 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
 
     private fun assertFollows(list: ProjectStructureFake, page: Page, name: String) =
         SdkFixtures.waitUntil("the name follows to $name, not ${list.nameOf(page.elixirSdk)}") { list.nameOf(page.elixirSdk) == name }
+
+    /** As the page's own editor's browse to [home]: its home field holds it, and then it is reported. */
+    private fun Page.browse(home: String) {
+        modificator.homePath = home
+        (sdkModel as ProjectSdksModel).selectHome(elixirSdk.name, home)
+    }
 
     /** As an SDK editor's browse to [home] reports it: an Elixir SDK named as the copy named [copyName], at [home]. */
     private fun ProjectSdksModel.selectHome(copyName: String, home: String) =

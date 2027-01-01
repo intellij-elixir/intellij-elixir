@@ -436,6 +436,20 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
         assertTableHome(home, sdk, "and stays after the other page cancels")
     }
 
+    fun testAnApplyWritesTheVersionOfTheHomePickedOnItWhenAnotherPageLaterShowsTheSdk() {
+        val sdk = registerPairedElixirSdk("Elixir Shown On Both Pages")
+        val home = SdkFixtures.elixirHome("1.19.5")
+        val applying = openPage()
+        val other = openPage()
+        applying.browse(sdk, home)
+        other.select(sdk)
+
+        applying.apply()
+
+        assertTableHome(home, sdk)
+        assertEquals((sdk.sdkType as SdkType).getVersionString(home), tableSdk(sdk.name).versionString)
+    }
+
     fun testAnUndoneEditLetsApplyKeepAnOutsideCommit() {
         val sdk = registerElixirSdk("Elixir Undone Edit", "/fake/elixir/a")
         val other = registerPairedElixirSdk("Elixir Undone Edit Other")
@@ -522,6 +536,35 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
         assertApplyRefused { page.apply() }
 
         assertTrue("the option is not applied while Apply is refused", page.isModified)
+    }
+
+    fun testTheSameHomePickedAgainAfterAnUpgradeInPlaceSavesTheVersionReadThere() = pickTheSameHomeAgain("Elixir Upgraded") {}
+
+    fun testAnotherSdksCommitKeepsTheVersionReadAtTheSameHomePickedAgain() {
+        val other = addElixirSdkToTable("Elixir Beside The Upgraded", "/fake/elixir/a")
+        pickTheSameHomeAgain("Elixir Upgraded Beside Another") {
+            commitHome(other, "/fake/elixir/b")
+            settle()
+        }
+    }
+
+    /**
+     * Picks the home of an SDK [name] again on its page, the install there upgraded since its version was saved, then does
+     * [beforeApply]; Apply saves the version read at the pick.
+     */
+    private fun pickTheSameHomeAgain(name: String, beforeApply: () -> Unit) {
+        val sdk = registerPairedElixirSdk(name)
+        val home = sdk.homePath!!
+        SdkFixtures.commit(sdk) { versionString = "1.0.0" }
+        settle()
+        val page = openPage()
+        page.browse(sdk, home)
+
+        beforeApply()
+
+        assertTrue("the page has a version to save", page.isModified)
+        page.apply()
+        assertEquals((sdk.sdkType as SdkType).getVersionString(home), tableSdk(name).versionString)
     }
 
     fun testAnAppliedHomeChangeLeavesThePageUnmodified() {

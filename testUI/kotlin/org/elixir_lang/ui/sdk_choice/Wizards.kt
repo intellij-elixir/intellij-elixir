@@ -68,8 +68,7 @@ internal fun Driver.walkWizard(rows: Rows, row: String, title: String, module: S
             finish.present() && finish.isEnabled() -> finish.click()
             else -> break
         }
-        // A step's Next can run modal work first, such as the Mix import's deps tasks; a click before the next page shows
-        // would land on it.
+        // A click before the next page shows would land on this one.
         val message = message(title)
         appears("the next page", 5.minutes) { !wizard.present() || wizard.readTexts() != shown || message.present() }
         if (message.present()) {
@@ -115,7 +114,7 @@ internal fun Driver.waitForProject(path: Path) {
     waitForIndicators(opened, 5.minutes)
 }
 
-private fun Driver.wizard(title: String) = ui.dialog("//div[contains(@title, '$title')]")
+internal fun Driver.wizard(title: String) = ui.dialog("//div[contains(@title, '$title')]")
 
 /** A message over the wizard titled [title], such as the error a step's refusal shows. */
 private fun Driver.message(title: String) =
@@ -123,6 +122,6 @@ private fun Driver.message(title: String) =
 
 private const val CHOOSE_IMPORT = "Select File or Directory to Import"
 private const val SDK_COMBO = "//div[@class='JdkComboBox']"
-private const val NEXT = "//div[@class='JButton' and @visible_text='Next']"
+internal const val NEXT = "//div[@class='JButton' and @visible_text='Next']"
 private const val OK = "//div[@class='JButton' and @visible_text='OK']"
 private const val FINISH = "//div[@class='JButton' and (@visible_text='Create' or @visible_text='Finish')]"

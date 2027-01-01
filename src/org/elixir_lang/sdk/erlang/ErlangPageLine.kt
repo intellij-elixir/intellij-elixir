@@ -61,11 +61,22 @@ internal class ErlangPageLine(
     private var homeField: TextFieldWithBrowseButton? = null
     private var naming: Job? = null
 
+    private val edits = object : SdkPageEdits {
+        override val model: SdkModel get() = sdkModel
+        override val copy: Sdk get() = erlangSdk!!
+        override val nameShown: String get() = SdkPageInDialog.getInstance().sdkListOf(sdkModel, panel, copy)?.nameOf(copy) ?: copy.name
+
+        /** The page never names its row. */
+        override fun typed(name: String): Boolean = name != copy.name
+        override val unapplied: Boolean get() = nameShown != copy.name || homeSetUp.unapplied
+    }
+
     init {
         sdkModel.addListener(browseListener)
     }
 
     override fun setSdk(sdk: Sdk) {
+        if (erlangSdk == null) SdkPageEdits.register(edits)
         erlangSdk = sdk
         homeSetUp.stored(sdk)
     }
@@ -140,6 +151,7 @@ internal class ErlangPageLine(
 
     override fun disposeUIResources() {
         sdkModel.removeListener(browseListener)
+        SdkPageEdits.unregister(edits)
         scope.cancel()
         Disposer.dispose(disposable)
         opened?.let(PairingRepairs.getInstance()::release)

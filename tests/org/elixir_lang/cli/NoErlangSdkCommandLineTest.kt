@@ -9,7 +9,6 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.registerOrReplaceServiceInstance
 import org.elixir_lang.Elixir
@@ -21,7 +20,6 @@ import org.elixir_lang.junit.capturedNotifications
 import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.junit.onPooledThread
 import org.elixir_lang.junit.read
-import org.elixir_lang.mix.runner.MixTaskRunner
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.ScriptedSdkDialog
 import org.elixir_lang.sdk.condition.ElixirSdkHomeGone
@@ -37,8 +35,6 @@ import org.elixir_lang.sdk.condition.erlang
 import org.elixir_lang.sdk.condition.paired
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
-import org.elixir_lang.trust.ProcessStart
-import java.nio.file.Path
 
 /**
  * An Elixir SDK with no working Erlang SDK fails its command line, from any thread and with no lock of the caller's, with
@@ -113,22 +109,6 @@ class NoErlangSdkCommandLineTest : PlatformTestCase() {
         assertEquals("nothing posted", emptyList<String>(), postedRunning(release))
     }
 
-    /** The import, which has no project, can still open the page of an Elixir SDK whose home is gone. */
-    fun testTheImportsMixTasksWithTheElixirSdkHomeGoneOfferItsPage() {
-        val (elixir, _) = paired("Home gone")
-        deleteOnDisk(elixir.homePath!!)
-        val posted = notifiedOn(ApplicationManager.getApplication().messageBus, testRootDisposable) { it }
-
-        val workingDirectory = workingDirectory()
-        onPooledThread { MixTaskRunner.runImportTasks(null, workingDirectory, elixir, ProcessStart.InFolder(Path.of(workingDirectory))) }
-
-        val report = synchronized(posted) { posted.single() }
-        assertEquals("Can't run 'mix local.hex': Elixir SDK '${elixir.name}': its home doesn't exist.", StringUtil.unescapeXmlEntities(report.content))
-        assertEquals(listOf("Edit SDK..."), report.actions.map { it.templateText })
-        click(report, "Edit SDK...", project = null)
-        assertEquals(listOf(ScriptedSdkDialog.Opened(elixir.name, made = false)), dialog.opened)
-    }
-
     /** A report naming a module's gone home and an SDK's read alone opens the page of the SDK its line names. */
     fun testARunReportsEditSdkOpensThePageOfTheSdkItsLineNames() {
         val named = paired("A named").first
@@ -161,19 +141,6 @@ class NoErlangSdkCommandLineTest : PlatformTestCase() {
         } finally {
             SdkFixtures.clearRenames()
         }
-    }
-
-    /** The import, which has no project, says why its first task can't run, and runs no other. */
-    fun testTheImportsMixTasks() {
-        val notices = cantRunNotices(ApplicationManager.getApplication().messageBus, testRootDisposable)
-
-        val workingDirectory = workingDirectory()
-        onPooledThread { MixTaskRunner.runImportTasks(null, workingDirectory, elixirSdk, ProcessStart.InFolder(Path.of(workingDirectory))) }
-
-        assertEquals(
-            listOf("Can't run 'mix local.hex': Elixir SDK 'No Erlang Elixir' has no Erlang SDK." to listOf("Choose Erlang SDK...")),
-            notices(),
-        )
     }
 
     fun testElixirWithANullHomeThrowsSdkRefused() {

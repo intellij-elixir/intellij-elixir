@@ -134,6 +134,19 @@ class ErlangPageHomeTest : PlatformTestCase() {
         assertTrue(added in page.copy.rootProvider.getFiles(OrderRootType.CLASSES))
     }
 
+    fun testARootAddedOnThePageIsUnappliedUntilTheCopyTakesIt() {
+        val page = open()
+        fun unapplied() = SdkPageEdits.of(page.model, page.copy)!!.unapplied
+        assertFalse("as opened", unapplied())
+
+        page.lists.addRoot(SdkFixtures.addedRoot(), OrderRootType.CLASSES)
+        assertTrue("added on the page", unapplied())
+
+        commitEditorListsAsOkDoes(page.copy, page.lists)
+        page.configurable.apply()
+        assertFalse("applied", unapplied())
+    }
+
     private class Page(val model: ProjectSdksModel, val configurable: PageConfigurable, val copy: Sdk, val lists: SdkModificator)
 
     private fun model(): ProjectSdksModel =
@@ -156,6 +169,7 @@ class ErlangPageHomeTest : PlatformTestCase() {
     /** [open], its copy then committed as `SdkEditor.apply` leaves it after IntelliJ IDEA's browse to Erlang B: B's home, A's paths and version. */
     private fun openMoved(): Page = open().also { page ->
         assertFalse("the two homes' versions differ", page.copy.versionString == ErlangSdkType.instance.getVersionString(erlangB))
+        page.lists.homePath = erlangB
         SdkFixtures.commit(page.copy) { homePath = erlangB }
     }
 }

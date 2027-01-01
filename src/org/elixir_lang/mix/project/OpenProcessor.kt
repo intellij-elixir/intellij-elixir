@@ -14,11 +14,11 @@ import kotlinx.coroutines.withContext
 import org.elixir_lang.mix.Icons
 import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.Project.createModulesForOtpApps
-import org.elixir_lang.mix.Project.elixirRootsOf
 import org.elixir_lang.mix.Project.findOtpApps
 import org.elixir_lang.mix.Project.isMixProject
 import org.elixir_lang.mix.Project.saveModules
 import org.elixir_lang.mix.project.found.SeenMixProjects
+import org.elixir_lang.mix.project.found.withElixirModule
 import javax.swing.Icon
 
 /**
@@ -55,8 +55,7 @@ class OpenProcessor : ProjectOpenProcessor() {
                 createModulesForOtpApps(project, otpApps, null, dir)
                 ModuleShape.getInstance().projectSettings(project)
             }
-            val elixirRoots = readAction { elixirRootsOf(project) }
-            project.service<SeenMixProjects>().seed(otpApps.map(OtpApp::root).filter { it in elixirRoots })
+            project.service<SeenMixProjects>().seed(readAction { withElixirModule(project, otpApps.map(OtpApp::root)) })
             saveModules(project)
         }
 

@@ -38,6 +38,10 @@ import org.elixir_lang.sdk.elixir.ElixirSdkAssignment.Entry
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment.Entry.Inherited
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment.Entry.Named
 import org.elixir_lang.sdk.erlang_dependent.NO_ERLANG
+import org.elixir_lang.sdk.openIn
+import org.elixir_lang.sdk.pendingModel
+import org.elixir_lang.sdk.projectField
+import org.elixir_lang.sdk.reroot
 import java.awt.BorderLayout
 import javax.swing.JPanel
 
@@ -556,10 +560,7 @@ class UmbrellaSdkStructureExtensionHeavyTest : HeavyTestCase() {
     private fun Module.moveTo(parent: VirtualFile, path: String) {
         val folder = VfsTestUtil.createDir(parent, path)
         VfsTestUtil.createFile(folder, MIX_EXS, mixExs(name))
-        pendingModel().apply {
-            contentEntries.forEach(::removeContentEntry)
-            addContentEntry(folder)
-        }
+        structure.reroot(this, folder)
     }
 
     /** Adds an Elixir module that inherits the project SDK in Project Structure, at a new Mix project, [path] under [parent]. */
@@ -581,30 +582,19 @@ class UmbrellaSdkStructureExtensionHeavyTest : HeavyTestCase() {
 
     private fun Module.pendingRoot(): VirtualFile = pendingModel().contentRoots.single()
 
-    private fun Module.pendingModel(): ModifiableRootModel =
-        structure.context.modulesConfigurator.getOrCreateModuleEditor(this).modifiableRootModelProxy
+    private fun Module.pendingModel(): ModifiableRootModel = structure.pendingModel(this)
 
     /** Renames this module in Project Structure, as its page's Name field does. */
     private fun Module.rename(name: String) = structure.context.modulesConfigurator.moduleModel.renameModule(this, name)
 
-    /** Project Structure open in [window], as File | Project Structure... opens it. */
-    private fun open() {
-        window.add(structure.createComponent()!!, BorderLayout.CENTER)
-        structure.reset()
-        SdkFixtures.settle()
-    }
+    private fun open() = structure.openIn(window)
 
     private fun close() {
         structure.disposeUIResources()
         window.removeAll()
     }
 
-    /** The Project page's SDK field. */
-    private fun projectField(): JdkComboBox {
-        structure.selectProjectGeneralSettings(false)
-        SdkFixtures.settle()
-        return UIUtil.uiTraverser(window).filter(JdkComboBox::class.java).single()!!
-    }
+    private fun projectField(): JdkComboBox = structure.projectField(window)
 
     /** [module]'s Module SDK field, on its Dependencies tab, whose page a headless tab strip leaves unparented. */
     private fun sdkField(module: Module): JdkComboBox {

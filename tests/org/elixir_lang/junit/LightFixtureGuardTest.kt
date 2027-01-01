@@ -6,6 +6,7 @@ import com.intellij.openapi.project.impl.ProjectImpl
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.testFramework.LightProjectDescriptor
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import com.intellij.util.ThrowableRunnable
 import com.intellij.workspaceModel.ide.impl.legacyBridge.module.roots.ModuleRootComponentBridge
 import org.elixir_lang.mix.project.found.CreatedMixProjects
 import org.elixir_lang.mix.sync.MixSyncTestHelpers.endsWithin
@@ -16,6 +17,11 @@ class LightFixtureGuardTest : BasePlatformTestCase() {
     private val ownProject = LightProjectDescriptor()
 
     override fun getProjectDescriptor() = ownProject
+
+    @Throws(Throwable::class)
+    override fun runBare(testRunnable: ThrowableRunnable<Throwable>) {
+        LightFixtureGuard().runBare(projectDescriptor) { super.runBare(testRunnable) }
+    }
 
     /** What reads the project's modules between two tests, while it is closed, leaves the next test's set-up nothing to wait for. */
     fun testATestSetsUpAfterTheProjectsRootsWereReadWhileItWasClosed() {

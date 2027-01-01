@@ -116,6 +116,9 @@ internal object SdkFixtures {
     /** A home that does not exist, absolute on every OS as a real home is: a Unix `/fake` path is relative on Windows. */
     fun fakeHome(path: String): String = File(FileUtil.getTempDirectory(), "fake/$path").path
 
+    /** [home] as the SDK table stores a home, with `/` on every OS, so it compares equal to what the plugin reads back. */
+    fun asStored(home: String): String = FileUtil.toSystemIndependentName(home)
+
     fun elixirSdk(name: String, homePath: String): Sdk = ProjectJdkImpl(name, ElixirSdkType.instance, homePath, "")
 
     fun erlangSdk(name: String, homePath: String, type: SdkType = ErlangSdkType.instance): Sdk =
@@ -268,6 +271,16 @@ internal object SdkFixtures {
      */
     @RequiresEdt
     fun waitForRegistrationFills() = watchSettles("the registration fill finishes")
+
+    /**
+     * Waits until the read of [home] a test's last step started, such as setting a module's SDK, has recorded its
+     * versions. Versions the test sets while a read is between looking up the stored ones and writing are lost.
+     */
+    @RequiresEdt
+    fun awaitRead(home: String) {
+        waitUntil("$home is read") { SdkVersionsFiller.isRead(home, touches = false) }
+        watchSettles("the watch settles once $home is read")
+    }
 
     /** Waits until the watch service has no fill, sweep, re-ask or rewatch left to run. */
     @RequiresEdt
@@ -498,15 +511,21 @@ internal object SdkFixtures {
         return released::countDown
     }
 
+    /** Waits until [condition] holds; a failure says [message], then [state] as it is by then. */
     @RequiresEdt
-    fun waitUntil(message: String, timeoutMillis: Long = HANG_LIMIT.inWholeMilliseconds, condition: () -> Boolean) {
+    fun waitUntil(
+        message: String,
+        timeoutMillis: Long = HANG_LIMIT.inWholeMilliseconds,
+        state: () -> String = { "" },
+        condition: () -> Boolean,
+    ) {
         val deadline = System.currentTimeMillis() + timeoutMillis
         while (!condition()) {
             if (System.currentTimeMillis() > deadline) {
                 // Lands in the JUnit XML's system-err, beside the failure.
                 System.err.println(ThreadDumper.dumpThreadsToString())
                 throw AssertionError(
-                    "$message (watch: ${SdkVersionWatchService.describeForTests()}; " +
+                    "$message${state()} (watch: ${SdkVersionWatchService.describeForTests()}; " +
                         "${SdkVersionsFiller.describeForTests()})"
                 )
             }

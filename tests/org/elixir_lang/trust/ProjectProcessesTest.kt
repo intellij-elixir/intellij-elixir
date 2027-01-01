@@ -22,16 +22,6 @@ class ProjectProcessesTest : HeavyTestCase() {
         assertTrue(withTrustCheck { ProjectProcesses.mayStart(ProcessStart.InProject(defaultProject)) })
     }
 
-    fun testAStartInAFolderMayStartOnlyOnceTheFolderIsTrusted() {
-        val folder = newFolder()
-
-        untrusted(folder) {
-            assertFalse("untrusted", ProjectProcesses.mayStart(ProcessStart.InFolder(folder)))
-            trustFolder(folder)
-            assertTrue("trusted", ProjectProcesses.mayStart(ProcessStart.InFolder(folder)))
-        }
-    }
-
     fun testAStartAtANewLocationMayStartThoughNobodyTrustedIt() {
         val folder = newFolder()
 

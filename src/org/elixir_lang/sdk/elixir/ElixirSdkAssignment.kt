@@ -108,6 +108,11 @@ object ElixirSdkAssignment {
     @RequiresReadLock
     fun entry(rootModel: ModuleRootModel): Entry = ElixirSdkLookup.ownSdk(rootModel)?.let { Entry.Named(it.name) } ?: Entry.Inherited
 
+    /** As [entry] of [rootModel], an SDK renamed since its name was stored under its new name: a dialog's roots may not have it. */
+    @RequiresReadLock
+    fun entryResolved(rootModel: ModuleRootModel): Entry =
+        ElixirSdkLookup.ownSdkResolved(rootModel)?.let { Entry.Named(it.sdk?.name ?: it.name) } ?: Entry.Inherited
+
     /** On IntelliJ IDEA, sets [rootModel]'s SDK to [entry]: the one it names, whether or not the table has it, else the project's. */
     fun write(rootModel: ModifiableRootModel, entry: Entry) =
         if (entry is Entry.Named) rootModel.setInvalidSdk(entry.name, Type.instance.name) else rootModel.inheritSdk()
@@ -132,7 +137,10 @@ object ElixirSdkAssignment {
 
     /** The [Entry] of [app], an umbrella app that [takesRootEntry], where it differs from its root [root]'s, each read by [entries]. */
     @RequiresReadLock
-    fun splitFrom(app: Module, root: Module, entries: (Module) -> Entry = ::entry): Entry? = entries(app).takeIf { it != entries(root) }
+    fun splitFrom(app: Module, root: Module, entries: (Module) -> Entry = ::entry): Entry? = splitFrom(entries(app), entries(root))
+
+    /** [app], an umbrella app's [Entry], where it differs from its root's, [root]. */
+    fun splitFrom(app: Entry, root: Entry): Entry? = app.takeIf { it != root }
 
     /**
      * Gives the umbrella app [app], which [takesRootEntry], [entry], its root's [Entry], as the root holds it: an SDK by

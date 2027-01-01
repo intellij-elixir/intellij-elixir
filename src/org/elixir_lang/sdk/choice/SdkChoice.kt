@@ -56,12 +56,17 @@ import javax.swing.JComponent
 
 /**
  * Writes [answer] through [ElixirSdkAssignment] in one write action, the project SDK first, then each module's pick,
- * then each umbrella root's entry to each of its apps split from it; then its tool manager opt-ins, if any, through
- * [ToolManagerSettings.adopt], and a save of an open project, both once the modules are in [project]; then hands the
- * entries its rows held to [UseToolManager], over [acting].
+ * then each umbrella root's entry, as [rootEntry] reads it, to each of its apps split from it; then its tool manager
+ * opt-ins, if any, through [ToolManagerSettings.adopt], and a save of an open project, both once the modules are in
+ * [project]; then hands the entries its rows held to [UseToolManager], over [acting].
  */
 @RequiresEdt
-internal fun writeAnswer(project: Project, answer: SdkRowsAnswer, acting: Component? = null) {
+internal fun writeAnswer(
+    project: Project,
+    answer: SdkRowsAnswer,
+    acting: Component? = null,
+    rootEntry: (Module) -> ElixirSdkAssignment.Entry = ElixirSdkAssignment::entry,
+) {
     WriteAction.run<Throwable> {
         answer.projectSdk?.let { ElixirSdkAssignment.assignProjectSdk(project, it) }
         for ((module, pick) in answer.rows) {
@@ -71,8 +76,10 @@ internal fun writeAnswer(project: Project, answer: SdkRowsAnswer, acting: Compon
             }
         }
         for ((root, apps) in answer.apps) {
-            val entry = ElixirSdkAssignment.entry(root)
-            for (app in apps) if (ElixirSdkAssignment.splitFrom(app, root) != null) ElixirSdkAssignment.copyRoot(app, entry)
+            val entry = rootEntry(root)
+            for (app in apps) {
+                if (ElixirSdkAssignment.splitFrom(ElixirSdkAssignment.entry(app), entry) != null) ElixirSdkAssignment.copyRoot(app, entry)
+            }
         }
     }
     onceInProject(project, answer.rows.keys + answer.apps.values.flatten()) {

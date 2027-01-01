@@ -683,10 +683,7 @@ private fun chooseErlang(project: Project?, elixirSdk: () -> String?) = openPage
 
 private fun editSdk(project: Project?, elixirSdk: () -> String?) = openPage("Edit SDK...", project, elixirSdk)
 
-/**
- * A link opening [elixirSdk]'s page in the SDK dialog, while it names one; with no project, as from the import, in the
- * default project.
- */
+/** A link opening [elixirSdk]'s page in the SDK dialog, while it names one; with no project, in the default project. */
 private fun openPage(label: String, project: Project?, elixirSdk: () -> String?) =
     SdkLink(label) { event ->
         // A report keeps the name it was posted with, so the SDK may have been renamed since.

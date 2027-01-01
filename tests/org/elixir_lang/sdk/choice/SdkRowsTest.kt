@@ -214,7 +214,7 @@ class SdkRowsTest : HeavyTestCase() {
     fun testARowOnAnotherMachineThanTheSdkToInheritOpensOnNone() {
         SdkFixtures.makeProjectSdk(project, working("Rows here"))
 
-        val rows = rows(null, target = anotherMachine(testRootDisposable), projectSdk = InheritedSdk)
+        val rows = rows(null, target = anotherMachine(testRootDisposable), projectSdk = InheritedSdk())
 
         val row = rows.moduleRows.single()
         assertEquals(NONE, row.shown)
@@ -228,7 +228,7 @@ class SdkRowsTest : HeavyTestCase() {
 
     fun testAnInheritingRowInheritsOnlyWhereItsSdkRuns() {
         SdkFixtures.makeProjectSdk(project, working("Rows here"))
-        val rows = rows(null, projectSdk = InheritedSdk)
+        val rows = rows(null, projectSdk = InheritedSdk())
         val row = rows.moduleRows.single()
         assertEquals(PROJECT_SDK, row.shown)
 
@@ -245,7 +245,7 @@ class SdkRowsTest : HeavyTestCase() {
 
     fun testAPickANewTargetHidesLeavesNothingToInheritThere() {
         SdkFixtures.makeProjectSdk(project, working("Rows here"))
-        val rows = rows(null, projectSdk = InheritedSdk)
+        val rows = rows(null, projectSdk = InheritedSdk())
         val row = rows.moduleRows.single()
         row.pick("Rows here")
 

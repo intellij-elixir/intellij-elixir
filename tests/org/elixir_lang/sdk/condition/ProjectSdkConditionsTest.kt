@@ -70,7 +70,7 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
      * that scan's notices are posted before the project closes.
      */
     private fun awaitScanned(source: String, module: String, expected: SdkCondition) {
-        awaitAnswer(project, "$source re-scans: $module is $expected, latest ${modules()}") { it.modules[module] == expected }
+        awaitAnswer(project, "$source re-scans: $module is $expected") { it.modules[module] == expected }
         rescan()
     }
 
@@ -256,9 +256,7 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
         on(hub, elixir)
         rescan()
         assertEquals(Refused(NoErlangSdk(elixir.name, NotFound("Wanted Erlang"))), modules()!!["hub"])
-        // Setting the module's SDK reads the Elixir home on the project's scope, which the watch's idleness doesn't count.
-        SdkFixtures.waitUntil("precondition: the Elixir home is read") { SdkVersionsFiller.isRead(elixir.homePath!!, touches = false) }
-        SdkFixtures.watchSettles("precondition: the watch settles before the rename")
+        SdkFixtures.awaitRead(elixir.homePath!!)
 
         SdkFixtures.commit(erlang) { name = "Wanted Erlang" }
 
@@ -272,6 +270,7 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
         rescan()
         assertEquals(Runs(elixir, erlang, emptyList()), modules()!!["hub"])
 
+        SdkFixtures.awaitRead(elixir.homePath!!)
         SdkVersionsStore.getInstance().setElixirVersions(elixir.homePath!!, ElixirVersions("1.18.4", OtpMajor.Known("26")))
 
         awaitScanned(

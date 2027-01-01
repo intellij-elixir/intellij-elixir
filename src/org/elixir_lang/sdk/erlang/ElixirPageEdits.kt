@@ -5,17 +5,41 @@ import com.intellij.openapi.projectRoots.SdkModel
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import java.util.IdentityHashMap
 
-/** What an open Elixir SDK page holds for [copy], its model's copy, that the copy takes only at the page's Apply. */
-internal interface ElixirPageEdits {
+/** What an open page of one of the plugin's SDKs holds for [copy], its model's copy, that the copy takes only at the page's Apply. */
+internal interface SdkPageEdits {
     val model: SdkModel
     val copy: Sdk
 
     /** The Name the page's row shows. */
     val nameShown: String
 
-    /** Whether [name], as the row shows it, is the user's: not the one the page last gave the copy, or was last reset to. */
+    /** Whether [name], as the row shows it, is the user's. */
     fun typed(name: String): Boolean
 
+    /** Whether the page holds a Name, a home or a setting that [copy] doesn't, or paths changed on it. */
+    val unapplied: Boolean
+
+    companion object {
+        private val open = IdentityHashMap<SdkModel, MutableList<SdkPageEdits>>()
+
+        fun register(edits: SdkPageEdits) = synchronized(open) { open.getOrPut(edits.model, ::mutableListOf) += edits }
+
+        fun unregister(edits: SdkPageEdits) {
+            synchronized(open) {
+                val pages = open[edits.model] ?: return
+                pages.removeIf { it === edits }
+                if (pages.isEmpty()) open.remove(edits.model)
+            }
+        }
+
+        /** The edits of [copy]'s open page over [model], if one is open. */
+        fun of(model: SdkModel, copy: Sdk): SdkPageEdits? =
+            synchronized(open) { open[model]?.lastOrNull { it.copy === copy } }
+    }
+}
+
+/** What an open Elixir SDK page holds besides. */
+internal interface ElixirPageEdits : SdkPageEdits {
     /** The home in the page's home field, when it differs from the copy's. */
     val pendingHome: String?
 
@@ -26,19 +50,8 @@ internal interface ElixirPageEdits {
     fun followTo(name: String)
 
     companion object {
-        private val open = IdentityHashMap<SdkModel, MutableList<ElixirPageEdits>>()
-
-        fun register(edits: ElixirPageEdits) = synchronized(open) { open.getOrPut(edits.model, ::mutableListOf) += edits }
-
-        fun unregister(edits: ElixirPageEdits) = synchronized(open) {
-            val pages = open[edits.model] ?: return
-            pages.removeIf { it === edits }
-            if (pages.isEmpty()) open.remove(edits.model)
-        }
-
         /** The edits of [copy]'s open page over [model], if one is open. */
-        fun of(model: SdkModel, copy: Sdk): ElixirPageEdits? =
-            synchronized(open) { open[model]?.lastOrNull { it.copy === copy } }
+        fun of(model: SdkModel, copy: Sdk): ElixirPageEdits? = SdkPageEdits.of(model, copy) as? ElixirPageEdits
 
         /** The edits of [sdk]'s open page over any of [models], [sdk] one of a model's copies or the table SDK behind one. */
         fun of(models: List<SdkModel>, sdk: Sdk): ElixirPageEdits? =

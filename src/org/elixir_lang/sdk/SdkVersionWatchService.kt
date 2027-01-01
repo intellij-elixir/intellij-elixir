@@ -248,10 +248,11 @@ internal object SdkVersionWatchService {
     @TestOnly
     fun describeForTests(): String {
         val installation = installed ?: return "not installed"
+        val store = SdkVersionsStore.getInstance()
 
         return "installed, scope active: ${installation.scope.isActive}; watching: ${installation.lastWatched.get()}; " +
             "rewatch pending: ${installation.rewatchPending.get()}, running: ${installation.rewatches.isLocked}; " +
-            "store homes: ${SdkVersionsStore.getInstance().homes()}; unanswered: ${unanswered.values}; " +
+            "store: ${store.homes().associateWith { "${store.elixirVersions(it)}, OTP ${store.otpVersion(it)}" }}; unanswered: ${unanswered.values}; " +
             "recent: ${trace.joinToString(" | ")}"
     }
 

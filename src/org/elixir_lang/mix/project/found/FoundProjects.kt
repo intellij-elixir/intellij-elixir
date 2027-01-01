@@ -8,7 +8,6 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.roots.ProjectRootModificationTracker
 import com.intellij.openapi.util.Key
@@ -19,21 +18,12 @@ import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.elixir_lang.mix.Project.createModulesForOtpApps
-import org.elixir_lang.mix.Project.elixirRootsOf
 import org.elixir_lang.mix.Project.findOtpApps
 import org.elixir_lang.mix.Project.findOtpAppsBeside
-import org.elixir_lang.mix.Project.makeElixirModule
-import org.elixir_lang.mix.Project.moduleFilePath
 import org.elixir_lang.mix.Project.saveModules
 import org.elixir_lang.mix.Project.stillThere
-import org.elixir_lang.mix.Project.syncDepsOnceAdded
 import org.elixir_lang.mix.project.OtpApp
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
-import org.elixir_lang.validContentRoots
-import org.jetbrains.jps.model.serialization.PathMacroUtil
-import java.nio.file.Files
-import java.nio.file.Path
 import kotlin.time.ComparableTimeMark
 import kotlin.time.TimeSource
 
@@ -55,13 +45,12 @@ internal class FoundProjects(private val project: Project) {
      */
     private suspend fun atOpen(): List<OtpApp>? {
         val (modules, urls) = readAction {
-            val modules = modules()
-            modules to if (modules.all(::isEmpty)) listOfNotNull(project.basePath?.let(VfsUtilCore::pathToUrl)) else ProjectRootManager.getInstance(project).contentRootUrls
+            modules() to if (held().haveNoRoots()) listOfNotNull(project.basePath?.let(VfsUtilCore::pathToUrl)) else ProjectRootManager.getInstance(project).contentRootUrls
         }
         if (modules.isEmpty()) return null
 
         val roots = foldersOnDisk(urls)
-        return if (roots.isEmpty()) null else findOtpApps(project, roots, alsoIn = emptyModules(modules).keys)
+        return if (roots.isEmpty()) null else findOtpApps(project, roots, alsoIn = missingModuleFiles().keys)
     }
 
     /** Makes the modules missing at what [scan] finds, as [make] does, and saves them; nothing where it gives null. */
@@ -69,11 +58,11 @@ internal class FoundProjects(private val project: Project) {
         while (true) {
             val found = scan() ?: return emptyList()
             val scanned = whereFound(found)
-            val emptyModules = emptyModules(readAction { modules() })
+            val missingFiles = missingModuleFiles()
             val umbrellaApps = readAction { stillThere(found).map { Umbrellas.projectFoldersOf(project, it.root) - it.root } }
             // The EDT can wait for a dialog to close, and by then a folder can be where no scan goes, or be marked Excluded.
             val made = withContext(Dispatchers.EDT) {
-                if (whereFound(found) == scanned) make(stillThere(found), emptyModules, umbrellaApps, changes) else null
+                if (whereFound(found) == scanned) make(stillThere(found), missingFiles, umbrellaApps, changes) else null
             } ?: continue
 
             if (made.isNotEmpty()) saveModules(project)
@@ -91,19 +80,10 @@ internal class FoundProjects(private val project: Project) {
             .mapNotNull { LocalFileSystem.getInstance().refreshAndFindFileByPath(VfsUtilCore.urlToPath(it)) }
     }
 
-    /**
-     * The modules among [modules] that have no content root and whose file isn't on disk, by the folder it would be the
-     * file of: the one it goes in, or the one whose `.idea` that is.
-     */
-    private suspend fun emptyModules(modules: List<Module>): Map<VirtualFile, List<Module>> {
-        val files = readAction { modules.filter(::isEmpty).associateWith(::moduleFilePath) }
-
-        return withContext(Dispatchers.IO) {
-            files.filterValues { Files.notExists(Path.of(it)) }.keys
-                .groupBy { PathMacroUtil.getModuleDir(files.getValue(it)) }
-                .mapNotNull { (folder, modules) -> folder?.let(LocalFileSystem.getInstance()::refreshAndFindFileByPath)?.let { it to modules } }
-                .toMap()
-        }
+    /** The files of the modules with no content root that aren't on disk, as [HeldModules.missingOnDisk] gives them. */
+    private suspend fun missingModuleFiles(): Map<VirtualFile, Set<String>> {
+        val files = readAction { held().emptyModuleFiles() }
+        return withContext(Dispatchers.IO) { HeldModules.missingOnDisk(files) }
     }
 
     /**
@@ -114,34 +94,29 @@ internal class FoundProjects(private val project: Project) {
      * never seeded is left alone when it lacks any that isn't in it, as the user may have left that one out. Later, only
      * what [changes] make new is made, and where the list was never seeded, the others that lack a module count as left out.
      *
-     * [emptyModules] are as the function of that name gives them, and [umbrellaApps] each umbrella's apps' folders.
+     * [missingFiles] are as [missingModuleFiles] gives them, and [umbrellaApps] each umbrella's apps' folders.
      */
     @RequiresEdt
-    private fun make(found: List<OtpApp>, emptyModules: Map<VirtualFile, List<Module>>, umbrellaApps: List<Set<VirtualFile>>, changes: FolderChanges?): List<VirtualFile> {
-        val modules = modules()
-        val rooted = modules.flatMap { module -> module.validContentRoots().map { it to module } }.groupBy({ it.first }, { it.second })
-        val empty = emptyModules.mapValues { (_, there) -> there.filter(::isEmpty) }.filterValues { it.isNotEmpty() }
-        val elixirRoots = elixirRoots()
-        val lacking = found.filter { it.root !in elixirRoots }
-        val held = seen.heldAmong(lacking.map(OtpApp::root))
+    private fun make(found: List<OtpApp>, missingFiles: Map<VirtualFile, Set<String>>, umbrellaApps: List<Set<VirtualFile>>, changes: FolderChanges?): List<VirtualFile> {
+        val held = held()
+        val there = ReadAction.computeBlocking<ModulesThere, Throwable> { held.there(missingFiles) }
+        val lacking = found.filter { there.at(it.root) != ModuleThere.Elixir }
+        val known = seen.heldAmong(lacking.map(OtpApp::root))
         val isSeeded = seen.isSeeded
 
         // A clone without module files, which has no list of its own yet to say what was left out.
-        val isNewClone = changes == null && !isSeeded && modules.isNotEmpty() && modules.all(::isEmpty)
-        if (changes == null && !isSeeded && !isNewClone && !lacking.all { it.root in held }) return emptyList()
+        val isNewClone = changes == null && !isSeeded && held.haveNoRoots()
+        if (changes == null && !isSeeded && !isNewClone && !lacking.all { it.root in known }) return emptyList()
 
         val (new, old) = lacking.map(OtpApp::root).partition { changes == null || changes.makeNew(it, isSeeded) }
-        val leftOut = if (isNewClone) emptySet() else (if (isSeeded) held else held + old) - empty.keys
+        val leftOut = if (isNewClone) emptySet() else (if (isSeeded) known else known + old).filterTo(HashSet()) { there.at(it) !is ModuleThere.Empty }
         // An umbrella with an app left out and none with a module is kept as one module, and so are its new apps.
         val inUmbrellasModule = umbrellaApps
-            .filter { apps -> apps.any(leftOut::contains) && apps.none { it in rooted || it in empty } }
+            .filter { apps -> apps.any(leftOut::contains) && apps.none { there.at(it) != null } }
             .flatMapTo(HashSet()) { it }
         val wanted = lacking.filter { it.root in new && it.root !in leftOut && it.root !in inUmbrellasModule }
 
-        val (atModules, fresh) = wanted.partition { it.root in rooted }
-        val faceted = addFacets(atModules.map(OtpApp::root).groupBy { rooted.getValue(it).first() }, fresh.map(OtpApp::root))
-        val replacing = fresh.mapNotNull { app -> empty[app.root]?.let { app to ownModule(app, it) } }.toMap()
-        val made = faceted + createModulesForOtpApps(project, fresh, null, project.folder(), replacing)
+        val made = makeModules(project, wanted, there, handedModel = null, project.folder())
         takeUmbrellasSdk(made)
         val now = TimeSource.Monotonic.markNow()
         for (module in made) module.putUserData(MADE_AT, now)
@@ -150,26 +125,10 @@ internal class FoundProjects(private val project: Project) {
         if (changes == null) {
             seen.seed(folders)
         } else {
-            val elixirRootsNow = elixirRoots()
-            seen.record(folders.filter { it in elixirRootsNow || isSeeded && it in new })
+            val haveModule = ReadAction.computeBlocking<Set<VirtualFile>, Throwable> { withElixirModule(project, folders) }
+            seen.record(folders.filter { it in haveModule || isSeeded && it in new })
         }
         return wanted.map(OtpApp::root)
-    }
-
-    /** Of [modules], whose files would each be [app]'s, the one named for its folder, or for `app:`, or the first by name. */
-    private fun ownModule(app: OtpApp, modules: List<Module>): Module =
-        modules.find { it.name == app.root.name } ?: modules.find { it.name == app.name } ?: modules.minBy { it.name }
-
-    /** Makes each module of [modules], each with the roots its Mix projects are at, an Elixir one, beside [importedRoots]; those it changed. */
-    @RequiresEdt
-    private fun addFacets(modules: Map<Module, List<VirtualFile>>, importedRoots: List<VirtualFile>): List<Module> {
-        // An empty write action still waits for every reader.
-        if (modules.isEmpty()) return emptyList()
-        val changed = WriteAction.compute<List<Module>, Throwable> {
-            modules.filter { (module, roots) -> makeElixirModule(module, roots, importedRoots) }.keys.toList()
-        }
-        if (changed.isNotEmpty()) syncDepsOnceAdded(project, changed)
-        return changed
     }
 
     /** Gives each umbrella app of the new Elixir modules [made] its umbrella's Elixir SDK, unless the umbrella is new too. */
@@ -184,11 +143,9 @@ internal class FoundProjects(private val project: Project) {
         }
     }
 
-    private fun elixirRoots(): Set<VirtualFile> = ReadAction.computeBlocking<Set<VirtualFile>, Throwable> { elixirRootsOf(project) }
-
     private fun modules(): List<Module> = ModuleManager.getInstance(project).modules.toList()
 
-    private fun isEmpty(module: Module): Boolean = !module.isDisposed && ModuleRootManager.getInstance(module).contentEntries.isEmpty()
+    private fun held() = HeldModules(modules())
 }
 
 /** Whether [url] is that of a file on disk, where a module's file can be. */

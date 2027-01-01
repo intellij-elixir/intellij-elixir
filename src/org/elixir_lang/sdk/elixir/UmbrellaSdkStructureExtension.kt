@@ -1,6 +1,7 @@
 package org.elixir_lang.sdk.elixir
 
 import com.intellij.openapi.application.readAction
+import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.project.Project
@@ -18,6 +19,7 @@ import org.elixir_lang.isElixirModule
 import org.elixir_lang.sdk.condition.SdkConditions
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment.Entry
 import org.elixir_lang.sdk.elixir.UmbrellaSdkChanges.Answer
+import org.elixir_lang.sdk.erlang.ElixirPageEdits
 
 /**
  * Project Structure's Apply over its modules' Elixir SDKs: an umbrella's changed SDK goes to its apps, and an Apply that
@@ -43,17 +45,17 @@ internal class UmbrellaSdkStructureExtension : ModuleStructureExtension() {
         val modules = configurator.modules.toList()
         // A module added in this dialog has no saved entry: its `ModuleRootManager` answers its pending one.
         val existing = ModuleManager.getInstance(project).modules.toSet()
-        val saved = modules.associateWith { if (it in existing) entry(ModuleRootManager.getInstance(it)) else Entry.Inherited }
+        val saved = modules.associateWith { if (it in existing) ElixirSdkAssignment.entryResolved(ModuleRootManager.getInstance(it)) else Entry.Inherited }
         val rootModels = modules.associateWith(configurator::getRootModel)
-        val pending = rootModels.mapValues { (_, rootModel) -> entry(rootModel) }
+        val pending = rootModels.mapValues { (_, rootModel) -> ElixirSdkAssignment.entryResolved(rootModel) }
         val changes = UmbrellaSdkChanges(saved, pending)
-        val covered = modules.filter { it.isElixirModule(configurator.facetsConfigurator.getFacetModel(it)) }
+        val covered = modules.filter(configurator::isElixirModule)
         val sdksModel = ProjectStructureConfigurable.getInstance(project).projectJdksModel
         val sdkModel = CapturedSdkModel(sdksModel, sdksModel.sdks)
         val sdks = rootModels.mapNotNull { (module, rootModel) -> sdkOf(rootModel)?.let { module to it } }.toMap()
         // A module that isn't Elixir's reads no project SDK as its Elixir SDK.
         val picks = sdks.filterKeys { it in changes.changed && (pending[it] is Entry.Named || it in covered) }
-            .mapValues { (_, sdk) -> sdksModel.projectSdks[sdk] ?: sdk }
+            .mapValues { (_, sdk) -> ElixirPageEdits.copyIn(sdksModel, sdk) ?: sdk }
         if (covered.size < 2 && picks.isEmpty()) return
 
         // The platform writes the modules once this returns, so it waits for the answer.
@@ -83,12 +85,10 @@ internal class UmbrellaSdkStructureExtension : ModuleStructureExtension() {
     private fun modulesConfigurator(project: Project): ModulesConfigurator =
         ProjectStructureConfigurable.getInstance(project).context.modulesConfigurator
 
-    /** [rootModel]'s [Entry], an SDK renamed in this dialog under its new name: the rename may not have reached the module. */
-    private fun entry(rootModel: ModuleRootModel): Entry = when (val entry = ElixirSdkAssignment.entry(rootModel)) {
-        is Entry.Named -> Entry.Named(SdkRenames.getInstance().sdkNamed(entry.name)?.name ?: entry.name)
-        else -> entry
-    }
-
     /** The Elixir SDK of a module with [rootModel]; the Project page is applied before the modules, so the project SDK is its pick. */
     private fun sdkOf(rootModel: ModuleRootModel): Sdk? = ElixirSdkLookup.resolve(rootModel).sdk
 }
+
+/** Whether [module] is an Elixir one, by the facets this Project Structure holds for it, applied or not. */
+internal fun ModulesConfigurator.isElixirModule(module: Module): Boolean =
+    module.isElixirModule(facetsConfigurator.getFacetModel(module))

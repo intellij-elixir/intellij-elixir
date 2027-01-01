@@ -38,9 +38,6 @@ class ProcessStartRefusalTest : HeavyTestCase() {
     fun testAnUntrustedProjectsPtyProcessIsRefused() =
         untrusted(project) { assertRefused(WslAwarePtyCommandLine(ProcessStart.InProject(project))) }
 
-    fun testAnUntrustedFoldersProcessIsRefused() =
-        untrusted(folder) { assertRefused(WslAwareCommandLine(ProcessStart.InFolder(folder))) }
-
     fun testTrustWithdrawnWhileTheToolManagerResolvesStartsNothing() {
         val commandLine = WslAwareCommandLine(ProcessStart.InProject(project))
         commandLine.toolManagerEnvironment = ToolManagerEnvironmentResolver { _, _ -> untrustUntil(project, testRootDisposable); null }

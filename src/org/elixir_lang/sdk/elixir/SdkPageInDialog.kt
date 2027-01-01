@@ -3,12 +3,14 @@ package org.elixir_lang.sdk.elixir
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.service
 import com.intellij.openapi.components.serviceIfCreated
+import com.intellij.openapi.module.Module
 import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkModel
 import com.intellij.openapi.projectRoots.ui.ProjectJdksEditor
+import com.intellij.openapi.roots.ModuleRootModel
 import com.intellij.openapi.roots.ui.configuration.ProjectJdksConfigurable
 import com.intellij.openapi.roots.ui.configuration.ProjectStructureConfigurable
 import com.intellij.openapi.roots.ui.configuration.projectRoot.JdkConfigurable
@@ -18,6 +20,7 @@ import com.intellij.openapi.ui.Splitter
 import com.intellij.ui.navigation.History
 import com.intellij.ui.navigation.Place
 import com.intellij.ui.treeStructure.Tree
+import com.intellij.util.concurrency.annotations.RequiresEdt
 import com.intellij.util.ui.UIUtil
 import com.intellij.util.ui.tree.TreeUtil
 import org.elixir_lang.facet.SdksService
@@ -32,10 +35,28 @@ import javax.swing.tree.DefaultTreeModel
 import javax.swing.tree.TreeNode
 import org.elixir_lang.facet.sdks.elixir.Configurable as ElixirSdksConfigurable
 
+/** What an open Project Structure holds, applied or not. */
+interface OpenProjectStructure {
+    val modules: List<Module>
+
+    /** Its SDKs, and the one picked as the Project SDK. */
+    val sdks: ProjectSdksModel
+
+    /** [module]'s roots. */
+    fun rootModel(module: Module): ModuleRootModel
+
+    /** Whether [module] is an Elixir one, by the facets held there: its OK gives only such an umbrella's SDK to its apps. */
+    fun isElixirModule(module: Module): Boolean
+}
+
 /** What an Elixir SDK's page needs from IntelliJ IDEA's Project Structure, which the small IDEs don't have. */
 interface SdkPageInDialog {
     /** The project whose Project Structure, its UI up, is over [sdkModel]; null under any other host of the page. */
     fun projectOf(sdkModel: SdkModel): Project?
+
+    /** [project]'s Project Structure while its UI is up; null where it isn't, or there is none. */
+    @RequiresEdt
+    fun projectStructureOf(project: Project): OpenProjectStructure? = null
 
     /**
      * Opens [sdk]'s page in the SDK dialog over [parent], counting it as new there when [made]; whether its OK saved it.
@@ -208,8 +229,25 @@ internal class ProjectStructureSdkPage : SdkPageInDialog {
     private fun projectStructureOver(sdkModel: SdkModel): ProjectStructureConfigurable? {
         val manager = ProjectManager.getInstance()
         return (manager.openProjects.asSequence() + manager.defaultProject)
-            .mapNotNull { it.serviceIfCreated<ProjectStructureConfigurable>() }
-            .firstOrNull { it.isUiInitialized && it.projectJdksModel === sdkModel }
+            .mapNotNull(::openIn)
+            .firstOrNull { it.projectJdksModel === sdkModel }
+    }
+
+    private fun openIn(project: Project): ProjectStructureConfigurable? =
+        project.serviceIfCreated<ProjectStructureConfigurable>()?.takeIf { it.isUiInitialized }
+
+    override fun projectStructureOf(project: Project): OpenProjectStructure? = openIn(project)?.let { structure ->
+        object : OpenProjectStructure {
+            private val configurator = structure.context.modulesConfigurator
+
+            override val modules: List<Module> = configurator.modules.toList()
+
+            override val sdks: ProjectSdksModel = structure.projectJdksModel
+
+            override fun rootModel(module: Module): ModuleRootModel = configurator.getRootModel(module)
+
+            override fun isElixirModule(module: Module): Boolean = configurator.isElixirModule(module)
+        }
     }
 
     /** Project Structure moves to its page when it was added in the Project page's or a module's SDK field. */

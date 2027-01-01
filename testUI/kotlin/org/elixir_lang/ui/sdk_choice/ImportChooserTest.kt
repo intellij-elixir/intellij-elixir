@@ -1,28 +1,29 @@
 package org.elixir_lang.ui.sdk_choice
 
 import com.intellij.driver.client.Driver
+import com.intellij.driver.client.Remote
 import com.intellij.driver.sdk.Project
 import com.intellij.driver.sdk.getNotifications
 import com.intellij.driver.sdk.getOpenProjects
 import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.ui.components.common.dialogs.newProjectDialog
-import com.intellij.driver.sdk.ui.components.common.welcomeScreen
 import com.intellij.driver.sdk.ui.components.elements.JTreeUiComponent
+import com.intellij.driver.sdk.ui.components.elements.textField
 import com.intellij.driver.sdk.ui.components.idea.ProjectStructureUI
 import com.intellij.driver.sdk.ui.ui
 import com.intellij.driver.sdk.waitForIndicators
+import org.elixir_lang.jps.shared.ElixirSdkTypeId.ELIXIR_SDK_TYPE_ID
 import org.elixir_lang.ui.framework.core.INDEXING_TIMEOUT
-import org.elixir_lang.ui.framework.core.addElixirSdkFromDisk
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.isSdk
 import org.elixir_lang.ui.framework.core.projectStructure
-import org.elixir_lang.ui.framework.core.sdksAt
 import org.elixir_lang.ui.framework.core.selectItemByAccessibleName
 import org.elixir_lang.ui.framework.core.selectItemFromList
 import org.elixir_lang.ui.framework.core.waitUntilReady
 import org.elixir_lang.ui.sdk_proof.ExpectedSdk
 import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.elixir_lang.ui.sdk_settings.ERROR_OUTLINE
+import org.elixir_lang.ui.sdk_settings.Homes
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.appears
 import org.elixir_lang.ui.sdk_settings.failedRow
@@ -33,18 +34,14 @@ import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
 import java.nio.file.Path
 import javax.swing.JTree
-import kotlin.io.path.exists
-import kotlin.io.path.readLines
-import kotlin.io.path.readText
-import kotlin.io.path.writeText
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * IntelliJ IDEA's Mix import, from File > New > Project from Existing Sources and Module from Existing Sources and from
- * Project Structure, and Project Structure's New Module: each asks with an SDK row for the module it makes, the import's
- * for its root, whose pick every module it makes gets. Inside Project Structure the module is made into the dialog's
- * model, so Cancel drops it, and OK saves the tool manager its row's entry chose.
+ * Project Structure, and Project Structure's New Module. The import asks for the root, then the Mix projects found, then
+ * an SDK for each top-level one, whose pick its apps share. Inside Project Structure the module is made into the dialog's
+ * model, so Cancel drops it.
  */
 class ImportChooserTest {
     @Test
@@ -56,6 +53,7 @@ class ImportChooserTest {
             val hub = mixNew(homes, HUB, umbrella = true)
             runCatching {
                 fromExistingSources("ImportProject", hub, IMPORT_PROJECT, EXTERNAL_MODEL, "Mix")
+                checkRootAndList(rows, IMPORT_PROJECT, IMPORT_PROJECT, hub, listOf("alpha", "beta", HUB))
                 walkWizard(rows, IMPORT_PROJECT, IMPORT_PROJECT, HUB) {
                     checkOpensInheriting(rows, IMPORT_PROJECT, HUB, elixir)
                     for (app in listOf("alpha", "beta")) rows.check(IMPORT_PROJECT, "'$app' has no row", !hasRow(app))
@@ -67,6 +65,7 @@ class ImportChooserTest {
                     rows.check(IMPORT_PROJECT, "'$app''s own SDK '${sdkOf(app)}' is the pick '$elixir'", set)
                     proveSdk(rows, IMPORT_PROJECT, app, folderOf(hub, app), ExpectedSdk(elixir, homes.elixir.a), ExpectedSdk(erlang, homes.erlang.a))
                 }
+                checkNoSdkNotice(rows, IMPORT_PROJECT)
             }.onFailure { failure -> failed(rows, IMPORT_PROJECT, failure) }
         }
         rows.assertAllHeld()
@@ -74,29 +73,17 @@ class ImportChooserTest {
 
     @Test
     @EnabledOnOs(OS.LINUX)
-    fun `Module from Existing Sources runs the deps tasks on the pick`() {
+    fun `Module from Existing Sources adds a Mix project left out before, on the Project SDK`() {
         val rows = Rows()
         launchIdea("ImportChooserTest-module") { homes ->
-            val (erlang, _) = addSdksOnWelcomeScreen(homes.erlang.a, homes.elixir.a)
-            lateinit var elixir: String
-            welcomeScreen { elixir = addElixirSdkFromDisk(homes.elixir.b, erlang) }
-            val plain = stagePlain()
-            val other = mixNew(homes, OTHER)
-            val mixExs = other.resolve("mix.exs")
-            mixExs.writeText(RECORD_HOME + mixExs.readText())
+            val (erlang, elixir) = addSdksOnWelcomeScreen(homes.erlang.a, homes.elixir.a)
+            val extra = stageLeftOut(homes, elixir)
             runCatching {
-                openInThisWindow(plain)
-                fromExistingSources("ImportModule", other, IMPORT_MODULE, EXTERNAL_MODEL, "Mix")
-                walkWizard(rows, IMPORT_MODULE, IMPORT_MODULE, OTHER) { pickInRow(OTHER, isSdk(elixir)) }
-                val set = appears("$OTHER's SDK", 2.minutes) { sdkOf(OTHER) == elixir }
-                rows.check(IMPORT_MODULE, "'$OTHER''s SDK '${sdkOf(OTHER)}' is the pick '$elixir'", set)
-                proveSdk(rows, IMPORT_MODULE, OTHER, folderOf(other, OTHER), ExpectedSdk(elixir, homes.elixir.b), ExpectedSdk(erlang, homes.erlang.a))
-                val ranWith = other.resolve(RAN_WITH).takeIf { it.exists() }?.readLines().orEmpty().map { Path.of(it).toRealPath() }
-                val pickHome = Path.of(homes.elixir.b).toRealPath()
-                rows.check(IMPORT_MODULE, "mix ran with the pick's home $pickHome only: $ranWith", ranWith.isNotEmpty() && ranWith.all { it == pickHome })
-                waitForIndicators(INDEXING_TIMEOUT)
-                val unpaired = notifications().filter { NO_ERLANG_SDK in it }
-                rows.check(IMPORT_MODULE, "no notification says an SDK has no Erlang SDK: $unpaired", unpaired.isEmpty())
+                openInThisWindow(extra.parent)
+                checkLeftOut(rows, IMPORT_MODULE)
+                fromExistingSources("ImportModule", extra, IMPORT_MODULE, EXTERNAL_MODEL, "Mix")
+                importLeftOut(rows, IMPORT_MODULE, extra, elixir)
+                checkImported(rows, IMPORT_MODULE, ExpectedSdk(elixir, homes.elixir.a), ExpectedSdk(erlang, homes.erlang.a))
             }.onFailure { failure -> failed(rows, IMPORT_MODULE, failure) }
         }
         rows.assertAllHeld()
@@ -104,32 +91,23 @@ class ImportChooserTest {
 
     @Test
     @EnabledOnOs(OS.LINUX)
-    fun `Project Structure's Import Module takes mise's entry, and its OK turns mise on`() {
+    fun `Project Structure's Import Module lists a Mix project left out before, and its OK adds it`() {
         val rows = Rows()
-        launchIdea("ImportChooserTest-structure-import", { withEnv("PATH", stubbedPath()) }) { homes ->
-            val install = stageElixirInstall()
-            val plain = stagePlain()
-            val hub = mixNew(homes, HUB, umbrella = true)
-            pinWithMise(hub, install, homes.erlang)
+        launchIdea("ImportChooserTest-structure-import") { homes ->
+            val (erlang, elixir) = addSdksOnWelcomeScreen(homes.erlang.a, homes.elixir.a)
+            val extra = stageLeftOut(homes, elixir)
             runCatching {
-                openInThisWindow(plain)
-                val before = toolManagersShowMiseOn()
+                openInThisWindow(extra.parent)
+                checkLeftOut(rows, STRUCTURE_IMPORT)
                 addInProjectStructure("Import Module")
-                fromExistingSources(null, hub, IMPORT_MODULE, EXTERNAL_MODEL, "Mix")
-                val entry = miseEntry(Path.of(install).fileName.toString(), homes.erlang.bVersion)
-                walkWizard(rows, STRUCTURE_IMPORT, IMPORT_MODULE, HUB) {
-                    val held = appears("the entry", 30.seconds) { holds(HUB, entry) }
-                    rows.check(STRUCTURE_IMPORT, "'$HUB''s row holds '$entry': '${rowText(HUB)}'", held)
-                    rows.check(STRUCTURE_IMPORT, "mise's environment box is enabled", environmentBox().run { shows() && isEnabled() })
+                fromExistingSources(null, extra, IMPORT_MODULE, EXTERNAL_MODEL, "Mix")
+                importLeftOut(rows, STRUCTURE_IMPORT, extra, elixir)
+                ui.projectStructure {
+                    val listed = appears("'$EXTRA' in the module tree", 30.seconds) { EXTRA in moduleTree() }
+                    rows.check(STRUCTURE_IMPORT, "Project Structure lists '$EXTRA': ${moduleTree()}", listed)
+                    clickButtonText("OK")
                 }
-                ui.projectStructure { clickButtonText("OK") }
-                for (app in listOf(HUB, "alpha", "beta")) {
-                    val set = appears("$app's SDK", 30.seconds) { sdkOf(app)?.let { it in sdksAt(install) } == true }
-                    rows.check(STRUCTURE_IMPORT, "'$app''s SDK '${sdkOf(app)}' is at mise's install", set)
-                    proveAtMise(rows, STRUCTURE_IMPORT, app, folderOf(hub, app), sdkOf(app), install, homes.erlang.b)
-                }
-                val after = toolManagersShowMiseOn()
-                rows.check(STRUCTURE_IMPORT, "Tool Managers shows mise on after OK, ${onOff(before)} before: ${onOff(after)}", after && !before)
+                checkImported(rows, STRUCTURE_IMPORT, ExpectedSdk(elixir, homes.elixir.a), ExpectedSdk(erlang, homes.erlang.a))
             }.onFailure { failure -> failed(rows, STRUCTURE_IMPORT, failure) }
         }
         rows.assertAllHeld()
@@ -155,6 +133,66 @@ class ImportChooserTest {
             }.onFailure { failure -> failed(rows, STRUCTURE_NEW, failure) }
         }
         rows.assertAllHeld()
+    }
+
+    /** The wizard titled [title], from its first page: the root page shows [root], and the list after it [apps], all ticked. */
+    private fun Driver.checkRootAndList(rows: Rows, row: String, title: String, root: Path, apps: List<String>) {
+        val wizard = wizard(title)
+        wizard.x(NEXT).click()
+        val field = wizard.textField(ROOT_FIELD)
+        rows.check(row, "the root page follows the first", appears("the root page", 30.seconds) { field.present() })
+        rows.check(row, "its root is $root: '${field.text}'", field.text == root.toString())
+        wizard.x(NEXT).click()
+        val list = wizard.x(MIX_PROJECTS)
+        rows.check(row, "the list of Mix projects follows the root page", appears("the list", 1.minutes) { list.present() })
+        val chooser = cast(list.component, MixProjectsRef::class)
+        val ticked = chooser.getMarkedElements().map { it.getName() }
+        rows.check(row, "it lists $apps, all ticked: $ticked of ${chooser.getElementCount()}", ticked == apps && chooser.getElementCount() == apps.size)
+    }
+
+    /** The project [PLAIN] on the Project SDK [elixir], with a Mix project in its folder that it has seen and has no module for; that one's folder. */
+    private fun stageLeftOut(homes: Homes, elixir: String): Path {
+        val seen = $$"""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <project version="4">
+              <component name="ElixirSeenMixProjects" seeded="true">
+                <option name="mixExsPaths"><list><option value="$PROJECT_DIR$/$$EXTRA/mix.exs" /></list></option>
+              </component>
+            </project>
+        """.trimIndent()
+        val files = mapOf(
+            ".idea/misc.xml" to projectSdkXml(elixir, ELIXIR_SDK_TYPE_ID),
+            ".idea/workspace.xml" to seen,
+            "lib/$PLAIN.ex" to "defmodule Plain do\nend",
+        )
+        return mixNew(homes, EXTRA, root = stageProject(PLAIN, moduleIml("ELIXIR_MODULE"), files))
+    }
+
+    private fun Driver.checkLeftOut(rows: Rows, row: String) =
+        rows.check(row, "the open leaves '$EXTRA' out: ${moduleNames()}", moduleNames() == listOf(PLAIN))
+
+    /** The import of [stageLeftOut]'s Mix project at [extra], from the wizard's first page to its Create. */
+    private fun Driver.importLeftOut(rows: Rows, row: String, extra: Path, elixir: String) {
+        checkRootAndList(rows, row, IMPORT_MODULE, extra, listOf(EXTRA))
+        walkWizard(rows, row, IMPORT_MODULE, EXTRA) {
+            checkInherits(rows, row, EXTRA, elixir)
+            rows.check(row, "there is no Project SDK row", !hasRow(PROJECT_ROW))
+        }
+    }
+
+    /** [EXTRA] has a module on the Project SDK, [elixir], which works in it, and no notice asks for an SDK. */
+    private fun Driver.checkImported(rows: Rows, row: String, elixir: ExpectedSdk, erlang: ExpectedSdk) {
+        val set = appears("$EXTRA's SDK", 2.minutes) { sdkOf(EXTRA) == elixir.name && moduleInheritsSdk(EXTRA) }
+        rows.check(row, "'$EXTRA' inherits '${elixir.name}': '${sdkOf(EXTRA)}'", set)
+        rows.check(row, "the project has '$PLAIN' and '$EXTRA': ${moduleNames()}", moduleNames().toSet() == setOf(PLAIN, EXTRA))
+        proveSdk(rows, row, EXTRA, "$EXTRA/", elixir, erlang)
+        checkNoSdkNotice(rows, row)
+    }
+
+    private fun Driver.checkNoSdkNotice(rows: Rows, row: String) {
+        waitForIndicators(INDEXING_TIMEOUT)
+        val asking = notifications().filter { NOT_VALID in it }
+        rows.check(row, "no notice asks for an SDK: $asking", asking.isEmpty())
     }
 
     /**
@@ -202,18 +240,16 @@ class ImportChooserTest {
     /** The SDK of the module named [name], or null while there is no such module. */
     private fun Driver.sdkOf(name: String): String? = runCatching { moduleSdk(name) }.getOrNull()
 
-    /** The content of every notification the IDE holds, the application's and each open project's. */
+    /** The title and content of every notification the IDE holds, the application's and each open project's. */
     private fun Driver.notifications(): List<String> =
-        (listOf<Project?>(null) + getOpenProjects()).flatMap { getNotifications(it) }.map { it.getContent() }
-
-    private fun onOff(on: Boolean) = if (on) "on" else "off"
+        (listOf<Project?>(null) + getOpenProjects()).flatMap { getNotifications(it) }.map { "${it.getTitle()}: ${it.getContent()}" }
 
     private fun Driver.failed(rows: Rows, row: String, failure: Throwable) =
         failedRow(rows, row, failure) { cancelDialogs(IMPORT_PROJECT, IMPORT_MODULE, "New Module", "Project Structure") }
 
     private companion object {
         const val HUB = "hub"
-        const val OTHER = "other"
+        const val EXTRA = "extra"
         const val PLAIN = "plain"
         const val DROPPED = "dropped"
         const val KEPT = "kept"
@@ -222,11 +258,20 @@ class ImportChooserTest {
         const val STRUCTURE_IMPORT = "Project Structure Import Module"
         const val STRUCTURE_NEW = "Project Structure New Module"
         const val EXTERNAL_MODEL = "from external model"
-        const val NO_ERLANG_SDK = "no Erlang SDK"
-        const val RAN_WITH = "mix-ran-with"
-
-        /** Appends the home of the Elixir running Mix to [RAN_WITH] beside `mix.exs`, each time Mix loads the project. */
-        const val RECORD_HOME =
-            "File.write!(Path.join(__DIR__, \"$RAN_WITH\"), Path.expand(\"../..\", to_string(:code.lib_dir(:elixir))) <> \"\\n\", [:append])\n\n"
+        const val NOT_VALID = "Elixir SDK not valid"
+        const val ROOT_FIELD = "//div[@class='TextFieldWithBrowseButton']//div[contains(@classhierarchy, 'javax.swing.JTextField ')]"
+        const val MIX_PROJECTS = "//div[contains(@classhierarchy, 'com.intellij.ide.util.ElementsChooser ')]"
     }
+}
+
+/** The import's list of the Mix projects it found. The driver looks its elements' class up in the list's plugin. */
+@Remote("com.intellij.ide.util.ElementsChooser", plugin = "org.elixir_lang")
+internal interface MixProjectsRef {
+    fun getElementCount(): Int
+    fun getMarkedElements(): List<OtpAppRef>
+}
+
+@Remote("org.elixir_lang.mix.project.OtpApp", plugin = "org.elixir_lang")
+internal interface OtpAppRef {
+    fun getName(): String
 }

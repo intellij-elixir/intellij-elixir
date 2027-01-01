@@ -44,11 +44,25 @@ object Umbrellas {
     fun rootsOf(
         modules: Collection<Module>,
         rootModel: (Module) -> ModuleRootModel = ModuleRootManager::getInstance,
-    ): Map<Module, Module> {
+    ): Map<Module, Module> = outermostOf(modules) { appsOf(it, modules, rootModel) }
+
+    /**
+     * As [rootsOf], by folder: each of [folders] that is an app of an umbrella among them, to its root. [project] is the
+     * open project, or null before there is one.
+     */
+    @RequiresReadLock
+    internal fun rootFoldersOf(project: Project?, folders: Set<VirtualFile>): Map<VirtualFile, VirtualFile> =
+        outermostOf(folders) { folder ->
+            val apps = if (project != null) appFolders(project, folder) else appFoldersWithNoProject(folder)
+            apps.filter { it != folder && it in folders }
+        }
+
+    /** Each app that [appsOf] gives one of [roots], to the outermost of [roots] it is under. */
+    private fun <T : Any> outermostOf(roots: Collection<T>, appsOf: (T) -> Collection<T>): Map<T, T> {
         val parents = buildMap {
-            for (root in modules) {
+            for (root in roots) {
                 ProgressManager.checkCanceled()
-                for (app in appsOf(root, modules, rootModel)) {
+                for (app in appsOf(root)) {
                     ProgressManager.checkCanceled()
                     putIfAbsent(app, root)
                 }
@@ -58,7 +72,7 @@ object Umbrellas {
     }
 
     /** The umbrella [parents] puts [app] under, outermost, or null when following them comes back round. */
-    private fun outermost(app: Module, parents: Map<Module, Module>): Module? {
+    private fun <T : Any> outermost(app: T, parents: Map<T, T>): T? {
         val seen = mutableSetOf(app)
         var root = parents.getValue(app)
         while (seen.add(root)) {
@@ -105,6 +119,9 @@ object Umbrellas {
      */
     @RequiresReadLock
     internal fun appFolders(project: Project, folder: VirtualFile): Set<VirtualFile> = knownAppFolders(project, folder).orEmpty()
+
+    private fun appFoldersWithNoProject(folder: VirtualFile): Set<VirtualFile> =
+        folder.findChild(MIX_EXS)?.let { file -> readWithNoProject(file) { appFolders(it, folder) } }.orEmpty()
 
     /** The [appFolders] of [folder], none where it holds no umbrella; `null` where Mix's answer isn't known. */
     @RequiresReadLock
