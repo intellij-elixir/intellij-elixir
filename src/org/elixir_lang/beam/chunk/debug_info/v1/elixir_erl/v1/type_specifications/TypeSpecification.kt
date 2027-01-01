@@ -803,7 +803,7 @@ sealed class TypeSpecification {
         ): TypeSpecification? =
                 when (attributeType) {
                     "callback" -> Callback.from(attributeValue)
-                    "export_type" -> ExportType.from(attributeValue)
+                    "export_type" -> null // read by `Attributes.exportTypeNameAritySet`
                     "opaque" -> Opaque.from(attributeValue)
                     "optional_callbacks" -> OptionalCallback.from(attributeValue)
                     "spec" -> Specification.from(attributeValue)
@@ -1093,40 +1093,6 @@ data class Callback(val function: String, val arity: Long, val body: OtpErlangOb
 
                     null
                 }
-    }
-}
-
-data class ExportType(val name: String, val arity: Int) : TypeSpecification() {
-    companion object {
-        fun from(attributeValue: OtpErlangObject): ExportType? {
-            val exportType = if (attributeValue is OtpErlangList && attributeValue.arity() == 1) {
-                attributeValue.elementAt(0).let { it as? OtpErlangTuple }?.let { prop ->
-                    val (key, value) = prop
-
-                    if (key is OtpErlangAtom && value is OtpErlangLong) {
-                        ExportType(key.atomValue(), value.intValue())
-                    } else {
-                        null
-                    }
-                }
-            } else {
-                null
-            }
-
-            if (exportType == null) {
-                logger.error("""
-                -export_type does no match `[{name :: atom(), arity :: non_neg_integer()}]`
-
-                ## export type
-
-                ```
-                ${inspect(attributeValue)}
-                ```
-                """.trimIndent())
-            }
-
-            return exportType
-        }
     }
 }
 
