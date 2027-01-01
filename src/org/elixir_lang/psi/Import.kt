@@ -33,6 +33,7 @@ import org.elixir_lang.declaration.Capabilities
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.importedArities
 import org.elixir_lang.declaration.Reach
+import org.elixir_lang.expander.specialForm
 import org.elixir_lang.language_level.ElixirLanguageFeature.DIGITS_IN_SIGIL_NAMES
 import org.elixir_lang.language_level.ElixirLanguageFeature.IMPORT_ONLY_SIGILS
 import org.elixir_lang.language_level.ElixirLanguageFeature.IMPORT_ONLY_SIGILS_READS_SIGIL_NAMES
@@ -236,6 +237,17 @@ object Import {
                     }
                 }
             }
+        }
+
+        /** What [filter] admits at [languageLevel] but the special forms, which an `import` can't bring in. */
+        internal class WithoutSpecialForms(
+            private val filter: Filter,
+            private val languageLevel: ElixirLanguageLevel,
+        ) : Filter() {
+            override fun admits(name: Name, arity: Arity, macro: Boolean): Boolean =
+                filter.admits(name, arity, macro) && !specialForm(name, arity, languageLevel)
+
+            override fun namedArities(name: Name): Collection<Arity> = filter.namedArities(name)
         }
 
         /** A selector `only:` names in place of a list. */
@@ -512,8 +524,9 @@ object Import {
     }
 
     /**
-     * The filter [importCall] applies at [languageLevel] to the module of its that [reached] enters first, built on what
-     * the `import`s of that module before it bring in, or with no prior when [reached] enters none.
+     * The filter [importCall] applies at [languageLevel] to the module of its that [reached] enters first, which admits no
+     * special form, built on what the `import`s of that module before it bring in, or with no prior when [reached] enters
+     * none.
      */
     @RequiresReadLock
     fun filter(importCall: Call, reached: List<PsiElement>, languageLevel: ElixirLanguageLevel): Filter {
@@ -521,7 +534,10 @@ object Import {
         val modulars = blockImports.first { it.call == importCall }.modulars
         val modular = reached.firstNotNullOfOrNull { element -> modulars.firstOrNull { it.isAncestor(element) } }
 
-        return Filter.of(importCall, languageLevel, modular?.let { prior(blockImports, importCall, it, languageLevel) })
+        val prior = modular?.let { prior(blockImports, importCall, it, languageLevel) }
+
+        // Not in `prior`: an `import` of special forms alone still leaves `except:` something to subtract from.
+        return Filter.WithoutSpecialForms(Filter.of(importCall, languageLevel, prior), languageLevel)
     }
 
     /** An `import` in a block, with the modules it imports. */
