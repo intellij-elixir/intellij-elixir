@@ -1,6 +1,9 @@
 package org.elixir_lang.ui.sdk_choice
 
 import com.intellij.driver.client.Driver
+import com.intellij.driver.sdk.Project
+import com.intellij.driver.sdk.getNotifications
+import com.intellij.driver.sdk.getOpenProjects
 import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.ui.components.UiComponent
 import com.intellij.driver.sdk.ui.components.elements.comboBox
@@ -10,6 +13,7 @@ import com.intellij.driver.sdk.ui.xQuery
 import com.intellij.driver.sdk.waitFor
 import com.intellij.driver.sdk.waitForIndicators
 import com.intellij.driver.sdk.waitNotNull
+import org.elixir_lang.ui.framework.core.INDEXING_TIMEOUT
 import org.elixir_lang.ui.framework.core.choosePath
 import org.elixir_lang.ui.framework.core.isSdk
 import org.elixir_lang.ui.sdk_settings.Rows
@@ -113,6 +117,17 @@ internal fun Driver.waitForProject(path: Path) {
     val opened = waitNotNull("$path to open", 2.minutes) { projectAt(path) }
     waitForIndicators(opened, 5.minutes)
 }
+
+/** Checks that no notice the IDE holds, shown still or not, asks for an SDK. */
+internal fun Driver.checkNoSdkNotice(rows: Rows, row: String) {
+    waitForIndicators(INDEXING_TIMEOUT)
+    val asking = notifications().filter { "Elixir SDK not valid" in it }
+    rows.check(row, "no notice asks for an SDK: $asking", asking.isEmpty())
+}
+
+/** The title and content of every notification the IDE holds, the application's and each open project's. */
+private fun Driver.notifications(): List<String> =
+    (listOf<Project?>(null) + getOpenProjects()).flatMap { getNotifications(it) }.map { "${it.getTitle()}: ${it.getContent()}" }
 
 internal fun Driver.wizard(title: String) = ui.dialog("//div[contains(@title, '$title')]")
 

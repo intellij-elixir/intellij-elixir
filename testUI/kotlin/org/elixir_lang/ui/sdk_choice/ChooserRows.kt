@@ -129,6 +129,9 @@ internal fun UiComponent.pickInRow(row: String, matches: (String) -> Boolean) {
 /** Whether a row's item is its Add from disk. */
 internal fun isFromDisk(item: String): Boolean = item.startsWith(ELIXIR_FROM_DISK)
 
+/** Whether a row's item is its Detected one for the install in the folder [folder]. */
+internal fun isDetected(folder: String): (String) -> Boolean = { it.endsWith("elixir/$folder") || "elixir/$folder " in it }
+
 /** The outline [row]'s field shows, or null. */
 internal fun UiComponent.rowOutline(row: String): String? = rowField(row).outline()
 
@@ -169,12 +172,17 @@ internal fun Driver.mendAtPage(
     return savedAs().also { checkPaired(rows, label, it, erlang) }
 }
 
-/**
- * The rest of an add from disk once its chooser shows, choosing [install]: [dialog] opens at the new SDK, preselecting
- * [erlang], and its OK closes it having saved one SDK there paired with [erlang]; checked under [label]. Its name.
- */
+/** The rest of an add from disk once its chooser shows, choosing [install], then [saveNewSdk]. Its name. */
 internal fun Driver.addFromDiskOnItsPage(rows: Rows, label: String, dialog: DialogUiComponent, install: String, erlang: String): String {
     choosePath(SdkPage.ELIXIR.chooserTitle, install)
+    return saveNewSdk(rows, label, dialog, install, erlang)
+}
+
+/**
+ * [dialog] opens at the new SDK at [install], preselecting [erlang], and its OK closes it having saved one SDK there
+ * paired with [erlang]; checked under [label]. Its name.
+ */
+internal fun Driver.saveNewSdk(rows: Rows, label: String, dialog: DialogUiComponent, install: String, erlang: String): String {
     rows.check(label, "the new SDK's dialog opens", opens(dialog))
     dialog.apply {
         checkPreselects(rows, label, erlang)

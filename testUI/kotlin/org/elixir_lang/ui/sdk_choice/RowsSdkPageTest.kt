@@ -255,7 +255,7 @@ class RowsSdkPageTest {
 
     /** [row]'s Detected item for the install in the folder [folder] picked; whether the SDK dialog then shows. */
     private fun Driver.detectedInRow(row: String, folder: String): Boolean {
-        chooser().clickInRow(row) { it.endsWith("elixir/$folder") || "elixir/$folder " in it }
+        chooser().clickInRow(row, isDetected(folder))
         return opens(sdkDialog())
     }
 

@@ -441,6 +441,19 @@ fun <T> Driver.inSettings(page: SdkPage, body: SettingsDialogUiComponent.() -> T
     result.single()
 }
 
+/** [body] on Settings > Languages & Frameworks > Elixir, opened for it and closed after with [close]. */
+fun Driver.onElixirPage(close: String, body: SettingsDialogUiComponent.() -> Unit) = step("Settings > Elixir") {
+    openSettings()
+    ideFrame {
+        settingsDialog {
+            openTreeSettingsSection("Languages & Frameworks", "Elixir")
+            body()
+            clickButtonText(close)
+            check(closes(this)) { "Settings stays open after $close" }
+        }
+    }
+}
+
 /** Adds an Erlang Model at [home] with its page's Add and returns its name. */
 fun Driver.addErlangOnPage(home: String): String = addOnPage(SdkPage.ERLANG) { addRow(SdkPage.ERLANG, home) }
 
@@ -470,7 +483,7 @@ fun SettingsDialogUiComponent.addRow(page: SdkPage, home: String, timeout: Durat
     return (rowNames().toSet() - before).single()
 }
 
-/** The page's home field. */
+/** The page's one path field: an SDK's home, or New Project's Location. */
 fun UiComponent.homeField(): JTextFieldUI = x("//div[@class='TextFieldWithBrowseButton']").textField { byType(JTextField::class.java) }
 
 /** The home field's browse, which isn't editable, fired with Shift+Enter, the key `ComponentWithBrowseButton` binds. */
