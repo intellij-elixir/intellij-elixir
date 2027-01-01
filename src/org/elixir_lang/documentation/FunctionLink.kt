@@ -4,6 +4,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveResult
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.declaration.Feature
+import org.elixir_lang.declaration.Location
 import org.elixir_lang.declaration.Preferred
 import org.elixir_lang.declaration.RejectedCall
 import org.elixir_lang.declaration.Resolved
@@ -20,7 +21,7 @@ import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 internal object FunctionLink {
     /**
      * The step's answer for the link at each module it is read from, by the link's use there; a [callback] link's, only
-     * its callbacks. Each find is where it is written where [locates].
+     * its callbacks. Each find is where it is written as far as [locates] says.
      */
     private fun linked(
         context: PsiElement,
@@ -28,7 +29,7 @@ internal object FunctionLink {
         name: String,
         arity: Int,
         callback: Boolean,
-        locates: Boolean = Feature.DOCUMENTATION.readsLocation,
+        locates: Location = Feature.DOCUMENTATION.readsLocation,
     ): List<Pair<Use.Link, List<Preferred>>> {
         val relative = DocumentationLink.atomName(name, context)
 
@@ -52,7 +53,7 @@ internal object FunctionLink {
 
     /**
      * The definitions the link names, valid when a call of the name would resolve to them; a [callback] link's, only
-     * callbacks. A callback counts, as a link names one. Each is where it is written where [locates].
+     * callbacks. A callback counts, as a link names one. Each is where it is written as far as [locates] says.
      */
     @RequiresReadLock
     fun results(
@@ -61,7 +62,7 @@ internal object FunctionLink {
         name: String,
         arity: Int,
         callback: Boolean = false,
-        locates: Boolean = Feature.DOCUMENTATION.readsLocation,
+        locates: Location = Feature.DOCUMENTATION.readsLocation,
     ): List<ResolveResult> =
         results(linked(context, module, name, arity, callback, locates).flatMap { (_, preferred) -> preferred })
 
@@ -75,7 +76,7 @@ internal object FunctionLink {
      */
     @RequiresReadLock
     fun exists(context: PsiElement, module: String?, name: String, arity: Int, callback: Boolean): Boolean =
-        results(context, module, name, arity, callback, locates = false).any(ResolveResult::isValidResult)
+        results(context, module, name, arity, callback, locates = Location.NONE).any(ResolveResult::isValidResult)
 
     /**
      * What the link opens, seen from outside its module, as a use's [Documented.Choice] is. Among valid results it is the

@@ -193,11 +193,12 @@ interface CandidateSource {
 
     /**
      * [found], one of [use]'s candidates, where it is written, as a feature that reads that sees it
-     * ([Feature.readsLocation]). A `.beam`'s definition is each clause of it the `.beam`'s decompiled source writes; any
-     * other find is itself.
+     * ([Feature.readsLocation]). In [Location.DECOMPILED] a `.beam`'s definition is each clause of it the `.beam`'s
+     * decompiled source writes; any other find is itself.
      */
     @RequiresReadLock
-    fun located(use: Use, found: Found): List<Found> = decompiledClauses(found) ?: listOf(found)
+    fun located(use: Use, found: Found, place: Location): List<Found> =
+        found.takeIf { place == Location.DECOMPILED }?.let(::decompiledClauses) ?: listOf(found)
 
     /**
      * Each `defimpl` that implements [protocol], a `defprotocol` or a protocol's `.beam` module, given to [consumer]

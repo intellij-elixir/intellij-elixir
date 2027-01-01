@@ -16,7 +16,7 @@ object Resolved {
     /**
      * The step's answer at [use] from [feature]'s source: each candidate with what it delegates to. Only the candidates
      * the use [reaches] and [among] keeps are preferred, so one it cannot reach does not displace the arity it can.
-     * Each is where it is written where [locates]; a caller that reads only whether one is valid needs no place.
+     * Each is where it is written as far as [locates] says; a caller that reads only whether one is valid needs no place.
      */
     @RequiresReadLock
     fun step(
@@ -24,7 +24,7 @@ object Resolved {
         incompleteCode: Boolean,
         bound: Boolean = false,
         feature: Feature = Feature.SYMBOL_REFERENCES,
-        locates: Boolean = feature.readsLocation,
+        locates: Location = feature.readsLocation,
         among: (Found) -> Boolean = { true }
     ): List<Preferred> = answer(use, incompleteCode, bound, feature, locates, among).preferred
 
@@ -38,7 +38,7 @@ object Resolved {
         incompleteCode: Boolean,
         bound: Boolean = false,
         feature: Feature = Feature.SYMBOL_REFERENCES,
-        locates: Boolean = feature.readsLocation,
+        locates: Location = feature.readsLocation,
         among: (Found) -> Boolean = { true },
     ): Step {
         if (namesVariable(incompleteCode, bound)) return Step(emptyList(), absence = null)
@@ -54,14 +54,14 @@ object Resolved {
         use: Use,
         incompleteCode: Boolean,
         feature: Feature,
-        locates: Boolean = feature.readsLocation,
+        locates: Location = feature.readsLocation,
         among: (Found) -> Boolean,
         source: CandidateSource = sourceFor(feature)
     ): List<Found> = read(use, incompleteCode, bound = false, feature, locates, among, source).found
 
     /**
      * [source]'s answer at [use], its finds those the use [reaches], [feature] takes and [among] keeps, where each is
-     * written ([CandidateSource.located]) where [locates].
+     * written ([CandidateSource.located]) as far as [locates] says.
      */
     @RequiresReadLock
     private fun read(
@@ -69,26 +69,26 @@ object Resolved {
         incompleteCode: Boolean,
         bound: Boolean,
         feature: Feature,
-        locates: Boolean,
+        locates: Location,
         among: (Found) -> Boolean,
         source: CandidateSource,
     ): Answer {
         val answer = source.answer(use, incompleteCode)
         val taken = answer.found.filter { reaches(use, it) && takes(feature, it.uncertain, bound) && among(it) }
 
-        return Answer(if (locates) located(use, source, taken) else taken, answer.absence)
+        return Answer(if (locates == Location.NONE) taken else located(use, source, taken, locates), answer.absence)
     }
 
     /** A use's [preferred] candidates, and why their holding nothing valid may not prove it reaches nothing, [absence]. */
     data class Step(val preferred: List<Preferred>, val absence: Uncertain?)
 
     /**
-     * [taken] where [source] finds each written. A clause that writes several of a `.beam`'s exports, as one with defaults
-     * does, is one find, valid where any of them is.
+     * [taken] where [source] finds each written, read in [place]. A clause that writes several of a `.beam`'s exports, as
+     * one with defaults does, is one find, valid where any of them is.
      */
     @RequiresReadLock
-    private fun located(use: Use, source: CandidateSource, taken: List<Found>): List<Found> =
-        taken.flatMap { source.located(use, it) }
+    private fun located(use: Use, source: CandidateSource, taken: List<Found>, place: Location): List<Found> =
+        taken.flatMap { source.located(use, it, place) }
             .groupBy { it.copy(candidate = it.candidate.copy(applicability = Applicability.VALID)) }
             .values
             .map { same -> same.firstOrNull { it.candidate.applicability == Applicability.VALID } ?: same.first() }
@@ -168,14 +168,14 @@ object Resolved {
             Feature.INLAY_HINTS -> true
         }
 
-    /** [step] at [use] from [feature]'s source as one list, each find where it is written where [locates]. */
+    /** [step] at [use] from [feature]'s source as one list, each find where it is written as far as [locates] says. */
     @RequiresReadLock
     fun projection(
         use: Use,
         incompleteCode: Boolean,
         bound: Boolean = false,
         feature: Feature = Feature.SYMBOL_REFERENCES,
-        locates: Boolean = feature.readsLocation
+        locates: Location = feature.readsLocation
     ): List<Found> = projection(step(use, incompleteCode, bound, feature, locates), feature)
 
     /**

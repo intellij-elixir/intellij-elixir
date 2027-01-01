@@ -52,6 +52,7 @@ import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.Head
 import org.elixir_lang.declaration.IndexOnly
+import org.elixir_lang.declaration.Location
 import org.elixir_lang.declaration.ModuleTypes
 import org.elixir_lang.declaration.Reach
 import org.elixir_lang.declaration.RecordedDoc
@@ -3352,7 +3353,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * attaches writes for it, else as every source reads it.
      */
     @RequiresReadLock
-    override fun located(use: Use, found: Found): List<Found> = atAttachedSource(use, found) ?: super.located(use, found)
+    override fun located(use: Use, found: Found, place: Location): List<Found> =
+        atAttachedSource(use, found) ?: super.located(use, found, place)
 
     /**
      * Each `defimpl` [Implementation.processProtocols] pairs with [protocol], of those whose text settles its name, those
