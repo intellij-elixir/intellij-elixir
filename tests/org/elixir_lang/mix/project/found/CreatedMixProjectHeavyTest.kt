@@ -560,6 +560,46 @@ class CreatedMixProjectHeavyTest : HeavyTestCase() {
         }
     }
 
+    fun testNothingIsMadeUntilTheLastOfThoseHoldingHasEnded() {
+        val folder = seeded()
+        folder.opened { project ->
+            val scan = project.service<CreatedMixProjects>()
+            val extra = folder.path.resolve("extra")
+            runBlocking {
+                scan.holding(extra) {
+                    scan.holding(extra) { }
+                    folder.write(*mixProject("extra"))
+                    folder.refreshed()
+                    settle(project)
+                    assertEquals("while one still holds", mapOf("test_app" to listOf(".")), folder.modules(project))
+                }
+            }
+
+            assertEquals("once it ended", mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.settledModules(project))
+        }
+    }
+
+    fun testAnAnswerGivenWhileAnotherProjectIsMadeIsDoneAtOnce() {
+        val folder = unseeded(*mixProject("tools/cli"))
+        folder.opened { project ->
+            settleSdkNotices(project)
+            val answered = mapOf("test_app" to listOf("."), "backend" to listOf("backend"), "cli" to listOf("tools/cli"))
+            runBlocking {
+                project.service<CreatedMixProjects>().holding(folder.path.resolve("tools")) {
+                    folder.write(*mixProject("tools"), *mixProject("extra"))
+                    folder.refreshed()
+                    assertEquals("before the answer", mapOf("test_app" to listOf(".")), folder.settledModules(project))
+
+                    answerOffer(project, ADD_MODULES)
+
+                    assertEquals("the two offered", answered, folder.modules(project))
+                }
+            }
+
+            assertEquals("once it is made", answered + mapOf("tools" to listOf("tools"), "extra" to listOf("extra")), folder.settledModules(project))
+        }
+    }
+
     fun testAProjectDeletedBeforeItsModuleIsMadeStopsNothing() {
         val folder = seeded()
         folder.opened { project ->
