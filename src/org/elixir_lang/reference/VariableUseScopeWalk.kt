@@ -3,7 +3,6 @@ package org.elixir_lang.reference
 import com.intellij.psi.PsiElement
 import org.elixir_lang.psi.ElixirEexTag
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.walk.ShapeTable
 
 /**
@@ -22,7 +21,7 @@ object VariableUseScopeWalk {
         /** A statement of a template scopes by where the template lets it be seen. */
         STATEMENT(ElixirEexTag::class.java),
         /** A match scopes by where it sits. Every operation is a call, so this comes before `CALL`. */
-        MATCH(Match::class.java),
+        MATCH(PsiElement::class.java),
         /** A call scopes by what it calls. */
         CALL(Call::class.java),
         /** No variable can be declared inside these, so the use has no scope. */

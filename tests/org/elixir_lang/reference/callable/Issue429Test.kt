@@ -15,7 +15,6 @@ class Issue429Test : PlatformTestCase() {
                 .lastChild
                 .lastChild
                 .lastChild
-                .lastChild
         assertInstanceOf(callable, Call::class.java)
 
         val useScope = callable.useScope

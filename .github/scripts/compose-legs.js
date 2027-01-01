@@ -11,9 +11,10 @@
 // it names. A pointer with no active pre-release for a product composes no legs for it.
 //
 // Which legs exist depends on the event. A pull request or a push to main gets the IDEA legs, the pairs
-// marked `pull-request` in the declaration, and (on a pull request only) Windows when it changes code that
-// writes paths. Any other event - the nightly run, a manual run, tag.yml's release dispatch -
-// gets every declared leg (run-events.js), so an event nobody listed composes the most, not the least.
+// marked `pull-request` in the declaration, and (on a pull request only) Windows: the whole suite when it
+// changes code that writes paths, else the test classes it changes. Any other event - the nightly run, a
+// manual run, tag.yml's release dispatch - gets every declared leg (run-events.js), so an event nobody listed
+// composes the most, not the least.
 // A run on main also drops the jobs merged-head-jobs.js says already passed over the same code.
 
 const fs = require('fs');
@@ -21,9 +22,10 @@ const { readDeclaration, ideaVersions, baseline, beamAdditional, pullRequestPair
 const { isPointer, productCode, resolveBuild, noActivePrerelease } = require('./ide-releases');
 const { setOutput, addSummary, fail } = require('./actions');
 const { isFullRun } = require('./run-events');
+const { changedTestClasses } = require('./changed-test-classes');
 
-// Windows has found bugs only in how paths are written, so a pull request runs it only when it changes
-// the code that writes them. Other events run it unconditionally.
+// Windows has found bugs only in how paths are written, so a pull request runs the whole suite there only when it
+// changes the code that writes them. A full run always does, and a push never.
 const WINDOWS_PATHS = [
   'src/org/elixir_lang/sdk/',
   'jps-builder/',
@@ -51,6 +53,12 @@ function includeWindows(event) {
   if (event === 'push') return false;
   const files = pullRequestFiles();
   return !files || files.some((file) => WINDOWS_PATHS.some((prefix) => file.startsWith(prefix)));
+}
+
+// A test that expects `/` in a path passes everywhere but on Windows, whatever code it covers. So a pull request
+// that doesn't run the whole suite there runs the test classes it adds or changes.
+function windowsTestClasses(event) {
+  return event === 'push' || includeWindows(event) ? [] : changedTestClasses(pullRequestFiles());
 }
 
 // A leg's `job` field is its job name: the workflows name the job from it, and the pull request's run
@@ -93,6 +101,7 @@ async function main() {
   const fullRun = isFullRun(event);
   const pairs = fullRun ? beamAdditional(declaration) : pullRequestPairs(declaration);
   const reusable = reusableJobs();
+  const windowsTests = windowsTestClasses(event);
 
   // Keyed by product code as well as version: a pointer names a different build per product.
   const resolutions = new Map();
@@ -128,22 +137,24 @@ async function main() {
   // for a full run's leg, so a pull request's pass without the exhaustive classes does not stand for it.
   // `continue-on-error` on either axis makes the leg informational; shared-test.yml reads only the leg's.
   //
-  // Each leg runs as two jobs, one per `-PtestPart` (buildSrc/src/main/kotlin/testing/TestPartition.kt): the heavy
-  // part's label leads with `heavy ` for the same truncation reason. `baseline` says whether the leg runs the
-  // version-independent classes, which only the baseline pair's legs do. `exhaustive` says whether it runs the
-  // classes whose value is exhaustiveness over a case table, which only a full run's legs do.
+  // Each leg but one of named classes runs as two jobs, one per `-PtestPart`
+  // (buildSrc/src/main/kotlin/testing/TestPartition.kt): the heavy part's label leads with `heavy ` for the same
+  // truncation reason. `baseline` says whether the leg runs the version-independent classes, which only the baseline
+  // pair's legs do. `exhaustive` says whether it runs the classes whose value is exhaustiveness over a case table,
+  // which only a full run's legs do, and a leg of named classes, which may be those.
   const buildSuffix = (version, build) => (isPointer(version) ? ` ${build}` : '');
   const PARTS = [
     { part: 'rest', prefix: '' },
     { part: 'heavy', prefix: 'heavy ' },
   ];
-  // `run-expander` runs the leg with Run the expander on by default (-PrunExpander).
-  const leg = async (os, idea, beam, legLabel, runExpander = false) => {
+  // `runExpander` runs the leg with Run the expander on by default (-PrunExpander). `testClasses` are the only classes
+  // it runs, in one job.
+  const leg = async (os, idea, beam, legLabel, { runExpander = false, testClasses = [] } = {}) => {
     const build = await buildFor('IU', idea.version);
     const continueOnError = Boolean(idea['continue-on-error'] || beam['continue-on-error']);
     return (
       build &&
-      PARTS.map(({ part, prefix }) => {
+      (testClasses.length ? [{ prefix: '' }] : PARTS).map(({ part, prefix }) => {
         const label = `${prefix}${legLabel}`;
         return {
           os,
@@ -151,8 +162,9 @@ async function main() {
           'java-version': idea.java,
           beam,
           baseline: beam === base,
-          exhaustive: fullRun,
+          exhaustive: fullRun || testClasses.length > 0,
           part,
+          tests: testClasses.map((name) => `--tests ${name}`).join(' '),
           'run-expander': runExpander,
           label,
           job: `test (${label}${buildSuffix(idea.version, build)}${fullRun ? ' exhaustive' : ''})`,
@@ -168,8 +180,12 @@ async function main() {
         leg('ubuntu-24.04-arm', idea, base, `IDEA ${idea.version}`),
       ),
       ...pairs.map((beam) => leg('ubuntu-24.04-arm', minimumSupported, beam, `${beam.elixir}+${beam.otp}`)),
-      leg('ubuntu-24.04-arm', minimumSupported, base, `expander on ${base.elixir}+${base.otp}`, true),
+      leg('ubuntu-24.04-arm', minimumSupported, base, `expander on ${base.elixir}+${base.otp}`, { runExpander: true }),
       includeWindows(event) && leg('windows-2025', minimumSupported, base, `Win25, IDEA ${minimumSupported.version}`),
+      windowsTests.length > 0 &&
+        leg('windows-2025', minimumSupported, base, `Win25 changed tests, IDEA ${minimumSupported.version}`, {
+          testClasses: windowsTests,
+        }),
     ])
   )
     .filter(Boolean)

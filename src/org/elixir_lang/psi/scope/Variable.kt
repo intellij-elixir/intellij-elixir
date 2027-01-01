@@ -403,12 +403,7 @@ abstract class Variable : PsiScopeProcessor {
             isSpecialFormName(VariableSymbol.variableName(name)) || executeOnVariable(name, state)
 
     private fun executeOnMaybeVariable(match: UnqualifiedNoArgumentsCall<*>, state: ResolveState): Boolean =
-            if (match.resolvedFinalArity() == 0) {
-                executeOnName(match, state)
-            } else {
-                // ignore piped no argument calls that really have arity-1
-                execute(match, state)
-            }
+            if (match.isCalled()) execute(match, state) else executeOnName(match, state)
 
     private fun executeStrippedCallDefinitionHead(strippedCallDefinitionHead: Call, state: ResolveState): Boolean =
             CallDefinitionHead.parameters(strippedCallDefinitionHead)?.let { parameters ->

@@ -7,8 +7,8 @@ import com.intellij.psi.PsiElement
 import com.intellij.refactoring.rename.RenameInputValidator
 import com.intellij.refactoring.rename.RenameInputValidatorEx
 import com.intellij.util.ProcessingContext
+import org.elixir_lang.model.psi.variable.VariableSymbol
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.reference.Callable
 import java.util.regex.Pattern
 
 private val IDENTIFIER_PATTERN = Pattern.compile("[a-z_][0-9a-zA-Z_]*[?!]?")
@@ -38,7 +38,7 @@ internal class InputValidator : RenameInputValidatorEx {
             override fun accepts(o: Any?): Boolean = false
 
             override fun accepts(o: Any?, context: ProcessingContext): Boolean =
-                o is Call && (Callable.isVariable(o) || Callable.isParameter(o))
+                o is Call && VariableSymbol.classify(o) != null
 
             override fun getCondition(): ElementPatternCondition<Call>? = null
         }

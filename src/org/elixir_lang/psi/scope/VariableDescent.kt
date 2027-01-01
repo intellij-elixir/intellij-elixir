@@ -47,7 +47,6 @@ object VariableDescent {
         TYPE(Type::class.java),
         /** A pin declares nothing; any other prefix operation is read as a call. */
         UNARY(UnaryOperation::class.java),
-        /** A no-arguments call is a variable unless it is really a piped arity-1 call. */
         MAYBE_VARIABLE(UnqualifiedNoArgumentsCall::class.java),
         /** A call decides by what it is: a definition head, `quote`, a macro with a `do` block, `use`, Ecto, ExUnit. */
         CALL(Call::class.java),

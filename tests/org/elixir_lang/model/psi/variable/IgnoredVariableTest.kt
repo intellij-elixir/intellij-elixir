@@ -32,9 +32,9 @@ class IgnoredVariableTest : PlatformTestCase() {
 
     fun testAFunctionWhoseNameStartsWithAnUnderscoreIsNoVariable() {
         assertKinds(
-            "def <caret>_name, do: 1" to (PARAMETER to "function"),
-            "for _ <- [1], do: (def <caret>_name, do: 1)" to (PARAMETER to "function"),
-            "case 1 do\n    _ -> def <caret>_name, do: 1\n  end" to (PARAMETER to "function"),
+            "def <caret>_name, do: 1" to (null to "function"),
+            "for _ <- [1], do: (def <caret>_name, do: 1)" to (null to "function"),
+            "case 1 do\n    _ -> def <caret>_name, do: 1\n  end" to (null to "function"),
             "def f(v), do: v |> <caret>_name" to (null to "call"),
             "def f, do: <caret>_name" to (null to "call"),
         )

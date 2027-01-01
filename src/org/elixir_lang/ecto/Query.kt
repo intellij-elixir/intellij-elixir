@@ -268,12 +268,13 @@ object Query : ModuleWalker(
             }
 
             is UnqualifiedNoArgumentsCall<*> ->
-                expression.resolvedFinalArity() != 0 || keepProcessing(expression, state.put(BINDS, true))
+                expression.isCalled() || keepProcessing(expression, state.put(BINDS, true))
 
             // A pinned source or a left operand still being typed declares no binding
             else -> true
         }
 
+    @RequiresReadLock
     internal fun executeOnBinding(
         element: PsiElement,
         state: ResolveState,
@@ -333,7 +334,7 @@ object Query : ModuleWalker(
             }
 
             is UnqualifiedNoArgumentsCall<*> ->
-                expression.resolvedFinalArity() != 0 || keepProcessing(expression, state.put(BINDS, true))
+                expression.isCalled() || keepProcessing(expression, state.put(BINDS, true))
             // A pinned variable is a use, not a binding, and no other prefix operator binds either
             is ElixirUnmatchedUnaryOperation -> true
             // Anything else in a binding position binds nothing

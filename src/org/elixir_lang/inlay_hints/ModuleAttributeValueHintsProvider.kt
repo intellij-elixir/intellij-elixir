@@ -25,10 +25,9 @@ import org.elixir_lang.lowering.QuotedLiteral
 import org.elixir_lang.model.psi.module.ModuleSymbol
 import org.elixir_lang.model.psi.module_attribute.ImplementationAttributeReference
 import org.elixir_lang.psi.AtOperation
-import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 import org.elixir_lang.psi.__module__.currentModularAt
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.impl.moduleAttributeCall
+import org.elixir_lang.psi.impl.moduleAttributeRead
 
 /**
  * After each read of a module attribute, the value it reads; after `@for` and `@protocol` in a `defimpl`, the
@@ -41,7 +40,7 @@ internal class ModuleAttributeValueHintsProvider : InlayHintsProvider {
     private object Collector : SharedBypassCollector {
         override fun collectFromElement(element: PsiElement, sink: InlayTreeSink) {
             if (element !is AtOperation) return
-            val read = moduleAttributeCall(element) as? UnqualifiedNoArgumentsCall<*> ?: return
+            val read = moduleAttributeRead(element) ?: return
             val implementation = ImplementationAttributeReference.readImplementation(read)
             val (text, actionData) = when {
                 implementation != null -> implementationHint(read, implementation)

@@ -17,6 +17,7 @@ import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.lowering.content
 import org.elixir_lang.lowering.pieces
 import org.elixir_lang.model.psi.function.FunctionSymbol
+import org.elixir_lang.model.psi.variable.VariableSymbol
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.CallDefinitionClause.capabilities
 import org.elixir_lang.psi.CallDefinitionClause.modularChildCalls
@@ -574,11 +575,12 @@ private fun isDefining(call: Call, name: String): Boolean =
 
 /**
  * The name of the function of its own module [call] calls: `null` for a remote call, which names another module's, and
- * for a bare name its definition binds first, which is a variable, as in Elixir, whose value is never read.
+ * for a bare name that isn't called and that its definition binds first, a variable, as in Elixir, whose value is never
+ * read.
  */
 @RequiresReadLock
 private fun calledFunction(call: Call): String? =
-    call.takeUnless { it is Qualified || it is UnqualifiedNoArgumentsCall<*> && isBoundBefore(it) }?.functionName()
+    call.takeUnless { it is Qualified || it is UnqualifiedNoArgumentsCall<*> && !it.isCalled() && isBoundBefore(it) }?.functionName()
 
 /**
  * Whether the bare [name], in the function definition that holds it, is bound before it: by the definition's
@@ -602,10 +604,11 @@ private fun isBoundBefore(name: Call): Boolean {
 private fun enclosingDefinition(element: PsiElement): Call? =
     element.parents(withSelf = false).filterIsInstance<Call>().firstOrNull { CallDefinitionClause.`is`(it) }
 
-/** Whether [element] is [variable], written where that binds it. */
+/** Whether [element] is the variable [variable], written where that binds it. */
 @RequiresReadLock
 private fun binds(element: PsiElement, variable: String?): Boolean =
-    element is UnqualifiedNoArgumentsCall<*> && element.functionName() == variable && BindingPattern.binds(element)
+    element is UnqualifiedNoArgumentsCall<*> && element.functionName() == variable && VariableSymbol.isOccurrence(element) &&
+        BindingPattern.binds(element)
 
 /** [isBoundBefore] in the body of [definition], whatever its parameters bind. */
 @RequiresReadLock

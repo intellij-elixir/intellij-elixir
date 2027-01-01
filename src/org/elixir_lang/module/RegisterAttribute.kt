@@ -6,7 +6,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Module.MODULE
 import org.elixir_lang.psi.impl.call.finalArguments
-import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 
 object RegisterAttribute {
     fun `is`(element: PsiElement): Boolean =
@@ -35,7 +35,7 @@ object RegisterAttribute {
             call
                     .finalArguments()
                     ?.let { arguments ->
-                        arguments[arguments.lastIndex - 1]
+                        arguments.getOrNull(arguments.lastIndex - 1)
                     }
-                    ?.stripAccessExpression()
+                    ?.stripAccessExpressionAndParentheses()
 }

@@ -22,6 +22,7 @@ import org.elixir_lang.psi.qualifier
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function.UNQUOTE
 import org.elixir_lang.psi.call.name.Function.__MODULE__
+import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 
 /**
@@ -137,6 +138,11 @@ fun moduleAttributeAtom(atIdentifier: ElixirAtIdentifier): String? {
 fun moduleAttributeCall(atOperation: AtOperation): Call? =
     (atOperation.operand()?.stripAccessExpressionAndParentheses() as? Call)
         ?.takeIf { it.functionNameElement() is ElixirIdentifier }
+
+/** The [moduleAttributeCall] of [atOperation] where it reads the attribute: `@limit(3)`, with an argument, sets it. */
+@RequiresReadLock
+fun moduleAttributeRead(atOperation: AtOperation): Call? =
+    moduleAttributeCall(atOperation)?.takeIf { it.finalArguments().isNullOrEmpty() }
 
 /** The atom value of the name [call] uses. */
 @RequiresReadLock

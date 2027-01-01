@@ -528,6 +528,25 @@ class LastCompleteHeavyTest : LegSdkHeavyTestCase() {
 
     fun testADefinitionNamedByAnAttributeIsNotFoundOnceAnotherAttributesValueWritesIt() = assertNotFoundBelow("@x (@names([:z]))")
 
+    fun testADefinitionNamedByAnAttributeIsNotFoundOnceAPipedCallPutsAValueUnderAComputedName() =
+        assertNotFoundBelow("for k <- [:names], do: __MODULE__ |> Module.put_attribute(k, :z)")
+
+    fun testADefinitionIsFoundOnceAnotherAttributeIsPut() {
+        val definitions = "  @names [:q, :r]\n  for n <- @names, do: def(unquote(n)(), do: 1)\n"
+
+        for (put in listOf("Module.put_attribute(__MODULE__, :other, %s)", "Module.put_attribute(__MODULE__, (:other), %s)", "__MODULE__ |> Module.put_attribute(:other, %s)")) {
+            val (before, after) = listOf(1, 2).map { "  ${put.format(it)}\n$definitions" }
+
+            assertEquals(put, "r/0 OWN VALID line 5 STOP", held(edited(before, after, "r/0")))
+        }
+    }
+
+    fun testADefinitionNamedByAnAttributeReadWithParenthesesIsFoundOnceAnotherIsEdited() {
+        val definitions = "  @names [:q, :r]\n  for n <- @names(), do: def(unquote(n)(), do: 1)\n"
+
+        assertEquals("r/0 OWN VALID line 5 STOP", held(edited("  @other 1\n$definitions", "  @other 2\n$definitions", "r/0")))
+    }
+
     /** What `@names` defines isn't found once [added] is between the two. */
     private fun assertNotFoundBelow(added: String) {
         val names = "  @names [:q, :r]\n"
@@ -757,6 +776,23 @@ class LastCompleteHeavyTest : LegSdkHeavyTestCase() {
 
     fun testADefinitionNamedByAnAttributeAMacroReadsIsNotFoundOnceTheAttributeIsEdited() {
         val body = "  require Fx.Defines\n  @names [:q, :r]\n  for n <- Fx.Defines.all(), do: def(unquote(n)(), do: 1)\n"
+
+        assertEquals("r/0 OWN VALID line 5 STOP", edited(body, body, "r/0"))
+        assertEquals("", held(edited(body, body.replace(":r", ":z"), "r/0")))
+    }
+
+    fun testADefinitionNamedByAnAttributeAMacroPipedIntoReadsIsNotFoundOnceTheAttributeIsEdited() {
+        val body = "  import Fx.Defines, only: [add_names: 1]\n  @names [:r]\n  for n <- [:q] |> add_names, do: def(unquote(n)(), do: 1)\n"
+
+        assertEquals("r/0 OWN VALID line 5 STOP", edited(body, body, "r/0"))
+        assertEquals("", held(edited(body, body.replace(":r", ":z"), "r/0")))
+    }
+
+    fun testADefinitionNamedByAnAttributeACapturedMacroReadsIsNotFoundOnceTheAttributeIsEdited() {
+        // `then/2` came with Elixir 1.12.
+        if (isBefore(LegManifest.environment("ELIXIR_VERSION"), "1.12.0")) return
+
+        val body = "  import Fx.Defines, only: [add_names: 1]\n  @names [:r]\n  for n <- then([:q], &add_names/1), do: def(unquote(n)(), do: 1)\n"
 
         assertEquals("r/0 OWN VALID line 5 STOP", edited(body, body, "r/0"))
         assertEquals("", held(edited(body, body.replace(":r", ":z"), "r/0")))
@@ -1527,6 +1563,7 @@ class LastCompleteHeavyTest : LegSdkHeavyTestCase() {
             "  defmacro each(do: name), do: quote(do: def(unquote(name)(), do: 1))\n" +
             "  defmacro override, do: quote(do: (defoverridable(one: 0); def(one, do: 1)))\n" +
             "  defmacro all, do: quote(do: Module.get_attribute(__MODULE__, :names))\n" +
+            "  defmacro add_names(names), do: quote(do: unquote(names) ++ Module.get_attribute(__MODULE__, :names))\n" +
             "  defmacro fields(names), do: quote(do: @fields unquote(names))\n" +
             "  defmacro names(names), do: quote(do: @names unquote(names))\n" +
             "  defmacro struct, do: quote(do: defstruct(Module.get_attribute(__MODULE__, :fields)))\nend\n"

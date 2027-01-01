@@ -48,8 +48,8 @@ class Issue1831Test : PlatformTestCase() {
     /**
      * Wraps [tag] in a `cond` block, which is load-bearing rather than decoration.
      *
-     * `UseScopeImpl.get` only consults `variableUseScope` once `Callable.isVariable` is true, and
-     * `isVariable` walks the same ancestors: from a tag at file scope it reaches the `PsiFile` and
+     * `UseScopeImpl.get` only consults `variableUseScope` for what `VariableSymbol.classify` calls a variable, which
+     * asks `Callable.isVariable`. `isVariable` walks the same ancestors: from a tag at file scope it reaches the `PsiFile` and
      * answers false, so the use scope comes back as the module-with-dependents fallback and the EEx
      * case is never reached. A stab clause is what makes it answer true, which is why a test written
      * on a bare top-level tag would pass even with the EEx case removed.

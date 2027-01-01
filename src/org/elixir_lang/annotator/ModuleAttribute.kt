@@ -25,6 +25,7 @@ import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Function.UNQUOTE_SPLICING
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.identifierName
+import org.elixir_lang.psi.impl.moduleAttributeCall
 import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.operation.*
 import org.elixir_lang.structure_view.element.CallDefinitionHead
@@ -107,10 +108,8 @@ internal class ModuleAttribute : Annotator, DumbAware {
                     }
 
                     private fun visitMaybeUsage(element: AtOperation) {
-                        element.operand()?.let { operand ->
-                            if (operand !is ElixirAccessExpression) {
-                                visitUsage(element)
-                            }
+                        if (moduleAttributeCall(element) != null) {
+                            visitUsage(element)
                         }
                     }
 

@@ -23,6 +23,7 @@ import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.headAtomValue
 import org.elixir_lang.psi.impl.quotedAtomValue
 import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.impl.written
 import org.elixir_lang.psi.impl.writtenAtomText
 import org.elixir_lang.structure_view.element.CallDefinitionHead
@@ -156,7 +157,7 @@ object Declarations {
 
     /** The list [element] is, or the list the attribute it reads holds. */
     private fun literalList(element: PsiElement): ElixirList? =
-        (attributeValue(element) ?: element).stripAccessExpression() as? ElixirList
+        (attributeValue(element) ?: element).stripAccessExpressionAndParentheses() as? ElixirList
 
     /**
      * The bindings of [list], an `EEx.function_from_*` call's binding list, read through a `|` tail that is a list or an

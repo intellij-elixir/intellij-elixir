@@ -102,6 +102,8 @@ class TemplateVariableTest : TemplateVariableTestCase() {
         assertTemplates("""<li :for={1! <- @a}>{1}</li>""", nameOf = { "item" })
     }
 
+    fun testAssignOfThatName() = assertTemplates("""<li :for={1! <- @a}>{1}{@task}</li>{@task}""")
+
     fun testBitstringGenerator() = assertTemplates(
         """<li :for={<<1!::8, 2!::8 <- @b>>}>{1}{2}</li>{0}""",
         """<%= for <<1!::8, 2!::8 <- @b>> do %>{1}{2}<% end %>{0}""",

@@ -102,6 +102,8 @@ class VariantsTest : PlatformTestCase() {
         inFunction("run", "given {:ok, vaone} do\n  va<caret>\nend") to listOf("vaone"),
         inFunction("run", "given {:ok, vaone} do\n  vaone\nend\nva<caret>") to emptyList(),
         inFunction("run(vaone)", "my_if vaone do\n  va<caret>\nend") to listOf("vaone"),
+        inFunction("run(vaone)", "with_mock HTTP, [get: &vatwo/1] do\n  va<caret>\nend\nend\n\ndefp vatwo(url) do\n  url") to
+            listOf("vaone", "vatwo"),
     )
 
     /** With no SDK, only a variable of the name would offer it. */
@@ -124,7 +126,8 @@ class VariantsTest : PlatformTestCase() {
         myFixture.addFileToProject(
             "macros.ex",
             "defmodule Macros do\n  defmacro my_if(condition, do: block), do: {condition, block}\n" +
-                "  defmacro given(pattern, do: block), do: {pattern, block}\nend\n"
+                "  defmacro given(pattern, do: block), do: {pattern, block}\n" +
+                "  defmacro with_mock(mocked, mocks, do: block), do: [mocked, mocks, block]\nend\n"
         )
         myFixture.addFileToProject("ecto_query.ex", "defmodule Ecto.Query do\n  defmacro from(expr, kw \\\\ []), do: (_ = {expr, kw}; nil)\nend\n")
 

@@ -91,6 +91,7 @@ class NoReadLockTest : PlatformTestCase() {
             .withWorkDirectory(home)
             .createProcess()
             .destroyForcibly()
+            .waitFor()
     }
 
     private fun resolveToolManagerEnvironment() {
