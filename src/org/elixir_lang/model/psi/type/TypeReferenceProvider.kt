@@ -10,11 +10,11 @@ import com.intellij.openapi.project.Project
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
-import org.elixir_lang.psi.ElixirAccessExpression
 import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
+import org.elixir_lang.psi.impl.withAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Operation
 import org.elixir_lang.psi.operation.Type as TypeOperation
 import org.elixir_lang.psi.scope.ancestorTypeSpec
@@ -71,11 +71,5 @@ internal fun isNamedTypeLabel(call: Call): Boolean {
  * such as `__MODULE__` are, so they must be excluded explicitly.
  */
 @RequiresReadLock
-private fun isQualifierOfQualifiedType(call: Call): Boolean {
-    val qualified = generateSequence(call.parent) { it.parent }
-        .takeWhile { it is ElixirAccessExpression || it is Qualified }
-        .filterIsInstance<Qualified>()
-        .firstOrNull()
-        ?: return false
-    return qualified.qualifier() === call
-}
+private fun isQualifierOfQualifiedType(call: Call): Boolean =
+    (call.withAccessExpressionAndParentheses().parent as? Qualified)?.qualifier() === call

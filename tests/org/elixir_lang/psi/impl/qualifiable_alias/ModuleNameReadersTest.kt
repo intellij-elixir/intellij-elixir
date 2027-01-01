@@ -67,6 +67,14 @@ class ModuleNameReadersTest : PlatformTestCase() {
 
     fun testAliasOfAnAliasDirectiveIsNoMember() = assertNoMember("alias Foo.Bar\n", "Foo.Bar")
 
+    fun testNameOfAQualifiedAliasInParentheses() {
+        for (alias in listOf("(Foo).Bar", "((Foo)).Bar")) assertName(alias, "Foo.Bar")
+    }
+
+    fun testMemberOfAMultiAliasInParentheses() {
+        for (member in listOf("(A)", "((A))")) assertMember("alias Foo.{$member, B.C}\n", "A", qualifier = "Foo", name = "A")
+    }
+
     private fun assertMember(source: String, alias: String, qualifier: String, name: String) {
         val member = member(source, alias)
 

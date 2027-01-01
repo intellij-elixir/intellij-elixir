@@ -49,6 +49,36 @@ class ReferencesTest : ExpanderSettingBeamLibraryTestCase() {
         )
     }
 
+    fun testAMissingFunctionOfAModuleInParenthesesDoesNotResolve() {
+        for (module in listOf("Foo", ":lists")) {
+            for (qualifier in listOf(module, "($module)", "(($module))")) {
+                for (call in listOf("$qualifier.missing()", "$qualifier.missing", "$qualifier.missing(1)")) {
+                    assertEquals(
+                        listOf("$call => $UNRESOLVED"),
+                        reports("defmodule Foo do\n  def f(a), do: a\nend\n\ndefmodule M do\n  def run, do: $call\nend\n")
+                    )
+                }
+            }
+        }
+    }
+
+    /** What a value holds isn't known where it is read. */
+    fun testAKeyOfAValueIsSilent() {
+        for (value in listOf(
+            "(a || b)", "(if a, do: b)", "(%{a: 1})", "(Foo.f a)", "(f.(x))", "(a[:b])", "(~D[2020-01-01])", "((a || b))",
+            "if a do b end", "%{a: 1}", "(a)", "(Foo.f(a))", "(@b)",
+        )) {
+            assertEquals(
+                value,
+                emptyList<String>(),
+                reports(
+                    "defmodule Foo do\n  def f(a), do: a\nend\n\n" +
+                        "defmodule M do\n  @b %{a: 1}\n  def run(a, b, f, x) do\n    {b, f, x}\n    y = $value.key\n    y\n  end\nend\n"
+                )
+            )
+        }
+    }
+
     fun testACorrectCallIsSilent() {
         assertEquals(emptyList<String>(), reports("defmodule M do\n  def f(a), do: a\n\n  def run, do: f(1)\nend\n"))
     }

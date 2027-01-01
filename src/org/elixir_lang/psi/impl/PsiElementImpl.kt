@@ -161,7 +161,7 @@ fun PsiElement.maybeModularNameToModulars(
     maxScope: PsiElement,
     useCall: Call?,
     incompleteCode: Boolean
-): Set<PsiNamedElement> = when (val strippedMaybeModuleName = stripAccessExpression()) {
+): Set<PsiNamedElement> = when (val strippedMaybeModuleName = stripAccessExpressionAndParentheses()) {
     is ElixirAtom -> strippedMaybeModuleName.maybeModularNameToModulars(incompleteCode)
     is QualifiableAlias -> strippedMaybeModuleName.maybeModularNameToModulars(maxScope)
     is Call -> strippedMaybeModuleName.maybeModularNameToModulars(useCall)

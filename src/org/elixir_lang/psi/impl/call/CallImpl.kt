@@ -304,7 +304,7 @@ fun PsiElement.rootward(): Sequence<PsiElement> = generateSequence(stripAccessEx
 /** What [qualifier]'s module is named from: `x` of `unquote(x)`, `Outer` of `Outer.Inner`, `Foo` of `Foo.{A}`; null at the root. */
 private fun towardRoot(qualifier: PsiElement): PsiElement? =
     when (qualifier) {
-        is QualifiableAlias -> qualifier.nameQualifier()?.stripAccessExpressionAndParentheses()
+        is QualifiableAlias -> qualifier.nameQualifier()
         is Call if Unquote.`is`(qualifier) -> Unquote.unquotedArgument(qualifier)?.stripAccessExpressionAndParentheses()
         else -> null
     }

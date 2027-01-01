@@ -50,7 +50,7 @@ import java.util.Objects;
 import java.util.Set;
 
 import static org.elixir_lang.psi.impl.PsiElementImplKt.siblingExpression;
-import static org.elixir_lang.psi.impl.PsiElementImplKt.stripAccessExpression;
+import static org.elixir_lang.psi.impl.PsiElementImplKt.stripAccessExpressionAndParentheses;
 
 // The rawtypes and unused paramteters are needed to confirm to the generated parser codes API.
 @SuppressWarnings({"rawtypes", "unused"})
@@ -1112,7 +1112,7 @@ public class ElixirPsiImplUtil {
     @Contract(pure = true)
     @NotNull
     public static PsiElement qualifier(@NotNull final Qualified qualified) {
-        return stripAccessExpression(qualified.getFirstChild());
+        return stripAccessExpressionAndParentheses(qualified.getFirstChild());
     }
 
     public static List<QuotableKeywordPair> quotableKeywordPairList(ElixirKeywords keywords) {

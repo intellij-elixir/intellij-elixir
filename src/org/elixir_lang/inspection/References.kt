@@ -91,25 +91,9 @@ class References : LocalInspectionTool() {
 
             private fun visitQualifiedNoArgumentsCall(qualifiedNoArgumentsCall: QualifiedNoArgumentsCall<*>) {
                 when (qualifiedNoArgumentsCall.qualifier()) {
-                    // Can't resolve keys or fields of a module attribute or assign
-                    is AtOperation,
-                        // Can't resolve key or fields of a capture
-                    is ElixirCaptureNumericOperation,
-                        // Can't resolve field or key on a parenthetical expression
-                    is ElixirParentheticalStab,
-                        // Can't resolve field directly off a struct like `%User{}.name`
-                    is ElixirStructOperation,
-                        // Can't resolve keys or fields of a variable
-                    is UnqualifiedNoArgumentsCall<*>,
-                        // Can't resolve keys or fields of a call output
-                    is UnqualifiedParenthesesCall<*>,
-                        // Can't resolve a chain of keys or fields
-                    is QualifiedNoArgumentsCall<*>,
-                        // Can't resolve a field or key coming out of an access lookup
-                    is QualifiedBracketOperation,
-                        // Can't resolve keys or fields on the output of a function call
-                    is QualifiedParenthesesCall<*> -> Unit
-                    else -> visitCall(qualifiedNoArgumentsCall)
+                    is QualifiableAlias, is ElixirAtom, is ElixirAtomKeyword -> visitCall(qualifiedNoArgumentsCall)
+                    // Can't resolve a key or field of a value
+                    else -> Unit
                 }
             }
 

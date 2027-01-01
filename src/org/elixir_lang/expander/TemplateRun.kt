@@ -237,7 +237,7 @@ internal class TemplateRun private constructor(
 
         /** The innermost qualifier of [written], or itself where it has none. */
         private tailrec fun innermost(written: PsiElement): PsiElement =
-            if (written is Qualified) innermost(written.qualifier().stripAccessExpressionAndParentheses()) else written
+            if (written is Qualified) innermost(written.qualifier()) else written
 
         /**
          * Whether [call] reaches `import` or `use`, or may reach a macro that expands to one: one [aliasStore] doesn't know,

@@ -27,7 +27,6 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.call.body
 import org.elixir_lang.psi.impl.stripAccessExpression
-import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.impl.written
 import org.elixir_lang.psi.isUnquoteSplicingArgument
 import org.elixir_lang.psi.operation.In
@@ -168,6 +167,6 @@ internal object LiveAction {
     private fun isRead(element: PsiElement): Boolean =
         Destructure.matched(element).any { term ->
             term is Qualified && term.functionName() == LIVE_ACTION && term.resolvedFinalArity() == 0 &&
-                (term.qualifier().stripAccessExpressionAndParentheses() as? Call)?.functionName() == ASSIGNS
+                (term.qualifier() as? Call)?.functionName() == ASSIGNS
         }
 }

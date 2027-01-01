@@ -1,0 +1,73 @@
+package org.elixir_lang.model.psi
+
+import org.elixir_lang.PlatformTestCase
+
+/**
+ * Elixir drops the parentheses round one expression as it parses, so each form is read the same with no, one and two
+ * pairs of them, with Run the expander off and on.
+ */
+class ParenthesizedExpressionTest : PlatformTestCase() {
+    fun testAnAliasBeforeACall() = assertReached("$LONG_NAME\ndefmodule Uses do\n  alias Long.Name, as: L\n\n  USES\nend\n", *calls("L"))
+
+    fun testAWholeModuleNameBeforeACall() = assertReached("$LONG_NAME\ndefmodule Uses do\n  USES\nend\n", *calls("Long.Name"))
+
+    fun testTheModuleItselfBeforeACall() = assertReached("defmodule Uses do\n  def «=f»(), do: 1\n\n  USES\nend\n", *calls("__MODULE__"))
+
+    fun testAnUnquotedAliasBeforeACall() = assertReached(quoted("alias Long.Name, as: L", LONG_NAME), *unquotedCalls("L"))
+
+    fun testAnUnquotedModuleItselfBeforeACall() =
+        assertReached(quoted("def «=f»(), do: 1", ""), *unquotedCalls("__MODULE__"))
+
+    fun testTheFirstAliasOfALongerName() =
+        assertReached("$LONG_NAME\ndefmodule Uses do\n  USES\nend\n", *pairs("Long").map { "$it.Name.«f»()" }.toTypedArray())
+
+    fun testAMemberOfAMultipleAliasGoesToItsModule() {
+        for (member in listOf("<caret>Abc", "(<caret>Abc)", "((<caret>Abc))")) {
+            val written = member.replace("<caret>", "")
+
+            myFixture.assertGoesTo(
+                listOf("defmodule Foo.Abc do"),
+                "defmodule Foo.Abc do\nend\n\ndefmodule Uses do\n  alias Foo.{$written, B}\nend\n",
+                "{$member",
+            )
+        }
+    }
+
+    fun testRenameKeepsTheParenthesesOfTheFirstAliasOfALongerName() {
+        for (first in pairs("Long")) {
+            myFixture.assertRenames(MarkedSource("${LONG_NAME.replace("=", "")}\ndefmodule Uses do\n  def run, do: $first.Name.«f»()\nend\n"))
+        }
+    }
+
+    /**
+     * From the `«f»` of each of [forms], the body of a function at `USES` in [source], Go To Declaration goes to the line
+     * of the `«=f»`, and the usage view lists each of them.
+     */
+    private fun assertReached(source: String, vararg forms: String) {
+        val functions = forms.mapIndexed { index, form -> "def use$index(v), do: $form" }
+        val marked = MarkedSource(source.replace("USES", functions.joinToString("\n  ")))
+        val declaration = MarkedSource(source.lines().single { "«=f»" in it }).text.trim()
+
+        myFixture.assertGoesTo(
+            listOf(declaration),
+            marked.text,
+            *functions.map { it.substringBefore("»").replace("«", "<caret>") }.toTypedArray()
+        )
+        myFixture.assertUsageView(marked)
+    }
+
+    private companion object {
+        const val LONG_NAME = "defmodule Long.Name do\n  def «=f»(), do: 1\nend\n"
+
+        fun pairs(expression: String): List<String> = listOf(expression, "($expression)", "(($expression))")
+
+        fun calls(module: String): Array<String> = pairs(module).map { "$it.«f»()" }.toTypedArray()
+
+        fun unquotedCalls(module: String): Array<String> = pairs(module).map { "unquote($it).«f»()" }.toTypedArray()
+
+        /** The functions at `USES` in the `quote` of a macro of a module with [line], after [modules], that another module calls. */
+        fun quoted(line: String, modules: String): String =
+            "$modules\ndefmodule Uses do\n  $line\n\n  defmacro m do\n    quote do\n      USES\n    end\n  end\nend\n\n" +
+                "defmodule Caller do\n  require Uses\n  Uses.m()\nend\n"
+    }
+}
