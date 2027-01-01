@@ -56,7 +56,7 @@ internal object VerifiedRoutes {
     fun reached(sigil: Sigil): Reached {
         val texts = pathTexts(sigil) ?: return Reached.Unknown
         val checked = checked(sigil, sigil.containingFile) ?: return Reached.Unknown
-        val path = checked.module.testPath(texts.map { it.text })
+        val path = checked.module.testPath(texts.map { it.text }) ?: return Reached.Unknown
         if (checked.module.isStatic(path)) return Reached.Static
         val located = checked.located() ?: return Reached.Unknown
         val result = located.result ?: return Reached.Unknown
@@ -103,7 +103,9 @@ internal object VerifiedRoutes {
         val checked = checked(sigil, original) ?: return null
         val kept = last.substring(0, last.lastIndexOf('/') + 1)
         val segment = last.substring(kept.length)
-        val typed = segments(checked.module.testPath(texts.map { it.text }).dropLast(segment.length))
+        val written = texts.map { it.text }
+        // Where a template's modules differ in prefixes, the routes are still offered, as if none had any.
+        val typed = segments((checked.module.testPath(written) ?: written.joinToString(INTERPOLATED)).dropLast(segment.length))
         val isRoot = texts.size == 1 && last.length <= 1
         val patterns = patterns(checked.located()?.result ?: return null) ?: return null
 
@@ -132,59 +134,69 @@ internal object VerifiedRoutes {
     /** The path Phoenix checks [sigil], a `~p`, by, and the router it checks it in; `null` where one isn't known. */
     @RequiresReadLock
     fun testPath(sigil: Sigil): Pair<String, String>? =
-        pathTexts(sigil)?.let { texts -> checked(sigil, sigil.containingFile)?.let { it.module.testPath(texts.map(Text::text)) to it.router } }
+        pathTexts(sigil)?.let { texts -> checked(sigil, sigil.containingFile)?.let { it.module.testPath(texts.map(Text::text))?.to(it.router) } }
 
     /**
      * What a module has Phoenix check its `~p` paths against, as its body leaves it.
      *
      * @property router what it names in `@router`, `null` where it names none or isn't known
-     * @property isKnown whether [statics] and [prefixes] are known, and the module compiled
+     * @property statics what starts a path it has Phoenix check against no route; of several modules, what each has
+     * @property prefixes how many prefixes it names, `null` where that isn't known; of several modules, what each does
+     * @property isKnown whether [statics] and [prefixes] are known, and the module compiled; of several modules, also whether
+     *   their statics are the same
      */
     class Configuration private constructor(
         val router: String?,
-        private val statics: List<String>,
-        private val prefixes: Int,
+        private val statics: Set<List<String>>,
+        private val prefixes: Set<Int?>,
         val isKnown: Boolean,
     ) {
         /** What the modules this and [other] are of share, `null` where their routers differ. */
         fun sharedWith(other: Configuration): Configuration? {
             if (router != other.router) return null
-            val isShared = statics == other.statics && prefixes == other.prefixes
 
-            return if (isShared) {
-                Configuration(router, statics, prefixes, isKnown && other.isKnown)
-            } else {
-                Configuration(router, emptyList(), 0, isKnown = false)
-            }
+            return Configuration(
+                router,
+                statics + other.statics,
+                prefixes + other.prefixes,
+                isKnown = isKnown && other.isKnown && statics == other.statics,
+            )
         }
 
-        /** The path Phoenix checks a `~p` by, whose path is [texts], with an interpolation between each two. */
-        fun testPath(texts: List<String>): String {
+        /**
+         * The path Phoenix checks a `~p` by, whose path is [texts], with an interpolation between each two; `null` where
+         * modules this is of are known to differ in how many prefixes they put before it.
+         */
+        fun testPath(texts: List<String>): String? {
             val path = texts.joinToString(INTERPOLATED)
 
-            return if (isStatic(texts.first())) path else "/$INTERPOLATED".repeat(prefixes) + path
+            return when {
+                isStatic(texts.first()) -> path
+                prefixes.filterNotNull().size > 1 -> null
+                else -> "/$INTERPOLATED".repeat(prefixes.singleOrNull() ?: 0) + path
+            }
         }
 
         /** Phoenix compares the path as `URI.encode/1` writes it with each of `statics:` as it is. */
         fun isStatic(path: String): Boolean {
             val encoded = URI_ENCODE.escape(path)
 
-            return statics.any { encoded.startsWith("/$it") }
+            return statics.all { starts -> starts.any { encoded.startsWith("/$it") } }
         }
 
         companion object {
             /** The configuration of the module [result] is of, [result] being `null` where it isn't known. */
             fun of(result: ExpansionResult?): Configuration {
-                val attributes = result?.attributes ?: return Configuration(null, emptyList(), 0, isKnown = false)
+                val attributes = result?.attributes ?: return Configuration(null, setOf(emptyList()), setOf(null), isKnown = false)
                 // Phoenix 1.7 keeps the statics alone, and has no prefixes.
                 val config = valueOf(attributes, "phoenix_verified_config") as? OtpErlangMap
                 val statics = (config?.get(STATICS) ?: valueOf(attributes, "phoenix_verified_statics")).listed { text(it) }
-                val prefixes = if (config == null) emptyList() else config.get(PATH_PREFIXES).listed { it.takeIf(::isPrefix) }
+                val prefixes = if (config == null) statics?.let { emptyList() } else config.get(PATH_PREFIXES).listed { it.takeIf(::isPrefix) }
 
                 return Configuration(
                     (valueOf(attributes, "router") as? OtpErlangAtom)?.atomValue(),
-                    statics.orEmpty(),
-                    prefixes.orEmpty().size,
+                    setOf(statics.orEmpty()),
+                    setOf(prefixes?.size),
                     isKnown = statics != null && prefixes != null && result.ended == ExpansionResult.Ended.Compiled,
                 )
             }

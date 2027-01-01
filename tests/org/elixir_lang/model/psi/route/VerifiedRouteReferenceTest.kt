@@ -88,6 +88,46 @@ class VerifiedRouteReferenceTest : RouteReferenceTestCase() {
         assertRows(expected) { routesAt("lib/go_html/page.html.heex", it) }
     }
 
+    /** Modules that compile one template and have Phoenix check its paths with different `path_prefixes:` go to no route from it. */
+    fun testAPathInATemplateOfTwoModules() {
+        goRouter() ?: return
+        val prefixed = ", path_prefixes: [{Atom, :to_string, [:en]}]"
+        val options = mapOf(
+            "prefixed" to (prefixed to prefixed),
+            "prefixes" to ("" to prefixed),
+            "statics" to ("" to ", statics: [\"images\"]"),
+            "prefixed_statics" to (prefixed to "$prefixed, statics: [\"images\"]"),
+            "shared_statics" to (", statics: [\"about\"]" to ", statics: [\"images\", \"about\"]"),
+            "nested_statics" to (", statics: [\"ab\"]" to ", statics: [\"about\"]"),
+            "unknown" to (", path_prefixes: [:en]" to prefixed),
+        )
+        for ((dir, both) in options) {
+            demoTemplate("lib/$dir/page.html.heex", "<.link href={~p\"/about\"}>x</.link>\n")
+            for ((index, given) in both.toList().withIndex()) {
+                held(
+                    demoFile(
+                        "lib/${dir}_$index.ex",
+                        "defmodule Owner.${dir.replaceFirstChar(Char::uppercase)}$index do\n  use Phoenix.Component\n" +
+                            "  use Phoenix.VerifiedRoutes, endpoint: DemoWeb.Endpoint, router: DemoWeb.GoRouter$given\n\n  embed_templates \"$dir/*\"\nend\n",
+                    ),
+                )
+            }
+        }
+        withWarmUpsInTheBackground { routesAt("lib/prefixed/page.html.heex", "~p\"/ab<caret>out\"") }
+
+        assertRows(
+            """
+            prefixed: get "/:locale/about"
+            prefixes: none
+            statics: get "/about"
+            prefixed_statics: get "/:locale/about"
+            shared_statics: none
+            nested_statics: none
+            unknown: get "/about"
+            """,
+        ) { routesAt("lib/$it/page.html.heex", "~p\"/ab<caret>out\"") }
+    }
+
     fun testPathAndUrlWithARouterGoToThatRoutersRoute() {
         goRouter() ?: return
         demoFile(
@@ -242,6 +282,7 @@ class VerifiedRouteReferenceTest : RouteReferenceTestCase() {
               put "/named/:slug", DemoWeb.PageController, :update
               get "/deep/*rest", DemoWeb.PageController, :file
               forward "/deep", Plug.Logger
+              get "/:locale/about", DemoWeb.PageController, :about
             end
             """,
         )
