@@ -315,7 +315,7 @@ Once you have your IDE of choice installed, you can [install this plugin](#insta
 
 | Feature                                     | [Rich](#ides) | [Small](#ides) | Alternative                                           |
 |---------------------------------------------|---------------|----------------|-------------------------------------------------------|
-| Project                                     | Yes           | No             | 1. Open directory<br/>2. [Setup the SDK](#small-ides) |
+| Project                                     | Yes           | New only       | 1. Open directory<br/>2. [Setup the SDK](#small-ides) |
 | Project Structure                           | Automatic     | Manual         |                                                       |
 | Project Settings                            | Yes           | No             |                                                       |
 | Module Settings                             | Yes           | No             |                                                       |
@@ -350,14 +350,15 @@ Once you have your IDE of choice installed, you can [install this plugin](#insta
 | Structure                                   | Yes           | Yes            |                                                       |
 
 ### Project
+
+#### From Existing Sources
+
 <b>
 NOTE: This feature only works in Rich IDEs as it depends on an extension point unavailable in Small IDEs.  To setup a project in a Small IDE
 
 1. Open Directory of the project
 2. [Setup the SDK](#small-ides)
 </b>
-
-#### From Existing Sources
 
 ##### Import project from external model
 If you've already created a `mix` project, you can load it as an Elixir project into the plugin.
@@ -410,8 +411,19 @@ To create a project with `mix new`:
 2. Select Elixir from the generator list on the left.
 3. Enter the project's Name and Location.
 4. (Optionally) expand **mix new Options** to set `--app`, `--module`, `--sup` or `--umbrella`.
-5. Under **Elixir SDK:**, pick an Elixir SDK from the list, which shows each with its Erlang SDK and picks none for you, or click **Add...** to add one. Create is refused until you pick one.
+5. Choose the Elixir SDKs. The Project SDK row opens on your newest working Elixir SDK, and the module's row uses it unless you pick another. If mise specifies versions for the Location and they are installed, both rows open on those instead. If no Elixir SDK is set up yet, pick a detected one or **Add Elixir SDK from disk...**. Create is refused while a row has no working SDK.
 6. Click Create.
+
+In PyCharm, RubyMine and GoLand:
+
+1. File > New Project, or New Project on the Welcome screen
+2. Select Elixir from the list on the left. It may be in the folded **Other** group.
+3. Enter the project's Location.
+4. Choose the Elixir SDK. The row opens on the one mise specifies for the Location, as **Use mise**, or else on your newest working Elixir SDK. If no Elixir SDK is set up yet, pick a detected one or **Add Elixir SDK from disk...**. Create is refused until the row has a working SDK.
+5. (Optionally) expand **mix new Options** to set `--app`, `--module`, `--sup` or `--umbrella`.
+6. Click Create. The project opens once `mix new` has succeeded.
+
+With another project open, PyCharm can also attach the new one to it, and the attached module gets the Elixir SDK you chose, or the umbrella's if it is an app of an umbrella open there.
 
 File > New > Module offers the same Elixir generator, and adds a module of the name you enter to the open project, with the Elixir SDK you pick.
 
