@@ -11,8 +11,8 @@ import java.util.concurrent.TimeUnit
 /** `mix`, run by the leg's Elixir in a subprocess that sees only the environment it is given. */
 internal object MixProcess {
     /**
-     * `mix` with [arguments] in [project], with [environment] as its whole environment and [elixirArguments] given to
-     * `elixir` ahead of `mix`. Fails unless it exits 0 within [timeoutMinutes].
+     * `mix` with [arguments] in [project], with [environment], and Mix's lock between processes off, as its whole environment
+     * and [elixirArguments] given to `elixir` ahead of `mix`. Fails unless it exits 0 within [timeoutMinutes].
      */
     fun run(
         project: File,
@@ -27,6 +27,8 @@ internal object MixProcess {
             .withWorkingDirectory(project.absoluteFile.toPath())
             .withParentEnvironmentType(GeneralCommandLine.ParentEnvironmentType.NONE)
             .withEnvironment(environment)
+            // Each run has its build folder to itself, and the lock can wait for itself for ever (elixir-lang/elixir#15765).
+            .withEnvironment("MIX_OS_CONCURRENCY_LOCK", "0")
         val result = CapturingProcessHandler(commandLine).runProcess(TimeUnit.MINUTES.toMillis(timeoutMinutes).toInt())
 
         check(!result.isTimeout) { "mix ${arguments.first()} timed out:\n${result.stdout}\n${result.stderr}" }
