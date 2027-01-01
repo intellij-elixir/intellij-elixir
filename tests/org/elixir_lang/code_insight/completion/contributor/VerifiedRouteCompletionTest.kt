@@ -12,8 +12,6 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
-import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
-import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl.SelectionAndCaretMarkupApplyPolicy.UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderWarmUp
@@ -756,12 +754,6 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         demoTemplate(path, text)
 
         return Row(NAME, marked, path = path)
-    }
-
-    /** A template at the demo's [path] holding [text], opened at a caret as it is on disk, where its owner's run read it. */
-    private fun demoTemplate(path: String, text: String) {
-        (myFixture as CodeInsightTestFixtureImpl).setSelectionAndCaretMarkupApplyPolicy(UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY)
-        demoFile(path, text)
     }
 
     /** `lib/owner.ex`'s text replaced by [text], committed and saved, as an edit in another editor leaves it. */

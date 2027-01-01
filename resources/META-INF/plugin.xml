@@ -541,6 +541,10 @@
                                      hostLanguage="Elixir"
                                      implementationClass="org.elixir_lang.model.psi.route.RouteActionReferenceProvider"
                                      targetClass="com.intellij.model.Symbol"/>
+        <psi.symbolReferenceProvider hostElementClass="org.elixir_lang.psi.Sigil"
+                                     hostLanguage="Elixir"
+                                     implementationClass="org.elixir_lang.model.psi.route.VerifiedRouteReferenceProvider"
+                                     targetClass="org.elixir_lang.model.psi.generic_server.ClauseTarget"/>
         <psi.symbolReferenceProvider hostElementClass="org.elixir_lang.psi.ElixirAtom"
                                      hostLanguage="Elixir"
                                      implementationClass="org.elixir_lang.model.psi.atom.HookAtomReferenceProvider"

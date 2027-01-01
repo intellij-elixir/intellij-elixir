@@ -14,9 +14,9 @@ import java.util.Objects
 
 /**
  * One clause of a function that an atom selects, as `handle_call(:pop, _from, state)` is for `GenServer.call(pid, :pop)`,
- * or the atom where a comparison or a pattern selects by it.
+ * or the atom where a comparison or a pattern selects by it; or the call that writes the route a `~p` path reaches.
  *
- * Neither a `SearchTarget` nor a `RenameTarget`, so Ctrl+Click reaches the clause without Find Usages or Rename.
+ * Neither a `SearchTarget` nor a `RenameTarget`, so Ctrl+Click reaches it without Find Usages or Rename.
  * Equal by `(file, range)`, so a clause found twice is one target.
  */
 @Suppress("UnstableApiUsage")

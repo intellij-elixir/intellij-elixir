@@ -228,6 +228,12 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
         return PsiManager.getInstance(project).findFile(file)!!
     }
 
+    /** A template at the demo's [path] holding [text], opened at a caret as it is on disk, where its owner's run read it. */
+    protected fun demoTemplate(path: String, text: String) {
+        (myFixture as CodeInsightTestFixtureImpl).setSelectionAndCaretMarkupApplyPolicy(UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY)
+        demoFile(path, text)
+    }
+
     /** The test's file at [path], else the demo's. */
     protected fun file(path: String): VirtualFile = myFixture.tempDirFixture.getFile(path) ?: demoRoot().findFileByRelativePath(path)!!
 
