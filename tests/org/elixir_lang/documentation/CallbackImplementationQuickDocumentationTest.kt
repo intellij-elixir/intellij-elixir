@@ -117,7 +117,7 @@ class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase(
 
         assertHidden(documentation, "<code>@impl</code>")
         assertNoStandIn(documentation, "@callback fetch(term)")
-        assertListedAs(documentation, unlinked("B.fetch/1"))
+        assertListedAs(documentation, unlinkedCallback("B.fetch/1"))
     }
 
     fun testAHiddenCallbackIsPassedOverWithTheExpanderOn() = withTheExpanderOn(::testAHiddenCallbackIsPassedOver)
@@ -146,7 +146,7 @@ class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase(
         )
 
         assertStandsIn(documentation, "M.fetch/1", "Shows", "@callback fetch(term) :: term", "Fetches.")
-        assertListedAs(documentation, unlinked("Hides.fetch/1"), linked("Shows.fetch/1"))
+        assertListedAs(documentation, unlinkedCallback("Hides.fetch/1"), linkedCallback("Shows.fetch/1"))
     }
 
     fun testAHiddenCallbackIsPassedOverForAnotherBehavioursWithTheExpanderOn() =
@@ -857,6 +857,53 @@ class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase(
             listOf("A", "B").joinToString("") { "defmodule $it.Impl do\n  ${target(it)}\nend\n\ndefmodule $it do\n  use Gen\nend\n\n" } +
             "defmodule User do\n  def u, do: $call\nend\n"
 
+    /** Expanded, the head defines `f/3` alone, though it is written as one argument or more. */
+    fun testAHeadWithASplicedListImplementsTheCallbackOfItsOwnArityWithTheExpanderOn() = withTheExpanderOn {
+        val documentation = documentationOf(
+            implementing(
+                "args = [1, 2]\n  def f<caret>(a, unquote_splicing(args)), do: a",
+                "@doc \"One.\"\n  @callback f(term) :: term\n  @doc \"Three.\"\n  @callback f(term, term, term) :: term"
+            )
+        )
+
+        assertStandsIn(documentation, "M.f/3", "B", "@callback f(term, term, term) :: term", "Three.")
+        assertListed(documentation, "B.f/3")
+    }
+
+    // A `defdelegate` with a list of heads
+
+    /** Elixir defines a function for each head of the list, each an implementation of its own callback. */
+    fun testADelegationOfAListOfHeadsShowsItsCallbacksDocsWithTheExpanderOn() = withTheExpanderOn {
+        val documentation = documentationOf(delegating("@impl true\n  defdelegate [f<caret>etch(k)], to: Impl", FETCH, "def fetch(k), do: k"))
+
+        assertStandsIn(documentation, "M.fetch/1", "B", "@callback fetch(term) :: term", "Fetches.")
+        assertListed(documentation, "B.fetch/1")
+    }
+
+    fun testACallOfADelegationOfAListOfHeadsShowsItsCallbacksDocsWithTheExpanderOn() = withTheExpanderOn {
+        val documentation = documentationOf(
+            delegating("@impl true\n  defdelegate [fetch(k)], to: Impl", FETCH, "def fetch(k), do: k") +
+                "\ndefmodule User do\n  def f, do: M.f<caret>etch(1)\nend\n"
+        )
+
+        assertStandsIn(documentation, "M.fetch/1", "B", "@callback fetch(term) :: term", "Fetches.")
+        assertListed(documentation, "B.fetch/1")
+    }
+
+    fun testEachHeadOfADelegationsListNamesItsOwnCallbackWithTheExpanderOn() = withTheExpanderOn {
+        val callbacks = "$FETCH\n  @doc \"Stops.\"\n  @callback stop(term) :: term"
+        val target = "def fetch(k), do: k\n  def stop(s), do: s"
+        val fetch = documentationOf(delegating("@impl true\n  defdelegate [f<caret>etch(k), stop(s)], to: Impl", callbacks, target))
+        val stop = documentationOf(delegating("@impl true\n  defdelegate [fetch(k), st<caret>op(s)], to: Impl", callbacks, target))
+
+        assertStandsIn(fetch, "M.fetch/1", "B", "@callback fetch(term) :: term", "Fetches.")
+        assertListed(fetch, "B.fetch/1")
+        assertFalse("Expected no docs of stop/1's callback, got: $fetch", "Stops." in fetch)
+        assertStandsIn(stop, "M.stop/1", "B", "@callback stop(term) :: term", "Stops.")
+        assertListed(stop, "B.stop/1")
+        assertFalse("Expected no docs of fetch/1's callback, got: $stop", "Fetches." in stop)
+    }
+
     private fun documentationOf(code: String): String = quickDocumentationIn("callback_implementation.ex", code)
 
     /** The documentation of the module attribute whose text starts with [start], in the file configured. */
@@ -911,26 +958,13 @@ class CallbackImplementationQuickDocumentationTest : QuickDocumentationTestCase(
     }
 
     /** "Behaviors Implemented" lists exactly [callbacks], in order, each once; with none it isn't shown. */
-    private fun assertListed(documentation: String, vararg callbacks: String) = assertListedAs(documentation, *callbacks.map(::linked).toTypedArray())
+    private fun assertListed(documentation: String, vararg callbacks: String) = assertListedAs(documentation, *callbacks.map(::linkedCallback).toTypedArray())
 
     /** "Behaviors Implemented" lists exactly [items], in order; with none it isn't shown. */
-    private fun assertListedAs(documentation: String, vararg items: String) {
-        val listed = Regex("<li>(.*?)</li>")
-            .findAll(documentation.substringAfter(SECTION, missingDelimiterValue = ""))
-            .map { it.groupValues[1] }
-            .toList()
-
-        assertEquals("Expected these callbacks listed, got: $documentation", items.toList(), listed)
-        assertEquals("Expected the section only where a callback is listed, got: $documentation", items.isNotEmpty(), SECTION in documentation)
-    }
-
-    private fun linked(callback: String): String = "<a href=\"psi_element://c:$callback\">${unlinked(callback)}</a>"
-
-    private fun unlinked(callback: String): String = "<code>$callback</code>"
+    private fun assertListedAs(documentation: String, vararg items: String) = assertCallbacksListed(documentation, *items)
 
     private companion object {
         const val NOT_PUBLIC = "Not part of the public API"
-        const val SECTION = "Behaviors Implemented"
         const val DELEGATES_TO = "Delegates to <a href=\"psi_element://Impl.fetch/1\">"
         const val FETCH = "@doc \"Fetches.\"\n  @callback fetch(term) :: term"
 

@@ -59,7 +59,18 @@ sealed class ModuleExports {
          * @property callbacks what `behaviour_info(:callbacks)` returns, where a macro callback is `MACRO-<name>` with
          *   one more than its arity
          */
-        data class Callbacks(val callbacks: List<NameArity>) : Behaviour()
+        data class Callbacks(val callbacks: List<NameArity>) : Behaviour() {
+            /** Each of [callbacks] as its `@callback` or `@macrocallback` declares it. */
+            val declared: List<Callback>
+                get() = callbacks.map { listed ->
+                    val macro = macroOf(listed)
+
+                    Callback(macro ?: listed, macro != null)
+                }
+        }
+
+        /** A callback [nameArity], a `@macrocallback` where [macro]. */
+        data class Callback(val nameArity: NameArity, val macro: Boolean)
 
         /** The module may export `behaviour_info/1`, but what it answers can't be read. */
         data object Unreadable : Behaviour()
@@ -92,7 +103,7 @@ sealed class ModuleExports {
         fun macroExport(macro: NameArity): NameArity = NameArity(MACRO_EXPORT_PREFIX + macro.name, macro.arity + 1)
 
         /** The macro [export] is the [macroExport] of, or `null` where it is a function's. */
-        fun macroOf(export: NameArity): NameArity? =
+        private fun macroOf(export: NameArity): NameArity? =
             if (export.name.startsWith(MACRO_EXPORT_PREFIX)) {
                 NameArity(export.name.removePrefix(MACRO_EXPORT_PREFIX), export.arity - 1)
             } else {

@@ -1,5 +1,9 @@
 package org.elixir_lang.expander
 
+import com.ericsson.otp.erlang.OtpErlangAtom
+import com.ericsson.otp.erlang.OtpErlangObject
+import org.elixir_lang.beam.chunk.from as keyword
+import org.elixir_lang.beam.chunk.keyword.Entry
 import org.elixir_lang.language_level.ElixirLanguageFeature
 import org.elixir_lang.language_level.ElixirLanguageFeature.DEFIMPL_CHECKED_BY_IMPL_BANG
 import org.elixir_lang.language_level.ElixirLanguageFeature.DEFIMPL_EXPANDS_PROTOCOL
@@ -52,6 +56,15 @@ private const val IMPLEMENTATION_BEFORE_METADATA = "protocol_impl"
 /** The attribute `defimpl` keeps its protocol and type in. */
 internal fun implementationAttribute(level: ElixirLanguageLevel): String =
     if (PROTOCOL_METADATA_ATTRIBUTES.isSufficient(level)) IMPLEMENTATION else IMPLEMENTATION_BEFORE_METADATA
+
+/** The protocol, an atom, that [implementation], what a `defimpl` keeps in its [implementationAttribute], names. */
+internal fun implementedProtocol(implementation: OtpErlangObject): String? =
+    (keyword(implementation)?.firstOrNull { it.key.atomValue() == "protocol" }?.value as? OtpErlangAtom)?.atomValue()
+
+/** The protocol the `defimpl` that persists [attributes] implements, whichever Elixir compiled it; `null` where they are no `defimpl`'s. */
+internal fun implementedProtocol(attributes: List<Entry>): String? =
+    attributes.filter { it.key.atomValue().let { name -> name == IMPLEMENTATION || name == IMPLEMENTATION_BEFORE_METADATA } }
+        .firstNotNullOfOrNull { implementedProtocol(it.value) }
 
 /** `Kernel.@/1` of a call to the attribute [name], as a `quote` in `Protocol` writes it. */
 private fun Nodes.at(name: String, vararg args: ElixirAst): ElixirAst =

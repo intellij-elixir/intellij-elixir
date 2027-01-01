@@ -1,5 +1,6 @@
 package org.elixir_lang.documentation
 
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.ElixirFileType
 import org.elixir_lang.expander.TypeQualifierShapes.QUOTE_WITH_OPTIONS
@@ -7,8 +8,8 @@ import org.elixir_lang.expander.TypeQualifierShapes.using
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 
 /**
- * Following a `c:Module.name/arity` link in rendered documentation shows the callback's `@doc`, for
- * `@macrocallback` as well as `@callback`.
+ * A callback's documentation, `@macrocallback`'s as well as `@callback`'s: at its own name, and where a
+ * `c:Module.name/arity` link in rendered documentation is followed.
  */
 class CallbackQuickDocumentationTest : QuickDocumentationTestCase() {
     fun testCallbackLinkShowsAtDoc() {
@@ -92,5 +93,53 @@ class CallbackQuickDocumentationTest : QuickDocumentationTestCase() {
             "Expected the @doc body in the documentation, got: $documentation",
             documentation!!.contains("Handles one message.")
         )
+    }
+
+    fun testACallbacksOwnNameShowsItsClausesAndDoc() = assertOwnNameShowsItsClausesAndDoc("callback")
+
+    fun testACallbacksOwnNameShowsItsClausesAndDocWithTheExpanderOn() = withTheExpanderOn(::testACallbacksOwnNameShowsItsClausesAndDoc)
+
+    fun testAMacroCallbacksOwnNameShowsItsClausesAndDoc() = assertOwnNameShowsItsClausesAndDoc("macrocallback")
+
+    fun testAMacroCallbacksOwnNameShowsItsClausesAndDocWithTheExpanderOn() = withTheExpanderOn(::testAMacroCallbacksOwnNameShowsItsClausesAndDoc)
+
+    fun testAHiddenCallbacksOwnNameShowsNothing() =
+        assertEquals("", documentationAt("@doc false\n  @callback handle(atom) :: :ok", "handle"))
+
+    fun testAHiddenCallbacksOwnNameShowsNothingWithTheExpanderOn() = withTheExpanderOn(::testAHiddenCallbacksOwnNameShowsNothing)
+
+    fun testAnOperatorCallbacksOwnNameShowsItsHeadAndDoc() =
+        assertShows(documentationAt("@doc \"Adds.\"\n  @callback term + term :: term", "+"), "@callback term + term :: term", "Adds.")
+
+    fun testAnOperatorCallbacksOwnNameShowsItsHeadAndDocWithTheExpanderOn() = withTheExpanderOn(::testAnOperatorCallbacksOwnNameShowsItsHeadAndDoc)
+
+    fun testACallbackNamedByAnUnquotedAtomShowsItsHeadAndDoc() =
+        assertShows(
+            documentationAt("@doc \"Odd.\"\n  @callback unquote(:\"odd name\")(term) :: term", "odd name"),
+            "@callback unquote(:\"odd name\")(term) :: term",
+            "Odd.",
+        )
+
+    fun testACallbackNamedByAnUnquotedAtomShowsItsHeadAndDocWithTheExpanderOn() =
+        withTheExpanderOn(::testACallbackNamedByAnUnquotedAtomShowsItsHeadAndDoc)
+
+    /** At either clause's name, both clauses' heads and the first's `@doc`. */
+    private fun assertOwnNameShowsItsClausesAndDoc(attributeName: String) {
+        val clauses = listOf("@$attributeName handle(atom) :: :ok", "@$attributeName handle(integer) :: :ok")
+        val body = "@doc \"Handles one message.\"\n  ${clauses.joinToString("\n  ")}"
+
+        for (mention in listOf("handle(atom)", "handle(integer)")) {
+            assertShows(documentationAt(body, mention), *clauses.toTypedArray(), "Handles one message.")
+        }
+    }
+
+    /** The documentation at the start of the first [mention] in a behaviour whose body is [body]. */
+    private fun documentationAt(body: String, mention: String): String =
+        quickDocumentationIn("behaviour.ex", "defmodule Behaviour do\n  ${body.replaceFirst(mention, "<caret>$mention")}\nend\n")
+
+    private fun assertShows(documentation: String, vararg texts: String) {
+        val shown = StringUtil.unescapeXmlEntities(documentation)
+
+        for (text in texts) assertTrue("Expected `$text`, got: $documentation", text in shown)
     }
 }

@@ -65,7 +65,6 @@ import org.elixir_lang.declaration.Visible
 import org.elixir_lang.declaration.WrittenName
 import org.elixir_lang.declaration.importedArities
 import org.elixir_lang.declaration.admits
-import org.elixir_lang.declaration.declaresEntry
 import org.elixir_lang.declaration.atWritten
 import org.elixir_lang.declaration.atHeldArities
 import org.elixir_lang.declaration.heldArities
@@ -91,6 +90,8 @@ import org.elixir_lang.lowering.Lowering
 import org.elixir_lang.mix.TestFinder
 import org.elixir_lang.model.psi.config.KeyAtom
 import org.elixir_lang.model.psi.config.Keys
+import org.elixir_lang.model.psi.callback.BehaviourCallbacks
+import org.elixir_lang.model.psi.callback.CallbackImplementation
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.type.TypeBuiltins
 import org.elixir_lang.psi.Alias
@@ -264,12 +265,29 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             val found = inModule(at, module, use.name, use.arity, imports = !remote, emptySet(), remote, located)
 
             withIndexed(at, module, found, use.name, use.arity, remote, located = located, ownModule = { !remote }, everyClause = true) +
-                callbacks(at, located, module, use.name).map { heldOnly(it, use.name, use.arity, remote) }
+                linkedCallbacks(at, located, module, use.name, found.map(Reached::defined)).map { heldOnly(it, use.name, use.arity, remote) }
         }
         // A last complete run answers for a body this run never entered.
         if (located.values.any { (it as? ProjectModules.Located.Source)?.lastComplete == true }) return read
 
         return read + unfinishedBody(at, use, remote)
+    }
+
+    /**
+     * The [callbacks] of [name] that a `@callback` declares, with an [Uncertain.MODULE] gap for one only a `.beam` lists,
+     * unless one of [found], what the link names beside them, is written for it, as a protocol's `def` is.
+     */
+    private fun linkedCallbacks(at: At, located: ProjectModules.Located, module: String, name: String, found: List<Defined>): List<Defined> {
+        val (listed, written) = callbacks(at, located, module, name).partition { it.declaration.declared is Declared.Compiled }
+        val inSource = found.map(Defined::declaration).filter { it.declared is Declared.Source }
+        val placed = listed.map(Defined::declaration).all { callback ->
+            val entry = callback.identity()
+
+            entry != null && inSource.any { it.writesEntry(entry, callback.capabilities.compileTime, public = true) }
+        }
+        if (!placed) at.gap(Uncertain.MODULE)
+
+        return written
     }
 
     /**
@@ -312,31 +330,15 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         }
 
     /**
-     * The `@callback`s and `@macrocallback`s of [name], or of every name where it is `null`, that the source attached
-     * to [located] writes for [module], each declared at its `@callback`, and kept only where the `.beam`'s
-     * `behaviour_info(:callbacks)` lists it, so a module that is no behaviour has none; with no source attached, a
-     * [Uncertain.MODULE] gap, as the `.beam`'s aren't read.
+     * The callbacks [BehaviourCallbacks] gives of [name], or of every name where it is `null`, for [module], which
+     * [located]'s `.beam` holds; an [Uncertain.MODULE] gap where they aren't known.
      */
     private fun callbacks(at: At, located: ProjectModules.Located.Compiled, module: String, name: String?): List<Defined> {
-        val source = located.source ?: return at.gap(Uncertain.MODULE)
         val indexName = Module.indexName(module)
-        val compiledWith = when (val behaviour = (located.exports as? ModuleExports.Present)?.behaviour) {
-            ModuleExports.Behaviour.None -> emptyList()
-            is ModuleExports.Behaviour.Callbacks -> behaviour.callbacks
-            ModuleExports.Behaviour.Unreadable, null -> null
-        }
-        if (compiledWith?.isEmpty() == true) return emptyList()
 
-        return NameIndex.callbacks(source, indexName).named(name)
-            .filter { head ->
-                compiledWith == null || compiledWith.any { listed ->
-                    // `behaviour_info(:callbacks)` lists a macro callback as its `MACRO-` export.
-                    val macro = ModuleExports.macroOf(listed)
-
-                    head.declaration.declaresEntry(macro ?: listed, macro != null)
-                }
-            }
-            .map { head -> Defined(head.declaration, head.call, head.call, indexName, null) }
+        return BehaviourCallbacks.of(located, module, name) { compiledModule(at, located, module) }
+            ?.map { Defined(it.declaration, it.element, it.element, indexName, null) }
+            ?: at.gap(Uncertain.MODULE)
     }
 
     /**
@@ -1199,8 +1201,11 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val at = at(call, basis, readsEnv = true) ?: return emptyList()
         val ofForm = { defined: Defined -> defined.declaration.capabilities == capabilities }
         val (injected, written) = ownDefined(at, null).filter { it.element != call }.partition(Defined::injected)
-        val callbacks = behaviours(at).flatMap { behaviour -> callbacks(at, at.locate(behaviour), behaviour, null) }
-            .filter(ofForm)
+        val macros = CallbackImplementation.implementsMacros(capabilities)
+        // A private form implements none, and locating a behaviour may expand its file.
+        val callbacks = (if (macros == null) emptyList() else behaviours(at))
+            .flatMap { behaviour -> callbacks(at, at.locate(behaviour), behaviour, null) }
+            .filter { it.declaration.capabilities.compileTime == macros }
             .filter { callback ->
                 val arity = (callback.declaration.arity as? ArityKnowledge.Exact)?.arity
 
@@ -2932,16 +2937,23 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * The doc [result]'s expansion recorded for [nameArity], as Elixir's `compile_doc` took it, `null` where none is
-     * known: a doc written `false`, or none under a name that starts with an underscore, is hidden, as `Code.fetch_docs`
-     * gives `:hidden` for both.
+     * known: `Code.fetch_docs` gives `:hidden` for a doc written `false`, and for none under an `@impl` or a name that
+     * starts with an underscore.
      */
-    private fun recordedDoc(result: ExpansionResult, nameArity: NameArity): RecordedDoc? =
-        when (val doc = (result.attributes.definitions[nameArity]?.doc as? AttributeValue.Known)?.term) {
+    private fun recordedDoc(result: ExpansionResult, nameArity: NameArity): RecordedDoc? {
+        val attributes = result.attributes.definitions[nameArity] ?: return null
+
+        return when (val doc = (attributes.doc as? AttributeValue.Known)?.term) {
             is Term.Binary -> doc.bytes?.let { RecordedDoc.Text(String(it, Charsets.UTF_8)) }
-            FALSE -> RecordedDoc.Hidden
-            NIL -> RecordedDoc.Hidden.takeIf { nameArity.name.startsWith("_") }
+            FALSE -> if (attributes.hiddenByImpl) RecordedDoc.HiddenByImpl else RecordedDoc.Hidden
+            NIL -> if (nameArity.name.startsWith("_")) {
+                RecordedDoc.HiddenByName(implFalse = attributes.impls.any { (it.value as? AttributeValue.Known)?.term == FALSE })
+            } else {
+                null
+            }
             else -> null
         }
+    }
 
     /** No definition, for one Elixir's table holds that has no element: an [Uncertain.UNPLACED] gap. */
     private fun unplaced(at: At): Defined? {
@@ -3204,7 +3216,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /** The `@behaviour`s of each module [definition] is compiled into, else those written around [definition]. */
     @RequiresReadLock
-    override fun behaviours(definition: Call): List<Behaviour> = compiledBehaviours(definition) ?: super.behaviours(definition)
+    override fun behaviours(definition: PsiElement): List<Behaviour> =
+        (definition as? Call)?.let(::compiledBehaviours) ?: super.behaviours(definition)
 
     /**
      * [implementedBehaviours] of the module [definition] is in, of each module it defines where it is a module's own call,
@@ -3245,9 +3258,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         if (!ranToItsEnd(result)) return null
         val behaviours = behaviours(result) ?: return null
         val implemented = result.attributes.final[implementationAttribute(level)]
-        val protocol = implemented?.let {
-            (it as? AttributeValue.Known)?.term?.keyfind("protocol") as? Term.Atom ?: return null
-        }?.name
+        val protocol = implemented?.let { it.otp()?.let(::implementedProtocol) ?: return null }
 
         return behaviours.filter { it != protocol }.map { Behaviour(Module.indexName(it), from) }.asReversed()
     }

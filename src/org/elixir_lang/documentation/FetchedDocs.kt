@@ -8,7 +8,6 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.Doc
 import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.MarkdownByLanguage
-import org.elixir_lang.code_insight.definition
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Form
@@ -18,10 +17,10 @@ import org.elixir_lang.declaration.StructField
 import org.elixir_lang.declaration.placingCall
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.lowering.AtomName
+import org.elixir_lang.model.psi.callback.BehaviourCallbacks
 import org.elixir_lang.model.psi.callback.Callback
 import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
-import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirAtomKeyword
@@ -44,13 +43,24 @@ import org.elixir_lang.structure_view.element.Type as TypeElement
 
 /**
  * What hides a function or macro from its module's docs, where Quick Documentation can say: [because] is the reason the
- * line it shows gives, as HTML, `null` where nothing but the doc Elixir recorded says it.
+ * line it shows gives, as HTML, `null` where nothing but the doc Elixir recorded says it, and [wantsDoc] whether an
+ * `@doc` would show it, so that a callback's docs may stand in.
  */
-enum class Hiding(val because: String?) {
+enum class Hiding(val because: String?, val wantsDoc: Boolean = false) {
     DOC_FALSE("<code>@doc false</code>"),
-    IMPL("a callback implementation (<code>@impl</code>) with no <code>@doc</code>"),
-    UNDERSCORE("its name starts with an underscore and it has no <code>@doc</code>"),
-    UNSTATED(null)
+    IMPL("a callback implementation (<code>@impl</code>) with no <code>@doc</code>", wantsDoc = true),
+    UNDERSCORE("its name starts with an underscore and it has no <code>@doc</code>", wantsDoc = true),
+    UNSTATED(null);
+
+    companion object {
+        /** What hides the function [name] for having no doc, `null` where nothing does: an `@impl`, where it is [implemented], else its name. */
+        fun ofUndocumented(name: String, implemented: Boolean): Hiding? =
+            when {
+                implemented -> IMPL
+                name.startsWith("_") -> UNDERSCORE
+                else -> null
+            }
+    }
 }
 
 /** What the documentation of one declaration holds; [module] is `null` where the module is not known, as in a `quote`. */
@@ -110,25 +120,24 @@ sealed class FetchedDocs(open val module: String?) {
         }
     }
 
-    /** Every function of one name in a module, ascending by arity: an [Entry] each, as default arguments cover several arities of one. */
-    data class Arities(override val module: String?, val entries: List<Entry>) : FetchedDocs(module) {
+    /**
+     * Every function of one name in a module, ascending by arity: an [Entry] each, as default arguments cover several
+     * arities of one. [own] is the place in [entries] of the function the documented declaration defines, where it is known.
+     */
+    data class Arities(override val module: String?, val entries: List<Entry>, val own: Int? = null) : FetchedDocs(module) {
         /**
-         * One function's documentation, from the module's [otherCopy]th other copy where the module has several. Another
+         * One function's documentation, from the module's [otherCopy]th other copy where the module has several. [full] is
+         * the arity that keys the function, the least it takes where that isn't known. Another
          * function's arity can lie between two of its [arities]. [declaredBy] is what declares it: its definitions, or the
          * `.beam` whose `Docs` chunk records it.
          */
         data class Entry(
+            val full: Int,
             val arities: List<ArityInterval>,
             val documentation: FunctionOrMacroDocumentation,
             val declaredBy: Set<PsiElement>,
             val otherCopy: Int = 0,
         ) {
-            /** The arity that keys the function. */
-            val full: Int get() = arities.maxOf { it.definition().first }
-
-            /** Names this entry in a link to it. */
-            val id: String get() = "arity-$full" + if (otherCopy == 0) "" else "-copy-$otherCopy"
-
             /** Whether the function can be called with [arity] arguments. */
             fun covers(arity: Int): Boolean = arities.any { arity in it }
         }
@@ -136,8 +145,22 @@ sealed class FetchedDocs(open val module: String?) {
         /** Whether there are several entries, so each is linked to its own anchor. */
         val linked: Boolean get() = entries.size > 1
 
+        /** What names each of [entries] in a link to it, by place: two may be keyed by one arity. */
+        val ids: List<String> by lazy(LazyThreadSafetyMode.NONE) {
+            val named = HashMap<Int, Int>()
+
+            entries.map { entry ->
+                val place = named.merge(entry.full, 1, Int::plus)
+
+                if (place == 1) "arity-${entry.full}" else "arity-${entry.full}-$place"
+            }
+        }
+
         /** The entry for the function used at [arity], if there is one. */
-        fun entryAt(arity: Int): Entry? = entries.firstOrNull { it.covers(arity) }
+        fun entryAt(arity: Int): Entry? = placeOf(arity)?.let(entries::get)
+
+        /** The place in [entries] of the function used at [arity], if it is there. */
+        fun placeOf(arity: Int): Int? = entries.indexOfFirst { it.covers(arity) }.takeIf { it >= 0 }
 
         companion object {
             /**
@@ -225,8 +248,8 @@ internal fun writesDoc(delegation: Found): Boolean {
 
     return when (recorded) {
         is RecordedDoc.Text -> placing.writesDoc
-        // Elixir also hides one with no doc that `@impl` marks, or whose name starts with an underscore.
         RecordedDoc.Hidden -> placing.hidesDoc
+        RecordedDoc.HiddenByImpl, is RecordedDoc.HiddenByName -> false
     }
 }
 
@@ -366,10 +389,11 @@ internal fun callbackClauses(attribute: AtUnqualifiedNoParenthesesCall<*>): List
     val declared = Callback.fromModuleAttribute(attribute).ifEmpty { return listOf(attribute) }
 
     return enclosingModularMacroCall(attribute)
-        ?.let(CallDefinitionClause::modularChildCalls)
+        ?.let(BehaviourCallbacks::written)
         .orEmpty()
-        .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
-        .filter { Callback.fromModuleAttribute(it) == declared && !inDifferentBranches(it, attribute) }
+        .filter { it.callbacks == declared }
+        .mapNotNull { it.attribute }
+        .filterNot { inDifferentBranches(it, attribute) }
         .ifEmpty { listOf(attribute) }
 }
 

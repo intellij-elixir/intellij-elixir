@@ -187,7 +187,7 @@ private fun builder(visible: Visible, element: PsiElement): LookupElementBuilder
     // A placed head is a clause of its function, whose signature its clauses give.
     val placed = head?.placed == true
     val form = if (placed) Form.CLAUSE else when (val declared = visible.declaration?.declared) {
-        is Declared.Compiled -> Form.CLAUSE
+        is Declared.Compiled -> if (declared.contract) Form.CALLBACK else Form.CLAUSE
         is Declared.Source -> declared.form
         null -> (visible.element as? Call)?.let(DeclaringForm::syntacticForm)
     } ?: return null

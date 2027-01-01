@@ -8,6 +8,7 @@ import org.elixir_lang.code_insight.assertShowUsagesChosenAtCaret
 import org.elixir_lang.code_insight.enclosingCallAtCaret
 import org.elixir_lang.code_insight.psiUsagesAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
+import org.elixir_lang.declaration.legSdkWhenTheExpanderIsOn
 import org.elixir_lang.model.psi.FunctionArityKeywordPair
 import org.elixir_lang.model.psi.function.FunctionArityKeywordPairReference
 import org.elixir_lang.psi.DefinitionDeclaration
@@ -239,6 +240,49 @@ class DefoverridableKeyCallbackTest : PlatformTestCase() {
         val text = myFixture.file.text
         assertTrue(text, text.contains("defdelegate fresh(socket), to: Ids"))
         assertTrue(text, text.contains("def fresh(socket), do: socket"))
+    }
+
+    /** Go To and Rename don't read a list's heads, so the key names nothing there and a callback's rename leaves both. */
+    fun testKeyOfAHeadInADelegationsListNamesNothing() {
+        configureDelegationOfAList()
+        caretOn("fetch: 1", "fetch")
+
+        assertEquals(emptyList<String>(), keyCallbacks())
+    }
+
+    fun testRenamingACallbackLeavesTheKeyOfAHeadInADelegationsList() {
+        configureDelegationOfAList()
+        caretOn("@callback fetch", "fetch")
+        myFixture.renameTargetAtCaret("load")
+
+        val text = myFixture.file.text
+        assertTrue(text, text.contains("@callback load(term) :: term"))
+        assertTrue(text, text.contains("defdelegate [fetch(k), stop(s)], to: Impl\n  defoverridable fetch: 1"))
+    }
+
+    private fun configureDelegationOfAList() {
+        legSdkWhenTheExpanderIsOn(module, testRootDisposable)
+        myFixture.configureByText(
+            "listed.ex",
+            """
+            defmodule B do
+              @callback fetch(term) :: term
+              @callback stop(term) :: term
+            end
+
+            defmodule Impl do
+              def fetch(k), do: k
+              def stop(s), do: s
+            end
+
+            defmodule M do
+              @behaviour B
+
+              defdelegate [fetch(k), stop(s)], to: Impl
+              defoverridable fetch: 1
+            end
+            """.trimIndent()
+        )
     }
 
     fun testCtrlClickOnADelegationHeadShowsItsUsages() {

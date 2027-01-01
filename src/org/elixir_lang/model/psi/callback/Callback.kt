@@ -18,6 +18,7 @@ import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import java.util.*
+import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.structure_view.element.Callback as CallbackElement
@@ -118,8 +119,14 @@ class Callback(
         @RequiresReadLock
         fun fromModuleAttribute(attr: AtUnqualifiedNoParenthesesCall<*>): List<Callback> {
             if (!CallbackElement.`is`(attr)) return emptyList()
-            val nameArity = Declarations.first(Form.CALLBACK, attr, ResolveState.initial())?.nameArityInterval()
-                ?: return emptyList()
+
+            return Declarations.first(Form.CALLBACK, attr, ResolveState.initial())?.let { fromModuleAttribute(attr, it) }.orEmpty()
+        }
+
+        /** As [fromModuleAttribute], for [attr], a `@callback` or `@macrocallback`, whose [declaration] is in hand. */
+        @RequiresReadLock
+        internal fun fromModuleAttribute(attr: AtUnqualifiedNoParenthesesCall<*>, declaration: Declaration): List<Callback> {
+            val nameArity = declaration.nameArityInterval() ?: return emptyList()
             val nameRange = CallbackElement.nameIdentifier(attr)?.let(UseSymbols::nameRange) ?: return emptyList()
             val modular = org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall(attr) ?: return emptyList()
             val moduleName = CanonicallyNamedImpl.identityOrName(modular) ?: return emptyList()

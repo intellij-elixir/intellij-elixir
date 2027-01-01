@@ -1,14 +1,18 @@
 package org.elixir_lang.code_insight.completion
 
 import com.intellij.openapi.application.ReadAction
+import org.elixir_lang.beam.BeamBytes
 import org.elixir_lang.declaration.ExpanderSettingTestCase
+import org.elixir_lang.documentation.CompiledBuild
+import org.elixir_lang.documentation.addCompiledLibrary
 import org.elixir_lang.expander.attachSdkSources
+import org.elixir_lang.model.psi.callback.BeamOnly
 
 /**
  * What basic completion offers at the name of a `def`, `defp`, `defmacro` or `defmacrop` being written in a module: the
  * module's own definitions of that form, and where the form is `def` or `defmacro`, the callbacks, or macro callbacks,
- * of its `@behaviour`s that no clause written in the module defines, each name inserted alone. A behaviour the SDK
- * holds as a `.beam` gives its callbacks from the source attached to it, and none where none is. The expander keeps the
+ * of its `@behaviour`s that no clause written in the module defines, each name inserted alone. A behaviour held as a
+ * `.beam` gives the callbacks the `.beam` lists, each as its attached source writes it. The expander keeps the
  * behaviours and the definitions; with the setting off the walk, which reads no behaviour, offers none of them, as before.
  */
 class DefinitionHeadCompletionTest : ExpanderSettingTestCase() {
@@ -120,11 +124,133 @@ class DefinitionHeadCompletionTest : ExpanderSettingTestCase() {
         assertDoesntContain(myFixture.shownLookupStrings(), SERVER_CALLBACKS)
     }
 
-    fun testACompiledBehaviourWithNoSourceOffersNoCallbackWithTheExpanderOn() =
+    fun testACompiledBehaviourWithNoSourceOffersItsCallbacksWithTheExpanderOn() =
         withTheExpanderOn {
             configureServer("@behaviour GenServer\n\n  def handle_<caret>")
 
-            assertDoesntContain(myFixture.shownLookupStrings(), SERVER_CALLBACKS)
+            assertContainsElements(myFixture.shownLookupStringsOnce(), SERVER_CALLBACKS)
+        }
+
+    /** `handle_continue` is no default `use GenServer` injects, so only the behaviour offers it. */
+    fun testUseGenServerWithNoSourceOffersItsCallbacksOnceWithTheExpanderOn() =
+        withTheExpanderOn {
+            configureServer("use GenServer\n\n  def handle_<caret>")
+
+            assertContainsElements(myFixture.shownLookupStringsOnce(), SERVER_CALLBACKS)
+        }
+
+    fun testUseGenServerWithNoSourceOffersTheInjectedDefaultForItsCallbackWithTheExpanderOn() =
+        withTheExpanderOn {
+            configureServer("use GenServer\n\n  def handle_<caret>")
+            val item = myFixture.shownLookup().items.single { it.lookupString == "handle_call" }
+
+            assertEquals("defmacro __using__(opts)", item.psiElement?.text?.substringBefore(" do"))
+        }
+
+    fun testAnErlangBehaviourOffersItsCallbacksWithTheExpanderOn() =
+        withTheExpanderOn {
+            configureServer("@behaviour :gen_server\n\n  def handle_<caret>")
+
+            assertContainsElements(myFixture.shownLookupStringsOnce(), SERVER_CALLBACKS)
+        }
+
+    fun testABehaviourPresentOnlyAsABeamOffersItsCallbacksWithTheExpanderOn() =
+        withTheExpanderOn {
+            BeamOnly.addTo(myFixture)
+            configureServer("@behaviour BeamOnly.Beh\n\n  def <caret>")
+
+            assertContainsElements(myFixture.shownLookupStringsOnce(), "perform", "documented")
+        }
+
+    /** A macro's callbacks are a `defmacro`'s, a function's a `def`'s, and neither a `defp`'s. */
+    fun testEachFormOffersTheCallbacksItImplementsWithTheExpanderOn() =
+        withTheExpanderOn {
+            BeamOnly.addTo(myFixture)
+            fun offeredAt(form: String): List<String> {
+                configureServer("@behaviour BeamOnly.More\n\n  $form <caret>")
+
+                return myFixture.shownLookupStringsOnce()
+            }
+
+            val functions = offeredAt("def")
+            assertContainsElements(functions, "lower", "several", "same")
+            assertDoesntContain(functions, "plain", "guarded")
+
+            val macros = offeredAt("defmacro")
+            assertContainsElements(macros, "plain", "guarded")
+            assertDoesntContain(macros, "lower", "several", "same", "MACRO-plain")
+
+            assertDoesntContain(offeredAt("defp"), "lower", "several", "same", "plain", "guarded")
+        }
+
+    fun testTakingACallbackWithNoSourceInsertsItsNameAloneWithTheExpanderOn() =
+        withTheExpanderOn {
+            BeamOnly.addTo(myFixture)
+            configureServer("@behaviour BeamOnly.Beh\n\n  def perfo<caret>")
+            myFixture.completeBasic()
+
+            assertTrue(myFixture.editor.document.text, myFixture.editor.document.text.contains("\n  def perform\nend\n"))
+        }
+
+    fun testADefimplOfACompiledProtocolOffersItsFunctionsWithTheExpanderOn() =
+        withTheExpanderOn {
+            myFixture.configureByText("impl.ex", "defimpl String.Chars, for: Tuple do\n  def to_<caret>\nend\n")
+
+            assertContainsElements(myFixture.shownLookupStringsOnce(), "to_string")
+        }
+
+    /** `defprotocol`'s `def` makes each `@callback`, so the protocol's source writes none. */
+    fun testADefimplOfACompiledProtocolWithItsSourceOffersItsFunctionsWithTheExpanderOn() =
+        withTheExpanderOn {
+            attachSdkSources(module)
+
+            for ((protocol, functions) in listOf("String.Chars" to listOf("to_string"), "Enumerable" to listOf("count", "member?", "reduce", "slice"))) {
+                myFixture.configureByText("impl.ex", "defimpl $protocol, for: Tuple do\n  def <caret>\nend\n")
+
+                assertContainsElements(myFixture.shownLookupStringsOnce(), functions)
+            }
+        }
+
+    fun testACallbackAMacroWritesIsOfferedOnceWithTheBehavioursSourceWithTheExpanderOn() =
+        withTheExpanderOn {
+            myFixture.addCompiledLibrary(
+                """
+                defmodule Compiled.Gen do
+                  defmacro __using__(_) do
+                    quote do
+                      @callback made(term) :: term
+                    end
+                  end
+                end
+
+                defmodule Compiled do
+                  use Compiled.Gen
+                  @callback written(term) :: term
+                end
+                """.trimIndent(),
+                CompiledBuild("Library"),
+                sources = true,
+            )
+            configureServer("@behaviour Library\n\n  def <caret>")
+
+            assertContainsElements(myFixture.shownLookupStringsOnce(), "made", "written")
+        }
+
+    /** What a `.beam`'s behaviour declares is read from its debug info. */
+    fun testABehaviourWithNoDebugInfoOffersNoCallbackWithTheExpanderOn() =
+        withTheExpanderOn {
+            BeamOnly.addTo(myFixture)
+            configureServer("@behaviour BeamOnly.NoDebugInfo\n\n  def <caret>")
+
+            assertDoesntContain(myFixture.shownLookupStrings(), "unlisted")
+        }
+
+    fun testABehaviourStrippedOfItsDebugInfoOffersNoCallbackWithTheExpanderOn() =
+        withTheExpanderOn {
+            BeamOnly.addTo(myFixture, changed = mapOf("Beh" to BeamBytes.withoutChunk(BeamOnly.beam("Beh"), "Dbgi")))
+            configureServer("@behaviour BeamOnly.Beh\n\n  def <caret>")
+
+            assertDoesntContain(myFixture.shownLookupStrings(), "perform", "documented")
         }
 
     fun testACompiledBehaviourWithItsSourceOffersItsCallbacksWithTheExpanderOn() =

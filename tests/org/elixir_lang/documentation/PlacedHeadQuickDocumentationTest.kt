@@ -418,8 +418,12 @@ class PlacedHeadQuickDocumentationTest : QuickDocumentationTestCase() {
         assertLinksItsTargetAfterADefThatTakesTheDoc("_run")
     }
 
-    private fun assertLinksItsTargetAfterADefThatTakesTheDoc(name: String) {
-        val documentation = delegationPlacedBy("@doc \"Mine.\"\n  Gen.define_second(Impl)", name)
+    fun testAHiddenDelegationPlacedAfterADefThatTakesTheDocFalseLinksItsTargetWithTheExpanderOn() = withTheExpanderOn {
+        assertLinksItsTargetAfterADefThatTakesTheDoc("_run", doc = "false")
+    }
+
+    private fun assertLinksItsTargetAfterADefThatTakesTheDoc(name: String, doc: String = "\"Mine.\"") {
+        val documentation = delegationPlacedBy("@doc $doc\n  Gen.define_second(Impl)", name)
 
         assertFalse("Expected nothing of the first's, got: $documentation", "Mine." in documentation)
         assertTrue("Expected the target, got: $documentation", "Delegates to" in documentation)

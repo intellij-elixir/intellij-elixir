@@ -3804,10 +3804,6 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
         )
     }
 
-    /**
-     * A compiled module with no source attached has its callbacks unread, so a link to one finds nothing and says so: the
-     * module's definitions aren't known.
-     */
     fun testALinkToACallbackOfACompiledModuleIsAnAbsenceMarkedModule() {
         val linking = file("defmodule Linker do\n  @moduledoc \"See `c:GenServer.init/1`.\"\nend\n")
         val (linker) = modulars(linking, "defmodule Linker")
@@ -3819,6 +3815,19 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
                 "expander" to absence(use),
                 "walk" to callbacksFound(use, LegacyWalkSource),
             ),
+        )
+    }
+
+    /** `defprotocol`'s `def` makes the `@callback`, which the source doesn't write, and the link names the `def`. */
+    fun testALinkToACompiledProtocolsFunctionWithItsSourceIsCertain() {
+        attachSdkSources(module)
+        val linking = file("defmodule Linker do\n  @moduledoc \"See `String.Chars.to_string/1`.\"\nend\n")
+        val (linker) = modulars(linking, "defmodule Linker")
+        val use = read { Use.link(linker, MarkdownFlavourDescriptor.modulars(linker, "String.Chars").first(), "to_string", 1) }
+
+        assertEquals(
+            rows("found" to "String.Chars.to_string/1 OWN VALID via []", "absence" to "certain"),
+            rows("found" to ExpanderSourceRows.candidates(use).substringBeforeLast(" line "), "absence" to absence(use)),
         )
     }
 

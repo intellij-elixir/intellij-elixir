@@ -543,4 +543,165 @@ class EveryArityQuickDocumentationTest : QuickDocumentationTestCase() {
         assertTrue("Expected each arity's @doc, got: $documentation", order.all { it >= 0 })
         assertEquals("Expected a link per arity, got: $documentation", 3, linkedIds(documentation).distinct().size)
     }
+
+    // A function's arities are its declaration's, whichever of its clauses is asked about
+
+    /** `def f(1, 2)` takes two arguments alone, and is a clause of the function that `f/1` is too. */
+    fun testAClauseOfADefaultsFunctionOpensAtTheFunctionsEntry() {
+        val documentation = configureArities(
+            """
+            @doc "Two."
+            def f(a, b \\ 1), do: {a, b}
+            def f(1, 2), do: :clause
+
+            @doc "Three."
+            def f(a, b, c), do: {a, b, c}
+
+            def calls(y, z), do: {f(y), f(y, z)}
+            """
+        )
+
+        assertEquals("Expected an entry per function, got: $documentation", listOf("arity-2", "arity-3"), entryIds(documentation))
+        assertOpensAt("arity-2", "f(1, 2)", "f(y)", "f(y, z)")
+    }
+
+    fun testAClauseOfADefaultsFunctionOpensAtTheFunctionsEntryWithTheExpanderOn() =
+        withTheExpanderOn(::testAClauseOfADefaultsFunctionOpensAtTheFunctionsEntry)
+
+    /** The override writes no default, and Elixir keeps `f/1`, which the default generated. */
+    fun testAnOverridingClauseKeepsTheArityItsDefaultGaveWithTheExpanderOn() = withTheExpanderOn {
+        val documentation = configureArities(
+            """
+            @doc "Two."
+            def f(a, b \\ 1), do: {a, b}
+
+            defoverridable f: 1, f: 2
+
+            def f(a, b), do: {:override, a, b}
+
+            @doc "Three."
+            def f(a, b, c), do: {a, b, c}
+
+            def calls(y), do: f(y)
+            """
+        )
+
+        assertOpensAt("arity-2", "f(y)")
+        assertTrue("Expected the function's doc, got: $documentation", "Two." in anchoredEntry(documentation, "arity-2"))
+    }
+
+    /** Read without expanding, a head with a spliced list takes any number of arguments from one up, as `f/1` takes one. */
+    fun testAHeadOfAnyArityIsAnEntryOfItsOwnBesideTheFunctionOfItsLeastArity() {
+        val documentation = configureArities(SPLICED)
+        val ids = entryIds(documentation)
+
+        assertEquals("Expected two entries, got: $documentation", 2, ids.distinct().size)
+        assertEquals("Expected f/1's entry first, got: $documentation", "arity-1", ids.first())
+        assertEquals("Expected each header link to its own entry, got: $documentation", ids, linkedIds(documentation).distinct())
+        assertTrue("Expected f/1's doc in its entry, got: $documentation", "One." in anchoredEntry(documentation, ids[0]))
+        assertTrue("Expected the open head's doc in its entry, got: $documentation", "Open." in anchoredEntry(documentation, ids[1]))
+        assertOpensAt(ids[0], "f(1)", "f(a), do")
+        assertOpensAt(ids[1], "f(1, 2, 3)", "f(a, unquote_splicing(rest))")
+    }
+
+    fun testHeadsOfAnyArityAreEachAnEntryOfItsOwn() {
+        val documentation = configureArities(
+            "$SPLICED\n\n            more = [1, 2, 3]\n\n            @doc \"More.\"\n            def f(b, unquote_splicing(more)), do: b"
+        )
+        val ids = entryIds(documentation)
+
+        assertEquals("Expected three entries, got: $documentation", 3, ids.distinct().size)
+        for ((head, doc) in listOf("f(a), do" to "One.", "f(a, unquote_splicing(rest))" to "Open.", "f(b, unquote_splicing(more))" to "More.")) {
+            assertTrue("Expected $head to open at its own entry, got: $documentation", doc in anchoredEntry(documentation, anchorAt(head)))
+        }
+    }
+
+    /** Expanded, the head has the arity its list gives it. */
+    fun testAHeadWithASplicedListOpensAtItsOwnArityWithTheExpanderOn() = withTheExpanderOn {
+        val documentation = configureArities(SPLICED)
+
+        assertEquals("Expected an entry per function, got: $documentation", listOf("arity-1", "arity-3"), entryIds(documentation))
+        assertOpensAt("arity-3", "f(1, 2, 3)", "f(a, unquote_splicing(rest))")
+        assertOpensAt("arity-1", "f(1)", "f(a), do")
+    }
+
+    /** The one head defines `f/2` and `f/3`. */
+    fun testAHeadThatDefinesSeveralFunctionsOpensAtOneOfThemWithTheExpanderOn() = withTheExpanderOn {
+        val documentation = configureArities(
+            """
+            def f(a), do: a
+
+            for rest <- [[1], [1, 2]] do
+              def f(a, unquote_splicing(rest)), do: a
+            end
+            """
+        )
+        val anchor = anchorAt("f(a, unquote_splicing(rest))")
+
+        assertTrue("Expected an arity the head defines, got $anchor of: $documentation", anchor in setOf("arity-2", "arity-3"))
+        assertTrue("Expected the anchor ($anchor) on an entry, got: $documentation", anchor in entryIds(documentation))
+    }
+
+    /** `def o(a)` replaces the `o/1` that `o/2`'s default generated, so the two heads are two functions. */
+    fun testAHeadWithADefaultOpensAtItsFunctionBesideTheOneWrittenAtItsLeastArity() {
+        myFixture.configureByText("generated.ex", OV_FULL_GEN)
+
+        assertOpensAt("arity-2", "o(a, b \\\\ 1)")
+        assertOpensAt("arity-1", "o(a), do")
+    }
+
+    fun testAHeadWithADefaultOpensAtItsFunctionBesideTheOneWrittenAtItsLeastArityWithTheExpanderOn() =
+        withTheExpanderOn(::testAHeadWithADefaultOpensAtItsFunctionBesideTheOneWrittenAtItsLeastArity)
+
+    /** A module at two copies: each copy's `g/1` has an anchor of its own. */
+    fun testEachCopysEntryOfOneArityHasItsOwnAnchorWithTheExpanderOn() = withTheExpanderOn {
+        for (copy in listOf("First", "Second")) {
+            myFixture.addFileToProject("$copy.ex", "defmodule Twice do\n  @doc \"$copy.\"\n  def g(a), do: a\nend\n")
+        }
+        val documentation = quickDocumentationIn("caller.ex", "defmodule Caller do\n  def calls(a), do: Twice.g<caret>(a)\nend\n")
+        val ids = entryIds(documentation)
+
+        assertEquals("Expected an entry per copy, got: $documentation", 2, ids.distinct().size)
+        assertEquals("Expected each header link to its own entry, got: $documentation", ids, linkedIds(documentation).distinct())
+        assertSameElements(ids.map { id -> listOf("First.", "Second.").single { it in anchoredEntry(documentation, id) } }, "First.", "Second.")
+    }
+
+    /** The documentation of `f`, at its first mention, in a module whose body is [body]. */
+    private fun configureArities(body: String): String {
+        myFixture.configureByText("arities.ex", "defmodule Arities do\n${body.trimIndent().prependIndent("  ")}\nend\n")
+        myFixture.editor.caretModel.moveToOffset(myFixture.file.text.indexOf("def f(") + "def ".length)
+
+        return quickDocumentationAtCaret().orEmpty()
+    }
+
+    /** With the caret on the name each of [mentions] starts with, the documentation opens at the entry [id]. */
+    private fun assertOpensAt(id: String, vararg mentions: String) =
+        assertEquals(mentions.associateWith { id }, mentions.associateWith(::anchorAt))
+
+    /** The anchor the documentation opens at with the caret on the name [mention] starts with. */
+    private fun anchorAt(mention: String): String? {
+        val offset = myFixture.file.text.indexOf(mention)
+        assertTrue("`$mention` not found in the file", offset >= 0)
+        myFixture.editor.caretModel.moveToOffset(offset)
+
+        return myFixture.documentationAnchorAtCaret(project)
+    }
+
+    /** The anchors of rendered [documentation]'s entries, in order. */
+    private fun entryIds(documentation: String): List<String> =
+        Regex("""<a id="([^"]+)"""").findAll(documentation).map { it.groupValues[1] }.toList()
+
+    private companion object {
+        /** `f/1`, below a head with a spliced list. */
+        const val SPLICED = """
+            rest = [1, 2]
+
+            @doc "Open."
+            def f(a, unquote_splicing(rest)), do: a
+
+            @doc "One."
+            def f(a), do: a
+
+            def calls, do: {f(1), f(1, 2, 3)}"""
+    }
 }

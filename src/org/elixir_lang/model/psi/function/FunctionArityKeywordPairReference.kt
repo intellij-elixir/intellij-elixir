@@ -11,6 +11,7 @@ import org.elixir_lang.model.psi.FunctionArityKeywordPair
 import org.elixir_lang.model.psi.callback.Callback
 import org.elixir_lang.model.psi.callback.CallbackImplementation
 import org.elixir_lang.psi.Alias
+import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.DefinitionDeclaration
 import org.elixir_lang.psi.Import
@@ -19,6 +20,7 @@ import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.Use
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
+import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
 
 /**
@@ -58,14 +60,16 @@ class FunctionArityKeywordPairReference(
         named(occurrence).flatMap { UseSymbols.symbols(it, occurrence.name, occurrence.arity) }
 
     @RequiresReadLock
-    private fun resolveCallbacks(occurrence: FunctionArityKeywordPair.Occurrence): Collection<Symbol> =
-        named(occurrence)
-            .asSequence()
-            .filterIsInstance<Call>()
-            .flatMap { CallbackImplementation.implementedCallbacks(it, within = occurrence.hostCall) }
-            .filter { it.arity == occurrence.arity }
+    private fun resolveCallbacks(occurrence: FunctionArityKeywordPair.Occurrence): Collection<Symbol> {
+        val name = occurrence.name
+        val arity = occurrence.arity
+        val definitions = named(occurrence).filterIsInstance<Call>().filter { definition ->
+            UseSymbols.declarations(definition, name, arity).any { DeclaringForm.namedHead(definition, it) != null }
+        }
+
+        return CallbackImplementation.implementedCallbacks(name, listOf(ArityInterval(arity, arity)), definitions, within = occurrence.hostCall)
             .distinct()
-            .toList()
+    }
 
     /** What the key of an [FunctionArityKeywordPair.Occurrence] can name, before its name and arity. */
     sealed interface Definitions {
