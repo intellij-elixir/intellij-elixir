@@ -12,6 +12,7 @@ import org.elixir_lang.psi.operation.Match
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.psi.scope.variable.MultiResolve
+import org.elixir_lang.psi.scope.variable.Variables
 
 @Suppress("UnstableApiUsage")
 class VariableReference(
@@ -30,6 +31,14 @@ class VariableReference(
         fun resolveSymbols(element: PsiElement): Collection<VariableSymbol> {
             if (!VariableSymbol.isOccurrence(element)) return emptyList()
             val name = VariableSymbol.variableName(element) ?: return emptyList()
+
+            return Variables.kept(element, SYMBOLS) { computeSymbols(element, name) }
+        }
+
+        private val SYMBOLS = Variables.keptKey<VariableSymbol>("${VariableReference::class.java.name}.SYMBOLS")
+
+        @RequiresReadLock
+        private fun computeSymbols(element: PsiElement, name: String): List<VariableSymbol> {
             val entrances = sequenceOf(
                 (element as? Call) ?: (element as? UnqualifiedBracketOperation) ?: (element.parent as? Call),
                 generateSequence(element) { it.parent }.filterIsInstance<Match>().firstOrNull()
@@ -37,7 +46,10 @@ class VariableReference(
 
             for (entrance in entrances) {
                 ProgressManager.checkCanceled()
-                val symbols = MultiResolve.resolveResultList(name, false, entrance)
+                val variables =
+                    if (entrance === element && entrance is Call) Variables.of(entrance, false)
+                    else MultiResolve.resolveResultList(name, false, entrance)
+                val symbols = variables
                     .filter { it.isValidResult }
                     .map { it.element }
                     .mapNotNull(VariableSymbol::fromDeclaration)
