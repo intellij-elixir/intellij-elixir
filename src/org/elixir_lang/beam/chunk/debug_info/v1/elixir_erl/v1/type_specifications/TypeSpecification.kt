@@ -5,6 +5,7 @@ import org.elixir_lang.Inspect
 import org.elixir_lang.Macro
 import org.elixir_lang.Macro.expr
 import org.elixir_lang.Macro.variable
+import org.elixir_lang.NameArity
 import org.elixir_lang.beam.chunk.debug_info.logger
 import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.v1.TypeSpecifications
 import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.v1.type_specifications.TypeSpecification.Companion.defaultQuoted
@@ -1035,59 +1036,15 @@ data class Callback(val function: String, val arity: Long, val body: OtpErlangOb
     companion object {
         fun from(attributeValue: OtpErlangObject): Callback? =
                 if (attributeValue is OtpErlangTuple && attributeValue.arity() == 2) {
-                    from(attributeValue.elementAt(0), attributeValue.elementAt(1))
+                    NameArity.from(attributeValue.elementAt(0))?.let { (name, arity) ->
+                        Callback(name, arity.toLong(), attributeValue.elementAt(1))
+                    }
                 } else {
                     logger.error("""
                     @callback does not match `{_, _}`
 
                     ```elixir
                     $attributeValue
-                    ```
-                    """.trimIndent())
-
-                    null
-                }
-
-        private fun from(head: OtpErlangObject, body: OtpErlangObject): Callback? =
-                if (head is OtpErlangTuple && head.arity() == 2 && body is OtpErlangList) {
-                    from(head.elementAt(0), head.elementAt(1), body)
-                } else {
-                    logger.error("""
-                    Does not match `{head :: {_, _}, body :: list()}`
-
-                    ## head
-
-                    ```elixir
-                    ${inspect(head)}
-                    ```
-
-                    ## body
-
-                    ```elixir
-                    ${inspect(body)}
-                    ```
-                    """.trimIndent())
-
-                    null
-                }
-
-        private fun from(function: OtpErlangObject, arity: OtpErlangObject, body: OtpErlangList): Callback? =
-                if (function is OtpErlangAtom && arity is OtpErlangLong) {
-                    Callback(function = function.atomValue(), arity = arity.longValue(), body = body)
-                } else {
-                    logger.error("""
-                    head does not match `{function :: atom(), arity :: non_neg_integer()}`
-
-                    ## function
-
-                    ```elixir
-                    ${inspect(function)}
-                    ```
-
-                    ## arity
-
-                    ```elixir
-                    ${inspect(arity)}
                     ```
                     """.trimIndent())
 
@@ -1183,49 +1140,10 @@ data class OptionalCallback(val name: String, val arity: Int) : TypeSpecificatio
                 }
 
         private fun from(attributeValue: OtpErlangList): OptionalCallback =
-                optionalCallbackList(attributeValue).single()
-
-        private fun optionalCallbackList(list: OtpErlangList): List<OptionalCallback> = list.mapNotNull { optionalCallback(it) }
-
-        private fun optionalCallback(entry: OtpErlangObject): OptionalCallback? =
-                if (entry is OtpErlangTuple && entry.arity() == 2) {
-                    optionalCallback(entry.elementAt(0), entry.elementAt(1))
-                } else {
-                    logger.error("""
-                name_arity does not match `{_, _}`.
-
-                ## name_arity
-
-                ```elixir
-                ${inspect(entry)}
-                ```
-                """.trimIndent())
-
-                    null
-                }
-
-        private fun optionalCallback(name: OtpErlangObject, arity: OtpErlangObject): OptionalCallback? =
-                if (name is OtpErlangAtom && arity is OtpErlangLong) {
-                    OptionalCallback(name.atomValue(), arity.intValue())
-                } else {
-                    logger.error("""
-                    name does not match `atom()` and arity does not match `integer()`.
-
-                    ## name
-
-                    ```elixir
-                    ${inspect(name)}
-                    ```
-
-                    ## arity
-
-                    ```elixir
-                    ${inspect(arity)}
-                    ```
-                    """.trimIndent())
-
-                    null
-                }
+                attributeValue
+                        .mapNotNull { NameArity.from(it) }
+                        .single()
+                        .let { (name, arity) -> OptionalCallback(name, arity) }
     }
 }
 
@@ -1239,7 +1157,7 @@ data class OptionalCallback(val name: String, val arity: Int) : TypeSpecificatio
  * > then Rep(F) = {attribute,Line,spec,{{Mod,Name,Arity},[Rep(Ft_1), ..., Rep(Ft_k)]}}.
  */
 data class Specification(
-        val module: String? = null,
+        val module: String?,
         val function: String,
         val arity: Long,
         val body: OtpErlangObject
@@ -1291,10 +1209,15 @@ data class Specification(
     }
 
     companion object {
+        /** The key is `{Name, Arity}`, and `{Mod, Name, Arity}` where it is written `-spec Mod:Name(...)`. */
         fun from(attributeValue: OtpErlangObject): Specification? =
                 if (attributeValue is OtpErlangTuple && attributeValue.arity() == 2) {
-                    val (head, body) = attributeValue
-                    from(head, body)
+                    val (key, body) = attributeValue
+                    val remote = (key as? OtpErlangTuple)?.takeIf { it.arity() == 3 }
+                    val module = (remote?.elementAt(0) as? OtpErlangAtom)?.atomValue()
+                    val local = if (remote != null) otpErlangTuple(remote.elementAt(1), remote.elementAt(2)) else key
+
+                    NameArity.from(local)?.let { (name, arity) -> Specification(module, name, arity.toLong(), body) }
                 } else {
                     logger.error("""
                     Function specification attribute value is not a 2-tuple.
@@ -1303,113 +1226,6 @@ data class Specification(
                     ${inspect(attributeValue)}
                     ```
                     """.trimIndent())
-                    null
-                }
-
-        private fun from(head: OtpErlangObject, body: OtpErlangObject): Specification? =
-                if (head is OtpErlangTuple) {
-                    from(head, body)
-                } else {
-                    logger.error("""
-                    -spec/@spec head is not a tuple.
-
-                    ```elixir
-                    ${inspect(head)}
-                    ```
-                    """.trimIndent())
-
-                    null
-                }
-
-        private fun from(head: OtpErlangTuple, body: OtpErlangObject): Specification? {
-            val headArity = head.arity()
-
-            return when (headArity) {
-                2 -> {
-                    val (function, arity) = head
-                    fromLocal(function, arity, body)
-                }
-                3 -> {
-                    val (module, function, arity) = head
-                    fromRemote(module, function, arity, body)
-                }
-                else -> {
-                    logger.error("""
-                    -spec/@spec head is not a 2-tuple for a local function or a 3-tuple for remote function.
-
-                    ```elixir
-                    ${inspect(head)}
-                    ```
-                    """.trimIndent())
-
-                    null
-                }
-            }
-        }
-
-        private fun fromLocal(
-                function: OtpErlangObject,
-                arity: OtpErlangObject,
-                body: OtpErlangObject
-        ): Specification? =
-                if (function is OtpErlangAtom && arity is OtpErlangLong) {
-                    Specification(function = function.atomValue(), arity = arity.longValue(), body = body)
-                } else {
-                    logger.error("""
-                    -spec/@spec head 2-tuple is not `{function :: atom(), arity :: integer()}`:
-
-                    ### Function
-
-                    ```elixir
-                    ${inspect(function)}
-                    ```
-
-                    ### Arity
-
-                    ```elixir
-                    ${inspect(arity)}
-                    ```
-                    """.trimIndent())
-
-                    null
-                }
-
-        private fun fromRemote(
-                module: OtpErlangObject,
-                function: OtpErlangObject,
-                arity: OtpErlangObject,
-                body: OtpErlangObject
-        ): Specification? =
-                if (module is OtpErlangAtom && function is OtpErlangAtom && arity is OtpErlangLong) {
-                    Specification(
-                            module = module.atomValue(),
-                            function = function.atomValue(),
-                            arity = arity.longValue(),
-                            body = body
-                    )
-                } else {
-                    logger.error("""
-                    -spec/@spec head 3-tuple is not `{module :: atom(), function :: atom(), arity :: integer()}`:
-
-                    ### Module
-
-                    ```elixir
-                    ${inspect(module)}
-                    ```
-
-                    ### Function
-
-                    ```elixir
-                    ${inspect(function)}
-                    ```
-
-                    ### Arity
-
-                    ```elixir
-                    ${inspect(arity)}
-                    ```
-                    """.trimIndent())
-
                     null
                 }
     }
