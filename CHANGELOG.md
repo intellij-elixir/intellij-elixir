@@ -438,6 +438,9 @@
 
 ### Bug Fixes
 
+- [#5300](https://github.com/intellij-elixir/intellij-elixir/pull/5300) [@sh41](https://github.com/sh41)
+  - **When a mistake in a project's config keeps mise from reading it, a notification says what is wrong and opens the file at that line.** Refs [#5288](https://github.com/intellij-elixir/intellij-elixir/issues/5288).
+  - **"Elixir SDK not valid" names five modules of a longer list and counts the rest.** Refs [#5288](https://github.com/intellij-elixir/intellij-elixir/issues/5288).
 - [#5307](https://github.com/intellij-elixir/intellij-elixir/pull/5307) [@sh41](https://github.com/sh41)
   - **A module attribute read in parentheses, `@(limit)`, is the attribute `@limit`.** Go to Declaration, Find Usages, Rename and completion now work on it, and it is coloured as an attribute. Renaming `@limit` used to leave `@(limit)` behind, which broke the module. `@limit()`, which Elixir reads the same way, works too. The same holds for the atom in `Module.register_attribute(__MODULE__, (:limit), ...)`. In `defexception (@fields)` and `EEx.function_from_string(:def, :page, "", (@args))`, the function's parameters are read from the attribute's list. Refs [#4768](https://github.com/intellij-elixir/intellij-elixir/issues/4768).
   - **Renaming a variable leaves a module attribute of the same name alone.** In `def read(limit), do: {limit, @limit}`, renaming the parameter used to rename `@limit` too, which broke the module, and Find Usages listed it. In a template, the same held for an assign `@item` beside a loop's `item`. Refs [#4768](https://github.com/intellij-elixir/intellij-elixir/issues/4768).
