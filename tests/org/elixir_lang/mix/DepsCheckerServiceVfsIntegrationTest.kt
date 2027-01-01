@@ -1,11 +1,11 @@
 package org.elixir_lang.mix
 
-import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.service
 import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
+import org.elixir_lang.junit.allowAgain
 import org.elixir_lang.mix.sync.MixTestFixtures
 import org.elixir_lang.notification.setup_sdk.Notifier
 import org.elixir_lang.package_manager.*
@@ -388,13 +388,7 @@ class DepsCheckerServiceVfsIntegrationTest : DepsCheckerServiceTestBase() {
     /** Holds the folders not marked as Mix marks them back, as "Don't ask again" does, until the test ends. */
     private fun foldersNotAsked() {
         SdkNotices(project).dontAskAgain(NoticeCause.ProjectStructureSuboptimal)
-        Disposer.register(testRootDisposable) {
-            val title = NoticeCause.ProjectStructureSuboptimal.doNotAskId
-            PropertiesComponent.getInstance(project).apply {
-                unsetValue("Notification.DoNotAsk-$title")
-                unsetValue("Notification.DisplayName-DoNotAsk-$title")
-            }
-        }
+        Disposer.register(testRootDisposable) { allowAgain(project, NoticeCause.ProjectStructureSuboptimal.doNotAskId) }
     }
 }
 

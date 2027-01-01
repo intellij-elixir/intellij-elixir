@@ -11,7 +11,9 @@ import java.nio.file.Path
  *
  * Implementations (mise, asdf, ...) must:
  * - Return `null` from [resolveVersions] when the manager is not applicable for the given
- *   directory (not installed, no config file, transient subprocess failure, etc.).
+ *   directory (not installed, no config file, etc.).
+ * - Return [ToolManagerResult.Failed] when the manager is there but gave no answer this time, such as when it timed out,
+ *   so that its last answer stands.
  * - Return [ToolManagerResult.Error] when the manager is applicable but encountered an
  *   actionable error.  The implementation is responsible for providing a human-readable
  *   [ToolManagerResult.Error.description] that explains the problem and how to fix it, as HTML with anything it
@@ -37,6 +39,7 @@ interface ElixirToolManager {
      *
      * Returns `null` if this tool manager is not applicable for [contentRoot].
      * Returns [ToolManagerResult.Error] when applicable but an actionable error occurred.
+     * Returns [ToolManagerResult.Failed] when it gave no answer this time.
      * Returns [ToolManagerResult.Success] when versions are successfully resolved.
      */
     fun resolveVersions(contentRoot: Path): ToolManagerResult?
@@ -55,8 +58,7 @@ interface ElixirToolManager {
      * configuration has changed and a re-scan should occur, or `null` if this manager
      * does not support automatic change detection.
      *
-     * Called once per scan cycle to obtain a fresh trigger (so dynamically discovered watch
-     * targets stay up to date).  The default implementation returns `null`.
+     * The default implementation returns `null`.
      *
      * The returned trigger's [ToolManagerRefreshTrigger.install] method is called on a
      * background IO thread immediately after the scan completes.
@@ -65,9 +67,12 @@ interface ElixirToolManager {
 }
 
 /** Whether [ElixirToolManager.executable] is on the `PATH` of the environment [project]'s folder is in, found without starting it. */
+suspend fun ElixirToolManager.isInstalled(project: Project): Boolean = isOnPath(executable, project.basePath)
+
+/** Whether [executable] is on the `PATH` of the environment [folder] is in, this machine's without one, found without starting it. */
 @Suppress("UnstableApiUsage")
-suspend fun ElixirToolManager.isInstalled(project: Project): Boolean =
-    (project.basePath?.let(SdkEnvironment::eelDescriptor) ?: LocalEelDescriptor)
+internal suspend fun isOnPath(executable: String, folder: String?): Boolean =
+    (folder?.let(SdkEnvironment::eelDescriptor) ?: LocalEelDescriptor)
         .toEelApi()
         .exec
         .findExeFilesInPath(executable)

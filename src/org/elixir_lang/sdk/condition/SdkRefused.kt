@@ -28,14 +28,16 @@ object SdkRefusals {
      * [name]'s, by module name, and gives the Elixir SDK of each one that runs, in order.
      */
     fun elixirSdksOrReport(project: Project, name: String, modules: () -> Collection<Module>): Map<Module, Sdk> {
-        val conditions = ReadAction.nonBlocking(Callable {
+        val (conditions, splitRoots) = ReadAction.nonBlocking(Callable {
             val roots = SdkConditions.umbrellaRoots(project)
-            modules().associateWith { module ->
+            val conditions = modules().associateWith { module ->
                 ProgressManager.checkCanceled()
                 SdkConditions.of(module, roots)
             }
+            conditions to SdkConditions.splits(roots).roots
         }).executeSynchronously()
-        report(project, name, conditions.entries.sortedWith(byName { it.key.name }).mapNotNull { (it.value as? Refused)?.refusal })
+        val refusals = conditions.entries.sortedWith(byName { it.key.name }).mapNotNull { (it.value as? Refused)?.refusal }
+        report(project, name, refusals, roots = splitRoots)
 
         return conditions.mapNotNull { (module, condition) -> (condition as? Runs)?.let { module to it.elixir } }.toMap()
     }
@@ -45,8 +47,8 @@ object SdkRefusals {
 
     /**
      * Posts [name]'s [title] with [sentences], each distinct one of [refusals]' as the banner says it unless given, a
-     * link asking the chooser for the modules [toChoose], if any, and the links of each refusal's notice. With no
-     * [project], links that need one are left out.
+     * link asking the chooser for the modules [toChoose], if any, and the links of each refusal's notice, [roots] those of
+     * the umbrella apps split from them. With no [project], links that need one are left out.
      */
     fun report(
         project: Project?,
@@ -54,8 +56,9 @@ object SdkRefusals {
         refusals: List<SdkRefusal>,
         sentences: List<String>? = null,
         toChoose: List<Module> = emptyList(),
+        roots: Map<String, String> = emptyMap(),
     ) {
-        val notices = noticesOf(refusals, project?.let(::toolManagerAnalysis))
+        val notices = noticesOf(refusals, project?.let(::toolManagerAnalysis), roots = roots)
         val told = (sentences ?: refusals.distinct().map { it.sentenceIn(notices) }).ifEmpty { return }
         val text = "${title(name)}: " + told.joinToString(" ")
         val names = toChoose.map(Module::getName)

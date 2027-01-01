@@ -16,6 +16,7 @@ import com.intellij.openapi.roots.ui.configuration.SdkComboBox
 import com.intellij.openapi.roots.ui.configuration.SdkListItem
 import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
@@ -1502,6 +1503,18 @@ class SdkRowsDialogTest : HeavyTestCase() {
 
         waitForEntry(rows.row(alpha))
         assertNull(rows.rowsPanel.shown { "is not trusted." in it })
+    }
+
+    fun testAConfigMiseCantReadIsSaidUnderItsModulesRow() {
+        val alpha = inheriting("alpha").also(::folder)
+        toolManager.answer = { toolManager.unreadableConfig(it.resolve("mise.toml"), reason = "expected `<b>`") }
+        val rows = rowsOnceScanned()
+
+        rows.rowsPanel.waitFor("why mise can't read alpha's config") {
+            "alpha: mise can't read ${folderOf(alpha).fileName}/mise.toml (line 2: expected `<b>`), so the plugin can't tell which versions it needs." in
+                StringUtil.unescapeXmlEntities(it)
+        }
+        assertTrue(rows.row(alpha).listsNoEntry)
     }
 
     fun testTheEntryIsPreselectedOverTheInstallsOneSdkWhichOkGives() {

@@ -9,19 +9,21 @@ import com.intellij.openapi.util.CheckedDisposable
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
 import com.intellij.openapi.vfs.newvfs.events.VFileContentChangeEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileCreateEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileDeleteEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.util.concurrency.AppExecutorUtil
+import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import org.elixir_lang.mise.Mise
 import org.elixir_lang.mise.MiseResult
 import org.elixir_lang.tool_manager.ToolManagerRefreshTrigger
 import org.elixir_lang.tool_manager.ToolManagerResult
+import org.elixir_lang.tool_manager.watchAndLoad
+import org.elixir_lang.tool_manager.watchFiles
 import org.elixir_lang.util.WslFlatWatchRefresh
-import org.elixir_lang.util.loadForEvents
+import org.elixir_lang.util.changedPaths
 import org.jetbrains.annotations.VisibleForTesting
 import java.nio.file.Files
 import java.nio.file.Path
@@ -32,13 +34,12 @@ private val LOG = logger<MiseRefreshTrigger>()
 /**
  * File-name patterns to watch for in content root directories.
  *
- * These cover all standard mise config file names.  If a file matching any of these
- * patterns is created in a content root directory, a re-scan is triggered even if the
- * file was not previously known to mise.
+ * If a file matching any of these patterns is created, changed or deleted in a content root
+ * directory, a re-scan is triggered even if the file was not previously known to mise.
  */
 private val MISE_CONFIG_PATTERNS = listOf(
-    Regex("""^mise\.toml$"""),
-    Regex("""^mise\..+\.toml$"""),   // mise.local.toml, mise.test.toml, etc.
+    Regex("""^\.?mise\.toml$"""),
+    Regex("""^\.?mise\..+\.toml$"""),   // mise.local.toml, mise.test.toml, etc.
     Regex("""^\.tool-versions$"""),
 )
 
@@ -52,8 +53,8 @@ private val MISE_CONFIG_PATTERNS = listOf(
  * 2. Registers [LocalFileSystem] watch roots for every discovered file so the VFS tracks
  *    changes to files that may lie outside the project directory.
  * 3. Subscribes a [BulkFileListener] that fires `onChangeDetected` when:
- *    - Any watched exact file is modified or deleted.
- *    - A file matching [MISE_CONFIG_PATTERNS] is created inside a content root directory
+ *    - One of those files changes, comes or goes ([watchFiles]).
+ *    - A file matching [MISE_CONFIG_PATTERNS] appears in a content root directory, changes or goes
  *      (handles the case where the user adds a new config file not yet known to mise).
  *    - A pin the last scan reported installed is removed, or one it reported not installed finishes installing.
  */
@@ -81,6 +82,7 @@ object MiseRefreshTrigger : ToolManagerRefreshTrigger {
      * `ls`.
      */
     @VisibleForTesting
+    @RequiresBackgroundThread
     internal fun install(
         project: Project,
         contentRoots: List<Path>,
@@ -118,18 +120,16 @@ object MiseRefreshTrigger : ToolManagerRefreshTrigger {
         // --- 2. Discover exact config files from mise for each content root ---
         // Mise.configFiles() already converts WSL Linux paths to Windows UNC paths (see Mise.kt),
         // so Path objects here are always host-native absolute paths.
-        // Normalise to forward slashes so strings match VFileEvent.path values.
-        val exactPaths: Set<String> = contentRoots
+        val configs: Set<Path> = contentRoots
             .flatMap { root ->
                 if (cycle.isDisposed) return lifetime.also(Disposer::dispose)
                 configFiles(root)
-                    ?.map { FileUtil.toSystemIndependentName(it.toString()) }
                     ?.also { LOG.trace("install: $root -> ${it.size} config file(s)") }
                     ?: emptyList()
             }
             .toSet()
 
-        LOG.debug("install: watching ${exactPaths.size} exact file(s) across ${contentRoots.size} content root(s)")
+        LOG.debug("install: watching ${configs.size} exact file(s) across ${contentRoots.size} content root(s)")
 
         // --- 3. Discover the mise trusted-configs directory ---
         // Watching this directory lets us detect when the user runs `mise trust`, which writes a
@@ -146,19 +146,17 @@ object MiseRefreshTrigger : ToolManagerRefreshTrigger {
         // Watch each exact file individually (handles files outside the project, e.g. ~/.config/mise/config.toml).
         // Also watch each content root directory (non-recursive) so new files can be detected.
         // Watch the trusted-configs directory so `mise trust` runs trigger a re-scan.
-        // Both exactPaths and content root strings are in system-independent (forward-slash) form,
-        // which LocalFileSystem normalises internally.
         // The trusted-configs and tool directories may not exist until mise first writes to them, so the directory
         // holding each is watched too, and each is loaded when it appears.
         val contentRootStrings = contentRoots.mapTo(linkedSetOf()) { FileUtil.toSystemIndependentName(it.toString()) }
         val loadedWhenCreated: Set<String> = installWatches.mapTo(linkedSetOf()) { it.toolDir } +
             listOfNotNull(trustedConfigsDirString.takeIf { it.isNotEmpty() })
         val watchPaths: Set<String> = buildSet {
-            addAll(exactPaths)
             addAll(contentRootStrings)
             loadedWhenCreated.mapTo(this) { it.substringBeforeLast('/') }
             addAll(loadedWhenCreated)
         }
+        watchFiles(configs, lifetime, onChangeDetected)
         val watchRequests: MutableSet<LocalFileSystem.WatchRequest> = ConcurrentHashMap.newKeySet()
         val lfs = LocalFileSystem.getInstance()
         watchPaths(lfs, watchPaths, watchRequests)
@@ -182,17 +180,17 @@ object MiseRefreshTrigger : ToolManagerRefreshTrigger {
                 object : BulkFileListener {
                     override fun after(events: List<VFileEvent>) {
                         // Loading a directory lists it, which must not happen inside the write action events arrive in.
-                        for (event in events) {
-                            if (event is VFileCreateEvent && event.isDirectory && event.path in loadedWhenCreated) {
+                        for (directory in events.mapNotNull(::directoryPut)) {
+                            if (directory in loadedWhenCreated) {
                                 AppExecutorUtil.getAppExecutorService().execute {
                                     if (lifetime.isDisposed) return@execute
-                                    val hasFile = directoryCreated(lfs, event.path, watchRequests)
+                                    val hasFile = directoryCreated(lfs, directory, watchRequests)
                                     // Disposal may have removed the watches before this one was added.
                                     if (lifetime.isDisposed) {
                                         lfs.removeWatchedRoots(watchRequests)
                                     } else {
-                                        wslFlatWatchRefresh.follow(listOf(event.path), lifetime)
-                                        if (event.path in pendingToolDirs) {
+                                        wslFlatWatchRefresh.follow(listOf(directory), lifetime)
+                                        if (directory in pendingToolDirs) {
                                             startPoll()
                                         } else if (hasFile) {
                                             onChangeDetected()
@@ -205,9 +203,9 @@ object MiseRefreshTrigger : ToolManagerRefreshTrigger {
                             if (startsAnInstall(event, pendingToolDirs)) {
                                 LOG.debug("install: '${event.path}' started installing, polling mise until it has")
                                 startPoll()
-                            } else if (uninstalls(event, installedPaths) || shouldTrigger(
+                            }
+                            if (uninstalls(event, installedPaths) || shouldTrigger(
                                     event,
-                                    exactPaths,
                                     contentRootStrings,
                                     trustedConfigsDirString,
                                 )
@@ -240,8 +238,8 @@ object MiseRefreshTrigger : ToolManagerRefreshTrigger {
         }
         return when {
             MiseInstallPoll.Check.INSTALLED in checks -> MiseInstallPoll.Check.INSTALLED
-            MiseInstallPoll.Check.FAILED in checks -> MiseInstallPoll.Check.FAILED
-            else -> MiseInstallPoll.Check.NOT_YET
+            MiseInstallPoll.Check.NOT_YET in checks -> MiseInstallPoll.Check.NOT_YET
+            else -> MiseInstallPoll.Check.FAILED
         }
     }
 
@@ -251,17 +249,7 @@ object MiseRefreshTrigger : ToolManagerRefreshTrigger {
         paths: Collection<String>,
         watchRequests: MutableSet<LocalFileSystem.WatchRequest>,
     ) {
-        for (path in paths) watchAndLoad(lfs, path, watchRequests)
-    }
-
-    @VisibleForTesting
-    internal fun watchAndLoad(
-        lfs: LocalFileSystem,
-        dir: String,
-        watchRequests: MutableSet<LocalFileSystem.WatchRequest>,
-    ): VirtualFile? {
-        lfs.addRootToWatch(dir, /* watchRecursively = */ false)?.let(watchRequests::add)
-        return lfs.loadForEvents(dir)
+        for (path in paths) lfs.watchAndLoad(path, watchRequests)
     }
 
     /**
@@ -273,7 +261,7 @@ object MiseRefreshTrigger : ToolManagerRefreshTrigger {
         lfs: LocalFileSystem,
         dir: String,
         watchRequests: MutableSet<LocalFileSystem.WatchRequest>,
-    ): Boolean = watchAndLoad(lfs, dir, watchRequests)?.children?.any { !it.isDirectory } == true
+    ): Boolean = lfs.watchAndLoad(dir, watchRequests)?.children?.any { !it.isDirectory } == true
 
     internal enum class Tool { ELIXIR, ERLANG }
 
@@ -306,42 +294,34 @@ object MiseRefreshTrigger : ToolManagerRefreshTrigger {
 
     @VisibleForTesting
     internal fun startsAnInstall(event: VFileEvent, pendingToolDirs: Set<String>): Boolean =
-        event is VFileCreateEvent && event.isDirectory && event.path.substringBeforeLast('/') in pendingToolDirs
+        directoryPut(event)?.substringBeforeLast('/') in pendingToolDirs
 
     @VisibleForTesting
     internal fun uninstalls(event: VFileEvent, installedPaths: Set<String>): Boolean =
-        event is VFileDeleteEvent && installedPaths.any { it == event.path || it.startsWith("${event.path}/") }
+        event !is VFileCreateEvent &&
+            changedPaths(event).any { gone -> installedPaths.any { FileUtil.startsWith(it, gone) } }
+
+    /** The path at which [event] puts a directory, if it does; not the one it moves or renames it from. */
+    private fun directoryPut(event: VFileEvent): String? {
+        val directory = if (event is VFileCreateEvent) event.isDirectory else event.file?.isDirectory == true
+        return event.path.takeIf { directory && event !is VFileDeleteEvent && it in changedPaths(event) }
+    }
 
     @VisibleForTesting
     internal fun shouldTrigger(
         event: VFileEvent,
-        exactPaths: Set<String>,
         contentRootStrings: Set<String>,
         trustedConfigsDirString: String,
-    ): Boolean = when (event) {
-        // Exact watched file was modified; or a trust-state file in the trusted-configs dir was
-        // updated (user re-ran `mise trust` on an already-trusted config).
-        is VFileContentChangeEvent ->
-            event.path in exactPaths ||
-                    (trustedConfigsDirString.isNotEmpty() && event.path.startsWith("$trustedConfigsDirString/"))
+    ): Boolean {
+        fun isTrustState(path: String) = trustedConfigsDirString.isNotEmpty() && path.startsWith("$trustedConfigsDirString/")
 
-        // Exact watched file was deleted - re-scan so mise can report absence.
-        // A trust-state file was deleted (user untrusted the config) - re-scan to surface the error.
-        is VFileDeleteEvent ->
-            event.path in exactPaths ||
-                    (trustedConfigsDirString.isNotEmpty() && event.path.startsWith("$trustedConfigsDirString/"))
-
-        // A new file was created: either a config file in a content root, or a trust-state file
-        // written by `mise trust` in the global trusted-configs directory.
-        is VFileCreateEvent -> {
-            val parentPath = event.parent.path
-            when {
-                trustedConfigsDirString.isNotEmpty() && parentPath == trustedConfigsDirString -> true
-                parentPath in contentRootStrings -> MISE_CONFIG_PATTERNS.any { it.matches(event.childName) }
-                else -> false
-            }
+        // A file mise reads as a config, listed or not, appears in a content root, changes or goes; or the user trusts or
+        // untrusts one.
+        val paths = if (event is VFileContentChangeEvent) listOf(event.path) else changedPaths(event)
+        return paths.any { path ->
+            isTrustState(path) ||
+                path.substringBeforeLast('/') in contentRootStrings &&
+                MISE_CONFIG_PATTERNS.any { it.matches(path.substringAfterLast('/')) }
         }
-
-        else -> false
     }
 }

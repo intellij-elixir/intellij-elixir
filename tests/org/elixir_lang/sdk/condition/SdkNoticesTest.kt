@@ -8,6 +8,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.fileEditor.TextEditor
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.DumbService
@@ -33,6 +34,7 @@ import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
+import com.intellij.testFramework.VfsTestUtil
 import com.intellij.testFramework.common.runAll
 import com.intellij.testFramework.createTestOpenProjectOptions
 import com.intellij.testFramework.registerOrReplaceServiceInstance
@@ -58,6 +60,7 @@ import org.elixir_lang.mix.project.found.stageUmbrella
 import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.mix.project.mixExsReturning
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
+import org.elixir_lang.notification.setup_sdk.Notifier
 import org.elixir_lang.notification.setup_sdk.banner
 import org.elixir_lang.notification.setup_sdk.elixirFile
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
@@ -941,6 +944,39 @@ class SdkNoticesTest : HeavyTestCase() {
         assertEquals(listOf(listOf(alpha, hub)), chooser.chooserAsked)
     }
 
+    /** Modules "m01" and on, [count] of them. */
+    private fun modules(count: Int): List<Module> = (1..count).map { elixirModule("m%02d".format(it)) }
+
+    fun testElixirSdkNotValidNamesFiveModules() {
+        modules(5)
+        rescan()
+
+        assertEquals(listOf("m01, m02, m03, m04 and m05 have no Elixir SDK."), shown().single().lines)
+    }
+
+    fun testElixirSdkNotValidCountsASixthModuleWhateverItsReason() {
+        val modules = modules(12)
+        modules.drop(6).forEach { namingMissing(it, "Elixir 1.19.5") }
+        rescan()
+
+        assertEquals(
+            listOf(
+                "m01, m02, m03, m04, m05 and 1 more have no Elixir SDK.",
+                "m07, m08, m09, m10, m11 and 1 more use Elixir SDK 'Elixir 1.19.5', which doesn't exist on this machine.",
+            ),
+            shown().single().lines,
+        )
+    }
+
+    fun testElixirSdkNotValidOfManyModulesNamesFiveAndItsLinkActsOnAll() {
+        val modules = modules(62)
+        rescan()
+
+        assertEquals(listOf("m01, m02, m03, m04, m05 and 57 more have no Elixir SDK."), shown().single().lines)
+        click(posted().single(), CHOOSE_ELIXIR_SDK, project)
+        assertEquals(listOf(modules), chooser.chooserAsked)
+    }
+
     fun testChooseElixirSdkFocusesTheNewestMadeModule() {
         val folder = tempDir.createVirtualDir()
         PsiTestUtil.addContentRoot(elixirModule("hub"), folder)
@@ -1659,28 +1695,10 @@ class SdkNoticesTest : HeavyTestCase() {
 
     /** Runs [click], and asserts that it puts [modules], an umbrella and its apps, on the one SDK [pins] make, none split. */
     private fun assertMakesWhole(modules: List<Module>, pins: ToolManagerResult.Success, click: () -> Unit) =
-        assertPutsOn(modules, pins, click) {
+        assertPutsOn(modules, pins.versions, click) {
             rescan()
             assertEquals("nothing is split", emptyList<Shown>(), shown())
         }
-
-    /** Runs [click], and asserts that it puts [modules] on the SDK [pins] make, [then] what else is so while the SDK is there. */
-    private fun assertPutsOn(modules: List<Module>, pins: ToolManagerResult.Success, click: () -> Unit, then: () -> Unit) {
-        // The SDKs the click registers.
-        val table = SdkFixtures.TableSnapshot()
-
-        try {
-            click()
-
-            val pinned = FileUtil.toSystemIndependentName(pins.versions.elixir!!.installPath)
-            SdkFixtures.waitUntil("${modules.map(Module::getName)} use the pinned SDK") {
-                modules.all { ModuleRootManager.getInstance(it).sdk?.homePath == pinned }
-            }
-            then()
-        } finally {
-            runInEdtAndWait { table.restore() }
-        }
-    }
 
     fun testAnAppSplitFromAnUmbrellaWithNoPinsIsOfferedItsOwn() {
         val (_, web) = undecidedUmbrella(hubs = null, only1162(installed = false), webOn = unpinned("Own"))
@@ -2312,7 +2330,7 @@ class SdkNoticesTest : HeavyTestCase() {
         val notInstalled = "mise specifies Elixir 1.16.2-otp-27 for hub, which isn't installed: run `${mise.executable} install` in $folder."
         assertEquals(listOf(driftOf(hubDiffers.replace("hub", "web"), notInstalled)), drifts())
 
-        assertPutsOn(listOf(web), webs, { click(pins().single(), CONFIGURE_FROM_MISE, project) }) {
+        assertPutsOn(listOf(web), webs.versions, { click(pins().single(), CONFIGURE_FROM_MISE, project) }) {
             assertSame(own, ModuleRootManager.getInstance(hub).sdk)
         }
     }
@@ -2325,7 +2343,7 @@ class SdkNoticesTest : HeavyTestCase() {
         val (hub, web) = umbrellaOn(own, erlang, webs, webOn = unpinned("Web"))
         assertEquals(listOf(driftOf("hub and web's Elixir SDKs differ from the versions mise specifies.")), drifts())
 
-        assertPutsOn(listOf(web), webs, { click(pins().single(), CONFIGURE_FROM_MISE, project) }) {
+        assertPutsOn(listOf(web), webs.versions, { click(pins().single(), CONFIGURE_FROM_MISE, project) }) {
             assertSame(own, ModuleRootManager.getInstance(hub).sdk)
         }
     }
@@ -2339,7 +2357,7 @@ class SdkNoticesTest : HeavyTestCase() {
         assertEquals(listOf(driftOf("hub and web's Elixir SDKs differ from the versions mise specifies.")), drifts())
         assertEquals(mapOf("hub" to "hub", "web" to "web"), bannerDrifts())
 
-        assertPutsOn(modules.take(1), hubs, { click(pins().single(), CONFIGURE_FROM_MISE, project) }) {
+        assertPutsOn(modules.take(1), hubs.versions, { click(pins().single(), CONFIGURE_FROM_MISE, project) }) {
             assertSame(web, ModuleRootManager.getInstance(modules.last()).sdk)
         }
     }
@@ -2531,10 +2549,11 @@ class SdkNoticesTest : HeavyTestCase() {
         val causes = listOf(
             NoticeCause.ToolManagerOffer,
             NoticeCause.ToolManagerConfigRefused,
+            NoticeCause.ToolManagerConfigUnreadable,
             NoticeCause.PinDrift,
             NoticeCause.ToolManager,
         )
-        runInEdtAndWait { SdkNotices(project).post(causes.map { Notice(it, setOf(it), listOf("$it")) }) }
+        runInEdtAndWait { SdkNotices(project).post(causes.map { Notice(it, setOf(it), listOf("$it")) }, unreadable = emptySet()) }
         val told = synchronized(notices) { notices.takeLast(causes.size) }
         assertEquals("precondition", causes.map { "$it" }, told.map { it.content })
 
@@ -2579,6 +2598,497 @@ class SdkNoticesTest : HeavyTestCase() {
         rescanPins()
 
         assertEquals(listOf(refusedConfig(folder)), drifts())
+    }
+
+    /** [mise] can't read the `mise.toml` in any folder, for a mistake at [line], if any. */
+    private fun miseCantRead(line: Int? = 2, reason: String = "invalid basic string, expected `\"`") {
+        mise.answer = { mise.unreadableConfig(it.resolve("mise.toml"), line, reason) }
+    }
+
+    /** The notice of a `mise.toml` in the [folder] of a working module that mise can't read, for the reason [why]. */
+    private fun unreadableConfig(folder: VirtualFile, why: String = "Line 2: invalid basic string, expected `\"`") = Shown(
+        "mise can't read ${folder.name}/mise.toml",
+        listOf("$why. Until this is fixed, the plugin can't tell which Elixir and Erlang versions the project needs."),
+        listOf(openConfig(folder), DONT_ASK_AGAIN),
+    )
+
+    /** The folder of a new module [name] on a working SDK. */
+    private fun workingFolder(name: String = "hub"): VirtualFile =
+        folderOf(elixirModule(name).also { on(it, paired("$name's").first) })
+
+    fun testAConfigMiseCantReadIsToldUntilItCanAndANewMistakeInItAgain() {
+        miseCantRead()
+        val folder = workingFolder()
+        rescanPins()
+        assertEquals(listOf(unreadableConfig(folder)), drifts())
+        val notice = pins().single()
+        assertTrue("its group is registered", NotificationGroupManager.getInstance().isGroupRegistered(notice.groupId))
+
+        mise.answer = { null }
+        rescanPins()
+        assertTrue("mise reads the file", notice.isExpired)
+        assertEquals(emptyList<Shown>(), drifts())
+
+        miseCantRead()
+        rescanPins()
+        assertEquals("a new mistake", listOf(unreadableConfig(folder)), drifts())
+    }
+
+    fun testAMistakeWithNoLineIsToldByItsReasonAlone() {
+        mise.answer = {
+            mise.unreadableConfig(it.resolve(".tool-versions"), line = null, "invalid tool version \"\\\"1.20.4\": contains forbidden character '\"'")
+        }
+        val folder = workingFolder()
+        rescanPins()
+
+        assertEquals(
+            listOf(
+                Shown(
+                    "mise can't read ${folder.name}/.tool-versions",
+                    listOf(
+                        "Invalid tool version \"\\\"1.20.4\": contains forbidden character '\"'. " +
+                            "Until this is fixed, the plugin can't tell which Elixir and Erlang versions the project needs.",
+                    ),
+                    listOf("Open ${folder.name}/.tool-versions", DONT_ASK_AGAIN),
+                ),
+            ),
+            drifts(),
+        )
+    }
+
+    fun testAMistakesReasonIsShownAsText() {
+        miseCantRead(reason = "expected `<b>`")
+        workingFolder()
+        folderOf(elixirModule("alpha"))
+        rescanPins()
+
+        assertEquals(
+            listOf(true, true),
+            listOf(pins().single(), posted().single()).map { "expected `&lt;b&gt;`" in it.content },
+        )
+    }
+
+    fun testAConfigMiseCantReadOutsideTheMainFolderIsNamedWithItsFolder() {
+        val folder = VfsTestUtil.createDir(tempDir.createVirtualDir(), "hub")
+        PsiTestUtil.addContentRoot(elixirModule("hub").also { on(it, paired("hub's").first) }, folder)
+        val config = folder.toNioPath().resolve("mise.toml")
+        val configs = listOf(config, config.parent.resolveSibling("mise.toml"), Path.of("/home/user/.config/mise/config.toml"))
+
+        val told = configs.map { path ->
+            mise.answer = { mise.unreadableConfig(path, folder = it) }
+            rescanPins()
+            drifts().single().run { title to links.first() }
+        }
+
+        assertEquals(configs.map { "${it.parent.fileName}/${it.fileName}" }.map { "mise can't read $it" to "Open $it" }, told)
+    }
+
+    fun testAConfigMiseCantReadInTheMainFolderIsNamedAlone() {
+        val (opened, folder) = openedThroughASymlink()
+        mise.answer = { mise.unreadableConfig(folder.resolve("mise.toml"), folder = it) }
+
+        analysed(opened)
+        rescan(opened)
+
+        val told = fresh.after(openedNotices).filter { it.groupId == TOOL_MANAGER }.map(::Shown)
+        assertEquals(listOf("mise can't read mise.toml" to listOf("Open mise.toml", DONT_ASK_AGAIN)), told.map { it.title to it.links })
+    }
+
+    /** The one-based line the caret is on in [config], open in an editor. */
+    private fun caretLine(config: VirtualFile): Int? = runInEdtAndGet {
+        FileEditorManager.getInstance(project).getEditors(config).filterIsInstance<TextEditor>().firstOrNull()
+            ?.editor?.caretModel?.logicalPosition?.line?.plus(1)
+    }
+
+    /** A `mise.toml` of several lines in [folder], closed when the test ends. */
+    private fun miseToml(folder: VirtualFile): VirtualFile =
+        WriteAction.computeAndWait<VirtualFile, Throwable> {
+            folder.createChildData(this, "mise.toml").also { VfsUtil.saveText(it, "[tools]\nelixir = \"1.20.4\n\n") }
+        }.also { config ->
+            Disposer.register(testRootDisposable) { runInEdtAndWait { FileEditorManager.getInstance(project).closeFile(config) } }
+        }
+
+    fun testOpenMiseTomlPutsTheCaretAtTheMistake() {
+        miseCantRead()
+        val folder = workingFolder()
+        val config = miseToml(folder)
+        rescanPins()
+
+        click(pins().single(), openConfig(folder), project)
+        SdkFixtures.waitUntil("the caret is at the mistake") { caretLine(config) == 2 }
+
+        miseCantRead(line = null)
+        rescanPins()
+        click(pins().last(), openConfig(folder), project)
+        SdkFixtures.waitUntil("with no line, the caret is at the start") { caretLine(config) == 1 }
+    }
+
+    fun testOpenMiseTomlOnAClosedNoticePutsTheCaretWhereTheMistakeIsNow() {
+        miseCantRead()
+        val folder = workingFolder()
+        val config = miseToml(folder)
+        rescanPins()
+        val closed = pins().single().also(Notification::expire)
+
+        miseCantRead(line = 3)
+        rescanPins()
+        click(closed, openConfig(folder), project)
+
+        SdkFixtures.waitUntil("the config opens") { caretLine(config) != null }
+        dispatchForAWhile()
+        assertEquals(3, caretLine(config))
+    }
+
+    fun testDontAskAgainAboutAConfigMiseCantReadHoldsForItsNextMistake() {
+        miseCantRead()
+        workingFolder()
+        rescanPins()
+        val notice = pins().single()
+
+        click(notice, DONT_ASK_AGAIN, project)
+        assertTrue("it closes", notice.isExpired)
+        mise.answer = { null }
+        rescanPins()
+        miseCantRead()
+        rescanPins()
+
+        assertEquals(emptyList<Shown>(), drifts())
+        assertTrue("a new service for the project", SdkNotices(project).isSilenced(NoticeCause.ToolManagerConfigUnreadable))
+    }
+
+    fun testAMistakeThatMovesReplacesAnOpenNoticeAndLeavesAClosedOne() {
+        miseCantRead()
+        val folder = workingFolder()
+        rescanPins()
+        val open = pins().single()
+        onScreen(open)
+
+        miseCantRead(line = 3)
+        rescanPins()
+        assertTrue("replaced", open.isExpired)
+        assertEquals(listOf(unreadableConfig(folder, "Line 3: invalid basic string, expected `\"`")), drifts())
+
+        pins().last().expire()
+        miseCantRead(line = 4)
+        rescanPins()
+        assertEquals("closed", emptyList<Shown>(), drifts())
+    }
+
+    fun testTrustingAConfigMiseCantReadTellsItsMistakeInstead() {
+        mise.answer = { folder ->
+            val config = folder.resolve("mise.toml")
+            if (mise.trusted.any { it.second == "$config" }) mise.unreadableConfig(config) else mise.untrustedConfig(config)
+        }
+        val folder = workingFolder()
+        rescanPins()
+        val refused = pins().single()
+        assertEquals("precondition", refusedConfig(folder), Shown(refused))
+
+        click(refused, TRUST, project)
+
+        SdkFixtures.waitUntil("the config is trusted") { mise.trusted.isNotEmpty() }
+        rescanPins()
+        assertEquals(listOf(unreadableConfig(folder)), drifts())
+        assertTrue("the permission is given", refused.isExpired)
+    }
+
+    fun testAConfigMiseCantReadIsToldByElixirSdkNotValidAloneBesideAnothersOwnNotice() {
+        miseCantRead()
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        val hubs = folderOf(elixirModule("hub"))
+        rescanPins()
+        val hubsNotice = Shown(
+            ELIXIR_SDK_NOT_VALID,
+            listOf(
+                "hub has no Elixir SDK. mise can't read ${hubs.name}/mise.toml (line 2: invalid basic string, expected `\"`), " +
+                    "so the plugin can't tell which versions it needs.",
+            ),
+            listOf(openConfig(hubs), CHOOSE_ELIXIR_SDK),
+        )
+        assertEquals(listOf(hubsNotice), shown())
+        assertEquals("no notice of its own", emptyList<Shown>(), drifts())
+
+        val webs = workingFolder("web")
+        rescanPins()
+
+        assertEquals(listOf(hubsNotice), shown())
+        assertEquals(listOf(unreadableConfig(webs)), drifts())
+    }
+
+    fun testTwoModulesWhoseOneConfigMiseCantReadShareALine() {
+        val config = folderOf(elixirModule("hub")).toNioPath().resolveSibling("mise.toml")
+        folderOf(elixirModule("alpha"))
+        mise.answer = { mise.unreadableConfig(config, line = null, reason = "Permission denied (os error 13)", folder = it) }
+        rescanPins()
+
+        val name = "${config.parent.fileName}/mise.toml"
+        assertEquals(
+            listOf(
+                Shown(
+                    ELIXIR_SDK_NOT_VALID,
+                    listOf(
+                        "alpha and hub have no Elixir SDK. mise can't read $name (Permission denied (os error 13)), " +
+                            "so the plugin can't tell which versions they need.",
+                    ),
+                    // It is in the project's main folder, which a link leaves out.
+                    listOf("Open mise.toml", CHOOSE_ELIXIR_SDK),
+                ),
+            ),
+            shown(),
+        )
+    }
+
+    fun testAConfigToTrustLeadsTheLinksOfOneMiseCantRead() {
+        val alphas = folderOf(elixirModule("alpha"))
+        val hubs = folderOf(elixirModule("hub"))
+        mise.answer = { folder ->
+            val config = folder.resolve("mise.toml")
+            if (folder == alphas.toNioPath()) mise.unreadableConfig(config) else mise.untrustedConfig(config)
+        }
+        rescanPins()
+
+        assertEquals(listOf(listOf(TRUST, openConfig(hubs), openConfig(alphas), CHOOSE_ELIXIR_SDK)), shown().map(Shown::links))
+    }
+
+    /** Has the user close the notice of a drifting hub; returns what mise answered. */
+    private fun closedDrift(): (Path) -> ToolManagerResult? {
+        mise.pinsTheOffer()
+        drifting("hub")
+        rescanPins()
+        pins().single().expire()
+        return mise.answer
+    }
+
+    fun testAClosedDriftStaysClosedOverAFailedScan() {
+        val reads = closedDrift()
+
+        mise.fails()
+        rescanPins()
+        mise.answer = reads
+        rescanPins()
+
+        assertEquals(emptyList<Shown>(), drifts())
+        assertEquals("notices posted", 1, pins().size)
+    }
+
+    fun testAClosedDriftStaysClosedOnceMiseReadsItsConfigAgain() {
+        val reads = closedDrift()
+
+        miseCantRead()
+        rescanPins()
+        mise.answer = reads
+        rescanPins()
+        assertEquals("the same difference", emptyList<Shown>(), drifts())
+
+        miseCantRead()
+        rescanPins()
+        mise.answer = { only1162() }
+        rescanPins()
+        assertEquals("another", listOf(driftOf("hub's Elixir SDK is 1.17.3 (Erlang 27.3.4), but mise specifies Elixir 1.16.2-otp-27.")), drifts())
+    }
+
+    fun testADriftOnScreenGoesWhileMiseCantReadItsConfigAndComesBack() {
+        mise.pinsTheOffer()
+        val reads = mise.answer
+        drifting("hub")
+        rescanPins()
+        val drift = pins().single()
+        onScreen(drift)
+
+        miseCantRead()
+        rescanPins()
+        assertTrue("it goes", drift.isExpired)
+
+        mise.answer = reads
+        rescanPins()
+        assertEquals("it comes back", listOf(driftOf(hubDiffers)), drifts())
+    }
+
+    fun testAClosedDriftOfAConfigMiseCantReadIsRememberedOverAnotherModulesDrift() {
+        mise.pinsTheOffer()
+        val reads = mise.answer
+        val hubs = folderOf(elixirModule("hub").also { on(it, unpinned("Own")) }).toNioPath()
+        val web = drifting("web")
+        rescanPins()
+        pins().single().expire()
+
+        mise.answer = { if (it == hubs) mise.unreadableConfig(it.resolve("mise.toml")) else reads(it) }
+        rescanPins()
+        on(web, paired("Other", install("27", "27.3.4"), elixirInstall("1.16.2", "27")).first)
+        rescanPins()
+        val webs = "web's Elixir SDK is 1.16.2 (Erlang 27.3.4), but mise specifies Elixir 1.18.4-otp-27 and Erlang 27.3.4."
+        assertEquals("precondition: web's is told anew", listOf(driftOf(webs)), drifts().filter { it.title == TOOL_MANAGER })
+        pins().filterNot(Notification::isExpired).forEach(Notification::expire)
+        val told = pins().size
+
+        mise.answer = reads
+        rescanPins()
+
+        assertEquals(emptyList<Shown>(), drifts())
+        assertEquals("notices posted", told, pins().size)
+    }
+
+    fun testAClosedPermissionNoticeStaysClosedOverAFailedScan() {
+        mise.refusesUntilTrusted()
+        val refuses = mise.answer
+        workingFolder()
+        rescanPins()
+        pins().single().expire()
+
+        mise.fails()
+        rescanPins()
+        mise.answer = refuses
+        rescanPins()
+
+        assertEquals(emptyList<Shown>(), drifts())
+        assertEquals("notices posted", 1, pins().size)
+    }
+
+    /** Puts the one of [notices] on screen, runs [change] and [scan], and asserts that it stays with nothing else posted. */
+    private fun assertStaysOnScreenOver(
+        notices: () -> List<Notification>,
+        scan: () -> Unit = ::rescanPins,
+        change: () -> Unit,
+    ): Notification {
+        val notice = notices().single()
+        onScreen(notice)
+
+        change()
+        scan()
+
+        assertFalse("the notice stays", notice.isExpired)
+        assertEquals("notices posted", listOf(notice), notices())
+        return notice
+    }
+
+    fun testAnOpenElixirSdkNotValidStaysWhilePinsThatReadTheSameChangeAndConfiguresFromTheNewOnes() {
+        val old = mise.offeredPins()
+        val new = mise.success(ToolEntry("1.16.2-otp-27", elixirInstall("1.16.2", "27"), true), old.versions.erlang)
+        mise.answer = { old }
+        val hub = elixirModule("hub")
+        toolManagerRoot(hub)
+        rescanPins()
+
+        val notice = assertStaysOnScreenOver(::posted) { mise.answer = { new } }
+
+        assertPutsOn(listOf(hub), new.versions, { click(notice, CONFIGURE_FROM_MISE, project) })
+    }
+
+    fun testAnOpenPermissionNoticeStaysOnceItsFirstModuleGoesAndTrustsInAnothersFolder() {
+        val parent = tempDir.createVirtualDir()
+        val config = parent.toNioPath().resolve("mise.toml")
+        val (alpha, beta) = listOf("alpha", "beta").map { name ->
+            elixirModule(name).also {
+                on(it, paired("$name's").first)
+                PsiTestUtil.addContentRoot(it, VfsTestUtil.createDir(parent, name))
+            }
+        }
+        mise.answer = { mise.untrustedConfig(config) }
+        rescanPins()
+
+        val notice = assertStaysOnScreenOver(::pins) {
+            WriteAction.runAndWait<Throwable> { ModuleManager.getInstance(project).disposeModule(alpha) }
+        }
+        click(notice, TRUST, project)
+
+        SdkFixtures.waitUntil("the config is trusted") { mise.trusted.isNotEmpty() }
+        assertEquals(listOf(folderPath(beta) to "$config"), mise.trusted)
+    }
+
+    private fun folderPath(module: Module): Path = ModuleRootManager.getInstance(module).contentRoots.single().toNioPath()
+
+    fun testAnOpenDriftStaysForAnotherSdkOfTheSameVersionsAndDontWarnQuietsIt() {
+        mise.pinsTheOffer()
+        val hub = drifting("hub")
+        rescanPins()
+
+        val notice = assertStaysOnScreenOver(::pins) { on(hub, unpinned("Other")) }
+        click(notice, DONT_WARN_DIFFERENCE, project)
+        rescanPins()
+
+        assertEquals(emptyList<Shown>(), drifts())
+        assertEquals("its banner reads this", emptyMap<String, Any>(), project.service<ProjectSdkConditions>().latest.value!!.drift)
+    }
+
+    fun testAnOpenOtpMismatchStaysOnceAnotherModuleHasItAndAsksForBoth() {
+        val (mismatched, _) = otpMismatched()
+        val hub = elixirModule("hub").also { on(it, mismatched) }
+        rescan()
+
+        var alpha: Module? = null
+        val notice = assertStaysOnScreenOver(::posted, scan = { rescan() }) { alpha = elixirModule("alpha").also { on(it, mismatched) } }
+        click(notice, CHOOSE_ELIXIR_SDK, project)
+
+        assertEquals(listOf(listOf(alpha, hub)), chooser.chooserAsked)
+    }
+
+    fun testAClosedOtpMismatchIsToldAgainOnceAnotherModuleHasIt() {
+        val (mismatched, _) = otpMismatched()
+        on(elixirModule("hub"), mismatched)
+        rescan()
+        posted().single().expire()
+
+        on(elixirModule("alpha"), mismatched)
+        rescan()
+
+        assertEquals(listOf(OTP_VERSION_MISMATCH), shown().map(Shown::title))
+        assertEquals("told again", 2, posted().size)
+    }
+
+    fun testAnOpenPermissionNoticeIsReplacedByOneForAnotherConfigOfTheSameName() {
+        mise.refusesUntilTrusted()
+        val (first, second) = listOf("one", "two").map { name ->
+            VfsTestUtil.createDir(tempDir.createVirtualDir(), "hub").also { folder ->
+                PsiTestUtil.addContentRoot(elixirModule(name).also { on(it, paired("$name's").first) }, folder)
+            }
+        }
+        rescanPins()
+        val notice = pins().single()
+        assertEquals("precondition", refusedConfig(first), Shown(notice))
+        onScreen(notice)
+
+        // As `mise trust` in a terminal does.
+        mise.trusted += first.toNioPath() to first.toNioPath().resolve("mise.toml").toString()
+        rescanPins()
+        assertTrue("replaced", notice.isExpired)
+        assertEquals(listOf(refusedConfig(second)), drifts())
+        click(pins().last(), TRUST, project)
+
+        SdkFixtures.waitUntil("a config is trusted") { mise.trusted.size == 2 }
+        assertEquals(second.toNioPath().resolve("mise.toml").toString(), mise.trusted.last().second)
+    }
+
+    fun testTheTrustLinkOfAClosedElixirSdkNotValidTrustsNoOtherConfig() {
+        mise.refusesUntilTrusted()
+        val alphas = folderOf(elixirModule("alpha")).toNioPath()
+        folderOf(elixirModule("beta"))
+        rescanPins()
+        val closed = posted().single().also(Notification::expire)
+        val alphasConfig = alphas to alphas.resolve("mise.toml").toString()
+        mise.trusted += alphasConfig
+        rescanPins()
+
+        click(closed, TRUST, project)
+
+        SdkFixtures.waitUntil("the click trusts a config") { mise.trusted.size == 2 }
+        assertEquals(listOf(alphasConfig, alphasConfig), mise.trusted)
+    }
+
+    fun testMixDepsSilencedStaySilentOnceTheProjectReopens() {
+        val root = createTempDir("silenced").toPath()
+        var opened = openProject(root)
+        fun told() = synchronized(openedNotices) { openedNotices.filter { it.title == "Mix deps check failed (hub)" } }
+        Notifier.mixDepsCheckFailed(opened, "hub", "no mix")
+        SdkFixtures.waitUntil("the failure is told") { told().size == 1 }
+        click(told().single(), DONT_ASK_AGAIN, opened)
+        PlatformTestUtil.saveProject(opened, true)
+        close(opened)
+
+        opened = openProject(root)
+        Notifier.mixDepsCheckFailed(opened, "hub", "no mix")
+        dispatchForAWhile()
+
+        assertEquals(emptyList<Shown>(), told().map(::Shown))
     }
 
     fun testToolManagerErrorsAloneAreToldWithNoElixirSdkAndOpenTheModuleSdksPage() {
@@ -3182,7 +3692,7 @@ class SdkNoticesTest : HeavyTestCase() {
     /** A notice as the user sees it: its title, its lines and its links. */
     private data class Shown(val title: String, val lines: List<String>, val links: List<String>) {
         constructor(notification: Notification) : this(
-            notification.title,
+            StringUtil.unescapeXmlEntities(notification.title),
             notification.content.split("<br>").map(StringUtil::unescapeXmlEntities),
             notification.actions.map { it.templateText.orEmpty() },
         )

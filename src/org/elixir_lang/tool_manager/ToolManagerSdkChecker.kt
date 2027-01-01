@@ -117,17 +117,28 @@ internal class ToolManagerSdkChecker(private val project: Project) {
      * callers can surface the error to the user rather than silently treating the manager
      * as absent.
      *
+     * A tool manager that fails keeps what it answered for that folder in [previous], the scan before this one, if anything.
+     *
      * Must NOT be called on the EDT or under a read lock - tool managers may spawn subprocesses.
      */
-    fun resolveVersions(contentRoots: List<Path>): ToolManagerScan {
+    fun resolveVersions(contentRoots: List<Path>, previous: ToolManagerScan? = null): ToolManagerScan {
         val use = ToolManagerUse.of(project)
         val pinReaders = { ToolManagerUse.of(project).pinReaders }
+        var keptAnswer = false
+
+        fun answered(results: List<ToolManagerResult>, before: List<ToolManagerResult>?): List<ToolManagerResult> =
+            results.mapNotNull { result ->
+                if (result !is ToolManagerResult.Failed) return@mapNotNull result
+                before?.find { it.toolManagerName == result.toolManagerName }?.also { keptAnswer = true }
+            }
+
         val answers = resolveEach(pinReaders, contentRoots)
+            .mapValues { (root, results) -> answered(results, previous?.answers?.get(root)) }
         val mainFolder = contentRoots.firstOrNull(project::isMainFolder)?.let(answers::getValue)
             ?: project.mainFolder
                 ?.takeIf { use == ToolManagerUse.Undecided && answers.values.flatten().pinned.any { pins -> pins.notInstalled != null } }
-                ?.let { resolveEach(pinReaders, listOf(it)).getValue(it) }
-        return ToolManagerScan(use, answers, mainFolder.orEmpty())
+                ?.let { answered(resolveEach(pinReaders, listOf(it)).getValue(it), previous?.mainFolder) }
+        return ToolManagerScan(use, answers, mainFolder.orEmpty(), keptAnswer)
     }
 
     /**
@@ -206,16 +217,18 @@ internal val Module.toolManagerFolder: Path?
     @RequiresReadLock get() = ModuleRootManager.getInstance(this).contentRoots.firstOrNull()?.toNioPathOrNull()
 
 /**
- * The first non-null answer of the tool managers [toolManagers] gives, in their order, for each of [contentRoots].
+ * The first answer of the tool managers [toolManagers] gives, in their order, for each of [contentRoots], a failure being none.
  * [toolManagers] is asked before each root, so a project untrusted partway runs no tool manager for the roots left.
  *
  * Must NOT be called on the EDT or under a read lock - tool managers may spawn subprocesses.
  */
 internal fun resolveFirst(toolManagers: () -> List<ElixirToolManager>, contentRoots: List<Path>): Map<Path, ToolManagerResult?> =
-    contentRoots.associateWith { contentRoot -> toolManagers().firstNotNullOfOrNull { it.pinsOf(contentRoot) } }
+    contentRoots.associateWith { contentRoot ->
+        toolManagers().firstNotNullOfOrNull { manager -> manager.pinsOf(contentRoot).takeUnless { it is ToolManagerResult.Failed } }
+    }
 
-/** As [resolveFirst], but every non-null answer: a root with none has an empty list. */
-internal fun resolveEach(toolManagers: () -> List<ElixirToolManager>, contentRoots: List<Path>): Map<Path, List<ToolManagerResult>> =
+/** As [resolveFirst], but every answer, failures too: a root with none has an empty list. */
+private fun resolveEach(toolManagers: () -> List<ElixirToolManager>, contentRoots: List<Path>): Map<Path, List<ToolManagerResult>> =
     contentRoots.associateWith { contentRoot -> toolManagers().mapNotNull { it.pinsOf(contentRoot) } }
 
 private fun ElixirToolManager.pinsOf(contentRoot: Path): ToolManagerResult? {

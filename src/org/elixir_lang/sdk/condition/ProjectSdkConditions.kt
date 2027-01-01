@@ -68,6 +68,7 @@ import org.elixir_lang.sdk.elixir.SdkRenamesRepair
 import org.elixir_lang.sdk.erlang_dependent.Type.Companion.staticIsValidDependency
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.tool_manager.PinDrift
+import org.elixir_lang.tool_manager.ToolManagerActions
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.tool_manager.pinned
 import org.elixir_lang.util.awaitJpsProjectLoaded
@@ -436,11 +437,22 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         scanned.value = request to now
     }
 
-    /** The notices [answer] calls for, with what the tool managers say now, but for those the user silenced. */
-    private fun noticesNow(answer: ProjectSdkAnswer): List<Notice> {
+    /**
+     * The notices [answer] calls for, with what the tool managers say now, but for those the user silenced; and the modules
+     * whose pins a tool manager can't read for a mistake in their config.
+     */
+    private fun noticesNow(answer: ProjectSdkAnswer): Pair<List<Notice>, Set<String>> {
         val analysis = toolManagerAnalysis(project)
-        val toolManagers = analysis?.let { listOfNotNull(toolManagerNotice(answer, it), toolManagerOffer(project, answer, it), refusedConfigNotice(project, answer, it)) }
-        return (noticesOf(answer, analysis) + toolManagers.orEmpty()).filterNot { notices.isSilenced(it.cause) }
+        val toolManagers = analysis?.let {
+            listOfNotNull(
+                toolManagerNotice(answer, it),
+                toolManagerOffer(project, answer, it),
+                refusedConfigNotice(project, answer, it),
+                unreadableConfigNotice(project, answer, it),
+            )
+        }
+        val now = (noticesOf(answer, analysis) + toolManagers.orEmpty()).filterNot { notices.isSilenced(it.cause) }
+        return now to ToolManagerActions.of(analysis, answer.modules.keys).unreadable.keys
     }
 
     /**
@@ -454,7 +466,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             var indexed = posted
             while (true) {
                 val (request, answer) = scanned.value!!
-                val now = noticesNow(answer)
+                val (now, unreadable) = noticesNow(answer)
                 heldPost?.cancel()
                 // Posted off the EDT, a notice waits for any modal dialog to close, and meanwhile reads as dismissed.
                 // Posted from it at any modality, it shows at once.
@@ -462,7 +474,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
                     val held =
                         if (ModalityState.current() == ModalityState.nonModal() && requested.value == request) emptySet()
                         else now.filter(Notice::tellsADeletion).mapTo(mutableSetOf(), Notice::cause)
-                    if (indexed || now.all { it.cause in held }) held.also { notices.post(now, it) } else null
+                    if (indexed || now.all { it.cause in held }) held.also { notices.post(now, unreadable, it) } else null
                 }
                 if (held == null) {
                     // The first scan can end before the project's modules load, and indexing start again with them. An
@@ -479,7 +491,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
                         if (!indexed) smartReadAction(project) {}
                         // A change asked for since, such as the OK that closed the dialog adding the SDK back, leaves
                         // the post to the scan it asked for.
-                        if (requested.value == request) notices.post(now)
+                        if (requested.value == request) notices.post(now, unreadable)
                     }
                 }
                 answered.value = request

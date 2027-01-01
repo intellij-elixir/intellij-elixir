@@ -20,7 +20,7 @@ decision-makers: the plugin's maintainers
 The problem, step by step:
 
 * A tool manager such as mise reads a config file in the project's folders, such as `mise.toml`, that pins the Elixir and Erlang installs (SDK Sources) a folder uses, and can set environment variables for the folder.
-* The plugin can ask a tool manager for its pins, to offer SDK Models (the IDE's records of SDK Sources) and to check the configured ones against them (`src/org/elixir_lang/tool_manager/ToolManagerSdkChecker.kt`). Asking runs the tool manager's executable in the project's folders, where it reads the project's config. Detecting that a tool manager is installed (`mise --version`) also runs it, but reads no project config.
+* The plugin can ask a tool manager for its pins, to offer SDK Models (the IDE's records of SDK Sources) and to check the configured ones against them (`src/org/elixir_lang/tool_manager/ToolManagerSdkChecker.kt`). Asking runs the tool manager's executable in the project's folders, where it reads the project's config. Detecting that a tool manager is installed starts nothing: the plugin looks for its program on the `PATH`.
 * The plugin can also apply a tool manager's environment to the processes it starts (`ToolManagerProcessEnvironment.kt`, and the JPS build through `jps-shared/src/org/elixir_lang/jps/shared/tool_manager/`):
   * run configurations;
   * builds;
@@ -59,7 +59,7 @@ Chosen option: "One tool manager per project, chosen by the user and none until 
   * with a "Use \<tool>" row in the SDK Model chooser;
   * with the "Use \<tool>" row in the status bar's SDK popup;
   * by accepting the offer below.
-* While the user hasn't chosen, and only in a project the platform trusts (`TrustedProjects.isProjectTrusted`), the plugin may run each tool manager only to detect that it is installed (`mise --version`) and to read the project's pins (`mise ls --current`), so that it can decide whether to offer it. It configures nothing from those pins and applies no environment. When the user clicks to trust a config that the tool manager refuses, the plugin also runs the tool manager's own trust command on it (`mise trust`). In a project opened in safe mode it runs no tool manager and makes no offer.
+* While the user hasn't chosen, and only in a project the platform trusts (`TrustedProjects.isProjectTrusted`), the plugin may run each tool manager only to detect that it is installed and to read the project's pins (`mise ls --current`), so that it can decide whether to offer it. It configures nothing from those pins and applies no environment. When the user clicks to trust a config that the tool manager refuses, the plugin also runs the tool manager's own trust command on it (`mise trust`). In a project opened in safe mode it runs no tool manager and makes no offer.
 * While the user hasn't chosen, each installed tool manager whose pins for the project, from its own config, a parent folder's or the user's global one, set up Elixir and Erlang is offered:
   * a notice when the project opens that names the pins, such as "mise specifies Elixir 1.20.4 and Erlang 29.0.6 for this project." (or "mise and asdf specify ..."). For a tool manager with an environment, its first action is "Use \<tool> with its environment" and its second "Use \<tool>". A tool manager with no environment has only "Use \<tool>". The notice ends with "Don't ask again". Where the project has no Elixir SDK Model, these actions go on its "no Elixir SDK" notice instead, ahead of "Choose Elixir SDK...";
   * a "Use \<tool>" entry, naming the pins, for each pinned row in the SDK Model chooser, preselected where the pinned versions are installed.
@@ -101,3 +101,7 @@ Tests assert that:
 * after None is chosen no tool manager is offered.
 
 Review rejects a site that configures SDK Models from a tool manager's pins, watches them or applies its environment, other than the project's chosen one's, a tool manager run while the user hasn't chosen other than the detection, the pin listing and the trust command on the user's click, or one that doesn't check the project is trusted, and a caller that names a tool manager's implementation outside the registries.
+
+### More Information
+
+2026-12-30: corrected how the plugin detects that a tool manager is installed. It looks for the program on the `PATH` (`isInstalled`, `src/org/elixir_lang/tool_manager/ElixirToolManager.kt`), where this record said that it ran `mise --version`.

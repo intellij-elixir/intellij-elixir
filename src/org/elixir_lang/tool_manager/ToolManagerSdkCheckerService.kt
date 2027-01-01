@@ -61,8 +61,6 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
 
     /**
      * Disposable container for the currently active [ToolManagerRefreshTrigger] installations.
-     * Replaced (disposed + recreated) after every scan cycle (IO-dispatcher scan collector) and
-     * immediately when the settings or the project's trust change (message-bus listener threads).
      *
      * Because it is touched from more than one thread, the dispose+recreate+reassign swap is
      * confined to [triggerLock] (see [swapTriggerLifetime]); the lock guards only the cheap swap,
@@ -74,6 +72,12 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
 
     @Volatile
     private var triggerLifetime: CheckedDisposable = newTriggerLifetime()
+
+    /**
+     * Each content root's answer that the trigger on [triggerLifetime] was installed for, once there is one; guarded by
+     * [triggerLock].
+     */
+    private var triggerAnswers: Map<Path, ToolManagerResult?>? = null
 
     /** The calls of [configure] still running, in order; read and written on the EDT alone. */
     private var configuring = emptyList<Configuring>()
@@ -110,6 +114,9 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
         // Scan collector - debounced to avoid redundant work during bulk rootsChanged events.
         @OptIn(FlowPreview::class)
         scope.launch {
+            var previous: ToolManagerScan? = null
+            var watched = emptySet<Path>()
+            var blockingWatch: Disposable? = null
             scanRequests
                 .debounce(500.milliseconds)
                 .collect {
@@ -120,27 +127,35 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
                         return@collect
                     }
                     val scan = withContext(Dispatchers.IO) {
-                        checker.resolveVersions(contentRoots)
+                        checker.resolveVersions(contentRoots, previous)
                     }
+                    previous = scan
                     LOG.debug("Scan complete for '${project.name}', publishing ${scan.answers.size} result(s)")
                     project.messageBus.syncPublisher(SCAN_TOPIC).scanCompleted(scan)
 
-                    // Reinstall refresh triggers after each scan so dynamically discovered
-                    // file lists (e.g. from `mise config ls`) stay up to date.
                     withContext(Dispatchers.IO) {
-                        installRefreshTrigger(contentRoots, scan.chosenAnswers)
+                        val blocking = blockingFiles(scan)
+                        // First, as installing a trigger runs the tool manager for each content root.
+                        blockingWatch = watchBlocking(blocking, blockingWatch)
+                        // One found by this scan may have changed since it was read, with nothing listening.
+                        if (!watched.containsAll(blocking)) requestScan()
+                        watched = blocking
+                        installRefreshTrigger(contentRoots, scan)
                     }
                 }
         }
     }
 
     /**
-     * Installs the [ToolManagerRefreshTrigger] of the project's tool manager.
+     * Installs the [ToolManagerRefreshTrigger] of the project's tool manager, for what [scan] found in [contentRoots].
      *
-     * Disposes any previously installed triggers first.  Must be called on a background IO thread
-     * (trigger implementations may run CLI commands to discover watched files).
+     * Disposes any previously installed triggers first.  The one installed for the same content roots and answers stays
+     * while a failure's answer was kept, since a tool manager that fails can't say which files to watch.  Must be
+     * called on a background IO thread (trigger implementations may run CLI commands to discover watched files).
      */
-    private fun installRefreshTrigger(contentRoots: List<Path>, results: Map<Path, ToolManagerResult?>) {
+    private fun installRefreshTrigger(contentRoots: List<Path>, scan: ToolManagerScan) {
+        if (scan.keptAnswer && synchronized(triggerLock) { triggerAnswers } == scan.chosenAnswers) return
+
         // Swap is atomic and returns the fresh lifetime; register onto that reference (not the
         // field) so a concurrent settings-change reset cannot redirect our registrations.
         val newLifetime = swapTriggerLifetime()
@@ -148,7 +163,7 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
         val manager = ToolManagerUse.of(project).chosen ?: return
         val trigger = manager.createRefreshTrigger() ?: return
         LOG.debug("Installing refresh trigger for '${manager.name}' in '${project.name}'")
-        val triggerDisposable = trigger.install(project, contentRoots, results, newLifetime) {
+        val triggerDisposable = trigger.install(project, contentRoots, scan.chosenAnswers, newLifetime) {
             LOG.debug("Refresh trigger fired for '${manager.name}', requesting scan of '${project.name}'")
             requestScan()
         }
@@ -157,8 +172,29 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
         if (!Disposer.tryRegister(newLifetime, triggerDisposable)) {
             LOG.debug("Trigger lifetime disposed during install for '${manager.name}', disposing trigger")
             Disposer.dispose(triggerDisposable)
+            return
         }
+        synchronized(triggerLock) { if (triggerLifetime === newLifetime) triggerAnswers = scan.chosenAnswers }
     }
+
+    /**
+     * Scans again once one of [files], a scan's [blockingFiles], changes or goes, whether its tool manager is chosen
+     * or not, and stops doing so for [old], the last scan's; gives what stops this one's. The refresh trigger can't:
+     * there is none before a choice, and a tool manager lists no files to watch while it can't read one.
+     */
+    private fun watchBlocking(files: Set<Path>, old: Disposable?): Disposable? {
+        val watch = if (files.isEmpty()) null else Disposer.newDisposable("ToolManagerSdkCheckerService.blocking")
+        if (watch != null) {
+            if (Disposer.tryRegister(this, watch)) watchFiles(files, watch, ::requestScan) else Disposer.dispose(watch)
+        }
+        old?.let(Disposer::dispose)
+        return watch
+    }
+
+    /** The configs that keep [scan] from its pins ([BlockingConfig]). */
+    private fun blockingFiles(scan: ToolManagerScan): Set<Path> =
+        scan.answers.values.flatten().filterIsInstance<ToolManagerResult.Error>()
+            .mapNotNullTo(mutableSetOf()) { (it.unreadableConfig ?: it.untrustedConfig)?.file }
 
     /** Stops watching for the tool manager that ran until now, and scans again, after [reason]. */
     private fun rescan(reason: String) {
@@ -176,12 +212,15 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
      */
     private fun swapTriggerLifetime(): CheckedDisposable = synchronized(triggerLock) {
         Disposer.dispose(triggerLifetime)
+        triggerAnswers = null
         newTriggerLifetime().also { triggerLifetime = it }
     }
 
-    /** A trigger lifetime that goes when this service does, at the latest. */
+    /** A trigger lifetime that goes when this service does, at the latest: disposed already where the service is. */
     private fun newTriggerLifetime(): CheckedDisposable =
-        Disposer.newCheckedDisposable(this, "ToolManagerSdkCheckerService.triggers")
+        Disposer.newCheckedDisposable("ToolManagerSdkCheckerService.triggers").also {
+            if (!Disposer.tryRegister(this, it)) Disposer.dispose(it)
+        }
 
     /**
      * Requests an immediate (debounced) scan.  Safe to call from any thread.

@@ -17,6 +17,7 @@ import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.reference.resolver.moduleOf
 import org.elixir_lang.sdk.choice.SdkChoice
 import org.elixir_lang.sdk.condition.Notice
+import org.elixir_lang.sdk.condition.NoticeCause
 import org.elixir_lang.sdk.condition.ProjectSdkAnswer
 import org.elixir_lang.sdk.condition.ProjectSdkConditions
 import org.elixir_lang.sdk.condition.SdkCondition.Refused
@@ -25,6 +26,7 @@ import org.elixir_lang.sdk.condition.SdkConditions
 import org.elixir_lang.sdk.condition.eventIn
 import org.elixir_lang.sdk.condition.linksOf
 import org.elixir_lang.sdk.condition.noticesOf
+import org.elixir_lang.sdk.condition.pinDriftNotice
 import org.elixir_lang.sdk.condition.sentenceIn
 import org.elixir_lang.sdk.condition.toolManagerAnalysis
 import java.awt.BorderLayout
@@ -67,14 +69,21 @@ internal class Provider : EditorNotificationProvider {
             drift = latest?.drift.orEmpty().filterKeys(module.name::equals),
         )
         // The first notice decides whether there is a banner; its condition's sentence, else its lines, what it says.
-        val notice = noticesOf(answer, toolManagerAnalysis(project)).firstOrNull() ?: return null
+        val analysis = toolManagerAnalysis(project)
+        val notice = noticesOf(answer, analysis).firstOrNull() ?: return null
         val sentence = when (condition) {
             is Refused -> condition.refusal.sentenceIn(listOf(notice))
             is Runs if condition.warnings.isNotEmpty() -> condition.warnings.first().sentence
             else -> notice.lines.joinToString(" ")
         }
 
-        return Function { panel(project, module, sentence, notice) }
+        // The apps split from an umbrella are no part of this file's answer, but share the difference its links end.
+        val linked =
+            if (latest != null && notice.cause == NoticeCause.PinDrift) {
+                pinDriftNotice(latest.copy(drift = latest.drift.filterValues(latest.drift.getValue(module.name)::equals)), analysis)
+            } else null
+
+        return Function { panel(project, module, sentence, linked ?: notice) }
     }
 }
 

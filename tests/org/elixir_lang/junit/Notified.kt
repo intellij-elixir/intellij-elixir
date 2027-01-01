@@ -1,5 +1,6 @@
 package org.elixir_lang.junit
 
+import com.intellij.ide.util.PropertiesComponent
 import com.intellij.notification.Notification
 import com.intellij.notification.Notifications
 import com.intellij.openapi.Disposable
@@ -7,6 +8,7 @@ import com.intellij.openapi.application.impl.NonBlockingReadActionImpl
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.util.use
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.runInEdtAndWait
@@ -28,6 +30,24 @@ internal fun <T> notifiedOn(bus: MessageBus, disposable: Disposable, record: (No
 /** The notifications [project]'s bus publishes while [block] runs. */
 internal fun capturedNotifications(project: Project, block: () -> Unit): List<Notification> =
     Disposer.newDisposable().use { notifiedOn(project.messageBus, it) { notification -> notification }.also { block() }.toList() }
+
+/** Has [project] tell again what "Don't ask again" silenced as [id], as removing it in Settings > Notifications does. */
+internal fun allowAgain(project: Project, id: String) {
+    PropertiesComponent.getInstance(project).run {
+        unsetValue("Notification.DoNotAsk-$id")
+        unsetValue("Notification.DisplayName-DoNotAsk-$id")
+    }
+    // In later IDEs, an internal service the baseline doesn't have keeps them.
+    val manager = try {
+        Class.forName("com.intellij.notification.DoNotAskProjectManager")
+    } catch (_: ClassNotFoundException) {
+        return
+    }
+    manager.getMethod("clearDoNotAsk", String::class.java).invoke(project.getService(manager), id)
+}
+
+/** [html], a notification's title or content, as the notification shows it. */
+internal fun asShown(html: String): String = StringUtil.unescapeXmlEntities(StringUtil.stripHtml(html.replace('\n', ' '), "\n"))
 
 /** [project]'s SDK notices posted, indexing done, and then every read left for later back. */
 internal fun settleSdkNotices(project: Project) {

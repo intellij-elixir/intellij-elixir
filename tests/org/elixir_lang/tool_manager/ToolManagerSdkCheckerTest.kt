@@ -136,6 +136,122 @@ class ToolManagerSdkCheckerTest : PlatformTestCase() {
         assertEquals(listOf(hub), mise.asked)
     }
 
+    private val hub = Paths.get("/project/hub")
+
+    /** The answers of a scan of [hub], after [previous]. */
+    private fun answersAfter(previous: ToolManagerScan?) = checker.resolveVersions(listOf(hub), previous).answers.getValue(hub)
+
+    /** Mise, chosen or not. */
+    private fun mise(chosen: Boolean): FakeToolManager = FakeToolManager().install(testRootDisposable).also { choose(it.takeIf { chosen }) }
+
+    private fun choose(manager: FakeToolManager?) =
+        if (manager == null) ToolManagerSettings.getInstance(project).loadState(ToolManagerSettingsState())
+        else ToolManagerSettings.adopt(project, ToolManagerOptIns(manager.name, environment = false))
+
+    fun testAFailureKeepsTheFoldersLastAnswer() {
+        for (chosen in listOf(true, false)) {
+            val mise = mise(chosen)
+            for (last in listOf(mise.success(elixirEntry("1.20.4", "/mise/installs/elixir/1.20.4"), null), mise.unreadableConfig(hub.resolve("mise.toml")))) {
+                mise.answer = { last }
+                val scan = checker.resolveVersions(listOf(hub))
+                mise.fails()
+
+                val failed = checker.resolveVersions(listOf(hub), scan)
+                assertEquals(listOf(last), failed.answers.getValue(hub))
+                assertEquals("a second failure", listOf(last), answersAfter(failed))
+            }
+        }
+    }
+
+    fun testAFailureBeforeAnyAnswerGivesNone() {
+        val mise = mise(chosen = true)
+        mise.fails()
+
+        val failed = checker.resolveVersions(listOf(hub))
+        assertEquals(emptyList<ToolManagerResult>(), failed.answers.getValue(hub))
+        assertEquals("nor of another folder", emptyList<ToolManagerResult>(), answersAfter(ToolManagerScan(failed.use, mapOf(root to listOf(mise.offeredPins())))))
+    }
+
+    /** Only a tool manager that is asked and fails keeps an answer. */
+    fun testNoAnswerIsKeptOfAToolManagerNoLongerAskedOrGone() {
+        val mise = FakeToolManager()
+        val asdf = FakeToolManager("asdf")
+        FakeToolManager.install(testRootDisposable, mise, asdf)
+        choose(mise)
+        val pins = mise.offeredPins()
+        mise.answer = { pins }
+        val scan = checker.resolveVersions(listOf(hub))
+        assertEquals(listOf(pins), scan.answers.getValue(hub))
+
+        mise.answer = { null }
+        assertEquals("mise uninstalled", emptyList<ToolManagerResult>(), answersAfter(scan))
+
+        mise.fails()
+        asdf.fails()
+        assertEquals("untrusted", emptyList<ToolManagerResult>(), untrusted(project) { answersAfter(scan) })
+
+        choose(asdf)
+        assertEquals("another tool manager chosen", emptyList<ToolManagerResult>(), answersAfter(scan))
+
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false, enabled = false))
+        assertEquals("none chosen", emptyList<ToolManagerResult>(), answersAfter(scan))
+    }
+
+    fun testBeforeAChoiceAFailureKeepsThatToolManagersAnswerAlone() {
+        val mise = FakeToolManager()
+        val asdf = FakeToolManager("asdf")
+        FakeToolManager.install(testRootDisposable, mise, asdf)
+        choose(null)
+        val (mises, asdfs) = listOf(mise, asdf).map { manager -> manager.offeredPins().also { pins -> manager.answer = { pins } } }
+        val scan = checker.resolveVersions(listOf(hub))
+        assertEquals(listOf(mises, asdfs), scan.answers.getValue(hub))
+
+        mise.fails()
+        assertEquals(listOf(mises, asdfs), answersAfter(scan))
+
+        val changed = asdf.success(elixirEntry("1.19.5", "/asdf/installs/elixir/1.19.5"), null)
+        asdf.answer = { changed }
+        assertEquals(listOf(mises, changed), answersAfter(scan))
+    }
+
+    /** "Use mise" configures from the answer it was clicked on, and the scan after it can fail. */
+    fun testAFailureOnceChosenKeepsTheAnswerTheChoiceWasMadeOn() {
+        val mise = mise(chosen = false)
+        val pins = mise.offeredPins()
+        mise.answer = { pins }
+        val scan = checker.resolveVersions(listOf(hub))
+
+        choose(mise)
+        mise.fails()
+
+        assertEquals(mapOf(hub to pins), checker.resolveVersions(listOf(hub), scan).chosenAnswers)
+    }
+
+    /** Every version is missing, so the main folder is asked about; it keeps an answer of its own. */
+    fun testAFailureKeepsTheMainFoldersAnswer() {
+        val mise = mise(chosen = false)
+        val missing = mise.success(ToolEntry("1.20.4", "/mise/installs/elixir/1.20.4", false), null)
+        mise.answer = { missing }
+        val hub = Paths.get(project.basePath!!, "hub")
+        val scan = checker.resolveVersions(listOf(hub))
+        assertEquals(listOf(missing), scan.mainFolder)
+        mise.fails()
+
+        assertEquals(listOf(missing), checker.resolveVersions(listOf(hub), scan).mainFolder)
+    }
+
+    /** What the chooser and the wizards ask, which have no answer from before. */
+    fun testResolveFirstPassesOverAFailure() {
+        val mise = FakeToolManager()
+        val asdf = FakeToolManager("asdf")
+        val pins = asdf.offeredPins()
+        mise.fails()
+        asdf.answer = { pins }
+
+        assertEquals(mapOf(hub to pins), resolveFirst({ listOf(mise, asdf) }, listOf(hub)))
+        assertEquals(mapOf(hub to null), resolveFirst({ listOf(mise) }, listOf(hub)))
+    }
+
     fun testAStoredCanonicalHomeIsNotReadFromDiskAgain() {
         val stored = "/mise/installs/elixir/1.18.4"
         val unread = "/mise/installs/elixir/1.20.5"

@@ -40,6 +40,30 @@ class ToolManagerActionsTest : LightTestCase() {
         assertEquals("mise specifies different versions for them: hub Elixir 1.20.4, Erlang 29.0.6; web Elixir 1.19.5, Erlang 28.3.", actions.difference)
     }
 
+    /** What modules "m01" and on differ in, [versions] giving how many pin each Elixir, in the modules' order. */
+    private fun differenceOf(vararg versions: Pair<String, Int>): String? {
+        val elixirs = versions.flatMap { (elixir, count) -> List(count) { elixir } }
+        val pins = elixirs.mapIndexed { index, elixir -> "m%02d".format(index + 1) to listOf(pins(mise, elixir = elixir)) }
+        return undecided(*pins.toTypedArray(), named = pins.map { it.first }).difference
+    }
+
+    fun testFiveModulesPinsThatDifferAreToldByModule() = assertEquals(
+        "mise specifies different versions for them: m01 Elixir 1.20.4, Erlang 29.0.6; m02 Elixir 1.20.4, Erlang 29.0.6; " +
+            "m03 Elixir 1.20.4, Erlang 29.0.6; m04 Elixir 1.20.4, Erlang 29.0.6; m05 Elixir 1.19.5, Erlang 29.0.6.",
+        differenceOf("1.20.4" to 4, "1.19.5" to 1),
+    )
+
+    fun testOfManyModulesOnlyThoseThatPinOtherVersionsThanMostAreNamed() = assertEquals(
+        "mise specifies Elixir 1.20.4, Erlang 29.0.6 for them, but Elixir 1.19.5, Erlang 29.0.6 for m01.",
+        differenceOf("1.19.5" to 1, "1.20.4" to 61),
+    )
+
+    fun testOtherVersionsOfManyModulesFollowThePinnedByMostFirst() = assertEquals(
+        "mise specifies Elixir 1.20.4, Erlang 29.0.6 for them, but Elixir 1.18.4, Erlang 29.0.6 for m03, m04, m05, m06, m07 and 2 more; " +
+            "Elixir 1.19.5, Erlang 29.0.6 for m01; Elixir 1.17.3, Erlang 29.0.6 for m02.",
+        differenceOf("1.19.5" to 1, "1.17.3" to 1, "1.18.4" to 7, "1.20.4" to 8),
+    )
+
     fun testBeforeAChoiceTheFirstToolManagerToPinAnyNamedModuleIsOffered() {
         val asdfs = pins(asdf)
         val mises = pins(mise)
@@ -153,6 +177,37 @@ class ToolManagerActionsTest : LightTestCase() {
                 "so the plugin can't tell which versions they need.",
             actions.clauses.getValue("hub").after("hub and web have no Elixir SDK.", modules = 2),
         )
+    }
+
+    fun testAnUnreadableConfigAloneIsTold() {
+        val hub = mise.unreadableConfig(Path.of("/project/hub/mise.toml"))
+        val pins = "hub" to listOf(hub)
+        val clause = "mise can't read hub/mise.toml (line 2: invalid basic string, expected `\"`), so the plugin can't tell which versions"
+
+        for (actions in listOf(undecided(pins, named = listOf("hub")), chosen(pins, named = listOf("hub")))) {
+            assertEquals(mapOf("hub" to UnreadConfig(mise.name, hub.unreadableConfig!!, Path.of("/project/hub"))), actions.unreadable)
+            assertEquals(mapOf("hub" to PinsClause("$clause it needs.", explains = false, ofSeveral = "$clause they need.")), actions.clauses)
+        }
+    }
+
+    fun testAnUnreadableConfigsClauseWithNoLineHoldsTheReasonAlone() {
+        val hub = mise.unreadableConfig(Path.of("/project/hub/.tool-versions"), line = null, reason = "invalid tool version")
+
+        assertEquals(
+            listOf("mise can't read hub/.tool-versions (invalid tool version), so the plugin can't tell which versions it needs."),
+            chosen("hub" to listOf(hub), named = listOf("hub")).clauses.values.map { it.text },
+        )
+    }
+
+    /** A link gives web, split from its umbrella hub, hub's SDK, whatever another tool manager can't read. */
+    fun testASplitAppsUnreadableConfigIsToldBesideItsRootsPins() {
+        val hubs = pins(asdf)
+        val web = mise.unreadableConfig(Path.of("/project/web/mise.toml"))
+        val actions = undecided("hub" to listOf(hubs), "web" to listOf(web, pins(asdf)), named = listOf("hub", "web"), roots = mapOf("web" to "hub"))
+
+        assertEquals(mapOf("web" to hubs.versions), actions.rootPins)
+        assertEquals(setOf("web"), actions.unreadable.keys)
+        assertEquals(setOf("web"), actions.clauses.keys)
     }
 
     /** Such as a WSL folder's, with a character Windows allows in no name. */

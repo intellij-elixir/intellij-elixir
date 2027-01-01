@@ -1,9 +1,11 @@
 package org.elixir_lang.notification.setup_sdk
 
 import com.intellij.notification.Notification
+import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.text.HtmlChunk
 import com.intellij.openapi.vfs.VirtualFile
 import org.jetbrains.annotations.TestOnly
 import java.util.Collections
@@ -13,6 +15,7 @@ object Notifier {
     private data class ActiveMixDeps(val rootUrl: String, val notification: Notification)
 
     const val MIX_DEPS_OUTDATED_TITLE: String = "Mix deps outdated"
+    private const val MIX_DEPS_CHECK_FAILED_TITLE: String = "Mix deps check failed"
     private const val MIX_DEPS_GROUP_ID: String = "Elixir Mix Deps"
     private val mixDepsNotifications: MutableMap<Project, ActiveMixDeps> =
         Collections.synchronizedMap(WeakHashMap())
@@ -66,7 +69,7 @@ object Notifier {
             .getNotificationGroup("Elixir")
             .createNotification(
                 "Elixir SDK Refresh",
-                message,
+                asWritten(message),
                 NotificationType.WARNING
             )
             .notify(project)
@@ -78,7 +81,7 @@ object Notifier {
             .getNotificationGroup("Elixir")
             .createNotification(
                 "Elixir SDK refresh failed",
-                "Failed to refresh SDK paths: $errorMessage",
+                asWritten("Failed to refresh SDK paths: $errorMessage"),
                 NotificationType.ERROR
             )
             .notify(project)
@@ -86,6 +89,7 @@ object Notifier {
 
     // Mix Dependencies notification methods
     fun mixDepsOutdated(project: Project, root: VirtualFile) {
+        if (DontAskAgain.isAsked(project, MIX_DEPS_OUTDATED_TITLE)) return
         val oldNotification = synchronized(mixDepsNotifications) {
             val existing = mixDepsNotifications[project] ?: return@synchronized null
 
@@ -103,12 +107,13 @@ object Notifier {
             .getInstance()
             .getNotificationGroup(MIX_DEPS_GROUP_ID)
             .createNotification(
-                "$MIX_DEPS_OUTDATED_TITLE (${root.name})",
+                asWritten("$MIX_DEPS_OUTDATED_TITLE (${root.name})"),
                 "Mix deps reported missing, outdated, or uncompiled deps",
                 NotificationType.WARNING
             )
             .addAction(org.elixir_lang.notification.mix_deps.InstallAction(root))
             .addAction(org.elixir_lang.notification.mix_deps.ShowStatusAction(root))
+            .addDontAskAgain(project, MIX_DEPS_OUTDATED_TITLE)
             .whenExpired {
                 synchronized(mixDepsNotifications) {
                     if (mixDepsNotifications[project]?.notification === notification) {
@@ -123,15 +128,23 @@ object Notifier {
     }
 
     fun mixDepsCheckFailed(project: Project, moduleName: String, message: String) {
+        if (DontAskAgain.isAsked(project, MIX_DEPS_CHECK_FAILED_TITLE)) return
         NotificationGroupManager
             .getInstance()
             .getNotificationGroup("Elixir")
             .createNotification(
-                "Mix deps check failed ($moduleName)",
-                message,
+                asWritten("$MIX_DEPS_CHECK_FAILED_TITLE ($moduleName)"),
+                asWritten(message),
                 NotificationType.INFORMATION
             )
+            .addDontAskAgain(project, MIX_DEPS_CHECK_FAILED_TITLE)
             .notify(project)
+    }
+
+    /** Adds "Don't ask again", which silences what [id] names in [project] and closes this notification. */
+    private fun Notification.addDontAskAgain(project: Project, id: String): Notification {
+        configureDoNotAskOption(id, id)
+        return addAction(NotificationAction.createSimpleExpiring(DontAskAgain.LABEL) { DontAskAgain.ask(project, id) })
     }
 
     fun clearMixDepsOutdated(project: Project) {
@@ -162,7 +175,7 @@ object Notifier {
             .getInstance()
             .getNotificationGroup("Elixir")
             .createNotification(
-                "Mix deps installed ($moduleName)",
+                asWritten("Mix deps installed ($moduleName)"),
                 "Successfully installed hex, rebar, fetched deps, and compiled",
                 NotificationType.INFORMATION
             )
@@ -186,8 +199,10 @@ object Notifier {
             .getInstance()
             .getNotificationGroup("Elixir")
             .createNotification(
-                "Mix deps installation failed ($moduleName)",
-                "Failed during local.hex, local.rebar, deps.get, or compilation. See Run Window for details: $errorMessage",
+                asWritten("Mix deps installation failed ($moduleName)"),
+                asWritten(
+                    "Failed during local.hex, local.rebar, deps.get, or compilation. See Run Window for details: $errorMessage"
+                ),
                 NotificationType.ERROR
             )
             .notify(project)
@@ -198,11 +213,14 @@ object Notifier {
             .getInstance()
             .getNotificationGroup("Elixir")
             .createNotification(
-                "Mix deps error ($moduleName)",
-                errorMessage,
+                asWritten("Mix deps error ($moduleName)"),
+                asWritten(errorMessage),
                 NotificationType.ERROR
             )
             .notify(project)
     }
+
+    /** [text] as the HTML a notification's title and body are, showing it as it is written. */
+    private fun asWritten(text: String): String = HtmlChunk.text(text).toString()
 }
 

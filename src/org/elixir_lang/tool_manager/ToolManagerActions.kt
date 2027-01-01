@@ -5,6 +5,9 @@ import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.io.toNioPathOrNull
 import com.intellij.openapi.vfs.LocalFileSystem
 import org.elixir_lang.sdk.condition.SdkConditions
+import org.elixir_lang.sdk.condition.byName
+import org.elixir_lang.util.MOST_NAMED
+import org.elixir_lang.util.firstInSentence
 import java.nio.file.Path
 import kotlin.io.path.invariantSeparatorsPathString
 
@@ -17,6 +20,7 @@ import kotlin.io.path.invariantSeparatorsPathString
  * @param rootPins By umbrella app split from its root, the root's of [pins], which the links give it in place of its own.
  * @param clauses  By module, why its pins can't be used.
  * @param refused  The configs that have to be trusted before their modules' pins can be read, in the modules' order.
+ * @param unreadable  By module, in their order, the config with a mistake that keeps its pins from being read.
  */
 internal data class ToolManagerActions(
     val use: ToolManagerUse,
@@ -24,6 +28,7 @@ internal data class ToolManagerActions(
     val clauses: Map<String, PinsClause>,
     val refused: List<RefusedConfig> = emptyList(),
     val rootPins: Map<String, ToolManagerVersions> = emptyMap(),
+    val unreadable: Map<String, UnreadConfig> = emptyMap(),
 ) {
     /** The one of [refused] the links trust. */
     val toTrust: RefusedConfig? get() = refused.firstOrNull()
@@ -34,11 +39,22 @@ internal data class ToolManagerActions(
     /** The versions every module of [pins] pins, or null where they differ or none pins any. */
     val agreedVersions: String? get() = pins.values.agreedOnVersions?.versionsText
 
-    /** What each module pins, when a tool manager is still to be chosen and the modules' pins differ. */
+    /**
+     * What each module pins, when a tool manager is still to be chosen and the modules' pins differ; of more than
+     * [MOST_NAMED] modules, what most of them pin, and which pin other versions.
+     */
     val difference: String?
         get() {
             if (use != ToolManagerUse.Undecided || pins.isEmpty() || agreedVersions != null) return null
-            return "${pins.values.first().displayName} specifies different versions for them: ${pins.entries.joinToString("; ") { (module, pins) -> "$module ${pins.versionsText}" }}."
+            val specifies = "${pins.values.first().displayName} specifies"
+            if (pins.size <= MOST_NAMED) {
+                return "$specifies different versions for them: ${pins.entries.joinToString("; ") { (module, pins) -> "$module ${pins.versionsText}" }}."
+            }
+            val byVersions = pins.entries.groupBy { it.value.versions }.values
+                .sortedWith(compareByDescending<List<Map.Entry<String, ToolManagerVersions>>> { it.size }.then(byName { it.first().key }))
+            val (most, others) = byVersions.first() to byVersions.drop(1)
+            return "$specifies ${most.first().value.versionsText} for them, but " +
+                others.joinToString("; ", postfix = ".") { "${it.first().value.versionsText} for ${it.map { (module, _) -> module }.firstInSentence()}" }
         }
 
     companion object {
@@ -52,37 +68,54 @@ internal data class ToolManagerActions(
         ): ToolManagerActions {
             if (analysis == null) return NONE
             val pinned = modules.associateWith { analysis.pins[it].orEmpty().pinned }
-            val refused = modules.mapNotNull { module -> refusedConfig(analysis, module)?.let { module to it } }.toMap()
-            val untrusted = refused.mapValues { (_, config) -> config.clause }
+            val refused = configs(analysis, modules) { error, folder ->
+                error.untrustedConfig?.let { RefusedConfig(error.toolManagerName, it, folder) }
+            }
+            val unreadable = configs(analysis, modules) { error, folder ->
+                error.unreadableConfig?.let { UnreadConfig(error.toolManagerName, it, folder) }
+            }
+            val blocked = (unreadable + refused).mapValues { (_, config) -> config.clause }
             val refusedConfigs = refused.values.distinctBy { it.config.path }
 
             val actions = when (val use = analysis.use) {
                 ToolManagerUse.None, ToolManagerUse.Untrusted -> NONE
                 ToolManagerUse.Undecided ->
-                    ToolManagerActions(use, offersOf(pinned).values.firstOrNull().orEmpty(), untrusted, refusedConfigs)
+                    ToolManagerActions(
+                        use,
+                        offersOf(pinned).values.firstOrNull().orEmpty(),
+                        blocked,
+                        refusedConfigs,
+                        unreadable = unreadable,
+                    )
                 is ToolManagerUse.Chosen -> ToolManagerActions(
                     use,
                     pinned.mapNotNull { (module, pins) -> pins.firstOrNull { it.isConfigurable }?.let { module to it } }.toMap(),
                     pinned.mapNotNull { (module, pins) ->
                         pins.firstNotNullOfOrNull { notInstalledClause(it, analysis.folders.getValue(module)) }?.let { module to it }
-                    }.toMap() + untrusted,
+                    }.toMap() + blocked,
                     refusedConfigs,
+                    unreadable = unreadable,
                 )
             }
-            // With no pins it says nothing, and a notice on screen would be replaced by one that reads the same.
             val manager = actions.pins.values.firstOrNull()?.toolManagerName ?: return actions.copy(use = ToolManagerUse.None)
             val rootPins = pinned.filterValues { pins -> pins.any { it.toolManagerName == manager } }.keys.mapNotNull { module ->
                 SdkConditions.rootGiven(module, roots, actions.pins.keys)?.let { module to actions.pins.getValue(it) }
             }.toMap()
-            val untold = rootPins.keys - untrusted.keys
+            val untold = rootPins.keys - blocked.keys
             return actions.copy(pins = actions.pins - rootPins.keys, clauses = actions.clauses - untold, rootPins = rootPins)
         }
 
-        private fun refusedConfig(analysis: ToolManagerAnalysisResult, module: String): RefusedConfig? {
-            val folder = analysis.folders[module] ?: return null
-            return analysis.pins[module].orEmpty().filterIsInstance<ToolManagerResult.Error>()
-                .firstNotNullOfOrNull { error -> error.untrustedConfig?.let { RefusedConfig(error.toolManagerName, it, folder) } }
-        }
+        /** The first config [configOf] finds in each of [modules]' errors, given its folder; none for a module without one. */
+        private fun <C : NamedConfig> configs(
+            analysis: ToolManagerAnalysisResult,
+            modules: Collection<String>,
+            configOf: (ToolManagerResult.Error, Path) -> C?,
+        ): Map<String, C> =
+            modules.mapNotNull { module ->
+                val folder = analysis.folders[module] ?: return@mapNotNull null
+                analysis.pins[module].orEmpty().filterIsInstance<ToolManagerResult.Error>()
+                    .firstNotNullOfOrNull { configOf(it, folder) }?.let { module to it }
+            }.toMap()
 
         private fun notInstalledClause(pins: ToolManagerVersions, folder: Path): PinsClause? {
             val (tool, version) = pins.notInstalled ?: return null
@@ -95,11 +128,18 @@ internal data class ToolManagerActions(
     }
 }
 
-/** A [config] of the tool manager stored as [toolManagerName], refused in a module's [folder]. */
-internal data class RefusedConfig(val toolManagerName: String, val config: UntrustedConfig, val folder: Path) {
+/**
+ * A [config] that keeps the tool manager stored as [toolManagerName] from the pins of the module in [folder], as notices
+ * name it.
+ */
+internal sealed class NamedConfig {
+    abstract val toolManagerName: String
+    abstract val config: BlockingConfig
+    abstract val folder: Path
+
     private val path: Path? get() = file ?: config.path.toNioPathOrNull()?.let(::asOpened)
 
-    /** [UntrustedConfig.file], under the project's folder as it was opened: the tool manager prints the config's real path. */
+    /** [BlockingConfig.file], under the project's folder as it was opened: the tool manager prints the config's real path. */
     val file: Path? get() = config.file?.let(::asOpened)
 
     /** [file] under the nearest folder above [folder], itself included, that a symlink leads from to a folder above [file]. */
@@ -109,7 +149,7 @@ internal data class RefusedConfig(val toolManagerName: String, val config: Untru
         } ?: file
 
     /** "hub/mise.toml", under the module's folder; else the config's name and its folder's. */
-    private val shortPath: String
+    protected val shortPath: String
         get() {
             val path = path ?: return config.path
             val short = when {
@@ -128,11 +168,35 @@ internal data class RefusedConfig(val toolManagerName: String, val config: Untru
     /** What the user knows its tool manager as. */
     val displayName: String get() = toolManagerDisplayName(toolManagerName)
 
+    /** What the tool manager does with the config: "mise can't read hub/mise.toml". */
+    protected abstract val blocked: String
+
     val clause: PinsClause
         get() {
-            val unread = "$displayName won't use $shortPath until you trust its folder, so the plugin can't tell which versions"
+            val unread = "$blocked, so the plugin can't tell which versions"
             return PinsClause("$unread it needs.", explains = false, ofSeveral = "$unread they need.")
         }
+}
+
+/** A [config] the tool manager won't use until the user trusts it. */
+internal data class RefusedConfig(
+    override val toolManagerName: String,
+    override val config: UntrustedConfig,
+    override val folder: Path,
+) : NamedConfig() {
+    override val blocked: String get() = "$displayName won't use $shortPath until you trust its folder"
+}
+
+/** A [config] the tool manager can't read past a mistake in it. */
+internal data class UnreadConfig(
+    override val toolManagerName: String,
+    override val config: UnreadableConfig,
+    override val folder: Path,
+) : NamedConfig() {
+    /** "line 2: duplicate key", or the reason alone. */
+    val mistake: String get() = config.line?.let { "line $it: " }.orEmpty() + config.reason
+
+    override val blocked: String get() = "$displayName can't read $shortPath ($mistake)"
 }
 
 /** The folder this project was opened at. */

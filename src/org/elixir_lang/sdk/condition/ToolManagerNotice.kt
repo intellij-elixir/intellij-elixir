@@ -6,6 +6,7 @@ import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.util.xmlb.annotations.Attribute
 import org.elixir_lang.tool_manager.ModuleSdk
+import org.elixir_lang.tool_manager.NamedConfig
 import org.elixir_lang.tool_manager.PinDrift
 import org.elixir_lang.tool_manager.ToolEntry
 import org.elixir_lang.tool_manager.ToolManagerActions
@@ -108,12 +109,13 @@ private fun installLine(drifts: List<PinDrift>): String {
 }
 
 /**
- * The notice of the errors of the chosen tool manager in [analysis], but for a config to trust, while no module of
+ * The notice of the errors of the chosen tool manager in [analysis], but for a config to trust or mend, while no module of
  * [answer] names an Elixir SDK. Its members are the errors, so a changed one tells it again.
  */
 internal fun toolManagerNotice(answer: ProjectSdkAnswer, analysis: ToolManagerAnalysisResult): Notice? {
     if (analysis.use.chosen == null) return null
-    val errors = analysis.pins.values.flatten().filterIsInstance<ToolManagerResult.Error>().filter { it.untrustedConfig == null }.distinct()
+    val errors = analysis.pins.values.flatten().filterIsInstance<ToolManagerResult.Error>()
+        .filter { it.untrustedConfig == null && it.unreadableConfig == null }.distinct()
     // The first scan of a project being opened can end before its modules load.
     if (errors.isEmpty() || answer.modules.isEmpty() || answer.modules.values.any(SdkCondition::namesAnElixirSdk)) return null
 
@@ -179,9 +181,7 @@ private fun Project.fromMainFolder(folder: Path): String {
  * "Elixir SDK not valid" notice tells; once that one is trusted, a next one is told.
  */
 internal fun refusedConfigNotice(project: Project, answer: ProjectSdkAnswer, analysis: ToolManagerAnalysisResult): Notice? {
-    val told = ToolManagerActions.of(analysis, answer.modules.values.mapNotNull(SdkCondition::elixirSdkNotValidOf).toSet())
-        .refused.map { it.config.path }
-    val refused = ToolManagerActions.of(analysis, answer.modules.keys).refused.firstOrNull { it.config.path !in told } ?: return null
+    val refused = firstUntold(answer, analysis, ToolManagerActions::refused) ?: return null
 
     return Notice(
         NoticeCause.ToolManagerConfigRefused,
@@ -193,6 +193,35 @@ internal fun refusedConfigNotice(project: Project, answer: ProjectSdkAnswer, ana
         toolManager = ToolManagerActions.NONE.copy(refused = listOf(refused)),
         title = "${refused.displayName} needs your permission to read ${refused.nameIn(project)}",
     )
+}
+
+/**
+ * The notice of the first config with a mistake a tool manager can't read past in [analysis] for the modules of [answer],
+ * but for one the "Elixir SDK not valid" notice tells; once that one is mended, a next one is told.
+ */
+internal fun unreadableConfigNotice(project: Project, answer: ProjectSdkAnswer, analysis: ToolManagerAnalysisResult): Notice? {
+    val unread = firstUntold(answer, analysis) { it.unreadable.values } ?: return null
+    val config = unread.config
+    val unreadable = ToolManagerActions.of(analysis, answer.modules.keys).unreadable.filterValues { it.config.path == config.path }
+
+    return Notice(
+        NoticeCause.ToolManagerConfigUnreadable,
+        setOf(config.path),
+        listOf("${StringUtil.capitalize(unread.mistake)}. Until this is fixed, the plugin can't tell which Elixir and Erlang versions the project needs."),
+        toolManager = ToolManagerActions.NONE.copy(unreadable = unreadable),
+        title = "${unread.displayName} can't read ${unread.nameIn(project)}",
+    )
+}
+
+/** The first of [configs], given what [analysis] offers the modules of [answer], that no "Elixir SDK not valid" tells. */
+private fun <C : NamedConfig> firstUntold(
+    answer: ProjectSdkAnswer,
+    analysis: ToolManagerAnalysisResult,
+    configs: (ToolManagerActions) -> Collection<C>,
+): C? {
+    val told = configs(ToolManagerActions.of(analysis, answer.modules.values.mapNotNull(SdkCondition::elixirSdkNotValidOf).toSet()))
+        .map { it.config.path }
+    return configs(ToolManagerActions.of(analysis, answer.modules.keys)).firstOrNull { it.config.path !in told }
 }
 
 /** A description is its tool manager's own HTML; see [ToolManagerResult.Error]. */
