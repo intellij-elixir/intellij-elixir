@@ -1,7 +1,5 @@
 package org.elixir_lang.model.psi
 
-import com.ericsson.otp.erlang.OtpErlangLong
-import com.ericsson.otp.erlang.OtpErlangRangeException
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
@@ -9,6 +7,7 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.NameArity
 import org.elixir_lang.declaration.Capabilities
+import org.elixir_lang.expander.interpreter.smallInt
 import org.elixir_lang.expander.specialForm
 import org.elixir_lang.language_level.ElixirLanguageFeature.DIALYZER_ATTRIBUTE_CHECKED
 import org.elixir_lang.language_level.ElixirLanguageLevel
@@ -275,12 +274,5 @@ object FunctionArityKeywordPair {
         hostCall.finalArguments()?.singleOrNull()?.stripAccessExpressionAndParentheses()
 
     /** The arity named by [keywordValue], or `null` if the value is not an integer literal. */
-    private fun arityFromValue(keywordValue: Quotable): Int? =
-        (ElementLowering.quote(keywordValue) as? OtpErlangLong)?.let {
-            try {
-                it.intValue()
-            } catch (_: OtpErlangRangeException) {
-                null
-            }
-        }
+    private fun arityFromValue(keywordValue: Quotable): Int? = smallInt(ElementLowering.quote(keywordValue))
 }

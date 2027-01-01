@@ -413,7 +413,7 @@ internal class Bits(private val evaluation: Evaluation) {
                 val bits = (size as? OtpErlangLong)?.let { bits(it, spec) } ?: return false
 
                 // Past an `Int`, a binary segment is longer than its value and a float has no such size; an integer is too long to build.
-                bits.takeIf { it.bitLength() < Int.SIZE_BITS }?.toInt()
+                smallInt(bits)
                     ?: if (spec.type == Type.INTEGER) decline("an integer segment of over ${Int.MAX_VALUE} bits") else return false
             }
         }

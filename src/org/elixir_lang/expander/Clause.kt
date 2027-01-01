@@ -9,6 +9,7 @@ import org.elixir_lang.expander.ExState.Prematch.InMatch
 import org.elixir_lang.expander.ExState.Prematch.OutsideMatch
 import org.elixir_lang.expander.ExState.Write
 import org.elixir_lang.expander.interpreter.UnknownBinary
+import org.elixir_lang.expander.interpreter.smallInt
 import org.elixir_lang.expander.interpreter.termOf
 import org.elixir_lang.language_level.ElixirLanguageFeature.CURSOR_RAISES
 import org.elixir_lang.language_level.ElixirLanguageFeature.INVALID_TUPLE_CLAUSE
@@ -398,7 +399,7 @@ internal enum class Clause(vararg val heads: Head) {
                 ?: expandCaptureSuper(
                     call,
                     SuperCapture.ARITY,
-                    if (arity.bitLength() < Int.SIZE_BITS) arity.toInt() else -1,
+                    smallInt(arity) ?: -1,
                     state,
                     env,
                     run,

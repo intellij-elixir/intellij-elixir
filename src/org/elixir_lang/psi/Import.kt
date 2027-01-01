@@ -33,6 +33,7 @@ import org.elixir_lang.declaration.Capabilities
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.importedArities
 import org.elixir_lang.declaration.Reach
+import org.elixir_lang.expander.interpreter.smallInt
 import org.elixir_lang.expander.specialForm
 import org.elixir_lang.language_level.ElixirLanguageFeature.DIGITS_IN_SIGIL_NAMES
 import org.elixir_lang.language_level.ElixirLanguageFeature.IMPORT_ONLY_SIGILS
@@ -362,8 +363,7 @@ object Import {
                         element == Term.Unexpanded -> null
                         element is Term.Pair && Term.Unexpanded in listOf(element.first, element.second) -> null
                         name == null || arity == null -> return null
-                        arity.bitLength() < Int.SIZE_BITS -> NameArity(name, arity.toInt())
-                        else -> null
+                        else -> smallInt(arity)?.let { NameArity(name, it) }
                     }
                 }
 
