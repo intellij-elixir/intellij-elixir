@@ -30,3 +30,7 @@ internal fun phoenixMixExs(vararg keywords: String): String = mixExsCalling(
     (listOf("elixirc_paths: elixirc_paths(Mix.env())") + keywords).joinToString(),
     "defp elixirc_paths(:test), do: [\"lib\", \"test/support\"]\n  defp elixirc_paths(_), do: [\"lib\"]",
 )
+
+/** The files of the Mix project [app] in the folder [path], by path: its `mix.exs`, and the README and `lib` that `mix new` adds. */
+internal fun mixProject(path: String, app: String = path.substringAfterLast('/'), mixExs: String = mixExs(app)): Array<Pair<String, String>> =
+    arrayOf("$path/mix.exs" to mixExs, "$path/README.md" to "# $app\n", "$path/lib/$app.ex" to "")

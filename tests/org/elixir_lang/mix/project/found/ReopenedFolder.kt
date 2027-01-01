@@ -247,7 +247,7 @@ internal fun assertANewUmbrellaAppTakes(parent: Path, given: (List<Module>) -> U
     folder.opened { project -> assertTaken(moduleNamed(project, "beta")) }
 }
 
-private fun assertIsAnElixirModuleWithItsMixFoldersMarked(module: Module) = read {
+internal fun assertIsAnElixirModuleWithItsMixFoldersMarked(module: Module) = read {
     assertTrue("${module.name} is an Elixir module", module.isElixirModule())
     val contentEntry = ModuleRootManager.getInstance(module).contentEntries.single()
     val isTestSource = contentEntry.sourceFolders.associate { it.url to it.isTestSource }

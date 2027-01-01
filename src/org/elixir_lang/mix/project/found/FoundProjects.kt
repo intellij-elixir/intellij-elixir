@@ -90,9 +90,10 @@ internal class FoundProjects(private val project: Project) {
      * Makes the modules [found] lacks; the folders of the Mix projects it changed a module for. What lacks one is read
      * here, in the event that makes them, as an opener, an import or a wizard may have made some meanwhile.
      *
-     * As the project opens, [changes] are null: all of [found] is made and listed as seen, but a project whose list was
-     * never seeded is left alone when it lacks any that isn't in it, as the user may have left that one out. Later, only
-     * what [changes] make new is made, and where the list was never seeded, the others that lack a module count as left out.
+     * As the project opens, [changes] are null: all of [found] is made and listed as seen. But where a project whose list
+     * was never seeded has one that isn't in it and has no module, which the user may have left out, only those at the root
+     * of a module that isn't an Elixir one are. Later, only what [changes] make new is made, and where the list was never
+     * seeded, the others that lack a module count as left out.
      *
      * [missingFiles] are as [missingModuleFiles] gives them, and [umbrellaApps] each umbrella's apps' folders.
      */
@@ -106,7 +107,13 @@ internal class FoundProjects(private val project: Project) {
 
         // A clone without module files, which has no list of its own yet to say what was left out.
         val isNewClone = changes == null && !isSeeded && held.haveNoRoots()
-        if (changes == null && !isSeeded && !isNewClone && !lacking.all { it.root in known }) return emptyList()
+        if (changes == null && !isSeeded && !isNewClone) {
+            val (atModules, without) = lacking.filter { it.root !in known }.partition { there.at(it.root) is ModuleThere.WithoutElixir }
+            if (without.isNotEmpty()) {
+                makeWanted(atModules, there)
+                return atModules.map(OtpApp::root).also(seen::record)
+            }
+        }
 
         val (new, old) = lacking.map(OtpApp::root).partition { changes == null || changes.makeNew(it, isSeeded) }
         val leftOut = if (isNewClone) emptySet() else (if (isSeeded) known else known + old).filterTo(HashSet()) { there.at(it) !is ModuleThere.Empty }
@@ -116,10 +123,7 @@ internal class FoundProjects(private val project: Project) {
             .flatMapTo(HashSet()) { it }
         val wanted = lacking.filter { it.root in new && it.root !in leftOut && it.root !in inUmbrellasModule }
 
-        val made = makeModules(project, wanted, there, handedModel = null, project.folder())
-        takeUmbrellasSdk(made)
-        val now = TimeSource.Monotonic.markNow()
-        for (module in made) module.putUserData(MADE_AT, now)
+        makeWanted(wanted, there)
 
         val folders = found.map(OtpApp::root)
         if (changes == null) {
@@ -129,6 +133,15 @@ internal class FoundProjects(private val project: Project) {
             seen.record(folders.filter { it in haveModule || isSeeded && it in new })
         }
         return wanted.map(OtpApp::root)
+    }
+
+    /** Makes the modules of [wanted], as [makeModules] does, each umbrella app's with its umbrella's Elixir SDK. */
+    @RequiresEdt
+    private fun makeWanted(wanted: List<OtpApp>, there: ModulesThere) {
+        val made = makeModules(project, wanted, there, handedModel = null, project.folder())
+        takeUmbrellasSdk(made)
+        val now = TimeSource.Monotonic.markNow()
+        for (module in made) module.putUserData(MADE_AT, now)
     }
 
     /** Gives each umbrella app of the new Elixir modules [made] its umbrella's Elixir SDK, unless the umbrella is new too. */
