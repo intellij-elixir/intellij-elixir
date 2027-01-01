@@ -47,6 +47,7 @@ import org.elixir_lang.mix.project.ProjectModuleSetupValidator
 import org.elixir_lang.mix.project.canonicalFolderMarks
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.mix.project.found.folder
+import org.elixir_lang.mix.project.found.takeFoldersOffModulesAround
 import org.elixir_lang.mix.sync.MixDepsSyncService
 import org.elixir_lang.mix.sync.SyncRequest
 import org.elixir_lang.module.onceInProject
@@ -301,8 +302,9 @@ object Project {
      * The modules of [otpApps], each created in the [ModuleShape] of this IDE, in [handedModuleModel] or else the
      * project's, where a module rooted at the app under its name or path name is reused. A handed model is left to its
      * caller to commit, as Project Structure commits its own on OK, and gains modules alone, so dropping it undoes
-     * them all; the project's is committed here. Each module gets the Elixir facet where its type takes one, one new in a
-     * handed model into that model, and a reused one that takes it gets its Mix folders marked too.
+     * them all; the project's is committed here, and each new module takes its folders off the modules around it. Each
+     * module gets the Elixir facet where its type takes one, one new in a handed model into that model, and a reused one
+     * that takes it gets its Mix folders marked too.
      * The apps' Mix dependency libraries are synced once their model commits. An app of [replacing] is made in place of
      * the module there, under its name and in its file. An app that isn't [stillThere] gets none.
      */
@@ -339,6 +341,10 @@ object Project {
             // A new module's root model already marked its folders; a reused one is marked as it converts.
             for ((index, module) in modules.withIndex()) {
                 if (rootModels[index] == null) makeElixirModule(module, listOf(apps[index].root), importedRoots) else addElixirFacet(module)
+            }
+
+            if (handedModuleModel == null) {
+                takeFoldersOffModulesAround(project, modules.indices.filter { rootModels[it] != null }.associate { apps[it].root to modules[it] })
             }
         }
         syncDepsOnceAdded(project, modules)
