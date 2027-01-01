@@ -19,6 +19,7 @@ import com.intellij.usageView.UsageViewTypeLocation
 import com.intellij.util.IncorrectOperationException
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.annotator.Parameter
+import org.elixir_lang.declaration.Location
 import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.expander.ARGUMENTLESS_SPECS
 import org.elixir_lang.expander.isSpecialFormName
@@ -99,6 +100,12 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
      */
     override fun multiResolve(incompleteCode: Boolean): Array<ResolveResult> =
         resolveWithCaching(myElement.project, this, incompleteCode)
+
+    /** [multiResolve], but a compiled definition with no source stays itself, so no `.beam` is decompiled to place it. */
+    @RequiresReadLock
+    internal fun multiResolveInSource(): Array<ResolveResult> =
+        ResolveCache.getInstance(myElement.project).resolveWithCaching(this, InSourceResolver, false, false)
+            ?: ResolveResult.EMPTY_ARRAY
 
     /**
      * Returns the element which is the target of the reference.
@@ -482,6 +489,27 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
             }
     }
 }
+
+/** [ResolveCache] keeps what this kind of resolver gives apart from what [Callable.multiResolve]'s does. */
+private object InSourceResolver : ResolveCache.AbstractResolver<Callable, Array<ResolveResult>> {
+    override fun resolve(ref: Callable, incompleteCode: Boolean): Array<ResolveResult> =
+        org.elixir_lang.reference.resolver.Callable
+            .answer(ref.element, incompleteCode, locates = Location.SOURCE)
+            .results()
+            .toTypedArray()
+}
+
+/** What [reference] resolves to, for a walk that follows a definition to its body. */
+@RequiresReadLock
+internal fun followed(reference: PsiReference): List<PsiElement> =
+    when (reference) {
+        is Callable -> valid(reference.multiResolveInSource())
+        is PsiPolyVariantReference -> valid(reference.multiResolve(false))
+        else -> listOfNotNull(reference.resolve())
+    }
+
+private fun valid(results: Array<ResolveResult>): List<PsiElement> =
+    results.filter(ResolveResult::isValidResult).mapNotNull(ResolveResult::getElement)
 
 /* Needs to be wrapped in a ReadAction for Find Usage of call definition clauses when the potential usage is a Call as
    the Find Usage isn't executed in an overall ReadAction, which is checked by resolveWithCaching */

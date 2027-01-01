@@ -1,7 +1,6 @@
 package org.elixir_lang.ecto
 
 import com.intellij.psi.PsiElement
-import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.ResolveState
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ModuleWalker
@@ -11,6 +10,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.Recording
 import org.elixir_lang.psi.scope.WhileIn.whileIn
 import org.elixir_lang.psi.scope.reachedThroughInjection
+import org.elixir_lang.reference.followed
 
 object Schema : ModuleWalker(
     "Ecto.Schema",
@@ -24,9 +24,8 @@ object Schema : ModuleWalker(
     ): Boolean =
         call
             .reference
-            ?.let { it as PsiPolyVariantReference }
-            ?.multiResolve(false)
-            ?.mapNotNull { it.element as? Call }
+            ?.let(::followed)
+            ?.filterIsInstance<Call>()
             // don't include the `import`s
             ?.filter { CallDefinitionClause.`is`(it) }
             ?.let { definitions ->

@@ -1,7 +1,6 @@
 package org.elixir_lang.psi
 
 import com.intellij.psi.PsiElement
-import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.ResolveState
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
@@ -24,6 +23,7 @@ import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.scope.Recording
 import org.elixir_lang.psi.scope.WhileIn.whileIn
+import org.elixir_lang.reference.followed
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
 import org.elixir_lang.util.AccumulatorContinue
 
@@ -77,10 +77,8 @@ object Using {
         resolveState: ResolveState,
         keepProcessing: (PsiElement, ResolveState) -> Boolean
     ): Boolean {
-        val boundValues = ((element as? Call)?.reference as? PsiPolyVariantReference)
-            ?.multiResolve(false)
-            ?.filter { it.isValidResult }
-            ?.mapNotNull { it.element }
+        val boundValues = (element as? Call)?.reference
+            ?.let(::followed)
             ?.flatMap { declaration -> boundValues(declaration) }
             .orEmpty()
 
@@ -237,14 +235,7 @@ object Using {
                 var accumulatedKeepProcessing = true
 
                 for (reference in lastChildCall.references) {
-                    val resolvedList: List<PsiElement> = if (reference is PsiPolyVariantReference) {
-                        reference
-                            .multiResolve(false)
-                            .filter { it.isValidResult }
-                            .mapNotNull { it.element }
-                    } else {
-                        reference.resolve()?.let { listOf(it) } ?: emptyList()
-                    }.filter { !resolveState.hasBeenVisited(it) }
+                    val resolvedList = followed(reference).filter { !resolveState.hasBeenVisited(it) }
 
                     for (resolved in resolvedList) {
                         accumulatedKeepProcessing = if (resolved is Call && CallDefinitionClause.`is`(resolved)) {

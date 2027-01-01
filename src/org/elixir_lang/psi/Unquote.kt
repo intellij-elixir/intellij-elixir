@@ -2,8 +2,7 @@ package org.elixir_lang.psi
 
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.PsiElement
-import com.intellij.psi.PsiPolyVariantReference
-import com.intellij.psi.ResolveResult
+import com.intellij.psi.PsiReference
 import com.intellij.psi.ResolveState
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.parentsOfType
@@ -32,6 +31,7 @@ import org.elixir_lang.psi.scope.Recording
 import org.elixir_lang.psi.scope.WhileIn.whileIn
 import org.elixir_lang.psi.scope.isTypeSpec
 import org.elixir_lang.psi.stub.type.call.Stub
+import org.elixir_lang.reference.followed
 
 object Unquote {
     @RequiresReadLock
@@ -44,7 +44,6 @@ object Unquote {
                 ?.let { it as? Call }
                 ?.takeUnlessHasBeenVisited(unquoteCallResolveState)
                 ?.reference
-                ?.let { it as PsiPolyVariantReference }
                 ?.let { reference -> treeWalkUp(reference, unquoteCallResolveState, keepProcessing) }
                 ?: true
     }
@@ -274,13 +273,10 @@ object Unquote {
     fun ancestorUnquote(descendent: PsiElement): Call? =
             descendent.parent?.parent?.parent?.let { it as? Call }?.takeIf { `is`(it) }
 
-    private fun treeWalkUp(reference: PsiPolyVariantReference,
+    private fun treeWalkUp(reference: PsiReference,
                            resolveState: ResolveState,
                            keepProcessing: (PsiElement, ResolveState) -> Boolean): Boolean =
-            reference
-                    .multiResolve(false)
-                    .filter(ResolveResult::isValidResult)
-                    .mapNotNull(ResolveResult::getElement)
+            followed(reference)
                     .filterIsInstance<Call>()
                     .filter { !resolveState.hasBeenVisited(it) }
                     .let { resolveds -> treeWalkUpUnquoted(resolveds, resolveState, keepProcessing) }
@@ -374,7 +370,7 @@ object Unquote {
                 QuoteMacro.`is`(value) -> QuoteMacro.treeWalkUp(value, resolveState, keepProcessing)
                 Case.`is`(value) -> Case.treeWalkUp(value, resolveState, keepProcessing)
                 else -> {
-                    value.reference?.let { it as PsiPolyVariantReference }?.let { reference ->
+                    value.reference?.let { reference ->
                         treeWalkUp(reference, resolveState.putVisitedElement(value), keepProcessing)
                     } ?: true
                 }
