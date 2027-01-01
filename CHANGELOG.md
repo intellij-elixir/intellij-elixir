@@ -441,6 +441,10 @@
 
 ### Bug Fixes
 
+- [#5314](https://github.com/intellij-elixir/intellij-elixir/pull/5314) [@sh41](https://github.com/sh41)
+  - **A compiled module's types and specs are written as Elixir writes them.** Quick Documentation and decompiled code had their own ways of writing some: a function type's arguments were in brackets (`([integer(), atom()] -> integer())`), `<<_::8>>` was `binary(8, 0)`, `...` was `___`, a type whose name needs `unquote` had no `()` after it, and a spec left out `when element: var`. Refs [#5308](https://github.com/intellij-elixir/intellij-elixir/issues/5308).
+  - **Decompiled code keeps a call's only argument where it is `nil`.** `f(nil)` was written `f`, in a function's body and in a type. Refs [#5308](https://github.com/intellij-elixir/intellij-elixir/issues/5308).
+  - **Decompiled code keeps a variable in a script without upper and lower case.** `def pair(甲, 乙)` was written `def pair(_, _)`. Refs [#5308](https://github.com/intellij-elixir/intellij-elixir/issues/5308).
 - [#5312](https://github.com/intellij-elixir/intellij-elixir/pull/5312) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, one config value the plugin can't work out, such as `Base.decode64!(System.get_env("KEY"))`, no longer leaves most of a project's modules unread.** The same goes for such a call in a module. Refs [#5290](https://github.com/intellij-elixir/intellij-elixir/issues/5290).
   - **With "Run the expander" on, an empty config file, or one of only comments or modules, is read.** Refs [#5290](https://github.com/intellij-elixir/intellij-elixir/issues/5290).
