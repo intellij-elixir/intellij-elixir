@@ -121,9 +121,8 @@ internal class ProjectModules(private val project: Project) {
     }
 
     /**
-     * The expansions [locateKept] and [indexed] reached, kept apart from their files' PSI, which is let go once no editor
-     * shows it. Each is held softly: memory pressure lets go of them, and navigation's next ask then finds less, once, and
-     * warms again.
+     * Expansions kept apart from their files' PSI, which is let go once no editor shows it. Each is held softly: memory
+     * pressure lets go of them, and navigation's next ask then finds less, once, and warms again.
      */
     private val warmed = ByFile<Held>(CollectionFactory.createConcurrentSoftValueMap())
 
@@ -516,17 +515,20 @@ internal class ProjectModules(private val project: Project) {
     /** [file] run, and its answer stored where it holds for others. */
     private fun run(file: ElixirFile, inputs: Inputs): Held {
         val computed = compute(file, inputs, emptyMap(), Memo(), records = true)
-        if (computed.transient.isNone) {
-            file.putUserData(held, computed)
-            file.virtualFile?.let {
-                keep(file, it, computed)
-                if (warmed[it] != null) warmed[it] = computed
-                // Last, as it moves [heldAnswers].
-                store(it, computed.loaded)
-            }
-        }
+        if (computed.transient.isNone) hold(file, computed)
 
         return computed
+    }
+
+    /** Holds [computed] as [file]'s run: in [warmed] too where [apart] from its PSI, or where [warmed] has one of it. */
+    private fun hold(file: ElixirFile, computed: Held, apart: Boolean = false) {
+        file.putUserData(held, computed)
+        file.virtualFile?.let {
+            keep(file, it, computed)
+            if (apart || warmed[it] != null) warmed[it] = computed
+            // Last, as it moves [heldAnswers].
+            store(it, computed.loaded)
+        }
     }
 
     /**
@@ -1129,16 +1131,16 @@ internal class ProjectModules(private val project: Project) {
     /**
      * [copy] expanded, from [memo] where this call already expanded it under [inProgress]. The clauses it loads are kept
      * with it, so a later read of them doesn't expand the file again: held where nothing it read holds only for this
-     * run, and else in [memo].
+     * run, and else in [memo]. A run held is the file's, for an ask for its index too.
      */
     private fun expanded(copy: Copy.Source, inputs: Inputs, inProgress: Map<VirtualFile, Map<String, Answer>>, memo: Memo): SourceRun {
         memo.of(copy.virtualFile, inProgress)?.let { return it }
 
         val modules = HashMap<String, ModuleClauses>()
-        val computed = compute(copy.file, inputs, inProgress, memo, observer = clausesInto(modules))
+        val computed = compute(copy.file, inputs, inProgress, memo, records = true, observer = clausesInto(modules))
         val run = SourceRun(Clauses.Source(computed.loaded, modules), computed.transient)
         if (computed.transient.isNone) {
-            store(copy.virtualFile, computed.loaded)
+            if (current(copy.file, inputs) == null) hold(copy.file, computed, apart = true)
             clauseCache[copy.virtualFile] = run.clauses
         } else if (!computed.transient.dumb) {
             memo.add(copy.virtualFile, run)
