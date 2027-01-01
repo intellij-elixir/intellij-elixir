@@ -29,17 +29,24 @@ internal class Tie(val call: TextRange, val madeFrom: Map<OtpErlangObject, TextR
 internal class Reaching(val code: ElixirAst, val inCall: ElixirAst?, val reachedAs: ReachedAs)
 
 /**
- * The tie of a write at [at] of [held]: its call is the call the outermost evaluation reaching the unit was in, then each
- * call an inner one was in while that one evaluates code the call before built; with none, [at]'s own.
+ * The tie of a write at [at] of [held]. Its call is [at]'s own, unless the innermost evaluation reaching the unit
+ * evaluates the code that built [at], as the `fn` that `use Phoenix.Router` binds and `resources` calls does. Then it is
+ * the innermost call or code written elsewhere that an evaluation reaching the unit was in, else the [statement] running
+ * now, unless [at] is written in that.
  */
-internal fun tie(at: ElixirAst, held: OtpErlangObject, run: Run): Tie {
-    val reachedBy = run.reachedBy
-    var call = reachedBy.firstOrNull()?.inCall ?: at
+internal fun tie(at: ElixirAst, held: OtpErlangObject, run: Run, statement: ElixirAst?): Tie {
+    val innermost = run.reachedBy.lastOrNull()
+    val call = if (innermost == null || !builtBy(at, innermost.code)) {
+        at
+    } else {
+        // Compiled code, as `Enum`'s, is written nowhere.
+        val reachedIn = run.reachedBy.asReversed().asSequence()
+            .flatMap { sequenceOf(it.inCall, it.code) }
+            .filterNotNull()
+            .firstOrNull { !it.meta.origin.isEmpty && !builtBy(it, at) }
+            ?: statement
 
-    for (index in 1 until reachedBy.size) {
-        val frame = reachedBy[index]
-        if (!builtBy(frame.code, call)) break
-        call = frame.inCall ?: break
+        reachedIn?.takeUnless { it.meta.origin.contains(at.meta.origin) } ?: at
     }
 
     // The log keeps each write's tie as long as the result: no map is kept for a write that marks nothing.

@@ -60,4 +60,29 @@ defmodule RouteTie.ShapesRouter do
   f.()
 
   Enum.each(["/each"], fn path -> get path, RouteTie.EachController, :each end)
+
+  resources "/tops", RouteTie.TopController, only: [:index]
+
+  resources "/outers", RouteTie.OuterController, only: [:index] do
+    resources "/inners", RouteTie.InnerController, only: [:index]
+    get "/inner", RouteTie.InnerController, :inner
+  end
+
+  scope "/", RouteTie do
+    for path <- ["/loops"] do
+      resources path, LoopController, only: [:index]
+    end
+
+    Enum.each(["/eaches"], fn path -> resources path, EachesController, only: [:index] end)
+  end
+
+  _ = (get("/blocked", RouteTie.BlockedController, :blocked); :ok)
+
+  scope "/", RouteTie do
+    Enum.each(["/deep"], fn path -> _ = (get(path, DeepController, :deep); :ok) end)
+    Enum.each(["/deeps"], fn path -> _ = (resources(path, DeepsController, only: [:index]); :ok) end)
+  end
+
+  kept = fn -> _ = (get("/kept", RouteTie.KeptController, :kept); :ok) end
+  kept.()
 end
