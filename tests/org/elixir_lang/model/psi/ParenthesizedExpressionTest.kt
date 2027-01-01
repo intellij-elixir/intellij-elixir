@@ -1,6 +1,7 @@
 package org.elixir_lang.model.psi
 
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.structure_view.element.CallDefinition
 
 /**
  * Elixir drops the parentheses round one expression as it parses, so each form is read the same with no, one and two
@@ -33,6 +34,15 @@ class ParenthesizedExpressionTest : PlatformTestCase() {
         }
     }
 
+    fun testADefinitionAsAOneLineModulesBody() {
+        for (definition in pairs("def(«=f»(), do: 1)") + "(def «=f»(), do: 1)") {
+            val source = "defmodule One, do: $definition\n\ndefmodule Uses do\n  USES\nend\n"
+
+            assertReached(source, "One.«f»()")
+            assertEquals(definition, listOf("f/0"), definitionsInTheStructureView(source.substringBefore("\n")))
+        }
+    }
+
     fun testRenameKeepsTheParenthesesOfTheFirstAliasOfALongerName() {
         for (first in pairs("Long")) {
             myFixture.assertRenames(MarkedSource("${LONG_NAME.replace("=", "")}\ndefmodule Uses do\n  def run, do: $first.Name.«f»()\nend\n"))
@@ -54,6 +64,12 @@ class ParenthesizedExpressionTest : PlatformTestCase() {
             *functions.map { it.substringBefore("»").replace("«", "<caret>") }.toTypedArray()
         )
         myFixture.assertUsageView(marked)
+    }
+
+    private fun definitionsInTheStructureView(marked: String): List<String> {
+        myFixture.configureByText("marked.ex", MarkedSource(marked).text)
+
+        return myFixture.structureViewElements().filterIsInstance<CallDefinition>().map(CallDefinition::getName)
     }
 
     private companion object {

@@ -114,7 +114,7 @@ private fun entryOf(element: PsiElement): KeywordEntry? =
 @RequiresReadLock
 private fun pairEntry(pair: QuotableKeywordPair): KeywordEntry? =
     pair.keywordAtom()?.let { name ->
-        KeywordEntry(name, pair.keywordKey, pair.keywordValue.stripAccessExpressionAndParentheses(), pair)
+        KeywordEntry(name, pair.keywordKey, pair.keywordValue, pair)
     }
 
 @RequiresReadLock

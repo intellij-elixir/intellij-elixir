@@ -26,7 +26,6 @@ import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.call.body
-import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.impl.written
 import org.elixir_lang.psi.isUnquoteSplicingArgument
 import org.elixir_lang.psi.operation.In
@@ -133,7 +132,7 @@ internal object LiveAction {
     /** The clauses of the `case` [call], in its `do` block or in the parentheses its `do:` gives. */
     @RequiresReadLock
     private fun clauses(call: Call): List<ElixirStabOperation> =
-        when (val body = call.body()?.stripAccessExpression()) {
+        when (val body = call.body()) {
             is ElixirDoBlock -> body.stab
             is ElixirParentheticalStab -> body.stab
             else -> null
