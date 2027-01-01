@@ -8,37 +8,27 @@ import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.codeInsight.completion.PlainPrefixMatcher
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementBuilder
-import com.intellij.lang.injection.InjectedLanguageManager
-import com.intellij.openapi.project.DumbService
 import com.intellij.patterns.PlatformPatterns.psiElement
-import com.intellij.psi.PsiFile
 import com.intellij.util.ProcessingContext
 import org.elixir_lang.declaration.expanderPathOn
 import org.elixir_lang.expander.ExpanderThreads
-import org.elixir_lang.expander.ExpanderWarmUp
-import org.elixir_lang.expander.ExpansionResult
-import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.expander.RouteReader
-import org.elixir_lang.expander.SdkInputs
-import org.elixir_lang.expander.TemplateRun
-import org.elixir_lang.expander.routerOf
+import org.elixir_lang.expander.VerifiedRoutes
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.Content
 import org.elixir_lang.lowering.Part
 import org.elixir_lang.lowering.content
 import org.elixir_lang.lowering.sigilPieces
 import org.elixir_lang.lowering.utf8
-import org.elixir_lang.model.psi.config.KeyAtom
 import org.elixir_lang.psi.Body
-import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.HeredocLineable
 import org.elixir_lang.psi.Sigil
 import org.elixir_lang.psi.SigilHeredocLiteral
 import org.elixir_lang.psi.SigilLine
 
 /**
- * Inside `~p`, the paths of the routes of the router the caret's module names in `@router`, as its `@phoenix_routes`
- * holds them when its body ends. Only with the expander on, which compiles the router.
+ * Inside `~p`, the paths of the routes of the router Phoenix checks it against, as its `@phoenix_routes` holds them when
+ * its body ends. Only with the expander on, which compiles the router.
  */
 @Suppress("CanBeDumbAware")
 internal class VerifiedRoute : CompletionContributor() {
@@ -52,7 +42,8 @@ internal class VerifiedRoute : CompletionContributor() {
             val sigil = sigilOf(parameters.position.parent as Body) ?: return
             if (sigil.sigilName() != "p") return
             val soFar = pathSoFar(sigil, parameters.offset) ?: return
-            val paths = paths(sigil, parameters.originalFile) ?: return
+            if (!ExpanderThreads.mayExpand()) return
+            val paths = VerifiedRoutes.paths(sigil, parameters.originalFile) ?: return
             val parts = soFar.parts
             val head = Regex(parts.dropLast(1).joinToString("", "^") { Regex.escape(it) + "[^/]+" })
             val matching = result.withPrefixMatcher(PlainPrefixMatcher(parts.last()))
@@ -114,47 +105,6 @@ private fun pathSoFar(sigil: Sigil, offset: Int): PathSoFar? {
 
     return PathSoFar(read, start, (sigil as? SigilLine)?.terminator())
 }
-
-/**
- * The paths of the routes of the router [sigil]'s module names in `@router`, `null` where they aren't known, as while
- * the router's expansion is not yet held, which this starts, or where the expander may not run on this thread. A
- * [sigil] injected into a template sigil such as `~H` is the template sigil's module's, as Phoenix expands it there.
- * [original] is the file completion copied.
- */
-private fun paths(sigil: Sigil, original: PsiFile): List<String>? {
-    val project = sigil.project
-    if (DumbService.isDumb(project) || !ExpanderThreads.mayExpand()) return null
-    val injection = InjectedLanguageManager.getInstance(project)
-    val host = KeyAtom.injectedSigil(sigil)
-    if (host != null && injection.getInjectionHost(host) != null) return null
-    // The file the fragment is injected into, which is on disk, not the fragment's window onto it.
-    val asker = injection.getTopLevelFile(original)
-    val warmUp = ExpanderWarmUp.getInstance(project)
-    val (router, inputs) = if (host != null) {
-        val run = TemplateRun.of(host) ?: return null
-
-        run.result?.let(::routerOf) to run.inputs
-    } else {
-        val file = sigil.containingFile as? ElixirFile ?: return null
-
-        when (val answer = SdkInputs.getInstance(project).inputsFor(file)) {
-            is SdkInputs.Answer.Ready ->
-                ProjectModules.getInstance(project).indexed(file, answer.inputs).resultAt(sigil.textRange)?.let(::routerOf) to answer.inputs
-            SdkInputs.Answer.Template -> {
-                val owner = warmUp.ownerHeld(asker) as? ProjectModules.TemplateOwner.Module ?: return null
-
-                owner.router to owner.inputs
-            }
-            else -> return null
-        }
-    }
-    val located = warmUp.locateHeld(asker, router ?: return null, inputs, ExpanderWarmUp.askedIn(asker))
-
-    return (located as? ProjectModules.Located.Source)?.result?.let(::routePaths)
-}
-
-/** The path of each route [router]'s `@phoenix_routes` holds when its body ends. */
-private fun routePaths(router: ExpansionResult): List<String>? = router.routes?.map { it.path ?: return null }
 
 /**
  * [path], shown as the route writes it, inserted as [written] in place of [soFar]'s last part, the caret in its first

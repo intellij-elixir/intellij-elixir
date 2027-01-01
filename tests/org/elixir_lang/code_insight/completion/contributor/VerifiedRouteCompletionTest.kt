@@ -471,6 +471,50 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         assertEquals("root: none", row(ROWS.first()))
     }
 
+    /**
+     * In `path/3` and `url/3`, the routes are those of the router the call is given, and none where that isn't known; in
+     * `path/2`, those of the module's `@router`.
+     */
+    fun testPathAndUrlOfferTheirOwnRoutersRoutes() {
+        val compiled = demo() ?: return
+        demoFile(GIVEN, GIVEN_ROUTER_CALLER)
+        demoFile(RAISING, RAISING_CALLER)
+        demoTemplate("lib/owner/page.html.heex", "<.link href={path(@conn, $ROUTE_SHAPES_ROUTER, ~p\"/users/h\")}>x</.link>\n")
+        held(owner("Owner", "DemoWeb.Router", "owner"))
+        val rows = listOf(
+            Row("path/3", "path3(conn), do: path(conn, $ROUTE_SHAPES_ROUTER, ~p\"/users/<caret>\")", path = GIVEN),
+            Row("path/2", "path(conn, ~p\"/users/<caret>\")", path = GIVEN),
+            Row("url/3, an alias", "url(conn, Shapes, ~p\"/users/<caret>\")", path = GIVEN),
+            Row("path/3, piped into", "conn |> path(Shapes, ~p\"/users/<caret>\")", path = GIVEN),
+            Row("path/3, qualified", "VerifiedRoutes.path(conn, Shapes, ~p\"/users/<caret>\")", path = GIVEN),
+            Row("another path/3", "Other.path(conn, Shapes, ~p\"/users/<caret>\")", path = GIVEN),
+            Row("path/2 in a module that raises", "path(conn, ~p\"/users/<caret>\")", path = RAISING),
+            Row("path/3, a variable", "path(conn, router, ~p\"/users/<caret>\")", path = RAISING),
+            Row("path/3, below where the module's run ended", "path(conn, $ROUTE_SHAPES_ROUTER, ~p\"/users/<caret>\")", path = RAISING),
+            Row("path/3 in ~H", "href={path(@conn, Shapes, ~p\"/users/<caret>h\")}", path = GIVEN),
+            Row("path/3 in .heex", "~p\"/users/<caret>h\"", path = "lib/owner/page.html.heex"),
+        )
+        rows.take(2).forEach { withWarmUpsInTheBackground { row(it) } }
+
+        val own = "offers ${userRoutes(compiled)}"
+        assertEquals(
+            """
+            path/3: $SHAPES_ROUTES
+            path/2: $own
+            url/3, an alias: $SHAPES_ROUTES
+            path/3, piped into: $SHAPES_ROUTES
+            path/3, qualified: $SHAPES_ROUTES
+            another path/3: $own
+            path/2 in a module that raises: $own
+            path/3, a variable: none
+            path/3, below where the module's run ended: $SHAPES_ROUTES
+            path/3 in ~H: $SHAPES_ROUTES
+            path/3 in .heex: $SHAPES_ROUTES
+            """.trimIndent(),
+            rows.joinToString("\n", transform = ::row),
+        )
+    }
+
     /** What [row] offers before what it asks is held, once the warm-up this completion starts has finished, and the re-read it queued. */
     private fun warm(row: Row): String {
         val warmUp = ExpanderWarmUp.getInstance(project)
@@ -666,6 +710,8 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         const val LINK = "<.link href={~p\"/users/\"}>x</.link>"
         const val IN_LINK = "{~p\"/users/<caret>\"}"
         const val LOOSE = "lib/loose.ex"
+        const val GIVEN = "lib/given.ex"
+        const val RAISING = "lib/raising.ex"
         const val LIVE = "lib/demo_web/live/user_live"
         const val NAME = "in .heex"
         const val ROUTE_SHAPES_ROUTER = "DemoWeb.RouteShapesRouter"
@@ -717,6 +763,42 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
                 $IN_H_LINK
                 ""${'"'}
               end
+            end
+        """
+
+        const val GIVEN_ROUTER_CALLER = """
+            defmodule Other do
+              def path(_conn, _router, path), do: path
+            end
+
+            defmodule Given do
+              use Phoenix.VerifiedRoutes, endpoint: DemoWeb.Endpoint, router: DemoWeb.Router
+              import Phoenix.Component
+              alias DemoWeb.RouteShapesRouter, as: Shapes
+
+              def path3(conn), do: path(conn, DemoWeb.RouteShapesRouter, ~p"/users/")
+              def path2(conn), do: path(conn, ~p"/users/")
+              def url3(conn), do: url(conn, Shapes, ~p"/users/")
+              def piped(conn), do: conn |> path(Shapes, ~p"/users/")
+              def qualified(conn), do: Phoenix.VerifiedRoutes.path(conn, Shapes, ~p"/users/")
+              def another(conn), do: Other.path(conn, Shapes, ~p"/users/")
+
+              def in_h(assigns) do
+                ~H""${'"'}
+                <.link href={path(@conn, Shapes, ~p"/users/h")}>x</.link>
+                ""${'"'}
+              end
+            end
+        """
+
+        const val RAISING_CALLER = """
+            defmodule Raising do
+              use Phoenix.VerifiedRoutes, endpoint: DemoWeb.Endpoint, router: DemoWeb.Router
+
+              def above(conn), do: path(conn, ~p"/users/")
+              def variable(conn, router), do: path(conn, router, ~p"/users/")
+              raise "no"
+              def below(conn), do: path(conn, DemoWeb.RouteShapesRouter, ~p"/users/")
             end
         """
 
