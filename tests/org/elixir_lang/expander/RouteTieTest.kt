@@ -49,8 +49,8 @@ class RouteTieTest : HeavyTestCase() {
             /users/settings/confirm-email/:token: "", "users", "settings", "confirm-email", "" token
             /a/:id/b/:tab: "", "a", "" id, "b", "" tab
             /a-:id: "", "a-" id
-            /files/*rest: "", "files", "" rest
-            /f/pre*rest: "", "f", "pre" rest
+            /files/*rest: "", "files", "" *rest
+            /f/pre*rest: "", "f", "pre" *rest
             /a\:b: "", "a:b"
             /a\*b: "", "a*b"
             /:_x: "", "" _x
@@ -63,7 +63,7 @@ class RouteTieTest : HeavyTestCase() {
                 val path = row.substringBefore(": ")
 
                 "$path: " + RouteReader.segments(path).joinToString { segment ->
-                    "\"${segment.literal}\"" + segment.name?.let { " $it" }.orEmpty()
+                    "\"${segment.literal}\"" + segment.name?.let { if (segment.glob) " *$it" else " $it" }.orEmpty()
                 }
             },
         )

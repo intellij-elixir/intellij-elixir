@@ -590,13 +590,13 @@ internal class ProjectModules(private val project: Project) {
         data object None : TemplateOwner
 
         /**
-         * @property router what the module, as its file's expansion under [inputs] compiled it, names in `@router`
+         * @property routes what the module, as its file's expansion under [inputs] compiled it, has its `~p` paths checked by
          * @property compiledIn the module, `null` where the template may belong to more than one
          * @property definedAt where [compiledIn]'s file defines it, as it may more than once; `null` where that isn't known
          */
         class Module(
             val inputs: Inputs,
-            val router: String?,
+            val routes: VerifiedRoutes.Configuration,
             val compiledIn: CompiledIn?,
             val definedAt: TextRange?,
         ) : TemplateOwner
@@ -737,7 +737,7 @@ internal class ProjectModules(private val project: Project) {
             for (module in indexed.modulesThatRead(read)) {
                 val result = indexed.resultFor(read, module)
                 (if (module in compilers) compiling else reading) +=
-                    TemplateOwner.Module(inputs, result?.let(::routerOf), module, result?.origin)
+                    TemplateOwner.Module(inputs, VerifiedRoutes.Configuration.of(result), module, result?.origin)
             }
         }
         if (compiling.isEmpty() && !confirmed) return HeldOwner(null, isConfirmed = false)
@@ -747,10 +747,12 @@ internal class ProjectModules(private val project: Project) {
 
     private fun ownerAmong(owners: List<TemplateOwner.Module>): TemplateOwner {
         val first = owners.firstOrNull() ?: return TemplateOwner.None
-        if (owners.any { it.router != first.router }) return TemplateOwner.None
+        val routes = owners.drop(1).fold(first.routes) { shared, owner -> shared.sharedWith(owner.routes) ?: return TemplateOwner.None }
 
         // One module has an owner for each run that compiled it, as its own file's and that of a file requiring it.
-        return owners.distinctBy { it.compiledIn }.singleOrNull() ?: TemplateOwner.Module(first.inputs, first.router, compiledIn = null, definedAt = null)
+        val single = owners.distinctBy { it.compiledIn }.singleOrNull()
+
+        return TemplateOwner.Module(first.inputs, routes, single?.compiledIn, single?.definedAt)
     }
 
     /** The files whose stored runs read [read], each with the inputs [inputsOf] gives it, where it gives any. */
@@ -2497,10 +2499,6 @@ internal class ProjectModules(private val project: Project) {
         }
     }
 }
-
-/** The router module [result] names in `@router` as its body leaves it, `null` where it names none or isn't known. */
-internal fun routerOf(result: ExpansionResult): String? =
-    ((result.attributes.final["router"] as? AttributeValue.Known)?.term as? Term.Atom)?.name
 
 /** This table, or `null` where the read stopped and the values it holds can't be relied on. */
 private fun ConfigTable.finished(): ConfigTable? = takeIf { it.unknown || !it.declined }

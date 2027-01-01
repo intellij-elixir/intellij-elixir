@@ -35,6 +35,8 @@ import org.elixir_lang.code_insight.GtduNavigation
 import org.elixir_lang.code_insight.gtduNavigationAtCaret
 import org.elixir_lang.declaration.CandidateSource
 import org.elixir_lang.declaration.Use
+import org.elixir_lang.declaration.disableExpander
+import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.declaration.expanderSwitch
 import org.elixir_lang.documentation.CompiledBuild
 import org.elixir_lang.documentation.addCompiledLibrary
@@ -164,12 +166,45 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
     internal fun phoenixDemo(
         compiled: Result<PhoenixRouterFixture.Compiled?> = PhoenixRouterFixture.demo,
     ): PhoenixRouterFixture.Compiled? =
-        compiled.getOrThrow()?.also {
-            PhoenixCorpus(project, myFixture.testRootDisposable, it.project).setUp(module)
-            // The project's `mix.exs` starts a sync of its dependencies, whose write would cancel a resolve under way.
-            MixSyncTestHelpers.awaitMixDepsSyncs(project)
-            IndexingTestUtil.waitUntilIndexesAreReady(project)
-        }
+        compiled.getOrThrow()?.also { openMixProject(it.project) }
+
+    /** The files and dependencies of the compiled Mix project at [dir] as the module's. */
+    internal fun openMixProject(dir: File): PhoenixCorpus {
+        val corpus = PhoenixCorpus(project, myFixture.testRootDisposable, dir)
+        corpus.setUp(module)
+        // The project's `mix.exs` starts a sync of its dependencies, whose write would cancel a resolve under way.
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+
+        return corpus
+    }
+
+    /**
+     * [phoenixDemo] with `routers/` a source root too and named in its `mix.exs`'s `elixirc_paths` until the test ends, as
+     * the oracle compiles it, so its routers are found from source, and the expander on or off as [expander] says; `null`
+     * on a leg other than its lock's.
+     */
+    internal fun demoWithRouters(expander: Boolean = true): PhoenixRouterFixture.Compiled? {
+        val compiled = phoenixDemo() ?: return null
+        val routers = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(File(compiled.project, "routers"))!!
+        PsiTestUtil.addSourceRoot(module, routers)
+        compileRouters(compiled.project)
+        if (expander) enableExpander(myFixture.testRootDisposable) else disableExpander(myFixture.testRootDisposable)
+
+        return compiled
+    }
+
+    /** [root]'s `mix.exs` naming `routers` beside `lib` until the test ends, written back as it was after. */
+    private fun compileRouters(root: File) {
+        val mixExs = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(File(root, MIX_EXS))!!
+        val written = VfsUtil.loadText(mixExs)
+        val lib = "defp elixirc_paths(_), do: [\"lib\"]"
+        check(lib in written) { "${mixExs.path} no longer names `lib` alone" }
+        WriteAction.runAndWait<Throwable> { VfsUtil.saveText(mixExs, written.replace(lib, "defp elixirc_paths(_), do: [\"lib\", \"routers\"]")) }
+        Disposer.register(myFixture.testRootDisposable) { WriteAction.runAndWait<Throwable> { VfsUtil.saveText(mixExs, written) } }
+        // The edit starts a sync of the project's dependencies, whose write would cancel a resolve under way.
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+    }
 
     protected fun demoRoot(): VirtualFile = LocalFileSystem.getInstance().findFileByIoFile(PhoenixRouterFixture.demo.getOrThrow()!!.project)!!
 

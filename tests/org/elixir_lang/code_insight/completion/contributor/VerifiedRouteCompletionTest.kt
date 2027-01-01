@@ -3,23 +3,17 @@ package org.elixir_lang.code_insight.completion.contributor
 import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.codeInsight.lookup.Lookup
 import com.intellij.codeInsight.lookup.LookupManager
-import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.fileEditor.FileDocumentManager
-import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
-import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
 import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl.SelectionAndCaretMarkupApplyPolicy.UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY
-import org.elixir_lang.declaration.disableExpander
-import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderWarmUp
 import org.elixir_lang.expander.ExpansionResult
@@ -28,7 +22,6 @@ import org.elixir_lang.expander.PhoenixRouterFixture
 import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.expander.psiLetGo
 import org.elixir_lang.expander.utf8
-import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.model.psi.config.caret
 import java.io.File
 
@@ -542,33 +535,9 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
     private fun userRoutes(compiled: PhoenixRouterFixture.Compiled): String =
         routePaths(compiled).filter { it.startsWith("/users/") }.joinToString(" ")
 
-    /**
-     * The demo's files as the module's, with `routers/` a source root too and named in its `mix.exs`'s `elixirc_paths`
-     * until the test ends, as the oracle compiles it, so its routers are found from source, [text] as the [CALLER], and
-     * the expander on or off as [expander] says; `null` on a leg other than its lock's.
-     */
-    private fun demo(text: String = SHAPES_CALLER, expander: Boolean = true): PhoenixRouterFixture.Compiled? {
-        val compiled = phoenixDemo() ?: return null
-        val routers = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(File(compiled.project, "routers"))!!
-        PsiTestUtil.addSourceRoot(module, routers)
-        compileRouters(compiled.project)
-        if (expander) enableExpander(myFixture.testRootDisposable) else disableExpander(myFixture.testRootDisposable)
-        caller(text)
-
-        return compiled
-    }
-
-    /** [root]'s `mix.exs` naming `routers` beside `lib` until the test ends, written back as it was after. */
-    private fun compileRouters(root: File) {
-        val mixExs = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(File(root, "mix.exs"))!!
-        val written = VfsUtil.loadText(mixExs)
-        val lib = "defp elixirc_paths(_), do: [\"lib\"]"
-        check(lib in written) { "${mixExs.path} no longer names `lib` alone" }
-        WriteAction.runAndWait<Throwable> { VfsUtil.saveText(mixExs, written.replace(lib, "defp elixirc_paths(_), do: [\"lib\", \"routers\"]")) }
-        Disposer.register(myFixture.testRootDisposable) { WriteAction.runAndWait<Throwable> { VfsUtil.saveText(mixExs, written) } }
-        // The edit starts a sync of the project's dependencies, whose write would cancel a resolve under way.
-        MixSyncTestHelpers.awaitMixDepsSyncs(project)
-    }
+    /** [demoWithRouters], [text] as the [CALLER]. */
+    private fun demo(text: String = SHAPES_CALLER, expander: Boolean = true): PhoenixRouterFixture.Compiled? =
+        demoWithRouters(expander)?.also { caller(text) }
 
     /**
      * A place in the [CALLER], marked by [Row.marked]: what completion offers there, sorted, or the line it leaves once it

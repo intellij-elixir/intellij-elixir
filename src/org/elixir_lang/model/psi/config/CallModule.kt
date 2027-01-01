@@ -45,10 +45,9 @@ data class CallModule(val qualifier: Qualifier, val name: String, val arity: Int
     }
 
     /**
-     * Whether [call], written as this says, calls one of [modules]' [name] and [arity], a [macro] or a function: its
-     * qualifier names one, or, unqualified, an import of one brings it in, as [KeyAtom] reads them. Where that isn't
-     * known, [call] is named by its qualifier, or, unqualified, by an `import` of one at the file's top level or a `use`
-     * of `Mix.Config`, read through the aliases in scope at it.
+     * Whether [call], written as this says, calls one of [modules]' [name] and [arity], a [macro] or a function, as
+     * [reachesExpanded] says. Where that isn't known, [call] is named by its qualifier, or, unqualified, by an `import`
+     * of one at the file's top level or a `use` of `Mix.Config`, read through the aliases in scope at it.
      */
     @RequiresReadLock
     fun reaches(
@@ -57,6 +56,18 @@ data class CallModule(val qualifier: Qualifier, val name: String, val arity: Int
         macro: Boolean,
         sigil: Sigil? = KeyAtom.injectedSigil(call)
     ): Answer =
+        reachesExpanded(call, modules, sigil) ?: when (qualifier) {
+            Qualifier.Unqualified -> answer(importedBy(call.containingFile, modules, macro))
+            is Qualifier.Written -> answer(namedBy((call as Qualified).qualifier()) in modules)
+            Qualifier.Other -> Answer.UNDECIDED
+        }
+
+    /**
+     * Whether [call], written as this says, calls one of [modules]' [name] and [arity]: its qualifier names one, or,
+     * unqualified, an import of one brings it in, as [KeyAtom] reads them. `null` where that isn't known.
+     */
+    @RequiresReadLock
+    fun reachesExpanded(call: Call, modules: Collection<String>, sigil: Sigil?): Answer? =
         when (qualifier) {
             Qualifier.Unqualified -> {
                 val at = KeyAtom.place(call, sigil) ?: return Answer.UNDECIDED
@@ -67,7 +78,7 @@ data class CallModule(val qualifier: Qualifier, val name: String, val arity: Int
                     is ImportMatch.Quoted -> answer(match.receiver in modules)
                     ImportMatch.None -> Answer.ELSEWHERE
                     is ImportMatch.Ambiguous, ImportMatch.Unreadable -> Answer.UNDECIDED
-                    null -> answer(importedBy(call.containingFile, modules, macro))
+                    null -> null
                 }
             }
             is Qualifier.Written, Qualifier.Other -> {
@@ -76,8 +87,7 @@ data class CallModule(val qualifier: Qualifier, val name: String, val arity: Int
                 when (val named = KeyAtom.receiver(written, KeyAtom.place(written, sigil) ?: return Answer.UNDECIDED)) {
                     is KeyAtom.Named.Module -> answer(named.name in modules)
                     KeyAtom.Named.Unknown -> Answer.UNDECIDED
-                    null ->
-                        if (qualifier is Qualifier.Written) answer(namedBy(written) in modules) else Answer.UNDECIDED
+                    null -> null
                 }
             }
         }

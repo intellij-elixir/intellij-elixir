@@ -10,6 +10,7 @@ import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.util.TextRange
 import org.elixir_lang.declaration.NamedFunction
 import org.elixir_lang.expander.interpreter.NIL
+import org.elixir_lang.expander.interpreter.TRUE
 import org.elixir_lang.expander.interpreter.forEachPart
 import org.elixir_lang.lowering.ElixirAst
 import java.util.Collections
@@ -169,6 +170,8 @@ internal object RouteReader {
      * @property module the module it routes to: its plug, or a `live` route's LiveView
      * @property action its action, where it is an atom other than `nil`
      * @property live whether [module] is a `live` route's LiveView
+     * @property forwards whether it is a `forward`, whose plug takes every path under its own
+     * @property warnsOnVerify whether Phoenix warns of a `~p` that reaches it, as its `warn_on_verify: true` asks
      */
     class Route(
         val term: OtpErlangObject,
@@ -177,6 +180,8 @@ internal object RouteReader {
         val module: Argument?,
         val action: Argument?,
         val live: Boolean,
+        val forwards: Boolean,
+        val warnsOnVerify: Boolean,
     ) {
         /** The origin of the call whose expansion wrote it, `null` where no logged write holds it. */
         val call: TextRange? get() = tie?.call
@@ -214,6 +219,8 @@ internal object RouteReader {
                 argument(liveView ?: map?.get(PLUG)),
                 argument(map?.get(PLUG_OPTS)),
                 live = liveView != null,
+                forwards = map?.get(KIND) == FORWARD,
+                warnsOnVerify = map?.get(WARN_ON_VERIFY) == TRUE,
             )
         }
     }
@@ -243,8 +250,11 @@ internal object RouteReader {
     private fun pipes(route: Route): List<OtpErlangObject> =
         ((route.term as? OtpErlangMap)?.get(PIPE_THROUGH) as? OtpErlangList)?.elements()?.asList().orEmpty()
 
-    /** A part of a path between its `/`s: [literal], then what the dynamic part [name] matches where it has one. */
-    data class Segment(val literal: String, val name: String?)
+    /**
+     * A part of a path between its `/`s: [literal], then what the dynamic part [name] matches where it has one, which for
+     * a [glob] is every segment after it too. [written] is the part as the path writes it.
+     */
+    data class Segment(val literal: String, val name: String?, val glob: Boolean, val written: String)
 
     /**
      * [path]'s segments, as `Plug.Router.Utils` reads them: each has at most one `:` or `*`, a dynamic part's name after it
@@ -255,9 +265,9 @@ internal object RouteReader {
             val at = segment.indexOfFirst { it == ':' || it == '*' }
 
             when {
-                at < 0 -> Segment(segment, null)
-                at > 0 && segment[at - 1] == '\\' -> Segment(segment.removeRange(at - 1, at), null)
-                else -> Segment(segment.substring(0, at), segment.substring(at + 1))
+                at < 0 -> Segment(segment, null, glob = false, segment)
+                at > 0 && segment[at - 1] == '\\' -> Segment(segment.removeRange(at - 1, at), null, glob = false, segment)
+                else -> Segment(segment.substring(0, at), segment.substring(at + 1), glob = segment[at] == '*', segment)
             }
         }
 
@@ -266,6 +276,9 @@ internal object RouteReader {
         ((route?.get(METADATA) as? OtpErlangMap)?.get(PHOENIX_LIVE_VIEW) as? OtpErlangTuple)?.takeIf { it.arity() > 0 }?.elementAt(0)
 
     private const val ROUTES = "phoenix_routes"
+    private val KIND = OtpErlangAtom("kind")
+    private val FORWARD = OtpErlangAtom("forward")
+    private val WARN_ON_VERIFY = OtpErlangAtom("warn_on_verify?")
     private val PATH = OtpErlangAtom("path")
     private val PLUG = OtpErlangAtom("plug")
     private val PLUG_OPTS = OtpErlangAtom("plug_opts")
