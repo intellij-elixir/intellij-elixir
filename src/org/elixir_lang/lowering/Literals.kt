@@ -3,6 +3,7 @@ package org.elixir_lang.lowering
 import com.intellij.lang.ASTNode
 import com.intellij.psi.PsiElement
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.language_level.ElixirLanguageFeature.ASSOC_ON_MAP_KEY
 import org.elixir_lang.language_level.ElixirLanguageFeature.DELIMITER_OF_SINGLE_QUOTED_ATOM
 import org.elixir_lang.language_level.ElixirLanguageFeature.DELIMITER_ON_QUOTED_ATOM
@@ -43,6 +44,7 @@ import org.elixir_lang.psi.MapEntries
 import org.elixir_lang.psi.Operator
 import org.elixir_lang.psi.decodedTextStart
 import org.elixir_lang.psi.QualifiedAlias
+import org.elixir_lang.psi.QuotableKeywordPair
 import org.elixir_lang.psi.Sigil
 import org.elixir_lang.psi.SigilHeredocLiteral
 import org.elixir_lang.psi.SigilLine
@@ -375,7 +377,11 @@ private fun Lowering.list(list: ElixirList): ElixirAst =
     )
 
 private fun Lowering.keywordPair(keywordPair: ElixirKeywordPair): ElixirAst =
-    ElixirAst.Tuple(meta(keywordPair), listOf(keywordKey(keywordPair.keywordKey), lower(keywordPair.keywordValue)))
+    ElixirAst.Tuple(meta(keywordPair), listOf(keywordKey(keywordPair.keywordKey), keywordValue(keywordPair)))
+
+/** The value as written: Elixir keeps the parentheses of `[a: (b)]` in metadata, and those of `[a: (not b)]` as a `__block__`. */
+@RequiresReadLock
+internal fun Lowering.keywordValue(keywordPair: QuotableKeywordPair): ElixirAst = lower(keywordPair.children[1])
 
 private fun Lowering.keywordKey(keywordKey: ElixirKeywordKey): ElixirAst {
     val line = keywordKey.line ?: return named(keywordKey)

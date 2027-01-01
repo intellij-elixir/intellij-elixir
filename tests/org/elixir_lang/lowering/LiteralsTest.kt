@@ -108,6 +108,19 @@ class LiteralsTest : LoweringTestCase() {
 
     fun testAListsTrailingKeywordsArePairs() = assertLowers("[1, a: 2]", "[1, {:a, 2}]")
 
+    fun testAKeywordValueInParenthesesKeepsThem() {
+        assertLowers(
+            "[a: (b)]",
+            "1.17.3" to "[a: {:b, [line: 1, column: 6], nil}]",
+            "1.20.4" to "[a: {:b, [parens: [closing: [line: 1, column: 7], line: 1, column: 5], line: 1, column: 6], nil}]",
+        )
+        assertLowers(
+            "[a: (not b)]",
+            "1.13.4" to "[a: {:__block__, [closing: [line: 1, column: 11], line: 1, column: 5], [{:not, [line: 1, column: 6], [{:b, [line: 1, column: 10], nil}]}]}]",
+            "1.17.3" to "[a: {:__block__, [], [{:not, [line: 1, column: 6], [{:b, [line: 1, column: 10], nil}]}]}]",
+        )
+    }
+
     fun testAQuotedKeywordKeyIsAnAtom() = assertLowers("""["a b": 1]""", """["a b": 1]""")
 
     fun testAnInterpolatedKeywordKeyHasItsDelimiterFrom118() = assertLowers(

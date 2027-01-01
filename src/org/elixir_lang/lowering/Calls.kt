@@ -102,7 +102,7 @@ internal fun Lowering.call(element: PsiElement): ElixirAst =
                 element.children.filterIsInstance<ElixirNoParenthesesKeywordPair>().map { lower(it) }
             )
         is ElixirNoParenthesesKeywordPair ->
-            ElixirAst.Tuple(meta(element), listOf(lower(element.keywordKey), lower(element.keywordValue)))
+            ElixirAst.Tuple(meta(element), listOf(lower(element.keywordKey), keywordValue(element)))
         is ElixirNoParenthesesManyStrictNoParenthesesExpression ->
             element.children.singleOrNull()?.let { lower(it) } ?: broken(element)
         is ElixirIdentifier -> named(element)
