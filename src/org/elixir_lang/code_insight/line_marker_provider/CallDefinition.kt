@@ -9,8 +9,6 @@ import com.intellij.openapi.editor.markup.SeparatorPlacement
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
 import com.intellij.psi.impl.source.tree.LeafPsiElement
-import com.intellij.psi.util.CachedValueProvider
-import com.intellij.psi.util.CachedValuesManager
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.code_insight.areOfOneDefinition
 import org.elixir_lang.declaration.Declaration
@@ -19,6 +17,7 @@ import org.elixir_lang.documentation.Comment
 import org.elixir_lang.documentation.SourceFileDocsHelper
 import org.elixir_lang.documentation.isDefinitionAttribute
 import org.elixir_lang.documentation.takesDoc
+import org.elixir_lang.expander.HeldAnswer
 import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
@@ -198,22 +197,15 @@ internal class CallDefinition : LineMarkerProvider {
      */
     @RequiresReadLock
     private fun namedDeclarations(modular: Call): List<Pair<Call, Declaration>> =
-        CachedValuesManager.getCachedValue(modular) {
-            val declarations = CallDefinitionClause.modularChildCalls(modular).flatMap { definition ->
+        NAMED_DECLARATIONS.of(modular) {
+            CallDefinitionClause.modularChildCalls(modular).flatMap { definition ->
                 SourceFileDocsHelper.functionForm(definition)
                     ?.let { Declarations.of(it, definition, ResolveState.initial()) }
                     .orEmpty()
                     .mapNotNull { it.declaration }
                     .map { definition to it }
             }
-
-            CachedValueProvider.Result.create(
-                declarations,
-                ProjectModules.getInstance(modular.project).heldAnswers,
-                // A non-physical file's edits do not move the project's count.
-                modular.containingFile
-            )
-        }
+        }.orEmpty()
 
     /**
      * Whether [spec], a `@spec`, specifies the function that [doc], a `@doc`, is for; `true` where that isn't known, as
@@ -275,3 +267,6 @@ internal class CallDefinition : LineMarkerProvider {
             .filterIsInstance<Call>()
             .firstOrNull(CallDefinitionClause::`is`)
 }
+
+private val NAMED_DECLARATIONS =
+    HeldAnswer<List<Pair<Call, Declaration>>>("org.elixir_lang.code_insight.line_marker_provider.CallDefinition.namedDeclarations")

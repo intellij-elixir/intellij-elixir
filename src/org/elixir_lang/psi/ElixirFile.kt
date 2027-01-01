@@ -12,14 +12,13 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.ResolveState
 import com.intellij.psi.scope.PsiScopeProcessor
 import com.intellij.psi.search.GlobalSearchScope
-import com.intellij.psi.util.CachedValueProvider
-import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ElixirFileType
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.declaration.expanderPathOn
 import org.elixir_lang.expander.ExpanderWarmUp
+import org.elixir_lang.expander.HeldAnswer
 import org.elixir_lang.expander.NameIndex
 import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.psi.call.Call
@@ -30,6 +29,7 @@ import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.childExpressions
 import org.elixir_lang.psi.impl.moduleName
+import java.util.Optional
 import org.elixir_lang.Module as ModuleName
 
 class ElixirFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, ElixirLanguage) {
@@ -80,11 +80,11 @@ class ElixirFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, Eli
      */
     @RequiresReadLock
     private fun heldOwner(): ProjectModules.CompiledIn? =
-        CachedValuesManager.getCachedValue(this) {
+        HELD_OWNER.of(this) {
             val owner = ExpanderWarmUp.getInstance(project).ownerHeld(this) as? ProjectModules.TemplateOwner.Module
 
-            CachedValueProvider.Result.create(owner?.compiledIn, ProjectModules.getInstance(project).heldAnswers)
-        }
+            Optional.ofNullable(owner?.compiledIn)
+        }?.orElse(null)
 
     /**
      * How this template's Elixir finds, by the conventions of where templates sit, the file whose module it is compiled in;
@@ -184,6 +184,8 @@ class ElixirFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, Eli
     }
 
     companion object {
+        private val HELD_OWNER = HeldAnswer<Optional<ProjectModules.CompiledIn>>("org.elixir_lang.psi.ElixirFile.heldOwner")
+
         /** For each type of template, the paths [conventionalPaths] gives a file of it in a directory. */
         private val CONVENTIONS: List<Pair<FileType, (VirtualFile, VirtualFile) -> List<String>>> = listOf(
             org.elixir_lang.eex.file.Type.INSTANCE to { _, directory -> listOfNotNull(viewPath(directory)) },

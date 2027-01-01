@@ -6,9 +6,11 @@ import com.intellij.lang.html.HTMLLanguage
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.progress.ProcessCanceledException
+import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.RootsChangeRescanningInfo
 import com.intellij.openapi.roots.ex.ProjectRootManagerEx
 import com.intellij.openapi.util.EmptyRunnable
+import com.intellij.openapi.util.registry.Registry
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
@@ -22,10 +24,14 @@ import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.heex.xml.HeexComponentTagNameProvider
+import org.elixir_lang.junit.onPooledThread
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.model.psi.config.caret
 import org.elixir_lang.psi.ElixirFile
+import org.elixir_lang.psi.__module__.CompiledBy
+import org.elixir_lang.psi.__module__.compiledBy
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * A `.heex` template's components are the module's whose `embed_templates` read it, wherever the template sits beside
@@ -238,6 +244,48 @@ class TemplateOwnerResolutionTest : DemoTemplateTestCase() {
         val first = withWarmUpsInTheBackground(ask)
 
         assertEquals(expected, "$first, then ${ask()}")
+    }
+
+    /** An answer read while the run that changes it ends isn't kept. */
+    fun testAnAnswerReadWhileARunEnds() {
+        demo() ?: return
+        unread()
+        val module = psi("lib/z_fresh.ex") as ElixirFile
+        val inputs = inputs(module)
+        val modules = ProjectModules.getInstance(project)
+        val answer = HeldAnswer<Boolean>("testAnAnswerReadWhileARunEnds")
+        val hasRun = { meanwhile: () -> Unit -> read { answer.of(module) { (modules.indexedHeld(module, inputs) != null).also { meanwhile() } } } }
+
+        assertEquals(listOf(false, true), listOf(hasRun { modules.indexed(module, inputs) }, hasRun {}))
+    }
+
+    /**
+     * What compiles a template whose module was edited, asked without a pause until the warm-up it starts has found it, each
+     * answer kept checked against a fresh one: none the warm-up changes is kept.
+     */
+    fun testWhatCompilesATemplateAskedAboutWhileItIsFound() {
+        demo() ?: return
+        unread()
+        val template = psi(FRESH).viewProvider.getPsi(ElixirLanguage)!!
+        val module = file("lib/z_fresh.ex")
+        val text = String(module.contentsToByteArray())
+        val ask = { (compiledBy(template.firstChild) as? CompiledBy.Modular)?.modular?.text?.lineSequence()?.first().orEmpty() }
+        // The check makes a first expansion take several times as long.
+        read { ask() }
+        Registry.get("platform.random.idempotence.check.rate").setValue(1, testRootDisposable)
+
+        val found = List(EDITS) { edit ->
+            WriteAction.runAndWait<Throwable> { module.setBinaryContent("$text# $edit\n".toByteArray()) }
+
+            withWarmUpsInTheBackground {
+                onPooledThread {
+                    val end = System.nanoTime() + 30.seconds.inWholeNanoseconds
+                    read { generateSequence { ProgressManager.checkCanceled(); ask() }.first { it.isNotEmpty() || System.nanoTime() > end } }
+                }
+            }
+        }
+
+        assertEquals(List(EDITS) { "defmodule Zz do" }, found)
     }
 
     /** The search runs each file that writes a string naming the template, once. */
@@ -676,6 +724,7 @@ class TemplateOwnerResolutionTest : DemoTemplateTestCase() {
         const val NESTED = "lib/inner/page.html.heex"
         const val TEMPLATE = "<.badge />"
         const val FRESH = "lib/fresh/page.html.heex"
+        const val EDITS = 10
         const val FRESH_TEXT = "<.badge />{badge(%{})}<.link navigate={~p\"/\"}>x</.link><.bad />"
         const val USES = "defmodule Uses do\n  use Later\n  embed_templates \"fresh/*\"\n  def badge(assigns), do: assigns\nend\n"
         const val LATER = "defmodule Later do\n  defmacro __using__(_) do\n    quote do\n      use Phoenix.Component\n    end\n  end\nend\n"

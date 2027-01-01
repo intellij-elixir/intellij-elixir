@@ -3,11 +3,10 @@ package org.elixir_lang.psi.__module__
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.stubs.StubBuildCachedValuesManager
-import com.intellij.psi.util.CachedValueProvider
-import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.parentsOfType
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.expander.HeldAnswer
 import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.model.psi.config.KeyAtom
 import org.elixir_lang.psi.ElixirFile
@@ -98,10 +97,7 @@ internal fun compiledBy(element: PsiElement): CompiledBy? {
     // Completion's copy of a file has no virtual file, so only the original reads as a template.
     val template = (element.containingFile.originalFile as? ElixirFile)?.takeIf(ElixirFile::isTemplate) ?: return null
 
-    return CachedValuesManager.getCachedValue(template) {
-        CachedValueProvider.Result.create(
-            (template.viewModular() as? Call)?.let(CompiledBy::Modular) ?: CompiledBy.Unfound,
-            ProjectModules.getInstance(template.project).heldAnswers
-        )
-    }
+    return COMPILED_BY.of(template) { (template.viewModular() as? Call)?.let(CompiledBy::Modular) ?: CompiledBy.Unfound }
 }
+
+private val COMPILED_BY = HeldAnswer<CompiledBy>("org.elixir_lang.psi.__module__.compiledBy")

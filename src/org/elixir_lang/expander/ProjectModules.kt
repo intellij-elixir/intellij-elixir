@@ -422,12 +422,13 @@ internal class ProjectModules(private val project: Project) {
 
         val computed = compute(file, inputs, emptyMap(), Memo(), records = true)
         if (computed.transient.isNone) {
+            file.putUserData(held, computed)
             file.virtualFile?.let {
                 keep(file, it, computed)
-                store(it, computed.loaded)
                 if (warmed[it] != null) warmed[it] = computed
+                // Last, as it moves [heldAnswers].
+                store(it, computed.loaded)
             }
-            file.putUserData(held, computed)
         }
 
         return computed

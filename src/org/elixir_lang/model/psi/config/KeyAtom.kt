@@ -3,18 +3,16 @@ package org.elixir_lang.model.psi.config
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.util.ModificationTracker
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
-import com.intellij.psi.util.CachedValueProvider
-import com.intellij.psi.util.CachedValuesManager
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.declaration.expanderPathOn
 import org.elixir_lang.expander.Env
 import org.elixir_lang.expander.EnvAtom
 import org.elixir_lang.expander.ExpanderWarmUp
+import org.elixir_lang.expander.HeldAnswer
 import org.elixir_lang.expander.ImportMatch
 import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.expander.ReceiverIndex
@@ -33,6 +31,8 @@ import org.elixir_lang.psi.call.Call
  * on this thread and the file's expansion isn't held, and where the file's expansion did not reach `at`.
  */
 internal object KeyAtom {
+    private val TEMPLATE_EXPANSION = HeldAnswer<Expansion>("org.elixir_lang.model.psi.config.KeyAtom.templateExpansion")
+
     /** The atom [key], an alias or `__MODULE__` key, names; `null` also where [at] is. */
     @RequiresReadLock
     fun of(key: PsiElement, at: PsiElement? = place(key)): String? {
@@ -198,15 +198,7 @@ internal object KeyAtom {
      */
     @RequiresReadLock
     private fun templateExpansion(template: PsiFile): Expansion =
-        CachedValuesManager.getCachedValue(template) {
-            val expansion = compilingExpansion(template)
-            val holder = ProjectModules.getInstance(template.project)
-
-            CachedValueProvider.Result.create(
-                expansion,
-                if (expansion == NotHeld) ModificationTracker.EVER_CHANGED else holder.heldAnswers,
-            )
-        }
+        TEMPLATE_EXPANSION.of(template) { compilingExpansion(template).takeUnless { it == NotHeld } } ?: NotHeld
 
     @RequiresReadLock
     private fun compilingExpansion(template: PsiFile): Expansion {
