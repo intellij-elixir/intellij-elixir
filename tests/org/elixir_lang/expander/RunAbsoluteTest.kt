@@ -7,9 +7,8 @@ import org.elixir_lang.expander.interpreter.Filename
 import org.elixir_lang.language_level.ElixirLanguageLevel
 
 /**
- * `Run.absolute`, the one place a path is read as absolute or not, as `filename:absname/1` reads it on the OS the
- * SDK runs as: each shape against Elixir's own answer on this host, so a leg on each OS measures that OS's column, and
- * both columns as `filename.erl` gives them.
+ * `Run.absolute`, as `filename:absname/1` reads it on the OS the SDK runs as: each shape against Elixir's own answer on
+ * this host, so a leg on each OS measures that OS's column, and both columns as `filename.erl` gives them.
  */
 class RunAbsoluteTest : ProbeTestCase() {
     /** `filename:pathtype/1` of each shape, and `filename:absname/2` of it, the same path `join/1` tidies `Run.absolute`'s into. */

@@ -481,7 +481,7 @@ internal class Evaluation(
         run.body?.let { FileReader(it, env, call.meta.origin) }
             ?.also { run.unparsed.getOrPut(it.module to it.call, ::ArrayList) += it }
 
-    /** This code parses Elixir: it is the [FileReader.parser] of what was read at [call] before. */
+    /** This code parses Elixir, or splits a template's text to compile it: it is the [FileReader.parser] of what was read at [call] before. */
     fun parses() {
         val parser = if (isMacro) FileReader.Parser.MACRO else FileReader.Parser.BODY
 

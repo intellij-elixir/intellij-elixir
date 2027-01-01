@@ -16,7 +16,6 @@ import com.intellij.psi.PsiNamedElement
 import com.intellij.psi.ResolveState
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
-import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.isAncestor
 import com.intellij.psi.util.parents
 import com.intellij.usageView.UsageViewNodeTextLocation
@@ -533,6 +532,7 @@ object Import {
         val block = importCall.parent
 
         return CachedValuesManager.getCachedValue(block) {
+            val until = contextTracker(block)
             val blockImports = block.firstChild
                 ?.siblingExpressions()
                 .orEmpty()
@@ -541,7 +541,7 @@ object Import {
                 .map { BlockImport(it, Alias.modularsNamedBy(it)) }
                 .toList()
 
-            CachedValueProvider.Result.create(blockImports, PsiModificationTracker.MODIFICATION_COUNT)
+            CachedValueProvider.Result.create(blockImports, until)
         }
     }
 

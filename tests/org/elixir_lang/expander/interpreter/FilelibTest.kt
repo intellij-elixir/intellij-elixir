@@ -132,13 +132,7 @@ class FilelibTest : PlatformTestCase() {
                 else -> FileEntry.Missing
             }
         }
-        val absolute = { path: String ->
-            when (Filename.pathtype(path, OS.Windows)) {
-                Filename.PathType.ABSOLUTE -> path
-                Filename.PathType.RELATIVE -> "c:/proj/$path"
-                Filename.PathType.VOLUME_RELATIVE -> "c:/proj/${path.substring(2)}"
-            }
-        }
+        val absolute = { path: String -> Filename.absolute(path, OS.Windows) { "c:/proj" } }
         val filelib = Filelib(OS.Windows, absolute, { null }, entry, {})
 
         assertThrows(Filelib.Unanswered::class.java) { filelib.wildcard("lib/c:b") { "c:/proj" } }

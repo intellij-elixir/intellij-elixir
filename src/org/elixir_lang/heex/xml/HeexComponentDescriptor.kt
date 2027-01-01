@@ -2,6 +2,7 @@ package org.elixir_lang.heex.xml
 
 import com.intellij.psi.PsiElement
 import com.intellij.psi.xml.XmlTag
+import org.elixir_lang.declaration.Feature
 
 /**
  * Describes a HEEx component tag (`<.button>`, `<MyAppWeb.CoreComponents.button>`). The platform
@@ -10,5 +11,5 @@ import com.intellij.psi.xml.XmlTag
  * error nor a typo.
  */
 class HeexComponentDescriptor(tag: XmlTag) : HeexTagDescriptor(tag) {
-    override fun getDeclaration(): PsiElement = HeexComponentResolver.resolveDeclaration(tag) ?: tag
+    override fun getDeclaration(): PsiElement = HeexComponentResolver.resolveDeclaration(tag, Feature.SYMBOL_REFERENCES) ?: tag
 }

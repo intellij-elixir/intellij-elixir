@@ -8,12 +8,6 @@ import org.elixir_lang.heex.reference.heexSigilModuleText
 /**
  * Ctrl+Q on a HEEx component tag shows the `@doc` of the `def`/`defp` the tag names, in a `.heex`
  * file and inside a `~H` sigil.
- *
- * A component tag resolves to the clause's *name identifier* rather than the clause itself -
- * `HeexComponentResolver.declarationTarget` narrows it so Rename and Go To Declaration land on a
- * `PsiNamedElement` - so this locks the documentation pipeline's ability to render docs from that
- * name identifier. Driving the real gesture rather than calling a provider directly keeps the test
- * valid however the target is produced.
  */
 class HeexComponentQuickDocumentationTest : HeexHostTestCase() {
     override fun getTestDataPath(): String = "testData/org/elixir_lang/heex/documentation"
@@ -49,7 +43,6 @@ class HeexComponentQuickDocumentationTest : HeexHostTestCase() {
         assertRendersButtonDoc(myFixture.quickDocumentationAtCaret(project))
     }
 
-    /** An unresolved tag declares itself, so there is no clause to document. */
     fun testUnresolvedComponentTagShowsNoAtDoc() {
         myFixture.configureByText("unresolved.html.heex", "<.nonexis<caret>tent>Click</.nonexistent>")
 

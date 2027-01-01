@@ -674,28 +674,8 @@ internal class Run(
             ?.let { Filename.lowercaseDrive(it, os) }
     }
 
-    /**
-     * [path] made absolute as `filename:absname/1` makes it on [os], before `join/1` tidies it: an absolute path as it
-     * is, and any other from the directory Elixir compiles the run's file in ([workingDirectory]), its volume alone for
-     * a root with no drive on Windows (`absname_vr/3`); `null` where that directory isn't known, or the path is
-     * relative to another drive's directory.
-     */
-    fun absolute(path: String, os: OS): String? {
-        val type = Filename.pathtype(path, os)
-        if (type == Filename.PathType.ABSOLUTE) return path
-
-        val directory = workingDirectory() ?: return null
-        if (type == Filename.PathType.RELATIVE) return "$directory/$path"
-
-        // Only Windows has a path relative to a volume.
-        val volume = Filename.split(directory, OS.Windows).first()
-
-        return when {
-            Filename.isSeparator(path[0].code, OS.Windows) -> volume + path.substring(1)
-            path[0].lowercaseChar() == volume[0] -> "$directory/${path.substring(2)}"
-            else -> null
-        }
-    }
+    /** [Filename.absolute] of [path] from the directory Elixir compiles the run's file in ([workingDirectory]). */
+    fun absolute(path: String, os: OS): String? = Filename.absolute(path, os, ::workingDirectory)
 
     /**
      * `Path.relative_to_cwd/1` of [file], its SDK running as [os], from the directory Elixir compiles the run's file in

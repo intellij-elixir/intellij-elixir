@@ -102,6 +102,7 @@ internal class DefinitionTable private constructor(private val level: ElixirLang
      * @property delegation what the head calls, when a `defdelegate` defined it
      * @property injected how a macro's output injected it, when one did
      * @property call the name and parameters of [stored], as [named] gives them, when a macro's output injected it
+     * @property file the file its `@file` names, absolute, where that isn't the one it is defined in
      */
     data class Head(
         val at: ElixirAst,
@@ -109,6 +110,7 @@ internal class DefinitionTable private constructor(private val level: ElixirLang
         val delegation: Delegation?,
         val injected: Injected?,
         val call: ElixirAst.Call? = null,
+        val file: String? = null,
     )
 
     /**
@@ -279,7 +281,7 @@ internal class DefinitionTable private constructor(private val level: ElixirLang
      * [clauses] clauses and [defaults] defaults, then a clause for each default arity: the kind of the error the store
      * raises, if it raises, in which case nothing more is stored. [at] is the `def*` call and [head] the head it stores.
      * [delegation] is the head's, not its default arities'. [injected] is how a macro's output injected the head and its
-     * default arities, and [aliases] those they are defined under.
+     * default arities, and [aliases] those they are defined under. [file] is theirs too, as [Head.file] is.
      */
     fun define(
         name: String?,
@@ -294,6 +296,7 @@ internal class DefinitionTable private constructor(private val level: ElixirLang
         delegation: Delegation? = null,
         injected: Injected? = null,
         aliases: AliasTable = AliasTable.EMPTY,
+        file: String? = null,
     ): String? {
         if (name == null) {
             unnamed += Unnamed(kind, lineOf(at.meta), position == Position.STATEMENT)
@@ -306,7 +309,7 @@ internal class DefinitionTable private constructor(private val level: ElixirLang
         val stored = stored(head)
 
         val nameArity = NameArity(name, arity)
-        val defined = Head(at, stored, delegation, injected, injected?.let { named(stored, aliases) })
+        val defined = Head(at, stored, delegation, injected, injected?.let { named(stored, aliases) }, file)
 
         store(nameArity, kind, listOf(defined), clauses, defaults, default = false, position, checksClauses)?.let { return it }
         written.getOrPut(nameArity) { mutableListOf() } += Written(kind, defaults, defined)
@@ -314,7 +317,7 @@ internal class DefinitionTable private constructor(private val level: ElixirLang
         val storedDefault = storedDefault(stored)
 
         for (defaultArity in defaultArities(arity, defaults)) {
-            store(NameArity(name, defaultArity), kind, listOf(Head(at, storedDefault, null, injected, defined.call)), 1, 0, default = true, position, checksClauses = false)
+            store(NameArity(name, defaultArity), kind, listOf(Head(at, storedDefault, null, injected, defined.call, file)), 1, 0, default = true, position, checksClauses = false)
                 ?.let { return it }
         }
 

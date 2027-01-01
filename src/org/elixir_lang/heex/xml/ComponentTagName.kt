@@ -1,5 +1,7 @@
 package org.elixir_lang.heex.xml
 
+import com.intellij.openapi.util.TextRange
+
 /**
  * Splits a HEEx tag name into the component or slot it refers to, mirroring
  * `Phoenix.LiveView.HTMLEngine.classify_type/1` and `decompose_remote_component_tag!/3`: a name
@@ -10,37 +12,57 @@ package org.elixir_lang.heex.xml
  * which Phoenix itself fails to compile - is not ours and this returns `null`.
  */
 sealed class ComponentTagName {
-    data class Local(val functionName: String) : ComponentTagName()
-    data class Remote(val aliasChain: String, val functionName: String) : ComponentTagName()
-    data class Slot(val slotName: String) : ComponentTagName()
+    /** Whether the name is written out, not only the start of one. */
+    protected abstract val isWhole: Boolean
+
+    /** The name of a component, its function's after [alias], the alias chain as written, where it has one. */
+    sealed class Component : ComponentTagName() {
+        abstract val alias: String?
+        abstract val functionName: String
+
+        /** Each part of the name, first to last: the segments of [alias], then the function's name. */
+        val parts: List<Part>
+            get() {
+                val alias = alias ?: return listOf(Part(TextRange(0, 1 + functionName.length), null))
+                val ends = alias.indices.filter { alias[it] == '.' } + alias.length
+                val segments = ends.map { end -> Part(TextRange(alias.lastIndexOf('.', end - 1) + 1, end), alias.substring(0, end)) }
+
+                return segments + Part(TextRange.from(alias.length + 1, functionName.length), null)
+            }
+
+        /** The part a caret at [offset] in the name is on, one just after a segment on that segment. */
+        fun partAt(offset: Int): Part = parts.firstOrNull { offset <= it.range.endOffset } ?: parts.last()
+    }
+
+    /**
+     * A part of a component's name, at [range] in it, a local function's with its `.`: a segment of its alias, [alias]
+     * being the chain that ends there, or its function's name where that is `null`.
+     */
+    data class Part(val range: TextRange, val alias: String?)
+
+    data class Local(override val functionName: String) : Component() {
+        override val alias: String? get() = null
+        override val isWhole: Boolean get() = functionName.isNotEmpty()
+    }
+
+    data class Remote(override val alias: String, override val functionName: String) : Component() {
+        override val isWhole: Boolean get() = functionName.firstOrNull()?.isLowerCase() == true
+    }
+
+    data class Slot(val slotName: String) : ComponentTagName() {
+        override val isWhole: Boolean get() = slotName.isNotEmpty()
+    }
 
     companion object {
         @JvmStatic
-        fun parse(tagName: String): ComponentTagName? = when {
-            tagName.startsWith(".") ->
-                tagName.removePrefix(".").takeIf { it.isNotEmpty() }?.let(::Local)
-            tagName.startsWith(":") ->
-                tagName.removePrefix(":").takeIf { it.isNotEmpty() }?.let(::Slot)
-            tagName.isNotEmpty() && tagName[0].isUpperCase() ->
-                parseRemote(tagName)
-            else ->
-                null
-        }
+        fun parse(tagName: String): ComponentTagName? = typed(tagName)?.takeIf { it.isWhole }
 
-        private fun parseRemote(tagName: String): Remote? {
-            val lastDot = tagName.lastIndexOf('.')
-            if (lastDot == -1) {
-                return null
-            }
-
-            val functionName = tagName.substring(lastDot + 1)
-            val aliasChain = tagName.substring(0, lastDot)
-
-            return if (functionName.isNotEmpty() && functionName[0].isLowerCase()) {
-                Remote(aliasChain, functionName)
-            } else {
-                null
-            }
+        /** What the start of a tag's name, [typed] so far, goes on to name; its last part may still be empty. */
+        fun typed(typed: String): ComponentTagName? = when {
+            typed.startsWith(".") -> Local(typed.substring(1))
+            typed.startsWith(":") -> Slot(typed.substring(1))
+            '.' in typed && typed[0].isUpperCase() -> Remote(typed.substringBeforeLast('.'), typed.substringAfterLast('.'))
+            else -> null
         }
     }
 }

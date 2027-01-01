@@ -425,8 +425,19 @@ internal fun sameRead(left: ConfigRead.Snapshot?, right: ConfigRead.Snapshot?): 
  * @property call where the call or statement that runs the code is
  */
 internal class FileReader(val module: ProjectModules.CompiledIn, val env: Env, val call: TextRange) {
-    /** What first parsed Elixir at [call] after the read, as code that compiles a template does; `null` where nothing did. */
+    /** What first parsed Elixir, or split a template's text, at [call] after the read, as code that compiles a template does; `null` where nothing did. */
     var parser: Parser? = null
+
+    /**
+     * Whether the code compiles what it read: a macro's call, which then parsed Elixir or split a template's text. Where
+     * the run kept no [envs], a function called in the body counts as one.
+     */
+    fun compiles(envs: EnvIndex?): Boolean =
+        when (parser) {
+            Parser.MACRO -> true
+            Parser.BODY -> envs?.expandedAsMacro(call) ?: true
+            null -> false
+        }
 
     enum class Parser {
         /** A macro, as its call at [call] expands. */

@@ -1,5 +1,6 @@
 package org.elixir_lang.model.psi.module
 
+import com.intellij.lang.html.HTMLLanguage
 import com.intellij.model.Pointer
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.util.TextRange
@@ -18,13 +19,12 @@ import org.elixir_lang.expander.AliasStore
 import org.elixir_lang.expander.LexicalAliases
 import org.elixir_lang.expander.aliasStore
 import org.elixir_lang.expander.implicitAlias
-import org.elixir_lang.heex.isInHeex
+import org.elixir_lang.heex.xml.HeexComponentResolver
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.alias.AliasSymbol
 import org.elixir_lang.model.psi.route.isRoutedElsewhere
 import org.elixir_lang.model.psi.route.routePrefix
 import org.elixir_lang.psi.Alias
-import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.Module
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.Call
@@ -84,7 +84,7 @@ internal class ModuleRenameUsage(
     private fun misnamed(name: Name, written: String, rename: LexicalAliases.Rename): String? {
         val named = when (name) {
             is Name.Code -> if (name.element.isReadThroughAliases()) LexicalAliases.namedAfter(rename, name.element, written) else return null
-            is Name.Tag -> LexicalAliases.namedAfter(rename, name.template, written)
+            is Name.Tag -> LexicalAliases.namedInTagAfter(rename, name.place, written)
         }
 
         val alias = (name as? Name.Code)?.element as? QualifiableAlias
@@ -132,10 +132,10 @@ internal class ModuleRenameUsage(
             .toList()
     }
 
-    /** A module's name, in code or as a component tag writes it. */
+    /** A module's name, in code or as a component tag at [Tag.place] writes it. */
     private sealed interface Name {
         class Code(val element: PsiElement) : Name
-        class Tag(val template: ElixirFile) : Name
+        class Tag(val place: PsiElement) : Name
     }
 
     private companion object {
@@ -145,11 +145,11 @@ internal class ModuleRenameUsage(
             val (code, place) = codeAt(host, range) ?: return null
             val name = code.viewProvider.findElementAt(place.startOffset, ElixirLanguage)?.let(::moduleNameAt)
 
-            return when {
-                name != null -> Name.Code(name)
-                code.isInHeex() -> Name.Tag(code)
-                else -> null
-            }
+            return name?.let(Name::Code)
+                ?: code.viewProvider.findElementAt(place.startOffset, HTMLLanguage.INSTANCE)
+                    ?.let(HeexComponentResolver::tagNamedBy)
+                    ?.let(HeexComponentResolver::place)
+                    ?.let(Name::Tag)
         }
 
         /**

@@ -92,14 +92,6 @@ object Module : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Modul
     fun resolvePreferred(element: PsiElement, module: ModuleName, incompleteCode: Boolean): List<VisitedElementSetResolveResult> =
         resolvePreferred(element, module.name, incompleteCode, inScope = !module.absolute)
 
-    @RequiresReadLock
-    fun resolve(
-        element: PsiElement,
-        name: String,
-        incompleteCode: Boolean,
-        inScope: Boolean = true
-    ): Array<ResolveResult> = expand(resolvePreferred(element, name, incompleteCode, inScope)).toTypedArray()
-
     private fun expand(visitedElementSetResolveResultList: List<VisitedElementSetResolveResult>): List<PsiElementResolveResult> =
         visitedElementSetResolveResultList
             .flatMap { visitedElementSetResolveResult ->

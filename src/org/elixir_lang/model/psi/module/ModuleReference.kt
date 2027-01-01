@@ -33,15 +33,18 @@ class ModuleReference(
         ModuleResolver.referredNames(alias).flatMap { resolve(alias, it) }.distinct()
 
     companion object {
-        /**
-         * The modules [name] names as seen from [entrance], as an alias written there would resolve. A name written
-         * `Elixir.`-rooted is the module it says, which no `alias` in scope applies to.
-         */
+        /** The modules [name] names as seen from [entrance], as an alias written there would resolve ([writtenName]). */
         @RequiresReadLock
-        fun resolve(entrance: PsiElement, name: String): List<ModuleSymbol> {
+        fun resolve(entrance: PsiElement, name: String): List<ModuleSymbol> = resolve(entrance, writtenName(name))
+
+        /**
+         * The module an alias spelled [name] in text names: one written `Elixir.`-rooted is the module it says, which no
+         * `alias` in scope applies to.
+         */
+        fun writtenName(name: String): ModuleName {
             val rooted = org.elixir_lang.Module.inspectedAlias(name)
 
-            return resolve(entrance, ModuleName(rooted ?: name, absolute = rooted != null))
+            return ModuleName(rooted ?: name, absolute = rooted != null)
         }
 
         /** The module [atom] is, as [org.elixir_lang.expander.LexicalAliases] names one, which no `alias` applies to. */
@@ -52,11 +55,13 @@ class ModuleReference(
         fun resolve(entrance: PsiElement, module: ModuleName): List<ModuleSymbol> {
             ThreadingAssertions.assertReadAccess()
 
-            return declarations(entrance, module)
-                .filter(ResolveResult::isValidResult)
-                .mapNotNull { symbol(it.element) }
-                .distinct()
+            return declared(entrance, module).mapNotNull(::symbol).distinct()
         }
+
+        /** The valid [declarations] of [module] as seen from [entrance]. */
+        @RequiresReadLock
+        fun declared(entrance: PsiElement, module: ModuleName): List<PsiElement> =
+            declarations(entrance, module).filter(ResolveResult::isValidResult).mapNotNull(ResolveResult::getElement)
 
         /**
          * The modules [module] names as seen from [entrance], as declared in source or a `.beam`, ranked as

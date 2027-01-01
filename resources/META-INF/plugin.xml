@@ -166,8 +166,7 @@
         />
 
         <!-- Resolves `<.button>` / `<MyAppWeb.CoreComponents.button>` component tags to the
-             `def`/`defp` they name, giving them navigation, find-usages and rename, and offers the
-             view module's arity-1 call definitions for tag-name completion. -->
+             `def`/`defp` they name, giving them navigation, find-usages and rename. -->
         <xml.elementDescriptorProvider
             implementation="org.elixir_lang.heex.xml.HeexComponentDescriptorProvider"
         />
@@ -175,11 +174,21 @@
             implementation="org.elixir_lang.heex.xml.HeexComponentTagNameProvider"
         />
 
-        <!-- Component tag name -> FunctionSymbol, so Rename works from the tag. -->
+        <completion.contributor
+                language="HTML"
+                implementationClass="org.elixir_lang.heex.completion.HeexCompletionContributor"
+                order="first, before xml"/>
+        <lookup.charFilter implementation="org.elixir_lang.heex.completion.HeexTagNameCharFilter" order="first"/>
+
+        <!-- Each part of a component tag's name -> its module's, alias's or function's Symbol, so Rename works from the tag. -->
         <psi.symbolReferenceProvider hostElementClass="com.intellij.psi.xml.XmlTag"
                                      hostLanguage="HTML"
                                      implementationClass="org.elixir_lang.heex.xml.HeexComponentSymbolReferenceProvider"
-                                     targetClass="org.elixir_lang.model.psi.function.FunctionSymbol"/>
+                                     targetClass="org.elixir_lang.model.psi.ElixirSymbol"/>
+
+        <!-- Before the platform's, whose target for a tag is the element HeexComponentDescriptor declares. -->
+        <platform.backend.documentation.targetProvider order="first"
+                implementation="org.elixir_lang.heex.xml.HeexDocumentationTargetProvider"/>
 
         <typedHandler implementation="org.elixir_lang.heex.AttributeBraceHandler" order="first"/>
         <enterHandlerDelegate implementation="org.elixir_lang.heex.EnterBetweenTagsHandler" order="before xmlEnter"/>

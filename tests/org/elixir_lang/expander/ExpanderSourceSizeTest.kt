@@ -1,19 +1,24 @@
 package org.elixir_lang.expander
 
+import com.intellij.lang.html.HTMLLanguage
 import com.intellij.openapi.application.WriteAction
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.psi.xml.XmlTag
 import com.intellij.util.IdempotenceChecker
 import com.intellij.util.system.OS
 import org.elixir_lang.NameArity
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.assertSizeIndependent
 import org.elixir_lang.declaration.Applicability
+import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.Use
+import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.elixir_surface.LegManifest
 import org.elixir_lang.expander.ExpanderSource.Probe
 import org.elixir_lang.expander.ExpanderSource.Probe.Counter
+import org.elixir_lang.heex.xml.HeexComponentResolver
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.WalkTestSupport
@@ -53,6 +58,20 @@ class ExpanderSourceSizeTest : PlatformTestCase() {
 
     /** Uses in `test` blocks, after many others, in a module that `use`s a case. */
     fun testExUnit() = withElixir { assertSizeIndependent(SIZES.associateWith(::exUnit), Counter.entries) }
+
+    /** Component tags in `~H`s after many `test` blocks. */
+    fun testHeex() = withElixir {
+        enableExpander(module, testRootDisposable)
+        WalkTestSupport.withHeexInjection(project, testRootDisposable) {
+            assertSizeIndependent(SIZES.associateWith(::heex), Counter.entries)
+        }
+    }
+
+    /** Component tags in a template file compiled by a module with many `test` blocks. */
+    fun testExUnitTemplate() {
+        enableExpander(module, testRootDisposable)
+        assertSizeIndependent(SIZES.associateWith(::exUnitTemplate), Counter.entries)
+    }
 
     /** Uses after many `scope ... do` blocks, as in a router. */
     fun testRouter() = withElixir { assertSizeIndependent(SIZES.associateWith(::router), Counter.entries) }
@@ -168,7 +187,7 @@ class ExpanderSourceSizeTest : PlatformTestCase() {
     }
 
     private fun exUnit(size: Int): List<Map<Counter, Long>> {
-        if (size == SIZES.first()) myFixture.addFileToProject("ex_unit_case.ex", EX_UNIT_CASE)
+        exUnitCase(size)
         val file = myFixture.addFileToProject(
             "ex_unit_$size.ex",
             buildString {
@@ -183,6 +202,58 @@ class ExpanderSourceSizeTest : PlatformTestCase() {
         checkCompiled(file)
 
         return measure(file, USE, legInputs)
+    }
+
+    private fun heex(size: Int): List<Map<Counter, Long>> {
+        exUnitCase(size)
+        val file = myFixture.addFileToProject(
+            "heex_$size.ex",
+            buildString {
+                appendLine("defmodule Heex$size do")
+                appendLine("  use ExUnit.Case")
+                appendLine("  defmacro sigil_H(text, _), do: text")
+                appendLine("  def target(assigns), do: assigns")
+                for (i in 0 until size) appendLine("  test \"unrelated $i\" do\n    :ok\n  end")
+                for (i in 0 until USES) appendLine("  def use_$i(assigns), do: ~H\"<.target />\"")
+                appendLine("end")
+            }
+        )
+
+        return measureTags(WalkTestSupport.injectedFiles(file))
+    }
+
+    private fun exUnitTemplate(size: Int): List<Map<Counter, Long>> {
+        exUnitCase(size)
+        val template = myFixture.addFileToProject("ex_unit_template_$size.html.heex", "<.target />\n".repeat(USES))
+        val file = myFixture.addFileToProject(
+            "ex_unit_template_$size.ex",
+            buildString {
+                appendLine("defmodule ExUnitTemplate$size do")
+                appendLine("  use ExUnit.Case")
+                appendLine("  require EEx")
+                appendLine("  def target(assigns), do: assigns")
+                for (i in 0 until size) appendLine("  test \"unrelated $i\" do\n    :ok\n  end")
+                appendLine("  EEx.function_from_file(:def, :page, Path.expand(\"ex_unit_template_$size.html.heex\", __DIR__), [:assigns])")
+                appendLine("end")
+            }
+        )
+        val inputs = (SdkInputs.getInstance(project).inputsFor(file) as SdkInputs.Answer.Ready).inputs
+        expansion(ProjectModules.getInstance(project), file, inputs)
+
+        return measureTags(listOf(template)).also { Reference.reachabilityFence(file) }
+    }
+
+    private fun exUnitCase(size: Int) {
+        if (size == SIZES.first()) myFixture.addFileToProject("ex_unit_case.ex", EX_UNIT_CASE)
+    }
+
+    /** Per component tag in [files], each counter's work for its candidates. */
+    private fun measureTags(files: List<PsiFile>): List<Map<Counter, Long>> {
+        val tags = files.map { it.viewProvider }.distinct()
+            .flatMap { PsiTreeUtil.findChildrenOfType(it.getPsi(HTMLLanguage.INSTANCE), XmlTag::class.java) }
+        check(tags.size == USES) { "expected $USES tags, found ${tags.size}" }
+
+        return tags.map { tag -> measure(Use.tag(tag, HeexComponentResolver.place(tag)!!, null, "target"), tag.text) { ExpanderSource.candidates(it, false) } }
     }
 
     private fun router(size: Int): List<Map<Counter, Long>> {
@@ -231,12 +302,18 @@ class ExpanderSourceSizeTest : PlatformTestCase() {
 
         return offsets.map { offset ->
             val call = PsiTreeUtil.getParentOfType(file.findElementAt(offset), Call::class.java)!!
-            Probe.reset()
-            val found = Probe.counting { ExpanderSource.candidates(Use.of(call)!!, inputs) }
-            check(found.any { it.candidate.applicability == Applicability.VALID }) { "${call.text} has no valid candidate" }
 
-            Probe.snapshot()
+            measure(Use.of(call)!!, call.text) { ExpanderSource.candidates(it, inputs) }
         }
+    }
+
+    /** Each counter's work for the [candidates] of [use], written as [text]. */
+    private fun <U : Use> measure(use: U, text: String, candidates: (U) -> List<Found>): Map<Counter, Long> {
+        Probe.reset()
+        val found = Probe.counting { candidates(use) }
+        check(found.any { it.candidate.applicability == Applicability.VALID }) { "$text has no valid candidate" }
+
+        return Probe.snapshot()
     }
 
     private companion object {

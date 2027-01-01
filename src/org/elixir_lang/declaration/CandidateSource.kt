@@ -497,6 +497,14 @@ sealed class CompletionPosition {
     }
 
     /**
+     * The name of a component's tag, written at [element] in its template's Elixir and typed up to the caret as [prefix]:
+     * a local one, or, after [alias] as the tag writes it, one of the module that names.
+     */
+    data class Component(override val element: PsiElement, val alias: String?, val prefix: String = "") : CompletionPosition() {
+        override val module: PsiElement? get() = null
+    }
+
+    /**
      * The name of the `def`, `defp`, `defmacro` or `defmacrop` [call] being written: the module's own definitions of
      * that form, and the callbacks of its `@behaviour`s a clause written in it may define.
      */
@@ -742,13 +750,27 @@ fun Found.definition(): Found.Definition =
     identity().let { identity -> Found.Definition(identity, declaringModuleName(), takeIf { identity == null }) }
 
 /**
+ * Those of [found] a macro only placed whose definition another of [found] writes a head of, in the same copy of its
+ * module, which stands for them.
+ */
+@RequiresReadLock
+internal fun placedBesideWritten(found: List<Found>): Set<Found> {
+    val (placed, written) = found.partition { it.head.placed }
+    if (placed.isEmpty() || written.isEmpty()) return emptySet()
+    val byDefinition = written.groupBy { it.definition() }
+
+    return placed.filterTo(HashSet()) { byDefinition[it.definition()].orEmpty().any(it::inCopyOf) }
+}
+
+/**
  * What completion offers as [lookupName] at a position. [name] and [declaration] are `null` exactly when the name has
  * no atom value. [importedArities] are the arities of [declaration]'s closed interval that the `import` it was reached
  * through brings in, `null` when no `import` reached it, that `import` brings in every arity of the interval, or the
  * interval is not closed; [declaration]'s arity stays the whole interval. [head] is the head that declares it, where the
  * source gives one. [uncertain] is why it may not be what Elixir defines, `null` where it is: the walk marks nothing.
  * [indexOnly] is set where only the name index gives the name, from a module other than the use's own; where it is
- * [IndexOnly.SEVERAL_MODULES], [declaration] and [element] are one of those modules'.
+ * [IndexOnly.SEVERAL_MODULES], [declaration] and [element] are one of those modules'. [stored] are the heads Elixir
+ * stored for it, as [Found.stored]'s are.
  */
 data class Visible(
     val lookupName: String,
@@ -759,6 +781,7 @@ data class Visible(
     val head: Head? = null,
     val uncertain: Uncertain? = null,
     val indexOnly: IndexOnly? = null,
+    val stored: List<StoredHead> = emptyList(),
 )
 
 /** How many modules, other than the use's own, define a name that only the name index gives. */
@@ -809,11 +832,16 @@ sealed class Use {
     ) : Use()
 
     /**
-     * A HEEx component [tag] named [name], used as a call of one argument from [entrance]: the view's Elixir root, or a
-     * module a remote tag's alias names.
+     * A HEEx component [tag] named [name], used as a call of one argument written at [place] in its template's Elixir: a
+     * local call, or a remote one of the module [alias], as written in the tag, names.
      */
     @ConsistentCopyVisibility
-    data class Tag internal constructor(val tag: XmlTag, val entrance: PsiElement, val name: String) : Use() {
+    data class Tag internal constructor(
+        val tag: XmlTag,
+        val place: PsiElement,
+        val alias: String?,
+        val name: String,
+    ) : Use() {
         override val arity: Int get() = 1
     }
 
@@ -838,9 +866,9 @@ sealed class Use {
         /** What Phoenix applies a route's action to: the `conn` and its params. */
         private const val ACTION_ARITY = 2
 
-        /** The use of the component a HEEx [tag] named [name] names, from [entrance]. */
+        /** The use of the component a HEEx [tag], written at [place], names: [name], after [alias] where it writes one. */
         @RequiresReadLock
-        fun tag(tag: XmlTag, entrance: PsiElement, name: String): Tag = Tag(tag, entrance, name)
+        fun tag(tag: XmlTag, place: PsiElement, alias: String?, name: String): Tag = Tag(tag, place, alias, name)
 
         /**
          * The use of the function a link in [context] names, from [entrance], the one named [module] where that is

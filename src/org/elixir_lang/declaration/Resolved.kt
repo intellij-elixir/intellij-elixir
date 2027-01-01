@@ -162,7 +162,6 @@ object Resolved {
             Feature.IMPORT_INSPECTION,
             Feature.COMPLETION,
             Feature.STRUCTURE_VIEW,
-            Feature.HEEX_COMPONENTS,
             Feature.IMPLEMENTATIONS,
             Feature.EX_UNIT_TESTS,
             Feature.BEHAVIOURS,
@@ -181,15 +180,28 @@ object Resolved {
 
     /**
      * [projection] as `multiResolve` gives it: a result per element, valid when one of its candidates is admitted and
-     * no contract, unless [contracts] counts them, and [Opaque] when each such candidate is `OPAQUE`.
+     * no contract, unless [contracts] counts them, and [Opaque] when each such candidate is `OPAQUE`. An element that
+     * writes a head comes before one of the same definition where a macro only placed it.
      */
     @RequiresReadLock
     fun results(projection: List<Found>, contracts: Boolean = false): List<ResolveResult> =
-        projection
-            .groupBy { it.element }
+        writtenFirst(projection.groupBy { it.element }.toList())
             .map { (element, found) ->
                 result(element, found.filter { it.candidate.applicability.admitted && (contracts || !isContract(it)) })
             }
+
+    /** [elements] with, among those of one definition, each a written head stands for ([placedBesideWritten]) after it. */
+    private fun writtenFirst(elements: List<Pair<PsiElement, List<Found>>>): List<Pair<PsiElement, List<Found>>> {
+        val stoodFor = placedBesideWritten(elements.flatMap { (_, found) -> found })
+        if (stoodFor.isEmpty()) return elements
+
+        val ordered = elements.toMutableList()
+        for (places in elements.indices.groupBy { elements[it].second.first().definition() }.values) {
+            places.sortedBy { elements[it].second.all(stoodFor::contains) }.zip(places) { from, to -> ordered[to] = elements[from] }
+        }
+
+        return ordered
+    }
 
     /** [element]'s result from its [admitted] candidates: valid when one is `VALID`, [Opaque] when each is `OPAQUE`. */
     private fun result(element: PsiElement, admitted: List<Found>): ResolveResult =

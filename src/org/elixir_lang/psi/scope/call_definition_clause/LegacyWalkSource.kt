@@ -47,6 +47,7 @@ import org.elixir_lang.declaration.moduleCopy
 import org.elixir_lang.declaration.placedIn
 import org.elixir_lang.errorreport.Logger
 import org.elixir_lang.expander.LexicalAliases
+import org.elixir_lang.lowering.textStamp
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.model.psi.type.TypeBuiltins
@@ -63,6 +64,7 @@ import org.elixir_lang.psi.Using
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.qualification.Qualified
+import org.elixir_lang.psi.contextTracker
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.impl.ModuleName
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
@@ -112,9 +114,12 @@ object LegacyWalkSource : CandidateSource {
                 walk(use.modular, use.name, use.arity, incompleteCode)
                     .flatMap { found(it, use, remote) }
                     .filter { it.candidate.reach == Reach.OWN }
-            // A tag names what is reached from its entrance, imported or not.
-            is Use.Tag -> walk(use.entrance, use.name, use.arity, incompleteCode).flatMap { found(it, use, remote) }
-            // A link names what is reached from its entrance, as a tag does.
+            // A tag names what is reached from where it is, or from the module its alias names, imported or not.
+            is Use.Tag ->
+                (use.alias?.let { modulars(use.place, it) } ?: listOf(use.place))
+                    .flatMap { entrance -> walk(entrance, use.name, use.arity, incompleteCode) }
+                    .flatMap { found(it, use, remote) }
+            // A link names what is reached from its entrance.
             is Use.Link ->
                 use.entrance?.let { walk(it, use.name, use.arity, incompleteCode) }.orEmpty().flatMap { found(it, use, remote) }
             is Use.Remote ->
@@ -242,11 +247,11 @@ object LegacyWalkSource : CandidateSource {
                 call,
                 if (incompleteCode) INCOMPLETE_CODE_WALK else WALK,
                 {
-                    // The file as well: a non-physical file's edits do not move MODIFICATION_COUNT.
+                    // The text as well: a non-physical file's edits do not move MODIFICATION_COUNT.
                     CachedValueProvider.Result.create(
                         ConcurrentHashMap(),
-                        PsiModificationTracker.MODIFICATION_COUNT,
-                        call.containingFile
+                        contextTracker(call),
+                        textStamp(call.containingFile)
                     )
                 },
                 false
@@ -387,12 +392,20 @@ object LegacyWalkSource : CandidateSource {
                     else -> emptyList()
                 }
             is CompletionPosition.At -> visibleByWalk(position.element, null)
+            is CompletionPosition.Component ->
+                position.alias?.let { callDefinitionClauseVisible(modulars(position.element, it), byArity = true) }
+                    ?: visibleByWalk(position.element, null, maxScope(position.element))
             is CompletionPosition.AfterDot -> visibleAfterQualifier(position)
             is CompletionPosition.Capture, is CompletionPosition.Mfa -> visibleAfterModule(position)
             // The walk reads no behaviour.
             is CompletionPosition.DefinitionHead -> emptyList()
         }
     }
+
+    /** The modules [alias], as a tag at [place] writes it, names. */
+    @RequiresReadLock
+    private fun modulars(place: PsiElement, alias: String): List<PsiElement> =
+        ModuleReference.declared(place, ModuleReference.writtenName(alias))
 
     @RequiresReadLock
     override fun writtenNames(call: Call): List<WrittenName> = emptyList()
@@ -582,8 +595,15 @@ object LegacyWalkSource : CandidateSource {
     @RequiresReadLock
     override fun declaredForm(call: Call): Form? = DeclaringForm.declaredBy(call)
 
-    /** What the walk finds visible at [position], whose own clause, if it is a call, is [entranceCallDefinitionClause]. */
-    private fun visibleByWalk(position: PsiElement, entranceCallDefinitionClause: Call?): List<Visible> {
+    /**
+     * What the walk up to [boundary] finds visible at [position], whose own clause, if it is a call, is
+     * [entranceCallDefinitionClause].
+     */
+    private fun visibleByWalk(
+        position: PsiElement,
+        entranceCallDefinitionClause: Call?,
+        boundary: PsiElement = position.containingFile,
+    ): List<Visible> {
         val variants = Variants()
         val resolveState = ResolveState
             .initial()
@@ -595,7 +615,7 @@ object LegacyWalkSource : CandidateSource {
             resolveState.putVisitedElement(entranceCallDefinitionClause)
         }
 
-        PsiTreeUtil.treeWalkUp(variants, position, position.containingFile, resolveState)
+        PsiTreeUtil.treeWalkUp(variants, position, boundary, resolveState)
 
         return variants.visible()
     }

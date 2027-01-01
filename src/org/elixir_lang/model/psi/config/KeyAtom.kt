@@ -3,18 +3,16 @@ package org.elixir_lang.model.psi.config
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.util.ModificationTracker
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
-import com.intellij.psi.util.CachedValueProvider
-import com.intellij.psi.util.CachedValuesManager
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.declaration.expanderPathOn
 import org.elixir_lang.expander.Env
 import org.elixir_lang.expander.EnvAtom
 import org.elixir_lang.expander.ExpanderWarmUp
+import org.elixir_lang.expander.HeldAnswer
 import org.elixir_lang.expander.ImportMatch
 import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.expander.ReceiverIndex
@@ -33,6 +31,8 @@ import org.elixir_lang.psi.call.Call
  * on this thread and the file's expansion isn't held, and where the file's expansion did not reach `at`.
  */
 internal object KeyAtom {
+    private val TEMPLATE_EXPANSION = HeldAnswer<Expansion>("org.elixir_lang.model.psi.config.KeyAtom.templateExpansion")
+
     /** The atom [key], an alias or `__MODULE__` key, names; `null` also where [at] is. */
     @RequiresReadLock
     fun of(key: PsiElement, at: PsiElement? = place(key)): String? {
@@ -109,7 +109,7 @@ internal object KeyAtom {
             when (val reading = TemplateRun.reading(element, sigil)) {
                 TemplateRun.Reading.ChangedByTemplate -> null
                 is TemplateRun.Reading.In -> sigil.takeIf { reading.placed.uncertain == null }
-                TemplateRun.Reading.NotCompiled -> sigil.takeUnless { TemplateRun.mayRename(element) }
+                TemplateRun.Reading.NotCompiled, TemplateRun.Reading.NotHeld -> sigil.takeUnless { TemplateRun.mayRename(element) }
             }
         }
 
@@ -123,6 +123,7 @@ internal object KeyAtom {
     fun basis(file: PsiFile): Any? =
         when (val expansion = expansion(file)) {
             is Expanded -> expansion.indexed.envs
+            NotHeld -> null
             else -> expansion
         }
 
@@ -140,6 +141,9 @@ internal object KeyAtom {
     private data object Unexpanded : Expansion
 
     private data object Closed : Expansion
+
+    /** Not known yet: in dumb mode, or where it isn't held and the expander may not run on this thread. */
+    data object NotHeld : Expansion
 
     /** @property template for a template's file, how [file]'s run compiled it */
     class Expanded(
@@ -161,23 +165,27 @@ internal object KeyAtom {
 
     /** The expansion of [at]'s file, where [expansion] gives one. */
     @RequiresReadLock
-    fun expanded(at: PsiElement): Expanded? = at.containingFile?.let(::expansion) as? Expanded
+    fun expanded(at: PsiElement): Expanded? = expansionAt(at) as? Expanded
+
+    /** [expansion] of [at]'s file. */
+    @RequiresReadLock
+    fun expansionAt(at: PsiElement): Expansion? = at.containingFile?.let(::expansion)
 
     /**
-     * [file]'s expansion; `null` in dumb mode, where its SDK gives no inputs, and where the expander may not run on this
-     * thread and the expansion isn't held, whose warm-up this then queues.
+     * [file]'s expansion; `null` where its SDK gives no inputs, and [NotHeld] in dumb mode and where the expander may not
+     * run on this thread and the expansion isn't held, whose warm-up this then queues.
      */
     @RequiresReadLock
     private fun expansion(file: PsiFile): Expansion? =
         when (val asked = asked(file.project) { file }) {
             Asked.Closed -> Closed
-            Asked.Dumb, Asked.NoFile -> null
+            Asked.Dumb, Asked.NoFile -> NotHeld
             is Asked.Answered -> when (val answer = asked.answer) {
                 is SdkInputs.Answer.Ready -> (file as? ElixirFile)?.let {
-                    val indexed = ExpanderWarmUp.getInstance(file.project).indexed(it, answer.inputs) ?: return null
+                    val indexed = ExpanderWarmUp.getInstance(file.project).indexed(it, answer.inputs) ?: return NotHeld
 
                     Expanded(it, indexed, answer.inputs, ProjectModules.getInstance(file.project))
-                }
+                } ?: NotHeld
                 SdkInputs.Answer.Template -> templateExpansion(file.originalFile)
                 else -> null
             }
@@ -185,30 +193,22 @@ internal object KeyAtom {
 
     /**
      * The expansion of the file that compiles the template's file [template], [Unexpanded] where [TemplateRun] reads it in
-     * none, and `null` where it isn't held yet. Resolution asks it of every element in the template, so any other answer
+     * none, and [NotHeld] where it isn't held yet. Resolution asks it of every element in the template, so any other answer
      * is kept until [ProjectModules.heldAnswers] moves.
      */
     @RequiresReadLock
-    private fun templateExpansion(template: PsiFile): Expansion? =
-        CachedValuesManager.getCachedValue(template) {
-            val expansion = compilingExpansion(template)
-            val holder = ProjectModules.getInstance(template.project)
-
-            CachedValueProvider.Result.create(
-                expansion,
-                if (expansion == null) ModificationTracker.EVER_CHANGED else holder.heldAnswers,
-            )
-        }
+    private fun templateExpansion(template: PsiFile): Expansion =
+        TEMPLATE_EXPANSION.of(template) { compilingExpansion(template).takeUnless { it == NotHeld } } ?: NotHeld
 
     @RequiresReadLock
-    private fun compilingExpansion(template: PsiFile): Expansion? {
+    private fun compilingExpansion(template: PsiFile): Expansion {
         val module = when (val owner = ExpanderWarmUp.getInstance(template.project).ownerHeld(template)) {
-            null -> return null
+            null -> return NotHeld
             ProjectModules.TemplateOwner.None -> return Unexpanded
             is ProjectModules.TemplateOwner.Module -> owner.compiledIn ?: return Unexpanded
         }
         val file = module.file?.let(template.manager::findFile) ?: return Unexpanded
-        val compiling = expanded(file) ?: return null
+        val compiling = expanded(file) ?: return NotHeld
         val run = TemplateRun.of(template.virtualFile, module, compiling) ?: return Unexpanded
 
         return Expanded(compiling.file, compiling.indexed, compiling.inputs, compiling.holder, run)

@@ -1,8 +1,8 @@
 package org.elixir_lang.model.psi.module
 
+import com.intellij.psi.PsiElement
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.model.psi.alias.AliasSymbol
-import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.QualifiedAlias
 import org.elixir_lang.psi.__MODULE__
@@ -81,9 +81,9 @@ internal class NameHead private constructor(
                 ?: of(writtenName(alias), writtenName(first), module, Binding.NONE)
         }
 
-        /** The head of [chain], a name of [module] in the markup of [template], as an alias's is given. */
+        /** The head of [chain], a name of [module] in a template's markup at [place], as an alias's is given. */
         @RequiresReadLock
-        fun of(template: ElixirFile, chain: String, module: String, aliased: Boolean): NameHead {
+        fun of(place: PsiElement, chain: String, module: String, aliased: Boolean): NameHead {
             if (chain.startsWith(ELIXIR_PREFIX)) return rooted(chain)
             val head = chain.substringBefore('.')
 
@@ -92,7 +92,7 @@ internal class NameHead private constructor(
                 head,
                 module,
                 when {
-                    AliasSymbol.usedInTag(template, head) != null -> Binding.KEPT
+                    AliasSymbol.usedInTag(place, head) != null -> Binding.KEPT
                     aliased -> Binding.LAST_SEGMENT
                     else -> Binding.NONE
                 },

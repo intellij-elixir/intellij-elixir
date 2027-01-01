@@ -7,9 +7,13 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiManager
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.xml.XmlTag
+import com.intellij.psi.xml.XmlTokenType
 import org.elixir_lang.beam.BeamLibraryFixture
+import org.elixir_lang.declaration.Feature
+import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.heex.xml.HeexComponentResolver
+import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.psi.call.Call
 import java.io.File
 
@@ -70,45 +74,44 @@ class HeexComponentTargetTest : HeexHostTestCase() {
         assertTag("exception_kept", ".message", MESSAGE_CALL, target = null, declaration = null, symbols = emptyList())
 
     fun testExceptionMessageKeptRemote() =
-        assertTag("exception_kept", REMOTE_MESSAGE_TAG, REMOTE_MESSAGE_CALL, DEFEXCEPTION, DEFEXCEPTION, emptyList())
+        assertTag("exception_kept", REMOTE_MESSAGE_TAG, REMOTE_MESSAGE_CALL, DEFEXCEPTION, DEFEXCEPTION, MESSAGE_1)
 
     fun testExceptionMessageKeptOwn() =
-        assertTag("exception_kept_own", ".message", MESSAGE_CALL, OWN_DEFEXCEPTION, OWN_DEFEXCEPTION, emptyList())
+        assertTag("exception_kept_own", ".message", MESSAGE_CALL, OWN_DEFEXCEPTION, OWN_DEFEXCEPTION, MESSAGE_1)
 
-    fun testDelegationLocal() = assertTag("delegate", ".button", LOCAL_CALL, DEFDELEGATE, DEFDELEGATE, emptyList())
+    fun testDelegationLocal() = assertTag("delegate", ".button", LOCAL_CALL, DEFDELEGATE, DEFDELEGATE, BUTTON_1)
 
-    fun testDelegationRemote() = assertTag("delegate", REMOTE_TAG, REMOTE_CALL, DEFDELEGATE, DEFDELEGATE, emptyList())
+    fun testDelegationRemote() = assertTag("delegate", REMOTE_TAG, REMOTE_CALL, DEFDELEGATE, DEFDELEGATE, BUTTON_1)
 
     fun testDelegationWithUnquoteSplicingLocal() =
-        assertTag("unquote_splicing", ".button", LOCAL_CALL, SPLICED_DEFDELEGATE, SPLICED_DEFDELEGATE, emptyList())
+        assertTag("unquote_splicing", ".button", LOCAL_CALL, SPLICED_DEFDELEGATE, SPLICED_DEFDELEGATE, BUTTON_0)
 
     fun testDelegationWithUnquoteSplicingRemote() =
-        assertTag("unquote_splicing", REMOTE_TAG, REMOTE_CALL, SPLICED_DEFDELEGATE, SPLICED_DEFDELEGATE, emptyList())
+        assertTag("unquote_splicing", REMOTE_TAG, REMOTE_CALL, SPLICED_DEFDELEGATE, SPLICED_DEFDELEGATE, BUTTON_0)
 
     fun testSpecLocal() = assertTag("spec", ".button", LOCAL_CALL, DEF, BUTTON, BUTTON_1)
 
     fun testSpecRemote() = assertTag("spec", REMOTE_TAG, REMOTE_CALL, DEF, BUTTON, BUTTON_1)
 
-    fun testDefaultArgumentLocal() = assertTag("default", ".button", LOCAL_CALL, DEFAULT_DEF, BUTTON, BUTTON_1_AND_2)
+    fun testDefaultArgumentLocal() = assertTag("default", ".button", LOCAL_CALL, DEFAULT_DEF, BUTTON, BUTTON_1)
 
-    fun testDefaultArgumentRemote() = assertTag("default", REMOTE_TAG, REMOTE_CALL, DEFAULT_DEF, BUTTON, BUTTON_1_AND_2)
+    fun testDefaultArgumentRemote() = assertTag("default", REMOTE_TAG, REMOTE_CALL, DEFAULT_DEF, BUTTON, BUTTON_1)
 
     fun testMacroLocal() = assertTag("macro", ".button", LOCAL_CALL, DEFMACRO, DEFMACRO, BUTTON_1)
 
     fun testMacroRemote() = assertTag("macro", REMOTE_TAG, REMOTE_CALL, DEFMACRO, DEFMACRO, BUTTON_1)
 
-    /** A module present only as a `.beam` is no source modular, so a remote tag to it resolves to nothing. */
+    /** A tag of a module present only as a `.beam` goes to its function. */
     fun testCompiledModuleRemote() {
         addKernelBeam()
 
-        assertTag("compiled", "Kernel.abs", null, target = null, declaration = null, symbols = emptyList())
+        assertTag("compiled", "Kernel.abs", null, target = "Elixir.Kernel.beam.decompiled.ex: def abs(number) do", declaration = "Elixir.Kernel.beam.decompiled.ex: abs", symbols = listOf("abs/1"))
     }
 
-    /** A function imported from a module present only as a `.beam` is no source clause, so a local tag resolves to nothing. */
     fun testCompiledFunctionImportedLocal() {
         addKernelBeam()
 
-        assertTag("compiled", ".abs", null, target = null, declaration = null, symbols = emptyList())
+        assertTag("compiled", ".abs", null, target = "Elixir.Kernel.beam.decompiled.ex: def abs(number) do", declaration = "Elixir.Kernel.beam.decompiled.ex: abs", symbols = listOf("abs/1"))
     }
 
     private fun assertTag(
@@ -122,14 +125,14 @@ class HeexComponentTargetTest : HeexHostTestCase() {
     ) {
         configure(directory)
         val tag = tag(tagName)
-        val resolvedTarget = text(HeexComponentResolver.resolveCall(tag))
+        val use = HeexComponentResolver.useAt(tag.node.findChildByType(XmlTokenType.XML_NAME)!!.psi)!!
 
-        assertEquals("resolveCall", target, resolvedTarget)
-        assertEquals("resolveDeclaration", declaration, text(HeexComponentResolver.resolveDeclaration(tag)))
+        assertEquals("the target of its use", target, text(Resolved.target(Resolved.results(Resolved.projection(use, false)))))
+        assertEquals("resolveDeclaration", declaration, text(HeexComponentResolver.resolveDeclaration(tag, Feature.SYMBOL_REFERENCES)))
         assertEquals(
-            "resolveFunctionSymbols",
+            "resolveSymbols",
             symbols,
-            HeexComponentResolver.resolveFunctionSymbols(tag).map { "${it.name}/${it.arity}" }
+            HeexComponentResolver.resolveSymbols(tag).filterIsInstance<FunctionSymbol>().map { "${it.name}/${it.arity}" }
         )
 
         if (callText != null) {
@@ -199,7 +202,8 @@ class HeexComponentTargetTest : HeexHostTestCase() {
         const val OWN_DEFEXCEPTION = "page_live.ex: defexception [:message]"
 
         val BUTTON_1 = listOf("button/1")
-        val BUTTON_1_AND_2 = listOf("button/1", "button/2")
+        /** What a head whose arguments are spliced in is known to take. */
+        val BUTTON_0 = listOf("button/0")
         val MESSAGE_1 = listOf("message/1")
     }
 }

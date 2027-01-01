@@ -5,10 +5,12 @@ import com.intellij.model.Symbol
 import com.intellij.navigation.NavigatableSymbol
 import com.intellij.navigation.SymbolNavigationService
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.roots.ProjectFileIndex
 import com.intellij.openapi.util.TextRange
 import com.intellij.platform.backend.navigation.NavigationTarget
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiManager
 import com.intellij.psi.ResolveState
 import com.intellij.psi.SmartPointerManager
 import com.intellij.psi.util.PsiTreeUtil
@@ -33,6 +35,7 @@ import org.elixir_lang.declaration.decompiledHeads
 import org.elixir_lang.declaration.identity
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.passed
+import org.elixir_lang.declaration.placedBesideWritten
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.atom.contentTextRange
@@ -79,6 +82,10 @@ internal object UseSymbols {
                 headArity(found.candidate.declaration, found.element) ?: specified.arity
             }
         }.orEmpty()
+
+    @RequiresReadLock
+    fun of(use: Use.Tag?): List<Symbol> =
+        use?.let { tag -> admitted(step(tag).map { it.found }, bound = false) { headArity(it.candidate.declaration, it.element) } }.orEmpty()
 
     /**
      * An MFA atom names one Symbol of each definition the step gives it, at the arity [namedArity] picks, navigable only
@@ -184,11 +191,13 @@ internal object UseSymbols {
     /**
      * The Symbols of each of [found] at the arity beside it, none where that is `null`, as [mark] gives them; or, with none,
      * its [placed] Symbol. An atom that names definitions gives one, however many clauses its macro writes, as Go To lands
-     * on the atom, and a head gives one, however many copies of a module a `use` puts it in and arities it declares.
+     * on the atom, and a head gives one, however many copies of a module a `use` puts it in and arities it declares. A
+     * head a macro placed gives none where the same definition has a written one.
      */
     @RequiresReadLock
     private inline fun symbols(found: List<Pair<Found, Int?>>, mark: (Found, Symbol) -> Symbol): List<Symbol> =
-        found
+        placedBesideWritten(found.map { it.first })
+            .let { stoodFor -> found.filterNot { (each, _) -> each in stoodFor } }
             .distinctBy { (each, arity) -> each.head.namedBy ?: listOf(each.element, each.head.written, arity) }
             .flatMap { (each, arity) ->
                 arity?.let { symbols(each, it).map { symbol -> mark(each, symbol) }.ifEmpty { placed(each) } }.orEmpty()
@@ -196,10 +205,23 @@ internal object UseSymbols {
 
     /**
      * The Symbol of [found], which has none of its own, where it is placed: Go To lands on the atom that names it, else on
-     * where it is placed, navigable only.
+     * the file it is made from, else on where it is placed, navigable only.
      */
+    @RequiresReadLock
     private fun placed(found: Found): List<Symbol> =
-        if (found.head.placed) listOf(Placed(found.head.namedBy ?: found.element)) else emptyList()
+        if (found.head.placed) listOf(Placed(found.head.namedBy ?: madeFrom(found) ?: found.element)) else emptyList()
+
+    /** The file of the project or of a library that the `@file` of [found]'s definition names. */
+    @RequiresReadLock
+    private fun madeFrom(found: Found): PsiFile? {
+        val path = (found.candidate.declaration.declared as? Declared.Source)?.file ?: return null
+        val project = found.element.project
+
+        return found.element.containingFile.originalFile.virtualFile?.fileSystem
+            ?.findFileByPath(path)
+            ?.takeIf(ProjectFileIndex.getInstance(project)::isInProject)
+            ?.let(PsiManager.getInstance(project)::findFile)
+    }
 
     /**
      * Whether [use] reaches a module from outside it, as a qualified call, an MFA atom or a link to another module
@@ -211,7 +233,8 @@ internal object UseSymbols {
             is Use.OfCall -> use.entrance is Qualified
             is Use.Remote -> true
             is Use.Link -> !writtenIn(use)
-            is Use.Specified, is Use.Tag -> false
+            is Use.Tag -> use.alias != null
+            is Use.Specified -> false
         }
 
     /** Whether [use] is written in the module it names, so it reaches that module's definitions as a local call does. */
@@ -479,6 +502,8 @@ internal object UseSymbols {
 @Suppress("UnstableApiUsage")
 internal data class Placed(private val element: PsiElement) : NavigatableSymbol {
     override fun createPointer(): Pointer<out Placed> {
+        if (element is PsiFile) return Pointer.delegatingPointer(SmartPointerManager.createPointer(element), ::Placed)
+
         val elementClass = element.javaClass
 
         return fragmentPointer(element.containingFile, element.textRange) { restoredFile, restoredRange ->

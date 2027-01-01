@@ -197,9 +197,11 @@ heex_component.html.heex:1:2  symbol  HeexComponentSymbolReference  `.button`  -
 heex_component.html.heex:1:17  psi  TagNameReference  `.button`  ->  heex_component.ex:2:7 `button`
 heex_component.html.heex:1:17  symbol  HeexComponentSymbolReference  `.button`  ->  heex_component.ex:2:7 FunctionSymbol(HeexComponent.button/1, macro=false)
 heex_component.html.heex:2:2  psi  TagNameReference  `HeexComponent.button`  ->  heex_component.ex:2:7 `button`
-heex_component.html.heex:2:2  symbol  HeexComponentSymbolReference  `HeexComponent.button`  ->  heex_component.ex:2:7 FunctionSymbol(HeexComponent.button/1, macro=false)
+heex_component.html.heex:2:2  symbol  HeexComponentSymbolReference  `HeexComponent`  ->  heex_component.ex:1:11 ModuleSymbol(HeexComponent)
+heex_component.html.heex:2:16  symbol  HeexComponentSymbolReference  `button`  ->  heex_component.ex:2:7 FunctionSymbol(HeexComponent.button/1, macro=false)
 heex_component.html.heex:2:31  psi  TagNameReference  `HeexComponent.button`  ->  heex_component.ex:2:7 `button`
-heex_component.html.heex:2:31  symbol  HeexComponentSymbolReference  `HeexComponent.button`  ->  heex_component.ex:2:7 FunctionSymbol(HeexComponent.button/1, macro=false)
+heex_component.html.heex:2:31  symbol  HeexComponentSymbolReference  `HeexComponent`  ->  heex_component.ex:1:11 ModuleSymbol(HeexComponent)
+heex_component.html.heex:2:45  symbol  HeexComponentSymbolReference  `button`  ->  heex_component.ex:2:7 FunctionSymbol(HeexComponent.button/1, macro=false)
 leex_assign.ex:1:1  module  LeexAssign
 leex_assign.ex:1:1  psi  Callable  `defmodule`  ->  nothing
 leex_assign.ex:2:3  definition  LeexAssign  mount/3  clause  public function runtime

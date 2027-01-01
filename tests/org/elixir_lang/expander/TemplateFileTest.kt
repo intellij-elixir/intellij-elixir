@@ -211,6 +211,7 @@ class TemplateFileTest : DemoTemplateTestCase() {
         page("<%= Repo.all() %><%= Other.all() %>", "alias First.Repo\n  alias Second.Repo, as: Other")
         val template = psi(Form.EMBEDDED.template).viewProvider.getPsi(ElixirLanguage)!!
         val uses = listOf("Repo.all()", "Other.all()").map { ExpanderSourceRows.use(template, it, it) }
+        read { ExpanderWarmUp.getInstance(project).ownerHeld(template) }
         LoweringCounters.reset()
         LoweringCounters.counting = true
         try {

@@ -12,7 +12,6 @@ import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.ElementLowering
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.psi.Alias
-import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.Implementation
 import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.QualifiedMultipleAliases
@@ -136,15 +135,17 @@ internal object LexicalAliases {
     private val NAMED = LevelCache<Ref<Named?>>("org.elixir_lang.expander.LexicalAliases.named")
 
     /**
-     * [named] of the alias spelled [name] in the markup of [template], which no element of its Elixir writes: it is read
-     * through the aliases in scope where [template] is compiled.
+     * [named] of the alias spelled [name] in a template's markup at [place], which no element of its Elixir writes: it is
+     * read through the aliases in scope at [place], which are kept as [cached] says.
      */
     @RequiresReadLock
     fun named(
-        template: ElixirFile,
+        place: PsiElement,
         name: String,
-        level: ElixirLanguageLevel = ElixirLanguageLevelResolver.languageLevelFor(template),
-    ): Named? = named(start(template, level), spelled(name), null, level)
+        level: ElixirLanguageLevel = ElixirLanguageLevelResolver.languageLevelFor(place),
+    ): Named? = named(cached(place, AT, level) { at(place, level) }, spelled(name), null, level)
+
+    private val AT = LevelCache<Scope>("org.elixir_lang.expander.LexicalAliases.at")
 
     /** [named] of [name] through the aliases and module of [env], in place of those in scope at it. */
     @RequiresReadLock
@@ -187,12 +188,12 @@ internal object LexicalAliases {
         return namedAfter(at(name, level, quoted(name, root, level), rename), rename, root, level)
     }
 
-    /** [namedAfter] of the name [written] in the markup of [template], as [named] reads one there. */
+    /** [namedAfter] of the name [written] in a template's markup at [place], as [named] reads one there. */
     @RequiresReadLock
-    fun namedAfter(rename: Rename, template: ElixirFile, written: String): NamedAfter {
-        val level = ElixirLanguageLevelResolver.languageLevelFor(template)
+    fun namedInTagAfter(rename: Rename, place: PsiElement, written: String): NamedAfter {
+        val level = ElixirLanguageLevelResolver.languageLevelFor(place)
 
-        return namedAfter(start(template, level, rename), rename, spelled(written), level)
+        return namedAfter(at(place, level, rename = rename), rename, spelled(written), level)
     }
 
     private fun namedAfter(scope: Scope, rename: Rename, root: ElixirAst, level: ElixirLanguageLevel): NamedAfter =

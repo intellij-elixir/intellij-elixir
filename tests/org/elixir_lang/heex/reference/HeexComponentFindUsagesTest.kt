@@ -4,6 +4,7 @@ import com.intellij.find.usages.api.PsiUsage
 import com.intellij.psi.PsiManager
 import org.elixir_lang.code_insight.assertShowUsagesChosenAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
+import org.elixir_lang.code_insight.renameTargetsAtCaret
 import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaret
 import org.elixir_lang.declaration.enableExpander
 
@@ -119,11 +120,19 @@ class HeexComponentFindUsagesTest : HeexHostTestCase() {
     fun testRenamingAHeadWithDefaultsRewritesATagInItsClauses() =
         assertRenamesEveryClauseAndTag("def fo<caret>o(assigns \\\\")
 
-    fun testRenamingATagRewritesATagInTheClausesOfAHeadWithDefaults() =
-        assertRenamesEveryClauseAndTag("<.fo<caret>o nodes={[1]}")
-
     fun testRenamingAClauseOfAHeadWithDefaultsRewritesItsTag() =
         assertRenamesEveryClauseAndTag("def fo<caret>o(assigns) do")
+
+    /** With no Elixir to run, the name index answers, which may name another module's function. */
+    fun testATagIsRenamedNoMoreThanItsCallWhereNoSdkIsSet() {
+        enableExpander(testRootDisposable)
+
+        for (caret in listOf("<.fo<caret>o nodes={[1]}", "{fo<caret>o(%{})}<.foo nodes={[1]}")) {
+            myFixture.configureByText("test.ex", TAG_IN_A_CLAUSE.replace("<.foo nodes={[1]}", caret))
+
+            assertEquals(caret, emptyList<Any>(), myFixture.renameTargetsAtCaret())
+        }
+    }
 
     private fun assertRenamesEveryClauseAndTag(caret: String) {
         enableExpander(module, testRootDisposable)

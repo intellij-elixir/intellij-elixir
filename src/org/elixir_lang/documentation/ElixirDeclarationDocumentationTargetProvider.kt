@@ -79,7 +79,7 @@ internal class ElixirDeclarationDocumentationTargetProvider : DocumentationTarge
 
     /** The uses at [leaf], which document nothing, which the platform shows as no documentation found. */
     @Suppress("UnstableApiUsage")
-    private class Undocumented(private val leaf: PsiElement) : DocumentationTarget {
+    internal class Undocumented(private val leaf: PsiElement) : DocumentationTarget {
         override fun createPointer(): Pointer<out DocumentationTarget> =
             Pointer.delegatingPointer(leaf.createSmartPointer(), ::Undocumented)
 
