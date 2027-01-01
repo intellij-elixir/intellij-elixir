@@ -22,6 +22,7 @@ import org.elixir_lang.sdk.choice.PROJECT_SDK
 import org.elixir_lang.sdk.choice.ScriptedSdkDialog
 import org.elixir_lang.sdk.choice.SdkRows
 import org.elixir_lang.sdk.choice.addFromDisk
+import org.elixir_lang.sdk.choice.edit
 import org.elixir_lang.sdk.choice.erlangForNext
 import org.elixir_lang.sdk.choice.pairedForNext
 import org.elixir_lang.sdk.choice.pick

@@ -162,9 +162,8 @@ internal class WizardSdkRows @RequiresEdt constructor(
         follow(directory)
     }
 
-    private fun outlineAgain() {
-        if (outlined) outline(sdkRows.wizardCheck())
-    }
+    /** Draws the warnings, and why the wizard was refused only while it is [outlined]. */
+    private fun outlineAgain() = outline(sdkRows.wizardCheck(refusing = outlined))
 
     /**
      * Lists the Elixir SDKs that run in [directory], where the wizard works now, and opens Add...'s home chooser there,

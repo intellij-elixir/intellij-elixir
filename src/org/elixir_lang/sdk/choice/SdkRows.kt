@@ -303,7 +303,10 @@ internal class SdkRows @RequiresEdt constructor(
         if (readInherited()) followProjectSdk()
     }
 
-    /** Run on the EDT once the rows have taken in a pick, or followed the SDK table, or what is stored for the project and its modules. */
+    /**
+     * Run on the EDT once the rows have taken in a pick, or followed the SDK table, what is stored for the project and its
+     * modules, or the versions read of an SDK.
+     */
     var followed: () -> Unit = {}
 
     /**
@@ -340,8 +343,7 @@ internal class SdkRows @RequiresEdt constructor(
         val apps: List<Module> get() = rowModule?.apps.orEmpty().filterNot(Module::isDisposed)
 
         /** Each of [apps] whose entry differs from the root's, in their order, as last read, which OK makes whole. */
-        var splits: Map<Module, ElixirSdkAssignment.Entry> = readSplits()
-            private set
+        private var splits: Map<Module, ElixirSdkAssignment.Entry> = readSplits()
 
         /** The pins the row offers, one tool manager's each, and those of them its list has an entry of. */
         private var offers: List<OfferedPins> = emptyList()
@@ -426,7 +428,7 @@ internal class SdkRows @RequiresEdt constructor(
         private val standingRefusal: String? get() = (standing as? SdkCondition.Refused)?.refusal?.sentence
 
         /** The OTP mismatch to warn of, or null: [standing]'s while the row is unchanged, else that of the SDK [given]. */
-        val warning: String?
+        private val warning: String?
             get() {
                 val left = if (changed) null else standing
                 return if (left != null) left.otpMismatch?.sentence else given?.let(warnings::get)
@@ -472,7 +474,7 @@ internal class SdkRows @RequiresEdt constructor(
         private val givesNothing: Boolean get() = pick == null && !holdsEntry
 
         /** Why the row's pick can't stand: an [UmbrellasApp]'s isn't its umbrella's. */
-        val appRefusal: String?
+        private val appRefusal: String?
             get() = (rowTarget as? UmbrellasApp)?.takeIf { changed }
                 ?.let { "$name is an app of ${it.umbrella.name}, so it uses ${it.umbrella.name}'s Elixir SDK." }
 
@@ -504,7 +506,7 @@ internal class SdkRows @RequiresEdt constructor(
         private val lineText = JBLabel()
         private val checkAgain = ActionLink("Check again") { ask(this@Row) }
 
-        val edit = ActionLink("Edit SDK...") { editGiven(this@Row) }.apply {
+        private val edit = ActionLink("Edit SDK...") { editGiven(this@Row) }.apply {
             isVisible = false
         }
 
@@ -516,6 +518,26 @@ internal class SdkRows @RequiresEdt constructor(
             add(edit)
         }
 
+        /** The row's part of [SdkRows.check]. */
+        fun problem(refusing: Boolean): ValidationInfo? {
+            val given = given
+            val refused = given?.let(refusals::get)
+            val reason = when {
+                rowTarget is UmbrellasApp -> appRefusal
+                given != null -> refused
+                // "Project SDK" stays listed once shown, as the platform can't take it away, and draws red with none.
+                rowTarget != null && inherits && model.projectSdk == null -> "No Elixir project SDK to inherit."
+                // An entry the row holds makes its SDK after OK, which says itself when it makes none.
+                else -> noSdkToGive(splits.keys, given = !holdsNothing)
+            }
+            val info = (reason?.takeIf { changed } ?: entryRefusal)?.let { ValidationInfo(it, combo) }
+                ?: reason?.let { ValidationInfo(it, combo).withOKEnabled() }
+                ?: (notInstalled(this) ?: warning)?.let { ValidationInfo(it, combo).asWarning().withOKEnabled() }
+            val heldBack = !refusing && info?.okEnabled == false
+            edit.isVisible = !heldBack && refused != null && service<SdksService>().inTable(given)
+            return info.takeUnless { heldBack }
+        }
+
         /** What [say] says of the row by its name, or null with nothing. */
         private var saying: ((String) -> String)? = null
 
@@ -523,7 +545,7 @@ internal class SdkRows @RequiresEdt constructor(
         private var refusedFor: ((String) -> String)? = null
 
         /** Why the entry the row held made no SDK it takes, until the row next gives another or [forgetRefusedEntry]. */
-        val entryRefusal: String? get() = refusedFor?.invoke(name)
+        private val entryRefusal: String? get() = refusedFor?.invoke(name)
 
         /** What [say] says of the row, under the rows. */
         val line = JPanel(HorizontalLayout(JBUI.scale(8))).apply {
@@ -814,6 +836,8 @@ internal class SdkRows @RequiresEdt constructor(
                     warnings.clear()
                     reoffer()
                 }, ModalityState.any()) { !scope.isActive }
+                // Apart, so the host's check can't land while [makeEntries] runs.
+                invokeLaterAtModalityOf(rowsPanel, { !scope.isActive }) { followed() }
             },
         )
         opensOn?.sdk?.let { elixirSdks[it] }?.let { pick ->
@@ -1224,30 +1248,16 @@ internal class SdkRows @RequiresEdt constructor(
      * would give no SDK, saying why: refused at OK once the user changed it, outlined but allowed while unchanged. A row
      * [makeEntries] left with no SDK it takes is refused for that, and an [UmbrellasApp]'s only for a pick of its own. Each
      * row giving a refused SDK shows its Edit SDK..., where the table has that SDK. A row with a [Row.warning] warns, OK
-     * allowed.
+     * allowed. Until the host is [refusing], a row that is refused is left out and shows no Edit SDK....
      */
     @RequiresEdt
-    fun check(): List<ValidationInfo> = rows.mapNotNull { row ->
-        val given = row.given
-        val refused = given?.let(refusals::get)
-        row.edit.isVisible = refused != null && service<SdksService>().inTable(given)
-        val reason = when {
-            row.rowTarget is UmbrellasApp -> row.appRefusal
-            given != null -> refused
-            // "Project SDK" stays listed once shown, as the platform can't take it away, and draws red with none.
-            row.rowTarget != null && row.inherits && model.projectSdk == null -> "No Elixir project SDK to inherit."
-            // An entry the row holds makes its SDK after OK, which says itself when it makes none.
-            else -> noSdkToGive(row.splits.keys, given = !row.holdsNothing)
-        }
-        (reason?.takeIf { row.changed } ?: row.entryRefusal)?.let { ValidationInfo(it, row.combo) }
-            ?: reason?.let { ValidationInfo(it, row.combo).withOKEnabled() }
-            ?: (notInstalled(row) ?: row.warning)?.let { ValidationInfo(it, row.combo).asWarning().withOKEnabled() }
-    }
+    fun check(refusing: Boolean = true): List<ValidationInfo> = rows.mapNotNull { it.problem(refusing) }
 
     /** [check] for a wizard, which makes no module with no SDK: a row that holds nothing is refused too. */
     @RequiresEdt
-    fun wizardCheck(): List<ValidationInfo> {
-        val checked = check()
+    fun wizardCheck(refusing: Boolean = true): List<ValidationInfo> {
+        val checked = check(refusing)
+        if (!refusing) return checked
         val refused = checked.filterNot { it.okEnabled }.map { it.component }
         return checked + rows.filter { it.holdsNothing && it.combo !in refused }.map { ValidationInfo(pickRefusal(), it.combo) }
     }

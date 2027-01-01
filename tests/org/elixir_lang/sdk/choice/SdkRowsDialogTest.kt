@@ -28,6 +28,7 @@ import com.intellij.testFramework.common.runAll
 import com.intellij.testFramework.replaceService
 import com.intellij.ui.SimpleColoredComponent
 import com.intellij.ui.UiInterceptors
+import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.UIUtil
 import org.elixir_lang.Facet
@@ -122,6 +123,9 @@ internal fun SdkRows.row(name: String): SdkRows.Row = moduleRows.single { it.nam
 internal fun SdkRows.Row.pick(text: String) {
     combo.selectedItem = combo.items().single { combo.text(it) == text }
 }
+
+/** The row's "Edit SDK...". */
+internal val SdkRows.Row.edit: ActionLink get() = UIUtil.findComponentOfType(editPlace, ActionLink::class.java)!!
 
 private val SdkRowsDialog.projectRow: SdkRows.Row? get() = sdkRows.projectRow
 

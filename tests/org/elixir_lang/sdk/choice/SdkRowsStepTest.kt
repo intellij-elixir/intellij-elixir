@@ -36,6 +36,8 @@ import org.elixir_lang.sdk.condition.namingMissing
 import org.elixir_lang.sdk.condition.on
 import org.elixir_lang.sdk.condition.otpMismatched
 import org.elixir_lang.sdk.condition.readOtpMismatch
+import org.elixir_lang.sdk.elixir.ElixirVersions
+import org.elixir_lang.sdk.elixir.OtpMajor
 import org.elixir_lang.sdk.elixir.ProjectStructureSdkPage
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.Type
@@ -352,6 +354,27 @@ class SdkRowsStepTest : HeavyTestCase() {
             assertEquals(broken.name, paired.showRows("broken_app").rows.single().shown)
             assertNull("paired in the dialog", paired.rows.component.shown { "has no Erlang SDK" in it })
         }
+    }
+
+    fun testAnAppsEditSdkShowsBesideItsReasonAndStaysOnceNextIsRefusedForAnotherRow() {
+        val broken = SdkFixtures.register(SdkFixtures.elixirSdk("Step broken", elixirInstall("1.18.4", "27")))
+        on(moduleAt("broken", mixUmbrella(workspace, "broken", "broken_app")), broken)
+        mixProjectIn(VfsTestUtil.createDir(workspace, "plain"), "plain")
+        val wizard = import(project)
+        val rows = wizard.showRows().rows
+        assertEquals(setOf("broken_app", "plain"), rows.map { it.name }.toSet())
+        val app = rows.single { it.name == "broken_app" }
+        val plain = rows.single { it.name == "plain" }
+        assertTrue("as the step opens", app.edit.isVisible)
+        assertEquals(emptyMap<String, String>(), wizard.rows.outlined())
+
+        assertFalse(wizard.rows.next())
+        assertTrue(app.edit.isVisible)
+        plain.pick(broken.name)
+        SdkFixtures.settle()
+
+        assertEquals(setOf("plain"), wizard.rows.outlined().keys)
+        assertTrue(app.edit.isVisible)
     }
 
     fun testAnSdkOnlyProjectStructureHoldsIsNoMissingSdk() {
@@ -953,6 +976,9 @@ class SdkRowsStepTest : HeavyTestCase() {
         val step = step(newProject())
         step.moduleRow.pick("Step unpaired")
         assertEquals("nothing is outlined before Next", emptyMap<String, String>(), step.outlined())
+        SdkFixtures.settle()
+        assertEquals("nor after the rows are checked again", emptyMap<String, String>(), step.outlined())
+        assertFalse("its Edit SDK... waits for Next", step.moduleRow.edit.isVisible)
 
         assertFalse(step.next())
 
@@ -975,6 +1001,47 @@ class SdkRowsStepTest : HeavyTestCase() {
         assertTrue(step.next())
 
         assertSame(mismatched, given.single().projectSdk)
+    }
+
+    fun testAnOtpMismatchShowsAsTheStepOpens() {
+        otpMismatched("Step mismatched")
+
+        val step = step(newProject())
+
+        assertEquals(OTP_MISMATCH, step.outlined()[step.sdkRows.projectRow!!.name])
+    }
+
+    fun testAnOtpMismatchShowsOnceTheVersionsItIsOfAreRead() {
+        val (mismatched, erlang) = otpMismatched("Step mismatched")
+        SdkVersionsStore.getInstance().setElixirVersions(mismatched.homePath!!, ElixirVersions("1.20.4", OtpMajor.Known("28")))
+        val step = step(newProject())
+        val projectRow = step.sdkRows.projectRow!!
+        assertEquals(mismatched.name, projectRow.shown)
+        assertEquals(emptyMap<String, String>(), step.outlined())
+
+        readOtpMismatch(erlang.homePath!!, mismatched.homePath!!)
+
+        SdkFixtures.waitUntil("the row warns") { step.outlined()[projectRow.name] == OTP_MISMATCH }
+    }
+
+    fun testAnOtpMismatchPickedShowsAndARefusedPickWaitsForNext() {
+        // The newest, which the Project SDK row opens on.
+        working("Step working", "1.21.0")
+        val (mismatched) = otpMismatched("Step mismatched")
+        SdkFixtures.register(SdkFixtures.elixirSdk("Step unpaired", elixirInstall("1.18.4", "27")))
+        val step = step(newProject())
+        val projectRow = step.sdkRows.projectRow!!
+
+        step.moduleRow.pick("Step unpaired")
+        SdkFixtures.settle()
+        assertEquals(emptyMap<String, String>(), step.outlined())
+        projectRow.pick(mismatched.name)
+        SdkFixtures.settle()
+        assertEquals(mapOf(projectRow.name to OTP_MISMATCH), step.outlined())
+
+        assertFalse(step.next())
+
+        assertEquals(mapOf(projectRow.name to OTP_MISMATCH, step.moduleRow.name to UNPAIRED), step.outlined())
     }
 
     fun testTheMiseEntryIsMadeAtNext() {
