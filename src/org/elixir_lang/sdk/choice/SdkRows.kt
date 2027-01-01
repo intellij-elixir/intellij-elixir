@@ -303,7 +303,7 @@ internal class SdkRows @RequiresEdt constructor(
         if (readInherited()) followProjectSdk()
     }
 
-    /** Run on the EDT once the rows have followed the SDK table, or what is stored for the project and its modules. */
+    /** Run on the EDT once the rows have taken in a pick, or followed the SDK table, or what is stored for the project and its modules. */
     var followed: () -> Unit = {}
 
     /**
@@ -791,6 +791,8 @@ internal class SdkRows @RequiresEdt constructor(
                 // "<None>" stands in only while there is no project SDK; a module row picking it reads the project SDK.
                 if (row.showsNone && row.rowTarget != null && model.projectSdk != null) bySelf(row::reopen)
                 entriesFollow()
+                // Later, once the change that selected it is done.
+                invokeLaterAtModalityOf(rowsPanel, { !scope.isActive }) { followed() }
             }
         }
         // As Manage SDKs... changes them.
@@ -1242,6 +1244,14 @@ internal class SdkRows @RequiresEdt constructor(
             ?: (notInstalled(row) ?: row.warning)?.let { ValidationInfo(it, row.combo).asWarning().withOKEnabled() }
     }
 
+    /** [check] for a wizard, which makes no module with no SDK: a row that holds nothing is refused too. */
+    @RequiresEdt
+    fun wizardCheck(): List<ValidationInfo> {
+        val checked = check()
+        val refused = checked.filterNot { it.okEnabled }.map { it.component }
+        return checked + rows.filter { it.holdsNothing && it.combo !in refused }.map { ValidationInfo(pickRefusal(), it.combo) }
+    }
+
     /** What to run, and where, when a version the entry [row] holds names isn't installed, else null. */
     private fun notInstalled(row: Row): String? {
         val pins = row.heldPins?.takeIf { it.notInstalled != null } ?: return null
@@ -1360,6 +1370,13 @@ internal class SdkRows @RequiresEdt constructor(
     fun plannedPicks(): Map<PlannedModule, RowPick> =
         moduleRows.mapNotNull { row -> (row.rowTarget as? PlannedModule)?.let { planned -> row.pick?.let { planned to it } } }.toMap()
 
+    /** What the rows give a wizard, once [wizardCheck] refuses none and [makeEntries] made their entries. */
+    @RequiresEdt
+    fun planned(): PlannedSdks {
+        val answer = answer()
+        return PlannedSdks(answer.projectSdk, plannedPicks(), moduleRows.firstOrNull()?.given, answer.optIns, appFolders)
+    }
+
     /** What the lone planned row holds, for the host's next rows to open on. */
     @RequiresEdt
     fun startingPick(): StartingPick {
@@ -1372,7 +1389,7 @@ internal class SdkRows @RequiresEdt constructor(
     }
 
     /** The folders of each umbrella's apps not made yet, which take what its own module ends up with, by its folder. */
-    val appFolders: Map<Path, List<Path>>
+    private val appFolders: Map<Path, List<Path>>
         get() = moduleRows
             .flatMap { row ->
                 when (val target = row.rowTarget) {
