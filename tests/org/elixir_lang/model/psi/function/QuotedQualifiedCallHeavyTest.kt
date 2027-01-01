@@ -50,6 +50,18 @@ class QuotedQualifiedCallHeavyTest : LegSdkFixtureTestCase() {
         assertEquals(answers[0], answers[1])
     }
 
+    /** The plugin can run `Plain.w` and can't run `Wrap.w`. */
+    fun testACallInjectedInTwoModulesOfAFileReachesBothWhereOnlyOnesMacroCanBeRun() = assertEquals(
+        "def f(x), do: {:a, x}\ndef f(x), do: {:b, x}",
+        injectedIn("Plain" to "def f(x), do: {:a, x}", "Wrap" to "def f(x), do: {:b, x}"),
+    )
+
+    /** Elixir doesn't compile `B`, whose macro raises. */
+    fun testACallInjectedInAModuleBesideOneWhoseMacroRaisesReachesItsFunction() = assertEquals(
+        "def f(x), do: {:a, x}",
+        injectedIn("Wrap" to "def f(x), do: {:a, x}", "Raising" to "def f(x), do: {:b, x}"),
+    )
+
     /** What a variable holds isn't known, so neither is the module the call reaches. */
     fun testACallOnAVariableFindsNothingAndIsNotReported() {
         injecting("", "def go(o), do: Wrap.w(o.f(1))", OWN)
@@ -73,6 +85,24 @@ class QuotedQualifiedCallHeavyTest : LegSdkFixtureTestCase() {
             "defmodule Injector do\n  defmacro __using__(_) do\n    quote do\n      require Wrap\n      $before\n" +
                 "      ${definition.replace("<caret>", "")}\n    end\n  end\nend",
         )
+    }
+
+    /**
+     * Where Go to Declaration on `f(1)` leads in a `quote` that hands it to a `w/1`, injected into modules `A` and `B` of
+     * one file, each of which imports `w/1` from the module, and holds the definition, that [modules] gives it.
+     */
+    private fun injectedIn(vararg modules: Pair<String, String>): String {
+        caller("defmodule Plain do\n  defmacro w(x), do: x\nend", "lib/plain.ex")
+        caller("defmodule Raising do\n  defmacro w(_), do: raise(ArgumentError)\nend", "lib/raising.ex")
+        caller(
+            modules.withIndex().joinToString("\n\n") { (index, module) ->
+                "defmodule ${'A' + index} do\n  import ${module.first}\n  require Injector\n  def go, do: Injector.m()\n  ${module.second}\nend"
+            },
+            "lib/uses.ex",
+        )
+        caller("defmodule Injector do\n  defmacro m do\n    quote do\n      w(__MODULE__.f(1))\n    end\n  end\nend")
+
+        return goTo("w(__MODULE__.<caret>f(1))")
     }
 
     private fun goTo(call: String): String = destinations(call, ::line)

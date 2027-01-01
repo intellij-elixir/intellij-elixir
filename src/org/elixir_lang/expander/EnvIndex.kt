@@ -63,7 +63,7 @@ internal class EnvIndex(private val top: Env) {
         val raised: Boolean,
     ) : Span
 
-    private interface Span {
+    interface Span {
         val start: Int
         val end: Int
     }
@@ -81,7 +81,7 @@ internal class EnvIndex(private val top: Env) {
     private val heldParts = LinkedHashMap<Long, HeldPart>()
 
     /** [entries] by start, outermost first, each with the index of the nearest one before it that contains it. */
-    private class Sorted<T : Span>(entries: Collection<T>) {
+    class Sorted<T : Span>(entries: Collection<T>) {
         val entries: List<T> = entries.sortedWith(compareBy<T> { it.start }.thenByDescending { it.end })
         val enclosing = IntArray(entries.size)
 
