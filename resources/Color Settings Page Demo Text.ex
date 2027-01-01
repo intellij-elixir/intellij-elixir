@@ -296,6 +296,9 @@ end
 4 &&& 5
 2 <<< 3
 
+# HEEx
+<sigil_H>~H"<<heex-component>.table</heex-component>><<heex-slot>:col</heex-slot>></<heex-slot>:col</heex-slot>></<heex-component>.table</heex-component>>"</sigil_H>
+
 # Protocols
 <predefined-call><macro-call>defprotocol</macro-call></predefined-call> <alias>Useless</alias> do
   <predefined-call><macro-call>def</macro-call></predefined-call> func1(<parameter>this</parameter>)

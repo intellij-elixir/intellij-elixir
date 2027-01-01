@@ -8,7 +8,9 @@ import com.intellij.openapi.editor.highlighter.HighlighterClient
 import com.intellij.openapi.editor.impl.DocumentImpl
 import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.testFramework.LexerTestCase
+import org.elixir_lang.ElixirSyntaxHighlighter
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.declaration.DistinctKeyScheme
 
 /**
  * Golden test for [TemplateHighlighter] and the [org.elixir_lang.heex.html.HeexHTMLFileHighlighter]
@@ -69,6 +71,25 @@ class HeexHighlighterTest : PlatformTestCase() {
             """.trimIndent(),
             printTokens("<.button>Click</.button>")
         )
+    }
+
+    /** By the name's shape, so a component not found has it too; what colour it is, the scheme says. */
+    fun testKeysOfComponentsAndSlots() {
+        val markup = "<.button id=\"a\"><:col x=\"b\">c</:col></.button><Layouts.app></Layouts.app><div><.nope /></div><Nope />"
+        val component = ElixirSyntaxHighlighter.HEEX_COMPONENT
+        val slot = ElixirSyntaxHighlighter.HEEX_SLOT
+        val scheme = DistinctKeyScheme(testRootDisposable)
+
+        for ((file, text) in listOf("page.html.heex" to markup, "page.ex" to "defmodule Page do\n  def page(assigns), do: ~H\"\"\"\n  $markup\n  \"\"\"\nend\n")) {
+            myFixture.configureByText(file, text)
+
+            assertEquals(
+                file,
+                listOf(".button" to component, ":col" to slot, ":col" to slot, ".button" to component, "Layouts.app" to component, "Layouts.app" to component, ".nope" to component),
+                myFixture.doHighlighting().sortedBy { it.startOffset }
+                    .mapNotNull { info -> scheme.keys(info.forcedTextAttributes).singleOrNull { it == component || it == slot }?.let { info.text to it } },
+            )
+        }
     }
 
     fun testAttributeAfterBraces() {

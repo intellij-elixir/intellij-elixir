@@ -332,6 +332,7 @@
         <annotator implementationClass="org.elixir_lang.annotator.Atom" language="Elixir"/>
         <annotator implementationClass="org.elixir_lang.annotator.Callable" language="Elixir"/>
         <annotator implementationClass="org.elixir_lang.annotator.EscapeSequence" language="Elixir"/>
+        <annotator implementationClass="org.elixir_lang.annotator.HeexTag" language="HTML"/>
         <annotator implementationClass="org.elixir_lang.annotator.Keyword" language="Elixir"/>
         <annotator implementationClass="org.elixir_lang.annotator.Map" language="Elixir"/>
         <annotator implementationClass="org.elixir_lang.annotator.ModuleAttribute" language="Elixir"/>
