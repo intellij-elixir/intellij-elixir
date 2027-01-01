@@ -12,6 +12,7 @@ import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.text.HtmlChunk
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.util.concurrency.ThreadingAssertions
+import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.ui.IoErrorText
 import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.mixMessage
@@ -42,10 +43,16 @@ internal object MixNew {
         data class Cancelled(override val leftMixProject: Boolean = false) : Outcome
     }
 
+    /** Why [run] makes no project at [location], or null when it may. */
+    @RequiresBackgroundThread
+    fun refusalAt(location: Path): String? =
+        if (location.resolve(MIX_EXS).exists()) "$location already has a Mix project" else null
+
     /**
      * Runs [commandLine], a `mix new`, in [location], which may already exist, and deletes nothing there. A Mix project it
      * leaves there is loaded into the VFS, whatever the outcome.
      */
+    @RequiresBackgroundThread
     fun run(
         location: Path,
         commandLine: GeneralCommandLine,
@@ -53,7 +60,7 @@ internal object MixNew {
         timeout: Duration = 30.seconds,
     ): Outcome {
         ThreadingAssertions.assertBackgroundThread()
-        if (location.resolve(MIX_EXS).exists()) return Outcome.Failed("$location already has a Mix project")
+        refusalAt(location)?.let { return Outcome.Failed(it) }
 
         return try {
             location.createDirectories()

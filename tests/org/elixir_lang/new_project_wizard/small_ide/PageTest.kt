@@ -4,8 +4,10 @@ import com.intellij.openapi.application.impl.TestOnlyThreading
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.testFramework.LeakHunter
 import com.intellij.testFramework.common.runAll
+import com.intellij.util.SystemProperties
 import com.intellij.util.ui.UIUtil
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironmentResolver
 import org.elixir_lang.junit.HeavyTestCase
@@ -103,6 +105,14 @@ class PageTest : HeavyTestCase() {
         page.option("--app").text = "my_app"
         page.waitForCreateOn()
         assertEmpty(page.settings.validateAll().map { it.message })
+    }
+
+    fun testALocationPastedWithASpaceBeforeItIsStillInTheHomeFolder() {
+        val page = page()
+
+        UIUtil.findComponentsOfType(page.panel, TextFieldWithBrowseButton::class.java).first().text = " ~/my_app"
+
+        assertEquals(Path.of(SystemProperties.getUserHome(), "my_app"), page.step.folder)
     }
 
     fun testEachChangeOfTheRowChecksThePage() {
