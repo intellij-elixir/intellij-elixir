@@ -4,8 +4,8 @@ import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager.getCachedValue
-import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.lowering.textStamp
 import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.Destructure
 import org.elixir_lang.psi.ElixirAccessExpression
@@ -20,6 +20,7 @@ import org.elixir_lang.psi.__module__.enclosingQuote
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module.KERNEL
+import org.elixir_lang.psi.contextTracker
 import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.maybeModularNameToModulars
@@ -38,13 +39,14 @@ internal data class MfaReferenceContext(
 /**
  * Whether an atom is a function name in a module, function and arguments position.
  *
- * [lookedUpModule] is set when the answer depends on another file, because a module lookup decided it.
+ * [until] is set when the answer depends on another file, because a module lookup decided it: the [contextTracker] asked for
+ * before the lookup.
  */
-internal data class MfaReferenceDecision(val context: MfaReferenceContext?, val lookedUpModule: Boolean = false) {
-    /** A module lookup reads other files, so what it decided is good only until the next PSI or root change. */
+internal data class MfaReferenceDecision(val context: MfaReferenceContext?, val until: Any? = null) {
+    /** [value], read from this decision for [atom], kept as long as this decision is. */
     fun <T> cachedResult(value: T, atom: ElixirAtom): CachedValueProvider.Result<T> =
-        if (lookedUpModule) {
-            CachedValueProvider.Result.create(value, atom, PsiModificationTracker.MODIFICATION_COUNT)
+        if (until != null) {
+            CachedValueProvider.Result.create(value, until, textStamp(atom.containingFile))
         } else {
             CachedValueProvider.Result.create(value, atom)
         }
@@ -60,7 +62,7 @@ internal fun ElixirAtom.mfaReferenceDecision(): MfaReferenceDecision =
 @RequiresReadLock
 private fun ElixirAtom.computeMfaReferenceDecision(): MfaReferenceDecision {
     val tuple = tupleContext()
-    if (tuple.lookedUpModule) return tuple
+    if (tuple.until != null) return tuple
 
     return MfaReferenceDecision(applyContext())
 }
@@ -90,6 +92,7 @@ private fun tupleContext(tuple: ElixirTuple, atomWrapper: PsiElement): MfaRefere
 
     val moduleElement = moduleElement(tupleChildren[0].stripAccessExpression()) ?: return NOT_MFA
 
+    val until = contextTracker(tuple)
     val namesModule = moduleElement
         .maybeModularNameToModulars(maxScope = tuple.containingFile, useCall = null, incompleteCode = false)
         .isNotEmpty()
@@ -100,7 +103,7 @@ private fun tupleContext(tuple: ElixirTuple, atomWrapper: PsiElement): MfaRefere
         } else {
             null
         },
-        lookedUpModule = true
+        until = until
     )
 }
 

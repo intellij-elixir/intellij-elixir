@@ -289,6 +289,31 @@ class TemplateOwnerResolutionTest : DemoTemplateTestCase() {
         assertEquals(List(EDITS) { "defmodule Zz do" }, found)
     }
 
+    fun testUsagesInATemplateNothingHasRead() =
+        assertFirstSearch("lib/z_fresh.ex", "def ba<caret>dge(", "<.badge />{badge(%{})}", "[<.badge , {badge(]")
+
+    fun testUsagesThroughTheModulesAliasInATemplateNothingHasRead() =
+        assertFirstSearch("lib/deep.ex", "def pa<caret>rt(", "<% import Parts %>{part(1)}<% {Parts, :part, 1} %>", "[:part,, {part(]")
+
+    fun testUsagesInASigilInATemplateNothingHasRead() =
+        assertFirstSearch("lib/z_fresh.ex", "def ba<caret>dge(", "{~H\"<b>{badge(%{})}</b>\"}", "[{badge(]")
+
+    /** A search for usages may run before the module of [template] is known; the next, with no edit between, finds [expected]. */
+    private fun assertFirstSearch(path: String, marked: String, template: String, expected: String) {
+        demo() ?: return
+        demoFile(FRESH, template)
+        demoFile("lib/deep.ex", "defmodule Deep.Parts do\n  def part(assigns), do: assigns\nend\n")
+        demoFile(
+            "lib/z_fresh.ex",
+            "defmodule Zz do\n  use Phoenix.Component\n  alias Deep.Parts\n  embed_templates \"fresh/*\"\n  def badge(assigns), do: assigns\nend\n",
+        )
+        caretIn(path, marked)
+        val search = { myFixture.usages().map { (file, used) -> file.text.substring(used.startOffset - 1, used.endOffset + 1) }.sorted() }
+        withWarmUpsInTheBackground(search)
+
+        assertEquals(expected, "${search()}")
+    }
+
     /** The search runs each file that writes a string naming the template, once. */
     fun testTheSearchForATemplatesModuleRunsWhatNamesIt() {
         demo() ?: return

@@ -1,9 +1,11 @@
 package org.elixir_lang.psi
 
 import com.intellij.extapi.psi.PsiFileBase
+import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.fileTypes.FileType
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.DumbService
+import com.intellij.openapi.util.ModificationTracker
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.FileViewProvider
@@ -12,6 +14,7 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.ResolveState
 import com.intellij.psi.scope.PsiScopeProcessor
 import com.intellij.psi.search.GlobalSearchScope
+import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ElixirFileType
@@ -31,6 +34,25 @@ import org.elixir_lang.psi.impl.childExpressions
 import org.elixir_lang.psi.impl.moduleName
 import java.util.Optional
 import org.elixir_lang.Module as ModuleName
+
+/**
+ * What an answer that reads what [element]'s file is compiled in is kept until: the PSI changing or, in a template file,
+ * its module becoming known, which changes no PSI. Asked for before the answer is read, as an answer that a warm-up
+ * changed meanwhile is then not kept.
+ */
+@RequiresReadLock
+internal fun contextTracker(element: PsiElement): Any {
+    // A `~H` in a template is compiled where the template is.
+    val file = InjectedLanguageManager.getInstance(element.project).getTopLevelFile(element)?.originalFile
+    if ((file as? ElixirFile)?.isTemplate() != true) return PsiModificationTracker.MODIFICATION_COUNT
+    val answers = ProjectModules.getInstance(element.project).heldAnswers
+    val asked = answers.modificationCount
+
+    return ModificationTracker { if (answers.modificationCount == asked) asked else OUT_OF_DATE }
+}
+
+/** The platform keeps no value that has a negative stamp. */
+private const val OUT_OF_DATE = -1L
 
 class ElixirFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, ElixirLanguage) {
     override fun getFileType(): FileType = ElixirFileType.INSTANCE

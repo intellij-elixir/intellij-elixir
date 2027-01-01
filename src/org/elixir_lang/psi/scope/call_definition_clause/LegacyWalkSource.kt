@@ -47,6 +47,7 @@ import org.elixir_lang.declaration.moduleCopy
 import org.elixir_lang.declaration.placedIn
 import org.elixir_lang.errorreport.Logger
 import org.elixir_lang.expander.LexicalAliases
+import org.elixir_lang.lowering.textStamp
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.model.psi.type.TypeBuiltins
@@ -63,6 +64,7 @@ import org.elixir_lang.psi.Using
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.qualification.Qualified
+import org.elixir_lang.psi.contextTracker
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.impl.ModuleName
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
@@ -245,11 +247,11 @@ object LegacyWalkSource : CandidateSource {
                 call,
                 if (incompleteCode) INCOMPLETE_CODE_WALK else WALK,
                 {
-                    // The file as well: a non-physical file's edits do not move MODIFICATION_COUNT.
+                    // The text as well: a non-physical file's edits do not move MODIFICATION_COUNT.
                     CachedValueProvider.Result.create(
                         ConcurrentHashMap(),
-                        PsiModificationTracker.MODIFICATION_COUNT,
-                        call.containingFile
+                        contextTracker(call),
+                        textStamp(call.containingFile)
                     )
                 },
                 false

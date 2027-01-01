@@ -9,7 +9,6 @@ import com.intellij.psi.stubs.StubBuildCachedValuesManager.StubBuildCachedValue
 import com.intellij.psi.util.CachedValue
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
-import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.parents
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module
@@ -26,7 +25,6 @@ import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.psi.Branches
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirEex
-import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.ElixirStabBody
 import org.elixir_lang.psi.Module as DefModule
 import org.elixir_lang.psi.QuoteMacro
@@ -38,6 +36,7 @@ import org.elixir_lang.psi.call.name.Function.IMPORT
 import org.elixir_lang.psi.call.name.Function.REQUIRE
 import org.elixir_lang.psi.call.name.Function.USE
 import org.elixir_lang.psi.call.qualification.Qualified
+import org.elixir_lang.psi.contextTracker
 import org.elixir_lang.psi.impl.call.blockKeywordPairs
 import org.elixir_lang.psi.impl.call.keywordArgument
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.runsInOwnScope
@@ -150,13 +149,7 @@ internal fun <T : Any> cached(
         StubBuildCachedValuesManager.getCachedValueIfBuildingStubs(element, cache.building, Unit) { ConcurrentHashMap() }
     } else {
         CachedValuesManager.getCachedValue(element, cache.held) {
-            val tracker = if ((element.containingFile.originalFile as? ElixirFile)?.isTemplate() == true) {
-                ProjectModules.getInstance(element.project).heldAnswers
-            } else {
-                PsiModificationTracker.MODIFICATION_COUNT
-            }
-
-            CachedValueProvider.Result.create(ConcurrentHashMap<ElixirLanguageLevel, T>(), tracker)
+            CachedValueProvider.Result.create(ConcurrentHashMap<ElixirLanguageLevel, T>(), contextTracker(element))
         }
     }.getOrPut(level, compute)
 
