@@ -60,11 +60,8 @@ internal fun stringOf(node: ElixirAst.Call, unescaped: Boolean, level: ElixirLan
 
         return Summary.Output.Built(ElixirAst.Literal.Binary(Synthetic(node.meta).meta(), text.bytes))
     }
-    val pieces = unescapedPieces(sigil.pieces, EscapeMap.DEFAULT, level) { return it }
-    val text = pieces.singleOrNull() as? ElixirAst.Literal.Binary
-    val interpolation = sigil.interpolation
 
-    return Summary.Output.Built(text ?: ElixirAst.Call(interpolation.meta, interpolation.callee, pieces))
+    return Summary.Output.Built(unescapedString(sigil, EscapeMap.DEFAULT, level) { return it })
 }
 
 /** `Kernel.sigil_C/2`: the text as written, as a charlist. */
@@ -120,11 +117,7 @@ internal fun wordsOf(node: ElixirAst.Call, unescaped: Boolean, level: ElixirLang
     val sigil = sigil(node) ?: return SIGIL_NO_CLAUSE
     if (!unescaped) return words(node, sigil.modifiers, sigil.text ?: return SIGIL_NO_CLAUSE, level)
 
-    val pieces = unescapedPieces(sigil.pieces, EscapeMap.DEFAULT, level) { return it }
-    val text = pieces.singleOrNull() as? ElixirAst.Literal.Binary
-    val interpolation = sigil.interpolation
-
-    return words(node, sigil.modifiers, text ?: ElixirAst.Call(interpolation.meta, interpolation.callee, pieces), level)
+    return words(node, sigil.modifiers, unescapedString(sigil, EscapeMap.DEFAULT, level) { return it }, level)
 }
 
 /** `split_words/3`: [string] is the binary, or the `<<>>` call that builds it. */
@@ -200,10 +193,7 @@ internal val SIGIL_R = object : Summary.Rewrite() {
 
         if (REGEX_REFUSED_IN_MATCH_AND_GUARD.isSufficient(run.level)) assertNoMatchOrGuardScope(env)?.let { return it }
 
-        val pieces = unescapedPieces(sigil.pieces, EscapeMap.REGEX, run.level) { return it }
-        val interpolation = sigil.interpolation
-        val pattern = pieces.singleOrNull() as? ElixirAst.Literal.Binary
-            ?: ElixirAst.Call(interpolation.meta, interpolation.callee, pieces)
+        val pattern = unescapedString(sigil, EscapeMap.REGEX, run.level) { return it }
 
         return compileRegex(node, pattern, sigil.modifiers, run.level)
     }
@@ -289,14 +279,17 @@ private fun compileRegex(
     return Summary.Output.Built(s.call("%{}", keys.map { key -> s.tuple(s.atom(key), fields.getValue(key)) }))
 }
 
-/** [pieces] with each binary unescaped by [map], and anything else as it is; [failed] gets the raise of one that fails. */
-private inline fun unescapedPieces(
-    pieces: List<ElixirAst>,
+/**
+ * The string [sigil] makes, each piece of its text unescaped by [map]: the binary, or the `<<>>` call that builds it.
+ * [failed] gets the raise of a piece that fails.
+ */
+private inline fun unescapedString(
+    sigil: Sigil,
     map: EscapeMap,
     level: ElixirLanguageLevel,
     failed: (Summary.Output) -> Nothing,
-): List<ElixirAst> =
-    pieces.map { piece ->
+): ElixirAst {
+    val pieces = sigil.pieces.map { piece ->
         ProgressManager.checkCanceled()
 
         if (piece is ElixirAst.Literal.Binary) {
@@ -305,6 +298,10 @@ private inline fun unescapedPieces(
             piece
         }
     }
+
+    return pieces.singleOrNull() as? ElixirAst.Literal.Binary
+        ?: ElixirAst.Call(sigil.interpolation.meta, sigil.interpolation.callee, pieces)
+}
 
 private inline fun unescapedBytes(
     piece: ElixirAst.Literal.Binary,
