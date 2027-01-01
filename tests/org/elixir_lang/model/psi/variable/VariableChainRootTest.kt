@@ -5,6 +5,7 @@ import com.intellij.psi.search.LocalSearchScope
 import com.intellij.psi.search.PsiSearchScopeUtil
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.psi.ElixirKeywordKey
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 
 /**
@@ -61,6 +62,21 @@ class VariableChainRootTest : PlatformTestCase() {
         )
 
         assertHolds(scope, "{x}")
+    }
+
+    /** What a `quote` holds, and what its `bind_quoted:` binds, is read wherever the `quote` is expanded. */
+    fun testAVariableAQuoteBindsHasNoScopeOfItsOwn() {
+        myFixture.configureByText(
+            "chain.ex",
+            "defmodule M do\n  defmacro f(v) do\n    quote bind_quoted: [key: v] do\n      held = key\n    end\n  end\nend\n"
+        )
+        val held = PsiTreeUtil.findChildrenOfType(myFixture.file, UnqualifiedNoArgumentsCall::class.java).single { it.text == "held" }
+        val key = PsiTreeUtil.findChildrenOfType(myFixture.file, ElixirKeywordKey::class.java).single { it.text == "key" }
+
+        assertEquals(
+            listOf("held" to null, "key" to null),
+            listOf(held, key).map { it.text to VariableSymbol.fromDeclaration(it)!!.maximalSearchScope }
+        )
     }
 
     private fun maximalSearchScope(text: String): LocalSearchScope {
