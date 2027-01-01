@@ -333,6 +333,76 @@ class FileStampsHeavyTest : ConfigHeavyTestCase() {
         assertEquals("41", value(root, expansion(psi(root, W)), "W"))
     }
 
+    /**
+     * Mix reads the config `project/0` names as it runs, so where that isn't a path written out, any config may have run
+     * before the module: neither its folder nor a file's text is known, until an edit writes the path out.
+     */
+    fun testAConfigWhosePathIsntKnown() {
+        val known = "\"<root>\" \"a\n\""
+        val unknown = "unknown unknown"
+        val head = "  use Mix.Project\n\n  def project"
+        val notWritten = listOf(
+            mixExs("config_path: System.get_env(\"C\", \"config/config.exs\")"),
+            mixExs("config_path: Path.join(\"config\", \"config.exs\")"),
+            mixExs("config_path: @c").replace("use Mix.Project\n", "use Mix.Project\n  @c \"config/config.exs\"\n"),
+            "defmodule App.MixProject do\n$head, do: Keyword.merge([app: :app], version: \"0.1.0\")\nend\n",
+            "defmodule App.MixProject do\n$head do\n    String.to_integer(System.get_env(\"X\", \"a\"))\n    [app: :app, version: \"0.1.0\"]\n" +
+                "  rescue\n    _ -> [app: :app, version: \"0.1.0\", config_path: \"config/other.exs\"]\n  end\nend\n",
+            "defmodule App.MixProject do\n  def project, do: [app: :app, version: \"0.1.0\"]\nend\n",
+            "defmodule App.MixProject do\n  use Mix.Project\nend\n",
+            // Mix reads the file whatever its name, and the plugin doesn't.
+            mixExs("config_path: \"config/config.txt\""),
+        )
+        val root = project(A to FOLDER_AND_TEXT, "a.txt" to "a\n", CONFIG to "import Config\n", "config/config.txt" to "import Config\n")
+        val aFile = psi(root, A)
+
+        assertEquals("no config_path:", known, folderAndText(root, aFile))
+
+        for (mixExs in notWritten) {
+            edit(project, psi(root, "mix.exs"), mixExs)
+            assertEquals(mixExs, unknown, folderAndText(root, aFile))
+
+            edit(project, psi(root, "mix.exs"), mixExs("config_path: \"config/config.exs\""))
+            assertEquals("written out after $mixExs", known, folderAndText(root, aFile))
+        }
+    }
+
+    /** A dependency is compiled with the project's config, by the env it is built in; built in several, which isn't known. */
+    fun testADependencyOfAProjectWhoseConfigPathIsntKnown() {
+        val build = { env: String -> "_build/$env/lib/dep/ebin/dep.app" to "{application, dep, [{vsn, \"0.1.0\"}, {modules, []}]}.\n" }
+
+        for ((builds, expected) in listOf(listOf(build("dev")) to "unknown unknown", listOf(build("dev"), build("test")) to "\"<root>\" \"a\n\"")) {
+            val root = project(
+                "mix.exs" to mixExs("config_path: System.get_env(\"C\", \"config/config.exs\"), deps: [{:dep, \"~> 0.1\"}]"),
+                CONFIG to "import Config\n",
+                "deps/dep/mix.exs" to MIX_EXS.replace("App", "Dep").replace(":app", ":dep"),
+                "deps/dep/a.txt" to "a\n",
+                "deps/dep/$A" to FOLDER_AND_TEXT,
+                *builds.toTypedArray(),
+            )
+
+            assertEquals("${builds.size}", expected, folderAndText(root.findFileByRelativePath("deps/dep")!!, psi(root, "deps/dep/$A")))
+        }
+    }
+
+    /** An app's env isn't known either where the config is a file the plugin doesn't read. */
+    fun testAnAppsEnvByAConfigThatIsntElixir() {
+        val root = project(
+            "mix.exs" to mixExs("config_path: \"config/config.txt\""),
+            "config/config.txt" to "import Config\nconfig :demo, on: true\n",
+            A to "defmodule A do\n  @t Application.get_env(:demo, :on, false)\n  def t, do: @t\nend\n",
+        )
+
+        assertEquals("unknown", value(root, expansion(psi(root, A)), "A"))
+    }
+
+    /** What [file]'s `A` holds of its working directory, [root], and of the file `a.txt` there. */
+    private fun folderAndText(root: VirtualFile, file: PsiFile): String {
+        val expansion = expansion(file)
+
+        return "${value(root, expansion, "A", "cwd")} ${value(root, expansion, "A")}"
+    }
+
     /** `module`, whose `@t` is the text of [file] beside it, read with `File.read!/1`. */
     private fun reader(module: String, file: String) =
         "defmodule $module do\n  @t File.read!(Path.join(__DIR__, \"$file\"))\n  def t, do: @t\nend\n"
@@ -340,13 +410,13 @@ class FileStampsHeavyTest : ConfigHeavyTestCase() {
     /** [file]'s expansion, which the holder keeps on [file]'s PSI: a test holds that PSI while it asks again. */
     private fun expansion(file: PsiFile): FileExpansion = expansion(holder, file)
 
-    /** [module]'s `@t` or `@files`, its root's path written `<root>`. */
-    private fun value(root: VirtualFile, expansion: FileExpansion, module: String): String {
+    /** [module]'s [attribute] or `@files`, its root's path written `<root>`. */
+    private fun value(root: VirtualFile, expansion: FileExpansion, module: String, attribute: String = "t"): String {
         val attributes = result(expansion, module).attributes.final
         // The run's paths have a Windows drive lowercased.
         val rootPath = Filename.lowercaseDrive(root.path, OS.CURRENT)
 
-        return rendered(attributes["t"] ?: attributes["files"]).replace(rootPath, "<root>")
+        return rendered(attributes[attribute] ?: attributes["files"]).replace(rootPath, "<root>")
     }
 
     /** How [module] ended: `compiled`, or what it raised. */
@@ -373,5 +443,7 @@ class FileStampsHeavyTest : ConfigHeavyTestCase() {
         const val A = "lib/a.ex"
         const val B = "lib/b.ex"
         const val W = "lib/w.ex"
+        const val FOLDER_AND_TEXT =
+            "defmodule A do\n  @cwd File.cwd!()\n  @t File.read!(\"a.txt\")\n  def a, do: {@cwd, @t}\nend\n"
     }
 }

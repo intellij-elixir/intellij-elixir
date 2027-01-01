@@ -7,10 +7,10 @@ package org.elixir_lang.expander
  */
 class GettextBackendHeavyTest : LegSdkFixtureTestCase() {
     /**
-     * The callback stops in `Expo.Messages.get_header/2`, which maps over `Regex.scan/3`'s matches of the `Plural-Forms`
-     * header: no regex is matched, so the matches aren't known.
+     * `Expo.Messages.get_header/2` gives a `Plural-Forms` header that isn't known, as no regex is matched, and the
+     * callback stops as it tokenizes it.
      */
-    fun testTheCallbackStopsAtThePluralFormsHeadersMatches() {
+    fun testTheCallbackStopsInThePluralFormsHeadersTokenizer() {
         val compiled = PhoenixRouterFixture.demo.getOrThrow() ?: return
         val corpus = PhoenixCorpus(project, myFixture.testRootDisposable, compiled.project)
         corpus.setUp(module)
@@ -21,7 +21,7 @@ class GettextBackendHeavyTest : LegSdkFixtureTestCase() {
         assertEquals(
             """
             stopped [handle_missing_bindings/2, handle_missing_plural_translation/7, handle_missing_translation/5]
-            an unknown value in 'Elixir.Enum':map(#Unknown,#Function<closure/1>)
+            more arms over values not known than a run takes in 'Elixir.Expo.PluralForms.Tokenizer':tokenize(#Unknown,[],118,1)
             """.trimIndent(),
             "${defined(result)}\n${result.written?.declined}",
         )

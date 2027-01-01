@@ -1046,12 +1046,7 @@ internal class QuoteEscape<I, O> private constructor(
         private val ESCAPE = NameArity("__escape__", 1)
 
         /** Whether a struct whose module [exports] describes may escape itself with its `__escape__/1`. */
-        internal fun escapesItself(exports: ModuleExports): Boolean =
-            when (exports) {
-                is ModuleExports.Present -> ESCAPE in exports.exported
-                ModuleExports.Absent -> false
-                ModuleExports.Unreadable -> true
-            }
+        internal fun escapesItself(exports: ModuleExports): Boolean = exports.mayExport(ESCAPE)
 
         private const val ARGUMENT_ERROR = "Elixir.ArgumentError"
 

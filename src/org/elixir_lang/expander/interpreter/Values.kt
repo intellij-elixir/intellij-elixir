@@ -361,7 +361,7 @@ internal class Thrown(val kind: String, val reason: OtpErlangObject, val stacktr
 
 /**
  * A value the evaluator doesn't know: an [Unknown], of any type, a [Holding], a [ModuleUnknown], an [UnknownBoolean],
- * an [UnknownInteger] or a [GuardUnknown].
+ * an [UnknownInteger], a [GuardUnknown] or a [CompiledRegex].
  */
 internal sealed class UnknownValue(
     /** Whether the value came from no module being compiled, so holds none ([holdsNoModule]). */
@@ -381,6 +381,13 @@ internal object Unknown : UnknownValue(fromNoModule = true) {
     // Java serialization calls it.
     @Suppress("unused")
     private fun readResolve(): Any = Unknown
+}
+
+/** What Elixir's compiler put in a regex it compiled: its bytes aren't known, but nothing refuses them. */
+internal object CompiledRegex : UnknownValue(fromNoModule = true) {
+    // Java serialization calls it.
+    @Suppress("unused")
+    private fun readResolve(): Any = CompiledRegex
 }
 
 /**
@@ -405,6 +412,23 @@ internal class EffectWritten(val module: String, val names: Set<String>) : Unkno
 
 /** A value the evaluator doesn't know, built from [parts] it does, any of which may be or hold a module being compiled. */
 internal class Holding(val parts: List<OtpErlangObject>) : UnknownValue(fromNoModule = false)
+
+/**
+ * A function of two arguments that a [Holding] may be, whose code calls some of a struct's own ([StructCode]) for a
+ * value: `Enumerable` calls it, and any struct may reach it from the code that enumerates it.
+ */
+internal object ProtocolCaller : UnknownValue(fromNoModule = false) {
+    // Java serialization calls it.
+    @Suppress("unused")
+    private fun readResolve(): Any = ProtocolCaller
+}
+
+/** What a [Holding] in a config holds of a key the config may leave unset, so the app's `.app` answers ([completed]): never a value. */
+internal object LeftToAppFile : UnknownValue(fromNoModule = false) {
+    // Java serialization calls it.
+    @Suppress("unused")
+    private fun readResolve(): Any = LeftToAppFile
+}
 
 /** A boolean the evaluator doesn't know: `true` or `false`, never another value, and so no module being compiled. */
 internal object UnknownBoolean : UnknownValue(fromNoModule = true) {
@@ -451,7 +475,10 @@ internal fun possibleValues(term: OtpErlangObject): List<OtpErlangObject>? =
 private val SOME_BINARY = OtpErlangBinary(ByteArray(0))
 
 /** An integer that stands for [UnknownInteger] in a type test. */
-private val SOME_INTEGER = OtpErlangLong(0)
+internal val SOME_INTEGER = OtpErlangLong(0)
+
+/** A function that stands for any in a type test. */
+internal val SOME_FUNCTION = OtpErlangExternalFun("erlang", "self", 0)
 
 /** [term], or a term of its type where it is a binary or an integer not known, whose type alone is known. */
 internal fun sampled(term: OtpErlangObject): OtpErlangObject =
@@ -498,8 +525,17 @@ internal fun joinedRaise(raised: List<Thrown>): Thrown? {
     return first
 }
 
-/** What [values], each a value a run may give, join to: the one known term they all are, else [joinedUnknown]. */
-internal fun joinOf(values: List<OtpErlangObject>): OtpErlangObject = if (oneKnownTerm(values)) values[0] else joinedUnknown(values)
+/**
+ * What [values], each a value a run may give, join to: the one known term they all are, else, where they are all
+ * integers and [integers] says so, an integer not known, else [joinedUnknown]. Only a `try` asks for the integer: a type
+ * test of one is then known, and a `try` whose value is known leaves out what its `rescue` gives, or writes.
+ */
+internal fun joinOf(values: List<OtpErlangObject>, integers: Boolean = false): OtpErlangObject =
+    when {
+        oneKnownTerm(values) -> values[0]
+        integers && values.all { it === UnknownInteger || it is OtpErlangLong } -> UnknownInteger
+        else -> joinedUnknown(values)
+    }
 
 /**
  * Whether [term] holds no module being compiled: an [UnknownValue] from none, [UnknownBinary], a number or a binary.
@@ -510,13 +546,17 @@ internal fun holdsNoModule(term: OtpErlangObject): Boolean =
 /** Whether [term] is a value not known that may be or hold a module being compiled: a [Holding] or [ModuleUnknown]. */
 internal fun fromCompiling(term: OtpErlangObject): Boolean = term is Holding || term === ModuleUnknown
 
+/** Whether [term] may be a struct of any module: a [ModuleUnknown], or a map whose `__struct__` isn't known. */
+internal fun mayBeAnyStruct(term: OtpErlangObject): Boolean =
+    term === ModuleUnknown || (term as? OtpErlangMap)?.get(STRUCT)?.let(::isUnknown) == true
+
 /**
  * Whether [unknown] is a [Holding] that holds [part] already, so [unknownOf] of both would hold nothing more: each term
  * [part] is built from holds no module ([holdsNoModule]) or is one [unknown] is built from.
  */
-internal fun holdsAlready(unknown: OtpErlangObject, part: OtpErlangObject?): Boolean {
+internal fun holdsAlready(unknown: OtpErlangObject, part: OtpErlangObject): Boolean {
     if (unknown !is Holding) return false
-    if (part == null || part === unknown) return true
+    if (part === unknown) return true
 
     // A leaf [unknown] shares is found by identity, without a compare: no leaf of [part] is a [Holding] it walked.
     val walked = Collections.newSetFromMap(IdentityHashMap<OtpErlangObject, Boolean>())
@@ -571,6 +611,13 @@ internal fun unknownOf(parts: List<OtpErlangObject>): UnknownValue {
     return if (adding.isEmpty()) Unknown else adding.singleOrNull() as? Holding ?: Holding(adding)
 }
 
+/** [value], with what [appFile] gives in place of [LeftToAppFile] where it is built from that. */
+internal fun completed(value: UnknownValue, appFile: () -> List<OtpErlangObject>): UnknownValue {
+    val (left, parts) = builtFrom(value).partition { it === LeftToAppFile }
+
+    return if (left.isEmpty()) value else unknownOf(parts + appFile())
+}
+
 /**
  * A binary whose bytes the evaluator doesn't know, such as a message built by `inspect`: a binary segment takes it, as
  * `String.Chars` does, where anything that reads its bytes declines.
@@ -592,6 +639,9 @@ internal object UnknownBinary : OtpErlangObject() {
 /** Whether [term] is an [UnknownValue] or [UnknownBinary]. */
 internal fun isUnknown(term: OtpErlangObject) = term is UnknownValue || term === UnknownBinary
 
+/** Whether a closure's code, read as [UnseenCode], changes nothing, given functions that change nothing at the indices given. */
+internal typealias ClosureCode = (UnseenCode, Set<Int>) -> Boolean
+
 /**
  * An `fn`, or a capture, that [invoke]s its clauses with [arity] arguments, and the values it holds ([marks]), so a call
  * given it is given them ([Given]). [invoke] may give its body's call in tail position, made but not run, which only
@@ -604,6 +654,8 @@ internal class Closure(
     val fn: ElixirAst? = null,
     /** The run whose state its body reads, where the evaluator built it from code. */
     val run: Run? = null,
+    /** Reads its code without running it, `null` where the evaluator didn't build it from code. */
+    val code: ClosureCode? = null,
     val invoke: (List<OtpErlangObject>) -> OtpErlangObject,
 ) :
     OtpErlangFun(OtpErlangPid("nonode@nohost", 0, 0, 0), "erl_eval", 0L, 0L, arrayOf()) {
@@ -621,6 +673,9 @@ internal val NIL = OtpErlangAtom("nil")
 internal val EMPTY = OtpErlangList()
 internal val STRUCT = OtpErlangAtom("__struct__")
 internal val MACRO_ENV = OtpErlangAtom("Elixir.Macro.Env")
+
+/** A value no code the expander reads gave: it may be a struct of any module, and names none being compiled. */
+internal val ANY_STRUCT: UnknownValue = unknownOf(listOf(OtpErlangMap(arrayOf(STRUCT), arrayOf(Unknown))))
 
 /**
  * The atom [name]. Past an atom's 255 characters it declines: Elixir refuses such an alias, or `__MODULE__`, when it
@@ -1027,27 +1082,61 @@ internal fun bitSize(bitstring: OtpErlangBitstr) = bitstring.binaryValue().size 
 
 /**
  * Erlang's `==` where [exact] is false, else `=:=` ([termsEqual]); declines on terms whose order only the VM knows, and on
- * a term not known unless the two [surelyDiffer].
+ * a term not known unless the two [surelyDiffer]: by the type of a value not known too where [byType] is given, which is
+ * asked, where only that tells them apart, whether it may.
  */
-internal fun equal(left: OtpErlangObject, right: OtpErlangObject, exact: Boolean, level: ElixirLanguageLevel): Boolean =
+internal fun equal(
+    left: OtpErlangObject,
+    right: OtpErlangObject,
+    exact: Boolean,
+    level: ElixirLanguageLevel,
+    byType: (() -> Boolean)? = null,
+): Boolean =
     try {
         ordered(left, right, true) { termsEqual(left, right, exact, level) }
     } catch (declined: Declined) {
-        if (declined.onValue && surelyDiffer(left, right, exact, level)) false else throw declined
+        when {
+            !declined.onValue -> throw declined
+            surelyDiffer(left, right, exact, level, byType = false) -> false
+            byType != null && surelyDiffer(left, right, exact, level, byType = true) && byType() -> false
+            else -> throw declined
+        }
     }
 
 /**
- * Whether [left] and [right] are unequal whatever their unknown parts are: at one place they differ in a tuple's size, a
- * map's size, a proper list's length or the kind of term, or hold two known terms that aren't [equal]. Two closures,
- * which only the VM orders, aren't taken to differ.
+ * Whether [value], not known or holding what isn't, may be [term], by the type each is known to have: under Erlang's
+ * `=:=` where [exact], else `==`, by which an integer may be a float.
  */
-private fun surelyDiffer(left: OtpErlangObject, right: OtpErlangObject, exact: Boolean, level: ElixirLanguageLevel): Boolean {
+internal fun mayBe(value: OtpErlangObject, term: OtpErlangObject, exact: Boolean): Boolean {
+    val ofItsType: (OtpErlangObject) -> Boolean = when (value) {
+        UnknownInteger -> { it -> it === UnknownInteger || it is OtpErlangLong || !exact && it is OtpErlangDouble }
+        UnknownBinary -> ::isBinaryValue
+        UnknownBoolean -> { it -> it === UnknownBoolean || it in BOOLEANS }
+        else -> return kindOf(value)?.let { kind -> kindOf(term)?.let(kind::equals) } ?: true
+    }
+
+    return ofItsType(term) || term is UnknownValue && term !== UnknownInteger && term !== UnknownBoolean
+}
+
+/**
+ * Whether [left] and [right] are unequal whatever their unknown parts are: at one place they differ in a tuple's size, a
+ * map's size, a proper list's length or the kind of term, hold two known terms that aren't [equal], or, where [byType], a
+ * value not known whose type isn't the other's ([mayBe]). Two closures, which only the VM orders, aren't taken to differ.
+ */
+private fun surelyDiffer(
+    left: OtpErlangObject,
+    right: OtpErlangObject,
+    exact: Boolean,
+    level: ElixirLanguageLevel,
+    byType: Boolean,
+): Boolean {
     val looked = Pairs<Boolean>(root = left)
 
     fun differ(left: OtpErlangObject, right: OtpErlangObject): Boolean {
         ProgressManager.checkCanceled()
 
-        if (isUnknown(left) || isUnknown(right)) return false
+        if (isUnknown(left)) return byType && !mayBe(left, right, exact)
+        if (isUnknown(right)) return byType && !mayBe(right, left, exact)
 
         looked[left, right]?.let { return it }
 
@@ -1071,7 +1160,11 @@ private fun surelyDiffer(left: OtpErlangObject, right: OtpErlangObject, exact: B
                                 val tail = if (leftElements.size < rightElements.size) leftTail else rightTail
 
                                 // Where the longer list goes on, the shorter has `[]` or a term that isn't a list.
-                                tail == null || !isUnknown(tail) && cells(tail) == null
+                                when {
+                                    tail == null -> true
+                                    isUnknown(tail) -> byType && !mayBe(tail, EMPTY, exact)
+                                    else -> cells(tail) == null
+                                }
                             }
                     }
                     isContainer(left) || isContainer(right) -> true
@@ -1168,12 +1261,6 @@ internal inline fun <T> orOnDecline(fallback: T, block: () -> T): T =
     } catch (_: Declined) {
         fallback
     }
-
-internal fun truthy(term: OtpErlangObject): Boolean {
-    if (term is UnknownValue) unknown(term)
-
-    return term != FALSE && term != NIL
-}
 
 /**
  * The code [value] is, as [ElixirAst.fromOtp] reads it, or `null` where it isn't code or the code would hold more than

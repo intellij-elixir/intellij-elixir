@@ -141,10 +141,13 @@ class ClauseCacheTest : PlatformTestCase() {
     fun testAnEvictedEntryIsReadAgain() {
         val a = add("a.ex", "defmodule A do\nend\n")
         val b = add("b.ex", "defmodule B do\n  defmacro m, do: quote(do: :ok)\nend\n")
+        add("c.ex", "defmodule C do\n  def f, do: 1\nend\n")
 
         holder.boundClauses(1)
         try {
             val first = clauses(holder, a, "Elixir.B")
+            // Each is heavier than the bound, so `C`'s take the place of `B`'s.
+            clauses(holder, a, "Elixir.C")
             val again = clauses(holder, a, "Elixir.B")
 
             assertNotSame("read again", first, again)
@@ -155,12 +158,37 @@ class ClauseCacheTest : PlatformTestCase() {
         }
     }
 
-    fun testAnEntryHeavierThanTheBoundIsNotHeld() {
+    /** One heavier than the bound is held beside the others, evicting none of them. */
+    fun testAnEntryHeavierThanTheBoundEvictsNothing() {
         val cache = ClauseCache<String, String>(10) { it.length.toLong() }
         cache["a"] = "aaaa"
         cache["b"] = "bbbbbbbbbbb"
+        cache["c"] = "cccc"
 
-        assertEquals(listOf("aaaa", null), listOf(cache["a"], cache["b"]))
+        assertEquals(listOf("aaaa", "bbbbbbbbbbb", "cccc"), listOf(cache["a"], cache["b"], cache["c"]))
+    }
+
+    fun testASecondEntryHeavierThanTheBoundTakesTheFirstsPlace() {
+        val cache = ClauseCache<String, String>(10) { it.length.toLong() }
+        cache["a"] = "aaaaaaaaaaa"
+        cache["b"] = "bbbbbbbbbbb"
+
+        assertEquals(listOf(null, "bbbbbbbbbbb"), listOf(cache["a"], cache["b"]))
+    }
+
+    /** A key whose value crosses the bound, either way, answers its last value. */
+    fun testAnEntryThatCrossesTheBoundAnswersItsLastValue() {
+        val cache = ClauseCache<String, String>(10) { it.length.toLong() }
+        cache["a"] = "aaaa"
+        cache["a"] = "aaaaaaaaaaa"
+        assertEquals("aaaaaaaaaaa", cache["a"])
+
+        cache["a"] = "aa"
+        cache["b"] = "bbbbbbbb"
+        assertEquals(listOf("aa", "bbbbbbbb"), listOf(cache["a"], cache["b"]))
+
+        cache["c"] = "ccc"
+        assertNull("evicted, with no older value behind it", cache["a"])
     }
 
     fun testAReplacedEntryWeighsOnlyItsNewValue() {

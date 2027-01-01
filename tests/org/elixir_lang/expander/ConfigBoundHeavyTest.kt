@@ -7,9 +7,9 @@ class ConfigBoundHeavyTest : ConfigHeavyTestCase() {
     fun testTwentyCasesWhoseArmsGiveValuesApart() = assertEquals("k=Configured k1=1", keys(cases { "[$it]" }, "k", "k1"))
 
     /** Each function's two arms call the next, so the arms double with each level, past the run's bound. */
-    fun testArmsCallingFunctionsWithArmsDecline() =
+    fun testArmsCallingFunctionsWithArms() =
         assertEquals(
-            "declined",
+            "k=Configured k1=1",
             keys(
                 "defmodule H do\n" +
                     (0 until 20).joinToString("") { "  def f$it(v) do\n    case v do\n      nil -> f${it + 1}(v)\n      _ -> f${it + 1}(v)\n    end\n  end\n" } +
@@ -169,17 +169,18 @@ class ConfigBoundHeavyTest : ConfigHeavyTestCase() {
 
     /**
      * And where a pass configures `k` past `j`, which Elixir's merge moves to the end, the passes' ends hold `:app`'s keys
-     * in another order than the end where no call is made, so `:app` has no shape and its read declines. Elixir gives
-     * `j` 0 or 5, so `j=Configured k1=1`.
+     * in another order than the end where no call is made, so `:app` has no shape and its read isn't known. Elixir gives
+     * `j` 0 or 5.
      */
-    fun testAPassOfARunningCallAfterARepeatReorderingAnAppsKeysDeclines() =
-        assertEquals(
-            "declined",
+    fun testAPassOfARunningCallAfterARepeatReorderingAnAppsKeys() =
+        assertRead(
+            "j=Configured k1=1",
             keys(
                 "config :app, step: 0, k: 1, j: 0\n\n$STEPPING_H${jPastF(2)}",
                 "j",
                 "k1",
             ),
+            before = "declined",
         )
 
     /**
@@ -227,12 +228,11 @@ class ConfigBoundHeavyTest : ConfigHeavyTestCase() {
 
     /**
      * Elixir's innermost call configures `k` 2 and raises, and the `try` around it rescues that, configuring `j` 2, so `z`
-     * is `:two` past one call inside. Before `Config.read_config/1`, its call raises in code that may not run, which
-     * declines.
+     * is `:two` past one call inside. The `rescue` writes and may have run, which declines.
      */
-    fun testARepeatOfARunningCallInATryItsBodyOpenedIsTakenNotToRaiseWhereElixirRaises() =
-        assertRead(
-            "z=:one k1=1",
+    fun testARepeatOfARunningCallInATryItsBodyOpenedDeclines() =
+        assertEquals(
+            "declined",
             keys(
                 "config :other, j: 0\nconfig :app, k: 1\n\ndefmodule H do\n  def f(n) do\n    m = n - 1\n\n    try do\n" +
                     "      if n > 0, do: f(m)\n    rescue\n      _ -> Config.config(:other, j: Config.read_config(:app)[:k])\n    else\n" +
@@ -244,7 +244,6 @@ class ConfigBoundHeavyTest : ConfigHeavyTestCase() {
                 "z",
                 "k1",
             ),
-            before = "declined",
         )
 
     /**
@@ -302,9 +301,9 @@ class ConfigBoundHeavyTest : ConfigHeavyTestCase() {
             keyBeside("Enum.reduce_while(String.split(System.get_env(\"X\", \"\"), \",\"), 0, fn _, a -> {:cont, a + 1} end)"),
         )
 
-    fun testAFoldOverAnUnknownListDeclines() =
+    fun testAFoldOverAnUnknownList() =
         assertEquals(
-            "declined",
+            "k=Configured k1=1",
             keyBeside(":lists.foldl(fn _, a -> a + 1 end, 0, String.split(System.get_env(\"X\", \"\"), \",\"))"),
         )
 

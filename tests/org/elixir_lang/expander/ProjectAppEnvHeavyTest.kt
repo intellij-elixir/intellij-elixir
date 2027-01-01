@@ -1186,7 +1186,7 @@ class ProjectAppEnvHeavyTest : ConfigHeavyTestCase() {
             listOf(env.of("app", OtpErlangAtom("key")), env.of("logger", OtpErlangAtom("compile_time_application")))
         }).executeSynchronously()
 
-        assertEquals(listOf(AppEnvValue.Unreadable, AppEnvValue.Declared(OtpErlangAtom("nil"))), answers)
+        assertEquals(listOf(AppEnvValue.Unreadable(AppEnv.APP_FILE_VALUE), AppEnvValue.Declared(OtpErlangAtom("nil"))), answers)
     }
 
     /** `mix.exs` declares `env:`, and its built `.app`, left in content as Mix sync leaves it, holds the same key. */
@@ -1236,6 +1236,25 @@ class ProjectAppEnvHeavyTest : ConfigHeavyTestCase() {
 
         assertEquals("Elixir.MyApp compiled dev_repo/0 feature/0", ended(psi(root, "lib/my_app.ex")))
         assertEquals("Elixir.MyAppTestSupport compiled test_repo/0", ended(psi(root, "test/support/my_app_test_support.ex")))
+    }
+
+    /** Where only one arm of the config sets a key, the dependency's `.app` says what else it may be: here a function that writes. */
+    fun testAKeyOneArmSetsMayBeWhatTheAppFileSays() {
+        val reads = listOf("Missing" to "missing", "Listed" to "listed", "Hooked" to "hook")
+        val root = project(
+            "config/config.exs" to "import Config\n\nconfig :demo, z: 1\n" +
+                "if System.get_env(\"X\", \"a\") == \"b\", do: config(:dep, missing: [:a], listed: [:a], hook: [:a])\n",
+            "lib/dep.ex" to "defmodule Dep do\n  def hook(_, _), do: (File.cd!(\"lib\"); {:done, 1})\nend\n",
+            *reads.map { (name, key) ->
+                "lib/$key.ex" to module(name, "File.cwd!()", "nil", "  _ = Enum.map(Application.get_env(:dep, :$key, []), & &1)\n")
+            }.toTypedArray(),
+        )
+        library("dep", ebin(app("dep", "{listed, [b]}, {hook, fun 'Elixir.Dep':hook/2}")))
+
+        assertEquals(
+            "Elixir.Missing compiled different/0\nElixir.Listed compiled different/0\nElixir.Hooked compiled different/0 equal/0",
+            reads.joinToString("\n") { (_, key) -> ended(psi(root, "lib/$key.ex")) },
+        )
     }
 
     /** A module reading `:dep`'s `:key`, which `dev.exs` sets, beside `test.exs` and a file no read reaches. */

@@ -172,8 +172,8 @@ internal data class ExpansionResult(
  * @property modules each module the file defines at its top, in the order Elixir compiles them
  * @property endsRun whether the file's run ended at an error from certain inputs: Elixir raised there or before it, so
  *   it compiled no module after it
- * @property unfollowedRan whether code the expander doesn't follow ran in the file's run, which may have created
- *   modules with `Module.create/3` ([Run.unfollowedCodeRan])
+ * @property unfollowedRan whether code the expander doesn't follow ran in the file's run, or may have, as the run is in
+ *   doubt ([InPart.inDoubt]), which may have created modules with `Module.create/3` ([Run.unfollowedCodeRan])
  * @property assumed whether the file's run made an assumption ([Run.assumptions]), so what it defines may differ where
  *   it is compiled for another build
  */

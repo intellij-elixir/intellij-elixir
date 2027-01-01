@@ -4,6 +4,7 @@ import com.intellij.util.system.OS
 import org.elixir_lang.language_level.ElixirLanguageFeature.BITSTRING_SIZE_EXPANDED_AS_GUARD
 import org.elixir_lang.language_level.ElixirLanguageFeature.COMPILE_ENV_TAKES_ENV_FIRST
 import org.elixir_lang.language_level.ElixirLanguageFeature.ESCAPED_MAP_ENTRIES_QUOTED_APART
+import org.elixir_lang.language_level.ElixirLanguageFeature.ESCAPED_REGEX_IMPORTS_ON_OTP_28_1
 import org.elixir_lang.language_level.ElixirLanguageFeature.ESCAPED_REGEX_RECOMPILES_ON_OTP_28
 import org.elixir_lang.language_level.ElixirLanguageFeature.IO_WARN_OPTIONS_TAKE_A_COLUMN
 import org.elixir_lang.language_level.ElixirLanguageFeature.IO_WARN_READS_THE_MESSAGE_FIRST
@@ -245,10 +246,9 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
-    /** A native running a function over a list not known declines. */
-    fun testAFunctionMappedOverAnUnknownListDeclines() =
+    fun testAFunctionMappedOverAnUnknownList() =
         assertEquals(
-            "declined",
+            "k=Configured k1=1",
             keyBeside("Enum.map(String.split(System.get_env(\"X\", \"\"), \",\"), fn x -> x end)"),
         )
 
@@ -291,6 +291,18 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
             "k1=1 k=Configured k2=2",
             keys("config :app, k1: 1, k: System.get_env(\"X\") || raise(\"no\")\nconfig :app, k2: 2\n", "k1", "k", "k2"),
         )
+
+    /** A capture of a function that never returns is a value, not a raise. */
+    fun testAnArmThatCapturesARaise() = assertEachBeside(
+        "k=Configured k1=1",
+        *listOf("error", "throw", "exit").flatMap { listOf("&:erlang.$it/1", "&:erlang.$it(&1)") }.flatMap { captured ->
+            listOf(
+                "is_function(case System.get_env(\"X\") do nil -> $captured; _ -> 1 end)",
+                "is_function(if System.get_env(\"X\"), do: 1, else: $captured)",
+                "is_function(cond do System.get_env(\"X\") -> 1; true -> $captured end)",
+            )
+        }.toTypedArray(),
+    )
 
     fun testARaiseInACondArm() =
         assertEquals(
@@ -1509,6 +1521,10 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
     fun testArmsGivingZerosOfTwoSigns() =
         assertConfiguredBeside("(if System.get_env(\"X\"), do: 0.0, else: -0.0)")
 
+    /** And so are they where a `try`'s body gives one, past a call that may raise, and its `rescue` the other. */
+    fun testATryGivingZerosOfTwoSigns() =
+        assertConfiguredBeside("(try do (Base.decode64!(System.get_env(\"X\", \"a\")); -0.0) rescue _ -> 0.0 end)")
+
     /** `k`'s first value, then [statements], whose `inspect/2` declines. */
     private fun assertInspectionDeclines(statements: String) =
         assertEquals("declined", keys("config :app, k: 0\n$statements", "k", "k1"))
@@ -1575,11 +1591,13 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
         val windows = OS.CURRENT == OS.Windows
         val root = if (windows) "c:/" else "/"
 
-        // Elixir raises for these matches. Where `~r` is a struct the raise is known. Where it is a call that builds the
-        // pattern it isn't, and where that call is `Regex.compile!` for run time it is taken not to happen.
+        // Elixir raises for these matches. Where `~r` is a struct, or imports a pattern the compiler made, the raise is known.
+        // Where it is a call that compiles the pattern again it isn't, and where that call is `Regex.compile!` for run time
+        // it is taken not to happen.
         val level = legLevel()
         val mismatch = when {
             REGEX_COMPILED_AT_RUN_TIME_ON_OTP_28.isSufficient(level) -> "k=1 k1=1"
+            ESCAPED_REGEX_IMPORTS_ON_OTP_28_1.isSufficient(level) -> "raised"
             ESCAPED_REGEX_RECOMPILES_ON_OTP_28.isSufficient(level) -> "declined"
             else -> "raised"
         }
@@ -1590,9 +1608,9 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
             "declined",
             "Path.expand($ENV, 1)",
             "Path.expand(byte_size($ENV))",
-            "Path.expand([$ENV, :a])",
             "import_config($ENV)",
         )
+        assertEachBeside(if (legExpandsPathsLazily()) "declined" else "k=Configured k1=1", "Path.expand([$ENV, :a])")
         assertEachBeside("k=\"${root}b\" k1=1", "Path.expand(\"${root}a/../b\")")
         assertEachBeside(
             "k=\"${root}a\" k1=1",

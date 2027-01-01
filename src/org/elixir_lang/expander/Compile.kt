@@ -336,20 +336,20 @@ internal class BodyValues(
     /**
      * A statement being run, and whether every unit the evaluator reached in it so far had Elixir's outcome ([certain]);
      * a unit reached after the evaluator went on past more declines than the [continuedDeclines] when the run started
-     * may never run ([once]), and one reached after more [assumptions] than when it started may run where Elixir
-     * raised.
+     * may never run ([once]), and one reached after an assumption made since [assumed] may run where Elixir raised.
      */
-    class Running(val site: ElixirAst, val continuedDeclines: Int, val assumptions: Int) {
+    class Running(val site: ElixirAst, val continuedDeclines: Int, val assumed: Assumptions.Mark) {
         var certain = true
         var once = true
     }
 
     /**
      * [block], the run of the statement at [site], during which the units it reaches are [outcome]s of its own, started
-     * after [continuedDeclines] declines the evaluator went on past and [assumptions] assumptions ([Run.assumptions]).
+     * after [continuedDeclines] declines the evaluator went on past, where the run's assumptions ([Run.assumptions])
+     * stood at [assumed].
      */
-    fun <T> running(site: ElixirAst, continuedDeclines: Int, assumptions: Int, block: (Running) -> T): T {
-        val statement = Running(site, continuedDeclines, assumptions)
+    fun <T> running(site: ElixirAst, continuedDeclines: Int, assumed: Assumptions.Mark, block: (Running) -> T): T {
+        val statement = Running(site, continuedDeclines, assumed)
 
         running.addLast(statement)
 
@@ -412,15 +412,15 @@ internal class BodyValues(
     }
 
     /**
-     * A unit was reached after the evaluator had gone on past [continuedDeclines] declines and made [assumptions] in
-     * all: where there are more declines than when the statement running now started, the unit may never run, and where
-     * there are more of either, that statement's outcome isn't Elixir's for certain. The statement running now is
-     * marked, not the one whose run registered the unit, which may have ended.
+     * A unit was reached after the evaluator had gone on past [continuedDeclines] declines in all: where there are more
+     * than when the statement running now started, the unit may never run, and where there are more, or an assumption was
+     * made since, that statement's outcome isn't Elixir's for certain. The statement running now is marked, not the one
+     * whose run registered the unit, which may have ended.
      */
-    fun reachedAfter(continuedDeclines: Int, assumptions: Int) {
+    fun reachedAfter(continuedDeclines: Int) {
         running.lastOrNull()?.let {
             if (continuedDeclines > it.continuedDeclines) it.once = false
-            if (continuedDeclines > it.continuedDeclines || assumptions > it.assumptions) it.certain = false
+            if (continuedDeclines > it.continuedDeclines || it.assumed.anySince()) it.certain = false
         }
     }
 
@@ -1212,6 +1212,13 @@ internal val Pending.isStatement: Boolean
         is Pending.Statement -> statement
     }
 
+/** Whether the entry writes what the run holds, but for what code it runs writes. */
+internal val Pending.writes: Boolean
+    get() = when (this) {
+        is Pending.Definition, is Pending.Effect, is Pending.Attribute, is Pending.Module -> true
+        is Pending.Check, is Pending.Match, is Pending.Statement -> false
+    }
+
 /** The node the entry runs where the body is. */
 internal val Pending.site: ElixirAst
     get() = when (this) {
@@ -1347,11 +1354,16 @@ internal fun compilePending(run: Run): Walked {
 }
 
 /**
- * A unit of the body whose values are [values] raised: the run of that body ends there, once the code Elixir runs as
- * the raise passes has run, as code before the raise where a module's ending was [mark] before it.
+ * The unit at [site] of the body whose values are [values] raised: the run of that body ends there, once the code
+ * Elixir runs as the raise passes has run, as code before the raise where a module's ending was [mark] before it.
  */
-private class RunEnded(val values: BodyValues, stepped: Stepped) : Passing(stepped.raise) {
+private class RunEnded(val values: BodyValues, private val site: ElixirAst, stepped: Stepped) : Passing(stepped.raise) {
     private val mark = stepped.mark
+
+    /** Records what the `after`s run as the raise passed may have written, where the run it ends stops it. */
+    fun recordDeclined(run: Run) {
+        declined?.let { values.declinedAt(it, site, run) }
+    }
 
     override fun aside(after: () -> Unit) {
         if (mark == null) after() else mark.passing(after)
@@ -1499,9 +1511,10 @@ private fun reaching(
             // reads a variable writes nothing, so it runs in any code.
             if (!unit.readsVariable && (run.config == null || run.compiling.isNotEmpty())) run.unjoined("a unit")
             reached += unit
+            if (unit.writes) run.unfinished.changing()
             val inOwnTry = run.catching > outerCatching
             if (inOwnTry) caught += unit
-            values.reachedAfter(run.continuedDeclines, run.assumptions)
+            values.reachedAfter(run.continuedDeclines)
             // The unit's own node is evaluated inside its run, not reached again.
             run.reached.remove(site)
 
@@ -1512,13 +1525,13 @@ private fun reaching(
                 if (stepped.ends) {
                     // Under a `try` that catches, the raise is that `try`'s, which the arms around the unit join; one known
                     // only by its exception passes to that `try`, which puts back what it ended.
-                    if (run.mayNotRun && run.catching > 0 && stepped.raise.known) throw stepped.raise.thrown ?: RunEnded(values, stepped)
+                    if (run.mayNotRun && run.catching > 0 && stepped.raise.known) throw stepped.raise.thrown ?: RunEnded(values, site, stepped)
                     run.unjoined("a raise", ends = true)
-                    throw RunEnded(values, stepped)
+                    throw RunEnded(values, site, stepped)
                 }
                 // A raise a unit passes inside a `try`'s `do` ends the body's run too: the unit is never run outside that
                 // `try`, which may catch its raise.
-                if (stepped.passes && inOwnTry) throw RunEnded(values, stepped)
+                if (stepped.passes && inOwnTry) throw RunEnded(values, site, stepped)
                 // The evaluator ends the loop or block holding the unit, as it does where it ran the raise itself.
                 stepped.endedDecline?.let { throw it }
                 // A match on the statement path whose value code takes declines that code, as one the walk ran before it
@@ -1541,7 +1554,7 @@ private fun reaching(
     var certain = true
     var raise = Raise()
     val evaluated = try {
-        values.running(pending.site, run.continuedDeclines, run.assumptions) { running ->
+        values.running(pending.site, run.continuedDeclines, run.assumptions.mark()) { running ->
             try {
                 evaluate()
             } finally {
@@ -1551,6 +1564,7 @@ private fun reaching(
     } catch (ended: RunEnded) {
         // A unit of the module around this one, reached inside it, ends that module's run, not this one's.
         if (ended.values !== values) throw ended
+        ended.recordDeclined(run)
         raise = ended.raise
         null
     } finally {
@@ -2079,6 +2093,7 @@ private fun compile(
             leave()
             throw ended
         }
+        ended.recordDeclined(run)
     }
 
     storeNotOverridden(compiling, checked = compiling.ended == null)?.let { compiling.ended = ended(it, sure(), compiling, run, compiling.tablesCertain()) }
@@ -2138,7 +2153,7 @@ private fun compile(
         definitionsKnown = ended == Ended.Compiled && tablesKnown && !afterCompile,
         ownDefinitionsKnown =
             (ended == Ended.Compiled || ended == Ended.Tainted || compiling.raisedWithEveryDefinition) && tablesKnown,
-        assumed = run.assumptions > 0,
+        assumed = run.assumptions.any(),
         written = compiling.written,
     )
 

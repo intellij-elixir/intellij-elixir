@@ -427,9 +427,27 @@ class ConfigReadHeavyTest : ConfigHeavyTestCase() {
         assertEquals("a system read", "unknown", read(project(CONFIG to "[app: [k: System.get_env(\"HOME\")]]\n")))
     }
 
-    /** Elixir reads `[]`, as a `defmodule`'s value is no list; the plugin doesn't know that value, so the read is declined. */
-    fun testAnUnknownLastValueWithNoConfigIsDeclined() {
-        assertEquals("declined", read(project(CONFIG to "defmodule Helper do\nend\n")))
+    /** `Code.eval_string/3` gives `nil` for an empty text, which is no list. */
+    fun testAnEmptyFile() = assertEquals("[] [config/config.exs]", read(project(CONFIG to "")))
+
+    fun testAFileOfOnlyComments() = assertEquals("[] [config/config.exs]", read(project(CONFIG to "# import Config\n")))
+
+    /** A `defmodule`'s value is no list, so the config is what the modules' bodies set. */
+    fun testAFileOfOnlyModules() {
+        assertEquals("[] [config/config.exs]", read(project(CONFIG to "defmodule A do\nend\n\ndefmodule B do\nend\n")))
+        assertEquals(
+            "a module that configures",
+            "[{app,[{k,1}]}] [config/config.exs]",
+            read(project(CONFIG to "defmodule A do\n  import Config\n  config :app, k: 1\nend\n")),
+        )
+        assertEquals("a body that declines", "declined", read(project(CONFIG to "defmodule A do\n  File.write!(\"written\", \"x\")\nend\n")))
+    }
+
+    /** The config is `[]` where the last value is no list, which a value not known may be unless its type is another. */
+    fun testAFileThatEndsInAValueNotKnown() {
+        assertEquals("a text", "[] [config/config.exs]", read(project(CONFIG to "name = System.get_env(\"NAME\", \"a\")\n")))
+        assertEquals("an integer", "[] [config/config.exs]", read(project(CONFIG to "System.system_time()\n")))
+        assertEquals("any", "declined", read(project(CONFIG to "Application.get_env(:app, :k)\n")))
     }
 
     fun testAnImportedFileStartsWithAnEmptyBinding() {

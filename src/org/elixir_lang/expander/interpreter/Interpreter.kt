@@ -15,6 +15,7 @@ import com.intellij.openapi.progress.ProgressManager
 import org.elixir_lang.NameArity
 import org.elixir_lang.declaration.NamedFunction
 import org.elixir_lang.expander.Around
+import org.elixir_lang.expander.Assumptions
 import org.elixir_lang.expander.CompiledClause
 import org.elixir_lang.expander.Compiling
 import org.elixir_lang.expander.ConfigRead
@@ -62,6 +63,7 @@ import org.elixir_lang.expander.isUnderscore
 import org.elixir_lang.expander.isVariable
 import org.elixir_lang.expander.isVariableNamed
 import org.elixir_lang.expander.keyOf
+import org.elixir_lang.expander.lastStatement
 import org.elixir_lang.expander.lineOf
 import org.elixir_lang.expander.linifyWithContextCounter
 import org.elixir_lang.expander.macroEnv
@@ -92,7 +94,6 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.WITH_ELSE_CLAUSE_ERR
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Meta
 import org.elixir_lang.lowering.ParserOptions
-import org.elixir_lang.lowering.TermKind
 import org.elixir_lang.psi.Import.Term
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -317,6 +318,15 @@ internal abstract class Passing(var raise: Raise) : RuntimeException(null, null,
 
     /** The declines of the `after`s run as it passed: a `try` that takes it declines with them. */
     var declined: Declined? = null
+
+    /** [ask], whose decline ends the code in the raise's place. */
+    inline fun <T> unlessDeclined(ask: () -> T): T =
+        try {
+            ask()
+        } catch (declined: Declined) {
+            caught()
+            throw declined
+        }
 }
 
 /**
@@ -519,16 +529,10 @@ internal class Evaluation(
     private var wentOnPastDecline = run.reachedAs?.pastDecline == true
 
     /**
-     * How many calls of code the evaluator has made: each function body it entered ([invoked]), and each call of a
-     * receiver not known ([received]), which may be any module's code.
+     * The evaluator goes on past code that declined ([wentOnPastDecline]), whose effects aren't known: whether it had any,
+     * as nothing is in doubt where it had none.
      */
-    private var entered = 0L
-
-    /** The evaluator goes on past code that declined ([wentOnPastDecline]), whose effects aren't known. */
-    private fun goingOnPastDecline() {
-        run.declinedCodeRan()
-        wentOnPastDecline = true
-    }
+    private fun goingOnPastDecline(): Boolean = run.declinedCodeRan().also { if (it) wentOnPastDecline = true }
 
     /** [block], evaluated as code whose value has [use]. */
     internal inline fun <T> using(use: ValueUse, block: () -> T): T {
@@ -556,6 +560,8 @@ internal class Evaluation(
     /** [declined], whose call [gives] the modules being compiled it may have written, which reads then don't know. */
     private inline fun gave(declined: Declined, gives: Given.() -> Unit): Declined {
         declined.given.gives()
+        if (run.unfinished.changedNothing()) return declined
+
         declined.given.attributes.forEach { (module, names) -> run.compiling[module]?.attributes?.markUnknown(*names.toTypedArray()) }
         run.declinedGiven?.add(declined.given)
 
@@ -757,7 +763,7 @@ internal class Evaluation(
         for ((field, value) in entries(caller)) {
             val held = map.get(field) ?: return null
 
-            if (field != functionKey && field != lineKey && held !== value && !equal(held, value, true, run.level)) return null
+            if (field != functionKey && field != lineKey && held !== value && !equal(held, value, true)) return null
         }
 
         val line = smallInt(seen(map.get(lineKey)!!))?.takeIf { it >= 0 } ?: return null
@@ -822,14 +828,73 @@ internal class Evaluation(
         arity: Int = args.size,
         tail: Boolean = false,
         guard: Boolean = false,
-    ): OtpErlangObject = called(tail) { invoked(module, definition, function, args, arity, guard) }
+    ): OtpErlangObject =
+        called(tail, args, guard, { call(module, function, args) }) { invoked(module, definition, function, args, arity, guard) }
 
     /**
-     * [call]'s value. In [tail] position, the call itself, which the loop its caller runs in runs ([looped]) once its
+     * The value of [call], given [args], or what it may give where it can't be finished ([unfinished]), its code read as
+     * [code] reads it. In [tail] position, the call itself, which the loop its caller runs in runs ([looped]) once its
      * caller has returned, so the caller's frame has left the stack, as on the BEAM.
      */
-    private inline fun called(tail: Boolean, crossinline call: () -> OtpErlangObject): OtpErlangObject =
-        if (tail) TailCall({ nested { call() } }) else looped(nested { call() })
+    private inline fun called(
+        tail: Boolean,
+        args: List<OtpErlangObject>,
+        guard: Boolean = false,
+        noinline code: UnseenCode.() -> Boolean,
+        crossinline call: () -> OtpErlangObject,
+    ): OtpErlangObject {
+        val givenUp = { unlessRaisedIn(guard) { givenUp(args, code) } }
+
+        return if (tail) {
+            TailCall({ unfinished(args, { true }, { true }, givenUp) { nested { call() } } })
+        } else {
+            unfinished(args, { true }, { true }, givenUp) { looped(nested { call() }) }
+        }
+    }
+
+    /**
+     * [call]'s value, or [givenUp]'s where it declines, given a value not known in [args], and changed nothing
+     * ([UnfinishedCalls]): Elixir finishes it, or raises in it, and what comes after reads the same but for its value.
+     * [changesNothing] is whether what [call] runs without its being tracked changes nothing.
+     */
+    private inline fun <T> unfinished(
+        args: List<OtpErlangObject>,
+        noinline restsOnMore: () -> Boolean,
+        noinline changesNothing: () -> Boolean,
+        givenUp: () -> T,
+        call: () -> T,
+    ): T {
+        val running = run.unfinished.enter(args, restsOnMore, changesNothing)
+        val arms = run.arms.enter()
+
+        try {
+            return call()
+        } catch (declined: Declined) {
+            if (declined.ended || declined.stops || !running.tryGivingUp()) throw declined
+            arms.giveUp()
+            return givenUp()
+        } finally {
+            arms.leave()
+            run.unfinished.leave(running)
+        }
+    }
+
+    /** What a call that changed nothing may give ([UnseenCode.mayGive]), and any value where its [code] can't all be read. */
+    private fun givenUp(parts: List<OtpErlangObject>, code: UnseenCode.() -> Boolean): UnknownValue =
+        UnseenCode(this).mayGive(parts, code = code) ?: ModuleUnknown
+
+    /** [ask], which runs a native only to learn whether it answers ([UnfinishedCalls.probing]), leaving no mark. */
+    internal fun <T> probing(ask: () -> T): T {
+        val pastRaise = run.pastRaise
+        val assumed = listOfNotNull(run.assumptions, run.config?.assumptions).map(Assumptions::mark)
+
+        try {
+            return run.shared.inPart.probing { run.unfinished.probing(ask) }
+        } finally {
+            run.pastRaise = pastRaise
+            assumed.forEach(Assumptions.Mark::restore)
+        }
+    }
 
     /**
      * [call]'s value, run one call deeper on this thread. Past [NESTED_CALLS], the call is too deep to run, as an overflow
@@ -882,7 +947,6 @@ internal class Evaluation(
         guard: Boolean,
     ): OtpErlangObject {
         ProgressManager.checkCanceled()
-        entered++
 
         val clauses = definition.clauses ?: noClauses(module.module, function, args.size)
         // In an arm that may not run, a call over a value not known that repeats one running, from the same state, gives
@@ -950,22 +1014,24 @@ internal class Evaluation(
                 soleArm(clauses.filter { it.args.size == args.size }.map { it.body }, Frame(module, guard = guard))
             }
 
-            for (clause in clauses) {
-                if (clause.args.size != args.size) continue
+            run.unfinished.running({ UnseenCode(this).call(module, function, args) }) {
+                for (clause in clauses) {
+                    if (clause.args.size != args.size) continue
 
-                val frame = Frame(module, guard = guard, compiled = clause.compiled)
+                    val frame = Frame(module, guard = guard, compiled = clause.compiled)
 
-                val body = clause.body
+                    val body = clause.body
 
-                if (arms.tested(body, frame, clause.args, clause.guards) { matches(clause.args, args, frame) && guards(clause.guards, frame) }) {
-                    // A function's result is read, as the compiler sees its body, wherever it is called.
-                    return using(ValueUse.READ) {
-                        arms.taken(body ?: decline("$function/${args.size} matches a clause that stopped expanding"), frame, tail = true)
+                    if (arms.tested(body, frame, clause.args, clause.guards) { matches(clause.args, args, frame) && guards(clause.guards, frame) }) {
+                        // A function's result is read, as the compiler sees its body, wherever it is called.
+                        return using(ValueUse.READ) {
+                            arms.taken(body ?: decline("$function/${args.size} matches a clause that stopped expanding"), frame, tail = true)
+                        }
                     }
                 }
-            }
 
-            arms.none()?.let { return it }
+                arms.none()?.let { return it }
+            }
         } finally {
             stack.removeFirst()
         }
@@ -995,11 +1061,12 @@ internal class Evaluation(
     fun error(reason: OtpErlangObject, args: OtpErlangObject, errorInfo: OtpErlangMap?): Nothing {
         val (module, function, arity, location) = stack.firstOrNull()?.elements()
             ?: throw Thrown("error", reason, list(listOf(Unknown)))
+        val givesArgs = if (isUnknown(args)) mayBeOf(args, EMPTY) else isList(args)
         val top = OtpErlangTuple(
             arrayOf(
                 module,
                 function,
-                if (args is UnknownValue || isList(args)) args else arity,
+                if (givesArgs) args else arity,
                 errorInfo?.let { list((location as OtpErlangList).elements().toList() + tuple(atom("error_info"), it)) }
                     ?: location,
             ),
@@ -1043,11 +1110,11 @@ internal class Evaluation(
 
     /**
      * [file] imported in [read] here, its run inside what this code is inside ([Run.around]). The file has its own run,
-     * so the code after the import learns only here that the file took a raise not to happen ([assume]).
+     * so the code after the import learns only here what the file assumed.
      */
     fun <T> importing(read: ConfigRead, file: () -> T): T {
         val around = read.around
-        val assumed = read.assumed
+        val assumed = read.assumptions.mark()
 
         read.around = run.around()
         val imported = try {
@@ -1056,7 +1123,7 @@ internal class Evaluation(
             read.around = around
         }
 
-        if (read.assumed != assumed) assume()
+        assumed.handOn(run.assumptions)
         return imported
     }
 
@@ -1081,14 +1148,28 @@ internal class Evaluation(
         if (run.catching > 0) decline("a raise a `try` may catch")
     }
 
-    /**
-     * An answer that holds only where what it reads stays as read (`Run.assumptions`, [ConfigRead.assumed]): a raise over
-     * what the evaluator doesn't know is taken not to happen, inside a `try` as outside one.
-     */
+    /** A raise over what the evaluator doesn't know is taken not to happen, inside a `try` as outside one. */
     fun assume() {
-        run.assumptions++
-        run.config?.let { it.assumed++ }
+        run.assumptions.raise()
+        run.config?.assumptions?.raise()
     }
+
+    /** An answer that holds only where what it reads stays as read (`Run.assumptions`, [ConfigRead.assumptions]). */
+    fun assumeUnchanged() {
+        run.assumptions.unchanged()
+        run.config?.assumptions?.unchanged()
+    }
+
+    /** [equal], by the type of a value not known too, which answers in part ([InPart][org.elixir_lang.expander.InPart]). */
+    fun equal(left: OtpErlangObject, right: OtpErlangObject, exact: Boolean): Boolean =
+        equal(left, right, exact, run.level, run.shared.inPart::tryAnswer)
+
+    /** [InPart.mayBeOf][org.elixir_lang.expander.InPart.mayBeOf] for what this runs. */
+    fun mayBeOf(value: OtpErlangObject, vararg terms: OtpErlangObject): Boolean = run.shared.inPart.mayBeOf(value, *terms)
+
+    /** Whether [term] is neither `false` nor `nil`, which declines where it isn't known and may be either. */
+    fun truthy(term: OtpErlangObject): Boolean =
+        isUnknown(term) && !mayBeOf(term, FALSE, NIL) || seen(term) != FALSE && term != NIL
 
     /** Raises [module]'s exception, its struct with [fields] put. */
     fun raise(module: String, vararg fields: Pair<String, OtpErlangObject>): Nothing =
@@ -1166,7 +1247,7 @@ internal class Evaluation(
                 using(use.ofPartsOf(node)) { placed(OtpErlangTuple(parts(node.elements, frame).toTypedArray()), node, frame) }
             is ElixirAst.Block -> block(node.expressions, frame, tail)
             is ElixirAst.Alias -> if (frame.source) unreached() else decline("an alias in debug info")
-            is ElixirAst.Placeholder -> if (node.stopsExpansion) decline("a placeholder") else Unknown
+            is ElixirAst.Placeholder -> if (node.stopsExpansion) decline("a placeholder") else CompiledRegex
             // A function's arguments are read wherever it is called ([operands]).
             is ElixirAst.Call -> using(use.ofPartsOf(node)) { evalCall(node, frame, tail) }
             is ElixirAst.Value -> held(node.term)
@@ -1311,8 +1392,7 @@ internal class Evaluation(
         try {
             iteration()
         } catch (declined: Declined) {
-            goingOnPastDecline()
-            run.continuedDeclines++
+            if (goingOnPastDecline()) run.continuedDeclines++
             declines(declined)
             take(PartOutcome.Declines(declined))
         } catch (thrown: Thrown) {
@@ -1590,6 +1670,8 @@ internal class Evaluation(
                 // `andalso` and `orelse` read their left, whatever reads their value.
                 val left = using(ValueUse.READ) { once(args[0], frame) }
 
+                if (isUnknown(left) && !mayBeOf(left, TRUE)) return@selecting left
+
                 // Outside a guard, whose test declines on it, a left not known may run the right, and may raise where
                 // it may not be a boolean.
                 if (!frame.guard && isUnknown(left)) {
@@ -1616,8 +1698,8 @@ internal class Evaluation(
      * The native [module]`.`[function] over each of the values [args] may be ([possibleValues]), where one is a boolean
      * not known and none may be any value: what their values join to ([joinOf]); where some raise, Elixir may raise
      * ([unlessRaisedIn]), and where all do, it raises the one raise they are ([joinedRaise]). `null` where the native may
-     * write or not return ([mayWriteOrNotReturn]), writes a module, or declines on one of them, or where all raise but
-     * not as one raise.
+     * write or not return ([mayWriteOrNotReturn]), has no row or declines on one of them, or where all raise but not as
+     * one raise.
      */
     private fun overPossible(
         module: String,
@@ -1627,7 +1709,8 @@ internal class Evaluation(
     ): OtpErlangObject? {
         if (args.none { it === UnknownBoolean }) return null
 
-        if (mayWriteOrNotReturn(module, function, args) || natives.writes(module, function, args).isNotEmpty()) return null
+        if (mayWriteOrNotReturn(module, function, args)) return null
+        if (natives.readsTheConfig(module, function) && !run.shared.inPart.tryAnswer()) return null
 
         val combinations = possibleCombinations(args) ?: return null
         val values = ArrayList<OtpErlangObject>()
@@ -1830,7 +1913,7 @@ internal class Evaluation(
     }
 
     /** The kind and name of the definition [node], a `super`, calls. */
-    private fun superOf(node: ElixirAst.Call, frame: Frame): Dispatched.Super? {
+    internal fun superOf(node: ElixirAst.Call, frame: Frame): Dispatched.Super? {
         (frame.module.dispatches.of(node) as? Dispatched.Super)?.let { return it }
 
         val (kind, name) = (metaValue(node.meta, "super") as? Meta.Value.Tuple)
@@ -1840,6 +1923,15 @@ internal class Evaluation(
             ?: return null
 
         return DefinitionTable.Kind.entries.find { it.name.lowercase() == kind }?.let { Dispatched.Super(it, name) }
+    }
+
+    /** The definition of its own module that [node], in code of [frame] that isn't run, calls by its name, where it is such a call. */
+    fun localOf(node: ElixirAst.Call, frame: Frame): ModuleClauses.Definition? {
+        if (if (frame.source) frame.module.dispatches.of(node) !is Dispatched.Local else node.arguments == null) return null
+
+        val name = (node.callee as? ElixirAst.Literal.Atom)?.name ?: return null
+
+        return frame.module.definitions[NameArity(name, node.arguments?.size ?: 0)]
     }
 
     /** [value], its atoms seen. */
@@ -1939,7 +2031,7 @@ internal class Evaluation(
             if (isUnknown(result)) return unlessRaised(unknownOf(held + result))
 
             val struct = result as? OtpErlangMap ?: decline("a struct whose __struct__/1 isn't a map")
-            val defaults = entries(struct).filter { (key, _) -> key != STRUCT && given.none { equal(it.first, key, true, run.level) } }
+            val defaults = entries(struct).filter { (key, _) -> key != STRUCT && given.none { equal(it.first, key, true) } }
 
             return mapOf(
                 buildList {
@@ -1958,7 +2050,7 @@ internal class Evaluation(
         // `translate_struct/4` checks the struct before it runs the pairs, which the value it doesn't build holds.
         if (!STRUCT_UPDATE_IS_MAP_UPDATE.isSufficient(run.level)) {
             holding(listOf(name, value), pairNodes, frame) { seen(value) }
-            if ((value as? OtpErlangMap)?.get(STRUCT)?.let { equal(it, name, true, run.level) } != true) {
+            if ((value as? OtpErlangMap)?.get(STRUCT)?.let { equal(it, name, true) } != true) {
                 error(tuple(atom("badstruct"), name, value))
             }
         }
@@ -1967,7 +2059,7 @@ internal class Evaluation(
     }
 
     /**
-     * A `cond` of [arrows]. Where a test's value isn't known, its arm may be taken, and so may the rest of the `cond`, the
+     * A `cond` of [arrows]. Where a test's truth isn't known, its arm may be taken, and so may the rest of the `cond`, the
      * later tests' code included, as arms that may not run ([joined]).
      */
     private fun cond(arrows: List<ElixirAst>, frame: Frame, tail: Boolean): OtpErlangObject {
@@ -2004,16 +2096,19 @@ internal class Evaluation(
 
     private fun fn(node: ElixirAst, arrows: List<ElixirAst>, frame: Frame): OtpErlangObject {
         val closed = frame.copy()
-        val arity = clauseHead(arrowParts(arrows.first()).first).first.size
+        val arity = arityOf(arrows)
         // The walk finds a unit's `fn` by its written node.
         val written = innermost(node)
+        val code: ClosureCode = { unseen, functions -> unseen.arrows(arrows, functions, closed) }
 
-        return Closure(arity, { marks(arrows, closed) }, written, run) { values ->
+        return Closure(arity, { marks(arrows, closed) }, written, run, code) { values ->
             run.entered += written
             run.running.addLast(written)
 
             try {
-                clauses(arrows, values, closed, fresh = true, tail = true) ?: noClause(closed, values)
+                run.unfinished.running({ UnseenCode(this).closure(code, values, closed.vars.values) }) {
+                    clauses(arrows, values, closed, fresh = true, tail = true)
+                } ?: noClause(closed, values)
             } finally {
                 run.running.removeLast()
             }
@@ -2021,8 +2116,8 @@ internal class Evaluation(
     }
 
     /**
-     * A `receive` of [options]. The mailbox is known to be empty only while no code the expander doesn't follow may have
-     * run ([Run.mayHaveRunUnfollowed][org.elixir_lang.expander.Run.mayHaveRunUnfollowed]), and then no `do` clause
+     * A `receive` of [options]. Where the mailbox is known to be empty
+     * ([mailboxIsEmpty][org.elixir_lang.expander.Run.mailboxIsEmpty]) no `do` clause
      * matches: its `after` timeout ([receiveTimeout]) runs out, at once or later, to the `after` body in the scope the
      * timeout bound, or raises `timeout_value`. Where the mailbox may hold a message, or there is no `after`, or its
      * timeout is `infinity` or not known, it declines, and any of its bodies may run.
@@ -2042,7 +2137,7 @@ internal class Evaluation(
             val timeout = receiveTimeout(using(ValueUse.READ) { eval(timeoutNode, scope) })
 
             // Read after the timeout, whose own code may run what the expander doesn't follow.
-            if (run.mayHaveRunUnfollowed) decline("receive")
+            if (!run.mailboxIsEmpty()) decline("receive")
             when (timeout) {
                 ReceiveTimeout.AT_ONCE, ReceiveTimeout.LATER -> body to scope
                 ReceiveTimeout.BAD -> error(atom("timeout_value"))
@@ -2246,10 +2341,8 @@ internal class Evaluation(
                 isCall(node, "<-", 2) -> generator(args[0], args[1], frame, held, listed)
             }
 
-            val local = !frame.source || frame.module.dispatches.of(node) is Dispatched.Local
-
             // From debug info `super` is also a default-argument clause's call of its full arity, and isn't followed.
-            val callee = if (local) frame.module.definitions[NameArity(name, args.size)] else null
+            val callee = localOf(node, frame)
             val follows = callee != null && !nativeWritesNothing(frame.module.module, name, args.size) { callee }
 
             if (name == "super" && frame.source || follows) {
@@ -2423,7 +2516,7 @@ internal class Evaluation(
     /**
      * Whether [node] says only where a quoted node was written, so a value that holds it doesn't give the module away.
      */
-    private fun saysWhereQuoted(node: ElixirAst): Boolean = node.meta.saysWhereQuoted
+    internal fun saysWhereQuoted(node: ElixirAst): Boolean = node.meta.saysWhereQuoted
 
     /** Whether [node] is the module [frame] runs in: `__MODULE__`, or its atom. */
     private fun isModule(node: ElixirAst, frame: Frame): Boolean =
@@ -2462,10 +2555,16 @@ internal class Evaluation(
     }
 
     /**
-     * `&` at [amp], a capture of a function: from source, as its expansion dispatched it; from `Dbgi`, `&name/arity` or
+     * The function a capture names: [name] of [arity], [module]'s, or that of the module [receiver] gives as it runs, else
+     * its clause's own module's.
+     */
+    class Captured(val module: String?, val receiver: ElixirAst?, val name: String, val arity: Int)
+
+    /**
+     * What `&` at [amp] captures: from source, as its expansion dispatched it; from `Dbgi`, `&name/arity` or
      * `&Module.name/arity`, the captures `elixir_expand` leaves.
      */
-    private fun capture(amp: ElixirAst.Call, frame: Frame): OtpErlangObject {
+    fun capturedBy(amp: ElixirAst.Call, frame: Frame): Captured {
         val dispatched = if (frame.source) frame.module.dispatches.of(amp) else null
         val captured = amp.arguments!!.single() as? ElixirAst.Call ?: decline("a capture's function")
         val (function, arity) = when {
@@ -2482,7 +2581,7 @@ internal class Evaluation(
 
         val remote = if (frame.source) {
             when (dispatched) {
-                is Dispatched.Remote -> return OtpErlangExternalFun(dispatched.module, dispatched.name, arity)
+                is Dispatched.Remote -> return Captured(dispatched.module, null, dispatched.name, arity)
                 Dispatched.Local, is Dispatched.Super -> false
                 Dispatched.Apply -> true
                 else -> decline("a capture its expansion didn't reach")
@@ -2493,21 +2592,37 @@ internal class Evaluation(
 
         if (remote) {
             val (receiver, name) = (callee as ElixirAst.Call).arguments!!
-            val value = eval(receiver, frame)
-            val module = value as? OtpErlangAtom ?: built(listOf(value)) { decline("a capture's module") }
 
-            return OtpErlangExternalFun(module.atomValue(), (name as? ElixirAst.Literal.Atom)?.name ?: decline("a capture's name"), arity)
+            return Captured(null, receiver, (name as? ElixirAst.Literal.Atom)?.name ?: decline("a capture's name"), arity)
         }
 
         val name = (dispatched as? Dispatched.Super)?.name
             ?: (callee as? ElixirAst.Literal.Atom)?.name
             ?: decline("a capture's name")
+
+        return Captured(null, null, name, arity)
+    }
+
+    /** `&` at [amp], a capture of a function ([capturedBy]). */
+    private fun capture(amp: ElixirAst.Call, frame: Frame): OtpErlangObject {
+        val captured = capturedBy(amp, frame)
+        val name = captured.name
+        val arity = captured.arity
+        val receiver = captured.module ?: captured.receiver?.let {
+            val value = eval(it, frame)
+
+            (value as? OtpErlangAtom ?: built(listOf(value)) { decline("a capture's module") }).atomValue()
+        }
+        if (receiver != null) return OtpErlangExternalFun(receiver, name, arity)
+
         val module = frame.module
         val definition = module.definitions[NameArity(name, arity)]
             ?.takeIf { !it.kind.macro }
             ?: decline("a capture of $name/$arity, which isn't a function of ${module.module}")
 
-        return Closure(arity, { listOf(OtpErlangAtom(module.module)) }, run = run) { values ->
+        val code: ClosureCode = { unseen, functions -> unseen.remote(module.module, name, arity, functions) }
+
+        return Closure(arity, { listOf(OtpErlangAtom(module.module)) }, run = run, code = code) { values ->
             invoked(module, definition, name, values, values.size, guard = false)
         }
     }
@@ -2522,9 +2637,14 @@ internal class Evaluation(
                 if (function.arity == args.size) {
                     // A closure's body makes the call in its tail position, which this runs.
                     val carry = carry(function.run)
+                    val code: UnseenCode.() -> Boolean = { function.code?.let { closure(it, args, function.marks()) } == true }
 
                     calling(args, { Origin.Apply(function, args) }) {
-                        called(tail) { using(ValueUse.READ) { carried(carry) { function.invoke(args) } } }
+                        called(tail, args + function, code = code) {
+                            // What a run sharing nothing with this one leaves undone is that run's to know.
+                            if (carry != null && carry.made.shared !== run.shared) run.unfinished.changing()
+                            using(ValueUse.READ) { carried(carry) { function.invoke(args) } }
+                        }
                     }
                 } else {
                     error(tuple(atom("badarity"), tuple(function, list(args))))
@@ -2535,7 +2655,7 @@ internal class Evaluation(
                 } else {
                     error(tuple(atom("badarity"), tuple(function, list(args))))
                 }
-            is UnknownValue -> calling(args + function, { Origin.Apply(function, args) }) { decline("an unknown value") }
+            is UnknownValue -> calling(args + function, { Origin.Apply(function, args) }) { unread("an unknown value") }
             else -> error(tuple(atom("badfun"), function))
         }
     }
@@ -2544,7 +2664,7 @@ internal class Evaluation(
      * `receiver:function(args)`: a native, else a public function of a module whose clauses can be read. A decline in
      * it [marks] what [args] give it ([calling]). A native's unknown result is [nativeResult]'s. In [tail] position,
      * the call is made, not run ([called]).
-     * In a [guard], a native that may raise on a value not known gives [GuardUnknown] ([givenUnknown]).
+     * In a [guard], a native that may raise on a value not known gives [GuardUnknown] ([unlessRaisedIn]).
      */
     fun remote(
         receiver: OtpErlangObject,
@@ -2576,7 +2696,8 @@ internal class Evaluation(
      * [returnsBooleanCall]), an integer not known where it returns only integers ([Natives.returnsInteger]), and else
      * came from a module being compiled where an argument it may return ([Natives.returnable]) gives one. In a [guard],
      * given a value a guard's call that may have raised gave ([GuardUnknown]), at any depth, it may fail as that one
-     * did, as every call a guard can make is a native or one of Kernel's guard functions over one.
+     * did, as every call a guard can make is a native or one of Kernel's guard functions over one. Where it declines and
+     * may have run nothing that changes anything, it gives what it may return ([unfinished]).
      */
     private fun nativeResult(
         module: String,
@@ -2588,21 +2709,45 @@ internal class Evaluation(
     ): RowResult {
         if (guard && anyHeld(args) { it === GuardUnknown }) return Answered(GuardUnknown)
 
-        return when (val result = native(module, function, args, marks, tail, guard)) {
-            is Answered ->
-                if (result.value !== Unknown) {
-                    run.marks.answered(result.value, args).let { if (it === result.value) result else Answered(it) }
-                } else {
-                    Answered(
-                        when {
-                            natives.returnsInteger(module, function, args.size) -> UnknownInteger
-                            returnsBooleanCall(module, function, args.size, run.level) -> UnknownBoolean
-                            else -> unknownOf(natives.returnable(module, function, args))
-                        },
-                    )
-                }
-            RunsClauses -> result
+        val returnable = { natives.returnable(module, function, args) }
+        val unknown = { other: () -> UnknownValue ->
+            when {
+                natives.returnsInteger(module, function, args.size) -> UnknownInteger
+                returnsBooleanCall(module, function, args.size, run.level) -> UnknownBoolean
+                // A function of any module, which may write.
+                natives.makesAFunction(module, function, args.size) -> ModuleUnknown
+                else -> other()
+            }
         }
+        val answer = {
+            when (val result = native(module, function, args, marks, tail, guard)) {
+                is Answered ->
+                    if (result.value !== Unknown) {
+                        run.marks.answered(result.value, args).let { if (it === result.value) result else Answered(it) }
+                    } else {
+                        Answered(unknown { unknownOf(returnable()) })
+                    }
+                RunsClauses -> result
+            }
+        }
+
+        // It gives nothing on them, or declines on what isn't known in a raise.
+        if (natives.neverReturns(module, function, args.size) || natives.alwaysRaises(module, function, args)) return answer()
+
+        val unseen by lazy(LazyThreadSafetyMode.NONE) { UnseenCode(this) }
+
+        return unfinished(
+            args,
+            { natives.readsTheConfig(module, function) || natives.runsAFunction(module, function, args) },
+            { unseen.native(module, function, args) },
+            {
+                // It is given up only once [unseen] has read it. Only a function it is given is code that isn't its row's.
+                val givenUp = { unseen.mayGive(returnable(), runsNone = !holdsAFunction(args)) { true } ?: ModuleUnknown }
+
+                Answered(unlessRaisedIn(guard) { unknown(givenUp) })
+            },
+            answer,
+        )
     }
 
     /**
@@ -2615,7 +2760,7 @@ internal class Evaluation(
         marks: Boolean,
         crossinline callee: () -> Origin?,
     ) {
-        if (isUnknown(receiver)) entered++
+        if (isUnknown(receiver)) run.unfinished.changing()
 
         // As `calling` does, but `args + receiver` is built only where the receiver declines.
         if (marks) marking(callee, { calledGave(it, args + receiver) }) { seen(receiver) } else seen(receiver)
@@ -2623,8 +2768,7 @@ internal class Evaluation(
 
     /**
      * [module]`.`[function]`(`[args]`)` where it is a native, else [RunsClauses]. Given a struct whose implementation
-     * it may call ([givenAStruct]), it may call code. Where it declines on a value not known, having called no code
-     * ([entered]) and been given no struct, it may give what [givenUnknown] says. Where it declines, what it didn't
+     * it may call ([givenAStruct]), it may call code. Where it declines, what it didn't
      * return may hold the arguments it can return ([Natives.returnable]), and where it [marks] what it is given, it may
      * have written what those it runs give it ([Natives.runs]) and the module it writes ([Natives.writes]). A write whose
      * effect the walk applies declines, as its row applies it.
@@ -2647,37 +2791,18 @@ internal class Evaluation(
                 run.unjoined("$module:$function/${args.size} writes a module")
             }
 
-            val struct = natives.dispatches(module, function, args.size)?.let { givenAStruct(it, args, marks) { null } } == true
-            val before = entered
+            val dispatch = natives.dispatches(module, function, args.size)
+            val struct = dispatch?.let { givenAStruct(it, args, marks) { null } } == true
 
-            if (!struct) overPossible(module, function, args, guard)?.let { return@marking Answered(it) }
-
-            try {
-                natives.call(module, function, args, tail)
-            } catch (declined: Declined) {
-                // Past a struct, it may have declined on the implementation it calls.
-                if (entered != before || struct) throw declined
-
-                Answered(givenUnknown(module, function, args, guard) ?: throw declined)
+            if (!struct) {
+                // `concat/2` enumerates its second argument after the first, whose code may have written.
+                if (dispatch?.code == StructCode.Enumerable) enumerated(args[dispatch.arguments.first()])
+                overPossible(module, function, args, guard)?.let { return@marking Answered(it) }
             }
+            if (natives.changes(module, function, args.size)) run.unfinished.changing()
+
+            natives.call(module, function, args, tail)
         }
-
-    /**
-     * What the native [module]`.`[function] gives where it declined on [args] that hold a value not known: Elixir gives
-     * a value not known, which [nativeResult] builds from those it may return, or raises, which is taken not to happen
-     * ([unlessRaised]). A function given it directly isn't run, and a call of what it gives, which may be that function,
-     * declines. `null`, as it declines, where the native may write or not return ([mayWriteOrNotReturn]), or is given a
-     * function inside another argument, which it may run. The native is taken to have declined on the value not known:
-     * where it declined on another known shape Elixir always raises on, what follows reads as if the raise may not
-     * happen. In a [guard], a raise fails the guard, so it gives [GuardUnknown] ([unlessRaisedIn]).
-     */
-    private fun givenUnknown(module: String, function: String, args: List<OtpErlangObject>, guard: Boolean): OtpErlangObject? {
-        if (mayWriteOrNotReturn(module, function, args)) return null
-        if (!anyHeld(args, visit = ::isUnknown)) return null
-        if (holdsAFunction(args.filterNot(::isFunction))) return null
-
-        return unlessRaisedIn(guard) { Unknown }
-    }
 
     /**
      * What code that may have raised, a call or a binary's build, gives, where it may not have given [value]: outside a
@@ -2687,18 +2812,18 @@ internal class Evaluation(
         if (guard) GuardUnknown else unlessRaised(value())
 
     /**
-     * Whether the native [module]`.`[function], given [args], may write what the run holds ([Natives.writesTheRun]),
+     * Whether the native [module]`.`[function], given [args], may change what later code reads ([Natives.changes]),
      * may run a function they name, which may write ([Natives.runsAFunction], as `inspect/2` may on options not known),
      * never returns ([Natives.neverReturns]) or always raises on them ([Natives.alwaysRaises]).
      */
     private fun mayWriteOrNotReturn(module: String, function: String, args: List<OtpErlangObject>): Boolean =
-        natives.writesTheRun(module, function, args.size) || natives.runsAFunction(module, function, args) ||
+        natives.changes(module, function, args.size) || natives.runsAFunction(module, function, args) ||
             natives.neverReturns(module, function, args.size) || natives.alwaysRaises(module, function, args)
 
     /**
      * Whether the native [dispatch] describes is given a struct in [args], or a term that may be of a type whose
      * protocol Elixir doesn't implement ([Natives.unimplementedTypes]), whose module's code it may call
-     * ([Natives.runsCodeOf]). That code may write, and where the struct isn't known, or the native doesn't run the code
+     * ([Natives.mayRunCodeOf]). That code may write, and where the struct isn't known, or the native doesn't run the code
      * itself ([StructCode.Protocol]), the native declines as a call of it would ([received]), of [callee].
      */
     private fun givenAStruct(
@@ -2712,12 +2837,10 @@ internal class Evaluation(
         val visit = { term: OtpErlangObject ->
             val struct = (term as? OtpErlangMap)?.get(STRUCT)
 
-            unknownStruct(term, struct)?.let { received(it, args, marks, callee) }
+            unknownStruct(code, term, struct)?.let { received(it, args, marks, callee) }
 
-            val modules = (struct as? OtpErlangAtom)?.atomValue()?.let(::listOf) ?: natives.unimplementedTypes(code, term)
-
-            for (module in modules) {
-                if (runs.getOrPut(module) { natives.runsCodeOf(code, module) } && code is StructCode.Protocol) {
+            for (module in modulesAsked(code, term, struct)) {
+                if (runs.getOrPut(module) { natives.mayRunCodeOf(code, module) } && code is StructCode.Protocol) {
                     val refuse = { decline("${code.protocol} of %s", term) }
 
                     if (marks) calling(args, { null }, refuse) else refuse()
@@ -2726,20 +2849,65 @@ internal class Evaluation(
             false
         }
 
-        for (index in dispatch.arguments) {
-            if (dispatch.nested) anyHeld(listOf(args[index]), visit = visit) else visit(args[index])
-        }
+        anyDispatched(dispatch, args, visit)
 
         // Whether it may run any module's code; a protocol's has declined above.
         return true in runs.values
     }
 
     /**
-     * What names [term]'s struct where that isn't known: [term] itself where it may be a struct of a module being
-     * compiled, its [struct], a map's `__struct__`, where that isn't known; else `null`.
+     * Raises what Elixir does on enumerating [value], where it isn't known and is of a type Elixir doesn't implement
+     * `Enumerable` for. Asked where [givenAStruct] finds that the project doesn't either.
      */
-    private fun unknownStruct(term: OtpErlangObject, struct: OtpErlangObject?): OtpErlangObject? =
-        if (fromCompiling(term)) term else struct?.takeIf(::isUnknown)
+    private fun enumerated(value: OtpErlangObject) {
+        if (isUnknown(value) && !mayBeOf(value, *StructCode.Enumerable.implemented)) natives.undefinedProtocol("Enumerable", value)
+    }
+
+    /** Whether [visit] gives `true` for a term of [args] whose struct's code the native [dispatch] describes calls. */
+    private inline fun anyDispatched(dispatch: StructDispatch, args: List<OtpErlangObject>, visit: (OtpErlangObject) -> Boolean): Boolean =
+        dispatch.arguments.map(args::get).let { terms -> if (dispatch.nested) anyHeld(terms, visit = visit) else terms.any(visit) }
+
+    /** As [givenAStruct], without declining: whether the native may run code of a struct's module, or a type's, for [args]. */
+    internal fun mayRunAStructsCode(dispatch: StructDispatch, args: List<OtpErlangObject>): Boolean {
+        val code = dispatch.code
+
+        return anyDispatched(dispatch, args) { term ->
+            val struct = (term as? OtpErlangMap)?.get(STRUCT)
+
+            unknownStruct(code, term, struct) != null || modulesAsked(code, term, struct).any { natives.mayRunCodeOf(code, it) }
+        }
+    }
+
+    /** The modules a native looks for [code] by, for [term]: its known [struct]'s, else the types it may be of. */
+    private fun modulesAsked(code: StructCode, term: OtpErlangObject, struct: OtpErlangObject?): Iterable<String> =
+        (struct as? OtpErlangAtom)?.let { listOf(it.atomValue()) } ?: natives.unimplementedTypes(code, term)
+
+    /**
+     * What names [term]'s struct where that isn't known: [term] itself where it may be, or hold, a struct whose module's
+     * [code] would run, its [struct], a map's `__struct__`, where that isn't known; else `null`. That a value not known
+     * is no such struct is an answer in part.
+     */
+    private fun unknownStruct(code: StructCode, term: OtpErlangObject, struct: OtpErlangObject?): OtpErlangObject? =
+        if (fromCompiling(term) && (mayBeAStruct(code, term) || !run.shared.inPart.tryAnswer())) {
+            term
+        } else {
+            struct?.takeIf(::isUnknown)
+        }
+
+    /**
+     * Whether [term], a value not known, may be a struct whose module's [code] would run ([StructsHeld]), which a
+     * function it holds may build.
+     */
+    private fun mayBeAStruct(code: StructCode, term: OtpErlangObject): Boolean =
+        StructsHeld(this).apply { add(listOf(term)) { true } }.mayRun(code)
+
+    /** Whether enumerating [term], known, may run code that changes something: a struct's implementation, or a function. */
+    fun mayChangeEnumerated(term: OtpErlangObject): Boolean =
+        if (isFunction(term)) {
+            natives.enumerates(natives.arity(term)) && !UnseenCode(this).function(term)
+        } else {
+            mayRunAStructsCode(ENUMERABLE, listOf(term))
+        }
 
     /** [declined], escaping the native [module]`.`[function]`(`[args]`)`, holding and giving what [native] says. */
     private fun nativeGave(declined: Declined, module: String, function: String, args: List<OtpErlangObject>, marks: Boolean): Declined {
@@ -2761,7 +2929,13 @@ internal class Evaluation(
      * module, as no native answers it.
      */
     private fun noClauses(module: String, function: String, arity: Int): Nothing =
-        decline(if (module in Natives.ROW_MODULES) "$module:$function/$arity isn't a native" else "$module.$function/$arity's clauses aren't known")
+        unread(if (module in Natives.ROW_MODULES) "$module:$function/$arity isn't a native" else "$module.$function/$arity's clauses aren't known")
+
+    /** Declines a call for [reason], of [terms]: code that can't be read, which may change anything. */
+    private fun unread(reason: String, vararg terms: OtpErlangObject): Nothing {
+        run.unfinished.changing()
+        decline(reason, *terms)
+    }
 
     /**
      * [module]`.`[function]`(`[args]`)`, from its clauses: what Elixir runs where it isn't a native; from a [guard], as
@@ -2779,7 +2953,7 @@ internal class Evaluation(
         val definition = clauses?.definitions[nameArity]
 
         if (nativeOnly(module) { definition }) noClauses(module, function, args.size)
-        if (clauses == null) decline("no clauses of $module")
+        if (clauses == null) unread("no clauses of $module")
 
         when (definition?.kind) {
             DefinitionTable.Kind.DEF -> return invoke(clauses, definition, function, args, tail = tail, guard = guard)
@@ -2789,8 +2963,8 @@ internal class Evaluation(
 
         when (val exports = run.exports.of(module)) {
             is ModuleExports.Present ->
-                if (nameArity in exports.exported) decline("$module exports $function/${args.size}, whose clauses aren't read")
-            ModuleExports.Absent, ModuleExports.Unreadable -> decline("$module's exports aren't known")
+                if (nameArity in exports.exported) unread("$module exports $function/${args.size}, whose clauses aren't read")
+            ModuleExports.Absent, ModuleExports.Unreadable -> unread("$module's exports aren't known")
         }
 
         error(atom("undef"), frame(module, function, list(args)))
@@ -2830,6 +3004,10 @@ internal class Evaluation(
      */
     private inline fun <T> calling(args: List<OtpErlangObject>, crossinline callee: () -> Origin?, call: () -> T): T =
         marking(callee, { calledGave(it, args) }, call)
+
+    /** What [code], run in the env of [module], gives: a decline in it may have written that module. */
+    internal fun <T> runningIn(module: String?, code: () -> T): T =
+        if (module == null) code() else calling(listOf(atom(module)), { null }, code)
 
     /**
      * [call]'s value, where a decline in it escaped [callee] ([Declined.from]) and makes the marks [gives] makes: where
@@ -2877,22 +3055,67 @@ internal class Evaluation(
         val armsTail = tail && after == null
 
         try {
-            val rescueClauses = optionOrNull(options, "rescue")?.let(::arrows).orEmpty()
-            val catchClauses = optionOrNull(options, "catch")?.let(::arrows).orEmpty()
+            val rescueClauses = clausesAt(options, "rescue")
+            val catchClauses = clausesAt(options, "catch")
             val rescues = rescueClauses + catchClauses
             val elses = optionOrNull(options, "else")?.let(::arrows)
             // Where the body declines, it may have raised, thrown or exited, or not.
             val branches = rescues + elses.orEmpty()
             val catches = rescues.isNotEmpty()
+            val assumed = run.assumptions.mark()
+            val ran = run.unfinished.mark()
+            // What each clause may have given, where the body was taken not to make a raise one may take.
+            var caught = emptyList<OtpErlangObject>()
+            val mayHaveCaught = { run.shared.inPart.mayHaveCaught(caught) }
+            // What the `try` changed stands, though Elixir may have made the raise before it.
+            val minded = {
+                if (ran.changedSince() && mayHaveCaught()) unread("a `try` that changed something, and whose clauses may have run")
+            }
+            // A raise that leaves the `try`, which a clause may have kept from being made.
+            val leaves = { raise: RuntimeException ->
+                minded()
+                if (mayHaveCaught()) decline("a raise after one the `try` may have caught") else throw raise
+            }
+            val bodyEnded = {
+                if (catches && assumed.raiseSince()) {
+                    caught = unlessCaught(rescueClauses, catchClauses, frame)
+                    minded()
+                }
+            }
+            // The `else`, or the clause that takes a raise.
+            val arm = { ends: () -> OtpErlangObject ->
+                try {
+                    ends()
+                } catch (thrown: Thrown) {
+                    leaves(thrown)
+                } catch (raising: Passing) {
+                    raising.unlessDeclined { leaves(raising) }
+                }.also { minded() }
+            }
+            // A value known is what Elixir gives where it makes no raise, unless it may rest on an answer given in part.
+            val orCaught = { value: OtpErlangObject ->
+                when {
+                    // `mayHaveCaught` is asked only where what a clause gives is left out by it.
+                    caught.all { sameKnownTerm(it, value) } -> value
+                    !anyHeld(listOf(value), visit = ::isUnknown) && !mayHaveCaught() -> value
+                    else -> joinOf(caught + value, integers = true)
+                }
+            }
             val value = try {
                 selecting(branches, heads(branches), emptyList(), frame) {
                     if (catches) run.catching++
 
                     try {
                         // The `try` reads its body's value, and a `rescue` or `catch` clause's, whatever reads its own.
-                        using(ValueUse.READ) { eval(doOption(options), frame.copy()) }
+                        using(ValueUse.READ) { eval(doOption(options), frame.copy()) }.also { bodyEnded() }
+                    } catch (thrown: Thrown) {
+                        bodyEnded()
+                        throw thrown
                     } catch (raising: Passing) {
-                        if (!catches || raising.raise.known) throw raising
+                        if (!catches || raising.raise.known) {
+                            raising.unlessDeclined { bodyEnded() }
+                            throw raising
+                        }
                         // A clause may take the raise, which the walk can't give it, and the code after the `try` runs on.
                         raising.caught()
                         throw Declined("a raise the walk follows, which a `try` may catch").apply {
@@ -2903,22 +3126,21 @@ internal class Evaluation(
                     }
                 }
             } catch (thrown: Thrown) {
-                val (body, scope) = taking(thrown, rescueClauses, catchClauses, frame) ?: throw thrown
+                val (body, scope) = taking(thrown, rescueClauses, catchClauses, frame)
+                    ?: leaves(thrown)
 
-                return using(ValueUse.READ) { eval(body, scope, armsTail) }
+                return orCaught(arm { using(ValueUse.READ) { eval(body, scope, armsTail && caught.isEmpty()) } })
             } catch (raising: Passing) {
                 if (!catches) throw raising
 
-                val (body, scope) = try {
+                val (body, scope) = raising.unlessDeclined {
                     taking(thrownOf(raising.raise) ?: throw raising, rescueClauses, catchClauses, frame)
-                } catch (declined: Declined) {
-                    raising.caught()
-                    throw declined
-                } ?: throw raising
+                        ?: leaves(raising)
+                }
 
                 raising.caught()
 
-                val value = using(ValueUse.READ) { eval(body, scope, armsTail) }
+                val value = orCaught(arm { using(ValueUse.READ) { eval(body, scope, armsTail && caught.isEmpty()) } })
 
                 // An `after` it passed declined, so what ran there isn't known.
                 raising.declined?.let { after ->
@@ -2933,7 +3155,11 @@ internal class Evaluation(
                 throw body
             }
 
-            return elses?.let { clauses(it, listOf(value), frame, tail = armsTail) ?: error(tuple(atom("try_clause"), value)) } ?: value
+            return orCaught(
+                elses?.let {
+                    arm { clauses(it, listOf(value), frame, tail = armsTail && caught.isEmpty()) ?: error(tuple(atom("try_clause"), value)) }
+                } ?: value,
+            )
         } catch (body: Declined) {
             run.declinedCodeRan()
             escaped = body
@@ -2968,6 +3194,24 @@ internal class Evaluation(
                 }
             }
         }
+    }
+
+    /**
+     * Declines where a `try`'s [rescueClauses], or one of its [catchClauses] that can match, may change anything: they run
+     * where Elixir makes the raise its body was taken not to. Gives what each that returns may give.
+     */
+    private fun unlessCaught(rescueClauses: List<ElixirAst>, catchClauses: List<ElixirAst>, frame: Frame): List<OtpErlangObject> {
+        val catching = catchClauses.filter { arrow ->
+            val (patterns, guards) = clauseHead(arrowParts(arrow).first)
+
+            mayMatch(patterns, guards, Unknown, frame.copy()) != null
+        }
+
+        UnseenCode(this).mayGive(frame.vars.values) { taking(rescueClauses, catching, frame) }?.let { value ->
+            return (rescueClauses + catching).mapNotNull { arrow -> gives(arrow, frame, value) }
+        }
+
+        unread("a `try` whose clauses may have run")
     }
 
     /**
@@ -3078,7 +3322,7 @@ internal class Evaluation(
             seen(reason)
 
             val elixir = aliases.any { alias ->
-                reason is OtpErlangMap && reason.get(STRUCT)?.let { equal(it, atom(alias), false, run.level) } == true &&
+                reason is OtpErlangMap && reason.get(STRUCT)?.let { equal(it, atom(alias), false) } == true &&
                     isException(reason)
             }
             val erlang = aliases.filter { erlangGuard(it) != null }
@@ -3236,13 +3480,10 @@ internal class Evaluation(
                     acc = started
                     return@Comprehended false
                 }
-                acc = when {
-                    holdsAlready(before, acc) -> before
-                    // A pass that moves it on from where the last one moved it may build on it without end, as a body
-                    // building a container around it, or a function, does.
-                    before === movedTo -> ModuleUnknown
-                    else -> joinedUnknown(listOf(before, acc))
-                }
+                val joined = if (holdsAlready(before, acc)) before else joinedUnknown(listOf(before, acc))
+                // A pass that moves it on from where the last one moved it may build on it without end, as a body
+                // building a container around it, or a function, does.
+                acc = if (joined !== before && before === movedTo) ModuleUnknown else joined
                 (acc !== before).also { if (it) movedTo = acc }
             }
 
@@ -3280,7 +3521,7 @@ internal class Evaluation(
             comprehend(qualifiers, 0, start, comprehended) { scope ->
                 val value = using(bodyUse) { eval(body, scope) }
 
-                if (!uniq || values.none { ProgressManager.checkCanceled(); equal(it, value, true, run.level) }) {
+                if (!uniq || values.none { ProgressManager.checkCanceled(); equal(it, value, true) }) {
                     collection.take(value)
                     values += value
                 }
@@ -3321,6 +3562,9 @@ internal class Evaluation(
         COLLECTABLE,
     }
 
+    /** Whether a `for` of [options] collects through a `Collectable` implementation. */
+    internal fun collects(options: ElixirAst): Boolean = intoFormOf(optionOrNull(options, "into")) == IntoForm.COLLECTABLE
+
     private fun intoFormOf(form: ElixirAst?): IntoForm =
         when {
             form == null || form is ElixirAst.ListNode && form.elements.isEmpty() -> IntoForm.LIST
@@ -3351,7 +3595,10 @@ internal class Evaluation(
                 is OtpErlangBinary if into.size() == 0 ->
                     Collection({ if (seen(it) !is OtpErlangBitstr) decline("for into a binary: %s", it) }, bits::concat, unknown = ::unknownBinaryOf)
                 // `Collectable.into/1` is given it.
-                else -> calling(listOf(into!!), { null }) { decline("for into: %s", into) }
+                else -> {
+                    if (mayRunAStructsCode(COLLECTABLE, listOf(into!!))) run.unfinished.changing()
+                    calling(listOf(into), { null }) { decline("for into: %s", into) }
+                }
             }
         }
     }
@@ -3486,8 +3733,9 @@ internal class Evaluation(
                 // The generator calls its `Enumerable` implementation, which may be a module being compiled's or the project's.
                 comprehended.qualifying(rest, heads, listOf(value), frame) {
                     if (givenAStruct(ENUMERABLE, listOf(value), marks = true) { Origin.Enumerable(value) }) {
-                        decline("Enumerable of %s", value)
+                        unread("Enumerable of %s", value)
                     }
+                    enumerated(value)
                 }
 
                 assume()
@@ -3524,7 +3772,7 @@ internal class Evaluation(
             val heads = segments + comprehended.patterns
             val value = comprehended.qualifying(rest, heads, emptyList(), frame) { using(ValueUse.READ) { eval(bitstring, frame) } }
 
-            if (isUnknown(value)) {
+            if (isUnknown(value) && mayBeOf(value, UnknownBinary)) {
                 // A bitstring generator takes any binary, which segments that match none skip.
                 if (value !== UnknownBinary) assume()
 
@@ -3537,7 +3785,7 @@ internal class Evaluation(
                 }
             }
         } else {
-            // A filter tests truthiness, so a value not known may keep the element, and raises on none.
+            // A filter tests truthiness, so it raises on no value.
             val keep = comprehended.qualifying(rest, comprehended.patterns, emptyList(), frame) {
                 val value = using(ValueUse.READ) { eval(qualifier, frame) }
 
@@ -3832,8 +4080,8 @@ internal class Evaluation(
      * that may not run ([Run.mayNotRun]), and their values and the states they end in join ([joinOf]); the states join
      * as [Run.joinedState] says. An arm that only raises isn't run. Where every arm raises, they raise the one raise they
      * are ([joinedRaise]), else a value not known. Where an arm raises, that raise is taken not to happen ([assume]);
-     * where one declines, every arm was given what it holds. Past the [ARM_BUDGET] ([Run.takeArm]), or nested past the
-     * thread's stack, the arms decline at the outermost.
+     * where one declines, every arm was given what it holds. Nested past the thread's stack, the arms decline at the
+     * outermost.
      */
     private fun joined(arms: List<MaybeArm>, skipped: OtpErlangObject? = null): OtpErlangObject {
         val before = run.state()
@@ -3904,8 +4152,9 @@ internal class Evaluation(
     /** Whether [declined] leaves nothing a pass-over would drop: it neither stops nor ended, and was given no module. */
     private fun passable(declined: Declined) = !declined.stops && !declined.ended && declined.given.none
 
-    /** The module and function [call] runs, where it is a remote call of a module its code names. */
+    /** The module and function [call] runs, where it is a remote call of a module its code names: a capture runs none. */
     fun remoteOf(call: ElixirAst.Call, frame: Frame): Pair<String, String>? {
+        if (isCall(call, "&", 1)) return null
         if (frame.source) return (frame.module.dispatches.of(call) as? Dispatched.Remote)?.let { it.module to it.name }
 
         val callee = call.callee as? ElixirAst.Call ?: return null
@@ -3957,13 +4206,13 @@ internal class Evaluation(
             val bound = pending.vars[binding] ?: frame.vars[binding]?.takeUnless { pending.fresh }
                 ?: return true.also { pending.vars[binding] = value }
 
-            return equal(bound, value, true, run.level)
+            return equal(bound, value, true)
         }
         if (isUnknown(value) && !mayMatchUnknown(pattern, value) { if (pending.fresh) frame.boundAfresh(listOf(pattern), value) else frame }) return false
         seen(value)
 
         return when (pattern) {
-            is ElixirAst.Literal, is ElixirAst.Alias, is ElixirAst.Value -> equal(eval(pattern, frame), value, true, run.level)
+            is ElixirAst.Literal, is ElixirAst.Alias, is ElixirAst.Value -> equal(eval(pattern, frame), value, true)
             is ElixirAst.Tuple -> matchTuple(pattern.elements, value, frame, pending)
             is ElixirAst.ListNode -> matchList(pattern.elements, value, frame, pending)
             is ElixirAst.Call -> matchCall(pattern, value, frame, pending)
@@ -4038,7 +4287,7 @@ internal class Evaluation(
         val args = pattern.arguments ?: decline("a pattern call")
 
         return when ((pattern.callee as? ElixirAst.Literal.Atom)?.name) {
-            "^" -> equal(pinnedValue(pattern, frame), value, true, run.level)
+            "^" -> equal(pinnedValue(pattern, frame), value, true)
             "=" -> allMatch(args.size) { match(args[it], value, frame, pending) }
             "{}" -> matchTuple(args, value, frame, pending)
             "%{}" -> matchMap(args, value, frame, pending)
@@ -4048,9 +4297,7 @@ internal class Evaluation(
 
                 allMatch(2) {
                     if (it == 0) {
-                        val module = seen(struct)
-
-                        module is OtpErlangAtom && match(name, module, frame, pending)
+                        (!isUnknown(struct) || mayBeOf(struct, TRUE)) && seen(struct) is OtpErlangAtom && match(name, struct, frame, pending)
                     } else {
                         matchMap((fields as? ElixirAst.Call)?.arguments ?: decline("a struct pattern's fields"), value, frame, pending)
                     }
@@ -4078,7 +4325,7 @@ internal class Evaluation(
         return allMatch(pairs.size) { index ->
             val (key, valuePattern) = (pairs[index] as? ElixirAst.Tuple)?.elements?.takeIf { it.size == 2 } ?: decline("a map pattern pair")
             val keyValue = if (isCall(key, "^", 1)) pinnedValue(key as ElixirAst.Call, frame) else eval(key, frame)
-            val found = valueAt(map, keyValue, run.level)
+            val found = if (isUnknown(keyValue) && !mayBeOf(keyValue, *map.keys())) null else valueAt(map, keyValue, run.level)
 
             found != null && match(valuePattern, found, frame, pending)
         }
@@ -4089,9 +4336,7 @@ internal class Evaluation(
         guards.isEmpty() || guards.any { guard ->
             val value = guardValue(guard, frame) ?: FALSE
 
-            seen(value)
-
-            value == TRUE
+            (!isUnknown(value) || mayBeOf(value, TRUE)) && seen(value) == TRUE
         }
 
     /**
@@ -4110,38 +4355,27 @@ internal class Evaluation(
         }
 
     /**
-     * Whether [pattern] may match [value], not known or holding what isn't, in the [frame] it gives: not where its terms
-     * are of another kind than the value's ([kindOf]) or none of those it may be ([possibleValues]), nor where a
-     * bitstring it holds can match none ([Bits.mayMatchUnknown]).
+     * Whether [pattern] may match [value], not known or holding what isn't, in the [frame] it gives: not where it is of
+     * another type ([mayBe]), nor where a bitstring it holds can match none ([Bits.mayMatchUnknown]).
      */
     private fun mayMatchUnknown(pattern: ElixirAst, value: OtpErlangObject, frame: () -> Frame): Boolean {
-        val kind = kindOf(value)
-
-        fun mayBeOf(patternKind: TermKind?) = kind == null || patternKind == null || kind == patternKind
-        fun mayEqual(term: OtpErlangObject): Boolean {
-            val values = possibleValues(value).takeUnless { isUnknown(term) } ?: return mayBeOf(kindOf(term))
-
-            return values.any { orOnDecline(true) { equal(term, it, true, run.level) } }
-        }
-        fun partsMayMatch(parts: List<ElixirAst>) = parts.all { mayMatchUnknown(it, Unknown, frame) }
+        val parts = { nodes: List<ElixirAst> -> nodes.all { mayMatchUnknown(it, Unknown, frame) } }
+        val mayBeOf = { term: OtpErlangObject -> mayBeOf(value, term) }
 
         return when (pattern) {
-            is ElixirAst.Literal, is ElixirAst.Alias, is ElixirAst.Value -> kind == null || mayEqual(eval(pattern, frame()))
-            is ElixirAst.Tuple -> mayBeOf(TermKind.TUPLE) && partsMayMatch(pattern.elements)
-            is ElixirAst.ListNode -> mayBeOf(TermKind.LIST) && partsMayMatch(pattern.elements)
-            is ElixirAst.Call -> {
-                val args = pattern.arguments.orEmpty()
-
+            is ElixirAst.Literal, is ElixirAst.Alias, is ElixirAst.Value -> mayBeOf(eval(pattern, frame()))
+            is ElixirAst.Tuple -> mayBeOf(tuple()) && parts(pattern.elements)
+            is ElixirAst.ListNode -> mayBeOf(EMPTY) && parts(pattern.elements)
+            is ElixirAst.Call ->
                 when ((pattern.callee as? ElixirAst.Literal.Atom)?.name) {
-                    "<<>>" -> mayBeOf(TermKind.BITSTRING) && bits.mayMatchUnknown(args, frame())
-                    "=" -> args.all { mayMatchUnknown(it, value, frame) }
-                    "{}" -> mayBeOf(TermKind.TUPLE) && partsMayMatch(args)
-                    "%{}", "%" -> mayBeOf(TermKind.MAP) && partsMayMatch(args)
-                    "|" -> partsMayMatch(args)
-                    "^" -> kind == null || mayEqual(orOnDecline(Unknown) { pinnedValue(pattern, frame()) })
+                    "<<>>" -> mayBeOf(UnknownBinary) && bits.mayMatchUnknown(pattern.arguments.orEmpty(), frame())
+                    "=" -> pattern.arguments.orEmpty().all { mayMatchUnknown(it, value, frame) }
+                    "{}" -> mayBeOf(tuple()) && parts(pattern.arguments.orEmpty())
+                    "%{}", "%" -> mayBeOf(OtpErlangMap()) && parts(pattern.arguments.orEmpty())
+                    "^" -> mayBeOf(orOnDecline(Unknown) { pinnedValue(pattern, frame()) })
+                    "|" -> parts(pattern.arguments.orEmpty())
                     else -> true
                 }
-            }
             else -> true
         }
     }
@@ -4176,7 +4410,7 @@ internal class Evaluation(
                 // A guard after one not known runs only where that one gave `false`.
                 value == TRUE -> return Keep.YES
                 value == FALSE -> {}
-                isUnknown(value) -> {
+                isUnknown(value) && mayBeOf(value, TRUE) -> {
                     if (mayBeOtherThanBoolean(value)) assume()
                     maybe = true
                 }
@@ -4195,8 +4429,35 @@ internal class Evaluation(
         }
     }
 
+    /** What [arrow], a `rescue` or `catch` clause in [frame], gives: the literal it ends in, `null` where it never returns, else [other]. */
+    private fun gives(arrow: ElixirAst, frame: Frame, other: UnknownValue): OtpErlangObject? {
+        val (head, body) = arrowParts(arrow)
+        val last = lastStatement(body)
+        if (last is ElixirAst.Literal) return eval(last, frame.copy())
+        if (onlyRaises(last, frame)) return null
+
+        val (module, function) = remoteOf(last as? ElixirAst.Call ?: return other, frame) ?: return other
+        val args = last.arguments.orEmpty()
+        val raises =
+            natives.raisesAgain(module, function, args.size) && isVariableNamed(args[2], "__STACKTRACE__") && isKind(args[0], head, frame)
+
+        return other.takeUnless { raises }
+    }
+
+    /** Whether [node] is a class `erlang:raise/3` takes: a literal one, or the kind a `catch` clause's [head] binds. */
+    private fun isKind(node: ElixirAst, head: List<ElixirAst>, frame: Frame): Boolean {
+        if (node is ElixirAst.Literal.Atom) return node.name in Natives.CLASSES
+
+        val kind = clauseHead(head).first.takeIf { it.size == 2 }?.first() ?: return false
+
+        return isVariable(node) && isVariable(kind) && frame.binding(node)?.let { it == frame.binding(kind) } == true
+    }
+
     /** The value of `do:` in the keyword list [keywords]. */
     private fun doOption(keywords: ElixirAst): ElixirAst = optionOrNull(keywords, "do") ?: decline("no do:")
+
+    /** The clauses of a `try`'s [options] at [key], none where it has no such option. */
+    internal fun clausesAt(options: ElixirAst, key: String): List<ElixirAst> = optionOrNull(options, key)?.let(::arrows).orEmpty()
 
     private fun optionOrNull(keywords: ElixirAst, key: String): ElixirAst? =
         (keywords as? ElixirAst.ListNode ?: decline("options that aren't a keyword list"))
@@ -4206,20 +4467,23 @@ internal class Evaluation(
         (value as? ElixirAst.ListNode)?.elements ?: decline("clauses that aren't a list")
 
     /** The head's patterns and the body of the `->` [arrow]. */
-    private fun arrowParts(arrow: ElixirAst): Pair<List<ElixirAst>, ElixirAst> {
+    internal fun arrowParts(arrow: ElixirAst): Pair<List<ElixirAst>, ElixirAst> {
         val (head, body) = (arrow as? ElixirAst.Call)?.takeIf { isCall(it, "->", 2) }?.arguments ?: decline("a clause that isn't ->")
 
         return ((head as? ElixirAst.ListNode)?.elements ?: decline("a clause head that isn't a list")) to body
     }
 
     /** [head]'s patterns and guards, as `elixir_utils:extract_splat_guards/1` reads them. */
-    private fun clauseHead(head: List<ElixirAst>): Pair<List<ElixirAst>, List<ElixirAst>> {
+    internal fun clauseHead(head: List<ElixirAst>): Pair<List<ElixirAst>, List<ElixirAst>> {
         val splat = head.singleOrNull()?.let(::whenArguments)
 
         return if (splat != null) splat.dropLast(1) to orGuards(splat.last()) else head to emptyList()
     }
 
     private fun clauseHead(head: ElixirAst.ListNode) = clauseHead(head.elements)
+
+    /** The arity of an `fn` of [arrows], each of which has it. */
+    internal fun arityOf(arrows: List<ElixirAst>): Int = clauseHead(arrowParts(arrows.first()).first).first.size
 
     private companion object {
         val EXCEPTION = atom("__exception__")
@@ -4319,14 +4583,16 @@ private open class TailCall(val evaluate: () -> OtpErlangObject, val gives: (Dec
 private data class Carry(val made: Run, val around: Around, val into: Run)
 
 /**
- * [call] of a closure, as its [carry] says. A call in the body's tail is the made run's code too, so where the loop
- * around this call runs it ([Evaluation.looped]), it runs carried ([CarriedCall]).
+ * [call] of a closure, as its [carry] says: a raise the made run takes not to happen ([Run.assumptions]) is one the
+ * calling run does. A call in the body's tail is the made run's code too, so where the loop around this call runs it
+ * ([Evaluation.looped]), it runs carried ([CarriedCall]).
  */
 private inline fun carried(carry: Carry?, call: () -> OtpErlangObject): OtpErlangObject {
     if (carry == null) return call()
 
     val made = carry.made
     val leave = made.enter(carry.around)
+    val assumed = made.assumptions.mark()
 
     try {
         return when (val value = call()) {
@@ -4337,6 +4603,7 @@ private inline fun carried(carry: Carry?, call: () -> OtpErlangObject): OtpErlan
         }
     } finally {
         leave()
+        assumed.handOn(carry.into.assumptions)
         if (made.unfollowedRan) carry.into.unfollowedRanBefore()
     }
 }

@@ -32,10 +32,13 @@ defmodule EctoFixture.Tag do
 
   @primary_key false
   @derive Inspect
+  @name_format ~r/^[a-z]+$/
 
   embedded_schema do
     field :name, :string
   end
+
+  def name?(name), do: name =~ @name_format
 end
 
 defmodule EctoFixture.Author do

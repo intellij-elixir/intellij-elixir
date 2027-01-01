@@ -9,12 +9,12 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.util.system.OS
 import org.elixir_lang.beam.MacroNameArity
 import org.elixir_lang.declaration.NamedFunction
-import org.elixir_lang.expander.interpreter.ARM_BUDGET
 import org.elixir_lang.expander.interpreter.Binding
 import org.elixir_lang.expander.interpreter.Declined
 import org.elixir_lang.expander.interpreter.Evaluated
 import org.elixir_lang.expander.interpreter.Filename
 import org.elixir_lang.expander.interpreter.Given
+import org.elixir_lang.expander.interpreter.ModuleUnknown
 import org.elixir_lang.expander.interpreter.RunningCall
 import org.elixir_lang.expander.interpreter.Unknown
 import org.elixir_lang.expander.interpreter.UnknownBinary
@@ -131,10 +131,14 @@ object Expander {
         config: ConfigRead? = null,
         files: RunFiles = RunFiles.NONE,
         unregistered: (String) -> Boolean = { false },
+        shared: RunShared = config?.shared ?: RunShared(),
     ): FileExpansion =
         expandFile(
             forms,
-            Run(level, observer, exports, structs, appEnv, counters, file, directories, clauses, virtualFile, os, buildTarget, config, files, env, unregistered),
+            Run(
+                level, observer, exports, structs, appEnv, counters, file, directories, clauses, virtualFile, os, buildTarget, config, files, env,
+                unregistered, evaluates = config != null, shared = shared,
+            ),
         )
 
     /** A file's top-level [forms] expanded from [run]'s [Run.newEnv], as the other `expandFile` expands them. */
@@ -143,7 +147,7 @@ object Expander {
         val level = run.level
         val state = ExState.empty(level)
 
-        // `Code`'s evaluations expand the whole of what they're given, whatever it holds.
+        // `Code`'s evaluations, as `Config` reads a file by, expand the whole of what they're given, whatever it holds.
         val expansion =
             if (!run.evaluates && DEFMODULE_FAST_PATH.isSufficient(level) && env.module == null && onlyDefmodule(forms)) {
                 fastCompile(forms, state, env, run)
@@ -189,18 +193,21 @@ object Expander {
                     }
                 }
             run.fileValue = (value as? Evaluated.Value)?.value ?: Unknown
-            if (!run.isFollowed) read?.result = run.fileValue
+            if (!run.isFollowed && read != null) {
+                read.result = run.fileValue
+                read.resultNotRun = onlyDefmodule(last)
+            }
         }
 
         return run.fileExpansion(if (top is Expansion.Expanded) walked.ended ?: top else top, walked.endsRun)
     }
 
     /**
-     * The value of a `defmodule` that is a followed file's [last] statement, which the walk compiled and doesn't run:
+     * The value of a `defmodule` that is a followed or config file's [last] statement, which the walk compiled and doesn't run:
      * `{:module, name, binary, term}` of the module the run loaded last.
      */
     private fun lastModule(last: ElixirAst, run: Run): Evaluated? =
-        run.takeIf { it.isFollowed && onlyDefmodule(last) }?.lastLoaded?.let {
+        run.takeIf { onlyDefmodule(last) }?.lastLoaded?.let {
             Evaluated.Value(tuple(atom("module"), atom(it), UnknownBinary, Unknown))
         }
 
@@ -305,10 +312,10 @@ internal fun builtBy(node: ElixirAst, call: ElixirAst): Boolean = node.meta.orig
 
 /** [block]'s result, and whether code it expanded or ran made an assumption ([Run.assumptions]). */
 internal inline fun <T> Run.assuming(block: () -> T): Pair<T, Boolean> {
-    val from = assumptions
+    val from = assumptions.mark()
     val result = block()
 
-    return result to (assumptions > from)
+    return result to from.anySince()
 }
 
 /**
@@ -371,8 +378,13 @@ internal class Run(
     unregistered: (String) -> Boolean = { false },
     /** The run that followed this one's file or string with `Code`, `null` for a file not followed. */
     private val parent: Run? = null,
-    /** Whether the run is `Code`'s evaluation of a file or string, which Elixir expands whole, never by the fast path. */
+    /**
+     * Whether the run is `Code`'s evaluation of a file or string, a config file's among them, which Elixir expands whole,
+     * never by the fast path.
+     */
     val evaluates: Boolean = false,
+    /** What the run shares with what it follows: a [config]'s read's, else the outermost run's. */
+    val shared: RunShared = config?.shared ?: parent?.shared ?: RunShared(),
 ) {
     /** Each macro argument's term and node. */
     val origins = Origins()
@@ -380,15 +392,7 @@ internal class Run(
     /** The modules whose exports the run read, in the order it read them. */
     val consulted = mutableListOf<String>()
 
-    /**
-     * How many answers the run's evaluations assumed, in a native or a macro's output, each of which Elixir may not have
-     * given: a raise whose inputs aren't known taken not to happen, or an answer that holds only where what it reads
-     * stays as read.
-     */
-    var assumptions = 0
-
-    /** What the run shares with what it follows: a [config]'s read's, else the outermost run's. */
-    val shared: RunShared = config?.shared ?: parent?.shared ?: RunShared()
+    val assumptions = Assumptions()
 
     /**
      * Records an evaluation's write of [app]'s env: its [key] as [write], or any key where [key] is `null` or isn't
@@ -398,18 +402,26 @@ internal class Run(
      */
     fun wroteEnv(app: OtpErlangObject, key: OtpErlangObject? = null, write: EnvWrite = EnvWrite.Unknown) {
         val name = when {
-            isUnknown(app) -> null
+            isUnknown(app) -> if (shared.inPart.mayBeOf(app, atom("true"))) null else return
             app is OtpErlangAtom -> app.atomValue()
             else -> return
         }
 
         shared.written.add(name)
+        when (write) {
+            is EnvWrite.Value -> shared.wrote(write.term)
+            EnvWrite.Unknown -> shared.wrote(ModuleUnknown)
+            EnvWrite.Unset -> {}
+        }
 
         if (config != null) return
 
+        val mayBeRead = key == null || if (isUnknown(key)) shared.inPart.mayBeOf(key, atom("true")) else key is OtpErlangAtom
+
         when {
-            name == null || key == null || isUnknown(key) -> shared.envWrites.takeOut(name)
-            key is OtpErlangAtom -> shared.envWrites[name, key] = if (joinsOnly) EnvWrite.Unknown else write
+            !mayBeRead -> {}
+            name == null || key !is OtpErlangAtom -> shared.envWrites.takeOut(name)
+            else -> shared.envWrites[name, key] = if (joinsOnly) EnvWrite.Unknown else write
         }
     }
 
@@ -551,14 +563,14 @@ internal class Run(
     val joinsOnly get() = mayNotRun || steppedUnordered
 
     /** The arms that may not be taken the run has run: under a [config], those its read's files have run. */
-    private val arms = config?.arms ?: ArmsTaken()
+    val arms = config?.arms ?: ArmsTaken()
 
     /**
-     * Counts an arm that may not be taken, declining past [ARM_BUDGET] arms across the run, or across a config read's
+     * Counts an arm that may not be taken, declining past [ArmsTaken]'s bound across the run, or across a config read's
      * files where it reads one.
      */
     fun takeArm() {
-        if (++arms.count > ARM_BUDGET) throw Declined("more arms over values not known than a run takes")
+        arms.take()
     }
 
     /**
@@ -566,6 +578,8 @@ internal class Run(
      * answers unknown.
      */
     val runningOverUnknown = ArrayList<RunningCall>()
+
+    val unfinished get() = shared.unfinished
 
     /**
      * Declines on [what], a unit, a module, an effect or a unit's raise, where the code running may not run
@@ -593,10 +607,12 @@ internal class Run(
     /**
      * Whether code the expander doesn't follow ran in the run ([unfollowedRan]), before what the code running is inside
      * ([Around.unfollowed]), in the run `Code` followed it from, or, for a run followed from none, in the config read its
-     * build runs first ([RunFiles.readRanUnfollowed]).
+     * build runs first ([RunFiles.readRanUnfollowed]), or may have, as the run is in doubt ([InPart.inDoubt]).
      */
-    val mayHaveRunUnfollowed: Boolean
-        get() = unfollowedRan || unfollowedAround > 0 || parent?.mayHaveRunUnfollowed ?: reachedFiles.readRanUnfollowed()
+    private val mayHaveRunUnfollowed: Boolean
+        get() = unfollowedRan || unfollowedAround > 0 || parent?.mayHaveRunUnfollowed ?: reachedFiles.readRanUnfollowed() ||
+            // Asked last: the config read may be what brings it.
+            shared.inPart.inDoubt
 
     /**
      * The project's files the run reaches by path: none at any path once code the expander doesn't follow may have run
@@ -622,7 +638,7 @@ internal class Run(
      * whether it made an assumption.
      */
     fun fileExpansion(top: Expansion, endsRun: Boolean): FileExpansion =
-        FileExpansion(top, compiledInto, endsRun, unfollowedRan, assumptions > 0, names)
+        FileExpansion(top, compiledInto, endsRun, unfollowedRan || shared.inPart.inDoubt, assumptions.any(), names)
 
     /**
      * Code the expander doesn't follow ran in another run that shares this one's [shared] values, before what this run
@@ -636,6 +652,7 @@ internal class Run(
 
     /** Code the expander doesn't follow ran, or may have: a decline the walk went on past, a stop, a macro or callback it lost. */
     fun unfollowedCodeRan() {
+        if (unfinished.tryGoingPast()) return
         declinedCodeRan()
         config?.unitDeclined()
     }
@@ -644,12 +661,15 @@ internal class Run(
      * Code declined, and the evaluation or the walk went on past it, so what it ran isn't known, nor the cells of the
      * [counterArrays][RunShared.counterArrays] it may have written, nor the keys of the apps whose env the run wrote
      * ([envWrites][RunShared.envWrites]). What that means for a read's table is for the
-     * unit's recording to say, as only that knows whether the unit is ported.
+     * unit's recording to say, as only that knows whether the unit is ported. Gives whether it left a mark: code read to
+     * change nothing leaves none ([unfinished]).
      */
-    fun declinedCodeRan() {
+    fun declinedCodeRan(): Boolean {
+        if (unfinished.changedNothing()) return false
         unfollowedRan = true
         shared.counterArrays.values.forEach { it.cells.fill(null) }
         shared.envWrites.takeOutWritten()
+        return true
     }
 
     /**
@@ -667,6 +687,12 @@ internal class Run(
     fun unregistered(name: String): Boolean = !mayHaveRunUnfollowed && unregisteredAtStart(name)
 
     private val unregisteredAtStart = unregistered
+
+    /** Whether no message can be waiting for the code running, as none is until code the expander doesn't follow may have run. */
+    fun mailboxIsEmpty(): Boolean = !mayHaveRunUnfollowed
+
+    /** Whether `Code`'s compiler options are what the build started with: none was written, nor may have been. */
+    fun compilerOptionsAreTheBuilds(): Boolean = !shared.compilerOptionsWritten && !mayHaveRunUnfollowed
 
     /** The directory [workingDirectory] gives until [mayHaveRunUnfollowed], read once: none of what it reads changes in a run. */
     private val compileDirectory by lazy(LazyThreadSafetyMode.NONE) {
@@ -1031,7 +1057,7 @@ internal class Run(
         }
         child.ensured.values.forEach(::ensuredLoaded)
         if (child.evaluates) ownLoads += child.ownLoads
-        assumptions += child.assumptions
+        assumptions.take(child.assumptions)
         // The arrays are shared, so the child's own decline cleared them.
         if (child.unfollowedRan) unfollowedRanBefore()
     }
@@ -1534,7 +1560,7 @@ internal fun buildsThreeTuple(node: ElixirAst): Boolean =
     node is ElixirAst.Tuple && node.elements.size == 3 || isCall(node, "{}", 3)
 
 /** The last expression of a file's top-level [forms], whose value the file gives. */
-private fun lastStatement(forms: ElixirAst): ElixirAst = blockExpressions(forms)?.lastOrNull() ?: forms
+internal fun lastStatement(forms: ElixirAst): ElixirAst = blockExpressions(forms)?.lastOrNull() ?: forms
 
 /** The expressions of [node], a block, `null` where it isn't one. */
 internal fun blockExpressions(node: ElixirAst): List<ElixirAst>? =

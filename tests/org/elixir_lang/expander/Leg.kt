@@ -7,6 +7,7 @@ import com.ericsson.otp.erlang.OtpErlangTuple
 import junit.framework.TestCase.assertEquals
 import org.elixir_lang.beam.ReadResult
 import org.elixir_lang.elixir_surface.LegManifest
+import org.elixir_lang.expander.interpreter.Unknown
 import org.elixir_lang.intellij_elixir.Quoter
 import org.elixir_lang.language_level.ElixirLanguageFeature.COMPILE_ENV_TAKES_ENV_FIRST
 import org.elixir_lang.language_level.ElixirLanguageLevel
@@ -58,7 +59,7 @@ internal val legStructs: Structs by lazy {
 }
 
 /** No application's `.app` can be read. */
-internal val NO_APP_ENV = AppEnv { _, _ -> AppEnvValue.Unreadable }
+internal val NO_APP_ENV = AppEnv { _, _ -> AppEnvValue.Unreadable(Unknown) }
 
 /**
  * The env a default build sees with [apps]' `.app` texts, by name, and the leg's apps' `.app` files, with [configured]

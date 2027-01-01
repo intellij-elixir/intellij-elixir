@@ -124,10 +124,10 @@ class CodeFollowRowsHeavyTest : ConfigHeavyTestCase() {
             Row("b6", "{[H], nil, nil}", elixir = "{[H], nil, nil}"),
             // Which of Elixir's runs comes first is a race.
             Row("b7", "unknown", elixir = ":h2 / exit 1 raises CompileError"),
-            // The first require's answer is a race, so the `Enum.map` over it declines, and no file is known after it.
-            Row("b8", "{unknown, unknown, unknown, unknown, unknown}", elixir = "{[M1, M2], nil, [M1, M2], nil, {:last, []}}"),
+            // The first require's answer is a race, so the `Enum.map` over it isn't known.
+            Row("b8", "{unknown, nil, [M1, M2], nil, {:last, []}}", elixir = "{[M1, M2], nil, [M1, M2], nil, {:last, []}}"),
             Row("b9a", "{[H], unknown}", elixir = "{[H], [H]}"),
-            Row("b9b", "{unknown, unknown}", elixir = "{[H], [H]}"),
+            Row("b9b", "{unknown, [H]}", elixir = "{[H], [H]}"),
             Row("b10", "{2, {2, [x: 2, y: 1]}, 4}", elixir = "{2, {2, [x: 2, y: 1]}, 4}"),
             Row("b11", "{nil, A, \"/x\", \"nofile\"}", elixir = "{nil, A, \"/x\", \"nofile\"}"),
             Row("b12", ":from_s", elixir = ":from_s"),

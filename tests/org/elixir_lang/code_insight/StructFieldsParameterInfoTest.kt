@@ -69,6 +69,12 @@ class StructFieldsParameterInfoTest : ExpanderSettingTestCase() {
         assertEquals("__meta__: 1, <b>a: 2</b>", shown("%Row{a: <caret>}"))
     }
 
+    fun testAFieldOfAStructWhoseModuleKeepsARegexIsShownWithTheExpanderOn() = withTheExpanderOn {
+        myFixture.addFileToProject("lib/token.ex", "defmodule Token do\n  @token ~r/b/\n  defstruct a: 1\n  def token, do: @token\nend\n")
+
+        assertEquals("<b>a: 1</b>", shown("%Token{a: <caret>}"))
+    }
+
     fun testAQuotedFieldAndOneWithNoShownDefaultWithTheExpanderOn() = withTheExpanderOn {
         myFixture.addFileToProject("lib/person.ex", "defmodule Person do\n  defstruct [\"first-name\": 1, site: %URI{}]\nend\n")
 
