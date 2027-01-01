@@ -13,6 +13,8 @@ fun erlangParameterName(name: String): String =
 
 fun sanitizeErlangVariableName(name: String): String {
     val lowered = name.replaceFirstChar { it.lowercase() }
+    if (InspectAtom.classify(lowered) == InspectAtom.Class.IDENTIFIER) return escapeElixirVariableKeyword(lowered)
+
     val trailingPunctuation = lowered.lastOrNull()?.takeIf { it == '?' || it == '!' }?.toString() ?: ""
     val stem = if (trailingPunctuation.isEmpty()) lowered else lowered.dropLast(1)
 

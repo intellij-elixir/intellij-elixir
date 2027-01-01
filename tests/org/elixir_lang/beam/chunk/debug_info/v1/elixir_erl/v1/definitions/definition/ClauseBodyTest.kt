@@ -9,18 +9,26 @@ import org.elixir_lang.documentation.compiledModules
 
 class ClauseBodyTest : PlatformTestCase() {
     fun testADecompiledBodyIsWrittenAsElixirWritesIt() {
-        val binary = compiledModules(CODE).values.single()
-        val bodies = BeamReader.read(binary, "Bodies.beam") { reader ->
-            val definitions = (reader.debugInfo as V1).definitions!!
-
-            EXPECTED.keys.associateWith { name ->
-                definitions[MacroNameArity("def", name, 1)]!!.clauses!!.single()
-                    .toMacroString(Options(decompileBodies = true))!!
-                    .lines().drop(1).dropLast(1).joinToString("\n") { it.trim() }
-            }
-        }
+        val bodies = decompiled(EXPECTED.keys.map { it to 1 })
+            .mapValues { (_, text) -> text.lines().drop(1).dropLast(1).joinToString("\n") { it.trim() } }
 
         assertEquals(EXPECTED, bodies)
+    }
+
+    fun testAVariableInAScriptWithoutCaseIsKept() =
+        assertEquals("def pair(甲, नाम) do\n  {甲, नाम}\nend", decompiled(listOf("pair" to 2)).getValue("pair"))
+
+    private fun decompiled(functions: List<Pair<String, Int>>): Map<String, String> {
+        val binary = compiledModules(CODE).values.single()
+
+        return BeamReader.read(binary, "Bodies.beam") { reader ->
+            val definitions = (reader.debugInfo as V1).definitions!!
+
+            functions.associate { (name, arity) ->
+                name to definitions[MacroNameArity("def", name, arity)]!!.clauses!!.single()
+                    .toMacroString(Options(decompileBodies = true))!!
+            }
+        }!!
     }
 
     private companion object {
@@ -39,6 +47,7 @@ class ClauseBodyTest : PlatformTestCase() {
               def capture_head(t), do: [(&Bodies.only_nil/1) | t]
               def fn_head(t), do: [fn -> 1 end | t]
               def nil_struct(t), do: %{__struct__: nil, a: t}
+              def pair(甲, नाम), do: {甲, नाम}
             end
         """.trimIndent()
     }
