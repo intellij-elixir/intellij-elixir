@@ -159,21 +159,24 @@ internal class ContextItems : CompletionContributor() {
 
 /**
  * At a struct's name, the modules that define a struct, only those whose names completion shows for what is typed asked
- * about, with the prefix the platform reads from the name's reference, and the project's ranked above the libraries'.
+ * about, with the prefix the platform reads from the name's reference. Each is shown as its module is answered, the
+ * aliases in scope ranked above the full names, and the project's full names above the libraries'.
  */
 @RequiresReadLock
 private fun structNames(parameters: CompletionParameters, result: CompletionResultSet) {
     LegacyCompletionContributor.processReferences(parameters, result) { reference, prefixed ->
-        (reference as? ModuleReference)
-            ?.let { ModuleVariants.structLookupElements(it.element, prefixed.prefixMatcher) }
-            ?.let { items ->
-                prefixed
-                    .withRelevanceSorter(
-                        CompletionSorter.defaultSorter(parameters, prefixed.prefixMatcher)
-                            .weighBefore("proximity", ModuleVariants.ProjectFirst(parameters.originalFile.project))
-                    )
-                    .addAllElements(items)
-            }
+        val sorted by lazy {
+            prefixed.withRelevanceSorter(
+                CompletionSorter.defaultSorter(parameters, prefixed.prefixMatcher)
+                    // what was taken before decides only among the aliases, and among the full names
+                    .weighBefore("stats", ModuleVariants.AliasFirst)
+                    .weighBefore("proximity", ModuleVariants.ProjectFirst(parameters.originalFile.project))
+            )
+        }
+
+        (reference as? ModuleReference)?.let { name ->
+            ModuleVariants.structLookupElements(name.element, prefixed.prefixMatcher) { sorted.addElement(it) }
+        }
     }
 }
 

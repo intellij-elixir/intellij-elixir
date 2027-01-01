@@ -257,11 +257,11 @@ class ExpanderSourceBudgetHeavyTest : HeavyTestCase() {
         times.add("$measure, $phase, a pass", total)
     }
 
-    /** Completion's copy of each app file in [asked] with `%`, [hint] and the completion's dummy written at its end: that name. */
+    /** The name at the end of completion's copy of each app file in [asked]: an alias, then `%`, [hint] and the dummy. */
     private fun structNames(asked: List<PhoenixCorpus.Asked>, hint: String): List<QualifiableAlias> =
         corpus.read {
             asked.filter { it.set == APP }.map { file ->
-                val text = "${file.psi.text}\n%$hint${CompletionUtilCore.DUMMY_IDENTIFIER_TRIMMED}\n"
+                val text = "${file.psi.text}\nalias Phoenix.LiveView.JS\n%$hint${CompletionUtilCore.DUMMY_IDENTIFIER_TRIMMED}\n"
                 val copy = PsiFileFactory.getInstance(project).createFileFromText(file.name, ElixirLanguage, text) as PsiFileImpl
                 copy.originalFile = file.psi
 
@@ -271,19 +271,30 @@ class ExpanderSourceBudgetHeavyTest : HeavyTestCase() {
 
     /**
      * Times the module names offered under [hint] at each struct name of [entrances], each weighed by whether the project
-     * defines it, per use and for the pass.
+     * defines it, per use and for the pass, and a cold pass's time to the last alias in scope and to the last name.
      */
     private fun structNamesPass(times: Times, measure: String, phase: String, hint: String, entrances: List<QualifiableAlias>) {
         var total = 0L
         for (entrance in entrances) {
+            var lastAlias: Long? = null
+            var lastName: Long? = null
             val nanos = corpus.read {
                 measureNanoTime {
-                    val offered = Variants.structLookupElements(entrance, CamelHumpMatcher(hint)).orEmpty()
-                    Variants.ProjectFirst(project).let { first -> offered.forEach(first::weigh) }
+                    val first = Variants.ProjectFirst(project)
+                    val start = System.nanoTime()
+                    Variants.structLookupElements(entrance, CamelHumpMatcher(hint)) {
+                        first.weigh(it)
+                        lastName = System.nanoTime() - start
+                        if (!Variants.AliasFirst.weigh(it)) lastAlias = lastName
+                    }
                 }
             }
             total += nanos
             times.add("$measure, $phase, per use, $APP", nanos)
+            if (phase == COLD) {
+                lastAlias?.let { times.add("$measure, cold, to the last alias, $APP", it) }
+                lastName?.let { times.add("$measure, cold, to the last name, $APP", it) }
+            }
         }
         times.add("$measure, $phase, a pass", total)
     }

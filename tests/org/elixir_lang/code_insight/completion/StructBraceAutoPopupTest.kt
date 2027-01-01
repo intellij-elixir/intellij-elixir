@@ -5,7 +5,6 @@ import com.intellij.testFramework.fixtures.CompletionAutoPopupTester
 import com.intellij.testFramework.runInEdtAndGet
 import com.intellij.testFramework.runInEdtAndWait
 import org.elixir_lang.declaration.ExpanderSettingTestCase
-import org.elixir_lang.expander.LegSdk
 
 /**
  * What opens once a struct's name is accepted, or a `{` is typed after one: with the expander on, a struct's fields,
@@ -236,18 +235,6 @@ class StructBraceAutoPopupTest : ExpanderSettingTestCase() {
 
             assertNoLookup()
         }
-    }
-
-    /** [test], off the EDT as autopopup needs, with the expander on, which is set on the EDT. */
-    private fun expanderOnOffTheEdt(test: () -> Unit) {
-        runInEdtAndWait { expanderOn() }
-        test()
-    }
-
-    /** [test], off the EDT as autopopup needs, on the walk with the leg's SDK, which is held on the EDT. */
-    private fun onTheWalkOffTheEdt(test: () -> Unit) {
-        runInEdtAndWait { LegSdk.heldUntil(module, testRootDisposable) }
-        test()
     }
 
     private fun addDuplicated() {
