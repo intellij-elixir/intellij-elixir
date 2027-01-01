@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#5303](https://github.com/intellij-elixir/intellij-elixir/pull/5303) [@sh41](https://github.com/sh41)
+  - **Typing `<.` or `<Layouts.` in a HEEx template lists the components you can use there.** Each comes with its module, and HTML tags are left out. Fixes [#4074](https://github.com/intellij-elixir/intellij-elixir/issues/4074).
+  - **In a component's tag, the module and the function are each a link: Ctrl+click on `Layouts` in `<Layouts.app>` opens the module, and on `app` the function.** Quick Documentation shows what it shows for the call.
 - [#5301](https://github.com/intellij-elixir/intellij-elixir/pull/5301) [@sh41](https://github.com/sh41)
   - **Quick Documentation on an application config key, at a read such as `Application.get_env(:my_app, :key)` or on its `config` line, lists the lines that set it; with "Run the expander" on, it also shows the value your config files give it in `dev`, `test`, `prod` and your own environments, such as `staging`.** Refs [#5249](https://github.com/intellij-elixir/intellij-elixir/issues/5249).
 - [#5285](https://github.com/intellij-elixir/intellij-elixir/pull/5285) [@sh41](https://github.com/sh41)
@@ -438,6 +441,13 @@
 
 ### Bug Fixes
 
+- [#5303](https://github.com/intellij-elixir/intellij-elixir/pull/5303) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, `<.show />` and `{show(%{})}` go to `show.html.heex` when `embed_templates` made the function from that file.** The call went to a macro inside Phoenix, and the tag nowhere.
+  - **In a project you have just opened, a template finds the module that compiles it, so its calls, component tags and `~p` routes are its own module's.** A call could go to a function of the same name in any module, and `~p` offered no routes. This covers templates in a folder inside another under `templates/`. Fixes [#5279](https://github.com/intellij-elixir/intellij-elixir/issues/5279).
+  - **An `alias` written in a template counts for the component tags after it.** Fixes [#5233](https://github.com/intellij-elixir/intellij-elixir/issues/5233).
+  - **The tag of a component in a library that has no source in the project goes to that component.** It went nowhere.
+  - **A module's name in a HEEx template no longer goes to a nested module of the same name that is out of scope there.** It did when the nested module comes after the template's code, or is inside another module. Rename of the right module now changes the name in component tags too.
+  - **Find Usages and Rename of a `defdelegate`, or of a protocol's function, include the component tags that call it.** Renaming one left the old name in `<.button />`. Find Usages of a library's component that has no source in the project lists its tags too.
 - [#5310](https://github.com/intellij-elixir/intellij-elixir/pull/5310) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, `def` completion offers the callbacks of a behaviour whose source isn't attached, such as `GenServer`'s with an Elixir SDK built from source or an Erlang behaviour's, and in a `defimpl` the functions of a protocol from a library or the SDK.** Refs [#5194](https://github.com/intellij-elixir/intellij-elixir/issues/5194).
   - **Quick Documentation of a function in a library without sources names the callbacks it implements.** Refs [#5194](https://github.com/intellij-elixir/intellij-elixir/issues/5194).
