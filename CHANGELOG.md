@@ -438,6 +438,13 @@
 
 ### Bug Fixes
 
+- [#5310](https://github.com/intellij-elixir/intellij-elixir/pull/5310) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, `def` completion offers the callbacks of a behaviour whose source isn't attached, such as `GenServer`'s with an Elixir SDK built from source or an Erlang behaviour's, and in a `defimpl` the functions of a protocol from a library or the SDK.** Refs [#5194](https://github.com/intellij-elixir/intellij-elixir/issues/5194).
+  - **Quick Documentation of a function in a library without sources names the callbacks it implements.** Refs [#5194](https://github.com/intellij-elixir/intellij-elixir/issues/5194).
+  - **Quick Documentation shows a `@callback`'s docs with the caret on its own name.**
+  - **With "Run the expander" on, Quick Documentation names the callback of each function a `defdelegate [first(a), second(a)]` list defines.**
+  - **Quick Documentation lists every arity of a function written in several clauses, and opens at the function under the caret where two functions of one name take the same number of arguments.**
+  - **With "Run the expander" on, Quick Documentation of a callback implementation that a macro writes shows the callback's docs when its name starts with an underscore or `@impl true` is above the macro call, and says it isn't public when `@doc false` is.**
 - [#5300](https://github.com/intellij-elixir/intellij-elixir/pull/5300) [@sh41](https://github.com/sh41)
   - **When a mistake in a project's config keeps mise from reading it, a notification says what is wrong and opens the file at that line.** Refs [#5288](https://github.com/intellij-elixir/intellij-elixir/issues/5288).
   - **"Elixir SDK not valid" names five modules of a longer list and counts the rest.** Refs [#5288](https://github.com/intellij-elixir/intellij-elixir/issues/5288).
