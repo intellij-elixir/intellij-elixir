@@ -253,7 +253,12 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
     }
 
     fun testAFunctionAMacroNamesWithAnUnderscoreIsHiddenWithTheExpanderOn() = withTheExpanderOn {
-        assertShown("Mine.<caret>_secret()", GEN, "_secret()", hidden = true)
+        assertHiddenBy("underscore", "Mine.<caret>_secret()", "_secret()", GEN)
+    }
+
+    /** The `@doc false` in the quote hides it, which its name must not be said to do. */
+    fun testADocFalseAQuoteWritesAboveANamePassedToItIsNotSaidToBeTheUnderscoreWithTheExpanderOn() = withTheExpanderOn {
+        assertHiddenForItsOwnDoc("Mine.<caret>_hidden_two(1)", GEN)
     }
 
     fun testAFunctionAMacroNamesWithNoUnderscoreIsNotHiddenWithTheExpanderOn() = withTheExpanderOn {
@@ -270,7 +275,43 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
     }
 
     fun testAnUnderscoreHeadAQuoteWritesWithNoDocIsHiddenWithTheExpanderOn() = withTheExpanderOn {
-        assertShown("Mine2.<caret>_bare()", WRITES_HEAD, "_bare()", hidden = true)
+        assertHiddenBy("underscore", "Mine2.<caret>_bare()", "_bare()", WRITES_HEAD)
+    }
+
+    fun testAnUnderscoreHeadAQuoteWritesWithNoDocShowsItsCallbacksDocsWithTheExpanderOn() = withTheExpanderOn {
+        assertStandsIn("Mine2.<caret>_go()", "Mine2._go/0", "@callback _go() :: any", WRITES_HEAD)
+    }
+
+    fun testADocFalseAboveACallWhoseQuoteWritesAnUnderscoreCallbackHidesItWithTheExpanderOn() = withTheExpanderOn {
+        assertHiddenForItsOwnDoc("Mine2.<caret>_quiet_go()", WRITES_HEAD)
+    }
+
+    fun testADocFalseAboveACallWhoseQuoteWritesAnImplementationHidesItWithTheExpanderOn() = withTheExpanderOn {
+        assertHiddenForItsOwnDoc("Mine2.<caret>quiet_cb()", WRITES_HEAD)
+    }
+
+    /** The first definition the quote writes takes the `@doc false`, so only its `@impl` hides the second. */
+    fun testAnImplementationAfterADefThatTakesTheDocFalseShowsItsCallbacksDocsWithTheExpanderOn() = withTheExpanderOn {
+        assertStandsIn("Mine2.<caret>second_cb()", "Mine2.second_cb/0", "@callback second_cb() :: any", WRITES_HEAD)
+    }
+
+    fun testADocFalseOnAClauseAfterAnImplementationsHidesItWithTheExpanderOn() = withTheExpanderOn {
+        assertHiddenBy("@doc false", "Mine4.<caret>later_false(1)", "later_false(", WRITES_HEAD)
+    }
+
+    fun testADocFalseOnAClauseBeforeAnImplementationsHidesItWithTheExpanderOn() = withTheExpanderOn {
+        assertHiddenBy("@doc false", "Mine4.<caret>earlier_false(1)", "earlier_false(", WRITES_HEAD)
+    }
+
+    fun testAnImplFalseAboveACallWhoseQuoteWritesAnUnderscoreHeadNamesNoCallbackWithTheExpanderOn() = withTheExpanderOn {
+        val documentation = documentationOf(caller("Mine5.<caret>_go()"), WRITES_HEAD)
+
+        assertTrue("Expected the reason after the line, got: $documentation", "underscore" in documentation.substringAfter(NOT_PUBLIC, ""))
+        assertFalse("Expected no callback, got: $documentation", "Cb._go/0" in documentation)
+    }
+
+    fun testAnImplTrueAboveACallWhoseQuoteWritesTheHeadShowsItsCallbacksDocsWithTheExpanderOn() = withTheExpanderOn {
+        assertStandsIn("Mine2.<caret>marked_cb()", "Mine2.marked_cb/0", "@callback marked_cb() :: any", WRITES_HEAD)
     }
 
     /** A head a quote writes under its own `@doc false` is hidden for that reason, not for the call's. */
@@ -364,6 +405,15 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
         assertTrue("Expected the line, got: $documentation", NOT_PUBLIC in documentation)
         assertTrue("Expected the reason $reason, got: $documentation", reason in documentation.substringAfter(NOT_PUBLIC))
         assertFalse("Expected no raw backtick, got: $documentation", '`' in documentation)
+    }
+
+    /** The documentation of [call] has the line, for no want of a doc, and no callback's docs. */
+    private fun assertHiddenForItsOwnDoc(call: String, definitions: String) {
+        val documentation = documentationOf(caller(call), definitions)
+
+        assertTrue("Expected the line, got: $documentation", NOT_PUBLIC in documentation)
+        assertFalse("Expected no want of a doc as the reason, got: $documentation", "no <code>@doc</code>" in documentation)
+        assertFalse("Expected no docs of a callback's, got: $documentation", "has no docs but is a callback" in documentation)
     }
 
     /** The documentation of [call] says [function] shows its callback's docs, then the callback's [head], with no hiding line. */
@@ -524,6 +574,13 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
             """
             defmodule Cb do
               @callback written_cb() :: any
+              @callback quiet_cb() :: any
+              @callback second_cb() :: any
+              @callback marked_cb() :: any
+              @callback later_false(any) :: any
+              @callback earlier_false(any) :: any
+              @callback _go() :: any
+              @callback _quiet_go() :: any
             end
 
             defmodule Gen2 do
@@ -538,6 +595,53 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
                 quote do
                   @impl true
                   def written_cb(), do: :ok
+                end
+              end
+
+              defmacro quiet_impl do
+                quote do
+                  @impl true
+                  def quiet_cb(), do: :ok
+                end
+              end
+
+              defmacro second_impl do
+                quote do
+                  def first(), do: :ok
+                  @impl true
+                  def second_cb(), do: :ok
+                end
+              end
+
+              defmacro clauses do
+                quote do
+                  @impl true
+                  def later_false(:a), do: :ok
+                  @doc false
+                  def later_false(_), do: :ok
+
+                  @doc false
+                  def earlier_false(:a), do: :ok
+                  @impl true
+                  def earlier_false(_), do: :ok
+                end
+              end
+
+              defmacro marked do
+                quote do
+                  def marked_cb(), do: :ok
+                end
+              end
+
+              defmacro go do
+                quote do
+                  def _go(), do: :ok
+                end
+              end
+
+              defmacro quiet_go do
+                quote do
+                  def _quiet_go(), do: :ok
                 end
               end
 
@@ -573,6 +677,21 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
               use Gen3
             end
 
+            defmodule Mine4 do
+              @behaviour Cb
+              require Gen2
+
+              Gen2.clauses()
+            end
+
+            defmodule Mine5 do
+              @behaviour Cb
+              require Gen2
+
+              @impl false
+              Gen2.go()
+            end
+
             defmodule Mine2 do
               @behaviour Cb
               require Gen2
@@ -586,6 +705,19 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
               @doc false
               Gen2.hidden()
 
+              @doc false
+              Gen2.quiet_impl()
+
+              @doc false
+              Gen2.second_impl()
+
+              @impl true
+              Gen2.marked()
+
+              @doc false
+              Gen2.quiet_go()
+
+              Gen2.go()
               Gen2.bare()
             end
             """.trimIndent()
@@ -687,6 +819,7 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
               require Gen
 
               Gen.hide(:hidden_one)
+              Gen.hide(:_hidden_two)
               Gen.under(:_secret)
               Gen.under(:open)
             end

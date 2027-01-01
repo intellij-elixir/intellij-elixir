@@ -542,15 +542,23 @@ data class Found(
 
 /**
  * The doc Elixir keeps for a function an expansion defined, as `Module.compile_doc` took it from the `@doc` pending
- * where the definition was compiled: a [Text], or [Hidden] where it is `false` or, with a name that starts with an
- * underscore, none.
+ * where the definition was compiled.
  */
 sealed interface RecordedDoc {
     /** A doc written as [markdown]. */
     data class Text(val markdown: String) : RecordedDoc
 
-    /** The doc of a function that isn't part of the public API: `@doc false`, which an `@impl` also gives where no doc is written. */
+    /** `@doc false`. */
     data object Hidden : RecordedDoc
+
+    /** No doc for a function an `@impl` marks a callback, which hides it. */
+    data object HiddenByImpl : RecordedDoc
+
+    /**
+     * No doc for a function whose name starts with an underscore, which hides it. [implFalse] is whether an `@impl false`
+     * says it implements no callback.
+     */
+    data class HiddenByName(val implFalse: Boolean) : RecordedDoc
 }
 
 /** The [head] Elixir stored for a clause a macro's output injected, and the call that injected it, as [Head.placedBy] is. */

@@ -417,18 +417,18 @@ object SourceFileDocsHelper {
          */
         fun hides(function: List<Written>): Hides {
             if (!function.exported) return Hides(hiding = null, standsIn = false)
-            val own = function.own.firstNotNullOfOrNull { it.hiding }
+            val own = function.own.mapNotNull { it.hiding }.let { reasons -> reasons.firstOrNull { !it.wantsDoc } ?: reasons.firstOrNull() }
             val writesNone = function.all { it.documentation.doc == null }
-            val recordedHidden = unread && function.any { it.found.recordedDoc == RecordedDoc.Hidden }
-            val hasNone = writesNone && documentation.doc == null && (!unread || recordedHidden) && function.all { it.docKnown }
+            val recorded = if (unread) function.firstNotNullOfOrNull { it.found.recordedHiding } else null
+            val hasNone = writesNone && documentation.doc == null && (!unread || recorded != null) && function.all { it.docKnown }
 
             return Hides(
                 function.standingDocs.firstOrNull(Written::writesFalse)?.hiding ?: if (writesNone) {
-                    own ?: hiding ?: implicitly(function) ?: Hiding.UNSTATED.takeIf { recordedHidden && hasNone }
+                    own ?: hiding ?: implicitly(function) ?: recorded.takeIf { hasNone }
                 } else {
                     null
                 },
-                standsIn = (own == null || own == Hiding.IMPL) && hasNone
+                standsIn = own?.wantsDoc != false && hasNone
             )
         }
 
@@ -645,7 +645,10 @@ object SourceFileDocsHelper {
         val docFalse = Hiding.DOC_FALSE.takeIf { attributes.hidesDoc }
 
         if (found.recordedDoc is RecordedDoc.Text || (found.recordedDoc != null && found.head.placedBy != call)) {
-            return recorded(found, form, arities, documentation, docFalse ?: Hiding.IMPL.takeIf { attributes.implemented == true } ?: Hiding.UNSTATED, attributes.implemented)
+            // An `@doc false` recorded for the function may be another clause's, which doesn't make it this one's.
+            val impl = Hiding.IMPL.takeIf { attributes.implemented == true && !DeclarationAttributes.of(placingCall(found.head.placedBy, call)).hidesDoc }
+
+            return recorded(found, form, arities, documentation, docFalse ?: impl, attributes.implemented)
         }
 
         return Written(found, form, arities, documentation, docFalse, attributes.implemented, docKnown = attributes.docReadable)
@@ -658,21 +661,33 @@ object SourceFileDocsHelper {
 
     /**
      * [found], whose docs are [documentation] but for its doc, which is the one its expansion recorded, if any; where
-     * that is hidden, [reason] is what hides it.
+     * that is hidden, [reason] is what hides it, `null` where only the record says.
      */
     private fun recorded(
         found: Found,
         form: Form,
         arities: List<ArityInterval>,
         documentation: FetchedDocs.FunctionOrMacroDocumentation,
-        reason: Hiding = Hiding.UNSTATED,
+        reason: Hiding? = null,
         implemented: Boolean? = null
     ): Written =
         when (val recorded = found.recordedDoc) {
             is RecordedDoc.Text ->
                 Written(found, form, arities, documentation.copy(doc = MarkdownByLanguage.english(recorded.markdown)), hiding = null, implemented)
-            RecordedDoc.Hidden -> Written(found, form, arities, documentation.copy(doc = null), reason, implemented)
+            RecordedDoc.Hidden, RecordedDoc.HiddenByImpl ->
+                Written(found, form, arities, documentation.copy(doc = null), reason ?: found.recordedHiding, implemented)
+            is RecordedDoc.HiddenByName ->
+                Written(found, form, arities, documentation.copy(doc = null), reason ?: found.recordedHiding, implemented ?: false.takeIf { recorded.implFalse })
             null -> Written(found, form, arities, documentation, hiding = null, implemented, docKnown = false)
+        }
+
+    /** What hides the function, as far as the doc its expansion recorded says. */
+    private val Found.recordedHiding: Hiding?
+        get() = when (recordedDoc) {
+            RecordedDoc.Hidden -> Hiding.UNSTATED
+            RecordedDoc.HiddenByImpl -> Hiding.IMPL
+            is RecordedDoc.HiddenByName -> Hiding.UNDERSCORE
+            is RecordedDoc.Text, null -> null
         }
 
     /** No docs, no head and no spec, in [module]. */
@@ -713,7 +728,7 @@ object SourceFileDocsHelper {
         val placing: Call by lazy(LazyThreadSafetyMode.NONE) { placingCall(found.head.placedBy, call) }
 
         val writesFalse: Boolean
-            get() = hiding == Hiding.DOC_FALSE || hiding != null && found.recordedDoc == RecordedDoc.Hidden
+            get() = hiding?.wantsDoc == false
 
         /** Whether `defexception` defines it, not a declaration written in the module. */
         val generated: Boolean get() = form == Form.EXCEPTION

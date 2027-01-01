@@ -2937,16 +2937,23 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * The doc [result]'s expansion recorded for [nameArity], as Elixir's `compile_doc` took it, `null` where none is
-     * known: a doc written `false`, or none under a name that starts with an underscore, is hidden, as `Code.fetch_docs`
-     * gives `:hidden` for both.
+     * known: `Code.fetch_docs` gives `:hidden` for a doc written `false`, and for none under an `@impl` or a name that
+     * starts with an underscore.
      */
-    private fun recordedDoc(result: ExpansionResult, nameArity: NameArity): RecordedDoc? =
-        when (val doc = (result.attributes.definitions[nameArity]?.doc as? AttributeValue.Known)?.term) {
+    private fun recordedDoc(result: ExpansionResult, nameArity: NameArity): RecordedDoc? {
+        val attributes = result.attributes.definitions[nameArity] ?: return null
+
+        return when (val doc = (attributes.doc as? AttributeValue.Known)?.term) {
             is Term.Binary -> doc.bytes?.let { RecordedDoc.Text(String(it, Charsets.UTF_8)) }
-            FALSE -> RecordedDoc.Hidden
-            NIL -> RecordedDoc.Hidden.takeIf { nameArity.name.startsWith("_") }
+            FALSE -> if (attributes.hiddenByImpl) RecordedDoc.HiddenByImpl else RecordedDoc.Hidden
+            NIL -> if (nameArity.name.startsWith("_")) {
+                RecordedDoc.HiddenByName(implFalse = attributes.impls.any { (it.value as? AttributeValue.Known)?.term == FALSE })
+            } else {
+                null
+            }
             else -> null
         }
+    }
 
     /** No definition, for one Elixir's table holds that has no element: an [Uncertain.UNPLACED] gap. */
     private fun unplaced(at: At): Defined? {

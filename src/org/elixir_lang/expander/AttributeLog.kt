@@ -57,6 +57,7 @@ internal data class AttributeLog(
     /**
      * @property impls each clause's `@impl`, in order
      * @property doc the doc a public definition keeps, or `null` where it keeps none
+     * @property hiddenByImpl whether [doc] is `false` for an `@impl` with no `@doc`, not for an `@doc false`
      * @property deprecated the reason the Docs chunk gives, the last clause's, or `null` where it isn't deprecated
      * @property reasons every clause's reason, which `__info__(:deprecated)` keeps one of for each name and arity
      */
@@ -65,6 +66,7 @@ internal data class AttributeLog(
         val doc: AttributeValue?,
         val deprecated: AttributeValue?,
         val reasons: List<AttributeValue>,
+        val hiddenByImpl: Boolean = false,
     )
 
     companion object {

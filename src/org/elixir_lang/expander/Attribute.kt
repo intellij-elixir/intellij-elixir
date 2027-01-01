@@ -322,10 +322,16 @@ internal fun takeDefinitionAttributes(
     val current = compiling.definitions[key]
 
     if (kind.public || impls.isNotEmpty() || deprecated != null) {
+        val undocumented = AttributeValue.Known(NIL)
         val merged = when {
             !kind.public -> current?.doc
-            doc == AttributeValue.Known(NIL) && current?.doc != null -> withoutImpl(current.doc, truthy)
+            doc == undocumented && current?.doc != null -> withoutImpl(current.doc, truthy)
             else -> withoutImpl(doc, truthy)
+        }
+        val hiddenByImpl = when {
+            kind.public && doc != undocumented -> false
+            current?.doc == null || current.doc == undocumented -> kind.public && truthy == true
+            else -> current.hiddenByImpl
         }
 
         compiling.definitions[key] = AttributeLog.DefinitionAttributes(
@@ -333,6 +339,7 @@ internal fun takeDefinitionAttributes(
             merged,
             deprecated ?: current?.deprecated,
             current?.reasons.orEmpty() + listOfNotNull(deprecated),
+            hiddenByImpl,
         )
     }
 

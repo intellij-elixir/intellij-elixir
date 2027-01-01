@@ -107,7 +107,7 @@ object BeamDocsHelper {
                     SourceFileDocsHelper.ImplementedCallback(callback.behaviour, callback.nameArity, callback.declared.mapNotNull { it.attribute })
                 },
                 refused = implemented.lastOrNull() == false,
-                SourceFileDocsHelper.Kept.Hides(hiding, standsIn = own == null && hiding != Hiding.DOC_FALSE)
+                SourceFileDocsHelper.Kept.Hides(hiding, standsIn = own == null && hiding?.wantsDoc != false)
             )
         )
     }

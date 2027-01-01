@@ -43,12 +43,13 @@ import org.elixir_lang.structure_view.element.Type as TypeElement
 
 /**
  * What hides a function or macro from its module's docs, where Quick Documentation can say: [because] is the reason the
- * line it shows gives, as HTML, `null` where nothing but the doc Elixir recorded says it.
+ * line it shows gives, as HTML, `null` where nothing but the doc Elixir recorded says it, and [wantsDoc] whether an
+ * `@doc` would show it, so that a callback's docs may stand in.
  */
-enum class Hiding(val because: String?) {
+enum class Hiding(val because: String?, val wantsDoc: Boolean = false) {
     DOC_FALSE("<code>@doc false</code>"),
-    IMPL("a callback implementation (<code>@impl</code>) with no <code>@doc</code>"),
-    UNDERSCORE("its name starts with an underscore and it has no <code>@doc</code>"),
+    IMPL("a callback implementation (<code>@impl</code>) with no <code>@doc</code>", wantsDoc = true),
+    UNDERSCORE("its name starts with an underscore and it has no <code>@doc</code>", wantsDoc = true),
     UNSTATED(null);
 
     companion object {
@@ -247,8 +248,8 @@ internal fun writesDoc(delegation: Found): Boolean {
 
     return when (recorded) {
         is RecordedDoc.Text -> placing.writesDoc
-        // Elixir also hides one with no doc that `@impl` marks, or whose name starts with an underscore.
         RecordedDoc.Hidden -> placing.hidesDoc
+        RecordedDoc.HiddenByImpl, is RecordedDoc.HiddenByName -> false
     }
 }
 
