@@ -8,6 +8,7 @@ import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.util.SystemInfoRt
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.VfsTestUtil
@@ -195,11 +196,14 @@ class UmbrellasTest : HeavyTestCase() {
     fun testAnUmbrellasAppsAreReadOnceAcrossLookups() {
         umbrella()
         val alpha = folderOf(app("alpha"))
-        val first = appFoldersOfHub()
 
-        repeat(2) { ReadAction.computeBlocking<VirtualFile, Throwable> { Umbrellas.depsProjectOf(project, alpha) } }
+        val (first, second) = withNoFolderChanging {
+            val first = appFoldersOfHub()
+            repeat(2) { ReadAction.computeBlocking<VirtualFile, Throwable> { Umbrellas.depsProjectOf(project, alpha) } }
+            first to appFoldersOfHub()
+        }
 
-        assertSame(first, appFoldersOfHub())
+        assertSame(first, second)
     }
 
     fun testAnAppsPathEditIsSeenOnTheNextLookup() {
@@ -413,6 +417,16 @@ class UmbrellasTest : HeavyTestCase() {
         ReadAction.computeBlocking<String?, Throwable> { Umbrellas.depsPathOf(project, hubFolder) }
 
     private fun folderOf(module: Module): VirtualFile = ModuleRootManager.getInstance(module).contentRoots.single()
+
+    /** What [read] answers in a run during which nothing in the process, this test or not, made or removed a folder. */
+    private fun <T> withNoFolderChanging(read: () -> T): T {
+        repeat(100) {
+            val changes = VirtualFileManager.VFS_STRUCTURE_MODIFICATIONS.modificationCount
+            val answer = read()
+            if (VirtualFileManager.VFS_STRUCTURE_MODIFICATIONS.modificationCount == changes) return answer
+        }
+        throw AssertionError("a folder changed during each of 100 reads")
+    }
 
     private fun appFoldersOfHub(): Set<VirtualFile> =
         ReadAction.computeBlocking<Set<VirtualFile>, Throwable> { Umbrellas.appFolders(project, hubFolder) }
