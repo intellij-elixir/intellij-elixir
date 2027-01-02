@@ -22,6 +22,12 @@
 
 ### Enhancements
 
+- [#5320](https://github.com/intellij-elixir/intellij-elixir/pull/5320) [@sh41](https://github.com/sh41)
+  - **Typing `<:` inside a component's tag lists the slots that component declares.** Fixes [#4075](https://github.com/intellij-elixir/intellij-elixir/issues/4075).
+  - **A component's or a slot's tag completes the attributes it declares, with the type of each and the required ones marked, and only the special attributes it takes.** One with a `:global` attribute is offered HTML's own too. Inside an attribute's quotes, the strings of its `values:` or `examples:` are listed. Fixes [#4076](https://github.com/intellij-elixir/intellij-elixir/issues/4076).
+  - **Ctrl+click on a slot's tag, or on an attribute of a component's or a slot's, goes to the `slot` or `attr` that declares it.** Fixes [#4077](https://github.com/intellij-elixir/intellij-elixir/issues/4077).
+  - **Quick Documentation of a component lists its attributes and slots, as Phoenix's own docs do, and an attribute and a slot have their own.** Find Usages of an `attr` or a `slot` lists the tags that use it. Fixes [#5280](https://github.com/intellij-elixir/intellij-elixir/issues/5280).
+  - **Component tags and slot tags in HEEx have colours of their own, apart from HTML tags.** Change them in **Settings | Editor | Color Scheme | Elixir**, under **HEEx**. Fixes [#4078](https://github.com/intellij-elixir/intellij-elixir/issues/4078).
 - [#5317](https://github.com/intellij-elixir/intellij-elixir/pull/5317) [@sh41](https://github.com/sh41)
   - **The completion list opens by itself after a struct's `%`, a module attribute's `@`, a sigil's `~` and a bitstring's `::`.** Refs [#5172](https://github.com/intellij-elixir/intellij-elixir/issues/5172).
 - [#5303](https://github.com/intellij-elixir/intellij-elixir/pull/5303) [@sh41](https://github.com/sh41)
@@ -443,6 +449,10 @@
 
 ### Bug Fixes
 
+- [#5320](https://github.com/intellij-elixir/intellij-elixir/pull/5320) [@sh41](https://github.com/sh41)
+  - **Quick Documentation and rendered docs of your project's own code show `\#{name}` and `\\` in a doc as `#{name}` and `\`, as Elixir reads them.** A doc with an interpolation is shown as it is written, and so is a `~S` doc, but for the `\` before its own closing delimiter. A doc written as a sigil on one line, which had no text, is shown.
+  - **A comment that begins with "deprecated" before a template's first tag no longer strikes a component's tag through.**
+  - **A sigil on one line whose closing delimiter isn't typed yet no longer causes an IDE error.** Completion in an unfinished `~p` lists the routes.
 - [#5321](https://github.com/intellij-elixir/intellij-elixir/pull/5321) [@sh41](https://github.com/sh41)
   - **Opening a project lists the Mix projects in it that have no module, and Add modules makes one for each.** Refs [#5193](https://github.com/intellij-elixir/intellij-elixir/issues/5193).
   - A `mix.exs` in a folder inside the project now counts as a Mix project only beside a `lib` or `apps` folder and a `.formatter.exs`, `.gitignore`, README or `mix.lock`. An umbrella's apps and folders that already have a module need neither. To give any other folder a module, add what is missing or, in IntelliJ IDEA, use File > New > Module from Existing Sources.
