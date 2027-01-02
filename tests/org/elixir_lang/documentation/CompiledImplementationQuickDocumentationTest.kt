@@ -2,11 +2,7 @@ package org.elixir_lang.documentation
 
 import com.ericsson.otp.erlang.OtpErlangAtom
 import com.ericsson.otp.erlang.OtpErlangList
-import com.ericsson.otp.erlang.OtpErlangMap
-import com.ericsson.otp.erlang.OtpErlangObject
 import com.ericsson.otp.erlang.OtpErlangTuple
-import com.ericsson.otp.erlang.OtpInputStream
-import com.ericsson.otp.erlang.OtpOutputStream
 import com.intellij.psi.PsiManager
 import com.intellij.testFramework.IndexingTestUtil
 import org.elixir_lang.beam.BeamBytes
@@ -78,7 +74,7 @@ class CompiledImplementationQuickDocumentationTest : QuickDocumentationTestCase(
 
     /** Elixir 1.12 records an empty map for a function with no doc. */
     fun testAnImplementationWhoseDocIsAnEmptyMapNamesItsCallback() {
-        BeamOnly.addTo(myFixture, changed = mapOf("CompiledMore" to withEmptyDocOfSame(BeamOnly.beam("CompiledMore"))))
+        BeamOnly.addTo(myFixture, changed = mapOf("CompiledMore" to BeamOnly.withEmptyDocOfSame(BeamOnly.beam("CompiledMore"))))
 
         assertNamed("CompiledMore.same(a)", "More.same/1")
     }
@@ -377,50 +373,17 @@ class CompiledImplementationQuickDocumentationTest : QuickDocumentationTestCase(
         )
     }
 
-    /** [content] with an empty map for the doc of `same/1`, a function with none. */
-    private fun withEmptyDocOfSame(content: ByteArray): ByteArray =
-        withTerm(content, "Docs") { docs ->
-            replacing(docs as OtpErlangTuple, 6) { entries ->
-                OtpErlangList(
-                    (entries as OtpErlangList).elements().map { entry ->
-                        val name = ((entry as OtpErlangTuple).elementAt(0) as OtpErlangTuple).elementAt(1)
-
-                        if (name == OtpErlangAtom("same")) replacing(entry, 3) { OtpErlangMap() } else entry
-                    }.toTypedArray()
-                )
-            }
-        }
-
     /** [content] with its `behaviour` attributes named `behavior`. */
     private fun spellingBehavior(content: ByteArray): ByteArray =
-        withTerm(content, "Attr") { attributes ->
+        BeamOnly.withTerm(content, "Attr") { attributes ->
             OtpErlangList(
                 (attributes as OtpErlangList).elements()
                     .map { attribute ->
-                        replacing(attribute as OtpErlangTuple, 0) { if (it == OtpErlangAtom("behaviour")) OtpErlangAtom("behavior") else it }
+                        BeamOnly.replacing(attribute as OtpErlangTuple, 0) { if (it == OtpErlangAtom("behaviour")) OtpErlangAtom("behavior") else it }
                     }
                     .toTypedArray()
             )
         }
-
-    /** [content] with [change] made to the term its chunk [id] holds. */
-    private fun withTerm(content: ByteArray, id: String, change: (OtpErlangObject) -> OtpErlangObject): ByteArray =
-        BeamBytes.beam(
-            *BeamBytes.chunks(content)
-                .map { chunk ->
-                    val data = content.copyOfRange(chunk.data, chunk.data + chunk.size)
-
-                    chunk.id to if (chunk.id == id) stored(change(OtpInputStream(data).read_any())) else data
-                }
-                .toTypedArray()
-        )
-
-    /** [term] as `:erlang.term_to_binary/1` writes it, after its version byte. */
-    private fun stored(term: OtpErlangObject): ByteArray = BeamBytes.bytesOf(131, OtpOutputStream(term).toByteArray())
-
-    /** [tuple] with [change] made to its element at [index]. */
-    private fun replacing(tuple: OtpErlangTuple, index: Int, change: (OtpErlangObject) -> OtpErlangObject): OtpErlangTuple =
-        OtpErlangTuple(tuple.elements().also { it[index] = change(it[index]) })
 
     private companion object {
         const val NOT_PUBLIC = "Not part of the public API"

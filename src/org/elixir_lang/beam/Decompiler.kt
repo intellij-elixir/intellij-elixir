@@ -12,10 +12,12 @@ import org.elixir_lang.beam.chunk.Chunk.TypeID
 import org.elixir_lang.beam.chunk.DebugInfo
 import org.elixir_lang.beam.chunk.beam_documentation.Documentation
 import org.elixir_lang.beam.chunk.beam_documentation.docs.Documented
+import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.Doc
 import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.Hidden
 import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.MarkdownByLanguage
 import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.None
 import org.elixir_lang.beam.chunk.debug_info.TypeDefinitions
+import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.v1.type_specifications.Callback
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.AbstractCodeCompileOptions
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.abstract_code.attribute.Type
 import org.elixir_lang.beam.decompiler.ClauseSource
@@ -70,6 +72,7 @@ private fun decompiled(reader: BeamReader, virtualFile: VirtualFile): CharSequen
     }
 
     appendTypes(decompiled, TypeDefinitions.forms(reader, moduleName), documentation)
+    appendCallbacks(decompiled, TypeDefinitions.callbacks(reader), documentation)
     appendCallDefinitions(decompiled, reader, documentation)
 
     return decompiled.append("end\n")
@@ -141,17 +144,7 @@ private fun appendTypes(decompiled: StringBuilder, documentedByArityByName: Map<
 
     for ((name, documentedByArity) in documentedByArityByName) {
         for ((arity, documented) in documentedByArity) {
-            documented.doc?.let { doc ->
-                when (doc) {
-                    is None -> Unit
-                    is Hidden -> appendDocumentation(decompiled, "typedoc")
-                    is MarkdownByLanguage -> {
-                        for (formatted in doc.formattedByLanguage.values) {
-                            appendDocumentation(decompiled, "typedoc", formatted)
-                        }
-                    }
-                }
-            }
+            appendDoc(decompiled, "typedoc", documented.doc)
 
             val signatures = documented.signatures
 
@@ -207,29 +200,35 @@ private fun appendTypeSection(
 
         for (type in types.sortedBy { it.name }) {
             decompiled.append('\n')
-            appendTypeDoc(decompiled, type, typeDocumentedByArityByName)
+            appendDoc(decompiled, "typedoc", type.name?.let { typeDocumentedByArityByName[it] }?.get(type.arity)?.doc)
             decompiled.append("  ").append(type.toMacroString(options)).append('\n')
         }
     }
 }
 
-private fun appendTypeDoc(
-    decompiled: StringBuilder,
-    type: Type,
-    typeDocumentedByArityByName: Map<String, Map<Int, Documented>>
-) {
-    val name = type.name ?: return
-    val documented = typeDocumentedByArityByName[name]?.get(type.arity) ?: return
+private fun appendCallbacks(decompiled: StringBuilder, callbacks: List<Callback>, documentation: Documentation?) {
+    if (callbacks.isNotEmpty()) {
+        appendHeader(decompiled, "Callbacks")
 
-    documented.doc?.let { doc ->
-        when (doc) {
-            is None -> Unit
-            is Hidden -> appendDocumentation(decompiled, "typedoc")
-            is MarkdownByLanguage ->
-                for (formatted in doc.formattedByLanguage.values) {
-                    appendDocumentation(decompiled, "typedoc", formatted)
-                }
+        for (callback in callbacks.sortedWith(compareBy({ it.nameArity.name }, { it.nameArity.arity }, Callback::attributeName))) {
+            val (name, arity) = callback.nameArity
+
+            decompiled.append('\n')
+            appendDoc(decompiled, "doc", documentation?.docs?.documented(callback.attributeName, name, arity)?.doc)
+            decompiled.append(callback.toString().prependIndentToNonBlank()).append('\n')
         }
+    }
+}
+
+/** Appends [doc] as the module attribute [moduleAttribute]. */
+private fun appendDoc(decompiled: StringBuilder, moduleAttribute: String, doc: Doc?) {
+    when (doc) {
+        is None, null -> Unit
+        is Hidden -> appendDocumentation(decompiled, moduleAttribute)
+        is MarkdownByLanguage ->
+            for (formatted in doc.formattedByLanguage.values) {
+                appendDocumentation(decompiled, moduleAttribute, formatted)
+            }
     }
 }
 
@@ -270,17 +269,7 @@ private fun appendCallDefinitions(
                         }
                     }
 
-                    docs.doc(macroNameArity)?.let { doc ->
-                        when (doc) {
-                            is None -> Unit
-                            is Hidden -> appendDocumentation(decompiled, "doc")
-                            is MarkdownByLanguage -> {
-                                for (formatted in doc.formattedByLanguage.values) {
-                                    appendDocumentation(decompiled, "doc", formatted)
-                                }
-                            }
-                        }
-                    }
+                    appendDoc(decompiled, "doc", docs.doc(macroNameArity))
                 }
                 appendSpec(decompiled, macroNameArity, debugInfo, options)
                 val clausesStart = decompiled.length

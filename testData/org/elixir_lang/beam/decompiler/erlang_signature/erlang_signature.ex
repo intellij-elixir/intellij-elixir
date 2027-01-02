@@ -1,6 +1,12 @@
 # Source code recreated from a .beam file by IntelliJ Elixir
 defmodule :erlang_signature do
 
+  # Callbacks
+
+  @callback callback_named(args :: term()) :: :ok
+
+  @callback spec_then_callback(callback :: term()) :: :ok
+
   # Functions
 
   @spec annotated(q :: atom()) :: :ok
