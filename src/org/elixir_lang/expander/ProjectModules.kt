@@ -118,9 +118,9 @@ internal class ProjectModules(private val project: Project) {
     }
 
     /**
-     * The expansions [warm] and [indexed] reached, kept apart from their files' PSI, which is let go once no editor shows
-     * it. Each is held softly: memory pressure lets go of them, and navigation's next ask then finds less, once, and warms
-     * again.
+     * The expansions [locateKept] and [indexed] reached, kept apart from their files' PSI, which is let go once no editor
+     * shows it. Each is held softly: memory pressure lets go of them, and navigation's next ask then finds less, once, and
+     * warms again.
      */
     private val warmed = ByFile<Held>(CollectionFactory.createConcurrentSoftValueMap())
 
@@ -251,10 +251,15 @@ internal class ProjectModules(private val project: Project) {
     fun locateHeld(asker: PsiFile, atom: String, inputs: Inputs): Located? =
         located(asker, atom, choose(asker, atom)) { current(it, inputs) }
 
-    /** [locate], keeping each source file's expansion it reaches, so that [locateHeld] finds it while it is current. */
+    /** [locate], keeping each source file's expansion it reaches, so that a later ask finds it while it is current. */
+    @RequiresReadLock
+    fun locateKept(asker: PsiFile, atom: String, inputs: Inputs): Located =
+        located(asker, atom, choose(asker, atom)) { kept(it, inputs) }!!
+
+    /** [locateKept], so that [locateHeld] finds what it reaches. */
     @RequiresReadLock
     fun warm(asker: PsiFile, atom: String, inputs: Inputs) {
-        located(asker, atom, choose(asker, atom)) { kept(it, inputs) }
+        locateKept(asker, atom, inputs)
     }
 
     /**

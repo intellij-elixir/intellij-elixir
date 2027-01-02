@@ -71,7 +71,7 @@ class Variants private constructor(
         return executeOnAliasedName(modular, modularName, state)
     }
 
-    private val lookupElementByLookupName: LookupElementByLookupName = LookupElementByLookupName()
+    private val lookupElementByLookupName: LookupElementByLookupName = structs?.items ?: LookupElementByLookupName()
 
     /** The aliases in scope at a struct's name, whatever is typed, each with the module it names, read once if asked. */
     private val aliases = HashMap<String, Lazy<String?>>()
@@ -121,7 +121,7 @@ class Variants private constructor(
             val alias = aliases[first]
 
             if (alias == null || alias.value == first) {
-                structs.put(lookupElementByLookupName, name, name)
+                structs.put(name, name)
             }
         }
 
@@ -154,6 +154,14 @@ class Variants private constructor(
     }
 
     /**
+     * Ranks an [OfferedModule], a module's full name, below an alias in scope. Under a qualifier every item is one, so none
+     * is ranked.
+     */
+    object AliasFirst : LookupElementWeigher("elixirAliasFirst") {
+        override fun weigh(element: LookupElement): Boolean = element.`object` is OfferedModule
+    }
+
+    /**
      * Ranks an [OfferedModule] defined in [project]'s content above one defined only in a library, as proximity ranks an
      * item with an element; every other item is left to proximity. Each module is looked up once, when first weighed,
      * as the index's keys can't be read by scope.
@@ -170,9 +178,15 @@ class Variants private constructor(
     /**
      * At a struct's name, which of the modules offered define a struct, as Elixir offers only those: a module that
      * defines no struct, or an exception's, is left out, and one whose struct can't be read is kept. Only a name
-     * [matcher] lets through is asked about, as `expand_structs` loads only the modules under what is typed.
+     * [matcher] lets through is asked about, as `expand_structs` loads only the modules under what is typed. Each item is
+     * handed to [offer] as its module is answered, as one that waits on an expansion can take seconds.
      */
-    private class Structs(private val entrance: PsiElement, private val matcher: PrefixMatcher) {
+    private class Structs(
+        private val entrance: PsiElement,
+        private val matcher: PrefixMatcher,
+        offer: (LookupElement) -> Unit
+    ) {
+        val items = LookupElementByLookupName(offer)
         private val source = sourceFor(Feature.COMPLETION)
         private val answers = HashMap<String, DefinedStruct>()
         private val scope by lazy { GlobalSearchScope.allScope(entrance.project) }
@@ -182,17 +196,17 @@ class Variants private constructor(
         fun matches(lookupName: String): Boolean = matcher.prefixMatches(lookupName)
 
         /**
-         * Puts the module whose index name is [name] into [into] under [lookupName], with no element, where completion
+         * Puts the module whose index name is [name] into [items] under [lookupName], with no element, where completion
          * shows [lookupName] for what is typed, the module is offered, and a file the code isn't cut from
          * ([cutFrom]) defines it.
          */
-        fun put(into: LookupElementByLookupName, lookupName: String, name: String) {
-            if (!matches(lookupName) || !isAlias(lookupName) || into.contains(lookupName)) return
+        fun put(lookupName: String, name: String) {
+            if (!matches(lookupName) || !isAlias(lookupName) || items.contains(lookupName)) return
 
             // none for a deleted module, whose name the index keeps
             val files = indexedIn(name, entrance.project, scope).toList()
             if (files.isNotEmpty() && offers(name) && files.any { !cut(it) }) {
-                into.put(lookupName, OfferedModule(name), insertHandler(name))
+                items.put(lookupName, OfferedModule(name), insertHandler(name))
             }
         }
 
@@ -222,11 +236,13 @@ class Variants private constructor(
             if (isStructName(entrance)) emptyList() else lookupElements(entrance, excluded, null)
 
         /**
-         * At a struct's name, the names of the modules that define a struct, of those [matcher] lets through; `null`
-         * where [entrance] is no struct's name.
+         * At a struct's name, hands [offer] the names of the modules that define a struct, of those [matcher] lets through,
+         * each as it is answered: the aliases in scope, then the full names. Hands it none where [entrance] is no struct's
+         * name.
          */
-        fun structLookupElements(entrance: QualifiableAlias, matcher: PrefixMatcher): Collection<LookupElement>? =
-            if (isStructName(entrance)) lookupElements(entrance, { false }, Structs(entrance, matcher)) else null
+        fun structLookupElements(entrance: QualifiableAlias, matcher: PrefixMatcher, offer: (LookupElement) -> Unit) {
+            if (isStructName(entrance)) lookupElements(entrance, { false }, Structs(entrance, matcher, offer))
+        }
 
         private fun lookupElements(
             entrance: QualifiableAlias,
@@ -322,7 +338,7 @@ class Variants private constructor(
             structs: Structs?
         ): Collection<LookupElement> {
             val splitNamespaces = namespaces.map { namespace -> org.elixir_lang.Module.split(namespace) }
-            val lookupElementByLookupName = LookupElementByLookupName()
+            val lookupElementByLookupName = structs?.items ?: LookupElementByLookupName()
             val resolve = ModuleResolver.resolvePreferredFrom(entrance)
 
             for (name in modularNames(entrance)) {
@@ -338,7 +354,7 @@ class Variants private constructor(
                         val aliasedNestedName = org.elixir_lang.Module.concat(splitRelativeName)
 
                         if (structs != null) {
-                            structs.put(lookupElementByLookupName, aliasedNestedName, name)
+                            structs.put(aliasedNestedName, name)
                         } else if (isAlias(aliasedNestedName) && !lookupElementByLookupName.contains(aliasedNestedName)) {
                             preferredNamedElement(resolve, name, excluded)?.let { lookupElementByLookupName.put(aliasedNestedName, it) }
                         }

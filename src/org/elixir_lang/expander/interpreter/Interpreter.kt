@@ -1160,6 +1160,12 @@ internal class Evaluation(
         run.config?.assumptions?.unchanged()
     }
 
+    /** As [assumeUnchanged], of an answer that is the default build's config's. */
+    fun assumeDefaultBuild() {
+        run.assumptions.defaultBuild()
+        run.config?.assumptions?.defaultBuild()
+    }
+
     /** [equal], by the type of a value not known too, which answers in part ([InPart][org.elixir_lang.expander.InPart]). */
     fun equal(left: OtpErlangObject, right: OtpErlangObject, exact: Boolean): Boolean =
         equal(left, right, exact, run.level, run.shared.inPart::tryAnswer)

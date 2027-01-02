@@ -88,6 +88,26 @@ class ReservedAttributeCompletionTest : ExpanderSettingTestCase() {
         assertSameElements(myFixture.shownLookupStringsOnce(), "tally", "timeout")
     }
 
+    fun testACharactersAtOffersNoAttribute() = assertCharacter()
+
+    fun testACharactersAtOffersNoAttributeWithTheExpanderOn() = withTheExpanderOn { assertCharacter() }
+
+    private fun assertCharacter() = atLanguageLevel(project, "1.18.0") {
+        myFixture.configureByText("read.ex", "defmodule M do\n  @timeout 1\n\n  def f, do: ?@<caret>\nend\n")
+
+        assertDoesntContain(myFixture.shownLookupStrings(), "timeout")
+    }
+
+    fun testAReadAfterACharacterOffersTheDeclaredNames() = assertReadAfterCharacter()
+
+    fun testAReadAfterACharacterOffersTheDeclaredNamesWithTheExpanderOn() = withTheExpanderOn { assertReadAfterCharacter() }
+
+    private fun assertReadAfterCharacter() = atLanguageLevel(project, "1.18.0") {
+        myFixture.configureByText("read.ex", "defmodule M do\n  @timeout 1\n\n  def f, do: [?a, @<caret>]\nend\n")
+
+        assertSameElements(myFixture.shownLookupStringsOnce(), "timeout")
+    }
+
     fun testAKeywordBodysAttributeIsAHead() = assertKeywordBodyHead()
 
     fun testAKeywordBodysAttributeIsAHeadWithTheExpanderOn() = withTheExpanderOn { assertKeywordBodyHead() }

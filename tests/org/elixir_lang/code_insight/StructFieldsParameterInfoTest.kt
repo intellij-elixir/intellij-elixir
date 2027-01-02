@@ -24,6 +24,16 @@ class StructFieldsParameterInfoTest : ExpanderSettingTestCase() {
     fun testAFieldWithNoValueYetIsCurrentAtTheModulesOwnNameWithTheExpanderOn() =
         assertShownInItsOwnModuleWithTheExpanderOn("Point")
 
+    fun testAFieldWithNoValueYetIsCurrentInAModuleThatReadsConfigWithTheExpanderOn() = withTheExpanderOn {
+        myFixture.configureByText(
+            "point.ex",
+            "defmodule Point do\n  @limit Application.compile_env(:shop, :limit, 10)\n\n  defstruct a: 1, b: nil\n\n  def limit, do: @limit\n\n" +
+                "  def f do\n    %__MODULE__{a: 1, b: <caret>}\n  end\nend\n"
+        )
+
+        assertEquals("<font>a: 1,</font> <b>b: nil</b>", shown())
+    }
+
     fun testInAnUpdateInItsOwnModuleAFieldAfterAGapIsCurrentWithTheExpanderOn() = withTheExpanderOn {
         assertEquals("<font>a: 1,</font> <b>b: nil</b>", shownInPoint("%__MODULE__{s | a: 1, b: <caret>}"))
     }

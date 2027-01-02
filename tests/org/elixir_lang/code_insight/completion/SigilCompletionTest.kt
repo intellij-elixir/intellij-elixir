@@ -48,6 +48,15 @@ class SigilCompletionTest : ExpanderSettingTestCase() {
         assertContainsElements(myFixture.lookupStringsWithPattern(""), "s", "r", "w", "D")
     }
 
+    fun testATildeInACommentOffersNoLetter() = assertATildeInACommentOffersNoLetter()
+
+    fun testATildeInACommentOffersNoLetterWithTheExpanderOn() = withTheExpanderOn(::assertATildeInACommentOffersNoLetter)
+
+    fun testATildeBelowACommentOffersTheVisibleSigilsLetters() = assertATildeBelowACommentOffersTheVisibleSigilsLetters()
+
+    fun testATildeBelowACommentOffersTheVisibleSigilsLettersWithTheExpanderOn() =
+        withTheExpanderOn(::assertATildeBelowACommentOffersTheVisibleSigilsLetters)
+
     fun testASigilsLetterOffersTheDelimiters() = assertASigilsLetterOffersTheDelimiters()
 
     fun testASigilsLetterOffersTheDelimitersWithTheExpanderOn() = withTheExpanderOn(::assertASigilsLetterOffersTheDelimiters)
@@ -66,6 +75,18 @@ class SigilCompletionTest : ExpanderSettingTestCase() {
 
     private fun assertATildeOnItsOwnLineOffersTheImportedSigilsLetters() {
         configure(sigils("~<caret>"))
+
+        assertContainsElements(myFixture.lookupStringsWithPattern(""), "x", "XY")
+    }
+
+    private fun assertATildeInACommentOffersNoLetter() {
+        configure(sigils("# ~<caret>"))
+
+        assertDoesntContain(myFixture.shownLookupStrings(), "x", "XY")
+    }
+
+    private fun assertATildeBelowACommentOffersTheVisibleSigilsLetters() {
+        configure(sigils("# a comment\n~<caret>"))
 
         assertContainsElements(myFixture.lookupStringsWithPattern(""), "x", "XY")
     }

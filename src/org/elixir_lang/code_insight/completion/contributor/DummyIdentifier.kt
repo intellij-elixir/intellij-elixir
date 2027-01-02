@@ -6,6 +6,7 @@ import com.intellij.codeInsight.completion.CompletionParameters
 import com.intellij.codeInsight.completion.CompletionResultSet
 import com.intellij.codeInsight.completion.CompletionUtilCore
 import com.intellij.openapi.project.DumbAware
+import com.intellij.psi.PsiComment
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiWhiteSpace
@@ -21,6 +22,7 @@ import org.elixir_lang.code_insight.completion.contentAt
 import org.elixir_lang.model.psi.config.Set
 import org.elixir_lang.parser.isDecimalDigit
 import org.elixir_lang.psi.ElixirBracketArguments
+import org.elixir_lang.psi.ElixirCharToken
 import org.elixir_lang.psi.ElixirKeywordKey
 import org.elixir_lang.psi.ElixirList
 import org.elixir_lang.psi.ElixirMapArguments
@@ -229,9 +231,13 @@ private fun aloneInMapBraces(file: PsiFile, caret: Int): Boolean {
         PsiTreeUtil.nextCodeLeaf(opening).elementType == ElixirTypes.CLOSING_CURLY
 }
 
-/** Whether [caret] is in a quote's or a sigil's content and not in an interpolation's code. */
-internal fun inLiteralContent(file: PsiFile, caret: Int): Boolean =
-    inContent(CaretContext.leafBefore(file, caret), caret, Quote::class.java, Sigil::class.java)
+/** Whether [caret] is in code: not in a comment, in a quote's or a sigil's content, or in a character such as `?@`. */
+internal fun inCode(file: PsiFile, caret: Int): Boolean {
+    val before = CaretContext.leafBefore(file, caret)
+
+    return before !is PsiComment && PsiTreeUtil.getParentOfType(before, ElixirCharToken::class.java) == null &&
+        !inContent(before, caret, Quote::class.java, Sigil::class.java)
+}
 
 /** Whether the caret, just after [before], is in the nearest of [kinds]'s content, not an interpolation's code. */
 private fun inContent(before: PsiElement?, caret: Int, vararg kinds: Class<out PsiElement>): Boolean =

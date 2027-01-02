@@ -254,18 +254,18 @@ abstract class Variable : PsiScopeProcessor {
     }
 
     /**
-     * A construction may be a pattern, so what it holds declares. An update is a value, so what it holds reads, but a
-     * match inside it still binds for the code after the map, the last to bind a name winning.
+     * A construction may be a pattern, so what it holds declares, but a key whose value is still to be typed. An update
+     * is a value, so what it holds reads. A match inside either still binds for the code after the map, the last to bind a
+     * name winning.
      */
     private fun execute(match: ElixirMapArguments, state: ResolveState): Boolean {
         val entries = MapEntries(match)
+        val reading = state.put(DECLARING_SCOPE, false)
 
         return if (entries.isUpdate) {
-            val reading = state.put(DECLARING_SCOPE, false)
-
             whileIn(entries.values.asReversed()) { execute(it, reading) }
         } else {
-            whileIn(readingOrder(entries.values, match)) { execute(it, state) }
+            whileIn(readingOrder(entries.values, match)) { execute(it, if (entries.isKeyAlone(it)) reading else state) }
         }
     }
 

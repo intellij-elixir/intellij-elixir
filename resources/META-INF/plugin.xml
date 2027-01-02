@@ -314,6 +314,7 @@
         <!-- for liveTemplates -->
         <defaultLiveTemplates file="liveTemplates/Elixir"/>
         <liveTemplateContext implementation="org.elixir_lang.templates.ElixirContextType" contextId="ELIXIR_CODE"/>
+        <liveTemplateContext implementation="org.elixir_lang.templates.ModuleAttributeContextType" contextId="ELIXIR_MODULE_ATTRIBUTE" baseContextId="ELIXIR_CODE"/>
         <!-- end liveTemplates -->
 
         <additionalTextAttributes file="colorSchemes/ElixirDarcula.xml" scheme="Darcula"/>

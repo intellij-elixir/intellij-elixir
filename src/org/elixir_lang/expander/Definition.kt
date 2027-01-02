@@ -1143,6 +1143,8 @@ internal fun storeDefinition(
 
         if (expansion.raised) return owner to expansion
 
+        if (unquoted.bodyUnknown) compiling.bodyUnknown = true
+
         val written = buildList {
             if (unquoted.bodyUnknown || body != null) {
                 add(ModuleClauses.Clause(args, guards, body.takeUnless { unquoted.bodyUnknown }))

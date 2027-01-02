@@ -5,7 +5,6 @@ import com.intellij.testFramework.fixtures.CompletionAutoPopupTester
 import com.intellij.testFramework.runInEdtAndGet
 import com.intellij.testFramework.runInEdtAndWait
 import org.elixir_lang.declaration.ExpanderSettingTestCase
-import org.elixir_lang.expander.LegSdk
 
 /**
  * What opens once a struct's name is accepted, or a `{` is typed after one: with the expander on, a struct's fields,
@@ -43,7 +42,6 @@ class StructBraceAutoPopupTest : ExpanderSettingTestCase() {
         }
     }
 
-    /** Elixir reads braces after a space or a newline as the struct's, so the caret goes into those. */
     fun testAcceptingAStructBeforeItsBracesAfterASpacePutsTheCaretInsideWithTheExpanderOn() = expanderOnOffTheEdt {
         tester.runWithAutoPopupEnabled {
             configure("%Shop.Catalog.P<caret> {}")
@@ -54,22 +52,33 @@ class StructBraceAutoPopupTest : ExpanderSettingTestCase() {
         }
     }
 
-    fun testAcceptingAStructBeforeItsBracesOnTheNextLinePutsTheCaretInsideWithTheExpanderOn() = expanderOnOffTheEdt {
+    fun testAcceptingAStructBeforeItsBracesOnTheNextLineWritesItsOwnWithTheExpanderOn() = expanderOnOffTheEdt {
         tester.runWithAutoPopupEnabled {
             configure("%Shop.Catalog.P<caret>\n    {}")
             accept("ProductLink")
 
-            myFixture.checkResult(text("%Shop.Catalog.ProductLink\n    {<caret>}"))
+            myFixture.checkResult(text("%Shop.Catalog.ProductLink{<caret>}\n    {}"))
             assertContainsElements(offered(), "link", "id")
         }
     }
 
-    fun testAcceptingAStructBeforeItsBracesAfterACommentPutsTheCaretInsideWithTheExpanderOn() = expanderOnOffTheEdt {
+    fun testAcceptingAStructBeforeItsBracesAfterACommentWritesItsOwnWithTheExpanderOn() = expanderOnOffTheEdt {
         tester.runWithAutoPopupEnabled {
             configure("%Shop.Catalog.P<caret> # note\n    {}")
             accept("ProductLink")
 
-            myFixture.checkResult(text("%Shop.Catalog.ProductLink # note\n    {<caret>}"))
+            myFixture.checkResult(text("%Shop.Catalog.ProductLink{<caret>} # note\n    {}"))
+            assertContainsElements(offered(), "link", "id")
+        }
+    }
+
+    /** Elixir reads the next line's tuple as the struct's braces until the struct has its own. */
+    fun testAcceptingAStructAboveAMatchOfATupleWritesItsBracesAndLeavesTheMatchWithTheExpanderOn() = expanderOnOffTheEdt {
+        tester.runWithAutoPopupEnabled {
+            configure("%Shop.Catalog.P<caret>\n    {a, b} = y")
+            accept("ProductLink")
+
+            myFixture.checkResult(text("%Shop.Catalog.ProductLink{<caret>}\n    {a, b} = y"))
             assertContainsElements(offered(), "link", "id")
         }
     }
@@ -94,12 +103,12 @@ class StructBraceAutoPopupTest : ExpanderSettingTestCase() {
         }
     }
 
-    fun testAcceptingAStructBeforeAnUnclosedBraceOnTheNextLineOffersItsFieldsWithTheExpanderOn() = expanderOnOffTheEdt {
+    fun testAcceptingAStructBeforeAnUnclosedBraceOnTheNextLineWritesItsOwnWithTheExpanderOn() = expanderOnOffTheEdt {
         tester.runWithAutoPopupEnabled {
             configure("%Shop.P<caret>\n    {")
             accept("Catalog.ProductLink")
 
-            myFixture.checkResult(text("%Shop.Catalog.ProductLink\n    {<caret>"))
+            myFixture.checkResult(text("%Shop.Catalog.ProductLink{<caret>}\n    {"))
             assertContainsElements(offered(), "link", "id")
         }
     }
@@ -236,18 +245,6 @@ class StructBraceAutoPopupTest : ExpanderSettingTestCase() {
 
             assertNoLookup()
         }
-    }
-
-    /** [test], off the EDT as autopopup needs, with the expander on, which is set on the EDT. */
-    private fun expanderOnOffTheEdt(test: () -> Unit) {
-        runInEdtAndWait { expanderOn() }
-        test()
-    }
-
-    /** [test], off the EDT as autopopup needs, on the walk with the leg's SDK, which is held on the EDT. */
-    private fun onTheWalkOffTheEdt(test: () -> Unit) {
-        runInEdtAndWait { LegSdk.heldUntil(module, testRootDisposable) }
-        test()
     }
 
     private fun addDuplicated() {

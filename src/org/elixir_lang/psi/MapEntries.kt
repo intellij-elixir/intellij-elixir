@@ -6,6 +6,7 @@ import com.intellij.psi.tree.TokenSet
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.elementType
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.annotator.nextCodeLeaf
 import org.elixir_lang.psi.impl.keywordAtom
 import org.elixir_lang.psi.impl.quotedAtomValue
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
@@ -36,6 +37,11 @@ class MapEntries @RequiresReadLock constructor(private val mapArguments: ElixirM
             .flatMap { if (isRun(it)) entries(it) else listOf(it) }
             .filterNot { errors.isNotEmpty() && isName(it) }
 
+    /** Whether [entry], one of [values], is a key whose value is still to be typed: a `=>` is the code after it. */
+    fun isKeyAlone(entry: PsiElement): Boolean =
+        entry !is ElixirContainerAssociationOperation && entry !is ElixirKeywords &&
+            nextCodeLeaf(entry).elementType == ElixirTypes.ASSOCIATION_OPERATOR
+
     /** Each key given a value, in order. */
     internal val pairs: List<MapPair>
         get() = values.flatMap { entry ->
@@ -53,18 +59,24 @@ class MapEntries @RequiresReadLock constructor(private val mapArguments: ElixirM
         }
 
     /**
-     * Whether [element], in the braces, is read there: an update is a value, the key of a `=>` pair is read even in a pattern,
+     * Whether [element], in the braces, is read there: an update is a value, the key of a `=>` is read even in a pattern,
      * and beside an error a name alone is not one of [values].
      */
     fun reads(element: PsiElement): Boolean =
         isUpdate || isInKey(element) || errors.isNotEmpty() && values.none { PsiTreeUtil.isAncestor(it, element, false) }
 
-    /** Whether [element] is in the key of a `=>` pair, and not in a match there, which declares. */
+    /** Whether [element] is in the key of a `=>`, its value written or not, and not in a match there, which declares. */
     private fun isInKey(element: PsiElement): Boolean {
         val path = generateSequence(element) { it.parent }.takeWhile { it !== mapArguments }.toList()
+        val entry = path.indexOfLast { !isRun(it) && it !is ElixirAssociations && it !is ElixirAssociationsBase }
         val pair = path.indexOfLast { it is ElixirContainerAssociationOperation }
+        val key = when {
+            entry >= 0 && isKeyAlone(path[entry]) -> entry
+            pair > 0 && path[pair - 1] === path[pair].firstChild -> pair - 1
+            else -> return false
+        }
 
-        return pair > 0 && path[pair - 1] === path[pair].firstChild && path.subList(0, pair).none { it is Match }
+        return path.subList(0, key + 1).none { it is Match }
     }
 
     private fun isRun(element: PsiElement): Boolean =
