@@ -120,6 +120,15 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         assertEquals(expected, actual)
     }
 
+    /** A `~p` whose closing delimiter isn't typed yet offers the routes too. */
+    fun testAnUnfinishedSigil() {
+        demo("defmodule Caret do\n  use Phoenix.VerifiedRoutes, router: DemoWeb.Router\n\n  def unfinished, do: ~p\"/users/re\nend\n") ?: return
+        val row = Row("unfinished", "~p\"/users/re<caret>")
+        warm(row)
+
+        assertEquals("unfinished: inserted   def unfinished, do: ~p\"/users/register<caret>", row(row))
+    }
+
     /** An escaped `:` is written as the character it stands for, and a glob after a prefix as both. */
     fun testAnEscapedColonAndAGlobAfterAPrefixAreWrittenAsTheyMatch() {
         demo("defmodule Caret do\n  use Phoenix.VerifiedRoutes, router: DemoWeb.EscapedRouter\n\n  def colon, do: ~p\"/a\"\n  def glob, do: ~p\"/f\"\nend\n")
