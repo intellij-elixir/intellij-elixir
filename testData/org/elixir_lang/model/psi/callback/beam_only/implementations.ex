@@ -79,3 +79,13 @@ defmodule BeamOnly.Refusing do
   @impl false
   def _go(x), do: x
 end
+
+defmodule BeamOnly.CompiledMade do
+  @behaviour BeamOnly.Made
+
+  @impl true
+  def run(x), do: x
+
+  @impl true
+  def walk(x), do: x
+end

@@ -9,6 +9,10 @@ import org.elixir_lang.code_insight.renameTargetsAtCaret
 import org.elixir_lang.code_insight.searchTargetsAtCaret
 import org.elixir_lang.code_insight.usageViewUsagesAtCaret
 import org.elixir_lang.declaration.eachExpanderSetting
+import org.elixir_lang.documentation.assertCallbacksListed
+import org.elixir_lang.documentation.followedLinkAtCaret
+import org.elixir_lang.documentation.linkedCallback
+import org.elixir_lang.documentation.quickDocumentationAtCaret
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderSourceRows.rows
 import org.elixir_lang.expander.LegSdkFixtureTestCase
@@ -65,6 +69,34 @@ class CompiledCallbackTargetTest : LegSdkFixtureTestCase() {
         }
     }
 
+    /** `Supervisor` has a function `init/2` beside its callback `init/1`, and neither behaviour has an `init/3`. */
+    fun testALinkWithoutAPrefixNamesACallbackWhereNoFunctionFits() {
+        caller(
+            """
+            defmodule Caller do
+              @doc "See `GenServer.init/1`, `Supervisor.init/1`, `Supervisor.init/2`, `Supervisor.init/3` and `GenServer.init/3`."
+              def sees, do: 1
+            end
+            """.trimIndent()
+        )
+
+        eachExpanderSetting(myFixture.testRootDisposable) { setting ->
+            myFixture.caret(CALLER, "def <caret>sees")
+            val linked = Regex("psi_element://([^\"]+)").findAll(myFixture.quickDocumentationAtCaret(project).orEmpty()).map { it.groupValues[1] }.toList()
+
+            assertEquals("expander $setting", listOf("GenServer.init/1", "Supervisor.init/1", "Supervisor.init/2"), linked)
+            assertEquals(
+                "expander $setting",
+                listOf("@callback", "@callback", "def"),
+                linked.map { link ->
+                    val opened = myFixture.followedLinkAtCaret(project, "psi_element://$link").orEmpty()
+
+                    Regex("(@callback|def) init\\(").find(opened.replace(Regex("<[^>]+>"), ""))?.groupValues?.get(1) ?: opened
+                }
+            )
+        }
+    }
+
     /** `handle_call/3`, from its head and from `defoverridable`'s key, is the callback of [behaviour], whose `.beam` is [beam]'s. */
     private fun assertHandleCallIs(behaviour: String, beam: String, setting: String) =
         assertIs(setting, behaviour, "handle_call", 3, "$beam.beam.decompiled.ex: @callback handle_call(", key = true)
@@ -93,6 +125,10 @@ class CompiledCallbackTargetTest : LegSdkFixtureTestCase() {
         myFixture.caret(CALLER, heads.first())
         val usages = usages()
         for (line in listOf("def $name(", "def run, do: $name(")) assertTrue("Expected $line, got: $usages", usages.any { it.startsWith(line) })
+        val documentation = myFixture.quickDocumentationAtCaret(project).orEmpty()
+        assertCallbacksListed(documentation, linkedCallback("$behaviour.$name/$arity"))
+        assertTrue("Expected the callback's head, got: $documentation", "@callback $name(" in documentation)
+        assertFalse("Expected no hiding line, got: $documentation", "Not part of the public API" in documentation)
     }
 
     /** The text of each line Find Usages at the caret lists. */

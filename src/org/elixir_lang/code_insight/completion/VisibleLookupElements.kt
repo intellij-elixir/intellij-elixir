@@ -7,9 +7,12 @@ import com.intellij.codeInsight.lookup.LookupElementBuilder
 import com.intellij.codeInsight.lookup.LookupElementRenderer
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
+import com.intellij.psi.SmartPsiElementPointer
+import com.intellij.psi.createSmartPointer
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.io.IOUtil
+import com.intellij.util.ui.EDT
 import org.elixir_lang.Arity
 import org.elixir_lang.Icons
 import org.elixir_lang.code.InspectAtom
@@ -20,6 +23,7 @@ import org.elixir_lang.code_insight.lookup.element_renderer.Callback as Callback
 import org.elixir_lang.code_insight.lookup.element_renderer.Definition as DefinitionRenderer
 import org.elixir_lang.code_insight.completion.insert_handler.QualifiedName
 import org.elixir_lang.declaration.CompletionPosition
+import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Form
@@ -31,6 +35,7 @@ import org.elixir_lang.documentation.Documented
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.ElixirUsageQueries
+import org.elixir_lang.model.psi.callback.BehaviourCallbacks
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
@@ -174,6 +179,13 @@ fun qualifiedLookupElements(
     }
 }
 
+/** A callback offered as [declaration], whose [element] is a `.beam`'s module where only the `.beam` lists it. */
+data class OfferedCallback(private val declaration: Declaration, private val element: SmartPsiElementPointer<PsiElement>) {
+    /** The `@callback` that declares it; `null` on the EDT, which may not build a `.beam`'s text, so the item's own element is used. */
+    @RequiresReadLock
+    fun attribute(): PsiElement? = element.element?.takeUnless { EDT.isCurrentThreadEdt() }?.let { BehaviourCallbacks.Entry(declaration, it).attribute }
+}
+
 private fun builder(visible: Visible, element: PsiElement): LookupElementBuilder? {
     val name = visible.lookupName
     if (visible.indexOnly == IndexOnly.SEVERAL_MODULES) {
@@ -193,7 +205,10 @@ private fun builder(visible: Visible, element: PsiElement): LookupElementBuilder
     } ?: return null
     val signature = visible.declaration?.let { OfferedSignature(it, head, form) }
 
-    val shown = LookupElementBuilder.createWithSmartPointer(name, element).withRenderer(renderer(form, name, placed)).let {
+    val offered = visible.declaration?.takeIf { form == Form.CALLBACK }
+        ?.let { LookupElementBuilder.create(OfferedCallback(it, element.createSmartPointer()), name).withPsiElement(element) }
+        ?: LookupElementBuilder.createWithSmartPointer(name, element)
+    val shown = offered.withRenderer(renderer(form, name, placed)).let {
         if (form == Form.EXCEPTION) it else it.withLookupStrings(ElixirUsageQueries.lookupStrings(name, element))
     }
     signature ?: return shown

@@ -5,6 +5,7 @@ import org.elixir_lang.beam.BeamBytes
 import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.documentation.CompiledBuild
 import org.elixir_lang.documentation.addCompiledLibrary
+import org.elixir_lang.documentation.quickDocumentationOf
 import org.elixir_lang.expander.attachSdkSources
 import org.elixir_lang.model.psi.callback.BeamOnly
 
@@ -190,6 +191,16 @@ class DefinitionHeadCompletionTest : ExpanderSettingTestCase() {
             myFixture.completeBasic()
 
             assertTrue(myFixture.editor.document.text, myFixture.editor.document.text.contains("\n  def perform\nend\n"))
+        }
+
+    fun testQuickDocumentationOfACallbackWithNoSourceIsTheCallbacksWithTheExpanderOn() =
+        withTheExpanderOn {
+            configureServer("@behaviour GenServer\n\n  def handle_ca<caret>")
+            val item = myFixture.shownLookup().items.single { it.lookupString == "handle_call" }
+            val documentation = myFixture.quickDocumentationOf(project, item).orEmpty()
+
+            assertTrue("Expected the callback, got: $documentation", "@callback handle_call(" in documentation)
+            assertFalse("Expected nothing of the module's page, got: $documentation", "A behaviour module for implementing" in documentation)
         }
 
     fun testADefimplOfACompiledProtocolOffersItsFunctionsWithTheExpanderOn() =

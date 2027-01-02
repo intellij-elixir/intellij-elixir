@@ -11,27 +11,57 @@ import org.elixir_lang.model.psi.callback.BeamOnly
 
 /** A function present only in a `.beam` names the callbacks it implements, as one in source does. */
 class CompiledImplementationQuickDocumentationTest : QuickDocumentationTestCase() {
-    fun testAnImplementationNamesItsCallback() {
+    fun testAnImplementationShowsItsCallbacksDocs() {
         BeamOnly.addTo(myFixture)
 
-        assertNamed("CompiledImpl.perform(a)", "Beh.perform/1")
+        assertPerformShowsItsCallbacksDocs("@callback perform(term()) :: term()")
     }
 
-    fun testAnImplementationNamesItsCallbackWithTheExpanderOn() = withTheExpanderOn(::testAnImplementationNamesItsCallback)
+    fun testAnImplementationShowsItsCallbacksDocsWithTheExpanderOn() = withTheExpanderOn(::testAnImplementationShowsItsCallbacksDocs)
 
     fun testAnImplementationShowsItsCallbacksDocsWhereItsSourceIsAttached() {
         BeamOnly.addTo(myFixture, sources = true)
+
+        assertPerformShowsItsCallbacksDocs("@callback perform(term) :: term")
+    }
+
+    fun testAnImplementationShowsItsCallbacksDocsWhereItsSourceIsAttachedWithTheExpanderOn() =
+        withTheExpanderOn(::testAnImplementationShowsItsCallbacksDocsWhereItsSourceIsAttached)
+
+    private fun assertPerformShowsItsCallbacksDocs(head: String) {
         val documentation = documentationOf("CompiledImpl.perform(a)")
 
         assertCallbacksListed(documentation, linkedCallback("BeamOnly.Beh.perform/1"))
         val line = "<code>BeamOnly.CompiledImpl.perform/1</code> has no docs but is a callback for behaviour <code>BeamOnly.Beh</code>. Showing callback docs instead."
         val shown = documentation.substringAfter(line, missingDelimiterValue = "")
-        assertTrue("Expected the callback's head and doc after its line, got: $documentation", "@callback perform(term) :: term" in shown && "Performs." in shown)
+        assertTrue("Expected the callback's head and doc after its line, got: $documentation", head in shown && "Performs." in shown)
         assertFalse("Expected no hiding line, got: $documentation", NOT_PUBLIC in documentation)
     }
 
-    fun testAnImplementationShowsItsCallbacksDocsWhereItsSourceIsAttachedWithTheExpanderOn() =
-        withTheExpanderOn(::testAnImplementationShowsItsCallbacksDocsWhereItsSourceIsAttached)
+    fun testAnImplementationOfABehaviourWithNoDocsChunkShowsItsCallbacksHead() {
+        BeamOnly.addTo(myFixture, changed = mapOf("Beh" to BeamBytes.withoutChunk(BeamOnly.beam("Beh"), "Docs")))
+
+        assertNamed("CompiledImpl.perform(a)", "Beh.perform/1")
+        val documentation = documentationOf("CompiledImpl.perform(a)")
+        assertTrue("Expected the callback's head, got: $documentation", "@callback perform(term()) :: term()" in documentation)
+        assertFalse("Expected no doc, got: $documentation", "Performs." in documentation)
+    }
+
+    fun testAnImplementationOfABehaviourWithNoDocsChunkShowsItsCallbacksHeadWithTheExpanderOn() =
+        withTheExpanderOn(::testAnImplementationOfABehaviourWithNoDocsChunkShowsItsCallbacksHead)
+
+    /** Macros write both of the behaviour's callbacks, so its source has a `@callback` for neither. */
+    fun testAnImplementationOfACallbackAMacroWroteShowsItsDocs() {
+        BeamOnly.addTo(myFixture, sources = true)
+
+        assertNamed("CompiledMade.walk(a)", "Made.walk/1")
+        assertNamed("CompiledMade.run(a)", "Made.run/1")
+        val documentation = documentationOf("CompiledMade.run(a)")
+        assertTrue("Expected the callback's docs, got: $documentation", "Runs." in documentation)
+    }
+
+    fun testAnImplementationOfACallbackAMacroWroteShowsItsDocsWithTheExpanderOn() =
+        withTheExpanderOn(::testAnImplementationOfACallbackAMacroWroteShowsItsDocs)
 
     fun testAnImplementationKeepsItsOwnDoc() {
         BeamOnly.addTo(myFixture, sources = true)
@@ -155,15 +185,23 @@ class CompiledImplementationQuickDocumentationTest : QuickDocumentationTestCase(
 
     fun testAMacroNamesItsMacroCallbackWithTheExpanderOn() = withTheExpanderOn(::testAMacroNamesItsMacroCallback)
 
-    /** Its source is what says that the callback is `@doc false`. */
     fun testAnImplementationOfAHiddenCallbackKeepsTheLine() {
-        BeamOnly.addTo(myFixture, sources = true)
+        BeamOnly.addTo(myFixture)
 
         assertHiddenAs(IMPL, documentationOf("CompiledMore.internal(a)"), unlinkedCallback("BeamOnly.More.internal/1"))
     }
 
     fun testAnImplementationOfAHiddenCallbackKeepsTheLineWithTheExpanderOn() =
         withTheExpanderOn(::testAnImplementationOfAHiddenCallbackKeepsTheLine)
+
+    fun testAnImplementationOfAHiddenCallbackKeepsTheLineWhereItsSourceIsAttached() {
+        BeamOnly.addTo(myFixture, sources = true)
+
+        assertHiddenAs(IMPL, documentationOf("CompiledMore.internal(a)"), unlinkedCallback("BeamOnly.More.internal/1"))
+    }
+
+    fun testAnImplementationOfAHiddenCallbackKeepsTheLineWhereItsSourceIsAttachedWithTheExpanderOn() =
+        withTheExpanderOn(::testAnImplementationOfAHiddenCallbackKeepsTheLineWhereItsSourceIsAttached)
 
     fun testImplFalseNamesNoCallback() {
         BeamOnly.addTo(myFixture, sources = true)
@@ -228,7 +266,7 @@ class CompiledImplementationQuickDocumentationTest : QuickDocumentationTestCase(
 
         assertHiddenIn(
             quickDocumentationIn("caller.ex", "defmodule Caller do\n  def calls(a), do: HiddenBesideDefault.o<caret>(a)\nend\n"),
-            unlinkedCallback("HiddenBesideDefault.Beh.o/1"),
+            linkedCallback("HiddenBesideDefault.Beh.o/1"),
         )
     }
 
@@ -345,11 +383,30 @@ class CompiledImplementationQuickDocumentationTest : QuickDocumentationTestCase(
     fun testALinkToAFunctionNeverShowsTheCallbackOfItsNameWithTheExpanderOn() =
         withTheExpanderOn(::testALinkToAFunctionNeverShowsTheCallbackOfItsName)
 
-    /** [call], of a function under `BeamOnly`, names [callbacks] alone, unlinked as they have no docs to open, and isn't said to be hidden. */
+    fun testALinkToACallbackOpensIt() {
+        BeamOnly.addTo(myFixture)
+        myFixture.configureByText(
+            "caller.ex",
+            "defmodule Caller do\n  @doc \"See `c:BeamOnly.Beh.perform/1`.\"\n  def sees, do: 1\n\n  def calls, do: se<caret>es()\nend\n",
+        )
+
+        val documentation = quickDocumentationAtCaret().orEmpty()
+        assertTrue("Expected a link, got: $documentation", "href=\"psi_element://c:BeamOnly.Beh.perform/1\"" in documentation)
+        val opened = myFixture.followedLinkAtCaret(project, "psi_element://c:BeamOnly.Beh.perform/1").orEmpty()
+        assertTrue("Expected the callback and its doc, got: $opened", "@callback perform(term()) :: term()" in opened && "Performs." in opened)
+        // `same/1` is a function too, with a doc of its own.
+        val same = myFixture.followedLinkAtCaret(project, "psi_element://c:BeamOnly.More.same/1").orEmpty()
+        assertTrue("Expected the callback's doc, got: $same", "The callback." in same)
+        assertFalse("Expected no doc of the function, got: $same", "The function." in same)
+    }
+
+    fun testALinkToACallbackOpensItWithTheExpanderOn() = withTheExpanderOn(::testALinkToACallbackOpensIt)
+
+    /** [call], of a function under `BeamOnly`, names [callbacks] alone, each linked to its docs, and isn't said to be hidden. */
     private fun assertNamed(call: String, vararg callbacks: String) {
         val documentation = documentationOf(call)
 
-        assertCallbacksListed(documentation, *callbacks.map { unlinkedCallback("BeamOnly.$it") }.toTypedArray())
+        assertCallbacksListed(documentation, *callbacks.map { linkedCallback("BeamOnly.$it") }.toTypedArray())
         assertFalse("Expected no hiding line, got: $documentation", NOT_PUBLIC in documentation)
     }
 

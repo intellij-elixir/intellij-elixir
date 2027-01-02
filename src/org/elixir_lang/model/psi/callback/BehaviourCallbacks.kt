@@ -36,8 +36,10 @@ internal object BehaviourCallbacks {
      * it, or the `.beam`'s module where only its list is known.
      */
     data class Entry(val declaration: Declaration, val element: PsiElement) {
-        /** The `@callback` or `@macrocallback` its docs are read from, `null` where only a `.beam`'s list is known. */
-        val attribute: AtUnqualifiedNoParenthesesCall<*>? get() = element as? AtUnqualifiedNoParenthesesCall<*>
+        /** The `@callback` or `@macrocallback` that declares it, in the decompiled text where only a `.beam`'s list is known. */
+        val attribute: AtUnqualifiedNoParenthesesCall<*>?
+            @RequiresReadLock
+            get() = element as? AtUnqualifiedNoParenthesesCall<*> ?: callbacks.firstOrNull()?.attribute()
 
         /** Its symbols, one for each arity it takes: none where a macro that writes it is its [element]. */
         val callbacks: List<Callback>
@@ -109,6 +111,14 @@ internal object BehaviourCallbacks {
             ?.let(::written)
             ?.firstOrNull { it.declaration.declaresEntry(NameArity(callback.name, callback.arity), callback.macro) }
             ?.attribute
+
+    /** The callbacks [behaviour], a `.beam`'s module, lists. */
+    @RequiresReadLock
+    fun of(behaviour: BeamModule): List<Entry> {
+        val beam = behaviour.containingFile.originalFile.virtualFile
+
+        return listed(ProjectModules.getInstance(behaviour.project).exports(beam))?.let { entries(it, beam, behaviour) }.orEmpty()
+    }
 
     /** The callbacks [behaviour], a module's definition, writes in its body, in order. */
     @RequiresReadLock

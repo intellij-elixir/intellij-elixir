@@ -3833,15 +3833,16 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
         )
     }
 
-    fun testALinkToACallbackOfACompiledModuleIsAnAbsenceMarkedModule() {
+    fun testALinkNamesACallbackOfACompiledModule() {
         val linking = file("defmodule Linker do\n  @moduledoc \"See `c:GenServer.init/1`.\"\nend\n")
         val (linker) = modulars(linking, "defmodule Linker")
         val use = read { Use.link(linker, MarkdownFlavourDescriptor.modulars(linker, "GenServer").first(), "init", 1) }
 
         assertEquals(
-            rows("expander" to "MODULE", "walk" to ""),
+            rows("expander" to "init null", "absence" to "certain", "walk" to ""),
             rows(
-                "expander" to absence(use),
+                "expander" to callbacksFound(use, ExpanderSource),
+                "absence" to absence(use),
                 "walk" to callbacksFound(use, LegacyWalkSource),
             ),
         )

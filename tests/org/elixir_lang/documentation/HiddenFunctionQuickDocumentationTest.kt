@@ -183,8 +183,9 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
 
     fun testAnImplementedMessageOverDefexceptionIsHidden() = assertDefexceptionHidden("Oops.<caret>message(e)")
 
-    fun testAnImplementedMessageOverDefexceptionIsHiddenWithTheExpanderOn() =
-        withTheExpanderOn(::testAnImplementedMessageOverDefexceptionIsHidden)
+    fun testAnImplementedMessageOverDefexceptionShowsItsCallbacksDocsWithTheExpanderOn() = withTheExpanderOn {
+        assertMessageStandsIn("Oops")
+    }
 
     private fun assertDefexceptionHidden(call: String) = assertShown(call, EXCEPTIONS, null, hidden = true, parameters = "(e, m)")
 
@@ -192,9 +193,15 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
     fun testAnOverrideOfWhatDefexceptionDefinesShowsNoLineWithTheExpanderOff() =
         assertShown("Oops2.<caret>message(e)", EXCEPTIONS, "message(", hidden = false, parameters = "(e)")
 
-    fun testAnOverrideOfWhatDefexceptionDefinesIsHiddenWithTheExpanderOn() = withTheExpanderOn {
-        assertShown("Oops2.<caret>message(e)", EXCEPTIONS, null, hidden = true, parameters = "(e)")
+    fun testAnOverrideOfWhatDefexceptionDefinesShowsItsCallbacksDocsWithTheExpanderOn() = withTheExpanderOn {
+        assertMessageStandsIn("Oops2")
     }
+
+    private fun assertMessageStandsIn(module: String) =
+        assertCallbacksListed(
+            standingIn("$module.<caret>message(e)", "$module.message/1", "@callback message(", EXCEPTIONS, parameters = "(e)"),
+            linkedCallback("Exception.message/1"),
+        )
 
     // A module that calls `use`
 
@@ -222,28 +229,13 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
         withTheExpanderOn(::testAnUnderscoreFunctionOfAModuleWhoseNestedModuleCallsUseIsHidden)
 
     /** The walk has no head for the default a compiled `use` writes, so it can't tell that `@impl true` hides the function. */
-    fun testAGenServerCallbackShowsNoLine() = assertGenServerCallbackShown(hidden = false)
+    fun testAGenServerCallbackShowsNoLine() = assertShown("G.<caret>handle_call(x, x, x)", G, "handle_call(", hidden = false, parameters = "(x)")
 
-    fun testAGenServerCallbackShowsTheLineWithTheExpanderOn() = withTheExpanderOn { assertGenServerCallbackShown(hidden = true) }
-
-    private fun assertGenServerCallbackShown(hidden: Boolean) {
-        val documentation = documentationOf(
-            """
-            defmodule G do
-              use GenServer
-
-              @impl true
-              def handle_call(r, f, s), do: {:reply, r, s}
-            end
-
-            defmodule Caller do
-              def run(x), do: G.<caret>handle_call(x, x, x)
-            end
-            """.trimIndent()
+    fun testAGenServerCallbackShowsItsDocsWithTheExpanderOn() = withTheExpanderOn {
+        assertCallbacksListed(
+            standingIn("G.<caret>handle_call(x, x, x)", "G.handle_call/3", "@callback handle_call(", G, parameters = "(x)"),
+            linkedCallback("GenServer.handle_call/3"),
         )
-
-        assertTrue("Expected the head, got: $documentation", "handle_call(" in documentation)
-        assertEquals("Expected the line exactly where hidden, got: $documentation", hidden, NOT_PUBLIC in documentation)
     }
 
     // What a macro defines
@@ -416,14 +408,20 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
         assertFalse("Expected no docs of a callback's, got: $documentation", "has no docs but is a callback" in documentation)
     }
 
-    /** The documentation of [call] says [function] shows its callback's docs, then the callback's [head], with no hiding line. */
     private fun assertStandsIn(call: String, function: String, head: String, definitions: String = N) {
-        val documentation = documentationOf(caller(call), definitions)
+        standingIn(call, function, head, definitions)
+    }
+
+    /** The documentation of [call], which says [function] shows its callback's docs, then the callback's [head], with no hiding line. */
+    private fun standingIn(call: String, function: String, head: String, definitions: String = N, parameters: String = ""): String {
+        val documentation = documentationOf(caller(call, parameters), definitions)
         val line = "<code>$function</code> has no docs but is a callback"
 
         assertTrue("Expected $line, got: $documentation", line in documentation)
         assertTrue("Expected the callback's head $head, got: $documentation", head in documentation.substringAfter(line))
         assertFalse("Expected no line, got: $documentation", NOT_PUBLIC in documentation)
+
+        return documentation
     }
 
     /**
@@ -457,6 +455,16 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
     private companion object {
         /** What the line says, before the reason it gives where it is known. */
         const val NOT_PUBLIC = "Not part of the public API"
+
+        val G =
+            """
+            defmodule G do
+              use GenServer
+
+              @impl true
+              def handle_call(r, f, s), do: {:reply, r, s}
+            end
+            """.trimIndent()
 
         val N =
             """

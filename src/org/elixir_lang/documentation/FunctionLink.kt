@@ -3,13 +3,22 @@ package org.elixir_lang.documentation
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveResult
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.beam.psi.Module as BeamModule
+import org.elixir_lang.declaration.Applicability
+import org.elixir_lang.declaration.Candidate
 import org.elixir_lang.declaration.Feature
+import org.elixir_lang.declaration.Found
+import org.elixir_lang.declaration.Head
 import org.elixir_lang.declaration.Location
 import org.elixir_lang.declaration.Preferred
+import org.elixir_lang.declaration.Reach
 import org.elixir_lang.declaration.RejectedCall
 import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.declaration.Use
+import org.elixir_lang.declaration.indexName
 import org.elixir_lang.declaration.isContract
+import org.elixir_lang.declaration.preferred
+import org.elixir_lang.model.psi.callback.BehaviourCallbacks
 import org.elixir_lang.model.psi.callback.Callback
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
@@ -36,10 +45,39 @@ internal object FunctionLink {
         return entrances(context, module).map { entrance ->
             val use = Use.link(context, entrance, relative, arity)
 
-            use to Resolved.step(use, incompleteCode = false, feature = Feature.DOCUMENTATION, locates = locates) { found ->
+            val step = Resolved.step(use, incompleteCode = false, feature = Feature.DOCUMENTATION, locates = locates) { found ->
                 !callback || isContract(found)
             }
+            // The walk visits none of a `.beam`'s callbacks.
+            val unvisited = entrance is BeamModule && step.none { isContract(it.found) } && results(step).none(ResolveResult::isValidResult)
+            val preferred = if (unvisited) step + listed(use, entrance) else step
+
+            use to if (locates == Location.DECOMPILED) preferred.map(::atItsCallback) else preferred
         }
+    }
+
+    /** The callbacks of [module], in a `.beam`, that [use] names. */
+    @RequiresReadLock
+    private fun listed(use: Use.Link, module: BeamModule): List<Preferred> {
+        val found = BehaviourCallbacks.of(module).mapNotNull { (declaration, element) ->
+            Applicability.of(declaration, use.name, named = declaration.name == use.name, use.arity, crossed = emptyList(), UseSymbols.remote(use))?.let {
+                val head = Head(element, indexName(module), placedBy = null, declaration.name, declaration.arity)
+
+                Found(Candidate(declaration, Reach.OWN, it), element, via = emptyList(), head, delegatedThrough = null)
+            }
+        }
+
+        return preferred(use, found, incompleteCode = false)
+    }
+
+    /** [preferred], a callback at the `@callback` that declares it, in the decompiled text where only a `.beam` lists it. */
+    @RequiresReadLock
+    private fun atItsCallback(preferred: Preferred): Preferred {
+        val found = preferred.found
+        if (!isContract(found)) return preferred
+        val attribute = BehaviourCallbacks.Entry(found.candidate.declaration, found.element).attribute ?: return preferred
+
+        return preferred.copy(found = found.copy(element = attribute, head = found.head.copy(written = attribute)))
     }
 
     /** The modules the link is read from. */

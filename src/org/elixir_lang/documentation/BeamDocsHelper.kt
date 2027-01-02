@@ -103,8 +103,10 @@ object BeamDocsHelper {
         return entry.copy(
             documentation = SourceFileDocsHelper.implementing(
                 documentation.copy(doc = own, hiding = null),
-                callbacks.map { callback ->
-                    SourceFileDocsHelper.ImplementedCallback(callback.behaviour, callback.nameArity, callback.declared.mapNotNull { it.attribute })
+                callbacks = {
+                    callbacks.map { callback ->
+                        SourceFileDocsHelper.ImplementedCallback(callback.behaviour, callback.nameArity, callback.declared.mapNotNull { it.attribute })
+                    }
                 },
                 refused = implemented.lastOrNull() == false,
                 SourceFileDocsHelper.Kept.Hides(hiding, standsIn = own == null && hiding?.wantsDoc != false)

@@ -24,6 +24,7 @@ import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.declaration.underTheAssertionKey
 import org.elixir_lang.documentation.CompiledBuild
+import org.elixir_lang.documentation.ElixirDocumentationProvider
 import org.elixir_lang.documentation.LIBRARY_SOURCE
 import org.elixir_lang.documentation.addCompiledLibrary
 import org.elixir_lang.documentation.addCompiledSource
@@ -539,6 +540,14 @@ class NavigationHeldTest : LegSdkFixtureTestCase() {
     fun testOfferingACompiledCallbackBuildsNoText() =
         assertTheEdtBuildsNoTextOfABehaviour(head = "def g<caret>") {
             assertContainsElements(myFixture.shownLookup().items.map { it.lookupString }, "go")
+        }
+
+    /** As a popup kept open over the list, such as Quick Definition's, asks for each item it moves to. */
+    fun testAskingForTheElementOfAnOfferedCompiledCallbackBuildsNoText() =
+        assertTheEdtBuildsNoTextOfABehaviour(head = "def g<caret>") {
+            val item = myFixture.shownLookup().items.single { it.lookupString == "go" }
+
+            assertNull(ElixirDocumentationProvider().getDocumentationElementForLookupItem(PsiManager.getInstance(project), item.`object`, myFixture.file))
         }
 
     /**
